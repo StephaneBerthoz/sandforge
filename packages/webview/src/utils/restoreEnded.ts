@@ -31,6 +31,7 @@ const LEFT_OUT_KEYS: Readonly<Record<ValueLeftOut, string>> = {
   notWritable: 'common.restoreEnded.notWritable',
   notInOrg: 'common.restoreEnded.notInOrg',
   notCompared: 'common.restoreEnded.notRead',
+  standardPrice: 'common.restoreEnded.standardPrice',
 };
 
 type ValuesKept = NonNullable<RestoreEndedShort['valuesRefused']>;

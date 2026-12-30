@@ -91,6 +91,7 @@ import {
   throughArchive,
 } from '../../modules/dataops/archivedActivities.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
+import { PRICE_AMOUNT } from '../../core/common/standardPriceAmounts.js';
 import {
   oneStampOf,
   readOtherColumns,
@@ -185,6 +186,7 @@ import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
 import { LeftAsHeld } from '../../modules/dataops/leftAsHeld.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
 import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { RestorePrices } from '../../modules/dataops/restorePrices.js';
 import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
 import {
   maskingsSaid,
@@ -3553,6 +3555,12 @@ export class DataOpsHandler implements DomainHandler {
       /** Values the org no longer takes: their records go back without them. */
       const notTaken = new ValuesNotPutBack(this.deps.log, since !== undefined);
       leftAsHeld = new LeftAsHeld(notTaken, this.deps.log);
+      const prices = new RestorePrices({
+        query: (soql) => queryAll(conn, soql),
+        describe: describes.describe,
+        values: notTaken,
+        log: this.deps.log,
+      });
       comingBack = tellingRestore(
         putBack,
         conn,
@@ -3700,7 +3708,7 @@ export class DataOpsHandler implements DomainHandler {
         let aloneCount = 0;
         let backCount = 0;
         let read = 0;
-        for await (const batch of batches) {
+        for await (const batch of prices.inTurn(safeObj, batches)) {
           // Stopped between two batches, as a masking run stops between two
           // pages: what the batches before wrote is counted and recorded.
           if (stop.signal.aborted) {
@@ -3712,6 +3720,9 @@ export class DataOpsHandler implements DomainHandler {
           const own = copiesLeft.among(safeObj, batch);
           const cleaned = own.map((r) => rowToRestore(safeObj, r, going.leftOut));
           forCheckpoints.rows(safeObj, batch, going.unsaid);
+          const pricesKept = await prices.settle(safeObj, cleaned);
+          if (pricesKept > 0) shortOf.add(PRICE_AMOUNT);
+          shortCount += pricesKept;
           // Only the rows the org no longer holds as the backup does, unless
           // the restore was asked to write every row back.
           let toWrite = cleaned.filter(writesAField);

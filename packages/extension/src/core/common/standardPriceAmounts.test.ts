@@ -194,6 +194,29 @@ describe('the amount of a price that uses the standard one', () => {
     expect([...taken]).toEqual([prices[0]]);
   });
 
+  it('is taken by those that say so, and by those whose record in the target does', async () => {
+    const [FOLLOWS, OWN] = ['01u000000000001AAA', '01u000000000002AAA'];
+    const prices: Row[] = [
+      following(),
+      following({ UseStandardPrice: false }),
+      { Id: FOLLOWS, UnitPrice: 12 },
+      { Id: OWN, UnitPrice: 12 },
+    ];
+    const query = async (): Promise<Row[]> =>
+      [FOLLOWS, OWN].map((Id) => ({ Id, UseStandardPrice: Id === FOLLOWS }));
+    const closed = async (): Promise<Row[]> => {
+      throw new Error('INSUFFICIENT_ACCESS');
+    };
+
+    const told = async (asked: typeof query | undefined): Promise<Row[]> => [
+      ...(await new StandardAmounts({ query: asked }).followers(prices)),
+    ];
+
+    expect(await told(query)).toEqual([prices[0], prices[2]]);
+    expect(await told(closed)).toEqual([prices[0]]);
+    expect(await told(undefined)).toEqual([prices[0]]);
+  });
+
   it('asks nothing of a price that does not say, where the user may not see the field or the price is new', async () => {
     const org = target([held(77)]);
     const amounts = new StandardAmounts(org);

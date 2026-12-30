@@ -70,6 +70,24 @@ describe('the values a restore could not put back', () => {
     ).toHaveLength(4);
   });
 
+  it('are told apart too of the prices that take the amount of the org’s standard one, once why', () => {
+    const price = {
+      ...address,
+      objectApiName: 'PricebookEntry',
+      field: 'UnitPrice',
+      leftOut: 'standardPrice' as const,
+      reason: 'it uses the standard price',
+    };
+    render(<RestoreValuesRefused values={[price]} />);
+
+    const said = screen.getByTestId('restore-prices-at-standard');
+    expect(said.textContent).toBe(
+      `${en.dataops.restoreLeftOut.standardPrice}PricebookEntry.UnitPrice: ${idOf(1)}, ${idOf(2)}`,
+    );
+    expect(screen.queryByTestId('restore-values-left-out')).toBeNull();
+    expect(valuesRefusedOf({ fields: [price] })).toEqual([price]);
+  });
+
   it('say nothing of the org refusing one when none was sent', () => {
     render(<RestoreValuesRefused values={[{ ...address, leftOut: 'notWritable' }]} />);
     expect(screen.getByTestId('restore-values-refused').textContent).not.toContain(

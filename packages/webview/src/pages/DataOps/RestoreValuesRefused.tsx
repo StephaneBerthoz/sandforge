@@ -7,6 +7,7 @@ const LEFT_OUT: Record<ValueLeftOut, string> = {
   notWritable: 'dataops.restoreLeftOut.notWritable',
   notInOrg: 'dataops.restoreLeftOut.notInOrg',
   notCompared: 'dataops.restoreLeftOut.notCompared',
+  standardPrice: 'dataops.restoreLeftOut.standardPrice',
 };
 
 function leftOutOf(value: unknown): ValueLeftOut | undefined {
@@ -49,8 +50,12 @@ export interface RestoreValuesRefusedProps {
   values: readonly ValueRefused[];
 }
 
-/** Values under one heading: per field, the records' Ids and why. */
-const Listed: React.FC<RestoreValuesRefusedProps & { title: string }> = ({ title, values }) => {
+/** Values under one heading: per field, the records' Ids, and why, unless the heading says it. */
+const Listed: React.FC<RestoreValuesRefusedProps & { title: string; saysWhy?: true }> = ({
+  title,
+  values,
+  saysWhy,
+}) => {
   const { t } = useTranslation();
   return (
     <>
@@ -65,7 +70,7 @@ const Listed: React.FC<RestoreValuesRefusedProps & { title: string }> = ({ title
               <span className="block font-mono wrap-break-word text-text-primary">
                 {valueRefusedOn(value)}
               </span>
-              {why && <span className="block wrap-break-word">{why}</span>}
+              {why && !saysWhy && <span className="block wrap-break-word">{why}</span>}
             </li>
           );
         })}
@@ -77,12 +82,14 @@ const Listed: React.FC<RestoreValuesRefusedProps & { title: string }> = ({ title
 /**
  * The records a restore left short of a value: those the org no longer takes,
  * per field, their Ids and the org's own words, with what is left to do by
- * hand; and those of a field the restore writes on none, with why.
+ * hand; those of a field the restore writes on none, with why; and the prices
+ * that take the amount of the org's standard one.
  */
 export const RestoreValuesRefused: React.FC<RestoreValuesRefusedProps> = ({ values }) => {
   const { t } = useTranslation();
   const refused = values.filter((value) => value.leftOut === undefined);
-  const leftOut = values.filter((value) => value.leftOut !== undefined);
+  const prices = values.filter((value) => value.leftOut === 'standardPrice');
+  const leftOut = values.filter((value) => value.leftOut && !prices.includes(value));
   return (
     <div
       className="flex flex-col gap-2 text-xs text-text-secondary"
@@ -97,6 +104,11 @@ export const RestoreValuesRefused: React.FC<RestoreValuesRefusedProps> = ({ valu
       {leftOut.length > 0 && (
         <div data-testid="restore-values-left-out">
           <Listed title={t('dataops.restoreValuesLeftOut')} values={leftOut} />
+        </div>
+      )}
+      {prices.length > 0 && (
+        <div data-testid="restore-prices-at-standard">
+          <Listed title={t(LEFT_OUT.standardPrice)} values={prices} saysWhy />
         </div>
       )}
     </div>

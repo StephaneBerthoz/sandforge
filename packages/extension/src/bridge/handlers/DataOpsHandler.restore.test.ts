@@ -27,6 +27,7 @@ import {
   unconfirmedRowOf,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { writeRefusal } from '../../test/realDescribes.js';
 import { CallsOut, callsOutIn } from '../../modules/sync/callsOut.js';
 import { nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
@@ -74,6 +75,8 @@ class RestoreOrg {
   afterUndelete: () => void = () => undefined;
   /** What the org refuses every row of a write for, when it does. */
   refuses?: string;
+  /** What the org refuses a row for, as it would hold it once written, when it does. */
+  refusesHeld: (object: string, row: Row) => string | undefined = () => undefined;
   /** What the org's automation sets on a row it saved, once it answered success. */
   automation: (row: Row) => void = () => undefined;
   /** Set, a write reaches the org and is never answered: told what has the org run it. */
@@ -159,6 +162,9 @@ class RestoreOrg {
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const ids = /\bId IN \(([^)]*)\)/.exec(soql)?.[1]?.replace(/['\s]/g, '').split(',');
     kept = kept.filter((r) => (!after || r.Id > after) && (!ids || ids.includes(r.Id)));
+    for (const [, field, values] of soql.matchAll(/\b(\w+2Id) (?:= |IN \()((?:'\w+'(?:, )?)+)/g)) {
+      kept = kept.filter((r) => values.includes(`'${String(r[field])}'`));
+    }
     if (soql.startsWith('SELECT COUNT()'))
       return { records: [], done: true, totalSize: kept.length };
     kept = kept.slice(0, Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? kept.length));
@@ -232,6 +238,11 @@ class RestoreOrg {
       }
       if (condition && Date.parse(String(row.LastModifiedDate)) > condition.unmodifiedSince) {
         return { success: false, errors: [{ ...CHANGED_SINCE_REFUSAL }] };
+      }
+      const why = this.refusesHeld(of.name, { ...row, ...sent });
+      if (why !== undefined) {
+        const statusCode = 'FIELD_INTEGRITY_EXCEPTION';
+        return { success: false, errors: [{ statusCode, message: why, fields: [] }] };
       }
       Object.assign(row, sent);
       this.automation(row);
@@ -768,6 +779,149 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           notices: [{ code: 'RESTORE_FIELDS_NOT_COMPARED', params: { count: 3 } }],
         },
       });
+    });
+  });
+
+  describe('a price that uses the standard price, which the org holds to that amount', () => {
+    const [STANDARD_BOOK, PARTNERS] = ['01s000000000001AAA', '01s000000000002AAA'];
+    const Product2Id = '01t000000000001AAA';
+    const [FOLLOWER, STANDARD] = ['01u000000000001AAA', '01u000000000002AAA'];
+    const price = (Id: string, UnitPrice: number): Row => ({
+      Id,
+      Pricebook2Id: Id === STANDARD ? STANDARD_BOOK : PARTNERS,
+      Product2Id,
+      UnitPrice,
+      UseStandardPrice: Id !== STANDARD,
+      IsActive: true,
+    });
+
+    /** An org of one product, its prices `held`: one that uses the standard price takes no other amount. */
+    function pricing(...held: Row[]): RestoreOrg {
+      const prices = new RestoreObject(
+        'PricebookEntry',
+        fieldsOf('PricebookEntry', Object.keys(price(STANDARD, 0))),
+        held,
+      );
+      const books = new RestoreObject('Pricebook2', fieldsOf('Pricebook2', ['Id', 'IsStandard']), [
+        { Id: STANDARD_BOOK, IsStandard: true },
+      ]);
+      const org = new RestoreOrg([prices, books]);
+      org.refusesHeld = (object, row) => {
+        if (object !== 'PricebookEntry' || row.UseStandardPrice !== true) return undefined;
+        const standard = prices.rows.find((of) => of.Id === STANDARD);
+        return standard?.UnitPrice === row.UnitPrice ? undefined : 'field integrity exception';
+      };
+      return org;
+    }
+    const restore = async (id = 'rb-1'): Promise<Record<string, unknown> | undefined> => {
+      await send('dataops:rollback', { operationId: 'bk-1' }, id);
+      return last('dataops:rollback:response');
+    };
+    const amountsSent = (org: RestoreOrg): unknown[][] =>
+      org.sent.map(({ rows }) => rows.map((row) => row.UnitPrice));
+
+    it('goes back at the amount of the backup, after the standard price put back with it', async () => {
+      const [follower, standard] = [price(FOLLOWER, 10), price(STANDARD, 10)];
+      const org = pricing(follower, standard);
+      await send('backup:execute', { objects: ['PricebookEntry'] }, 'bk-1');
+      follower.UnitPrice = 12;
+      standard.UnitPrice = 12;
+
+      const answer = await restore();
+
+      expect(answer).toMatchObject({ status: 'success', totalRestored: 2, totalFailed: 0 });
+      expect(answer).not.toHaveProperty('valuesRefused');
+      expect([follower.UnitPrice, standard.UnitPrice]).toEqual([10, 10]);
+      expect(org.sent.map(({ rows }) => rows.map(({ Id }) => Id))).toEqual([
+        [STANDARD],
+        [FOLLOWER],
+      ]);
+    });
+
+    it('takes the amount the org holds that one at, where the backup has it not, and says so', async () => {
+      const follower = price(FOLLOWER, 10);
+      const org = pricing(follower);
+      await send('backup:execute', { objects: ['PricebookEntry'] }, 'bk-1');
+      Object.assign(follower, { UnitPrice: 12, IsActive: false });
+      org.object('PricebookEntry').rows.push(price(STANDARD, 12));
+
+      const answer = await restore();
+
+      expect(amountsSent(org)).toEqual([[12]]);
+      expect(follower).toMatchObject({ UnitPrice: 12, IsActive: true });
+      expect(answer).toMatchObject({ status: 'partial', totalRestored: 1, totalFailed: 0 });
+      expect(answer?.valuesRefused).toMatchObject({
+        total: 1,
+        fields: [
+          {
+            objectApiName: 'PricebookEntry',
+            field: 'UnitPrice',
+            leftOut: 'standardPrice',
+            count: 1,
+            ids: [FOLLOWER],
+          },
+        ],
+      });
+      expect(answer).not.toHaveProperty('notHeld');
+      expect(answer?.message).toContain(
+        '; 1 price(s) that use the standard price (UseStandardPrice) hold the amount of that one ' +
+          `in the org and not the backup's, as Salesforce requires — PricebookEntry.UnitPrice: ${FOLLOWER}`,
+      );
+      expect(answer?.message).toContain(
+        'To put it back, give the standard price of the product the amount of the backup, then ' +
+          'run the same restore',
+      );
+    });
+
+    it('is not written for its amount alone, which the org would refuse, and is said all the same', async () => {
+      const follower = price(FOLLOWER, 10);
+      const org = pricing(follower);
+      await send('backup:execute', { objects: ['PricebookEntry'] }, 'bk-1');
+      follower.UnitPrice = 12;
+      org.object('PricebookEntry').rows.push(price(STANDARD, 12));
+
+      const answer = await restore();
+
+      expect(org.sent).toEqual([]);
+      expect(answer).toMatchObject({ status: 'partial', totalUnchanged: 1, totalFailed: 0 });
+      expect(answer?.valuesRefused).toMatchObject({ total: 1 });
+    });
+
+    it('is a value the slice it is of went back without, for a restore of the set to take up again', async () => {
+      const follower = price(FOLLOWER, 10);
+      const org = pricing(follower);
+      const asked = { objects: ['PricebookEntry'], slices: true };
+      await send('backup:execute', asked, 'bk-1');
+      const standard = price(STANDARD, 12);
+      follower.UnitPrice = 12;
+      org.object('PricebookEntry').rows.push(standard);
+
+      const answer = await restore();
+
+      expect(answer?.slices).toMatchObject([{ unchanged: 1, valuesRefused: 1 }]);
+      const [slice] = new BackupSetStore(deps.configStore).get('bk-1')?.objects[0].slices ?? [];
+      expect(slice).toMatchObject({ state: 'restored', restoredBut: { fields: ['UnitPrice'] } });
+
+      standard.UnitPrice = 10;
+      expect(await restore('rb-2')).toMatchObject({ status: 'success', totalRestored: 1 });
+      expect(follower.UnitPrice).toBe(10);
+    });
+
+    it('goes as the backup holds it where the standard prices cannot be read, which the log says', async () => {
+      const follower = price(FOLLOWER, 10);
+      const org = pricing(follower);
+      await send('backup:execute', { objects: ['PricebookEntry'] }, 'bk-1');
+      follower.UnitPrice = 12;
+      org.object('PricebookEntry').rows.push(price(STANDARD, 12));
+      org.unreadObject = 'Pricebook2';
+
+      const answer = await restore();
+
+      expect(amountsSent(org)).toEqual([[10]]);
+      expect(answer).toMatchObject({ status: 'failure', totalFailed: 1 });
+      expect(logged()).toMatch(
+        /\[WARN\] Rollback on PricebookEntry: the standard prices of the org could not be read.*QUERY_TIMEOUT/,
+      );
     });
   });
 

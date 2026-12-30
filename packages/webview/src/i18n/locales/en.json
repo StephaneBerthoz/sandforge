@@ -332,6 +332,7 @@
       "notWritable": "the user SandForge connects as may not write it",
       "notInOrg": "the org no longer has it, or hides it from the user SandForge connects as",
       "notRead": "not compared: the user SandForge connects as may not write it, and what the org holds could not be read",
+      "standardPrice": "it uses the standard price, which the org holds at another amount",
       "notCompared_one": "{{fields}} was not written, and not compared with the backup: the same restore, run to its end, compares it and names each record that holds another value.",
       "notCompared_other": "{{fields}} were not written, and not compared with the backup: the same restore, run to its end, compares them and names each record that holds another value.",
       "notComparedSync_one": "{{fields}} was not written, and not compared with the backup: a restore that includes the records changed or deleted since the run, run to its end, compares it and names each record that holds another value.",
@@ -3903,7 +3904,8 @@
     "restoreLeftOut": {
       "notWritable": "The user SandForge connects as may not write this field: Salesforce sets it itself, or that user has no edit access to it. If people fill it in, give that user edit access to it, then restore the same backup again.",
       "notInOrg": "The org no longer has this field, or hides it from the user SandForge connects as. The backup keeps its values.",
-      "notCompared": "The user SandForge connects as may not write this field, and what the org holds could not be compared with the backup. Restore the same backup again, as a user who reads this field, to compare them."
+      "notCompared": "The user SandForge connects as may not write this field, and what the org holds could not be compared with the backup. Restore the same backup again, as a user who reads this field, to compare them.",
+      "standardPrice": "The prices below use the standard price, and Salesforce takes no other amount for them than the one the org holds the standard price of their product at, which is not the backup's. To put the backup's amount back, give that standard price this amount, then restore the same backup again."
     },
     "restoreNotReadBack": "Written back, not read back: the user SandForge connects as reads these encrypted fields masked, or could not be asked whether it has View Encrypted Data, so nothing here tells what they hold now. Counted as restored: {{objects}}.",
     "restoreRunNotKept": "The Sync run this backup belongs to is no longer kept on this machine, so when it last wrote is unknown: every record reads as changed since it.",

@@ -140,6 +140,7 @@ describe('restoreEndedWords', () => {
           field('ClosedDate', { leftOut: 'notWritable' as const }),
           field('Old__c', { leftOut: 'notInOrg' as const }),
           field('Secret__c', { leftOut: 'notCompared' as const }),
+          field('UnitPrice', { leftOut: 'standardPrice' as const }),
           field('SuppliedEmail', { reason: 'INVALID_EMAIL_ADDRESS: <value>' }),
         ],
       },
@@ -150,6 +151,7 @@ describe('restoreEndedWords', () => {
         'Case.Old__c, 3 (the org no longer has it, or hides it from the user SandForge connects as); ' +
         'Case.Secret__c, 3 (not compared: the user SandForge connects as may not write it, and ' +
         'what the org holds could not be read); ' +
+        'Case.UnitPrice, 3 (it uses the standard price, which the org holds at another amount); ' +
         'Case.SuppliedEmail, 3 (INVALID_EMAIL_ADDRESS: <value>).',
     );
     await i18n.changeLanguage('fr');

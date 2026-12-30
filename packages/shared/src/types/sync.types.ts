@@ -1180,8 +1180,10 @@ export interface SyncUndeleteObjectResult {
  * - `notInOrg`: the org has no such field any more, or hides it from that user.
  * - `notCompared`: the user may not write it, and the org could not be read to
  *   tell whether it holds the backup's value.
+ * - `standardPrice`: the amount of a price that uses the standard price, which
+ *   the org holds at another amount than the backup's: it takes no other.
  */
-export type ValueLeftOut = 'notWritable' | 'notInOrg' | 'notCompared';
+export type ValueLeftOut = 'notWritable' | 'notInOrg' | 'notCompared' | 'standardPrice';
 
 /**
  * A value from before an org no longer takes, and the records given back what

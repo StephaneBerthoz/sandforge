@@ -332,6 +332,7 @@
       "notWritable": "der Benutzer, mit dem sich SandForge verbindet, darf es nicht schreiben",
       "notInOrg": "die Org hat es nicht mehr oder verbirgt es vor dem Benutzer, mit dem sich SandForge verbindet",
       "notRead": "nicht verglichen: Der Benutzer, mit dem sich SandForge verbindet, darf es nicht schreiben, und der Inhalt der Org konnte nicht gelesen werden",
+      "standardPrice": "er verwendet den Standardpreis, der in der Org einen anderen Betrag hat",
       "notCompared_one": "{{fields}} wurde weder geschrieben noch mit der Sicherung verglichen: Dieselbe Wiederherstellung, bis zum Ende ausgeführt, vergleicht das Feld und nennt jeden Datensatz mit einem anderen Wert.",
       "notCompared_other": "{{fields}} wurden weder geschrieben noch mit der Sicherung verglichen: Dieselbe Wiederherstellung, bis zum Ende ausgeführt, vergleicht die Felder und nennt jeden Datensatz mit einem anderen Wert.",
       "notComparedSync_one": "{{fields}} wurde weder geschrieben noch mit der Sicherung verglichen: Eine Wiederherstellung, die auch die seit dem Lauf geänderten oder gelöschten Datensätze umfasst, vergleicht das Feld, wenn sie bis zum Ende läuft, und nennt jeden Datensatz mit einem anderen Wert.",
@@ -3903,7 +3904,8 @@
     "restoreLeftOut": {
       "notWritable": "Der Benutzer, mit dem sich SandForge verbindet, darf dieses Feld nicht schreiben: Salesforce setzt es selbst, oder dieser Benutzer hat keinen Bearbeitungszugriff darauf. Wird es von Hand ausgefüllt, geben Sie diesem Benutzer Bearbeitungszugriff und stellen Sie dieselbe Sicherung erneut wieder her.",
       "notInOrg": "Die Org hat dieses Feld nicht mehr oder verbirgt es vor dem Benutzer, mit dem sich SandForge verbindet. Die Sicherung behält die Werte.",
-      "notCompared": "Der Benutzer, mit dem sich SandForge verbindet, darf dieses Feld nicht schreiben, und der Inhalt der Org konnte nicht mit der Sicherung verglichen werden. Stellen Sie dieselbe Sicherung mit einem Benutzer, der dieses Feld lesen kann, erneut wieder her, um beide zu vergleichen."
+      "notCompared": "Der Benutzer, mit dem sich SandForge verbindet, darf dieses Feld nicht schreiben, und der Inhalt der Org konnte nicht mit der Sicherung verglichen werden. Stellen Sie dieselbe Sicherung mit einem Benutzer, der dieses Feld lesen kann, erneut wieder her, um beide zu vergleichen.",
+      "standardPrice": "Die Preise unten verwenden den Standardpreis, und Salesforce nimmt für sie nur den Betrag an, den der Standardpreis ihres Produkts in der Org hat. Das ist nicht der Betrag der Sicherung. Um diesen wiederherzustellen, geben Sie ihn dem Standardpreis und stellen Sie dieselbe Sicherung erneut wieder her."
     },
     "restoreNotReadBack": "Zurückgeschrieben, aber nicht erneut gelesen: Der Benutzer, mit dem sich SandForge verbindet, liest diese verschlüsselten Felder maskiert, oder die Org hat nicht gesagt, ob er „Verschlüsselte Daten anzeigen“ (View Encrypted Data) hat. Was sie jetzt enthalten, sagt hier also nichts. Als wiederhergestellt gezählt: {{objects}}.",
     "restoreRunNotKept": "Der Sync-Lauf, zu dem diese Sicherung gehört, wird auf diesem Rechner nicht mehr aufbewahrt: Wann er zuletzt geschrieben hat, ist unbekannt, daher gilt jeder Datensatz als seitdem geändert.",

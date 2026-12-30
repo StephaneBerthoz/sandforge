@@ -102,6 +102,8 @@ export class ValuesNotPutBack {
   private readonly values = new ValuesRefused();
   /** Those the org was not asked to take: see {@link leave}. */
   private readonly left = new ValuesRefused();
+  /** Of them, the amounts of prices that take the org's: said with what to do of their own. */
+  private readonly atStandard = new ValuesRefused();
   /** The records short of a value, for either. */
   private readonly records = new Set<string>();
   /** Records nothing else of which was to be put back. */
@@ -212,7 +214,8 @@ export class ValuesNotPutBack {
 
   /**
    * A record that keeps what it holds in fields the restore sends for none
-   * (`leftAsHeld.ts`), and why.
+   * (`leftAsHeld.ts`), or a price the amount of the org's standard one
+   * (`restorePrices.ts`), and why.
    */
   leave(
     objectApiName: string,
@@ -222,7 +225,8 @@ export class ValuesNotPutBack {
     reason: string,
   ): void {
     if (fields.length === 0) return;
-    this.left.add(objectApiName, String(row.Id), fields, reason, leftOut);
+    const left = leftOut === 'standardPrice' ? this.atStandard : this.left;
+    left.add(objectApiName, String(row.Id), fields, reason, leftOut);
     this.records.add(keyOf(row));
   }
 
@@ -238,7 +242,7 @@ export class ValuesNotPutBack {
 
   /** Per field and reason, those the org refused first. */
   private list(): ValueRefused[] {
-    return [...this.values.list(), ...this.left.list()];
+    return [...this.values.list(), ...this.left.list(), ...this.atStandard.list()];
   }
 
   /** What the answer carries; undefined when the org took them all. */
@@ -257,6 +261,7 @@ export class ValuesNotPutBack {
       values.map((value) => `${valueRefusedOn(value)} (${value.reason})`).join('; ');
     const refused = this.values.list();
     const left = this.left.list();
+    const prices = this.atStandard.total();
     return (
       (refused.length > 0
         ? `; ${this.values.total()} left short of a value the org no longer takes` +
@@ -269,6 +274,13 @@ export class ValuesNotPutBack {
         ? `; ${this.left.total()} keep what the org holds in a field this restore does not write ` +
           `— ${said(left)}. The backup keeps the values: once that user may edit a field people ` +
           `fill in, ${this.again} puts it back`
+        : '') +
+      (prices > 0
+        ? `; ${prices} price(s) that use the standard price (UseStandardPrice) hold the amount of ` +
+          "that one in the org and not the backup's, as Salesforce requires — " +
+          `${this.atStandard.list().map(valueRefusedOn).join('; ')}. To put it back, give the ` +
+          'standard price of the product the amount of the backup, then run ' +
+          this.again
         : '')
     );
   }

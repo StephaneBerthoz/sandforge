@@ -332,6 +332,7 @@
       "notWritable": "o usuário com o qual o SandForge se conecta não pode gravá-lo",
       "notInOrg": "a org não o tem mais, ou o oculta do usuário com o qual o SandForge se conecta",
       "notRead": "não comparado: o usuário com o qual o SandForge se conecta não pode gravá-lo, e não foi possível ler o que a org contém",
+      "standardPrice": "ele usa o preço padrão, que tem outro valor na org",
       "notCompared_one": "{{fields}} não foi gravado nem comparado com o backup: a mesma restauração, levada até o fim, o compara e nomeia cada registro que contém outro valor.",
       "notCompared_other": "{{fields}} não foram gravados nem comparados com o backup: a mesma restauração, levada até o fim, os compara e nomeia cada registro que contém outro valor.",
       "notComparedSync_one": "{{fields}} não foi gravado nem comparado com o backup: uma restauração que inclua os registros alterados ou excluídos desde a execução, levada até o fim, o compara e nomeia cada registro que contém outro valor.",
@@ -3903,7 +3904,8 @@
     "restoreLeftOut": {
       "notWritable": "O usuário com que o SandForge se conecta não pode gravar este campo: o próprio Salesforce o preenche, ou esse usuário não tem acesso de edição a ele. Se ele é preenchido à mão, dê acesso de edição a esse usuário e restaure o mesmo backup de novo.",
       "notInOrg": "A org não tem mais este campo, ou o oculta do usuário com que o SandForge se conecta. O backup guarda os valores dele.",
-      "notCompared": "O usuário com que o SandForge se conecta não pode gravar este campo, e o que a org contém não pôde ser comparado com o backup. Restaure o mesmo backup de novo, com um usuário que leia este campo, para compará-los."
+      "notCompared": "O usuário com que o SandForge se conecta não pode gravar este campo, e o que a org contém não pôde ser comparado com o backup. Restaure o mesmo backup de novo, com um usuário que leia este campo, para compará-los.",
+      "standardPrice": "Os preços abaixo usam o preço padrão, e o Salesforce só aceita para eles o valor que o preço padrão do produto tem na org, que não é o do backup. Para recuperar o valor do backup, atribua-o a esse preço padrão e restaure o mesmo backup de novo."
     },
     "restoreNotReadBack": "Regravados, mas não relidos: o usuário com que o SandForge se conecta lê estes campos criptografados mascarados, ou a org não disse se ele tem a permissão Ver dados criptografados. Nada aqui diz, portanto, o que eles contêm agora. Contados como restaurados: {{objects}}.",
     "restoreRunNotKept": "A execução do Sync à qual este backup pertence não é mais guardada nesta máquina: não se sabe quando ela gravou pela última vez, então cada registro conta como alterado desde então.",

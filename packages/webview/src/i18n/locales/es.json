@@ -332,6 +332,7 @@
       "notWritable": "el usuario con el que se conecta SandForge no puede escribirlo",
       "notInOrg": "la org ya no lo tiene, o lo oculta al usuario con el que se conecta SandForge",
       "notRead": "no comparado: el usuario con el que se conecta SandForge no puede escribirlo, y no se pudo leer lo que contiene la org",
+      "standardPrice": "usa el precio estándar, que en la org tiene otro importe",
       "notCompared_one": "{{fields}} no se escribió ni se comparó con el respaldo: la misma restauración, llevada hasta el final, lo compara y nombra cada registro que contiene otro valor.",
       "notCompared_other": "{{fields}} no se escribieron ni se compararon con el respaldo: la misma restauración, llevada hasta el final, los compara y nombra cada registro que contiene otro valor.",
       "notComparedSync_one": "{{fields}} no se escribió ni se comparó con el respaldo: una restauración que incluya los registros modificados o eliminados desde la ejecución, llevada hasta el final, lo compara y nombra cada registro que contiene otro valor.",
@@ -3903,7 +3904,8 @@
     "restoreLeftOut": {
       "notWritable": "El usuario con el que se conecta SandForge no puede escribir este campo: Salesforce lo rellena por sí mismo, o ese usuario no tiene acceso de edición. Si se rellena a mano, dele acceso de edición y vuelva a restaurar el mismo respaldo.",
       "notInOrg": "La org ya no tiene este campo, o lo oculta al usuario con el que se conecta SandForge. El respaldo conserva sus valores.",
-      "notCompared": "El usuario con el que se conecta SandForge no puede escribir este campo, y lo que contiene la org no se pudo comparar con el respaldo. Vuelva a restaurar el mismo respaldo, con un usuario que lea este campo, para compararlos."
+      "notCompared": "El usuario con el que se conecta SandForge no puede escribir este campo, y lo que contiene la org no se pudo comparar con el respaldo. Vuelva a restaurar el mismo respaldo, con un usuario que lea este campo, para compararlos.",
+      "standardPrice": "Los precios de abajo usan el precio estándar, y Salesforce solo acepta para ellos el importe que el precio estándar de su producto tiene en la org, que no es el del respaldo. Para recuperar el importe del respaldo, asígneselo a ese precio estándar y vuelva a restaurar el mismo respaldo."
     },
     "restoreNotReadBack": "Reescritos, pero no releídos: el usuario con el que se conecta SandForge lee estos campos cifrados enmascarados, o la org no dijo si tiene «Ver datos cifrados». Nada aquí dice, por tanto, qué contienen ahora. Contados como restaurados: {{objects}}.",
     "restoreRunNotKept": "La ejecución de Sync a la que pertenece este respaldo ya no se conserva en este equipo: no se sabe cuándo escribió por última vez, así que cada registro cuenta como modificado desde entonces.",

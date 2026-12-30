@@ -172,6 +172,20 @@ export class StandardAmounts {
   }
 
   /**
+   * Of `prices`, those that take the amount of their standard one, as they say
+   * or as the record each updates does: for a write that sends them after the
+   * others. One the target would not tell of is not among them.
+   */
+  async followers(prices: readonly Row[]): Promise<ReadonlySet<Row>> {
+    const unsaid = this.query ? prices.filter(leavesItUnsaid) : [];
+    const told =
+      this.query && unsaid.length > 0
+        ? await this.followersAmong(this.query, unsaid, {}).catch(() => [])
+        : [];
+    return new Set([...prices.filter(usesTheStandardPrice), ...told.map(({ price }) => price)]);
+  }
+
+  /**
    * Give each of `prices` that uses the standard price the amount the target
    * holds that one at, changed in place; those of any other object, and those
    * whose amount is that one, are left as they are.

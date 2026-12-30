@@ -390,6 +390,16 @@ What a restore does, in order:
   no longer written, below. A slice of a set put back so counts as put back, and
   is listed with the field (`restoredBut` in `--json`): a restore of the set
   takes it up again, and puts it back whole once the org takes that value
+- Puts the prices that use the standard price (`UseStandardPrice`) back after
+  the others, and at the amount the org holds the standard price of their
+  product at by then: Salesforce takes no other for them. A backup that holds
+  both puts both back as they were. Where the standard price is not in the
+  backup and has another amount since, the price keeps that one and its other
+  fields go back: `valuesRefused` names its `UnitPrice`, with `leftOut:
+  "standardPrice"` under `--json`, and the restore is partial, exit code 3.
+  Give the standard price the amount of the backup, then run the same restore:
+  the price takes it. Where the org would not let its standard prices be read,
+  a line of the log says so, and each price goes at the amount of the backup
 - Lifts the masking it reverses, once it proved it: a checkpoint read
   before that masking is rewound to, a rewind undone and a checkpoint
   replayed without a question about it. Proved means every row the masking
