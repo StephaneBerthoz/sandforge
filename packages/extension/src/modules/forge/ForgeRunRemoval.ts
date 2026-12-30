@@ -103,7 +103,7 @@ import {
   type LaterPart,
   type ModifiedLater,
 } from './changedAtResume.js';
-import { asItWas, changesBefore } from './changedBefore.js';
+import { asItWas, changesBefore, type ChangesFound } from './changedBefore.js';
 import {
   byItsCreator,
   ChangesWhileWriting,
@@ -292,6 +292,15 @@ export interface RunRecords {
   /** What someone had changed of them before the run wrote to them again, where they are read from its journal. */
   readonly changedBefore?: readonly ForgeLastModified[];
 }
+
+/** What a run found changed of a part's records before it wrote to them again, wherever it kept it. */
+const changesFoundBy = ({
+  span,
+  records,
+}: Pick<PartRead, 'span' | 'records'>): readonly ForgeLastModified[] => [
+  ...(span.lastModified ?? []),
+  ...(records.changedBefore ?? []),
+];
 
 /** The records of a plan held in memory, as a removal reads them: each object one page. */
 export function runRecordsOf(plan: readonly ForgeRunObjectRecords[]): RunRecords {
@@ -2320,6 +2329,8 @@ async function recordsRemoved(
   }));
   /** The run's records as they were handed over: what is said gone, or left. */
   const handed = recordsOfParts(taken.map((part) => part.records));
+  /** What someone had changed of what the run wrote, before it wrote to it again: see `changedBefore`. */
+  const foundBefore = changesBefore(taken.flatMap(changesFoundBy));
   org.dates?.taking(handed);
   /**
    * The records the removal takes: those handed over, and the platform's
@@ -2355,10 +2366,7 @@ async function recordsRemoved(
       if (!objectsIn(part.records).includes(objectApiName)) continue;
       const snapshot = emptySnapshot();
       part.snapshots.set(objectApiName, snapshot);
-      const before = changesBefore([
-        ...(part.span.lastModified ?? []),
-        ...(part.records.changedBefore ?? []),
-      ]).get(objectApiName);
+      const before = changesBefore(changesFoundBy(part)).get(objectApiName);
       let at = 0;
       for await (const page of part.records.pages(objectApiName)) {
         if (stopped()) return untouched();
@@ -2611,7 +2619,7 @@ async function recordsRemoved(
     }
   }
   if (copies.length > 0) {
-    records = await withCopies(records, copies, snapshots, objectOfPrefix);
+    records = await withCopies(records, copies, { snapshots, objectOfPrefix, foundBefore });
     for (const { objectApiName, copies: of } of copies) copiesCount.set(objectApiName, of.length);
     total = records.objects.reduce((sum, object) => sum + object.count, 0);
     // Described once already, but for an object only its copies bring: the
@@ -2654,6 +2662,7 @@ async function recordsRemoved(
         byParts: options.countedByParts,
         alongside: options.otherParts ?? [],
         takesChanged: options.includeChanged,
+        foundBefore,
       })
     : {};
   const changed = new Set<string>();
@@ -4735,8 +4744,15 @@ async function deletable(
 async function withCopies(
   records: RunRecords,
   copies: PlatformCopies,
-  snapshots: Map<string, ObjectSnapshot>,
-  objectOfPrefix: Map<string, string>,
+  {
+    snapshots,
+    objectOfPrefix,
+    foundBefore,
+  }: {
+    snapshots: Map<string, ObjectSnapshot>;
+    objectOfPrefix: Map<string, string>;
+    foundBefore: ChangesFound;
+  },
 ): Promise<RunRecords> {
   const extra = new Map(copies.map(({ objectApiName, copies: of }) => [objectApiName, of]));
   const keys = new Set(copies.flatMap(({ copies: of }) => of.map((copy) => recordKey(copy.id))));
@@ -4756,7 +4772,9 @@ async function withCopies(
     // Their places come after the object's own records, however many its pages hold.
     let at = 0;
     for await (const page of records.pages(objectApiName)) at += page.length;
-    for (const { modified, change } of of) {
+    for (const { id, modified, change } of of) {
+      const before = change && foundBefore.get(objectApiName)?.get(recordKey(id));
+      if (before) (snapshot.before ??= new Map()).set(at, before);
       if (change) (snapshot.changes ??= new PlaceChanges()).set(at, change);
       snapshot.modified.set(at++, modified);
     }
@@ -4845,6 +4863,7 @@ async function changesWhileWriting(
     byParts: CountedByParts | undefined;
     alongside: readonly RunPartAlongside[];
     takesChanged: boolean;
+    foundBefore: ChangesFound;
   },
 ): Promise<{ changes: ChangesWhileWriting; counted?: ForgeRemovalCount }> {
   /**
@@ -4914,12 +4933,18 @@ async function changesWhileWriting(
     ],
     from,
   );
+  changes.before = from.foundBefore;
   await changes.learn(
     (function* (): Generator<[LastChange, string, Wrote]> {
       yield* read();
       for (const { objectApiName, copies: of } of copies) {
-        for (const { change } of of) {
-          for (const span of change ? spans : []) if (change) yield [change, objectApiName, span];
+        const before = from.foundBefore.get(objectApiName);
+        for (const { id, change } of of) {
+          if (!change) continue;
+          const found = (before?.get(recordKey(id)) ?? []).map((was) => asItWas(change, was));
+          for (const each of [change, ...found]) {
+            for (const span of spans) yield [each, objectApiName, span];
+          }
         }
       }
       // Who had changed a record a later part wrote under, as it found it.
@@ -5929,7 +5954,19 @@ class DependentsCheck {
   /** Whether someone else than the run's user changed a record that hangs from one of the run as it wrote. */
   private theirs(row: Readonly<Record<string, unknown>>, object: string, span: PartSpan): boolean {
     const wrote = this.writingWith(row, span);
-    return this.context.changes?.whose(lastChangeOf(row), object, wrote) === 'someone';
+    return this.context.changes?.whose(this.changeOf(row, object), object, wrote) === 'someone';
+  }
+
+  /**
+   * The last change of a record that hangs from one of the run: as the run
+   * found it before it gave the record the platform made with its own what
+   * the source's held, where the run alone wrote to it since.
+   */
+  private changeOf(row: Readonly<Record<string, unknown>>, object: string): LastChange {
+    const last = lastChangeOf(row);
+    if (typeof row.Id !== 'string' || !byItsCreator(last)) return last;
+    const found = this.context.changes?.before.get(object)?.get(recordKey(row.Id))?.at(-1);
+    return found ? asItWas(last, found) : last;
   }
 
   /** Whether the removal is told the record goes with its parent: see {@link RunRemovalOptions.goesWithParent}. */
@@ -7013,7 +7050,7 @@ class DependentsCheck {
       records.map((record) => {
         const row = (record ?? {}) as Record<string, unknown>;
         const span = this.spanUnder(String(row[field]));
-        return [lastChangeOf(row), object, this.writingWith(row, span)] as const;
+        return [this.changeOf(row, object), object, this.writingWith(row, span)] as const;
       }),
     );
     const unknown = new Map<string, string>();
@@ -7260,7 +7297,8 @@ class DependentsCheck {
       runUser !== undefined && creator === runUser
         ? this.context.spans.find(({ start, end }) => created >= start && created <= end)
         : undefined;
-    const leftAsMade = modifier === undefined ? modified <= created : modifier === runUser;
+    const leftAsMade =
+      !theirs && (modifier === undefined ? modified <= created : modifier === runUser);
     const madeByHand = byHand(creator, created);
     const doneByHand = madeByHand || byHand(modifier, modified);
     if (madeWith && leftAsMade && modified <= madeWith.end && !doneByHand) return false;

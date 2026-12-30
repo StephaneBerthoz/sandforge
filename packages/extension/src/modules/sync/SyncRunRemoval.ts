@@ -424,14 +424,19 @@ async function endOnOrgClock(
  * what it counted for the next, by the run's id. And what tells it, and a
  * restore of the run's backup, of the records the run wrote over
  * (`WrittenOverChanges`), when it did. What the run was told of while a call
- * of it waited to go again is theirs whoever made it (`changedAsItWrote`).
+ * of it waited to go again is theirs whoever made it (`changedAsItWrote`), and
+ * what it found changed of either before it wrote to it again tells the change
+ * its own write hides (`SyncRunKept.changedBefore`).
  */
 export function whoChanged(
   run: SyncRunKept,
   org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
   runUserId = run.runUserId,
 ): {
-  options: Pick<RunRemovalOptions, 'readWhoChanged' | 'ofPart' | 'changedAsItWrote'>;
+  options: Pick<
+    RunRemovalOptions,
+    'readWhoChanged' | 'ofPart' | 'lastModified' | 'changedAsItWrote'
+  >;
   wroteOver?: WrittenOverChanges;
 } {
   const created = syncRemovalPlan(run, true).map(({ objectApiName, ids }) => ({
@@ -444,7 +449,11 @@ export function whoChanged(
     ...(runUserId ? { runUserId } : {}),
   });
   const ofPart = { part: run.runId, created, ...(wroteOver ? { wroteOver } : {}) };
-  const told = run.changedAsItWrote ? { changedAsItWrote: run.changedAsItWrote } : {};
+  const { changedBefore: lastModified, changedAsItWrote } = run;
+  const told = {
+    ...(lastModified ? { lastModified } : {}),
+    ...(changedAsItWrote ? { changedAsItWrote } : {}),
+  };
   return {
     options: { readWhoChanged: true, ofPart, ...told },
     ...(wroteOver ? { wroteOver } : {}),

@@ -6,10 +6,16 @@
  * target makes. The target dates each write, and refuses alone the record
  * changed after the date an update is held to.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiName, AutopilotEdge, ExecutionPlan } from '@sandforge/shared';
-import { fakeId, RUN, workedInTarget, type WorkedInTarget } from '../../test/workedInTarget.js';
-import { AutopilotExecutor } from './AutopilotExecutor.js';
+import {
+  COLLEAGUE,
+  fakeId,
+  RUN,
+  workedInTarget,
+  type WorkedInTarget,
+} from '../../test/workedInTarget.js';
+import { AutopilotExecutor, type AutopilotRunOptions } from './AutopilotExecutor.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
@@ -48,7 +54,12 @@ const planOf = (objects: readonly string[]): ExecutionPlan =>
   }) as unknown as ExecutionPlan;
 
 /** A run of `source`, an object a wave, into `target`. */
-async function run(target: WorkedInTarget, source: Record<string, Row[]>, edges: AutopilotEdge[]) {
+async function run(
+  target: WorkedInTarget,
+  source: Record<string, Row[]>,
+  edges: AutopilotEdge[],
+  kept?: AutopilotRunOptions['kept'],
+) {
   const objects = Object.keys(source);
   const update = vi.fn(
     async (_object: string, records: Row[], condition?: { unmodifiedSince: number }) =>
@@ -84,11 +95,18 @@ async function run(target: WorkedInTarget, source: Record<string, Row[]>, edges:
     edges,
     [],
     new Map(objects.map((name) => [name, source[name].length])),
+    undefined,
+    undefined,
+    kept ? { kept } : {},
   );
   return { result, update };
 }
 
 describe('an Autopilot run whose records someone opens before it is through with them', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   /** Two contacts whose manager the page holds after them. */
   const CONTACTS = {
     Contact: [
@@ -124,6 +142,31 @@ describe('an Autopilot run whose records someone opens before it is through with
       },
     ]);
     expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  it('tells what keeps the run who had changed a contact otherwise, before the update that hides it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T09:00:00.000Z') });
+    let edited: unknown;
+    const target = contactsTarget((_object, { edit, named, serverTime }) => {
+      // Twenty seconds on: past what the save of a record, or an automation, does.
+      for (let n = 0; n < 10; n++) void serverTime();
+      edit('Roe', { Phone: '0102030405' });
+      edited = named('Roe').LastModifiedDate;
+    });
+    const changedBefore = vi.fn();
+
+    await run(target, CONTACTS, MANAGED, {
+      insert: (_object, _rows, send) => send(),
+      update: (_object, _rows, send) => send(),
+      changedBefore,
+    });
+
+    const { Id: id, LastModifiedById } = target.named('Roe');
+    expect(LastModifiedById).toBe(RUN);
+    expect(changedBefore.mock.lastCall?.[0]).toMatchObject({
+      objectApiName: 'Contact',
+      before: [{ id, at: edited, by: COLLEAGUE }],
+    });
   });
 
   it('says nothing, and gives every lookup, where nobody touched its records', async () => {

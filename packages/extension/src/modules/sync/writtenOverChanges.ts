@@ -36,6 +36,7 @@ import {
   type RunPartNamed,
   type Wrote,
 } from '../forge/changedWhileWriting.js';
+import { changesBefore, type ChangesFound } from '../forge/changedBefore.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { aheadAt, type ClockReading } from './clockReadings.js';
@@ -67,6 +68,11 @@ export interface WrittenOverRun {
    * that run's doing, and its removal's.
    */
   found?: HeldStamps;
+  /**
+   * What the run itself found changed of its records before it wrote to them
+   * again: whose the last change of one is, where the org names the run's.
+   */
+  foundBefore?: ChangesFound;
   /** When it wrote, on the org's clock: read once, the first time it is needed. */
   wrote: () => Promise<Wrote>;
   /** Whether {@link wrote} tells pauses: what its own user changed is then looked at too. */
@@ -165,7 +171,7 @@ export class WrittenOverChanges {
     const users = new Set(this.run.users.map(keyOf));
     const asked = rows.flatMap((row) => {
       if (typeof row.Id !== 'string' || this.verdicts.has(keyOf(row.Id))) return [];
-      const change = this.changeOf(row, created);
+      const change = this.changeOf(objectApiName, row, created);
       const own = change.modifier === undefined || users.has(keyOf(change.modifier));
       return own && !this.run.paused ? [] : [{ key: keyOf(row.Id), change }];
     });
@@ -234,7 +240,7 @@ export class WrittenOverChanges {
       const columns = byIt ? LAST_CHANGE_COLUMNS : WHO_CHANGED_COLUMNS;
       try {
         for (const row of await readRecordsById(this.org, objectApiName, columns, ids)) {
-          count.since(objectApiName, this.changeOf(row, byIt), wrote);
+          count.since(objectApiName, this.changeOf(objectApiName, row, byIt), wrote);
         }
       } catch {
         // Not told who changed them: they count as changed by no one, which
@@ -258,8 +264,18 @@ export class WrittenOverChanges {
    * The last change of a record. Nothing in the row of one older than the run
    * says how soon after its creation it came.
    */
-  private changeOf(row: Readonly<Record<string, unknown>>, created: boolean): LastChange {
-    const found = typeof row.Id === 'string' ? this.run.found?.[keyOf(row.Id)] : undefined;
+  private changeOf(
+    objectApiName: string,
+    row: Readonly<Record<string, unknown>>,
+    created: boolean,
+  ): LastChange {
+    const key = keyOf(String(row.Id));
+    const { users, foundBefore } = this.run;
+    const { LastModifiedById: by } = row;
+    const byTheRun = users.length === 0 || users.some((user) => keyOf(user) === keyOf(String(by)));
+    const found =
+      this.run.found?.[key] ??
+      (byTheRun ? foundBefore?.get(objectApiName)?.get(key)?.at(-1) : undefined);
     const change = lastChangeOf(
       found ? { ...row, LastModifiedDate: found.at, LastModifiedById: found.by } : row,
     );
@@ -280,6 +296,23 @@ export interface OverwritingRun {
   realtime?: true;
   pauses?: readonly WritingPause[];
   changedAsItWrote?: readonly string[];
+  heldBefore?: HeldStamps;
+  changedBefore?: SyncRunKept['changedBefore'];
+}
+
+/**
+ * What the run found changed of what it wrote over, once it had: a change its
+ * first write found is among the values from before, which are given back.
+ */
+function changedOnceWrittenOver({ heldBefore = {}, changedBefore }: OverwritingRun): ChangesFound {
+  return changesBefore(
+    (changedBefore ?? []).map((object) => ({
+      ...object,
+      before: (object.before ?? []).filter(
+        ({ id, at }) => !(Date.parse(at) <= Date.parse(heldBefore[keyOf(id)]?.at ?? '')),
+      ),
+    })),
+  );
 }
 
 /**
@@ -349,6 +382,7 @@ export function changesOfOverwritten(
     writer: writerOnce(org),
     spans: run.removal?.removalSpans ?? [],
     ...(run.changedAsItWrote ? { changedAsItWrote: run.changedAsItWrote } : {}),
+    foundBefore: changedOnceWrittenOver(run),
   });
 }
 

@@ -13,7 +13,12 @@
  */
 
 import path from 'node:path';
-import type { EarlierCopies, EarlierRunsUnread, RunCheckpointTaken } from '@sandforge/shared';
+import type {
+  EarlierCopies,
+  EarlierRunsUnread,
+  ForgeLastModified,
+  RunCheckpointTaken,
+} from '@sandforge/shared';
 import {
   earlierCopiesFound,
   type CountInTarget,
@@ -152,6 +157,11 @@ export class AutopilotRunKeeper {
     const outcomes = await send();
     void taken(this.recorder.writing?.(objectApiName, rows, true));
     return outcomes;
+  }
+
+  /** Of its records it is about to write to again, those someone changed meanwhile: its removal keeps them. */
+  changedBefore(found: ForgeLastModified): void {
+    this.recorder.changedBefore?.(found);
   }
 
   /**

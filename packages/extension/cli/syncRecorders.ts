@@ -6,7 +6,7 @@
 import { bothLines, type CallLine } from '../src/core/engine/callLines.js';
 import { ChangedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import type { WriterCalls } from '../src/modules/sync/BulkDataWriter.js';
-import type { SyncExecutionResult } from '@sandforge/shared';
+import type { ForgeLastModified, SyncExecutionResult } from '@sandforge/shared';
 import {
   OverwritesRead,
   pausesKept,
@@ -51,6 +51,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   broughtBackNoMore(): Array<{ objectApiName: string; ids: string[] }>;
   /** The relations it kept what they hold of, as the run's file reads them back (`SyncRunKept.relationsKept`). */
   keptRelations(): SyncRunKept['relationsKept'];
+  /** What it found changed before it wrote to it again, as the run's file reads it back (`SyncRunKept.changedBefore`). */
+  foundChanged(): { changedBefore?: readonly ForgeLastModified[] };
   /**
    * How many of its calls the org answered, or broke once they were out: a
    * call that may have written, whatever its answer said.
@@ -67,6 +69,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   /** Of those, the ones Salesforce brings back no more, kept the same way. */
   const lostByObject = new Map<string, Map<string, string>>();
   let keptRelations: SyncRunKept['relationsKept'];
+  const changedBefore: ForgeLastModified[] = [];
   /** Keep `ids` in `among`, each once. */
   const keepOnce = (
     among: Map<string, Map<string, string>>,
@@ -200,6 +203,10 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       if (ids.length === 0) return;
       keptRelations = { backup, ids: [...new Set([...(keptRelations?.ids ?? []), ...ids])] };
     },
+    changedBefore: (found) => {
+      changedBefore.push(found);
+    },
+    foundChanged: () => (changedBefore.length > 0 ? { changedBefore } : {}),
     overwrittenCount: () => overwrites.count,
     createdOfNoRow: () => createdOfNoRow,
     flush: async () => undefined,
@@ -273,6 +280,11 @@ export function bothRecorders(
     overwriting: (objectApiName, backup, ids, held, again) => {
       summary.overwriting?.(objectApiName, backup, ids);
       file.overwriting?.(objectApiName, backup, ids, held, again);
+    },
+    // Of the records it writes again, those someone changed meanwhile: --remove keeps them.
+    changedBefore: (found) => {
+      summary.changedBefore?.(found);
+      file.changedBefore?.(found);
     },
     // The job an update or an upsert is, named in the run's file before the job is closed.
     overwriteOpened: (objectApiName, job) => file.overwriteOpened?.(objectApiName, job),

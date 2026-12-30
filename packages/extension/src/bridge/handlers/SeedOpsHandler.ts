@@ -2890,7 +2890,7 @@ export class SeedOpsHandler implements DomainHandler {
         // The contact role the platform writes with each of the run's
         // opportunities, read: the role the seed generated for that contact
         // is linked to it and given its fields, not written beside it.
-        ...seedTargetOf(conn, kept?.callsOut),
+        ...seedTargetOf(conn, kept),
         planBuilder,
         fieldMapper,
         referenceLinker,

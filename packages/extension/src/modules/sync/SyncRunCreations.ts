@@ -842,6 +842,13 @@ const relationsKeptSchema = z.object({
 const runUserSchema = z.object({ runUser: idSchema });
 
 /**
+ * A line written before a call that writes again to records the run wrote:
+ * of those, the ones someone had changed meanwhile, which the org names the
+ * run for from then on (`SyncCreationRecorder.changedBefore`).
+ */
+const changedBeforeSchema = z.object({ changedBefore: lastModifiedSchema.element });
+
+/**
  * A line that says how far the target's clock stood ahead of this machine's
  * as the run wrote (`ClockReading`): one read once the file has begun, one
  * more after the line of the run's end. Never waited for by a write; none for
@@ -1281,6 +1288,14 @@ export interface SyncRunKept
    */
   changedAsItWrote?: string[];
   /**
+   * Of the records it wrote, those someone changed before it wrote to them
+   * again — the lookups of its second pass —, per object, each with when and
+   * by whom as the run found it: the org names the run as the last to have
+   * modified each, and its removal took them for its own. Absent when none,
+   * and from a run kept before 1.96.0, which did not look.
+   */
+  changedBefore?: readonly ForgeLastModified[];
+  /**
    * The records of the target it deleted, per object in the order it first
    * deleted some, as the source had deleted them: what its removal brings
    * back from the recycle bin. Those of a call it never read the answer of
@@ -1495,6 +1510,7 @@ export function readRunFile(
   const copiedOf = new Set<string>();
   /** How far the target's clock stood from this machine's, as it was read. */
   const clock: ClockReading[] = [];
+  const changedBefore: ForgeLastModified[] = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     const value = parseLine(line);
@@ -1748,6 +1764,11 @@ export function readRunFile(
       runUser = user.data.runUser;
       continue;
     }
+    const found = changedBeforeSchema.safeParse(value);
+    if (found.success) {
+      changedBefore.push(found.data.changedBefore);
+      continue;
+    }
     const clocked = clockSchema.safeParse(value);
     if (clocked.success) {
       clock.push(clocked.data.clock);
@@ -1820,6 +1841,7 @@ export function readRunFile(
     ...(updatesOpen.length > 0 ? { updatesOpen } : {}),
     ...(heldBefore.size > 0 ? { heldBefore: Object.fromEntries(heldBefore) } : {}),
     ...theirs.kept,
+    ...(changedBefore.length > 0 ? { changedBefore } : {}),
     ...(unkeptByObject.size > 0
       ? {
           unkept: [...unkeptByObject].map(([objectApiName, fields]) => ({
@@ -2091,7 +2113,7 @@ export function asMadeAgain(run: SyncRunKept): SyncRunKept {
   );
   if (made.size === 0) return run;
   const now = (id: string): string => made.get(id.slice(0, 15)) ?? id;
-  const { overwritten, copies, heldBefore, changedAsItWrote, removal } = run;
+  const { overwritten, copies, heldBefore, changedAsItWrote, changedBefore, removal } = run;
   const { removalLeft, restoreLeft } = removal ?? {};
   return {
     ...run,
@@ -2110,6 +2132,14 @@ export function asMadeAgain(run: SyncRunKept): SyncRunKept {
         }
       : {}),
     ...(changedAsItWrote ? { changedAsItWrote: changedAsItWrote.map(now) } : {}),
+    ...(changedBefore
+      ? {
+          changedBefore: changedBefore.map((object) => ({
+            ...object,
+            before: (object.before ?? []).map((change) => ({ ...change, id: now(change.id) })),
+          })),
+        }
+      : {}),
     removal: {
       ...removal,
       ...(removalLeft ? { removalLeft: removalLeft.map(now) } : {}),
@@ -2413,6 +2443,13 @@ export interface SyncCreationRecorder {
    * were written: written at once, dated now, as when it last wrote.
    */
   touched?(objectApiName: string, rows: number): void;
+  /**
+   * The run is about to write again to records it wrote, some of which someone
+   * changed meanwhile: `found`, each as the run finds it
+   * (`SyncRunKept.changedBefore`). Written at once, before the line of the
+   * call: a run killed in between keeps what tells them.
+   */
+  changedBefore?(found: ForgeLastModified): void;
   /**
    * A call is about to write over `ids` of `objectApiName`, records the
    * target holds whose values from before went to `backup` first: written at
@@ -2979,6 +3016,10 @@ export class SyncRunCreations {
       touched: (objectApiName, rows) => {
         if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;
         append({ touched: { object: objectApiName, rows, at: new Date().toISOString() } });
+      },
+      changedBefore: (found) => {
+        const line = changedBeforeSchema.safeParse({ changedBefore: found });
+        if (queued && line.success) append(line.data);
       },
       overwriting: (objectApiName, backup, ids, held, again = []) => {
         if (!objectSchema.safeParse(objectApiName).success) return;

@@ -20,7 +20,7 @@ const ASKED_BY = { fake: 'shared' };
 
 export const RUN = '005000000000001AAA';
 export const COLLEAGUE = '005000000000002AAA';
-const EIGHT = Date.parse('2026-10-14T08:00:00.000Z');
+export const EIGHT = Date.parse('2026-10-14T08:00:00.000Z');
 export const NINE = Date.parse('2026-10-14T09:00:00.400Z');
 export const dated = (at: number): string =>
   new Date(Math.floor(at / 1_000) * 1_000).toISOString().replace('Z', '+0000');

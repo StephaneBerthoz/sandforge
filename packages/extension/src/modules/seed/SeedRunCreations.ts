@@ -52,7 +52,12 @@
  * summary kept what it created in memory alone.
  */
 
-import type { ApiName, RunCheckpointTaken, SeedRunDropped } from '@sandforge/shared';
+import type {
+  ApiName,
+  ForgeLastModified,
+  RunCheckpointTaken,
+  SeedRunDropped,
+} from '@sandforge/shared';
 import {
   asMadeAgain,
   IDS_PER_LINE,
@@ -267,6 +272,11 @@ export interface SeedRunRecorder {
    */
   wroteAgain(objectApiName: ApiName, ids: readonly string[]): void;
   /**
+   * The run is about to write again to records it created, some of which
+   * someone changed meanwhile (`SyncCreationRecorder.changedBefore`).
+   */
+  changedBefore?(found: ForgeLastModified): void;
+  /**
    * The run took `taken`, a checkpoint of what it writes, before its first
    * write: written with the file's first line, never alone, a run that writes
    * nothing leaving no file and deleting its checkpoint
@@ -419,6 +429,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
           ids.filter((id) => noted.has(id.slice(0, 15))),
           (line) => recorder.note(objectApiName, line),
         ),
+      changedBefore: (found) => recorder.changedBefore?.(found),
       checkpoint: (taken) => recorder.checkpoint?.(taken),
       runUser: (userId) => {
         if (!forgotten) recorder.runUser?.(userId);

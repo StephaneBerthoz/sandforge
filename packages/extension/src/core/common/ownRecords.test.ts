@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { idOf, manager, SharedOrg } from '../../test/sharedOrg.js';
+import type { ForgeLastModified } from '@sandforge/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { ChangedBefore } from '../../modules/forge/changedBefore.js';
+import { COLLEAGUE, EIGHT, idOf, manager, SharedOrg } from '../../test/sharedOrg.js';
 import { asThePlatformLeft, notSaidWhy, type RowToFill } from './fillWhereLeft.js';
 import { HELD_AT_MOST, OwnRecords, takenOf } from './ownRecords.js';
 import type { WriteCondition } from './updateUnlessChanged.js';
@@ -67,6 +69,31 @@ describe('the updates of a run to its own records', () => {
     expect(own.said().valuesSetSince).toEqual([
       { objectApiName: 'OpportunityContactRole', field: 'Role', count: 1, recordIds: [idOf(2)] },
     ]);
+  });
+
+  it('are told apart, before they go, of the records someone had changed, the org’s own only where the run gives them back', async () => {
+    const changed = async (withMatched: boolean): Promise<Array<string | undefined>> => {
+      const org = new SharedOrg(4);
+      // The second the run wrote over is of the org's own: made long before, by its colleague.
+      for (const n of [2, 3])
+        Object.assign(org.records.get(idOf(n)) ?? {}, { CreatedById: COLLEAGUE });
+      for (const n of [1, 2]) org.edit(idOf(n), { Phone: '0102030405' });
+      const keep = vi.fn((_: ForgeLastModified) => undefined);
+      const before = new ChangedBefore(new Date(EIGHT), keep, 0, withMatched);
+      const own = new OwnRecords(org.query, org.clock, org.user, before);
+
+      await own.update('Contact', owing(4), sendTo(org), {
+        matched: ({ Id }) => Id === idOf(2) || Id === idOf(3),
+      });
+
+      expect(org.sent).toHaveLength(4);
+      const found = keep.mock.calls.flatMap(([{ before: records = [] }]) => records);
+      expect(new Set(found.map(({ by }) => by))).toEqual(new Set([COLLEAGUE]));
+      return [...new Set(found.map(({ id }) => id))];
+    };
+
+    expect(await changed(true)).toEqual([idOf(1), idOf(2)]);
+    expect(await changed(false)).toEqual([idOf(1)]);
   });
 
   it('say of a record the org would not say of that it was not set', async () => {

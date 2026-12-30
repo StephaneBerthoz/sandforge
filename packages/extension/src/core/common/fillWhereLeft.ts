@@ -151,9 +151,10 @@ export class OrgToFill {
 
   /**
    * @param user - Reads the Id of the user the run writes as; absent, it is not known.
-   * @param writesOver - Told of the records of a call the run made itself, as
-   *   read, with their dates, right before it writes to them: the org then
-   *   names the run as the last to have modified each.
+   * @param writesOver - Told of the records of a call, as read, with their
+   *   dates, right before the run writes to them: the org then names the run
+   *   as the last to have modified each. Those it made itself, and apart,
+   *   `matched`, those the org held before it.
    */
   constructor(
     private readonly query: SoqlQuery,
@@ -162,7 +163,8 @@ export class OrgToFill {
     readonly writesOver?: (
       objectApiName: string,
       records: ReadonlyArray<Readonly<Record<string, unknown>>>,
-    ) => void,
+      matched?: true,
+    ) => void | Promise<void>,
   ) {}
 
   /** The user the run writes as, asked once; undefined when the org does not say. */
@@ -227,19 +229,21 @@ async function leaveWhatWasSet(
   return fieldsOf(row).length > 0;
 }
 
-/** Tell `org` of the records of `rows` the run made and is about to write to: see {@link OrgToFill.writesOver}. */
-function tellWrittenOver(
+/** Tell `org` of the records of `rows` the run is about to write to: see {@link OrgToFill.writesOver}. */
+async function tellWrittenOver(
   objectApiName: string,
   rows: readonly RowToFill[],
   read: ReadonlyMap<string, Record<string, unknown>>,
   org: OrgToFill,
   { matched }: WhereLeft,
-): void {
-  const records = rows.flatMap((row) => {
-    const record = matched?.(row) === true ? undefined : read.get(keyOf(row['Id']));
-    return record ? [record] : [];
-  });
-  if (records.length > 0) org.writesOver?.(objectApiName, records);
+): Promise<void> {
+  const [made, held]: Array<Array<Record<string, unknown>>> = [[], []];
+  for (const row of rows) {
+    const record = read.get(keyOf(row['Id']));
+    if (record) (matched?.(row) === true ? held : made).push(record);
+  }
+  if (made.length > 0) await org.writesOver?.(objectApiName, made);
+  if (held.length > 0) await org.writesOver?.(objectApiName, held, true);
 }
 
 /**
@@ -310,7 +314,7 @@ export async function fillWhereLeft<A>({
             ...(some ? {} : { theirs: 'nothing left' }),
           });
         }
-        tellWrittenOver(objectApiName, sent, read, org, left);
+        await tellWrittenOver(objectApiName, sent, read, org, left);
         return found;
       }),
     send: async (these, condition) => {
@@ -384,7 +388,8 @@ export async function whatIsLeftToFill({
       const some = !record || (await leaveWhatWasSet(row, record, org, left));
       (some ? toSend : nothingLeft).push(row);
     }
-    if (read instanceof Map) tellWrittenOver(objectApiName, toSend.slice(before), read, org, left);
+    if (!(read instanceof Map)) continue;
+    await tellWrittenOver(objectApiName, toSend.slice(before), read, org, left);
   }
   return { toSend, nothingLeft, unread, ...(unread.length > 0 ? { why } : {}) };
 }

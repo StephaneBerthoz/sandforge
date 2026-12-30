@@ -1658,6 +1658,31 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     expect(madeAgainCount(run)).toBe(1);
   });
 
+  it('keeps what someone had changed before the run wrote to it again, under the id the record has now', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const [was, now] = [fakeId('001', 1), fakeId('001', 9)];
+    const change = { at: '2026-10-14T08:00:30.000+0000', by: fakeId('005', 42) };
+    const found = (id: string) => [
+      { objectApiName: 'Account', records: 0, by: [], before: [{ id, ...change }] },
+    ];
+    // Of a run that wrote nothing yet: no file begins on it.
+    recorder.changedBefore?.(found(was)[0]);
+    await recorder.flush();
+    expect(files.size).toBe(0);
+
+    recorder.note('Account', [was]);
+    recorder.changedBefore?.(found(was)[0]);
+    recorder.writing?.('Account', 1);
+    await recorder.end({ status: 'success' });
+
+    expect((await store.get('run-1'))?.changedBefore).toEqual(found(was));
+    expect((await store.get('run-1'))?.linesUnread).toBeUndefined();
+    await store.updateRemoval('run-1', (state) => ({ ...state, madeAgain: { [was]: now } }));
+    expect((await store.get('run-1'))?.changedBefore).toEqual(found(now));
+  });
+
   it('reads a run whose record the removal of a later one made again under the id it has now', async () => {
     const { deps } = memoryDisk();
     const store = new SyncRunCreations(deps);

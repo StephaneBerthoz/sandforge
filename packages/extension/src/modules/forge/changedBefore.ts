@@ -39,6 +39,16 @@ const keyOf = (id: string): string => id.slice(0, 15);
 /** How far the org's clock is taken to stand behind this machine's at most: a record it dates before is not of the run. */
 const CLOCK_BEHIND_MS = 10 * 60_000;
 
+/** The changes a run found before it wrote to a record again, by object and by the key of the record. */
+export type ChangesFound = ReadonlyMap<string, ReadonlyMap<string, readonly ForgeChangeBefore[]>>;
+
+/** What keeps the changes {@link ChangedBefore} finds in the journal of a run, a line each time; nothing for a run without one. */
+export function linesOf(
+  journal: { keepStamps(line: string): void } | undefined,
+): (found: ForgeLastModified) => void {
+  return (found) => journal?.keepStamps(lastModifiedLine([found]));
+}
+
 /** See the module's comment: one for each run. */
 export class ChangedBefore {
   private readonly held = new Map<string, Map<string, ForgeChangeBefore[]>>();
@@ -49,16 +59,35 @@ export class ChangedBefore {
 
   /**
    * @param startedAt - When the run began, on this machine's clock.
-   * @param journal - The run's, where it has one: a line is written at once.
+   * @param keep - Told of them at once, before the call goes: writes them down
+   *   where the run keeps what it created.
    * @param atMost - How many records are held for the run's result: past
-   *   them, they are in its journal alone, as the ids of the run are.
+   *   them, they are where `keep` puts them alone, as the ids of the run are.
+   * @param withMatched - Whether those of the org's own the run wrote over are
+   *   kept too: a removal of it gives them back their values from before.
    */
   constructor(
     startedAt: Date,
-    private readonly journal?: { keepStamps(line: string): void },
+    private readonly keep?: (found: ForgeLastModified) => void,
     private readonly atMost = Number.POSITIVE_INFINITY,
+    readonly withMatched = false,
   ) {
     this.since = startedAt.getTime() - CLOCK_BEHIND_MS;
+  }
+
+  /**
+   * Keep those of `rows` someone changed, records of the org's own a key
+   * matched, as the run finds them right before it writes to them again:
+   * those whose last change since it began is not of `writer`, the user it
+   * writes as. They are older than the run: when they were made tells nothing.
+   */
+  foundMatched(objectApiName: string, rows: readonly Row[], writer: string): void {
+    const before = rows.flatMap((row): ForgeChangeBefore[] => {
+      const { Id: id, LastModifiedDate: at, LastModifiedById: by } = row;
+      if (typeof id !== 'string' || typeof at !== 'string' || typeof by !== 'string') return [];
+      return Date.parse(at) >= this.since && keyOf(by) !== keyOf(writer) ? [{ id, at, by }] : [];
+    });
+    this.note(objectApiName, before);
   }
 
   /** Keep those of `rows`, the run's own as it finds them right before it writes to them, someone else had changed. */
@@ -77,8 +106,12 @@ export class ChangedBefore {
       if (within(change, REACTS_WITHIN_MS) && reacting.has(keyOf(by))) return [];
       return [{ id, at, by }];
     });
+    this.note(objectApiName, before);
+  }
+
+  private note(objectApiName: string, before: ForgeChangeBefore[]): void {
     if (before.length === 0) return;
-    this.journal?.keepStamps(lastModifiedLine([{ objectApiName, records: 0, by: [], before }]));
+    this.keep?.({ objectApiName, records: 0, by: [], before });
     this.hold(objectApiName, before);
   }
 
@@ -129,9 +162,7 @@ export class ChangedBefore {
 }
 
 /** By object and by the key of the record, the changes `counted` says a run found before it wrote to it again. */
-export function changesBefore(
-  counted: readonly ForgeLastModified[] = [],
-): Map<string, Map<string, ForgeChangeBefore[]>> {
+export function changesBefore(counted: readonly ForgeLastModified[] = []): ChangesFound {
   const by = new Map<string, Map<string, ForgeChangeBefore[]>>();
   for (const { objectApiName, before = [] } of counted) {
     if (before.length === 0) continue;

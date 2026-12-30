@@ -29,8 +29,9 @@ const BEGAN = Math.floor(Date.now() / 1000) * 1000 - 11 * 60_000;
 const sec = (second: number): string => new Date(BEGAN + second * 1000).toISOString();
 
 /** The run: three accounts at its fifth second, two contacts at its tenth, six cases at its thirtieth. */
-function run(state?: SyncRunRemovalState): SyncRunKept {
+function run(state?: SyncRunRemovalState, found: Partial<SyncRunKept> = {}): SyncRunKept {
   return {
+    ...found,
     runId: 'run-1',
     configId: 'cfg-1',
     configName: 'Accounts',
@@ -112,10 +113,13 @@ describe('the removal of a run whose records someone changed while it wrote', ()
   let org: MemoryRemovalOrg;
   let store: ReturnType<typeof stateStore>;
 
+  /** What the run found changed before it wrote to it again. */
+  let found: Pick<SyncRunKept, 'changedBefore'>;
+
   const remove = async (options: { includeChanged?: boolean; signal?: AbortSignal } = {}) => {
     const kept = Object.keys(store.state).length > 0 ? store.state : undefined;
     const { result } = await removeSyncRun({
-      run: run(kept),
+      run: run(kept, found),
       org,
       includeChanged: false,
       runUserId: MEMORY_ORG_USER,
@@ -135,6 +139,7 @@ describe('the removal of a run whose records someone changed while it wrote', ()
   };
 
   beforeEach(() => {
+    found = {};
     org = target();
     store = stateStore();
   });
@@ -156,6 +161,33 @@ describe('the removal of a run whose records someone changed while it wrote', ()
 
     await remove({ includeChanged: true });
     expect(org.all('Case')).toEqual([]);
+    expect(org.all('Account')).toEqual([]);
+  });
+
+  it('keeps the account a colleague changed before the run gave it its parent, twice, though the run was the last to write to it', async () => {
+    changed(org, 'Account', ACCOUNTS[2], 45, MEMORY_ORG_USER);
+    const before = [{ id: ACCOUNTS[2], at: sec(35), by: COLLEAGUE }];
+    found = { changedBefore: [{ objectApiName: 'Account', records: 0, by: [], before }] };
+
+    const { outcome } = await previewSyncRun({
+      run: run(undefined, found),
+      org,
+      includeChanged: false,
+      runUserId: MEMORY_ORG_USER,
+    });
+    const first = await remove();
+    const second = await remove();
+
+    for (const object of [
+      outcome.preview?.objects.find((each) => each.objectApiName === 'Account'),
+      of(first, 'Account'),
+      of(second, 'Account'),
+    ]) {
+      expect(object).toMatchObject({ keptChanged: 1, keptChangedDuring: 1 });
+    }
+    expect(org.all('Account').map((row) => row.Id)).toEqual([ACCOUNTS[2]]);
+
+    await remove({ includeChanged: true });
     expect(org.all('Account')).toEqual([]);
   });
 

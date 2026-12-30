@@ -92,6 +92,21 @@ describe('AutopilotRunKeeper', () => {
     expect((await runs.list())[0]?.runUserId).toBe(fakeId('005', 7));
   });
 
+  it('keeps what someone had changed of its records before it updated them', async () => {
+    const { runs } = store();
+    const keeper = new AutopilotRunKeeper(runs, start());
+    const before = [
+      { id: fakeId('003', 1), at: '2026-12-01T10:00:30.000Z', by: fakeId('005', 42) },
+    ];
+    const found = { objectApiName: 'Contact', records: 0, by: [], before };
+
+    await keeper.insert('Contact', contacts(1), async () => [written(fakeId('003', 1))]);
+    keeper.changedBefore(found);
+    await keeper.end({ status: 'success' });
+
+    expect((await runs.list())[0]?.changedBefore).toEqual([found]);
+  });
+
   it('names a call whose answer was lost once it was out, and none that never reached the org', async () => {
     const { runs } = store();
     const keeper = new AutopilotRunKeeper(runs, start());

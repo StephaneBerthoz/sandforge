@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { ForgeLastModified } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import {
   SeedPlatformRoles,
@@ -15,7 +16,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 import { MADE_BY_THE_RUN, RUN_USER, secondsAfterItWentIn } from '../../test/contactRoleReads.js';
-import { NINE, RUN, SharedOrg, dated } from '../../test/sharedOrg.js';
+import { COLLEAGUE, NINE, RUN, SharedOrg, dated } from '../../test/sharedOrg.js';
 
 const OPP = '006000000000001AAA';
 const OPP_2 = '006000000000002AAA';
@@ -52,6 +53,10 @@ function roles(readTarget = vi.fn(async () => [platformRole])) {
 }
 
 describe('SeedPlatformRoles', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('pairs a role with the opportunity it names only when its contact is the one the opportunity went in with', async () => {
     const { said, readTarget, update } = roles();
     said.opportunitiesWritten([{ ContactId: CONTACT }, { ContactId: CONTACT_2 }], {
@@ -100,6 +105,8 @@ describe('SeedPlatformRoles', () => {
   });
 
   it('leaves the role someone gave the contact since its opportunity went in, gives the rest, and says it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NINE });
+    const changedBefore = vi.fn((_: ForgeLastModified) => undefined);
     const org = new SharedOrg(0, 'OpportunityContactRole');
     const at = dated(NINE - 60_000);
     const made = (id: string) => ({
@@ -122,8 +129,10 @@ describe('SeedPlatformRoles', () => {
           ...role,
           Opportunity: { CreatedDate: at, CreatedById: RUN },
         }));
-        // Once the run has looked its roles up, a colleague gives one its role.
+        // Once the run has looked its roles up, a colleague gives one its
+        // role, and the other something else.
         org.edit(PLATFORM_ROLE, { Role: 'Influencer' });
+        org.edit(HAND_ROLE, { Note__c: 'Met in Lyon' });
         return held;
       },
       update: async (_orgId, _objectApiName, records, condition) =>
@@ -133,6 +142,7 @@ describe('SeedPlatformRoles', () => {
         })),
       clock: org.clock,
       stopped: () => false,
+      changedBefore,
     });
     said.opportunitiesWritten([{ ContactId: CONTACT }, { ContactId: CONTACT }], {
       successIds: [OPP, OPP_2],
@@ -147,6 +157,10 @@ describe('SeedPlatformRoles', () => {
 
     expect(org.records.get(PLATFORM_ROLE)?.['Role']).toBe('Influencer');
     expect(org.records.get(HAND_ROLE)?.['Role']).toBe('Decision Maker');
+    // For the removal of the seed: the org names the seed for it from now on.
+    expect(changedBefore.mock.lastCall?.[0].before).toEqual([
+      expect.objectContaining({ id: HAND_ROLE, by: COLLEAGUE }),
+    ]);
     expect(said.resultOf('OpportunityContactRole')).toEqual({
       linkedIds: [PLATFORM_ROLE, HAND_ROLE],
       writtenByThePlatform: { records: 2, given: 1 },
@@ -388,10 +402,9 @@ describe('seedTargetOf', () => {
       seen = callsOutIn(orgId);
       return records.map(() => ({ success: true }));
     };
-    const target = seedTargetOf(
-      { sobject: () => ({ update }) } as unknown as Connection,
-      new CallsOut({ orgId, runId: 'run', by: 'seed' }),
-    );
+    const target = seedTargetOf({ sobject: () => ({ update }) } as unknown as Connection, {
+      callsOut: new CallsOut({ orgId, runId: 'run', by: 'seed' }),
+    });
 
     await target.update(orgId, 'OpportunityContactRole', [{ Id: PLATFORM_ROLE, Role: 'Champion' }]);
 

@@ -204,6 +204,27 @@ describe('the removal of a run whose overwritten records someone changed while i
     expect(row('Account', ACCOUNTS[0])).toMatchObject({ Description: 'Before' });
   });
 
+  it.each([
+    ['leaves the account a colleague changed once the run had written over it', 30, 1],
+    ['gives back the one they had changed before it did, whose values are of then', -1, 0],
+  ])('%s, the run having written to it again after them', async (_what, second, keptChanged) => {
+    changed(org, 'Account', ACCOUNTS[0], 45, MEMORY_ORG_USER);
+    const before = [{ id: ACCOUNTS[0], at: sec(second), by: COLLEAGUE }];
+
+    const result = await remove(
+      {},
+      {
+        heldBefore: { [ACCOUNTS[0].slice(0, 15)]: { at: sec(-1), by: COLLEAGUE } },
+        changedBefore: [{ objectApiName: 'Account', records: 0, by: [], before }],
+      },
+    );
+
+    expect(back(result, 'Account')).toMatchObject({ restored: 12 - keptChanged, keptChanged });
+    expect(row('Account', ACCOUNTS[0])).toMatchObject({
+      Description: keptChanged > 0 ? 'After' : 'Before',
+    });
+  });
+
   it('leaves the account a colleague changes as its update is on its way, twice, and gives the others of the call back', async () => {
     const update = org.update.bind(org);
     let theirs = false;

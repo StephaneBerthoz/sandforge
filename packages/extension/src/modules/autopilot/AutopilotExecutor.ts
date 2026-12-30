@@ -104,6 +104,7 @@ import { OrgClock } from '../../core/common/orgClock.js';
 import { OwnRecords, takenOf, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
+import { ChangedBefore } from '../forge/changedBefore.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { sayNotSent } from './autopilotRunStatus.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
@@ -599,7 +600,8 @@ export interface AutopilotRunOptions {
    * Keeps what the run creates, each call told to it (`AutopilotRunKeeper`):
    * what the next run between the two orgs is told of. Absent, none is kept.
    */
-  kept?: Pick<AutopilotRunKeeper, 'insert' | 'update'>;
+  kept?: Pick<AutopilotRunKeeper, 'insert' | 'update'> &
+    Partial<Pick<AutopilotRunKeeper, 'changedBefore'>>;
 }
 
 export interface ExecutionResult {
@@ -1531,7 +1533,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         this.updateCalls++;
         return queryTarget(soql);
       };
-      this.own = new OwnRecords(counted, this.targetClock, deps.runningUser);
+      this.own = new OwnRecords(
+        counted,
+        this.targetClock,
+        deps.runningUser,
+        new ChangedBefore(new Date(), (found) => this.kept?.changedBefore?.(found), 0),
+      );
     }
     this.refusingRules = new RefusingRules({
       ...(deps.toolingTarget ? { tooling: deps.toolingTarget } : {}),

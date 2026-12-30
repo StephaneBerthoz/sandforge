@@ -203,8 +203,13 @@ export async function subjectOfSummary(input: {
   earlier = withRemovalsBeside(earlier, file?.removal);
   const { run: named, callStore } = withBrokenCallsOfRunFile(summary.run(earlier), summary.runFile);
   // Who last changed what it wrote over, which its summary does not say: a
-  // change made between two runs is told by it from the runs' own.
-  const run = file?.heldBefore ? { ...named, heldBefore: file.heldBefore } : named;
+  // change made between two runs is told by it from the runs' own. And what
+  // it found changed of its own records, which a seed's summary does not say.
+  const run = {
+    ...named,
+    ...(file?.heldBefore ? { heldBefore: file.heldBefore } : {}),
+    ...(file?.changedBefore ? { changedBefore: file.changedBefore } : {}),
+  };
   let state: SyncRunRemovalState = earlier ?? {};
   const swept = sweptOfSummary(summary.result);
   const runUserId =

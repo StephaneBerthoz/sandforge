@@ -388,6 +388,8 @@ export interface SeedOrchestratorDependencies {
    * Without it one keeps what the platform wrote, and the result says so.
    */
   update?: UpdateFn;
+  /** What keeps the roles someone changed before the run wrote to them: see `SeedPlatformRolesDeps.changedBefore`. */
+  changedBefore?: SeedPlatformRolesDeps['changedBefore'];
   /** The target's clock: see `SeedPlatformRolesDeps.clock`. */
   clock?: OrgClock;
   /**
@@ -982,6 +984,7 @@ export class SeedOrchestrator {
       readTarget: this.deps.readTarget,
       update: this.deps.update,
       ...(this.deps.clock ? { clock: this.deps.clock } : {}),
+      ...(this.deps.changedBefore ? { changedBefore: this.deps.changedBefore } : {}),
       stopped: () => this.deps.signal?.aborted === true,
     };
   }

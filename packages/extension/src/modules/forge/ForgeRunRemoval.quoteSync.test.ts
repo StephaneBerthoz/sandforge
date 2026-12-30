@@ -625,6 +625,34 @@ describe('removeRunRecords — the lines the platform copied onto a quote the ru
     expect(objectOf(kept.objects, 'Quote')?.heldBy).toEqual(['QuoteLineItem']);
   });
 
+  it('keeps a copy a colleague changed before the run wrote to it again, whose last change is the run’s', async () => {
+    const org = clonedOpportunity();
+    Object.assign(org.row('QuoteLineItem', COPIES[0]) ?? {}, {
+      LastModifiedDate: new Date(Date.parse(RUN_ENDED) - 1_000).toISOString(),
+      LastModifiedById: USER,
+    });
+    const at = new Date(Date.parse(RUN_ENDED) - 60_000).toISOString();
+    const before = [{ id: COPIES[0], at, by: COLLEAGUE }];
+
+    const kept = await removeRunRecords(
+      org,
+      PLAN,
+      options({
+        runUserId: USER,
+        readWhoChanged: true,
+        lastModified: [{ objectApiName: 'QuoteLineItem', records: 0, by: [], before }],
+      }),
+    );
+
+    expect(objectOf(kept.objects, 'QuoteLineItem')).toMatchObject({
+      platformCopies: 2,
+      deleted: 3,
+      keptChanged: 1,
+      keptChangedDuring: 1,
+    });
+    expect(objectOf(kept.objects, 'Quote')?.heldBy).toEqual(['QuoteLineItem']);
+  });
+
   it('needs no changed records on a second removal once the first was stopped past the quote lines', async () => {
     // Deleting the copies by hand recalculated the quote, and the next
     // removal kept it as changed since the run: taken by the removal, they

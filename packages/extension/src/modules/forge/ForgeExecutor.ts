@@ -462,7 +462,7 @@ import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
-import { ChangedBefore } from './changedBefore.js';
+import { ChangedBefore, linesOf } from './changedBefore.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { changedAsItWroteLine } from './journalChanges.js';
 import { targetClock } from './journalClock.js';
@@ -18014,7 +18014,7 @@ export class ForgeExecutor {
       rowsHeldBy(deps, targetOrgId),
       new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {}),
       () => this.writesAs(state),
-      new ChangedBefore(state.startedAt, state.store, state.config.stream?.summaryBound),
+      new ChangedBefore(state.startedAt, linesOf(state.store), state.config.stream?.summaryBound),
     );
     return state.own;
   }

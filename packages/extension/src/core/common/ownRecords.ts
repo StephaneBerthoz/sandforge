@@ -81,9 +81,11 @@ export class OwnRecords {
     user?: () => Promise<string | undefined>,
     readonly before = new ChangedBefore(new Date()),
   ) {
-    this.org = new OrgToFill(query, clock, user, (objectApiName, records) =>
-      before.found(objectApiName, records),
-    );
+    this.org = new OrgToFill(query, clock, user, async (objectApiName, records, matched) => {
+      if (matched !== true) return before.found(objectApiName, records);
+      const writer = before.withMatched ? await this.org.writesAs() : undefined;
+      if (writer !== undefined) before.foundMatched(objectApiName, records, writer);
+    });
   }
 
   /**

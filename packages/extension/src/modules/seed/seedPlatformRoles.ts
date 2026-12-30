@@ -17,7 +17,11 @@
  * goes in as generated.
  */
 
-import { recordWriteHeaders, type SeedObjectResult } from '@sandforge/shared';
+import {
+  recordWriteHeaders,
+  type ForgeLastModified,
+  type SeedObjectResult,
+} from '@sandforge/shared';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
@@ -40,8 +44,9 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
+import { ChangedBefore } from '../forge/changedBefore.js';
 import { refusalReadsOf, type RefusalReads } from '../forge/stages/refusalReads.js';
-import { sendNoted, type CallsOut } from '../sync/callsOut.js';
+import { sendNoted } from '../sync/callsOut.js';
 import {
   ownValuesKeptNote,
   relationsOfADryRun,
@@ -50,6 +55,7 @@ import {
 import { seedPricesOf, type SeedPrices } from './seedPrices.js';
 import type { Connection } from 'jsforce';
 import type { InsertResult } from './SeedOrchestrator';
+import type { SeedRunRecorder } from './SeedRunCreations.js';
 
 /** The object whose records the platform writes a contact role with. */
 export const OPPORTUNITY = 'Opportunity';
@@ -119,6 +125,8 @@ export interface SeedPlatformRolesDeps {
   clock?: OrgClock;
   /** Whether the run's cancel came: no role is given its fields after it. */
   stopped: () => boolean;
+  /** Told of the roles someone changed before the run writes to them, for its removal (`ChangedBefore`). */
+  changedBefore?: (found: ForgeLastModified) => void;
 }
 
 /**
@@ -145,7 +153,9 @@ export class SeedPlatformRoles {
 
   constructor(private readonly deps: SeedPlatformRolesDeps) {
     const { readTarget, clock } = deps;
-    this.own = readTarget && clock ? new OwnRecords(readTarget, clock) : undefined;
+    const before = new ChangedBefore(new Date(), (found) => deps.changedBefore?.(found), 0);
+    this.own =
+      readTarget && clock ? new OwnRecords(readTarget, clock, undefined, before) : undefined;
   }
 
   /**
@@ -446,20 +456,22 @@ export function writtenByThePlatformLine(
  * panel's connection or the command line's: a read of every page, what a
  * refused row has it asked, an update that answers record by record.
  *
- * @param callsOut - The run's calls while they are out: each update is noted
- *   as its inserts are.
+ * @param kept - What keeps the run: its calls while they are out, each update
+ *   noted as its inserts are, and what it finds someone changed.
  */
 export function seedTargetOf(
   conn: Connection,
-  callsOut?: CallsOut,
+  { callsOut, changedBefore }: Partial<Pick<SeedRunRecorder, 'callsOut' | 'changedBefore'>> = {},
 ): {
   readTarget: SoqlQuery;
   refusalReads: RefusalReads;
   standardPrices: SeedPrices;
   update: UpdateFn;
   clock: OrgClock;
+  changedBefore?: (found: ForgeLastModified) => void;
 } {
   return {
+    ...(changedBefore ? { changedBefore } : {}),
     clock: new OrgClock({
       serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     }),

@@ -237,6 +237,22 @@ describe('the records someone changed as a run wrote', () => {
   });
 });
 
+describe('what a run found changed before it wrote to it again', () => {
+  it('is told the summary and the file, and is no key of a summary that holds none', () => {
+    const [summary, file] = [memoryCreations('run-1'), memoryCreations('run-1')];
+    expect(summary.foundChanged()).toEqual({});
+    const before = [
+      { id: '001000000000001AAA', at: '2026-12-01T10:00:30.000Z', by: '005000000000002AAA' },
+    ];
+    const found = { objectApiName: 'Account', records: 0, by: [], before };
+
+    bothRecorders(summary, file).changedBefore?.(found);
+
+    expect(summary.foundChanged()).toEqual({ changedBefore: [found] });
+    expect(file.foundChanged()).toEqual({ changedBefore: [found] });
+  });
+});
+
 describe('watchingCalls', () => {
   it('says a call was refused once the line a call awaits was', async () => {
     const calls = watchingCalls(

@@ -57,6 +57,7 @@ import {
   type LimitSplitting,
 } from '../../core/common/governorLimit.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
+import { ChangedBefore } from '../../modules/forge/changedBefore.js';
 import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
 import {
   CloneCurrencies,
@@ -1899,7 +1900,12 @@ export class SeedCloneHandler implements DomainHandler {
         serverTime: async () => (await targetConn.soap.getServerTimestamp()).timestamp,
       });
       /** What the clone writes to its records once they are in, but where someone has written since. */
-      const own = new OwnRecords(heldInTarget, targetClock);
+      const own = new OwnRecords(
+        heldInTarget,
+        targetClock,
+        undefined,
+        new ChangedBefore(new Date(), (found) => kept?.changedBefore?.(found), 0),
+      );
       /** The currency each record goes in, and its amounts, when the target lacks the one read. */
       const currencies = new CloneCurrencies(
         currencyReadsOf(sourceConn),

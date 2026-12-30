@@ -5,11 +5,18 @@
  * once the contacts are. The target dates each write, and refuses alone the
  * record changed after the date an update is held to.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { OrgClock } from '../../core/common/orgClock.js';
-import { fakeId, RUN, workedInTarget, type WorkedInTarget } from '../../test/workedInTarget.js';
+import {
+  COLLEAGUE,
+  fakeId,
+  RUN,
+  workedInTarget,
+  type WorkedInTarget,
+} from '../../test/workedInTarget.js';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
+import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import type { UpdateOptions } from './BulkDataWriter.js';
 import { FieldMappingService } from './FieldMapping.js';
@@ -88,6 +95,7 @@ const configOf = (...objects: string[]): SyncConfig => ({
 function run(
   org: WorkedInTarget,
   source: Record<string, Record<string, unknown>[]>,
+  creations?: SyncCreationRecorder,
 ): ReturnType<SyncOrchestrator['execute']> {
   const unused = async (): Promise<OperationOutcome[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
@@ -109,10 +117,15 @@ function run(
     queryTargetRows: org.query,
     targetClock: new OrgClock(org),
     runningUser: async () => RUN,
+    ...(creations ? { creations } : {}),
   }).execute(configOf(...Object.keys(source)));
 }
 
 describe('a Sync whose records someone opens before it is through with them', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('leaves the parent account a colleague picked, gives the others theirs, and names it', async () => {
     const org = target((_object, { edit }) => edit('Acme France', { ParentId: PICKED }));
 
@@ -136,6 +149,43 @@ describe('a Sync whose records someone opens before it is through with them', ()
         field: 'ParentId',
         count: 1,
         recordIds: [org.named('Acme France').Id],
+      },
+    ]);
+  });
+
+  it('keeps for its removal who had changed a record otherwise, before the update that hides it', async () => {
+    // The day of its target, whose dates tell what was changed since the run began.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T09:00:00.000Z') });
+    let edited: unknown;
+    const org = target((_object, { edit, named, serverTime }) => {
+      // Twenty seconds on: past what the save of a record, or an automation, does.
+      for (let n = 0; n < 10; n++) void serverTime();
+      edit('Acme France', { Phone: '0102030405' });
+      edited = named('Acme France').LastModifiedDate;
+    });
+    const changedBefore = vi.fn();
+
+    const result = await run(
+      org,
+      {
+        Account: [
+          { Id: fakeId('001', 1), Name: 'Acme', ParentId: null },
+          { Id: fakeId('001', 2), Name: 'Acme France', ParentId: fakeId('001', 1) },
+          { Id: fakeId('001', 3), Name: 'Acme Spain', ParentId: fakeId('001', 1) },
+        ],
+      },
+      { runId: 'run-1', note: vi.fn(), changedBefore, flush: async () => undefined },
+    );
+
+    const { Id: id, ParentId, LastModifiedById } = org.named('Acme France');
+    expect([ParentId, LastModifiedById]).toEqual([org.named('Acme').Id, RUN]);
+    expect(result).not.toHaveProperty('valuesSetSince');
+    expect(changedBefore.mock.lastCall).toEqual([
+      {
+        objectApiName: 'Account',
+        records: 0,
+        by: [],
+        before: [{ id, at: edited, by: COLLEAGUE }],
       },
     ]);
   });

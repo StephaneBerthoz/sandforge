@@ -1788,6 +1788,7 @@ export function seedOrchestrator(deps: {
   standardPrices?: SeedOrchestratorDependencies['standardPrices'];
   update?: SeedOrchestratorDependencies['update'];
   clock?: SeedOrchestratorDependencies['clock'];
+  changedBefore?: SeedOrchestratorDependencies['changedBefore'];
   seed: number;
   locale?: string;
   /** The run's Ctrl-C: the orchestrator stops before its next object, as at the panel's Cancel. */
@@ -1822,6 +1823,7 @@ export function seedOrchestrator(deps: {
     ...(deps.standardPrices ? { standardPrices: deps.standardPrices } : {}),
     ...(deps.update ? { update: deps.update } : {}),
     ...(deps.clock ? { clock: deps.clock } : {}),
+    ...(deps.changedBefore ? { changedBefore: deps.changedBefore } : {}),
     planBuilder: new DataPlanBuilder(),
     // An AI generator that refuses. The faker answers every rule the templates
     // here carry, and a run that needs an API key is a run nobody can
@@ -2918,7 +2920,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
             return dryRoles.update(orgId, objectApiName, records);
           },
         }
-      : seedTargetOf(conn, kept?.callsOut)),
+      : seedTargetOf(conn, kept)),
     seed,
     locale,
     signal: stop.signal,

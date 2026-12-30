@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { asItWas, ChangedBefore, changesBefore } from './changedBefore.js';
+import { asItWas, ChangedBefore, linesOf, changesBefore } from './changedBefore.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
 
 const RUN = '005000000000001AAA';
@@ -27,7 +27,7 @@ const many = (count: number, seconds: number, by: string) =>
 function started(atMost?: number) {
   const keepStamps = vi.fn<(line: string) => void>();
   return {
-    before: new ChangedBefore(new Date(STARTED), { keepStamps }, atMost),
+    before: new ChangedBefore(new Date(STARTED), linesOf({ keepStamps }), atMost),
     /** What the lines say of the records of an object. */
     kept: () => keepStamps.mock.calls.flatMap(([line]) => lastModifiedOf(line) ?? []),
   };

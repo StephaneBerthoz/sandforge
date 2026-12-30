@@ -64,6 +64,7 @@
  * kept for good, as a colleague's, 51 of 72 records nobody had changed.
  */
 import type {
+  ForgeChangeBefore,
   ForgeLastModified,
   ForgeRedatedByAutomation,
   ForgeRemovalCount,
@@ -540,6 +541,12 @@ export class ChangesWhileWriting {
   private user?: string;
   private readonly readUser: () => Promise<string | undefined>;
   private readonly runUsers?: ReadonlySet<string>;
+  /**
+   * What the run found changed of a record before it wrote to it again, by
+   * object and by its key (`changedBefore`): of one the run alone wrote to
+   * since, whose last change says nothing of it.
+   */
+  before: ReadonlyMap<string, ReadonlyMap<string, readonly ForgeChangeBefore[]>> = new Map();
 
   /**
    * @param counted - What each count made of the run's records says, the

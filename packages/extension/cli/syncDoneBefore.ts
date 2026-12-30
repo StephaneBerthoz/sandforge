@@ -75,6 +75,8 @@ export function syncCreatedJson(kept: Kept, { runFile, matchFields }: CreatedOf)
     ...(lost.length > 0 ? { notComingBack: lost } : {}),
     // Of relations of contacts among them, those it can make again.
     ...(relationsKept ? { relationsKept } : {}),
+    // Those someone changed before it wrote to them again: --remove keeps them too.
+    ...kept.foundChanged(),
   };
 }
 

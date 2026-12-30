@@ -161,6 +161,7 @@ import {
   removalStatusWithSweep,
 } from '../src/modules/forge/removalOutcome.js';
 import { keepDataChange } from '../src/modules/dataops/dataChangesKept.js';
+import { lastModifiedSchema } from '../src/modules/forge/changedWhileWriting.js';
 import { heldBeforeTheRun, removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
 import { withRestoreAudit } from '../src/modules/sync/SyncRunRestore.js';
 import {
@@ -3927,6 +3928,7 @@ const runSummarySchema = z
         changedAsItWrote: z.array(z.string().regex(ID)).optional(),
         deleted: deletedIdsSchema.optional(),
         notComingBack: deletedIdsSchema.optional(),
+        changedBefore: lastModifiedSchema.optional().catch(undefined),
         relationsKept: z
           .object({ backup: backupIdSchema, ids: z.array(z.string().regex(ID)) })
           .optional(),
@@ -3993,6 +3995,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...(created?.matchFields ? { matchFields: created.matchFields } : {}),
     ...recordsOfSummary(created),
     ...(created?.notComingBack ? { notComingBack: created.notComingBack } : {}),
+    ...(created?.changedBefore ? { changedBefore: created.changedBefore } : {}),
     ...(created?.relationsKept ? { relationsKept: created.relationsKept } : {}),
     ...(removal ? { removal } : {}),
   });

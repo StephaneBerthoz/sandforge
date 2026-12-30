@@ -208,6 +208,7 @@ import { RUN_NOTES } from './runNotes.js';
 import type { SyncObjectBegun } from './syncRunProgress.js';
 import { encryptedUnreadOf, type MaskedFieldsOf } from './encryptedFields.js';
 import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
+import { ChangedBefore } from '../forge/changedBefore.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
 import { contactPointsReadBy } from '../forge/stages/contactPointForms.js';
 import {
@@ -7377,6 +7378,13 @@ export class SyncOrchestrator {
       async (soql) => [...((await read(soql)) as Array<Record<string, unknown>>)],
       targetClock ?? new OrgClock({}),
       runningUser,
+      // In its file, which its removal reads; the records it wrote over with those it made.
+      new ChangedBefore(
+        new Date(),
+        (found) => this.deps.creations?.changedBefore?.(found),
+        0,
+        true,
+      ),
     );
   }
 

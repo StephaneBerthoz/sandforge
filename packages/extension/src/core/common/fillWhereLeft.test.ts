@@ -78,10 +78,11 @@ describe('the values a run gives the records it made', () => {
       Title: 'Head of sales',
       ReportsToId: manager(1),
     });
-    // Read again where the org dates the change with the second of the call.
-    expect(writesOver.mock.lastCall).toEqual([
-      'Contact',
-      [expect.objectContaining({ Id: idOf(1), LastModifiedById: COLLEAGUE })],
+    // Read again where the org dates the change with the second of the call;
+    // the one the org held before the run, apart.
+    expect(writesOver.mock.calls.slice(-2)).toEqual([
+      ['Contact', [expect.objectContaining({ Id: idOf(1), LastModifiedById: COLLEAGUE })]],
+      ['Contact', [expect.objectContaining({ Id: idOf(2) })], true],
     ]);
   });
 

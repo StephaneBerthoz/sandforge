@@ -133,6 +133,10 @@ describe('the run a removal takes back', () => {
     // A later run's removal, from its own file, noted here what it gave back.
     const runs = nodeSyncRunCreations(dir, '');
     const stamps = { '001000000000001AAA': '2026-12-01T12:00:00.000Z' };
+    // And the run, what someone had changed before it wrote to it again.
+    const at = '2026-12-01T10:00:30.000Z';
+    const before = [{ id: '001000000000001AAA', at, by: '005000000000002AAA' }];
+    const found = { objectApiName: 'Account', records: 0, by: [], before };
     const lines = [
       {
         run: {
@@ -145,6 +149,7 @@ describe('the run a removal takes back', () => {
         },
       },
       { object: 'Account', created: ['001000000000001AAA'], at: '2026-12-01T10:00:01.000Z' },
+      { changedBefore: found },
     ];
     const runFile = runs.pathOf('run-1');
     writeFileSync(runFile, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
@@ -160,6 +165,7 @@ describe('the run a removal takes back', () => {
 
     expect(subject.earlier).toEqual({ removalStamps: stamps });
     expect(subject.run.removal).toEqual({ removalStamps: stamps });
+    expect(subject.run.changedBefore).toEqual([found]);
     expect(subject.beside).toMatchObject({ run: { runId: 'run-1' } });
   });
 

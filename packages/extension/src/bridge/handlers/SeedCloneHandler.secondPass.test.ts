@@ -1403,6 +1403,45 @@ describe('SeedCloneHandler — the second pass', () => {
       expect(lines.at(-1)).toHaveProperty('end');
     });
 
+    it('keeps who had changed an account before the second pass writes to it, which its removal then keeps', async () => {
+      orgWithAccountsAndContacts();
+      const rows = {
+        Account: [{ Id: ACME, Name: 'Acme', Key_Contact__c: DOE }],
+        Contact: [{ Id: DOE, LastName: 'Doe', AccountId: ACME }],
+      };
+      sourceRows(rows);
+      targetGivesIds(rows);
+      insertsTellTheRun();
+      // A colleague corrected its phone a minute after the clone made it.
+      const [RUN_USER, COLLEAGUE] = ['005000000000001AAA', '005000000000002AAA'];
+      const changed = new Date(Date.now() - 60_000).toISOString();
+      Object.assign(await mockGetConn('tgt-org', {} as never, {} as never), {
+        query: vi.fn(async (soql: string) => ({
+          records: asTheClonesLeftThem(soql).map((row) => ({
+            ...row,
+            CreatedDate: new Date(Date.now() - 120_000).toISOString(),
+            CreatedById: RUN_USER,
+            LastModifiedDate: changed,
+            LastModifiedById: COLLEAGUE,
+          })),
+          done: true,
+        })),
+      });
+
+      await previewed(ACCOUNTS_AND_CONTACTS);
+      await handler.handle(runOf(ACCOUNTS_AND_CONTACTS));
+
+      expect(targetUpdate).toHaveBeenCalledTimes(1);
+      expect((await nodeSeedRunCreations(storage).get(RUN_ID))?.changedBefore).toEqual([
+        {
+          objectApiName: 'Account',
+          records: 0,
+          by: [],
+          before: [{ id: inTarget(ACME), at: changed, by: COLLEAGUE }],
+        },
+      ]);
+    });
+
     it('notes the update of the second pass while it is out, for a rewind of the org to wait for', async () => {
       orgWithAccountsAndContacts();
       const rows = {

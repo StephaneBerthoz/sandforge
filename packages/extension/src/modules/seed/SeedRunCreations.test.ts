@@ -392,6 +392,22 @@ describe('SeedRunCreations', () => {
     ]);
   });
 
+  it('keeps the contact someone changed before a clone gave it its manager', async () => {
+    const runs = nodeSeedRunCreations(dir);
+    const recorder = runs.recorder({ runId: 'op-changed', targetOrgId: 'org-target' });
+    const contact = fakeId('003', 1);
+    const at = '2026-12-01T10:00:30.000Z';
+    const before = [{ id: contact, at, by: fakeId('005', 42) }];
+    const found = { objectApiName: 'Contact', records: 0, by: [], before };
+
+    recorder.answered('Contact', [contact]);
+    recorder.changedBefore?.(found);
+    recorder.wroteAgain('Contact', [contact]);
+    await recorder.end({ status: 'success', objectResults: [] });
+
+    expect((await runs.get('op-changed'))?.changedBefore).toEqual([found]);
+  });
+
   it('keeps the file of a run whose job the org opened and never answered, though nothing was noted', async () => {
     // The seed's write failed while its job ran on in the org: the run's file
     // went with nothing noted, and the job's records stayed with no line of them.

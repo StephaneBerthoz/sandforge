@@ -88,6 +88,23 @@ describe('syncCreatedJson', () => {
     }
   });
 
+  it('names those someone had changed before it wrote to them again, which its removal keeps too', () => {
+    const changedBefore = [
+      {
+        objectApiName: 'Account',
+        records: 1,
+        by: [],
+        before: [{ id: ACCOUNT, at: '2026-12-30T08:00:30.000Z', by: '005000000000002AAA' }],
+      },
+    ];
+    const kept = anAccount();
+    for (const found of changedBefore) kept.changedBefore?.(found);
+    expect(syncStoppedLines(kept, { ...RUN, runFile: RUN_FILE }, undefined)).toHaveLength(1);
+    const read = readRunSummary(JSON.stringify(answered()));
+    expect('summary' in read && runOfSummary(read.summary)).toMatchObject({ changedBefore });
+    expect(syncCreatedJson(anAccount(), { matchFields: {} })).not.toHaveProperty('changedBefore');
+  });
+
   it('names the records someone changed as it wrote, which its removal keeps', () => {
     expect(
       syncStoppedLines(anAccount(true), { ...RUN, runFile: RUN_FILE }, undefined),
