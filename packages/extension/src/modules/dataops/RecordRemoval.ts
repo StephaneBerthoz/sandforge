@@ -375,19 +375,23 @@ export async function updateRecords(
  *
  * @param signal - A cancel, honoured before each call: what the calls before
  *   it deleted is counted, the rest stays in the org.
+ * @param onAnswer - Told what the org answered of the records of each call.
  */
 export async function deleteRecords(
   conn: Pick<OrgSession, 'destroy'>,
   objectApiName: string,
   ids: readonly string[],
   signal?: AbortSignal,
+  onAnswer?: (ids: readonly string[], rows: readonly unknown[]) => void,
 ): Promise<WriteCounts> {
   const counts: WriteCounts = { done: 0, failed: 0, errors: [] };
   for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
     if (signal?.aborted) break;
     const batch = ids.slice(at, at + RECORDS_PER_CALL);
     try {
-      countAnswer(await conn.destroy(objectApiName, [...batch]), objectApiName, counts, true);
+      const answer = await conn.destroy(objectApiName, [...batch]);
+      countAnswer(answer, objectApiName, counts, true);
+      onAnswer?.(batch, Array.isArray(answer) ? answer : [answer]);
     } catch (err: unknown) {
       counts.failed += batch.length;
       if (counts.errors.length < ERROR_SAMPLE_LIMIT) {

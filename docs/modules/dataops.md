@@ -2713,7 +2713,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     overwrote, kept, as a masking says it (see [Masking](#masking))
   - **Delete**: the records go to the org's recycle bin, with what the org
     deletes along with them (a contact's tasks, an account's contacts and
-    opportunities). Records stay in the recycle bin until it is emptied
+    opportunities). Records stay in the recycle bin until it is emptied. A
+    record someone changed while its delete waited to go again, a lock or a
+    lost connection holding it, stays, and so does what it hangs from, which
+    the org would delete it with: both are counted as refused, with why. Look at
+    what changed, then erase again
 - Both start with a review that writes nothing: the fields each object would
   have overwritten and how, or how many related records the org would delete
   along with them, counted over the first 30 relationships that cascade to an

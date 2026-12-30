@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
+import { CHANGED_SINCE_SENT } from '../../core/common/changedSinceSent.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { archivingOrg } from '../../test/archivingOrg.js';
@@ -457,6 +458,63 @@ describe('runErasure', () => {
       expect(counts).toMatchObject({ done: 1, failed: 1 });
       expect(counts.errors[0].message).toContain('Erase the event itself, or delete the copy.');
     });
+  });
+
+  it('leaves the account of a contact someone changed while its delete waited to go again', async () => {
+    const [KEPT, GOING] = ['001000000000001AAA', '001000000000002AAA'];
+    const [jane, john] = targets[0].ids;
+    const conn = org();
+    conn.describe.mockImplementation((async (name: string) =>
+      name === 'Contact'
+        ? {
+            ...contactDescribe,
+            fields: [
+              ...contactDescribe.fields,
+              { name: 'AccountId', label: 'Account', type: 'reference', referenceTo: ['Account'] },
+            ],
+          }
+        : {
+            ...contactDescribe,
+            name: 'Account',
+            childRelationships: [
+              { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+            ],
+          }) as never);
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'delete', [
+      ...targets,
+      { objectApiName: 'Account', ids: [KEPT, GOING] },
+    ]);
+    conn.query.mockImplementation(async () => ({
+      totalSize: 1,
+      records: [{ Id: jane, AccountId: KEPT }] as never[],
+    }));
+    conn.destroy.mockImplementationOnce(async () => [
+      {
+        success: false,
+        errors: [{ statusCode: CHANGED_SINCE_SENT, message: 'it was not deleted' }],
+      },
+      { success: true, id: john },
+    ]);
+
+    const done = await runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared);
+
+    expect(conn.destroy.mock.calls).toEqual([
+      ['Contact', [jane, john]],
+      ['Account', [GOING]],
+    ]);
+    expect(
+      done.map(({ objectApiName, counts }) => [objectApiName, counts.done, counts.failed]),
+    ).toEqual([
+      ['Contact', 1, 1],
+      ['Account', 1, 1],
+    ]);
+    expect(done[1].counts.errors).toEqual([
+      {
+        objectApiName: 'Account',
+        message:
+          'Kept: Contact records that stay hang from them, and the org deletes such records along.',
+      },
+    ]);
   });
 
   it('writes nothing once its cancel is aborted, and says what it did not do', async () => {

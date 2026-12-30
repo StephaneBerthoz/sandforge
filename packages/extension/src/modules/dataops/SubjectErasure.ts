@@ -10,7 +10,9 @@ import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ObjectFieldDefinitions, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
+import { leftAsChanged } from '../../core/common/changedSinceSent.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { KeptAbove, type AboveOrg } from '../../core/removal/keptAbove.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { byIdReads } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
@@ -259,11 +261,37 @@ function erasureRules(objectApiName: string, erased: readonly ErasedField[]): Ru
   }));
 }
 
+/** Delete `ids`, but what a record left as someone changed it hangs from: counted refused, with why. */
+async function deletedUnlessAbove(
+  conn: Pick<OrgSession, 'destroy'>,
+  above: KeptAbove,
+  objectApiName: string,
+  ids: readonly string[],
+  signal?: AbortSignal,
+): Promise<WriteCounts> {
+  const kept = ids.flatMap((id) => above.reasonOf(id) ?? []);
+  const going = kept.length > 0 ? ids.filter((id) => above.reasonOf(id) === undefined) : ids;
+  const changed: string[] = [];
+  const counts = await deleteRecords(conn, objectApiName, going, signal, (sent, rows) => {
+    for (const [at, id] of sent.entries()) {
+      if (leftAsChanged((rows[at] as { errors?: unknown } | undefined)?.errors)) changed.push(id);
+    }
+  });
+  if (changed.length > 0) await above.leave(objectApiName, changed);
+  counts.failed += kept.length;
+  counts.errors.unshift(...[...new Set(kept)].map((message) => ({ objectApiName, message })));
+  return counts;
+}
+
 /**
  * Run a prepared erasure: overwrite with the DataOps anonymizer, or delete.
  * Objects planned as refused are left alone, and every record the org refuses
  * is counted, not dropped. One refused for the value of a field goes again
  * with that field written another way first (`erasureRefused.ts`).
+ *
+ * A record someone changed while its delete waited to go again stays
+ * (`changedSinceSent.ts`), and what it hangs from stays with it: its account,
+ * deleted next, took the contact along.
  *
  * @param conn - The org.
  * @param engine - The DataOps anonymizer.
@@ -275,7 +303,7 @@ function erasureRules(objectApiName: string, erased: readonly ErasedField[]): Ru
  *   record without naming one of its fields is read there.
  */
 export async function runErasure(
-  conn: Pick<OrgSession, 'query' | 'update' | 'destroy'>,
+  conn: Pick<OrgSession, 'update' | 'destroy'> & AboveOrg,
   engine: Pick<AnonymizationEngine, 'anonymize' | 'madeUpFor'>,
   prepared: readonly PreparedErasure[],
   onObject?: (objectApiName: string, counts: WriteCounts) => void,
@@ -291,13 +319,14 @@ export async function runErasure(
       describe: async (name) =>
         prepared.find(({ objectApiName }) => objectApiName === name)?.described ?? [],
     });
+  const above = new KeptAbove(conn);
   for (const object of prepared) {
     // A cancel stops the erasure before its next object, as before its next call.
     if (signal?.aborted) break;
     if (object.plan.refused) continue;
     let counts: WriteCounts;
     if (object.ids) {
-      counts = await deleteRecords(conn, object.objectApiName, object.ids, signal);
+      counts = await deletedUnlessAbove(conn, above, object.objectApiName, object.ids, signal);
     } else {
       const erased = object.erased ?? [];
       const records = object.records ?? [];
