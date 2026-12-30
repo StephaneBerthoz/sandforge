@@ -812,8 +812,9 @@ Before execution, the Review step shows:
   answer of the target was lost, the values of the run may have gone in before
   that change: the refusal says so (`MAY_BE_WRITTEN_THEN_CHANGED`), and the run
   keeps the record among those it wrote over. Its removal counts it as changed
-  since, and gives it back its values from before when told to include what
-  changed (`--include-changed`). Of the deletions a run or a session carries,
+  since, though it was changed by the user the run writes as, and gives it back
+  its values from before when told to include what changed
+  (`--include-changed`). Of the deletions a run or a session carries,
   such a record stays with what it hangs from, which the target would delete it
   with: that one is counted as refused too, and the reason names what stays.
   A removal counts one it was to delete, or to

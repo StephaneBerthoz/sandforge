@@ -226,7 +226,8 @@ Restore data from a previously saved backup:
   `MAY_BE_WRITTEN_THEN_CHANGED` -- is left as it is by the restore of that
   masking's backup, or of its set of slices, whoever changed it, the user the
   masking writes as included. The restore counts and names it (`keptChanged`,
-  with `whileMasking` and `recordIds`, in `--json`) and is partial, exit code 3. The box **Also restore the records someone changed while the masking was
+  with `whileMasking` and `recordIds`, in `--json`) and is partial (exit code
+  3). The box **Also restore the records someone changed while the masking was
   writing**, or `--include-changed`, puts it back too. Once a resume masked it
   after all, it goes back with the rest
 - A restore puts the whole backup back: there is no choice of records, objects
