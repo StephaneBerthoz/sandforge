@@ -337,6 +337,8 @@ export const recoveryStatusSchema = z
             valuesLeft: countSchema,
             foundElsewhere: countSchema,
             historyLeft: countSchema.optional(),
+            /** Posts of the feed still holding one; absent where none was read. */
+            feedLeft: countSchema.optional(),
             recordsGone: countSchema,
             /** Those not read, and those the backup holds no copy of. */
             recordsNotRead: countSchema,

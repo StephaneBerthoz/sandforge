@@ -79,6 +79,30 @@ describe('the lines of a verification', () => {
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not masked by this run');
   });
 
+  it('say the posts of the feed that still hold a masked value, and the run that deletes them', () => {
+    const feed = { objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const };
+    const history = { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 0 };
+    const said = (of: object) =>
+      verificationLines({ ...VERIFICATION, history: [history, of as never] });
+
+    const lines = said({ ...feed, left: 4, commented: 1 });
+    expect(lines).toContain(
+      '  field history of Contact: 0 line(s) of ContactHistory still hold a value of a masked field',
+    );
+    expect(lines).toContain(
+      '  feed of Contact: 4 post(s) of ContactFeed still hold a value of a masked field, 1 of ' +
+        'them commented on by people',
+    );
+    expect(lines).toContain(
+      '    another run asked with --purge-history deletes those posts, and with ' +
+        '--purge-commented-posts beside it those people commented on, their comments with them',
+    );
+    expect(said({ ...feed, left: 0 }).join('\n')).not.toContain('--purge-history');
+    expect(said({ ...feed, unread: 'MAX_REQUESTS' })).toContain(
+      '  feed of Contact: not read (MAX_REQUESTS)',
+    );
+  });
+
   it('say that the run did not say every record it left, and what does', () => {
     const lines = verificationLines({ ...VERIFICATION, verdict: 'incomplete', leftUnsaid: true });
 

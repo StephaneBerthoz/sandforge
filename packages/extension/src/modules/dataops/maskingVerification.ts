@@ -89,7 +89,8 @@ import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
 import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
-import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
+import { feedOf } from './maskingFeed.js';
+import { countFeedLeft, countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { linksOf, withPlainSeparators, wordsOf } from './textRedaction.js';
 import type { MaskedAndRead, TiedLook } from './tiedRecordsHeld.js';
@@ -316,9 +317,10 @@ export interface VerifyReads {
   query: OrgSession['query'];
   /**
    * The counts of field history, when the verification reads it: the lines
-   * a masking wrote the values it masked into, as their old value.
+   * a masking wrote the values it masked into, as their old value; and the
+   * posts of the feed, which say the value before and the one after.
    */
-  history?: Pick<HistoryOrg, 'count' | 'ids'>;
+  history?: Pick<HistoryOrg, 'count' | 'ids' | 'rows'>;
   /** A part's kept records, `size` at a time; null when its file is not on this machine. */
   kept(
     snapshotId: string,
@@ -605,7 +607,7 @@ export async function verifyMasking(
 
   const objects = new Map<string, ObjectTally>();
   const rulesSaid: MaskingVerifiedRule[] = [];
-  /** What the field history of each object still holds; read only when the reads can. */
+  /** What the field history of each object, and its feed, still hold; read only when the reads can. */
   const history: MaskingHistoryLeft[] = [];
   const objectNames = [
     ...new Set([...toVerify.parts, ...(toVerify.notInSnapshot ?? [])].map((p) => p.objectApiName)),
@@ -974,14 +976,14 @@ export async function verifyMasking(
     }
     if (reads.history) {
       history.push(
-        await historyLeftOf(
+        ...(await historyLeftOf(
           reads.history,
           describe,
           objectApiName,
           [...masked, ...behindMask],
           verifiedIds,
           { room: () => maxRequests - requests(), asked },
-        ),
+        )),
       );
     }
   }
@@ -1032,14 +1034,17 @@ export async function verifyMasking(
     gone: said.reduce((sum, o) => sum + o.gone, 0),
     notRead: said.reduce((sum, o) => sum + o.notRead, 0),
     notKept: toVerify.slices?.notKept ?? said.reduce((sum, o) => sum + (o.notKept ?? 0), 0),
-    historyLeft: history.reduce((sum, h) => sum + (h.left ?? 0), 0),
+    historyLeft: history.reduce((sum, h) => sum + (h.feed ? 0 : (h.left ?? 0)), 0),
+    ...(history.some((h) => h.feed)
+      ? { feedLeft: history.reduce((sum, h) => sum + (h.feed ? (h.left ?? 0) : 0), 0) }
+      : {}),
     ...(toReadAgain > 0 ? { toReadAgain } : {}),
   };
   const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
   if (history.some((h) => h.unread === 'MAX_REQUESTS')) stoppedAtBound = true;
   const peopleNotRead = others?.notRead() ?? {};
   const verdict: MaskingVerdict =
-    totals.valuesLeft + totals.foundElsewhere + totals.historyLeft > 0
+    totals.valuesLeft + totals.foundElsewhere + totals.historyLeft + (totals.feedLeft ?? 0) > 0
       ? 'left'
       : totals.gone + totals.notRead + totals.notKept > 0 ||
           unseen ||
@@ -1117,50 +1122,78 @@ function heldInTied(tookAway: Needles, people: KeptPeople | undefined): TiedLook
 }
 
 /**
- * What the field history of one object still holds of its masked values,
- * for the records read back (`countHistoryLeft`): not tracked when the object
- * keeps no history; not read, under the org's code, when it refused, or past
- * the bound of requests, which one count of two hundred records takes.
+ * What the field history of one object, and its feed, still hold of its masked
+ * values, for the records read back: not tracked when the object keeps no
+ * history, and nothing said of a feed the org does not follow; not read,
+ * under the org's code, when it refused, or past the bound of requests, which
+ * one read of two hundred records takes.
  */
 async function historyLeftOf(
-  org: Pick<HistoryOrg, 'count' | 'ids'>,
+  org: Pick<HistoryOrg, 'count' | 'ids' | 'rows'>,
   describe: unknown,
   objectApiName: string,
   masked: ReadonlyArray<{ name: string }>,
   ids: readonly string[],
   bound: { room: () => number; asked: <T>(read: () => Promise<T>) => Promise<T> },
-): Promise<MaskingHistoryLeft> {
-  const of = historyOf(describe);
-  if (!of) return { objectApiName, notTracked: true };
-  if (Math.ceil(ids.length / RECORDS_PER_CALL) > bound.room()) {
-    return { objectApiName, historyObject: of.historyObject, unread: 'MAX_REQUESTS' };
-  }
+): Promise<MaskingHistoryLeft[]> {
   let heldBack = false;
   const read = <T>(ask: () => Promise<T>): Promise<T> =>
     bound.asked(ask).catch((err: unknown) => {
       heldBack ||= err instanceof RequestBoundError;
       throw err;
     });
-  const counted = await countHistoryLeft(
-    {
-      // Read once already, with the records: asked again, it would cost a request.
-      describe: () => Promise.resolve(describe),
-      count: (soql) => read(() => org.count(soql)),
-      ids: (soql) => read(() => org.ids(soql)),
-    },
+  // The describe was read once already, with the records: asked again, it
+  // would cost a request.
+  const described = (): Promise<unknown> => Promise.resolve(describe);
+  const fields = masked.map((field) => field.name);
+  const reads = Math.ceil(ids.length / RECORDS_PER_CALL);
+  const notRead = (unread: string): string =>
+    heldBack ? 'MAX_REQUESTS' : codeOf(new Error(unread));
+  const said: MaskingHistoryLeft[] = [];
+
+  const of = historyOf(describe);
+  if (!of) said.push({ objectApiName, notTracked: true });
+  else if (reads > bound.room()) {
+    said.push({ objectApiName, historyObject: of.historyObject, unread: 'MAX_REQUESTS' });
+  } else {
+    const counted = await countHistoryLeft(
+      {
+        describe: described,
+        count: (soql) => read(() => org.count(soql)),
+        ids: (soql) => read(() => org.ids(soql)),
+      },
+      objectApiName,
+      fields,
+      ids,
+    );
+    said.push(
+      'none' in counted
+        ? { objectApiName, notTracked: true }
+        : 'unread' in counted
+          ? {
+              objectApiName,
+              historyObject: of.historyObject,
+              unread: notRead(counted.unread),
+            }
+          : { objectApiName, historyObject: counted.historyObject, left: counted.left },
+    );
+  }
+
+  const feed = feedOf(describe);
+  if (feed === undefined) return said;
+  const about = { objectApiName, historyObject: feed, feed: true as const };
+  if (reads > bound.room()) return [...said, { ...about, unread: 'MAX_REQUESTS' }];
+  heldBack = false;
+  const posts = await countFeedLeft(
+    { describe: described, rows: (soql) => read(() => org.rows(soql)) },
     objectApiName,
-    masked.map((field) => field.name),
+    fields,
     ids,
   );
-  if ('none' in counted) return { objectApiName, notTracked: true };
-  if ('unread' in counted) {
-    return {
-      objectApiName,
-      historyObject: of.historyObject,
-      unread: heldBack ? 'MAX_REQUESTS' : codeOf(new Error(counted.unread)),
-    };
-  }
-  return { objectApiName, historyObject: counted.historyObject, left: counted.left };
+  if ('none' in posts) return said;
+  if ('unread' in posts) return [...said, { ...about, unread: notRead(posts.unread) }];
+  const { left, commented } = posts;
+  return [...said, { ...about, left, ...(commented > 0 ? { commented } : {}) }];
 }
 
 /** The outcome a verification is recorded with in the audit trail: what it found. */

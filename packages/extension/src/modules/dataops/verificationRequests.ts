@@ -8,6 +8,7 @@
 import type { MaskingTiedObject } from '@sandforge/shared';
 
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
+import { feedOf } from './maskingFeed.js';
 import { historyFieldNames, historyOf } from './maskingHistory.js';
 import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
 import { readsOfPeopleNotMasked } from './peopleNotMasked.js';
@@ -53,8 +54,8 @@ export function slicesHeld(
  * slice each, once more for each hundred of the columns read — the fields
  * masked, the text fields, and the lookups at the objects of the run, whose
  * people their texts may name —; the count of the lines of field history, two
- * hundred records each, of an object whose history may hold those fields; and
- * whether the user reads encrypted fields in clear, when one is read. The
+ * hundred records each, of an object whose history may hold those fields, and
+ * the read of the posts of its feed, where the org follows it; and whether the user reads encrypted fields in clear, when one is read. The
  * connection and the describes are the run's own.
  *
  * @param everyone - Whether the masking replaces the recognized personal
@@ -90,8 +91,12 @@ export function verificationRequests(
     sent += batches * Math.max(1, readGroups([...columns]).length);
     if (people) sent += batches * readsOfPeopleNotMasked(objectApiName, fields, whole);
     encrypted ||= batches > 0 && fields.some(({ type }) => type === ENCRYPTED_FIELD_TYPE);
+    const rows = slices.reduce((sum, each) => sum + each, 0);
     if (historyOf(described) && historyFieldNames(objectApiName, written, described).length > 0) {
-      const rows = slices.reduce((sum, each) => sum + each, 0);
+      sent += Math.ceil(rows / RECORDS_PER_CALL);
+    }
+    // A long text, which a history keeps no value of, is read there all the same.
+    if (feedOf(described) !== undefined && written.length > 0) {
       sent += Math.ceil(rows / RECORDS_PER_CALL);
     }
   }

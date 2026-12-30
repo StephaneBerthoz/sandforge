@@ -89,6 +89,17 @@ describe('verificationRequests', () => {
     ).toBe(3);
   });
 
+  it('counts the posts of the feed over every record, two hundred at a time, where the org follows the object', () => {
+    const { fields } = contacts().described as { fields: unknown[] };
+    const feeds = [{ childSObject: 'ContactFeed', field: 'ParentId', relationshipName: 'Feeds' }];
+    const described = { fields, feedEnabled: true, childRelationships: [...HISTORY, ...feeds] };
+
+    expect(verificationRequests([contacts({ described })])).toBe(3 + 2 + 2);
+    expect(
+      verificationRequests([contacts({ described: { ...described, feedEnabled: false } })]),
+    ).toBe(3 + 2);
+  });
+
   it('asks once whether the user reads encrypted fields in clear, when an object holds one', () => {
     const encrypted = { name: 'Secret__c', type: 'encryptedstring' };
 

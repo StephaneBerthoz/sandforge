@@ -94,6 +94,9 @@ function verificationOf(entry: AuditLogEntry): RecoveryVerification | undefined 
     ...(typeof details?.['historyLeft'] === 'number'
       ? { historyLeft: countOf(details, 'historyLeft') }
       : {}),
+    ...(typeof details?.['feedLeft'] === 'number'
+      ? { feedLeft: countOf(details, 'feedLeft') }
+      : {}),
     recordsGone: countOf(details, 'recordsGone'),
     recordsNotRead: countOf(details, 'recordsNotRead'),
     ...(typeof details?.['recordsNotKept'] === 'number'

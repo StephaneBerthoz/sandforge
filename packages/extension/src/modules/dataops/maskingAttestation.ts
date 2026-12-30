@@ -117,7 +117,7 @@ export interface MaskingAttestation {
   objects: AttestedObject[];
   slices?: MaskingVerifiedSlices;
   reads: MaskingVerifiedReads;
-  /** What the field history still holds of the masked values, per object: null when not read. */
+  /** What the field history and the feed still hold of the masked values, per object: null when not read. */
   history: MaskingHistoryLeft[] | null;
   /**
    * Of a masking, the records of other objects tied to those it masked, which
@@ -247,8 +247,8 @@ export function attestationJson(verification: MaskingVerification): {
 const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean: 'No value left: every record kept was read, and no value looked for was found in one.',
   left:
-    'Values left: records still hold a value they held before the masking, in a field or in ' +
-    'their field history.',
+    'Values left: records still hold a value they held before the masking, in a field, in ' +
+    'their field history or in their feed.',
   incomplete:
     'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
     'the name of someone they point at could not be read, or the run did not say all it left.',
@@ -481,6 +481,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
             'Not read',
             'Not kept',
             'History lines left',
+            ...(totals.feedLeft !== undefined ? ['Feed posts left'] : []),
           ],
           [
             [
@@ -492,6 +493,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
               totals.notRead,
               totals.notKept,
               attested.history ? totals.historyLeft : 'not read',
+              ...(totals.feedLeft !== undefined ? [totals.feedLeft] : []),
             ],
           ],
         )),
@@ -657,21 +659,46 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       '',
     );
   } else if (attested.history) {
+    const feeds = attested.history.filter((h) => h.feed === true);
     lines.push(
       'Lines of field history still holding a value of a masked field, for the records verified:',
       '',
       ...table(
         ['Object', 'History', 'Lines left'],
-        attested.history.map((h) => [
-          h.objectApiName,
-          h.notTracked ? 'not tracked' : (h.historyObject ?? ''),
-          h.notTracked ? 0 : h.unread !== undefined ? `not read (${h.unread})` : (h.left ?? 0),
-        ]),
+        attested.history
+          .filter((h) => !h.feed)
+          .map((h) => [
+            h.objectApiName,
+            h.notTracked ? 'not tracked' : (h.historyObject ?? ''),
+            h.notTracked ? 0 : h.unread !== undefined ? `not read (${h.unread})` : (h.left ?? 0),
+          ]),
       ),
       '',
     );
+    if (feeds.length > 0) {
+      lines.push(
+        '## Feed',
+        '',
+        'Posts Salesforce made for a change of a masked field, still holding a value of it, for ' +
+          'the records verified:',
+        '',
+        ...table(
+          ['Object', 'Feed', 'Posts left', 'Commented on by people'],
+          feeds.map((h) => [
+            h.objectApiName,
+            h.historyObject ?? '',
+            h.unread !== undefined ? `not read (${h.unread})` : (h.left ?? 0),
+            h.commented ?? 0,
+          ]),
+        ),
+        '',
+      );
+    }
   } else {
-    lines.push('Not read: this attestation says nothing of what the field history keeps.', '');
+    lines.push(
+      'Not read: this attestation says nothing of what the field history and the feed keep.',
+      '',
+    );
   }
   if (attested.tied) {
     lines.push(

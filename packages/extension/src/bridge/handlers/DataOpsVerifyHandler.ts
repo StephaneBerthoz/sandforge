@@ -261,6 +261,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
         valuesLeft: totals.valuesLeft,
         foundElsewhere: totals.foundElsewhere,
         ...(verification.history ? { historyLeft: totals.historyLeft } : {}),
+        ...(totals.feedLeft !== undefined ? { feedLeft: totals.feedLeft } : {}),
         recordsGone: totals.gone,
         // Both, as the entries kept so far count them; then the second apart.
         recordsNotRead: totals.notRead + totals.notKept,

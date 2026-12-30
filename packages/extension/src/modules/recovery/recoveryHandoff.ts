@@ -251,6 +251,9 @@ function maskingLines(
       (found.historyLeft !== undefined
         ? `lines of field history still holding one: ${found.historyLeft}`
         : 'field history not read') +
+      (found.feedLeft !== undefined
+        ? `; posts of the feed still holding one: ${found.feedLeft}`
+        : '') +
       `; gone since: ${found.recordsGone}; ` +
       (found.recordsNotKept !== undefined
         ? `not read: ${Math.max(found.recordsNotRead - found.recordsNotKept, 0)}; ` +

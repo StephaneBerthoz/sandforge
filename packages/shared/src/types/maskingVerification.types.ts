@@ -228,6 +228,12 @@ export interface MaskingVerifiedTotals {
   notKept: number;
   /** Lines of field history still holding a value of a masked field, for the records verified. */
   historyLeft: number;
+  /**
+   * Posts of the feed still holding one, for the records verified: Salesforce
+   * writes the value before and the one after of a followed field in a post.
+   * Absent where no feed was read.
+   */
+  feedLeft?: number;
   /** Of a clone: records whose source changed since the run began. */
   changedInSource?: number;
   /** Of a clone: records the source no longer gives back. */
@@ -243,14 +249,19 @@ export interface MaskingVerifiedTotals {
 /**
  * What the field history of one object still holds of the masked values: a
  * masking writes the value it masks into the history of a tracked field, as
- * its old value.
+ * its old value. Or what its feed holds of them, in an entry of its own, where
+ * the org follows the object.
  */
 export interface MaskingHistoryLeft {
   objectApiName: string;
-  /** The history object read: `ContactHistory`, `X__History`. */
+  /** The history object read: `ContactHistory`, `X__History`; of a feed, `ContactFeed`. */
   historyObject?: string;
+  /** Set of the object's feed: what is left is posts, not lines. */
+  feed?: true;
   /** Lines still holding a value of a masked field, for the records verified. */
   left?: number;
+  /** Of the posts left, those people commented on; absent when none is. */
+  commented?: number;
   /** The object keeps no field history at all. */
   notTracked?: true;
   /** Why it was not read, as a code: the org refused, or the bound of requests came first. */
@@ -373,8 +384,8 @@ export interface MaskingVerification {
   verdict: MaskingVerdict;
   verifiedAt: string;
   /**
-   * What the field history of the masked records still holds of their
-   * values, per object; null when it was not read.
+   * What the field history of the masked records, and their feed, still hold
+   * of their values, per object; null when it was not read.
    */
   history: MaskingHistoryLeft[] | null;
   /**

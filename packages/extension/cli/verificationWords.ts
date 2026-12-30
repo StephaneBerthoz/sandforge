@@ -170,14 +170,24 @@ export function verificationLines(verification: MaskingVerification): string[] {
   }
   for (const history of verification.history ?? []) {
     lines.push(
-      `  field history of ${history.objectApiName}: ` +
+      `  ${history.feed ? 'feed' : 'field history'} of ${history.objectApiName}: ` +
         (history.notTracked
           ? 'none kept'
           : history.unread !== undefined
             ? `not read (${history.unread})`
-            : `${history.left ?? 0} line(s) of ${history.historyObject ?? 'its history'} ` +
-              'still hold a value of a masked field'),
+            : `${history.left ?? 0} ${history.feed ? 'post(s)' : 'line(s)'} of ` +
+              `${history.historyObject ?? 'its history'} still hold a value of a masked field` +
+              (history.commented ? `, ${history.commented} of them commented on by people` : '')),
     );
+    if (history.feed && (history.left ?? 0) > 0) {
+      lines.push(
+        '    another run asked with --purge-history deletes those posts' +
+          (history.commented
+            ? ', and with --purge-commented-posts beside it those people commented on, their ' +
+              'comments with them'
+            : ''),
+      );
+    }
   }
   if (verification.leftUnsaid) {
     lines.push(

@@ -233,6 +233,52 @@ describe('DataOpsVerifyHandler', () => {
     expect(entry?.details).toMatchObject({ historyLeft: 2 });
   });
 
+  it('counts the posts of the feed that still say a masked value, in the answer and in the audit trail', async () => {
+    conn.describe.mockResolvedValue({
+      name: 'Contact',
+      feedEnabled: true,
+      fields: [
+        { name: 'Id', type: 'id' },
+        { name: 'Email', type: 'email' },
+      ],
+      childRelationships: [
+        { childSObject: 'ContactFeed', field: 'ParentId', relationshipName: 'Feeds' },
+      ],
+    } as never);
+    conn.query.mockImplementation(async (statement: string) =>
+      statement.includes('FROM FeedItem')
+        ? {
+            ...{ totalSize: 1, done: true },
+            records: [
+              {
+                ...{ Id: '0D5000000000001AAA', CommentCount: 0 },
+                FeedTrackedChanges: {
+                  done: true,
+                  records: [
+                    { FieldName: 'Contact.Email', OldValue: 'a@b.test', NewValue: 'c@d.test' },
+                  ],
+                },
+              },
+            ],
+          }
+        : {
+            totalSize: 2,
+            records: [ID_1, ID_2].map((id) => ({ Id: id, Email: NOW[id]!.Email })),
+          },
+    );
+
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+
+    const found = answer<MaskingVerification>('dataops:anonymize:verify:response');
+    expect(found.history).toContainEqual({
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true, left: 1 },
+    });
+    expect(found.verdict).toBe('left');
+    const [entry] = new AuditTrailStore(deps.configStore).list().entries as AuditLogEntry[];
+    expect(entry?.details).toMatchObject({ feedLeft: 1 });
+    expect(JSON.stringify(entry)).not.toContain('a@b.test');
+  });
+
   it('records the verification in the audit trail, counts and names alone', async () => {
     await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
 

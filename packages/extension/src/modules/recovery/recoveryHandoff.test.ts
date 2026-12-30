@@ -156,6 +156,7 @@ describe('the handoff note of Back into service', () => {
             valuesLeft: 0,
             foundElsewhere: 0,
             historyLeft: 0,
+            feedLeft: 2,
             recordsGone: 1,
             recordsNotRead: 5,
             recordsNotKept: 3,
@@ -179,8 +180,8 @@ describe('the handoff note of Back into service', () => {
         'record is not about (but for a last name after a title), nor the name of someone this ' +
         'masking did not mask.\n' +
         '- Records read again: 118; values left in the fields it masked: 0; found elsewhere in ' +
-        'their text fields: 0; lines of field history still holding one: 0; gone since: 1; not ' +
-        'read: 2; no copy of them kept: 3.\n' +
+        'their text fields: 0; lines of field history still holding one: 0; posts of the feed ' +
+        'still holding one: 2; gone since: 1; not read: 2; no copy of them kept: 3.\n' +
         '- Not masked: 7 record(s) of other objects tied to them, a task or an email of someone ' +
         'masked, still hold a name, an address or a number of theirs. Verify the masking in ' +
         'DataOps names them.\n' +

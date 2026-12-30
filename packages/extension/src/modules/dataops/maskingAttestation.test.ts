@@ -371,6 +371,25 @@ describe('the attestation of a masking', () => {
     const markdown = attestationMarkdown(verification);
     expect(markdown).toContain('| Contact | ContactHistory | 2 |');
     expect(markdown).toContain('| Lead | not tracked | 0 |');
+    expect(markdown).not.toContain('## Feed');
+  });
+
+  it('says apart the posts of the feed that still hold one, those people commented on among them', async () => {
+    const verification = await verified();
+    const feed = { objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const };
+    const markdown = attestationMarkdown({
+      ...verification,
+      totals: { ...verification.totals, feedLeft: 3 },
+      history: [
+        { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 0 },
+        { ...feed, left: 3, commented: 1 },
+      ],
+    });
+
+    expect(markdown).toContain('| Contact | ContactHistory | 0 |');
+    expect(markdown).toContain('| Contact | ContactFeed | 3 | 1 |');
+    expect(markdown).toContain('| Feed posts left |');
+    expect(markdown).toContain('in their field history or in their feed');
   });
 
   it('escapes in a Markdown cell the backslash before the pipe, so no text can close the cell it sits in', () => {

@@ -114,22 +114,31 @@ function orgOf(
     historyLines?: number;
     /** Whether the reads can count field history at all. */
     history?: boolean;
+    /** The posts of the feed, for an org that follows its contacts, each with its comments. */
+    posts?: Array<{ field: string; comments?: number }>;
     /** Whether the user reads encrypted fields in clear; not asked when absent. */
     viewsEncrypted?: boolean;
   } = {},
 ): VerifyReads & { soql: string[] } {
   const soql: string[] = [];
   const tracks = options.historyLines !== undefined;
+  const { posts } = options;
   return {
     soql,
     describe: async () => ({
       name: 'Contact',
       fields: options.fields ?? CONTACT_FIELDS,
-      childRelationships: tracks
-        ? [{ childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' }]
-        : [],
+      feedEnabled: posts !== undefined,
+      childRelationships: [
+        ...(tracks
+          ? [{ childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' }]
+          : []),
+        ...(posts
+          ? [{ childSObject: 'ContactFeed', field: 'ParentId', relationshipName: 'Feeds' }]
+          : []),
+      ],
     }),
-    ...(options.history === true || tracks
+    ...(options.history === true || tracks || posts
       ? {
           history: {
             count: async (statement: string) => {
@@ -137,6 +146,18 @@ function orgOf(
               return options.historyLines ?? 0;
             },
             ids: async () => [],
+            rows: async (statement: string) => {
+              soql.push(statement);
+              if (options.refuse) throw options.refuse;
+              return (posts ?? []).map(({ field, comments }, i) => ({
+                Id: `0D5${String(i).padStart(15, '0')}`,
+                CommentCount: comments ?? 0,
+                FeedTrackedChanges: {
+                  done: true,
+                  records: [{ FieldName: `Contact.${field}`, OldValue: 'Ada', NewValue: 'Zoe' }],
+                },
+              }));
+            },
           },
         }
       : {}),
@@ -1261,6 +1282,55 @@ describe('verifyMasking — the field history', () => {
       { objectApiName: 'Contact', historyObject: 'ContactHistory', unread: 'MAX_REQUESTS' },
     ]);
     expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('counts the posts of the feed still holding a masked value, and calls none of it clean', async () => {
+    const posts = [{ field: 'FirstName' }, { field: 'LastName', comments: 2 }, { field: 'Title' }];
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { posts });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.history).toEqual([
+      { objectApiName: 'Contact', notTracked: true },
+      ...[
+        {
+          objectApiName: 'Contact',
+          historyObject: 'ContactFeed',
+          feed: true,
+          left: 2,
+          commented: 1,
+        },
+      ],
+    ]);
+    expect(verified.totals).toMatchObject({ historyLeft: 0, feedLeft: 2 });
+    expect(verified.verdict).toBe('left');
+    expect(org.soql.at(-1)).toContain(
+      `FROM FeedItem WHERE Type = 'TrackedChange' AND ParentId IN ('${ID_1}', '${ID_2}')`,
+    );
+    expect(verified.reads.requests).toBe(3);
+  });
+
+  it('says a feed that holds no masked value clean, and one not read past its bound incomplete', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { posts: [], historyLines: 0 });
+
+    const clean = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+    expect(clean.history?.[1]).toEqual({
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true, left: 0 },
+    });
+    expect(clean.totals.feedLeft).toBe(0);
+    expect(clean.verdict).toBe('clean');
+
+    const held = await verifyMasking(org, snapshotOf(KEPT), { ...OPTIONS, maxRequests: 3 });
+    expect(held.history).toEqual([
+      { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 0 },
+      {
+        objectApiName: 'Contact',
+        historyObject: 'ContactFeed',
+        feed: true,
+        unread: 'MAX_REQUESTS',
+      },
+    ]);
+    expect(held.verdict).toBe('incomplete');
   });
 
   it('reads no history when it is given no way to', async () => {
