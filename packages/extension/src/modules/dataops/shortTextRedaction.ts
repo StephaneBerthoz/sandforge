@@ -25,7 +25,8 @@
  *   a phone in any layout by its last eight digits;
  * - the web address of a field the run empties, its website or a profile,
  *   whatever its protocol, `www.` and its final slash (`addressesIn`). Any
- *   other link stays whole, what it holds with it;
+ *   other link stays, but for an email address it holds, "?email=…", and the
+ *   first and the last name of someone side by side (`namesInLinks.ts`);
  * - the name of a company the record is tied to, without its legal form where
  *   the rest says no other thing (`shortNameOf`).
  * A no-break, a narrow or a thin space is read as a space, a no-break hyphen
@@ -65,6 +66,7 @@ import { encodedRead } from './encodedText.js';
 import { namesThemAgain } from './firstNameAgain.js';
 import { namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isMiddleNameField } from './firstNameFields.js';
+import { isFullName, wordsInLinks } from './namesInLinks.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import { wordsOfAFirstName } from './runNames.js';
 import {
@@ -184,6 +186,9 @@ const holdsPlaceholder = once(({ original }) => isPlaceholder(original));
 
 /** A value as its words are looked for. */
 const wordsIn = once(({ original }) => wordsOf(original));
+
+/** Whether a value is of several words, "Marie Dupont": what a link that holds it is about. */
+const isOfSeveralWords = once(({ original }) => /\S\s+\S/.test(original.trim()));
 
 /** Whether a value holds the digits of a phone, eight or more. */
 const holdsANumber = once(({ original }) => original.replace(/\D/g, '').length >= 8);
@@ -315,7 +320,10 @@ function provenSpans(
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
-  for (const match of text.matchAll(EMAIL_IN_TEXT)) add(match.index, match[0].length);
+  for (const { 0: address, index } of text.matchAll(EMAIL_IN_TEXT)) {
+    if (!isPartOfAHost(text, links, index))
+      spans.push({ start: index, end: index + address.length });
+  }
   for (const value of addresses) {
     for (const [start, end] of addressesIn(text, value.original)) {
       spans.push({ start, end, token: replacementOf(value) });
@@ -329,6 +337,18 @@ function provenSpans(
     for (const { start, end, replacement, last, beside } of run.foundIn(text, apart)) {
       (last === undefined && !beside ? spans : alone).push({ start, end, token: replacement });
     }
+  }
+  for (const { start, end, replacement } of wordsInLinks(text, links, (words) => [
+    ...known.filter(isOfSeveralWords).flatMap((value) =>
+      Array.from(wordsIn(value).in(words), ({ index, found }) => ({
+        start: index,
+        end: index + found.length,
+        replacement: replacementOf(value),
+      })),
+    ),
+    ...(run?.foundIn(words, []).filter(isFullName) ?? []),
+  ])) {
+    spans.push({ start, end, token: replacement });
   }
   const ibans = ibansOf(text);
   for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
@@ -420,6 +440,17 @@ function provenSpans(
   }
   return kept;
 }
+
+/** Whether an address found in a link is its host with whom it is asked as, "https://build@git.example/app". */
+const isPartOfAHost = (
+  text: string,
+  links: ReadonlyArray<readonly [number, number]>,
+  at: number,
+): boolean =>
+  links.some(
+    ([start, end]) =>
+      at >= start && at < end && /^https?:\/\/[^/?#]*$/i.test(text.slice(start, at)),
+  );
 
 /** What a short text is redacted with: a long one's options, and the API name of its field. */
 export interface ShortTextOptions extends RedactionOptions {

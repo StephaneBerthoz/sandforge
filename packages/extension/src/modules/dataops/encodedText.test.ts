@@ -206,6 +206,45 @@ describe('redactText, what a link writes escaped', () => {
   });
 });
 
+describe('redactShortText, what a link holds', () => {
+  const short = (text: string): string =>
+    redactShortText(text, { known: KNOWN, names: around(), digest });
+
+  it.each([
+    [
+      'https://shop.example/?email=zq@acme.example',
+      'https://shop.example/?email=grace@example.invalid',
+    ],
+    [
+      'https://shop.example/?email=zq%40acme.example',
+      'https://shop.example/?email=grace%40example.invalid',
+    ],
+    ['mailto:zq%40acme.example', 'mailto:grace%40example.invalid'],
+    ['See https://net.example/in/astrid-lindqvist/', 'See https://net.example/in/Rory-Hale/'],
+    ['https://net.example/?q=Astrid%20Lindqvist', 'https://net.example/?q=Rory%20Hale'],
+  ])('replaces an address, and the full name of someone: %s', (text, written) => {
+    expect(short(text)).toBe(written);
+  });
+
+  it('replaces the name one of its fields holds whole', () => {
+    const known = [{ original: 'Zélie Quorvath', masked: 'Grace Ashfield', field: 'SuppliedName' }];
+    expect(redactShortText('https://net.example/zelie.quorvath', { known, digest })).toBe(
+      'https://net.example/Grace.Ashfield',
+    );
+  });
+
+  it.each([
+    'https://build@git.example/app.git',
+    'https://build:zq@git.example/app.git',
+    'https://net.example/astrid/2026',
+    'https://net.example/in/quorvath',
+    'https://shop.example/?tel=0612345678&ref=a%2Fb%3D%3D',
+    'https://org.example/lightning/r/Case/500000000000001AAA/view',
+  ])('leaves any other to the byte: %s', (text) => {
+    expect(short(text)).toBe(text);
+  });
+});
+
 describe('redactText, what a rich text writes with an entity', () => {
   it.each([
     'zq&#64;acme.example',
