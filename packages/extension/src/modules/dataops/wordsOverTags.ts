@@ -9,10 +9,22 @@
  */
 
 import { maySpellASign } from './disguisedAddresses.js';
-import { isAParticle } from './commonLastNames.js';
-import { BESIDE_REACH, folded } from './firstNameAlone.js';
-import { countUpTo, PiecesRead, type Change, type Piece } from './textReading.js';
+import { asThePageWrites, encodedRead, entitiesOf } from './encodedText.js';
+import { BESIDE_REACH } from './firstNameAlone.js';
+import { countUpTo, overlapping, PiecesRead, type Change, type Piece } from './textReading.js';
+import { linksOf } from './webAddresses.js';
 import { UNSEEN_SIGN } from './wordsCut.js';
+import {
+  goesOnInLowerCase,
+  isANumberAfterAWord,
+  PARTED,
+  readWithin,
+  SIGN_BEFORE_ONE,
+  type ReadsWithin,
+} from './wordsParted.js';
+
+/** A tag that raises or lowers what it holds: "12 500 000<sup>2</sup>" is a number and its note. */
+const RAISES = /^<su[bp](?![a-z0-9])/i;
 
 /** What a line of a rich text reads without its tags, about those that may cut a name. */
 export interface LineOverTags {
@@ -20,52 +32,23 @@ export interface LineOverTags {
   /** What stands right before it and right after it on its line, as far as a name is read by it. */
   readonly ahead: string;
   readonly behind: string;
-  /** Where it starts in the line, the line in the text, and what the line reads. */
+  /** Where it starts in the line, the line in the text, and what the line reads, its entities as their characters. */
   readonly at: number;
   readonly from: number;
   readonly read: PiecesRead;
   readonly tags: readonly Piece[];
 }
 
-/** A tag that ends no line: what stands before it goes on after it, "Mme <b>Petit</b>". */
-const WITHIN_A_LINE =
-  /^<\/?(?:a|abbr|b|big|cite|code|del|em|font|i|ins|mark|s|small|span|strike|strong|sub|sup|u)(?![a-z0-9])/i;
-
-/**
- * The others, read by a run that reads every form a text writes a name in: a
- * comment, which nothing shows, and what a page or a mail program puts around
- * a few words, `<st1:PersonName>`.
- */
-const SHOWS_NO_END =
-  /^<(?:!--|\/?(?:acronym|bdi|bdo|data|dfn|kbd|label|nobr|o:p|output|q|samp|st\d+:\w+|time|tt|var|wbr)(?![a-z0-9]))/i;
-
-/**
- * Whether what stands before a tag goes on after it on the same line.
- *
- * @param everyForm - Whether every form a text writes a name in is read.
- */
-export const isWithinALine = (tag: string, everyForm: boolean): boolean =>
-  WITHIN_A_LINE.test(tag) || (everyForm && SHOWS_NO_END.test(tag));
-
-/** Where a part of a rich text ends, in one read at once: no name goes on over it. */
-export const PARTED = ' |||| ';
-
-/** The space no line is cut at, as an entity writes it. */
-const BLANK = String.raw`&(?:nbsp|#0*160|#x0*[aA]0);`;
-
-/** An entity that writes a letter. */
-const ENTITY = String.raw`(?!${BLANK})&(?!amp;|lt;|gt;|quot;)#?\w{2,10};`;
-
 /**
  * What a name or an address holds right before a tag, or after one: a letter,
  * a digit, or a sign between two; and past it what nobody sees.
  */
 const WORD_BEFORE = new RegExp(
-  String.raw`(?:[\p{L}\p{M}\p{N}]|[\p{L}\p{N}][@._-]|${ENTITY})${UNSEEN_SIGN}*$`,
+  String.raw`(?:[\p{L}\p{M}\p{N}]|[\p{L}\p{N}][@._-])${UNSEEN_SIGN}*$`,
   'u',
 );
 const WORD_AFTER = new RegExp(
-  String.raw`^${UNSEEN_SIGN}*(?:[\p{L}\p{M}\p{N}]|[@._-](?=[\p{L}\p{N}])|${ENTITY})`,
+  String.raw`^${UNSEEN_SIGN}*(?:[\p{L}\p{M}\p{N}]|[@._-](?=[\p{L}\p{N}]))`,
   'u',
 );
 
@@ -73,12 +56,14 @@ const WORD_AFTER = new RegExp(
 const NUMBER_BEFORE = /(?:^|[^\p{L}\p{N}@._;-])[\d.-]+$/u;
 const NUMBER_AFTER = /^[\d.-]+(?:$|[^\p{L}\p{N}@._&-])/u;
 
-/** What may stand between two words of a name, on either side of a tag. */
-const BETWEEN = String.raw`(?:\s|${BLANK}|[.,'\u2019-]|${UNSEEN_SIGN})`;
-const BETWEEN_BEFORE = new RegExp(`${BETWEEN}{0,8}$`);
-const BETWEEN_AFTER = new RegExp(`^${BETWEEN}{0,8}`);
+/**
+ * What may stand between two words of a name, on either side of a tag: what a
+ * text that is the name and nothing else holds there, "<b>Dupont</b> (Marie)".
+ */
+const BETWEEN_BEFORE = /[^\p{L}\p{M}\p{N}]{0,8}$/u;
+const BETWEEN_AFTER = /^[^\p{L}\p{M}\p{N}]{0,8}/u;
 
-/** The most characters an entity and what stands between two words take. */
+/** The most characters what stands between two words takes, and a part of each. */
 const NEAR = 24;
 
 /** Where the last word of some that a name may begin with starts; before the first, where none is. */
@@ -96,11 +81,16 @@ function sidesOf(line: string, place: number): 'within' | 'between' | undefined 
   const endsAWord = isAToZ(last) || (last === SPACE && isAToZ(line.charCodeAt(place - 2)));
   const startsAWord = isAToZ(first) || (first === SPACE && isAToZ(line.charCodeAt(place + 1)));
   if (endsAWord && startsAWord) return last === SPACE || first === SPACE ? 'between' : 'within';
+  if (line.startsWith(PARTED, place)) return undefined;
   const before = line.slice(Math.max(0, place - NEAR), place);
   const after = line.slice(place, place + NEAR);
-  if (WORD_AFTER.test(after) && WORD_BEFORE.test(before)) {
-    // A phone of the record is looked for as what begins before the tag is.
-    return NUMBER_BEFORE.test(before) && NUMBER_AFTER.test(after) ? 'between' : 'within';
+  if (WORD_AFTER.test(after)) {
+    // "@<b>zquorvath</b>", a login after its sign, "+<b>33 6 12 34 56 78</b>".
+    if (SIGN_BEFORE_ONE.test(before)) return 'within';
+    if (WORD_BEFORE.test(before)) {
+      // A phone of the record is looked for as what begins before the tag is.
+      return NUMBER_BEFORE.test(before) && NUMBER_AFTER.test(after) ? 'between' : 'within';
+    }
   }
   if (!WORD_AFTER.test(after.replace(BETWEEN_AFTER, ''))) return undefined;
   return WORD_BEFORE.test(before.replace(BETWEEN_BEFORE, '')) ? 'between' : undefined;
@@ -112,9 +102,14 @@ const ENDS_ON_A_LINK = /\b(?:https?:\/\/|www\.)(?:[^\s<>"']|<[^<>]*>)*$/i;
 /** The most characters of a link, and of its tags, before the one that ends it. */
 const LINK_REACH = 300;
 
+/** The signs a link goes on by past a tag: at its end before the tag, "/in/</b>astrid", or right after it, "</b>/in/astrid". */
+const LINK_GOES_ON = /[/=?&_-]$/;
+const GOES_ON_A_LINK = /^[./?=&%#_-]/;
+
 /**
  * What a tag of a line reads: nothing, or a space where it closes what holds a
- * link, "https://x.example/p</a>Astrid": the word after it is none of the link's.
+ * link, "https://x.example/p</a>Astrid", the word after it being none of the
+ * link's.
  *
  * @param from - Where its line starts in the text.
  */
@@ -126,16 +121,29 @@ export function readsAs(
   const name = /^<\/([\w:-]+)/.exec(found)?.[1];
   const link =
     name && ENDS_ON_A_LINK.exec(text.slice(Math.max(from, index - LINK_REACH), index))?.[0];
-  if (!link) return '';
+  if (!link || LINK_GOES_ON.test(link)) return '';
+  const next = text.charAt(index + found.length);
+  if (name.toLowerCase() !== 'a' && GOES_ON_A_LINK.test(next)) return '';
   // "https://x.example/in/<b>astrid</b>-lindqvist" goes on: what the tag closes began within the link.
   const theirs = [...link.matchAll(new RegExp(`<(/?)${name}(?![\\w:-])`, 'gi'))];
   const opened = theirs.filter(([, closes]) => closes === '').length;
   return 2 * opened > theirs.length ? '' : ' ';
 }
 
+/** Whether a place of a line stands within one of its links, asked from the first place to the last. */
+function withinALink(line: string): (place: number) => boolean {
+  const links = linksOf(line);
+  let next = 0;
+  return (place) => {
+    while (next < links.length && links[next][1] <= place) next++;
+    return next < links.length && links[next][0] < place;
+  };
+}
+
 /**
  * The stretches of a line to read, each whole words, one for tags near one
- * another: about the tags within a word, and those a name may begin before.
+ * another: about the tags within a word or a link, and those a name may begin
+ * before.
  */
 function stretchesOf(
   line: string,
@@ -152,8 +160,9 @@ function stretchesOf(
   const spells = maySpellASign(line);
   const isNearASign = (place: number): boolean =>
     spells && maySpellASign(line.slice(Math.max(0, place - BESIDE_REACH), place + BESIDE_REACH));
+  const isInALink = withinALink(line);
   for (const place of places) {
-    const sides = isNearASign(place) ? 'within' : sidesOf(line, place);
+    const sides = isInALink(place) || isNearASign(place) ? 'within' : sidesOf(line, place);
     if (sides === undefined) continue;
     if (sides === 'between') {
       const from = Math.max(readTo, place - BESIDE_REACH);
@@ -173,87 +182,38 @@ function stretchesOf(
   return stretches;
 }
 
-/** A part of a word, before a tag or after one. */
-const PART = String.raw`(?:[\p{L}\p{M}\p{N}]|${UNSEEN_SIGN}|<wbr\s*\/?>|${ENTITY})*`;
-const PART_BEFORE = new RegExp(`${PART}$`, 'iu');
-const PART_AFTER = new RegExp(`^${PART}`, 'iu');
-
-/** How many parts of a word its tags may leave, to be read together. */
-const MOST_PARTS = 8;
-
-/** The sign of an address, as a rich text writes it. */
-const SIGN_OF_AN_ADDRESS = /@|%40|&commat;|&#(?:0*64|x0*40);/i;
-
-/** Whether a stretch of a line is within an address or a link: its letters go on over a tag, whoever they name. */
-function isWithinAnAddress(line: string, start: number, end: number): boolean {
-  const before = /\S*$/.exec(line.slice(Math.max(0, start - BESIDE_REACH), start))![0];
-  const after = /^\S*/.exec(line.slice(end, end + BESIDE_REACH))![0];
-  const around = before + after;
-  return around.includes('/') || SIGN_OF_AN_ADDRESS.test(around);
+/** A line of a rich text without its tags, each entity read as its character. */
+interface LineRead {
+  read: PiecesRead;
+  /** Where each tag stands in what the line reads. */
+  places: readonly number[];
 }
 
-/** What the tags at a place of a line read as, and whether they may read as nothing there. */
-interface ReadsWithin {
-  reads: string;
-  isSure: boolean;
-}
-
-/** The shortest name told from the start of another word: "Li</b>sa". */
-const SHORTEST_NAME = 3;
-
-/**
- * What the tags read as at the places of a line where they stand within what
- * reads as a word: nothing where they cut one of a name,
- * "Quill<b>feather</b>", a space between two such words, "Isaure</b><b>Quill",
- * and {@link PARTED} beside any other, "Contact</b>Isaure". That is sure where
- * one of the two is a name: "IsaureContact" was read as a first name nobody
- * knows after her last one, and the label went with it.
- */
-function readWithin(
-  line: string,
-  places: readonly number[],
-  isOfAName: (word: string) => boolean,
-): Map<number, ReadsWithin> {
-  const reads = new Map<number, ReadsWithin>();
-  const endOf = (place: number): number =>
-    place + PART_AFTER.exec(line.slice(place, place + BESIDE_REACH))![0].length;
-  for (let at = 0; at < places.length;) {
-    const first = places[at];
-    const before = PART_BEFORE.exec(line.slice(Math.max(0, first - BESIDE_REACH), first))![0];
-    // The parts of what reads as a word, each from a place to the next.
-    const bounds = [first - before.length, first];
-    for (at++; at < places.length && endOf(bounds.at(-1)!) >= places[at]; at++) {
-      bounds.push(places[at]);
-    }
-    bounds.push(endOf(bounds.at(-1)!));
-    const isAName = (from: number, to: number): boolean =>
-      isOfAName(line.slice(bounds[from], bounds[to]));
-    const areNames = (from: number, to: number): boolean =>
-      bounds.slice(from, to).every((_, part) => isAName(from + part, from + part + 1));
-    const isLong = (from: number, to: number): boolean => {
-      const word = line.slice(bounds[from], bounds[to]);
-      return word.length >= SHORTEST_NAME && !isAParticle(folded(word));
-    };
-    const mayGoOn = isWithinAnAddress(line, bounds[0], bounds.at(-1)!);
-    let last: { from: number; isOne: boolean; isLong: boolean } | undefined;
-    for (let from = 0; from < bounds.length - 1;) {
-      // "Isaure</b>Quillfeather" is two names, each whole in its part.
-      let to = Math.min(bounds.length - 1, from + MOST_PARTS);
-      while (to > from + 1 && (!isAName(from, to) || areNames(from, to))) to--;
-      for (const cut of bounds.slice(from + 1, to)) reads.set(cut, { reads: '', isSure: true });
-      const isOne = isAName(from, to);
-      const one = { from, isOne, isLong: isOne && isLong(from, to) };
-      if (last) {
-        reads.set(bounds[from], {
-          reads: last.isOne && isOne ? ' ' : PARTED,
-          isSure: (last.isLong || one.isLong) && !mayGoOn && !isAName(last.from, to),
-        });
-      }
-      last = one;
-      from = to;
-    }
+/** @param entities - Those of the line out of its tags, in order. */
+function lineRead(line: string, tags: readonly Piece[], entities: readonly Piece[]): LineRead {
+  const pieces: Piece[] = [];
+  const places: number[] = [];
+  let next = 0;
+  let gone = 0;
+  const take = (piece: Piece): void => {
+    pieces.push(piece);
+    gone += piece.end - piece.start - piece.reads.length;
+  };
+  for (const tag of tags) {
+    while (next < entities.length && entities[next].start < tag.start) take(entities[next++]);
+    places.push(tag.start - gone);
+    take(tag);
   }
-  return reads;
+  while (next < entities.length) take(entities[next++]);
+  return { read: new PiecesRead(line, pieces), places };
+}
+
+/** A line of a rich text that its tags cut: where it starts, those that end none, and its entities. */
+interface CutLine {
+  from: number;
+  written: string;
+  tags: Piece[];
+  entities: Piece[];
 }
 
 /**
@@ -262,36 +222,87 @@ function readWithin(
  * where nothing parts any, or where all that does is sure ({@link readWithin}).
  */
 function waysToRead(
-  line: string,
-  tags: readonly Piece[],
+  { written, tags, entities }: CutLine,
   isOfAName: (word: string) => boolean,
 ): Array<readonly Piece[]> {
-  const { text } = new PiecesRead(line, tags);
-  let gone = 0;
-  const places = tags.map(({ start, end, reads }) => {
-    const place = start - gone;
-    gone += end - start - reads.length;
-    return place;
-  });
-  const within = [...new Set(places)].filter((place) => sidesOf(text, place) === 'within');
+  const { read, places } = lineRead(written, tags, entities);
+  const within = [...new Set(places)].filter(
+    (place) => sidesOf(read.text, place) === 'within' || isANumberAfterAWord(read.text, place),
+  );
   if (within.length === 0) return [tags];
-  const reads = readWithin(text, within, isOfAName);
-  const parting = [...reads.values()].filter((read) => read.reads !== '');
+  const reads = readWithin(read.text, within, isOfAName);
+  const parting = [...reads.values()].filter((each) => each.reads !== '');
   if (parting.length === 0) return [tags];
-  const as = (isRead: (read: ReadsWithin) => boolean): Piece[] =>
+  const as = (isRead: (each: ReadsWithin) => boolean): Piece[] =>
     tags.map((tag, at) => {
       // Of several at one place, the first says it.
-      const read = places[at] === places[at - 1] ? undefined : reads.get(places[at]);
-      return read && isRead(read) ? { ...tag, reads: read.reads } : tag;
+      const each = places[at] === places[at - 1] ? undefined : reads.get(places[at]);
+      return each && isRead(each) ? { ...tag, reads: each.reads } : tag;
     });
   const inAll = as(() => true);
   return parting.every(({ isSure }) => isSure) ? [inAll] : [as(({ isSure }) => isSure), inAll];
 }
 
+/** A line whose links go on past the tags that may end them, "<b>https://x.example/in/ast</b>rid-lindqvist"; none where none may. */
+function withLinksGoingOn(line: CutLine): CutLine[] {
+  if (line.tags.every(({ reads }) => reads !== ' ')) return [];
+  const tags = line.tags.map((tag) => (tag.reads === ' ' ? { ...tag, reads: '' } : tag));
+  return [{ ...line, tags }];
+}
+
+/**
+ * The lines of a rich text, each with the tags within it.
+ *
+ * @param tags - In order, those the text is cut at.
+ * @param endsNoLine - Whether what stands before a tag goes on after it.
+ */
+function cutLinesOf(
+  text: string,
+  tags: ReadonlyArray<{ index: number; found: string }>,
+  endsNoLine: (tag: string) => boolean,
+): CutLine[] {
+  const lines: CutLine[] = [];
+  const entities = entitiesOf(text);
+  let next = 0;
+  let from = 0;
+  let cuts: Piece[] = [];
+  let own: Piece[] = [];
+  const takeUpTo = (end: number): void => {
+    for (; next < entities.length && entities[next].start < end; next++) {
+      const { start, end: past, reads } = entities[next];
+      own.push({ start: start - from, end: past - from, reads });
+    }
+  };
+  const endAt = (end: number): void => {
+    lines.push({ from, written: text.slice(from, end), tags: cuts, entities: own });
+  };
+  for (const tag of tags) {
+    const { index, found } = tag;
+    const end = index + found.length;
+    takeUpTo(index);
+    // Those a tag holds are its own.
+    while (next < entities.length && entities[next].start < end) next++;
+    if (endsNoLine(found)) {
+      const isANote =
+        RAISES.test(found) && /\d/.test(text.charAt(index - 1)) && /\d/.test(text.charAt(end));
+      const reads = isANote ? PARTED : readsAs(tag, text, from);
+      cuts.push({ start: index - from, end: end - from, reads });
+    } else {
+      endAt(index);
+      [from, cuts, own] = [end, [], []];
+    }
+  }
+  takeUpTo(text.length);
+  endAt(text.length);
+  return lines;
+}
+
 /**
  * The lines a rich text reads without its tags, about each tag that may cut a
- * name. One where a tag alone stands between two words may be read in two
- * ways: as a word it cuts, then as two ({@link waysToRead}).
+ * name, its entities read as their characters: a space another entity writes
+ * parts two words as `&nbsp;` does, and the letter one writes is a word's. One
+ * where a tag alone stands between two words may be read in two ways: as a
+ * word it cuts, then as two ({@link waysToRead}).
  *
  * @param tags - In order, those the text is cut at.
  * @param endsNoLine - Whether what stands before a tag goes on after it.
@@ -306,101 +317,129 @@ export function linesOverTags(
   lastBeginning: LastBeginning,
   isOfAName: (word: string) => boolean,
 ): LineOverTags[] {
-  const lines: LineOverTags[] = [];
-  let from = 0;
-  let cuts: Piece[] = [];
-  const read = (end: number, pieces: readonly Piece[]): void => {
-    const line = new PiecesRead(text.slice(from, end), pieces);
-    const places: number[] = [];
-    let gone = 0;
-    for (const { start, end: past, reads } of pieces) {
-      const place = start - gone;
-      if (place !== places.at(-1)) places.push(place);
-      gone += past - start - reads.length;
-    }
-    for (const [start, stop] of stretchesOf(line.text, places, lastBeginning)) {
-      lines.push({
-        text: line.text.slice(start, stop),
-        ahead: line.text.slice(Math.max(0, start - BESIDE_REACH), start),
-        behind: line.text.slice(stop, stop + BESIDE_REACH),
-        at: start,
-        from,
-        read: line,
-        tags: cuts,
-      });
-    }
-  };
-  const readTo = (end: number): void => {
-    if (cuts.length === 0) return;
-    for (const pieces of waysToRead(text.slice(from, end), cuts, isOfAName)) read(end, pieces);
-  };
-  for (const tag of tags) {
-    const { index, found } = tag;
-    const end = index + found.length;
-    if (endsNoLine(found)) {
-      cuts.push({ start: index - from, end: end - from, reads: readsAs(tag, text, from) });
-    } else {
-      readTo(index);
-      from = end;
-      cuts = [];
-    }
-  }
-  readTo(text.length);
-  return lines;
+  return cutLinesOf(text, tags, endsNoLine)
+    .filter((line) => line.tags.length > 0)
+    .flatMap((line) =>
+      [line, ...withLinksGoingOn(line)]
+        .flatMap((each) => waysToRead(each, isOfAName))
+        .flatMap((parted) => {
+          const { read, places } = lineRead(line.written, parted, line.entities);
+          return stretchesOf(read.text, [...new Set(places)], lastBeginning).map(
+            ([start, stop]) => ({
+              text: read.text.slice(start, stop),
+              ahead: read.text.slice(Math.max(0, start - BESIDE_REACH), start),
+              behind: read.text.slice(stop, stop + BESIDE_REACH),
+              at: start,
+              from: line.from,
+              read,
+              tags: line.tags,
+            }),
+          );
+        }),
+    );
 }
 
+/**
+ * A rich text without its tags, in each way {@link linesOverTags} reads its
+ * lines, for what looks for a name in it and writes nothing: a name a tag cuts
+ * beside an address a tag alone parts from it is in neither the text with
+ * nothing where its tags stand nor the one with all of its words apart.
+ *
+ * @param end - What stands where a line ends.
+ */
+export function readOverTags(
+  text: string,
+  tags: ReadonlyArray<{ index: number; found: string }>,
+  endsNoLine: (tag: string) => boolean,
+  isOfAName: (word: string) => boolean,
+  end: string,
+): string[] {
+  const lines = cutLinesOf(text, tags, endsNoLine).map((line) => ({
+    line,
+    ways: waysToRead(line, isOfAName),
+  }));
+  const isParted = lines.some(({ line, ways }) => ways.some((way) => way !== line.tags));
+  if (!isParted) return [];
+  const as = (wayOf: (ways: Array<readonly Piece[]>) => readonly Piece[]): string =>
+    lines.map(({ line, ways }) => new PiecesRead(line.written, wayOf(ways)).text).join(end);
+  return [as((ways) => ways[0]), as((ways) => ways.at(-1)!)];
+}
+
+/** A stretch of a text. */
 type Stretch = Pick<Change, 'start' | 'end'>;
 
-const overlaps = (one: Stretch, other: Stretch): boolean =>
-  one.start < other.end && other.start < one.end;
-
-/** What is left of some stretches of a text once others, in order, are out of them. */
-function without(stretches: readonly Stretch[], others: readonly Stretch[]): Stretch[] {
-  let left = [...stretches];
+/** What is left of a stretch of a text once others, in order and none over another, are out of it. */
+export function without({ start, end }: Stretch, others: readonly Stretch[]): Stretch[] {
+  const left: Stretch[] = [];
+  let at = start;
   for (const other of others) {
-    left = left.flatMap((each) =>
-      overlaps(each, other)
-        ? [
-            { start: each.start, end: other.start },
-            { start: other.end, end: each.end },
-          ].filter(({ start, end }) => start < end)
-        : [each],
-    );
+    if (other.end <= start || other.start >= end) continue;
+    if (at < other.start) left.push({ start: at, end: other.start });
+    at = Math.max(at, other.end);
   }
+  if (at < end) left.push({ start: at, end });
   return left;
 }
 
-/** The parts of a stretch of a line between its tags, as the text writes them. */
-function partsOf({ from, read, tags }: LineOverTags, start: number, end: number): Stretch[] {
+/** The tags of a line that stand within a stretch of what it reads. */
+function tagsWithin({ read, tags }: LineOverTags, start: number, end: number): Piece[] {
   const [first, last] = [read.startOf(start), read.endOf(end)];
   // A line may hold a hundred thousand tags, and as many names: only those within are looked at.
   let at = countUpTo(tags, (tag) => tag.end <= first);
   const within: Piece[] = [];
   for (; at < tags.length && tags[at].start < last; at++) within.push(tags[at]);
-  return without([{ start: first, end: last }], within).map((part) => ({
+  return within;
+}
+
+/** Whether a stretch of what a line reads runs over a tag. */
+export const runsOverATag = (line: LineOverTags, start: number, end: number): boolean =>
+  tagsWithin(line, start, end).length > 0;
+
+/** Whether a tag stands between two digits of a stretch of what a line reads. */
+export function isCutWithinItsDigits(
+  line: LineOverTags,
+  { start, end }: Pick<Change, 'start' | 'end'>,
+): boolean {
+  const { at, read } = line;
+  const isADigit = (place: number): boolean => /\d/.test(read.text.charAt(place));
+  for (let place = start + at + 1; place < end + at; place++) {
+    if (!isADigit(place - 1) || !isADigit(place)) continue;
+    if (runsOverATag(line, place - 1, place + 1)) return true;
+  }
+  return false;
+}
+
+/** The parts of a stretch of a line between its tags, as the text writes them. */
+function partsOf(line: LineOverTags, start: number, end: number): Stretch[] {
+  const { from, read } = line;
+  const whole = { start: read.startOf(start), end: read.endOf(end) };
+  return without(whole, tagsWithin(line, start, end)).map((part) => ({
     start: part.start + from,
     end: part.end + from,
   }));
 }
 
-/** That space, or a word of a name: what stands between two of them stays. */
-const WORD_OR_BLANK = new RegExp(
-  String.raw`${BLANK}|((?:(?!${BLANK})(?:&#?\w{2,10};|[^\s,;/_]))+)`,
-  'gi',
-);
+/** A word of a name: what stands between two of them stays, "Dupont (Marie)". */
+const WORD =
+  /(?:<wbr\s*\/?>|[^\s,;:/_|()[\]{}<>"\u201c-\u201e\u00ab\u00bb\u2013-\u2015\u2022\u2026\u00b7])+/giu;
 
 /** Whether nothing shows between two words. */
-const IS_BLANK = new RegExp(String.raw`^(?:\s|${BLANK})*$`, 'i');
+const IS_BLANK = new RegExp(`^(?:\\s|${UNSEEN_SIGN})*$`, 'u');
 
-/** What stands for a value that is no name, "[CARD NUMBER]". */
-const TOKEN = /^\[[^\]]*\]$/;
+/** What replaces no name word by word: a token, "[CARD NUMBER]", a number or an address. */
+const IN_ONE_PIECE = /^(?:\[[^\]]*\]$|[+(]?\d)|@/;
 
-const wordsOf = (name: string): RegExpExecArray[] =>
-  [...name.matchAll(WORD_OR_BLANK)].filter((found) => found[1] !== undefined);
+/** What parts the words of a name, one after another. */
+const signsOf = (name: string): string => name.replace(WORD, '|');
 
-/** A name in as many words as another has: the last takes what is left of it, and those past its end nothing. */
-function inWords(name: string, count: number): string[] {
-  const words = wordsOf(name).map(([word]) => word);
+/**
+ * A name in as many words as another has: those of the two where the same
+ * signs part them, and else the last takes what is left of it, and those past
+ * its end nothing.
+ */
+function inWords(name: string, as: string, count: number): string[] {
+  if (signsOf(name) === signsOf(as)) return name.match(WORD) ?? [];
+  const words = name.split(/[\s,;/_]+/).filter((word) => word !== '');
   const first = words.slice(0, count - 1);
   const last = words.slice(count - 1).join(' ') || (first.length > 1 ? first.pop()! : '');
   return Array.from({ length: count }, (_, at) => (at === count - 1 ? last : (first[at] ?? '')));
@@ -411,9 +450,10 @@ function inWords(name: string, count: number): string[] {
  * stands; one that becomes nothing goes with the space before it.
  */
 function byWords(line: string, change: Change): Change[] {
-  const words = wordsOf(line.slice(change.start, change.end));
-  if (words.length < 2 || TOKEN.test(change.replacement)) return [change];
-  const written = inWords(change.replacement, words.length);
+  const name = line.slice(change.start, change.end);
+  const words = [...name.matchAll(WORD)];
+  if (words.length < 2 || IN_ONE_PIECE.test(change.replacement)) return [change];
+  const written = inWords(change.replacement, name, words.length);
   let past = change.start;
   return words.map(({ 0: word, index }, at) => {
     const from = change.start + index;
@@ -429,24 +469,16 @@ interface OverATag {
   line: LineOverTags;
   change: Change;
   parts: Stretch[];
+  /** Whether it ends before what its line reads there: one that ends there of itself goes before it. */
+  isCutShort?: boolean;
 }
 
 /**
- * Those of the lines, in order, none over another: of those over one another,
+ * Those of some, in order, none over another: of those over one another,
  * the ones that take the most of the text, "Quorvath Ada" twice in "Quorvath
  * Ada. Quorvath Ada" before the "Ada. Quorvath" a line reads in its middle.
  */
-function changesOverATag(
-  lines: ReadonlyArray<{ line: LineOverTags; found: readonly Change[] }>,
-): OverATag[] {
-  const all = lines.flatMap(({ line, found }) =>
-    found.flatMap((change): OverATag[] => {
-      const [start, end] = [change.start + line.at, change.end + line.at];
-      if (!line.read.runsOverACut(start, end)) return [];
-      const parts = partsOf(line, start, end);
-      return parts.length > 0 ? [{ line, change, parts }] : [];
-    }),
-  );
+function noneOverAnother(all: OverATag[]): OverATag[] {
   const endOf = ({ parts }: OverATag): number => parts.at(-1)!.end;
   all.sort((a, b) => endOf(a) - endOf(b));
   // How many end before each starts, and the most those up to it take.
@@ -455,7 +487,8 @@ function changesOverATag(
   for (const [at, one] of all.entries()) {
     const before = countUpTo(all, (other) => endOf(other) <= one.parts[0].start);
     free.push(before);
-    most.push(Math.max(most[at], most[before] + one.change.end - one.change.start));
+    const takes = one.change.end - one.change.start - (one.isCutShort ? 1 : 0);
+    most.push(Math.max(most[at], most[before] + takes));
   }
   const kept: OverATag[] = [];
   for (let at = all.length; at > 0;) {
@@ -468,53 +501,152 @@ function changesOverATag(
   return kept.reverse();
 }
 
+/** Whether some words of a text hold a letter or a digit. */
+const saysAny = (text: string, stretches: readonly Stretch[]): boolean =>
+  stretches.some(({ start, end }) => /[\p{L}\p{N}]/u.test(text.slice(start, end)));
+
+/**
+ * What an address goes on by over a tag: a sign on either side of it,
+ * "astrid.<b>lindqvist@acme.example</b>", or one between two letters before
+ * it, "astrid.lind<b>qvist@acme.example</b>".
+ */
+const GOES_ON = /[\p{L}\p{N}](?:[._+-]|[._][\p{L}\p{N}]+)$/u;
+const GOES_ON_AFTER = /^[@._+-]/;
+
+/**
+ * How the run knows an address: `held` where it is one the record holds,
+ * `named` where all it begins with is the name of someone it copies,
+ * `theirs` where it says one beside other words; undefined for any other.
+ */
+export type HowKnown = (address: string) => 'held' | 'named' | 'theirs' | undefined;
+
+/** A whole address at the end of some words. */
+const ENDS_ON_AN_ADDRESS = /@[^\s@]*\.\p{L}{2,}$/u;
+
+/**
+ * The part an address begins in: the first it is known from, and as far back
+ * as a sign goes on over a tag, "jean.val<b>jean@acme.example</b>", or a word
+ * in lower case before one that is no first name and last name together.
+ *
+ * @param at - The part its sign stands in.
+ */
+function beginsAt(said: readonly string[], at: number, howKnown: HowKnown): number {
+  const known = said.slice(0, at + 1).map((_, from) => howKnown(said.slice(from).join('')));
+  if (known.includes('held')) return known.indexOf('held');
+  const how = known.includes('named') ? 'named' : 'theirs';
+  let first = known.includes(how) ? known.indexOf(how) : at;
+  const isWhole = known[first] === 'named' && /[._-][^@]*@/.test(said.slice(first).join(''));
+  const goesOn = (part: number): boolean => {
+    const ahead = said.slice(0, part);
+    if (GOES_ON.test(ahead.join('')) || GOES_ON_AFTER.test(said[part])) return true;
+    return !isWhole && goesOnInLowerCase(ahead);
+  };
+  while (first > 0 && goesOn(first)) first--;
+  return first;
+}
+
+/**
+ * What a line reads over a tag: as it is, but for an address, which takes no
+ * word a tag alone parts from it, "<b>Email</b>zq@acme<i>.example</i>Astrid":
+ * the parts it is made of. Undefined for one that is whole in one part, which
+ * its own reading replaces.
+ */
+function asItStands(text: string, one: OverATag, howKnown: HowKnown): OverATag | undefined {
+  const { line, change, parts } = one;
+  const read = line.text.slice(change.start, change.end);
+  if (!read.includes('@') || howKnown(read) === 'held') return one;
+  const said = parts.map(({ start, end }) => {
+    const part = text.slice(start, end);
+    return part.includes('&') ? (encodedRead(part)?.text ?? part) : part;
+  });
+  const at = Math.max(
+    0,
+    said.findIndex((part) => part.includes('@')),
+  );
+  const past = said.findIndex(
+    (part, next) =>
+      next > at &&
+      !GOES_ON_AFTER.test(part) &&
+      ENDS_ON_AN_ADDRESS.test(said.slice(at, next).join('')),
+  );
+  const last = (past < 0 ? parts.length : past) - 1;
+  const first = beginsAt(said.slice(0, last + 1), at, howKnown);
+  if (first === last) return undefined;
+  if (first === 0 && last === parts.length - 1) return one;
+  let { start, end } = change;
+  while (line.read.startOf(start + line.at) + line.from < parts[first].start) start++;
+  while (line.read.endOf(end + line.at) + line.from > parts[last].end) end--;
+  return {
+    line,
+    change: { ...change, start, end },
+    parts: parts.slice(first, last + 1),
+    isCutShort: true,
+  };
+}
+
 /**
  * The changes of a rich text, with those a line reads over its tags. Each tag
  * stays, and what it says in its attributes becomes what it did: each word of
  * what replaces a name stands where one of its words stood, in the first part
  * of one a tag cuts. A name each half of which was replaced by itself stays
- * so, each in its tag, and so does an address whole between two:
- * "<b>Email</b>zq@acme.example" is no "Emailzq@acme.example".
+ * so, each in its tag. An address whole between two tags keeps its place too,
+ * "<b>Email</b>zq@acme.example" being no "Emailzq@acme.example", and a name
+ * beside it is read without it, "Quor<b>vath</b><i>zq@acme.example</i>".
  *
  * @param changes - Those of the text, each part between two tags read by itself, in order.
  * @param lines - What its lines read, in order, each with the changes of what it reads.
+ * @param howKnown - How the run knows an address a tag cuts, as a line reads it.
  */
 export function withWordsOverTags(
   text: string,
   changes: readonly Change[],
   lines: ReadonlyArray<{ line: LineOverTags; found: readonly Change[] }>,
+  howKnown: HowKnown = () => undefined,
 ): Change[] {
-  const written: Change[] = [];
-  let next = 0;
-  for (const { line, change, parts } of changesOverATag(lines)) {
-    const last = parts.at(-1)!;
-    // Those before it stay; the ones it runs over are few.
-    while (next < changes.length && changes[next].end <= parts[0].start) {
-      written.push(changes[next++]);
-    }
-    let past = next;
-    while (past < changes.length && changes[past].start < last.end) past++;
-    const beside = changes.slice(next, past);
-    const theirs = beside.filter((other) => parts.some((part) => overlaps(part, other)));
-    const isReplaced = !without(parts, theirs).some((left) =>
-      /[\p{L}\p{N}]/u.test(text.slice(left.start, left.end)),
-    );
-    const holdsAnAddress = theirs.some((other) =>
-      SIGN_OF_AN_ADDRESS.test(text.slice(other.start, other.end)),
-    );
-    if (isReplaced || holdsAnAddress) continue;
-    // One that goes on past the name keeps its own place.
-    const isPast = (other: Change): boolean => other.start < parts[0].start || other.end > last.end;
-    const kept = beside.filter((other) => !theirs.includes(other) || isPast(other));
-    const goingOn = theirs.filter(isPast);
-    const taken = byWords(line.text, change).flatMap((word) =>
-      without(partsOf(line, word.start + line.at, word.end + line.at), goingOn).map((part, at) => ({
-        ...part,
-        replacement: at === 0 ? word.replacement : '',
-      })),
-    );
-    written.push(...[...kept, ...taken].sort((a, b) => a.start - b.start));
-    next = past;
-  }
-  return [...written, ...changes.slice(next)];
+  const over = noneOverAnother(
+    lines.flatMap(({ line, found }) =>
+      found.flatMap((change): OverATag[] => {
+        const [start, end] = [change.start + line.at, change.end + line.at];
+        if (!runsOverATag(line, start, end)) return [];
+        const parts = partsOf(line, start, end);
+        const stands =
+          parts.length > 0 ? asItStands(text, { line, change, parts }, howKnown) : undefined;
+        return stands ? [stands] : [];
+      }),
+    ),
+  ).filter(({ parts }) =>
+    saysAny(
+      text,
+      parts.flatMap((part) => without(part, overlapping(changes, part))),
+    ),
+  );
+  const taken = over.flatMap(({ parts }) => parts).map((part) => ({ ...part, replacement: '' }));
+  // One a line reads whole goes for what the line writes there; one that goes on past it keeps its place.
+  const kept = changes.filter((change) => {
+    const others = overlapping(taken, change);
+    if (others.length === 0) return true;
+    return saysAny(text, without(change, others));
+  });
+  const written = over.flatMap(({ line, change }) =>
+    byWords(line.text, change)
+      .map((word) => ({
+        ...word,
+        parts: partsOf(line, word.start + line.at, word.end + line.at),
+      }))
+      .map(({ parts, ...word }) => ({
+        ...word,
+        parts: IN_ONE_PIECE.test(word.replacement)
+          ? // What a word beside it keeps is none of it, and all the rest is.
+            parts.flatMap((part) => without(part, overlapping(kept, part)))
+          : parts.filter((_, __, all) => all.every((part) => overlapping(kept, part).length === 0)),
+      }))
+      .flatMap(({ parts, replacement }) =>
+        parts.map((part, at) => ({
+          ...part,
+          replacement:
+            at === 0 ? asThePageWrites(replacement, text.slice(part.start, part.end)) : '',
+        })),
+      ),
+  );
+  return [...kept, ...written].sort((a, b) => a.start - b.start);
 }

@@ -3,12 +3,7 @@ import { cpuTimer } from '../../test/cpuTime.js';
 import { RunNames } from './runNames.js';
 import { linesReadIn, redactText, type KnownValue } from './textRedaction.js';
 import { changed } from './textReading.js';
-import {
-  isWithinALine,
-  linesOverTags,
-  withWordsOverTags,
-  type LastBeginning,
-} from './wordsOverTags.js';
+import { linesOverTags, withWordsOverTags, type LastBeginning } from './wordsOverTags.js';
 
 const digest = (): string => 'a'.repeat(64);
 
@@ -252,6 +247,32 @@ describe('a name the tags of a rich text cut', () => {
     expect(redacted(text)).toBe(expected);
   });
 
+  it('is written once, within the words it stands for, beside a link or the same name', () => {
+    const people = new RunNames();
+    for (const [n, [first, last, madeFirst, madeLast]] of [
+      ['Marie', 'Dupont', 'Nora', 'Keller'],
+      ['Emma', 'Rose', 'Ines', 'Ashbury'],
+      ['Adèle', 'Petit', 'Lise', 'Fontaine'],
+      ['Grace', 'May', 'Hugo', 'Marchetti'],
+    ].entries()) {
+      people.addPerson({ id: `00300000000000${n}AAA`, first, last }, () => ({
+        first: madeFirst,
+        last: madeLast,
+      }));
+    }
+    const of = (text: string): string =>
+      redactText(text, { names: people.around({}), digest, machines: true, encoded: true });
+    expect(of('https://x.example/in/marie-dupont<!-- x -->Marie a dit')).toBe(
+      'https://x.example/in/Nora-Keller<!-- x -->Marie a dit',
+    );
+    expect(of('<b>Emma</b> Rose. PETIT Rose Adèle Ferrancourt')).toBe(
+      '<b>Ines</b> Ashbury. PETIT Rose Adèle Ferrancourt',
+    );
+    expect(of('<b>Grace</b> May Grace <i>May</i>')).toBe(
+      '<b>Hugo</b> Marchetti Hugo <i>Marchetti</i>',
+    );
+  });
+
   it.each([
     ['As<wbr>trid <b>Lindqvist</b>', 'Nora <b>Keller</b>'],
     ['As\u00adtrid <b>Lindqvist</b>', 'Nora <b>Keller</b>'],
@@ -273,21 +294,6 @@ describe('a name the tags of a rich text cut', () => {
   it('is left as it was by rules someone wrote', () => {
     const text = '<p>Astrid <b>Lindqvist</b>, Qu<b>orvath</b></p>';
     expect(redacted(text, false)).toBe(text);
-  });
-});
-
-describe('isWithinALine', () => {
-  it('ends a line on a block, a cell, a line break and an image, and on no tag of a few words', () => {
-    for (const tag of ['</p>', '<td>', '<br>', '<br/>', '<img src="x">', '<div>', '<li>', '<hr>']) {
-      expect([isWithinALine(tag, true), isWithinALine(tag, false)], tag).toEqual([false, false]);
-    }
-    for (const tag of ['<b>', '</span>', '<a href="x">', '<FONT color="red">']) {
-      expect([isWithinALine(tag, true), isWithinALine(tag, false)], tag).toEqual([true, true]);
-    }
-    // What a run that reads every form a text writes a name in reads as well.
-    for (const tag of ['<!-- x -->', '<label>', '</o:p>', '<st1:PersonName w:st="on">', '<wbr>']) {
-      expect([isWithinALine(tag, true), isWithinALine(tag, false)], tag).toEqual([true, false]);
-    }
   });
 });
 
@@ -317,10 +323,8 @@ describe('linesOverTags', () => {
       'NomZoe |||| Ada Lo',
       'Nom |||| Zoe |||| Ada Lo',
     ]);
-    expect(read('<p>Ada<b>lo</b>@acme.example</p>')).toEqual([
-      'Adalo@acme.example',
-      'Ada |||| lo |||| @acme.example',
-    ]);
+    expect(read('<p>Ada<b>lo</b>@acme.example</p>')).toEqual(['Ada |||| lo@acme.example']);
+    expect(read('<p>ada<b>lo</b>@acme.example</p>')).toEqual(['adalo@acme.example']);
     expect(read('<p>x.example/Ada<b>lo</b></p>')).toEqual(['x.example/Adalo']);
   });
 

@@ -71,6 +71,7 @@ import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
 import { phonesInLinks } from './phonesInLinks.js';
 import { nationalPhonesIn } from './nationalPhones.js';
+import { nirsWithTheirKey } from './provenNumbers.js';
 import { wordsOfAFirstName } from './runNames.js';
 import {
   AROUND,
@@ -81,6 +82,7 @@ import {
   ibansOf,
   isContactPointValue,
   isLookedForAsWritten,
+  isMadeOfNames,
   isPlaceholder,
   isSomeoneOf,
   numbersApartFrom,
@@ -104,14 +106,6 @@ import { changed, type Change } from './textReading.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 import { joinedRead, withWordsCut } from './wordsCut.js';
-
-/**
- * A French social security number of fifteen characters, its key included,
- * with or without spaces: sex, year, month, department — Corsica's 2A and 2B
- * among them —, town, order, key.
- */
-const NIR_WITH_KEY =
-  /(?<![\p{L}\p{N}])[1-478] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3} ?\d{2}(?![\p{L}\p{N}])/gu;
 
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
@@ -137,14 +131,6 @@ interface Span {
   digits?: string;
   /** For an address written so that no machine reads it, "zq (at) acme.example": the address. */
   address?: string;
-}
-
-/** Whether a French social security number's key is the one its first thirteen characters give. */
-function nirKeyHolds(written: string): boolean {
-  const nir = written.replace(/ /g, '');
-  // Corsica's departments count as 19 and 18 for the key.
-  const body = nir.slice(0, 13).replace('2A', '19').replace('2B', '18');
-  return 97 - Number(BigInt(body) % 97n) === Number(nir.slice(13));
 }
 
 /**
@@ -200,6 +186,13 @@ const wordsIn = once(({ original, asWritten }) => wordsOf(original, asWritten));
 
 /** Whether a value is of several words, "Marie Dupont": what a link that holds it is about. */
 const isOfSeveralWords = once(({ original }) => /\S\s+\S/.test(original.trim()));
+
+/** The first and the last name of the record, by the fields they come from, looked for run together. */
+function ownNamesOf(known: readonly KnownValue[]): ReturnType<typeof ownTogether> {
+  const ofA = (isIts: (field: string) => boolean): KnownValue[] =>
+    known.filter(({ field }) => field !== undefined && isIts(field));
+  return ownTogether(ofA(isFirstNameField), ofA(isLastNameField));
+}
 
 /** Whether a value is an email address. */
 const isAnAddress = ({ original }: KnownValue): boolean =>
@@ -369,12 +362,8 @@ function provenSpans(
   const ownAddresses = new Map(
     known.filter(isAnAddress).map(({ original }) => [original.trim().toLowerCase(), true]),
   );
-  const isSomeone = (local: string): boolean => {
-    const ofA = (isIts: (field: string) => boolean): KnownValue[] =>
-      known.filter(({ field: from }) => from !== undefined && isIts(from));
-    const own = ownTogether(ofA(isFirstNameField), ofA(isLastNameField));
-    return ownLogin(local, own) !== undefined || isSomeoneOf(run, local);
-  };
+  const isSomeone = (local: string): boolean =>
+    ownLogin(local, ownNamesOf(known)) !== undefined || isSomeoneOf(run, local);
   for (const { start, end, address } of disguisedAddressesIn(
     text,
     ownAddresses,
@@ -404,9 +393,7 @@ function provenSpans(
   spans.push(...joined);
   const ibans = ibansOf(text);
   for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
-  const nirs = [...text.matchAll(NIR_WITH_KEY)]
-    .filter((match) => nirKeyHolds(match[0]))
-    .map((match): [number, number] => [match.index, match.index + match[0].length]);
+  const nirs = nirsWithTheirKey(text);
   for (const [start, end] of nirs) add(start, end - start, REDACTION_TOKENS.ssn);
   const phones = new Map<string, string>();
   const words: KnownValue[] = [];
@@ -652,27 +639,36 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     const joined = joinedRead(said);
     return joined ? withWordsCut(said, changes, joined, changesIn(joined.text)) : changes;
   };
-  const phones = new Set(known.flatMap(({ original }) => phonesOf(original).map(({ key }) => key)));
+  const addresses = new Set(
+    known.filter(isAnAddress).map(({ original }) => original.trim().toLowerCase()),
+  );
   let own: Set<string> | undefined;
+  let ownNames: ReturnType<typeof ownNamesOf> | undefined;
+  /** Whether a word is a login made of the names of the record, or of someone the run copies. */
+  const isALoginOf = (word: string): boolean =>
+    ownLogin(word, (ownNames ??= ownNamesOf(known))) !== undefined ||
+    names?.loginOf?.(word) !== undefined;
   /** Whether a word is one of the record's own values, or of the name of someone the run copies. */
   const isOfAName = (written: string): boolean => {
     const word = folded(wordsAsRead(written));
     own ??= new Set(
       known.flatMap(({ original }) => folded(original).match(/[\p{L}\p{N}]+/gu) ?? []),
     );
-    return own.has(word) || (names !== undefined && (names.isOfAName?.(word) ?? true));
+    return (
+      own.has(word) ||
+      (names !== undefined && (names.isOfAName?.(word) ?? true)) ||
+      isALoginOf(word)
+    );
   };
-  const changes = withTagsLeftOut(
-    decoded,
-    changesOf(decoded),
-    (line) =>
-      // No number two parts of it make, but a phone of the record's.
-      changesOf(line).filter(({ start, end }) => {
-        const said = line.slice(start, end);
-        return /\p{L}/u.test(said) || phones.has(said.replace(/\D/g, '').slice(-8));
-      }),
+  const changes = withTagsLeftOut(decoded, changesOf(decoded), changesOf, {
     isOfAName,
-  );
+    howKnown: (address) => {
+      if (addresses.has(address.toLowerCase())) return 'held';
+      const local = address.slice(0, address.indexOf('@'));
+      if (names?.isOfAName !== undefined && isMadeOfNames(local, isOfAName)) return 'named';
+      return isSomeoneOf(names, local) ? 'theirs' : undefined;
+    },
+  });
   const redacted = changed(text, reading?.back(changes) ?? changes);
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;

@@ -82,9 +82,19 @@ import {
   ownTogetherIn,
   type OwnTogether,
 } from './namesRunTogether.js';
+import {
+  MARKUP,
+  isAComment,
+  isWithinALine,
+  saidInAComment,
+  tagsOf,
+  type PageTag,
+} from './pageTags.js';
 import { phonesInLinks } from './phonesInLinks.js';
+import { provenNumbersIn, type ProvenNumber } from './provenNumbers.js';
 import {
   changed,
+  overlapping,
   PiecesRead,
   shifted,
   type Change,
@@ -95,20 +105,27 @@ import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
 import {
-  isWithinALine,
+  isCutWithinItsDigits,
   linesOverTags,
-  PARTED,
   readsAs,
+  readOverTags,
+  runsOverATag,
   withWordsOverTags,
+  without,
   type LastBeginning,
+  type HowKnown,
   type LineOverTags,
 } from './wordsOverTags.js';
+import { isATitleBefore, PARTED } from './wordsParted.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
 
 /** The French numbers kept for fiction, +33 6 39 98 XX XX, in E.164: the range the product writes. */
 const FICTION_PHONE_PREFIX = '+3363998';
+
+/** The digits every one of them holds, whatever country code or zero is before them. */
+const FICTION_PHONE_DIGITS = '63998';
 
 /** A kind of what redact replaces in a text. */
 export type RedactedKind = 'email' | 'phone' | 'iban' | 'card' | 'ssn' | 'account';
@@ -190,6 +207,8 @@ export interface NameFound {
   beside?: true;
   /** Of two names run together, "ZelmirandeQuorvath", the words of the two, folded. */
   together?: string;
+  /** Of a full name nothing parts the two names of, as Japanese writes one, each of the two. */
+  halves?: readonly string[];
 }
 
 /** Someone a text has named, by the first name it gives them: its words, folded, and what is written for it. */
@@ -564,18 +583,11 @@ const ACCOUNT_BEFORE =
 /** How far before a number the words that name an account are looked for. */
 const ACCOUNT_LOOKBACK = 40;
 
-/**
- * Markup in a rich text: a comment, or a tag with its attributes. A tag's name
- * — `p`, `h1`, `my-card`, `o:p` — is followed by a space, a slash or the
- * bracket that closes it. Anything else between brackets is text, and is read
- * as such: "From: Jane Doe <jane@acme.example>", the form of a forwarded
- * mail, kept its address as a tag's name, and `<tel:+33612345678>` its number.
- */
-const MARKUP =
-  /<!--[\s\S]*?-->|<\/?[A-Za-z][A-Za-z0-9]*(?:-[\w.-]*)?(?::[A-Za-z][\w.-]*)?(?=[\s/>])[^<>]*>/g;
-
 /** An attribute's quoted value within a tag. */
 const ATTRIBUTE_VALUE = /(=\s*)(?:"([^"]*)"|'([^']*)')/g;
+
+/** The same, or one with no quotes: `<a href=mailto:jane.doe@acme.example>`. */
+const ANY_ATTRIBUTE_VALUE = /(=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 
 /** One thing found in a text: where it stands, and what replaces it. */
 interface Found {
@@ -1253,7 +1265,7 @@ interface NumberFound {
 }
 
 /** Those of stretches in order, apart from each other, that a stretch overlaps: the first of them, and the one past the last. */
-function overlapping<T>(
+function overlappedBy<T>(
   stretches: readonly T[],
   [start, end]: readonly [number, number],
   of: (stretch: T) => readonly [number, number],
@@ -1308,12 +1320,12 @@ export function numbersApartFrom(text: string, { held, ibans, cards }: Surer): N
   for (const match of text.matchAll(NUMBER_IN_TEXT)) {
     const whole: [number, number] = [match.index, match.index + match[0].length];
     const phones = held
-      .slice(...overlapping(held, whole, ({ start, end }) => [start, end]))
+      .slice(...overlappedBy(held, whole, ({ start, end }) => [start, end]))
       .filter(({ start, end }) => start < whole[0] || end > whole[1])
       .map(({ start, end }): readonly [number, number] => [start, end]);
-    const [firstCard, pastCards] = overlapping(cards, whole, asIs);
+    const [firstCard, pastCards] = overlappedBy(cards, whole, asIs);
     const within = cards.slice(firstCard, pastCards);
-    const taken = [...phones, ...within, ...ibans.slice(...overlapping(ibans, whole, asIs))].sort(
+    const taken = [...phones, ...within, ...ibans.slice(...overlappedBy(ibans, whole, asIs))].sort(
       (a, b) => a[0] - b[0],
     );
     let from = whole[0];
@@ -1359,7 +1371,8 @@ function holdsValue(text: string, value: KnownValue): boolean {
 /**
  * The values of the record a redacted text still holds, as redact finds them:
  * an email address whatever its case, a phone number in any layout but within
- * a link, any other value as whole words. What the record's values became is
+ * a link, any other value as whole words, one the tags of a rich text cut
+ * where every form is read. What the record's values became is
  * set aside first: a name made up for one may hold a word of another,
  * "Jean-Pierre" written for "Pierre".
  *
@@ -1372,11 +1385,48 @@ export function knownValuesLeftIn<V extends KnownValue>(
   encoded = false,
 ): V[] {
   const plain = withoutPseudonyms(text, values, encoded);
-  return values.filter((value) => holdsValue(plain, value));
+  const readings = [
+    plain,
+    ...(encoded && text.includes('<')
+      ? linesReadIn(withoutWritten(text, values, encoded), true).map(asLookedUp)
+      : []),
+  ];
+  return values.filter((value) => readings.some((read) => holdsValue(read, value)));
+}
+
+/**
+ * The kinds of the numbers a redacted text still holds that prove whose they
+ * are ({@link provenNumbersIn}), as redact finds them, those its tags cut
+ * among them: none of the ones it writes, which are kept for fiction.
+ */
+export function provenNumbersLeftIn(text: string): Array<ProvenNumber['kind']> {
+  if (!/\d/.test(text)) return [];
+  const known = knownOf({ digest: () => '', encoded: true });
+  const digest = (): string => '0'.repeat(64);
+  const left = partsOfAMessage(text)
+    .filter(({ isAFile }) => !isAFile)
+    .flatMap(({ written, reading }) => linesReadIn(reading?.text ?? written, true))
+    .flatMap((lines) => {
+      const read = asLookedUp(lines);
+      const proven = provenNumbersIn(read).filter(
+        ({ start, end }) => !digitsOf(read.slice(start, end)).includes(FICTION_PHONE_DIGITS),
+      );
+      if (proven.length === 0) return [];
+      // What redact leaves, a code or an amount, is none.
+      const changes = changesIn(read, lines, known, digest);
+      return proven.filter((number) =>
+        changes.some(({ start, end }) => start < number.end && number.start < end),
+      );
+    });
+  return [...new Set(left.map(({ kind }) => kind))];
 }
 
 /** A redacted text as redact reads it, what the record's values became taken out. */
-function withoutPseudonyms(text: string, values: readonly KnownValue[], encoded: boolean): string {
+const withoutPseudonyms = (text: string, values: readonly KnownValue[], encoded: boolean): string =>
+  readable(withoutWritten(text, values, encoded), encoded).text;
+
+/** A redacted text without what the record's values became. */
+function withoutWritten(text: string, values: readonly KnownValue[], encoded: boolean): string {
   let rest = encoded ? encodedRead(text).text : text;
   for (const { masked } of values) {
     if (typeof masked !== 'string' || masked === '') continue;
@@ -1384,7 +1434,7 @@ function withoutPseudonyms(text: string, values: readonly KnownValue[], encoded:
     // As a link holds it, its words joined by a sign ({@link wordsJoinedIn}).
     if (encoded && /[\s']/.test(masked)) rest = rest.replace(asALinkJoins(masked), ' ');
   }
-  return readable(rest, encoded).text;
+  return rest;
 }
 
 /** What finds a value the redaction wrote in a link: a sign between its words, its apostrophe read curved. */
@@ -1721,6 +1771,46 @@ const areRunTogether = (one: string, other: string): boolean =>
 export const joinedOnALine = (one: string, other: string): string =>
   one + (areRunTogether(one, other) ? PARTED : '') + other;
 
+/** The tags a rich text is cut at, but for one within a word, which is read whole. */
+const tagsCutting = (text: string, encoded: boolean): PageTag[] =>
+  tagsOf(text, encoded).filter(
+    ({ index, found }) => !encoded || !isWithinAWord(text, index, index + found.length),
+  );
+
+/** What a tag says: a comment's words, or the values of its attributes, each on a line of its own. */
+function saidInATag(
+  tag: string,
+  encoded: boolean,
+  isOfAName?: (word: string) => boolean,
+): string[] {
+  if (isAComment(tag)) {
+    const { said } = saidInAComment(tag);
+    const isRich = encoded && said.includes('<');
+    const readings = isRich ? linesReadIn(said, encoded, isOfAName) : [said];
+    return readings.flatMap((reading) => [LINE_ENDS, reading]);
+  }
+  if (!tag.includes('=')) return [];
+  const values = tag.replace(
+    ATTRIBUTE_VALUE,
+    (_all, equals: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) =>
+      `${equals}${LINE_ENDS}${doubleQuoted ?? singleQuoted ?? ''}${LINE_ENDS}`,
+  );
+  return [LINE_ENDS, values];
+}
+
+/** A rich text by its lines, in each way they read. */
+export interface LinesRead {
+  /** With nothing where a tag stands that ends none. */
+  joined: string;
+  /** With each two words a tag alone stands between apart. */
+  parted: string;
+  /**
+   * As a run that anonymizes everything reads them: what a tag cuts of a name
+   * joined, beside what it parts; absent where neither is.
+   */
+  overTags: readonly string[];
+}
+
 /**
  * A rich text as its lines read, for a verification: "Mme <b>Petit</b>", or
  * "Mme&nbsp;Petit", is Mme Petit, and "<p>the waters rose</p>" ends on "rose",
@@ -1728,39 +1818,59 @@ export const joinedOnALine = (one: string, other: string): string =>
  * comments, come after its lines, each on one of its own.
  *
  * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
- * @returns The text as it is, where it holds no markup; and one more reading
- *   where a tag stands within a word or between two, "Dupont</b>06 00", which
- *   is one word in the first and two in the other.
+ * @param isOfAName - Whether a word is one of a name it is read for, where
+ *   the caller knows them.
  */
-export function linesReadIn(text: string, encoded = false): string[] {
-  if (!/[<&]/.test(text)) return [encoded ? readable(text, encoded).text : text];
-  const tags = [...matchesOf(MARKUP, text)].filter(
-    ({ index, found }) => !encoded || !isWithinAWord(text, index, index + found.length),
-  );
-  const said = tags.flatMap(({ found: tag }) => {
-    if (tag.startsWith('<!--')) return [LINE_ENDS, tag.slice(4, -3)];
-    if (!tag.includes('=')) return [];
-    const values = tag.replace(
-      ATTRIBUTE_VALUE,
-      (_all, equals: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) =>
-        `${equals}${LINE_ENDS}${doubleQuoted ?? singleQuoted ?? ''}${LINE_ENDS}`,
-    );
-    return [LINE_ENDS, values];
-  });
+export function linesAsRead(
+  text: string,
+  encoded = false,
+  isOfAName?: (word: string) => boolean,
+): LinesRead {
+  if (!/[<&]/.test(text)) {
+    const read = encoded ? readable(text, encoded).text : text;
+    return { joined: read, parted: read, overTags: [] };
+  }
+  const tags = tagsCutting(text, encoded);
+  const said = tags.flatMap(({ found }) => saidInATag(found, encoded, isOfAName)).join('');
+  const isWithin = (tag: string): boolean => isWithinALine(tag, encoded);
   const read = (between: string): string => {
     let lines = '';
     let at = 0;
     let last = '';
     for (const { index, found: tag } of [...tags, { index: text.length, found: '' }]) {
       const part = text.slice(at, index);
-      const ends = tag !== '' && !isWithinALine(tag, encoded) ? LINE_ENDS : '';
+      const ends = tag !== '' && !isWithin(tag) ? LINE_ENDS : '';
       lines += (areRunTogether(last, part) ? between : '') + part + ends;
       last = ends || part.slice(-2) || last;
       at = index + tag.length;
     }
-    return readable(lines + said.join(''), encoded).text;
+    return lines;
   };
-  return [...new Set([read(''), read(PARTED)])];
+  const withSaid = (lines: string): string => readable(lines + said, encoded).text;
+  const overTags =
+    encoded && isOfAName
+      ? readOverTags(text, tags, isWithin, (word) => isOfAName(wordsAsRead(word)), LINE_ENDS)
+      : [];
+  return {
+    joined: withSaid(read('')),
+    parted: withSaid(read(PARTED)),
+    overTags: overTags.map(withSaid),
+  };
+}
+
+/**
+ * The same, each reading once: the text as it is, where it holds no markup;
+ * one more where a tag stands within a word or between two, "Dupont</b>06 00",
+ * which is one word in the first and two in the other; and those of a name a
+ * tag cuts beside a word it parts.
+ */
+export function linesReadIn(
+  text: string,
+  encoded = false,
+  isOfAName?: (word: string) => boolean,
+): string[] {
+  const { joined, parted, overTags } = linesAsRead(text, encoded, isOfAName);
+  return [...new Set([joined, parted, ...overTags])];
 }
 
 /** How much of a part is read for its last words, each entity of it among them. */
@@ -1769,32 +1879,38 @@ const LINE_REACH = 4 * BESIDE_REACH;
 /** The end of a line, as far as a name is read by what stands before it. */
 const lineBefore = (text: string): string => text.slice(-BESIDE_REACH).replace(/^[^]*[\r\n]/, '');
 
+/** What stands on a line beside a part of it, as it reads: a word it cuts read whole, "M<wbr>me". */
+function besideRead(written: string, encoded: boolean): string {
+  const { text } = readable(written, encoded);
+  return (encoded ? joinedRead(text)?.text : undefined) ?? text;
+}
+
 /**
  * What stands on a line before a part of it, a word of its own where a tag
  * alone parts the two: "<b>Contact</b>Mme Petit" says a title, which
- * "ContactMme Petit" does not. But for a title a tag cuts, "M<sup>me</sup> Petit".
+ * "ContactMme Petit" does not. But for a title a tag cuts, "M<sup>me</sup>
+ * Petit", and one a tag alone parts from a name, "<b>Mme</b><i>Petit</i>".
  *
  * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  */
 function aheadOf(ahead: string, part: string, encoded: boolean): string {
   if (!encoded || !areRunTogether(ahead, part)) return ahead;
-  const cut = /\p{L}*$/u.exec(ahead)![0] + /^\p{L}*/u.exec(part)![0];
-  return mayBeACivility(folded(cut)) ? ahead : ahead + PARTED;
+  const [before] = /\p{L}*$/u.exec(ahead)!;
+  const [after] = /^\p{L}*/u.exec(part)!;
+  // "12</b>Mme Petit": a title whole after the tag is none it cuts.
+  if (before !== '' && after !== '' && mayBeACivility(folded(before + after))) return ahead;
+  return ahead + (isATitleBefore(before, after) ? ' ' : PARTED);
 }
 
 /** What stands right after each part of a rich text on its line, as far as a name is read by it, by the tag that ends the part. */
-function behindEach(
-  text: string,
-  tags: ReadonlyArray<{ index: number; found: string }>,
-  encoded: boolean,
-): string[] {
+function behindEach(text: string, tags: readonly PageTag[], encoded: boolean): string[] {
   const behinds: string[] = [];
   let behind = '';
   for (let at = tags.length - 1; at >= 0; at--) {
     const { index, found: tag } = tags[at];
     const next = index + tag.length;
     const part = text.slice(next, Math.min(tags[at + 1]?.index ?? text.length, next + LINE_REACH));
-    const line = joinedOnALine(readable(part, encoded).text, behind);
+    const line = joinedOnALine(besideRead(part, encoded), behind);
     behind = isWithinALine(tag, encoded) ? line.slice(0, BESIDE_REACH) : '';
     behinds[at] = behind;
   }
@@ -1807,33 +1923,48 @@ function changesInTag(
   known: Known,
   digest: (input: string) => string,
 ): readonly Change[] {
-  if (tag.startsWith('<!--')) {
-    return shifted(changesInPlain(tag.slice(4, -3), known, digest), 4);
+  if (isAComment(tag)) {
+    const { said, at } = saidInAComment(tag);
+    if (!known.encoded || !said.includes('<')) {
+      return shifted(changesInPlain(said, known, digest), at);
+    }
+    // What a comment leaves out of the page is read as the page is.
+    const { forms } = known;
+    const changes = changesInRich(cutAtItsTags(said, known), known, digest);
+    known.forms = forms;
+    return shifted(changes, at);
   }
-  return [...tag.matchAll(ATTRIBUTE_VALUE)].flatMap(
-    ({ 1: equals, 2: doubleQuoted, 3: singleQuoted, index }) =>
-      shifted(
-        changesInPlain(doubleQuoted ?? singleQuoted ?? '', known, digest),
-        index + equals.length + 1,
-      ),
+  const values = known.encoded ? ANY_ATTRIBUTE_VALUE : ATTRIBUTE_VALUE;
+  return [...tag.matchAll(values)].flatMap(
+    ({ 1: equals, 2: doubleQuoted, 3: singleQuoted, 4: bare, index }) => {
+      const start = index + equals.length;
+      if (bare === undefined) {
+        return shifted(
+          changesInPlain(doubleQuoted ?? singleQuoted ?? '', known, digest),
+          start + 1,
+        );
+      }
+      // With no quotes, the first space would end it.
+      return shifted(changesInPlain(bare, known, digest), start).map((change) => ({
+        ...change,
+        replacement: change.replacement.replace(/\s/g, '&#32;'),
+      }));
+    },
   );
 }
 
 /** A text cut at its tags, read once however many times it is redacted. */
 interface CutAtItsTags {
   text: string;
-  tags: ReadonlyArray<{ index: number; found: string }>;
+  tags: readonly PageTag[];
   behinds: readonly string[];
   forms: OtherForms;
   /** What its lines read without the tags that may cut a name (`wordsOverTags.ts`). */
   lines: readonly LineOverTags[];
 }
 
-/** The end of a number, of two digits or more, right before a tag. */
-const DIGITS_BEFORE = /(?:\d[ .-]*){2,}$/;
-
-/** The code of a country right before a tag, which the record's field may write as a zero: "+33". */
-const CODE_BEFORE = /\+\d{1,3}[ .-]*$/;
+/** The end of a number right before a tag, or its start: "06 12", "+33", "(212)", the first groups of an IBAN. */
+const NUMBER_BEFORE_A_TAG = /(?:\d[ ./()-]*|\+ ?|\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4})*\s*)$/;
 
 /** Some words beside a tag as they read: the entities among them, and no sign nobody sees within one. */
 export function wordsAsRead(words: string): string {
@@ -1841,9 +1972,13 @@ export function wordsAsRead(words: string): string {
   return joinedRead(read)?.text ?? read;
 }
 
-/** Where a name of the run, a value or a phone of the record may begin in the words before a tag, and go on after it. */
-function lastBeginningOf({ names, phones, words: values, emails }: Known): LastBeginning {
+/**
+ * Where a name of the run, a value of the record, a login or a number may
+ * begin in the words before a tag, and go on after it.
+ */
+function lastBeginningOf({ names, words: values, emails, together }: Known): LastBeginning {
   const several = values.filter(({ words }) => words.several);
+  const mayNameOne = names !== undefined || together.length > 0;
   // An address of theirs with the word alone, "zq at <b>acme.example</b>".
   const mailboxes = Array.from(emails.keys(), (address) => address.slice(0, address.indexOf('@')));
   return (words) => {
@@ -1855,55 +1990,93 @@ function lastBeginningOf({ names, phones, words: values, emails }: Known): LastB
       const plain = withoutAccents(text);
       if (several.some((value) => value.words.mayStandIn(plain))) return words.length - 1;
     }
-    if (phones.size > 0 && CODE_BEFORE.test(text)) return words.length - 1;
     const lower = mailboxes.length > 0 ? text.toLowerCase() : '';
-    if (mailboxes.some((mailbox) => lower.includes(mailbox))) return words.length - 1;
-    const digits = phones.size === 0 ? undefined : DIGITS_BEFORE.exec(text)?.[0];
-    if (digits === undefined) return -1;
-    const isTheirs = [...phones].some(([key, { prefix }]) =>
-      `${prefix}${key}`.includes(digitsOf(digits)),
-    );
-    return isTheirs ? words.length - 1 : -1;
+    const mayBegin =
+      mailboxes.some((mailbox) => lower.includes(mailbox)) ||
+      (mayNameOne && mayHoldALogin(text)) ||
+      NUMBER_BEFORE_A_TAG.test(text) ||
+      ACCOUNT_BEFORE.test(text);
+    return mayBegin ? words.length - 1 : -1;
   };
 }
 
-/** What a line of a rich text becomes, of what it reads over its tags: no number two of them make. */
+/** The changes of each part of a rich text between two tags that stand over what a line reads. */
+type InItsParts = (change: Change) => readonly Change[];
+
+/**
+ * Whether a number a line reads over its tags is one: the record's phone, one
+ * the word before it says is an account's, one its tags cut between two
+ * digits, "06 1<b>2 34 56 78</b>", one half of which was read as a number that
+ * proves nothing, "12 06 12 34</b> 56 78", or one that proves what it is, all
+ * of it or from one of its groups on ({@link provenNumbersIn}). An amount or
+ * two counts beside one another in a page have the shape of a phone, "12
+ * <i>500</i> 000".
+ */
+function isANumberOverTags(
+  line: LineOverTags,
+  change: Change,
+  proven: readonly ProvenNumber[],
+  { phones }: Known,
+  inItsParts: InItsParts,
+): boolean {
+  const { text, read, at, from } = line;
+  const { start, end, replacement } = change;
+  if ([...phones.values()].some((phone) => phone.replacement === replacement)) return true;
+  if (isCutWithinItsDigits(line, change)) return true;
+  if (replacement === REDACTION_TOKENS.account && ACCOUNT_BEFORE.test(text.slice(0, start))) {
+    return true;
+  }
+  if (proven.some((number) => number.start < end && start < number.end)) return true;
+  if (provesWithoutCounts(text.slice(start, end))) return true;
+  const parts = inItsParts({
+    start: read.startOf(start + at) + from,
+    end: read.endOf(end + at) + from,
+    replacement,
+  });
+  return parts.length === 1 && !/[@\p{L}]/u.test(parts[0]!.replacement);
+}
+
+/** How many groups of digits at either end of a number may be a count's beside it, "12 06 12 34 56 78". */
+const COUNTS_BESIDE = 2;
+
+/** The most digits of a number with the counts beside it: past it, digits are a list of counts. */
+const MOST_DIGITS_BESIDE_COUNTS = 26;
+
+/** Whether a number proves what it is once the counts beside it are left out: "12 06 12 34 56 78 12". */
+function provesWithoutCounts(number: string): boolean {
+  if (digitsOf(number).length > MOST_DIGITS_BESIDE_COUNTS) return false;
+  const groups = Array.from(number.matchAll(/\+?\d+/g), ({ 0: group, index }) => ({
+    start: index,
+    end: index + group.length,
+  }));
+  const [firsts, lasts] = [groups.slice(0, COUNTS_BESIDE + 1), groups.slice(-COUNTS_BESIDE - 1)];
+  return firsts.some(({ start }) =>
+    lasts.some(({ end }) => end > start && provenNumbersIn(number.slice(start, end)).length > 0),
+  );
+}
+
+/** What a line of a rich text becomes, of what it reads over its tags. */
 function changesOverTags(
   line: LineOverTags,
   known: Known,
   digest: (input: string) => string,
+  inItsParts: InItsParts,
 ): Change[] {
-  known.ahead = lineBefore(readable(line.ahead, known.encoded).text);
-  known.behind = readable(line.behind, known.encoded).text;
+  const { text, ahead, behind } = line;
+  known.ahead = lineBefore(besideRead(ahead, known.encoded));
+  known.behind = besideRead(behind, known.encoded);
   // Told of the text with its tags, "zq (<b>at</b>) acme.example" spells none.
-  known.forms = { ...known.forms, disguised: true };
-  const found = changesInPlain(line.text, known, digest);
+  known.forms = { ...formsOf(text, known.emails, known.encoded), disguised: true };
+  const found = changesInPlain(text, known, digest);
   known.ahead = '';
   known.behind = '';
-  const phones = new Set([...known.phones.values()].map(({ replacement }) => replacement));
+  const isANumber = ({ start, end }: Change): boolean => !/\p{L}/u.test(text.slice(start, end));
+  if (!found.some(isANumber)) return [...found];
+  const proven = provenNumbersIn(text);
   return found.filter(
-    ({ start, end, replacement }) =>
-      /\p{L}/u.test(line.text.slice(start, end)) || phones.has(replacement),
+    (change) => !isANumber(change) || isANumberOverTags(line, change, proven, known, inItsParts),
   );
 }
-
-/** A tag of a page that ends a line. */
-const ENDS_A_LINE =
-  /^<\/?(?:address|article|aside|blockquote|body|br|caption|center|dd|div|dl|dt|figure|footer|form|h[1-6]|head|header|hr|html|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|title|tr|ul)(?![a-z0-9:-])/i;
-
-/** What a tag holds after its name: nothing, or the values of its attributes. */
-const AFTER_ITS_NAME = /^<\/?[a-z][a-z0-9]*(?::\w+)?(?:\s*\/?|\s+[\w:-]+\s*=[^<>]*)>$/i;
-
-/**
- * The tags of a text of one line, those of a page alone: its entities are
- * read before them, and "&lt;Dupont Marie&gt;" is no tag.
- */
-const tagsOfALine = (text: string): Array<{ index: number; found: string }> =>
-  [...matchesOf(MARKUP, text)].filter(
-    ({ found }) =>
-      found.startsWith('<!--') ||
-      (AFTER_ITS_NAME.test(found) && (isWithinALine(found, true) || ENDS_A_LINE.test(found))),
-  );
 
 /**
  * A text of one line with an end of line for each tag that ends one, and for
@@ -1913,11 +2086,11 @@ const tagsOfALine = (text: string): Array<{ index: number; found: string }> =>
  */
 export function withLineEnds(text: string): string {
   if (!text.includes('<')) return text;
-  const tags = tagsOfALine(text).map(({ index, found }) => ({
+  const tags = tagsOf(text, true).map(({ index, found }) => ({
     start: index,
     end: index + found.length,
     // A comment is read by itself, and what it stands between by `withTagsLeftOut`.
-    ends: !isWithinALine(found, true) || found.startsWith('<!--'),
+    ends: !isWithinALine(found, true) || isAComment(found),
   }));
   const isBlank = (from: number, to: number): boolean => text.slice(from, to).trim() === '';
   let first = 0;
@@ -1941,55 +2114,197 @@ export function withLineEnds(text: string): string {
   return lines + text.slice(at);
 }
 
+/** What a run knows of the words a tag cuts, each as it is written there. */
+export interface KnownOverTags {
+  /** Whether a word is one of a name the text is read for. */
+  isOfAName: (word: string) => boolean;
+  howKnown: HowKnown;
+}
+
 /**
  * The changes of a text of one line that holds tags, with those of what it
  * reads without them, "Marie <b>Dupont</b>", as {@link redactText} has them.
  *
  * @param changes - Those of the text as it is written, in order.
- * @param changesOf - What a line of it becomes, no number that two of its parts make among it.
- * @param isOfAName - Whether a word, as it is written there, is one of a name it is read for.
+ * @param changesOf - What a line of it becomes.
  */
 export function withTagsLeftOut(
   text: string,
   changes: readonly Change[],
   changesOf: (line: string) => readonly Change[],
-  isOfAName: (word: string) => boolean,
+  known: KnownOverTags,
 ): readonly Change[] {
   if (!text.includes('<')) return changes;
+  const tags = tagsOf(text, true);
+  // What a comment leaves out of the page is read as the page is.
+  const inComments = tags
+    .filter(({ found }) => isAComment(found))
+    .flatMap(({ index, found }) => {
+      const { said, at } = saidInAComment(found);
+      return shifted(withTagsLeftOut(said, [], changesOf, known), index + at);
+    });
+  const all = besides(changes, inComments);
   const lines = linesOverTags(
     text,
-    tagsOfALine(text),
+    tags,
     (tag) => isWithinALine(tag, true),
     (words) => words.length - 1,
-    isOfAName,
+    known.isOfAName,
   );
-  if (lines.length === 0) return changes;
+  if (lines.length === 0) return all;
   const read = lines.map((line) => ({ line, found: changesOf(line.text) }));
-  return withWordsOverTags(text, besides(changes, read.flatMap(withinItsParts)), read);
+  return changesWithLines(text, tags, all, read, known);
 }
 
-/** What a line reads that stands within one of its parts, told by what is before its tag: "Mme <b>Petit</b>". */
-const withinItsParts = ({
-  line: { at, from, read },
-  found,
-}: {
+/** A line of a rich text without its tags, and what becomes of what it reads. */
+interface LineChanged {
   line: LineOverTags;
   found: readonly Change[];
-}): Change[] =>
-  found
-    .map((change) => ({ ...change, start: change.start + at, end: change.end + at }))
-    .filter(({ start, end }) => !read.runsOverACut(start, end))
-    .map(({ start, end, replacement }) => ({
-      start: read.startOf(start) + from,
-      end: read.endOf(end) + from,
-      replacement,
-    }));
+}
+
+/** The changes of a rich text, each part of it read by itself, with those its lines read without their tags. */
+function changesWithLines(
+  text: string,
+  tags: readonly PageTag[],
+  changes: readonly Change[],
+  read: readonly LineChanged[],
+  { isOfAName, howKnown }: KnownOverTags,
+): readonly Change[] {
+  const found = read.flatMap(foundInTheText);
+  const own = withoutThoseCut(text, tags, changes, found, isOfAName);
+  const within = found.filter(({ isOverATag }) => !isOverATag);
+  return withWordsOverTags(text, besides(own, within), read, howKnown);
+}
+
+/** What a line reads, where it stands in the text. */
+interface FoundInTheText extends Change {
+  /** Whether it is over a tag, and not within one part, told by what is before its tag: "Mme <b>Petit</b>". */
+  isOverATag: boolean;
+  /** What of the text was read with it, start and end. */
+  read: readonly [start: number, end: number];
+}
+
+function foundInTheText({ line, found }: LineChanged): FoundInTheText[] {
+  const startOf = (place: number): number => line.read.startOf(place + line.at) + line.from;
+  const endOf = (place: number): number => line.read.endOf(place + line.at) + line.from;
+  const read = [startOf(0), endOf(line.text.length)] as const;
+  return found.map(({ start, end, replacement }) => ({
+    start: startOf(start),
+    end: endOf(end),
+    replacement,
+    isOverATag: runsOverATag(line, start + line.at, end + line.at),
+    read,
+  }));
+}
+
+/** What replaces a number: a token, "[CARD NUMBER]", or another number. */
+const REPLACES_A_NUMBER = /^(?:\[[^\]]*\]$|[+(]?\d)/;
+
+/**
+ * The changes of a rich text, each part of it read by itself, but for those
+ * its lines read better, with what is past a tag: one that ends or starts
+ * within a word the tag cuts, "Mme Waters R<span>ef 12</span>", whose "R" was
+ * an initial; one that goes on past what a line reads over the tag; and half
+ * of a number it reads there, "4111 1111 <b>1111 1111</b>" being no phones. The
+ * end of an IBAN with the day of the date after it, "FR76 3000 6000 0112 3456
+ * <i>7890 189 12/03/2026</i>", was a phone, and the rest of the IBAN stayed in
+ * clear. An address keeps its place, whatever its line reads.
+ */
+function withoutThoseCut(
+  text: string,
+  tags: readonly PageTag[],
+  changes: readonly Change[],
+  found: readonly FoundInTheText[],
+  isOfAName: (word: string) => boolean,
+): readonly Change[] {
+  if (found.length === 0) return changes;
+  const cuts = cutsWithinAWord(text, tags);
+  const all = apartFromEachOther(found.filter(({ replacement }) => !replacement.includes('@')));
+  const over = apartFromEachOther(all.filter(({ isOverATag }) => isOverATag));
+  const isReadBetter = (start: number, end: number): boolean => {
+    if (cuts.has(start) || cuts.has(end)) {
+      return overlapping(all, { start, end }).length > 0;
+    }
+    return over
+      .slice(...overlappedBy(over, [start, end], (each) => [each.start, each.end]))
+      .some((each) => {
+        const isTaken =
+          start < each.start || each.end < end || REPLACES_A_NUMBER.test(each.replacement);
+        return isTaken && each.read[0] <= start && end <= each.read[1];
+      });
+  };
+  /** Whether a word of a name is in none of what its lines read: they read less than its part. */
+  const losesAName = (start: number, end: number): boolean =>
+    without({ start, end }, overlapping(all, { start, end })).some((left) =>
+      (text.slice(left.start, left.end).match(/[\p{L}\p{M}]{2,}/gu) ?? []).some(isOfAName),
+    );
+  /** Whether a tag says it: what its line reads is another's. */
+  const isInATag = (start: number, end: number): boolean => {
+    const [first, past] = overlappedBy(tags, [start, end], (tag) => [
+      tag.index,
+      tag.index + tag.found.length,
+    ]);
+    return first < past;
+  };
+  return runsOf(text, changes).flatMap((run) => {
+    const [start, end] = [run[0].start, run.at(-1)!.end];
+    const keeps =
+      run.some(({ replacement }) => replacement.includes('@')) ||
+      isInATag(start, end) ||
+      !isReadBetter(start, end) ||
+      losesAName(start, end);
+    return keeps ? run : [];
+  });
+}
+
+/** Some changes in order, those that nothing but a space parts together: a name is written by its words, "R. " then "Waters". */
+function runsOf(text: string, changes: readonly Change[]): Change[][] {
+  const runs: Change[][] = [];
+  let end = -1;
+  for (const change of changes) {
+    if (end >= 0 && text.slice(end, change.start).trim() === '') runs.at(-1)!.push(change);
+    else runs.push([change]);
+    end = change.end;
+  }
+  return runs;
+}
+
+/** Of some changes that may be over one another, those that start first and take the most, in order. */
+function apartFromEachOther<T extends Change>(changes: readonly T[]): T[] {
+  const apart: T[] = [];
+  for (const change of [...changes].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    if ((apart.at(-1)?.end ?? 0) <= change.start) apart.push(change);
+  }
+  return apart;
+}
+
+/** Where each run of tags that stands within a word or a number starts and ends, or between its sign and it. */
+function cutsWithinAWord(text: string, tags: readonly PageTag[]): ReadonlySet<number> {
+  const cuts = new Set<number>();
+  for (let at = 0; at < tags.length;) {
+    const start = tags[at].index;
+    let end = start;
+    let isWithin = true;
+    for (; at < tags.length && tags[at].index === end; at++) {
+      isWithin &&= isWithinALine(tags[at].found, true);
+      end += tags[at].found.length;
+    }
+    if (!isWithin) continue;
+    const before = text.slice(Math.max(0, start - 2), start);
+    const after = text.slice(end, end + 2);
+    const isAWord = /\p{L}$/u.test(before) && /^\p{L}/u.test(after);
+    if (isAWord || (/[\d+]$/.test(before) && /^\d/.test(after))) cuts.add(start).add(end);
+  }
+  return cuts;
+}
 
 /** Some changes of a text, in order, with those of others that are over none of them. */
 function besides(changes: readonly Change[], others: readonly Change[]): Change[] {
+  if (others.length === 0) return [...changes];
   const all: Change[] = [];
   let next = 0;
-  for (const other of others) {
+  // A line read in two ways gives those of the second after those of the first.
+  for (const other of [...others].sort((a, b) => a.start - b.start || b.end - a.end)) {
     while (next < changes.length && changes[next].end <= other.start) all.push(changes[next++]);
     const isFree = next === changes.length || other.end <= changes[next].start;
     if (isFree && (all.at(-1)?.end ?? 0) <= other.start) all.push(other);
@@ -1998,9 +2313,7 @@ function besides(changes: readonly Change[], others: readonly Change[]): Change[
 }
 
 function cutAtItsTags(text: string, known: Known): CutAtItsTags {
-  const tags = [...matchesOf(MARKUP, text)].filter(
-    ({ index, found }) => !known.encoded || !isWithinAWord(text, index, index + found.length),
-  );
+  const tags = tagsCutting(text, known.encoded);
   return {
     text,
     tags,
@@ -2012,10 +2325,25 @@ function cutAtItsTags(text: string, known: Known): CutAtItsTags {
           tags,
           (tag) => isWithinALine(tag, true),
           lastBeginningOf(known),
-          (word) => known.names?.isOfAName?.(wordsAsRead(word)) ?? true,
+          (word) => isAWordOfAName(wordsAsRead(word), known),
         )
       : [],
   };
+}
+
+/** Whether a word is the first or the last name of the record, or a login made of them. */
+function isTheirOwn(word: string, together: readonly OwnTogether[]): boolean {
+  const name = folded(word);
+  return (
+    together.some(({ first, last }) => first === name || last === name) ||
+    ownLogin(word, together) !== undefined
+  );
+}
+
+/** Whether a word a tag cuts is one of a name the text is read for, or a login made of one. */
+function isAWordOfAName(word: string, { names, together }: Known): boolean {
+  if (names?.isOfAName?.(word) ?? true) return true;
+  return isTheirOwn(word, together) || names?.loginOf?.(word) !== undefined;
 }
 
 /** What a rich text becomes, each part between two tags by itself, and what its tags say. */
@@ -2043,7 +2371,7 @@ function changesInRich(
     const parted = known.encoded ? readsAs({ index, found: tag }, text, 0) : '';
     ahead =
       known.names && isWithinALine(tag, known.encoded)
-        ? upTo(ahead + readable(part.slice(-LINE_REACH), known.encoded).text + parted)
+        ? upTo(ahead + besideRead(part.slice(-LINE_REACH), known.encoded) + parted)
         : '';
     known.ahead = '';
     known.behind = '';
@@ -2057,11 +2385,37 @@ function changesInRich(
   }
   known.ahead = '';
   if (lines.length === 0) return changes;
-  return withWordsOverTags(
-    text,
-    changes,
-    lines.map((line) => ({ line, found: changesOverTags(line, known, digest) })),
-  );
+  const inItsParts: InItsParts = (change) => overlapping(changes, change);
+  const read = lines.map((line) => ({
+    line,
+    found: changesOverTags(line, known, digest, inItsParts),
+  }));
+  return [
+    ...changesWithLines(text, tags, changes, read, {
+      isOfAName: (word) => isAWordOfAName(word, known),
+      howKnown: (address) => howKnownIs(address, known),
+    }),
+  ];
+}
+
+/**
+ * Whether what stands before the sign of an address is made of names, each
+ * word of it one but for an initial and a number: "astrid.lindqvist",
+ * "a.lindqvist2"; none of "Emailastrid.lindqvist", which a label begins.
+ */
+export function isMadeOfNames(local: string, isOfAName: (word: string) => boolean): boolean {
+  const words = (local.match(/[\p{L}\p{M}]+/gu) ?? []).filter((word) => word.length > 1);
+  return words.length > 0 && words.every(isOfAName);
+}
+
+/** How the run knows an address: the record's, or made of the name of someone it copies, "astrid.lindqvist", or a login. */
+function howKnownIs(address: string, { emails, names, together }: Known): ReturnType<HowKnown> {
+  if (emails.has(address.toLowerCase())) return 'held';
+  const local = address.slice(0, address.indexOf('@'));
+  const isOfAName = (word: string): boolean =>
+    names?.isOfAName?.(word) === true || isTheirOwn(word, together);
+  if (ownLogin(local, together) !== undefined || isMadeOfNames(local, isOfAName)) return 'named';
+  return isSomeoneOf(names, local) ? 'theirs' : undefined;
 }
 
 /**
@@ -2109,9 +2463,21 @@ export function redactText(text: string, options: RedactionOptions): string {
  */
 export function namesReadIn(text: string, names: NamesAround, encoded = false): NameFound[] {
   const found: NameFound[] = [];
+  const { lastBeginning, isOfAName, loginOf } = names;
   redactText(text, {
     names: {
       companies: [],
+      ...(lastBeginning ? { lastBeginning } : {}),
+      ...(isOfAName ? { isOfAName } : {}),
+      ...(encoded && loginOf
+        ? {
+            loginOf: (login, isSaid) => {
+              const held = loginOf(login, isSaid);
+              if (held) found.push({ start: 0, end: login.length, ...held });
+              return undefined;
+            },
+          }
+        : {}),
       foundIn: (...read) => {
         found.push(...names.foundIn(...read));
         return [];

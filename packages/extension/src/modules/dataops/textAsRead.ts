@@ -22,12 +22,18 @@ import { joinedRead } from './wordsCut.js';
  * reads it.
  *
  * @param held - Addresses looked for where the word "at" writes their sign, in lower case.
+ * @param isOfAName - Whether a word is one of a name the text is read for,
+ *   where the caller knows them (`linesAsRead`).
  */
-export function readingsOf(text: string, held?: ReadonlySet<string>): string[] {
+export function readingsOf(
+  text: string,
+  held?: ReadonlySet<string>,
+  isOfAName?: (word: string) => boolean,
+): string[] {
   const readings = new Set<string>();
   for (const { written, reading, isAFile } of partsOfAMessage(text)) {
     if (isAFile) continue;
-    for (const lines of linesReadIn(reading?.text ?? written, true)) {
+    for (const lines of linesReadIn(reading?.text ?? written, true, isOfAName)) {
       readings.add(lines);
       const whole = joinedRead(lines)?.text;
       if (whole !== undefined) readings.add(whole);
