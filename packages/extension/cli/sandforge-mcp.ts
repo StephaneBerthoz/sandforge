@@ -96,6 +96,8 @@ import {
   CLONE_NAMED,
 } from './mcpCloneAccepts.js';
 import { ENV_ACCEPTS, envAcceptLine } from './mcpEnvAccepts.js';
+import { EMPTY_FLAGS, EMPTY_RUN_NAMED, EMPTY_UNDO_FLAGS, emptyUndoHint } from './mcpEmptying.js';
+import { MASKING_STORES_NAMED, maskingStoresLine, maskingStoresParam } from './mcpMaskingStores.js';
 import { fileAcceptsAutomation } from './env/acceptAutomationWords.js';
 import { valuesLeftOut } from './withoutRecordValues.js';
 import {
@@ -834,37 +836,6 @@ function emptyScopeLine(args: {
     ...(args.checkpointFirst === true ? ['--checkpoint-first'] : []),
     ...(args.acceptNoUndo === true ? ['--accept-no-undo'] : []),
   ];
-}
-
-/** The flags an emptying's lines, or its undo's, name, and the parameters each stands for. */
-const EMPTY_UNDO_FLAGS: Readonly<Record<string, string>> = {
-  '--accept-automation': 'acceptAutomation',
-  '--accept-emails': 'acceptEmails',
-  '--mute-automation': 'muteAutomation',
-};
-const EMPTY_FLAGS: Readonly<Record<string, string>> = {
-  ...EMPTY_UNDO_FLAGS,
-  '--accept-no-undo': 'acceptNoUndo',
-  '--accept-people-active': 'acceptPeopleActive',
-  '--accept-staging': 'acceptStaging',
-};
-
-/** What stands for the flags of an emptying's lines that take a run. */
-const EMPTY_RUN_NAMED: Readonly<Record<string, string>> = {
-  '--undo': 'is empty_undo, with the run the line names: it brings back what that run deleted.',
-  '--resume': "is empty_run's resume, with the run the line names: it takes that run up.",
-};
-
-/** The undo an emptying offers, as the call that brings its records back. */
-function emptyUndoHint(answer: unknown): string[] {
-  if (typeof answer !== 'object' || answer === null) return [];
-  const { result } = answer as { result?: { runId?: unknown; undo?: { offered?: unknown } } };
-  return typeof result?.runId === 'string' && result.runId !== '' && result.undo?.offered === true
-    ? [
-        `empty_undo with run "${result.runId}" brings back what it deleted while the recycle bin ` +
-          'holds it, as long as no other emptying of the org follows.',
-      ]
-    : [];
 }
 
 const envFile = () =>
@@ -3172,6 +3143,7 @@ export const TOOLS: readonly ServedTool[] = [
               'run reads those objects whole; a relative path is read from where the server was ' +
               'started. The person using you names it.',
           ),
+        maskingStores: maskingStoresParam('module "sync" only: '),
         preview: acceptance(
           'Say what the removal would do, and do nothing — per object the records it would ' +
             'delete, those gone already, those changed since the run and who changed them, of a ' +
@@ -3182,6 +3154,11 @@ export const TOOLS: readonly ServedTool[] = [
       .refine((args) => args.store === undefined || args.module === 'sync', {
         message: 'store goes with module "sync": a Seed or Forge run keeps no configuration',
         path: ['store'],
+      })
+      .refine((args) => args.maskingStores === undefined || args.module === 'sync', {
+        message:
+          'maskingStores goes with module "sync": the removal of another gives no value back',
+        path: ['maskingStores'],
       }),
     // A removal under way of a run still writing would delete what the run
     // goes on writing under it. The script refuses that itself (RUN_WRITING),
@@ -3210,6 +3187,7 @@ export const TOOLS: readonly ServedTool[] = [
         'using you names it.',
       '--preview':
         "is this tool's preview: true: it says what the removal would do, and writes nothing.",
+      ...MASKING_STORES_NAMED,
     },
     run: (args) => ({
       script: REMOVAL_SCRIPT[args.module],
@@ -3225,6 +3203,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.leaveUndeletable === true ? ['--leave-undeletable'] : []),
         ...(args.acceptStaging === true ? ['--accept-staging'] : []),
         ...(args.store !== undefined ? ['--store', args.store] : []),
+        ...maskingStoresLine(args),
         '--json',
       ],
     }),
@@ -3459,6 +3438,7 @@ export const TOOLS: readonly ServedTool[] = [
           "person's records come back. Only once the person using you has accepted it.",
       ),
       acceptStaging: stagingFor('Rewind'),
+      maskingStores: maskingStoresParam(),
       objects: rewindObjects(),
     }),
     writesTo: (args) => args.org,
@@ -3467,6 +3447,7 @@ export const TOOLS: readonly ServedTool[] = [
       'their values back and brings back the records deleted since, whoever made those changes',
     readFirst: 'checkpoint_preview says what it would do, writing nothing',
     flags: REWIND_FLAGS,
+    named: MASKING_STORES_NAMED,
     run: (args) => ({
       script: 'sandforge-checkpoint',
       args: [
@@ -3487,6 +3468,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
         ...(args.acceptErased === true ? ['--accept-erased'] : []),
         ...(args.acceptStaging === true ? ['--accept-staging'] : []),
+        ...maskingStoresLine(args),
         '--json',
       ],
     }),
@@ -3530,6 +3512,7 @@ export const TOOLS: readonly ServedTool[] = [
           'may come back. Only once the person using you has accepted it.',
       ),
       acceptStaging: stagingFor('Undo a rewind of'),
+      maskingStores: maskingStoresParam(),
     }),
     writesTo: (args) => args.org,
     writes:
@@ -3544,6 +3527,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-erased': 'acceptErased',
       '--accept-staging': 'acceptStaging',
     },
+    named: MASKING_STORES_NAMED,
     run: (args) => ({
       script: 'sandforge-checkpoint',
       args: [
@@ -3559,6 +3543,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
         ...(args.acceptErased === true ? ['--accept-erased'] : []),
         ...(args.acceptStaging === true ? ['--accept-staging'] : []),
+        ...maskingStoresLine(args),
         '--json',
       ],
     }),
@@ -3904,6 +3889,11 @@ export const TOOLS: readonly ServedTool[] = [
         org: alias('The org: its sf CLI alias.'),
         ...emptyScope,
         undo: emptyRun("The org's last emptying, by its run id: previews its undo.").optional(),
+        maskingStores: maskingStoresParam('with undo only: '),
+      })
+      .refine((args) => args.maskingStores === undefined || args.undo !== undefined, {
+        message: 'maskingStores goes with undo, which alone gives values back',
+        path: ['maskingStores'],
       })
       .refine(oneScope, { message: 'give objects, wholeOrg or undo, one of them' }),
     flags: EMPTY_FLAGS,
@@ -3914,6 +3904,7 @@ export const TOOLS: readonly ServedTool[] = [
         '--target',
         args.org,
         ...(args.undo !== undefined ? ['--undo', args.undo] : emptyScopeLine(args)),
+        ...maskingStoresLine(args),
         ...accordLine(args),
         ...(args.acceptPeopleActive === true ? ['--accept-people-active'] : []),
         '--dry-run',
@@ -3996,14 +3987,25 @@ export const TOOLS: readonly ServedTool[] = [
           'that these emails go out.',
       ),
       muteAutomation: muteActFor('the undo'),
+      maskingStores: maskingStoresParam(),
     }),
     writesTo: (args) => args.org,
     writes: "brings back from the recycle bin what the org's last emptying deleted",
     readFirst: 'empty_preview with undo says what it would bring back, writing nothing',
     flags: EMPTY_UNDO_FLAGS,
+    named: MASKING_STORES_NAMED,
     run: (args) => ({
       script: 'sandforge-empty',
-      args: ['--target', args.org, '--undo', args.run, ...accordLine(args), '--yes', '--json'],
+      args: [
+        '--target',
+        args.org,
+        '--undo',
+        args.run,
+        ...accordLine(args),
+        ...maskingStoresLine(args),
+        '--yes',
+        '--json',
+      ],
     }),
   }),
   tool({

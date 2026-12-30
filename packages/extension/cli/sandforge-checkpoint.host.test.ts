@@ -1487,6 +1487,45 @@ describe('sandforge-checkpoint rewind', () => {
     }
   });
 
+  it('tells a masking left open in another folder of what a rewind and its undo give back once --masking-store names it, and says where it looks when none does', async () => {
+    const h = harness();
+    const checkpoint = await taken(h);
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-masking-store-'));
+    const { listed } = openMasking(fileConfigStore(join(folder, 'snapshots.json')), folder, {
+      orgId: 'DEV-SB',
+      organizationId: ORG_ID,
+      objectApiName: 'Account',
+      field: 'Name',
+      lastId: id('001', 1),
+      lastActivityAt: new Date(T0 + 24 * 60 * 60_000).toISOString(),
+    });
+    const alone = `  a masking left stopped is looked for in ${defaultBackupStoreOf()} alone: `;
+    const line = ['--org', 'DEV-SB', '--checkpoint', checkpoint.checkpointId];
+    try {
+      demo(h);
+      const dry = await h.run('rewind', ...line, '--dry-run', '--accept-automation');
+      expect(dry.stdout).toContain(alone);
+
+      const named = ['--masking-store', folder, '--yes', '--accept-automation', '--json'];
+      const rewound = await h.run('rewind', ...line, ...named);
+
+      expect(rewound.code, rewound.stderr).toBe(0);
+      expect(rewound.stderr).not.toContain(alone);
+      expect(JSON.parse(rewound.stdout)).toMatchObject({
+        maskingsTold: [expect.stringContaining('The masking in slices set-1 is still open')],
+        maskingStores: [defaultBackupStoreOf(), folder],
+      });
+      expect(await listed()).toEqual([id('001', 1)]);
+
+      const undone = await h.run('undo', ...line, '--yes', '--accept-automation', '--json');
+      expect(undone.code, undone.stderr).toBe(0);
+      expect(undone.stderr).toContain(alone);
+      expect(JSON.parse(undone.stdout)).toMatchObject({ maskingStores: [defaultBackupStoreOf()] });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it('asks, with no terminal to answer, stops at its question, exit 2, having written nothing', async () => {
     const h = harness();
     const checkpoint = await taken(h, '--name', 'Before UAT');

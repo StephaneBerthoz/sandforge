@@ -29,6 +29,8 @@ const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
 const ENV_ACCEPTED = source('packages/extension/cli/mcpEnvAccepts.ts');
 /** What the clone tools accept: each flag, and the parameter it stands for. */
 const CLONE_ACCEPTED = source('packages/extension/cli/mcpCloneAccepts.ts');
+/** What the emptying tools accept: each flag, and the parameter it stands for. */
+const EMPTY_ACCEPTED = source('packages/extension/cli/mcpEmptying.ts');
 /** What it says and refuses of personal data. */
 const REAL_DATA = source('packages/extension/cli/mcpRealData.ts');
 /** What starts and stops the scripts the server runs. */
@@ -395,7 +397,8 @@ describe('docs/mcp.md', () => {
         '`checkpoint_replay_remove`, `empty_preview`, `empty_run` and `empty_undo` too',
     );
     // The three clone tools take one list, which names it too.
-    expect(SERVER.split("'--mute-automation': 'muteAutomation',")).toHaveLength(8);
+    expect(SERVER.split("'--mute-automation': 'muteAutomation',")).toHaveLength(7);
+    expect(EMPTY_ACCEPTED).toContain("'--mute-automation': 'muteAutomation',");
     expect(CLONE_ACCEPTED).toContain("'--mute-automation': 'muteAutomation',");
     expect(
       SERVER.match(/flags: (?:CLONE_ACCEPT_FLAGS,|\{ \.\.\.CLONE_ACCEPT_FLAGS)/g),

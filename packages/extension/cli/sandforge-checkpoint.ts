@@ -207,7 +207,12 @@ import { SfSessionError } from './sfFailure.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandRequests, countedCommand } from './commandRequests.js';
 import { commandOf, typedWord } from './invocation.js';
-import { maskingsOfStore } from './maskingsOfStore.js';
+import {
+  MASKING_STORE,
+  maskingStoreArgsOf,
+  MaskingStores,
+  type MaskingStoresArgs,
+} from './maskingStores.js';
 import { maskingsSaid, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
 import { CHECKPOINT_FIRST_FLAGS } from './beforeRunCheckpoint.js';
 import {
@@ -373,6 +378,11 @@ rewind:
                                  their changes are that user's, and are not told apart
   --ignore-field <Object.Field>  stop comparing a field from now on; kept in the checkpoint, by a
                                  --dry-run too
+  --masking-store <dir>          a folder sandforge dataops keeps maskings in, its --store: one
+                                 left stopped there is told of the values the rewind gives back,
+                                 and masks them again once resumed. The folder dataops uses when
+                                 it names none is read without it. Repeat it for several; one that
+                                 holds no masking of dataops is refused, exit 2
   --yes                          do not ask before writing; without it and with no terminal — a CI
                                  step — it stops at its question, exit 2, having written nothing
 undo:
@@ -389,6 +399,7 @@ undo:
                                  since the rewind: what it brings back may be the person's. Without
                                  it such an undo writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
   --accept-staging               as for rewind
+  --masking-store <dir>          as for rewind
   --yes                          as for rewind
 delete:
   --all                          every checkpoint of the org
@@ -934,6 +945,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--ignore-field',
       '--object',
       '--max-records',
+      MASKING_STORE,
       ACCEPT_UNREAD_JOB,
     ],
   },
@@ -949,7 +961,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-staging',
       '--yes',
     ],
-    values: [...COMMON.values, '--checkpoint', ACCEPT_UNREAD_JOB],
+    values: [...COMMON.values, '--checkpoint', MASKING_STORE, ACCEPT_UNREAD_JOB],
   },
   delete: {
     words: 1,
@@ -1054,6 +1066,9 @@ interface CommonArgs {
 /** What a preview, a rewind and an undo are given alike. */
 type ActArgs = CommonArgs & AcceptedJobArgs;
 
+/** What a rewind and an undo are, which give values back. */
+type WriteArgs = ActArgs & MaskingStoresArgs;
+
 /** The jobs a line says have ended, as its requests carry them. */
 const jobsAccepted = ({ acceptUnreadJobs }: AcceptedJobArgs): AcceptedJobArgs =>
   acceptUnreadJobs ? { acceptUnreadJobs } : {};
@@ -1070,7 +1085,7 @@ export type CliArgs =
       /** The objects a rewind would be limited to; every object when none. */
       objects: string[];
     })
-  | (ActArgs & {
+  | (WriteArgs & {
       command: 'rewind';
       org: string;
       checkpoint: string;
@@ -1100,7 +1115,7 @@ export type CliArgs =
       ignoreFields: string[];
       yes: boolean;
     })
-  | (ActArgs & {
+  | (WriteArgs & {
       command: 'undo';
       org: string;
       /** Absent: the checkpoint the org's last rewind went back to. */
@@ -1344,6 +1359,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         ...(maxRecords !== undefined ? { maxRecords } : {}),
         refuseWhenActive: args.includes('--refuse-when-active'),
         ignoreFields,
+        ...maskingStoreArgsOf(args),
         ...acceptedJobArgsOf(args),
         yes: args.includes('--yes'),
       };
@@ -1357,6 +1373,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         command,
         org: named,
         ...(checkpoint !== undefined ? { checkpoint } : {}),
+        ...maskingStoreArgsOf(args),
         ...acceptedJobArgsOf(args),
         acceptAutomation: args.includes('--accept-automation'),
         acceptEmails: args.includes('--accept-emails'),
@@ -2531,13 +2548,13 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
             'from before: rewind --accept-unmask brings it back'),
     );
   }
-  // Its own store alone is reached from here (`maskingsOfStore`): the resume of a masking kept
-  // in another takes these records for masked.
+  // The store of the editor is not reached from here: the resume of a masking kept there takes
+  // these records for masked.
   if (masked?.givenBack) {
     lines.push(
       `  a masking of these records ${commandOf('dataops')} left stopped is told of it, and masks ` +
-        'them again once resumed; one stopped in VS Code, or kept in another --store, is not told, ' +
-        'and its resume would leave them unmasked: give it up where it was run, and run it again',
+        'them again once resumed; one stopped in VS Code is not told, and its resume would leave ' +
+        'them unmasked: give it up there, and run it again',
     );
     if (masked.fields.length > 0) {
       lines.push(
@@ -4417,6 +4434,7 @@ async function checkpointMain(argv: string[], deps: CheckpointCliDeps): Promise<
   let transfers: Transfers | undefined;
   /** The maskings left stopped the last write told, in the DataOps store of the command lines. */
   let maskings: MaskingsTold | undefined;
+  const maskingStores = new MaskingStores('maskingStores' in args ? args : {});
   const warn = (line: string): void => say(`warning: ${line}`);
   let orgs: Pick<PanelHostWiring, 'orgRegistry' | 'orgManager'> | undefined;
   try {
@@ -4434,7 +4452,7 @@ async function checkpointMain(argv: string[], deps: CheckpointCliDeps): Promise<
         wiring.handlers.setMaskingsElsewhere((orgId) => {
           const org = wiring.orgManager.getOrg(orgId);
           if (!org) return undefined;
-          return (maskings = maskingsOfStore(
+          return (maskings = maskingStores.on(
             { alias: org.alias, organizationId: org.orgId },
             warn,
           ));
@@ -4618,6 +4636,7 @@ async function checkpointMain(argv: string[], deps: CheckpointCliDeps): Promise<
           say,
           answerJson,
           maskingsTold: () => maskingsSaid(maskings, undefined, true),
+          maskingStores,
           askCaller: callerAsked(),
         };
         // What it writes over is kept beside the checkpoint, to undo it.
@@ -5167,6 +5186,8 @@ interface WriteContext {
   answerJson: (value: unknown) => void;
   /** What the maskings left stopped that were told of the records put back mask again, a sentence each. */
   maskingsTold: () => string[];
+  /** The folders those are looked for in. */
+  maskingStores: MaskingStores;
   /** Asks the command that runs this one, in place of a terminal; none when a person runs it. */
   askCaller?: AskCaller | undefined;
 }
@@ -5293,6 +5314,9 @@ async function rewind(
   }
   for (const line of selection ? selectionLines(selection.plan) : []) say(line);
   for (const line of kept ? keptLines(kept.plan) : []) say(line);
+  const totals = previewTotals(preview.diff);
+  const givesBack = totals.toGiveBack + totals.toBringBack + totals.toRecreate > 0;
+  for (const line of context.maskingStores.lines(givesBack)) say(line);
   for (const line of muted ? muteLines(muted.planned, args.org) : []) say(`  ${line}`);
   const writes = objectsWrittenBy(preview.diff).length > 0;
   // What stands in for reading the preview in a cron job or a CI step: the
@@ -5465,6 +5489,7 @@ async function rewind(
   answerJson({
     ...resultJson('rewind', args.org, checkpoint, result, preview.diff),
     ...(told.length > 0 ? { maskingsTold: told } : {}),
+    ...context.maskingStores.json(givesBack),
   });
   endWith(resultExitCode(result.status, sent.stoppedBy));
 }
@@ -5597,6 +5622,8 @@ async function undo(
     () => ({}),
   );
   for (const line of undoChangedSinceLines(since, args)) say(line);
+  const givesBack = counts === undefined || counts.giveBack + counts.bringBack > 0;
+  for (const line of context.maskingStores.lines(givesBack)) say(line);
   // Asked, a person would type the org's name for an undo then refused: the
   // refusal comes first, of what is sure alone. What it only may bring back is
   // the undo's to say, once the recycle bin told. With --yes, it says them all.
@@ -5654,6 +5681,7 @@ async function undo(
   answerJson({
     ...resultJson('undo', args.org, checkpoint, result),
     ...(told.length > 0 ? { maskingsTold: told } : {}),
+    ...context.maskingStores.json(givesBack),
   });
   endWith(resultExitCode(result.status, sent.stoppedBy));
 }

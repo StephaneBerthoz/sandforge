@@ -1208,6 +1208,47 @@ describe('sandforge-empty: a Partial Copy or Full sandbox', () => {
     }
   });
 
+  it('tells a masking left open in another folder of what an undo brings back once --masking-store names it, and says where it looks when none does', async () => {
+    const h = harness();
+    const ran = await h.run('--target', 'DEV', '--objects', 'Contact', '--yes', '--json');
+    const { result } = JSON.parse(ran.stdout) as { result: DataOpsEmptyRunResult };
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-masking-store-'));
+    const { listed } = openMasking(fileConfigStore(join(folder, 'snapshots.json')), folder, {
+      orgId: 'DEV',
+      objectApiName: 'Contact',
+      field: 'Email',
+      lastId: '003zzzzzzzzzzzzAAA',
+      lastActivityAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const undo = ['--target', 'DEV', '--undo', result.runId];
+    const alone = `a masking left stopped is looked for in ${defaultBackupStoreOf()} alone`;
+    try {
+      const blind = await h.run(...undo, '--dry-run', '--json');
+      expect(blind.stderr).toContain(alone);
+      expect(JSON.parse(blind.stdout)).toMatchObject({ maskingStores: [defaultBackupStoreOf()] });
+      expect(blind.stdout).not.toContain('inClear');
+
+      const dry = await h.run(...undo, '--masking-store', folder, '--dry-run', '--json');
+      expect(dry.stderr).not.toContain(alone);
+      expect(JSON.parse(dry.stdout)).toMatchObject({
+        preview: { maskings: { inClear: [{ objectApiName: 'Contact', records: 3 }] } },
+        maskingStores: [defaultBackupStoreOf(), folder],
+      });
+
+      await h.run(...undo, '--masking-store', folder, '--yes', '--json');
+      expect((await listed()).sort()).toEqual(h.org.live('Contact').sort());
+
+      // An emptying gives nothing back.
+      const refused = await h.run(
+        ...['--target', 'DEV', '--objects', 'Contact', '--dry-run', '--masking-store', folder],
+      );
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain('--masking-store goes with --undo');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it('refuses to take up a whole org’s run there, exit 1, and still undoes it: an undo deletes nothing', async () => {
     const h = harness({ org: withEmptyObjects(), sandboxStorageMB: 500 });
     h.org.beforeDelete = (_via, objectApiName) => {

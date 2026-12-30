@@ -690,6 +690,7 @@ export class ExtensionHandlers {
    */
   setMaskingsElsewhere(maskingsElsewhere: (orgId: string) => MaskingsTold | undefined): void {
     this.maskingsElsewhere = maskingsElsewhere;
+    this.dataOpsHandler.maskingsBeside = maskingsElsewhere;
   }
 
   /** The maskings left stopped on an org, told of each record an act is about to put back. */

@@ -548,9 +548,20 @@ describe('createPipelineHost', () => {
       lastActivityAt: new Date().toISOString(),
     });
     const wired = vi.spyOn(ExtensionHandlers.prototype, 'setMaskingsElsewhere');
+    const other = join(dir, 'other');
+    mkdirSync(other, { recursive: true });
+    const beside = openMasking(fileConfigStore(join(other, 'snapshots.json')), other, {
+      orgId: 'UAT',
+      setId: 'set-2',
+      objectApiName: 'Contact',
+      field: 'Email',
+      lastId: '003000000000009AAA',
+      lastActivityAt: new Date().toISOString(),
+    });
     const pipelineHost = createPipelineHost({
       storeDir: join(dir, 'store'),
       backupDir,
+      maskingStores: [other],
       log: (line) => logged.push(line),
       setting: <T>(_key: string, fallback: T): T => fallback,
       notify: () => undefined,
@@ -578,11 +589,17 @@ describe('createPipelineHost', () => {
       rewinds.sayMaskings(maskings);
 
       expect(await listed()).toEqual(['003000000000003AAA']);
-      expect(logged).toEqual([
-        expect.stringMatching(
-          /^\[WARN\] The masking in slices set-1 is still open, .+ run again as it was with --resume, masks them/,
+      // The folder --masking-store names is told too.
+      expect(await beside.listed()).toEqual(['003000000000003AAA']);
+      expect(logged).toEqual(
+        ['set-1', 'set-2'].map((id) =>
+          expect.stringMatching(
+            new RegExp(
+              `^\\[WARN\\] The masking in slices ${id} is still open, .+ run again as it was with --resume, masks them`,
+            ),
+          ),
         ),
-      ]);
+      );
     } finally {
       pipelineHost.dispose();
     }

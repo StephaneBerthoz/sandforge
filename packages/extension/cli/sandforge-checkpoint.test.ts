@@ -1075,7 +1075,7 @@ describe('previewLines', () => {
     );
     // A masking kept elsewhere takes them for masked, and its resume said it ended a success.
     expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[1]).toMatch(
-      /^ {2}a masking of these records .*dataops\S* left stopped is told of it, and masks them again once resumed; one stopped in VS Code, or kept in another --store, is not told, .+: give it up where it was run, and run it again$/,
+      /^ {2}a masking of these records .*dataops\S* left stopped is told of it, and masks them again once resumed; one stopped in VS Code is not told, .+: give it up there, and run it again$/,
     );
     // Given back, the values are said again beside the made-up ones: an undo deletes none of it.
     expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } }).at(-1)).toBe(
@@ -1108,7 +1108,7 @@ describe('previewLines', () => {
     // The price from before is back in the org: a masking left open elsewhere is not told of it either.
     expect(given).toEqual([
       expect.any(String),
-      expect.stringContaining('one stopped in VS Code, or kept in another --store, is not told'),
+      expect.stringContaining('one stopped in VS Code is not told'),
     ]);
     expect(given[0]).toContain('a product made again gets its price from before the masking');
     expect(given[0]).toContain('one still in the org keeps the price it has');
@@ -1163,7 +1163,7 @@ describe('previewLines', () => {
     // A value from before may be back in the org: a masking left open elsewhere is not told of it either.
     expect(given).toEqual([
       expect.any(String),
-      expect.stringContaining('one stopped in VS Code, or kept in another --store, is not told'),
+      expect.stringContaining('one stopped in VS Code is not told'),
     ]);
     expect(given[0]).toContain('has the value it was deleted with');
     expect(given[0]).not.toContain('the org unmasked');

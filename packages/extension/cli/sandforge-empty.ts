@@ -73,7 +73,13 @@ import {
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { emptyStaysLine, undoLeavesLine } from './emptyStays.js';
 import { emptyVerdict } from './moduleVerdicts.js';
-import { maskingsOfStore } from './maskingsOfStore.js';
+import {
+  MASKING_STORE,
+  maskingHelp,
+  maskingStoreArgsOf,
+  MaskingStores,
+  type MaskingStoresArgs,
+} from './maskingStores.js';
 import { unreadJobsLines } from './removal/ownJobsUnread.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { relayedBy } from './relayWords.js';
@@ -232,7 +238,7 @@ Undo and resume:
                          the refusal names ("unreadJobs" under --json), once
                          Bulk Data Load Jobs in the org's Setup shows it ended.
                          Repeat for more
-  --resume <run>         take up the org's last emptying where it stopped, on
+${maskingHelp('the undo')}  --resume <run>         take up the org's last emptying where it stopped, on
                          what its journal confirmed: records already gone count
                          as deleted
   Both need --yes to write, and take --accept-automation, --accept-emails,
@@ -321,6 +327,7 @@ const FLAGS: CommandFlags = {
     '--undo',
     '--resume',
     '--audit',
+    MASKING_STORE,
     ACCEPT_UNREAD_JOB,
   ],
 };
@@ -340,7 +347,7 @@ export type EmptyArgs =
     } & CommonArgs)
   | ({ act: 'undo' | 'resume'; runId: string; dryRun?: true } & AcceptedJobArgs & CommonArgs);
 
-interface CommonArgs extends StagingArgs {
+interface CommonArgs extends StagingArgs, MaskingStoresArgs {
   target: string;
   json: boolean;
   accord: DataOpsWriteAccord;
@@ -455,6 +462,11 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
   if (acceptedJobs.acceptUnreadJobs && (undo === undefined || dryRun)) {
     badLine(`${ACCEPT_UNREAD_JOB} goes with --undo <run> --yes.`);
   }
+
+  if (undo === undefined && has(MASKING_STORE)) {
+    badLine(`${MASKING_STORE} goes with --undo, which alone gives values back.`);
+  }
+  Object.assign(common, maskingStoreArgsOf(args));
 
   if (undo !== undefined || resume !== undefined) {
     const flag = undo !== undefined ? '--undo' : '--resume';
@@ -1233,6 +1245,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     }
   };
 
+  const maskingStores = new MaskingStores(args);
   const hostDir = mkdtempSync(join(tmpdir(), 'sandforge-empty-'));
   const registry = new BackgroundOperationRegistry();
   let hostConfig: ReturnType<typeof fileConfigStore> | undefined;
@@ -1274,7 +1287,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         wiring.handlers.setMaskingsElsewhere((orgId) => {
           const org = wiring.orgManager.getOrg(orgId);
           return org
-            ? maskingsOfStore({ alias: org.alias, organizationId: org.orgId }, (line) =>
+            ? maskingStores.on({ alias: org.alias, organizationId: org.orgId }, (line) =>
                 say(`warning: ${line}`),
               )
             : undefined;
@@ -1376,10 +1389,13 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         if (ahead.outcome !== 'answered') throw stopOf(ahead, 'The dry run');
         const { requestsSent, ...preview } = payloadOf(ahead) as unknown as DataOpsEmptyUndoPreview;
         for (const line of undoPreviewLines(args.target, preview)) say(line);
+        const givesBack = preview.objects.length > 0;
+        for (const line of maskingStores.lines(givesBack)) say(line);
         answerJson({
           runId: args.runId,
           dryRun: true,
           preview,
+          ...maskingStores.json(givesBack),
           ...apiRequestsJson(undefined, { connection: connecting(), dryRun: requestsSent }),
         });
         endWith(emptyExitCode(preview.wouldEnd ?? 'success'));
@@ -1400,6 +1416,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
           ? (payloadOf(ahead) as unknown as DataOpsEmptyUndoPreview)
           : undefined;
       for (const line of maskingsAheadLines(before?.maskings, args.target)) say(line);
+      for (const line of maskingStores.lines(undoing)) say(line);
       const sent = await stoppable(
         registry,
         undoing
@@ -1436,6 +1453,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         answerJson({
           runId: args.runId,
           result,
+          ...maskingStores.json(),
           ...apiRequestsJson(estimate === undefined ? undefined : estimate + read, {
             connection: connecting(),
             dryRun: read,

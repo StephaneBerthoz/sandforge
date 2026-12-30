@@ -40,6 +40,7 @@ const CLI = source('packages/extension/cli/sandforge-checkpoint.ts');
 const PANEL_HOST = source('packages/extension/cli/panelHost.ts');
 const BEFORE_RUN_CLI = source('packages/extension/cli/beforeRunCheckpoint.ts');
 const SETTLED_JOBS = source('packages/extension/src/modules/sync/settledJobs.ts');
+const MASKING_STORES = source('packages/extension/cli/maskingStores.ts');
 const UNREAD_CLASSIFICATION = source(
   'packages/extension/src/core/precheck/unreadClassification.ts',
 );
@@ -135,6 +136,8 @@ function flagsRead(): Set<string> {
     UNREAD_CLASSIFICATION,
   )?.[1];
   if (unread && table.includes('ACCEPT_UNREAD_CLASSIFICATION')) read.add(unread);
+  const store = /export const MASKING_STORE = '(--[a-z-]+)';/.exec(MASKING_STORES)?.[1];
+  if (store && table.includes('MASKING_STORE')) read.add(store);
   // `--help` is read before the table, by every command and none.
   if (CLI.includes("if (args.includes('--help') || args.includes('-h')) {")) read.add('--help');
   return read;

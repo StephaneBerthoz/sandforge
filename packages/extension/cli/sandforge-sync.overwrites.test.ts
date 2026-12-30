@@ -262,6 +262,69 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
     expect(stderr).toContain('what the run created was deleted already');
   });
 
+  it('tells a masking left open in another folder of the values a removal gives back once --masking-store names it, and says where it looks when none does', async () => {
+    engine.run = async (deps, config) => {
+      const result = await deps.dataSync.sync(config.objects[0], [
+        { Id: SOURCE_ID, Ext__c: 'K-1', Name: 'After' },
+      ]);
+      return {
+        configId: config.id,
+        operationId: 'op-1',
+        status: 'success',
+        objectResults: [result],
+        totalProcessed: 1,
+        totalSuccess: 1,
+        totalFailed: 0,
+        totalSkipped: 0,
+        duration: 10,
+        timestamp: new Date().toISOString(),
+      };
+    };
+    await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account:Ext__c', '--json'));
+    const { created } = JSON.parse(stdout) as { created: Record<string, unknown> };
+    const line = ['--remove', String(created['runId']), '--target', 'TGT'];
+    target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, new Date().toISOString());
+    const folder = join(journal(), 'maskings of a teammate');
+    mkdirSync(folder, { recursive: true });
+    const { listed } = openMasking(fileConfigStore(join(folder, 'snapshots.json')), folder, {
+      orgId: 'TGT',
+      organizationId: ORG_ID,
+      objectApiName: 'Account',
+      field: 'Name',
+      lastId: fakeId('001', 9),
+      lastActivityAt: new Date().toISOString(),
+    });
+    const alone = `a masking left stopped is looked for in ${backupsDir()} alone`;
+
+    stdout = '';
+    await main(argv(...line, '--preview', '--json'));
+    const blind = JSON.parse(stdout) as { preview: Record<string, unknown>; notes: string[] };
+    expect(blind.preview).not.toHaveProperty('maskings');
+    expect(blind.preview['maskingStores']).toEqual([backupsDir()]);
+    expect(blind.notes.join('\n')).toContain(alone);
+    stdout = '';
+    await main(argv(...line, '--preview', '--masking-store', folder, '--json'));
+    const seen = JSON.parse(stdout) as { preview: Record<string, unknown>; notes: string[] };
+    expect(seen.preview).toMatchObject({
+      maskings: { inClear: [{ objectApiName: 'Account', records: 1 }] },
+      maskingStores: [backupsDir(), folder],
+    });
+    expect(seen.notes.join('\n')).not.toContain(alone);
+
+    stdout = '';
+    stderr = '';
+    await main(argv(...line, '--masking-store', folder, '--json'));
+
+    expect(await listed()).toEqual([HELD]);
+    expect(JSON.parse(stdout).result).toMatchObject({
+      restored: [{ objectApiName: 'Account', restored: 1 }],
+      maskingsTold: [expect.stringContaining('The masking in slices set-1 is still open')],
+      maskingStores: [backupsDir(), folder],
+    });
+    expect(stderr).not.toContain(alone);
+    rmSync(folder, { recursive: true, force: true });
+  });
+
   it('leaves as they are the values someone changed as the run wrote, told by its file or by its summary alone', async () => {
     engine.run = async (deps, config) => {
       const result = await deps.dataSync.sync(config.objects[0], [

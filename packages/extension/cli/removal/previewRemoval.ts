@@ -109,6 +109,7 @@ import { relayTakes } from '../relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { DONE_EXIT, dryRunExit, endWith, PARTIAL_EXIT } from '../exitCodes.js';
 import { elapsedSince } from '../elapsedSince.js';
+import type { MaskingStores } from '../maskingStores.js';
 import {
   previewNextLine,
   refusedLine,
@@ -160,6 +161,8 @@ export interface RunRemovalPreview {
    * back in clear behind them: absent when nothing.
    */
   maskings?: MaskingsAhead;
+  /** The folders those were looked for in, when it gives values back. */
+  maskingStores?: string[];
 }
 
 /**
@@ -381,6 +384,8 @@ export interface PreviewCommand {
   back?: PreviewBack;
   /** Of a Sync run, what its removal would do to the maskings left stopped on the org. */
   maskings?: (organizationId: string, org: RemovalOrg) => Promise<MaskingsAhead | undefined>;
+  /** The folders those are looked for in (`maskingStores.ts`). */
+  maskingStores?: Pick<MaskingStores, 'lines' | 'json'>;
   /** What only the command knows of the records it would keep as changed, or not give back for it. */
   changedWords?: (
     objects: ReadonlyArray<Pick<RemovalPreviewObject, 'keptChanged' | 'keptChangedDuring'>>,
@@ -752,7 +757,8 @@ export async function previewRemoval(
         dates.reading(removalOrg(conn, `${command.name} --remove --preview`)),
       )
     : undefined;
-  const ahead = maskings ? { maskings } : {};
+  notes.push(...(command.maskingStores?.lines(backLeft) ?? []));
+  const ahead = { ...(maskings ? { maskings } : {}), ...command.maskingStores?.json(backLeft) };
   // Nothing of the run left to delete nor to give back: the sweep goes alone,
   // or the records brought back.
   if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {

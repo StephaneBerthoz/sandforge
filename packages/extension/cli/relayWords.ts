@@ -88,7 +88,7 @@ export const CLONE_ORG_RELAY = 'sandforge mcp clone_org';
  * server's `seed_run`, `clone_record` and `run_remove` take
  * `muteAutomation`, `clone_record` its `anonymizeEverything`, `run_remove`
  * its `leaveUndeletable`, its `includeChanged`, its `preview` and, for a Sync
- * run, its `store`; `env_destroy` its `includeChanged`. Its `clone_org_plan` takes what narrows, fits and
+ * run, its `store`; what gives values back its `maskingStores`; `env_destroy` its `includeChanged`. Its `clone_org_plan` takes what narrows, fits and
  * accepts a clone of the whole org, as parameters of the same names; its
  * `clone_org` takes a plan and nothing of what it writes. Any other relay —
  * an apply or a plan of `sandforge-env` — takes none of them: a removal an
@@ -104,6 +104,7 @@ const TAKEN_BY_THE_RELAY: ReadonlyMap<string, readonly string[]> = new Map([
       '--mute-automation',
       '--leave-undeletable',
       '--store',
+      '--masking-store',
       '--include-changed',
       '--preview',
       '--anonymize-everything',

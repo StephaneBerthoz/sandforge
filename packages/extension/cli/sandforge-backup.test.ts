@@ -66,6 +66,7 @@ import { countsLine } from './sandforge-audit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
+import { openMasking } from '../src/test/openMasking.js';
 
 /** One day, in milliseconds. */
 const DAY = 24 * 60 * 60_000;
@@ -366,6 +367,32 @@ describe('against an org', () => {
       expect(upsert).toHaveBeenCalledTimes(1);
       expect(rows.map((r) => r.Title)).toEqual(['Original', 'Original', 'Original']);
       expect(restore.posted.some((m) => m.type === 'dataops:rollback:response')).toBe(true);
+    });
+  });
+
+  it('tells a masking left open in another folder of the values a restore gives back once --masking-store names it', async () => {
+    await inStore(async (store) => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(2);
+      orgOf(rows);
+      const backup = await run(store, '--org', 'ORG', '--object', 'Contact');
+      rows[1].Title = 'Changed after the backup';
+      const folder = join(store, 'other');
+      mkdirSync(folder);
+      const { listed } = openMasking(fileConfigStore(join(folder, 'snapshots.json')), folder, {
+        orgId: 'ORG',
+        objectApiName: 'Contact',
+        field: 'Title',
+        lastId: '003zzzzzzzzzzzz',
+        lastActivityAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const line = ['--org', 'ORG', '--restore', snapshotOf(backup.posted), '--yes'];
+
+      const restore = await run(store, ...line, '--masking-store', folder);
+
+      expect(await listed()).toEqual([rows[1].Id]);
+      expect(restore).toMatchObject({ maskingStores: [store, folder] });
+      expect(await run(store, ...line)).toMatchObject({ maskingStores: [store] });
     });
   });
 

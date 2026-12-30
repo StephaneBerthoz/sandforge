@@ -173,6 +173,14 @@ import {
 } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import { productionTargetRefusal, readOrgRecord, type TypedTarget } from './targetKind.js';
+import {
+  MASKING_OF_A_RESTORE,
+  MASKING_STORE,
+  maskingHelp,
+  maskingStoreArgsOf,
+  MaskingStores,
+  type MaskingStoresArgs,
+} from './maskingStores.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
@@ -421,7 +429,7 @@ Options:
                          the one sandforge backup reads and lists (default:
                          ~/.sandforge/backups, under the folder
                          SANDFORGE_JOURNAL_DIR names when it is set)
-  --environment <file>   with --dry-run: the environment file the rules come from,
+${maskingHelp('the restore', MASKING_OF_A_RESTORE)}  --environment <file>   with --dry-run: the environment file the rules come from,
                          which the lines that say how to add one name in place of
                          --rules' own; sandforge env gives it, with
   --run-store <dir>      the store the runs of its resource keep, named and its
@@ -666,7 +674,8 @@ interface FileRules {
 }
 
 /** Everything the command line settled. */
-interface CliArgs extends StagingArgs, OfAnEnvironment, AcceptUnreadClassificationArgs {
+interface CliArgs
+  extends StagingArgs, OfAnEnvironment, AcceptUnreadClassificationArgs, MaskingStoresArgs {
   org: string;
   mode: Mode;
   /** With `--dry-run`: what a resume would do, not a run. */
@@ -749,6 +758,7 @@ const FLAGS: CommandFlags = {
     '--restore',
     '--slice',
     '--store',
+    MASKING_STORE,
     '--max-records',
     '--max-requests',
     '--max-age-days',
@@ -910,6 +920,9 @@ export function parseArgs(
   }
   const acceptErased = args.includes('--accept-erased');
   if (acceptErased && restoreId === undefined) refuseLine('--accept-erased goes with --restore.');
+  if (args.includes(MASKING_STORE) && restoreId === undefined) {
+    refuseLine(`${MASKING_STORE} goes with --restore, which alone gives values back.`);
+  }
   const acceptedJobs = acceptedJobArgsOf(args);
   if (acceptedJobs.acceptUnreadJobs && restoreId === undefined) {
     refuseLine(`${ACCEPT_UNREAD_JOB} goes with --restore.`);
@@ -943,6 +956,7 @@ export function parseArgs(
     includeChanged,
     acceptErased,
     ...acceptedJobs,
+    ...maskingStoreArgsOf(args),
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     storeDir: get('--store') ?? defaultBackupStoreOf(),
     ...(maxRecords !== undefined ? { maxRecords: Number(maxRecords) } : {}),
@@ -2283,6 +2297,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   handler.setMuteOffered(relayTakes('--mute-automation'));
   // Its refusals name this line's flags, not the editor's settings.
   handler.setOnCommandLine(true);
+  // A restore tells the maskings left stopped of the values it gives back, those of the other folders too.
+  const maskingStores = new MaskingStores(args, args.storeDir);
+  handler.maskingsBeside = () => maskingStores.beside(ofOrg, (line) => log(`  ${line}`));
 
   /**
    * Send a request as the panel does, and take what answers it as the
@@ -2450,6 +2467,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       `restoring ${restoreId} into ${args.org}` +
         `${args.rewriteAll ? ', every row written back' : ''}…`,
     );
+    for (const line of maskingStores.lines()) log(line);
     // Ctrl-C stops the restore as the panel's Cancel does, through the
     // registry it is listed in: before its next batch, with what it restored
     // kept in the audit trail. It used to end the process part way. A second
@@ -2472,7 +2490,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       ...(args.acceptUnreadJobs ? { acceptUnreadJobs: args.acceptUnreadJobs } : {}),
       ...args.accord,
     });
-    emit('restore', restoreInterrupted ? {} : refusedJson(refusalsAnswered(answer)));
+    emit('restore', {
+      ...maskingStores.json(),
+      ...(restoreInterrupted ? {} : refusedJson(refusalsAnswered(answer))),
+    });
     if (failed(answer)) {
       failOn(answer);
       if (args.yes && answer.payload?.code === 'ORG_REPLACED_SINCE_BACKUP') {

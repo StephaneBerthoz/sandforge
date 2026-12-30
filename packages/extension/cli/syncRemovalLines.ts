@@ -106,6 +106,8 @@ export type ConfigurationTold = Pick<SyncRemovalResult, 'readWhole' | 'filesForg
   linksForgotten?: number;
   /** What the maskings left stopped, told of what it put back, mask again: a sentence each. */
   maskingsTold?: string[];
+  /** The folders those were looked for in, once it put values back. */
+  maskingStores?: string[];
 };
 
 /**

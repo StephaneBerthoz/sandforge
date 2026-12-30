@@ -5,7 +5,7 @@ import {
 } from '../src/core/connection/refusedSession.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { sessionRenewedWords } from './sfFailure.js';
-import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { noFieldClassified } from '../src/test/noFieldClassified.js';
@@ -68,6 +68,7 @@ import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTe
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { BackupRecordStore } from '../src/modules/dataops/BackupRecordStore.js';
 import { followInFeed } from '../src/test/followedOrg.js';
+import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
@@ -1111,6 +1112,39 @@ describe('sandforge-dataops', () => {
       expect(upsert).toHaveBeenCalledTimes(1);
       expect(rows).toEqual(before);
       expect(stdout).toContain('Rollback completed: 20 records restored');
+    });
+
+    it('tells a masking left open in another folder of the values a restore gives back once --masking-store names it, and says where it looks when none does', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      orgOf(rows);
+      const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+      await run(...line, '--template', 'tpl-gdpr-standard', '--yes');
+      const snapshotId = /snapshot (\S+): 3 record\(s\)/.exec(stdout)?.[1];
+      const folder = join(store, 'other');
+      mkdirSync(folder);
+      const { listed } = openMasking(fileConfigStore(join(folder, 'snapshots.json')), folder, {
+        orgId: 'ORG',
+        objectApiName: 'Contact',
+        field: 'Email',
+        lastId: '003zzzzzzzzzzzz',
+        lastActivityAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const restore = ['anonymize', '--org', 'ORG', '--restore', snapshotId!, '--yes'];
+      const alone = `a masking left stopped is looked for in ${store} alone`;
+
+      stdout = '';
+      await run(...restore, '--masking-store', folder, '--json');
+
+      expect(await listed()).toEqual(rows.map((row) => row.Id));
+      expect(JSON.parse(stdout)).toMatchObject({ maskingStores: [store, folder] });
+      expect(stderr).not.toContain(alone);
+      stdout = '';
+      await run(...restore, '--rewrite-all');
+      expect(stdout).toContain(alone);
+      stderr = '';
+      expect(await run(...line, '--masking-store', folder, '--dry-run')).toBe(2);
+      expect(stderr).toContain('--masking-store goes with --restore');
     });
 
     it('refuses a restore of a snapshot whose records are gone before it asks, and names the line that takes it off the list', async () => {

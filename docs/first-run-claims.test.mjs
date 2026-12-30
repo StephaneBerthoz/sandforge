@@ -612,6 +612,8 @@ function helpFlags(script) {
   if (help.includes('${ACCEPT_UNREAD_CLASSIFICATION_HELP}')) {
     flags.add('--accept-unread-classification');
   }
+  // And the folders whose maskings are told of the values given back.
+  if (help.includes('${maskingHelp(')) flags.add('--masking-store');
   return flags;
 }
 

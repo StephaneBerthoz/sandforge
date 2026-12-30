@@ -207,7 +207,7 @@ import {
   maskingsAheadOfRemoval,
   type RemovalToCome,
 } from '../src/modules/sync/removalMaskingsAhead.js';
-import { maskingsOfStore } from './maskingsOfStore.js';
+import { MASKING_STORE, maskingStoreArgsOf, maskingHelp, MaskingStores } from './maskingStores.js';
 import { maskingsSaid } from '../src/modules/dataops/maskingsTold.js';
 import { jobsJson } from './jobLines.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
@@ -702,7 +702,7 @@ Delete what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
     --remove <summary.json | run file | run id> --target <alias> [--preview]
     [--include-changed] [--accept-automation] [--accept-staging] [--store <dir>]
-    [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
+    [--masking-store <dir>] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
 
   --remove <file | id>   the summary a run printed with --json, saved to a
                          file; or the run's file, which it names as it
@@ -786,7 +786,7 @@ ${CHANGED_RULE_HELP}
                          the removal tells what it deleted, so that the next
                          delta run reads those objects whole and copies the
                          files it deleted again
-  --sweep                before the run's records, delete too what the
+${maskingHelp('the removal')}  --sweep                before the run's records, delete too what the
                          target's automation made for the run, that the run did
                          not write: what the run's user created under the
                          records it created or wrote over, what they point
@@ -3766,6 +3766,8 @@ export interface RemoveArgs extends SweepClassArgs, AcceptedArgs {
   json: boolean;
   /** The store of the saved configuration the run was of, which the removal tells. */
   store?: string;
+  /** The other folders the maskings left stopped are looked for in. */
+  maskingStores?: string[];
   /** Sweep first what the target's automation created during the run. */
   sweep: boolean;
   /** List what a sweep would delete, and delete nothing. */
@@ -3785,6 +3787,7 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--accept-automation',
   '--mute-automation',
   '--store',
+  MASKING_STORE,
   '--sweep',
   '--sweep-list',
   ...SWEEP_CLASS_FLAGS,
@@ -3793,7 +3796,10 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   ACCEPT_STAGING,
   '--json',
 ]);
-const REMOVE_VALUE_FLAGS = new Set(['--remove', '--target', '--store', ...ACCEPT_FLAGS]);
+const REMOVE_VALUE_FLAGS = new Set([
+  ...['--remove', '--target', '--store', MASKING_STORE],
+  ...ACCEPT_FLAGS,
+]);
 
 /** Read the command line of a removal, or explain why it cannot be read. */
 export function parseRemoveArgs(argv: string[]): RemoveArgs {
@@ -3815,7 +3821,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     if (!REMOVE_FLAGS.has(arg)) {
       process.stderr.write(
         `--remove takes --target, --preview, --include-changed, --accept-automation, ` +
-          `--mute-automation, --store, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
+          `--mute-automation, --store, ${MASKING_STORE}, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
           `--leave-undeletable, ${ACCEPT_STAGING}, ` +
           `${ACCEPT_FLAGS.join(', ')} and --json, not "${arg}". Run with --help.\n`,
       );
@@ -3868,6 +3874,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     muteAutomation: args.includes('--mute-automation'),
     json: args.includes('--json'),
     ...(store !== undefined ? { store } : {}),
+    ...maskingStoreArgsOf(args),
     sweep: args.includes('--sweep'),
     sweepList: args.includes('--sweep-list'),
     ...classes,
@@ -4169,6 +4176,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         'it has ended. Nothing was deleted.',
     });
   }
+  const maskingStores = new MaskingStores(args);
   /** The removal, as what it does to the maskings left stopped on the target is read. */
   const toCome = (back: Pick<RemovalToCome, 'givesBack' | 'backups'>) => ({
     ...back,
@@ -4196,10 +4204,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           ...(refused !== undefined ? { unread: refused } : {}),
         },
         maskings: (organizationId, target) =>
-          maskingsAheadOfRemoval(maskingsOfStore({ alias: args.target, organizationId }, say), {
+          maskingsAheadOfRemoval(maskingStores.on({ alias: args.target, organizationId }, say), {
             ...toCome({ givesBack: kept.kept, backups }),
             org: target,
           }),
+        maskingStores,
         changedWords: (objects) => [
           ...maskingsUntoldLines(subject, kept.kept, args.target),
           ...again,
@@ -4463,12 +4472,14 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   for (const line of await writtenAgainLines({ ...subject, run }, args)) say(line);
   // The maskings `sandforge dataops` left stopped there, told of what it puts
   // back: what it does to them is said before its first write, with the count.
-  const maskings = maskingsOfStore({ alias: args.target, organizationId: org.id }, say);
+  const maskings = maskingStores.on({ alias: args.target, organizationId: org.id }, say);
   const maskingsAhead = await maskingsAheadOfRemoval(maskings, {
     ...toCome({ givesBack: kept.kept, backups }),
     org: dates.reading(removalOrg(conn, 'sandforge sync --remove')),
   });
   for (const line of maskingsAheadLines(maskingsAhead, args.target)) say(line);
+  const putsBack = rule.givesBack || bringBack.length > 0;
+  for (const line of maskingStores.lines(putsBack)) say(line);
   for (const line of maskingsUntoldLines(subject, kept.kept, args.target)) say(line);
   if (args.sweep) {
     say(
@@ -4795,6 +4806,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ...(filesForgotten !== undefined ? { filesForgotten } : {}),
       ...(outcome.linksForgotten !== undefined ? { linksForgotten: outcome.linksForgotten } : {}),
       ...(maskings?.touched ? { maskingsTold: maskingsSaid(maskings, undefined, true) } : {}),
+      ...maskingStores.json(putsBack),
     },
     sweep,
     outcome.result.restored,

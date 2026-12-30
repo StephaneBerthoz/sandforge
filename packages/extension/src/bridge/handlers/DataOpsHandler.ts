@@ -1374,6 +1374,9 @@ export class DataOpsHandler implements DomainHandler {
   /** See {@link setOnCommandLine}. */
   private onCommandLine = false;
 
+  /** Of an org, the maskings left stopped in other stores, which a restore tells too. */
+  maskingsBeside?: (orgId: string) => MaskingsTold | undefined;
+
   /** How long after a masking's last write what its duplicate rules wrote is read. */
   private duplicatesSettleMs = DUPLICATES_SETTLE_MS;
 
@@ -2995,7 +2998,7 @@ export class DataOpsHandler implements DomainHandler {
   private maskingsToldOn(orgId: string): MaskingsTold {
     const own = this.runsPutBack(orgId);
     const others = (this.otherNamesOf(orgId)?.names ?? []).map((name) => this.runsPutBack(name));
-    return everyMaskingTold([own, ...others]) ?? own;
+    return everyMaskingTold([own, ...others, this.maskingsBeside?.(orgId)]) ?? own;
   }
 
   /** The masking runs of an org that stopped part way, for what puts records of it back. */

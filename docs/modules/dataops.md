@@ -2246,10 +2246,13 @@ stopped, nothing is read for it and nothing is said. Under `--json`, it is
 
 - **Each side tells its own.** The page and the pipelines it runs tell the
   maskings of this editor. `sandforge checkpoint`, `sync --remove`, `empty
-  --undo` and `sandforge pipeline` tell those of `sandforge dataops` in its
-  own store, and not those run with another `--store`. Give up a masking the
-  act did not tell, where it was run, then run it again: its resume would
-  leave these records unmasked
+  --undo` and `sandforge pipeline run` tell those of `sandforge dataops` in its
+  own store, and a restore those of its `--store`. A masking run with another
+  `--store` is told once its folder is named, with `--masking-store <dir>`,
+  repeated for several; each act says the one folder it reads when none is, and
+  names every one under `maskingStores` with `--json`. A masking of the editor
+  is not told by a command. Give up a masking the act did not tell, where it
+  was run, then run it again: its resume would leave these records unmasked
 - **One that cannot be told holds the records back.** While the system will
   not open the journal of a masking of whole objects left stopped, or where
   that masking stopped cannot be kept, no record its rules may mask is put

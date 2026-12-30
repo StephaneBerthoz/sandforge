@@ -1692,6 +1692,50 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
+  it('hands maskingStores to the line of what gives values back, and refuses it where nothing does', async () => {
+    const said =
+      '  a masking left stopped is looked for in /home/dev/.sandforge/backups alone: one kept in ' +
+      'another folder is told of the values given back with --masking-store <folder>\n';
+    const { ran, run } = scripts(() => ({ stdout: '{}', stderr: said }));
+    const c = client(run);
+    await c.initialized();
+    const run1 = 'em-20261113-101500-ab12';
+    const maskingStores = ['one', '/srv/two words'];
+    const named = ['--masking-store', 'one', '--masking-store', '/srv/two words'];
+    const org = { org: 'DEV', confirm: 'DEV' };
+
+    const removed = await c.call('run_remove', {
+      ...org,
+      module: 'sync',
+      run: 'r1',
+      maskingStores,
+    });
+    await c.call('checkpoint_rewind', { ...org, checkpoint: 'Before UAT', maskingStores });
+    await c.call('checkpoint_undo', { ...org, checkpoint: 'Before UAT', maskingStores });
+    await c.call('empty_undo', { ...org, run: run1, maskingStores });
+    await c.call('empty_preview', { org: 'DEV', undo: run1, maskingStores });
+
+    expect(ran.map(({ args }) => args)).toEqual([
+      ['--remove', 'r1', '--target', 'DEV', ...named, '--json'],
+      ['rewind', '--org', 'DEV', '--checkpoint', 'Before UAT', '--yes', ...named, '--json'],
+      ['undo', '--org', 'DEV', '--checkpoint', 'Before UAT', '--yes', ...named, '--json'],
+      ['--target', 'DEV', '--undo', run1, ...named, '--yes', '--json'],
+      ['--target', 'DEV', '--undo', run1, ...named, '--dry-run', '--json'],
+    ]);
+    expect(textOf(removed)).toContain("--masking-store, named above, is this tool's maskingStores");
+    for (const [tool, args] of [
+      ['run_remove', { ...org, module: 'forge', run: 'r1', maskingStores }],
+      ['empty_preview', { org: 'DEV', objects: ['Contact'], maskingStores }],
+      ['checkpoint_rewind', { ...org, checkpoint: 'Before UAT', maskingStores: ['--yes'] }],
+    ] as const) {
+      const refused = await c.call(tool, args);
+      expect(refused.isError, tool).toBe(true);
+      expect(textOf(refused), tool).toContain('maskingStores');
+    }
+    expect(ran).toHaveLength(5);
+    await c.close();
+  });
+
   it("names the parameter each answer a removal's lines give stands for: the records changed since, the mute, what its user may not delete", async () => {
     // run_remove relayed these flags and took none of them: the person using
     // the agent was sent to a parameter the tool refused.

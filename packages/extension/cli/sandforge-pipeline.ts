@@ -50,6 +50,12 @@ import { ANONYMIZATION_ENV, PIPELINE_FILE_SETTINGS, readPipelineFile } from '@sa
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
+import {
+  MASKING_STORE,
+  maskingStoreArgsOf,
+  MaskingStores,
+  type MaskingStoresArgs,
+} from './maskingStores.js';
 import type { PanelAnswer, PostedMessage } from './panelHost.js';
 import {
   createPipelineHost,
@@ -150,6 +156,10 @@ Options (run):
                             run, and the Conditions read what they found; no Delay waits, no
                             Approval is asked; nothing is kept in the history, the audit or
                             the store
+  --masking-store <dir>     a folder sandforge dataops keeps maskings in, its --store: one left
+                            stopped there is told of the values a Rewind or a Restore step gives
+                            back, and masks them again once resumed. The folder dataops uses when
+                            it names none is read without it; repeat for more
   --timeout <ms>            the run's time budget, sandforge.pipeline.timeout, from 30000 to
                             3600000 (default: the file's, or 300000); an Approval's wait, a
                             Delay and the steps that write have their own
@@ -211,6 +221,7 @@ const FLAGS: Readonly<Record<Verb, CommandFlags>> = {
       '--approve',
       '--confirm-rewind',
       '--store',
+      MASKING_STORE,
       '--timeout',
       '--triggered-by',
     ],
@@ -245,7 +256,7 @@ const STORE_WAIT_MS = 60_000;
 const CHECK_WAIT_MS = 5 * 60_000;
 
 /** Everything the command line settled. */
-export interface PipelineArgs {
+export interface PipelineArgs extends MaskingStoresArgs {
   verb: Verb;
   file: string;
   /** `--org`: the alias of each org key. */
@@ -390,6 +401,7 @@ export function parseArgs(
     approve: all('--approve'),
     confirmRewind: all('--confirm-rewind'),
     ...(store !== undefined ? { store: resolve(store) } : {}),
+    ...maskingStoreArgsOf(args),
     json: args.includes('--json'),
     dryRun: args.includes('--dry-run'),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
@@ -1476,6 +1488,7 @@ async function planOrRun(
       pipelineHost = createPipelineHost({
         storeDir: hostStore,
         keepsBackups: hostStore !== store,
+        ...(args.maskingStores ? { maskingStores: args.maskingStores } : {}),
         aliasOf: aliasOfId,
         log: (line) => say.line(`  ${line}`),
         setting: settingOf(file, args.timeoutMs),
@@ -1539,6 +1552,11 @@ async function planOrRun(
     const before = snapshotKeys(pipelineHost.configStore);
     operationId = `cli-${randomUUID()}`;
     say.line(args.dryRun ? 'Dry run: the steps that write say what they would do.' : 'Run:');
+    const givesBack = file.pipeline.steps.some(
+      ({ type }) => type === 'rewind' || type === 'restore',
+    );
+    const maskingStores = new MaskingStores(args, pipelineHost.backupDir);
+    for (const line of maskingStores.lines(givesBack)) say.line(line);
     const answer = await pipelineHost.host.request({
       id: operationId,
       type: 'pipeline:execute',

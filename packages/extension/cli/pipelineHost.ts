@@ -40,7 +40,7 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { setCommandLineSurface } from './auditTrail.js';
 import { journalDirOf } from './journalDir.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
-import { maskingsOfStore } from './maskingsOfStore.js';
+import { MaskingStores } from './maskingStores.js';
 import { MASKINGS_OF_A_REWIND } from '../src/bridge/handlers/CheckpointHandler.js';
 import type { InfraServices } from '../src/bridge/ExtensionHandlers.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
@@ -77,6 +77,8 @@ export interface PipelineHostOptions {
   journalDir?: string;
   /** Where the snapshots of an Anonymize or a Backup step, and what a Sync writes over, are kept. */
   backupDir?: string;
+  /** The other folders the maskings left stopped are looked for in, for a step that gives values back. */
+  maskingStores?: string[];
   /** A plan or a dry run: it removes no backup, not even one of its own past its retention. */
   keepsBackups?: boolean;
   /** The alias of an org by the id the host registered it under, which a run's snapshots are listed by. */
@@ -129,6 +131,7 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
   // The runs of its steps, in this machine's audit trail, are a pipeline's.
   setCommandLineSurface('pipeline');
   const backupDir = options.backupDir ?? defaultBackupStoreOf();
+  const maskingStores = new MaskingStores(options, backupDir);
   const refused = openBackupStore(backupDir);
   if (refused !== undefined) throw new Error(refused);
   mkdirSync(options.storeDir, { recursive: true, mode: 0o700 });
@@ -198,7 +201,7 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
         const org = wiring.orgManager.getOrg(orgId);
         if (!org) return undefined;
         const warn = (line: string): void => options.log(`[WARN] ${line}`);
-        return maskingsOfStore({ alias: org.alias, organizationId: org.orgId }, warn, backupDir);
+        return maskingStores.on({ alias: org.alias, organizationId: org.orgId }, warn);
       });
       if (options.keepsBackups === true) {
         wiring.handlers.setBackupRecordStore(new KeptBackupFolder(nodeBackupFiles(backupDir)));

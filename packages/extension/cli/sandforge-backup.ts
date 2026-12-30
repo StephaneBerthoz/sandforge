@@ -83,6 +83,14 @@ import { readOrgRecord } from './targetKind.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { valueShown } from './filterFlags.js';
 import {
+  MASKING_OF_A_RESTORE,
+  MASKING_STORE,
+  maskingHelp,
+  maskingStoreArgsOf,
+  MaskingStores,
+  type MaskingStoresArgs,
+} from './maskingStores.js';
+import {
   goneWords,
   recordsGoneOf,
   slicesGoneOf,
@@ -189,7 +197,7 @@ Options:
                          kept on this machine, for every rewind, undo and
                          restore, which still wait until the job is priced to
                          have ended. Repeat for more
-${dataOpsAutomationHelp('written back')}${writeOverStagingHelp('a restore')}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
+${dataOpsAutomationHelp('written back')}${writeOverStagingHelp('a restore')}${maskingHelp('the restore', MASKING_OF_A_RESTORE)}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
                          snapshots taken more than <n> days ago are deleted as
                          the command starts, each named on stderr — the one a
                          Sync run kept of what it wrote over too, which removing
@@ -265,7 +273,7 @@ type CliArgs = CommonArgs &
   );
 
 /** What the command line settles whatever it asks. */
-interface CommonArgs extends StagingArgs {
+interface CommonArgs extends StagingArgs, MaskingStoresArgs {
   objects: string[];
   /** Per object, the records its snapshot keeps; every record of an object it names none for. */
   wheres?: Record<string, string>;
@@ -317,6 +325,7 @@ const FLAGS: CommandFlags = {
     '--slice',
     '--delete',
     '--store',
+    MASKING_STORE,
     '--max-records',
     '--max-age-days',
     ACCEPT_UNREAD_JOB,
@@ -462,6 +471,9 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write('--accept-erased goes with --restore.\n');
     process.exit(2);
   }
+  if (args.includes(MASKING_STORE) && restoreId === undefined) {
+    refuseLine(`${MASKING_STORE} goes with --restore, which alone gives values back.`);
+  }
   const acceptedJobs = acceptedJobArgsOf(args);
   if (acceptedJobs.acceptUnreadJobs && restoreId === undefined) {
     process.stderr.write(`${ACCEPT_UNREAD_JOB} goes with --restore.\n`);
@@ -491,6 +503,7 @@ export function parseArgs(argv: string[]): CliArgs {
     includeChanged,
     acceptErased,
     ...acceptedJobs,
+    ...maskingStoreArgsOf(args),
     ...stagingArgsOf(args),
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     yes: args.includes('--yes'),
@@ -774,6 +787,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       `restoring ${args.restoreId} into ${args.org}` +
         `${args.rewriteAll ? ', every row written back' : ''}…`,
     );
+    for (const line of new MaskingStores(args, args.storeDir).lines()) log(line);
     await handler.handle({
       id: `cli-restore-${Date.now()}`,
       type: 'dataops:rollback',
@@ -832,8 +846,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
 
   if (args.json) {
+    const read = args.restoreId ? new MaskingStores(args, args.storeDir).json() : {};
     process.stdout.write(
-      `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted }), null, 2)}\n`,
+      `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted, ...read }), null, 2)}\n`,
     );
     return;
   }
@@ -853,7 +868,7 @@ async function handlerOf(
   log: (line: string) => void,
   posted: Array<Record<string, unknown>>,
   reached?: {
-    typed: { alias: string; orgType: unknown; metadata: unknown };
+    typed: { alias: string; orgId: string; orgType: unknown; metadata: unknown };
     session: { accessToken: string; instanceUrl: string };
   },
 ): Promise<DataOpsHandler> {
@@ -914,6 +929,12 @@ async function handlerOf(
   } as never);
   // What it says names this command's flags, not the page's boxes and buttons.
   handler.setOnCommandLine(true);
+  // A restore tells the maskings left stopped of the values it gives back, those of the other folders too.
+  if (reached) {
+    const { alias, orgId: organizationId } = reached.typed;
+    handler.maskingsBeside = () =>
+      new MaskingStores(args, args.storeDir).beside({ alias, organizationId }, log);
+  }
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named: a nightly snapshot removed the values a run had written
   // over, which its removal then could not put back, with one log line.
