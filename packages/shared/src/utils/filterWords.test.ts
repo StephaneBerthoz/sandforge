@@ -43,6 +43,17 @@ describe('filterInWords', () => {
     );
   });
 
+  it('keeps the functions a condition calls, and what it calls them on', () => {
+    for (const [filter, said] of [
+      ['CALENDAR_YEAR(Birthdate) = 1980', 'CALENDAR_YEAR(Birthdate) = …'],
+      ['DAY_ONLY(convertTimezone(CreatedDate)) = TODAY', undefined],
+      ["NOT(toLabel (Status) = 'Open')", "NOT(toLabel (Status) = '…')"],
+      ['SELECT COUNT(Id), Name FROM Contact GROUP BY ROLLUP(Name) HAVING COUNT(Id) > 1', undefined],
+    ] as const) {
+      expect(filterInWords(filter)).toBe(said ?? filter.replace('> 1', '> …'));
+    }
+  });
+
   it('keeps what names no one: null, true and false, a date word, a limit, a date of the platform', () => {
     for (const filter of [
       'Email != null AND IsPersonAccount = true',
@@ -50,6 +61,23 @@ describe('filterInWords', () => {
       'Id != null LIMIT 1',
     ]) {
       expect(filterInWords(filter)).toBe(filter);
+    }
+  });
+
+  it('keeps each date word of the language, and no other word that begins as one', () => {
+    const units = ['WEEK', 'MONTH', 'QUARTER', 'YEAR', 'FISCAL_QUARTER', 'FISCAL_YEAR'];
+    const words = [
+      ...['YESTERDAY', 'TODAY', 'tomorrow', 'LAST_90_DAYS', 'NEXT_90_DAYS'],
+      ...units.flatMap((unit) => [`LAST_${unit}`, `THIS_${unit}`, `next_${unit.toLowerCase()}`]),
+      ...['DAY', ...units].flatMap((unit) => [
+        ...[`LAST_N_${unit}S:3`, `NEXT_N_${unit}S:12`, `N_${unit}S_AGO:365`],
+      ]),
+    ];
+    for (const word of words) {
+      expect(filterInWords(`CloseDate >= ${word}`)).toBe(`CloseDate >= ${word}`);
+    }
+    for (const word of ['LAST_QUORVATH', 'NEXT_DAY', 'LAST_N_DAYS', 'N_QUORVATHS_AGO:3']) {
+      expect(filterInWords(`CloseDate >= ${word}`)).toBe('CloseDate >= …');
     }
   });
 
@@ -83,6 +111,16 @@ describe('filterInWords', () => {
     ['LastName = "Quorvath"', 'LastName = "…"'],
     ['LastName = ‘Quorvath’', 'LastName = ‘…’'],
     ['Jane Quorvath', '…'],
+    ['LastName = Quorvath (Ilse) AND Age__c > 40', 'LastName = … AND Age__c > …'],
+    ["LastName = 'Quorvath' (née Roe, from Lyon) LIMIT 5", "LastName = '…' LIMIT 5"],
+    ['LastName = Quorvath (Ilse', 'LastName = …'],
+    ['LastName LIKE (Quorvath)', 'LastName LIKE …'],
+    ['Quorvath (Ilse)', '…'],
+    ['Quorvath!', '…!'],
+    ['LastName = Quorvath from Lyon AND Age__c > 40', 'LastName = … AND Age__c > …'],
+    ['LastName = Last_Quorvath', 'LastName = …'],
+    ['LastName = This_Is_Quorvath:12', 'LastName = …'],
+    ["LastName = 'O'Quorvath'\nAND Email != null", "LastName = '…'\nAND Email != null"],
   ])('hides the name in %s, which no org takes for a filter', (filter, said) => {
     expect(filterInWords(filter)).toBe(said);
   });
@@ -148,6 +186,60 @@ describe('withoutFilterValues', () => {
     ]) {
       expect(withoutFilterValues(said)).toBe(said);
     }
+  });
+
+  it('keeps the caret on its own line, under its word, past a quote the filter leaves open', () => {
+    expect(
+      withoutFilterValues(
+        "MALFORMED_QUERY: \nContact WHERE LastName = 'O'Quorvath'\n" +
+          `${' '.repeat(27)}^\nERROR at Row:1:Column:44\nunexpected token: 'Quorvath'`,
+      ),
+    ).toBe(
+      "MALFORMED_QUERY: \nContact WHERE LastName = '…'\n" +
+        `${' '.repeat(25)}^\nERROR at Row:1:Column:44\nunexpected token: '…'`,
+    );
+    for (const open of ['"', '’']) {
+      expect(
+        withoutFilterValues(
+          `MALFORMED_QUERY: \nWHERE Foo = 3 AND LastName = ${open}Quorvath\n` +
+            '      ^\nERROR at Row:1:Column:7\nNo such column',
+        ),
+      ).toBe(
+        `MALFORMED_QUERY: \nWHERE Foo = … AND LastName = ${open}…\n` +
+          '      ^\nERROR at Row:1:Column:7\nNo such column',
+      );
+    }
+  });
+
+  it.each([
+    ["unexpected token: 'Jane Quorvath'", "unexpected token: '…'"],
+    ["unexpected token: 'O'Quorvath'", "unexpected token: '…'"],
+    ["unexpected token: 'Jane; Quorvath) (x)'", "unexpected token: '…'"],
+    ["unexpected token: 'Jane Quorvath", "unexpected token: '…"],
+    [
+      "(unexpected token: 'Jane Quorvath'), so it wasn't read",
+      "(unexpected token: '…'), so it wasn't read",
+    ],
+    ['unexpected token: "Jane Quorvath"', 'unexpected token: "…"'],
+    ["unexpected token: '''", "unexpected token: '''"],
+  ])('hides all that stands between the quotes of a token not expected: %s', (message, said) => {
+    expect(withoutFilterValues(`MALFORMED_QUERY: ${message}`)).toBe(`MALFORMED_QUERY: ${said}`);
+  });
+
+  it('leaves the names of the object and the field in the refusal when a value is the same word', () => {
+    const refused = (value: string): string =>
+      `INVALID_FIELD: \nFROM Contact WHERE Nme = '${value}'\n${' '.repeat(19)}^\n` +
+      "ERROR at Row:1:Column:34\nNo such column 'Nme' on entity 'Contact'.";
+    for (const value of ['Contact', 'Nme']) {
+      expect(withoutFilterValues(refused(value))).toBe(refused('…'));
+    }
+    // Quoted by itself anywhere else, the same word is the value.
+    expect(
+      withoutFilterValues(
+        "INVALID_FIELD: \nFROM Contact WHERE Id = 'Contact'\n^\n" +
+          "ERROR at Row:1:Column:34\n'Contact' is no Id of the entity 'Contact'",
+      ),
+    ).toContain("\n'…' is no Id");
   });
 
   it('hides the query in the address a request that did not reach the org is named by', () => {
