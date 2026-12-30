@@ -201,7 +201,33 @@ describe('leftAsReadBy', () => {
       anonymizeFields: ['Badge__c'],
       orgClassified: { Badge__c: CLASSIFIED },
     });
-    expect(leftAsReadBy({ ...run(), graph: graphOf(classified) }, CONFIG)).toEqual({});
+    const spoiled = { ...run(), graph: graphOf(classified) };
+    expect(leftAsReadBy(spoiled, CONFIG)).toEqual({});
+    // The run that takes its graph again anonymizes them, and Review names them.
+    expect(leftUnsaidBy(spoiled, CONFIG)).toEqual({ Contact: ['Email', 'Phone'] });
+    expect(leftUnsaidBy(none, CONFIG)).toEqual({ Contact: ['Email', 'Phone'] });
+  });
+
+  it('names every field unticked of a run that says who left them, though all it selected is classified, or nothing is', () => {
+    const said = (over: Partial<ForgeGraphNode>) => ({
+      ...run(),
+      graph: { ...graphOf(node('Contact', over)), leftAsChosen: true as const },
+    });
+
+    expect(leftAsReadBy(said({ orgClassified: { Email: CLASSIFIED } }), CONFIG)).toEqual({
+      Contact: ['Phone'],
+    });
+    const none = said({ piiFields: ['Email'], anonymizeFields: [] });
+    expect(leftAsReadBy(none, CONFIG)).toEqual({ Contact: ['Email'] });
+    expect(leftUnsaidBy(none, CONFIG)).toEqual({});
+  });
+
+  it('takes a field SandForge recognizes for a choice in a run of an earlier version, classified by the org or not', () => {
+    const classified = node('Contact', { orgClassified: { Email: CLASSIFIED } });
+
+    expect(leftAsReadBy({ ...run(), graph: graphOf(classified) }, CONFIG)).toEqual({
+      Contact: ['Phone'],
+    });
   });
 
   it('takes those of a run in the mode everything from its graph alone when that one says who left them', () => {

@@ -82,9 +82,14 @@ function reads(over: { refused?: string[]; classified?: ForgeClassificationResul
         }),
       }),
     ),
-    readClassification: vi.fn(async () => over.classified),
+    readClassification: vi.fn<NonNullable<PersonalFieldsReads['readClassification']>>(
+      async () => over.classified ?? { objects: [], requests: 0, refused: [] },
+    ),
   };
 }
+
+/** What the source org says of a field an admin classified. */
+const GDPR = { complianceGroups: ['GDPR'], classification: 'PII' as const };
 
 /** A run that wrote one account and two contacts from `graph`. */
 function run(graph: ForgeGraph, over: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult {
@@ -183,6 +188,32 @@ describe('anonymizationTakenUp', () => {
       objects: [{ objectApiName: 'Contact', fields: ['Email', 'Phone'] }],
     });
   });
+
+  it.each([
+    ['with what its describe said of each', { Phone: { type: 'phone' }, Website: { type: 'url' } }],
+    ['kept before that was', undefined],
+  ])(
+    'leaves in the mode standard what someone unticked beside a field the org classifies too, of a graph %s',
+    async (_kept, piiFieldFacts) => {
+      // The website comes last and is classified: only what is recognized now tells it was chosen.
+      const graph = graphOf(
+        node('Account', {
+          piiFields: ['Phone', 'Website'],
+          anonymizeFields: ['Website'],
+          orgClassified: { Website: GDPR },
+          ...(piiFieldFacts ? { piiFieldFacts } : {}),
+        }),
+      );
+      const before = run(graph, {
+        anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Website'] }],
+      });
+      const answer = await anonymizationTakenUp(graph, CONFIG, [before], reads());
+
+      expect(selectedOf(answer.graph)).toEqual({ Account: ['Website'] });
+      expect(answer).not.toHaveProperty('copied');
+      expect(answer).not.toHaveProperty('ask');
+    },
+  );
 
   it('anonymizes in the mode everything what a graph read in the other did not name', async () => {
     const standard = graphOf(

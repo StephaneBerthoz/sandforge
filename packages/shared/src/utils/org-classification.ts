@@ -1,6 +1,16 @@
 import type { OrgFieldClassification } from '../types/dataops.types.js';
-import type { ForgeClassificationResult, ForgeGraph } from '../types/forge.types.js';
+import type {
+  ForgeClassificationResult,
+  ForgeGraph,
+  ForgeGraphNode,
+} from '../types/forge.types.js';
 import type { RunAnonymizationMode } from './anonymization-mode.js';
+
+/** What a node says of the personal fields of its object. */
+type NamedFields = Pick<
+  ForgeGraphNode,
+  'piiFields' | 'piiFieldFacts' | 'orgClassified' | 'anonymizeFields'
+>;
 
 /**
  * How the org classifies a field, as a page or a line says it: its
@@ -100,6 +110,39 @@ export function withForgeClassification(
       };
     }),
   };
+}
+
+/**
+ * Whether the source org's classification alone named `field` on a node:
+ * SandForge does not recognize it, and Review selected it by itself.
+ *
+ * `orgClassified` does not tell it, holding every field the org classifies on
+ * the object, `Email` as any other. A node described since 1.95.0 keeps a fact
+ * of each field SandForge recognizes on it (`piiFieldFacts`), and of no other.
+ * On a node without any, the place tells: the classification adds its fields
+ * after the others. The last of those, classified as well, reads as added.
+ */
+export function orgAloneNames(
+  { piiFields, piiFieldFacts, orgClassified }: Omit<NamedFields, 'anonymizeFields'>,
+  field: string,
+): boolean {
+  if (orgClassified?.[field] === undefined) return false;
+  if (piiFieldFacts !== undefined) return piiFieldFacts[field] === undefined;
+  const at = piiFields.indexOf(field);
+  return at < 0 || piiFields.slice(at).every((name) => orgClassified[name] !== undefined);
+}
+
+/**
+ * Whether someone chose the fields these nodes anonymize: one selects a field
+ * SandForge recognizes. Before 1.96.0, a run that anonymized could start from
+ * the graph of one that did not, which selected none, and Review then selected
+ * those the org alone names ({@link orgAloneNames}): nobody had left the rest.
+ */
+export function forgeFieldsChosen(nodes: readonly NamedFields[]): boolean {
+  return nodes.some((node) =>
+    // A run recorded by an earlier version may say nothing of its selection.
+    (node.anonymizeFields ?? []).some((field) => !orgAloneNames(node, field)),
+  );
 }
 
 /** The fields of a graph the source org classifies, object by object, for a run to be told of. */

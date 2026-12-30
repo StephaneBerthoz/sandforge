@@ -361,6 +361,8 @@ export {
   orgClassifiedFieldsOf,
   withForgeClassification,
   forgeClassificationInMode,
+  orgAloneNames,
+  forgeFieldsChosen,
 } from './utils/org-classification.js';
 export {
   forgeTemplateChoseAmongAll,

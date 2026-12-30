@@ -10,6 +10,7 @@
  */
 import {
   forgeClassificationInMode,
+  forgeFieldsChosen,
   forgeRunCountsLeft,
   withForgeClassification,
   type ForgeClassificationResult,
@@ -68,10 +69,18 @@ export function runsTakenUp(
   return lineOfRuns(last, history).filter((run) => run !== undefined);
 }
 
-/** Whether someone chose fields on `graph`: it selects one the source org's classification did not bring. */
-function someoneChose(graph: Pick<ForgeGraph, 'nodes'>): boolean {
-  return graph.nodes.some((node) =>
-    (node.anonymizeFields ?? []).some((field) => node.orgClassified?.[field] === undefined),
+/**
+ * Whether someone chose fields on `graph` ({@link forgeFieldsChosen}). A node
+ * kept before it said what its object's describe did of each field is read
+ * with what `read`, its object described again, says.
+ */
+function someoneChose(graph: Pick<ForgeGraph, 'nodes'>, read: Pick<ForgeGraph, 'nodes'>): boolean {
+  const facts = new Map(read.nodes.map((node) => [node.objectApiName, node.piiFieldFacts]));
+  return forgeFieldsChosen(
+    graph.nodes.map((node) => {
+      const piiFieldFacts = node.piiFieldFacts ?? facts.get(node.objectApiName);
+      return piiFieldFacts ? { ...node, piiFieldFacts } : node;
+    }),
   );
 }
 
@@ -250,7 +259,7 @@ function selectionTakenUp(
   /** Whether some of these fields may have been left by someone. */
   mayBeUnticked: (objects: readonly ForgeFieldsAnonymized[]) => boolean;
 } {
-  const chosen = someoneChose(graph);
+  const chosen = someoneChose(graph, read);
   const before = new Map(graph.nodes.map((node) => [node.objectApiName, node]));
   /** The fields `graph` named on an object and did not select. */
   const leftOn = (objectApiName: string): Set<string> => {

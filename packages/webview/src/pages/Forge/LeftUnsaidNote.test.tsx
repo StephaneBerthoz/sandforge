@@ -36,6 +36,20 @@ describe('LeftUnsaidNote', () => {
     );
   });
 
+  it('lists them by object, folded, of a run that left many', () => {
+    const fields = Array.from({ length: 12 }, (_, at) => `Phone_${at}__c`);
+    show([node('Account', { piiFields: fields, anonymizeFields: fields }), node('Lead', {})]);
+    useForgeStore.setState({ leftUnsaid: { Account: fields, Lead: ['Company'] } });
+    render(<LeftUnsaidNote />);
+
+    const items = screen.getByTestId('forge-left-unsaid-list').querySelectorAll('li');
+    expect([...items].map((item) => item.textContent)).toEqual([
+      `Account: ${fields.join(', ')}`,
+      'Lead: Company',
+    ]);
+    expect(screen.getByText('The fields, by object')).toBeTruthy();
+  });
+
   it('lets go of a field unticked since, and of an object left out', () => {
     show([
       node('Account', { piiFields: ['Name', 'Site'], anonymizeFields: ['Name'] }),

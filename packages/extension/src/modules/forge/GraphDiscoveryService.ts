@@ -23,6 +23,7 @@ import {
   isRecordScoped,
   isRequiredLookup,
   isSettableField,
+  orgAloneNames,
   soqlRootQuery,
 } from '@sandforge/shared';
 import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
@@ -416,7 +417,7 @@ export function knowsItsFields(node: ForgeGraphNode): boolean {
  * run counted them for a graph whose personal fields were never read.
  */
 export function namesPersonalFields(node: ForgeGraphNode): boolean {
-  return node.piiFields.some((field) => node.orgClassified?.[field] === undefined);
+  return node.piiFields.some((field) => !orgAloneNames(node, field));
 }
 
 /** The nodes whose fields nobody described yet, but those whose describe failed as the graph was discovered. */

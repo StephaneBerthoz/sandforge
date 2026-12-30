@@ -6,6 +6,8 @@ import {
   orgClassificationLabel,
   orgClassifiedFieldsOf,
   forgeClassificationInMode,
+  forgeFieldsChosen,
+  orgAloneNames,
   withForgeClassification,
 } from './org-classification.js';
 
@@ -49,6 +51,41 @@ describe('orgClassificationLabel', () => {
     expect(orgClassificationLabel({ complianceGroups: [], sensitivityLevel: 'Restricted' })).toBe(
       'Restricted',
     );
+  });
+});
+
+describe('orgAloneNames, and forgeFieldsChosen', () => {
+  /** A contact whose `Email` is recognized and classified, and whose `Badge__c` the org alone names. */
+  const contact = (anonymizeFields: string[], facts = true): ForgeGraphNode => ({
+    ...node('Contact', ['Email', 'Title', 'Badge__c'], anonymizeFields),
+    ...(facts ? { piiFieldFacts: { Email: { type: 'email' }, Title: { type: 'string' } } } : {}),
+    orgClassified: { Email: gdpr, Badge__c: gdpr },
+  });
+
+  it.each([
+    ['with what its describe said of each', true],
+    ['read before that was kept, by its place', false],
+  ])('tells a field the org alone names from one recognized and classified, %s', (_how, facts) => {
+    const alone = (field: string): boolean => orgAloneNames(contact([], facts), field);
+
+    expect(['Email', 'Title', 'Badge__c'].filter(alone)).toEqual(['Badge__c']);
+    expect(alone('Industry')).toBe(false);
+  });
+
+  it('takes the last field a describe named, classified too, for one the org alone names where nothing else tells them apart', () => {
+    const { piiFieldFacts, ...unsaid } = contact([]);
+    const last = { ...unsaid, piiFields: ['Title', 'Email'], orgClassified: { Email: gdpr } };
+
+    expect(orgAloneNames(last, 'Email')).toBe(true);
+    expect(orgAloneNames({ ...last, piiFieldFacts }, 'Email')).toBe(false);
+  });
+
+  it('finds a choice in one recognized field selected, classified or not, and none in those the org alone names', () => {
+    expect(forgeFieldsChosen([contact(['Email'])])).toBe(true);
+    expect(forgeFieldsChosen([contact(['Badge__c']), contact(['Title'])])).toBe(true);
+    expect(forgeFieldsChosen([contact(['Badge__c']), contact([])])).toBe(false);
+    const older = { ...contact([]), anonymizeFields: undefined } as unknown as ForgeGraphNode;
+    expect(forgeFieldsChosen([older])).toBe(false);
   });
 });
 
