@@ -2564,7 +2564,9 @@ those values. It writes nothing.
   since 1.96.0: the first name left in front of a made-up last one, "Bonjour
   Rémi Martinez" for Rémi Roy, or the last name behind a made-up first one. It
   is a name left, exit 1, but where its word is also one a masking draws,
-  which is listed to read again. A first or a last name alone is looked for in the records of its
+  which is listed to read again. Half of a name in a link, or of one written
+  without a space between its parts, is not found. A first or a last name alone
+  is looked for in the records of its
   person and in those that point at them, "Rémi called" or "Roy called" on Rémi
   Roy's record or on his case, and on a case that holds his name as its web name,
   by the rule of the short texts above, "Dean of
