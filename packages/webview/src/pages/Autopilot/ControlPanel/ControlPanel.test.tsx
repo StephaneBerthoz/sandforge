@@ -322,6 +322,38 @@ describe('ControlPanel', () => {
       );
     });
 
+    it.each([
+      [
+        'beside the objects not written whole',
+        ['Contact'],
+        ['Contact', 'Case'],
+        'The org never answered a call with records of Contact: what it wrote of them is not known. ' +
+          'Not written, or not whole: Case.',
+      ],
+      [
+        'where nothing else is left to write',
+        ['Contact', 'Lead'],
+        [],
+        'The org never answered calls with records of Contact, Lead: what it wrote of them is not known.',
+      ],
+    ])(
+      'says of a call the org never answered that what it wrote is not known, not that it ran to its end, %s',
+      (_, unanswered, notWritten, said) => {
+        mockStoreState.executionStatus = 'completed';
+        mockStoreState.graph = {
+          nodes: ['Account', 'Contact', 'Lead', 'Case'].map((objectApiName) => ({
+            objectApiName,
+            ...(unanswered.includes(objectApiName) ? { mayHaveWritten: true } : {}),
+          })),
+        };
+        render(<ControlPanel runOperationId="exec-1" notWritten={notWritten} />);
+
+        expect(screen.getByTestId('control-stopped').textContent).toBe(
+          `Run stopped: no other record was sent after the stop. ${said}`,
+        );
+      },
+    );
+
     it('says what the stop left unfinished in the records it wrote, so the user knows what to fix', () => {
       // The stop sends neither the second pass nor the statuses set aside:
       // nothing said that accounts kept their parent empty, or orders stayed

@@ -165,6 +165,31 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         : linkedWithout.length > 0
           ? 'autopilot.control.runPartialInvitations'
           : 'autopilot.control.runPartial';
+  // Read once the run has stopped: before, each step of a node would draw the panel again.
+  const nodesAtTheStop = useAutopilotStore((s) => (notWritten ? s.graph?.nodes : undefined)) ?? [];
+  /** The objects a call of which the org never answered: it may hold records the run did not count. */
+  const unanswered = nodesAtTheStop
+    .filter((node) => node.mayHaveWritten)
+    .map((node) => node.objectApiName);
+  /** What a stopped run says of the objects it did not write whole. */
+  const stoppedLine = (left: readonly string[]): string => {
+    if (unanswered.length === 0) {
+      return left.length > 0
+        ? t('autopilot.control.stoppedNotWritten', { list: left.join(', ') })
+        : t('autopilot.control.stoppedAllWritten');
+    }
+    // Neither that a call ran to its end, nor that all was written, is known.
+    const others = left.filter((name) => !unanswered.includes(name));
+    return [
+      t('autopilot.control.stoppedUnanswered', {
+        count: unanswered.length,
+        objects: unanswered.join(', '),
+      }),
+      ...(others.length > 0
+        ? [t('autopilot.control.stoppedNotWhole', { list: others.join(', ') })]
+        : []),
+    ].join(' ');
+  };
   const updateNodeStatus = useAutopilotStore((s) => s.updateNodeStatus);
   const sendMessage = useSendMessage();
 
@@ -261,11 +286,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           className="px-4 py-2 text-xs text-text-primary border-b border-(--sf-border)"
           role="status"
         >
-          <p data-testid="control-stopped">
-            {notWritten.length > 0
-              ? t('autopilot.control.stoppedNotWritten', { list: notWritten.join(', ') })
-              : t('autopilot.control.stoppedAllWritten')}
-          </p>
+          <p data-testid="control-stopped">{stoppedLine(notWritten)}</p>
           {/* Read and waiting for the task each names, they were never
               sent and counted nowhere: the email node read as written. */}
           {emailsHeldForTheirTask > 0 && (
