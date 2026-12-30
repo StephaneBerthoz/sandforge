@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MaskedInPart } from '@sandforge/shared';
+import { stepPieces, type MaskedInPart } from '@sandforge/shared';
 
 import {
   inPartWords,
@@ -80,5 +80,28 @@ describe('the records masked in part', () => {
     expect(leftByTheStep([{ objectApiName: 'Contact', notMasked: 2 }], [])).toBe(
       '2 of Contact still hold their values',
     );
+  });
+
+  it('are told by a step in words its page says in its own language', () => {
+    const unnamed = { objectApiName: 'Contact', records: 2, fields: [] };
+    const said = leftByTheStep([{ objectApiName: 'Case', notMasked: 2 }], [LEADS, unnamed]);
+    expect(stepPieces(said).pieces.map((piece) => piece.said)).toEqual([
+      [expect.objectContaining({ key: 'stepWords.mask.left' })],
+      [
+        {
+          key: 'stepWords.mask.inPart',
+          params: {
+            number: '10',
+            parts: [
+              {
+                key: 'stepWords.mask.fieldsKept',
+                params: { apiName: 'Lead', fieldsKept: 'Description, LastName and Email (3)' },
+              },
+              { key: 'stepWords.mask.aValueKept', params: { apiName: 'Contact' } },
+            ],
+          },
+        },
+      ],
+    ]);
   });
 });

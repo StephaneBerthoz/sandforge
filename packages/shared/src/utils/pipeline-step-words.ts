@@ -72,6 +72,28 @@ const STEP_LISTS: WordingLists = {
     wording('stepWords.reading.jobs', 'jobs'),
   ],
   perObject: [wording('stepWords.mask.perObject', '{{number}} of {{apiName}}')],
+  madeBecause: [
+    wording(
+      'dataops.history.feed.madeBecause.refused',
+      '[because |]the SOAP API of the org, which alone takes an update that makes no post, refused its calls',
+    ),
+    wording(
+      'dataops.history.feed.madeBecause.character',
+      '[because |]a value it wrote holds a character that an update that makes no post cannot carry, or its record is named by a key that does',
+    ),
+    wording(
+      'dataops.history.feed.madeBecause.held',
+      '[because |]it redacts a text only where nobody changed the record since it read it, which an update that makes no post cannot ask',
+    ),
+    wording(
+      'dataops.history.feed.madeBecause.duplicate',
+      '[because |]a duplicate rule refused the update that makes no post, and the org then took the other',
+    ),
+  ],
+  inPart: [
+    wording('stepWords.mask.aValueKept', '{{apiName}}: a value kept'),
+    wording('stepWords.mask.fieldsKept', '{{apiName}}: {{fieldsKept}} kept'),
+  ],
   keptOf: [wording('stepWords.mask.perObject', '{{apiName}} ({{number}})')],
   automation: [
     wording('automationMute.kind.flow', 'flow "{{name}}"'),
@@ -738,6 +760,17 @@ const STEP_WORDINGS: readonly Wording[] = [
     'The snapshot {{id}} it took keeps the values it wrote over, in clear, until it is deleted on the DataOps page',
   ),
   wording('stepWords.mask.noSnapshot', 'no snapshot was kept'),
+  // Two pieces in one where no bracket parts them: the name of the org took in the second.
+  wording(
+    'stepWords.mask.cancelledWithLeft',
+    STEP +
+      ' was cancelled: it masked {{number}} [record|records] in {{orgNamed}} before the stop, and {{back}} still hold their values',
+  ),
+  wording(
+    'stepWords.mask.cancelledWithInPart',
+    STEP +
+      ' was cancelled: it masked {{number}} [record|records] in {{orgNamed}} before the stop, and {{back}} masked in part ({{parts:inPart}})',
+  ),
   wording(
     'stepWords.mask.cancelled',
     STEP + ' was cancelled: it masked {{number}} [record|records] in {{org}}',
@@ -746,6 +779,11 @@ const STEP_WORDINGS: readonly Wording[] = [
     'stepWords.mask.cancelledLeft',
     'before the stop, and {{number}} still hold their values',
   ),
+  wording(
+    'stepWords.mask.cancelledInPart',
+    'before the stop, and {{number}} masked in part ({{parts:inPart}})',
+  ),
+  wording('stepWords.mask.inPart', '[and |]{{number}} masked in part ({{parts:inPart}})'),
   wording(
     'stepWords.mask.cancelledVerifying',
     STEP +
@@ -1280,15 +1318,28 @@ const STEP_WORDINGS: readonly Wording[] = [
   ),
   wording(
     'stepWords.feed.stillHold',
-    'Feed: {{number}} post(s) of the masked records still hold a value of a masked field ({{names}}): they say changes made before the run',
+    'Feed: {{number}} post(s) of the masked records still hold a value of a masked field ({{names}})',
   ),
   wording(
     'stepWords.feed.stillHoldAtLeast',
-    'Feed: at least {{number}} post(s) of the masked records still hold a value of a masked field ({{names}}): they say changes made before the run',
+    'Feed: at least {{number}} post(s) of the masked records still hold a value of a masked field ({{names}})',
   ),
+  // Whose changes they say, and why the run made some all the same.
+  wording('stepWords.feed.madeBefore', 'they say changes made before the run'),
+  wording('stepWords.feed.madeByOthers', 'they say changes this run did not make'),
+  wording('stepWords.feed.madeByTheRun', 'this run made them, because {{why:madeBecause}}'),
+  wording(
+    'stepWords.feed.someByTheRun',
+    'this run made {{number}} of them, because {{why:madeBecause}}',
+  ),
+  wording('stepWords.feed.theOthers', 'the others say changes it did not make'),
   wording(
     'stepWords.feed.purgeTakesThem',
-    'A run asked to delete the field history deletes them too',
+    'A run asked to delete the field history deletes them[ too| all|]',
+  ),
+  wording(
+    'stepWords.feed.notCounted',
+    'The run stopped before it counted those of {{number}} masked record(s)',
   ),
   wording(
     'stepWords.feed.unknown',

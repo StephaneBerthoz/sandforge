@@ -106,6 +106,43 @@ describe('what a step says, in the interface language', () => {
     expect(said).not.toMatch(/\b(?:which|step|records|flow "|delivers)\b/);
   });
 
+  it('says what a masking step left in part, the fields kept listed as the language lists them', () => {
+    expect(
+      inFrench(
+        '5 of Contact still hold their values; 10 masked in part (Lead: Description, Email (3) ' +
+          'and LastName kept; Case: A__c, B__c and 3 more kept).',
+      ),
+    ).toBe(
+      'Gardent encore leurs valeurs : Contact 5 ; masqués en partie : 10 (Lead : Description, ' +
+        'Email (3) et LastName gardés, Case : A__c, B__c et 3 autres champs gardés).',
+    );
+  });
+
+  it('says what a masking step had masked when it was cancelled, and what it left', () => {
+    const said = inFrench(
+      'Anonymize step "Mask" was cancelled: it masked 4 records in dev before the stop, and 3 ' +
+        'still hold their values; no snapshot was kept.',
+    );
+    expect(said).toContain(
+      "Enregistrements qu'elle a masqués dans dev avant l'arrêt : 4, gardant encore leurs valeurs : 3",
+    );
+    expect(said).not.toMatch(/\b(?:before|still|hold)\b/);
+  });
+
+  it('says whose changes the posts a masking left say, and why it made some', () => {
+    const said = inFrench(
+      'Feed: 5 post(s) of the masked records still hold a value of a masked field (LeadFeed 5): ' +
+        'this run made 3 of them, because a duplicate rule refused the update that makes no ' +
+        'post, and the org then took the other; the others say changes it did not make. A run ' +
+        'asked to delete the field history deletes them all. The run stopped before it counted ' +
+        'those of 6 masked record(s).',
+    );
+    expect(said).toContain('une règle de doublon a refusé');
+    expect(said).toContain("les autres disent des modifications qu'elle n'a pas faites");
+    expect(said).toMatch(/l'exécution s'étant arrêtée avant : 6\.$/);
+    expect(said).not.toMatch(/\b(?:post|because|the|run)\b/);
+  });
+
   it('names what fires as a masking step writes', () => {
     const said = inFrench(
       'Anonymize step "Mask": dev runs automation as this masking writes over its records: ' +

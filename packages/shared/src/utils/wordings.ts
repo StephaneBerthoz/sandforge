@@ -130,6 +130,8 @@ const SHAPED: Readonly<Record<string, string>> = {
   prices: several('\\d+ \\w+'),
   /** A record type by its API name, its label after it. */
   typeName: '\\w+(?: \\([^)]*\\))?',
+  /** An org by its name, before what is said of it in brackets. */
+  orgNamed: '[^;()]+?',
 };
 
 /** What holds one word: the Id of a Bulk API job, an API name, the code of a currency. */

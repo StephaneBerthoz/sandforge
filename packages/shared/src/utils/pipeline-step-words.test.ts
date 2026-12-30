@@ -19,6 +19,25 @@ describe('what a step of a pipeline says', () => {
     expect(end).toBe('.');
   });
 
+  it('reads what a masking left, whole and in part, with the fields kept', () => {
+    const stopped = (left: string): string[] =>
+      said(`Anonymize step "Mask" was cancelled: it masked 4 records in dev${left}.`);
+    const inPart = '8 masked in part (Lead: Description, Email (3) and LastName kept)';
+
+    expect(stopped(` before the stop, and 3 still hold their values, and ${inPart}`)).toEqual([
+      'stepWords.mask.cancelledWithLeft',
+      'stepWords.mask.inPart',
+    ]);
+    expect(stopped(` before the stop, and ${inPart}`)).toEqual([
+      'stepWords.mask.cancelledWithInPart',
+    ]);
+    expect(stopped(` (2 more held nothing to mask) before the stop, and ${inPart}`)).toEqual([
+      'stepWords.mask.cancelled',
+      'stepWords.mask.nothingHeld',
+      'stepWords.mask.cancelledInPart',
+    ]);
+  });
+
   it('reads what a Rewind step held to its bounds is refused for, and what lifts it', () => {
     expect(
       said(

@@ -110,6 +110,15 @@ function automationNamed(name: string, text: string, t: TFunction): string {
 
 const figure = (text: string): string => formatNumber(Number(text.replace(/,/g, '')));
 
+/** The fields a masking let keep what they held, how many more there are said in the language. */
+const fieldsKept = (text: string, t: TFunction): string[] =>
+  text.split(/, | and /).map((field) => {
+    const more = /^(\d+) more$/.exec(field)?.[1];
+    return more === undefined
+      ? field
+      : t('common.masking.moreFields', { count: Number(more), formatted: figure(more) });
+  });
+
 /** What a piece holds under a name, as the language writes it. */
 function written(name: string, value: SyncNoteValue, t: TFunction): string | number {
   if (typeof value === 'object') return value.map((item) => sentence(item, t, false)).join(', ');
@@ -117,6 +126,7 @@ function written(name: string, value: SyncNoteValue, t: TFunction): string | num
   if (FIGURES.has(name)) return A_FIGURE.test(text) ? figure(text) : text;
   if (name === 'why') return withoutStop(saidElsewhere(t, text) ?? inPieces(t, text, false));
   if (name === 'senders' || name === 'fired') return automationNamed(name, text, t);
+  if (name === 'fieldsKept') return listWords(fieldsKept(text, t), t);
   if (name === 'level') return text.trim() in LEVELS ? t(LEVELS[text.trim()]) : text;
   if (name === 'size') {
     const [, size, unit] = A_SIZE.exec(text) ?? [];
