@@ -60,7 +60,14 @@ import {
   heardUntilOver,
   stopCutNothingLine,
 } from './stopSignals.js';
-import { dryRunExit, endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
+import {
+  DONE_EXIT,
+  dryRunExit,
+  endWith,
+  FAILED_EXIT,
+  PARTIAL_EXIT,
+  restoreExitCode,
+} from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import {
   BACKUP_CAP_MAX,
@@ -207,7 +214,7 @@ import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.
 import { namesElsewhereSaid } from '../src/modules/dataops/namesElsewhere.js';
 import { getQueryLimits, resolveOrgTier } from '../src/core/common/queryLimits.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
-import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
+import { gapLines, gapsWhole, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
 import {
   OF_AN_ENVIRONMENT,
   bytesFreeUnder,
@@ -624,7 +631,9 @@ restore left values as they are (rows the org refused, a value of them it no
 longer takes or a field the user may not write that holds another value, each
 record named by its Id, a snapshot that holds part of the records, or records of
 a Sync run's snapshot changed since the run, or of a masking's changed as it was
-writing, held back without --include-changed); 130 Ctrl-C
+writing, held back without --include-changed), or a --dry-run could not list
+whole the personal fields its rules leave, the org not saying how it classifies
+them; 130 Ctrl-C
 stopped the run, 143 a SIGTERM, 129 a SIGHUP; one that comes once every record
 was looked at cuts nothing, and the run ends with the code of its work, unless
 --verify was still to make: the line that makes it is then said.
@@ -2897,9 +2906,14 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
           templateId: template.id,
           ...(object !== undefined ? { objects: [object] } : {}),
         });
+    // Refused of the org's classification, or whole, the list is no finished
+    // answer: said on its first line, and by the exit code a pipeline reads.
+    let listed = true;
     if (gaps !== undefined && failed(gaps)) {
+      listed = false;
       log(`  the personal fields no rule masks were not read: ${reason(gaps)}`);
     } else if (gaps !== undefined) {
+      listed = gapsWhole(gaps.payload as unknown as MaskingTemplateGaps);
       // Of a rules file, the rules it leaves go back to that file: the
       // template a dry run holds is in no store to export.
       const ofFile =
@@ -2937,7 +2951,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     for (const line of wouldBeRefusedLines(automation)) log(line);
     for (const each of alsoRefused) log(`  a run would be refused: ${each.message}`);
     const refusals = [production, ...automation.refusals, ...alsoRefused, ...previewRefused];
-    endWith(dryRunExit(refusals));
+    endWith(dryRunExit(refusals, listed ? DONE_EXIT : PARTIAL_EXIT));
     // What it ends on, last on stderr under --json: what a real run would
     // mask, and its line or what would refuse it.
     sayDryRunVerdict(

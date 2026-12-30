@@ -235,10 +235,13 @@ describe('TemplateGaps', () => {
     render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);
 
     expect(screen.queryByTestId('template-gaps-none')).toBeNull();
-    expect(screen.getByTestId('template-gaps-classification-Lead').textContent).toBe(
-      'How the org classifies the fields of Lead could not be read, so what is listed there ' +
-        'comes from the detector alone: View Setup and Configuration is required',
+    const line = screen.getByTestId('template-gaps-not-whole');
+    expect(line.textContent).toBe(
+      'This list is not whole for Lead: a field that only the org classifies as personal, in ' +
+        'Setup, is not in it. Why that classification was not read: View Setup and ' +
+        'Configuration is required',
     );
+    expect(screen.getByTestId('template-gaps-result').firstElementChild).toBe(line);
   });
 
   it('says a classification the org refused by what to do, never by its statement', () => {
@@ -255,9 +258,9 @@ describe('TemplateGaps', () => {
     };
     render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);
 
-    expect(screen.getByTestId('template-gaps-classification-Lead').textContent).toBe(
-      'How the org classifies the fields of Lead could not be read, so what is listed there ' +
-        'comes from the detector alone: The user SandForge connects to this org as does not see ' +
+    expect(screen.getByTestId('template-gaps-not-whole').textContent).toBe(
+      'This list is not whole for Lead: a field that only the org classifies as personal, in ' +
+        'Setup, is not in it. Why that classification was not read: The user SandForge connects to this org as does not see ' +
         'the field SecurityClassification of FieldDefinition (INVALID_FIELD). Give this user ' +
         'access to it in Setup, then start again.',
     );

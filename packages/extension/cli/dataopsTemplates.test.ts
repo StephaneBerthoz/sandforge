@@ -12,6 +12,7 @@ import { readTemplateFile } from '../src/modules/dataops/maskingTemplateImport.j
 import { fileConfigStore } from './fileConfigStore.js';
 import {
   gapLines,
+  gapsWhole,
   parseTemplatesArgs,
   runTemplates,
   type TemplatesIo,
@@ -277,7 +278,14 @@ describe('gapLines', () => {
   it('names each field the template leaves, with the rule a copy gives it or why none', () => {
     const lines = gapLines(gaps, 'tpl-gdpr-standard');
 
+    // Its first line says for which object it is not whole.
     expect(lines[0]).toBe(
+      '  this list is not whole for Lead (INSUFFICIENT_ACCESS: View Setup and Configuration is ' +
+        'required): a field that only the org classifies as personal, in Setup, is not in it. ' +
+        'Give the user SandForge connects as the permission View Setup and Configuration, then ' +
+        'read it again',
+    );
+    expect(lines[1]).toBe(
       '  personal fields no rule of the template masks (the inventory read the last 200 records ' +
         'of each object, 7 requests):',
     );
@@ -290,10 +298,6 @@ describe('gapLines', () => {
       '    Contact.Email_Copy__c: no rule, a run cannot write it (0 of 12 records sampled hold a value)',
     );
     expect(lines).toContain('    Lead: none of its 5 personal fields');
-    expect(lines).toContain(
-      '    Lead: how the org classifies its fields was not read, the detector alone named them: ' +
-        'INSUFFICIENT_ACCESS: View Setup and Configuration is required',
-    );
     expect(lines).toContain('    Account: not read: The org refused the describe.');
     expect(lines).toContain('    Object10__c: not read, past the 10 objects one read takes');
     expect(lines.at(-1)).toContain('templates --export tpl-gdpr-standard --out <file>');
@@ -375,7 +379,9 @@ describe('gapLines', () => {
       { ...gaps, notRead: [], proposed: [], objects: lead ? [lead] : [] },
       'x',
     );
-    expect(lines[0]?.endsWith('none')).toBe(false);
-    expect(lines.join('\n')).toContain('how the org classifies its fields was not read');
+    expect(lines.some((line) => line.endsWith('none'))).toBe(false);
+    expect(lines[0]).toContain('this list is not whole for Lead');
+    expect(gapsWhole(gaps)).toBe(false);
+    expect(gapsWhole({ ...gaps, objects: gaps.objects.slice(0, 1) })).toBe(true);
   });
 });

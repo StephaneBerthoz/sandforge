@@ -6,6 +6,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
+import { ListNotWhole, classificationRefusals } from './ListNotWhole';
 import { objectReasonWords } from './dataOpsRefusal';
 import type { TemplateDraft } from './TemplateFromOrg';
 
@@ -81,6 +82,8 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
       ? (o.hiddenClassified ?? []).map((f) => `${o.objectApiName}.${f.fieldApiName}`)
       : [],
   );
+  /** The objects the list is not whole for, the org's classification of their fields refused. */
+  const notWhole = classificationRefusals(answer?.objects ?? []);
   const scanned = answer?.objects.filter(
     (o): o is Extract<typeof o, { status: 'scanned' }> => o.status === 'scanned',
   );
@@ -125,6 +128,7 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
           className="flex flex-col gap-1 text-xs text-text-primary"
           data-testid="template-gaps-result"
         >
+          <ListNotWhole refusals={notWhole} testId="template-gaps-not-whole" />
           <p className="text-text-secondary">
             {t('dataops.templateLibrary.gaps.method', {
               sample: formatNumber(answer.sampleSize),
@@ -180,19 +184,6 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                   </li>
                 ) : null,
               )}
-              {answer.objects.map((object) =>
-                object.status === 'scanned' && object.classificationError !== undefined ? (
-                  <li
-                    key={`${object.objectApiName}-classification`}
-                    data-testid={`template-gaps-classification-${object.objectApiName}`}
-                  >
-                    {t('dataops.inventory.classificationRefused', {
-                      objects: object.objectApiName,
-                      message: objectReasonWords(object.classificationError, t),
-                    })}
-                  </li>
-                ) : null,
-              )}
               {answer.notRead.length > 0 && (
                 <li data-testid="template-gaps-not-read">
                   {t('dataops.templateLibrary.gaps.notRead', {
@@ -233,6 +224,7 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                       ...answer.notRead,
                     ],
                     ...(hidden.length > 0 ? { hidden } : {}),
+                    ...(notWhole.length > 0 ? { notWhole } : {}),
                   })
                 }
                 data-testid="template-gaps-copy"

@@ -4221,7 +4221,7 @@
       "byClassification": "la classification de l'org : {{classes}}",
       "classificationRead_one": "La classification des champs dans la Configuration (Compliance Categorization, Data Sensitivity Level) a été lue aussi, en {{formatted}} requête Tooling : un champ que l'org classe est listé même si le détecteur ne le repère pas.",
       "classificationRead_other": "La classification des champs dans la Configuration (Compliance Categorization, Data Sensitivity Level) a été lue aussi, en {{formatted}} requêtes Tooling : un champ que l'org classe est listé même si le détecteur ne le repère pas.",
-      "classificationRefused": "La classification des champs de {{objects}} n'a pas pu être lue, donc ce qui y est listé vient du détecteur seul : {{message}}",
+      "notWhole": "Cette liste n'est pas complète pour {{objects}} : un champ que seule l'org classe comme personnel, dans la Configuration, n'y est pas. Pourquoi cette classification n'a pas été lue : {{message}}",
       "hiddenClassified": "Classés par l'org, cachés pour vous : ni lus, ni remplacés : {{fields}}. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient listés et effacés."
     },
     "dsr": {

@@ -181,7 +181,11 @@ describe('sandforge-dataops in slices', () => {
     stdout = '';
     stderr = '';
     process.exitCode = undefined;
-    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    // It classifies no field in Setup.
+    const tooling = { query: async () => ({ done: true, records: [] }) };
+    vi.mocked(getJsforceConnection).mockResolvedValue(
+      Object.assign(org.connection, { tooling }) as never,
+    );
     try {
       await main(argv(...args, '--store', store));
     } catch (err: unknown) {

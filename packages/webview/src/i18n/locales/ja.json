@@ -3719,7 +3719,7 @@
       },
       "byClassification": "組織の分類：{{classes}}",
       "classificationRead_other": "組織が［設定］で項目に付けた分類（コンプライアンス分類 (Compliance Categorization)、データの機密度レベル (Data Sensitivity Level)）も {{formatted}} 件の Tooling 要求で読み取りました。分類された項目は、検出器が特定しなくても一覧に表示されます。",
-      "classificationRefused": "{{objects}} の項目の分類を読み取れなかったため、そこに表示されている内容は検出器だけによるものです：{{message}}",
+      "notWhole": "このリストは {{objects}} については完全ではありません。組織だけが［設定］で個人データとして分類している項目は、ここには含まれていません。その分類を読み取れなかった理由：{{message}}",
       "hiddenClassified": "組織が分類しているが、あなたには表示されない項目：読み取りも上書きもしません：{{fields}}。一覧に表示して消去するには、接続ユーザーにこれらの項目の参照・編集アクセス権（項目レベルセキュリティ、権限セットで）を付与してください。"
     },
     "dsr": {

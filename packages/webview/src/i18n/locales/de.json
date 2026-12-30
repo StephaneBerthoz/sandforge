@@ -4221,7 +4221,7 @@
       "byClassification": "Klassifizierung der Org: {{classes}}",
       "classificationRead_one": "Auch die Klassifizierung der Felder in Setup (Compliance-Kategorisierung, Data Sensitivity Level) wurde gelesen, mit {{formatted}} Tooling-Anfrage: Ein Feld, das die Org klassifiziert, wird aufgeführt, auch wenn der Detektor es nicht erkennt.",
       "classificationRead_other": "Auch die Klassifizierung der Felder in Setup (Compliance-Kategorisierung, Data Sensitivity Level) wurde gelesen, mit {{formatted}} Tooling-Anfragen: Ein Feld, das die Org klassifiziert, wird aufgeführt, auch wenn der Detektor es nicht erkennt.",
-      "classificationRefused": "Die Klassifizierung der Felder von {{objects}} konnte nicht gelesen werden, daher stammt das dort Aufgeführte nur vom Detektor: {{message}}",
+      "notWhole": "Diese Liste ist für {{objects}} nicht vollständig: Ein Feld, das nur die Org in Setup als personenbezogen klassifiziert, steht nicht darin. Warum diese Klassifizierung nicht gelesen wurde: {{message}}",
       "hiddenClassified": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch überschrieben: {{fields}}. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff auf diese Felder (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie aufgeführt und gelöscht werden."
     },
     "dsr": {

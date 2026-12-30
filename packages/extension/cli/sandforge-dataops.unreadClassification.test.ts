@@ -62,9 +62,12 @@ describe('sandforge-dataops --accept-unread-classification', () => {
   let stderr: string;
   let store: string;
   let org: SlicedOrg;
+  /** The fields the org classifies as personal; undefined, it does not say. */
+  let classified: string[] | undefined;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    classified = undefined;
     stdout = '';
     stderr = '';
     store = mkdtempSync(join(tmpdir(), 'sandforge-dataops-unread-'));
@@ -99,19 +102,29 @@ describe('sandforge-dataops --accept-unread-classification', () => {
       [
         {
           Id: '003000000000001AAA',
+          FirstName: 'First',
           LastName: 'Quist',
           Email: 'person1@example.com',
+          Phone: '+33 1 00 00 00 00',
           Badge__c: 'B-1077',
           CreatedDate: '2020-01-01T00:00:00.000Z',
         },
       ],
-      { fields: ['Id', 'LastName', 'Email', 'Badge__c', 'CreatedDate'] },
+      { fields: ['Id', 'FirstName', 'LastName', 'Email', 'Phone', 'Badge__c', 'CreatedDate'] },
     );
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...org.connection,
       tooling: {
         query: async () => {
-          throw new Error(REFUSED);
+          if (classified === undefined) throw new Error(REFUSED);
+          return {
+            done: true,
+            records: classified.map((QualifiedApiName) => ({
+              EntityDefinition: { QualifiedApiName: 'Contact' },
+              QualifiedApiName,
+              ComplianceGroup: 'PII',
+            })),
+          };
         },
       },
     } as never);
@@ -189,10 +202,33 @@ describe('sandforge-dataops --accept-unread-classification', () => {
     expect(org.rows[0].Badge__c).toBe('B-1077');
   });
 
-  it('asks nothing of written rules, which read no classification', async () => {
-    const written = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
-    await run(...written, '--template', 'tpl-sandbox-scrub', '--dry-run');
-    expect(stdout + stderr).not.toContain('CLASSIFICATION_UNREAD');
-    expect(stdout + stderr).not.toContain('did not say how it classifies');
+  describe('with written rules, which read no classification', () => {
+    const WRITTEN = [
+      ...['anonymize', '--org', 'ORG', '--object', 'Contact'],
+      ...['--template', 'tpl-sandbox-scrub'],
+    ];
+    const FIRST = '  this list is not whole for Contact (INSUFFICIENT_ACCESS: ';
+
+    it('refuses nothing, and ends its dry run on 3: the list of what they leave is not whole', async () => {
+      expect(await run(...WRITTEN, '--dry-run')).toBe(3);
+      expect(stdout + stderr).not.toContain('CLASSIFICATION_UNREAD');
+      const lines = stdout.split('\n');
+      const at = lines.findIndex((line) => line.startsWith(FIRST));
+      expect(at).toBeGreaterThan(-1);
+      expect(lines[at + 1]).toContain('personal fields no rule of the template masks');
+      expect(stdout).not.toContain('Badge__c');
+    });
+
+    it('ends it on 0 once the org says its classification, the field it names listed', async () => {
+      classified = ['Badge__c'];
+      expect(await run(...WRITTEN, '--dry-run')).toBeUndefined();
+      expect(stdout).not.toContain('is not whole');
+      expect(stdout).toContain('    Contact.Badge__c: ');
+    });
+
+    it('masks, the run reading no list', async () => {
+      expect(await run(...WRITTEN, '--yes')).toBeUndefined();
+      expect(org.rows[0].LastName).not.toBe('Quist');
+    });
   });
 });

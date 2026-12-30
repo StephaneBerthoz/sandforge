@@ -3,12 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import i18n from '../../i18n';
 import type { PiiInventoryObjectResult, PiiInventoryResult } from '@sandforge/shared';
-import {
-  CompliancePanel,
-  classificationRefusals,
-  holdsLabel,
-  searchableObjects,
-} from './CompliancePanel';
+import { CompliancePanel, holdsLabel, searchableObjects } from './CompliancePanel';
 
 interface MutationState {
   mutate: ReturnType<typeof vi.fn>;
@@ -219,8 +214,13 @@ describe('CompliancePanel', () => {
 
     const lines = screen.getAllByTestId('inventory-classification-refused');
     expect(lines).toHaveLength(1);
-    expect(lines[0].textContent).toContain('Contact, Lead');
-    expect(lines[0].textContent).toContain('View Setup');
+    expect(lines[0].textContent).toBe(
+      'This list is not whole for Contact, Lead: a field that only the org classifies as ' +
+        'personal, in Setup, is not in it. Why that classification was not read: ' +
+        'INSUFFICIENT_ACCESS: View Setup and Configuration is required',
+    );
+    // The first thing the list says.
+    expect(screen.getByTestId('inventory-results').firstElementChild).toBe(lines[0]);
     // Nothing was read: no line says it was.
     expect(screen.queryByTestId('inventory-classification-read')).toBeNull();
     expect(screen.getAllByTestId('inventory-field-Email').length).toBeGreaterThan(0);
@@ -262,16 +262,6 @@ describe('CompliancePanel', () => {
     );
     expect(hidden.textContent).toContain('Read and Edit access');
     expect(screen.queryByTestId('inventory-field-Secret__c')).toBeNull();
-  });
-
-  it('groups the refusals by what the org answered', () => {
-    expect(
-      classificationRefusals([
-        { ...contact, classificationError: 'A' },
-        { ...product, classificationError: 'A' },
-        { status: 'failed', objectApiName: 'Nope__c', message: 'gone' },
-      ]),
-    ).toEqual([{ objects: ['Contact', 'Product2'], message: 'A' }]);
   });
 
   it('points a subject request at the objects the inventory found something to search in', () => {

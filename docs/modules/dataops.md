@@ -1769,8 +1769,10 @@ mask:
   classified by the org and hidden from you: no rule is proposed for it, nor
   added to a copy, since a rule cannot mask it until you can read and edit
   it, and the editor says so. When the org refuses the read of its
-  classification, that is said, and what is named comes from the detector
-  alone. A field a person account holds that its
+  classification, the first line says for which objects the list is not whole,
+  since a field that only the org classifies is not in it, and so does the
+  editor above the rules drawn from it; `--dry-run` ends on exit code 3 then,
+  since 1.96.0, unless a run would be refused, which is 1. A field a person account holds that its
   Contact rules mask there, or that the run's own detection overwrites, is
   not named; that detection reads neither the words of an API name alone nor
   the classification, so a `Tel__pc` no rule masks is. It is a read: a describe and the last 200 records of each
@@ -2959,8 +2961,10 @@ one person's records, export them, and erase them.
   lists those fields without it, and Contact is read for them, one request
   more
 - A read of the classification the org refuses (the connected user lacks
-  View Setup and Configuration, for instance) is said in one line, naming the
-  objects, and the inventory goes on with the detector alone
+  View Setup and Configuration, for instance) is said on the first line of the
+  inventory, which goes on with the detector alone: for the objects it names,
+  the list is not whole, a field that only the org classifies as personal not
+  being in it. A template built from the inventory says it above its rules too
 - A field the org classifies that the connected user cannot see — its
   field-level security gives them no read access, or the describe leaves it
   out — is named apart, with its groups: "classified by the org, hidden from

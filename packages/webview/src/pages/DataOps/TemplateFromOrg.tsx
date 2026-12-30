@@ -5,6 +5,7 @@ import type { MaskingTemplateFileRule, PiiInventoryResult } from '@sandforge/sha
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { ListNotWhole, classificationRefusals, type ClassificationRefusal } from './ListNotWhole';
 import { ObjectPicker } from './ObjectPicker';
 
 /**
@@ -27,6 +28,11 @@ export interface TemplateDraft {
    * connected user cannot see: given no rule, which could not mask it.
    */
   hidden?: string[];
+  /**
+   * The objects the org did not say the classification of, by its answer: a
+   * field it alone classifies as personal has no rule here.
+   */
+  notWhole?: ClassificationRefusal[];
   /** Of a copy, the template it copies. */
   templateName?: string;
 }
@@ -42,6 +48,7 @@ export function draftFromInventory(result: PiiInventoryResult): TemplateDraft {
       ? (o.hiddenClassified ?? []).map((f) => `${o.objectApiName}.${f.fieldApiName}`)
       : [],
   );
+  const notWhole = classificationRefusals(result.objects);
   return {
     from: 'inventory',
     rules,
@@ -49,6 +56,7 @@ export function draftFromInventory(result: PiiInventoryResult): TemplateDraft {
     unruled,
     unread,
     ...(hidden.length > 0 ? { hidden } : {}),
+    ...(notWhole.length > 0 ? { notWhole } : {}),
   };
 }
 
@@ -60,6 +68,7 @@ export const DraftNotes: React.FC<{ draft: TemplateDraft }> = ({ draft }) => {
   const { t } = useTranslation();
   return (
     <span className="flex flex-col gap-1" data-testid="template-draft-notes">
+      <ListNotWhole refusals={draft.notWhole ?? []} testId="template-draft-not-whole" />
       <span>
         {draft.from === 'copy'
           ? t('dataops.templateLibrary.draft.copyIntro', {
@@ -156,6 +165,9 @@ export const TemplateFromOrg: React.FC<TemplateFromOrgProps> = ({ orgId, onDraft
           code={inventory.errorCode}
           data-testid="template-from-org-error"
         />
+      )}
+      {draft && draft.rules.length === 0 && (
+        <ListNotWhole refusals={draft.notWhole ?? []} testId="template-from-org-not-whole" />
       )}
       {draft && draft.rules.length === 0 && (
         <p className="text-xs text-text-primary" role="status" data-testid="template-from-org-none">

@@ -153,6 +153,23 @@ describe('DraftNotes', () => {
     expect(draft.rules.map((rule) => rule.fieldPattern)).not.toContain('Contact.Hidden_Ref__c');
   });
 
+  it('says first that an inventory read without a classification is not whole', () => {
+    const [contact, ...others] = RESULT.objects;
+    const draft = draftFromInventory({
+      ...RESULT,
+      objects: [
+        { ...contact, classificationError: 'insufficient access' } as typeof contact,
+        ...others,
+      ],
+    });
+    expect(draft.notWhole).toEqual([{ objects: ['Contact'], message: 'insufficient access' }]);
+
+    render(<DraftNotes draft={draft} />);
+    const line = screen.getByTestId('template-draft-not-whole');
+    expect(line.textContent).toContain('This list is not whole for Contact:');
+    expect(screen.getByTestId('template-draft-notes').firstElementChild).toBe(line);
+  });
+
   it('says a copy of a template, its name and how many rules it holds', () => {
     render(
       <DraftNotes
@@ -221,6 +238,19 @@ describe('TemplateFromOrg', () => {
 
     expect(onDraft).not.toHaveBeenCalled();
     expect(screen.getByTestId('template-from-org-none').textContent).toContain('Contact');
+  });
+
+  it('says of an inventory that found nothing that it is not whole, where it is not', () => {
+    const [contact] = RESULT.objects;
+    inventory.data = {
+      ...RESULT,
+      objects: [{ ...contact, fields: [], classificationError: 'insufficient access' }],
+    };
+    render(<TemplateFromOrg orgId="org-1" onDraft={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByTestId('template-from-org-not-whole').textContent).toContain(
+      'This list is not whole for Contact:',
+    );
+    expect(screen.getByTestId('template-from-org-none')).toBeDefined();
   });
 
   it('says why the inventory was refused', () => {

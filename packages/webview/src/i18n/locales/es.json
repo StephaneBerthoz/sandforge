@@ -4221,7 +4221,7 @@
       "byClassification": "la clasificación de la org: {{classes}}",
       "classificationRead_one": "También se leyó cómo clasifica la org los campos en Configuración (categorización de cumplimiento, Compliance Categorization, y nivel de sensibilidad de los datos, Data Sensitivity Level), con {{formatted}} solicitud Tooling: un campo que clasifica aparece aunque el detector no lo identifique.",
       "classificationRead_other": "También se leyó cómo clasifica la org los campos en Configuración (categorización de cumplimiento, Compliance Categorization, y nivel de sensibilidad de los datos, Data Sensitivity Level), con {{formatted}} solicitudes Tooling: un campo que clasifica aparece aunque el detector no lo identifique.",
-      "classificationRefused": "No se pudo leer cómo clasifica la org los campos de {{objects}}, así que lo que aparece allí proviene solo del detector: {{message}}",
+      "notWhole": "Esta lista no está completa para {{objects}}: un campo que solo la org clasifica como personal, en Configuración, no aparece en ella. Por qué no se leyó esa clasificación: {{message}}",
       "hiddenClassified": "Clasificados por la org, ocultos para usted: ni leídos ni sobrescritos: {{fields}}. Dé al usuario conectado acceso de lectura y edición a estos campos (seguridad a nivel de campo, en un conjunto de permisos) para que se listen y se borren."
     },
     "dsr": {

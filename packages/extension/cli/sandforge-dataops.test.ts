@@ -212,6 +212,8 @@ function orgOf(
     describe: vi.fn().mockResolvedValue(describe),
     sobject: vi.fn(() => ({ update, upsert })),
     soap: { undelete: vi.fn(async () => []) },
+    // It classifies no field in Setup.
+    tooling: { query: async () => ({ done: true, records: [] }) },
     identity: async () => ({ user_id: RUN_USER }),
   } as never);
   return { update, upsert, query };
@@ -306,6 +308,8 @@ function personAccountOrg(hidden: readonly string[] = []) {
     })),
     sobject: vi.fn(() => ({ update, upsert: update })),
     soap: { undelete: vi.fn(async () => []) },
+    // It classifies no field in Setup.
+    tooling: { query: async () => ({ done: true, records: [] }) },
   } as never);
   return { update, rows };
 }

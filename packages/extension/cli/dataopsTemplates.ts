@@ -21,6 +21,10 @@ import {
 } from '@sandforge/shared';
 
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
+import {
+  unreadWithReasons,
+  type UnreadClassification,
+} from '../src/core/precheck/unreadClassification.js';
 import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { defaultBackupStoreOf } from './backupStore.js';
@@ -100,8 +104,26 @@ function objectsOf(template: ListedAnonymizationTemplate): string[] {
   return objects;
 }
 
+/** The objects of the list whose classification the org refused to give. */
+function unclassifiedIn(gaps: MaskingTemplateGaps): UnreadClassification[] {
+  return gaps.objects.flatMap((object) =>
+    object.status === 'scanned' && object.classificationError !== undefined
+      ? [{ objectApiName: object.objectApiName, message: object.classificationError }]
+      : [],
+  );
+}
+
 /**
- * What a dry run says of the personal fields its template leaves: each one by
+ * Whether the list is all the org knows of: a field that only its
+ * classification names is not in it once the org refused to give that.
+ */
+export function gapsWhole(gaps: MaskingTemplateGaps): boolean {
+  return unclassifiedIn(gaps).length === 0;
+}
+
+/**
+ * What a dry run says of the personal fields its template leaves: first the
+ * objects the list is not whole for, then each field by
  * `Object.Field`, with the rule a copy of the template gives it, or why it
  * gets none, and how many sampled records hold a value in it; an object the
  * read could not describe, and one past its bound; then how to mask them.
@@ -123,29 +145,31 @@ export function gapLines(
   const head =
     `  personal fields no rule of the template masks (the inventory read the last ` +
     `${gaps.sampleSize} records of each object, ${gaps.requests} requests):`;
-  // A refused read of the org's classification is said, never folded into a
-  // "none" the detector alone gave.
+  // A refused read of the org's classification is said first, and never folded
+  // into a "none" the detector alone gave.
+  const unclassified = unclassifiedIn(gaps);
   const leaves =
     gaps.notRead.length > 0 ||
+    unclassified.length > 0 ||
     gaps.objects.some(
       (o) =>
-        o.status === 'failed' ||
-        o.uncovered.length > 0 ||
-        o.classificationError !== undefined ||
-        (o.hiddenClassified?.length ?? 0) > 0,
+        o.status === 'failed' || o.uncovered.length > 0 || (o.hiddenClassified?.length ?? 0) > 0,
     );
   if (!leaves) return [`${head} none`];
-  const lines = [head];
+  const lines = [
+    ...(unclassified.length > 0
+      ? [
+          `  this list is not whole for ${unreadWithReasons(unclassified)}: a field that only the ` +
+            'org classifies as personal, in Setup, is not in it. Give the user SandForge connects ' +
+            'as the permission View Setup and Configuration, then read it again',
+        ]
+      : []),
+    head,
+  ];
   for (const object of gaps.objects) {
     if (object.status === 'failed') {
       lines.push(`    ${object.objectApiName}: not read: ${object.message}`);
       continue;
-    }
-    if (object.classificationError !== undefined) {
-      lines.push(
-        `    ${object.objectApiName}: how the org classifies its fields was not read, the ` +
-          `detector alone named them: ${object.classificationError}`,
-      );
     }
     // Classified by the org, hidden from the connected user: never read,
     // named apart, given no rule.

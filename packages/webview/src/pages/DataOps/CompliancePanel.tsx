@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
 import { objectReasonWords } from './dataOpsRefusal';
+import { ListNotWhole, classificationRefusals } from './ListNotWhole';
 import { ObjectPicker } from './ObjectPicker';
 import { SubjectRequestLog } from './SubjectRequestLog';
 import { SubjectRequestSection } from './SubjectRequestSection';
@@ -99,23 +100,6 @@ export function searchableObjects(objects: readonly PiiInventoryObjectResult[]):
 }
 
 /**
- * The objects whose classification the org refused to read, grouped by what
- * it answered: one line for each answer, however many objects it refused.
- */
-export function classificationRefusals(
-  objects: readonly PiiInventoryObjectResult[],
-): Array<{ objects: string[]; message: string }> {
-  const byMessage = new Map<string, string[]>();
-  for (const object of objects) {
-    if (object.status !== 'scanned' || object.classificationError === undefined) continue;
-    const listed = byMessage.get(object.classificationError) ?? [];
-    listed.push(object.objectApiName);
-    byMessage.set(object.classificationError, listed);
-  }
-  return [...byMessage].map(([message, refused]) => ({ objects: refused, message }));
-}
-
-/**
  * The Compliance tab: which fields of the objects picked hold personal data,
  * and the data subject requests handled on the org — found, exported, erased —
  * with the local log of each.
@@ -175,6 +159,10 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({
         )}
         {result && (
           <div className="flex flex-col gap-3" data-testid="inventory-results">
+            <ListNotWhole
+              refusals={classificationRefusals(result.objects)}
+              testId="inventory-classification-refused"
+            />
             <p className="text-xs text-text-secondary">
               {t('dataops.inventory.method', { sample: formatNumber(result.sampleSize) })}
             </p>
@@ -190,18 +178,6 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({
                   })}
                 </p>
               )}
-            {classificationRefusals(result.objects).map((refusal) => (
-              <p
-                key={refusal.message}
-                className="text-xs text-status-warning"
-                data-testid="inventory-classification-refused"
-              >
-                {t('dataops.inventory.classificationRefused', {
-                  objects: refusal.objects.join(', '),
-                  message: objectReasonWords(refusal.message, t),
-                })}
-              </p>
-            ))}
             {result.objects.map((object) => (
               <InventoryObject key={object.objectApiName} object={object} />
             ))}
