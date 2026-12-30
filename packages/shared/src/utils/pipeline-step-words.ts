@@ -788,6 +788,10 @@ const STEP_WORDINGS: readonly Wording[] = [
     '[Yet |]its field history still holds values it masked: {{failed}} refused by the org, {{back}} left',
   ),
   wording('stepWords.history.notReached', 'the history of {{number}} masked record(s) not reached'),
+  wording(
+    'stepWords.history.notKnown',
+    '[Yet |And |and |]whether its field history still holds a value it masked is not known for {{number}} masked record(s)',
+  ),
   // Its verification.
   wording(
     'stepWords.verify.clean',
@@ -1249,6 +1253,10 @@ const STEP_WORDINGS: readonly Wording[] = [
     'The feed of {{number}} masked record(s) was not reached before the run stopped',
   ),
   wording('stepWords.feed.notReached', 'the feed of {{number}} masked record(s) not reached'),
+  wording(
+    'stepWords.feed.notKnown',
+    '[Yet |And |and |]whether its feed still holds a value it masked is not known for {{number}} masked record(s)',
+  ),
   wording(
     'stepWords.feed.stillHeld',
     '[Yet |And |]its feed still holds values it masked: {{failed}} refused by the org, {{back}} left',

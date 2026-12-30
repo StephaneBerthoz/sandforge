@@ -60,6 +60,8 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   'A run in slices backs each slice up before it masks it: it cannot keep no snapshot':
     BY_PAGE_ONLY,
   'A bound on requests stops a run in slices between two of them: give slices too': BY_PAGE_ONLY,
+  'The posts people commented on are deleted with the field history: give purgeHistory':
+    BY_PAGE_ONLY,
   'Giving up a masking run masks nothing: it takes no resume, snapshot or bound': BY_PAGE_ONLY,
   'A masking is named to be given up: give abandon too': BY_PAGE_ONLY,
   'Each object may be named once per scan': BY_PAGE_ONLY,

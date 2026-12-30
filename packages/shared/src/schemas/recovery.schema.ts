@@ -613,8 +613,8 @@ export type RecoveryErrorCode = (typeof RECOVERY_ERROR_CODES)[number];
 
 /**
  * `recovery:error`: the code, the English for the log, the step it is of,
- * when one, and with `SAVE_REFUSED` why the disk refused which file, by its
- * name alone.
+ * when one, with `SAVE_REFUSED` why the disk refused which file, by its name
+ * alone, and with `INVALID_PAYLOAD` where the request broke which rule.
  */
 export const recoveryErrorPayloadSchema = z.strictObject({
   code: z.enum(RECOVERY_ERROR_CODES),
@@ -623,6 +623,10 @@ export const recoveryErrorPayloadSchema = z.strictObject({
   step: z.enum(RECOVERY_STEP_IDS).optional(),
   why: z.enum(['denied', 'full', 'missing', 'inUse', 'notOnDisk', 'other']).optional(),
   path: z.string().min(1).max(4_096).optional(),
+  issues: z
+    .array(z.strictObject({ path: z.string().max(1_000), message: z.string().max(4_000) }))
+    .max(3)
+    .optional(),
 });
 
 export type RecoveryErrorPayload = z.infer<typeof recoveryErrorPayloadSchema>;
