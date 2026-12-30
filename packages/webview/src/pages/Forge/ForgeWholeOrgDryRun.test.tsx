@@ -41,7 +41,7 @@ describe('ForgeWholeOrgDryRunResult', () => {
         'emails and files, and nothing was written to either org.',
     );
     expect(screen.getByTestId('forge-whole-org-dry-run-records').textContent).toBe(
-      '9,400 records to write into uat, of 4 objects, in about 1h 6min.',
+      '9,400 records to write into uat (objects: 4), in about 1h 6min.',
     );
   });
 

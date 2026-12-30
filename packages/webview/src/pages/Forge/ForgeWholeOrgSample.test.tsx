@@ -25,7 +25,7 @@ describe('ForgeWholeOrgSample', () => {
     renderSample();
 
     expect(line('kept')).toBe(
-      '1,812 of 9,400 records of prod, from 3 objects: 0.41 % of the roots of each object, seed 1, spread over the org, with the records they reach.',
+      '1,812 of 9,400 records of prod (objects: 3): 0.41 % of the roots of each object, seed 1, spread over the org, with the records they reach.',
     );
     expect(line('taken')).toBe(
       'About 3.1 MB of the 3.2 MB the sample may take (80 % of the 4.5 MB left, 0.5 MB off for rounding, 0.1 MB for what the target’s automation creates), held by the data storage dev has left.',
@@ -221,7 +221,7 @@ describe('ForgeWholeOrgSample, of roots chosen', () => {
     renderChosen();
 
     expect(line('kept')).toBe(
-      '1,812 of 9,400 records of prod, from 3 objects: 100 % of the roots in the draw of each object, seed 1, the oldest first, with the records they reach.',
+      '1,812 of 9,400 records of prod (objects: 3): 100 % of the roots in the draw of each object, seed 1, the oldest first, with the records they reach.',
     );
     expect(line('roots')).toBe(
       "How the roots were chosen: roots made from Jan 1, 2025, 12:00 AM UTC to before Jul 1, 2025, 12:00 AM UTC; Account where BillingCountry = 'France'; Account stratified by RecordTypeId; Contact stratified by HasOptedOutOfEmail.",

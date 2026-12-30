@@ -1444,6 +1444,13 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
             objects,
           ),
     );
+    if (wholeOrg.neutralizesContactPoints) {
+      lines.push(
+        vscode.l10n.t(
+          'Email addresses and phone numbers among them are neutralized all the same: they reach no one.',
+        ),
+      );
+    }
   }
   // Said whatever the org holds, with no figure: telling how many owners the
   // target holds inactive would take a read of its users before the question,

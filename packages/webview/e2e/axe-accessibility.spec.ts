@@ -2831,7 +2831,7 @@ for (const theme of SCANNED_THEMES) {
       await page.getByTestId('forge-execute-btn').click();
       await page.getByTestId('forge-review').waitFor({ timeout: 10_000 });
       await expect(page.getByTestId('review-row-anonymization-summary')).toContainText(
-        '1 of the 3 personal fields found anonymized, 2 written as the source holds them.',
+        'Personal fields found: 3, anonymized: 1, 2 written as the source holds them.',
       );
       await page.getByTestId('tab-anonymization').click();
       await page.getByTestId('anonymization-as-read-list').locator('summary').click();

@@ -572,6 +572,7 @@ export const ForgeReview: React.FC = () => {
         anonymized: personalFields.anonymized,
         left: personalFieldsLeft(personalFields),
       },
+      neutralizesContactPoints: config?.keepContactPoints !== true,
       fieldsRead,
       textsLikeNames: textsLikeNames.fields.length,
       textsReading: textsLikeNames.pending,

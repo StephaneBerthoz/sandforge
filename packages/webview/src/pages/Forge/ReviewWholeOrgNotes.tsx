@@ -94,6 +94,7 @@ export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
   const heldRecords = holds.reduce((sum, { records }) => sum + records, 0);
   const selectOrg = useOrgStore((s) => s.selectOrg);
   const sourceOrgId = useForgeStore((s) => s.config?.sourceOrgId);
+  const keepsContactPoints = useForgeStore((s) => s.config?.keepContactPoints === true);
   const source = useOrgStore((s) =>
     orgDisplayName(
       s.orgs.find((o) => o.id === sourceOrgId),
@@ -143,6 +144,9 @@ export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
             {fieldCount > 0 &&
               left !== undefined &&
               ` ${t('forgeRun.review.wholeOrg.personalLeftToo', { left })}`}
+            {fieldCount > 0 &&
+              !keepsContactPoints &&
+              ` ${t('forgeRun.review.fieldsAsReadNeutralized')}`}
           </p>
           {fieldCount > 0 && (
             // On the warning's tint the secondary text falls under AA: the

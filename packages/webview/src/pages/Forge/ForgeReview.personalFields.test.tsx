@@ -158,7 +158,7 @@ describe('ForgeReview, the personal fields of a graph taken again', () => {
     });
 
     expect(row()).toContain(
-      '2 of the 3 personal fields found anonymized, 1 written as the source holds it.',
+      'Personal fields found: 3, anonymized: 2, 1 written as the source holds it.',
     );
     expect(screen.queryByTestId('forge-personal-fields-execute-hint')).toBeNull();
     expect([held('execute-button'), held('simulate-button')]).toEqual([false, false]);
@@ -253,7 +253,7 @@ describe('ForgeReview, the personal fields of a graph taken again', () => {
       'LastName',
       'Email',
     ]);
-    expect(row()).toContain('2 of the 3 personal fields found anonymized');
+    expect(row()).toContain('Personal fields found: 3, anonymized: 2');
   });
 
   it('takes a plan that failed for a read that did not answer, never for no personal field', () => {

@@ -84,6 +84,7 @@ interface MockConfig {
   inputMode?: 'record' | 'org';
   depth?: 'all';
   recordId?: string;
+  keepContactPoints?: boolean;
   /** A sample of the whole org rather than every record. */
   sample?: Record<string, unknown>;
 }
@@ -1673,9 +1674,18 @@ describe('ForgeReview', () => {
     mockConfig = { ...defaultConfig, anonymizePII: false };
     render(<ForgeReview />);
     expect(screen.getByTestId('review-row-anonymization-summary').textContent).toBe(
-      '3 personal fields found, written as the source holds them.',
+      '3 personal fields found, written as the source holds them. Email addresses and phone ' +
+        'numbers among them are neutralized all the same.',
     );
     expect(screen.getByTestId('review-row-anonymization-state').textContent).toBe('To read');
+    cleanup();
+
+    // Kept as they are, asked on the form: nothing is neutralized.
+    mockConfig = { ...defaultConfig, anonymizePII: false, keepContactPoints: true };
+    render(<ForgeReview />);
+    expect(screen.getByTestId('review-row-anonymization-summary').textContent).toBe(
+      '3 personal fields found, written as the source holds them.',
+    );
   });
 
   it('says on the Personal data row that the texts were not read for names, the read failed or refused', () => {
@@ -1819,7 +1829,7 @@ describe('ForgeReview', () => {
       render(<ForgeReview />);
 
       expect(screen.getByTestId('review-personal-as-is').textContent).toContain(
-        '3 personal fields, on 2 objects',
+        '3 personal fields (objects: 2)',
       );
       expect(screen.getByTestId('execute-button').getAttribute('aria-describedby')).toContain(
         'review-personal-as-is',

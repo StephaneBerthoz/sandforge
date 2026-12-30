@@ -1905,7 +1905,7 @@ describe('AnonymizePanel', () => {
       const said = screen.getByTestId('anonymize-slices-last-check').textContent;
       expect(said).toContain('in a slice it went through, 5 of them refused by the org. One check');
       expect(said).toContain(
-        'Resume sends the refused records again, then makes the check, in about 28 requests.',
+        'Resume sends the refused records again, then makes the check (requests: about 28).',
       );
     });
 

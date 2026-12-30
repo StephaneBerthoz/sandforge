@@ -156,6 +156,23 @@ describe('the question of a clone of the whole org', () => {
     });
   });
 
+  it('says of the personal fields copied as they are that the run neutralizes the phones among them', () => {
+    const asked = (run: { anonymizePII: boolean; neutralizesContactPoints: boolean }) =>
+      wholeOrgConfirmationOf({
+        run: { source: 'SRC', graph, ...run },
+        measures,
+        plan,
+        budget: pricedOfTheDryRun(dry),
+      });
+
+    const question = asked({ anonymizePII: true, neutralizesContactPoints: true });
+    expect(question.personalAsIs).toEqual([{ objectApiName: 'Case', fields: ['SuppliedPhone'] }]);
+    expect(question.neutralizesContactPoints).toBe(true);
+    expect(
+      asked({ anonymizePII: true, neutralizesContactPoints: false }).neutralizesContactPoints,
+    ).toBeUndefined();
+  });
+
   it('says what an org would not tell of an allowance, and no jobs for a run that sends none', () => {
     const question = wholeOrgConfirmationOf({
       run: {

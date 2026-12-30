@@ -497,6 +497,7 @@ describe('forge:execute of the whole org', () => {
         managedPackages: ['ns__Widget__c'],
         contactPointsBlanked: 4,
         personalAsIs: [{ objectApiName: 'Contact', fields: ['Email', 'Phone', 'Birthdate'] }],
+        neutralizesContactPoints: true,
       });
       expect(question.wholeOrg?.targetApi.estimate).toBeGreaterThan(0);
       expect(question.wholeOrg?.durationSeconds).toBeGreaterThan(0);
@@ -518,6 +519,8 @@ describe('forge:execute of the whole org', () => {
       expect(writeQuestions()[0].wholeOrg?.personalAsIs).toEqual([
         { objectApiName: 'Contact', fields: ['Birthdate'] },
       ]);
+      // Emails and phone numbers go in neutralized, unless the form keeps them.
+      expect(writeQuestions()[0].wholeOrg?.neutralizesContactPoints).toBe(true);
     });
 
     it('hands the executor a run of everything, written through the Bulk API, its ceiling bounding what it reads whole', async () => {

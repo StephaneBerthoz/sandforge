@@ -133,7 +133,7 @@ describe('CompliancePanel', () => {
     expect(email.textContent).toContain('17 of 18 filled');
     const notes = screen.getByTestId('inventory-field-Notes__c');
     expect(notes.textContent).toContain('its values');
-    expect(notes.textContent).toContain('3 of 18 values look like one');
+    expect(notes.textContent).toContain('Values sampled: 18, 3 look like one');
     // Named by the detector, empty on every record sampled: said so.
     expect(screen.getByTestId('inventory-field-Fax').textContent).toContain('Empty in the sample');
     expect(screen.getByTestId('inventory-name-field').textContent).toBe(

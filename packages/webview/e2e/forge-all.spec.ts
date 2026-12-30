@@ -181,7 +181,7 @@ for (const theme of THEMES) {
         'Copy the whole of DevSandbox into QASandbox',
       );
       await expect(page.getByTestId('review-personal-as-is')).toContainText(
-        '5 personal fields, on 3 objects',
+        '5 personal fields (objects: 3)',
       );
       await expect(page.getByTestId('review-target-holds-some')).toContainText(
         'QASandbox already holds about 1,520 records of 2 of these objects.',

@@ -3825,6 +3825,7 @@ export class ForgeHandler implements DomainHandler {
                 sourceOrgId: config.sourceOrgId,
                 graph,
                 anonymizePII: config.anonymizePII,
+                neutralizesContactPoints: config.keepContactPoints !== true,
                 ...(carried ? { carried } : {}),
               },
             }

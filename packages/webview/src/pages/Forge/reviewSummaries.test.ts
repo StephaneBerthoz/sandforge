@@ -84,7 +84,7 @@ describe('the run of the whole org in a sentence', () => {
         wholeOrg: true,
         ...ORGS,
       }),
-    ).toBe('Copy the whole of DevSandbox into QASandbox: 9,400 records counted in 4 objects.');
+    ).toBe('Copy the whole of DevSandbox into QASandbox: 9,400 records counted (objects: 4).');
   });
 
   // The heading of Review said "the whole of" a run set to copy a sample.
@@ -100,7 +100,7 @@ describe('the run of the whole org in a sentence', () => {
         ...ORGS,
       }),
     ).toBe(
-      'Copy a sample of DevSandbox that fits QASandbox, drawn from 9,400 records counted in 4 objects.',
+      'Copy a sample of DevSandbox that fits QASandbox, drawn from 9,400 records counted (objects: 4).',
     );
   });
 });
@@ -283,8 +283,7 @@ describe('the line of each row', () => {
       picked: { anonymized: 2, left: 137 },
     };
     expect(anonymizationRowSaid(i18n.t as TFunction, said)).toEqual({
-      summary:
-        '2 of the 139 personal fields found anonymized, 137 written as the source holds them.',
+      summary: 'Personal fields found: 139, anonymized: 2, 137 written as the source holds them.',
       state: 'toRead',
     });
     // All of them taken, or none written anonymized: said as before.
@@ -297,9 +296,25 @@ describe('the line of each row', () => {
     expect(anonymizationRowSaid(i18n.t as TFunction, { ...said, anonymizes: false }).summary).toBe(
       '139 personal fields found, written as the source holds them.',
     );
+    // The emails and phone numbers of those it does not take are neutralized: said, once.
+    const neutralized =
+      ' Email addresses and phone numbers among them are neutralized all the same.';
+    const reaching = { ...said, neutralizesContactPoints: true };
+    expect(anonymizationRowSaid(i18n.t as TFunction, reaching).summary).toBe(
+      `Personal fields found: 139, anonymized: 2, 137 written as the source holds them.${neutralized}`,
+    );
+    expect(
+      anonymizationRowSaid(i18n.t as TFunction, { ...reaching, anonymizes: false }).summary,
+    ).toBe(`139 personal fields found, written as the source holds them.${neutralized}`);
+    expect(
+      anonymizationRowSaid(i18n.t as TFunction, {
+        ...reaching,
+        picked: { anonymized: 139, left: 0 },
+      }).summary,
+    ).toBe('139 personal fields found, anonymized as the run writes them.');
     await i18n.changeLanguage('fr');
     expect(anonymizationRowSaid(i18n.t as TFunction, said).summary).toBe(
-      '2 des 139 champs personnels trouvés anonymisés, 137 écrits tels que la source les détient.',
+      'Champs personnels trouvés : 139, anonymisés : 2, 137 écrits tels que la source les détient.',
     );
   });
 

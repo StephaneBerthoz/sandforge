@@ -336,6 +336,7 @@
   "Objects of managed packages, copied as any other, whose package runs its own triggers and flows as they go in, muted or not: {0}.": "管理パッケージのオブジェクト。ほかと同じくコピーされ、ミュートの有無にかかわらず、挿入時にパッケージ独自のトリガーとフローが実行されます: {0}。",
   "Personal fields copied as they are, not anonymized, {0} in all, per object: {1}, and more: {2}.": "匿名化されずにそのままコピーされる個人情報項目、合計 {0} 項目 (オブジェクトごと): {1}、ほか: {2}。",
   "Personal fields copied as they are, not anonymized, {0} in all, per object: {1}.": "匿名化されずにそのままコピーされる個人情報項目、合計 {0} 項目 (オブジェクトごと): {1}。",
+  "Email addresses and phone numbers among them are neutralized all the same: they reach no one.": "そのうちメールアドレスと電話番号は、それでも無効化されます。誰にも届きません。",
   "This clone copies a sample of {0} into {1}: {2}, {3}.": "このクローンは {0} のサンプルを {1} にコピーします: {2}、{3}。",
   "The sample keeps {0} out of {1} {2} holds of these objects: about {3} MB of the {4} MB it may take.": "サンプルは、{2} がこれらのオブジェクトに持つ {1}のうち {0} 件を保持します: 使用できる {4} MB のうち約 {3} MB です。",
   "Of it, about {0} MB for what the automation of the target creates under its records.": "うち約 {0} MB は、ターゲットの自動化がそのレコードの下に作成する分です。",

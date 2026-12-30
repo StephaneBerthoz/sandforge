@@ -75,6 +75,8 @@ export interface WholeOrgRun {
   graph: WholeOrgGraph;
   /** Whether it anonymizes the personal fields selected on their node. */
   anonymizePII: boolean;
+  /** Whether it neutralizes the emails and phone numbers it does not anonymize. */
+  neutralizesContactPoints?: boolean;
   /** What it was set to that narrows it ({@link carriedOf}). */
   carried?: WholeOrgCarried;
 }
@@ -280,7 +282,10 @@ function rootsQuestionOf(
  *   age of a simulation's plan is said against it.
  */
 export function wholeOrgConfirmationOf(input: {
-  run: Pick<WholeOrgRun, 'source' | 'graph' | 'anonymizePII' | 'carried'>;
+  run: Pick<
+    WholeOrgRun,
+    'source' | 'graph' | 'anonymizePII' | 'neutralizesContactPoints' | 'carried'
+  >;
   measures: WholeOrgBoundary;
   plan: WritePlan;
   budget: WholeOrgPriced;
@@ -337,5 +342,8 @@ export function wholeOrgConfirmationOf(input: {
     ...(managed.length > 0 ? { managedPackages: managed } : {}),
     ...(blanked > 0 ? { contactPointsBlanked: blanked } : {}),
     ...(personalAsIs.length > 0 ? { personalAsIs } : {}),
+    ...(personalAsIs.length > 0 && run.neutralizesContactPoints === true
+      ? { neutralizesContactPoints: true as const }
+      : {}),
   };
 }

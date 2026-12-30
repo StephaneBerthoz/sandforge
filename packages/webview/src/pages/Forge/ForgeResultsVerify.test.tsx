@@ -196,7 +196,7 @@ describe('ForgeVerificationView', () => {
     const contact = screen.getByTestId('forge-verification-Contact');
     expect(contact.firstChild?.textContent).toBe('Contact');
     expect(contact.textContent).toContain(
-      'Contact: 1 of 2 there · 1 in the recycle bin · 2 lookups checked, 1 does not hold',
+      'Contact: 1 of 2 there · 1 in the recycle bin · Lookups checked: 2, 1 does not hold',
     );
     expect(
       within(contact)
@@ -340,7 +340,7 @@ describe('ForgeVerificationView', () => {
     );
     const cases = screen.getByTestId('forge-verification-Case');
     expect(cases.textContent).toContain(
-      "Case: 20 of 20 there · 20 lookups checked, 16 hold · 3 left empty by the target's lookup " +
+      "Case: 20 of 20 there · Lookups checked: 20, 16 hold · 3 left empty by the target's lookup " +
         "filter, as the run said · 1 set by the target's automation during the run",
     );
     expect(
@@ -410,7 +410,7 @@ describe('ForgeVerificationView', () => {
     );
     const opportunities = screen.getByTestId('forge-verification-Opportunity');
     expect(opportunities.textContent).toContain(
-      'Opportunity: 24 of 24 there · 24 lookups checked, 23 hold · 1 left empty by the run, as it said',
+      'Opportunity: 24 of 24 there · Lookups checked: 24, 23 hold · 1 left empty by the run, as it said',
     );
     expect(
       within(opportunities)

@@ -122,7 +122,7 @@ describe('syncNoteText', () => {
 
     expect(text).toContain(runTimeText(i18n.t, runAt));
     expect(text).not.toContain(runAt);
-    expect(text).toMatch(/^2 des 3 enregistrements/);
+    expect(text).toMatch(/^Enregistrements que l’exécution lie : 3 ; 2 seraient liés/);
   });
 
   it('gives a note it does not recognize back as it was written', async () => {

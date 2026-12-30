@@ -255,6 +255,13 @@ export interface AnonymizationRowInput {
    */
   picked?: { anonymized: number; left: number };
   /**
+   * The run neutralizes the emails and phone numbers it does not anonymize:
+   * said beside fields it writes as the source holds them, which are not all
+   * written so. "170 fields, written as the source holds them" was said of a
+   * run whose emails and phone numbers reached no one.
+   */
+  neutralizesContactPoints?: boolean;
+  /**
    * What the read of the personal fields of a graph no discovery of this run
    * named them on leaves to say (`personalFieldsReadSaid`); absent or null
    * once they are all read. None found is not said of it.
@@ -315,8 +322,26 @@ export function fieldsNotReadSaid(
   ].join(' ');
 }
 
-/** The personal fields found, whether the run anonymizes them, and the objects they were not read of. */
+/**
+ * The personal fields found, whether the run anonymizes them, the objects they
+ * were not read of, and what becomes of the emails and phone numbers among
+ * those it does not anonymize.
+ */
 function personalFieldsSaid(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
+  const said = personalFieldsRead(t, input);
+  const { personalFields, anonymizes, picked, fieldsRead } = input;
+  const asRead = anonymizes
+    ? personalFields > 0 && (picked?.left ?? 0) > 0
+    : personalFields > 0 || (fieldsRead?.notRead.length ?? 0) > 0;
+  if (!asRead || input.neutralizesContactPoints !== true) return said;
+  return {
+    ...said,
+    summary: [said.summary, t('forgeRun.review.fieldsAsReadNeutralized')].join(' '),
+  };
+}
+
+/** The personal fields found, whether the run anonymizes them, and the objects they were not read of. */
+function personalFieldsRead(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
   const { fieldsRead } = input;
   if (!fieldsRead || fieldsRead.notRead.length === 0) return personalFieldsFound(t, input);
   const notRead = fieldsNotReadSaid(t, { ...fieldsRead, anonymizes: input.anonymizes });

@@ -336,6 +336,7 @@
   "Objects of managed packages, copied as any other, whose package runs its own triggers and flows as they go in, muted or not: {0}.": "Objekte verwalteter Pakete, wie jedes andere kopiert, deren Paket beim Einfügen eigene Auslöser und Flows ausführt, stummgeschaltet oder nicht: {0}.",
   "Personal fields copied as they are, not anonymized, {0} in all, per object: {1}, and more: {2}.": "Personenbezogene Felder unverändert kopiert, nicht anonymisiert, {0} insgesamt, je Objekt: {1}, und weitere: {2}.",
   "Personal fields copied as they are, not anonymized, {0} in all, per object: {1}.": "Personenbezogene Felder unverändert kopiert, nicht anonymisiert, {0} insgesamt, je Objekt: {1}.",
+  "Email addresses and phone numbers among them are neutralized all the same: they reach no one.": "E-Mail-Adressen und Telefonnummern darunter werden trotzdem neutralisiert: Sie erreichen niemanden.",
   "This clone copies a sample of {0} into {1}: {2}, {3}.": "Dieser Klon kopiert eine Stichprobe von {0} nach {1}: {2}, {3}.",
   "The sample keeps {0} out of {1} {2} holds of these objects: about {3} MB of the {4} MB it may take.": "Die Stichprobe behält {0} von {1} dieser Objekte in {2}: etwa {3} MB der {4} MB, die sie belegen darf.",
   "Of it, about {0} MB for what the automation of the target creates under its records.": "Davon etwa {0} MB für das, was die Automatisierung des Ziels unter den Datensätzen der Stichprobe erstellt.",

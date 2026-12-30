@@ -689,6 +689,8 @@ export interface WholeOrgConfirmation {
    * anonymized. Absent when it copies none so.
    */
   personalAsIs?: Array<{ objectApiName: string; fields: string[] }>;
+  /** The emails and phone numbers among those fields go in neutralized all the same. */
+  neutralizesContactPoints?: true;
 }
 
 /**

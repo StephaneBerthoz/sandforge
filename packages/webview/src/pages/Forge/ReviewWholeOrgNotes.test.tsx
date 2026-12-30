@@ -100,7 +100,7 @@ describe('ReviewWholeOrgNotes', () => {
     renderNotes();
 
     expect(screen.getByTestId('review-personal-as-is').textContent).toBe(
-      '5 personal fields, on 3 objects, go into uat as the source holds them, not anonymized. Turn them into fiction on the Anonymization row.',
+      '5 personal fields (objects: 3) go into uat as the source holds them, not anonymized. Turn them into fiction on the Anonymization row. Email addresses and phone numbers among them are neutralized all the same.',
     );
     expect(screen.getByTestId('review-personal-as-is').id).toBe('review-personal-as-is');
     expect(screen.getByTestId('review-personal-as-is-list').textContent).toContain(
@@ -134,9 +134,10 @@ describe('ReviewWholeOrgNotes', () => {
     renderNotes({ anonymizePII: true }, allSelected('Birthdate'));
 
     expect(said()).toBe(
-      '1 personal field, on 1 objects, goes into uat as the source holds it, not anonymized. ' +
+      '1 personal field (objects: 1) goes into uat as the source holds it, not anonymized. ' +
         'Turn it into fiction on the Anonymization row. Copied as they are too: account names, ' +
-        'most of each address, every text and any field SandForge does not recognize.',
+        'most of each address, every text and any field SandForge does not recognize. ' +
+        'Email addresses and phone numbers among them are neutralized all the same.',
     );
   });
 

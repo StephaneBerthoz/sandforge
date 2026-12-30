@@ -2661,7 +2661,7 @@ describe('DataOpsPage', () => {
             'Masking in slices is not finished. It went through every record it counted, and the ' +
             'org refused 5, which keep their values. One check is left, of the records created ' +
             'while it ran: Resume, on the Masking tab, sends the refused records again, then ' +
-            'makes the check, in about 28 requests.',
+            'makes the check (requests: about 28).',
         }),
       ]);
     });

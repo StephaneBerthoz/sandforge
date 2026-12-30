@@ -128,7 +128,7 @@ describe('SliceSetRow', () => {
     render(<SliceSetRow set={set} />);
 
     expect(screen.getByTestId('restore-set-set-1-summary').textContent).toBe(
-      '3 slices of up to 1,000 records, 2,500 records in all',
+      '3 slices of up to 1,000 records, records in all: 2,500',
     );
     expect(screen.getByTestId('restore-set-set-1-state').textContent).toBe('Done');
   });

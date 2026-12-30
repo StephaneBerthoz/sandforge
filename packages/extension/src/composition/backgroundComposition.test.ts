@@ -1027,6 +1027,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         managedPackages: ['ns__Widget__c'],
         contactPointsBlanked: 4,
         personalAsIs: [{ objectApiName: 'Contact', fields: ['Email', 'Phone', 'Birthdate'] }],
+        neutralizesContactPoints: true,
       },
     };
 
@@ -1049,6 +1050,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Objects of managed packages, copied as any other, whose package runs its own triggers and flows as they go in, muted or not: ns__Widget__c.',
       'Up to 4 phone numbers are written empty: past the 10000 fictional numbers the clone gives, none is left to replace them.',
       'Personal fields copied as they are, not anonymized, 3 in all, per object: Contact (3).',
+      'Email addresses and phone numbers among them are neutralized all the same: they reach no one.',
       'Records whose owner is inactive in DEV are written with you as their owner, unless you hold Update Records with Inactive Owners; owners mapped under Review → Controls come first.',
       'Removing the run from Results deletes every record it created.',
       'The records have been counted, and nothing has been read or written yet.',

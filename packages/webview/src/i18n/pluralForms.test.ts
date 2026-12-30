@@ -134,7 +134,7 @@ const NEVER_ONE =
 
 /** Names that hold a word, not a number: "{{object}} records". */
 const A_WORD =
-  /(?:object|objects|apiName|apiNames|parent|parents|child|label|name|names|type|kind|clause|text|status|details|quoted|field|fields|way|from|leftOut|outside|created|relation|org|template|orgs)$/i;
+  /(?:object|objects|lacking|apiName|apiNames|parent|parents|child|label|name|names|type|kind|clause|text|status|details|quoted|field|fields|way|from|leftOut|outside|created|relation|org|template|orgs)$/i;
 
 /** Keys whose number before a noun is more than one, or the noun is another word's. */
 const MORE_THAN_ONE: Record<string, readonly string[]> = {
@@ -143,6 +143,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'autopilot.fit.cannotLeastRecords',
     'autopilot.fit.fitted',
     'autopilot.fit.fittedCaps',
+    'autopilot.step4.scope.reasonObjects',
     'autopilot.texts.past',
     'checkpoint.refused.budget.rewind',
     'checkpoint.refused.budget.take',
@@ -162,6 +163,8 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'dataopsEmpty.refused.bulkBatches',
     'forgeRun.gaps.admin.step.lengthenField',
     'forgeRun.gate.sampleTooLarge',
+    'frozen.coverage.truncated',
+    'frozen.coverage.truncatedRaised',
     'frozen.replay.refusal.tooMany',
     'refusals.apiPast',
     'refusals.apiPastParts',
@@ -169,6 +172,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'refusals.leftOutMany',
     'refusals.singleEmails',
     'refusals.tooManyObjects',
+    'refusals.tooManyPairs',
     'refusals.whereTooLong',
     'refusals.workflowEmails',
     'runResults.namesInTexts.past',
@@ -179,6 +183,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'stepWords.sync.wouldCut',
   ],
   'a constant of the extension': [
+    'common.backupToasts.tooHeavy_one',
     'dataops.slices.result.stopTooHeavy',
     'dataops.slices.result.stopTooHeavyFirst',
     'refusals.deploymentUnread',
@@ -188,26 +193,37 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'stepWords.verify.bound',
   ],
   'said of several alone, or of the first of a longer list': [
+    'checkpoint.take.holdRecords_one',
     'common.recordErrors.listed',
     'dataopsEmpty.note.backInDraftMore',
+    'monitor.anomalyFound.duplicates_one',
     'monitor.insight.failuresDetail',
     'monitor.liveOps.part.sharedKey',
     'monitor.storage.listed',
+    'removalReasons.limitRefusedAlone_one',
     'runRemoval.sweep.refusalReason.severalUsers',
     'seed.scenario.knowledge.bodySummary',
     'stepWords.cron.manyByHand',
   ],
 };
 
+/** "{{objects}} objects": a number, by the noun it stands before. */
+const BEFORE_ITS_OWN_NOUN = /^\{\{(objects|fields)\}\} \1$/;
+
 const COUNTED_NOUN =
   /\{\{(\w+)\}\} (?:(?!of |in |on |the |and |to |from |by |for |is |has |as |at |with |under |or )[\w-]+ )?(?:records|objects|fields|rows|files|steps|calls|values|users|rules|times|days|jobs|items|columns|components|contacts|links|duplicates|slices|batches|emails|people|entries|characters|lookups|requests)\b/g;
 
 describe('a number before its noun', () => {
   /** The keys of English with a number that may be one before a plural noun. */
-  const found = [...flatten(en)].flatMap(([key, text]) => {
-    if (/_(?:one|other)$/.test(key) || flatten(en).has(`${key}_one`)) return [];
-    const names = [...text.matchAll(COUNTED_NOUN)].map((match) => match[1]);
-    return names.some((name) => !NEVER_ONE.test(name) && !A_WORD.test(name)) ? [key] : [];
+  const texts = flatten(en);
+  const found = [...texts].flatMap(([key, text]) => {
+    // Of a pair, its singular: a plural noun left there is a second number's.
+    if (key.endsWith('_other') || texts.has(`${key}_one`)) return [];
+    const counted = [...text.matchAll(COUNTED_NOUN)].filter(
+      ([phrase, name]) =>
+        !NEVER_ONE.test(name) && (!A_WORD.test(name) || BEFORE_ITS_OWN_NOUN.test(phrase)),
+    );
+    return counted.length > 0 ? [key] : [];
   });
 
   it('has its singular, wherever it may be one', () => {
