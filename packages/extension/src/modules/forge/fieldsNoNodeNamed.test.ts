@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
 import { COMPUTED_NUMBERS, LOOK_ALIKES, PERSONAL_NUMBERS } from '../../test/numberFields.js';
-import { fieldsNoNodeNamed, holdsWhatARedactionReplaces } from './fieldsNoNodeNamed.js';
+import {
+  fieldsNoNodeNamed,
+  graphOfSummary,
+  holdsWhatARedactionReplaces,
+  type FieldsOfSummary,
+} from './fieldsNoNodeNamed.js';
 
 /** An account as a describe gives it, with a field the org computes and look-alikes of a name. */
 const ACCOUNT = {
@@ -99,6 +104,71 @@ describe('fieldsNoNodeNamed', () => {
     expect(missed.Account?.(ACCOUNT)).toEqual(['Name', 'Description']);
     expect(missed.Account?.(null)).toEqual([]);
     expect(missed.Account?.({ name: 'Account' })).toEqual([]);
+  });
+});
+
+describe('fieldsNoNodeNamed, of the summary a run printed', () => {
+  const missed = (summary: FieldsOfSummary, mode: 'standard' | 'everything', object = 'Account') =>
+    fieldsNoNodeNamed(graphOfSummary(summary, mode), mode)[object]?.(ACCOUNT);
+  const heldToATemplate = {
+    anonymized: { Account: ['Phone'] },
+    copied: { Account: ['Contact_Email__c', 'Name', 'Description'] },
+  };
+
+  it('answers of a summary as of the graph the panel keeps of the same run', () => {
+    const graph = graphOf(['Phone', 'Contact_Email__c', 'Name', 'Description'], ['Phone']);
+
+    for (const mode of ['everything', 'standard'] as const) {
+      expect(missed(heldToATemplate, mode)).toEqual(
+        fieldsNoNodeNamed(graph, mode).Account?.(ACCOUNT),
+      );
+      expect(missed({ ...heldToATemplate, leftAsChosen: true }, mode) ?? []).toEqual(
+        fieldsNoNodeNamed({ ...graph, leftAsChosen: true }, mode).Account?.(ACCOUNT) ?? [],
+      );
+    }
+    expect(missed(heldToATemplate, 'everything')).toEqual(['Name', 'Description']);
+  });
+
+  it('names what the mode everything covers of a summary printed before it named what it copied', () => {
+    expect(missed({ anonymized: { Account: ['Phone'] } }, 'everything')).toEqual([
+      'Name',
+      'Description',
+    ]);
+  });
+
+  it('takes for chosen, in the mode standard, what such a summary does not say it copied', () => {
+    expect(missed({ anonymized: { Account: ['Contact_Email__c'] } }, 'standard')).toBeUndefined();
+    // Of one that anonymized nothing though it was asked to, nobody chose any.
+    expect(missed({ anonymized: { Account: [] } }, 'standard')).toContain('Phone');
+  });
+
+  it('reads an object of its records no field of which it names, and says nothing of one it never read', () => {
+    const summary = { anonymized: { Contact: ['LastName'] }, objects: ['Account'] };
+
+    expect(new Set(missed(summary, 'everything'))).toEqual(
+      new Set(['Name', 'Phone', 'Description']),
+    );
+    expect(missed({ anonymized: summary.anonymized }, 'everything')).toBeUndefined();
+  });
+
+  it('says nothing in the mode standard of an object the run anonymized nothing of, which someone may have left', () => {
+    const summary = { anonymized: { Contact: ['LastName'] }, copied: { Account: ['Phone'] } };
+
+    expect(missed(summary, 'standard')).toEqual([]);
+    // It anonymized nothing at all: nobody chose that, and account names are not standard's.
+    const none = { anonymized: { Account: [] }, copied: { Account: ['Name', 'Phone'] } };
+    expect(missed(none, 'standard')).toEqual(['Phone']);
+  });
+
+  it('leaves out a lookup named for its name alone, which holds the id of the copy', () => {
+    const summary = { anonymized: {}, copied: { Account: ['Phone', 'Contact_Phone__c'] } };
+    const read = fieldsNoNodeNamed(graphOfSummary(summary, 'everything'), 'everything');
+    const fields = [
+      { name: 'Phone', type: 'phone' },
+      { name: 'Contact_Phone__c', type: 'reference' },
+    ];
+
+    expect(read.Account?.({ name: 'Account', fields })).toEqual(['Phone']);
   });
 });
 

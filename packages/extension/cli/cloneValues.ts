@@ -13,6 +13,11 @@
  * detector chose the fields of —, the short texts the mode `everything` read
  * (`result.shortTexts`), and the fields `--map` renamed, each compared under
  * the name the run wrote it, as the panel compares it.
+ *
+ * The personal fields the run copied without anyone having chosen it are
+ * compared with them and named apart, by the panel's own rule
+ * (`fieldsNoNodeNamed`): of a run in the mode `everything` begun before
+ * 1.96.0, those its summary names under `personalFieldsCopied`.
  */
 
 import { basename } from 'node:path';
@@ -37,10 +42,17 @@ import {
   type CloneOrg,
   type CloneToVerify,
 } from '../src/modules/forge/forgeMaskingVerify.js';
+import { fieldsNoNodeNamed, graphOfSummary } from '../src/modules/forge/fieldsNoNodeNamed.js';
 import { valuesToVerify } from '../src/modules/forge/runResult.js';
 
 /** An API name, as a summary names an object or a field. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
+/** Per object, fields by API name, as a summary keys them. */
+const fieldsByObjectSchema = z.record(
+  z.string().regex(API_NAME),
+  z.array(z.string().regex(API_NAME)),
+);
 
 /** Per object, fields by API name, as a run's result lists them. */
 const fieldsOfObjectsSchema = z.array(
@@ -55,9 +67,10 @@ const fieldsOfObjectsSchema = z.array(
 const valuesSummarySchema = z.object({
   anonymize: z.boolean().optional(),
   anonymizationMode: z.enum(['standard', 'everything']).optional(),
-  anonymizedFields: z
-    .record(z.string().regex(API_NAME), z.array(z.string().regex(API_NAME)))
-    .optional(),
+  anonymizedFields: fieldsByObjectSchema.optional(),
+  // What it recognized and copied as read, and whether someone chose that.
+  personalFieldsCopied: fieldsByObjectSchema.optional(),
+  leftAsChosen: z.literal(true).optional(),
   // The object as --map named it, its fields as --map checks them.
   fieldMappings: z
     .record(z.string(), z.record(z.string().regex(API_NAME), z.string().regex(API_NAME)))
@@ -80,6 +93,11 @@ const valuesSummarySchema = z.object({
       anonymizedAsWritten: fieldsOfObjectsSchema.optional().catch(undefined),
       // The short texts the mode everything read: compared as the run wrote them.
       shortTexts: fieldsOfObjectsSchema.optional().catch(undefined),
+      // The objects of the records it created: checked as a removal reads them.
+      createdByObject: z
+        .array(z.object({ objectApiName: z.string().regex(API_NAME) }))
+        .optional()
+        .catch(undefined),
     })
     .optional(),
 });
@@ -107,6 +125,16 @@ export function valuesOfSummary(
 ): { values: ValuesOfRun } | { refusal: string } {
   const without = 'Its records can still be verified without --values.';
   const read = valuesSummarySchema.safeParse(raw);
+  if (!read.success && (raw as { anonymize?: unknown } | undefined)?.anonymize !== undefined) {
+    const issues = read.error.issues
+      .slice(0, 5)
+      .map((issue) => `${issue.path.map(String).join('.') || 'the summary'}: ${issue.message}`);
+    return {
+      refusal:
+        'says what the run anonymized in a way this version cannot read: ' +
+        `${issues.join('; ')}. No value was compared. ${without}`,
+    };
+  }
   if (!read.success || read.data.anonymize === undefined) {
     return {
       refusal:
@@ -139,15 +167,34 @@ export function valuesOfSummary(
   );
   if (!compared) {
     return {
-      refusal: `is of a run that anonymized no field: there is nothing of it to compare. ${without}`,
+      refusal:
+        'is of a run that anonymized no field, though it was asked to: its copies hold the ' +
+        "source's values as they are, and there is no masking to verify. Delete what it created " +
+        `with --remove, and clone again. ${without}`,
     };
   }
+  const mode = summary.anonymizationMode ?? 'standard';
+  const notNamed = fieldsNoNodeNamed(
+    graphOfSummary(
+      {
+        anonymized: summary.anonymizedFields,
+        ...(summary.personalFieldsCopied ? { copied: summary.personalFieldsCopied } : {}),
+        ...(asWritten !== undefined
+          ? { objects: (summary.result?.createdByObject ?? []).map((o) => o.objectApiName) }
+          : {}),
+        ...(summary.leftAsChosen ? { leftAsChosen: true as const } : {}),
+      },
+      mode,
+    ),
+    mode,
+  );
   const finished = summary.finishedAt !== undefined ? Date.parse(summary.finishedAt) : NaN;
   return {
     values: {
       runId: basename(summaryPath),
       ...compared,
-      mode: summary.anonymizationMode ?? 'standard',
+      notNamed,
+      mode,
       contactPointsNeutralized: summary.result?.contactPoints?.neutralized === true,
       ...(keptOwnersByName(summary.result ?? {}) ? { ownersKept: true as const } : {}),
       ...(summary.fieldMappings && Object.keys(summary.fieldMappings).length > 0

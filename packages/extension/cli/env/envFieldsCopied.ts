@@ -32,6 +32,8 @@ const summarySchema = z.object({
   anonymizationMode: mode,
   anonymizedFields: byObject,
   personalFieldsCopied: byObject,
+  // From 1.96.0 on: what it copied, its mode or its author left.
+  leftAsChosen: z.literal(true).optional(),
 });
 
 /** What the template a clone was given says of it. */
@@ -85,6 +87,7 @@ function copiedByRun(
 ): FieldsCopied {
   const summary =
     run.summary !== undefined ? fileRead(summarySchema, fileOf(run.summary)) : undefined;
+  if (summary?.leftAsChosen) return {};
   const given = fileRead(templateSchema, fileOf(runTemplatePathOf(name, run.n)));
   const lists = given?.anonymization?.fields ?? [];
   const copied = summary?.personalFieldsCopied;

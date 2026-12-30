@@ -24,6 +24,12 @@ export const WRITTEN_BY_1951 = {
   stoppedCloneEnd: 'sandforge-clone-2026-12-30T07-19-32-295Z-ccad70af.end.json',
   /** The template it was given: the fields of a standard clone. */
   template: 'template.json',
+  /**
+   * The summary `--json` printed of the same clone, ended: an account and two
+   * contacts created, everything asked for, and the account's name among the
+   * 77 fields it names as copied.
+   */
+  cloneOfEverything: 'clone-everything.summary.json',
 } as const;
 
 /** The path of a file 1.95.1 wrote: read there, never written. */

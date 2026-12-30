@@ -1,0 +1,742 @@
+{
+  "tool": "sandforge-clone",
+  "version": 1,
+  "source": "SRC",
+  "target": "TGT",
+  "targetOrgId": "00D000000000002AAA",
+  "record": "001S00000000003AAA",
+  "dryRun": false,
+  "anonymize": true,
+  "anonymizationMode": "everything",
+  "anonymizedFields": {
+    "Account": [
+      "Phone"
+    ],
+    "Contact": [
+      "Email",
+      "FirstName",
+      "LastName",
+      "Phone"
+    ],
+    "Asset": [
+      "Address",
+      "City",
+      "Country",
+      "Description",
+      "Latitude",
+      "Longitude",
+      "PostalCode",
+      "State",
+      "Street"
+    ],
+    "Case": [
+      "SuppliedEmail",
+      "SuppliedName",
+      "SuppliedPhone"
+    ],
+    "EmailMessage": [
+      "BccAddress",
+      "CcAddress",
+      "FromAddress",
+      "FromName",
+      "Headers",
+      "HtmlBody",
+      "TextBody",
+      "ToAddress"
+    ],
+    "EmailMessageRelation": [
+      "RelationAddress"
+    ],
+    "Event": [
+      "Description",
+      "Recurrence2PatternText"
+    ],
+    "FeedItem": [
+      "Body"
+    ],
+    "Lead": [
+      "Address",
+      "City",
+      "Company",
+      "CompanyDunsNumber",
+      "Country",
+      "Description",
+      "Email",
+      "EmailBouncedReason",
+      "Fax",
+      "FirstName",
+      "LastName",
+      "Latitude",
+      "Longitude",
+      "MobilePhone",
+      "Phone",
+      "PostalCode",
+      "Salutation",
+      "State",
+      "Street",
+      "Website"
+    ],
+    "Opportunity": [
+      "Description"
+    ],
+    "Product2": [
+      "Description"
+    ],
+    "Order": [
+      "BillingCity",
+      "BillingCountry",
+      "BillingLatitude",
+      "BillingLongitude",
+      "BillingPostalCode",
+      "BillingState",
+      "BillingStreet",
+      "Description",
+      "ShippingCity",
+      "ShippingCountry",
+      "ShippingLatitude",
+      "ShippingLongitude",
+      "ShippingPostalCode",
+      "ShippingState",
+      "ShippingStreet"
+    ],
+    "CaseComment": [
+      "CommentBody",
+      "CommentBodyRichtext"
+    ],
+    "Quote": [
+      "AdditionalCity",
+      "AdditionalCountry",
+      "AdditionalLatitude",
+      "AdditionalLongitude",
+      "AdditionalName",
+      "AdditionalPostalCode",
+      "AdditionalState",
+      "AdditionalStreet",
+      "BillingCity",
+      "BillingCountry",
+      "BillingLatitude",
+      "BillingLongitude",
+      "BillingName",
+      "BillingPostalCode",
+      "BillingState",
+      "BillingStreet",
+      "Description",
+      "Email",
+      "Fax",
+      "Phone",
+      "QuoteToCity",
+      "QuoteToCountry",
+      "QuoteToLatitude",
+      "QuoteToLongitude",
+      "QuoteToName",
+      "QuoteToPostalCode",
+      "QuoteToState",
+      "QuoteToStreet",
+      "ShippingCity",
+      "ShippingCountry",
+      "ShippingLatitude",
+      "ShippingLongitude",
+      "ShippingName",
+      "ShippingPostalCode",
+      "ShippingState",
+      "ShippingStreet"
+    ],
+    "Task": [
+      "Description"
+    ],
+    "EmailTemplate": [
+      "Body",
+      "HtmlValue",
+      "Markup"
+    ]
+  },
+  "personalFieldsCopied": {
+    "Account": [
+      "BillingCity",
+      "BillingCountry",
+      "BillingLatitude",
+      "BillingLongitude",
+      "BillingPostalCode",
+      "BillingState",
+      "BillingStreet",
+      "Description",
+      "DunsNumber",
+      "Fax",
+      "FirstName",
+      "LastName",
+      "Name",
+      "PersonAssistantName",
+      "PersonAssistantPhone",
+      "PersonBirthdate",
+      "PersonEmail",
+      "PersonEmailBouncedReason",
+      "PersonHomePhone",
+      "PersonMailingCity",
+      "PersonMailingCountry",
+      "PersonMailingLatitude",
+      "PersonMailingLongitude",
+      "PersonMailingPostalCode",
+      "PersonMailingState",
+      "PersonMailingStreet",
+      "PersonMobilePhone",
+      "PersonOtherCity",
+      "PersonOtherCountry",
+      "PersonOtherLatitude",
+      "PersonOtherLongitude",
+      "PersonOtherPhone",
+      "PersonOtherPostalCode",
+      "PersonOtherState",
+      "PersonOtherStreet",
+      "Salutation",
+      "ShippingCity",
+      "ShippingCountry",
+      "ShippingLatitude",
+      "ShippingLongitude",
+      "ShippingPostalCode",
+      "ShippingState",
+      "ShippingStreet",
+      "TickerSymbol",
+      "Tradestyle",
+      "Website"
+    ],
+    "Contact": [
+      "AssistantName",
+      "AssistantPhone",
+      "Birthdate",
+      "Description",
+      "EmailBouncedReason",
+      "Fax",
+      "HomePhone",
+      "MailingCity",
+      "MailingCountry",
+      "MailingLatitude",
+      "MailingLongitude",
+      "MailingPostalCode",
+      "MailingState",
+      "MailingStreet",
+      "MobilePhone",
+      "OtherCity",
+      "OtherCountry",
+      "OtherLatitude",
+      "OtherLongitude",
+      "OtherPhone",
+      "OtherPostalCode",
+      "OtherState",
+      "OtherStreet",
+      "Salutation"
+    ],
+    "Case": [
+      "Comments",
+      "ContactEmail",
+      "ContactFax",
+      "ContactMobile",
+      "ContactPhone",
+      "Description",
+      "SuppliedCompany"
+    ]
+  },
+  "upsert": false,
+  "expandOrphans": false,
+  "applyAssignmentRules": false,
+  "files": false,
+  "choices": {
+    "from": "--template",
+    "file": "/work/standard.json"
+  },
+  "graph": {
+    "nodes": 200,
+    "included": 21,
+    "emptyTables": 171,
+    "notCounted": 8,
+    "leftOut": 0,
+    "notCountedObjects": [
+      "EmailBounceEvent",
+      "EmailStatus",
+      "FlowExecutionErrorEvent",
+      "OutgoingEmail",
+      "OutgoingEmailRelation",
+      "AsyncOperationEvent",
+      "AssetTokenEvent",
+      "ProcessExceptionEvent"
+    ],
+    "edges": 1205,
+    "waves": 6,
+    "cycles": 2,
+    "truncated": true
+  },
+  "readAs": {
+    "viewAllData": true
+  },
+  "targetAutomation": {
+    "objectsRead": [
+      "Account",
+      "Contact",
+      "AccountContactRelation",
+      "Asset",
+      "Case",
+      "EmailMessage",
+      "EmailMessageRelation",
+      "Entitlement",
+      "Event",
+      "FeedItem",
+      "OrderItem",
+      "Lead",
+      "Opportunity",
+      "OpportunityContactRole",
+      "Product2",
+      "Order",
+      "CaseComment",
+      "Quote",
+      "Task",
+      "EmailTemplate",
+      "PricebookEntry",
+      "ProductSellingModel",
+      "ProductSellingModelOption",
+      "Pricebook2"
+    ],
+    "objects": [
+      {
+        "objectApiName": "Account",
+        "flows": [],
+        "triggers": [],
+        "processes": [],
+        "workflowRules": [],
+        "assignmentRules": [],
+        "duplicateRules": [
+          {
+            "name": "Standard Account Duplicate Rule",
+            "developerName": "Standard_Account_Duplicate_Rule"
+          }
+        ]
+      },
+      {
+        "objectApiName": "Contact",
+        "flows": [],
+        "triggers": [],
+        "processes": [],
+        "workflowRules": [],
+        "assignmentRules": [],
+        "duplicateRules": [
+          {
+            "name": "Standard Contact Duplicate Rule",
+            "developerName": "Standard_Contact_Duplicate_Rule"
+          }
+        ]
+      },
+      {
+        "objectApiName": "Lead",
+        "flows": [],
+        "triggers": [],
+        "processes": [],
+        "workflowRules": [],
+        "assignmentRules": [],
+        "duplicateRules": [
+          {
+            "name": "Standard Lead Duplicate Rule",
+            "developerName": "Standard_Lead_Duplicate_Rule"
+          }
+        ]
+      }
+    ],
+    "unread": [],
+    "conditionsNotRead": 0,
+    "conditionsBound": 1500,
+    "definitionsNotRead": 0,
+    "definitionsBound": 500,
+    "changeEvents": {
+      "published": [
+        "Lead"
+      ],
+      "subscribers": []
+    },
+    "requests": 8
+  },
+  "apiRequests": {
+    "target": {
+      "verdict": "fits",
+      "estimate": 114,
+      "max": 5000000,
+      "remaining": 4974392,
+      "parts": {
+        "run": 84,
+        "observe": 30
+      },
+      "sent": 113
+    },
+    "source": {
+      "sent": 440
+    }
+  },
+  "removalRisks": [
+    {
+      "objectApiName": "Order",
+      "kind": "lock"
+    }
+  ],
+  "targetGaps": {
+    "gaps": [
+      {
+        "id": "validation_rule|Contact|||Contact_Refused",
+        "source": "metadata",
+        "rows": 0,
+        "kind": "validation_rule",
+        "severity": "warning",
+        "objectApiName": "Contact",
+        "detail": {
+          "rule": "Contact_Refused",
+          "message": "This contact is refused",
+          "formula": "read"
+        },
+        "decisions": [
+          "ignore"
+        ]
+      },
+      {
+        "id": "validation_rule|Contact|||Account_Closed",
+        "source": "metadata",
+        "rows": 0,
+        "kind": "validation_rule",
+        "severity": "warning",
+        "objectApiName": "Contact",
+        "detail": {
+          "rule": "Account_Closed",
+          "message": "This account takes no more contacts",
+          "formula": "read"
+        },
+        "decisions": [
+          "ignore"
+        ]
+      },
+      {
+        "id": "api_budget|Account|||",
+        "source": "metadata",
+        "rows": 0,
+        "kind": "api_budget",
+        "severity": "info",
+        "objectApiName": "Account",
+        "detail": {
+          "calls": 210,
+          "writes": 176,
+          "reads": 34,
+          "estimate": "atMost",
+          "max": 5000000,
+          "remaining": 4974429
+        },
+        "decisions": [
+          "ignore"
+        ]
+      },
+      {
+        "id": "duplicate_rule|Account|||Standard_Account_Duplicate_Rule",
+        "source": "metadata",
+        "rows": 0,
+        "kind": "duplicate_rule",
+        "severity": "info",
+        "objectApiName": "Account",
+        "detail": {
+          "rule": "Standard Account Duplicate Rule",
+          "developerName": "Standard_Account_Duplicate_Rule",
+          "action": "allow",
+          "alert": true,
+          "report": true
+        },
+        "decisions": [
+          "ignore"
+        ],
+        "defaultDecision": "ignore"
+      },
+      {
+        "id": "duplicate_rule|Contact|||Standard_Contact_Duplicate_Rule",
+        "source": "metadata",
+        "rows": 0,
+        "kind": "duplicate_rule",
+        "severity": "info",
+        "objectApiName": "Contact",
+        "detail": {
+          "rule": "Standard Contact Duplicate Rule",
+          "developerName": "Standard_Contact_Duplicate_Rule",
+          "action": "allow",
+          "alert": true,
+          "report": true
+        },
+        "decisions": [
+          "ignore"
+        ],
+        "defaultDecision": "ignore"
+      },
+      {
+        "id": "duplicate_rule|Lead|||Standard_Lead_Duplicate_Rule",
+        "source": "metadata",
+        "rows": 0,
+        "kind": "duplicate_rule",
+        "severity": "info",
+        "objectApiName": "Lead",
+        "detail": {
+          "rule": "Standard Lead Duplicate Rule",
+          "developerName": "Standard_Lead_Duplicate_Rule",
+          "action": "allow",
+          "alert": true,
+          "report": true
+        },
+        "decisions": [
+          "ignore"
+        ],
+        "defaultDecision": "ignore"
+      }
+    ],
+    "unread": [
+      {
+        "part": "targetFields",
+        "reason": "ProductSellingModel: NOT_FOUND: The requested resource does not exist"
+      },
+      {
+        "part": "sourceFields",
+        "reason": "ProductSellingModel: NOT_FOUND: The requested resource does not exist"
+      },
+      {
+        "part": "targetFields",
+        "reason": "ProductSellingModelOption: NOT_FOUND: The requested resource does not exist"
+      },
+      {
+        "part": "sourceFields",
+        "reason": "ProductSellingModelOption: NOT_FOUND: The requested resource does not exist"
+      }
+    ],
+    "requests": 32
+  },
+  "result": {
+    "status": "success",
+    "successCount": 3,
+    "updatedCount": 0,
+    "linkedCount": 2,
+    "writtenByThePlatform": [
+      {
+        "objectApiName": "AccountContactRelation",
+        "rows": 2
+      }
+    ],
+    "wouldInsertCount": 0,
+    "failedCount": 0,
+    "skippedCount": 185,
+    "remapCount": 6,
+    "existingRecords": [],
+    "errors": [
+      {
+        "objectApiName": "AccountContactRelation",
+        "stage": "scope",
+        "failedCount": 0,
+        "attemptedCount": 0,
+        "samples": [
+          {
+            "recordSummary": "AccountContactRelation: 2 left out",
+            "messages": [
+              "2 AccountContactRelation records under the records cloned were left out: each names, in AccountId or ContactId, a record outside the clone, which it cannot be written without. A clone that starts from those Account or Contact records brings them."
+            ]
+          }
+        ]
+      }
+    ],
+    "remapTable": {
+      "01sS00000000001AAA": "01sS00000000002AAA",
+      "001S00000000003AAA": "001S00000000004AAA",
+      "003S00000000003AAA": "003S00000000004AAA",
+      "003S00000000005AAA": "003S00000000006AAA",
+      "07kS00000000002AAA": "07kS00000000003AAA",
+      "07kS00000000004AAA": "07kS00000000005AAA"
+    },
+    "existingSourceIds": [
+      "01sS00000000001AAA",
+      "07kS00000000002AAA",
+      "07kS00000000004AAA"
+    ],
+    "updatedSourceIds": [],
+    "createdByObject": [
+      {
+        "objectApiName": "Account",
+        "sourceIds": [
+          "001S00000000003AAA"
+        ]
+      },
+      {
+        "objectApiName": "Contact",
+        "sourceIds": [
+          "003S00000000003AAA",
+          "003S00000000005AAA"
+        ]
+      }
+    ],
+    "withTheirRecordSourceIds": [
+      "07kS00000000002AAA",
+      "07kS00000000004AAA"
+    ],
+    "writtenBetween": {
+      "first": "2026-12-30T07:26:19.000Z",
+      "last": "2026-12-30T07:26:19.000Z"
+    },
+    "readByObject": [
+      {
+        "objectApiName": "Account",
+        "read": 1
+      },
+      {
+        "objectApiName": "Contact",
+        "read": 2
+      },
+      {
+        "objectApiName": "AccountContactRelation",
+        "read": 2
+      },
+      {
+        "objectApiName": "Asset",
+        "read": 0
+      },
+      {
+        "objectApiName": "Case",
+        "read": 0
+      },
+      {
+        "objectApiName": "EmailMessage",
+        "read": 0
+      },
+      {
+        "objectApiName": "EmailMessageRelation",
+        "read": 0
+      },
+      {
+        "objectApiName": "Entitlement",
+        "read": 0
+      },
+      {
+        "objectApiName": "Event",
+        "read": 0
+      },
+      {
+        "objectApiName": "FeedItem",
+        "read": 0
+      },
+      {
+        "objectApiName": "Lead",
+        "read": 0
+      },
+      {
+        "objectApiName": "Opportunity",
+        "read": 0
+      },
+      {
+        "objectApiName": "OpportunityContactRole",
+        "read": 0
+      },
+      {
+        "objectApiName": "Order",
+        "read": 0
+      },
+      {
+        "objectApiName": "Quote",
+        "read": 0
+      },
+      {
+        "objectApiName": "Task",
+        "read": 0
+      },
+      {
+        "objectApiName": "Pricebook2",
+        "read": 0
+      }
+    ],
+    "failedReads": [],
+    "contactPoints": {
+      "neutralized": true,
+      "fields": [
+        {
+          "objectApiName": "Contact",
+          "field": "Email",
+          "kind": "email",
+          "values": 2
+        }
+      ],
+      "values": 2
+    },
+    "anonymizedAsWritten": [
+      {
+        "objectApiName": "Account",
+        "fields": [
+          "Phone"
+        ]
+      },
+      {
+        "objectApiName": "Contact",
+        "fields": [
+          "Email",
+          "FirstName",
+          "LastName",
+          "Phone"
+        ]
+      }
+    ],
+    "shortTexts": [
+      {
+        "objectApiName": "Account",
+        "fields": [
+          "AccountNumber",
+          "Jigsaw",
+          "NaicsCode",
+          "NaicsDesc",
+          "PersonDepartment",
+          "PersonTitle",
+          "Sic",
+          "SicDesc",
+          "Site",
+          "YearStarted"
+        ]
+      },
+      {
+        "objectApiName": "Contact",
+        "fields": [
+          "Department",
+          "Jigsaw",
+          "Title"
+        ]
+      }
+    ],
+    "namesInTexts": {
+      "people": 2,
+      "companies": 0
+    },
+    "owners": {
+      "choice": "me",
+      "kept": 0,
+      "byUsername": 0,
+      "toRunningUser": 3,
+      "reasons": {
+        "notInTarget": 0,
+        "inactive": 0,
+        "queueMissing": 0
+      }
+    },
+    "apiCalls": 39,
+    "runUserId": "005000000000009AAA"
+  },
+  "elapsedMs": 33929,
+  "finishedAt": "2026-12-30T07:26:20.392Z",
+  "journal": "/work/journal/forge-runs/sandforge-clone-2026-12-30T07-25-46-463Z-ae3ce628.ndjson",
+  "part": 0,
+  "orgReaction": {
+    "window": {
+      "from": "2026-12-30T07:26:18Z",
+      "to": "2026-12-30T07:27:19Z"
+    },
+    "readAfterMs": 1639,
+    "made": [],
+    "late": [],
+    "untied": [],
+    "handWork": [],
+    "jobs": [],
+    "looked": 62,
+    "notLooked": 0,
+    "unread": [],
+    "undated": [
+      "ContentDocumentLink"
+    ],
+    "requests": 23
+  }
+}

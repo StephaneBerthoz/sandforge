@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { EnvRun, EnvState } from '@sandforge/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writtenBy1951 } from '../../src/test/writtenBy.js';
 import { commandOf } from '../invocation.js';
 import type { EnvFileResource } from './envFile.js';
 import { fieldsCopiedByRuns, fieldsCopiedNote } from './envFieldsCopied.js';
@@ -130,6 +131,20 @@ describe('fieldsCopiedByRuns', () => {
     put('templates/data.1.json', given('standard', social));
     summary({ Contact: ['Customer_SSN__c'] }, left);
     expect(copiedBy(runs, given('standard', social))).toBeUndefined();
+  });
+
+  it('reads the summary 1.95.1 printed, and says nothing of one that says its fields were left by choice', () => {
+    const printed = JSON.parse(readFileSync(writtenBy1951('cloneOfEverything'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const now = given('everything', LISTS);
+    const runs = [run(1, { summary: 'runs/data/1.summary.json' })];
+    put('runs/data/1.summary.json', printed);
+    expect(copiedBy(runs, now)?.['Account']).toContain('Name');
+
+    put('runs/data/1.summary.json', { ...printed, leftAsChosen: true });
+    expect(copiedBy(runs, now)).toBeUndefined();
   });
 
   it('says nothing of a run that anonymized nothing, whose files do not read, or never applied', () => {

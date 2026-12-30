@@ -1647,7 +1647,12 @@ describe('the mode everything of an environment', () => {
     const opened = openEnvStore({ journalDir, fileFolder: project });
     if (!('store' in opened)) throw new Error(opened.refusal);
     const at = opened.store.fileOf(ORG_ID, 'clone-flow', 'runs/cloned/1.summary.json');
-    const said = JSON.parse(readFileSync(at, 'utf8')) as Record<string, unknown>;
+    // It did not say who left them, as a summary does since.
+    const { leftAsChosen, ...said } = JSON.parse(readFileSync(at, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(leftAsChosen).toBe(true);
     expect(said).toMatchObject({ anonymizationMode: 'everything', personalFieldsCopied: {} });
     writeFileSync(at, JSON.stringify({ ...said, personalFieldsCopied: { Account: ['Name'] } }));
 

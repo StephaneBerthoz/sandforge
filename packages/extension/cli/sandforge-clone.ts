@@ -937,7 +937,8 @@ export function anonymizeLine(
  * object; and the fields `--map` renamed, which the anonymized values were
  * written under. Without them `--verify --values` compared each field under
  * its source name, a field the run never wrote when the target has one.
- * `personalFieldsCopied` names what it leaves (`personalFieldsCopiedOf`), and
+ * `personalFieldsCopied` names what it leaves (`personalFieldsCopiedOf`), by
+ * its mode or by choice, which `leftAsChosen` says since 1.96.0; and
  * `optOuts` what the person chose, which no mode unticks (`optOutsCopiedOf`).
  */
 export function anonymizationJson(
@@ -949,6 +950,7 @@ export function anonymizationJson(
   anonymizationMode: RunAnonymizationMode;
   anonymizedFields?: Record<string, string[]>;
   personalFieldsCopied?: CloneAnonymization['copied'];
+  leftAsChosen?: true;
   optOuts?: CloneAnonymization['optOuts'];
   fieldMappings?: Record<string, Record<string, string>>;
 } {
@@ -956,7 +958,7 @@ export function anonymizationJson(
     anonymize: args.anonymize,
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
     ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
-    ...(anonymization ? { personalFieldsCopied: anonymization.copied } : {}),
+    ...(anonymization ? { personalFieldsCopied: anonymization.copied, leftAsChosen: true } : {}),
     ...(anonymization?.optOuts ? { optOuts: anonymization.optOuts } : {}),
     ...fieldsTakenUp.copiedBeforeJson(anonymization),
     ...(args.anonymize && Object.keys(args.fieldMappings).length > 0

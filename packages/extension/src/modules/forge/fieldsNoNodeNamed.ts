@@ -15,6 +15,13 @@
  * Nor did anyone choose of a graph that names personal fields and selects
  * none: read for a run that did not anonymize, and taken again by one that
  * did, it had every field copied as the source holds it, in either mode.
+ *
+ * The panel reads the graph its history keeps. The command line has the
+ * summary the run printed, which keeps none and names its fields object by
+ * object: {@link graphOfSummary} makes of it the graph this module reads, so
+ * that both answer alike of the same clone. Read for what it anonymized
+ * alone, the summary of such a clone named the account's name under
+ * `personalFieldsCopied` and its values were found clean.
  */
 
 import {
@@ -37,6 +44,80 @@ import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 
 /** Per object, what its describe holds of personal fields nobody was told of, or chose to leave. */
 export type FieldsNoNodeNamed = Readonly<Record<string, (described: unknown) => string[]>>;
+
+/** What a run's summary names of its personal fields, object by object. */
+export interface FieldsOfSummary {
+  /** Those its graph selected (`anonymizedFields`). */
+  anonymized: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Those it recognized and copied as the source holds them
+   * (`personalFieldsCopied`): absent from a summary printed before it said so.
+   */
+  copied?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * The objects of its records. Absent when the summary does not say what
+   * the run anonymized as it wrote: of an object it names no field of, there
+   * is then nothing to tell.
+   */
+  objects?: readonly string[];
+  /** Set on a run that left what it copied because someone chose it (`ForgeGraph.leftAsChosen`). */
+  leftAsChosen?: true;
+}
+
+/**
+ * The graph a run's summary stands for, as far as {@link fieldsNoNodeNamed}
+ * reads one: a node for each object the summary names a field of, which names
+ * the fields the run anonymized and those it copied, and selects the first;
+ * and a node that knows its object and names none for each other object of its
+ * records, which the run recognized nothing of.
+ *
+ * In the mode `standard`, a summary counts among the fields copied those the
+ * mode `everything` alone replaces. Of a run that anonymized nothing at all,
+ * which nobody chose, they are therefore left out, and an object's fields are
+ * those the mode names in its describe. Of one that anonymized some, a summary
+ * that does not say what it copied leaves unknown whether someone chose the
+ * rest: they are taken for chosen, as every run of that mode that says it is.
+ */
+export function graphOfSummary(
+  { anonymized, copied, objects = [], leftAsChosen }: FieldsOfSummary,
+  mode: RunAnonymizationMode,
+): ForgeGraph {
+  const none = Object.values(anonymized).every((fields) => fields.length === 0);
+  const byTheirMode = mode === 'standard' && none;
+  const chosen = leftAsChosen === true || (mode === 'standard' && !none && copied === undefined);
+  const named = new Set([...Object.keys(anonymized), ...Object.keys(copied ?? {}), ...objects]);
+  const nodes = [...named].map((objectApiName): ForgeGraphNode => {
+    const anonymizeFields = [...(anonymized[objectApiName] ?? [])];
+    const left = byTheirMode ? [] : (copied?.[objectApiName] ?? []);
+    return {
+      objectApiName,
+      recordCount: 0,
+      // A describe was read of it: a node with no field is one that was not.
+      fieldCount: 1,
+      status: 'done',
+      progress: 100,
+      included: true,
+      piiFields: [...new Set([...anonymizeFields, ...left])],
+      anonymizeFields,
+      level: 0,
+      successCount: 0,
+      failureCount: 0,
+      errors: [],
+      createableFieldCount: 0,
+      estimatedSizeMB: 0,
+      estimatedApiCalls: 0,
+      batchStrategy: 'auto',
+    };
+  });
+  return {
+    nodes,
+    edges: [],
+    totalRecords: 0,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 0,
+    ...(chosen ? { leftAsChosen: true } : {}),
+  };
+}
 
 /**
  * Whether nobody chose what a run that anonymized left: its graph names
@@ -88,12 +169,20 @@ export function fieldsNoNodeNamed(
         objectApiName,
         (described: unknown) => {
           const fields = describedFields(described);
-          const computed = new Set(
-            fields.flatMap((f) => (f.createable === false && f.updateable === false ? f.name : [])),
+          // Computed by the org, no run writes it; a lookup, named for its name
+          // alone, holds the id of the copy.
+          const notWritten = new Set(
+            fields.flatMap((f) =>
+              (f.createable === false && f.updateable === false) || f.type === 'reference'
+                ? f.name
+                : [],
+            ),
           );
-          const named = leftByNobody ? piiFields.filter((name) => !computed.has(name)) : [];
+          const named = leftByNobody ? piiFields : [];
           const added = fieldsAnonymizedOn({ ...run, shown }, objectApiName, fields);
-          return [...new Set([...named, ...added])].filter((name) => !selected.has(name));
+          return [...new Set([...named, ...added])].filter(
+            (name) => !selected.has(name) && !notWritten.has(name),
+          );
         },
       ];
     }),

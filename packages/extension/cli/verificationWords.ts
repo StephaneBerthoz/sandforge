@@ -100,6 +100,14 @@ export function verificationLines(verification: MaskingVerification): string[] {
           idsWords(field.leftIds, field.left),
       );
     }
+    if (object.fieldsNotAnonymized && object.fieldsNotAnonymized.length > 0) {
+      lines.push(
+        '    not anonymized: this run was to anonymize these fields and copied them as the source ' +
+          `holds them: ${object.fieldsNotAnonymized.join(', ')}. Unless you had left them ` +
+          'yourself, delete what it created with --remove and clone again: a new clone ' +
+          'anonymizes them',
+      );
+    }
     for (const field of object.fields.filter((f) => (f.alreadyFictional ?? 0) > 0)) {
       lines.push(
         `    already fictional: ${field.fieldApiName} held a number of the range kept for ` +

@@ -139,6 +139,7 @@ describe('valuesOfSummary', () => {
         anonymized: { Contact: ['Email', 'LastName'] },
         mode: 'everything',
         contactPointsNeutralized: true,
+        notNamed: { Contact: expect.any(Function) },
         startedAt: new Date('2026-12-01T09:59:57.000Z'),
       },
     });
@@ -226,6 +227,27 @@ describe('valuesOfSummary', () => {
     });
   });
 
+  it('reads the fields the run copied without anyone choosing it, under the names the run wrote them by', async () => {
+    const said = (change: Record<string, unknown>): string[] => {
+      const read = valuesOfSummary(runSummary(change), 'clone-summary.json') as {
+        values: { notNamed?: Record<string, (described: unknown) => string[]> };
+      };
+      const fields = [
+        { name: 'LastName', type: 'string' },
+        { name: 'Email', type: 'email' },
+        { name: 'MobilePhone', type: 'phone' },
+      ];
+      return read.values.notNamed?.Contact?.({ name: 'Contact', fields }) ?? [];
+    };
+    const personalFieldsCopied = { Contact: ['MobilePhone'] };
+
+    expect(said({ personalFieldsCopied })).toEqual(['MobilePhone']);
+    expect(said({ personalFieldsCopied, leftAsChosen: true })).toEqual([]);
+    expect(said({ personalFieldsCopied, anonymizationMode: 'standard' })).toEqual([]);
+    // Printed before a summary named what it copies: what the mode covers today says it.
+    expect(said({})).toEqual(['MobilePhone']);
+  });
+
   it('says a summary printed before the run named what it anonymized as it wrote', () => {
     const summary = runSummary();
     delete (summary.result as Record<string, unknown>).anonymizedAsWritten;
@@ -242,6 +264,11 @@ describe('valuesOfSummary', () => {
       'a summary that names no field it anonymized',
       { anonymizedFields: undefined },
       'anonymizedFields',
+    ],
+    [
+      'a summary whose fields it cannot read, by what it could not read',
+      { personalFieldsCopied: { Contact: 'Name' } },
+      'cannot read: personalFieldsCopied.Contact: ',
     ],
     [
       'a run that anonymized no field',
