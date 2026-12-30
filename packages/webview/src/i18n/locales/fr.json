@@ -10979,7 +10979,11 @@
       "emptyForUpsert": "Il n'a aucune valeur dans {{field}}, sur lequel l'upsert rapproche.",
       "repeated": "{{number}} enregistrements {{object}} de l'exécution ont la même clé ({{fields}}) : rien ne dit auquel correspond un enregistrement de la cible. Pas écrits.",
       "ambiguous": "Sa clé ({{fields}}) trouve {{number}} enregistrements {{object}} dans l'org cible : aucun n'a été écrasé. Pas écrit.",
-      "notFound": "aucun enregistrement {{object}} de la cible ne porte sa clé ({{fields}}), et une mise à jour n'en crée pas. Pas écrit."
+      "notFound": "aucun enregistrement {{object}} de la cible ne porte sa clé ({{fields}}), et une mise à jour n'en crée pas. Pas écrit.",
+      "ofAPersonAccount": "Salesforce calcule le Name d'un compte personnel.",
+      "ofABusinessAccount": "Seul un compte personnel a ce champ, et celui-ci est un compte professionnel.",
+      "matchPersonAccounts": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes personnels une configuration à eux : leur clause WHERE est IsPersonAccount = true, et ils sont appariés sur PersonEmail, ou sur LastName et FirstName.",
+      "matchBusinessAccounts": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes professionnels une configuration à eux : leur clause WHERE est IsPersonAccount = false, et ils sont appariés sur Name."
     },
     "seed": {
       "fieldsUnseen": "{{fields}} : absent de cette org, ou caché par la sécurité au niveau du champ à l'utilisateur sous lequel SandForge se connecte",
@@ -11053,7 +11057,9 @@
       "articleLeftDraft": "Laissé en brouillon : {{why}}",
       "caseNotLinked": "Pas lié : {{why}}.",
       "caseNotLinkedWhy": "Pas lié : {{why}}",
-      "fileContactPointsUnread": "Les champs de {{object}} qui contiennent une adresse e-mail ou un numéro de téléphone n'ont pas pu être lus ({{why}}), et l'import écrit ceux-ci de façon qu'ils ne joignent personne. Rien n'a été écrit. Relancez l'import, ou cochez {{keepOption}} pour les écrire tels que le fichier les contient."
+      "fileContactPointsUnread": "Les champs de {{object}} qui contiennent une adresse e-mail ou un numéro de téléphone n'ont pas pu être lus ({{why}}), et l'import écrit ceux-ci de façon qu'ils ne joignent personne. Rien n'a été écrit. Relancez l'import, ou cochez {{keepOption}} pour les écrire tels que le fichier les contient.",
+      "notReformedAgain_one": "{{count}} enregistrement refusé sur {{fields}} n'a pas pu être écrit de nouveau avec ces champs sous une autre forme, ou sans eux : {{why}}",
+      "notReformedAgain_other": "{{count}} enregistrements refusés sur {{fields}} n'ont pas pu être écrits de nouveau avec ces champs sous une autre forme, ou sans eux : {{why}}"
     },
     "lock": {
       "sentAgain_one": "{{object}} : {{count}} enregistrement refusé car la cible n'a pas pu verrouiller un enregistrement dont l'écriture avait besoin, renvoyé jusqu'à {{max}} fois, après une attente chaque fois plus longue : {{told}}.",
@@ -11510,7 +11516,11 @@
       "lookup_one": "{{count}} enregistrement refusé par la cible pour un champ de référence qu'elle n'a pas n'a pas pu être réécrit sans {{fields}} : {{why}}",
       "lookup_other": "{{count}} enregistrements refusés par la cible pour un champ de référence qu'elle n'a pas n'ont pas pu être réécrits sans {{fields}} : {{why}}",
       "fields_one": "{{count}} enregistrement refusé par la cible sur des champs qu'elle a nommés n'a pas pu être réécrit sans {{fields}} : {{why}}",
-      "fields_other": "{{count}} enregistrements refusés par la cible sur des champs qu'elle a nommés n'ont pas pu être réécrits sans {{fields}} : {{why}}"
+      "fields_other": "{{count}} enregistrements refusés par la cible sur des champs qu'elle a nommés n'ont pas pu être réécrits sans {{fields}} : {{why}}",
+      "forms_one": "{{count}} enregistrement refusé par la cible pour certains de leurs champs n'a pas pu être réécrit avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
+      "forms_other": "{{count}} enregistrements refusés par la cible pour certains de leurs champs n'ont pas pu être réécrits avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
+      "formsOrWithout_one": "{{count}} enregistrement refusé par la cible pour certains de leurs champs n'a pas pu être réécrit avec {{fields}} sous une autre forme qui ne joint personne, ou sans {{others}} : {{why}}",
+      "formsOrWithout_other": "{{count}} enregistrements refusés par la cible pour certains de leurs champs n'ont pas pu être réécrits avec {{fields}} sous une autre forme qui ne joint personne, ou sans {{others}} : {{why}}"
     },
     "load": {
       "setTo": "{{field}} mis à « {{quoted}} »",
@@ -11521,7 +11531,10 @@
       "cancelledFirst": "le chargement a été annulé avant.",
       "noAnswerCame": "aucune réponse n'est venue pour lui.",
       "notWithoutAndWith": "Pas réécrit sans {{fields}} et avec {{set}} : {{why}}",
-      "notWith": "Pas réécrit avec {{set}} : {{why}}"
+      "notWith": "Pas réécrit avec {{set}} : {{why}}",
+      "notReformedWithout": "Pas réécrit sans {{others}} et avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
+      "notReformedAndWith": "Pas réécrit avec {{fields}} sous une autre forme qui ne joint personne et {{set}} : {{why}}",
+      "notReformedWithoutAndWith": "Pas réécrit sans {{others}}, avec {{fields}} sous une autre forme qui ne joint personne et {{set}} : {{why}}"
     },
     "purge": {
       "leftAtDraft": "Son statut a été mis à {{given}} pour la purge, et le reste : {{status}} n'a pas pu lui être rendu. {{why}}",

@@ -9954,7 +9954,11 @@
       "emptyForUpsert": "upsert の照合に使う {{field}} に値がありません。",
       "repeated": "この実行の {{object}} レコード {{number}} 件が同じキー ({{fields}}) を持つため、ターゲットのレコードがどれに当たるか判断できません。書き込んでいません。",
       "ambiguous": "キー ({{fields}}) でターゲット組織の {{object}} レコードが {{number}} 件見つかったため、どれも上書きしていません。書き込んでいません。",
-      "notFound": "このキー ({{fields}}) を持つ {{object}} レコードがターゲットになく、更新では作成されません。書き込んでいません。"
+      "notFound": "このキー ({{fields}}) を持つ {{object}} レコードがターゲットになく、更新では作成されません。書き込んでいません。",
+      "ofAPersonAccount": "個人取引先の Name は Salesforce が計算します。",
+      "ofABusinessAccount": "この項目を持つのは個人取引先だけで、これは法人取引先です。",
+      "matchPersonAccounts": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、個人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = true とし、PersonEmail、または LastName と FirstName で照合します。",
+      "matchBusinessAccounts": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、法人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = false とし、Name で照合します。"
     },
     "seed": {
       "fieldsUnseen": "{{fields}} (この組織にないか、項目レベルセキュリティにより SandForge の接続ユーザーに表示されません)",
@@ -10019,7 +10023,8 @@
       "articleLeftDraft": "ドラフトのままです: {{why}}",
       "caseNotLinked": "リンクしていません: {{why}}。",
       "caseNotLinkedWhy": "リンクしていません: {{why}}",
-      "fileContactPointsUnread": "{{object}} のどの項目がメールアドレスまたは電話番号を持つかを読み取れませんでした ({{why}})。インポートはそれらを誰にも届かない値で書き込みます。何も書き込まれていません。インポートを再実行するか、「{{keepOption}}」をオンにしてファイルの値のまま書き込んでください。"
+      "fileContactPointsUnread": "{{object}} のどの項目がメールアドレスまたは電話番号を持つかを読み取れませんでした ({{why}})。インポートはそれらを誰にも届かない値で書き込みます。何も書き込まれていません。インポートを再実行するか、「{{keepOption}}」をオンにしてファイルの値のまま書き込んでください。",
+      "notReformedAgain_other": "{{fields}} を理由に拒否された {{count}} 件のレコードを、それらを別の形式にしても除いても書き込み直せませんでした: {{why}}"
     },
     "lock": {
       "sentAgain_other": "{{object}}: 書き込みに必要なレコードをターゲットがロックできず拒否された {{count}} 件を、待ち時間を延ばしながら最大 {{max}} 回再送しました: {{told}}。",
@@ -10416,7 +10421,9 @@
     "again": {
       "held_other": "ターゲットにすでにある {{count}} 件のレコードを、作成時にしか受け付けない {{fields}} を除いて再度書き込むことができませんでした: {{why}}",
       "lookup_other": "ターゲットにない参照項目が原因で拒否された {{count}} 件のレコードを、{{fields}} を除いて再度書き込むことができませんでした: {{why}}",
-      "fields_other": "ターゲットが項目名を示して拒否した {{count}} 件のレコードを、{{fields}} を除いて再度書き込むことができませんでした: {{why}}"
+      "fields_other": "ターゲットが項目名を示して拒否した {{count}} 件のレコードを、{{fields}} を除いて再度書き込むことができませんでした: {{why}}",
+      "forms_other": "ターゲットが一部の項目を理由に拒否した {{count}} 件のレコードを、{{fields}} を誰にも届かない別の形式にして書き込み直すことができませんでした: {{why}}",
+      "formsOrWithout_other": "ターゲットが一部の項目を理由に拒否した {{count}} 件のレコードを、{{fields}} を誰にも届かない別の形式にするか、{{others}} を除いて書き込み直すことができませんでした: {{why}}"
     },
     "load": {
       "setTo": "{{field}} を「{{quoted}}」に設定",
@@ -10427,7 +10434,10 @@
       "cancelledFirst": "その前にロードがキャンセルされました。",
       "noAnswerCame": "このレコードへの応答がありませんでした。",
       "notWithoutAndWith": "{{fields}} を除き、{{set}}した形では再度書き込んでいません: {{why}}",
-      "notWith": "{{set}}した形では再度書き込んでいません: {{why}}"
+      "notWith": "{{set}}した形では再度書き込んでいません: {{why}}",
+      "notReformedWithout": "{{others}} を除き、{{fields}} を誰にも届かない別の形式にした形では再度書き込んでいません: {{why}}",
+      "notReformedAndWith": "{{fields}} を誰にも届かない別の形式にし、{{set}}した形では再度書き込んでいません: {{why}}",
+      "notReformedWithoutAndWith": "{{others}} を除き、{{fields}} を誰にも届かない別の形式にし、{{set}}した形では再度書き込んでいません: {{why}}"
     },
     "purge": {
       "leftAtDraft": "パージのために状態を {{given}} にしましたが、{{status}} に戻せず、そのままです。{{why}}",

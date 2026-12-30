@@ -88,6 +88,13 @@ const JOINED = [
   ' not sent in smaller calls: what the org has left today allowed the run none.',
   ': at least ',
   ' were synced.',
+  // `resultNoteWords.test.ts` has a Sync write each of these.
+  'Match Account on an External ID field, which both kinds of account can hold, or give the ' +
+    'person accounts a configuration of their own, filtered by IsPersonAccount = true and ' +
+    'matched on PersonEmail, or on LastName and FirstName.',
+  'Match Account on an External ID field, which both kinds of account can hold, or give the ' +
+    'business accounts a configuration of their own, filtered by IsPersonAccount = false and ' +
+    'matched on Name.',
 ];
 
 const USE: UnavailableRecordTypeUse = {

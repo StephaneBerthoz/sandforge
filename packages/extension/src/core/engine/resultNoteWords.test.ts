@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { personContactsOfTheClone } from '../../modules/seed/clonePersonAccounts.js';
 import { recordParentsRefusals } from '../../modules/seed/existingParents.js';
 import { SeedValidator, refusalText } from '../../modules/seed/SeedValidator.js';
+import { keyForKind, keylessKindReason } from '../../modules/sync/accountKindKey.js';
 import { withDirectRelations } from '../../modules/sync/directRelations.js';
 import { matchKeyNotFoundMessage, resolveMatchKeys } from '../../modules/sync/syncMatchKeys.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
@@ -349,6 +350,34 @@ describe('what a result says of the records it did not send, as the panel is tol
       'load.notWithoutAndWith',
     ],
     [
+      'Not written again with another form of Phone that reaches no one: no answer came for it',
+      'forge.call.notInAnotherForm',
+    ],
+    [
+      'Not written again without Fax and with another form of Phone that reaches no one: gone',
+      'load.notReformedWithout',
+    ],
+    [
+      'Not written again with another form of Phone that reaches no one and with A__c set to "New": gone',
+      'load.notReformedAndWith',
+    ],
+    [
+      'Not written again without Fax and with another form of Phone that reaches no one and with A__c set to "New": gone',
+      'load.notReformedWithoutAndWith',
+    ],
+    [
+      '3 record(s) the target refused for some of their fields could not be written again with another form of Email, Phone that reaches no one: gone',
+      'again.forms',
+    ],
+    [
+      '1 record(s) the target refused for some of their fields could not be written again with another form of Email that reaches no one, or without Tier__c: gone',
+      'again.formsOrWithout',
+    ],
+    [
+      '2 record(s) refused on Email, Phone could not be written again with another form of them, or without them: gone',
+      'seed.notReformedAgain',
+    ],
+    [
       'Status set to Draft for the purge, and left there: Activated could not be given back — gone',
       'purge.leftAtDraft',
     ],
@@ -373,6 +402,19 @@ describe('what a result says of the records it did not send, as the panel is tol
       after: '',
     });
   });
+
+  it.each([
+    ['person', 'key.ofAPersonAccount', 'key.matchPersonAccounts'],
+    ['business', 'key.ofABusinessAccount', 'key.matchBusinessAccounts'],
+  ] as const)(
+    'words the key a %s account is found by, after the one it holds none of',
+    (kind, ...keys) => {
+      const line =
+        'MATCH_KEY_EMPTY: Name is empty as the run writes it, so no Account record of the target ' +
+        `can be found by its key (Name). Not written. ${keylessKindReason(kind)}. ${keyForKind(kind)}`;
+      expect(said(line)).toEqual(['key.empty', ...keys]);
+    },
+  );
 
   it('words who may do what with a file, after its title', () => {
     expect(

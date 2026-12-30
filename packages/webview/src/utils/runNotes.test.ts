@@ -94,6 +94,24 @@ describe('runNoteText', () => {
     },
   );
 
+  it('says which rule refused a record at the top of the page, and why it went no further', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Adresse interdite — Validation rule No_Invalid of the ' +
+          'target refused the row without naming a field. It reads Email, which the run wrote ' +
+          'unreachable: none of the other forms that reach no one was taken, and the target ' +
+          'requires Email.',
+      ),
+    ).toBe(
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Adresse interdite — La règle de validation No_Invalid ' +
+        "de la cible a refusé la ligne sans nommer de champ. Elle lit Email, que l'exécution a " +
+        "rendu injoignable. Aucune des autres formes qui ne joignent personne n'a été acceptée, " +
+        'et la cible exige Email.',
+    );
+  });
+
   it('counts the fields past the five a sentence names', async () => {
     await i18n.changeLanguage('fr');
     expect(

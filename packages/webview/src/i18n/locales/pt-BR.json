@@ -10979,7 +10979,11 @@
       "emptyForUpsert": "Ele não tem valor em {{field}}, pelo qual o upsert combina.",
       "repeated": "{{number}} registros {{object}} da execução têm a mesma chave ({{fields}}), então não se pode saber a qual corresponde um registro do destino. Não gravados.",
       "ambiguous": "A chave dele ({{fields}}) encontra {{number}} registros {{object}} na org de destino, então nenhum foi sobrescrito. Não gravado.",
-      "notFound": "nenhum registro {{object}} do destino tem a chave dele ({{fields}}), e uma atualização não cria nenhum. Não gravado."
+      "notFound": "nenhum registro {{object}} do destino tem a chave dele ({{fields}}), e uma atualização não cria nenhum. Não gravado.",
+      "ofAPersonAccount": "O Salesforce calcula o Name de uma conta pessoal.",
+      "ofABusinessAccount": "Só uma conta pessoal tem esse campo, e esta é uma conta empresarial.",
+      "matchPersonAccounts": "Corresponda Account por um campo de ID externo, que os dois tipos de conta podem ter, ou dê às contas pessoais uma configuração própria: a cláusula WHERE delas é IsPersonAccount = true, e elas são correspondidas por PersonEmail, ou por LastName e FirstName.",
+      "matchBusinessAccounts": "Corresponda Account por um campo de ID externo, que os dois tipos de conta podem ter, ou dê às contas empresariais uma configuração própria: a cláusula WHERE delas é IsPersonAccount = false, e elas são correspondidas por Name."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: não existe nesta org, ou a segurança em nível de campo o oculta do usuário com que o SandForge se conecta",
@@ -11053,7 +11057,9 @@
       "articleLeftDraft": "Ficou como rascunho: {{why}}",
       "caseNotLinked": "Não vinculado: {{why}}.",
       "caseNotLinkedWhy": "Não vinculado: {{why}}",
-      "fileContactPointsUnread": "Não foi possível ler quais campos de {{object}} contêm um endereço de e-mail ou um número de telefone ({{why}}), e a importação os grava de forma que não alcancem ninguém. Nada foi gravado. Execute a importação de novo, ou marque {{keepOption}} para gravá-los como estão no arquivo."
+      "fileContactPointsUnread": "Não foi possível ler quais campos de {{object}} contêm um endereço de e-mail ou um número de telefone ({{why}}), e a importação os grava de forma que não alcancem ninguém. Nada foi gravado. Execute a importação de novo, ou marque {{keepOption}} para gravá-los como estão no arquivo.",
+      "notReformedAgain_one": "{{count}} registro recusado por {{fields}} não pôde ser gravado de novo com esses campos em outra forma, ou sem eles: {{why}}",
+      "notReformedAgain_other": "{{count}} registros recusados por {{fields}} não puderam ser gravados de novo com esses campos em outra forma, ou sem eles: {{why}}"
     },
     "lock": {
       "sentAgain_one": "{{object}}: {{count}} registro recusado porque o destino não conseguiu bloquear um registro de que a gravação precisava, reenviado até {{max}} vezes, esperando cada vez mais: {{told}}.",
@@ -11510,7 +11516,11 @@
       "lookup_one": "{{count}} registro que o destino recusou por um campo de pesquisa que não tem não pôde ser gravado de novo sem {{fields}}: {{why}}",
       "lookup_other": "{{count}} registros que o destino recusou por um campo de pesquisa que não tem não puderam ser gravados de novo sem {{fields}}: {{why}}",
       "fields_one": "{{count}} registro que o destino recusou por campos que nomeou não pôde ser gravado de novo sem {{fields}}: {{why}}",
-      "fields_other": "{{count}} registros que o destino recusou por campos que nomeou não puderam ser gravados de novo sem {{fields}}: {{why}}"
+      "fields_other": "{{count}} registros que o destino recusou por campos que nomeou não puderam ser gravados de novo sem {{fields}}: {{why}}",
+      "forms_one": "{{count}} registro que o destino recusou por alguns dos campos não pôde ser gravado de novo com {{fields}} em outra forma que não alcança ninguém: {{why}}",
+      "forms_other": "{{count}} registros que o destino recusou por alguns dos campos não puderam ser gravados de novo com {{fields}} em outra forma que não alcança ninguém: {{why}}",
+      "formsOrWithout_one": "{{count}} registro que o destino recusou por alguns dos campos não pôde ser gravado de novo com {{fields}} em outra forma que não alcança ninguém, ou sem {{others}}: {{why}}",
+      "formsOrWithout_other": "{{count}} registros que o destino recusou por alguns dos campos não puderam ser gravados de novo com {{fields}} em outra forma que não alcança ninguém, ou sem {{others}}: {{why}}"
     },
     "load": {
       "setTo": "{{field}} com o valor “{{quoted}}”",
@@ -11521,7 +11531,10 @@
       "cancelledFirst": "a carga foi cancelada antes.",
       "noAnswerCame": "nenhuma resposta veio para ele.",
       "notWithoutAndWith": "Não gravado de novo sem {{fields}} e com {{set}}: {{why}}",
-      "notWith": "Não gravado de novo com {{set}}: {{why}}"
+      "notWith": "Não gravado de novo com {{set}}: {{why}}",
+      "notReformedWithout": "Não gravado de novo sem {{others}} e com {{fields}} em outra forma que não alcança ninguém: {{why}}",
+      "notReformedAndWith": "Não gravado de novo com {{fields}} em outra forma que não alcança ninguém e com {{set}}: {{why}}",
+      "notReformedWithoutAndWith": "Não gravado de novo sem {{others}}, com {{fields}} em outra forma que não alcança ninguém e com {{set}}: {{why}}"
     },
     "purge": {
       "leftAtDraft": "O status dele foi mudado para {{given}} para a purga, e assim fica: não foi possível devolver {{status}}. {{why}}",

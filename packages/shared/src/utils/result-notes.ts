@@ -423,6 +423,10 @@ export const RESULT_SENTENCES: readonly Wording[] = [
   ...SCENARIO_SENTENCES,
 ];
 
+const FOR_SOME_FIELDS =
+  '{{count}} record(s) the target refused for some of their fields could not be written again';
+const IN_ANOTHER_FORM = 'with another form of {{fields}} that reaches no one';
+
 /** What a result says before the words of an org: asked last, as each takes in whatever follows it. */
 export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
   wording(
@@ -441,6 +445,15 @@ export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
       'without {{fields}}: {{why}}',
   ),
   wording(
+    'runNotes.again.formsOrWithout',
+    `${FOR_SOME_FIELDS} with another form of {{fields}} that reaches no one, or without ` +
+      '{{others}}: {{why}}',
+  ),
+  wording(
+    'runNotes.again.forms',
+    `${FOR_SOME_FIELDS} with another form of {{fields}} that reaches no one: {{why}}`,
+  ),
+  wording(
     'runNotes.relations.notLookedUp',
     'The relations the target holds of these contacts with their own accounts were not looked ' +
       "up, so the source's were written as read, and the target refuses a second one: {{why}}",
@@ -451,6 +464,20 @@ export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
       'on it, then load again; or leave it out of the configuration (excludedObjects) and ' +
       'extract again',
   ),
+  // The longer first: a field of the shorter would take the form in.
+  wording(
+    'runNotes.load.notReformedWithoutAndWith',
+    `Not written again without {{others}} and ${IN_ANOTHER_FORM} and with {{set:setTo}}: {{why}}`,
+  ),
+  wording(
+    'runNotes.load.notReformedAndWith',
+    `Not written again ${IN_ANOTHER_FORM} and with {{set:setTo}}: {{why}}`,
+  ),
+  wording(
+    'runNotes.load.notReformedWithout',
+    `Not written again without {{others}} and ${IN_ANOTHER_FORM}: {{why}}`,
+  ),
+  wording('runNotes.forge.call.notInAnotherForm', `Not written again ${IN_ANOTHER_FORM}: {{why}}`),
   wording(
     'runNotes.load.notWithoutAndWith',
     'Not written again without {{fields}} and with {{set:setTo}}: {{why}}',

@@ -443,6 +443,9 @@ const RECORD_TYPE_SENTENCES: readonly Wording[] = [
   ]),
 ];
 
+const EITHER_KIND =
+  'Match Account on an External ID field, which both kinds of account can hold, or give the ';
+
 /** Of a Sync's record whose key finds none of the target's, or too many. */
 const KEY_SENTENCES: readonly Wording[] = [
   wording(
@@ -468,6 +471,22 @@ const KEY_SENTENCES: readonly Wording[] = [
     'runNotes.key.notFound',
     'no {{object}} record of the target holds its key ({{fields}}), and an update creates none. ' +
       'Not written.',
+  ),
+  // An account whose kind holds no value of the key, and the key that finds it.
+  wording('runNotes.key.ofAPersonAccount', 'Salesforce computes the Name of a person account.'),
+  wording(
+    'runNotes.key.ofABusinessAccount',
+    'Only a person account holds that field, and this one is a business account.',
+  ),
+  wording(
+    'runNotes.key.matchPersonAccounts',
+    `${EITHER_KIND}person accounts a configuration of their own, filtered by IsPersonAccount = ` +
+      'true and matched on PersonEmail, or on LastName and FirstName.',
+  ),
+  wording(
+    'runNotes.key.matchBusinessAccounts',
+    `${EITHER_KIND}business accounts a configuration of their own, filtered by IsPersonAccount ` +
+      '= false and matched on Name.',
   ),
 ];
 
@@ -560,6 +579,11 @@ const SEED_SENTENCES: readonly Wording[] = [
     'runNotes.seed.notWrittenAgain',
     '{{count}} record(s) refused on {{fields}} could not be written again without [it|them]: ' +
       '{{why}}',
+  ),
+  wording(
+    'runNotes.seed.notReformedAgain',
+    '{{count}} record(s) refused on {{fields}} could not be written again with another form of ' +
+      '[it|them], or without [it|them]: {{why}}',
   ),
   wording(
     'runNotes.seed.statesNotListed',
