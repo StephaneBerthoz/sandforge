@@ -13,6 +13,7 @@ import { guardTierOf, SUBJECT_SEARCH_LIMIT, orgDisplayName } from '@sandforge/sh
 import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError, sendNotification } from './HandlerTypes.js';
 import { runGuardedRemoval } from './guardedRemoval.js';
+import { unreadClassificationStop } from './unreadClassificationStop.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import {
   DUPLICATES_SETTLE_MS,
@@ -605,10 +606,16 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
       }
 
-      // Asked to delete the field history of what it overwrites, an erasure
-      // where the user may not writes nothing, and says the two gestures.
-      const blocked = purges ? notDeletable([...history, ...elsewhere.said]) : [];
-      if (blocked.length > 0) {
+      /**
+       * Stop the erasure before its first write: recorded as every erasure
+       * that stops is, in the audit trail and the request's log, its code
+       * saying why.
+       */
+      const stopErasure = (
+        code: string,
+        message: string,
+        said: Record<string, unknown> = {},
+      ): void => {
         const operationId = crypto.randomUUID();
         recordWriteRun(this.deps, {
           action: 'subject_erase',
@@ -616,7 +623,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
           operationId,
           orgId,
           outcome: 'stopped',
-          code: HISTORY_NOT_DELETABLE,
+          code,
         });
         this.requestLog.record(requestId, orgId, {
           kind: 'erased',
@@ -626,14 +633,32 @@ export class DataOpsComplianceHandler implements DomainHandler {
           operationId,
           objects: [],
         });
-        sendHandlerError(
-          this.deps,
-          'dataops:dsr:erase',
-          'dataops:error',
-          msg,
-          new Error(historyNotDeletableMessage(blocked)),
-          { code: HISTORY_NOT_DELETABLE },
-        );
+        sendHandlerError(this.deps, 'dataops:dsr:erase', 'dataops:error', msg, new Error(message), {
+          code,
+          ...said,
+        });
+      };
+      // Asked to delete the field history of what it overwrites, an erasure
+      // where the user may not writes nothing, and says the two gestures.
+      const blocked = purges ? notDeletable([...history, ...elsewhere.said]) : [];
+      if (blocked.length > 0) {
+        stopErasure(HISTORY_NOT_DELETABLE, historyNotDeletableMessage(blocked));
+        return;
+      }
+      const target = orgDisplayName(this.deps.orgManager.getOrg(orgId), orgId);
+      // The org did not say how it classifies the fields of an object it
+      // overwrites: what its admin alone classified would stay, unnamed. Asked
+      // of the user, and only of an erasure in place: a delete leaves no field.
+      const unread = acting.flatMap(({ objectApiName, classificationError: message }) =>
+        message === undefined ? [] : [{ objectApiName, message }],
+      );
+      const unsaid = await unreadClassificationStop(
+        { act: 'erasure', org: target, unread },
+        undefined,
+        this.deps.infraServices,
+      );
+      if (unsaid) {
+        stopErasure(unsaid.code, unsaid.message);
         return;
       }
 
@@ -642,7 +667,6 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // sends, and the mute asked for, read before the guard is asked and
       // before anything is written, and refused unless the page's question
       // answered it: an erasure fired the org's flows on them unasked.
-      const target = orgDisplayName(this.deps.orgManager.getOrg(orgId), orgId);
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
       const reader = this.targetAutomation;
       const gated = await readDataOpsAct({
@@ -671,33 +695,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
         ? { refused: stop }
         : await holdDataOpsMute(gated, msg.id, parsed.acceptEmails === true, 'erasure');
       if ('refused' in holding) {
-        // Recorded as every erasure that stops is, in the audit trail and the
-        // request's log: nothing was written, and the code says why.
-        const operationId = crypto.randomUUID();
-        recordWriteRun(this.deps, {
-          action: 'subject_erase',
-          module: 'dataops',
-          operationId,
-          orgId,
-          outcome: 'stopped',
-          code: holding.refused.code,
-        });
-        this.requestLog.record(requestId, orgId, {
-          kind: 'erased',
-          at: new Date().toISOString(),
-          mode,
-          outcome: 'stopped',
-          operationId,
-          objects: [],
-        });
-        sendHandlerError(
-          this.deps,
-          'dataops:dsr:erase',
-          'dataops:error',
-          msg,
-          new Error(holding.refused.message),
-          { code: holding.refused.code, ...(stop ? alsoRefusedPayload(stop) : {}) },
-        );
+        const { code, message } = holding.refused;
+        stopErasure(code, message, stop ? { ...alsoRefusedPayload(stop) } : {});
         return;
       }
       const leased = holding.held;

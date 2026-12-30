@@ -157,6 +157,8 @@ function janeOrg() {
       limitInfo: {},
       soap: { getUserInfo: async () => ({ userId: '005000000000001AAA' }) },
       sobject: vi.fn(() => ({ update, destroy })),
+      // It classifies none of these fields.
+      tooling: { query: async () => ({ done: true, records: [] }), queryMore: vi.fn() },
     },
     query,
     update,
@@ -508,6 +510,68 @@ describe('DataOpsComplianceHandler', () => {
     expect(reply.plan[0].hiddenClassified).toHaveLength(1);
     const erased = new SubjectRequestLogView(deps).list()[0].events[1];
     expect(erased).toMatchObject({ kind: 'erased', classifiedHidden: 1 });
+  });
+
+  describe('in an org that does not say how it classifies the fields of a contact', () => {
+    const REFUSED = 'INSUFFICIENT_ACCESS: insufficient access rights on object id';
+    let confirm: ReturnType<typeof vi.fn<(asked: unknown) => Promise<boolean>>>;
+
+    /** Erase Jane, the org refusing its classification and the window answering `yes`. */
+    async function eraseUnread(yes: boolean, mode: 'anonymize' | 'delete'): Promise<void> {
+      const { requestId } = await searchJane();
+      confirm = vi.fn(async () => yes);
+      Object.assign(deps.infraServices!, { confirmUnreadClassification: confirm });
+      const tooling = {
+        query: vi.fn(async () => {
+          throw new Error(REFUSED);
+        }),
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);
+      await handler.handle(
+        request('dataops:dsr:erase', {
+          orgId: 'org-1',
+          requestId,
+          mode,
+          records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+          dryRun: false,
+        }),
+      );
+    }
+
+    it('asks before an erasure in place, and writes nothing once told no', async () => {
+      await eraseUnread(false, 'anonymize');
+
+      expect(confirm).toHaveBeenCalledWith({
+        act: 'erasure',
+        org: 'dev',
+        unread: [{ objectApiName: 'Contact', message: REFUSED }],
+      });
+      expect(answer('dataops:error')).toMatchObject({ code: 'GUARD_DECLINED' });
+      expect(org.update).not.toHaveBeenCalled();
+      // Kept as every erasure that stops is: in the trail, and with the request.
+      expect(new AuditTrailStore(deps.configStore).list().entries[0]).toMatchObject({
+        action: 'subject_erase',
+        outcome: 'stopped',
+        details: { code: 'GUARD_DECLINED' },
+      });
+      const erased = new SubjectRequestLogView(deps).list()[0].events[1];
+      expect(erased).toMatchObject({ kind: 'erased', outcome: 'stopped', objects: [] });
+    });
+
+    it('erases what SandForge recognizes once told yes', async () => {
+      await eraseUnread(true, 'anonymize');
+      expect(answer('dataops:dsr:erase:response')).toMatchObject({
+        outcome: { status: 'success', done: 1 },
+        plan: [{ classificationError: REFUSED }],
+      });
+      expect(org.update).toHaveBeenCalled();
+    });
+
+    it('asks nothing before a delete, which leaves no field', async () => {
+      await eraseUnread(false, 'delete');
+      expect(confirm).not.toHaveBeenCalled();
+      expect(org.destroy).toHaveBeenCalled();
+    });
   });
 
   it('erases in place through the guard, and records it in the audit trail and the request', async () => {

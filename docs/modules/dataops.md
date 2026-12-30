@@ -3017,7 +3017,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     name). The review names the fields
     it overwrites because the org classifies them, with their groups, and
     says when the org refused that read: the fields overwritten are then those
-    SandForge names itself. A field the org classifies that the connected user
+    SandForge names itself. Since 1.96.0 the erasure then asks before it writes,
+    the objects named with the org's answer: a field its admin alone classified
+    would stay, and nothing would say which. Told no, it writes nothing, and the
+    request log keeps it as stopped. Give the connected user View Setup and
+    Configuration to have it overwritten. A field the org classifies that the connected user
     cannot see is named apart in the review, "not read, not overwritten",
     with the way to reach it (Read and Edit access to the field); the
     result counts it as left as it is, and the request log says how many
