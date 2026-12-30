@@ -840,6 +840,20 @@ describe('CloneResultsPanel', () => {
       );
     });
 
+    it('never says it created none when a call of it was never answered', () => {
+      render(
+        <CloneResultsPanel
+          result={{ ...cancelled, totalInserted: 0, mayHaveWritten: true, objectResults: [] }}
+          onDone={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByTestId('clone-result-sentence').textContent).toContain(
+        'Stopped: a call to the org was never answered, and what it wrote there is not known.',
+      );
+      expect(screen.queryByTestId('clone-results-cancelled')).toBeNull();
+    });
+
     it('reads as stopped, never as cancelled, when its own file stopped it, and says what to do', () => {
       const why = "The run's file could not take the line of a call of Contact (ENOSPC).";
       render(<CloneResultsPanel result={{ ...cancelled, stoppedByFile: why }} onDone={vi.fn()} />);

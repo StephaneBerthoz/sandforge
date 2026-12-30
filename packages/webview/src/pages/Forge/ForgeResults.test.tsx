@@ -4328,6 +4328,19 @@ describe('ForgeResults', () => {
       expect(before(sentence, screen.getAllByTestId('kpi-card')[0])).toBe(true);
     });
 
+    it('never says that nothing was written when the target never answered a call of the run', () => {
+      mockResult = Object.assign(PARTIAL(), {
+        status: 'failure' as const,
+        createdCount: 0,
+        mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: ['003000000000002SRC'] }],
+      });
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toContain(
+        'A call to QA-SANDBOX was never answered: what it wrote there is not known.',
+      );
+    });
+
     it('says how many records failed, then the refusals with Retry beside them, then the next steps and the table', () => {
       mockResult = PARTIAL();
       render(<ForgeResults />);

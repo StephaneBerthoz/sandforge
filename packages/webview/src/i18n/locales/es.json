@@ -265,7 +265,9 @@
     "stepSkipped": "Omitido",
     "runOutcome": {
       "detail": "Lo que hizo la ejecución, en detalle",
-      "nextSteps": "Próximos pasos"
+      "nextSteps": "Próximos pasos",
+      "unanswered": "Una llamada a {{org}} quedó sin respuesta: no se sabe qué escribió allí. No se escribió ningún otro registro nuevo.",
+      "stoppedUnanswered": "Detenida: una llamada a {{org}} quedó sin respuesta y no se sabe qué escribió allí. No se escribió ningún otro registro nuevo."
     },
     "freeDeveloperEdition": {
       "question": "¿Aún no tiene una org?",

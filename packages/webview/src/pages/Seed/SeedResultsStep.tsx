@@ -189,6 +189,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             created: executionResult.totalRecordsCreated,
             failed: executionResult.totalRecordsFailed,
             planned: seedPlannedOf(template?.objects ?? [], executionResult),
+            unanswered: executionResult.mayHaveWritten === true,
             org: orgName,
           })}
           testId="seed-result"

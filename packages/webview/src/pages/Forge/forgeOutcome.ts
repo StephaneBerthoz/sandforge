@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ForgeExecutionError, ForgeExecutionResult, ForgeGraphNode } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { unansweredSentence } from '../../utils/unansweredRun';
 import { isDraftsReport, isPassReport } from './forgeResultsExport';
 
 /**
@@ -141,6 +142,8 @@ export interface ForgeOutcomeSentenceInput {
   files?: number;
   /** The records of the parts before it that it filled in, or gave their status: said as the files are. */
   completed?: number;
+  /** The target never answered a call of the run: it may hold records none of these counts. */
+  unanswered?: boolean;
   /** It took up or retried a run: writing no record, it may have done something for that run's. */
   takenUp?: boolean;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
@@ -168,6 +171,7 @@ export function forgeOutcomeSentence(
     perhapsDrafts = 0,
     files = 0,
     completed = 0,
+    unanswered = false,
     takenUp = false,
     org,
   }: ForgeOutcomeSentenceInput,
@@ -192,7 +196,7 @@ export function forgeOutcomeSentence(
           })
         : t('forgeRun.outcome.copied', count);
   return [
-    said,
+    written === 0 && unanswered ? unansweredSentence(t, stopped, where) : said,
     ...(written === 0 && files > 0
       ? [t('forgeRun.outcome.filesCopied', { count: files, formatted: formatNumber(files) })]
       : []),

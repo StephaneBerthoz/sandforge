@@ -265,7 +265,9 @@
     "stepSkipped": "Pulada",
     "runOutcome": {
       "detail": "O que a execução fez, em detalhe",
-      "nextSteps": "Próximas etapas"
+      "nextSteps": "Próximas etapas",
+      "unanswered": "Uma chamada para {{org}} ficou sem resposta: não se sabe o que ela gravou lá. Nenhum outro registro novo foi gravado.",
+      "stoppedUnanswered": "Parada: uma chamada para {{org}} ficou sem resposta, e não se sabe o que ela gravou lá. Nenhum outro registro novo foi gravado."
     },
     "freeDeveloperEdition": {
       "question": "Ainda não tem uma org?",

@@ -1125,6 +1125,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     perhapsDrafts: perhapsDraftsOf(failures),
     files: filesCopied,
     completed,
+    unanswered: (result?.mayHaveBeenWritten ?? []).length > 0,
     takenUp: result?.retryOf !== undefined,
     org: targetOrgName ?? '',
   });

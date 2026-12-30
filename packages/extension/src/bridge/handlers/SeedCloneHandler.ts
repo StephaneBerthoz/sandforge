@@ -92,6 +92,7 @@ import { RefusingRules } from '../../modules/forge/stages/refusingRules.js';
 import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
 import { writeStops } from '../../core/engine/callLines.js';
 import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
@@ -2944,6 +2945,9 @@ export class SeedCloneHandler implements DomainHandler {
         totalLinked,
         ...(totalLeftToThePlatform > 0 ? { totalLeftToThePlatform } : {}),
         totalFailed,
+        ...mayHaveWrittenOf(
+          objectResults.map(({ errors }) => errors.map(({ message }) => message)),
+        ),
         ...(secondPass ? { secondPass } : {}),
         durationMs: Date.now() - startedAt,
         ...(cancelled ? { cancelled: true } : {}),

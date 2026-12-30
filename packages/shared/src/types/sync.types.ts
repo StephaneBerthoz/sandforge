@@ -567,6 +567,11 @@ export interface SyncExecutionResult {
   totalProcessed: number;
   totalSuccess: number;
   totalFailed: number;
+  /**
+   * Set when a call of the run was sent and never answered: its records are
+   * counted as failed, and the org may hold them. Absent otherwise.
+   */
+  mayHaveWritten?: true;
   totalSkipped: number;
   duration: number;
   timestamp: ISODateString;

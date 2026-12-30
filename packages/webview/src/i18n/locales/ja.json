@@ -253,7 +253,9 @@
     "stepSkipped": "スキップ",
     "runOutcome": {
       "detail": "実行の詳細",
-      "nextSteps": "次のステップ"
+      "nextSteps": "次のステップ",
+      "unanswered": "{{org}}への呼び出しに応答がなく、何が書き込まれたかはわかりません。ほかに新しく書き込まれたレコードはありません。",
+      "stoppedUnanswered": "停止しました：{{org}}への呼び出しに応答がなく、何が書き込まれたかはわかりません。ほかに新しく書き込まれたレコードはありません。"
     },
     "freeDeveloperEdition": {
       "question": "組織がまだありませんか？",

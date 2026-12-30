@@ -116,6 +116,22 @@ describe('forgeOutcomeSentence', () => {
     );
   });
 
+  it('says that what a call never answered wrote is not known, and not that nothing was written', () => {
+    const lost = { ...COPIED, written: 0, failed: 2, unanswered: true };
+    expect(forgeOutcomeSentence(t, { ...lost, stopped: true })).toBe(
+      'Stopped: a call to QASandbox was never answered, and what it wrote there is not known. ' +
+        'No other new record was written. 2 records failed.',
+    );
+    expect(forgeOutcomeSentence(t, { ...lost, takenUp: true })).toBe(
+      'A call to QASandbox was never answered: what it wrote there is not known. ' +
+        'No other new record was written. 2 records failed.',
+    );
+    // Of a run that wrote some, the count says it.
+    expect(forgeOutcomeSentence(t, { ...lost, written: 6 })).toBe(
+      'Copied 6 of 8 records into QASandbox. 2 records failed.',
+    );
+  });
+
   it('says a simulation wrote nothing, and what a real run would copy', () => {
     expect(forgeOutcomeSentence(t, { ...COPIED, simulation: true, written: 3 })).toBe(
       'Simulation: nothing was written. A real run would copy 3 records into QASandbox.',

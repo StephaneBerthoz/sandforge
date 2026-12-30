@@ -14,6 +14,7 @@ import type {
 import type { CrudFlsGuard, CrudOperation } from '../../core/metadata/CrudFlsGuard.js';
 import { RECORD_TYPE_READ_BACK_IDS } from '../../core/metadata/recordTypeGiven.js';
 import type { DuplicateMatch, SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
+import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import {
   addWrittenWithoutFields,
@@ -2178,7 +2179,9 @@ export function buildObjectResult(
   let failed = 0;
   const linked: LinkedRow[] = [];
   const errors: string[] = [];
-  let refused = 0;
+  let kept = 0;
+  let refusalsDropped = 0;
+  let unanswered = false;
   const split = { created: 0, updated: 0 };
   const lockResent = { rows: 0, written: 0, stillLocked: 0 };
 
@@ -2203,12 +2206,17 @@ export function buildObjectResult(
       // The refusals of the first records are kept, as Seed keeps them: the
       // page groups them by reason, and a thousand say every reason a large
       // object meets.
-      if (!outcome.heldBack && refused++ < MAX_RESULT_REFUSALS_PER_OBJECT) {
+      // Past them, the first of a call never answered is: it says the org may
+      // hold records this counts as failed.
+      if (outcome.heldBack) continue;
+      const lost = outcome.errors.some(neverAnswered);
+      if (kept < MAX_RESULT_REFUSALS_PER_OBJECT || (lost && !unanswered)) {
+        kept++;
         errors.push(...outcome.errors);
-      }
+      } else refusalsDropped++;
+      unanswered ||= lost;
     }
   }
-  const refusalsDropped = Math.max(0, refused - MAX_RESULT_REFUSALS_PER_OBJECT);
 
   return {
     objectApiName,

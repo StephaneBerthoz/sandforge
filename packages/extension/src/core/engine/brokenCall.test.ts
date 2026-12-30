@@ -3,6 +3,7 @@ import {
   MAY_HAVE_BEEN_DONE,
   MAY_HAVE_BEEN_WRITTEN,
   mayHaveBeenWrittenWords,
+  mayHaveWrittenOf,
   neverAnswered,
 } from './brokenCall.js';
 
@@ -22,5 +23,16 @@ describe('mayHaveBeenWrittenWords', () => {
     expect(words).toContain('Run this again once the org answers');
     expect([words, mayHaveBeenWrittenWords('socket hang up')].every(neverAnswered)).toBe(true);
     expect(neverAnswered('FIELD_CUSTOM_VALIDATION_EXCEPTION: Name is required')).toBe(false);
+  });
+});
+
+describe('mayHaveWrittenOf', () => {
+  it('says so of a run one call of which was never answered, and nothing of any other', () => {
+    const refused = ['FIELD_CUSTOM_VALIDATION_EXCEPTION: Name is required'];
+
+    expect(mayHaveWrittenOf([refused, [mayHaveBeenWrittenWords('socket hang up')]])).toEqual({
+      mayHaveWritten: true,
+    });
+    expect(mayHaveWrittenOf([refused, []])).toEqual({});
   });
 });

@@ -28,6 +28,7 @@ import {
   seedSharesOf,
   seedsStandardPricebook,
 } from '@sandforge/shared';
+import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { addWrittenWithoutFields } from '../../core/common/refusedFields.js';
@@ -2021,6 +2022,7 @@ function buildSuccessResult(
     objectResults,
     totalRecordsCreated: totalCreated,
     totalRecordsFailed: totalFailed,
+    ...mayHaveWrittenOf(objectResults.map(({ errors }) => errors)),
     duration: Date.now() - startTime,
     timestamp,
   };

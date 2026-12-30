@@ -75,6 +75,21 @@ describe('seedOutcomeSentence', () => {
     ).toBe('Stopped: nothing was created in dev1.');
   });
 
+  it('says that what a call never answered wrote is not known, and not that nothing was created', () => {
+    const lost = { created: 0, failed: 25, planned: 25, unanswered: true, org: 'dev1' };
+    expect(seedOutcomeSentence(t, { ...lost, stopped: true })).toBe(
+      'Stopped: a call to dev1 was never answered, and what it wrote there is not known. ' +
+        'No other new record was written. 25 records failed.',
+    );
+    expect(seedOutcomeSentence(t, { ...lost, stopped: false })).toBe(
+      'A call to dev1 was never answered: what it wrote there is not known. ' +
+        'No other new record was written. 25 records failed.',
+    );
+    expect(seedOutcomeSentence(t, { ...lost, created: 5, stopped: true })).toBe(
+      'Stopped after creating 5 records in dev1. 25 records failed.',
+    );
+  });
+
   it('names the org in words when the page does not know its name', () => {
     expect(
       seedOutcomeSentence(t, { stopped: false, created: 2, failed: 0, planned: 2, org: '' }),

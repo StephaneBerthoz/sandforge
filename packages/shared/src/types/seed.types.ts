@@ -249,6 +249,11 @@ export interface SeedExecutionResult {
   objectResults: SeedObjectResult[];
   totalRecordsCreated: number;
   totalRecordsFailed: number;
+  /**
+   * Set when a call of the run was sent and never answered: its records are
+   * counted as failed, and the org may hold them. Absent otherwise.
+   */
+  mayHaveWritten?: true;
   duration: number;
   timestamp: ISODateString;
   /**

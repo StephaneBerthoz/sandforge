@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SeedOrchestrator } from './SeedOrchestrator';
 import type { SeedOrchestratorDependencies, InsertFn } from './SeedOrchestrator';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall';
 import { SeedValidator } from './SeedValidator';
 import { SeedGrappeAdapter } from './SeedGrappeAdapter';
 import { FieldMapper } from './FieldMapper';
@@ -238,6 +239,18 @@ describe('SeedOrchestrator', () => {
 
       expect(result.status).toBe('failure');
       expect(result.totalRecordsCreated).toBe(0);
+      expect(result).not.toHaveProperty('mayHaveWritten');
+    });
+
+    it('says the org may hold records of a call it never answered', async () => {
+      vi.mocked(deps.insert).mockResolvedValue({
+        successIds: [],
+        errors: ['Error 1', mayHaveBeenWrittenWords('socket hang up')],
+      });
+
+      const result = await orchestrator.execute(createTemplate(), 'org-1');
+
+      expect(result).toMatchObject({ totalRecordsCreated: 0, mayHaveWritten: true });
     });
 
     it('should pass existing IDs to fieldMapper for dependent objects', async () => {

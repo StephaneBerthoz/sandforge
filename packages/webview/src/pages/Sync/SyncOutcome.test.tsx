@@ -166,6 +166,22 @@ describe('syncOutcomeSentence', () => {
       runOf([], { status: 'partial', cancelled: true }),
       'Stopped: nothing was written to UAT.',
     ],
+    [
+      'one a cancel stopped during a call the target never answered',
+      runOf([{ ...nothingDone, failed: 200 }], {
+        status: 'partial',
+        cancelled: true,
+        mayHaveWritten: true,
+      }),
+      'Stopped: a call to UAT was never answered, and what it wrote there is not known. ' +
+        'No other new record was written. 200 records failed.',
+    ],
+    [
+      'one that wrote nothing but, perhaps, what a call never answered did',
+      runOf([{ ...nothingDone, failed: 200 }], { status: 'failure', mayHaveWritten: true }),
+      'A call to UAT was never answered: what it wrote there is not known. ' +
+        'No other new record was written. 200 records failed.',
+    ],
   ])('says %s', (_case, result, said) => {
     expect(syncOutcomeSentence(i18n.t, result, 'UAT')).toBe(said);
   });

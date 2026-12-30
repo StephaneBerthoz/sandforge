@@ -264,6 +264,11 @@ export interface CloneExecutionResult {
   /** Total records that failed to insert */
   totalFailed: number;
   /**
+   * Set when a call of the run was sent and never answered: its records are
+   * counted as failed, and the org may hold them. Absent otherwise.
+   */
+  mayHaveWritten?: true;
+  /**
    * The lookups written empty and filled after the insert. Absent when the
    * clone left none for a second pass.
    */

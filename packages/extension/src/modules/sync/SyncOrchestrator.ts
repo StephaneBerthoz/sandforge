@@ -175,6 +175,7 @@ import {
   withLateTies,
   type SyncLateTiesSettled,
 } from './syncLateTies.js';
+import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
 import { relationsOfEmails } from '../../core/common/emailTasks.js';
 import { TIED_TO } from '../../core/common/emailRelations.js';
 import type { TargetByKeyFn } from './targetByKey.js';
@@ -7897,6 +7898,7 @@ function buildResult(
     totalProcessed,
     totalSuccess,
     totalFailed,
+    ...mayHaveWrittenOf(objectResults.map(({ errors }) => errors)),
     totalSkipped,
     duration: Date.now() - startTime,
     timestamp: new Date().toISOString(),

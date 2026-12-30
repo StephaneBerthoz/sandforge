@@ -265,7 +265,9 @@
     "stepSkipped": "Übersprungen",
     "runOutcome": {
       "detail": "Was der Lauf getan hat, im Detail",
-      "nextSteps": "Nächste Schritte"
+      "nextSteps": "Nächste Schritte",
+      "unanswered": "Ein Aufruf an {{org}} blieb ohne Antwort: Was er dort geschrieben hat, ist nicht bekannt. Kein anderer neuer Datensatz wurde geschrieben.",
+      "stoppedUnanswered": "Gestoppt: Ein Aufruf an {{org}} blieb ohne Antwort, und was er dort geschrieben hat, ist nicht bekannt. Kein anderer neuer Datensatz wurde geschrieben."
     },
     "freeDeveloperEdition": {
       "question": "Noch keine Org?",

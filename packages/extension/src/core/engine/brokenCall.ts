@@ -37,3 +37,15 @@ export function mayHaveBeenWrittenWords(thrown: string, changes = false): string
 export function neverAnswered(error: string): boolean {
   return error.includes(MAY_HAVE_BEEN_WRITTEN) || error.includes(MAY_HAVE_BEEN_DONE);
 }
+
+/**
+ * What a run's result says of a call of it that was never answered, its
+ * records counted as failed: the page of a run that counts none written said
+ * that nothing was, and the org may hold them.
+ */
+export function mayHaveWrittenOf(errors: Iterable<readonly string[]>): { mayHaveWritten?: true } {
+  for (const ofAnObject of errors) {
+    if (ofAnObject.some(neverAnswered)) return { mayHaveWritten: true };
+  }
+  return {};
+}

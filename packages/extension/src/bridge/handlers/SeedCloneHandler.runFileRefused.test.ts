@@ -7,6 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseMessage } from '@sandforge/shared';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import { withTheWayOut } from './stoppedRunEnd.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -221,7 +222,11 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
       }),
     } as unknown as Parameters<typeof handler.setRunCreations>[0]);
     writer.insert.mockRejectedValue(
-      new WriteCancelledError('Account', [{ success: false, errors: ['ECONNRESET'] }], [WHY]),
+      new WriteCancelledError(
+        'Account',
+        [{ success: false, errors: [mayHaveBeenWrittenWords('ECONNRESET')] }],
+        [WHY],
+      ),
     );
 
     await handler.handle(buildMsg('seed:clone:execute', payload(['Account'])));
@@ -234,6 +239,7 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
     expect(tracker.get(OPERATION_ID)?.status).toBe('partial');
     expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).toMatchObject({
       status: 'partial',
+      mayHaveWritten: true,
     });
     expect(end).toHaveBeenCalledWith(expect.objectContaining({ status: 'partial' }));
     expect(new AuditTrailStore(store).list().entries.map(({ outcome }) => outcome)).toEqual([

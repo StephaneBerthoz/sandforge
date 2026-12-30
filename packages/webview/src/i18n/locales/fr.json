@@ -265,7 +265,9 @@
     "stepSkipped": "Sautée",
     "runOutcome": {
       "detail": "Ce que l'exécution a fait, en détail",
-      "nextSteps": "Étapes suivantes"
+      "nextSteps": "Étapes suivantes",
+      "unanswered": "Un appel à {{org}} est resté sans réponse : ce qu'il y a écrit n'est pas connu. Aucun autre nouvel enregistrement n'a été écrit.",
+      "stoppedUnanswered": "Arrêté : un appel à {{org}} est resté sans réponse, et ce qu'il y a écrit n'est pas connu. Aucun autre nouvel enregistrement n'a été écrit."
     },
     "freeDeveloperEdition": {
       "question": "Pas encore d'org ?",

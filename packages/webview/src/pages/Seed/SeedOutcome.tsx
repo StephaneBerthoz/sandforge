@@ -5,6 +5,7 @@ import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
 import { seedObjectRecords } from '@sandforge/shared';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { formatNumber } from '../../utils/formatters';
+import { unansweredSentence } from '../../utils/unansweredRun';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './SeedObjectBadge';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 import { refusalsOf } from './SeedRunStop';
@@ -19,6 +20,8 @@ export interface SeedOutcomeSentenceInput {
   failed: number;
   /** The records it set out to create ({@link seedPlannedOf}). */
   planned: number;
+  /** The org never answered a call of the run: it may hold records none of these counts. */
+  unanswered?: boolean;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
   org: string;
 }
@@ -31,11 +34,11 @@ export interface SeedOutcomeSentenceInput {
  */
 export function seedOutcomeSentence(
   t: TFunction,
-  { stopped, created, failed, planned, org }: SeedOutcomeSentenceInput,
+  { stopped, created, failed, planned, unanswered, org }: SeedOutcomeSentenceInput,
 ): string {
   const where = org || t('seed.results.outcome.theOrg');
   const count = { count: created, formatted: formatNumber(created), org: where };
-  const said = stopped
+  const counted = stopped
     ? created > 0
       ? t('seed.results.outcome.stopped', count)
       : t('seed.results.outcome.stoppedNothing', { org: where })
@@ -48,6 +51,7 @@ export function seedOutcomeSentence(
             org: where,
           })
         : t('seed.results.outcome.created', count);
+  const said = created === 0 && unanswered ? unansweredSentence(t, stopped, where) : counted;
   return failed > 0
     ? `${said} ${t('seed.results.outcome.failed', { count: failed, formatted: formatNumber(failed) })}`
     : said;

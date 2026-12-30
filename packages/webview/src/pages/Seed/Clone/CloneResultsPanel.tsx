@@ -68,6 +68,9 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
   /** Whether its own file stopped the clone: no cancel of anyone's, wherever what it left is said. */
   const fileStoppedIt = result.stoppedByFile !== undefined;
+  /** Whether all it is known to have done is a call never answered, which its sentence says. */
+  const unansweredAlone =
+    result.mayHaveWritten === true && result.totalInserted === 0 && !fileStoppedIt;
   /** The second pass, when the clone owed one. */
   const secondPass = result.secondPass;
   /** Per object, the fields the target does not have, which the clone left out. */
@@ -369,6 +372,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               (result.totalLeftToThePlatform ?? 0),
             result.totalInserted + result.totalFailed,
           ),
+          unanswered: result.mayHaveWritten === true,
           org: orgName,
         })}
         testId="clone-result"
@@ -376,7 +380,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           <>
             {/* What a cancelled clone created stays in the target until it is
                 removed below, and the objects it never reached are not listed. */}
-            {stopped && (
+            {stopped && !unansweredAlone && (
               <div
                 className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
                 role="status"

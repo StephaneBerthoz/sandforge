@@ -4,6 +4,7 @@ import { SyncOrchestrator } from './SyncOrchestrator';
 import { SyncRunFailure } from './SyncRunFailure';
 import { WriteCancelledError } from './WriteCancelledError';
 import { BulkDataWriter } from './BulkDataWriter';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor';
 import { BulkApiManager } from '../../core/engine/BulkApiManager';
 import { DataSync, type OperationOutcome } from './DataSync';
@@ -1011,7 +1012,7 @@ describe('a feed item the platform writes itself', () => {
     const write = vi.fn(async (_object: string, ...args: unknown[]) => {
       const records = args.find(Array.isArray) as Array<Record<string, unknown>>;
       sent.push(...records);
-      return records.map(() => ({ success: true, errors: [] }));
+      return records.map(() => ({ success: true, errors: [] as string[] }));
     });
     const deps: SyncOrchestratorDeps = {
       ...createMockDeps(),
@@ -1144,6 +1145,17 @@ describe('a feed item the platform writes itself', () => {
       expect(result.objectResults).toEqual([
         expect.objectContaining({ processed: 0, skipped: 1, errors: [LEFT_OUT] }),
       ]);
+    });
+
+    it('says the target may hold records of a call it never answered', async () => {
+      const { deps, config, write } = feedRun('insert', [POST]);
+      write.mockResolvedValue([
+        { success: false, errors: [mayHaveBeenWrittenWords('socket hang up')] },
+      ]);
+
+      const result = await new SyncOrchestrator(deps).execute(config);
+
+      expect(result).toMatchObject({ totalSuccess: 0, totalFailed: 1, mayHaveWritten: true });
     });
 
     it('counts the tracked change it left out on an object whose write failed', async () => {

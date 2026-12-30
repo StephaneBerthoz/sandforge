@@ -7,6 +7,7 @@ import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
 import { runFileStopWords } from '../../utils/runFileStop';
+import { unansweredSentence } from '../../utils/unansweredRun';
 import { readCutOf } from './SyncReadCutLine';
 import { SyncNoteLines } from './syncNoteParts';
 
@@ -66,7 +67,9 @@ export function syncOutcomeSentence(
   const where = org || t('syncParts.outcome.theTarget');
   const count = { count: synced, formatted: formatNumber(synced), org: where };
   const said: string[] = [];
-  if (stoppedEarly(result)) {
+  if (synced + removed + deleted === 0 && result.mayHaveWritten === true) {
+    said.push(unansweredSentence(t, stoppedEarly(result), where));
+  } else if (stoppedEarly(result)) {
     said.push(
       synced > 0
         ? t('syncParts.outcome.stopped', count)

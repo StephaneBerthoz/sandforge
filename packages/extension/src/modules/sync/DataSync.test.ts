@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { BulkDataWriter } from './BulkDataWriter.js';
+import { mayHaveBeenWrittenWords, neverAnswered } from '../../core/engine/brokenCall';
 import { DataSync, MAX_RESULT_REFUSALS_PER_OBJECT, buildObjectResult } from './DataSync';
 import { targetWriteFieldsOf } from './targetWriteFields';
 import type { DataSyncDeps, OperationOutcome } from './DataSync';
@@ -883,6 +884,24 @@ describe('buildObjectResult', () => {
     expect(result.errors).toHaveLength(MAX_RESULT_REFUSALS_PER_OBJECT + 1);
     expect(result.errors.at(-1)).toBe('A note of the run.');
     expect(result.refusalsDropped).toBe(250);
+  });
+
+  it('keeps past them the first record of a call never answered, which the target may hold', () => {
+    const lost = (): OperationOutcome => ({
+      success: false,
+      errors: [mayHaveBeenWrittenWords('socket hang up')],
+    });
+    const outcomes = [
+      ...Array.from({ length: MAX_RESULT_REFUSALS_PER_OBJECT + 50 }, refused),
+      lost(),
+      lost(),
+    ];
+
+    const result = buildObjectResult('Contact', 'insert', outcomes);
+
+    expect(result.errors.filter(neverAnswered)).toHaveLength(1);
+    expect(result.errors).toHaveLength(MAX_RESULT_REFUSALS_PER_OBJECT + 1);
+    expect(result.refusalsDropped).toBe(51);
   });
 
   it('says nothing was left out when every refusal fits', () => {

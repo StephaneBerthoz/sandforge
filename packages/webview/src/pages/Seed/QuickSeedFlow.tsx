@@ -404,6 +404,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                 created: result.totalRecordsCreated,
                 failed: result.totalRecordsFailed,
                 planned,
+                unanswered: result.mayHaveWritten === true,
                 org: runOrgName,
               })}
               headingRef={showsPhase}
