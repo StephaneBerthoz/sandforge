@@ -3,7 +3,13 @@ import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { PeopleOfTheRows, textsFirst, type MaskedObject } from './peopleOfTheRows.js';
-import { AccountsOfRecords, lookupsAtCompanies, masksACompany } from './companiesOfTheRows.js';
+import {
+  AccountsOfRecords,
+  lookupsAtCompanies,
+  masksACompany,
+  namesItsCompany,
+  withItsCompany,
+} from './companiesOfTheRows.js';
 
 type Row = Record<string, unknown>;
 
@@ -269,5 +275,35 @@ describe('the order of a masking that writes over the names of accounts', () => 
     expect(order(contact, of('Account', ['Name', 'fake']))).toEqual(['Contact', 'Account']);
     expect(masksACompany('Account', [{ field: 'Name', redacts: true }])).toBe(false);
     expect(masksACompany('Contact', [{ field: 'Name', redacts: false }])).toBe(false);
+  });
+});
+
+describe('withItsCompany', () => {
+  const company = { original: 'Quorvath Reliures SARL', masked: 'Nova Industries' };
+
+  it('gives the company a field of the record names, by its name without the legal form too', () => {
+    const values = [{ ...company, field: 'Company' }];
+    expect(withItsCompany(values, undefined)?.companies).toEqual([
+      { ...company, field: 'Company', short: 'Quorvath Reliures' },
+    ]);
+    const tied = { original: 'Northwind Traders', masked: 'Horizon Ltd' };
+    const around = { companies: [tied], foundIn: () => [] };
+    expect(withItsCompany(values, around)?.companies.map(({ original }) => original)).toEqual([
+      'Northwind Traders',
+      'Quorvath Reliures SARL',
+    ]);
+  });
+
+  it('gives none where the rest says no company, or where another field holds the name', () => {
+    expect(
+      withItsCompany([{ original: 'Global SAS', masked: 'X', field: 'Company' }], undefined),
+    ).toBeUndefined();
+    expect(withItsCompany([{ ...company, field: 'Name' }], undefined)).toBeUndefined();
+    expect(['Company', 'CompanyName', 'SuppliedCompany'].map(namesItsCompany)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(['Name', 'Title', 'LastName'].map(namesItsCompany)).toEqual([false, false, false]);
   });
 });

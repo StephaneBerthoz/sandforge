@@ -520,6 +520,46 @@ describe('verifyMasking', () => {
     }
   });
 
+  it('finds the company the record itself named, in a text it redacted, without its legal form', async () => {
+    const LEAD = '00Q000000000001AAA';
+    const verified = async (company: string, title: string, now = title) => {
+      const org = orgOf(
+        { [LEAD]: { Id: LEAD, Company: 'Nova Industries', Title: now } },
+        { leads: [{ Id: LEAD, Company: company, Title: title }] },
+      );
+      org.describe = async () => ({
+        fields: [
+          { name: 'Id', type: 'id' },
+          { name: 'Company', type: 'string' },
+          { name: 'Title', type: 'string' },
+        ],
+      });
+      const rule = (fieldApiName: string, method: 'fake' | 'redact') => ({
+        objectApiName: 'Lead',
+        fieldApiName,
+        method,
+        config: {},
+      });
+      return verifyMasking(
+        org,
+        {
+          ...snapshotOf([], [rule('Company', 'fake'), rule('Title', 'redact')]),
+          parts: [{ objectApiName: 'Lead', snapshotId: 'leads', records: 1 }],
+        },
+        OPTIONS,
+      );
+    };
+    const left = await verified('Quorvath Reliures SARL', 'Gérante de Quorvath Reliures');
+    expect(left.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Title', as: 'company', records: 1, ids: [LEAD] },
+    ]);
+    expect(left.verdict).toBe('left');
+
+    const written = ['Gérante de Quorvath Reliures', 'Gérante de Nova Industries'] as const;
+    expect((await verified('Quorvath Reliures SARL', ...written)).verdict).toBe('clean');
+    expect((await verified('Global SAS', 'Global account manager')).verdict).toBe('clean');
+  });
+
   it('finds it on the record of someone with no first name, whose rules wrote nothing else as it was', async () => {
     const kept = [{ ...KEPT[0]!, FirstName: null }, KEPT[1]!] as BackupRecord[];
     const rows = maskedRows();

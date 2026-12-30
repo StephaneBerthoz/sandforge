@@ -10,7 +10,8 @@
  * records it points at: an email or a comment to the account of its case. Each
  * is given the name the run writes on the account, and, in a masking that
  * replaces the recognized personal fields, a made-up one where the run leaves
- * the account as it is.
+ * the account as it is. The company a field of the record itself names, a
+ * lead's, is looked for without its legal form too, as the others are.
  *
  * An account is read by its id with the name the org holds, so the texts go
  * before the accounts (`textsFirst`). Those of the people go after them, a
@@ -25,10 +26,11 @@ import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { shortNameOf } from './companyShortNames.js';
+import { everythingKindOf } from './everyPersonalField.js';
 import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
 import { lookupsAtAccounts, type PointingField } from './peoplePointedAt.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
-import type { KnownValue } from './textRedaction.js';
+import type { KnownValue, NamesAround } from './textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -93,6 +95,34 @@ export function readsOfCompanies(
   const through = new Set(lookups.flatMap(({ objects }) => objects));
   through.delete(ACCOUNT);
   return { through: through.size, accounts: lookups.length * lists };
+}
+
+/** Whether a field names the company of its record in full words: a lead's, the one a web case gives. */
+export const namesItsCompany = (fieldName: string): boolean =>
+  everythingKindOf('', { name: fieldName, type: 'string' }) === 'company_name';
+
+/**
+ * What the texts of a record are read for, with the company one of its own
+ * fields names: "Gérante de Quorvath Reliures" is the title of a lead whose
+ * company is "Quorvath Reliures SARL", which was looked for whole alone.
+ *
+ * @param values - The record's values, each with the field it came from.
+ */
+export function withItsCompany(
+  values: readonly KnownValue[],
+  around: NamesAround | undefined,
+): NamesAround | undefined {
+  const companies = values.flatMap((value) => {
+    const short =
+      value.field !== undefined && namesItsCompany(value.field)
+        ? shortNameOf(value.original)
+        : undefined;
+    return short === undefined ? [] : [{ ...value, short }];
+  });
+  if (companies.length === 0) return around;
+  return around
+    ? { ...around, companies: [...around.companies, ...companies] }
+    : { companies, foundIn: () => [], withoutItsOwn: true };
 }
 
 /** How the records are read. */

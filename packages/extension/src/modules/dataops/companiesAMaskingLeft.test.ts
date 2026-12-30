@@ -112,6 +112,12 @@ describe('the companies the texts a masking redacted name', () => {
       false,
     );
     expect(companies.areSought).toBe(false);
+    // But for the one the record named itself, in a field it wrote over.
+    const title = 'Gérante de Quorvath Reliures';
+    expect(companies.leftIn(title, { Id: id('00Q', 1) }, title)).toBe(false);
+    expect(companies.leftIn(title, { Id: id('00Q', 1) }, title, ['Quorvath Reliures SARL'])).toBe(
+      true,
+    );
     expect(companies.lookupsOf(DESCRIBED['Case'])).toEqual([]);
   });
 });

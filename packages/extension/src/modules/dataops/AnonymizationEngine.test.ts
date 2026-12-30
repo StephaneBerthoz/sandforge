@@ -891,6 +891,23 @@ describe('AnonymizationEngine — redact, in a text', () => {
     },
   );
 
+  it('writes the company of a lead in its title, named there without its legal form, and leaves a word of any text', () => {
+    const lead = (Company: string, Title: string) => {
+      const [masked] = engine().anonymize(
+        [{ Id: '1', Company, Title }],
+        [
+          { ...rule('Title', 'redact'), objectApiName: 'Lead' },
+          { ...rule('Company', 'fake'), objectApiName: 'Lead' },
+        ],
+      );
+      return { title: masked.Title, company: String(masked.Company) };
+    };
+    const own = lead('Quorvath Reliures SARL', 'Gérante de Quorvath Reliures');
+    expect(own.company).not.toContain('Quorvath');
+    expect(own.title).toBe(`Gérante de ${own.company}`);
+    expect(lead('Global SAS', 'Global account manager').title).toBe('Global account manager');
+  });
+
   it('writes in the description what it wrote over a whole name: a full name, a spouse’s, the one a quote is for', () => {
     for (const [objectApiName, field] of [
       ['Contact', 'Full_Name__c'],

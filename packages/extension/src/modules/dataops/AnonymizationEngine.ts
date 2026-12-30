@@ -24,6 +24,7 @@ import {
 } from '../autopilot/SmartAnonymizer.js';
 import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { addressOfASender, namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
+import { withItsCompany } from './companiesOfTheRows.js';
 import { isLookedForInOneLine, readsAsOneLine } from './oneLineTextsInPlace.js';
 import { withOwnNames } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
@@ -738,7 +739,10 @@ export class AnonymizationEngine {
     if (typeof value !== 'string') return value;
     const options = {
       known,
-      names: !names || names.withoutItsOwn ? withOwnNames(known, names) : names,
+      names: withItsCompany(
+        known,
+        !names || names.withoutItsOwn ? withOwnNames(known, names) : names,
+      ),
       digest: (input: string) => this.keyedDigest(input, rule),
       addressOf: (address: string, drawn: string) =>
         this.registryFor(rule).addresses.of(address, drawn),

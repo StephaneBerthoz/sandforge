@@ -92,6 +92,7 @@ import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince
 import type { MaskingRunKept } from './MaskingCheckpointStore.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { CompaniesAMaskingLeft } from './companiesAMaskingLeft.js';
+import { namesItsCompany } from './companiesOfTheRows.js';
 import { keptPeople, type KeptPeople, type NamesFound } from './keptPeople.js';
 import { PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
@@ -1015,8 +1016,17 @@ export async function verifyMasking(
           for (const address of needles.emails) tookAway.emails.add(address);
           for (const number of needles.phones) tookAway.phones.add(number);
           const named = people !== undefined && !people.empty;
+          // The company a lead names itself, where the masking wrote over it.
+          const itsCompany = takenAway.flatMap(({ name, rule }) => {
+            const held = namesItsCompany(name) && rule.method !== 'redact' && valueOf(row, name);
+            return typeof held === 'string' && held.trim() !== '' ? [held] : [];
+          });
           const isNothingSought =
-            needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named;
+            needles.emails.size === 0 &&
+            needles.phones.size === 0 &&
+            !needles.name &&
+            !named &&
+            itsCompany.length === 0;
           if (isNothingSought && !others && !(redacts && companies?.areSought)) continue;
           // Its own names, where its rules write them as they were.
           const keptAs = (name: string): unknown =>
@@ -1061,7 +1071,7 @@ export async function verifyMasking(
             if (other === 'name') found.push('name');
             if (
               rule?.method === 'redact' &&
-              companies?.leftIn(value, record, valueOf(row, field.name))
+              companies?.leftIn(value, record, valueOf(row, field.name), itsCompany)
             ) {
               found.push('company');
             }

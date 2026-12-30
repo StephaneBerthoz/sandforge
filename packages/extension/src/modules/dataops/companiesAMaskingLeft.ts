@@ -4,7 +4,8 @@
  * masked, by the names it kept before it wrote, and, of a masking that replaces
  * the recognized personal fields, those of the accounts the records are tied
  * to and it left as they are, read in the org with whom the records point at
- * (`PeopleAMaskingLeft`).
+ * (`PeopleAMaskingLeft`); and the one a field of the record itself named,
+ * where the masking wrote over it.
  *
  * Which records a company is looked for in, and by which words, is what the
  * masking reads them by (`CompaniesOfTheRows`): the texts of the records tied
@@ -35,6 +36,12 @@ const KEPT_BATCH = 200;
 
 /** The lookup a record read for its accounts holds them under. */
 const AT_AN_ACCOUNT = [{ name: 'AccountId', referenceTo: [ACCOUNT] }];
+
+/** A company as a text is read for it. */
+function companyNamed(original: string): KnownValue {
+  const short = shortNameOf(original);
+  return { original, masked: null, ...(short ? { short } : {}) };
+}
 
 /** How the records others point at are read in the org. */
 export interface CompaniesAMaskingLeftReads {
@@ -89,8 +96,7 @@ export class CompaniesAMaskingLeft {
     for (const { Id, Name, LastName } of accounts) {
       if (this.companies.size >= RUN_NAMES_MOST) return;
       if (!mayBeAnId(Id) || typeof Name !== 'string' || Name.trim() === '' || LastName) continue;
-      const short = shortNameOf(Name);
-      this.companies.set(idKey(Id), { original: Name, masked: null, ...(short ? { short } : {}) });
+      this.companies.set(idKey(Id), companyNamed(Name));
     }
   }
 
@@ -168,16 +174,18 @@ export class CompaniesAMaskingLeft {
     }
   }
 
-  /** Whether a text the masking redacted still names a company its record is tied to. */
-  leftIn(text: string, record: Row, before: unknown): boolean {
-    if (typeof before !== 'string' || !this.areSought) return false;
-    return this.accounts.of(record).some((id) => {
-      const company = this.companies.get(idKey(id));
-      return (
-        company !== undefined &&
-        namesCompanyAsIs(before, company) &&
-        namesCompanyAsIs(text, company)
-      );
-    });
+  /**
+   * Whether a text the masking redacted still names a company its record is tied to.
+   *
+   * @param own - What the fields of the record that name its company held, of those it wrote over.
+   */
+  leftIn(text: string, record: Row, before: unknown, own: readonly string[] = []): boolean {
+    if (typeof before !== 'string') return false;
+    const tied = this.areSought
+      ? this.accounts.of(record).flatMap((id) => this.companies.get(idKey(id)) ?? [])
+      : [];
+    return [...tied, ...own.map(companyNamed)].some(
+      (company) => namesCompanyAsIs(before, company) && namesCompanyAsIs(text, company),
+    );
   }
 }
