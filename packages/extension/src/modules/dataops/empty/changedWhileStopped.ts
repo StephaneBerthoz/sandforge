@@ -97,7 +97,8 @@ export function changesNotRead({ unread }: Pick<ChangedWhileStopped, 'unread'>):
 /**
  * The refusal of a run taken up over the work of `found`, unless it is
  * accepted to go. Named by how many they are, as every refusal of people at
- * work: the command line's output and the audit trail keep it.
+ * work: the command line's output and the audit trail keep it. The page says
+ * each sentence in its own language (`emptying-refusals.ts`, in shared).
  */
 export function changedWhileStoppedRefusal(
   orgName: string,
@@ -106,24 +107,22 @@ export function changedWhileStoppedRefusal(
 ): DataOpsEmptyRefusal | undefined {
   const count = found.people.length;
   if (options.accepted === true || count === 0) return undefined;
-  const people = `${found.atLeast ? 'At least ' : ''}${count} ${count === 1 ? 'person' : 'people'}`;
-  const who = found.own
-    ? count === 1
-      ? `${people}, the user SandForge deletes as,`
-      : `${people}, the user SandForge deletes as among them,`
-    : `${people} other than the user SandForge deletes as`;
   const last = lastChangeOf(found.who);
   const accept =
     options.voice === 'page'
-      ? 'tick the box that lets their work be lost'
-      : 'add --accept-people-active';
+      ? 'tick the box that lets it be lost'
+      : 'add --accept-people-active, which lets it be lost,';
   return {
     code: 'PEOPLE_ACTIVE',
-    message:
-      `${who} changed records of these objects in ${orgName} since ${found.since}` +
-      `${last !== undefined ? `, the last at ${last}` : ''}: taking the emptying up would delete ` +
-      `their work${options.hard ? ' for good' : ''}. Look at what they changed, then ${accept} to ` +
-      `take it up all the same${options.hard ? '' : ', or undo the emptying and simulate it again'}. ` +
+    message: [
+      `${found.atLeast ? 'At least ' : ''}${count} ${count === 1 ? 'person' : 'people'} changed ` +
+        `records of these objects in ${orgName} since ${found.since}.`,
+      ...(last !== undefined ? [`The last change was at ${last}.`] : []),
+      ...(found.own ? ['The user SandForge deletes as made some of these changes.'] : []),
+      `Taking the emptying up would delete that work${options.hard ? ' for good' : ''}.`,
+      `Look at what was changed, then ${accept} to take the emptying up all the same` +
+        `${options.hard ? '' : ', or undo it and simulate again'}.`,
       NOTHING_DELETED,
+    ].join(' '),
   };
 }

@@ -1062,14 +1062,9 @@ describe('a cancel, and its resume', () => {
   };
 
   it.each([
-    { on: 'Account', id: SALES.account2, by: fakeId('005', 77), said: '1 person other than the' },
-    {
-      on: 'Account',
-      id: SALES.account2,
-      by: MEMORY_ORG_USER,
-      said: '1 person, the user SandForge',
-    },
-    { on: 'Opportunity', id: SALES.opportunity1, by: fakeId('005', 77), said: '1 person other' },
+    { on: 'Account', id: SALES.account2, by: fakeId('005', 77), own: false },
+    { on: 'Account', id: SALES.account2, by: MEMORY_ORG_USER, own: true },
+    { on: 'Opportunity', id: SALES.opportunity1, by: fakeId('005', 77), own: false },
   ])('asks again, taken up a day later, over the $on $by changed in between', async (each) => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const resumeRunId = await stoppedAfterCases(org);
@@ -1081,8 +1076,12 @@ describe('a cancel, and its resume', () => {
     const refused = await runEmptyAct(onClockOf(org), { resumeRunId, accord: {} });
 
     expect(!refused.ran && refused.refusal.code).toBe('PEOPLE_ACTIVE');
-    expect(!refused.ran && refused.refusal.message).toContain(each.said);
-    expect(!refused.ran && refused.refusal.message).toContain('undo the emptying');
+    const said = refused.ran ? '' : refused.refusal.message;
+    expect(said).toMatch(/^1 person changed records of these objects in /);
+    expect(said.includes('The user SandForge deletes as made some of these changes')).toBe(
+      each.own,
+    );
+    expect(said).toContain('or undo it and simulate again');
     expect(org.sent).toHaveLength(sentBefore);
 
     const resumed = await runEmptyAct(onClockOf(org), {

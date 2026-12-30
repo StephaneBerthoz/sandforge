@@ -45,6 +45,42 @@ const PEOPLE: readonly Wording[] = [
   ),
 );
 
+/** The people whose work a stopped emptying taken up would delete, sentence by sentence. */
+const CHANGED_WHILE_STOPPED: readonly Wording[] = [
+  ...(
+    [
+      ['dataopsEmpty.refused.sinceAtLeast', 'At least '],
+      ['dataopsEmpty.refused.since', ''],
+    ] as const
+  ).map(([key, least]) =>
+    wording(
+      key,
+      `${least}{{number}} [person|people] changed records of these objects in {{name}} since ` +
+        '{{startedAt}}.',
+    ),
+  ),
+  wording('dataopsEmpty.refused.sinceLast', 'The last change was at {{startedAt}}.'),
+  wording(
+    'dataopsEmpty.refused.sinceOwn',
+    'The user SandForge deletes as made some of these changes.',
+  ),
+  wording(
+    'dataopsEmpty.refused.sinceLostForGood',
+    'Taking the emptying up would delete that work for good.',
+  ),
+  wording('dataopsEmpty.refused.sinceLost', 'Taking the emptying up would delete that work.'),
+  wording(
+    'dataopsEmpty.refused.sinceWayUndo',
+    'Look at what was changed, then tick the box that lets it be lost to take the emptying up ' +
+      'all the same, or undo it and simulate again.',
+  ),
+  wording(
+    'dataopsEmpty.refused.sinceWay',
+    'Look at what was changed, then tick the box that lets it be lost to take the emptying up ' +
+      'all the same.',
+  ),
+];
+
 const REFUSALS: readonly Wording[] = [
   // What was not done, which each refusal ends on.
   wording('dataopsEmpty.refused.nothingDeleted', 'Nothing was deleted.'),
@@ -170,6 +206,7 @@ const REFUSALS: readonly Wording[] = [
     ),
   ),
   ...PEOPLE,
+  ...CHANGED_WHILE_STOPPED,
 
   // What changed, or went, since the simulation.
   wording(

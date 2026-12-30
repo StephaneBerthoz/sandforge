@@ -34,6 +34,7 @@ import { syncRunOfBackup } from '../sync/syncRunOfBackup.js';
 import { shortfallSentence } from './backupShortfall.js';
 import { countGaveUp } from './countRefusal.js';
 import { dataOpsEmailsRefusal, dataOpsSaid, type DataOpsEmailsMute } from './dataOpsAutomation.js';
+import { changedWhileStoppedRefusal } from './empty/changedWhileStopped.js';
 import { noUndoRefusal } from './empty/emptyAct.js';
 import { callsUnderway } from './empty/emptyCalls.js';
 import { guardEmpty, hardDeleteRefusal, peopleActiveRefusal } from './empty/emptyGuard.js';
@@ -290,6 +291,21 @@ const workAt = (atLeast: boolean, last: boolean, named: boolean): string =>
       who: last ? [{ userId: '005000000000001', records: 3, lastChangedAt: AT }] : [],
     },
     { voice: 'page', ...(named ? { accepted: ['005000000000009'] } : {}) },
+  )?.message ?? '';
+
+/** An emptying taken up over the work of others, and of its own user when `own`. */
+const workSince = (atLeast: boolean, hard: boolean, own: boolean): string =>
+  changedWhileStoppedRefusal(
+    'Acme UAT',
+    {
+      people: ['005000000000001', '005000000000002'],
+      ...(atLeast ? { atLeast: true as const } : {}),
+      who: hard ? [] : [{ userId: '005000000000001', records: 3, lastChangedAt: AT }],
+      unread: [],
+      since: AT,
+      own,
+    },
+    { hard, voice: 'page' },
   )?.message ?? '';
 
 /** What an act past the day's emails is refused with on the page, by what the mute would do. */
@@ -577,6 +593,18 @@ const WRITTEN: readonly Written[] = [
     () => emailsSaid('empty', { kind: 'notEnough' }),
     ['emailsPast', 'emailsWay', 'emailsMuteShort', 'nothingDone'],
   ],
+  ...[true, false].flatMap((atLeast) =>
+    [true, false].map((hard): Written => [
+      `work done while an emptying${hard ? ' for good' : ''} was stopped${atLeast ? ', maybe more' : ''}`,
+      () => workSince(atLeast, hard, hard),
+      [
+        atLeast ? 'sinceAtLeast' : 'since',
+        ...(hard ? ['sinceOwn', 'sinceLostForGood', 'sinceWay'] : []),
+        ...(hard ? [] : ['sinceLast', 'sinceLost', 'sinceWayUndo']),
+        'nothingDeleted',
+      ],
+    ]),
+  ),
   ...[true, false].flatMap((atLeast) =>
     [true, false].flatMap((named) =>
       [true, false].map((last): Written => [

@@ -125,11 +125,10 @@ describe('changedWhileStoppedRefusal', () => {
     expect(changedWhileStoppedRefusal('dev', found([ADA]), { hard: false })).toEqual({
       code: 'PEOPLE_ACTIVE',
       message:
-        '1 person other than the user SandForge deletes as changed records of these objects in ' +
-        'dev since 2027-01-10T10:00:00.000Z, the last at 2027-01-11T08:00:00.000Z: taking the ' +
-        'emptying up would delete their work. Look at what they changed, then add ' +
-        '--accept-people-active to take it up all the same, or undo the emptying and simulate it ' +
-        'again. Nothing was deleted.',
+        '1 person changed records of these objects in dev since 2027-01-10T10:00:00.000Z. The ' +
+        'last change was at 2027-01-11T08:00:00.000Z. Taking the emptying up would delete that ' +
+        'work. Look at what was changed, then add --accept-people-active, which lets it be lost, ' +
+        'to take the emptying up all the same, or undo it and simulate again. Nothing was deleted.',
     });
   });
 
@@ -139,11 +138,10 @@ describe('changedWhileStoppedRefusal', () => {
       found([ME, ADA, BEN], { own: true, atLeast: true }),
       { hard: true, voice: 'page' },
     );
-    expect(refusal?.message).toMatch(
-      /^At least 3 people, the user SandForge deletes as among them, changed records/,
-    );
-    expect(refusal?.message).toContain('delete their work for good');
-    expect(refusal?.message).toContain('tick the box that lets their work be lost');
+    expect(refusal?.message).toMatch(/^At least 3 people changed records/);
+    expect(refusal?.message).toContain('The user SandForge deletes as made some of these changes.');
+    expect(refusal?.message).toContain('delete that work for good');
+    expect(refusal?.message).toContain('tick the box that lets it be lost');
     expect(refusal?.message).not.toMatch(/undo|--accept/);
   });
 });
