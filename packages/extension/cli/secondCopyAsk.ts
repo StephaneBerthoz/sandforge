@@ -159,14 +159,19 @@ export async function secondCopyStop(
   return goes ? undefined : { code: 'DECLINED', message: 'Nothing was written.' };
 }
 
-/** What the help of a run that inserts says of the flag, on the lines above its next option. */
+/**
+ * What the help of a run that inserts says of the flag, on the lines above its
+ * next option. A clone's `--yes` answers its own question, not this one.
+ */
 export function secondCopyHelp(run: 'run' | 'clone'): string {
-  return `  --accept-second-copy   write although the last ${run} between the same two orgs,
+  return `  --accept-second-copy   write although the last ${run} between the two orgs,
                          as this machine keeps it, created copies of these
                          records that are still in the target: written again,
-                         they are there twice. Without it the ${run} asks at a
-                         terminal, and is refused with --json or elsewhere,
-                         exit 1 (SECOND_COPY_UNCONFIRMED), nothing written;
-                         --dry-run says it              (default: off)
+                         they are there twice. Without it the ${run} asks at
+                         a terminal, and is refused with --json${
+                           run === 'clone' ? ', --yes' : ''
+                         } or
+                         elsewhere, exit 1 (SECOND_COPY_UNCONFIRMED), nothing
+                         written; --dry-run says it     (default: off)
 `;
 }

@@ -1952,6 +1952,9 @@ export class SeedCloneHandler implements DomainHandler {
         );
       };
 
+      /** Per object, its records written without a value a restricted picklist refused. */
+      const withoutFields = new Map<string, WrittenWithoutFields>();
+
       /**
        * Write rows of an object: its outcomes, one per row, and whether a
        * cancel stopped the write. An aborted upload wrote none of them, a REST
@@ -1963,8 +1966,6 @@ export class SeedCloneHandler implements DomainHandler {
        *
        * @param sourceRecords - The records as read, index-aligned with the rows.
        */
-      /** Per object, its records written without a value a restricted picklist refused. */
-      const withoutFields = new Map<string, WrittenWithoutFields>();
       const write = async (
         objectApiName: string,
         writeRecords: Record<string, unknown>[],

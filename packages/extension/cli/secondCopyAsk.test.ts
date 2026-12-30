@@ -4,6 +4,7 @@ import type { EarlierCopies } from '@sandforge/shared';
 import {
   ACCEPT_SECOND_COPY,
   secondCopyArgsOf,
+  secondCopyHelp,
   secondCopyLines,
   secondCopyStop,
   takeBackLine,
@@ -108,5 +109,20 @@ describe('takeBackLine', () => {
     expect(takeBackLine('sync', '/runs/a.ndjson', 'DEV')).toContain(
       '--remove /runs/a.ndjson --target DEV --preview',
     );
+  });
+});
+
+describe('secondCopyHelp', () => {
+  /** The help on one line, as it reads. */
+  const words = (run: 'run' | 'clone'): string => secondCopyHelp(run).replace(/\s+/g, ' ');
+
+  it('says a clone is refused with --yes too, which an Autopilot run does not take', () => {
+    expect(words('clone')).toContain('refused with --json, --yes or elsewhere, exit 1');
+    expect(words('run')).toContain('refused with --json or elsewhere, exit 1');
+  });
+
+  it('holds in the width of a terminal', () => {
+    const lines = [...secondCopyHelp('clone').split('\n'), ...secondCopyHelp('run').split('\n')];
+    expect(lines.filter((line) => line.length > 80)).toEqual([]);
   });
 });
