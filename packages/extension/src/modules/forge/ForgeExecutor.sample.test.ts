@@ -610,6 +610,54 @@ describe('a clone of the whole org that copies a sample of it', () => {
     );
   });
 
+  it('counts gone, once taken up, the records of an object copied whole that the run it resumes had read to its end', async () => {
+    const source = sourceOf(150);
+    const whole = { options: { whole: ['Account'] } };
+    const keepAt = join(plansDir(), 'dry');
+    await orgs(source).executor.execute(
+      graphOf(150, 150),
+      'src',
+      'tgt',
+      () => {},
+      sampleRun(keepAt, budgetOf(400), { ...whole, dryRun: true }),
+    );
+    const plan = await SamplePlan.open(keepAt);
+    expect(plan.manifest.sample.whole.map((w) => w.objectApiName)).toContain('Account');
+    // Ten accounts deleted since, and their contacts with them.
+    for (const [object, rows] of source.rows) source.rows.set(object, rows.slice(0, 140));
+    const file = memoryRunFile();
+    const first = ForgeRunStore.open(file);
+    // Every account, and some of the contacts.
+    const stopping = orgs(source, { stopAfterInserts: () => 160 });
+    await expect(
+      stopping.executor.execute(
+        graphOf(150, 150),
+        'src',
+        'tgt',
+        () => {},
+        sampleRun(keepAt, budgetOf(400), { ...whole, plan, store: first, writeWindow: 20 }),
+      ),
+    ).rejects.toThrow(/aborted/);
+    first.close();
+
+    const store = ForgeRunStore.open(memoryRunFile(file.text()));
+    expect(store.checkpoints().get('Account')).toMatchObject({ done: true });
+    const summary = await orgs(source, { target: stopping.target }).executor.execute(
+      graphOf(150, 150),
+      'src',
+      'tgt',
+      () => {},
+      sampleRun(join(plansDir(), 'unused'), budgetOf(1), { ...whole, store, writeWindow: 20 }),
+    );
+
+    expect(summary.sample?.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      whole: true,
+      kept: 150,
+      written: 140,
+      goneSinceTheSample: 10,
+    });
+  });
+
   it('refuses, writing nothing, a sample its budget holds not one root of, rather than succeed with none', async () => {
     for (const options of [{}, { floor: 0 }]) {
       const { executor, deps } = orgs(sourceOf(150));
@@ -1753,6 +1801,53 @@ describe('a sample of the whole org that draws its price catalog', () => {
       expect(summary.failedCount).toBe(0);
     });
   });
+
+  it.each([1, 0])(
+    'counts gone %i product(s) deleted since its plan took the catalog whole',
+    async (deleted) => {
+      const source = catalogSource();
+      const usd = [currency('USD', 1, true)];
+      const answers = catalogAnswers(usd, usd);
+      source.add('Product2', {
+        Id: fakeId('01t', 'S', LINES + 1),
+        Name: 'Never priced',
+        IsActive: true,
+        IsDeleted: false,
+      });
+      await withCatalog(async () => {
+        const graph = catalogGraph();
+        const products = graph.nodes.find((n) => n.objectApiName === 'Product2');
+        if (products) products.recordCount = LINES + 1;
+        const keepAt = join(plansDir(), 'dry');
+        await orgs(source, { answers }).executor.execute(
+          graph,
+          'src',
+          'tgt',
+          () => {},
+          sampleRun(keepAt, budgetOf(10_000), { dryRun: true }),
+        );
+        const plan = await SamplePlan.open(keepAt);
+        expect(plan.manifest.sample.whole.map((w) => w.objectApiName)).toContain('Product2');
+        if (deleted > 0) source.rows.get('Product2')?.pop();
+
+        const summary = await orgs(source, { answers }).executor.execute(
+          graph,
+          'src',
+          'tgt',
+          () => {},
+          sampleRun(join(plansDir(), 'unused'), budgetOf(1), { plan }),
+        );
+
+        const said = (object: string) =>
+          summary.sample?.objects.find((o) => o.objectApiName === object);
+        expect(said('Product2')).toMatchObject({
+          written: LINES + 1 - deleted,
+          goneSinceTheSample: deleted,
+        });
+        expect(said('PricebookEntry')).toMatchObject({ goneSinceTheSample: 0 });
+      });
+    },
+  );
 
   it('into a target of one currency, sends one price per product and book, the one in the target’s currency, counts at its dry run what it sends, and writes every line', async () => {
     // A source pricing each product in USD, EUR and GBP, into a target of

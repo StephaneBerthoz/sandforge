@@ -3307,6 +3307,8 @@ interface RunSample {
   readonly counts: SamplePlanCounts;
   /** Per object, the ids of the plan the source no longer answered for, by their key. */
   readonly gone: Map<string, Set<string>>;
+  /** Per object read to its end, its rows, by the run and the ones it resumes: see `goneOfAnObjectCopiedWhole`. */
+  readonly readToTheEnd: Map<string, number>;
   /** Per object, the rows held back for a record they cannot be written without that changed since the plan. */
   readonly changed: Map<string, number>;
   /** Per object and lookup, the rows written without it, at a record outside the plan. */
@@ -8335,6 +8337,7 @@ export class ForgeExecutor {
       prefixes,
       counts: manifest.counts ?? { personAccounts: {}, byThePlatform: [] },
       gone: new Map(emptied.map((object) => [object, new Set(ids.get(object))])),
+      readToTheEnd: new Map(emptied.map((object) => [object, 0])),
       changed: new Map(),
       leftEmpty: new Map(),
       reads: new Map(),
@@ -8729,7 +8732,9 @@ export class ForgeExecutor {
         return {
           ...object,
           written: Math.min(object.kept, now + before),
-          goneSinceTheSample: sample.gone.get(object.objectApiName)?.size ?? 0,
+          goneSinceTheSample: object.whole
+            ? this.goneOfAnObjectCopiedWhole(state, object, now + before)
+            : (sample.gone.get(object.objectApiName)?.size ?? 0),
           changedSinceTheSample: sample.changed.get(object.objectApiName) ?? 0,
         };
       }),
@@ -8741,6 +8746,32 @@ export class ForgeExecutor {
           }
         : {}),
     };
+  }
+
+  /**
+   * Of an object a sample copies whole, the records gone from the source since
+   * its plan counted them. The plan holds no id of it: they are what its table
+   * lacks of that count once read to its end, never more than the run left
+   * unwritten. None where the read or the count cannot say: a table read in
+   * part, or counted by the approximation the org gives of a large one.
+   */
+  private goneOfAnObjectCopiedWhole(
+    state: ExecutionState,
+    { objectApiName, kept }: WholeOrgSample['objects'][number],
+    written: number,
+  ): number {
+    const read = state.sample?.readToTheEnd.get(objectApiName);
+    if (
+      read === undefined ||
+      state.cappedObjects.has(objectApiName) ||
+      state.truncatedObjects.has(objectApiName) ||
+      state.graph.nodes.some(
+        (node) => node.objectApiName === objectApiName && node.recordCountApproximate === true,
+      )
+    ) {
+      return 0;
+    }
+    return Math.max(0, kept - Math.max(read, written));
   }
 
   /**
@@ -10417,6 +10448,7 @@ export class ForgeExecutor {
     };
     const bound = pass ? undefined : this.readBound(state, node);
     // Read whole by the run it resumes: nothing left to read of it.
+    if (resumed?.done && !pass) state.sample?.readToTheEnd.set(object, cursor.read);
     if (resumed?.done || (bound !== undefined && cursor.read >= bound)) return;
     // A record type closed to the user the run writes as holds the object
     // back whole, as a run that reads it whole holds it once every row is in.
@@ -10476,8 +10508,10 @@ export class ForgeExecutor {
       state.cursors.delete(object);
       await cursor.pages?.return(undefined);
     }
+    const readToItsEnd = cursor.ended && !cursor.failed && !cursor.cutShort;
+    if (readToItsEnd && !pass) state.sample?.readToTheEnd.set(object, cursor.read);
     // Read to its end: a run that resumes this one reads nothing more of it.
-    if (state.store && cursor.ended && !cursor.failed && !cursor.cutShort && cursor.lastId) {
+    if (state.store && readToItsEnd && cursor.lastId) {
       state.store.checkpoint(
         object,
         { lastId: cursor.lastId, read: cursor.read, ...cursor.lost(), done: true },
@@ -13814,6 +13848,7 @@ export class ForgeExecutor {
         reached,
         () => state.cappedObjects.add(node.objectApiName),
       );
+      if (!cursor) state.sample?.readToTheEnd.set(node.objectApiName, fetched.length);
       // Its statement has no page left: the object is read.
       if (cursor?.ended && fetched.length === 0 && cursor.taken > 0) return false;
       // A pass writes only the rows it is for; the page's last id is where it

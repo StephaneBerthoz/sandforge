@@ -713,6 +713,66 @@ describe('forge:execute of a sample of the whole org', () => {
       });
     });
 
+    /** A target with room for every contact beside the accounts drawn. */
+    const roomForEveryContact = (): void => {
+      Object.assign(limits['tgt-org'] as object, { DataStorageMB: { Max: 10, Remaining: 8 } });
+    };
+
+    it.each([
+      ['emptied', 0],
+      ['left with fewer', 150],
+    ])(
+      'counts gone the records of a table copied whole and %s since, and none short',
+      async (_since, left) => {
+        roomForEveryContact();
+        const wholeContacts = { ...SAMPLE, sample: { whole: ['Contact'] } };
+        await simulate(wholeContacts);
+        const graph = wholeOrgGraph();
+        const contacts = source.rows.get('Contact') ?? [];
+        source.rows.set('Contact', contacts.slice(0, left));
+
+        await execute({
+          config: wholeContacts,
+          graph:
+            left > 0
+              ? graph
+              : {
+                  ...graph,
+                  nodes: graph.nodes.filter((n) => n.objectApiName !== 'Contact'),
+                  edges: graph.edges.filter((e) => e.targetObject !== 'Contact'),
+                  leftOut: [{ objectApiName: 'Contact', reason: 'empty' }],
+                },
+        });
+
+        // Its results said 200 were not written, "the errors below say why", and held none.
+        const { result } = lastAnswer();
+        expect(result.sample).toMatchObject({ drawnBy: 'dryRun' });
+        expect(result).toMatchObject({ status: 'success', errors: [] });
+        expect(result.sample?.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+          whole: true,
+          kept: RECORDS,
+          written: left,
+          goneSinceTheSample: RECORDS - left,
+        });
+      },
+    );
+
+    it('counts gone none of a table copied whole whose records the target refused', async () => {
+      roomForEveryContact();
+      const wholeContacts = { ...SAMPLE, sample: { whole: ['Contact'] } };
+      await simulate(wholeContacts);
+      contactsRefused = 3;
+
+      await execute({ config: wholeContacts });
+
+      const { result } = lastAnswer();
+      expect(result.sample?.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        kept: RECORDS,
+        written: RECORDS - 3,
+        goneSinceTheSample: 0,
+      });
+    });
+
     it('draws its own when the simulation’s plan holds an object the run no longer reaches, and says why', async () => {
       await simulate();
       const graph = wholeOrgGraph();
