@@ -385,7 +385,7 @@ describe('EmptyPreview', () => {
       '1 more of them block the delete and stay.',
     );
     expect(screen.getByTestId('empty-preview-along-may-refuse-Opportunity')).toHaveTextContent(
-      'The org may refuse to delete the records they hang from instead of taking them along: ' +
+      'The org may refuse to delete the records they hang from rather than delete these with them: ' +
         'empty Opportunity too, and they go first.',
     );
     expect(screen.getByTestId('empty-preview-blockers')).toHaveTextContent(

@@ -14653,7 +14653,7 @@
       "unread": "não foi possível ler o que {{org}} executa quando este mascaramento grava ({{why}}), então não se sabe o que dispara",
       "accept": "aceite na etapa que essas automações rodem para mascarar mesmo assim, ou desative-as antes na org",
       "mute": "com as automações silenciadas na etapa, o mascaramento atribui {{names}} ao usuário com que grava, só para esta execução, e o que isso silencia não dispara",
-      "cannotMute": "silenciar as automações na etapa seria recusado: o usuário com que ela grava não pode atribuir conjuntos de permissões (nem Assign Permission Sets nem Manage Users)",
+      "cannotMute": "silenciar as automações na etapa seria recusado: o usuário com que ela grava não pode atribuir conjuntos de permissões (nem Atribuir conjuntos de permissões nem Gerenciar usuários)",
       "smallest": "{{apiNames}} é o menor conjunto de permissões de {{org}} que contém {{apiName}}",
       "holdToo": "também o contêm: {{apiNames}}",
       "assigned": "atribuído ao usuário com que o mascaramento grava, silencia o que {{apiName}} exclui",

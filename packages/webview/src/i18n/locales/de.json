@@ -14653,7 +14653,7 @@
       "unread": "was {{org}} beim Schreiben dieser Maskierung ausführt, war nicht lesbar ({{why}}), was auslöst, ist daher nicht bekannt",
       "accept": "akzeptieren Sie im Schritt, dass diese Automatisierungen laufen, um trotzdem zu maskieren, oder schalten Sie sie zuerst in der Org ab",
       "mute": "mit Stummschaltung im Schritt weist die Maskierung {{names}} dem Benutzer zu, als der sie schreibt, nur für diese Ausführung, und was dadurch stumm ist, löst nicht aus",
-      "cannotMute": "eine Stummschaltung im Schritt würde abgelehnt: Der Benutzer, als der er schreibt, darf keine Berechtigungssätze zuweisen (weder Assign Permission Sets noch Manage Users)",
+      "cannotMute": "eine Stummschaltung im Schritt würde abgelehnt: Der Benutzer, als der er schreibt, darf keine Berechtigungssätze zuweisen (weder „Berechtigungssätze zuweisen“ noch „Benutzer verwalten“)",
       "smallest": "{{apiNames}} ist der kleinste Berechtigungssatz von {{org}}, der {{apiName}} enthält",
       "holdToo": "enthalten es ebenfalls: {{apiNames}}",
       "assigned": "dem Benutzer zugewiesen, als der die Maskierung schreibt, bringt er zum Schweigen, was {{apiName}} ausschließt",

@@ -183,6 +183,7 @@ const TAKES_BACK_SOMETHING_ELSE = [
   [/^automationMute\./, 'the permission sets a run was assigned, as it ends'],
   [/^checkpoint\.refused\.budget\.part\.mute$/, 'the permission sets that mute a rewind'],
   [/^help\.safetyContent$/, 'the same permission sets, in the Help page'],
+  [/^stepWords\.mute\./, 'the permission sets a pipeline step was assigned, as it ends'],
   [/^recovery\.users\.change\./, 'an access a recovery withdraws from a user'],
   [/^reports\.inThisOrg\.(?:kinds\.mute|none\.nextMute)$/, 'the permission sets of a mute'],
   [/^reports\.counts\.goneWithTheRun_/, 'the licenses Salesforce withdraws with them'],

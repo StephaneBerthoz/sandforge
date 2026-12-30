@@ -14653,7 +14653,7 @@
       "unread": "no se pudo leer lo que {{org}} ejecuta cuando este enmascaramiento escribe ({{why}}), así que no se sabe qué se activa",
       "accept": "acepte en el paso que estas automatizaciones se ejecuten para enmascarar igualmente, o desactívelas antes en la org",
       "mute": "con las automatizaciones silenciadas en el paso, el enmascaramiento asigna {{names}} al usuario con el que escribe, solo para esta ejecución, y lo que eso silencia no se activa",
-      "cannotMute": "silenciar las automatizaciones en el paso se rechazaría: el usuario con el que escribe no puede asignar conjuntos de permisos (ni Assign Permission Sets ni Manage Users)",
+      "cannotMute": "silenciar las automatizaciones en el paso se rechazaría: el usuario con el que escribe no puede asignar conjuntos de permisos (ni Asignar conjuntos de permisos ni Gestionar usuarios)",
       "smallest": "{{apiNames}} es el conjunto de permisos más pequeño de {{org}} que contiene {{apiName}}",
       "holdToo": "también lo contienen: {{apiNames}}",
       "assigned": "asignado al usuario con el que escribe el enmascaramiento, silencia lo que {{apiName}} excluye",

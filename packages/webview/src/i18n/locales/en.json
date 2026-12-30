@@ -14603,7 +14603,7 @@
         "automationMuted": "in the step, accept that what no bypass keeps quiet runs, and confirm the step again to rewind all the same",
         "noUndo": "in the step, accept deletions Undo couldn't bring back, and confirm the step again to rewind all the same",
         "recreate": "in the step, accept records made again with new Ids, and confirm the step again to rewind all the same",
-        "unseen": "in the step, accept deletions that take along what the user can't see, and confirm the step again to rewind all the same",
+        "unseen": "in the step, accept deletions that also delete what the user can't see, and confirm the step again to rewind all the same",
         "maxRecords": "preview the rewind, then raise the step's limit of records to what it rewinds and confirm it again",
         "whenActive": "run it once they are done, or let the step run while others work in the org, and confirm it again"
       },
@@ -14856,7 +14856,7 @@
       "along": "Records of other objects deleted along with them",
       "alongLine": "{{records}} {{object}}, by {{via}}",
       "alongBlocking": "{{records}} more of them block the delete and stay.",
-      "alongMayRefuse": "The org may refuse to delete the records they hang from instead of taking them along: empty {{object}} too, and they go first.",
+      "alongMayRefuse": "The org may refuse to delete the records they hang from rather than delete these with them: empty {{object}} too, and they go first.",
       "alongNotRead": "Routes through {{objects}} were not read: there may be more.",
       "likelyTitle": "What the org would refuse, and what the run does about it",
       "likely": {
