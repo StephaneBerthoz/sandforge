@@ -196,6 +196,12 @@ import { namesElsewhereSaid } from '../src/modules/dataops/namesElsewhere.js';
 import { getQueryLimits, resolveOrgTier } from '../src/core/common/queryLimits.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
+import {
+  OF_AN_ENVIRONMENT,
+  bytesFreeUnder,
+  ofAnEnvironment,
+  type OfAnEnvironment,
+} from './dataopsOfAnEnvironment.js';
 import { parseCopiesArgs, runCopies } from './dataopsCopies.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
@@ -383,6 +389,11 @@ Options:
                          the one sandforge backup reads and lists (default:
                          ~/.sandforge/backups, under the folder
                          SANDFORGE_JOURNAL_DIR names when it is set)
+  --environment <file>   with --dry-run: the environment file the rules come from,
+                         which the lines that say how to add one name in place of
+                         --rules' own; sandforge env gives it, with
+  --run-store <dir>      the store the runs of its resource keep, named and its
+                         disk measured in place of --store's
   --max-records <n>      most records of the object a snapshot holds, as
                          sandforge.backup.maxRecordsPerObject sets it; a run with
                          more writes nothing, and a dry run says so — past it,
@@ -603,7 +614,7 @@ interface FileRules {
 }
 
 /** Everything the command line settled. */
-interface CliArgs extends StagingArgs {
+interface CliArgs extends StagingArgs, OfAnEnvironment {
   org: string;
   mode: Mode;
   /** With `--dry-run`: what a resume would do, not a run. */
@@ -691,6 +702,8 @@ const FLAGS: CommandFlags = {
     '--max-age-days',
     '--out',
     ACCEPT_UNREAD_JOB,
+    OF_AN_ENVIRONMENT.file,
+    OF_AN_ENVIRONMENT.store,
   ],
 };
 
@@ -866,7 +879,10 @@ export function parseArgs(
         '--purge-history.',
     );
   }
+  const environment = ofAnEnvironment(get, dryRun);
+  if ('refusal' in environment) refuseLine(environment.refusal);
   const common = {
+    ...environment,
     org,
     verify,
     ...(out !== undefined ? { out } : {}),
@@ -2073,7 +2089,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   };
   log(
     `sandforge dataops  ${args.org} (${identity.isSandbox ? 'sandbox' : identity.orgType || 'production'})` +
-      `  store: ${args.storeDir}`,
+      `  store: ${args.runStore ?? args.storeDir}`,
   );
   const pageSize = getQueryLimits(resolveOrgTier(identity.isSandbox)).defaultQueryLimit;
   /** Of a masking or a restore on a production org, the refusal it meets there, before the handler acts. */
@@ -2152,6 +2168,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     nextId: () => `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   } as never;
   const handler = new DataOpsHandler(handlerDeps);
+  const { runStore, environment } = args;
+  if (runStore !== undefined) handler.setFreeBytes(() => bytesFreeUnder(runStore));
   // What the template leaves, read by a dry run: the panel's own handler of it.
   const templateHandler = new DataOpsTemplateHandler(handlerDeps);
   // Every snapshot the retention removes, or would after a dry run, is said on
@@ -2765,7 +2783,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       template,
       coverage.payload ?? {},
       preview.payload ?? {},
-      args.slices ? { store: args.storeDir } : undefined,
+      args.slices ? { store: args.runStore ?? args.storeDir } : undefined,
       args.org,
     )) {
       log(line);
@@ -2794,10 +2812,14 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     } else if (gaps !== undefined) {
       // Of a rules file, the rules it leaves go back to that file: the
       // template a dry run holds is in no store to export.
-      const fromFile =
+      const ofFile =
         args.rulesFile !== undefined
           ? { path: args.rulesFile, ...(savedAs !== undefined ? { savedAs } : {}) }
           : undefined;
+      const fromFile =
+        environment !== undefined
+          ? { environment, ...(args.rules !== undefined ? { set: args.rules.name } : {}) }
+          : ofFile;
       for (const line of gapLines(
         gaps.payload as unknown as MaskingTemplateGaps,
         template.id,

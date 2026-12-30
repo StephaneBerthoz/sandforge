@@ -108,15 +108,17 @@ function objectsOf(template: ListedAnonymizationTemplate): string[] {
  * Field names and counts, never a value.
  *
  * @param templateId - The template the run masks with, which the line exports.
- * @param rulesFile - Of a run given `--rules`, the file, which the line sends
- *   the rules back to, and the name a run saves them under when it saves
- *   them: the template a dry run holds for itself is in no store, and
- *   `templates --export` of its id failed.
+ * @param from - Of a run given `--rules`, the file, which the line sends the
+ *   rules back to, and the name a run saves them under when it saves them: the
+ *   template a dry run holds for itself is in no store, and `templates
+ *   --export` of its id failed. Of the masking of an environment, its file, and
+ *   the set of it the rules are; none when its resource names a template: the
+ *   rules file the environment wrote was gone once its plan ended.
  */
 export function gapLines(
   gaps: MaskingTemplateGaps,
   templateId: string,
-  rulesFile?: { path: string; savedAs?: string },
+  from?: { path: string; savedAs?: string } | { environment: string; set?: string },
 ): string[] {
   const head =
     `  personal fields no rule of the template masks (the inventory read the last ` +
@@ -174,22 +176,33 @@ export function gapLines(
       `    ${object}: not read, past the ${COMPLIANCE_MAX_OBJECTS} objects one read takes`,
     );
   }
-  if (rulesFile !== undefined) {
-    const file = typedWord(rulesFile.path);
-    lines.push(
-      `  to mask them too, add these rules to ${file} and run with --rules ${file}` +
-        (rulesFile.savedAs !== undefined
-          ? `: a run saves them in the store as template "${rulesFile.savedAs}"`
-          : ''),
-    );
-    return lines;
-  }
-  lines.push(
-    '  to mask them too, write the template to a file ' +
-      `(${commandOf('dataops')} templates --export ${templateId} --out <file>), add these rules ` +
-      'to it, and run with --rules <file>',
-  );
+  lines.push(`  to mask them too, ${wayToAdd(templateId, from)}`);
   return lines;
+}
+
+/** How the rules a template leaves are added to those a run masks with: see {@link gapLines}. */
+function wayToAdd(templateId: string, from: Parameters<typeof gapLines>[2]): string {
+  const exported = `${commandOf('dataops')} templates --export ${templateId}`;
+  if (from === undefined) {
+    return (
+      `write the template to a file (${exported} --out <file>), add these rules ` +
+      'to it, and run with --rules <file>'
+    );
+  }
+  if ('environment' in from) {
+    const file = typedWord(from.environment);
+    return from.set !== undefined
+      ? `add these rules to masking.${from.set}.rules in ${file}`
+      : `write the template's rules (${exported} prints them) and these in a set under masking: in ` +
+          `${file}, and name that set in the resource's rules`;
+  }
+  const file = typedWord(from.path);
+  return (
+    `add these rules to ${file} and run with --rules ${file}` +
+    (from.savedAs !== undefined
+      ? `: a run saves them in the store as template "${from.savedAs}"`
+      : '')
+  );
 }
 
 /** One line of the list: the id, the name, its rules and objects, whether it ships. */

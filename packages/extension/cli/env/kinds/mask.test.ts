@@ -318,6 +318,18 @@ describe('the lines of a mask resource', () => {
       '--json',
     ]);
     expect(maskApplyLine(input).slice(-2)).toEqual(['--yes', '--json']);
+    // A plan's own rules file and store are gone once it ends: its lines name these.
+    expect(
+      maskDryRunLine({ ...input, environment: '/p/sandforge.yaml', runStore: '/kept' }),
+    ).toEqual([
+      ...maskDryRunLine(input).slice(0, -2),
+      '--environment',
+      '/p/sandforge.yaml',
+      '--run-store',
+      '/kept',
+      '--dry-run',
+      '--json',
+    ]);
     expect(() => maskApplyLine({ ...input, target: '-x' })).toThrow('reads as a flag');
   });
 

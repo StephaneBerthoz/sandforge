@@ -321,6 +321,19 @@ describe('gapLines', () => {
     );
   });
 
+  it('sends those of an environment to the rules of its set, in its own file', () => {
+    const file = '/work/qa sandbox/sandforge.yaml';
+
+    expect(gapLines(gaps, 'tpl-rules-file', { environment: file, set: 'passport' }).at(-1)).toBe(
+      `  to mask them too, add these rules to masking.passport.rules in ${typedWord(file)}`,
+    );
+    // Its resource masks with a template that ships: a set of the file's takes its place.
+    const ships = gapLines(gaps, 'tpl-gdpr-standard', { environment: file }).at(-1);
+    expect(ships).toMatch(/templates --export tpl-gdpr-standard prints/);
+    expect(ships).toContain(`under masking: in ${typedWord(file)}`);
+    expect(ships).not.toContain('--rules');
+  });
+
   it('says in one line a template that leaves nothing, the org’s classification read', () => {
     const covered: MaskingTemplateGaps['objects'][number] = {
       status: 'scanned',

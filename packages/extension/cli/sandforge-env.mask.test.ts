@@ -193,6 +193,18 @@ async function plan(...flags: string[]): Promise<{ code: number; plan: EnvPlan; 
   return { code: ran.code, plan: envPlanSchema.parse(ran.answer), said: ran.said };
 }
 
+/** What the masking's script says on stderr as the plan runs it dry, which the plan relays. */
+async function saidOfThePlan(): Promise<string> {
+  const said: string[] = [];
+  const runner: CommandRunner = async (script, args, signal, told) => {
+    const ran = await world.runner(script, args, signal, told);
+    if (script === 'sandforge-dataops') said.push(ran.stderr);
+    return ran;
+  };
+  await run(['plan', '--org', 'TGT', '--json'], { runner });
+  return said.join('');
+}
+
 async function apply(...flags: string[]) {
   const ran = await run(['apply', '--org', 'TGT', '--yes', '--json', ...flags]);
   return { ...ran, result: envRunResultSchema.parse(ran.answer) };
@@ -326,6 +338,41 @@ describe('a mask resource', () => {
     // Its dry run kept nothing beside the state, which no plan writes.
     expect(existsSync(await storeDirOf())).toBe(false);
     expect((await stateOf()).state).toBeUndefined();
+  });
+
+  it('says, in the plan of a masking, its file and the store its runs keep, never the folder the plan deletes', async () => {
+    writeFile(file({ slices: true, maxRecords: 100 }));
+
+    const said = await saidOfThePlan();
+
+    const here = typedWord(join(project, 'sandforge.yaml'));
+    expect(said).toContain(
+      `  to mask them too, add these rules to masking.contact-points.rules in ${here}\n`,
+    );
+    expect(said).toContain(`sandforge dataops  TGT (sandbox)  store: ${await storeDirOf()}\n`);
+    expect(said).toMatch(/disk: about \d+ bytes in /);
+    expect(said).not.toContain('sandforge-env-plan-');
+  });
+
+  it('gives its file and that store too to the masking of a template that ships, and neither to a run', async () => {
+    writeFile(file({ rules: { template: 'tpl-sandbox-scrub' } }, { masking: undefined }));
+
+    const said = await saidOfThePlan();
+
+    const [line] = world.calls.filter((call) => call.script === 'sandforge-dataops');
+    expect(line?.args.slice(-6)).toEqual([
+      '--environment',
+      join(project, 'sandforge.yaml'),
+      '--run-store',
+      await storeDirOf(),
+      '--dry-run',
+      '--json',
+    ]);
+    expect(said).not.toContain('sandforge-env-plan-');
+    writeFile(file());
+    await apply();
+    expect(maskings().flat()).not.toContain('--environment');
+    expect(maskings()).toHaveLength(1);
   });
 
   it('masks after a snapshot of what it writes over, the state keeping the snapshot’s id, and leaves the others as they were', async () => {

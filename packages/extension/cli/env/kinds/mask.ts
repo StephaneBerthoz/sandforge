@@ -106,6 +106,7 @@ import { withoutRecordIds } from '../../relayedLines.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingWaiting, maskingsLeftNotes } from './maskingsLeft.js';
 import { isMaskingVerification } from '../../verificationWords.js';
+import { OF_AN_ENVIRONMENT } from '../../dataopsOfAnEnvironment.js';
 import { commandOf, typedWord } from '../../invocation.js';
 import { DONE_EXIT } from '../../exitCodes.js';
 import { STOP_SIGNALS, stopExitCode } from '../../stopSignals.js';
@@ -378,9 +379,32 @@ function maskSwitches(input: MaskLine): string[] {
   ];
 }
 
-/** The line of a mask resource's dry run: what a run would mask, nothing written. */
-export function maskDryRunLine(input: MaskLine): string[] {
-  return [...maskSwitches(input), '--dry-run', '--json'];
+/** What the line of a mask resource's dry run is given: see {@link maskDryRunLine}. */
+export interface MaskDryRunLine extends MaskLine {
+  /** The environment's file, which its lines name in place of the rules file of the plan. */
+  environment?: string;
+  /** The store the resource's runs keep, which they name in place of the plan's own. */
+  runStore?: string;
+}
+
+/**
+ * The line of a mask resource's dry run: what a run would mask, nothing
+ * written. The rules file and the store a plan gives it are gone once the
+ * plan ends: what it says to its reader names the environment's own.
+ */
+export function maskDryRunLine(input: MaskDryRunLine): string[] {
+  const { environment, runStore } = input;
+  return [
+    ...maskSwitches(input),
+    ...(environment !== undefined
+      ? [OF_AN_ENVIRONMENT.file, valueOf(OF_AN_ENVIRONMENT.file, environment)]
+      : []),
+    ...(runStore !== undefined
+      ? [OF_AN_ENVIRONMENT.store, valueOf(OF_AN_ENVIRONMENT.store, runStore)]
+      : []),
+    '--dry-run',
+    '--json',
+  ];
 }
 
 /**

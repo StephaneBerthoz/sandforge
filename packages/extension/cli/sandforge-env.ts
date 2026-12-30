@@ -1221,6 +1221,8 @@ function expiredLine(expired: EnvStateExpired): string {
 
 /** What the plan, the apply and the destroy share once the org is typed and the state read. */
 interface Prepared {
+  /** The environment's file, as the line names it. */
+  file: string;
   resolved: EnvFileResolved;
   store: EnvStore;
   journalDir: string;
@@ -1421,6 +1423,7 @@ async function prepare(
     }
   }
   return {
+    file: args.file,
     resolved,
     store,
     journalDir,
@@ -1787,6 +1790,7 @@ async function dryRun(
   acceptOtherMasking = false,
 ): Promise<Record<string, EnvDryRun>> {
   const { resolved, target, state, store } = prepared;
+  const maskStores = maskStoresOf(prepared);
   const dryRuns: Record<string, EnvDryRun> = {};
   // A mask resource kept is dry-run too: its dry run is what reads the
   // records its condition selects now, against those it masked. So is a
@@ -1894,8 +1898,15 @@ async function dryRun(
           ...(goneFirstFile !== undefined ? { goneFirstFile } : {}),
           ...(rootsPlanFile !== undefined ? { rootsPlanFile } : {}),
           // A store of the plan's own: a dry run saves the rules as a template,
-          // and the resource's store keeps what its runs did alone.
-          ...(resource.kind === 'mask' ? { store: join(folder, `${resource.name}.dataops`) } : {}),
+          // and the resource's store keeps what its runs did alone. What it
+          // says names the file and that store, not a folder gone by then.
+          ...(resource.kind === 'mask'
+            ? {
+                store: join(folder, `${resource.name}.dataops`),
+                environment: prepared.file,
+                runStore: maskStores[resource.name],
+              }
+            : {}),
           ...(replacesRun !== undefined ? { replacesRun } : {}),
           ...(acceptUserEmails ? { acceptUserEmails: true } : {}),
           checkpointStore: envCheckpointStoreOf(prepared.journalDir),

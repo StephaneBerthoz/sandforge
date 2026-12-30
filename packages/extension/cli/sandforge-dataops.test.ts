@@ -440,6 +440,21 @@ describe('sandforge-dataops', () => {
       expect(parseArgs(argv(...line, '--dry-run'))).not.toHaveProperty('resume');
     });
 
+    it('reads the file and the store of an environment on a dry run alone, a run saying neither', () => {
+      const line = ['anonymize', '--org', 'O', '--object', 'Contact', '--template', 't'];
+      const own = ['--environment', 'sandforge.yaml', '--run-store', '/kept'];
+      expect(parseArgs(argv(...line, ...own, '--dry-run'))).toMatchObject({
+        environment: 'sandforge.yaml',
+        runStore: '/kept',
+      });
+      expect(refuse(...line, ...own)).toEqual({
+        code: 2,
+        message: expect.stringContaining(
+          '--environment and --run-store: a dry run alone says it. Add --dry-run, or leave it out.',
+        ),
+      });
+    });
+
     it('reads a rules file as the panel saves rules, named after the file when it names none', () => {
       const file = join(store, 'contact-rules.json');
       writeFileSync(file, JSON.stringify([{ fieldPattern: 'Contact.Email', ruleType: 'hash' }]));

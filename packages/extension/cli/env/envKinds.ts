@@ -408,6 +408,10 @@ export interface EnvDryRunContext {
   goneFirstFile?: string;
   /** The DataOps store a mask resource's script keeps its snapshots and its template in. */
   store?: string;
+  /** Of a mask resource's dry run, the environment's file, which its lines name. */
+  environment?: string;
+  /** Of a mask resource's dry run, the store its runs keep, which its lines name. */
+  runStore?: string;
   /**
    * The draws a seed's dry run is seeded with when the file pins none: a
    * saved plan's, so that its dry run draws again what the plan counted.
@@ -493,6 +497,8 @@ export function dryRunLineOf(
           run: resource.run,
           rulesFile: context.templateFile,
           store: storeOf(resource, context),
+          ...(context.environment !== undefined ? { environment: context.environment } : {}),
+          ...(context.runStore !== undefined ? { runStore: context.runStore } : {}),
         }),
       };
     case 'users':
