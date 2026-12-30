@@ -217,4 +217,24 @@ describe('RealtimeApplier — the amount of a price that uses the standard one',
     expect(decided).toMatchObject({ success: true, left: { values: { UnitPrice: 77 } } });
     expect(target.followed()).toEqual({ HELD: 77 });
   });
+
+  it('leaves the prices of the first call written where the second is never answered', async () => {
+    const { target, standard, follower, own } = catalog();
+    const { applier, write } = session(target);
+    const goes = write.getMockImplementation()!;
+    write.mockImplementationOnce(goes).mockRejectedValueOnce(new Error('ECONNRESET'));
+
+    const { results, written } = await applier.apply([
+      repriced(follower, { UnitPrice: 12 }),
+      repriced(standard, { UnitPrice: 12 }),
+      repriced(own, { UnitPrice: 9 }),
+    ]);
+
+    expect(results).toEqual([
+      { outcome: 'failed', error: 'ECONNRESET' },
+      { outcome: 'applied' },
+      { outcome: 'applied' },
+    ]);
+    expect(written.map(({ recordId }) => recordId)).toEqual([standard['Id'], own['Id']]);
+  });
 });

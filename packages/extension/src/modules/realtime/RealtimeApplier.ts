@@ -932,6 +932,23 @@ export class RealtimeApplier {
     return outcomes[0] ?? { success: false, errors: [this.say(SESSION_TEXTS.noAnswer)] };
   }
 
+  /**
+   * What the target answered of `records`, sent in one write. One that throws
+   * answers for each of its own alone: the writes before it are told as made.
+   */
+  private async sent(
+    config: SyncObjectConfig,
+    records: Record<string, unknown>[],
+    leaves: LeavesToTarget | undefined,
+  ): Promise<OperationOutcome[]> {
+    try {
+      return (await this.deps.write(config, records, this.contactPoints, leaves)).outcomes;
+    } catch (err: unknown) {
+      const errors = [extractErrorMessage(err)];
+      return records.map(() => ({ success: false, errors }));
+    }
+  }
+
   /** Creations, updates, restores. */
   private async applyUpserts(
     changes: Change[],
@@ -1160,24 +1177,14 @@ export class RealtimeApplier {
       const byKey = turn.filter((w) => !updated(w));
       if (byKey.length > 0) {
         const records = byKey.map((w) => w.record);
-        const { outcomes } = await this.deps.write(
-          this.objectConfig,
-          records,
-          this.contactPoints,
-          late?.leaves,
-        );
+        const outcomes = await this.sent(this.objectConfig, records, late?.leaves);
         noteCopies(byKey, outcomes);
         byKey.forEach((w, i) => settle(w, outcomes[i]));
       }
       const byId = turn.filter(updated);
       if (byId.length > 0) {
         const records = byId.map((w) => this.byItsId(w, w.direct));
-        const { outcomes } = await this.deps.write(
-          this.updateConfig,
-          records,
-          this.contactPoints,
-          late?.leaves,
-        );
+        const outcomes = await this.sent(this.updateConfig, records, late?.leaves);
         noteCopies(byId, outcomes);
         byId.forEach((w, i) => settle(w, outcomes[i]));
       }
