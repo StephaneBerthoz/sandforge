@@ -1576,6 +1576,11 @@ under `--json`). The line that masks them follows.
   whole". The ways above are given for records known to be there alone, and the
   emails of an org that has none are not named. A run held to a number of
   requests makes them with what it leaves of them, and says when it does not
+- **An org slow to count them.** The Masking tab waits two minutes for what a
+  masking changes, and says there what failed, with **Retry**. Of these two
+  minutes it gives 45 seconds to the counts of tied records: past them, each is
+  said not counted (`COUNT_TIMED_OUT`), the rest of the tab is drawn, and the
+  run says the counts that came meanwhile
 
 ### Masking in slices
 

@@ -3779,6 +3779,7 @@
       "inOrg": "Rows in the org",
       "inBackup": "Rows in the backup",
       "notCounted": "Not counted",
+      "unread": "What a masking changes in {{org}} was not counted, nor compared with its latest backup: {{reason}}",
       "archived": "Records Salesforce archived are among them, and the run masks them too: {{objects}}.",
       "shortfall": "Masked for good past what the backup holds: {{objects}}.",
       "notWritable": "A restore leaves these fields as the org holds them, as the user SandForge connects as may not write them: {{fields}}.",

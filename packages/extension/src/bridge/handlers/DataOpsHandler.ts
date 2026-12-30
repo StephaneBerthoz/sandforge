@@ -311,7 +311,7 @@ import {
 } from '../../modules/dataops/neverChangedOnResume.js';
 import { tiedSentence } from '../../modules/dataops/tiedWords.js';
 import { otherObjectsSentence } from '../../modules/dataops/otherObjectsWords.js';
-import { TiedCounts } from './tiedCounts.js';
+import { PAGE_WAITS_MS, TiedCounts } from './tiedCounts.js';
 import {
   COUNT_FAILED,
   countGaveUp,
@@ -8274,7 +8274,7 @@ export class DataOpsHandler implements DomainHandler {
       );
       const plan = await planOnce?.();
       const tied = await this.tied.count({ conn, described }, parsed.orgId, filled, {
-        ...(command ? { requests: command } : {}),
+        ...(command ? { requests: command } : { withinMs: PAGE_WAITS_MS }),
         ...(plan ? { plan } : {}),
       });
       if (plan) {

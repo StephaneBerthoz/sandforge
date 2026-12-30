@@ -3779,6 +3779,7 @@
       "inOrg": "Zeilen in der Org",
       "inBackup": "Zeilen in der Sicherung",
       "notCounted": "Nicht gezählt",
+      "unread": "Was eine Maskierung in {{org}} ändert, wurde weder gezählt noch mit der letzten Sicherung der Org verglichen: {{reason}}",
       "archived": "Darunter sind von Salesforce archivierte Datensätze, und der Lauf maskiert auch sie: {{objects}}.",
       "shortfall": "Endgültig maskiert über das hinaus, was die Sicherung enthält: {{objects}}.",
       "notWritable": "Eine Wiederherstellung lässt diese Felder so, wie die Org sie enthält, da der Benutzer, mit dem sich SandForge verbindet, sie nicht schreiben darf: {{fields}}.",

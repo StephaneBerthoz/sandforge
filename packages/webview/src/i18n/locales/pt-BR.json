@@ -3779,6 +3779,7 @@
       "inOrg": "Linhas na org",
       "inBackup": "Linhas no backup",
       "notCounted": "Não contado",
+      "unread": "O que um mascaramento altera em {{org}} não foi contado nem comparado com o último backup da org: {{reason}}",
       "archived": "Entre eles há registros arquivados pelo Salesforce, e a execução também os mascara: {{objects}}.",
       "shortfall": "Mascarado de vez além do que o backup contém: {{objects}}.",
       "notWritable": "Uma restauração deixa estes campos como a org os contém, pois o usuário com que o SandForge se conecta não pode gravá-los: {{fields}}.",

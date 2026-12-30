@@ -85,6 +85,38 @@ describe('TiedCounts', () => {
     expect(await atEnd(false)).toEqual(TIED);
   });
 
+  it('keeps a preview waiting no longer than it says, and gives the run the counts that came after', async () => {
+    vi.useFakeTimers();
+    try {
+      const counts = new TiedCounts();
+      const slow = org();
+      const { query } = slow.conn;
+      slow.conn.query = (async (soql: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 90_000));
+        return query(soql);
+      }) as unknown as typeof query;
+
+      const asked = counts.count(slow, 'org-1', CONTACTS, { withinMs: 45_000 });
+      await vi.advanceTimersByTimeAsync(45_000);
+      const said = await asked;
+      expect(said.map(({ objectApiName }) => objectApiName)).toContain('Task');
+      expect(said.every((one) => one.records === null && one.unread === 'COUNT_TIMED_OUT')).toBe(
+        true,
+      );
+
+      await vi.advanceTimersByTimeAsync(45_000);
+      const run = org();
+      expect(await (await counts.ofRun(run, 'org-1', CONTACTS, FREE))(false)).toEqual(TIED);
+      expect(run.sent).toEqual([]);
+
+      // Those that come in time leave no timer behind.
+      expect(await counts.count(org(), 'org-1', CONTACTS, { withinMs: 45_000 })).toEqual(TIED);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stands for one run alone: the next one counts what the first left', async () => {
     const counts = new TiedCounts();
     await counts.count(org(), 'org-1', CONTACTS);

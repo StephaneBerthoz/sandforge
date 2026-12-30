@@ -2851,7 +2851,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     }
     emit('resume', refusedJson([refused]));
     fail(refused.message);
-    if (resumeGone === true && handler.waiting.withdrawn(args.org, String(resumeRefusedRun))) {
+    if (
+      coverage.payload?.resumeGone === true &&
+      handler.waiting.withdrawn(args.org, String(resumeRefusedRun))
+    ) {
       log(
         `Masking run ${resumeRefusedRun} is withdrawn: it waits no more, with nothing to give up.`,
       );

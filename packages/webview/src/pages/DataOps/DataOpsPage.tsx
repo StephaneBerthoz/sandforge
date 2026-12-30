@@ -56,6 +56,7 @@ import {
   EmptyPanel,
 } from './dataOpsParts';
 import type { SliceRun } from './AnonymizePanel';
+import { CoverageUnread } from './CoverageUnread';
 import {
   isDataOpsTab,
   landingOf,
@@ -556,6 +557,8 @@ export const DataOpsPage: React.FC = () => {
     {
       responseType: 'dataops:anonymize:coverage:response',
       errorType: 'dataops:error',
+      // A count per object, and those of the records tied to them: as long as a resume waits.
+      timeoutMs: 120_000,
       skip: !coverageShown,
       dropOnChange: true,
     },
@@ -1339,6 +1342,9 @@ export const DataOpsPage: React.FC = () => {
             </div>
           )}
 
+          {activeTab === 'anonymize' && !tabLoading && orgName && (
+            <CoverageUnread orgName={orgName} coverage={coverageQuery} />
+          )}
           {activeTab === 'anonymize' && !tabLoading && (
             <AnonymizePanel
               orgName={orgName}

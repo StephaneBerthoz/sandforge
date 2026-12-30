@@ -143,7 +143,9 @@ let mockPreviewMutationState = {
 
 /** What `dataops:anonymize:coverage` answers, and how the page last asked it. */
 let mockCoverageData: Record<string, unknown> | null = null;
+let mockCoverageError: string | null = null;
 let coverageAsked: { payload?: Record<string, unknown>; skip?: boolean } | null = null;
+let coverageWait: number | undefined;
 const mockCoverageRefetch = vi.fn();
 
 /** The maskings that stopped, as `dataops:maskings-waiting` answers them: none unless a test sets them. */
@@ -157,7 +159,7 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (
     type: string,
     payload?: Record<string, unknown>,
-    options?: { skip?: boolean },
+    options?: { skip?: boolean; timeoutMs?: number },
   ) => {
     if (type === 'backup:list') {
       return mockBackupsQueryState;
@@ -174,7 +176,13 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
     }
     if (type === 'dataops:anonymize:coverage') {
       coverageAsked = { payload, skip: options?.skip };
-      return { data: mockCoverageData, loading: false, error: null, refetch: mockCoverageRefetch };
+      coverageWait = options?.timeoutMs;
+      return {
+        data: mockCoverageData,
+        loading: false,
+        error: mockCoverageError,
+        refetch: mockCoverageRefetch,
+      };
     }
     return { data: null, loading: false, error: null, refetch: vi.fn() };
   },
@@ -1715,6 +1723,20 @@ describe('DataOpsPage', () => {
       });
       expect(screen.getByTestId('restore-coverage-shortfall').textContent).toContain('Contact');
       mockCoverageData = null;
+    });
+
+    it('waits for those counts as long as a resume does, and says on the tab that they did not come', async () => {
+      mockCoverageError = 'No answer in time.';
+      await openTemplate();
+
+      expect(coverageWait).toBe(120_000);
+      const said = screen.getByTestId('coverage-unread');
+      expect(said.textContent).toContain('dev1 was not counted');
+      expect(said.textContent).toContain('No answer in time.');
+      mockCoverageRefetch.mockClear();
+      fireEvent.click(screen.getByTestId('coverage-retry'));
+      expect(mockCoverageRefetch).toHaveBeenCalledTimes(1);
+      mockCoverageError = null;
     });
 
     it('resumes the run that stopped short from where it stopped, naming it', async () => {

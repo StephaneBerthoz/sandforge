@@ -3779,6 +3779,7 @@
       "inOrg": "Filas en la org",
       "inBackup": "Filas en el respaldo",
       "notCounted": "Sin contar",
+      "unread": "Lo que un enmascaramiento cambia en {{org}} no se contó ni se comparó con su última copia de seguridad: {{reason}}",
       "archived": "Entre ellos hay registros archivados por Salesforce, y la ejecución también los enmascara: {{objects}}.",
       "shortfall": "Enmascarado para siempre más allá de lo que contiene el respaldo: {{objects}}.",
       "notWritable": "Una restauración deja estos campos como los tiene la org, porque el usuario con el que se conecta SandForge no puede escribirlos: {{fields}}.",

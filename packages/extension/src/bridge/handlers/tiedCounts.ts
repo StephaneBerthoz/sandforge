@@ -9,7 +9,9 @@
  * its preview when it had one, and asks the org nothing more.
  *
  * Held to a number of requests, a run masks with them first: these counts take
- * what it leaves, and are said not made where it leaves too few.
+ * what it leaves, and are said not made where it leaves too few. A page waits
+ * for them no longer than it says: what else it counted is not held up by an
+ * org slow to count its tasks.
  */
 
 import type { Connection } from 'jsforce';
@@ -28,6 +30,12 @@ import {
 /** How long the counts of a preview stand for the run it precedes. */
 const KEPT_MS = 60 * 60_000;
 
+/** How long the page waits for these counts, of the two minutes it waits for them and the others. */
+export const PAGE_WAITS_MS = 45_000;
+
+/** What they are said not made for when they take longer, beside the codes of the org. */
+const TIMED_OUT = 'COUNT_TIMED_OUT';
+
 /** An object a masking masks, and the filter its rows are held to. */
 interface MaskedWork {
   objectName: string;
@@ -45,6 +53,9 @@ export class TiedCounts {
   /** The last counts of each org, and what they are of. */
   private readonly kept = new Map<string, { of: string; at: number; tied: MaskingTiedObject[] }>();
 
+  /** The counts on their way for each org's next run: none is kept past the run that began without them. */
+  private readonly asked = new Map<string, object>();
+
   constructor(private readonly now: () => number = Date.now) {}
 
   /**
@@ -53,15 +64,16 @@ export class TiedCounts {
    * @param held - The requests of the command the preview is part of, if it
    *   is, and the plan of its run: the counts are added to what it sends.
    *   Under a bound, the run makes them as it ends where it can, and they are
-   *   not made here where the bound does not hold them past the run.
+   *   not made here where the bound does not hold them past the run. Of a page,
+   *   how long it waits: the counts that come later are kept for the run.
    */
   async count(
     reads: TiedReads,
     orgId: string,
     work: readonly MaskedWork[],
-    held: { requests?: RequestTally; plan?: SlicePlan } = {},
+    held: { requests?: RequestTally; plan?: SlicePlan; withinMs?: number } = {},
   ): Promise<MaskingTiedObject[]> {
-    const { requests, plan } = held;
+    const { requests, plan, withinMs } = held;
     const masked = await maskedOf(reads, work);
     const left = requests?.left();
     if (left !== undefined) {
@@ -71,8 +83,17 @@ export class TiedCounts {
       if (ofRun + sendsOf(masked) > left) return [];
     }
     const before = requests?.sent() ?? 0;
-    const tied = await counted(reads, masked);
-    this.kept.set(orgId, { of: keyOf(work), at: this.now(), tied });
+    const asking = {};
+    this.asked.set(orgId, asking);
+    const counting = counted(reads, masked).then((tied) => {
+      if (this.asked.get(orgId) === asking) {
+        this.kept.set(orgId, { of: keyOf(work), at: this.now(), tied });
+      }
+      return tied;
+    });
+    const tied = await (withinMs === undefined
+      ? counting
+      : inTime(counting, withinMs, () => notCounted(masked, TIMED_OUT)));
     const sent = (requests?.sent() ?? 0) - before;
     if (plan && sent > 0) {
       plan.requests += sent;
@@ -98,6 +119,7 @@ export class TiedCounts {
   ): Promise<(stopped: boolean) => Promise<MaskingTiedObject[]>> {
     const kept = this.kept.get(orgId);
     this.kept.delete(orgId);
+    this.asked.delete(orgId);
     if (kept && kept.of === keyOf(work) && this.now() - kept.at < KEPT_MS) {
       return async () => kept.tied;
     }
@@ -135,11 +157,27 @@ async function counted(
   return countTied(query, masked, codeOf);
 }
 
-/** The objects whose records may be tied, said not counted for the bound of the run. */
-function notCounted(masked: readonly MaskedObject[]): MaskingTiedObject[] {
+/** What `counting` gives, or, past `ms`, what stands for it. */
+async function inTime<T>(counting: Promise<T>, ms: number, otherwise: () => T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(otherwise()), ms);
+  });
+  try {
+    return await Promise.race([counting, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The objects whose records may be tied, said not counted: for the bound of the run, unless told. */
+function notCounted(
+  masked: readonly MaskedObject[],
+  unread: string = TIED_PAST_BOUND,
+): MaskingTiedObject[] {
   return tiedBeside(masked)
     .filter((name) => tiedStatements(name, masked).length > 0)
-    .map((objectApiName) => ({ objectApiName, records: null, unread: TIED_PAST_BOUND }));
+    .map((objectApiName) => ({ objectApiName, records: null, unread }));
 }
 
 /** What tells the counts of two maskings apart: their objects, and the filter of each. */
