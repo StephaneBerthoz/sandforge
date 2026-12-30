@@ -49,8 +49,6 @@
     "monitor.liveOps.activeCount_one",
     "org.tagsPlaceholder",
     "orgAutomation.flow",
-    "productionEndpoints.source.namedCredential",
-    "productionEndpoints.source.remoteSite",
     "reports.context.decisionCount",
     "reports.detailLine",
     "runReaction.jobErrors_one",
