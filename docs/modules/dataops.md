@@ -2781,7 +2781,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     field you may not edit is left as it is and named. A record the org
     refuses for the value of one field is sent again with that field emptied or
     made up another way, then without it: the rest is erased all the same, and
-    the record is counted as refused, with its Id and the field. Made-up names and
+    the record is counted as refused, with its Id and the field. An email sent
+    or received keeps what it holds, as Salesforce lets no one change one: the
+    review says how many before anything is written, the drafts alone are sent,
+    and the result counts the others, each with its Id, as not erased. Choose
+    **Delete** for them. Made-up names and
     addresses can look like another record's: the result says what the
     org's active duplicate rules wrote during it for the records it
     overwrote, kept, as a masking says it (see [Masking](#masking))

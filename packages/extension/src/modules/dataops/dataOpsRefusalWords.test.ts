@@ -28,6 +28,7 @@ import { encryptedNotKept } from './encryptedMasked.js';
 import { MaskingCalls } from './maskingCallsUnderway.js';
 import { maskingUnderWay } from './maskingElsewhere.js';
 import { historyNotDeletableMessage } from './maskingHistory.js';
+import { EMAIL_NEVER_CHANGED } from './neverChanged.js';
 import { recordsGoneRefusal, type GoneAsked, type SnapshotFiles } from './recordsGone.js';
 import type { BackupSet } from './slices/backupSet.js';
 import { restoreOfSet } from './slices/restoreOfSet.js';
@@ -317,6 +318,7 @@ const WRITTEN: readonly Written[] = [
     () => new RequestBoundError(40).message,
     ['pastRequests'],
   ],
+  ['an erasure of an email no one may change', () => EMAIL_NEVER_CHANGED, ['emailNeverChanged']],
   [
     'a backup taken whole, asked by slice',
     () => restoreRefused({ slices: [1] }, undefined, {}),

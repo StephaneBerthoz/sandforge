@@ -45,6 +45,32 @@ export function masksDraftsAlone(objectApiName: string): boolean {
   return objectApiName.toLowerCase() === 'emailmessage';
 }
 
+/** What an erasure in place is told of each record it was asked for that no one may change. */
+export const EMAIL_NEVER_CHANGED =
+  'Salesforce lets no one change an email sent or received, nor its addresses: delete the ' +
+  'email instead.';
+
+/**
+ * Whether no one may write over `fields` of a record: an email sent or
+ * received, or an address of one, that holds something in one of those. An
+ * email whose status the user does not see is left to what the org answers.
+ *
+ * @param isFilled - Whether a value holds something.
+ */
+export function keepsItsFields(
+  objectApiName: string,
+  record: Readonly<Record<string, unknown>>,
+  fields: readonly string[],
+  isFilled: (value: unknown) => boolean,
+): boolean {
+  if (!isNeverChanged(objectApiName)) return false;
+  if (masksDraftsAlone(objectApiName)) {
+    const { Status: status } = record;
+    if (typeof status !== 'string' || status === EMAIL_DRAFT_STATUS) return false;
+  }
+  return fields.some((field) => !/__c$/i.test(field) && isFilled(record[field]));
+}
+
 /**
  * What tells apart the records of an object no one changes, for the rules a
  * masking applies to it; undefined where all may be. Of the fields the org

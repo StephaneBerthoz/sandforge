@@ -95,7 +95,7 @@ const WIDE_OBJECT_COLUMNS = 100;
 export const RELATED_COUNT_CONCURRENCY = 4;
 
 /** How many rejected rows are echoed back: an org repeats a handful of reasons. */
-const ERROR_SAMPLE_LIMIT = 10;
+export const ERROR_SAMPLE_LIMIT = 10;
 
 /** A Salesforce record Id: 15 or 18 letters and digits. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;

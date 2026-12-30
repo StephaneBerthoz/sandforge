@@ -324,6 +324,37 @@ describe('RemovalPlanView', () => {
   });
 });
 
+describe('RemovalPlanView, of emails erased in place', () => {
+  const email: RemovalPlanObject = {
+    objectApiName: 'EmailMessage',
+    label: 'Email Message',
+    records: 1,
+    fields: [{ fieldApiName: 'FromAddress', label: 'From Address', method: 'fake' }],
+    kept: [],
+    neverChanged: 2,
+  };
+
+  it('says before it runs which ones Salesforce lets no one change, and what erases them', () => {
+    render(<RemovalPlanView mode="anonymize" plan={[email]} />);
+    expect(screen.getByTestId('removal-plan-never-changed').textContent).toBe(
+      '2 records keep what they hold: Salesforce lets no one change an email sent or received, ' +
+        'nor its addresses. To erase them, choose to delete the records instead.',
+    );
+    expect(screen.getByTestId('removal-plan-fields')).toBeTruthy();
+  });
+
+  it('lists no field to overwrite where none of them may be changed', () => {
+    render(<RemovalPlanView mode="anonymize" plan={[{ ...email, records: 0, neverChanged: 1 }]} />);
+    expect(screen.getByTestId('removal-plan-never-changed').textContent).toContain(
+      '1 record keeps what it holds',
+    );
+    expect(screen.queryByTestId('removal-plan-fields')).toBeNull();
+    expect(screen.getByTestId('removal-plan').textContent).not.toContain(
+      'No field of these records',
+    );
+  });
+});
+
 describe('RemovalOutcomeView', () => {
   it('says how many were written and how many the org refused, with what it said', () => {
     render(

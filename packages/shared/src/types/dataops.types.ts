@@ -539,6 +539,12 @@ export interface RemovalPlanObject {
    * refusal or a consent, left as they are. Absent when there is none.
    */
   optOuts?: Array<{ fieldApiName: string; label: string }>;
+  /**
+   * Anonymize: the emails sent or received among those found, which Salesforce
+   * lets no one change: not in {@link records}, and not erased unless they are
+   * deleted. Absent when there is none.
+   */
+  neverChanged?: number;
   /** Delete: what the org deletes along with these records. */
   related?: RelatedRecordCount[];
   /** Delete: related objects the org would not count. */
@@ -568,7 +574,7 @@ export interface RemovalOutcome {
   status: 'success' | 'partial' | 'failure';
   /** Records overwritten or deleted. */
   done: number;
-  /** Records the org refused. */
+  /** Records the org refused, or lets no one change. */
   failed: number;
   objects: Array<{ objectApiName: ApiName; done: number; failed: number }>;
   /** A bounded sample of what the org said about a refused record, and which one it is. */

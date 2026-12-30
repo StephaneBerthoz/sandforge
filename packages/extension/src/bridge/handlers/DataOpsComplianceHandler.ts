@@ -57,6 +57,7 @@ import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.
 import { inventoryPersonalData } from '../../modules/dataops/PersonalDataInventory.js';
 import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
 import { orgSession, readRecordsById } from '../../modules/dataops/RecordRemoval.js';
+import { EMAIL_NEVER_CHANGED } from '../../modules/dataops/neverChanged.js';
 import {
   erasureWrittenOf,
   prepareErasure,
@@ -592,7 +593,9 @@ export class DataOpsComplianceHandler implements DomainHandler {
       const acting = plan.filter((p) => !p.refused && p.records > 0);
       const recordCount = acting.reduce((sum, p) => sum + p.records, 0);
       if (recordCount === 0) {
-        const reasons = plan.flatMap((p) => (p.refused ? [p.refused] : []));
+        const reasons = plan.flatMap((p) =>
+          p.refused ? [p.refused] : p.neverChanged ? [EMAIL_NEVER_CHANGED] : [],
+        );
         throw new Error(
           reasons.length > 0
             ? `Nothing can be erased. ${reasons.join(' ')}`

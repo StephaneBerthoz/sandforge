@@ -405,6 +405,11 @@ const REFUSALS: readonly Wording[] = [
   ),
   wording('dataops.refused.nothingErasable', 'Nothing can be erased.'),
   wording(
+    'dataops.refused.emailNeverChanged',
+    'Salesforce lets no one change an email sent or received, nor its addresses: delete the ' +
+      'email instead.',
+  ),
+  wording(
     'dataops.refused.noEditRight',
     'The connected user may not edit {{label}} records: erase them with Delete instead, or have ' +
       'an admin grant Edit on {{type}} in a permission set.',

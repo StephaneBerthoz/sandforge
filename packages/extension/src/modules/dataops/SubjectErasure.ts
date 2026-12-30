@@ -25,8 +25,15 @@ import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
 import { deleteMeets } from '../../core/removal/refusingCascades.js';
 import { deletePlanSaid, planDelete } from './deleteBlockers.js';
+import { EMAIL_NEVER_CHANGED, keepsItsFields, masksDraftsAlone } from './neverChanged.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
-import { deleteRecords, readRecordsById, updateRecords, workedObjects } from './RecordRemoval.js';
+import {
+  deleteRecords,
+  ERROR_SAMPLE_LIMIT,
+  readRecordsById,
+  updateRecords,
+  workedObjects,
+} from './RecordRemoval.js';
 import {
   choicesLeftOf,
   detectPersonalData,
@@ -58,6 +65,8 @@ export interface PreparedErasure {
   described?: DescribedObject['fields'];
   /** Delete: the records to delete. */
   ids?: string[];
+  /** Anonymize: the records found that no one may change, which keep what they hold. */
+  neverChanged?: string[];
   /**
    * In place: what `FieldDefinition` answered for the object, read with its
    * classification: its field history is read from it, not asked again.
@@ -81,15 +90,23 @@ async function prepareAnonymization(
 ): Promise<PreparedErasure> {
   const unticked = untickedFieldsOf(object.name, object.fields, classification?.fields);
   const valueFields = [
-    ...object.fields.filter(holdsValue),
-    ...unticked.map(({ field }) => field),
-  ].map((f) => f.name);
+    ...new Set(
+      [
+        ...object.fields.filter(holdsValue),
+        ...unticked.map(({ field }) => field),
+        // What tells a draft from an email sent or received.
+        ...(masksDraftsAlone(object.name)
+          ? object.fields.filter(({ name }) => name === 'Status')
+          : []),
+      ].map((f) => f.name),
+    ),
+  ];
   valueFields.push(...copyFlagRead(object.name, valueFields));
   const reads = byIdReads((soql, options) => conn.query(soql, options), object.name);
-  const records = await readRecordsById(reads, object.name, valueFields, ids);
+  const read = await readRecordsById(reads, object.name, valueFields, ids);
   const detected = withOrgClassification(
     withFieldsNamedForAPerson(
-      detectPersonalData(detector, object.name, object.fields, records),
+      detectPersonalData(detector, object.name, object.fields, read),
       object.fields,
     ),
     object.fields,
@@ -97,6 +114,10 @@ async function prepareAnonymization(
   );
   detected.push(...unticked);
   const erasure = planErasure(object, detected);
+  const written = erasure.fields.map((e) => e.field.name);
+  const [never, records] = [true, false].map((keeps) =>
+    read.filter((row) => keepsItsFields(object.name, row, written, isFilledValue) === keeps),
+  );
   const classified = new Map(
     detected.flatMap((d) => (d.orgClassification ? [[d.field.name, d.orgClassification]] : [])),
   );
@@ -110,10 +131,12 @@ async function prepareAnonymization(
     records,
     erased: erasure.fields,
     described: object.fields,
+    ...(never.length > 0 ? { neverChanged: never.map((row) => String(row.Id)) } : {}),
     plan: {
       objectApiName: object.name,
       label: object.label,
       records: records.length,
+      ...(never.length > 0 ? { neverChanged: never.length } : {}),
       fields: erasure.fields.map((e) => {
         const org = classified.get(e.field.name);
         return {
@@ -331,11 +354,27 @@ async function deletedUnlessAbove(
   return counts;
 }
 
+/** Those of an object no one may change, counted as not erased, each with what to do; undefined for none. */
+function neverChangedCounts({
+  objectApiName,
+  neverChanged = [],
+}: PreparedErasure): WriteCounts | undefined {
+  if (neverChanged.length === 0) return undefined;
+  return {
+    done: 0,
+    failed: neverChanged.length,
+    errors: neverChanged
+      .slice(0, ERROR_SAMPLE_LIMIT)
+      .map((recordId) => ({ objectApiName, recordId, message: EMAIL_NEVER_CHANGED })),
+  };
+}
+
 /**
  * Run a prepared erasure: overwrite with the DataOps anonymizer, or delete.
  * Objects planned as refused are left alone, and every record the org refuses
  * is counted, not dropped. One refused for the value of a field goes again
- * with that field written another way first (`erasureRefused.ts`).
+ * with that field written another way first (`erasureRefused.ts`). An email
+ * sent or received is not sent to the org, and is counted among them.
  *
  * A record someone changed while its delete waited to go again stays
  * (`changedSinceSent.ts`), and what it hangs from stays with it: its account,
@@ -378,7 +417,11 @@ export async function runErasure(
     } else {
       const erased = object.erased ?? [];
       const records = object.records ?? [];
-      if (erased.length === 0 || records.length === 0) continue;
+      const never = neverChangedCounts(object);
+      if (erased.length === 0 || records.length === 0) {
+        if (never) done.push({ objectApiName: object.objectApiName, counts: never });
+        continue;
+      }
       const rules = erasureRules(object.objectApiName, erased);
       const masked = engine.anonymize(records, rules);
       // Only the Id and the fields that held something are sent: an empty
@@ -425,6 +468,10 @@ export async function runErasure(
       counts.done += followed.done;
       counts.failed += followed.failed;
       counts.errors.push(...followed.errors);
+      if (never) {
+        counts.failed += never.failed;
+        counts.errors.push(...never.errors);
+      }
     }
     done.push({ objectApiName: object.objectApiName, counts });
     onObject?.(object.objectApiName, counts);

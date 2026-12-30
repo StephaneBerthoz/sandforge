@@ -136,7 +136,17 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan, on
             </p>
           ) : mode === 'anonymize' ? (
             <>
-              {object.fields && object.fields.length > 0 ? (
+              {object.neverChanged !== undefined && (
+                <p className="text-status-warning" data-testid="removal-plan-never-changed">
+                  {t('dataops.removal.neverChanged', {
+                    count: object.neverChanged,
+                    formatted: number(object.neverChanged),
+                  })}
+                </p>
+              )}
+              {/* Of emails no one may change, no field is written over. */}
+              {object.neverChanged !== undefined && object.records === 0 ? null : object.fields &&
+                object.fields.length > 0 ? (
                 <p className="text-text-primary" data-testid="removal-plan-fields">
                   {t('dataops.removal.overwrites')}{' '}
                   {object.fields
