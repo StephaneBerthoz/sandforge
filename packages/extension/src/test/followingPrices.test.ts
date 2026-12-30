@@ -100,11 +100,15 @@ describe('a target whose standard prices are its own', () => {
     const target = new FollowingPricesTarget();
     const id = String(productOf(target, 'TWICE'));
 
+    // The columns asked alone, as an org answers.
     expect(
       target.query(
         `SELECT UnitPrice, CurrencyIsoCode FROM PricebookEntry WHERE Product2Id IN ('${id}')`,
       ),
-    ).toHaveLength(2);
+    ).toEqual([
+      { CurrencyIsoCode: 'EUR', UnitPrice: 44 },
+      { CurrencyIsoCode: 'USD', UnitPrice: 48 },
+    ]);
     expect(() => target.query('SELECT UnitPrice FROM PricebookEntry WHERE ???')).toThrow();
     expect(target.query('SELECT IsoCode FROM CurrencyType')).toEqual([]);
     expect(target.asked).toHaveLength(3);

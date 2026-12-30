@@ -100,6 +100,17 @@ const PREFIX: Readonly<Record<string, string>> = {
   OrderItem: '802',
 };
 
+/**
+ * Of `row`, the columns `soql` names, as an org answers it: a price read
+ * without `UseStandardPrice` does not say whether it uses the standard one.
+ */
+function columnsAsked(row: FakeRow, soql: string): FakeRow {
+  const columns = /^SELECT (.+?) FROM /.exec(soql)?.[1] ?? '';
+  if (columns.includes('FIELDS(')) return row;
+  const named = new Set(columns.split(',').map((column) => column.trim()));
+  return Object.fromEntries(Object.entries(row).filter(([field]) => named.has(field)));
+}
+
 /** What the target answers a record sent to it. */
 export type Answer = { id: string } | { refused: string; existingId?: string };
 
@@ -139,7 +150,7 @@ export class FollowingPricesTarget {
   query(soql: string): FakeRow[] {
     this.asked.push(soql);
     try {
-      return selectRows(this.held, soql);
+      return selectRows(this.held, soql).map((row) => columnsAsked(row, soql));
     } catch (err) {
       // Of its currencies, its users and its automation it says nothing; of
       // the catalog, a statement it cannot read is never one that found none.

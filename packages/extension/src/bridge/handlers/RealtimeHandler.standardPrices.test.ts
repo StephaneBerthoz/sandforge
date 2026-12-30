@@ -69,8 +69,7 @@ async function session(target: FollowingPricesTarget) {
     return rows.map((row) => {
       const held = target.held.PricebookEntry.find((price) => price[key] === row[key]);
       if (!held) return answered(target.create('PricebookEntry', row), true);
-      const { [key]: _key, ...fields } = row;
-      return answered(target.update('PricebookEntry', { ...fields, Id: held.Id }), false);
+      return answered(target.update('PricebookEntry', { ...row, Id: held.Id }), false);
     });
   });
   const answer = (soql: string): Row[] => {
@@ -142,7 +141,7 @@ async function session(target: FollowingPricesTarget) {
   );
   const said = (type: string): Row[] =>
     broker.postToWebview.mock.calls
-      .map(([message]) => message as { type: string; payload: Row })
+      .map(([message]) => message as BaseMessage & { payload: Row })
       .filter((message) => message.type === type)
       .map(({ payload }) => payload);
   let replayId = 0;
