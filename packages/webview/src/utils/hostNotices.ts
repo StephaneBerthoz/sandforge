@@ -46,6 +46,14 @@ export const NOTIFICATION_CODE_KEYS: Readonly<
   DUPLICATE_ITEMS_WRITTEN: { message: 'common.masking.duplicateItems', title: 'nav.dataops' },
   DUPLICATE_SETS_WRITTEN: { message: 'common.masking.duplicateSets', title: 'nav.dataops' },
   DUPLICATES_UNREAD: { message: 'common.masking.duplicatesUnread', title: 'nav.dataops' },
+  RESTORE_FIELDS_NOT_COMPARED: {
+    message: 'common.restoreEnded.notCompared',
+    title: 'nav.dataops',
+  },
+  RESTORE_SYNC_FIELDS_NOT_COMPARED: {
+    message: 'common.restoreEnded.notComparedSync',
+    title: 'nav.dataops',
+  },
   FROZEN_SALT_CREATED: {
     message: 'common.frozenSalt.created',
     title: 'common.frozenSalt.createdTitle',

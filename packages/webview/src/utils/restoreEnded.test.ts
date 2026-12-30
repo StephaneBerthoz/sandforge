@@ -124,6 +124,41 @@ describe('restoreEndedWords', () => {
     );
   });
 
+  it('says of which fields the org was not asked to take a value, and why, apart from one it refused', async () => {
+    const field = (name: string, more: object) => ({
+      objectApiName: 'Case',
+      field: name,
+      count: 3,
+      reason: 'words of the log',
+      ...more,
+    });
+    const kept = {
+      ...ENDED,
+      valuesRefused: {
+        total: 1200,
+        fields: [
+          field('ClosedDate', { leftOut: 'notWritable' as const }),
+          field('Old__c', { leftOut: 'notInOrg' as const }),
+          field('Secret__c', { leftOut: 'notCompared' as const }),
+          field('SuppliedEmail', { reason: 'INVALID_EMAIL_ADDRESS: <value>' }),
+        ],
+      },
+    };
+    expect(words(kept)).toContain(
+      'On 1,200 records, a field keeps what the org holds now, and not the value of the backup: ' +
+        'Case.ClosedDate, 3 (the user SandForge connects as may not write it); ' +
+        'Case.Old__c, 3 (the org no longer has it, or hides it from the user SandForge connects as); ' +
+        'Case.Secret__c, 3 (not compared: the user SandForge connects as may not write it, and ' +
+        'what the org holds could not be read); ' +
+        'Case.SuppliedEmail, 3 (INVALID_EMAIL_ADDRESS: <value>).',
+    );
+    await i18n.changeLanguage('fr');
+    const said = words(kept);
+    expect(said).toContain("Case.ClosedDate, 3 (l'utilisateur avec lequel SandForge se connecte");
+    expect(said).not.toContain('words of the log');
+    expect(said).not.toContain("n'accepte plus");
+  });
+
   it('says of which objects the backup had only part, of how many records, and why', async () => {
     const short = {
       ...ENDED,

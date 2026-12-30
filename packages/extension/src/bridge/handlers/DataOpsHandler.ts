@@ -4658,6 +4658,7 @@ export class DataOpsHandler implements DomainHandler {
               landedLate: since?.landedLate ?? [],
               keptLate: since?.keptLate ?? [],
               notices: [
+                leftAsHeld.notComparedNotice(),
                 ...comingBack.notices(),
                 ...putBack.notices(),
                 duplicatesNotice(duplicates),
@@ -4685,7 +4686,12 @@ export class DataOpsHandler implements DomainHandler {
           ...maskingsSaid(putBack, dataOpsVoiceOf(payload), this.onCommandLine),
           maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
         ],
-        [...(comingBack?.notices() ?? []), ...putBack.notices(), duplicatesNotice(duplicates)],
+        [
+          leftAsHeld?.notComparedNotice() ?? {},
+          ...(comingBack?.notices() ?? []),
+          ...putBack.notices(),
+          duplicatesNotice(duplicates),
+        ],
       );
       sayBroughtBack();
       // Dual channel, single display (see handleBackup).

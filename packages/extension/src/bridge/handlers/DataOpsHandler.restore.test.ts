@@ -717,6 +717,11 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         'compares it once it has written the rest, and names each record that holds another value.';
       expect(answer()?.message).toContain(said);
       expect(last('notification')?.message).toContain(said);
+      const notice = {
+        code: 'RESTORE_FIELDS_NOT_COMPARED',
+        params: { count: 1, fields: 'Case.ClosedDate' },
+      };
+      expect(last('notification')).toMatchObject({ restoreEnded: { notices: [notice] } });
       expect(org.statements.filter((soql) => /^SELECT Id, ClosedDate FROM/.test(soql))).toEqual([]);
 
       org.afterWrite = () => undefined;
@@ -754,6 +759,12 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           'not compared with the backup: the same restore compares them once it has written ' +
           'the rest, and names each record that holds another value.',
       );
+      expect(last('dataops:error')).toMatchObject({
+        restoreBroken: {
+          said: 'ECONNRESET',
+          notices: [{ code: 'RESTORE_FIELDS_NOT_COMPARED', params: { count: 3 } }],
+        },
+      });
     });
   });
 

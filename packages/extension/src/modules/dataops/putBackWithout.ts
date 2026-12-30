@@ -112,7 +112,7 @@ export class ValuesNotPutBack {
   /** @param ofRun - Whether it leaves the records changed since the Sync run its backup is of. */
   constructor(
     private readonly log: (line: string) => void,
-    ofRun = false,
+    readonly ofRun = false,
   ) {
     this.again = ofRun
       ? 'a restore that includes the records changed since the Sync run'

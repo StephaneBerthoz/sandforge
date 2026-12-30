@@ -1,4 +1,4 @@
-import type { RestoreEndedShort, RestoreShortObject } from '@sandforge/shared';
+import type { RestoreEndedShort, RestoreShortObject, ValueLeftOut } from '@sandforge/shared';
 import { formatNumber } from './formatters';
 
 /** Translates a key in the interface language. */
@@ -25,6 +25,30 @@ const UNCOUNTED_KEYS: Readonly<Record<Short, string>> = {
   failure: 'common.restoreEnded.shortFailureUncounted',
   unsaid: 'common.restoreEnded.shortUnsaidUncounted',
 };
+
+/** Why the restore did not write a value, of a field it sends for no record. */
+const LEFT_OUT_KEYS: Readonly<Record<ValueLeftOut, string>> = {
+  notWritable: 'common.restoreEnded.notWritable',
+  notInOrg: 'common.restoreEnded.notInOrg',
+  notCompared: 'common.restoreEnded.notRead',
+};
+
+type ValuesKept = NonNullable<RestoreEndedShort['valuesRefused']>;
+
+/** On how many records a field keeps what the org holds, of which fields, and why. */
+function valuesKeptWords({ total, fields }: ValuesKept, t: Translate): string {
+  const each = fields.map(({ objectApiName, field, count, reason, leftOut }) => {
+    const why = leftOut ? t(LEFT_OUT_KEYS[leftOut]) : reason;
+    return `${objectApiName}.${field}, ${formatNumber(count)}${why && ` (${why})`}`;
+  });
+  // The org was not asked to take those the restore leaves out: it refused none of them.
+  const said = fields.some(({ leftOut }) => leftOut) ? 'valuesKept' : 'valuesRefused';
+  return t(`common.restoreEnded.${said}`, {
+    count: total,
+    formatted: formatNumber(total),
+    fields: each.join('; '),
+  });
+}
 
 /**
  * What the backup of a restore had only part of, object by object, and why:
@@ -78,19 +102,7 @@ export function restoreEndedWords(
         ]
       : []),
     ...(shortfall ? [restoreShortfallWords(shortfall, t)] : []),
-    ...(valuesRefused
-      ? [
-          t('common.restoreEnded.valuesRefused', {
-            ...counted(valuesRefused.total),
-            fields: valuesRefused.fields
-              .map(
-                ({ objectApiName, field, count, reason }) =>
-                  `${objectApiName}.${field}, ${formatNumber(count)}${reason && ` (${reason})`}`,
-              )
-              .join('; '),
-          }),
-        ]
-      : []),
+    ...(valuesRefused ? [valuesKeptWords(valuesRefused, t)] : []),
     ...(ended.maskingCounts ? [t('common.restoreEnded.maskingCounts')] : []),
     ...(ended.listed ? [t('common.restoreEnded.more')] : []),
     ...(leftMasked

@@ -25,6 +25,7 @@ const MODULES = readdirSync(path.join(SRC, 'modules/dataops'), {
 /** The modules that write notices, whose codes the page words. */
 const NOTICES = [
   'comesAlong.ts',
+  'leftAsHeld.ts',
   'maskingDuplicates.ts',
   'restoreBin.ts',
   'restoredRuns.ts',

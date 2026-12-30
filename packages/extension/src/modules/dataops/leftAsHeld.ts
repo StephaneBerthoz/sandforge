@@ -18,7 +18,7 @@
  * and the org's automation may set the others.
  */
 
-import { encryptedViewWords, type ValueLeftOut } from '@sandforge/shared';
+import { encryptedViewWords, type RestoreNotice, type ValueLeftOut } from '@sandforge/shared';
 
 import type { MaskedFieldsOf } from '../sync/encryptedFields.js';
 import type { ValuesNotPutBack } from './putBackWithout.js';
@@ -104,14 +104,11 @@ export class LeftAsHeld<P extends Part> {
    * tells what the org holds there. Undefined when none is left to compare.
    */
   notCompared(): string | undefined {
-    const fields = new Set<string>();
-    for (const [{ objectApiName }, { closed, gone }] of this.parts) {
-      for (const field of [...closed, ...gone]) fields.add(`${objectApiName}.${field}`);
-    }
-    if (fields.size === 0) return undefined;
-    const [were, them] = fields.size === 1 ? ['was', 'it'] : ['were', 'them'];
+    const fields = this.toCompare();
+    if (fields.length === 0) return undefined;
+    const [were, them] = fields.length === 1 ? ['was', 'it'] : ['were', 'them'];
     return (
-      `${[...fields].sort().join(', ')} ${were} not written, and not compared with the backup: ` +
+      `${fields.join(', ')} ${were} not written, and not compared with the backup: ` +
       `${this.values.again} compares ${them} once it has written the rest, and names each record ` +
       'that holds another value.'
     );
@@ -126,6 +123,25 @@ export class LeftAsHeld<P extends Part> {
     return this.values.total() > 0 || this.parts.size > 0
       ? ' in every field this restore writes'
       : '';
+  }
+
+  /** The same by code, for the page to say it in the interface language; empty when none is left. */
+  notComparedNotice(): Partial<RestoreNotice> {
+    const fields = this.toCompare();
+    if (fields.length === 0) return {};
+    const params = { count: fields.length, fields: fields.join(', ') };
+    return this.values.ofRun
+      ? { code: 'RESTORE_SYNC_FIELDS_NOT_COMPARED', params }
+      : { code: 'RESTORE_FIELDS_NOT_COMPARED', params };
+  }
+
+  /** The fields left to compare, `Object.Field`, each once whatever the parts that hold it. */
+  private toCompare(): string[] {
+    const fields = new Set<string>();
+    for (const [{ objectApiName }, { closed, gone }] of this.parts) {
+      for (const field of [...closed, ...gone]) fields.add(`${objectApiName}.${field}`);
+    }
+    return [...fields].sort();
   }
 
   /** Name every record that holds another value than its backup in one of them. */
