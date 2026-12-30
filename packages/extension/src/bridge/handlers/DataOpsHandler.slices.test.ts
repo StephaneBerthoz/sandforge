@@ -1392,7 +1392,7 @@ describe('DataOpsHandler — masking in slices', () => {
       },
     });
     expect(String(ended?.message)).toContain(
-      '2 of 2 slice(s) gone through: 2000 record(s) masked, 1 of them but for a field.',
+      '2 of 2 slice(s) gone through: 2000 record(s) masked, 1 of them in part.',
     );
     // Done with: the resume a set left open would offer finds nothing to write.
     expect(String(ended?.message)).not.toMatch(/masks the rest|counts them again/);

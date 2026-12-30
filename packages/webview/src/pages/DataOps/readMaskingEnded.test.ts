@@ -5,6 +5,7 @@ import { leftTheOrgAsItWas, readMaskingEnded, type MaskingEndedSaid } from './re
 const said = (more: Partial<MaskingEndedSaid>): MaskingEndedSaid => ({
   processed: 0,
   notMasked: 0,
+  inPart: [],
   nothingToMask: 0,
   refused: 0,
   wroteNothing: false,
@@ -47,6 +48,15 @@ describe('readMaskingEnded', () => {
     }
     expect(readMaskingEnded({ status: 'partial' })).toBeNull();
     expect(readMaskingEnded(null)).toBeNull();
+  });
+
+  it('reads the records masked in part, with the fields they keep', () => {
+    const inPart = [
+      { objectApiName: 'Lead', records: 8, fields: [{ field: 'Email', records: 8 }] },
+    ];
+    expect(
+      readMaskingEnded({ recordsProcessed: 0, recordsNotMasked: 8, maskedInPart: inPart }),
+    ).toEqual(said({ notMasked: 8, inPart }));
   });
 
   it('reads what the org refused and why, and leaves its count to the slices of a run in slices', () => {

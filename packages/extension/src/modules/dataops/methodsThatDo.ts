@@ -32,7 +32,8 @@ const REPEATING: ReadonlySet<AnonymizationMethod> = new Set([
  * and whose rule of format a made-up value does not follow.
  *
  * @param kept - Whether a record keeps what it held there: the org refused it
- *   empty and made up.
+ *   empty and made up. By a validation rule, no method is known to do: one that
+ *   lets the field not change refuses a fixed value as it did the others.
  */
 export function methodsThatDo(
   { method, takes = {} }: Pick<RuleOnItsField, 'method' | 'takes'>,
@@ -55,7 +56,7 @@ function toChooseFrom(
 ): AnonymizationMethod[] {
   if (by === 'repeats' || by === 'duplicate') return ['nullify', 'hash', 'fake'];
   if (by === 'required') return ['fake', 'hash'];
-  if (kept) return ['constant'];
+  if (kept) return by === 'rule' ? [] : ['constant'];
   if (by === 'too-long') return ['nullify', 'fake', 'constant'];
   return method === 'nullify' ? ['fake', 'hash'] : ['nullify', 'constant'];
 }

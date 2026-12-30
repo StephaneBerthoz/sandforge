@@ -647,7 +647,7 @@ describe('sandforge dataops verify', () => {
     expect(createHash('sha256').update(jsonText).digest('hex')).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('names after its verdict the maskings of the org that stopped, and ends as the verdict says', async () => {
+  it('names after its verdict the maskings of the org that wait, and ends as the verdict says', async () => {
     orgOf(contactsOf(2));
     const snapshot = await maskAll();
     new MaskingCheckpointStore(fileConfigStore(join(store, 'snapshots.json'))).save({
@@ -664,7 +664,7 @@ describe('sandforge dataops verify', () => {
     expect(await run('verify', '--org', 'ORG', '--backup', snapshot)).toBeUndefined();
 
     expect(stdout).toContain('No value left');
-    const [verdict, rest] = stdout.split('A masking of ORG stopped before its end');
+    const [verdict, rest] = stdout.split('A masking of ORG ended with something left');
     expect(verdict).toContain('No value left');
     expect(rest).toContain('what it left keeps its values, whatever is found here:');
     expect(rest).toContain('--abandon run-stopped');

@@ -847,7 +847,12 @@ mask:
   and at last without it, so that the rest of the record is masked. The result
   names the field, why, how many records hold a made-up value there, nothing,
   or still what they held, and the method to give the field in a template
-  (`values` in `--json`, per object). A record that keeps a value is counted
+  (`values` in `--json`, per object); where a validation rule keeps the value,
+  no method: it is changed in the org. A record that keeps a value is said
+  masked in part, with the fields it keeps -- `8 records masked in part:
+  Description, LastName and Email kept` --, in the notification, on the page, on
+  the command line and in the MCP server's answer (`maskedInPart` in `--json`,
+  per object). It is counted
   as not masked, `keepAValue`, and named by its Id: the run ends partial, exit
   code 3, and offers no resume for it. A resume that masks the rest says it
   again, and ends partial too; a run in slices ends `done` once nothing is left
@@ -2118,8 +2123,8 @@ sends no Bulk API batch.
 
 #### Several maskings may wait
 
-A masking that stopped is kept by its org, its template, its objects and its
-filter. Masking anything else -- another object, another filter, another
+A masking that stopped, or that read every record and was refused some, is kept
+by its org, its template, its objects and its filter. Masking anything else -- another object, another filter, another
 template -- changes nothing of it, and the records it left keep their values
 until it is resumed.
 
@@ -2129,7 +2134,9 @@ until it is resumed.
   questions say its filter again, as when a pipeline gave it. Of one killed
   or cut off during a write, it says how many records the org may still mask, and
   until when; so do the question **Abandon** asks and what it ends on, with the
-  way their values come back. What one
+  way their values come back. One that read every record did not stop: it is
+  listed apart, under **Maskings that ended with something left**, with the date
+  it ended, and its **Resume** takes up what the org refused. What one
   killed before 1.96.0 left is counted in the org after the list is drawn, over
   the person accounts alone where it masks them alone, and not at all where its
   filter or its rules no longer say which records those are. A list that could
@@ -2142,7 +2149,8 @@ until it is resumed.
   gives it up meanwhile. Home shows them
   for every org. On the command line, the end of a run, its dry run, a
   `--resume` that finds nothing and `verify` list them, each with the line that
-  masks the rest and the line that gives it up (`waiting` in `--json`), and apart
+  masks the rest and the line that gives it up (`waiting` in `--json`), apart
+  those that read every record (`wentToEnd`), and apart
   those that go on in another process (`goesOn`), with no line; the plan
   of an environment names those of its mask resource's store, and the MCP
   server's `dataops_verify` gives them without the text of their filter
@@ -2780,8 +2788,9 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
 ```
 
 - **The maskings that wait.** After its verdict, `verify` lists the maskings of
-  the org that stopped before their end (`waiting` in `--json`), then those
-  another process still writes (`goesOn` there): what they left, or have not
+  the org that stopped before their end (`waiting` in `--json`), those that read
+  every record and left what the org refused (`wentToEnd` there), then those
+  another process still writes (`goesOn`): what they left, or have not
   masked yet, keeps its values, whatever the verdict on this one. They change neither the
   verdict nor the exit code ([Several maskings may wait](#several-maskings-may-wait))
 - **`verify --backup <id>`** takes the snapshot a run printed, or its set of

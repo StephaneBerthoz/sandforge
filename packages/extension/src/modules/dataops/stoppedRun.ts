@@ -44,17 +44,21 @@ const asASentence = (words: string): string => words.charAt(0).toUpperCase() + w
  * was left, and of that the records the org may mask all the same.
  */
 export function givenUpMessage(
-  given: NonNullable<MaskingStopped['stopped']>,
+  given: NonNullable<MaskingStopped['stopped']> & {
+    /** Whether it read every record: it ended, it did not stop. */
+    ended?: boolean;
+  },
   said: GivenUpSaid,
   unanswered?: MaskingUnanswered,
 ): string {
   const { runId } = given;
   const when = stoppedWhen(given);
+  const how = given.ended ? 'ended' : 'stopped';
   const run =
     runId === undefined
       ? `What was kept of the last masking run of this template on ${said.orgName}, which no ` +
         'longer reads, is'
-      : `Masking run ${runId} on ${said.orgName}${when !== undefined ? `, stopped ${when},` : ''} is`;
+      : `Masking run ${runId} on ${said.orgName}${when !== undefined ? `, ${how} ${when},` : ''} is`;
   const snapshotId = `${runId}-snapshot`;
   const back =
     runId !== undefined && said.isKept(snapshotId)

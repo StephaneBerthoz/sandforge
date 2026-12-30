@@ -505,6 +505,30 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(button).toHaveFocus();
   });
 
+  it('titles one that read every record and was refused some for what it is, with its Resume', async () => {
+    const ended = { ...CONTACTS, left: 8, wentToEnd: true as const };
+    list = state({ maskings: [ended] });
+    const { rerender } = render(panel());
+    const section = screen.getByTestId('maskings-waiting');
+    expect(within(section).getByRole('heading')).toHaveTextContent(
+      'Maskings that ended with something left',
+    );
+    expect(section).not.toHaveTextContent(/stopped/i);
+    expect(section).toHaveTextContent('8 records left with their values');
+    expect(screen.getByTestId('waiting-run-1')).toHaveTextContent('Ended ');
+    expect(screen.getByTestId('waiting-resume-run-1')).toBeEnabled();
+
+    // Beside one that stopped, each under its own title.
+    list = state({ maskings: [ended, LEADS] });
+    rerender(panel());
+    const [stopped, whole] = within(section).getAllByRole('list');
+    expect(within(stopped).getByTestId('waiting-run-2')).toBeVisible();
+    expect(within(whole).getByTestId('waiting-run-1')).toBeVisible();
+    expect(within(section).getByRole('heading', { level: 4 })).toHaveTextContent(
+      'Maskings that ended with something left',
+    );
+  });
+
   it('lists one that still writes after those that stopped, under a title of its own', () => {
     list = state({
       maskings: [{ ...LEADS, id: 'run-9', resume: undefined, goesOn: true }, CONTACTS],

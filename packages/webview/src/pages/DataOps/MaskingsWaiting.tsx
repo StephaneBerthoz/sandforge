@@ -209,20 +209,24 @@ function whyNotResumed(one: MaskingWaiting): string | undefined {
 }
 
 /**
- * When a masking stopped, or the last time it is known to have run, a space
- * before it; nothing while it goes on, nor when nothing kept of it says it.
+ * When a masking stopped, or ended, or the last time it is known to have run,
+ * a space before it; nothing while it goes on, nor when nothing kept says it.
  */
 function stoppedWords(t: TFunction, one: MaskingWaiting): string {
   const when = one.stoppedAt ?? one.stoppedAfter;
   if (one.goesOn || when === undefined) return '';
   const date =
     formatStoredDate(when, (d) => d.toLocaleString(uiLocale())) ?? t('common.dateUnknown');
-  return ` ${
-    one.stoppedAt !== undefined
-      ? t('dataops.waiting.stopped', { date })
-      : t('dataops.waiting.stoppedAfter', { date })
-  }`;
+  if (one.stoppedAt === undefined) return ` ${t('dataops.waiting.stoppedAfter', { date })}`;
+  return ` ${t(one.wentToEnd ? 'dataops.waiting.ended' : 'dataops.waiting.stopped', { date })}`;
 }
+
+/** What each group of the list is said under: those that stopped before their end, */
+const STOPPED = { title: 'dataops.waiting.title', intro: 'dataops.waiting.intro' };
+/** those that read every record, and left what the org refused, */
+const ENDED = { title: 'dataops.waiting.endedTitle', intro: 'dataops.waiting.endedIntro' };
+/** and those a run still writes. */
+const GOING_ON = { title: 'dataops.waiting.onTitle', intro: 'dataops.waiting.onIntro' };
 
 /**
  * Whether what one left is asked of the org: nothing kept of it says it, as
@@ -236,9 +240,10 @@ function isToCount(one: MaskingWaiting): boolean {
 }
 
 /**
- * The maskings of the org that stopped before their end, whatever was masked
- * since: the objects and the filter of each, how many records it left with
- * their values, and its two ways out, Resume and Abandon.
+ * The maskings of the org that stopped before their end, or went to it and
+ * left records the org refused, whatever was masked since: the objects and the
+ * filter of each, how many records it left with their values, and its two ways
+ * out, Resume and Abandon.
  *
  * The tab said one a template, under the template picked, and masking
  * something else with it made the tab, and SandForge, forget it. The list is
@@ -321,12 +326,15 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
     !maskings.some(({ id }) => id === givenUp.id);
   const givenUpLine = useOutcomeFocus<HTMLParagraphElement>(isGivenUp ? givenUp : null);
   if (maskings.length === 0 && !isGivenUp && unread === null) return null;
-  // One that another window or terminal still writes has not stopped: under a title of its own.
+  // One another window or terminal still writes has not stopped, nor has one
+  // that read every record and was refused some: each under its own title.
   const groups = [
-    { key: 'stopped', ones: maskings.filter((one) => !one.goesOn) },
-    { key: 'on', ones: maskings.filter((one) => one.goesOn === true) },
+    { ...STOPPED, ones: maskings.filter((one) => !one.goesOn && !one.wentToEnd) },
+    { ...ENDED, ones: maskings.filter((one) => !one.goesOn && one.wentToEnd) },
+    { ...GOING_ON, ones: maskings.filter((one) => one.goesOn) },
   ].filter(({ ones }) => ones.length > 0);
-  const onlyGoOn = groups.length === 1 && groups[0]?.key === 'on';
+  // Of a list not read, or of one given up, the title of those that stopped.
+  const first = groups[0] ?? STOPPED;
 
   const objectsOf = (one: MaskingWaiting): string =>
     one.objects.join(', ') || t('dataops.waiting.objectsNotKept');
@@ -338,13 +346,9 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
       data-testid="maskings-waiting"
     >
       <h3 id={headingId} className="text-xs font-semibold text-text-primary">
-        {t(onlyGoOn ? 'dataops.waiting.onTitle' : 'dataops.waiting.title')}
+        {t(first.title)}
       </h3>
-      {maskings.length > 0 && (
-        <p className="text-xs text-text-secondary">
-          {t(onlyGoOn ? 'dataops.waiting.onIntro' : 'dataops.waiting.intro')}
-        </p>
-      )}
+      {maskings.length > 0 && <p className="text-xs text-text-secondary">{t(first.intro)}</p>}
       {unread !== null && (
         <div className="flex flex-col items-start gap-2" data-testid="waiting-unread">
           <ErrorBanner message={t('dataops.waiting.unread', { error: unread })} />
@@ -373,14 +377,12 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
           {givenUp.unanswered && ` ${unansweredWords(t, givenUp.unanswered)}`}
         </p>
       )}
-      {groups.map(({ key, ones }, index) => (
-        <Fragment key={key}>
+      {groups.map(({ title, intro, ones }, index) => (
+        <Fragment key={title}>
           {index > 0 && (
             <>
-              <h4 className="text-xs font-semibold text-text-primary">
-                {t('dataops.waiting.onTitle')}
-              </h4>
-              <p className="text-xs text-text-secondary">{t('dataops.waiting.onIntro')}</p>
+              <h4 className="text-xs font-semibold text-text-primary">{t(title)}</h4>
+              <p className="text-xs text-text-secondary">{t(intro)}</p>
             </>
           )}
           <ul className="flex flex-col gap-2">

@@ -1,6 +1,7 @@
 import type { MaskingCounts, MaskingEndedShort, MaskingStopped } from '@sandforge/shared';
 import { formatNumber } from './formatters';
 import { listWords } from './listWords';
+import { maskedInPartWords } from './maskedInPartWords';
 
 /** Translates a key in the interface language. */
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -10,10 +11,23 @@ const quoted = (said: string | undefined): string => (said ?? '').trim().replace
 
 /** What a masking did and left, records masked and records with nothing to mask counted apart. */
 function countsWords(counts: MaskingCounts, t: Translate): string[] {
-  const { masked, nothingToMask, left, butForAField = 0, textsAlone = 0, mayBeMasked = 0 } = counts;
+  const { masked, nothingToMask, inPart = [], textsAlone = 0, mayBeMasked = 0 } = counts;
+  // Those masked in part are said with the fields they keep, and not as left.
+  const inPartOf = (name: string): number =>
+    inPart.find(({ objectApiName }) => objectApiName === name)?.records ?? 0;
+  const left = counts.left
+    .map(({ objectApiName, records }) => ({
+      objectApiName,
+      records: records - inPartOf(objectApiName),
+    }))
+    .filter(({ records }) => records > 0);
   const kept = left.reduce((sum, o) => sum + o.records, 0);
+  const inPartSaid = maskedInPartWords(inPart, t);
   return [
-    t('common.masking.masked', { count: masked, formatted: formatNumber(masked) }),
+    ...(masked > 0 || inPartSaid === ''
+      ? [t('common.masking.masked', { count: masked, formatted: formatNumber(masked) })]
+      : []),
+    ...(inPartSaid === '' ? [] : [inPartSaid]),
     ...(nothingToMask > 0
       ? [
           t('common.masking.nothingToMask', {
@@ -31,14 +45,6 @@ function countsWords(counts: MaskingCounts, t: Translate): string[] {
               left.map((o) => `${o.objectApiName} ${formatNumber(o.records)}`),
               t,
             ),
-          }),
-        ]
-      : []),
-    ...(butForAField > 0
-      ? [
-          t('common.masking.butForAField', {
-            count: butForAField,
-            formatted: formatNumber(butForAField),
           }),
         ]
       : []),

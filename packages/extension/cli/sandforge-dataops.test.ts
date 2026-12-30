@@ -2943,7 +2943,7 @@ describe('sandforge-dataops', () => {
       );
     });
 
-    it('offers no resume of records masked but for a field, and says of those the org would refuse again what comes first', () => {
+    it('offers no resume of records masked in part, and says of those the org would refuse again what comes first', () => {
       const contact = { objectApiName: 'Contact', total: 5, processed: 3, failed: 2, notMasked: 2 };
       const again = 'the same line with --resume, in place of the snapshot it does not take again.';
 
@@ -2996,10 +2996,15 @@ describe('sandforge-dataops', () => {
       );
     });
 
-    it('says per object how many records are masked but for a field', () => {
+    it('says per object how many records are masked in part, and which fields they keep', () => {
+      const fields = [
+        { field: 'Email', records: 1 },
+        { field: 'LastName', records: 1 },
+      ];
       const lines = resultLines(
         {
           message: 'said',
+          maskedInPart: [{ objectApiName: 'Contact', records: 1, fields }],
           objects: [
             {
               objectApiName: 'Contact',
@@ -3014,8 +3019,8 @@ describe('sandforge-dataops', () => {
         (id) => id,
       );
       expect(lines[1]).toBe(
-        '  Contact                      counted 3  masked 2  refused 0  still original 1, 1 of ' +
-          'them masked but for a field',
+        '  Contact                      counted 3  masked 2  masked in part 1 (Email and ' +
+          'LastName kept)  refused 0  still original 0',
       );
     });
 
@@ -3050,7 +3055,7 @@ describe('sandforge-dataops', () => {
       ]);
     });
 
-    it('says in a resume’s dry run the records the run masked but for a field, which it leaves and names', () => {
+    it('says in a resume’s dry run the records the run masked in part, which it leaves and names', () => {
       const lines = resumeDryRunLines({
         id: 'run-1',
         savedAt: '2026-12-12T10:00:00.000Z',
@@ -3069,8 +3074,8 @@ describe('sandforge-dataops', () => {
       });
       expect(lines.slice(1, 4)).toEqual([
         '  Contact: masks the 400 record(s) past where it stopped; leaves the 1 record(s) it ' +
-          'masked but for a field as they are, and ends saying which',
-        '  Lead: leaves the 2 record(s) it masked but for a field as they are, and ends saying which',
+          'masked in part as they are, and ends saying which',
+        '  Lead: leaves the 2 record(s) it masked in part as they are, and ends saying which',
         "  Event: leaves the 3 copies of events in invitees' calendars it could not tell masked, " +
           'which Salesforce writes, and ends saying which',
       ]);

@@ -13,11 +13,11 @@
 import type { MaskingWaiting } from '@sandforge/shared';
 
 import { attestationJson } from '../src/modules/dataops/maskingAttestation.js';
-import { maskingsInWords } from '../src/modules/dataops/maskingsWaiting.js';
+import { byHowTheyEnded, maskingsInWords } from '../src/modules/dataops/maskingsWaiting.js';
 import { commandOf } from './invocation.js';
 import { isMaskingVerification, verificationLines, withoutRecordIds } from './verificationWords.js';
 
-/** A masking that stopped before its end, as the tool says it: names and counts. */
+/** A masking that waits, stopped or ended with something left, as the tool says it: names and counts. */
 export type MaskingLeftSaid = Pick<
   MaskingWaiting,
   | 'id'
@@ -28,6 +28,7 @@ export type MaskingLeftSaid = Pick<
   | 'left'
   | 'unanswered'
   | 'goesOn'
+  | 'wentToEnd'
   | 'notResumed'
 > & { filtered?: true };
 
@@ -43,26 +44,29 @@ function leftSaidOf(one: MaskingWaiting): MaskingLeftSaid {
     ...(one.left !== undefined ? { left: one.left } : {}),
     ...(one.unanswered ? { unanswered: one.unanswered } : {}),
     ...(one.goesOn ? { goesOn: true as const } : {}),
+    ...(one.wentToEnd ? { wentToEnd: true as const } : {}),
     ...(one.notResumed !== undefined ? { notResumed: one.notResumed } : {}),
   };
 }
 
 /**
- * Those that stopped, in a line, then those another process still writes:
- * their records keep their values, whatever the verification found.
+ * Those that stopped, in a line, those that went to their end and left what
+ * the org refused, in another, then those another process still writes: their
+ * records keep their values, whatever the verification found.
  */
 function leftLines(waiting: readonly MaskingWaiting[]): string[] {
-  const stopped = waiting.filter((one) => !one.goesOn);
-  const on = waiting.filter((one) => one.goesOn);
-  return [
-    ...(stopped.length > 0
+  const { stopped, ended, on } = byHowTheyEnded(waiting);
+  const left = (ones: readonly MaskingWaiting[], how: string): string[] =>
+    ones.length > 0
       ? [
-          `${stopped.length} masking(s) of the org stopped before their end, and what they left ` +
-            `keeps its values, whatever is found here: ${maskingsInWords(stopped)}. A person ` +
-            `carries each on, or gives it up: ${commandOf('dataops')} anonymize, with --resume or ` +
-            '--abandon <its id>.',
+          `${ones.length} masking(s) of the org ${how}, and what they left keeps its values, ` +
+            `whatever is found here: ${maskingsInWords(ones)}. A person carries each on, or ` +
+            `gives it up: ${commandOf('dataops')} anonymize, with --resume or --abandon <its id>.`,
         ]
-      : []),
+      : [];
+  return [
+    ...left(stopped, 'stopped before their end'),
+    ...left(ended, 'ended with something left'),
     ...(on.length > 0
       ? [
           `${on.length} masking(s) of the org go on in another process, and what they have not ` +
@@ -80,7 +84,7 @@ export interface AttestedVerification {
     verdict: 'clean' | 'left' | 'incomplete';
     sha256: string;
     attestation: unknown;
-    /** The maskings of the org that stopped before their end; absent when none did. */
+    /** The maskings of the org that wait, stopped or ended with something left; absent when none does. */
     waiting?: MaskingLeftSaid[];
   };
   lines: string[];

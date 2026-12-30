@@ -32,10 +32,11 @@ export interface MaskingUnanswered {
 }
 
 /**
- * A masking of an org that stopped before its end. It waits for its resume,
- * or to be given up, whatever other masking ended since: one of other
- * objects, or of another filter, changes nothing of it. Names and counts, and
- * the filter its user typed.
+ * A masking of an org that stopped before its end, or went to it and left
+ * records the org refused. It waits for its resume, or to be given up,
+ * whatever other masking ended since: one of other objects, or of another
+ * filter, changes nothing of it. Names and counts, and the filter its user
+ * typed.
  */
 export interface MaskingWaiting {
   /** What names it, in a resume as in its giving up: its run, the first one of those that carried it on. */
@@ -66,6 +67,12 @@ export interface MaskingWaiting {
   unanswered?: MaskingUnanswered;
   /** Set while a run of it still writes: it has not stopped, and is not given up. */
   goesOn?: true;
+  /**
+   * Set when it read every record to its end: it did not stop. What it left is
+   * what the org refused, what came while it ran, or the history it had still
+   * to delete; {@link stoppedAt} is when it ended.
+   */
+  wentToEnd?: true;
   /** What a run is asked for to carry it on: the objects named, none for its template's, and the filter. */
   resume?: { objects?: string[]; where?: string };
   /** Why {@link resume} is absent, when it does not go on. */

@@ -1,8 +1,9 @@
 /**
  * What the plan of a mask resource says of the maskings its store keeps
- * stopped before their end: one its rules, its object or its condition were
- * changed after, which a run of the resource as the file gives it now does
- * not carry on. And of those another process still writes.
+ * stopped before their end, or ended with something left: one its rules, its
+ * object or its condition were changed after, which a run of the resource as
+ * the file gives it now does not carry on. And of those another process still
+ * writes.
  *
  * A run forgot the first, and the plan said nothing of either: the records
  * they had not masked kept their values, in an environment said applied.
@@ -10,7 +11,7 @@
 
 import type { MaskingWaiting } from '@sandforge/shared';
 
-import { maskingsInWords } from '../../../src/modules/dataops/maskingsWaiting.js';
+import { byHowTheyEnded, maskingsInWords } from '../../../src/modules/dataops/maskingsWaiting.js';
 import { commandOf } from '../../invocation.js';
 
 /** Whether a dry run lists a masking as it should: named, with its objects. */
@@ -41,25 +42,25 @@ export interface MaskingsLeftRead {
  */
 export function maskingsLeftNotes(read: MaskingsLeftRead): string[] {
   const own = [read.checkpoint?.id, read.resumeRefusedRun, read.sliceSet?.setId];
-  const waiting = read.waiting ?? [];
-  const others = waiting.filter(
-    ({ id, setId, goesOn }) => !goesOn && !own.includes(id) && (!setId || !own.includes(setId)),
-  );
-  const on = waiting.filter(
-    ({ setId, goesOn }) => goesOn && (!setId || setId !== read.sliceSet?.setId),
-  );
-  const one = others.length === 1;
+  const kept = byHowTheyEnded(read.waiting ?? []);
+  const isOther = ({ id, setId }: MaskingWaiting): boolean =>
+    !own.includes(id) && (!setId || !own.includes(setId));
+  const stopped = kept.stopped.filter(isOther);
+  const on = kept.on.filter(({ setId }) => !setId || setId !== read.sliceSet?.setId);
   const oneGoesOn = on.length === 1;
+  const left = (others: readonly MaskingWaiting[], how: string): string[] => {
+    if (others.length === 0) return [];
+    const one = others.length === 1;
+    return [
+      `${one ? 'a masking' : `${others.length} maskings`} of its store ${how}, asked for ` +
+        `something else than this one: ${maskingsInWords(others)}. What ${one ? 'it' : 'each'} ` +
+        `left keeps its values until it is carried on or given up, with ${commandOf('dataops')} ` +
+        "anonymize and the resource's store, --resume or --abandon <its id>",
+    ];
+  };
   return [
-    ...(others.length > 0
-      ? [
-          `${one ? 'a masking' : `${others.length} maskings`} of its store stopped before ` +
-            `${one ? 'its' : 'their'} end, asked for something else than this one: ` +
-            `${maskingsInWords(others)}. What ${one ? 'it' : 'each'} left keeps its values until ` +
-            `it is carried on or given up, with ${commandOf('dataops')} anonymize and the ` +
-            "resource's store, --resume or --abandon <its id>",
-        ]
-      : []),
+    ...left(stopped, `stopped before ${stopped.length === 1 ? 'its' : 'their'} end`),
+    ...left(kept.ended.filter(isOther), 'ended with something left'),
     ...(on.length > 0
       ? [
           `${oneGoesOn ? 'a masking of its store goes' : `${on.length} maskings of its store go`} ` +

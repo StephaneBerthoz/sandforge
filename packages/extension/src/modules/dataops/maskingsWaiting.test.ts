@@ -283,6 +283,26 @@ describe('the maskings of an org that stopped before their end', () => {
     expect(waiting.unansweredOf({ ...kept, goesOn: 'run-2' })).toBeUndefined();
   });
 
+  it('tell one that read every record, and was refused some, from one that stopped', () => {
+    const whole = { objectApiName: 'Contact', done: true, refused: [idOf(1)] };
+    const wentToEnd = (more: Partial<MaskingCheckpoint>): boolean | undefined => {
+      stopped('run-1', 10, {}, more);
+      return waiting.saidOn('org-1')[0].wentToEnd;
+    };
+    expect(wentToEnd({ objects: [whole] })).toBe(true);
+    expect(wentToEnd({})).toBeUndefined();
+    expect(wentToEnd({ objects: [whole, { ...whole, objectApiName: 'Lead', done: false }] })).toBe(
+      undefined,
+    );
+    // The org never answered its last call: the run stopped on it.
+    const unconfirmed = [{ id: idOf(2), fields: ['Email'], digest: 'a'.repeat(64) }];
+    expect(wentToEnd({ objects: [{ ...whole, unconfirmed }] })).toBeUndefined();
+    // Its place made again from its journal does not say where it stood.
+    expect(wentToEnd({ objects: [whole], rebuilt: true })).toBeUndefined();
+    const [kept] = waiting.keptOn('org-1');
+    expect(waiting.said({ ...kept, goesOn: 'run-1' })).not.toHaveProperty('wentToEnd');
+  });
+
   it('say why no resume carries one on: rules changed, template gone, no place', () => {
     stopped('run-1', 10, { rules: [{ ...RULES[0], ruleType: 'hash' }] });
     expect(waiting.saidOn('org-1')[0]).toMatchObject({ notResumed: 'rulesChanged' });
@@ -706,6 +726,24 @@ describe('several, in words', () => {
     }
     expect(maskingsInWords(waiting.saidOn('org-1'))).toMatch(
       /run run-3 .*run run-1 .*, and 1 more$/,
+    );
+  });
+
+  it('says apart those that stopped and those that ended with something left', () => {
+    const objects = [{ objectApiName: 'Lead', done: true, refused: [idOf(1)] }];
+    stopped('run-1', 10);
+    stopped('run-2', 11, { object: 'Lead' }, { objects });
+    const said = waiting.saidOn('org-1');
+    expect(othersWaitSentence(said, waitingWays('page', false))).toBe(
+      ' Another masking of the org stopped before its end and still waits: run run-1 (Contact, ' +
+        'with GDPR, 5 record(s) left). Another masking of the org ended with something left and ' +
+        'still waits: run run-2 (Lead, with GDPR, 5 record(s) left). Listed on this tab, with ' +
+        'Resume and Abandon.',
+    );
+    const of = waiting.said.bind(waiting);
+    const asked = { orgName: 'UAT', ways: waitingWays('page', false), of };
+    expect(notGivenUp({ several: waiting.keptOn('org-1') }, {}, asked).message).toContain(
+      '2 maskings of this template stopped before their end, or ended with something left, on UAT:',
     );
   });
 

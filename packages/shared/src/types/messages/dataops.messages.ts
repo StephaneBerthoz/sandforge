@@ -16,6 +16,7 @@ import type {
   CleanupRecommendation,
   CleanupScanResult,
   DataQualityScanTarget,
+  MaskedInPart,
   MaskedValueAhead,
   MaskedValueInstead,
   OrgFieldClassification,
@@ -1224,9 +1225,16 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     /**
      * Records still holding their original values: the ones the org refused,
      * the ones a cancel or the API limit kept the run from reaching, and those
-     * left for want of a copy.
+     * left for want of a copy. Those masked in part are among them, as they
+     * hold some: {@link maskedInPart} says how many, and which.
      */
     recordsNotMasked: number;
+    /**
+     * Of those, by object, the records masked in part, with the fields that
+     * keep what they held: the org took no other value there. No resume masks
+     * them again. Absent when there are none.
+     */
+    maskedInPart?: MaskedInPart[];
     /**
      * Of those, the records left as they are because the snapshot of the run
      * holds no copy of them, most often created since it was read: no restore

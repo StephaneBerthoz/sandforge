@@ -31,6 +31,16 @@ describe('the maskings left stopped that the plan of a mask resource names', () 
     );
   });
 
+  it('says apart one that read every record and was refused some, and never that it stopped', () => {
+    const notes = maskingsLeftNotes({
+      waiting: [waits('run-1'), waits('run-2', { wentToEnd: true })],
+    });
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toMatch(/^a masking of its store stopped before its end.*run-1/);
+    expect(notes[1]).toMatch(/^a masking of its store ended with something left, .*run-2/);
+    expect(notes[1]).toContain('--resume or --abandon <its id>');
+  });
+
   it('leaves out the one a run of the resource starts over, and the set its plan is refused for', () => {
     expect(maskingsLeftNotes({})).toEqual([]);
     expect(maskingsLeftNotes({ waiting: [] })).toEqual([]);

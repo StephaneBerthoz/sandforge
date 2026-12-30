@@ -517,6 +517,38 @@ describe('the Anonymize step', () => {
     expect(result.error).toContain('2 of Contact still hold their values');
   });
 
+  it('says apart the records masked in part, with the fields they keep, cancelled or not', async () => {
+    const fields = ['Description', 'Email', 'LastName'].map((field) => ({ field, records: 8 }));
+    const lead = { objectApiName: 'Lead', total: 8, processed: 0, failed: 0, notMasked: 8 };
+    const said = async (more: Partial<ReturnType<typeof maskingResult>>) => {
+      const flows = runners({
+        anonymize: vi.fn(async () => ({
+          operationId: 'op',
+          result: maskingResult({
+            status: 'partial',
+            recordsNotMasked: 8,
+            objects: [{ ...lead, keepAValue: 8 }],
+            maskedInPart: [{ objectApiName: 'Lead', records: 8, fields }],
+            ...more,
+          }),
+        })),
+      });
+      return executorWith(flows).execute(step('anonymize', MASK), context());
+    };
+
+    const ended = await said({});
+    expect(ended.error).toContain('8 masked in part (Lead: Description, Email and LastName kept)');
+    expect(ended.error).not.toContain('still hold their values');
+    expect(ended.output).toMatchObject({ maskedInPart: [{ objectApiName: 'Lead', records: 8 }] });
+
+    const cancelled = await said({ cancelled: true });
+    expect(cancelled.error).toContain(
+      'before the stop, and 8 masked in part (Lead: Description, Email and LastName kept);',
+    );
+    const both = await said({ cancelled: true, recordsNotMasked: 10 });
+    expect(both.error).toContain('and 2 still hold their values, and 8 masked in part (Lead: ');
+  });
+
   it('says why the org refused the rows, and keeps its reasons and the run’s message', async () => {
     // As the trap org answered a step muted and accepted: a validation rule
     // the mute does not lift refused both contacts, and the step said only

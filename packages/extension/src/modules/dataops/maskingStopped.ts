@@ -8,11 +8,13 @@
 
 import type {
   DataOpsAnonymizeResponse,
+  MaskedInPart,
   MaskingCounts,
   MaskingEndedShort,
   MaskingStopped,
 } from '@sandforge/shared';
 import { whyCallFailed } from '../../core/common/whyCallFailed.js';
+import { inPartWords, maskedInPartOf } from './maskedInPart.js';
 import { historyToDeleteOf, type MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import { alreadyMaskedOf } from './maskingResume.js';
 import {
@@ -70,6 +72,7 @@ function resumeOf(stoppedAt: MaskingCheckpoint): MaskingStopped['resume'] {
 /** What a masking of `org` did, however it ended: the records it masked whole apart from the others. */
 function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts {
   const butForAField = keptAValue(tallies);
+  const inPart = maskedInPartOf(tallies);
   const textsAlone = holdingTextsAlone(tallies);
   const mayBeMasked = answerLost(tallies);
   return {
@@ -79,7 +82,7 @@ function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts 
     left: tallies
       .filter((t) => notMasked(t) > 0)
       .map((t) => ({ objectApiName: t.objectApiName, records: notMasked(t) })),
-    ...(butForAField > 0 ? { butForAField } : {}),
+    ...(butForAField > 0 ? { butForAField, inPart } : {}),
     ...(textsAlone > 0 ? { textsAlone } : {}),
     ...(mayBeMasked > 0 ? { mayBeMasked } : {}),
   };
@@ -102,10 +105,13 @@ export function maskingStoppedOf(
 /** The same in English, after the reason: what the command line prints. */
 export function maskingStoppedSentence(reason: string, tallies: readonly MaskingTally[]): string {
   const unsure = answerLost(tallies);
+  const left = maskingTotals(tallies).recordsNotMasked - keptAValue(tallies);
   return (
-    `${reason} — ${maskedWords(tallies)} before it stopped; ` +
-    `${maskingTotals(tallies).recordsNotMasked} still hold their original values ` +
-    `(${leftByObject(tallies)})${butForTheirTexts(tallies)}.` +
+    `${reason} — ${maskedWords(tallies)} before it stopped` +
+    (left > 0
+      ? `; ${left} still hold their original values (${leftByObject(tallies)})` +
+        `${butForTheirTexts(tallies)}.`
+      : '.') +
     (unsure > 0
       ? ` ${unsure} of them may be masked all the same: the answer to their update was lost.`
       : '')
@@ -149,13 +155,25 @@ export function maskingResultCounts(tallies: readonly MaskingTally[]): ReturnTyp
   typeof maskingTotals
 > & {
   alreadyMasked?: number;
+  maskedInPart?: MaskedInPart[];
   objects: ReturnType<typeof maskingResultObjects>;
 } {
+  const inPart = maskedInPartOf(tallies);
   return {
     ...maskingTotals(tallies),
+    ...(inPart.length > 0 ? { maskedInPart: inPart } : {}),
     ...alreadyMaskedOf(tallies),
     objects: maskingResultObjects(tallies),
   };
+}
+
+/** The records a masking left, for its line in the log: those masked in part apart. */
+export function recordsLeftWords(tallies: readonly MaskingTally[]): string {
+  const left = maskingTotals(tallies).recordsNotMasked - keptAValue(tallies);
+  return [
+    ...(left > 0 ? [`${left} record(s) not masked — ${leftByObject(tallies)}`] : []),
+    ...[inPartWords(maskedInPartOf(tallies))].filter((said) => said !== ''),
+  ].join('; ');
 }
 
 /** Why a masking that ended by itself left records, for its line in the log. */
@@ -167,7 +185,7 @@ export function whyRecordsLeft(
   if (limit) return `stopped at ${limit.usagePercent}% of the org's API requests`;
   if (maskingTotals(tallies).recordsFailed > 0) return 'refused by the org';
   if (rowsToResume(tallies) > 0) return 'not reached';
-  if (keptAValue(tallies) > 0) return 'masked but for a value the org took no other of';
+  if (keptAValue(tallies) > 0) return 'masked in part';
   if (tallies.some((t) => (t.neverChanged ?? 0) > 0)) {
     return 'left as Salesforce lets no one change them';
   }

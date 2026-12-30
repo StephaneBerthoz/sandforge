@@ -50,6 +50,7 @@ import { earlierCopiesWords } from '../../modules/sync/earlierRunCopies.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
 import { fieldsSinceSaid } from '../../modules/sync/fieldsSince.js';
 import { textsOwedSaid } from '../../modules/sync/textsOwed.js';
+import { inPartWords, leftByTheStep, recordsInPart } from '../../modules/dataops/maskedInPart.js';
 import { namesElsewhereSaid } from '../../modules/dataops/namesElsewhere.js';
 import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
 import {
@@ -1698,6 +1699,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(recordsNothingToMask ? { recordsNothingToMask } : {}),
       recordsFailed: result.recordsFailed,
       recordsNotMasked: result.recordsNotMasked,
+      ...(result.maskedInPart ? { maskedInPart: result.maskedInPart } : {}),
       ...(result.recordsNotInSnapshot ? { recordsNotInSnapshot: result.recordsNotInSnapshot } : {}),
       ...(result.leftNotKept ? { leftNotKept: true } : {}),
       ...(result.lateNotCounted ? { lateNotCounted: result.lateNotCounted } : {}),
@@ -1736,10 +1738,16 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       .filter((said) => said !== '')
       .map((said) => ` ${said}`)
       .join('');
+    const inPart = result.maskedInPart ?? [];
     if (result.cancelled) {
+      const whole = result.recordsNotMasked - recordsInPart(inPart);
+      const left = [
+        ...(whole > 0 || inPart.length === 0 ? [`${whole} still hold their values`] : []),
+        ...(inPart.length > 0 ? [inPartWords(inPart)] : []),
+      ].join(', and ');
       throw new StepCancelledError(
         `${who} was cancelled: it masked ${recordsMasked} in ${org}${nothingWords} ` +
-          `before the stop, and ${result.recordsNotMasked} still hold their values; ${kept}.` +
+          `before the stop, and ${left}; ${kept}.` +
           historyWords +
           mutedSaid,
         output,
@@ -1762,11 +1770,8 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     const verifiedWords = verified ? ` ${verified.words}` : '';
     // Rows the org refused, or left unreached, still hold what the template
     // masks: the steps after it would go on as if the org were masked.
-    const left = result.objects.filter((entry) => entry.notMasked > 0);
     if (result.recordsNotMasked > 0) {
-      const unmasked =
-        `${left.map((entry) => `${entry.notMasked} of ${entry.objectApiName}`).join(', ')} ` +
-        `still hold their values${maskingLeftWhy(result)}`;
+      const unmasked = leftByTheStep(result.objects, inPart) + maskingLeftWhy(result);
       return failed(
         step,
         startTime,

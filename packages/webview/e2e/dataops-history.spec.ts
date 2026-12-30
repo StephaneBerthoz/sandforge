@@ -235,7 +235,7 @@ for (const theme of THEMES) {
         { timeout: 10_000 },
       );
       await expect(page.getByTestId('anonymize-ended')).toHaveText(
-        'Masking of DevSandbox ended: 40 records processed.',
+        'The masking of DevSandbox ended. 40 records processed.',
       );
       await expectOutcomeFocused(page.getByTestId('anonymize-ended'));
       await passesAxe(page);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
+import type { DataOpsAnonymizeResponse, MaskedValueInstead } from '@sandforge/shared';
 
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import {
@@ -7,6 +7,7 @@ import {
   maskingResultCounts,
   maskingStoppedOf,
   maskingStoppedSentence,
+  recordsLeftWords,
   whyRecordsLeft,
 } from './maskingStopped.js';
 import type { MaskingTally } from './maskingTally.js';
@@ -30,7 +31,18 @@ const DONE: MaskingTally = {
   done: true,
 };
 
-/** Nine records: two masked whole, one masked but for a field, two refused, four not reached. */
+/** A field the org took no other value in, of `kept` records. */
+const keptIn = (field: string, kept: number): MaskedValueInstead => ({
+  field,
+  method: 'fake',
+  by: 'rule',
+  madeUp: 0,
+  emptied: 0,
+  kept,
+  methods: [],
+});
+
+/** Nine records: two masked whole, one masked in part, two refused, four not reached. */
 const KEPT: MaskingTally = {
   ...LEADS,
   objectApiName: 'Contact',
@@ -39,7 +51,7 @@ const KEPT: MaskingTally = {
   nothingToMask: 0,
   refused: 2,
   unanswered: 0,
-  values: { fields: [], keep: 1, keepIds: ['003000000000001AAA'] },
+  values: { fields: [keptIn('Email', 1)], keep: 1, keepIds: ['003000000000001AAA'] },
 };
 
 const STOPPED_AT: MaskingCheckpoint = {
@@ -144,17 +156,18 @@ describe('maskingStoppedOf', () => {
     expect(resume?.objects).toEqual([{ objectApiName: 'Lead', historyOf: 2 }]);
   });
 
-  it('counts a record masked but for a field among those left, and says how many they are', () => {
+  it('says of those left the records masked in part, with the fields they keep', () => {
     expect(
       maskingStoppedOf(new Error('socket hang up'), [KEPT], { org: 'DevSandbox' }),
     ).toMatchObject({
       masked: 2,
       left: [{ objectApiName: 'Contact', records: 7 }],
       butForAField: 1,
+      inPart: [{ objectApiName: 'Contact', records: 1, fields: [{ field: 'Email', records: 1 }] }],
     });
-    expect(
-      maskingStoppedOf(new Error('socket hang up'), [LEADS], { org: 'DevSandbox' }),
-    ).not.toHaveProperty('butForAField');
+    const none = maskingStoppedOf(new Error('socket hang up'), [LEADS], { org: 'DevSandbox' });
+    expect(none).not.toHaveProperty('butForAField');
+    expect(none).not.toHaveProperty('inPart');
   });
 
   it('says that the org would not tell its duplicate items, and offers no resume of a run none was kept of', () => {
@@ -173,6 +186,17 @@ describe('maskingStoppedSentence', () => {
       'INVALID_SESSION_ID: Session expired or invalid — 200 masked (1 more held nothing to mask) ' +
         'before it stopped; 630 still hold their original values (Lead 630). 200 of them may be ' +
         'masked all the same: the answer to their update was lost.',
+    );
+  });
+
+  it('does not count among those that hold their values the records masked in part', () => {
+    expect(maskingStoppedSentence('socket hang up', [KEPT])).toBe(
+      'socket hang up — 2 masked and 1 masked in part (Contact: Email kept) before it stopped; ' +
+        '6 still hold their original values (Contact 6).',
+    );
+    const every = { ...KEPT, total: 3, refused: 0 };
+    expect(maskingStoppedSentence('socket hang up', [every])).toBe(
+      'socket hang up — 2 masked and 1 masked in part (Contact: Email kept) before it stopped.',
     );
   });
 });
@@ -224,14 +248,25 @@ describe('maskingEndedShortOf', () => {
     });
   });
 
-  it('says apart the records it masked but for a field, one of those it read back among them', () => {
+  it('says apart the records it masked in part, one of those it read back among them', () => {
     const [lead] = RESUMED;
-    const values = { fields: [], keep: 3, keepIds: [], keepBefore: 1, keepReadBack: 1 };
+    const fields = [keptIn('LastName', 1), keptIn('Email', 2), keptIn('Email', 1)];
+    const values = { fields, keep: 3, keepIds: [], keepBefore: 1, keepReadBack: 1 };
     expect(maskingEndedShortOf(RESULT, [{ ...lead, values }], 'DevSandbox')).toMatchObject({
       masked: 199,
       nothingToMask: 1,
       left: [{ objectApiName: 'Lead', records: 5 }],
       butForAField: 3,
+      inPart: [
+        {
+          objectApiName: 'Lead',
+          records: 3,
+          fields: [
+            { field: 'Email', records: 3 },
+            { field: 'LastName', records: 1 },
+          ],
+        },
+      ],
     });
   });
 
@@ -271,13 +306,31 @@ describe('a masking that ended by itself', () => {
     expect(why([{ ...DONE, total: 5, neverChanged: 2 }])).toBe(
       'left as Salesforce lets no one change them',
     );
-    expect(why([{ ...KEPT, total: 3, refused: 0, done: true }])).toBe(
-      'masked but for a value the org took no other of',
-    );
+    expect(why([{ ...KEPT, total: 3, refused: 0, done: true }])).toBe('masked in part');
     const copiesLeft = { records: 1, unread: 0, before: 0, ids: ['00U000000000002AAA'] };
     expect(why([{ ...DONE, total: 4, nothingToMask: 1, copies: 1, copiesLeft }])).toBe(
       'copies of events Salesforce did not write',
     );
+  });
+
+  it('gives the log the records left whole, and apart those masked in part', () => {
+    expect(recordsLeftWords([LEADS])).toBe('630 record(s) not masked — Lead 630');
+    expect(recordsLeftWords([KEPT])).toBe(
+      '6 record(s) not masked — Contact 6; 1 masked in part (Contact: Email kept)',
+    );
+    expect(recordsLeftWords([{ ...KEPT, total: 3, refused: 0 }])).toBe(
+      '1 masked in part (Contact: Email kept)',
+    );
+  });
+
+  it('gives its result the records masked in part, with the fields they keep', () => {
+    expect(maskingResultCounts([KEPT])).toMatchObject({
+      recordsNotMasked: 7,
+      maskedInPart: [
+        { objectApiName: 'Contact', records: 1, fields: [{ field: 'Email', records: 1 }] },
+      ],
+    });
+    expect(maskingResultCounts([DONE])).not.toHaveProperty('maskedInPart');
   });
 
   it('gives its result the counts of the run and of each object, with those a resume found masked', () => {

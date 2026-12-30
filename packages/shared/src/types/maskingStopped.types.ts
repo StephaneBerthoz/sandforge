@@ -1,4 +1,5 @@
 import type { WhyCallFailed } from './callFailure.types.js';
+import type { MaskedInPart } from './dataops.types.js';
 import type { MaskingResumeObject } from './messages/dataops.messages.js';
 
 /** What a masking did before it ended with records left, whatever ended it. */
@@ -9,10 +10,12 @@ export interface MaskingCounts {
   masked: number;
   /** Records read that held nothing to mask, and were not written. */
   nothingToMask: number;
-  /** Per object, the records that still hold their original values. */
+  /** Per object, the records that still hold their original values, or some of them ({@link inPart}). */
   left: Array<{ objectApiName: string; records: number }>;
-  /** Of those, the records masked but for a field the org takes no other value in. Absent when none. */
+  /** Of those, the records masked but for the fields the org takes no other value in. Absent when none. */
   butForAField?: number;
+  /** Those, by object, with the fields that keep what they held. Absent when none. */
+  inPart?: MaskedInPart[];
   /** Of those, the records a text of which was redacted, before the org refused the rest or gave no answer. */
   textsAlone?: number;
   /**

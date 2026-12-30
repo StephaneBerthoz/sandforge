@@ -12,6 +12,7 @@ afterEach(cleanup);
 const said = (more: Partial<MaskingEndedSaid>): MaskingEndedSaid => ({
   processed: 0,
   notMasked: 0,
+  inPart: [],
   nothingToMask: 0,
   refused: 0,
   wroteNothing: false,
@@ -40,7 +41,7 @@ describe('MaskingEnded', () => {
       />,
     );
     const line = screen.getByTestId('anonymize-ended');
-    expect(line).toHaveTextContent('Masking of DevSandbox ended: 1,200 records processed.');
+    expect(line).toHaveTextContent('The masking of DevSandbox ended. 1,200 records processed.');
     expect(line).not.toHaveTextContent('original values');
 
     rerender(
@@ -50,7 +51,7 @@ describe('MaskingEnded', () => {
       />,
     );
     expect(line).toHaveTextContent(
-      'Masking of DevSandbox ended: 1 record processed. 2 keep their original values.',
+      'The masking of DevSandbox ended. 1 record processed. 2 keep their original values.',
     );
     expect(line).not.toHaveTextContent('nothing to mask');
 
@@ -61,7 +62,7 @@ describe('MaskingEnded', () => {
       />,
     );
     expect(line).toHaveTextContent(
-      'Masking of DevSandbox ended: 201 records processed. 1 of them held nothing to mask. ' +
+      'The masking of DevSandbox ended. 201 records processed. 1 of them held nothing to mask. ' +
         '630 keep their original values.',
     );
   });
@@ -92,8 +93,34 @@ describe('MaskingEnded', () => {
     // Of a resume, the run before wrote some: this one says what it did.
     rerender(<MaskingEnded said={said(refused)} org="DevSandbox" />);
     expect(line).toHaveTextContent(
-      'Masking of DevSandbox ended: 0 records processed. The org refused 3 records, which keep ' +
-        'their original values.',
+      'The masking of DevSandbox ended. 0 records processed. The org refused 3 records, which ' +
+        'keep their original values.',
+    );
+  });
+
+  it('says how many records it masked in part and the fields they keep, where it read "0 records processed"', () => {
+    const fields = ['Description', 'LastName', 'Email'].map((field) => ({ field, records: 8 }));
+    const inPart = [{ objectApiName: 'Lead', records: 8, fields }];
+    const { rerender } = render(
+      <MaskingEnded said={said({ notMasked: 8, inPart })} org="DevSandbox" />,
+    );
+    const line = screen.getByTestId('anonymize-ended');
+    expect(line).toHaveTextContent(
+      'The masking of DevSandbox ended. 8 records masked in part: Description, LastName and ' +
+        'Email kept.',
+    );
+    expect(line).not.toHaveTextContent('processed');
+    expect(line).not.toHaveTextContent('original values');
+
+    rerender(
+      <MaskingEnded
+        said={said({ processed: 4, notMasked: 12, inPart, refused: 3 })}
+        org="DevSandbox"
+      />,
+    );
+    expect(line).toHaveTextContent(
+      '4 records processed. 8 records masked in part: Description, LastName and Email kept. The ' +
+        'org refused 3 records, which keep their original values. 1 other record keeps its own too.',
     );
   });
 

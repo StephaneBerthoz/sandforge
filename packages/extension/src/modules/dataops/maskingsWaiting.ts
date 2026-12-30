@@ -42,7 +42,7 @@ import type {
   MaskingStopped,
 } from './maskingWriteAhead.js';
 import type { OtherNames } from './orgNamesKept.js';
-import type { BackupSet, BackupSetStore } from './slices/backupSet.js';
+import { sliceDone, type BackupSet, type BackupSetStore } from './slices/backupSet.js';
 import { unansweredOf } from './unansweredMasking.js';
 
 /** The code of a giving up that names none of the maskings that stopped, when there are several. */
@@ -113,6 +113,50 @@ export type ToGiveUp =
   /** Several are, and the request names none. */
   | { several: KeptMasking[] };
 
+/** The maskings that wait, by how each came to: see {@link byHowTheyEnded}. */
+export interface MaskingsByEnd<T> {
+  /** Those that stopped before their end. */
+  stopped: T[];
+  /** Those that read every record, and left some, as the org refused them. */
+  ended: T[];
+  /** Those a run still writes. */
+  on: T[];
+}
+
+/**
+ * The maskings that wait, each said for what it is: one that read every record
+ * and was refused some was listed under those that stopped before their end.
+ */
+export function byHowTheyEnded<T extends Pick<MaskingWaiting, 'goesOn' | 'wentToEnd'>>(
+  waiting: readonly T[],
+): MaskingsByEnd<T> {
+  return {
+    stopped: waiting.filter((one) => !one.goesOn && !one.wentToEnd),
+    ended: waiting.filter((one) => !one.goesOn && one.wentToEnd),
+    on: waiting.filter((one) => one.goesOn),
+  };
+}
+
+/**
+ * Whether a masking read every record to its end, and each of its calls was
+ * answered: as the page's hint of its resume says it (`resumeHint.ts`). One
+ * whose place was made again from what is left of it does not say.
+ */
+export function reachedItsEnd({ goesOn, at, checkpoint, set }: KeptMasking): boolean {
+  if (goesOn !== undefined || at === undefined || checkpoint?.rebuilt) return false;
+  if (checkpoint?.objects.some((o) => (o.unconfirmed ?? []).length > 0)) return false;
+  if (set) {
+    // Where a run stands in a set is said by its slices.
+    return set.objects.every(
+      (o) =>
+        o.done &&
+        !o.tailLeft &&
+        o.slices.every((slice) => sliceDone(slice) && !slice.lateLeft && !slice.putBack),
+    );
+  }
+  return !!checkpoint?.objects.length && checkpoint.objects.every((o) => o.done);
+}
+
 /** How the maskings that wait are dealt with, for whoever reads it. */
 export interface WaitingWays {
   /** How one of them is given up, in a sentence's middle. */
@@ -151,13 +195,19 @@ export function notGivenUp(
   said: { orgName: string; ways: WaitingWays; of: (one: KeptMasking) => MaskingWaiting },
 ): { code: string; message: string } {
   if ('several' in found) {
-    const on = found.several.some((one) => one.goesOn !== undefined);
+    const several = found.several.map(said.of);
+    const { stopped, ended, on } = byHowTheyEnded(several);
+    const how = [
+      ...(stopped.length > 0 ? ['stopped before their end'] : []),
+      ...(ended.length > 0 ? ['ended with something left'] : []),
+      ...(on.length > 0 ? ['still go on'] : []),
+    ];
     return {
       code: SEVERAL_MASKINGS_STOPPED,
       message:
-        `${found.several.length} maskings of this template stopped before their end` +
-        `${on ? ', or still go on,' : ''} on ${said.orgName}: ${maskingsInWords(found.several.map(said.of))}. Say which one to give ` +
-        `up: ${said.ways.giveUp}. Nothing was given up.`,
+        `${several.length} maskings of this template ${how.join(', or ')}` +
+        `${how.length > 1 ? ',' : ''} on ${said.orgName}: ${maskingsInWords(several)}. Say ` +
+        `which one to give up: ${said.ways.giveUp}. Nothing was given up.`,
     };
   }
   const what =
@@ -347,6 +397,7 @@ export class MaskingsWaiting {
       ...(historyOf > 0 ? { historyOf } : {}),
       ...(unanswered ? { unanswered } : {}),
       ...(one.goesOn !== undefined ? { goesOn: true as const } : {}),
+      ...(reachedItsEnd(one) ? { wentToEnd: true as const } : {}),
       ...way,
     };
   }
@@ -691,13 +742,20 @@ export function othersWaitSentence(
   others: readonly MaskingWaiting[],
   { both, listed }: WaitingWays,
 ): string {
-  const waits = others.filter((one) => !one.goesOn);
-  if (waits.length === 0 || listed) return '';
-  const one = waits.length === 1;
+  const { stopped, ended } = byHowTheyEnded(others);
+  if (stopped.length + ended.length === 0 || listed) return '';
+  const said = (waits: readonly MaskingWaiting[], how: string): string => {
+    if (waits.length === 0) return '';
+    const one = waits.length === 1;
+    return (
+      ` ${one ? 'Another masking' : `${waits.length} other maskings`} of the org ${how} and ` +
+      `still ${one ? 'waits' : 'wait'}: ${maskingsInWords(waits)}.`
+    );
+  };
   return (
-    ` ${one ? 'Another masking' : `${waits.length} other maskings`} of the org stopped before ` +
-    `${one ? 'its' : 'their'} end and still ${one ? 'waits' : 'wait'}: ${maskingsInWords(waits)}. ` +
-    both
+    said(stopped, `stopped before ${stopped.length === 1 ? 'its' : 'their'} end`) +
+    said(ended, 'ended with something left') +
+    ` ${both}`
   );
 }
 

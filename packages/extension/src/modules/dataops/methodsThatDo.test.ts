@@ -49,8 +49,16 @@ describe('the method a field takes in place of its rule', () => {
       'nullify',
       'fake',
     ]);
-    expect(methodsThatDo(rule('fake', { required: true }), 'rule', true)).toEqual(['constant']);
-    expect(methodsThatDo(rule('fake', { required: true, unique: true }), 'rule', true)).toEqual([]);
+    expect(methodsThatDo(rule('fake', { required: true }), 'picklist', true)).toEqual(['constant']);
+    expect(methodsThatDo(rule('fake', { required: true, unique: true }), 'picklist', true)).toEqual(
+      [],
+    );
+  });
+
+  it('names no method where a validation rule keeps the value: it would refuse a fixed one as the others', () => {
+    for (const method of ['fake', 'nullify', 'mask'] as const) {
+      expect(methodsThatDo(rule(method, {}), 'rule', true)).toEqual([]);
+    }
   });
 
   it('names no method of the rule itself, and none at all where none does', () => {

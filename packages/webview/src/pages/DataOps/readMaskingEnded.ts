@@ -1,11 +1,13 @@
-import type { MaskingTiedObject, RefusedRows } from '@sandforge/shared';
+import type { MaskedInPart, MaskingTiedObject, RefusedRows } from '@sandforge/shared';
 
 /** What the Masking tab says of a run that ended (`MaskingEnded.tsx`, fetched with the tab). */
 export interface MaskingEndedSaid {
   /** The records it went through: masked, or holding nothing to mask. */
   processed: number;
-  /** The records that keep their values: refused, not reached, or left for want of a copy. */
+  /** The records that keep their values, or some: refused, not reached, left for want of a copy, or masked in part. */
   notMasked: number;
+  /** Of those, by object, the ones masked in part, with the fields that keep what they held. */
+  inPart: readonly MaskedInPart[];
   /** Of those gone through, the records that held nothing to mask. */
   nothingToMask: number;
   /** Of those that keep their values, the ones the org refused; 0 of a run in slices, whose own result counts them. */
@@ -43,6 +45,7 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
   return {
     processed,
     notMasked: count(answer?.recordsNotMasked),
+    inPart: Array.isArray(answer?.maskedInPart) ? (answer.maskedInPart as MaskedInPart[]) : [],
     nothingToMask: count(answer?.recordsNothingToMask),
     refused: answer?.slices === undefined ? count(answer?.recordsFailed) : 0,
     wroteNothing,

@@ -79,7 +79,7 @@ describe('SliceTable', () => {
       '1',
       'Contact',
       '1,000',
-      '1,000 (2 but for a field)',
+      '1,000 (2 in part)',
       '0',
       '0',
       'Gone through',

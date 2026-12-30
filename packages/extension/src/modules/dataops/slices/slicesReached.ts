@@ -26,7 +26,7 @@ export interface SlicesReached {
   done: number;
   total: number;
   recordsMasked?: number;
-  /** Of those, the ones that keep a value in a field the org takes no other in. */
+  /** Of those, the ones masked in part: they keep a value where the org takes no other. */
   recordsKeepingAValue?: number;
   /** Those that hold nothing to mask. */
   recordsWithNothingToMask?: number;
@@ -68,7 +68,7 @@ export function slicesReachedWords(reached: SlicesReached): string {
   const putBack = reached.putBack ?? 0;
   return (
     `${through}: ${reached.recordsMasked} record(s) masked` +
-    (keeping > 0 ? `, ${keeping} of them but for a field` : '') +
+    (keeping > 0 ? `, ${keeping} of them in part` : '') +
     (nothing > 0 ? `, ${nothing} with nothing to mask` : '') +
     (refused > 0 ? `, ${refused} refused, still holding their values` : '') +
     (putBack > 0 ? `, ${putBack} put back since, holding their values again` : '')

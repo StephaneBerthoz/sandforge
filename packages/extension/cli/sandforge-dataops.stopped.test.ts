@@ -398,11 +398,11 @@ describe('sandforge-dataops after a masking that stopped', () => {
 
     // No terminal to answer: the question is asked, and nothing is given up.
     expect(await run('--abandon')).toBe(2);
-    expect(stdout + stderr).toMatch(/Give up run \S+ of .+ on ORG, stopped at \S+\?/);
+    expect(stdout + stderr).toMatch(/Give up run \S+ of .+ on ORG, ended at \S+\?/);
     expect(kept()).toHaveLength(1);
 
     expect(await run('--abandon', '--yes')).toBeUndefined();
-    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, stopped at \S+, is given up/);
+    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, ended at \S+, is given up/);
     expect(stdout + stderr).toMatch(
       /What it masked stays masked\. The same command with --restore \S+-snapshot puts its values back/,
     );

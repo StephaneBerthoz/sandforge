@@ -473,8 +473,8 @@ describe('DataOpsPage once a masking had records refused', () => {
     await mask(2);
 
     expect(screen.getByTestId('anonymize-ended')).toHaveTextContent(
-      'Masking of uat ended: 3 records processed. The org refused 2 records, which keep their ' +
-        'original values.',
+      'The masking of uat ended. 3 records processed. The org refused 2 records, which keep ' +
+        'their original values.',
     );
     expect(screen.getByTestId('anonymize-errors-Contact')).toHaveTextContent('2 × ');
     expect(screen.getByTestId('anonymize-open-restore')).toBeEnabled();

@@ -8,7 +8,7 @@ import {
   leftBesideLines,
   othersWaitingLines,
   recognizedSinceLines,
-  resumedStoppedWhen,
+  resumedEndedWhen,
   resumeRefusal,
   waitingLines,
 } from './stoppedMasking.js';
@@ -73,11 +73,22 @@ describe('what a resume of the automatic template leaves', () => {
   });
 });
 
-describe('when a run a resume carries on stopped', () => {
+describe('when a run a resume carries on stopped, or ended', () => {
+  const savedAt = '2026-12-12T10:00:00.000Z';
+
   it('is a time it is known by, or one it stopped after when its place was made again', () => {
-    const savedAt = '2026-12-12T10:00:00.000Z';
-    expect(resumedStoppedWhen({ savedAt })).toBe(`at ${savedAt}`);
-    expect(resumedStoppedWhen({ savedAt, rebuilt: true })).toBe(`after ${savedAt}`);
+    expect(resumedEndedWhen({ savedAt })).toBe(`stopped at ${savedAt}`);
+    expect(resumedEndedWhen({ savedAt, rebuilt: true })).toBe(`stopped after ${savedAt}`);
+  });
+
+  it('is an end of one that read every record, and a stop of any other', () => {
+    const contact = { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 3 };
+    const of = (over: Partial<typeof contact> & { putBack?: number }) =>
+      resumedEndedWhen({ savedAt, objects: [contact, { ...contact, ...over }] });
+    expect(of({})).toBe(`ended at ${savedAt}`);
+    for (const over of [{ done: false }, { toReadBack: 2 }, { putBack: 1 }]) {
+      expect(of(over)).toBe(`stopped at ${savedAt}`);
+    }
   });
 });
 
@@ -89,6 +100,16 @@ describe('the question before a run is given up', () => {
     templateId: 'tpl-1',
     objects: ['Contact'],
   };
+
+  it('says of one that read every record that it ended', () => {
+    const checkpoint = {
+      id: 'run-1',
+      objects: [{ objectApiName: 'Contact', done: true, refused: ['003000000000001AAA'] }],
+    } as unknown as NonNullable<Parameters<typeof giveUpQuestion>[0]['checkpoint']>;
+    expect(giveUpQuestion({ ...KEPT, at: SAVED, checkpoint }, 'GDPR', 'ORG')).toContain(
+      `Give up run run-1 of GDPR on ORG, ended at ${SAVED}?`,
+    );
+  });
 
   it('names the run and when it stopped, or what was kept that does not read', () => {
     expect(giveUpQuestion({ ...KEPT, at: SAVED }, 'GDPR', 'ORG')).toMatch(
@@ -255,6 +276,21 @@ describe('the maskings that wait, each with its lines', () => {
     );
     expect(othersWaitingLines([WAITS, { ...WAITS, id: 'run-2' }], { org: 'ORG' })[0]).toBe(
       '2 other maskings of ORG stopped before their end, and wait:',
+    );
+  });
+
+  it('says apart one that read every record and was refused some, and never that it stopped', () => {
+    const ended: MaskingWaiting = { ...WAITS, id: 'run-3', wentToEnd: true };
+    expect(othersWaitingLines([ended, WAITS], { org: 'ORG' })).toEqual([
+      'Another masking of ORG stopped before its end, and waits:',
+      ...waitingLines([WAITS], { org: 'ORG' }),
+      'Another masking of ORG ended with something left, and waits:',
+      ...waitingLines([ended], { org: 'ORG' }),
+    ]);
+    expect(waitingLines([ended], { org: 'ORG' })[0]).toContain(`  run run-3, ended at ${SAVED}: `);
+    expect(leftBesideLines([ended], { org: 'ORG' })[0]).toBe(
+      'A masking of ORG ended with something left, and what it left keeps its values, whatever ' +
+        'is found here:',
     );
   });
 

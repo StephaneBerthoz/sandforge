@@ -18,6 +18,13 @@ describe('what a run given up says', () => {
     );
   });
 
+  it('says that a run which read every record ended, and never that it stopped', () => {
+    const given = { runId: 'run-1', at: '2026-12-01T10:00:00.000Z', ended: true };
+    expect(givenUpMessage(given, SAID)).toContain(
+      'Masking run run-1 on DEV, ended at 2026-12-01T10:00:00.000Z, is given up',
+    );
+  });
+
   it('says of a run whose end nothing kept that it stopped after the last time it is known to have run', () => {
     expect(stoppedWhen({ after: '2026-12-01T10:00:00.000Z' })).toBe(
       'after 2026-12-01T10:00:00.000Z',

@@ -95,6 +95,7 @@ describe('the verification dataops_verify answers', () => {
         unanswered: { records: 2, until: '2026-01-05T09:10:00Z', inBackup: true },
         resume: { objects: ['Contact'], where: "LastName = 'Example'" },
       },
+      { id: 'run-3', templateId: 'tpl-1', objects: ['Case'], left: 8, wentToEnd: true },
       { id: 'run-2', templateId: 'tpl-1', objects: ['Lead'], goesOn: true },
     ];
 
@@ -112,12 +113,15 @@ describe('the verification dataops_verify answers', () => {
         left: 5,
         unanswered: { records: 2, until: '2026-01-05T09:10:00Z', inBackup: true },
       },
+      { id: 'run-3', objects: ['Case'], left: 8, wentToEnd: true },
       { id: 'run-2', objects: ['Lead'], goesOn: true },
     ]);
-    const [stopped, on] = attested?.lines.slice(-2) ?? [];
+    const [stopped, ended, on] = attested?.lines.slice(-3) ?? [];
+    expect(ended).toContain('1 masking(s) of the org ended with something left');
+    expect(ended).toContain('run-3');
     expect(stopped).toContain('1 masking(s) of the org stopped before their end');
     expect(stopped).toContain('run-1');
-    expect(stopped).not.toContain('run-2');
+    expect(stopped).not.toMatch(/run-[23]/);
     expect(on).toContain('1 masking(s) of the org go on in another process');
     expect(on).toContain('run run-2 (Lead, with a template deleted since, still going on)');
     expect(on).not.toContain('run-1');

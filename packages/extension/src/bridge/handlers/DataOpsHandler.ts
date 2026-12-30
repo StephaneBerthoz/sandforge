@@ -309,7 +309,6 @@ import {
   withRefusedToStay,
 } from '../../modules/dataops/refusedToStay.js';
 import {
-  leftByObject,
   maskingAuditCounts,
   maskingAuditOutcome,
   maskingStatus,
@@ -7245,7 +7244,7 @@ export class DataOpsHandler implements DomainHandler {
       if (recordsNotMasked > 0) {
         this.deps.log(
           `[WARN] dataops:anonymize ${operationId} ${endings.whyRecordsLeft(tallies, ranTo)}: ` +
-            `${recordsNotMasked} record(s) not masked — ${leftByObject(tallies)}`,
+            endings.recordsLeftWords(tallies),
         );
       }
       await giveBack();

@@ -201,7 +201,7 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
     expect(await run(...over('Lead', LEADS, '--yes'))).toBeUndefined();
 
     expect(await run(...over('Contact', CONTACTS_A, '--abandon', '--yes'))).toBeUndefined();
-    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, stopped at \S+, is given up/);
+    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, ended at \S+, is given up/);
   });
 
   it('resumes the masking that stopped after another filter of the same object was masked', async () => {
@@ -230,9 +230,9 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
     expect(await run('--anonymize-everything', '--abandon', '--yes')).toBe(1);
 
     const said = stdout + stderr;
-    expect(said).toContain('2 maskings of this template stopped before their end on ORG');
+    expect(said).toContain('2 maskings of this template ended with something left on ORG');
     expect(said).toContain('Nothing was given up.');
-    expect(said).toContain('2 maskings of ORG stopped before their end, and wait:');
+    expect(said).toContain('2 maskings of ORG ended with something left, and wait:');
     const lines = said.split('\n').filter((line) => /--abandon \S+/.test(line));
     const ids = lines.flatMap((line) => /--abandon (cli-\S+)/.exec(line)?.[1] ?? []);
     expect(new Set(ids).size).toBe(2);
@@ -249,14 +249,14 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
     await stopped(CONTACTS_A, FIRST_A.Id);
 
     expect(await run(...over('Lead', LEADS, '--yes'))).toBeUndefined();
-    expect(stdout).toContain('Another masking of ORG stopped before its end, and waits:');
+    expect(stdout).toContain('Another masking of ORG ended with something left, and waits:');
     expect(stdout).toContain('1 record(s) left');
     expect(stdout).toContain(`--object Contact --where ${typedWord(CONTACTS_A)} --store`);
 
     expect(await run(...over('Contact', CONTACTS_B, '--resume', '--yes'))).toBe(1);
     const said = stdout + stderr;
     expect(said).toContain('There is nothing to resume');
-    expect(said).toContain('Another masking of ORG stopped before its end, and waits:');
+    expect(said).toContain('Another masking of ORG ended with something left, and waits:');
   });
 
   describe('while a set of slices of the leads is masked in another terminal', () => {
@@ -311,7 +311,7 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
 
       const said = stdout + stderr;
       expect(said).toMatch(
-        /Another masking of ORG stopped before its end, and waits:\n {2}run \S+, stopped/,
+        /Another masking of ORG ended with something left, and waits:\n {2}run \S+, ended/,
       );
       expect(said).toMatch(
         /A masking of ORG goes on in another process:\n {2}set set-1 goes on: Lead/,
@@ -385,7 +385,9 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
 
     it('resumes it after the same template masked another object, and another filter that stopped', async () => {
       expect(await run(...over('Lead', LEADS, '--yes'))).toBeUndefined();
-      expect(stdout).toContain('Another masking of ORG stopped before its end, and waits:');
+      // The one refused a record had read every other; the one killed had stopped.
+      const how = left === 'stopped' ? 'ended with something left' : 'stopped before its end';
+      expect(stdout).toContain(`Another masking of ORG ${how}, and waits:`);
       expect(stdout).toContain(
         `Contact where ${filterInWords(CONTACTS_A)}, with Recognized personal fields`,
       );

@@ -312,8 +312,10 @@
       "nothingToMask_other": "Bei {{formatted}} gab es nichts zu maskieren.",
       "left_one": "{{formatted}} behält seine ursprünglichen Werte ({{objects}}).",
       "left_other": "{{formatted}} behalten ihre ursprünglichen Werte ({{objects}}).",
-      "butForAField_one": "{{formatted}} davon ist bis auf ein Feld maskiert.",
-      "butForAField_other": "{{formatted}} davon sind bis auf ein Feld maskiert.",
+      "inPart_one": "{{formatted}} Datensatz teilweise maskiert: Er behält {{fields}}.",
+      "inPart_other": "{{formatted}} Datensätze teilweise maskiert: Sie behalten {{fields}}.",
+      "moreFields_one": "{{formatted}} weiteres Feld",
+      "moreFields_other": "{{formatted}} weitere Felder",
       "textsAlone_one": "Bei {{formatted}} davon ist der Text bereits geschwärzt, die übrigen Werte sind unverändert.",
       "textsAlone_other": "Bei {{formatted}} davon ist der Text bereits geschwärzt, die übrigen Werte sind unverändert.",
       "mayBeMasked_one": "{{formatted}} davon ist vielleicht trotzdem maskiert: Die Antwort auf seine Aktualisierung ging verloren.",
@@ -3983,8 +3985,8 @@
     "applyAnonymization": "Anwenden",
     "maskingElsewhere": "{{org}} wird noch maskiert: Der angezeigte Fortschritt und „Lauf stoppen“ gelten für {{org}}. Diese Org kann maskiert werden, sobald dieser Lauf beendet ist.",
     "maskingEnded": {
-      "processed_one": "Maskierung von {{org}} beendet: {{formatted}} Datensatz verarbeitet.",
-      "processed_other": "Maskierung von {{org}} beendet: {{formatted}} Datensätze verarbeitet.",
+      "processed_one": "{{formatted}} Datensatz verarbeitet.",
+      "processed_other": "{{formatted}} Datensätze verarbeitet.",
       "notMasked_one": "{{formatted}} behält seine ursprünglichen Werte.",
       "notMasked_other": "{{formatted}} behalten ihre ursprünglichen Werte.",
       "nothingToMask_one": "Bei {{formatted}} davon gab es nichts zu maskieren.",
@@ -4007,8 +4009,8 @@
     "resumeMadeAgain": "Der Lauf vom {{date}} hat vor dem Ende gestoppt, und was er festgehalten hat, sagt nicht vollständig, wo. Fortsetzen geht von dem aus, was dieser Rechner noch von ihm hat: Ein Datensatz, den er danach vielleicht schon maskiert hat, wird erneut maskiert. Anwenden maskiert jeden Datensatz erneut.",
     "resumeRefusedAgain_one": "Die Org hat {{formatted}} der übrigen Datensätze wegen seines Inhalts oder wegen des Werts einer Regel abgelehnt und würde ihn erneut ablehnen: Ändern Sie zuerst in der Org, was ihn ablehnt, oder maskieren Sie ihn mit einer Regel, die die Org annimmt.",
     "resumeRefusedAgain_other": "Die Org hat {{formatted}} der übrigen Datensätze wegen ihres Inhalts oder wegen des Werts einer Regel abgelehnt und würde sie erneut ablehnen: Ändern Sie zuerst in der Org, was sie ablehnt, oder maskieren Sie sie mit einer Regel, die die Org annimmt.",
-    "resumeKeepsAValue_one": "Er hat {{formatted}} Datensatz bis auf ein Feld maskiert, in dem die Org keinen anderen Wert annimmt: Fortsetzen maskiert ihn nicht erneut und nennt ihn am Ende.",
-    "resumeKeepsAValue_other": "Er hat {{formatted}} Datensätze bis auf ein Feld maskiert, in dem die Org keinen anderen Wert annimmt: Fortsetzen maskiert sie nicht erneut und nennt sie am Ende.",
+    "resumeKeepsAValue_one": "Er hat {{formatted}} Datensatz teilweise maskiert, weil die Org in einigen seiner Felder keinen anderen Wert annimmt: Fortsetzen maskiert ihn nicht erneut und nennt ihn am Ende.",
+    "resumeKeepsAValue_other": "Er hat {{formatted}} Datensätze teilweise maskiert, weil die Org in einigen ihrer Felder keinen anderen Wert annimmt: Fortsetzen maskiert sie nicht erneut und nennt sie am Ende.",
     "resumeLeaves": "Fortsetzen maskiert mit den Regeln, mit denen dieser Lauf begann, und lässt die Felder unverändert, die in der Org seitdem als personenbezogen gelten: {{fields}}. Ein neuer Lauf maskiert auch sie.",
     "resumeLeavesUnread": "Ob die Org seitdem weitere personenbezogene Felder hat, ist nicht bekannt: {{reason}}",
     "resumeRefused": "Fortsetzen wird für den letzten Lauf dieser Vorlage nicht angeboten. {{reason}}",
@@ -4710,7 +4712,7 @@
         "actions": "Aktionen",
         "late": "nachträglich",
         "sizeUsed": "(gelesen in Abschnitten von {{size}})",
-        "butForAField": "({{records}} bis auf ein Feld)"
+        "butForAField": "({{records}} teilweise)"
       },
       "state": {
         "pending": "Nicht begonnen",
@@ -4927,6 +4929,8 @@
     "waiting": {
       "title": "Maskierungen, die vor dem Ende angehalten wurden",
       "intro": "Die Datensätze, die jede übrig ließ, behalten ihre Werte, bis sie fortgesetzt wird. Etwas anderes zu maskieren ändert daran nichts.",
+      "endedTitle": "Maskierungen, die am Ende etwas übrig ließen",
+      "endedIntro": "Jede hat alle Datensätze gelesen. Was sie übrig ließ, weil die Org es ablehnte oder weil es währenddessen hinzukam, bleibt unverändert, bis sie fortgesetzt wird. Etwas anderes zu maskieren ändert daran nichts.",
       "onTitle": "Maskierungen, die noch laufen",
       "onIntro": "Die Datensätze, die jede noch nicht maskiert hat, behalten bis dahin ihre Werte.",
       "unread": "Ob eine Maskierung vor dem Ende angehalten wurde und Datensätze mit ihren Werten übrig ließ, konnte nicht gelesen werden: {{error}}",
@@ -4951,6 +4955,7 @@
       "templateGone": "Mit einer seitdem gelöschten Vorlage.",
       "stopped": "Gestoppt am {{date}}.",
       "stoppedAfter": "Gestoppt nach dem {{date}}.",
+      "ended": "Beendet am {{date}}.",
       "goesOn": "Sie schreibt noch: Fortsetzen oder Aufgeben geht erst, wenn sie gestoppt ist.",
       "notResumed": {
         "rulesChanged": "Sie lässt sich nicht mehr fortsetzen: Die Regeln ihrer Vorlage haben sich seitdem geändert. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut.",
@@ -6849,7 +6854,7 @@
       "fillAgain": "Erneut füllen"
     },
     "maskingsWaiting": {
-      "title": "Gestoppte Maskierungen",
+      "title": "Unvollständige Maskierungen",
       "unread": "Ob eine Maskierung vor dem Ende angehalten wurde und Datensätze mit ihren Werten übrig ließ, konnte nicht gelesen werden: {{error}}",
       "line_one": "{{objects}} in {{org}}: {{formatted}} Datensatz behält seine Werte",
       "line_other": "{{objects}} in {{org}}: {{formatted}} Datensätze behalten ihre Werte",

@@ -36,7 +36,7 @@ describe('slicesReachedWords', () => {
 
   it('says how many of those masked hold a value still, in a field the org takes no other in', () => {
     expect(words({ masked: 100, keepAValue: 1 }, { masked: 50, refused: 2 })).toBe(
-      '2 of 2 slice(s) gone through: 150 record(s) masked, 1 of them but for a field, 2 refused, ' +
+      '2 of 2 slice(s) gone through: 150 record(s) masked, 1 of them in part, 2 refused, ' +
         'still holding their values',
     );
     expect(slicesReachedOf([slice({ masked: 100 })])).not.toHaveProperty('recordsKeepingAValue');

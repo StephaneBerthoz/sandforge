@@ -9,6 +9,7 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   AUTO_PERSONAL_TEMPLATE_ID,
   type DataOpsAnonymizeCoverageResponse,
+  type MaskingResumeObject,
   type MaskingUnanswered,
   type MaskingWaiting,
   filterInWords,
@@ -16,7 +17,9 @@ import {
 } from '@sandforge/shared';
 
 import {
+  byHowTheyEnded,
   leftInWords,
+  reachedItsEnd,
   type KeptMasking,
   type ToGiveUp,
 } from '../src/modules/dataops/maskingsWaiting.js';
@@ -105,15 +108,21 @@ export function recognizedSinceLines(checkpoint: CoveredLastRun['checkpoint']): 
 }
 
 /**
- * When the run a resume carries on stopped, after "stopped". Killed, it left
- * no time but one it was seen at, the one it began at at worst: its place,
- * made again, is dated by it, and said as the time it stopped it was wrong.
+ * That the run a resume carries on stopped, or ended, and when. Killed, it
+ * left no time but one it was seen at, the one it began at at worst: its
+ * place, made again, is dated by it, and said as the time it stopped it was
+ * wrong. One that read every record, and was refused some, ended.
  */
-export function resumedStoppedWhen({
+export function resumedEndedWhen({
   savedAt,
   rebuilt,
-}: Pick<NonNullable<CoveredLastRun['checkpoint']>, 'savedAt' | 'rebuilt'>): string {
-  return `${rebuilt ? 'after' : 'at'} ${savedAt}`;
+  objects,
+}: Pick<NonNullable<CoveredLastRun['checkpoint']>, 'savedAt' | 'rebuilt'> & {
+  objects?: ReadonlyArray<Partial<MaskingResumeObject>>;
+}): string {
+  const ended =
+    !rebuilt && !!objects?.length && objects.every((o) => o.done && !o.toReadBack && !o.putBack);
+  return `${ended ? 'ended' : 'stopped'} ${rebuilt ? 'after' : 'at'} ${savedAt}`;
 }
 
 /** Where a line was typed: the org, and the store when the line names one. */
@@ -193,7 +202,8 @@ export function waitingLines(waiting: readonly MaskingWaiting[], of: WaitingOf):
         `${store} --resume${relayed ? valuesToType(where ?? '') : ''}`
       : noLineWords(one);
     return [
-      `  ${name}${when !== undefined ? `, stopped ${when}` : ''}: ${waitingWords(one)}`,
+      `  ${name}${when !== undefined ? `, ${one.wentToEnd ? 'ended' : 'stopped'} ${when}` : ''}: ` +
+        waitingWords(one),
       `    ${historyAlone ? 'to delete them:  ' : 'to mask the rest:'} ${carriedOn}`,
       `    to give it up:    ${start} --abandon ${typedWord(id)}${store}`,
     ];
@@ -212,9 +222,10 @@ function goingOnLines(on: readonly MaskingWaiting[], of: WaitingOf, and = ''): s
 }
 
 /**
- * {@link waitingLines} under what they are: those that stopped, then those
- * another process still writes; none when there are none. Under one title, one
- * that ran in another terminal was said to have stopped, and to wait.
+ * {@link waitingLines} under what they are: those that stopped, those that
+ * went to their end and left what the org refused, then those another process
+ * still writes; none when there are none. Under one title, one that ran in
+ * another terminal, or that had read every record, was said to have stopped.
  *
  * @param said - The maskings the line named, by their run or their set, which
  *   what refused it says already: one that goes on is left out, and those that
@@ -228,22 +239,26 @@ export function othersWaitingLines(
   const all = waiting ?? [];
   const isSaid = ({ id, setId }: MaskingWaiting): boolean =>
     said.includes(id) || (setId !== undefined && said.includes(setId));
-  const on = goingOnLines(
-    all.filter((one) => one.goesOn && !isSaid(one)),
-    of,
-  );
-  const stopped = all.filter((one) => !one.goesOn);
-  if (stopped.length === 0) return on;
-  const one = stopped.length === 1;
-  const others = !stopped.some(isSaid);
-  const what = one
-    ? `${others ? 'Another' : 'A'} masking`
-    : `${stopped.length}${others ? ' other' : ''} maskings`;
+  const { stopped, ended, on } = byHowTheyEnded(all);
+  const under = (ones: readonly MaskingWaiting[], how: string): string[] => {
+    if (ones.length === 0) return [];
+    const one = ones.length === 1;
+    const others = !ones.some(isSaid);
+    const what = one
+      ? `${others ? 'Another' : 'A'} masking`
+      : `${ones.length}${others ? ' other' : ''} maskings`;
+    return [
+      `${what} of ${of.org} ${how}, and ${one ? 'waits' : 'wait'}:`,
+      ...waitingLines(ones, of),
+    ];
+  };
   return [
-    `${what} of ${of.org} stopped before ${one ? 'its' : 'their'} end, and ` +
-      `${one ? 'waits' : 'wait'}:`,
-    ...waitingLines(stopped, of),
-    ...on,
+    ...under(stopped, `stopped before ${stopped.length === 1 ? 'its' : 'their'} end`),
+    ...under(ended, 'ended with something left'),
+    ...goingOnLines(
+      on.filter((one) => !isSaid(one)),
+      of,
+    ),
   ];
 }
 
@@ -260,20 +275,24 @@ export function namedToGiveUp(found: ToGiveUp): string[] {
  */
 export function leftBesideLines(waiting: readonly MaskingWaiting[], of: WaitingOf): string[] {
   const found = 'keeps its values, whatever is found here';
-  const on = goingOnLines(
-    waiting.filter((one) => one.goesOn),
-    of,
-    `, and what ${waiting.filter((one) => one.goesOn).length === 1 ? 'it has' : 'they have'} not ` +
-      `masked yet ${found}`,
-  );
-  const stopped = waiting.filter((one) => !one.goesOn);
-  if (stopped.length === 0) return on;
-  const one = stopped.length === 1;
+  const { stopped, ended, on } = byHowTheyEnded(waiting);
+  const under = (ones: readonly MaskingWaiting[], how: string): string[] => {
+    if (ones.length === 0) return [];
+    const one = ones.length === 1;
+    return [
+      `${one ? 'A masking' : `${ones.length} maskings`} of ${of.org} ${how}, and what ` +
+        `${one ? 'it' : 'they'} left ${found}:`,
+      ...waitingLines(ones, of),
+    ];
+  };
   return [
-    `${one ? 'A masking' : `${stopped.length} maskings`} of ${of.org} stopped before ` +
-      `${one ? 'its' : 'their'} end, and what ${one ? 'it' : 'they'} left ${found}:`,
-    ...waitingLines(stopped, of),
-    ...on,
+    ...under(stopped, `stopped before ${stopped.length === 1 ? 'its' : 'their'} end`),
+    ...under(ended, 'ended with something left'),
+    ...goingOnLines(
+      on,
+      of,
+      `, and what ${on.length === 1 ? 'it has' : 'they have'} not masked yet ${found}`,
+    ),
   ];
 }
 
@@ -303,7 +322,7 @@ export function giveUpQuestion(
   const when = stoppedWhen(kept);
   const run = kept.named
     ? `run ${kept.id} of ${templateName} on ${org}` +
-      (when !== undefined ? `, stopped ${when}` : '')
+      (when !== undefined ? `, ${reachedItsEnd(kept) ? 'ended' : 'stopped'} ${when}` : '')
     : `what was kept of a masking run of ${templateName} on ${org}, which does not read`;
   return (
     `Give up ${run}? No resume carries it on; what it masked stays masked, and the records it ` +

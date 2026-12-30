@@ -312,8 +312,10 @@
       "nothingToMask_other": "{{formatted}} no tenían nada que enmascarar.",
       "left_one": "{{formatted}} conserva sus valores originales ({{objects}}).",
       "left_other": "{{formatted}} conservan sus valores originales ({{objects}}).",
-      "butForAField_one": "{{formatted}} de ellos está enmascarado salvo un campo.",
-      "butForAField_other": "{{formatted}} de ellos están enmascarados salvo un campo.",
+      "inPart_one": "{{formatted}} registro enmascarado en parte: conserva {{fields}}.",
+      "inPart_other": "{{formatted}} registros enmascarados en parte: conservan {{fields}}.",
+      "moreFields_one": "{{formatted}} campo más",
+      "moreFields_other": "{{formatted}} campos más",
       "textsAlone_one": "{{formatted}} de ellos ya tiene su texto censurado, y sus demás valores como estaban.",
       "textsAlone_other": "{{formatted}} de ellos ya tienen su texto censurado, y sus demás valores como estaban.",
       "mayBeMasked_one": "{{formatted}} de ellos puede estar enmascarado de todos modos: se perdió la respuesta a su actualización.",
@@ -3983,8 +3985,8 @@
     "applyAnonymization": "Aplicar",
     "maskingElsewhere": "{{org}} aún se está enmascarando: el progreso que se muestra y «Detener la ejecución» son de {{org}}. Esta org podrá enmascararse cuando termine esa ejecución.",
     "maskingEnded": {
-      "processed_one": "Enmascaramiento de {{org}} terminado: {{formatted}} registro procesado.",
-      "processed_other": "Enmascaramiento de {{org}} terminado: {{formatted}} registros procesados.",
+      "processed_one": "{{formatted}} registro procesado.",
+      "processed_other": "{{formatted}} registros procesados.",
       "notMasked_one": "{{formatted}} conserva sus valores originales.",
       "notMasked_other": "{{formatted}} conservan sus valores originales.",
       "nothingToMask_one": "{{formatted}} de ellos no tenía nada que enmascarar.",
@@ -4007,8 +4009,8 @@
     "resumeMadeAgain": "La ejecución del {{date}} se detuvo antes del final, y lo que guardó no dice por completo dónde. Reanudar parte de lo que este equipo aún conserva de ella: un registro que quizá enmascaró más allá se enmascara de nuevo. Aplicar vuelve a enmascarar cada registro.",
     "resumeRefusedAgain_one": "La org rechazó {{formatted}} de los registros que dejó por lo que contiene o por lo que escribe una regla, y lo rechazaría de nuevo: cambie primero en la org lo que lo rechaza, o enmascárelo con una regla que la org acepte.",
     "resumeRefusedAgain_other": "La org rechazó {{formatted}} de los registros que dejó por lo que contienen o por lo que escribe una regla, y los rechazaría de nuevo: cambie primero en la org lo que los rechaza, o enmascárelos con una regla que la org acepte.",
-    "resumeKeepsAValue_one": "Enmascaró {{formatted}} registro salvo un campo en el que la org no acepta otro valor: Reanudar no lo enmascara de nuevo y lo nombra al terminar.",
-    "resumeKeepsAValue_other": "Enmascaró {{formatted}} registros salvo un campo en el que la org no acepta otro valor: Reanudar no los enmascara de nuevo y los nombra al terminar.",
+    "resumeKeepsAValue_one": "Enmascaró {{formatted}} registro en parte, porque la org no acepta otro valor en algunos de sus campos: Reanudar no lo enmascara de nuevo y lo nombra al terminar.",
+    "resumeKeepsAValue_other": "Enmascaró {{formatted}} registros en parte, porque la org no acepta otro valor en algunos de sus campos: Reanudar no los enmascara de nuevo y los nombra al terminar.",
     "resumeLeaves": "Reanudar enmascara con las reglas con las que empezó esa ejecución y deja como están los campos personales en la org desde entonces: {{fields}}. Una nueva ejecución también los enmascara.",
     "resumeLeavesUnread": "No se sabe si la org tiene otros campos personales desde entonces: {{reason}}",
     "resumeRefused": "Reanudar no se ofrece para la última ejecución de esta plantilla. {{reason}}",
@@ -4710,7 +4712,7 @@
         "actions": "Acciones",
         "late": "tardío",
         "sizeUsed": "(leído en tramos de {{size}})",
-        "butForAField": "({{records}} salvo un campo)"
+        "butForAField": "({{records}} en parte)"
       },
       "state": {
         "pending": "Sin empezar",
@@ -4927,6 +4929,8 @@
     "waiting": {
       "title": "Enmascaramientos que se detuvieron antes del final",
       "intro": "Los registros que dejó cada uno conservan sus valores hasta que se reanude. Enmascarar otra cosa no cambia nada en ellos.",
+      "endedTitle": "Enmascaramientos que terminaron dejando algo",
+      "endedIntro": "Cada uno leyó todos los registros. Lo que dejó, porque la org lo rechazó o porque se añadió mientras tanto, queda como está hasta que se reanude. Enmascarar otra cosa no cambia nada en ello.",
       "onTitle": "Enmascaramientos aún en curso",
       "onIntro": "Los registros que cada uno todavía no ha enmascarado conservan sus valores hasta entonces.",
       "unread": "No se pudo leer si algún enmascaramiento se detuvo antes del final y dejó registros con sus valores: {{error}}",
@@ -4951,6 +4955,7 @@
       "templateGone": "Con una plantilla eliminada desde entonces.",
       "stopped": "Se detuvo el {{date}}.",
       "stoppedAfter": "Se detuvo después del {{date}}.",
+      "ended": "Terminó el {{date}}.",
       "goesOn": "Todavía escribe: se reanuda o se abandona una vez detenido.",
       "notResumed": {
         "rulesChanged": "Ya no se puede reanudar: las reglas de su plantilla cambiaron desde entonces. Abandónelo y vuelva a enmascarar estos objetos.",
@@ -6849,7 +6854,7 @@
       "fillAgain": "Rellenar de nuevo"
     },
     "maskingsWaiting": {
-      "title": "Enmascaramientos detenidos",
+      "title": "Enmascaramientos por completar",
       "unread": "No se pudo leer si algún enmascaramiento se detuvo antes del final y dejó registros con sus valores: {{error}}",
       "line_one": "{{objects}} en {{org}}: {{formatted}} registro conserva sus valores",
       "line_other": "{{objects}} en {{org}}: {{formatted}} registros conservan sus valores",

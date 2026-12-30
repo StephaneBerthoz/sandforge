@@ -65,6 +65,7 @@ import {
   type EnvRun,
   type EnvState,
   type EnvStepVerification,
+  type MaskedInPart,
   type MaskingVerification,
   type MaskingVerifiedReads,
   type MaskingWaiting,
@@ -971,6 +972,16 @@ const resultSchema = z
     fieldsNotFound: z
       .array(z.object({ objectApiName: z.string(), fieldApiName: z.string() }))
       .optional(),
+    // Among those not masked, the ones masked in part, with the fields they keep.
+    maskedInPart: z
+      .array(
+        z.object({
+          objectApiName: z.string(),
+          records: countSchema,
+          fields: z.array(z.object({ field: z.string(), records: countSchema })),
+        }),
+      )
+      .optional(),
     snapshot: z
       .object({ operationId: z.string().min(1).max(200) })
       .loose()
@@ -1031,6 +1042,8 @@ export interface MaskRunCount {
     /** Among `refused`, those the org refused any change of, under its codes. */
     notAllowed?: { records: number; codes: string[] };
   }>;
+  /** Among `notMasked`, those masked in part, by object, with the fields they keep. */
+  inPart?: MaskedInPart[];
   /**
    * The snapshot of their values before, taken before the first write; of a
    * run in slices, its set, whose slices were each taken before their own.
@@ -1165,6 +1178,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
   const notes = tiedNotes(data.tied, { alias: answer.org, kept });
   return {
     objects,
+    ...(data.maskedInPart?.length ? { inPart: data.maskedInPart } : {}),
     ...(snapshotId !== undefined ? { snapshotId } : {}),
     ...(data.leftNotKept ? { leftNotKept: true as const } : {}),
     ...(data.slices?.lateNotCounted?.length ? { lateNotCounted: data.slices.lateNotCounted } : {}),

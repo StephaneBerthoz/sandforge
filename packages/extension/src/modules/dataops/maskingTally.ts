@@ -14,6 +14,7 @@ import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import type { CopiesLeft } from './copiesReadAgain.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
+import { inPartWords, maskedInPartOf, recordsInPart } from './maskedInPart.js';
 import type { ValueInstead } from './maskedValues.js';
 import type { ReadBackCount } from './maskingResume.js';
 import { isNeverChanged } from './neverChanged.js';
@@ -164,7 +165,7 @@ function leftForGood(tally: MaskingTally): number {
   return (tally.neverChanged ?? 0) + (tally.refusedForGood?.records ?? 0);
 }
 
-/** Rows written back whose every value but one or more is masked: they still hold those. */
+/** Rows written back masked in part: they still hold what the org took no other value for. */
 function keepAValue(tally: MaskingTally): number {
   return tally.values?.keep ?? 0;
 }
@@ -295,19 +296,30 @@ function maskedButForAField(tallies: readonly MaskingTally[]): number {
 }
 
 /**
+ * What a run masked in part, in words, with the fields those records keep;
+ * without them where a run it carries on left some of the records, which the
+ * fields are counted with. Empty when it masked none so.
+ */
+function inPart(tallies: readonly MaskingTally[], masked?: string): string {
+  const now = maskedButForAField(tallies);
+  const parts = maskedInPartOf(tallies);
+  if (recordsInPart(parts) === now) return inPartWords(parts, masked);
+  return now > 0 ? `${now} ${masked ?? 'masked in part'}` : '';
+}
+
+/**
  * What a run masked, in words, and apart what held nothing to mask: `2 masked
- * and 1 masked but for a field (3 more held nothing to mask)`. Counted
- * together, a run that wrote 200 records said 201 masked.
+ * and 1 masked in part (Lead: Email kept), and 3 more held nothing to mask`.
+ * Counted together, a run that wrote 200 records said 201 masked.
  */
 export function maskedWords(tallies: readonly MaskingTally[]): string {
   const all = maskedNow(tallies);
-  const but = maskedButForAField(tallies);
+  const but = inPart(tallies);
   const { recordsNothingToMask: nothing } = maskingTotals(tallies);
+  const held = nothing ? `${nothing} more held nothing to mask` : '';
   return (
-    [
-      ...(all > 0 || but === 0 ? [`${all} masked`] : []),
-      ...(but > 0 ? [`${but} masked but for a field`] : []),
-    ].join(' and ') + (nothing ? ` (${nothing} more held nothing to mask)` : '')
+    [...(all > 0 || but === '' ? [`${all} masked`] : []), ...(but ? [but] : [])].join(' and ') +
+    (held && (but ? `, and ${held}` : ` (${held})`))
   );
 }
 
@@ -360,9 +372,10 @@ function whatItLeft(tallies: readonly MaskingTally[], run: RanAs): string {
   const masked = maskedWords(tallies);
   const unsure = mayBeMasked(tallies);
   const refused = recordsFailed - unsure;
+  const whole = recordsNotMasked - keptAValue(tallies) - unsure;
   const stillHeld =
-    recordsNotMasked > unsure
-      ? `${recordsNotMasked - unsure} still hold their original values (${leftByObject(tallies, true)})` +
+    whole > 0
+      ? `${whole} still hold their original values (${leftByObject(tallies, true)})` +
         butForTheirTexts(tallies)
       : unsure > 0
         ? 'every other record it had counted'
@@ -375,20 +388,23 @@ function whatItLeft(tallies: readonly MaskingTally[], run: RanAs): string {
       `${resumable ? 'Resume it' : 'Run it again'} once the org has requests to spare.`
     );
   }
-  const but = maskedButForAField(tallies);
+  const but = inPart(tallies);
   if (recordsFailed === 0) {
     const nothing = totals.recordsNothingToMask;
+    const done = `Anonymization ${status === 'success' ? 'completed' : status}: `;
+    // Every record of it kept a value: none is said processed, and all are written.
+    if (but && recordsProcessed === 0)
+      return `${done}${inPart(tallies, 'records masked in part')}.`;
     return (
-      `Anonymization ${status === 'success' ? 'completed' : status}: ` +
-      `${recordsProcessed} records processed` +
-      (nothing ? `, ${nothing} of them with nothing to mask${but > 0 ? ',' : ''}` : '') +
-      `${but > 0 ? ` and ${but} masked but for a field` : ''}.`
+      `${done}${recordsProcessed} records processed` +
+      (nothing ? `, ${nothing} of them with nothing to mask${but ? ',' : ''}` : '') +
+      `${but ? ` and ${but}` : ''}.`
     );
   }
   if (refused === 0) return `Anonymization ${status}: ${masked}.`;
   return (
     `Anonymization ${status}: ${masked}, ${refused} rejected by the org — those ` +
-    `${but > 0 ? 'rejected' : 'records'} still hold their original values` +
+    `${but ? 'rejected' : 'records'} still hold their original values` +
     `${butForTheirTexts(tallies)}.`
   );
 }
@@ -490,13 +506,17 @@ export function maskingAuditOutcome(
 }
 
 /**
- * Per object, the rows a run left holding their original values: `Contact 500, Lead 450`.
+ * Per object, the rows a run left holding their original values, but for those
+ * it masked in part: `Contact 500, Lead 450`.
  *
  * @param surely - Whether to leave out those that may be masked all the same.
  */
 export function leftByObject(tallies: readonly MaskingTally[], surely = false): string {
   return tallies
-    .map((t) => ({ of: t.objectApiName, left: notMasked(t) - (surely ? (t.mayBeMasked ?? 0) : 0) }))
+    .map((t) => ({
+      of: t.objectApiName,
+      left: notMasked(t) - keepAValue(t) - (surely ? (t.mayBeMasked ?? 0) : 0),
+    }))
     .filter(({ left }) => left > 0)
     .map(({ of, left }) => `${of} ${left}`)
     .join(', ');

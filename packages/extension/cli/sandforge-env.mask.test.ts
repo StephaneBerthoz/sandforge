@@ -756,6 +756,23 @@ describe('a mask resource', () => {
 
   it.each([
     [
+      'the org kept some fields of, and names them, promising no apply that would mask them',
+      {
+        objects: [{ objectApiName: 'Lead', total: 8, processed: 0, failed: 0, notMasked: 8 }],
+        maskedInPart: [
+          {
+            objectApiName: 'Lead',
+            records: 8,
+            fields: [
+              { field: 'Email', records: 8 },
+              { field: 'LastName', records: 3 },
+            ],
+          },
+        ],
+      },
+      /^8 record\(s\) masked in part \(Lead: Email and LastName \(3\) kept\): the org takes no other value there until what refuses it is changed$/,
+    ],
+    [
       'could not tell whom the texts are about, and says what takes their names out',
       { namesNotRead: ['Case'] },
       /^the run could not tell, in Case, whom the texts it masked are about, and names may stay in those texts: restore its snapshot \S+, let the user it connects as read Case, and apply again; or mask those fields with a method that replaces them whole, nullify or constant$/,

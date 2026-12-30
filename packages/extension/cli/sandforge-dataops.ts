@@ -88,6 +88,7 @@ import { withdrawnSentence } from '../src/modules/dataops/withdrawnMaskings.js';
 import { apartWords } from '../src/modules/dataops/invitedCopies.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { nameTakenUnder } from '../src/modules/dataops/orgNamesKept.js';
+import { keptFieldsWords } from '../src/modules/dataops/maskedInPart.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
@@ -113,6 +114,7 @@ import type {
   DataOpsAutomationObject,
   DataOpsWriteAccord,
   ListedAnonymizationTemplate,
+  MaskedInPart,
   MaskedValueAhead,
   MaskingHistoryObject,
   MaskingHistoryRun,
@@ -177,7 +179,7 @@ import {
   namedToGiveUp,
   othersWaitingLines,
   recognizedSinceLines,
-  resumedStoppedWhen,
+  resumedEndedWhen,
   resumeRefusal,
   type CoveredLastRun,
   type WaitingOf,
@@ -467,14 +469,14 @@ still hold a name, an address or a number it took away, by object and by field.
 That changes no exit code: the code says whether the masking did what it was
 asked, and those records are said beside it, with the line that masks them. An
 object it did not read to the end is named. After its verdict it lists the
-maskings of the org that stopped before their end, and those another process
-still writes (waiting under --json, goesOn on the latter): what they left, or
-have not masked yet, keeps its values, whatever was found, and changes no exit
-code. Exit codes of verify, and of a
---verify that ran: 0 no value left and every record read; 1 values left,
-records not read or not kept, a run that did not say all it left, or the
-verification refused (a backup no masking kept: only a run's own snapshot, or
-its slices, can be verified).
+maskings of the org that stopped before their end, those that went to it and
+left what the org refused, and those another process still writes (waiting under
+--json, wentToEnd and goesOn on the last two): what they left, or have not
+masked yet, keeps its values, whatever was found, and changes no exit code. Exit
+codes of verify, and of a --verify that ran: 0 no value left and every record
+read; 1 values left, records not read or not kept, a run that did not say all it
+left, or the verification refused (a backup no masking kept: only a run's own
+snapshot, or its slices, can be verified).
 
 copies names what this machine keeps in clear of the org's records, from its
 folders alone, no org reached: the snapshots of sandforge dataops and sandforge
@@ -1122,7 +1124,7 @@ interface ResultObject {
   createdDuring?: number;
   /** Of either, those the user the run writes as created; absent when the org did not say. */
   createdByRunUser?: number;
-  /** Those masked but for a field the org took no other value in, which the message names. */
+  /** Those masked in part: they keep what they held in some of `values`, where the org took no other. */
   keepAValue?: number;
   /** Of those refused, the ones a resume would have refused again. */
   failedToStay?: number;
@@ -1182,9 +1184,9 @@ function shown(value: unknown): string {
 
 /**
  * The lines a run's answer comes to, as the panel shows it: the message its
- * notification carries, then each object's records — counted, masked, refused,
- * still holding their original values, holding nothing to mask — the first refusal, and the snapshot
- * with the line that puts it back. Exported so it can be tested.
+ * notification carries, then each object's records — counted, masked, masked
+ * in part, refused, still holding their original values, holding nothing to
+ * mask — the first refusal, and the snapshot with the line that puts it back. Exported so it can be tested.
  */
 export function resultLines(
   payload: Record<string, unknown>,
@@ -1192,12 +1194,14 @@ export function resultLines(
 ): string[] {
   const lines: string[] = [];
   if (typeof payload.message === 'string') lines.push(payload.message);
+  const inPart = (payload.maskedInPart as MaskedInPart[] | undefined) ?? [];
   for (const o of (payload.objects as ResultObject[] | undefined) ?? []) {
+    const part = inPart.find(({ objectApiName }) => objectApiName === o.objectApiName);
     lines.push(
       `  ${o.objectApiName.padEnd(28)} counted ${o.total}  ` +
         `masked ${o.processed - (o.nothingToMask ?? 0)}  ` +
-        `refused ${o.failed}  still original ${o.notMasked}` +
-        (o.keepAValue ? `, ${o.keepAValue} of them masked but for a field` : '') +
+        (part ? `masked in part ${part.records} (${keptFieldsWords(part)})  ` : '') +
+        `refused ${o.failed}  still original ${o.notMasked - (part?.records ?? 0)}` +
         (o.neverChanged ? `, ${o.neverChanged} of them no one may change` : '') +
         (o.notAllowed
           ? `, ${o.notAllowed.records} of them refused under ${o.notAllowed.codes.join(', ')}`
@@ -1244,7 +1248,7 @@ export function resultLines(
  * What a run that left records says of --resume: that it masks them, unless
  * the org would refuse each of them again for the reason it gave, which the
  * message says with what lets it take them. Nothing where a resume masks
- * none: a record masked but for one field is not masked a second time, and one
+ * none: a record masked in part is not masked a second time, and one
  * the org lets no one change is not masked at all, nor is a copy of an event,
  * which Salesforce alone writes; but where the run left field history or posts
  * it was asked to delete, which the resume then deletes. Exported so it can be
@@ -1321,7 +1325,7 @@ export function sliceSetLines(set: SliceSetResult, restoreLine?: (id: string) =>
       (s) =>
         `  slice ${s.index}  ${s.objectApiName.padEnd(20)} ${sliceStateWords(s.state).padEnd(13)} ` +
         `${s.rows} record(s)  masked ${s.masked}` +
-        `${s.keepAValue ? `, ${s.keepAValue} of them but for a field` : ''}  refused ${s.refused}  deleted since ` +
+        `${s.keepAValue ? `, ${s.keepAValue} of them in part` : ''}  refused ${s.refused}  deleted since ` +
         `${s.deletedSince}${s.putBack ? `  put back since ${s.putBack}` : ''}` +
         `${s.late ? '  created during the run' : ''}` +
         `${s.sizeUsed !== undefined ? `  read ${s.sizeUsed} at a time` : ''}  snapshot ${s.snapshotId}`,
@@ -1856,7 +1860,7 @@ export function dryRunLines(
   const checkpoint = coverage.checkpoint as ResumeOffered | undefined;
   if (checkpoint) {
     lines.push(
-      `  a run of this template, object and filter stopped ${resumedStoppedWhen(checkpoint)}: ` +
+      `  a run of this template, object and filter ${resumedEndedWhen(checkpoint)}: ` +
         '--resume masks only what it left',
     );
   }
@@ -1941,9 +1945,7 @@ const MADE_AGAIN =
  * Exported so it can be tested.
  */
 export function resumeDryRunLines(offered: ResumeOffered): string[] {
-  const lines = [
-    `a resume carries on run ${offered.id}, which stopped ${resumedStoppedWhen(offered)}:`,
-  ];
+  const lines = [`a resume carries on run ${offered.id}, which ${resumedEndedWhen(offered)}:`];
   if (offered.rebuilt) lines.push(`  ${MADE_AGAIN}`);
   for (const o of offered.objects ?? []) {
     const does: string[] = [];
@@ -1969,7 +1971,7 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
     }
     if (o.keepAValue) {
       does.push(
-        `leaves the ${o.keepAValue} record(s) it masked but for a field as they are, and ends ` +
+        `leaves the ${o.keepAValue} record(s) it masked in part as they are, and ends ` +
           'saying which',
       );
     }
@@ -3252,8 +3254,8 @@ export function maskingQuestion(
           `${slicesReachedWords(openSet)}, last moved ${openSet.savedAt}? ` +
           'Each slice left is backed up just before it is masked, with the key the set was ' +
           'masked with.'
-      : `Resume the masking of ${maskedWords} in ${args.org} that stopped` +
-          `${checkpoint ? ` ${resumedStoppedWhen(checkpoint)}` : ''}? What it left is written ` +
+      : `Resume the masking of ${maskedWords} in ${args.org} that ` +
+          `${checkpoint ? resumedEndedWhen(checkpoint) : 'stopped'}? What it left is written ` +
           'over; the snapshot the first run took holds their values.';
   }
   const toMask = counted.reduce((sum, o) => sum + (o.count ?? 0), 0);

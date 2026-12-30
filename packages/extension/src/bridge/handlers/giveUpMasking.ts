@@ -9,6 +9,7 @@ import type { MaskingUnanswered } from '@sandforge/shared';
 import type { DataOpsVoice } from '../../modules/dataops/dataOpsAutomation.js';
 import {
   notGivenUp,
+  reachedItsEnd,
   waitingWays,
   type MaskingScope,
   type MaskingsWaiting,
@@ -72,7 +73,7 @@ export async function giveUpMasking(
     recordsFailed: 0,
     recordsNotMasked: 0,
     objects: [],
-    message: givenUpMessage(given, host, unanswered),
+    message: givenUpMessage({ ...given, ended: reachedItsEnd(found.given) }, host, unanswered),
     errors: [],
     abandoned: true,
     ...(unanswered ? { unanswered } : {}),

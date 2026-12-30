@@ -39,14 +39,18 @@ describe('maskingStoppedWords', () => {
     );
   });
 
-  it('says of the records left how many are masked but for a field', async () => {
-    const stopped = { ...STOPPED, butForAField: 1 };
+  it('says apart the records masked in part and the fields they keep, and not as left', async () => {
+    const inPart = [
+      { objectApiName: 'Lead', records: 30, fields: [{ field: 'Email', records: 30 }] },
+    ];
+    const stopped = { ...STOPPED, butForAField: 30, inPart };
     expect(maskingStoppedWords({ maskingStopped: stopped }, t)).toContain(
-      '630 keep their original values (Lead 630). 1 of them is masked but for a field.',
+      '200 records masked. 30 records masked in part: Email kept. 1 held nothing to mask. 600 ' +
+        'keep their original values (Lead 600).',
     );
     await i18n.changeLanguage('fr');
-    expect(maskingStoppedWords({ maskingStopped: { ...stopped, butForAField: 3 } }, t)).toContain(
-      "(Lead 630). 3 d'entre eux sont masqués, à un champ près.",
+    expect(maskingStoppedWords({ maskingStopped: stopped }, t)).toContain(
+      '30 enregistrements masqués en partie : ils gardent Email.',
     );
   });
 
@@ -130,6 +134,22 @@ describe('maskingEndedShortWords', () => {
     const said = maskingEndedShortWords({ ...ENDED, why: 'cancelled' }, t);
     expect(said).toContain('Vous avez arrêté le masquage de DevSandbox avant la fin.');
     expect(said).toContain("2 gardent leurs valeurs d'origine");
+  });
+
+  it('says of records all masked in part which fields they keep, where it said none was masked', () => {
+    const fields = ['Description', 'LastName', 'Email'].map((field) => ({ field, records: 8 }));
+    const ended: MaskingEndedShort = {
+      ...ENDED,
+      masked: 0,
+      left: [{ objectApiName: 'Lead', records: 8 }],
+      butForAField: 8,
+      inPart: [{ objectApiName: 'Lead', records: 8, fields }],
+      refusal: undefined,
+    };
+    expect(maskingEndedShortWords(ended, t)).toBe(
+      'The masking of DevSandbox ended. 8 records masked in part: Description, LastName and ' +
+        'Email kept.',
+    );
   });
 
   it('says the sets the duplicate rules wrote, or else the items they added', () => {

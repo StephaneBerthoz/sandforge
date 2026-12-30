@@ -123,6 +123,20 @@ export interface MaskedValueInstead {
 }
 
 /**
+ * Of an object of a masking, the records masked in part: the org took no other
+ * value in some of their fields, which keep what they held.
+ */
+export interface MaskedInPart {
+  objectApiName: ApiName;
+  records: number;
+  /**
+   * Those fields, each with how many of the records keep it as it was: the
+   * fields of the most records first, then by their name.
+   */
+  fields: Array<{ field: ApiName; records: number }>;
+}
+
+/**
  * The records of an object the org refused any change of as a masking wrote
  * them, whatever their values: how many, under which codes, and the first
  * 2,000 of them by Id.

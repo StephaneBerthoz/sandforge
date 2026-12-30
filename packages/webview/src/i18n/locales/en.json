@@ -312,8 +312,10 @@
       "nothingToMask_other": "{{formatted}} held nothing to mask.",
       "left_one": "{{formatted}} keeps its original values ({{objects}}).",
       "left_other": "{{formatted}} keep their original values ({{objects}}).",
-      "butForAField_one": "{{formatted}} of them is masked but for a field.",
-      "butForAField_other": "{{formatted}} of them are masked but for a field.",
+      "inPart_one": "{{formatted}} record masked in part: {{fields}} kept.",
+      "inPart_other": "{{formatted}} records masked in part: {{fields}} kept.",
+      "moreFields_one": "{{formatted}} more field",
+      "moreFields_other": "{{formatted}} more fields",
       "textsAlone_one": "{{formatted}} of them has its text redacted already, its other values as they were.",
       "textsAlone_other": "{{formatted}} of them have their text redacted already, their other values as they were.",
       "mayBeMasked_one": "{{formatted}} of them may be masked all the same: the answer to its update was lost.",
@@ -3983,8 +3985,8 @@
     "applyAnonymization": "Apply",
     "maskingElsewhere": "{{org}} is still being masked: the progress shown and “Stop the run” are for {{org}}. This org can be masked once that run ends.",
     "maskingEnded": {
-      "processed_one": "Masking of {{org}} ended: {{formatted}} record processed.",
-      "processed_other": "Masking of {{org}} ended: {{formatted}} records processed.",
+      "processed_one": "{{formatted}} record processed.",
+      "processed_other": "{{formatted}} records processed.",
       "notMasked_one": "{{formatted}} keeps its original values.",
       "notMasked_other": "{{formatted}} keep their original values.",
       "nothingToMask_one": "{{formatted}} of them held nothing to mask.",
@@ -4007,8 +4009,8 @@
     "resumeMadeAgain": "The run of {{date}} stopped before the end, and what it kept does not say whole where. Resume goes on from what this machine still holds of it: a record it may have masked past there is masked again. Apply masks every record again.",
     "resumeRefusedAgain_one": "The org refused {{formatted}} of the records it left for what the record holds or what a rule writes, and would refuse it again: change in the org what refuses it first, or mask it with a rule the org takes.",
     "resumeRefusedAgain_other": "The org refused {{formatted}} of the records it left for what they hold or what a rule writes, and would refuse them again: change in the org what refuses them first, or mask them with a rule the org takes.",
-    "resumeKeepsAValue_one": "It masked {{formatted}} record but for a field the org takes no other value in: Resume does not mask it again, and names it as it ends.",
-    "resumeKeepsAValue_other": "It masked {{formatted}} records but for a field the org takes no other value in: Resume does not mask them again, and names them as it ends.",
+    "resumeKeepsAValue_one": "It masked {{formatted}} record in part, the org taking no other value in some of its fields: Resume does not mask it again, and names it as it ends.",
+    "resumeKeepsAValue_other": "It masked {{formatted}} records in part, the org taking no other value in some of their fields: Resume does not mask them again, and names them as it ends.",
     "resumeLeaves": "Resume masks with the rules that run started with. It leaves as they are the fields personal in the org since: {{fields}}. A new run masks them too.",
     "resumeLeavesUnread": "Whether the org has other personal fields since is not known: {{reason}}",
     "resumeRefused": "Resume is not offered for the last run of this template. {{reason}}",
@@ -4710,7 +4712,7 @@
         "actions": "Actions",
         "late": "late",
         "sizeUsed": "(read in slices of {{size}})",
-        "butForAField": "({{records}} but for a field)"
+        "butForAField": "({{records}} in part)"
       },
       "state": {
         "pending": "Not started",
@@ -4927,6 +4929,8 @@
     "waiting": {
       "title": "Maskings that stopped before their end",
       "intro": "The records each of them left keep their values until it is resumed. Masking anything else changes nothing of them.",
+      "endedTitle": "Maskings that ended with something left",
+      "endedIntro": "Each of them read every record. What it left, refused by the org or added while it ran, stays as it is until it is resumed. Masking anything else changes nothing of it.",
       "onTitle": "Maskings still going on",
       "onIntro": "The records each of them has not masked yet keep their values until it does.",
       "unread": "Whether a masking stopped before its end, and left records with their values, could not be read: {{error}}",
@@ -4951,6 +4955,7 @@
       "templateGone": "With a template deleted since.",
       "stopped": "Stopped {{date}}.",
       "stoppedAfter": "Stopped after {{date}}.",
+      "ended": "Ended {{date}}.",
       "goesOn": "It still writes: it is resumed, or given up, once it has stopped.",
       "notResumed": {
         "rulesChanged": "It can no longer be resumed: the rules of its template changed since. Abandon it, then mask these objects again.",
@@ -6849,7 +6854,7 @@
       "fillAgain": "Fill again"
     },
     "maskingsWaiting": {
-      "title": "Maskings that stopped",
+      "title": "Maskings with something left",
       "unread": "Whether a masking stopped before its end, and left records with their values, could not be read: {{error}}",
       "line_one": "{{objects}} on {{org}}: {{formatted}} record keeps its values",
       "line_other": "{{objects}} on {{org}}: {{formatted}} records keep their values",

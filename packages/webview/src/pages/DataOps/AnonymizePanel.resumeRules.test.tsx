@@ -101,14 +101,14 @@ describe('the records a resume tries again', () => {
     shown({ coverage: refused([{ toRetry: 3 }]) });
 
     expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('would refuse');
-    expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('but for a field');
+    expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('in part');
   });
 
-  it('says how many the run masked but for a field, which Resume leaves and names', () => {
+  it('says how many the run masked in part, which Resume leaves and names', () => {
     shown({ coverage: refused([{ toRetry: 0, keepAValue: 1 }]) });
 
     expect(screen.getByTestId('resume-hint')).toHaveTextContent(
-      'It masked 1 record but for a field the org takes no other value in: Resume does not mask it again, and names it as it ends.',
+      'It masked 1 record in part, the org taking no other value in some of its fields: Resume does not mask it again, and names it as it ends.',
     );
   });
 
@@ -131,7 +131,7 @@ describe('the records a resume tries again', () => {
 
     const hint = screen.getByTestId('resume-hint');
     expect(hint).toHaveTextContent('The org refused 2 of the records it left');
-    expect(hint).toHaveTextContent('It masked 1 record but for a field');
+    expect(hint).toHaveTextContent('It masked 1 record in part');
   });
 
   it('says how many copies of events the run could not tell masked, which Resume leaves and names', () => {

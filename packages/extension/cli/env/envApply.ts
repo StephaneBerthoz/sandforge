@@ -105,6 +105,7 @@ import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from '../st
 import { keptForThoseThatStay } from '../removal/keptWords.js';
 import { notVisibleWhy } from '../removal/removalCounts.js';
 import { platformCopiesWords, tookAlongLines } from '../removal/sweepCli.js';
+import { inPartWords, recordsInPart } from '../../src/modules/dataops/maskedInPart.js';
 import { neverChangedShort, notAllowedShort } from '../../src/modules/dataops/neverChangedWords.js';
 import {
   deleteEnvCheckpoint,
@@ -1769,14 +1770,22 @@ function maskEnd(
   const notAllowed = objects.flatMap(({ object, notAllowed: of }) =>
     of ? [{ objectApiName: object, ...of }] : [],
   );
+  const inPart = masking?.inPart ?? [];
   const left =
     objects.reduce((sum, o) => sum + o.notMasked - (o.notAllowed?.records ?? 0), 0) -
     noCopy -
-    neverChanged;
+    neverChanged -
+    recordsInPart(inPart);
   if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
     shorts.push(
       masking?.short ??
         `${left} record(s) still hold their original values: the next apply masks them again`,
+    );
+  }
+  if (inPart.length > 0) {
+    shorts.push(
+      `${inPartWords(inPart, 'record(s) masked in part')}: the org takes no other value there ` +
+        'until what refuses it is changed',
     );
   }
   if (noCopy > 0) {

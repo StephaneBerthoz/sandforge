@@ -450,9 +450,16 @@ describe('a masking of a field the org holds unique', () => {
       });
       expect(result.objects[0]).toMatchObject({ keepAValue: 2, failed: 1 });
       expect(result.message).toContain(
-        'Anonymization partial: 2 masked but for a field, 1 rejected by the org — those ' +
-          'rejected still hold their original values.',
+        'Anonymization partial: 2 masked in part (Contact: Passport__c kept), 1 rejected by the ' +
+          'org — those rejected still hold their original values.',
       );
+      expect(result.maskedInPart).toEqual([
+        {
+          objectApiName: 'Contact',
+          records: 2,
+          fields: [{ field: 'Passport__c', records: 2 }],
+        },
+      ]);
       expect(org.rows.map((row) => String(row.LastName).startsWith('Quist'))).toEqual([
         false,
         false,
