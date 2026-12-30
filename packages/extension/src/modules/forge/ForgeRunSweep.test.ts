@@ -3972,6 +3972,83 @@ describe('what a sweep keeps for what someone changed as its delete waited to go
   });
 });
 
+describe('what a sweep does of a record a record of the run hangs from', () => {
+  const HOUSEHOLD = id('001', 5);
+
+  /** The org of {@link tiedOrg}, a trigger having made an account for the run's contact, and hung it from it. */
+  function withHousehold(contact: Partial<Row> = {}): TiedOrg {
+    const org = tiedOrg();
+    org.add('Account', recWith(HOUSEHOLD, 'Household', RUN_USER, at(1), {}));
+    Object.assign(org.row('Contact', CONTACT) ?? {}, { AccountId: HOUSEHOLD, ...contact });
+    return org;
+  }
+  const householdInput = tiedInput({}, { automation: { creates: ['Account'] } });
+  const accounts = (parts: { result(): ForgeSweepResult }) =>
+    parts.result().objects.find((o) => o.objectApiName === 'Account');
+
+  /** The removal of the run's contact, with its sweep. */
+  function removed(org: TiedOrg, parts: ReturnType<typeof sweepParts>) {
+    return removeRunRecords(org, [{ objectApiName: 'Contact', ids: [CONTACT] }], {
+      runStartedAt: new Date(FIRST_WRITE),
+      runEndedAt: new Date(LAST_WRITE),
+      runUserId: RUN_USER,
+      includeChanged: false,
+      sweep: (splitting) => parts.first(splitting),
+      automationMade: parts.automationMade,
+      afterRemoval: (splitting) => parts.afterRemoval(splitting),
+    });
+  }
+
+  it('deletes it once that record is gone', async () => {
+    const org = withHousehold();
+    const parts = sweepParts(org, householdInput, { ...NO_SPANS, sweepLate: true });
+
+    await removed(org, parts);
+
+    expect(org.ids('Contact')).toEqual([]);
+    expect(org.ids('Account')).not.toContain(HOUSEHOLD);
+    const sent = org.deletes.map((call) => call.object);
+    expect(sent.indexOf('Account')).toBeGreaterThan(sent.indexOf('Contact'));
+    expect(accounts(parts)).toMatchObject({ deleted: 1, afterRemoval: 1 });
+  });
+
+  it('keeps it while the removal keeps that record, which someone changed since', async () => {
+    const org = withHousehold({ LastModifiedDate: LONG_AFTER, LastModifiedById: COLLEAGUE });
+    const parts = sweepParts(org, householdInput, NO_SPANS);
+
+    const outcome = await removed(org, parts);
+
+    // Swept first, it took along the contact the removal then said it kept.
+    expect(outcome.objects).toMatchObject([{ objectApiName: 'Contact', keptChanged: 1 }]);
+    expect(org.ids('Contact')).toEqual([CONTACT]);
+    expect(org.ids('Account')).toContain(HOUSEHOLD);
+    expect(accounts(parts)).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: ['Contact'],
+    });
+    expect(parts.result().status).toBe('partial');
+  });
+
+  it('keeps it when the run’s records are left where they are, and foretells so', async () => {
+    const org = withHousehold();
+    const parts = sweepParts(org, householdInput, NO_SPANS);
+    await parts.ask();
+
+    const foreseen = parts.foreseen(() => false);
+    expect(foreseen.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      refused: 0,
+    });
+    await parts.first();
+    await parts.afterRemoval();
+
+    expect(org.ids('Contact')).toEqual([CONTACT]);
+    expect(accounts(parts)).toMatchObject({ deleted: 0, keptDependents: 1, heldBy: ['Contact'] });
+  });
+});
+
 describe('what a sweep tells the preview of the removal it goes with', () => {
   const RUN = [
     { objectApiName: 'Case', ids: [CASE] },

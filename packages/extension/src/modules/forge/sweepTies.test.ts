@@ -84,6 +84,30 @@ describe('sweepTiesOf: what ties a record to the run', () => {
     expect(notRestricted.get(asset)?.turn).toBe('before');
   });
 
+  it('makes a record a record of the run hangs from wait for that one, and what takes it along in turn', () => {
+    const account = key('001', 5);
+    const above = key('a01', 1);
+    const beside = key('00T', 5);
+    const ties = sweepTiesOf(
+      input(
+        [
+          found(account, 1_000, [under(above, true)]),
+          found(above, 1_000),
+          found(beside, 1_000, [under(account, true)]),
+        ],
+        {
+          pointers: [
+            { from: CONTACT, to: account, restricted: false, cascade: true },
+            { from: CONTACT, to: above, restricted: false },
+          ],
+        },
+      ),
+    );
+    expect(ties.get(account)?.turn).toBe('after');
+    expect(ties.get(above)?.turn).toBe('after');
+    expect(ties.get(beside)?.turn).toBe('before');
+  });
+
   it('ties a record that points at a record already tied: in a chain, timed by the record of the run it ends at', () => {
     const feedItem = key('0D5', 1);
     const comment = key('0D7', 1);
@@ -325,6 +349,16 @@ describe('goneOnceThrough: what the org no longer holds after a sweep and its re
     expect([...goneOnceThrough(links, new Set([ASSET]), () => true)].sort()).toEqual(
       [ASSET, TASK, POST].sort(),
     );
+  });
+
+  it('leaves what a record of the run that stays hangs from, and takes it once that one goes', () => {
+    const account = key('001', 5);
+    const over = {
+      candidates: [found(account, 0)],
+      pointers: [{ from: CONTACT, to: account, restricted: false, cascade: true as const }],
+    };
+    expect([...goneOnceThrough(over, new Set([account]), () => false)]).toEqual([]);
+    expect([...goneOnceThrough(over, new Set([account]), () => true)]).toEqual([account]);
   });
 
   it('leaves what a record of the run that stays names by a lookup that holds it, and what hangs from none that goes', () => {

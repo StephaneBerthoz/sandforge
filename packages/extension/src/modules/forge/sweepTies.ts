@@ -140,6 +140,9 @@ export type SweepClass = 'made' | 'madeOver' | 'late' | 'untied';
  *   deletes along with what they point at — it goes in cascade with it;
  * - `after`: a record of the run points at it by a lookup the org refuses
  *   its delete for (`Case.AssetId`): it can go only once that record is gone.
+ *   Or by one the org deletes that record along by, however far down: the
+ *   household account a trigger made for the run's contact. Deleted first, it
+ *   took a contact its removal then said kept, as someone had changed it.
  */
 export type SweepTurn = 'before' | 'with' | 'after';
 
@@ -196,6 +199,8 @@ export interface SweepPointer {
   to: string;
   /** Whether the org refuses the found record's delete while the lookup names it (`restrictedDelete`). */
   restricted: boolean;
+  /** Set when the org deletes the record of the run along with the found one (`cascadeDelete`). */
+  cascade?: true;
 }
 
 /** What the ties are told from. */
@@ -337,6 +342,7 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
       .filter((pointer) => pointer.restricted && input.anchors.has(pointer.from))
       .map((pointer) => pointer.to),
   );
+  const over = overTheRuns(input, (key) => input.anchors.get(key)?.kind === 'created');
 
   const ties = new Map<string, SweepTie>();
   for (const candidate of input.candidates) {
@@ -361,7 +367,9 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
       ? 'after'
       : withCreated(candidate.key, 1, new Set())
         ? 'with'
-        : 'before';
+        : over.has(candidate.key)
+          ? 'after'
+          : 'before';
     if (best) {
       ties.set(candidate.key, { ...best, turn });
       continue;
@@ -404,11 +412,33 @@ export function objectsMaybeTied(
 }
 
 /**
+ * Of the records found, the keys of those whose delete would take along a
+ * record of the run that `stays`: the one it hangs from in cascade, and what
+ * that one hangs from so in turn.
+ */
+export function overTheRuns(
+  { candidates, pointers }: Pick<SweepTieInput, 'candidates' | 'pointers'>,
+  stays: (key: string) => boolean,
+): Set<string> {
+  const found = new Map(candidates.map((candidate) => [candidate.key, candidate]));
+  const over = new Set(
+    pointers.filter(({ from, cascade }) => cascade && stays(from)).map(({ to }) => to),
+  );
+  // Read on as it grows: what is added is gone through in turn.
+  for (const key of over) {
+    for (const to of found.get(key)?.references ?? []) {
+      if (to.cascade && found.has(to.key)) over.add(to.key);
+    }
+  }
+  return over;
+}
+
+/**
  * Of the records a sweep found, the keys of those the org no longer holds
  * once the sweep and the removal are through, told before either deletes
  * anything: those the sweep sends, but one the org refuses for a record that
- * stays and points at it (`restrictedDelete`), and those that go in cascade
- * with a record that goes.
+ * stays and points at it (`restrictedDelete`), or that would take one along
+ * ({@link overTheRuns}), and those that go in cascade with a record that goes.
  *
  * @param sent - The keys of the records found that the sweep sends.
  * @param runGoes - Whether the removal takes the record of the run of that key.
@@ -418,9 +448,10 @@ export function goneOnceThrough(
   sent: ReadonlySet<string>,
   runGoes: (key: string) => boolean,
 ): Set<string> {
-  const refused = new Set(
-    pointers.filter(({ from, restricted }) => restricted && !runGoes(from)).map(({ to }) => to),
-  );
+  const refused = overTheRuns({ candidates, pointers }, (key) => !runGoes(key));
+  for (const { from, to, restricted } of pointers) {
+    if (restricted && !runGoes(from)) refused.add(to);
+  }
   const gone = new Set([...sent].filter((key) => !refused.has(key)));
   let grew = true;
   while (grew) {
