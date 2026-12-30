@@ -255,8 +255,9 @@ export function keysAsReadOf(keys: readonly ForgeFieldsAnonymized[] | undefined)
 
 /**
  * What a run that upserts says before it writes of the personal External IDs
- * it may write as read: on the rows the upsert matches by one of them, no
- * External ID that is not personal matching them, and on no other row.
+ * it may write as read: on the rows the upsert sends by one of them, new to
+ * the target or not, no External ID that is not personal keying them, and on
+ * no other row.
  */
 export function upsertKeysAsReadLines(
   keys: readonly PersonalUpsertKey[],
@@ -265,9 +266,9 @@ export function upsertKeysAsReadLines(
   if (keys.length === 0) return [];
   return [
     `anonymize: ${keys.map((key) => `${key.objectApiName}.${key.field}`).join(', ')}: personal, ` +
-      `${keys.length === 1 ? '' : 'each '}written as read on the rows --upsert matches the ` +
-      `records of ${target} by it — when no External ID that is not personal matches them —, ` +
-      'anonymized on the rest',
+      `${keys.length === 1 ? '' : 'each '}written as read on every row --upsert sends by it, ` +
+      `those ${target} does not hold yet among them — when no External ID that is not personal ` +
+      'keys them —, anonymized on the rest',
   ];
 }
 

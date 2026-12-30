@@ -130,9 +130,9 @@ describe('personalExternalIds', () => {
       }),
     ).toEqual([{ objectApiName: 'Case', field: 'Customer_SSN__c' }]);
     expect(upsertKeysAsReadLines(keys, 'target-org')).toEqual([
-      'anonymize: Contact.Customer_SSN__c: personal, written as read on the rows --upsert ' +
-        'matches the records of target-org by it — when no External ID that is not personal matches ' +
-        'them —, anonymized on the rest',
+      'anonymize: Contact.Customer_SSN__c: personal, written as read on every row --upsert ' +
+        'sends by it, those target-org does not hold yet among them — when no External ID that is ' +
+        'not personal keys them —, anonymized on the rest',
     ]);
     expect(upsertKeysAsReadLines([], 'target-org')).toEqual([]);
 

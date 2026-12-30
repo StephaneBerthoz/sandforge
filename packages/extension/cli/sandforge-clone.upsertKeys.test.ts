@@ -243,9 +243,9 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
     expect(await run('--json')).toBeUndefined();
 
     expect(printed.join('\n')).toContain(
-      'anonymize: Contact.Customer_SSN__c: personal, written as read on the rows --upsert ' +
-        'matches the records of TGT by it — when no External ID that is not personal matches them —, ' +
-        'anonymized on the rest',
+      'anonymize: Contact.Customer_SSN__c: personal, written as read on every row --upsert ' +
+        'sends by it, those TGT does not hold yet among them — when no External ID that is not ' +
+        'personal keys them —, anonymized on the rest',
     );
     expect(orgs.TGT.upserted).toHaveLength(1);
     expect(orgs.TGT.upserted[0]?.field).toBe('Customer_SSN__c');
