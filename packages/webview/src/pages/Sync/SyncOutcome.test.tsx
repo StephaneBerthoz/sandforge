@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
 import i18n from '../../i18n';
@@ -16,6 +16,7 @@ import {
   syncOutcomeSentence,
   writtenOfObject,
 } from './SyncOutcome';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /** An object of 100 accounts, all written. */
 const ACCOUNT: SyncObjectResult = {
@@ -69,6 +70,11 @@ const CASES_DELETED: SyncObjectResult = {
   processed: 50,
   success: 50,
 };
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('syncOutcomeSentence', () => {
   it.each<[string, SyncExecutionResult, string]>([

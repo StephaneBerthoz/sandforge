@@ -36,7 +36,7 @@ import { lazyPart } from './utils/loadOnce';
 const WelcomePage = lazyPart(
   withEnglish(
     () => import('./pages/Welcome/WelcomePage').then((module) => ({ default: module.WelcomePage })),
-    ['errors', 'home', 'onboarding', 'settings'],
+    ['errors-told', 'home', 'onboarding', 'settings'],
   ),
 );
 const WhatsNewPage = lazyPart(

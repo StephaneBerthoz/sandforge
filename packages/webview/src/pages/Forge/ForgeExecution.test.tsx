@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { PROTOCOL_VERSION } from '@sandforge/shared';
 import type { ForgeExecutionResult, ForgeGraph } from '@sandforge/shared';
@@ -9,6 +9,7 @@ import type { ForgeLogEntry, ForgeRunClock, ForgeRunError } from '../../stores/u
 import { ForgeExecution, STOP_ANSWER_WAIT_MS } from './ForgeExecution';
 import { FORGE_GUIDE_URL } from '@sandforge/shared';
 import { FORGE_GRAPH_MAX_OBJECTS, useForgeViewStore } from '../../stores/useForgeViewStore';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /* ---- Mocks ---- */
 
@@ -241,6 +242,11 @@ vi.mock('../../components/ui/SplitView', () => ({
 }));
 
 /* ---- Tests ---- */
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('ForgeExecution', () => {
   beforeEach(() => {

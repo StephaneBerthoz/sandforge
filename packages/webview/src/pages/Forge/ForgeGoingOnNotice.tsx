@@ -4,7 +4,7 @@ import { ShieldAlert, X } from 'lucide-react';
 import { isForgeRefusal, translateError } from '@sandforge/shared';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { useRefusalText } from '../../hooks/useRefusalText';
-import { hintNotSaid } from '../../utils/connectionWords';
+import { useHintNotSaid } from '../../hooks/useHintWords';
 import { useForgeRunGateStore, type ForgeGoingOnRefused } from './runGate';
 import { useNoticeRevealed } from './useNoticeRevealed';
 
@@ -65,15 +65,12 @@ export const ForgeGoingOnNotice: React.FC<{
   const refused = kept !== undefined && kept.forgeId === runId ? kept : undefined;
   const said = useRefusalText(refused?.message);
   const noticeRef = useNoticeRevealed(refused);
-  const hint = useMemo(() => {
+  const read = useMemo(() => {
     if (!refused || refused.cancelled) return null;
     const { message, code } = refused;
-    return hintNotSaid(
-      translateError(message, { code, module: 'forge', goingOn: true }),
-      message,
-      t,
-    );
-  }, [refused, t]);
+    return translateError(message, { code, module: 'forge', goingOn: true });
+  }, [refused]);
+  const hint = useHintNotSaid(read, refused?.message ?? '');
 
   if (!refused) return null;
   const { cancelled, code } = refused;

@@ -1,9 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { helpSearchUrlOf } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { RecordErrorGroups } from './RecordErrorGroups';
+import { loadHintWords } from '../../hooks/useHintWords';
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('RecordErrorGroups', () => {
   it('says why records were skipped as a line of its own, with how many, beside what the org refused', () => {

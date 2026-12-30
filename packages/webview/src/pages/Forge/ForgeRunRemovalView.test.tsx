@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { beforeAll, afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ForgeUndoObjectResult, ForgeUndoResult } from '@sandforge/shared';
 import i18n from '../../i18n';
@@ -10,6 +10,7 @@ import {
   removalConfirmLabel,
   setsLeftOf,
 } from './ForgeRunRemovalView';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /** The box of a removal's confirmation that takes what changed since too. */
 const INCLUDE_CHANGED =
@@ -42,6 +43,11 @@ function result(overrides: Partial<ForgeUndoResult>): ForgeUndoResult {
     ...overrides,
   };
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('removalConfirmLabel', () => {
   const t = i18n.t.bind(i18n) as Parameters<typeof removalConfirmLabel>[0];

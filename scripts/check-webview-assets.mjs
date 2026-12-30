@@ -238,9 +238,10 @@ export function namespaceSentinels(catalogue) {
 }
 
 /**
- * A run of plain characters found in one section of the catalogue and in no
- * other, by section: a stretch of a sentence, between what fills it in and
- * what a minifier may escape. A section of single words has none.
+ * The runs of plain characters found in one section of the catalogue and in no
+ * other, by section, the longest first: stretches of its sentences, between
+ * what fills them in and what a minifier may escape. A section of single words
+ * has none.
  *
  * @param catalogue - The English catalogue.
  */
@@ -253,19 +254,21 @@ export function sectionMarks(catalogue) {
   const whole = sections.map(([name, own]) => [name, own.join('\n')]);
   const marks = new Map();
   for (const [name, own] of sections) {
-    const mark = own
+    const runs = own
       .flatMap((text) => text.match(/[A-Za-z0-9 ,.()-]{20,}/g) ?? [])
       .sort((a, b) => b.length - a.length)
-      .find((run) => !whole.some(([other, text]) => other !== name && text.includes(run)));
-    if (mark !== undefined) marks.set(name, mark);
+      .filter((run) => !whole.some(([other, text]) => other !== name && text.includes(run)));
+    if (runs.length > 0) marks.set(name, [...new Set(runs)]);
   }
   return marks;
 }
 
 /**
  * The sections of the pieces that a chunk other than their piece's holds, or
- * that their piece's does not. A section without a mark of its own
- * ({@link sectionMarks}) is not told.
+ * that their piece's does not. A chunk holds a section when it holds each of
+ * its marks ({@link sectionMarks}): one sentence of it may be the extension's
+ * too, which a chunk that reads it back spells. A section without a mark of its
+ * own is not told.
  *
  * @param paths - The built files.
  * @param read - Reads a path relative to `webview-dist`.
@@ -277,18 +280,21 @@ export function sectionMarks(catalogue) {
 export function pieceGaps(paths, read, pieces, catalogue, chunkOf) {
   const marks = sectionMarks(catalogue);
   return Object.entries(pieces).flatMap(([piece, names]) => {
-    const own = chunkOf(piece);
-    if (own === undefined) return [`no loader fetches "${piece}", a piece of the English`];
+    const chunk = chunkOf(piece);
+    if (chunk === undefined) return [`no loader fetches "${piece}", a piece of the English`];
     return names.flatMap((name) => {
       const section = `${piece.split('-')[0]}.${name}`;
-      const mark = marks.get(section);
-      if (mark === undefined) return [];
-      const holding = paths.filter((path) => (read(path) ?? '').includes(mark));
-      return holding.length === 1 && holding[0] === own
+      const own = marks.get(section);
+      if (own === undefined) return [];
+      const holding = paths.filter((path) => {
+        const text = read(path) ?? '';
+        return own.every((mark) => text.includes(mark));
+      });
+      return holding.length === 1 && holding[0] === chunk
         ? []
         : [
             `the English of "${section}" is in ${holding.join(', ') || 'no file'}, and loads with ` +
-              `"${piece}", whose chunk is ${own}: a section of a piece is in that chunk alone`,
+              `"${piece}", whose chunk is ${chunk}: a section of a piece is in that chunk alone`,
           ];
     });
   });

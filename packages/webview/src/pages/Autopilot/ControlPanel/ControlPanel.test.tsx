@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import i18n from '../../../i18n';
 import en from '../../../i18n/locales/en.json';
@@ -7,6 +7,7 @@ import { ControlPanel } from './ControlPanel';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { developerOrg } from '../../Checkpoint/testing/checkpointFixtures';
+import { loadHintWords } from '../../../hooks/useHintWords';
 
 /** Captured bridge messages sent by the control panel. */
 const mockSendMessage = vi.fn();
@@ -37,6 +38,11 @@ async function openSelectedObject(): Promise<void> {
   fireEvent.click(screen.getByTestId('control-tab-node'));
   await screen.findByTestId(/^node-detail(-empty)?$/);
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('ControlPanel', () => {
   beforeEach(() => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import i18n from '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
@@ -6,6 +6,7 @@ import type { LiveOperationSnapshot, SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { MonitorPage } from './MonitorPage';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /*
  * Live-operation controls.
@@ -192,6 +193,11 @@ const mockOrg: SalesforceOrg = {
   lastConnected: '2024-01-01T00:00:00Z',
   tags: [],
 };
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('MonitorPage live-operation controls', () => {
   beforeEach(() => {

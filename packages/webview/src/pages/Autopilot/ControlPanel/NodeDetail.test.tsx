@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import type { AutopilotGraph, RecordTypeGiven } from '@sandforge/shared';
 import i18n from '../../../i18n';
@@ -6,6 +6,7 @@ import en from '../../../i18n/locales/en.json';
 import fr from '../../../i18n/locales/fr.json';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { NodeDetail } from './NodeDetail';
+import { loadHintWords } from '../../../hooks/useHintWords';
 
 const GIVEN: RecordTypeGiven = {
   objectApiName: 'Opportunity',
@@ -29,6 +30,11 @@ function graphOf(): AutopilotGraph {
     edges: [],
   } as unknown as AutopilotGraph;
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('NodeDetail', () => {
   afterEach(() => useAutopilotStore.getState().reset());

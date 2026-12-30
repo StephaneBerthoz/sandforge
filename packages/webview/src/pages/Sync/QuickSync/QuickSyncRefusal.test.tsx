@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../../i18n';
 import { QuickSyncRefusal } from './QuickSyncRefusal';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { loadHintWords } from '../../../hooks/useHintWords';
 
 const sent: Array<{ type: string; payload: unknown }> = [];
 vi.mock('../../../bridge/sendBridgeMessage', () => ({
@@ -11,6 +12,11 @@ vi.mock('../../../bridge/sendBridgeMessage', () => ({
     sent.push({ type, payload });
   },
 }));
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('QuickSyncRefusal', () => {
   const pick = { sourceOrgId: 'org-1', targetOrgId: 'org-2', objects: ['Account', 'Contact'] };

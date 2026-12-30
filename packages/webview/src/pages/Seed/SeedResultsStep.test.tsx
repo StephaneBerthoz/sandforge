@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   RunCheckpointTaken,
@@ -13,6 +13,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { buildSeedResultsCsv, SeedResultsStep } from './SeedResultsStep';
 import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const saveTemplateMutate = vi.hoisted(() => vi.fn());
 const openRecordMutate = vi.hoisted(() => vi.fn());
@@ -132,6 +133,11 @@ const TAKEN: RunCheckpointTaken = {
   added: [],
   notHeld: [],
 };
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('SeedResultsStep', () => {
   beforeEach(() => {

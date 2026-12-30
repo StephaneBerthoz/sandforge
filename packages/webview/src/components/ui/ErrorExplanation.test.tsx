@@ -1,9 +1,10 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { FORGE_GUIDE_URL, helpSearchUrlOf, translateError } from '@sandforge/shared';
 import type { ErrorHint, ErrorHintModule } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
+import { loadHintWords } from '../../hooks/useHintWords';
 import { ErrorExplanation } from './ErrorExplanation';
 
 /** What the catalogue makes of `raw`, which must be something. */
@@ -12,6 +13,11 @@ function hintOf(raw: string, module?: ErrorHintModule): ErrorHint {
   if (!hint) throw new Error(`no hint for ${raw}`);
   return hint;
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('ErrorExplanation', () => {
   afterEach(async () => {

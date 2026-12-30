@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -8,6 +8,7 @@ import { useNotificationStore, resetNotificationCounter } from '../../stores/use
 import { MonitorPage } from './MonitorPage';
 import type { AlertInstance, SalesforceOrg } from '@sandforge/shared';
 import { keyboardWentOnTo } from '../../test/keyboardFocus';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const mockNavigate = vi.fn();
 vi.mock('../../stores/useAppStore', () => ({
@@ -203,6 +204,11 @@ const standardMonitorPayload = {
   healthScore: 78,
   lastUpdated: new Date().toISOString(),
 };
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('MonitorPage', () => {
   beforeEach(() => {

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import { ForgeGoingOnNotice } from './ForgeGoingOnNotice';
 import { useForgeRunGateStore, type ForgeGoingOnRefused } from './runGate';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const refuse = (fields: Partial<ForgeGoingOnRefused>): void =>
   act(() =>
@@ -16,6 +17,11 @@ const TOO_SOON =
 
 beforeEach(() => {
   act(() => useForgeRunGateStore.getState().clear());
+});
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
 });
 
 describe('ForgeGoingOnNotice', () => {

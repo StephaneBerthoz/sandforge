@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, within, fireEvent } from '@testing-library/react';
 import type { ForgeExecutionResult, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import i18n from '../../i18n';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { STOP_ANSWER_WAIT_MS } from './ForgeExecution';
 import { ForgePage } from './ForgePage';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /*
  * The page with the real store, left and come back to as the side bar leaves
@@ -177,6 +178,11 @@ beforeEach(() => {
   store.setGraph(GRAPH);
   store.setExecutionRequestId(RUN_REQUEST);
   store.setPhase('execution');
+});
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
 });
 
 describe('ForgePage — a run that stops on an error', () => {

@@ -15,11 +15,11 @@ describe('pageRoutes', () => {
     expect(routes.find((route) => route.route === 'forge')).toEqual({
       route: 'forge',
       module: './pages/Forge/ForgePage',
-      english: expect.arrayContaining(['forge', 'errors']),
+      english: expect.arrayContaining(['forge', 'errors-told']),
     });
     expect(routes.find((route) => route.route === 'ai')?.english).toEqual([
       'ai',
-      'errors',
+      'errors-told',
       'howTo',
     ]);
   });

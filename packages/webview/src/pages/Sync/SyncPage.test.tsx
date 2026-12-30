@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, fireEvent, act } from '@testing-library/react';
 import '../../i18n';
 import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
@@ -13,6 +13,7 @@ import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStor
 import { SyncPage } from './SyncPage';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { SalesforceOrg, SyncHistoryEntry, UIConflict } from '@sandforge/shared';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const mockOrgs: SalesforceOrg[] = [
   {
@@ -383,6 +384,11 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
     return { mutate: vi.fn(), data: null, loading: false, error: null, reset: vi.fn() };
   },
 }));
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('SyncPage', () => {
   beforeEach(() => {

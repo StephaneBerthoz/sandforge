@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
@@ -12,6 +12,7 @@ import { atTheClock } from '../../test/atTheClock';
 import { FrozenPage } from './FrozenPage';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import type { FrozenStatusInfo } from '@sandforge/shared';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /* ---- Mocks ---- */
 
@@ -133,6 +134,11 @@ function textBesideHint(cell: Element): string | null {
   copy.querySelector('[data-testid="error-hint"]')?.remove();
   return copy.textContent;
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('FrozenPage', () => {
   beforeEach(() => {

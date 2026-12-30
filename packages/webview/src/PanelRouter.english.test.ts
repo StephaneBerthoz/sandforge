@@ -117,6 +117,15 @@ const SAID_ONCE_A_PART_IS_IN: Readonly<
   },
 };
 
+/**
+ * The catalogue of hints spells, for every page that reads an error, what
+ * `ErrorExplanation` alone says, with words it fetches itself
+ * (hooks/useHintWords.ts): no page brings them. What a page words by a code in
+ * place of the host's message is in `errors-told`, which it does.
+ */
+const HINTS = join(SHARED_SRC, 'utils', 'error-hints.ts');
+const FETCHED_WITH_A_HINT = 'errors';
+
 const label = (file: string): string => relative(WEBVIEW_SRC, file).replace(/\\/g, '/');
 
 /** The value at a dotted path of the English catalogue, or undefined. */
@@ -430,7 +439,9 @@ function englishOf(
     const leftOut = later[label(file)] ?? [];
     for (const key of keysSpelledIn(file)) {
       if (leftOut.some((head) => key.startsWith(head))) continue;
-      for (const name of broughtBy(key)) names.add(name);
+      for (const name of broughtBy(key)) {
+        if (file !== HINTS || name !== FETCHED_WITH_A_HINT) names.add(name);
+      }
     }
   }
   return names;
@@ -589,7 +600,8 @@ describe('the English a panel loads', () => {
     expect(sorted([...home.shared].map((file) => relative(SHARED_SRC, file)))).toContain(
       join('utils', 'error-hints.ts'),
     );
-    expect(englishOf(home).has('errors')).toBe(true);
+    expect(englishOf(home).has('errors-told')).toBe(true);
+    expect(englishOf(home).has('errors')).toBe(false);
   });
 
   it('starts every panel with the namespaces its shell renders, and only those', () => {

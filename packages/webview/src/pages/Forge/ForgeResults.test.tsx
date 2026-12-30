@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -33,6 +33,7 @@ import {
   TRAP_REFUSALS,
   UNMATCHED_REFERENCE_DATA,
 } from './testing/forgeRunReports';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /* ---- Mocks ---- */
 
@@ -339,6 +340,11 @@ function kpiCard(label: string): HTMLElement {
   if (!card) throw new Error(`no card labelled ${label}`);
   return card;
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('ForgeResults', () => {
   beforeEach(() => {

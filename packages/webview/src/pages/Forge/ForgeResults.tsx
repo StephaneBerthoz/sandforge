@@ -137,7 +137,7 @@ import {
   userLookupsGivenUpOf,
   type ForgeShortfalls,
 } from './forgeOutcome';
-import { hintNotSaid } from '../../utils/connectionWords';
+import { useHintNotSaid } from '../../hooks/useHintWords';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
@@ -322,13 +322,12 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    * said it: the results of what the run wrote are where the reader is when
    * the time comes to do it.
    */
-  const stoppedHint = useMemo(
+  const readHint = useMemo(
     () =>
-      stoppedOn === null || stoppedByCancel
-        ? null
-        : hintNotSaid(translateError(stoppedOn, { module: 'forge' }), stoppedOn, t),
-    [stoppedOn, stoppedByCancel, t],
+      stoppedOn === null || stoppedByCancel ? null : translateError(stoppedOn, { module: 'forge' }),
+    [stoppedOn, stoppedByCancel],
   );
+  const stoppedHint = useHintNotSaid(readHint, stoppedOn ?? '');
 
   /**
    * Whether the run shown stopped before its end: an error ended it, or a

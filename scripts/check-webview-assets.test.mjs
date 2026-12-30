@@ -374,6 +374,40 @@ test('it finds a section of a piece in a chunk other than its own, and one its o
   );
 });
 
+test('a chunk that spells one sentence of a section does not hold the section', () => {
+  // The extension's words of a certificate, read back to be said in another
+  // language, are those of the page's: the sentence alone, never the section.
+  const listed = { 'errors-told': ['certificate'] };
+  const catalogue = {
+    errors: {
+      certificate: {
+        named: 'The certificate of the org is not trusted',
+        action: 'Add its authority to those Node reads',
+      },
+      locked: { action: 'Send the record again in a moment' },
+    },
+  };
+  const named = 'n=`The certificate of the org is not trusted`;';
+  const action = 'a=`Add its authority to those Node reads`;';
+  const gapsOf = (built) =>
+    pieceGaps(
+      Object.keys(built),
+      (path) => built[path],
+      listed,
+      catalogue,
+      () => 'assets/chunks/told.js',
+    );
+  assert.deepEqual(
+    gapsOf({ 'assets/chunks/told.js': named + action, 'assets/chunks/notes.js': named }),
+    [],
+  );
+  assert.equal(
+    gapsOf({ 'assets/chunks/told.js': named + action, 'assets/chunks/notes.js': named + action })
+      .length,
+    1,
+  );
+});
+
 test('it tells each section of a piece by a stretch of its own, but those of single words', () => {
   assert.deepEqual(
     [
@@ -388,8 +422,8 @@ test('it tells each section of a piece by a stretch of its own, but those of sin
       }),
     ],
     [
-      ['sync.title', 'Copy records from one org to another'],
-      ['seed.refused', 'Rows refused, one by one'],
+      ['sync.title', ['Copy records from one org to another']],
+      ['seed.refused', ['Rows refused, one by one']],
     ],
   );
   const marks = sectionMarks(

@@ -1,9 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import i18n from '../../../i18n';
 import en from '../../../i18n/locales/en.json';
 import fr from '../../../i18n/locales/fr.json';
 import { NodeRefusals } from './NodeRefusals';
+import { loadHintWords } from '../../../hooks/useHintWords';
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('NodeRefusals', () => {
   afterEach(async () => {

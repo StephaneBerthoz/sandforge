@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { BaseMessage, ForgeConfig, ForgeGraph, ForgeRehearsal } from '@sandforge/shared';
 import i18n from '../../i18n';
@@ -19,6 +19,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { ForgeRehearseAction } from './ForgeRehearseAction';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -78,6 +79,11 @@ function fromExtension(type: string, payload: unknown): void {
     );
   });
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('ForgeRehearseAction', () => {
   beforeEach(() => {

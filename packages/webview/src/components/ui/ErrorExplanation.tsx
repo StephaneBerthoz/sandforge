@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Lightbulb } from 'lucide-react';
 import type { ErrorHint } from '@sandforge/shared';
+import { useHintWords } from '../../hooks/useHintWords';
 import { cn } from '../../theme';
 
 /**
@@ -13,14 +14,17 @@ import { cn } from '../../theme';
  *
  * Shown under a banner's error, under each reason of a results page and under
  * each message of Forge's reports. The link is an anchor, as every external
- * address in the webview is: VS Code opens it in the browser.
+ * address in the webview is: VS Code opens it in the browser. Its words are
+ * fetched by the first hint shown, and it is drawn once they are in.
  */
 export const ErrorExplanation: React.FC<{ hint: ErrorHint; className?: string }> = ({
   hint,
   className,
 }) => {
   const { t } = useTranslation();
-  const vars = hint.vars ?? {};
+  const words = useHintWords();
+  if (!words) return null;
+  const { explanation, action, link } = words.hintText(t, hint);
   return (
     <div
       data-testid="error-hint"
@@ -35,18 +39,14 @@ export const ErrorExplanation: React.FC<{ hint: ErrorHint; className?: string }>
       <div className="flex items-start gap-1.5">
         <Lightbulb size={12} aria-hidden="true" className="mt-0.5 shrink-0 text-hue-yellow" />
         <div className="min-w-0">
-          {hint.explanationKey && (
-            <div className="text-text-primary">{t(hint.explanationKey, vars)}</div>
-          )}
-          {hint.actionKey && (
-            <div className={cn('text-text-primary italic', hint.explanationKey && 'mt-1')}>
-              → {t(hint.actionKey, vars)}
-            </div>
+          {explanation && <div className="text-text-primary">{explanation}</div>}
+          {action && (
+            <div className={cn('text-text-primary italic', explanation && 'mt-1')}>→ {action}</div>
           )}
           {/* In the text's own colour, told apart by its underline and its
               icon: the theme's link blue read 4.06:1 on the red tint of an
               error in Light 2026, short of the 4.5:1 a text needs. */}
-          {hint.docUrl && (
+          {link && (
             <a
               href={hint.docUrl}
               target="_blank"
@@ -54,12 +54,10 @@ export const ErrorExplanation: React.FC<{ hint: ErrorHint; className?: string }>
               data-testid="error-hint-link"
               className={cn(
                 'inline-flex items-center gap-1 text-text-primary underline',
-                (hint.explanationKey || hint.actionKey) && 'mt-1',
+                (explanation || action) && 'mt-1',
               )}
             >
-              {hint.docKind === 'guide'
-                ? t('errors.guideLink', { code: hint.code })
-                : t('errors.searchLink', { code: hint.code })}
+              {link}
               <ExternalLink size={10} aria-hidden="true" className="shrink-0" />
             </a>
           )}

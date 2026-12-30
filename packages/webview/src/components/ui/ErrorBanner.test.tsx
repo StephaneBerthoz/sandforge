@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
 import { questionAsked, questionConfirmed, questionLeft } from '../../hooks/useOutcomeFocus';
 import { ErrorBanner } from './ErrorBanner';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /** Install a stub clipboard (jsdom ships none) and return its writeText spy. */
 function stubClipboard(impl: (text: string) => Promise<void>): ReturnType<typeof vi.fn> {
@@ -14,6 +15,11 @@ function stubClipboard(impl: (text: string) => Promise<void>): ReturnType<typeof
   });
   return writeText;
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('ErrorBanner', () => {
   afterEach(() => {

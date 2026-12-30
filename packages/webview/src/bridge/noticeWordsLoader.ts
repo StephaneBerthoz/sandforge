@@ -16,7 +16,7 @@ export const loadNoticeWords = loadOnce(
       'checkpoint',
       'dataops',
       'dataops-acts',
-      'errors',
+      'errors-told',
       'refusals',
       'removalReasons',
       'runNotes',

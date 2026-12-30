@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
@@ -22,6 +22,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 import { RewindRun } from './RewindRun';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /** A run the page started under the request `req-rewind-1`, still waiting on its answer. */
 const RUNNING: RunState = {
@@ -66,6 +67,11 @@ function renderRun(state: RunState = RUNNING, run: RunShown = REWIND) {
     );
   return { ...spies, rerender, unmount: view.unmount };
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('RewindRun', () => {
   beforeEach(() => {

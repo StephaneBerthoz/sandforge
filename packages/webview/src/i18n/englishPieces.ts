@@ -64,6 +64,45 @@ export const ENGLISH_PIECES = {
   ],
   // What the org and this machine hold of a person, and what is deleted of it.
   'dataops-people': ['copies', 'dsr', 'dsrLog', 'inventory', 'objectPicker', 'removal', 'tied'],
+  // The errors a page words itself, in place of the host's message or in a
+  // sentence of its own. What an error means and what to do next, said under
+  // the org's words, stays in the namespace, which the first hint shown fetches
+  // (`components/ui/hintWords.ts`): 50 kB every page parsed before it painted.
+  'errors-told': [
+    'certificateExpired',
+    'certificateNotTrusted',
+    'certificateWrongName',
+    'checkpointRefused',
+    'cliLoginEnded',
+    'emailsNotAccepted',
+    'inFlightUnread',
+    'jobUnderway',
+    'journalGone',
+    'matchKeyEmpty',
+    'noCliOrgs',
+    'notRecorded',
+    'orgAddressEmpty',
+    'orgAnsweredPage',
+    'orgAuthExpired',
+    'orgNotReached',
+    'orgTemporarilyUnreachable',
+    'orgUnavailable',
+    'proxyAddressUnreadable',
+    'proxyNotReached',
+    'proxyNotTls',
+    'proxyRefused',
+    'runNotInHistory',
+    'scratchOrgExpired',
+    'seedConfirmationUnavailable',
+    'syncConfirmationUnavailable',
+    'syncEarlierUnread',
+    'syncEmailsExceeded',
+    'syncStorageExceeded',
+    'syncWriteDeclined',
+    'targetLost',
+    'tlsFailed',
+    'unreadJobs',
+  ],
   // What takes a load, or a replay, back out of its org: its card on the Load
   // tab and on a replay of a checkpoint, which the page's first screen has not.
   'frozen-removal': ['reloadRefused', 'removal'],

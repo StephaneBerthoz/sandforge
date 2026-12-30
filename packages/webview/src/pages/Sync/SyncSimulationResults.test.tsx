@@ -1,10 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import type { RunDeliverability, SyncSimulationResult } from '@sandforge/shared';
 import { SyncSimulationResults } from './SyncSimulationResults';
 import { useAppStore } from '../../stores/useAppStore';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 function simulation(overrides: Partial<SyncSimulationResult> = {}): SyncSimulationResult {
   return {
@@ -45,6 +46,11 @@ function simulation(overrides: Partial<SyncSimulationResult> = {}): SyncSimulati
     ...overrides,
   };
 }
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('SyncSimulationResults', () => {
   it('says the notes of each object in the language of the panel', async () => {

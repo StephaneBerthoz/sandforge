@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { ForgeExecutionError } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
 import { ForgeResults } from './ForgeResults';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /* `t` echoes its key, so any label still hardcoded in the component shows up
    as English prose instead of a key. */
@@ -65,6 +66,11 @@ vi.mock('../../stores/useForgeStore', () => {
     { getState: state },
   );
   return { useForgeStore: store };
+});
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
 });
 
 describe('ForgeResults — translated stage badges', () => {

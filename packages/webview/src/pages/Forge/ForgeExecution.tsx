@@ -33,7 +33,7 @@ import {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { cn } from '../../theme';
-import { hintNotSaid } from '../../utils/connectionWords';
+import { useHintNotSaid } from '../../hooks/useHintWords';
 import { formatElapsed, formatNumber } from '../../utils/formatters';
 import { operationText } from '../../utils/operationWords';
 import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeViewStore';
@@ -138,11 +138,11 @@ export const ForgeExecution: React.FC = () => {
    * before it started is read by its code, its message having none; one the
    * page already words by its code says what to do itself.
    */
-  const runErrorHint = useMemo(() => {
+  const readHint = useMemo(() => {
     if (!runError || runError.cancelled) return null;
-    const hint = translateError(runError.message, { code: runError.code, module: 'forge' });
-    return hintNotSaid(hint, runError.message, t);
-  }, [runError, t]);
+    return translateError(runError.message, { code: runError.code, module: 'forge' });
+  }, [runError]);
+  const runErrorHint = useHintNotSaid(readHint, runError?.message ?? '');
   /** Whether an abort was asked for and the run has not answered: it stops once its step is done. */
   const stopping = !stopped && stopRequestedAt !== null;
   const statusLine = useWorkFocus<HTMLSpanElement>(

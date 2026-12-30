@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import '../../i18n';
 import { SyncNoteLines } from './SyncNoteLines';
+import { loadHintWords } from '../../hooks/useHintWords';
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('SyncNoteLines', () => {
   it('says each note of a run on a line of its own', () => {

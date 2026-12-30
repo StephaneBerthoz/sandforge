@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { AwaitedRead } from './AwaitedRead';
 import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const read = {
   readingText: 'Reading the objects of DEV-SB…',
@@ -13,6 +14,11 @@ const read = {
   onRetry: vi.fn(),
   testId: 'some-objects',
 };
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('AwaitedRead', () => {
   it('says the list is being read, out loud too', () => {

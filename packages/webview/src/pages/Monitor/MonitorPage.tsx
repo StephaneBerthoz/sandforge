@@ -46,6 +46,7 @@ import { MonitorOrgInfoBar } from './MonitorOrgInfoBar';
 import { MonitorTrendsJobsRow } from './MonitorTrendsJobsRow';
 import { MonitorLimitsSection } from './MonitorLimitsSection';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { loadHintWords } from '../../hooks/useHintWords';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -350,16 +351,26 @@ export const MonitorPage: React.FC = () => {
     const hostSaid =
       said === undefined || RESUME_REFUSALS_SAID_BY_HOST.has(resumeRunCode) ? resumeRunError : null;
     // Waiting for a run still at work: which one, and how to stop it.
-    const message =
-      runWritingSentence(resumeRunWriting, t) ??
-      [said ? t(said) : null, hostSaid].filter(Boolean).join(' ');
-    if (!message) return;
-    addNotification({
-      level: 'warning',
-      category: 'monitor',
-      title: t('monitor.liveOps.resumeRunRefused'),
-      message,
-    });
+    const writing = runWritingSentence(resumeRunWriting, t);
+    const notify = (worded: string | null): void => {
+      const message = writing ?? [worded, hostSaid].filter(Boolean).join(' ');
+      if (!message) return;
+      addNotification({
+        level: 'warning',
+        category: 'monitor',
+        title: t('monitor.liveOps.resumeRunRefused'),
+        message,
+      });
+    };
+    if (said === undefined) notify(null);
+    else if (own !== undefined) notify(t(own));
+    // The catalogue's words are fetched by the first it says: the host's, when they cannot be.
+    else {
+      loadHintWords().then(
+        () => notify(t(said)),
+        () => notify(resumeRunError),
+      );
+    }
   }, [resumeRunCode, resumeRunBegan, resumeRunError, resumeRunWriting, addNotification, t]);
   const resumeForgeRun = resumeRunMutation.mutate;
 

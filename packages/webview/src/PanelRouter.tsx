@@ -46,7 +46,7 @@ const panelComponents: Record<string, PanelPage> = {
     // what it says of an org with no alias of its own.
     'adminCopy',
     'asCode',
-    'errors',
+    'errors-told',
     'home',
     'moduleSummary',
     // The launcher's groups and its heroes' words, which Home says the same.
@@ -55,13 +55,13 @@ const panelComponents: Record<string, PanelPage> = {
   ]),
   orgs: page(() => import('./pages/OrgManager/OrgManagerPage'), 'OrgManagerPage', [
     'auth',
-    'errors',
+    'errors-told',
     'org',
     'orgManager',
   ]),
   forge: page(() => import('./pages/Forge/ForgePage'), 'ForgePage', [
     'emptyState',
-    'errors',
+    'errors-told',
     'forge',
     'home',
     'howTo',
@@ -69,7 +69,7 @@ const panelComponents: Record<string, PanelPage> = {
     'runResults',
   ]),
   frozen: page(() => import('./pages/Frozen/FrozenPage'), 'FrozenPage', [
-    'errors',
+    'errors-told',
     'frozen',
     'howTo',
     // The launcher's phrase, under the page's name and on its empty state.
@@ -83,13 +83,13 @@ const panelComponents: Record<string, PanelPage> = {
     'automationMute',
     'checkpoint',
     'emptyState',
-    'errors',
+    'errors-told',
     'howTo',
     'moduleSummary',
   ]),
   recovery: page(() => import('./pages/Recovery/RecoveryPage'), 'RecoveryPage', [
     'emptyState',
-    'errors',
+    'errors-told',
     'howTo',
     // What the audit of a sandbox finds still naming production, which the
     // pages that write into a sandbox say before they run.
@@ -98,7 +98,7 @@ const panelComponents: Record<string, PanelPage> = {
   ]),
   monitor: page(() => import('./pages/Monitor/MonitorPage'), 'MonitorPage', [
     'emptyState',
-    'errors',
+    'errors-told',
     'home',
     'howTo',
     'monitor',
@@ -107,7 +107,7 @@ const panelComponents: Record<string, PanelPage> = {
     'compare',
     'compareParts',
     'emptyState',
-    'errors',
+    'errors-told',
     'howTo',
     'list',
     'moduleSummary',
@@ -120,7 +120,7 @@ const panelComponents: Record<string, PanelPage> = {
     // Verify the masking says and why a masked field holds another value among them.
     'dataops',
     'emptyState',
-    'errors',
+    'errors-told',
     'howTo',
     'moduleSummary',
     'orgAutomation',
@@ -130,13 +130,13 @@ const panelComponents: Record<string, PanelPage> = {
     'automation',
     'compareParts',
     'emptyState',
-    'errors',
+    'errors-told',
     'howTo',
     'moduleSummary',
     'syncParts',
   ]),
   migration: page(() => import('./pages/Migration/MigrationPage'), 'MigrationPage', [
-    'errors',
+    'errors-told',
     'howTo',
     'migration',
     'syncParts',
@@ -145,7 +145,7 @@ const panelComponents: Record<string, PanelPage> = {
     // The copy of the line that takes a run of the command line back, on In this org.
     'adminCopy',
     'asCode',
-    'errors',
+    'errors-told',
     'howTo',
     // The launcher's phrase, under the page's name.
     'moduleSummary',
@@ -153,7 +153,7 @@ const panelComponents: Record<string, PanelPage> = {
   ]),
   settings: page(() => import('./pages/Settings/SettingsPage'), 'SettingsPage', [
     'config',
-    'errors',
+    'errors-told',
     'settings',
   ]),
   help: page(() => import('./pages/Help/HelpPage'), 'HelpPage', [
@@ -174,7 +174,7 @@ const panelComponents: Record<string, PanelPage> = {
     'adminCopy',
     'asCode',
     'emptyState',
-    'errors',
+    'errors-told',
     'howTo',
     'moduleSummary',
     'seed',
@@ -188,7 +188,7 @@ const panelComponents: Record<string, PanelPage> = {
     'automationMute',
     'checkpointNotes',
     'emptyState',
-    'errors',
+    'errors-told',
     'grappe',
     'howTo',
     'list',
@@ -208,13 +208,13 @@ const panelComponents: Record<string, PanelPage> = {
     'autopilot',
     'checkpointNotes',
     'emptyState',
-    'errors',
+    'errors-told',
     'grappe',
     'howTo',
     'moduleSummary',
     'runResults',
   ]),
-  ai: page(() => import('./pages/AI/AIPage'), 'AIPage', ['ai', 'errors', 'howTo']),
+  ai: page(() => import('./pages/AI/AIPage'), 'AIPage', ['ai', 'errors-told', 'howTo']),
 };
 
 /** How long a page's chunk is waited for before the wait is shown. */

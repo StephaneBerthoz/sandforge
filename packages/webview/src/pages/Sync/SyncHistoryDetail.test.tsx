@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -23,6 +23,7 @@ import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { useSyncHistoryStore } from '../../stores/useSyncHistoryStore';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import type { SyncHistoryEntry } from '@sandforge/shared';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 const makeMockEntry = (): SyncHistoryEntry => ({
   id: 'h-1',
@@ -87,6 +88,11 @@ const makeMockEntry = (): SyncHistoryEntry => ({
   startTime: '2024-01-01T00:00:00Z',
   endTime: '2024-01-01T00:12:00Z',
   triggeredBy: 'manual',
+});
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
 });
 
 describe('SyncHistoryDetail', () => {

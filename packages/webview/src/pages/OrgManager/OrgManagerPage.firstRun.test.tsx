@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
@@ -6,6 +6,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { OrgManagerPage } from './OrgManagerPage';
+import { loadHintWords } from '../../hooks/useHintWords';
 
 /**
  * The Organizations page for someone connecting a first org: what it says
@@ -76,6 +77,11 @@ beforeEach(() => {
   useAppStore.setState({ navigationIntent: null, currentRoute: 'orgs' });
   connectState = idle();
   cliStatus = null;
+});
+
+// The words of a hint, fetched by the first one shown, are in.
+beforeAll(async () => {
+  await loadHintWords();
 });
 
 describe('the Salesforce CLI, said before a click', () => {
