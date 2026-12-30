@@ -1357,6 +1357,9 @@ async function verifyValues(
       idsShown,
       ...(options.signal ? { signal: options.signal } : {}),
       now,
+      onReadMasked: (objectApiName, fields) => {
+        for (const field of fields) plans.get(objectApiName)?.searched.delete(field.toLowerCase());
+      },
       asItsRuleWrites: (rule, kept) => {
         const plan = plans.get(rule.objectApiName);
         const as = plan?.writtenAs.get(rule.fieldApiName.toLowerCase());

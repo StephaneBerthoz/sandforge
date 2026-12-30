@@ -231,6 +231,31 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('left');
   });
 
+  it('stays clean over an encrypted field it reads masked that no copy holds a value in, and names one that a copy does', async () => {
+    const fields = [...CONTACT_FIELDS, { name: 'Secret__c', type: 'encryptedstring' }];
+    const verified = async (secret: string | null, change: Partial<CloneToVerify> = {}) => {
+      const from = sourceRows();
+      from[SOURCE_1]!.LastName = 'Ruiz';
+      const rows = targetRows();
+      rows[TARGET_1]!.Secret__c = secret;
+      const target = orgOf(rows, { fields });
+      return verifyCloneMasking({ source: orgOf(from), target }, cloneOf(change), OPTIONS);
+    };
+
+    // What the source shows masked is left empty in each copy: nothing to look for.
+    const empty = await verified(null);
+    expect(empty.objects[0]).not.toHaveProperty('textsNotRead');
+    expect(empty.verdict).toBe('clean');
+
+    // The four characters a mask shows are no word of a text, a last name of four letters among them.
+    for (const mode of ['standard', 'everything'] as const) {
+      const filled = await verified('******Ruiz', { mode });
+      expect(filled.objects[0]!.textsNotRead, mode).toEqual(['Secret__c']);
+      expect(filled.objects[0]!.elsewhere, mode).toEqual([]);
+      expect(filled.verdict, mode).toBe('incomplete');
+    }
+  });
+
   it('counts a copy whose source changed since the run apart, compared all the same', async () => {
     const rows = sourceRows();
     rows[SOURCE_1]!.LastModifiedDate = '2026-12-02T08:00:00.000Z';

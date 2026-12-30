@@ -181,8 +181,9 @@ export interface MaskingVerifiedObject {
   fieldsUnseen?: string[];
   /**
    * The text fields no rule of the masking names that the org shows masked,
-   * without View Encrypted Data: read for no value left, and never clean then.
-   * Absent when there is none.
+   * without View Encrypted Data, and that hold a value on a record read: none
+   * was looked for there, and the verification is never clean then. One empty
+   * on every record is not named. Absent when there is none.
    */
   textsNotRead?: string[];
   /**

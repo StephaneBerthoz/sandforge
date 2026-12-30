@@ -2448,8 +2448,9 @@ those values. It writes nothing.
   code, or that the backup's file no longer gives back (`SNAPSHOT_DAMAGED`);
   the masked fields the org no longer shows the user, or shows masked, an
   encrypted field read without View Encrypted Data; the encrypted fields no
-  rule names that the org shows masked, where no value could be looked for
-  (`textsNotRead`), which leave the verification incomplete; of a set, the slices
+  rule names that the org shows masked and that hold a value on a record read,
+  where none could be looked for (`textsNotRead`), which leave the verification
+  incomplete, a clone's too -- one empty on every record is not named; of a set, the slices
   restored since, whose values are back on purpose, the slices never backed up,
   and the records created during the run that no slice kept; of a set stopped
   before its end, open or given up, per object, the records no slice reached

@@ -31,7 +31,8 @@
  * said for someone to read, and the verdict does not count them.
  * A record the org no longer gives back by Id, and one not read, are counted
  * apart, never as verified. A text the org shows masked, an encrypted field
- * read without View Encrypted Data, is read for none of them, and named.
+ * read without View Encrypted Data, is looked in for none of them, and named
+ * where a record holds a value in it.
  *
  * The rows are read as a restore reads them (`restoreDiff`): by Id, a few
  * columns at a time on a wide object, the values compared as a restore
@@ -376,6 +377,11 @@ export interface VerifyOptions {
    * someone to read again, and no value the masking missed.
    */
   leavesLinks?: (rule: MaskingRuleKept) => boolean;
+  /**
+   * Told the encrypted fields of an object the user reads masked, before its
+   * records are read: what they answer is a mask, and no text to look in.
+   */
+  onReadMasked?: (objectApiName: string, fields: readonly string[]) => void;
   /**
    * Reads the records of other objects tied to those a masking masked
    * (`readTied`); absent, they are not looked for. A clone's are copies of its
@@ -819,10 +825,13 @@ export async function verifyMasking(
     if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
     const text = described.filter((f) => mayHoldAValueKept(f) && !readMasked.has(f.name));
     tally.out.textFields = text.length;
+    // No rule names them, and the org shows them masked. A mask is answered for
+    // a value alone: one empty on every record hid nothing from the look.
     const notInClear = [...readMasked].filter(
       (name) => written.has(name.toLowerCase()) && !unseen.includes(name),
     );
-    if (notInClear.length > 0) tally.out.textsNotRead = notInClear;
+    const holdingAValue = new Set<string>();
+    if (readMasked.size > 0) options.onReadMasked?.(objectApiName, [...readMasked]);
     // Whom a record is about: their first name alone is looked for in its texts.
     const about = people?.lookupsOf(describe) ?? [];
     // Whom its texts may name, though the masking did not mask them.
@@ -830,7 +839,13 @@ export async function verifyMasking(
       others !== undefined && text.some((f) => written.has(f.name.toLowerCase()));
     const pointed = mayNameOthers ? others.lookupsOf(describe) : [];
     const columns = [
-      ...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name), ...about, ...pointed]),
+      ...new Set([
+        ...masked.map((f) => f.name),
+        ...text.map((f) => f.name),
+        ...about,
+        ...pointed,
+        ...notInClear,
+      ]),
     ];
     // An object with no column to read is still read by Id: whether its
     // records are there is what the verification says of them.
@@ -895,6 +910,9 @@ export async function verifyMasking(
           }
           tally.out.verified += 1;
           verifiedIds.push(id);
+          for (const name of notInClear) {
+            if (isFilledValue(current[name])) holdingAValue.add(name);
+          }
           const leftHere = new Set<string>();
           // A value its rule writes as it was is not one the masking took
           // away, and is looked for nowhere else: a Forge clone keeps a
@@ -1004,6 +1022,9 @@ export async function verifyMasking(
           }
         }
       }
+    }
+    if (holdingAValue.size > 0) {
+      tally.out.textsNotRead = notInClear.filter((name) => holdingAValue.has(name));
     }
     if (reads.history) {
       if (feedNotFollowed(describe)) feedsNotFollowed.push(objectApiName);

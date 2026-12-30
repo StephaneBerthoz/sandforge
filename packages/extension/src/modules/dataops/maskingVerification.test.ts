@@ -1172,6 +1172,25 @@ describe('verifyMasking', () => {
       expect(read.objects[0]!.textsNotRead).toBeUndefined();
       expect(read.verdict).toBe('clean');
     });
+
+    it('keeps a masking clean where no rule names it and no record holds a value in it, and names it once one does', async () => {
+      const two = [...fields, { name: 'Known_As__c', type: 'encryptedstring' }];
+      const rows = maskedRows();
+      const verified = async () => {
+        const org = orgOf(rows, { 'run-1-snapshot': KEPT }, { fields: two, viewsEncrypted: false });
+        return verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+      };
+
+      const empty = await verified();
+      expect(empty.objects[0]).not.toHaveProperty('textsNotRead');
+      expect(empty.verdict).toBe('clean');
+
+      // A mask is answered for a value alone: one of the two records holds one.
+      rows[ID_2]!.Secret__c = '*****';
+      const filled = await verified();
+      expect(filled.objects[0]!.textsNotRead).toEqual(['Secret__c']);
+      expect(filled.verdict).toBe('incomplete');
+    });
   });
 
   it('takes the masked fields from the kept columns of a snapshot that kept no rules', async () => {
