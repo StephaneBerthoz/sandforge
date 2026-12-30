@@ -23,7 +23,7 @@ import { copiesErased } from './erasedCopies.js';
 import { erasingAnotherWay } from './erasureRefused.js';
 import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
-import { deletePlanSaid, mayHoldBack, planDelete } from './deleteBlockers.js';
+import { DeletedBefore, deletePlanSaid, mayHoldBack, planDelete } from './deleteBlockers.js';
 import { EMAIL_NEVER_CHANGED, keepsItsFields, masksDraftsAlone } from './neverChanged.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
 import {
@@ -229,8 +229,7 @@ export async function prepareErasure(
       ),
     });
   }
-  /** Per object, the records the delete takes before those it plans next. */
-  const before = new Map<string, readonly string[]>();
+  const before = new DeletedBefore();
   for (const { target, object } of mode === 'delete' ? blockersFirst(described) : described) {
     const refusedPlan = (refused: string): PreparedErasure => ({
       objectApiName: object.name,
@@ -276,7 +275,6 @@ export async function prepareErasure(
     }
     worked ??= await workedObjects(conn);
     const planned = await planDelete(conn, object, target.ids, worked, before);
-    before.set(object.name, target.ids);
     prepared.push({
       objectApiName: object.name,
       ids: [...target.ids],

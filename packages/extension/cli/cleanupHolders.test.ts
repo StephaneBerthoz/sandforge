@@ -72,6 +72,44 @@ describe('heldRecords', () => {
   });
 });
 
+describe('heldRecords of orders', () => {
+  it('names the activated ones, which the org refuses, and the contact they keep though the same cleanup names them first', async () => {
+    const orders = [1, 2].map((at) => idOf('801', at));
+    const target = new MemoryRemovalOrg({
+      Contact: [{ childSObject: 'Order', field: 'BillToContactId', restrictedDelete: true }],
+      Order: [],
+    });
+    target.add('Contact', { Id: CONTACT });
+    for (const [at, Id] of orders.entries()) {
+      target.add('Order', {
+        Id,
+        BillToContactId: CONTACT,
+        StatusCode: at === 0 ? 'Activated' : 'Draft',
+      });
+    }
+
+    const held = await heldRecords(
+      target,
+      new Map([
+        ['Order', orders],
+        ['Contact', [CONTACT]],
+      ]),
+    );
+
+    expect(held.get('Order')).toEqual({ activated: 1 });
+    expect(heldLines('Order', held.get('Order') ?? {}, 'DEV').map((line) => line.trim())).toEqual([
+      '1 of them DEV refuses to delete: an activated order keeps itself and its products until its status is back to Draft',
+    ]);
+    // The draft one goes before the contact: the activated one alone keeps it.
+    expect(held.get('Contact')).toEqual({
+      blocking: [
+        { objectApiName: 'Order', label: 'Order', records: 1, how: 'activated', holds: 1 },
+      ],
+      heldBack: 1,
+    });
+  });
+});
+
 describe('heldLines', () => {
   const blocker = (
     objectApiName: string,
@@ -101,6 +139,23 @@ describe('heldLines', () => {
         'where you created them in the --since window',
       'an activated order is deleted only once its status is back to Draft',
       'not counted, and may keep some of them from being deleted: Policy',
+    ]);
+  });
+
+  it('sends to the lines above for records the cleanup names and the org refuses too, and not to name them again', () => {
+    const lines = (refusedToo: number) =>
+      heldLines(
+        'Contact',
+        { blocking: [{ ...blocker('Case', 'refused'), refusedToo }], heldBack: 1 },
+        'DEV',
+      ).map((line) => line.trim());
+    const above = (count: number) =>
+      `${count} of these DEV refuses to delete too, among the records found: see above what to do about them first`;
+    expect(lines(2)).toEqual([expect.stringContaining('Case (2 records)'), above(2)]);
+    expect(lines(1)).toEqual([
+      expect.stringContaining('Case (2 records)'),
+      above(1),
+      expect.stringContaining('delete these first, in Salesforce'),
     ]);
   });
 

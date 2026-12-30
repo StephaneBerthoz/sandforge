@@ -4,7 +4,7 @@ import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import type { DescribedObject } from './DataQualityScanner.js';
-import { HOLDERS_PER_READ, planDelete } from './deleteBlockers.js';
+import { DeletedBefore, HOLDERS_PER_READ, planDelete } from './deleteBlockers.js';
 import { workedObjects } from './RecordRemoval.js';
 import { prepareErasure, runErasure, type ErasureTarget } from './SubjectErasure.js';
 
@@ -48,6 +48,12 @@ const RELATIONSHIPS: Record<string, MemoryChild[]> = {
 class ErasureOrg extends MemoryRemovalOrg {
   override async describe(objectApiName: string): Promise<unknown> {
     return { ...((await super.describe(objectApiName)) as object), deletable: true };
+  }
+
+  /** A condition on the order of a product, which the fake does not read, asked as the one that selects the same rows. */
+  override query(soql: string, options?: { scanAll?: boolean }) {
+    const orders = "OrderId IN (SELECT Id FROM Order WHERE StatusCode != 'Draft')";
+    return super.query(soql.replace("Order.StatusCode != 'Draft'", orders), options);
   }
 }
 
@@ -101,6 +107,7 @@ describe('planDelete', () => {
         },
       ],
       heldBack: 1,
+      activated: 0,
       blockingUncounted: [],
     });
   });
@@ -201,7 +208,14 @@ describe('planDelete', () => {
   it('counts once an order that names the contact twice', async () => {
     const org = orgWith({
       Contact: [{ Id: JANE }],
-      Order: [{ Id: idOf('801', 1), BillToContactId: JANE, ShipToContactId: JANE }],
+      Order: [
+        {
+          Id: idOf('801', 1),
+          BillToContactId: JANE,
+          ShipToContactId: JANE,
+          StatusCode: 'Draft',
+        },
+      ],
     });
 
     const { blocking } = await plan(org, 'Contact', [JANE]);
@@ -239,15 +253,19 @@ describe('planDelete', () => {
       Case: [...gone, last].map((Id) => ({ Id, ContactId: JANE })),
     });
     const contact = (await org.describe('Contact')) as DescribedObject;
-    const before = new Map([['Case', gone]]);
+    const casesGone = (): DeletedBefore => {
+      const before = new DeletedBefore();
+      before.add('Case', gone);
+      return before;
+    };
     const worked = await workedObjects(org);
 
-    const kept = await planDelete(org, contact, [JANE], worked, before);
+    const kept = await planDelete(org, contact, [JANE], worked, casesGone());
     expect(kept.blocking).toEqual([expect.objectContaining({ records: 1, holds: 1 })]);
     expect(kept.heldBack).toBe(1);
 
     org.trash('Case', last);
-    const free = await planDelete(org, contact, [JANE], worked, before);
+    const free = await planDelete(org, contact, [JANE], worked, casesGone());
     expect(free.blocking).toEqual([]);
     expect(free.heldBack).toBe(0);
   });
@@ -346,6 +364,112 @@ describe('an erasure that deletes', () => {
       [1, 0],
     ]);
     expect(org.all('Account').map(({ Id }) => Id)).toEqual([HARBOUR]);
+  });
+
+  describe('of a contact an order names', () => {
+    const ORDER = idOf('801', 1);
+    const contact = { objectApiName: 'Contact', ids: [JANE] };
+    const orderOf = (status: 'Activated' | 'Draft') =>
+      orgWith({
+        Contact: [{ Id: JANE }],
+        Order: [{ Id: ORDER, BillToContactId: JANE, StatusCode: status, Status: status }],
+      });
+
+    it('sends an activated one back to Draft and offers no delete the org refuses, then offers it once it is a draft', async () => {
+      // Its Id was offered: taken, the review found nothing to say and the org refused both.
+      const org = orderOf('Activated');
+      const [activated] = (await erase(org, [contact])).plans;
+      expect(activated.blocking).toEqual([
+        { objectApiName: 'Order', label: 'Order', records: 1, how: 'activated', holds: 1 },
+      ]);
+      expect(activated.heldBack).toBe(1);
+
+      org.edit('Order', ORDER, { StatusCode: 'Draft', Status: 'Draft' });
+      const [drafted] = (await erase(org, [contact])).plans;
+      expect(drafted.blocking).toEqual([
+        expect.objectContaining({ objectApiName: 'Order', how: 'refused', ids: [ORDER] }),
+      ]);
+      const both = await erase(org, [contact, { objectApiName: 'Order', ids: [ORDER] }]);
+      expect(both.plans.some((plan) => plan.blocking ?? plan.heldBack ?? plan.activated)).toBe(
+        false,
+      );
+      expect(both.done.map(({ counts }) => [counts.done, counts.failed])).toEqual([
+        [1, 0],
+        [1, 0],
+      ]);
+    });
+
+    it('says of an activated one the erasure names itself that it stays, and that the contact stays for it', async () => {
+      const org = orderOf('Activated');
+
+      const { plans, done } = await erase(org, [contact, { objectApiName: 'Order', ids: [ORDER] }]);
+
+      expect(plans).toEqual([
+        {
+          objectApiName: 'Order',
+          label: 'Order',
+          records: 1,
+          related: [],
+          uncounted: [],
+          activated: 1,
+        },
+        expect.objectContaining({
+          objectApiName: 'Contact',
+          heldBack: 1,
+          blocking: [
+            { objectApiName: 'Order', label: 'Order', records: 1, how: 'activated', holds: 1 },
+          ],
+        }),
+      ]);
+      // As the org then does.
+      expect(done.map(({ counts }) => [counts.done, counts.failed])).toEqual([
+        [0, 1],
+        [0, 1],
+      ]);
+    });
+
+    it('says of the product of an activated order that it stays with it', async () => {
+      const org = orderOf('Activated');
+      const item = idOf('802', 1);
+      org.add('OrderItem', { Id: item, OrderId: ORDER });
+
+      const { plans, done } = await erase(org, [{ objectApiName: 'OrderItem', ids: [item] }]);
+
+      expect(plans[0]).toMatchObject({ records: 1, activated: 1 });
+      expect(done[0].counts).toMatchObject({ done: 0, failed: 1 });
+    });
+  });
+
+  it('keeps a contact held back by a case the same erasure names and the org refuses, and does not offer to name it again', async () => {
+    const caseId = idOf('500', 1);
+    const org = new ErasureOrg({
+      ...RELATIONSHIPS,
+      Case: [{ childSObject: 'Visit__c', field: 'Case__c', restrictedDelete: true }],
+    });
+    org.add('Contact', { Id: JANE });
+    org.add('Case', { Id: caseId, ContactId: JANE });
+    org.add('Visit__c', { Id: idOf('a01', 1), Case__c: caseId });
+
+    const { plans, done } = await erase(org, [
+      { objectApiName: 'Contact', ids: [JANE] },
+      { objectApiName: 'Case', ids: [caseId] },
+    ]);
+
+    expect(plans).toMatchObject([
+      { objectApiName: 'Case', heldBack: 1 },
+      { objectApiName: 'Contact', heldBack: 1 },
+    ]);
+    expect(plans[1].blocking).toEqual([
+      {
+        objectApiName: 'Case',
+        label: 'Case',
+        records: 1,
+        how: 'refused',
+        holds: 1,
+        refusedToo: 1,
+      },
+    ]);
+    expect(done.map(({ counts }) => counts.failed)).toEqual([1, 1]);
   });
 
   it('counts as deleted a contact found with its account, which took it along', async () => {

@@ -14,7 +14,7 @@ import { SUBJECT_SEARCH_LIMIT } from '@sandforge/shared';
 
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
-import { deleteMeets } from '../../core/removal/refusingCascades.js';
+import { deleteMeets, refusedForItself } from '../../core/removal/refusingCascades.js';
 import { askedWithArchived } from './archivedActivities.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import {
@@ -68,18 +68,20 @@ function blockingLookups(
         how: 'refused',
       });
     }
-    const { refusal } = deleteMeets(relationship, object.name);
-    if (!refusal) continue;
     const portalUser = object.name === CONTACT && child === PORTAL_USER;
     if (!portalUser && !worked.has(child)) continue;
-    const rows = refusal.rows !== undefined ? ` AND ${refusal.rows}` : '';
-    found.push({
-      child,
-      label: worked.get(child) ?? child,
-      names: field,
-      naming: (list) => `${assertSoqlIdentifier(field)} IN (${list})${rows}`,
-      how: portalUser ? 'portalUser' : refusal.how,
-    });
+    // One each: a contact is kept by its draft orders, to delete first, and by
+    // its activated ones, to set back to Draft before.
+    for (const { how, rows } of deleteMeets(relationship, object.name).refusals) {
+      found.push({
+        child,
+        label: worked.get(child) ?? child,
+        names: field,
+        naming: (list) =>
+          `${assertSoqlIdentifier(field)} IN (${list})${rows !== undefined ? ` AND ${rows}` : ''}`,
+        how: portalUser ? 'portalUser' : how,
+      });
+    }
   }
   return found;
 }
@@ -122,15 +124,18 @@ export const HOLDERS_PER_READ = 2_000;
  * What names more than one read returns is read on, of the records not known
  * to be named yet alone: an account with ten thousand cases costs two reads,
  * and the one beside it with a single case is still told from one with none.
+ *
+ * @returns What was read, or nothing where a row does not say what it names.
  */
 async function readBlockers(
   ask: (soql: string) => Promise<{ totalSize: number; records: unknown[] }>,
   lookup: BlockingLookup,
   ids: readonly string[],
   gone: readonly string[],
-): Promise<BlockersRead> {
+): Promise<BlockersRead | undefined> {
   const child = assertSoqlIdentifier(lookup.child);
   const goneKeys = new Set(gone.map(recordKeyOf));
+  const columns = [...new Set(['Id', lookup.names])].join(', ');
   const holds = new Set<string>();
   let blockers: string[] | undefined = [];
   let records = 0;
@@ -142,14 +147,14 @@ async function readBlockers(
     let after = '';
     while (open.length > 0) {
       const answer = await ask(
-        `SELECT Id, ${lookup.names} FROM ${child} WHERE ${lookup.naming(idLists(open)[0])}${after} ` +
+        `SELECT ${columns} FROM ${child} WHERE ${lookup.naming(idLists(open)[0])}${after} ` +
           `ORDER BY Id LIMIT ${HOLDERS_PER_READ}`,
       );
       let last: string | undefined;
       for (const row of answer.records) {
         const id = namedBy(row, 'Id');
         const held = namedBy(row, lookup.names);
-        if (id === undefined || held === undefined) throw new Error('A row names no record.');
+        if (id === undefined || held === undefined) return undefined;
         last = id;
         if (goneKeys.has(recordKeyOf(id))) continue;
         found.push(id);
@@ -170,56 +175,87 @@ async function readBlockers(
   return { lookup, records, holds, ...(blockers ? { ids: blockers } : {}) };
 }
 
+/** What one act deletes, object after object, as its review reads them in turn. */
+export class DeletedBefore {
+  /** Per object, the records that go: they hold nothing back any more, and are no news. */
+  readonly gone = new Map<string, readonly string[]>();
+  /** Per object, those the org refuses, by {@link recordKeyOf}: they keep what they name there. */
+  readonly refused = new Map<string, ReadonlySet<string>>();
+
+  /** `ids` of an object planned, those of `held` refused by the org. */
+  add(objectApiName: string, ids: readonly string[], held: ReadonlySet<string> = new Set()): void {
+    this.gone.set(
+      objectApiName,
+      ids.filter((id) => !held.has(recordKeyOf(id))),
+    );
+    this.refused.set(objectApiName, held);
+  }
+}
+
 /** What holds a delete back, as far as it was read. */
 export interface DeleteHolders {
   /** Those the org is sure to refuse a delete for first, then the most records. */
   blocking: RemovalBlocker[];
-  /** The records the org is sure to refuse, as things stand, by {@link recordKeyOf}. */
-  held: Set<string>;
+  /** How many of the records the org is sure to refuse for {@link blocking}. */
+  heldBack: number;
+  /** How many it refuses for what they are: activated orders, and their products. */
+  activated: number;
   /** Labels of the objects that may hold some back, and were not counted. */
   blockingUncounted: string[];
 }
 
 /** What a delete meets: what goes along with the records, and what holds some back. */
-export interface DeletePlan extends RelatedRecords, Omit<DeleteHolders, 'held'> {
-  /** How many of the records the org is sure to refuse, as things stand. */
-  heldBack: number;
-}
+export type DeletePlan = RelatedRecords & DeleteHolders;
 
 /**
- * The records that keep, or may keep, some of `ids` from being deleted.
+ * The records that keep, or may keep, some of `ids` from being deleted, and
+ * those of `ids` the org refuses for what they are themselves.
  *
  * @param conn - The org.
  * @param object - The describe of the object whose records are deleted.
  * @param ids - The records to delete.
  * @param worked - The objects people work with, by name (`workedObjects`).
- * @param before - Per object, the records the same act deletes before these:
- *   they hold nothing back any more, and are no news.
+ * @param before - What the same act deletes before these; `ids` are added to it.
  */
 export async function readHolders(
   conn: Pick<OrgSession, 'query'>,
   object: DescribedObject,
   ids: readonly string[],
   worked: ReadonlyMap<string, string>,
-  before: ReadonlyMap<string, readonly string[]> = new Map(),
+  before: DeletedBefore = new DeletedBefore(),
 ): Promise<DeleteHolders> {
-  const lookups = blockingLookups(object, worked);
+  const itself = refusedForItself(object.name);
+  const lookups: BlockingLookup[] = [
+    ...(itself !== undefined
+      ? [
+          {
+            child: object.name,
+            label: object.label,
+            names: 'Id',
+            naming: (list: string) => `Id IN (${list}) AND ${itself}`,
+            how: 'activated' as const,
+          },
+        ]
+      : []),
+    ...blockingLookups(object, worked),
+  ];
   const unread = new Set(lookups.slice(RELATED_COUNT_LIMIT).map(({ label }) => label));
   const ask = askedWithArchived((soql, options) => conn.query(soql, options));
 
   const reads = await inPool(
     lookups.slice(0, RELATED_COUNT_LIMIT).map((lookup) => async () => {
-      try {
-        return await readBlockers(ask, lookup, ids, before.get(lookup.child) ?? []);
-      } catch {
-        // Not taken for none: named with what was not counted.
-        unread.add(lookup.label);
-        return undefined;
-      }
+      const read = await readBlockers(ask, lookup, ids, before.gone.get(lookup.child) ?? []).catch(
+        () => undefined,
+      );
+      // Not taken for none: named with what was not counted.
+      if (read === undefined) unread.add(lookup.label);
+      return read;
     }),
     RELATED_COUNT_CONCURRENCY,
   );
 
+  // The first read is of the records themselves, where some may be refused for what they are.
+  const activated = (itself === undefined ? undefined : reads.shift())?.holds ?? new Set<string>();
   const held = new Set<string>();
   const byObject = new Map<string, BlockersRead[]>();
   for (const read of reads) {
@@ -230,16 +266,18 @@ export async function readHolders(
     const key = `${read.lookup.child}\n${read.lookup.how}`;
     byObject.set(key, [...(byObject.get(key) ?? []), read]);
   }
+  before.add(object.name, ids, new Set([...held, ...activated]));
   return {
     blocking: [...byObject.values()]
-      .map((same) => blockerOf(same))
+      .map((same) => blockerOf(same, before.refused.get(same[0].lookup.child)))
       .sort(
         (a, b) =>
           Number(a.how === 'maybe') - Number(b.how === 'maybe') ||
           b.records - a.records ||
           a.label.localeCompare(b.label),
       ),
-    held,
+    heldBack: held.size,
+    activated: activated.size,
     blockingUncounted: [...unread].sort(),
   };
 }
@@ -255,48 +293,65 @@ export async function planDelete(
   object: DescribedObject,
   ids: readonly string[],
   worked: ReadonlyMap<string, string>,
-  before: ReadonlyMap<string, readonly string[]> = new Map(),
+  before: DeletedBefore = new DeletedBefore(),
 ): Promise<DeletePlan> {
-  if (ids.length === 0) {
-    return { related: [], uncounted: [], blocking: [], heldBack: 0, blockingUncounted: [] };
-  }
-  const { held, ...holders } = await readHolders(conn, object, ids, worked, before);
+  const holders = await readHolders(conn, object, ids, worked, before);
   // What hangs from a record the org refuses stays with it.
-  const goes = ids.filter((id) => !held.has(recordKeyOf(id)));
-  const along = await countRelated(conn, object, goes, worked, before);
-  return { ...along, ...holders, heldBack: ids.length - goes.length };
+  const goes = before.gone.get(object.name) ?? [];
+  return { ...(await countRelated(conn, object, goes, worked, before.gone)), ...holders };
 }
 
 /** What a delete's plan says of it, as the page is sent it: what holds nothing back is left out. */
 export function deletePlanSaid(
   plan: DeletePlan,
-): Pick<
+): Pick<RemovalPlanObject, 'related' | 'uncounted' | keyof HoldersSaid> {
+  return { related: plan.related, uncounted: plan.uncounted, ...holdersSaid(plan) };
+}
+
+/** What holds a delete back, as a plan and `--json` say it. */
+export type HoldersSaid = Pick<
   RemovalPlanObject,
-  'related' | 'uncounted' | 'blocking' | 'heldBack' | 'blockingUncounted'
-> {
+  'blocking' | 'heldBack' | 'activated' | 'blockingUncounted'
+>;
+
+/** What holds a delete back, without what holds nothing. */
+export function holdersSaid(holders: DeleteHolders): HoldersSaid {
   return {
-    related: plan.related,
-    uncounted: plan.uncounted,
-    ...(plan.blocking.length > 0 ? { blocking: plan.blocking } : {}),
-    ...(plan.heldBack > 0 ? { heldBack: plan.heldBack } : {}),
-    ...(plan.blockingUncounted.length > 0 ? { blockingUncounted: plan.blockingUncounted } : {}),
+    ...(holders.blocking.length > 0 ? { blocking: holders.blocking } : {}),
+    ...(holders.heldBack > 0 ? { heldBack: holders.heldBack } : {}),
+    ...(holders.activated > 0 ? { activated: holders.activated } : {}),
+    ...(holders.blockingUncounted.length > 0
+      ? { blockingUncounted: holders.blockingUncounted }
+      : {}),
   };
 }
 
-/** What several lookups of one object read, as one blocker: each record counted once where they were all read. */
-function blockerOf(reads: readonly BlockersRead[]): RemovalBlocker {
+/**
+ * What several lookups of one object read, as one blocker: each record counted
+ * once where they were all read.
+ *
+ * @param refused - Those of the object the same act names, and the org refuses too.
+ */
+function blockerOf(
+  reads: readonly BlockersRead[],
+  refused: ReadonlySet<string> = new Set(),
+): RemovalBlocker {
   const { child, label, how } = reads[0].lookup;
   const read = reads.flatMap((each) => (each.ids ? [each.ids] : []));
   const ids = read.length === reads.length ? [...new Set(read.flat())] : undefined;
   const holds = new Set(reads.flatMap((each) => [...each.holds]));
   // An activated order refuses its own delete, and Salesforce deletes no user.
   const deletable = how === 'refused' || how === 'maybe';
+  // One the act names already, and the org refuses, is not to be named again.
+  const others = deletable ? (ids ?? []).filter((id) => !refused.has(recordKeyOf(id))) : [];
+  const refusedToo = deletable ? (ids?.length ?? 0) - others.length : 0;
   return {
     objectApiName: child,
     label,
     records: ids ? ids.length : reads.reduce((sum, each) => sum + each.records, 0),
     how,
     holds: holds.size,
-    ...(ids && deletable && ids.length <= SUBJECT_SEARCH_LIMIT ? { ids } : {}),
+    ...(refusedToo > 0 ? { refusedToo } : {}),
+    ...(others.length > 0 && others.length <= SUBJECT_SEARCH_LIMIT ? { ids: others } : {}),
   };
 }

@@ -450,7 +450,8 @@ function refusedRecord(id: string, answer: DeleteAnswer): RefusedRecord {
  */
 export function cleanupExitCode(objects: readonly CleanupObject[]): number {
   if (objects.some((o) => o.error !== undefined)) return FAILED_EXIT;
-  const left = ({ failed, kept = 0, heldBack = 0 }: CleanupObject) => failed + kept + heldBack;
+  const left = ({ failed, kept = 0, heldBack = 0, activated = 0 }: CleanupObject) =>
+    failed + kept + heldBack + activated;
   if (objects.some((o) => left(o) > 0 || o.pastMax === true)) {
     return RECORDS_LEFT_EXIT;
   }

@@ -515,6 +515,11 @@ export interface RemovalBlocker extends RelatedRecordCount {
   how: 'refused' | 'activated' | 'portalUser' | 'maybe';
   /** The records of the delete they name. */
   holds: number;
+  /**
+   * How many of them the same delete names, and the org refuses too: what
+   * keeps those is said of their own object. Absent when there is none.
+   */
+  refusedToo?: number;
   /** Their Ids, when each can be deleted first, by the same request: absent when they are more than one takes. */
   ids?: string[];
 }
@@ -553,6 +558,12 @@ export interface RemovalPlanObject {
   blocking?: RemovalBlocker[];
   /** Delete: how many of these records the org refuses while {@link blocking} stand. Absent when none is sure to be. */
   heldBack?: number;
+  /**
+   * Delete: how many of these records the org refuses for what they are,
+   * activated orders or the products of one, until the order is back to Draft.
+   * Absent when there is none.
+   */
+  activated?: number;
   /** Delete: objects that may keep some from being deleted, which the org would not count. */
   blockingUncounted?: string[];
   /** Why nothing can be done to this object: the connected user may not update or delete it. */

@@ -46,8 +46,8 @@
  *   puts the lookup back and restamps the child again.
  * - A record an activated order goes with is refused its delete, the order
  *   with it, in the org's words (`DELETE_FAILED`): the order must be a draft
- *   first (seen live, an account of a clone a rewind deleted). So is the
- *   activated order itself, in words of its own (P8).
+ *   first (seen live, an account of a clone a rewind deleted). So are the
+ *   activated order itself and each of its products, in words of its own (P8).
  * - An account an entitlement names is refused its delete (`DELETE_FAILED`,
  *   "associated with the following entitlements"), though the account's
  *   describe flags the lookup as one its delete takes along: seen live, an
@@ -1372,6 +1372,10 @@ export class MemoryRemovalOrg implements RemovalOrg {
       (held) => held.objectApiName === 'Order' && held.row.Status === 'Activated',
     );
     if (active && keyOf(active.row.Id) === keyOf(id)) return ACTIVATED_ORDER_REFUSAL;
+    if (objectApiName === 'OrderItem') {
+      const order = this.liveRow('Order', String(this.liveRow(objectApiName, id)?.OrderId));
+      if (order?.Status === 'Activated') return ACTIVATED_ORDER_REFUSAL;
+    }
     if (active) {
       return {
         statusCode: 'DELETE_FAILED',

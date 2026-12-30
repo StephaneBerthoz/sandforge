@@ -7,17 +7,16 @@
 import type { RemovalBlocker } from '@sandforge/shared';
 
 import { describedObjectSchema } from '../src/modules/dataops/DataQualityScanner.js';
-import { readHolders } from '../src/modules/dataops/deleteBlockers.js';
+import {
+  DeletedBefore,
+  holdersSaid,
+  readHolders,
+  type HoldersSaid,
+} from '../src/modules/dataops/deleteBlockers.js';
 import { workedObjects, type OrgSession } from '../src/modules/dataops/RecordRemoval.js';
 
 /** What holds back some of the records found of one object, as `--json` says it. */
-export interface HeldRecords {
-  /** The records that keep, or may keep, some of them from being deleted. */
-  blocking?: RemovalBlocker[];
-  /** How many of them the target is sure to refuse, as things stand. */
-  heldBack?: number;
-  /** The objects that may hold some back, and were not counted. */
-  blockingUncounted?: string[];
+export interface HeldRecords extends HoldersSaid {
   /** Why what holds them back could not be read. */
   blockingUnread?: string;
 }
@@ -34,30 +33,19 @@ export async function heldRecords(
   found: ReadonlyMap<string, readonly string[]>,
 ): Promise<Map<string, HeldRecords>> {
   const answer = new Map<string, HeldRecords>();
-  const before = new Map<string, readonly string[]>();
+  const before = new DeletedBefore();
   let worked: Map<string, string> | undefined;
   for (const [objectApiName, ids] of found) {
     try {
       worked ??= await workedObjects(org);
       const described = describedObjectSchema.parse(await org.describe(objectApiName));
-      const { blocking, held, blockingUncounted } = await readHolders(
-        org,
-        described,
-        ids,
-        worked,
-        before,
-      );
-      const said: HeldRecords = {
-        ...(blocking.length > 0 ? { blocking } : {}),
-        ...(held.size > 0 ? { heldBack: held.size } : {}),
-        ...(blockingUncounted.length > 0 ? { blockingUncounted } : {}),
-      };
+      const said = holdersSaid(await readHolders(org, described, ids, worked, before));
       if (Object.keys(said).length > 0) answer.set(objectApiName, said);
     } catch (err: unknown) {
       const why = err instanceof Error ? err.message : String(err);
       answer.set(objectApiName, { blockingUnread: why.slice(0, 200) });
+      before.add(objectApiName, ids);
     }
-    before.set(objectApiName, ids);
   }
   return answer;
 }
@@ -79,7 +67,15 @@ export function heldLines(objectApiName: string, said: HeldRecords, target: stri
   const named = (holders: readonly RemovalBlocker[]): string =>
     holders.map((holder) => records(holder.records, holder.objectApiName)).join(', ');
   const has = (how: RemovalBlocker['how']): boolean => blocking.some((each) => each.how === how);
+  const deletable = blocking.filter(({ how }) => how === 'refused' || how === 'maybe');
+  const refusedToo = deletable.reduce((sum, each) => sum + (each.refusedToo ?? 0), 0);
   return [
+    ...(said.activated !== undefined
+      ? [
+          `${said.activated} of them ${target} refuses to delete: an activated order keeps itself ` +
+            'and its products until its status is back to Draft',
+        ]
+      : []),
     ...(sure.length > 0
       ? [
           `${said.heldBack ?? 0} of them ${target} refuses to delete ` +
@@ -89,7 +85,13 @@ export function heldLines(objectApiName: string, said: HeldRecords, target: stri
     ...(maybe.length > 0
       ? [`these may keep some of them from being deleted, or go along: ${named(maybe)}`]
       : []),
-    ...(has('refused') || has('maybe')
+    ...(refusedToo > 0
+      ? [
+          `${refusedToo} of these ${target} refuses to delete too, among the records found: see ` +
+            'above what to do about them first',
+        ]
+      : []),
+    ...(deletable.some((each) => each.records > (each.refusedToo ?? 0))
       ? [
           `delete these first, in Salesforce, or by naming their object before ${objectApiName} ` +
             'in --objects where you created them in the --since window',

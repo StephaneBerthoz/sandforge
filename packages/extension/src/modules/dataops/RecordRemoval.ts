@@ -240,13 +240,13 @@ export async function countRelated(
       try {
         const child = assertSoqlIdentifier(relationship.childSObject);
         const field = assertSoqlIdentifier(relationship.field);
-        const others = deleteMeets(relationship, object.name).refusal?.others;
+        const { alongRows } = deleteMeets(relationship, object.name);
         let records = 0;
         for (const list of lists) {
           records += await countExcept(
             ask,
             child,
-            `${field} IN (${list})${others !== undefined ? ` AND ${others}` : ''}`,
+            `${field} IN (${list})${alongRows !== undefined ? ` AND ${alongRows}` : ''}`,
             before.get(relationship.childSObject) ?? [],
           );
         }

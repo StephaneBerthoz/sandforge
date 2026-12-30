@@ -63,6 +63,14 @@ describe("what a cleanup's dry run ends on", () => {
     );
   });
 
+  it('says how many orders are activated, which the org would refuse, and that the run exits 3', () => {
+    const orders = [{ objectApiName: 'Order', found: 3, activated: 2 }];
+    expect(said(cleanupVerdict(words, 'DEV', orders, []))).toContainEqual(
+      'DEV would refuse 2 of the Order records until their order is back to Draft: a real run ' +
+        'deletes the others and exits 3.',
+    );
+  });
+
   it('gives the line of a cleanup that deletes what it could read, and says that it exits 1 for the rest', () => {
     const some = [{ objectApiName: 'Case', found: 0, error: 'timed out' }, found[1]];
     expect(said(cleanupVerdict(words, 'DEV', some, []))).toEqual([

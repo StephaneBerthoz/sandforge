@@ -207,9 +207,9 @@ export function mayRefuseDelete(
       (each) => same(each.childSObject, step.object) && same(each.field, step.field),
     );
   if (relationship === undefined) return false;
-  const { refusal } = deleteMeets(relationship, step.parent);
+  const { along, refusals } = deleteMeets(relationship, step.parent);
   // One whose rows tell which are refused is counted by them, among the blockers.
-  return refusal?.how === 'maybe' && refusal.rows === undefined;
+  return !along && refusals.some(({ how }) => how === 'maybe');
 }
 
 /**

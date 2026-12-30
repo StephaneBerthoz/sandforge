@@ -50,6 +50,8 @@ export interface CleanupFound {
   pastMax?: true;
   /** The records of it the org is sure to refuse, for others that depend on them. */
   heldBack?: number;
+  /** The records of it the org is sure to refuse, being activated orders or the products of one. */
+  activated?: number;
 }
 
 /**
@@ -68,6 +70,7 @@ export function cleanupVerdict(
   const past = objects.filter((object) => object.pastMax === true);
   const none = objects.every((object) => object.found === 0);
   const held = objects.filter((object) => (object.heldBack ?? 0) > 0);
+  const activated = objects.filter((object) => (object.activated ?? 0) > 0);
   const notes = [
     ...(held.length > 0
       ? [
@@ -75,6 +78,14 @@ export function cleanupVerdict(
             .map((each) => `${each.heldBack} of the ${each.objectApiName} records`)
             .join(', ')} while other records depend on them, as said above: a real run deletes ` +
             'the others and exits 3.',
+        ]
+      : []),
+    ...(activated.length > 0
+      ? [
+          `${target} would refuse ${activated
+            .map((each) => `${each.activated} of the ${each.objectApiName} records`)
+            .join(', ')} until their order is back to Draft: a real run deletes the others and ` +
+            'exits 3.',
         ]
       : []),
     // The cleanup goes on past an object it cannot read, and exits on it.

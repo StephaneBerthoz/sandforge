@@ -1266,6 +1266,11 @@ describe('what --since selects', () => {
     expect(cleanupExitCode([kept])).toBe(3);
   });
 
+  it('exits 3 on an activated order, which the target refuses to delete', () => {
+    const activated = { objectApiName: 'Order', found: 2, deleted: 0, failed: 0, activated: 1 };
+    expect(cleanupExitCode([activated])).toBe(3);
+  });
+
   it('ends on the worst of its objects: one not read, then deletes refused', () => {
     const done = { objectApiName: 'Case', found: 1, deleted: 1, failed: 0 };
     expect(cleanupExitCode([done])).toBe(0);

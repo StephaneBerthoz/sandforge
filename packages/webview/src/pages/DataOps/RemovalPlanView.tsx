@@ -55,13 +55,23 @@ const Holders: React.FC<{
   const sure = blocking.filter(({ how }) => how !== 'maybe');
   const maybe = blocking.filter(({ how }) => how === 'maybe');
   const heldBack = object.heldBack ?? 0;
+  const activated = object.activated ?? 0;
   const taken = blocking.flatMap(({ objectApiName, ids }) =>
     ids && ids.length > 0 ? [{ objectApiName, ids }] : [],
   );
   const takes = taken.reduce((sum, { ids }) => sum + ids.length, 0);
-  const deletable = blocking.some(({ how }) => how === 'refused' || how === 'maybe');
+  const deletable = blocking.filter(({ how }) => how === 'refused' || how === 'maybe');
+  const refusedToo = deletable.reduce((sum, each) => sum + (each.refusedToo ?? 0), 0);
   return (
     <div className="flex flex-col gap-1 text-status-warning" data-testid="removal-plan-holders">
+      {activated > 0 && (
+        <p>
+          {t('dataops.removal.activated', {
+            count: activated,
+            formatted: formatNumber(activated),
+          })}
+        </p>
+      )}
       {sure.length > 0 && (
         <p>
           {t('dataops.removal.heldBack', {
@@ -72,7 +82,15 @@ const Holders: React.FC<{
         </p>
       )}
       {maybe.length > 0 && <p>{t('dataops.removal.mayHoldBack', { holders: named(maybe) })}</p>}
-      {deletable && (
+      {refusedToo > 0 && (
+        <p>
+          {t('dataops.removal.holdersRefusedToo', {
+            count: refusedToo,
+            formatted: formatNumber(refusedToo),
+          })}
+        </p>
+      )}
+      {deletable.some((each) => each.records > (each.refusedToo ?? 0)) && (
         <p>{t(onTake ? 'dataops.removal.holdersFirstHere' : 'dataops.removal.holdersFirst')}</p>
       )}
       {blocking.some(({ how }) => how === 'activated') && (
@@ -204,7 +222,7 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan, on
             </>
           ) : (
             <>
-              {object.blocking && object.blocking.length > 0 && (
+              {((object.blocking?.length ?? 0) > 0 || object.activated !== undefined) && (
                 <Holders object={object} onTake={onTakeHolders} />
               )}
               {object.blockingUncounted && object.blockingUncounted.length > 0 && (
@@ -229,7 +247,7 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan, on
                 </p>
               ) : (
                 // Of records the org keeps, nothing goes along: said by what keeps them.
-                object.records > (object.heldBack ?? 0) && (
+                object.records > (object.heldBack ?? 0) + (object.activated ?? 0) && (
                   <p className="text-text-secondary">{t('dataops.removal.noRelated')}</p>
                 )
               )}

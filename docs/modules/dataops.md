@@ -2804,8 +2804,10 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   objects are named as not counted, and they are deleted all the same. The
   records the org will refuse to delete are counted apart, with what keeps them
   and what to do: an entitlement under an account, a case under an account or a
-  contact, an activated order, the customer or partner user of a contact. Those
-  that only may keep a record there — a contract under its account, an
+  contact, an activated order, the customer or partner user of a contact. An
+  activated order keeps its account and its contacts there, and stays itself with
+  its products, until you set it back to Draft in Salesforce. Those that only may
+  keep a record there — a contract under its account, an
   opportunity closed won — are said so. **Delete these records too, before them**
   adds what keeps them to the erasure, which deletes it first, and reviews the
   whole again. An erasure in place deletes nothing, so nothing holds it back.
@@ -2953,8 +2955,10 @@ the records of the run that wrote them, or delete the articles in Knowledge.
 `sandforge cleanup --dry-run` says the same of each object: how many of its
 records the org will refuse while others depend on them, which others, and what to
 do first. What an object named before it in `--objects` holds back is not said:
-it goes first. The dry run then exits `3`, as the cleanup would, and `--json`
-gives `blocking` and `heldBack` per object. A cleanup names each record the org
+it goes first, but for the records of it the org refuses too. An activated order
+is counted as one the org refuses, until its status is back to Draft. The dry
+run then exits `3`, as the cleanup would, and `--json` gives `blocking`,
+`heldBack` and `activated` per object. A cleanup names each record the org
 refused by its Id (`refusedRecords`).
 
 `sandforge cleanup` asks what the panel asks of a sandbox marked **Staging** in

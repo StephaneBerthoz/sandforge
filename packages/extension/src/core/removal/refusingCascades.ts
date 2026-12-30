@@ -87,6 +87,23 @@ const TAKEN_ALONG: ReadonlyArray<{ child: string; field: string; parent: string 
   { child: 'PricebookEntry', field: 'Product2Id', parent: 'Product2' },
 ];
 
+const ORDER = 'order';
+/** The orders the org refuses to delete, and those it deletes. */
+const ACTIVATED = "StatusCode != 'Draft'";
+const DRAFT = "StatusCode = 'Draft'";
+
+/**
+ * Which records of an object the org refuses to delete for what they are
+ * themselves, as a condition: an activated order keeps itself and its
+ * products — "unable to modify activated order: cannot delete order, or add
+ * or remove order products" — until it is back to Draft (P8).
+ */
+export function refusedForItself(objectApiName: string): string | undefined {
+  const name = objectApiName.toLowerCase();
+  if (name === ORDER) return ACTIVATED;
+  return name === 'orderitem' ? `Order.${ACTIVATED}` : undefined;
+}
+
 /** The records of a lookup that stand in the way of their parent's delete. */
 export interface DeleteRefusal {
   /**
@@ -98,54 +115,70 @@ export interface DeleteRefusal {
   how: 'refused' | 'activated' | 'maybe';
   /** Which of the lookup's records, as a condition; every one when absent. */
   rows?: string;
-  /** Those that stand in no one's way, as a condition; none when absent. */
-  others?: string;
+}
+
+/** What the org does of the delete of a record a lookup's records name. */
+export interface DeleteAnswer {
+  /** It takes them along: those of `alongRows`, as a condition; every one when absent. */
+  along: boolean;
+  alongRows?: string;
+  /** What it refuses the delete for: nothing, when empty. */
+  refusals: DeleteRefusal[];
+}
+
+/** A lookup of a describe, as the delete of the record it names reads it. */
+interface ReadRelationship {
+  childSObject: string;
+  field: string;
+  cascadeDelete?: boolean;
+  restrictedDelete?: boolean;
+}
+
+/** {@link deleteMeets}, before the status of an order is looked at. */
+function flagsMean(relationship: ReadRelationship, parent: string): DeleteAnswer {
+  const same = (entry: { child: string; field: string; parent: string }): boolean =>
+    entry.child.toLowerCase() === relationship.childSObject.toLowerCase() &&
+    entry.field.toLowerCase() === relationship.field.toLowerCase() &&
+    entry.parent.toLowerCase() === parent.toLowerCase();
+  const known = REFUSING_CASCADES.find(same);
+  if (known?.refused === 'always') return { along: false, refusals: [{ how: 'refused' }] };
+  if (known?.refused === 'pastDraft') return { along: true, refusals: [] };
+  if (known?.rows) {
+    const { field: flag, value } = known.rows;
+    return {
+      along: true,
+      alongRows: `${flag} = ${String(!value)}`,
+      refusals: [{ how: 'maybe', rows: `${flag} = ${String(value)}` }],
+    };
+  }
+  const along = relationship.cascadeDelete === true;
+  if (relationship.restrictedDelete !== true) return { along, refusals: [] };
+  if (!along) return { along, refusals: [{ how: 'refused' }] };
+  return TAKEN_ALONG.some(same)
+    ? { along, refusals: [] }
+    : { along: false, refusals: [{ how: 'maybe' }] };
 }
 
 /**
  * What the org does of the delete of a record the lookup's records name, read
  * on its describe and on what the org was seen to refuse: takes them along,
  * refuses it for some of them, or neither (the lookup is emptied).
+ *
+ * An activated order refuses it by whatever lookup it names the record,
+ * and its own delete with it: it is told from a draft one, which goes along
+ * or can be deleted first.
  */
-export function deleteMeets(
-  relationship: {
-    childSObject: string;
-    field: string;
-    cascadeDelete?: boolean;
-    restrictedDelete?: boolean;
-  },
-  parent: string,
-): { along: boolean; refusal?: DeleteRefusal } {
-  const { childSObject: child, field } = relationship;
-  const same = (entry: { child: string; field: string; parent: string }): boolean =>
-    entry.child.toLowerCase() === child.toLowerCase() &&
-    entry.field.toLowerCase() === field.toLowerCase() &&
-    entry.parent.toLowerCase() === parent.toLowerCase();
-  const known = REFUSING_CASCADES.find(same);
-  if (known?.refused === 'always') return { along: false, refusal: { how: 'refused' } };
-  if (known?.refused === 'pastDraft') {
-    return {
-      along: true,
-      refusal: {
-        how: 'activated',
-        rows: "StatusCode != 'Draft'",
-        others: "StatusCode = 'Draft'",
-      },
-    };
-  }
-  if (known?.rows) {
-    const { field: flag, value } = known.rows;
-    return {
-      along: true,
-      refusal: {
-        how: 'maybe',
-        rows: `${flag} = ${String(value)}`,
-        others: `${flag} = ${String(!value)}`,
-      },
-    };
-  }
-  const along = relationship.cascadeDelete === true;
-  if (relationship.restrictedDelete !== true) return { along };
-  if (!along) return { along: false, refusal: { how: 'refused' } };
-  return TAKEN_ALONG.some(same) ? { along } : { along: false, refusal: { how: 'maybe' } };
+export function deleteMeets(relationship: ReadRelationship, parent: string): DeleteAnswer {
+  const answer = flagsMean(relationship, parent);
+  const { along, refusals } = answer;
+  const holds = along || refusals.length > 0;
+  if (relationship.childSObject.toLowerCase() !== ORDER || !holds) return answer;
+  return {
+    along,
+    ...(along ? { alongRows: DRAFT } : {}),
+    refusals: [
+      { how: 'activated', rows: ACTIVATED },
+      ...refusals.map(({ how }) => ({ how, rows: DRAFT })),
+    ],
+  };
 }

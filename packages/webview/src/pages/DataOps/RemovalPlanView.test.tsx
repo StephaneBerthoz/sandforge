@@ -295,6 +295,45 @@ describe('RemovalPlanView', () => {
     );
   });
 
+  it('says that an activated order the erasure names stays, what it keeps there, and offers to name neither again', () => {
+    render(
+      <RemovalPlanView
+        mode="delete"
+        plan={[
+          { objectApiName: 'Order', label: 'Order', records: 1, related: [], activated: 1 },
+          {
+            objectApiName: 'Contact',
+            label: 'Contact',
+            records: 1,
+            related: [],
+            blocking: [
+              {
+                objectApiName: 'Case',
+                label: 'Case',
+                records: 1,
+                how: 'refused',
+                holds: 1,
+                refusedToo: 1,
+              },
+            ],
+            heldBack: 1,
+          },
+        ]}
+        onTakeHolders={vi.fn()}
+      />,
+    );
+
+    const order = screen.getByTestId('removal-plan-Order').textContent ?? '';
+    expect(order).toContain('The org refuses to delete 1 of them: an activated order');
+    expect(order).toContain('Change its status in Salesforce first');
+    // Nothing is said to go along with a record that stays.
+    expect(order).not.toContain('Nothing else is deleted');
+    const contact = screen.getByTestId('removal-plan-Contact').textContent ?? '';
+    expect(contact).toContain('1 of these records is in this erasure already');
+    expect(contact).not.toContain('Delete them first');
+    expect(screen.queryByTestId('removal-plan-take-holders')).toBeNull();
+  });
+
   it('says why an object is left alone', () => {
     render(
       <RemovalPlanView

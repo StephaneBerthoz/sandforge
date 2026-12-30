@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { setBackToDraftOf } from './recordsToDraft';
-import { alwaysRefused, deleteMeets, REFUSING_CASCADES } from './refusingCascades';
+import {
+  alwaysRefused,
+  deleteMeets,
+  refusedForItself,
+  REFUSING_CASCADES,
+} from './refusingCascades';
 
 describe('REFUSING_CASCADES', () => {
   it('meets every refusal of its table a way of its own: what is refused whatever goes first, an order past Draft set back to Draft, a closed won opportunity counted by its rows', () => {
@@ -38,57 +43,90 @@ describe('alwaysRefused', () => {
 describe('deleteMeets', () => {
   const both = { cascadeDelete: true, restrictedDelete: true };
 
+  const lookup = (childSObject: string, field: string, flags: object = {}) => ({
+    childSObject,
+    field,
+    ...flags,
+  });
+
   it('refuses an account for its entitlement, though the describe says that it goes along', () => {
-    expect(
-      deleteMeets({ childSObject: 'Entitlement', field: 'AccountId', ...both }, 'Account'),
-    ).toEqual({ along: false, refusal: { how: 'refused' } });
+    expect(deleteMeets(lookup('Entitlement', 'AccountId', both), 'Account')).toEqual({
+      along: false,
+      refusals: [{ how: 'refused' }],
+    });
   });
 
   it('tells apart the orders and opportunities that go along from those that keep their account', () => {
-    expect(deleteMeets({ childSObject: 'Order', field: 'AccountId', ...both }, 'Account')).toEqual({
+    expect(deleteMeets(lookup('Order', 'AccountId', both), 'Account')).toEqual({
       along: true,
-      refusal: { how: 'activated', rows: "StatusCode != 'Draft'", others: "StatusCode = 'Draft'" },
+      alongRows: "StatusCode = 'Draft'",
+      refusals: [{ how: 'activated', rows: "StatusCode != 'Draft'" }],
     });
     expect(
-      deleteMeets(
-        { childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true },
-        'Account',
-      ),
+      deleteMeets(lookup('Opportunity', 'AccountId', { cascadeDelete: true }), 'Account'),
     ).toEqual({
       along: true,
-      refusal: { how: 'maybe', rows: 'IsWon = true', others: 'IsWon = false' },
+      alongRows: 'IsWon = false',
+      refusals: [{ how: 'maybe', rows: 'IsWon = true' }],
+    });
+  });
+
+  it('tells an activated order from a draft one by whatever lookup it names the record', () => {
+    const activated = { how: 'activated', rows: "StatusCode != 'Draft'" };
+    const draft = "StatusCode = 'Draft'";
+    for (const field of ['BillToContactId', 'ShipToContactId', 'CustomerAuthorizedById']) {
+      expect(deleteMeets(lookup('Order', field, { restrictedDelete: true }), 'Contact')).toEqual({
+        along: false,
+        refusals: [activated, { how: 'refused', rows: draft }],
+      });
+    }
+    expect(deleteMeets(lookup('Order', 'Site__c', { cascadeDelete: true }), 'Site__c')).toEqual({
+      along: true,
+      alongRows: draft,
+      refusals: [activated],
+    });
+    expect(deleteMeets(lookup('Order', 'Site__c', both), 'Site__c')).toEqual({
+      along: false,
+      refusals: [activated, { how: 'maybe', rows: draft }],
+    });
+    // One the org empties keeps nothing there, whatever the order's status.
+    expect(deleteMeets(lookup('Order', 'Site__c'), 'Site__c')).toEqual({
+      along: false,
+      refusals: [],
     });
   });
 
   it('refuses for a lookup the describe restricts, and is sure of nothing it was not seen to do', () => {
-    const lookup = (childSObject: string, field: string, flags: object) => ({
-      childSObject,
-      field,
-      ...flags,
-    });
     expect(deleteMeets(lookup('Case', 'ContactId', { restrictedDelete: true }), 'Contact')).toEqual(
-      {
-        along: false,
-        refusal: { how: 'refused' },
-      },
+      { along: false, refusals: [{ how: 'refused' }] },
     );
     // Flagged both ways, and its org's answer not known: what may happen.
     expect(deleteMeets(lookup('Contract', 'AccountId', both), 'Account')).toEqual({
       along: false,
-      refusal: { how: 'maybe' },
+      refusals: [{ how: 'maybe' }],
     });
     // Seen to go along with its product.
     expect(deleteMeets(lookup('PricebookEntry', 'Product2Id', both), 'Product2')).toEqual({
       along: true,
+      refusals: [],
     });
   });
 
   it('refuses nothing for a child that goes along, or for a lookup the org empties', () => {
-    expect(
-      deleteMeets({ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }, 'Account'),
-    ).toEqual({ along: true });
-    expect(deleteMeets({ childSObject: 'Lead', field: 'ConvertedAccountId' }, 'Account')).toEqual({
+    expect(deleteMeets(lookup('Contact', 'AccountId', { cascadeDelete: true }), 'Account')).toEqual(
+      { along: true, refusals: [] },
+    );
+    expect(deleteMeets(lookup('Lead', 'ConvertedAccountId'), 'Account')).toEqual({
       along: false,
+      refusals: [],
     });
+  });
+});
+
+describe('refusedForItself', () => {
+  it('names the activated orders and their products, and nothing of another object', () => {
+    expect(refusedForItself('Order')).toBe("StatusCode != 'Draft'");
+    expect(refusedForItself('OrderItem')).toBe("Order.StatusCode != 'Draft'");
+    expect(refusedForItself('Contract')).toBeUndefined();
   });
 });
