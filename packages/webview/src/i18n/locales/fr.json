@@ -6751,6 +6751,7 @@
       "linkedIfMatched": "Refusées par une règle de duplication, et liées par l'exécution seulement si la règle les a trouvées sur des valeurs écrites telles que lues : {{ifMatched}}.",
       "writtenByThePlatform": "Écrites par la plateforme avec les enregistrements que l'exécution crée, liées et jamais envoyées : {{objects}}.",
       "besideALink": "Non jugées, l'enregistrement que chacune accompagne étant lié à un autre qui existe déjà : {{objects}}. L'exécution les lie aux lignes qu'elle y trouve, ou les envoie.",
+      "contactWithoutAccount": "La relation d'un contact que la cible contient sans compte n'est pas écrite : l'exécution la compte en échec et dit pourquoi. Donnez d'abord un compte à ce contact.",
       "nothing": "Répétition terminée : l'exécution ne crée aucune ligne, et rien n'a été envoyé.",
       "declined": "Répétition annulée à sa confirmation. Rien n'a été envoyé à la cible.",
       "error": "La répétition dans la cible n'a pas pu se faire : {{error}}",

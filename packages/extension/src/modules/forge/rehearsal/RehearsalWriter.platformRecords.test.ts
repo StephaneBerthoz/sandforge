@@ -598,4 +598,22 @@ describe('what a rehearsal says of the rows left to the platform once the target
       { objectApiName: 'AccountContactRelation', rows: 1, reason: 'record_linked' },
     ]);
   });
+
+  it('leaves unjudged the relation of a contact the target holds without an account, which the run holds back and counts failed', async () => {
+    const { run, ran, verdicts } = await runAndRehearsal(tables, graph, ['Account', ACCOUNT], {
+      Contact: [{ Id: HELD, LastName: 'Kim', Badge__c: 'K-1' }],
+    });
+    expect(run.failedCount).toBe(1);
+    expect(ran['AccountContactRelation']).toBeUndefined();
+    expect(JSON.stringify(run.errors)).toContain(
+      'its contact is one the target held already without an account',
+    );
+
+    const result = await verdicts();
+
+    expect(result.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+    expect(result.notJudgedWhy).toEqual([
+      { objectApiName: 'AccountContactRelation', rows: 1, reason: 'record_linked' },
+    ]);
+  });
 });

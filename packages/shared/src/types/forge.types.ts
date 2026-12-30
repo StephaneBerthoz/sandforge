@@ -533,7 +533,8 @@ export interface ForgeGap {
  *   the run, whose id no call knows, or hangs from one that does;
  * - `record_linked`: left to the platform, which writes it with a record the
  *   run creates, while the calls showed that record linked to one that exists:
- *   the run links it to the target's own, or sends it, and no call did.
+ *   the run links it to the target's own, or sends it, and no call did. The
+ *   relation of a contact held without an account, it holds back.
  */
 export type ForgeRehearsalNotJudgedReason =
   | 'parent_refused'

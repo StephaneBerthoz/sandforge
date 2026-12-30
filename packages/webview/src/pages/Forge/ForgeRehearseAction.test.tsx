@@ -171,8 +171,25 @@ describe('ForgeRehearseAction', () => {
     expect(screen.getByTestId('forge-rehearse-status')?.textContent).toContain(
       'not judged: 4; composite calls: 2. ' +
         'Not judged, as the record each goes with is linked to one that already exists: ' +
-        'AccountContactRelation (3). The run links them to the rows it finds there, or sends them.',
+        'AccountContactRelation (3). The run links them to the rows it finds there, or sends them. ' +
+        'The relation of a contact the target holds without an account is not written: the run ' +
+        'counts it as failed and says why. Give that contact an account first.',
     );
+  });
+
+  it('speaks of a contact without an account for the relations of contacts to accounts alone', () => {
+    render(<ForgeRehearseAction />);
+    fireEvent.click(screen.getByTestId('rehearse-button'));
+    fromExtension('forge:rehearse:response', {
+      rehearsal: {
+        ...VERDICTS,
+        notJudged: 2,
+        notJudgedWhy: [{ objectApiName: 'TaskRelation', rows: 2, reason: 'record_linked' }],
+      },
+    });
+    const line = screen.getByTestId('forge-rehearse-status')?.textContent;
+    expect(line).toContain('TaskRelation (2). The run links them to the rows it finds there');
+    expect(line).not.toContain('without an account');
   });
 
   it('says the rows the platform writes itself with those of the run, by object, and nothing with none', () => {

@@ -6751,6 +6751,7 @@
       "linkedIfMatched": "Von einer Duplikatsregel abgelehnt und vom Lauf nur verknüpft, wenn die Regel sie anhand unverändert geschriebener Werte gefunden hat: {{ifMatched}}.",
       "writtenByThePlatform": "Von der Plattform mit den Datensätzen geschrieben, die der Lauf erstellt, verknüpft und nie gesendet: {{objects}}.",
       "besideALink": "Nicht beurteilt, weil der Datensatz, zu dem sie jeweils gehören, mit einem bereits vorhandenen verknüpft wird: {{objects}}. Der Lauf verknüpft sie mit den Zeilen, die er dort findet, oder sendet sie.",
+      "contactWithoutAccount": "Die Beziehung eines Kontakts, den das Ziel ohne Account enthält, wird nicht geschrieben: Der Lauf zählt sie als fehlgeschlagen und nennt den Grund. Ordnen Sie diesem Kontakt zuerst einen Account zu.",
       "nothing": "Testlauf beendet: Der Lauf legt keine Zeile an, und nichts wurde gesendet.",
       "declined": "Testlauf bei seiner Bestätigung abgebrochen. An das Ziel wurde nichts gesendet.",
       "error": "Der Testlauf im Ziel konnte nicht laufen: {{error}}",

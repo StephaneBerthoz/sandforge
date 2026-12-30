@@ -55,6 +55,11 @@ function statusLine(
       ...(besideALink.length > 0
         ? [t('forgeRun.rehearsal.besideALink', { objects: listed(besideALink) })]
         : []),
+      // Salesforce takes no relation of a contact without an account: the run
+      // holds back one of a contact the target holds so.
+      ...(besideALink.some(({ objectApiName }) => objectApiName === 'AccountContactRelation')
+        ? [t('forgeRun.rehearsal.contactWithoutAccount')]
+        : []),
     ].join(' ');
     // The updates the run makes after its inserts, apart: only the command
     // line said those it could not rehearse, and the panel's line read as

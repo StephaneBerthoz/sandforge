@@ -265,6 +265,7 @@ import {
   saveErrorDetail,
   toSaveOutcomes,
 } from '../src/core/common/existingRecordMatch.js';
+import { ACCOUNT_CONTACT_RELATION } from '../src/core/common/platformRecords.js';
 import { publishArticleVersion } from '../src/core/common/articlePublication.js';
 import { insertAlone } from '../src/core/common/insertAlone.js';
 import { withZeroKeysTaken } from '../src/core/common/zeroKeys.js';
@@ -4401,6 +4402,17 @@ const NOT_JUDGED_WORDS: Readonly<Record<ForgeRehearsal['notJudgedWhy'][number]['
       'there, or sends it',
   };
 
+/** The same of rows of an object: a run holds back a contact's relation where the target holds it with no account. */
+const notJudgedWords = ({
+  objectApiName,
+  reason,
+}: ForgeRehearsal['notJudgedWhy'][number]): string =>
+  NOT_JUDGED_WORDS[reason] +
+  (reason === 'record_linked' && objectApiName === ACCOUNT_CONTACT_RELATION
+    ? '; of a contact the target holds without an account it writes none, counts it as failed ' +
+      'and says why: give that contact an account first'
+    : '');
+
 /**
  * What a rehearsal says before its first call: the records it creates, of
  * those the run would, the updates it makes of them, and the calls it costs.
@@ -4490,8 +4502,8 @@ export function rehearsalLines(
         linkWords(gap),
     );
   }
-  for (const { objectApiName, rows, reason } of rehearsal.notJudgedWhy) {
-    lines.push(`  not judged  ${objectApiName}: ${rows} row(s), ${NOT_JUDGED_WORDS[reason]}`);
+  for (const why of rehearsal.notJudgedWhy) {
+    lines.push(`  not judged  ${why.objectApiName}: ${why.rows} row(s), ${notJudgedWords(why)}`);
   }
   if (rehearsal.updatesNotRehearsed > 0) {
     lines.push(

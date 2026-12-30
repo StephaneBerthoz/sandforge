@@ -6751,6 +6751,7 @@
       "linkedIfMatched": "Rechazadas por una regla de duplicados, y vinculadas por la ejecución solo si la regla las encontró por valores escritos tal como se leyeron: {{ifMatched}}.",
       "writtenByThePlatform": "Escritas por la plataforma con los registros que crea la ejecución, vinculadas y nunca enviadas: {{objects}}.",
       "besideALink": "Sin juzgar, porque el registro al que acompaña cada una se vincula a uno que ya existe: {{objects}}. La ejecución las vincula a las filas que encuentra allí, o las envía.",
+      "contactWithoutAccount": "La relación de un contacto que el destino contiene sin cuenta no se escribe: la ejecución la cuenta como fallida y dice por qué. Asigne primero una cuenta a ese contacto.",
       "nothing": "Ensayo terminado: la ejecución no crea ninguna fila y no se envió nada.",
       "declined": "Ensayo cancelado en su confirmación. No se envió nada al destino.",
       "error": "No se pudo hacer el ensayo: {{error}}",

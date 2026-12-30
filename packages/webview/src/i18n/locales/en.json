@@ -6751,6 +6751,7 @@
       "linkedIfMatched": "Refused by a duplicate rule, and linked by the run only if the rule matched them on values written as read: {{ifMatched}}.",
       "writtenByThePlatform": "Written by the platform with the records the run creates, linked and never sent: {{objects}}.",
       "besideALink": "Not judged, as the record each goes with is linked to one that already exists: {{objects}}. The run links them to the rows it finds there, or sends them.",
+      "contactWithoutAccount": "The relation of a contact the target holds without an account is not written: the run counts it as failed and says why. Give that contact an account first.",
       "nothing": "Rehearsal done: the run creates no row, and nothing was sent.",
       "declined": "Rehearsal cancelled at its confirmation. Nothing was sent to the target.",
       "error": "The rehearsal could not run: {{error}}",

@@ -624,6 +624,7 @@ describe("a rehearsal's lines", () => {
       notJudgedWhy: [
         { objectApiName: 'Line_Note__c', rows: 1, reason: 'platform_record' as const },
         { objectApiName: 'AccountContactRelation', rows: 3, reason: 'record_linked' as const },
+        { objectApiName: 'TaskRelation', rows: 2, reason: 'record_linked' as const },
       ],
       updates: 0,
       updatesJudged: 0,
@@ -648,6 +649,10 @@ describe("a rehearsal's lines", () => {
       '  not judged  Line_Note__c: 1 row(s), a record it names is one the platform writes, ' +
         'whose id no call knows',
       '  not judged  AccountContactRelation: 3 row(s), the record it goes with is linked to one ' +
+        'that exists: a run links it to the row it finds there, or sends it; of a contact the ' +
+        'target holds without an account it writes none, counts it as failed and says why: give ' +
+        'that contact an account first',
+      '  not judged  TaskRelation: 2 row(s), the record it goes with is linked to one ' +
         'that exists: a run links it to the row it finds there, or sends it',
     ]);
     expect(rehearsalLines(verdicts, 'TGT').join('\n')).not.toContain('by the platform');
