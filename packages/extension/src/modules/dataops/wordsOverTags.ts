@@ -9,7 +9,8 @@
  */
 
 import { maySpellASign } from './disguisedAddresses.js';
-import { BESIDE_REACH } from './firstNameAlone.js';
+import { isAParticle } from './commonLastNames.js';
+import { BESIDE_REACH, folded } from './firstNameAlone.js';
 import { PiecesRead, type Change, type Piece } from './textReading.js';
 
 /** What a line of a rich text reads without its tags, about those that may cut a name. */
@@ -175,18 +176,40 @@ const PART_AFTER = new RegExp(String.raw`^(?:[\p{L}\p{M}\p{N}]|${ENTITY})*`, 'u'
 /** How many parts of a word its tags may leave, to be read together. */
 const MOST_PARTS = 8;
 
+/** The sign of an address, as a rich text writes it. */
+const SIGN_OF_AN_ADDRESS = /@|%40|&commat;|&#(?:0*64|x0*40);/i;
+
+/** Whether a stretch of a line is within an address or a link: its letters go on over a tag, whoever they name. */
+function isWithinAnAddress(line: string, start: number, end: number): boolean {
+  const before = /\S*$/.exec(line.slice(Math.max(0, start - BESIDE_REACH), start))![0];
+  const after = /^\S*/.exec(line.slice(end, end + BESIDE_REACH))![0];
+  const around = before + after;
+  return around.includes('/') || SIGN_OF_AN_ADDRESS.test(around);
+}
+
+/** What the tags at a place of a line read as, and whether they may read as nothing there. */
+interface ReadsWithin {
+  reads: string;
+  isSure: boolean;
+}
+
+/** The shortest name told from the start of another word: "Li</b>sa". */
+const SHORTEST_NAME = 3;
+
 /**
  * What the tags read as at the places of a line where they stand within what
  * reads as a word: nothing where they cut one of a name,
  * "Quill<b>feather</b>", a space between two such words, "Isaure</b><b>Quill",
- * and {@link PARTED} beside any other, "Contact</b>Isaure".
+ * and {@link PARTED} beside any other, "Contact</b>Isaure". That is sure where
+ * one of the two is a name: "IsaureContact" was read as a first name nobody
+ * knows after her last one, and the label went with it.
  */
 function readWithin(
   line: string,
   places: readonly number[],
   isOfAName: (word: string) => boolean,
-): Map<number, string> {
-  const reads = new Map<number, string>();
+): Map<number, ReadsWithin> {
+  const reads = new Map<number, ReadsWithin>();
   const endOf = (place: number): number =>
     place + PART_AFTER.exec(line.slice(place, place + BESIDE_REACH))![0].length;
   for (let at = 0; at < places.length;) {
@@ -202,15 +225,26 @@ function readWithin(
       isOfAName(line.slice(bounds[from], bounds[to]));
     const areNames = (from: number, to: number): boolean =>
       bounds.slice(from, to).every((_, part) => isAName(from + part, from + part + 1));
-    let wasAName = false;
+    const isLong = (from: number, to: number): boolean => {
+      const word = line.slice(bounds[from], bounds[to]);
+      return word.length >= SHORTEST_NAME && !isAParticle(folded(word));
+    };
+    const mayGoOn = isWithinAnAddress(line, bounds[0], bounds.at(-1)!);
+    let last: { from: number; isOne: boolean; isLong: boolean } | undefined;
     for (let from = 0; from < bounds.length - 1;) {
       // "Isaure</b>Quillfeather" is two names, each whole in its part.
       let to = Math.min(bounds.length - 1, from + MOST_PARTS);
       while (to > from + 1 && (!isAName(from, to) || areNames(from, to))) to--;
-      for (const cut of bounds.slice(from + 1, to)) reads.set(cut, '');
+      for (const cut of bounds.slice(from + 1, to)) reads.set(cut, { reads: '', isSure: true });
       const isOne = isAName(from, to);
-      if (from > 0) reads.set(bounds[from], wasAName && isOne ? ' ' : PARTED);
-      wasAName = isOne;
+      const one = { from, isOne, isLong: isOne && isLong(from, to) };
+      if (last) {
+        reads.set(bounds[from], {
+          reads: last.isOne && isOne ? ' ' : PARTED,
+          isSure: (last.isLong || one.isLong) && !mayGoOn && !isAName(last.from, to),
+        });
+      }
+      last = one;
       from = to;
     }
   }
@@ -218,14 +252,15 @@ function readWithin(
 }
 
 /**
- * The tags of a line, each that alone stands between two words read as what
- * parts them ({@link readWithin}); undefined where none does.
+ * The tags of a line in each way it is read: with nothing where they stand,
+ * and with what parts two words where a tag alone stands between them; in one
+ * where nothing parts any, or where all that does is sure ({@link readWithin}).
  */
-function partedWhereTogether(
+function waysToRead(
   line: string,
   tags: readonly Piece[],
   isOfAName: (word: string) => boolean,
-): Piece[] | undefined {
+): Array<readonly Piece[]> {
   const { text } = new PiecesRead(line, tags);
   let gone = 0;
   const places = tags.map(({ start, end, reads }) => {
@@ -234,19 +269,24 @@ function partedWhereTogether(
     return place;
   });
   const within = [...new Set(places)].filter((place) => sidesOf(text, place) === 'within');
-  if (within.length === 0) return undefined;
+  if (within.length === 0) return [tags];
   const reads = readWithin(text, within, isOfAName);
-  if ([...reads.values()].every((read) => read === '')) return undefined;
-  // Of several at one place, the first says it.
-  return tags.map((tag, at) =>
-    places[at] === places[at - 1] ? tag : { ...tag, reads: reads.get(places[at]) ?? tag.reads },
-  );
+  const parting = [...reads.values()].filter((read) => read.reads !== '');
+  if (parting.length === 0) return [tags];
+  const as = (isRead: (read: ReadsWithin) => boolean): Piece[] =>
+    tags.map((tag, at) => {
+      // Of several at one place, the first says it.
+      const read = places[at] === places[at - 1] ? undefined : reads.get(places[at]);
+      return read && isRead(read) ? { ...tag, reads: read.reads } : tag;
+    });
+  const inAll = as(() => true);
+  return parting.every(({ isSure }) => isSure) ? [inAll] : [as(({ isSure }) => isSure), inAll];
 }
 
 /**
  * The lines a rich text reads without its tags, about each tag that may cut a
- * name. One where a tag alone stands between two words, "<b>Contact</b>Isaure
- * <b>Quillfeather</b>", is read in both ways: as a word it cuts, then as two.
+ * name. One where a tag alone stands between two words may be read in two
+ * ways: as a word it cuts, then as two ({@link waysToRead}).
  *
  * @param tags - In order, those the text is cut at.
  * @param endsNoLine - Whether what stands before a tag goes on after it.
@@ -287,9 +327,7 @@ export function linesOverTags(
   };
   const readTo = (end: number): void => {
     if (cuts.length === 0) return;
-    read(end, cuts);
-    const apart = partedWhereTogether(text.slice(from, end), cuts, isOfAName);
-    if (apart) read(end, apart);
+    for (const pieces of waysToRead(text.slice(from, end), cuts, isOfAName)) read(end, pieces);
   };
   for (const tag of tags) {
     const { index, found } = tag;
@@ -305,9 +343,6 @@ export function linesOverTags(
   readTo(text.length);
   return lines;
 }
-
-/** The sign of an address, as a rich text writes it. */
-const SIGN_OF_AN_ADDRESS = /@|%40|&commat;|&#(?:0*64|x0*40);/i;
 
 type Stretch = Pick<Change, 'start' | 'end'>;
 

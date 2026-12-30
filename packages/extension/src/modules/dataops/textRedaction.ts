@@ -1835,14 +1835,19 @@ const DIGITS_BEFORE = /(?:\d[ .-]*){2,}$/;
 /** The code of a country right before a tag, which the record's field may write as a zero: "+33". */
 const CODE_BEFORE = /\+\d{1,3}[ .-]*$/;
 
+/** Some words beside a tag as they read, the entities among them. */
+export function wordsAsRead(words: string): string {
+  return words.includes('&') ? readable(words, true).text : words;
+}
+
 /** Where a name of the run, a value or a phone of the record may begin in the words before a tag, and go on after it. */
 function lastBeginningOf({ names, phones, words: values, emails }: Known): LastBeginning {
   const several = values.filter(({ words }) => words.several);
   // An address of theirs with the word alone, "zq at <b>acme.example</b>".
   const mailboxes = Array.from(emails.keys(), (address) => address.slice(0, address.indexOf('@')));
   return (words) => {
-    // Any place will do in words an entity writes: they are read whole.
-    const { text } = words.includes('&') ? readable(words, true) : { text: words };
+    // Any place will do in words that read otherwise than written: they are read whole.
+    const text = wordsAsRead(words);
     const last = names ? (names.lastBeginning?.(text) ?? 0) : -1;
     if (last >= 0) return Math.min(last, words.length - 1);
     if (several.length > 0) {
@@ -1886,7 +1891,7 @@ const ENDS_A_LINE =
   /^<\/?(?:address|article|aside|blockquote|body|br|caption|center|dd|div|dl|dt|figure|footer|form|h[1-6]|head|header|hr|html|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|title|tr|ul)(?![a-z0-9:-])/i;
 
 /** What a tag holds after its name: nothing, or the values of its attributes. */
-const AFTER_ITS_NAME = /^<\/?[a-z][a-z0-9]*(?:\s*\/?|\s+[\w:-]+\s*=[^<>]*)>$/i;
+const AFTER_ITS_NAME = /^<\/?[a-z][a-z0-9]*(?::\w+)?(?:\s*\/?|\s+[\w:-]+\s*=[^<>]*)>$/i;
 
 /**
  * The tags of a text of one line, those of a page alone: its entities are
@@ -1941,11 +1946,13 @@ export function withLineEnds(text: string): string {
  *
  * @param changes - Those of the text as it is written, in order.
  * @param changesOf - What a line of it becomes, no number that two of its parts make among it.
+ * @param isOfAName - Whether a word, as it is written there, is one of a name it is read for.
  */
 export function withTagsLeftOut(
   text: string,
   changes: readonly Change[],
   changesOf: (line: string) => readonly Change[],
+  isOfAName: (word: string) => boolean,
 ): readonly Change[] {
   if (!text.includes('<')) return changes;
   const lines = linesOverTags(
@@ -1953,7 +1960,7 @@ export function withTagsLeftOut(
     tagsOfALine(text),
     (tag) => isWithinALine(tag, true),
     (words) => words.length - 1,
-    () => true,
+    isOfAName,
   );
   if (lines.length === 0) return changes;
   const read = lines.map((line) => ({ line, found: changesOf(line.text) }));
@@ -2004,7 +2011,7 @@ function cutAtItsTags(text: string, known: Known): CutAtItsTags {
           tags,
           (tag) => isWithinALine(tag, true),
           lastBeginningOf(known),
-          (word) => known.names?.isOfAName?.(readable(word, true).text) ?? true,
+          (word) => known.names?.isOfAName?.(wordsAsRead(word)) ?? true,
         )
       : [],
   };

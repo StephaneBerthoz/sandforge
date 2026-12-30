@@ -1122,12 +1122,31 @@ describe('redactShortText, over the tags of a line', () => {
     ['<p><b>Dean</b></p>', '<p><b>Jordan</b></p>'],
     ['06 12 <b>34 56 78</b>', '+33639981234<b></b>'],
     ['<p>Tel</p><p>Astrid Lindqvist</p>', '<p>Tel</p><p>Nora Keller</p>'],
+    // Beside a label a tag alone parts from it, and one a tag cuts there.
+    ['<b>Contact</b>Astrid <i>Lindqvist</i>', '<b>Contact</b>Nora <i>Keller</i>'],
+    ['<b>Contact</b>As<i>trid</i> Lind<i>qvist</i>', '<b>Contact</b>Nora<i></i> Keller<i></i>'],
+    [
+      '<b>Contact</b>Astrid Lind<i>qvist</i><b>Tel</b>',
+      '<b>Contact</b>Nora Keller<i></i><b>Tel</b>',
+    ],
+    // Over a comment, and in the tags a mail program adds.
+    ['Astrid<!-- a --> Lindqvist', 'Nora<!-- a --> Keller'],
+    ['<label>Astrid</label> <o:p>Lindqvist</o:p>', '<label>Nora</label> <o:p>Keller</o:p>'],
+    ['<!-- Astrid Lindqvist -->Tel', '<!-- Nora Keller -->Tel'],
     // What an entity writes between brackets, or a mail program without it, is no tag.
     ['Fwd &lt;Lindqvist Astrid&gt;', 'Fwd &lt;Keller Nora&gt;'],
     ['Fwd <Astrid Lindqvist> hier', 'Fwd <Nora Keller> hier'],
     ['Fwd <a Lindqvist Astrid>', 'Fwd <a Keller Nora>'],
   ])('replaces the name of someone in %s', (text, expected) => {
     expect(redacted(text)).toBe(expected);
+  });
+
+  it('replaces a value of the record that a tag cuts right beside a label', () => {
+    const own: KnownValue[] = [{ original: 'Quorvath', masked: 'Ashfield', field: 'LastName' }];
+    const text = '<b>Contact</b>Quor<i>vath</i><b>Tel</b>';
+    const written = '<b>Contact</b>Ashfield<i></i><b>Tel</b>';
+    expect(redactShortText(text, { known: own, digest })).toBe(written);
+    expect(redactShortText(text, { known: own, names: names.around({}), digest })).toBe(written);
   });
 
   it.each([

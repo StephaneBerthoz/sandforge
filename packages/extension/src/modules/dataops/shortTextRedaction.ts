@@ -64,7 +64,7 @@ import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { encodedRead, inALink } from './encodedText.js';
 import { namesThemAgain } from './firstNameAgain.js';
-import { namesThemAlone } from './firstNameAlone.js';
+import { folded, namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
@@ -94,6 +94,7 @@ import {
   withLineEnds,
   withTagsLeftOut,
   withinLength,
+  wordsAsRead,
   wordsOf,
   type KnownValue,
   type NamesAround,
@@ -652,12 +653,25 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     return joined ? withWordsCut(said, changes, joined, changesIn(joined.text)) : changes;
   };
   const phones = new Set(known.flatMap(({ original }) => phonesOf(original).map(({ key }) => key)));
-  const changes = withTagsLeftOut(decoded, changesOf(decoded), (line) =>
-    // No number two parts of it make, but a phone of the record's.
-    changesOf(line).filter(({ start, end }) => {
-      const said = line.slice(start, end);
-      return /\p{L}/u.test(said) || phones.has(said.replace(/\D/g, '').slice(-8));
-    }),
+  let own: Set<string> | undefined;
+  /** Whether a word is one of the record's own values, or of the name of someone the run copies. */
+  const isOfAName = (written: string): boolean => {
+    const word = folded(wordsAsRead(written));
+    own ??= new Set(
+      known.flatMap(({ original }) => folded(original).match(/[\p{L}\p{N}]+/gu) ?? []),
+    );
+    return own.has(word) || (names !== undefined && (names.isOfAName?.(word) ?? true));
+  };
+  const changes = withTagsLeftOut(
+    decoded,
+    changesOf(decoded),
+    (line) =>
+      // No number two parts of it make, but a phone of the record's.
+      changesOf(line).filter(({ start, end }) => {
+        const said = line.slice(start, end);
+        return /\p{L}/u.test(said) || phones.has(said.replace(/\D/g, '').slice(-8));
+      }),
+    isOfAName,
   );
   const redacted = changed(text, reading?.back(changes) ?? changes);
   const held = withinLength(redacted, options.length);

@@ -237,6 +237,21 @@ describe('a name the tags of a rich text cut', () => {
     expect(redacted(text)).toBe(expected);
   });
 
+  it.each([
+    [
+      'le colis Le Vorlatin, <i>Jean-Élie</i><b>Contact</b>Livraison demain',
+      'le colis Seguin, <i>Louis</i><b>Contact</b>Livraison demain',
+    ],
+    ['Mme Lindqvist <i>Astrid</i><b>Tel</b>', 'Mme Keller <i>Nora</i><b>Tel</b>'],
+    ['vu Lindqvist As<i>trid</i><b>Tel</b>demain', 'vu Keller Nora<i></i><b>Tel</b>demain'],
+    [
+      'Lindqvist Astrid<b>Tel</b><u>Waters</u> Rose<b>Tel</b>',
+      'Keller Nora<b>Tel</b><u>Ashbury</u> Ines<b>Tel</b>',
+    ],
+  ])('takes no label with it that a tag alone parts from it: %s', (text, expected) => {
+    expect(redacted(text)).toBe(expected);
+  });
+
   it('is whom the rest of the text names by their first name', () => {
     expect(redacted('<p>Bonjour <b>Astrid</b> Lindqvist,</p><p>Merci Astrid.</p>')).toBe(
       '<p>Bonjour <b>Nora</b> Keller,</p><p>Merci Nora.</p>',
@@ -276,12 +291,25 @@ describe('linesOverTags', () => {
     expect(read('<p>Vu <b>Ada</b> Lo hier</p><p>rien</p>')).toEqual(['Vu Ada Lo hier']);
   });
 
-  it('reads one in both ways where a tag alone stands between two words', () => {
-    expect(read('<p>Nom<b>Ada</b> Lo</p>')).toEqual(['NomAda Lo', 'Nom |||| Ada Lo']);
-    expect(read('<p>Nom</b><b>Ada</b> Lo</p>')).toEqual(['NomAda Lo', 'Nom |||| Ada Lo']);
-    // But for one that cuts a word a name begins with, found among them.
-    expect(read('<p>Nom<b>A</b>da<i>Lo</i></p>')).toEqual(['NomAdaLo', 'Nom |||| Ada |||| Lo']);
+  it('reads one in both ways where a tag alone stands between two words of no name', () => {
+    expect(read('<p>Nom<b>Zoe</b> Lo</p>')).toEqual(['NomZoe Lo', 'Nom |||| Zoe Lo']);
+    expect(read('<p>Nom</b><b>Zoe</b> Lo</p>')).toEqual(['NomZoe Lo', 'Nom |||| Zoe Lo']);
     expect(read('<p>A<b>d</b>a Lo</p>')).toEqual(['Ada Lo']);
+  });
+
+  it('reads them as two alone where one is a name, but within an address or a link', () => {
+    expect(read('<p>Nom<b>Ada</b> Lo</p>')).toEqual(['Nom |||| Ada Lo']);
+    // One a tag cuts among them.
+    expect(read('<p>Nom<b>A</b>da<i>Lo</i></p>')).toEqual(['Nom |||| Ada |||| Lo']);
+    expect(read('<p>Nom<b>Zoe</b><i>Ada</i> Lo</p>')).toEqual([
+      'NomZoe |||| Ada Lo',
+      'Nom |||| Zoe |||| Ada Lo',
+    ]);
+    expect(read('<p>Ada<b>lo</b>@acme.example</p>')).toEqual([
+      'Adalo@acme.example',
+      'Ada |||| lo |||| @acme.example',
+    ]);
+    expect(read('<p>x.example/Ada<b>lo</b></p>')).toEqual(['x.example/Adalo']);
   });
 
   it('reads none where nothing goes on over a tag', () => {
