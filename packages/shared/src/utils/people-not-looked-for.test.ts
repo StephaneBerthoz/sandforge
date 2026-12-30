@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { PAST_THE_NAMES_HELD } from '../types/maskingVerification.types.js';
 import { peopleNotLookedForWords } from './people-not-looked-for.js';
 
 describe('peopleNotLookedForWords', () => {
@@ -21,6 +22,20 @@ describe('peopleNotLookedForWords', () => {
         '(INSUFFICIENT_ACCESS). A text may still hold one of these names: give the user who reads ' +
         'them access to these records and to the fields that hold their names, then verify again',
     ]);
+  });
+
+  it('says apart those past the names it holds, whose texts someone is to read', () => {
+    const past = { objectApiName: 'Account', code: PAST_THE_NAMES_HELD, from: ['Contact', 'Case'] };
+    const said =
+      'the names of 3 Account records the Contact, Case records point at, past the most names a ' +
+      'verification holds: read the texts of these records';
+    expect(peopleNotLookedForWords({ peopleNotRead: [{ ...past, people: 3 }] })).toEqual([said]);
+
+    const refused = { objectApiName: 'Lead', code: 'INVALID_FIELD', people: 1, from: ['Task'] };
+    const lines = peopleNotLookedForWords({ peopleNotRead: [refused, { ...past, people: 3 }] });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(said);
+    expect(lines[1]).toMatch(/^the name of 1 Lead record .+\. A text may still hold one of these/);
   });
 
   it('says the users of a run that kept the same owners, and nothing of one that looked for everyone', () => {

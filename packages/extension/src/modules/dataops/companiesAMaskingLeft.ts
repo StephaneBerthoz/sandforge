@@ -12,9 +12,13 @@
  * to its account, its whole name, or the one without its legal form. A name
  * the text did not hold before the masking was written since, and is none it
  * left.
+ *
+ * It holds as many names as a run does. Those past it are looked for in no
+ * text: where a record is tied to one, the verification says so, and is not
+ * clean.
  */
 
-import type { MaskingPeopleNotRead } from '@sandforge/shared';
+import { PAST_THE_NAMES_HELD, type MaskingPeopleNotRead } from '@sandforge/shared';
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { namesCompanyAsIs } from '../forge/companiesOfTheRun.js';
@@ -61,16 +65,26 @@ export class CompaniesAMaskingLeft {
 
   private readonly accounts: AccountsOfRecords;
 
+  /** The accounts past the names it holds, by the first fifteen characters of their ids. */
+  private readonly past = new Set<string>();
+
+  /** Those of them records are tied to, and the objects of these records. */
+  private readonly notHeld = { accounts: new Set<string>(), from: new Set<string>() };
+
   /** The objects the org refused, whose accounts the texts of others may name. */
   private readonly unread = new Map<string, MaskingPeopleNotRead>();
 
   /** The object whose records are read for the companies they are tied to. */
   private from = '';
 
-  /** @param everyone - Whether the texts are to name no company, whether the masking masked its account or not. */
+  /**
+   * @param everyone - Whether the texts are to name no company, whether the masking masked its account or not.
+   * @param most - The names it holds at most.
+   */
   constructor(
     private readonly org: CompaniesAMaskingLeftReads,
     private readonly everyone: boolean,
+    private readonly most = RUN_NAMES_MOST,
   ) {
     this.accounts = new AccountsOfRecords({
       describe: (name) =>
@@ -95,9 +109,10 @@ export class CompaniesAMaskingLeft {
   /** Take the companies accounts are, by their `Id` and the `Name` they had, no person among them. */
   take(accounts: Iterable<Row>): void {
     for (const { Id, Name, LastName } of accounts) {
-      if (this.companies.size >= RUN_NAMES_MOST) return;
       if (!mayBeAnId(Id) || typeof Name !== 'string' || Name.trim() === '' || LastName) continue;
-      this.companies.set(idKey(Id), companyNamed(Name));
+      const key = idKey(Id);
+      if (this.companies.size < this.most) this.companies.set(key, companyNamed(Name));
+      else this.past.add(key);
     }
   }
 
@@ -141,20 +156,30 @@ export class CompaniesAMaskingLeft {
     if (!this.areSought) return;
     this.from = objectApiName;
     await this.accounts.readFor(pointingFieldsOf(described), rows);
-    if (!others) return;
-    const through = rows
-      .flatMap((row) => this.accounts.of(row))
-      .filter((id) => !this.companies.has(idKey(id)));
-    await others.readFor(
+    const tied = rows.flatMap((row) => this.accounts.of(row));
+    await others?.readFor(
       objectApiName,
       { fields: AT_AN_ACCOUNT },
-      through.map((AccountId) => ({ AccountId })),
+      tied.filter((id) => !this.companies.has(idKey(id))).map((AccountId) => ({ AccountId })),
     );
+    for (const key of tied.map(idKey)) {
+      if (!this.past.has(key)) continue;
+      this.notHeld.accounts.add(key);
+      this.notHeld.from.add(objectApiName);
+    }
   }
 
-  /** The objects it could not read, through which the records lead to companies; nothing when it read them all. */
+  /**
+   * The objects it could not read, through which the records lead to
+   * companies, and the accounts past those it holds; nothing when it looked
+   * for them all.
+   */
   get notRead(): MaskingPeopleNotRead[] {
-    return [...this.unread.values()];
+    const { accounts, from } = this.notHeld;
+    if (accounts.size === 0) return [...this.unread.values()];
+    const people = accounts.size;
+    const past = { objectApiName: ACCOUNT, code: PAST_THE_NAMES_HELD, people, from: [...from] };
+    return [...this.unread.values(), past];
   }
 
   /** What a read answers; undefined for one the org refuses, or the bound holds back. */

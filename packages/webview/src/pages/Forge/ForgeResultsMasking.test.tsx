@@ -223,6 +223,31 @@ describe('ForgeResultsMasking', () => {
     );
   });
 
+  it('says the accounts past the names it holds, whose texts are read by someone', () => {
+    const past = { objectApiName: 'Account', code: 'PAST_THE_NAMES_HELD', from: ['Contact'] };
+    const verified = (people: number) => ({
+      ...RUN,
+      maskingVerification: {
+        ...FOUND,
+        verdict: 'incomplete' as const,
+        peopleNotRead: [{ ...past, people }],
+      },
+    });
+    const { unmount } = render(<ForgeResultsMasking run={verified(1200)} />);
+    const said = (): string =>
+      screen.getByTestId('masking-verify-people-not-read').textContent ?? '';
+
+    expect(said()).toBe(
+      'Not looked for: the names of 1,200 Account records that the Contact records point at, ' +
+        'past the most names a verification holds. Read the texts of these records yourself.',
+    );
+    // No access would have them looked for.
+    expect(screen.getByTestId('masking-verify-result').textContent).not.toContain('Give the user');
+    unmount();
+    render(<ForgeResultsMasking run={verified(1)} />);
+    expect(said()).toMatch(/^Not looked for: the name of 1 Account record that/);
+  });
+
   it('keeps what it found on the results on screen, which the report says', () => {
     render(<ForgeResultsMasking run={RUN} />);
 

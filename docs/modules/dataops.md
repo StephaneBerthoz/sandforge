@@ -2451,7 +2451,10 @@ those values. It writes nothing.
   the company each record is tied to, in the texts a Redact rule wrote alone, as
   the masking reads them: that of an account the masking masked, by the name it
   kept, under any template, that of an account it left, read in the org, under
-  the automatic one, and the one a lead named itself (`as: "company"`). It finds an address, a number and a
+  the automatic one, and the one a lead named itself (`as: "company"`). It
+  holds the names of 200,000 accounts: where a record is tied to one past
+  them, it ends incomplete and says how many (`PAST_THE_NAMES_HELD`), whose
+  texts are yours to read. It finds an address, a number and a
   name in the other forms that masking reads too, escaped in a link, encoded,
   cut in two or run together ([Redact](#masking) lists them): one that said no
   value left before 1.96.0 may count some, exit 1. Of a masking by any other

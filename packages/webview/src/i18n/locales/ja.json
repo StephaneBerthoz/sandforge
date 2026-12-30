@@ -4490,6 +4490,7 @@
     },
     "totals": "保持: {{kept}} · 検証済み: {{verified}} · その後消えた: {{gone}} · 未読: {{notRead}} · API 要求: {{requests}} · {{seconds}} 秒",
     "peopleNotRead_other": "検索していません：{{from}} のレコードが参照する {{object}} のレコード {{formatted}} 件の名前を読み取れませんでした（{{code}}）。",
+    "peopleNotHeld_other": "検索していません：{{from}} のレコードが参照する {{object}} のレコード {{formatted}} 件の名前です。検証で一度に保持できる名前の数を超えています。これらのレコードのテキストはご自身で確認してください。",
     "peopleNotReadThrough": "検索していません：{{from}} のレコードが {{object}} を通じて結び付く名前です。{{object}} を読み取れませんでした（{{code}}）。",
     "peopleNotReadNext": "テキストにこれらの名前が残っている可能性があります。読み取るユーザーに、これらのレコードと名前を保持する項目へのアクセス権を付与してから、もう一度検証してください。",
     "ownersKept": "ユーザーの名前は検索していません。この実行が同じ所有者を維持したためです。",

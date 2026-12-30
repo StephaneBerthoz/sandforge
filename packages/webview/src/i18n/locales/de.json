@@ -5104,6 +5104,8 @@
     "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Nicht gesucht: der Name von {{formatted}} Datensatz aus {{object}}, auf den Datensätze von {{from}} verweisen. Er konnte nicht gelesen werden ({{code}}).",
     "peopleNotRead_other": "Nicht gesucht: die Namen von {{formatted}} Datensätzen aus {{object}}, auf die Datensätze von {{from}} verweisen. Sie konnten nicht gelesen werden ({{code}}).",
+    "peopleNotHeld_one": "Nicht gesucht: der Name von {{formatted}} Datensatz aus {{object}}, auf den Datensätze von {{from}} verweisen. Eine Prüfung kann nur eine begrenzte Zahl von Namen behalten. Lesen Sie die Texte dieser Datensätze selbst.",
+    "peopleNotHeld_other": "Nicht gesucht: die Namen von {{formatted}} Datensätzen aus {{object}}, auf die Datensätze von {{from}} verweisen. Eine Prüfung kann nur eine begrenzte Zahl von Namen behalten. Lesen Sie die Texte dieser Datensätze selbst.",
     "peopleNotReadThrough": "Nicht gesucht: die Namen, zu denen Datensätze von {{from}} über {{object}} führen. {{object}} konnte nicht gelesen werden ({{code}}).",
     "peopleNotReadNext": "Ein Text kann noch einen dieser Namen enthalten. Geben Sie dem Benutzer, der sie liest, Zugriff auf diese Datensätze und auf die Felder, die ihren Namen enthalten, und prüfen Sie dann erneut.",
     "ownersKept": "Die Namen von Benutzern wurden nicht gesucht: Der Lauf hat dieselben Inhaber beibehalten.",

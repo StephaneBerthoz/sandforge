@@ -20,7 +20,13 @@ const KEPT: Row[] = [
 ];
 
 /** The companies of a masking that kept the accounts of {@link KEPT}. */
-async function reading({ everyone = false, room = 100, refuse = false } = {}) {
+async function reading({
+  everyone = false,
+  room = 100,
+  refuse = false,
+  kept = KEPT,
+  most = undefined as number | undefined,
+} = {}) {
   const soql: string[] = [];
   const onBound = vi.fn();
   const companies = new CompaniesAMaskingLeft(
@@ -35,12 +41,13 @@ async function reading({ everyone = false, room = 100, refuse = false } = {}) {
       onBound,
     },
     everyone,
+    most,
   );
   const held = vi.fn();
   await companies.takeKept(
     async () =>
       (async function* () {
-        yield KEPT;
+        yield kept;
       })(),
     [
       { objectApiName: 'Contact', snapshotId: 's' },
@@ -104,6 +111,30 @@ describe('the companies the texts a masking redacted name', () => {
     expect(companies.leftIn('Vu avec Evergreen', about, 'Vu avec Evergreen')).toBe(true);
     // The name made up in its place may begin as it does.
     expect(companies.leftIn('Vu avec Evergreen Co', about, 'Vu avec Evergreen Inc')).toBe(false);
+  });
+
+  it('are said not looked for past the names it holds, where a record is tied to one', async () => {
+    const kept = [1, 2, 3, 4].map((n) => ({ Id: id('001', n), Name: `Quorvath${n} Reliures` }));
+    const about = (n: number): Row => ({ Id: id('500', n), AccountId: id('001', n) });
+    const { companies } = await reading({ kept, most: 2 });
+    await companies.readFor('Case', DESCRIBED['Case'], [about(1), about(2)], undefined);
+    expect(companies.leftIn('Quorvath2 Reliures', about(2), 'Quorvath2 Reliures')).toBe(true);
+    expect(companies.notRead).toEqual([]);
+
+    await companies.readFor('Case', DESCRIBED['Case'], [about(3), about(3), about(4)], undefined);
+    await companies.readFor('Case', DESCRIBED['Case'], [about(4)], undefined);
+    expect(companies.notRead).toEqual([
+      { objectApiName: 'Account', code: 'PAST_THE_NAMES_HELD', people: 2, from: ['Case'] },
+    ]);
+  });
+
+  it('are said so of those it left as they were, read in the org past them', async () => {
+    const { companies } = await reading({ everyone: true, most: 1 });
+    const about = { Id: CASE, AccountId: NORTHWIND };
+    const readFor = vi.fn(async () => companies.take([{ Id: NORTHWIND, Name: 'Evergreen Inc' }]));
+    await companies.readFor('Case', DESCRIBED['Case'], [about], { readFor });
+
+    expect(companies.notRead).toMatchObject([{ code: 'PAST_THE_NAMES_HELD', people: 1 }]);
   });
 
   it('are none of a masking that writes over the name of no account', () => {

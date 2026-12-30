@@ -5104,6 +5104,8 @@
     "totals": "Conservados: {{kept}} · Verificados: {{verified}} · Desaparecidos desde entonces: {{gone}} · No leídos: {{notRead}} · Solicitudes: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "No buscado: el nombre de {{formatted}} registro de {{object}} al que apuntan los registros de {{from}}, que no se pudo leer ({{code}}).",
     "peopleNotRead_other": "No buscados: los nombres de {{formatted}} registros de {{object}} a los que apuntan los registros de {{from}}, que no se pudieron leer ({{code}}).",
+    "peopleNotHeld_one": "No buscado: el nombre de {{formatted}} registro de {{object}} al que apuntan los registros de {{from}}, por encima del número de nombres que una verificación puede conservar. Lea usted los textos de estos registros.",
+    "peopleNotHeld_other": "No buscados: los nombres de {{formatted}} registros de {{object}} a los que apuntan los registros de {{from}}, por encima del número de nombres que una verificación puede conservar. Lea usted los textos de estos registros.",
     "peopleNotReadThrough": "No buscados: los nombres a los que llevan los registros de {{from}} a través de {{object}}, que no se pudo leer ({{code}}).",
     "peopleNotReadNext": "Un texto aún puede contener uno de estos nombres. Dé al usuario que los lee acceso a estos registros y a los campos que contienen su nombre, y verifique de nuevo.",
     "ownersKept": "Los nombres de los usuarios no se buscaron: la ejecución conservó los mismos propietarios.",

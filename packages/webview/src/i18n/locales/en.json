@@ -5104,6 +5104,8 @@
     "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Not looked for: the name of {{formatted}} {{object}} record that the {{from}} records point at, which could not be read ({{code}}).",
     "peopleNotRead_other": "Not looked for: the names of {{formatted}} {{object}} records that the {{from}} records point at, which could not be read ({{code}}).",
+    "peopleNotHeld_one": "Not looked for: the name of {{formatted}} {{object}} record that the {{from}} records point at, past the most names a verification holds. Read the texts of these records yourself.",
+    "peopleNotHeld_other": "Not looked for: the names of {{formatted}} {{object}} records that the {{from}} records point at, past the most names a verification holds. Read the texts of these records yourself.",
     "peopleNotReadThrough": "Not looked for: the names the {{from}} records lead to through {{object}}, which could not be read ({{code}}).",
     "peopleNotReadNext": "A text may still hold one of these names. Give the user who reads them access to these records and to the fields that hold their names, then verify again.",
     "ownersKept": "The names of users were not looked for: the run kept the same owners.",

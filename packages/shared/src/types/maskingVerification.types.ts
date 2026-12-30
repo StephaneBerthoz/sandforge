@@ -318,6 +318,9 @@ export interface MaskingVerifiedSlices {
   lateNotCounted?: string[];
 }
 
+/** The code of those read, or kept, past the most names a verification holds at once. */
+export const PAST_THE_NAMES_HELD = 'PAST_THE_NAMES_HELD';
+
 /**
  * People the records of a verification point at — by a lookup, or by a
  * relation such as `CaseContactRole` — whose names could not be read, and so
@@ -327,7 +330,7 @@ export interface MaskingVerifiedSlices {
 export interface MaskingPeopleNotRead {
   /** The object of these people or companies, or the relation that would have named them. */
   objectApiName: string;
-  /** Why, as a code. */
+  /** Why, as a code: the org's, or {@link PAST_THE_NAMES_HELD}. */
   code: string;
   /** How many of them; absent of those a read refused would have named. */
   people?: number;

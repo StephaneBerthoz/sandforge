@@ -5104,6 +5104,8 @@
     "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Non cherché : le nom de {{formatted}} enregistrement {{object}} vers lequel pointent les enregistrements {{from}}, qui n'a pas pu être lu ({{code}}).",
     "peopleNotRead_other": "Non cherchés : les noms de {{formatted}} enregistrements {{object}} vers lesquels pointent les enregistrements {{from}}, qui n'ont pas pu être lus ({{code}}).",
+    "peopleNotHeld_one": "Non cherché : le nom de {{formatted}} enregistrement {{object}} vers lequel pointent les enregistrements {{from}}, au-delà du nombre de noms qu'une vérification peut garder. Lisez vous-même les textes de ces enregistrements.",
+    "peopleNotHeld_other": "Non cherchés : les noms de {{formatted}} enregistrements {{object}} vers lesquels pointent les enregistrements {{from}}, au-delà du nombre de noms qu'une vérification peut garder. Lisez vous-même les textes de ces enregistrements.",
     "peopleNotReadThrough": "Non cherchés : les noms auxquels les enregistrements {{from}} mènent par {{object}}, qui n'a pas pu être lu ({{code}}).",
     "peopleNotReadNext": "Un texte peut encore contenir un de ces noms. Donnez à l'utilisateur qui les lit l'accès à ces enregistrements et aux champs qui contiennent leur nom, puis vérifiez à nouveau.",
     "ownersKept": "Les noms des utilisateurs n'ont pas été cherchés : l'exécution a gardé les mêmes propriétaires.",

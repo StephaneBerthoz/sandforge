@@ -4,6 +4,7 @@ import {
   AUTO_PERSONAL_TEMPLATE_ID,
   FIELDS_NOT_RECORDED,
   NOT_ON_THIS_MACHINE,
+  PAST_THE_NAMES_HELD,
   type DataOpsAnonymizeVerifyExportResponse,
   type DataOpsAnonymizeVerifyOpenResponse,
   type MaskingAttestationFormat,
@@ -179,16 +180,21 @@ export const VerificationResult: React.FC<{
                 from: from.join(', '),
                 code,
               })
-            : t('maskingVerify.peopleNotRead', {
-                count: people,
-                formatted: formatNumber(people),
-                object: objectApiName,
-                from: from.join(', '),
-                code,
-              })}
+            : t(
+                code === PAST_THE_NAMES_HELD
+                  ? 'maskingVerify.peopleNotHeld'
+                  : 'maskingVerify.peopleNotRead',
+                {
+                  count: people,
+                  formatted: formatNumber(people),
+                  object: objectApiName,
+                  from: from.join(', '),
+                  code,
+                },
+              )}
         </p>
       ))}
-      {peopleNotRead.length > 0 && (
+      {peopleNotRead.some(({ code }) => code !== PAST_THE_NAMES_HELD) && (
         <p className="text-text-secondary">{t('maskingVerify.peopleNotReadNext')}</p>
       )}
       {found.ownersKept && (
