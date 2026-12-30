@@ -59,6 +59,18 @@ const FILE_LINK_PREFIX = '06A';
 /** What its calls sign in with. */
 const TOKEN = 'token';
 
+/** `body` as the SOAP API answers it. */
+const soapAnswer = (body: string): string =>
+  '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.' +
+  'xmlsoap.org/soap/envelope/" xmlns="urn:partner.soap.sforce.com" xmlns:xsi="http://www.w3.' +
+  `org/2001/XMLSchema-instance"><soapenv:Body>${body}</soapenv:Body></soapenv:Envelope>`;
+
+/** Who the session is, and its org: a read, which no drop is meant for. */
+const WHO = soapAnswer(
+  `<getUserInfoResponse><result><organizationId>00D000000000001AAA</organizationId><userId>` +
+    `${RUN_USER}</userId></result></getUserInfoResponse>`,
+);
+
 /** The object a row of a collection says it is of. */
 const typeOf = (row: Row): string => String((row['attributes'] as Row | undefined)?.['type']);
 
@@ -94,7 +106,7 @@ export class DroppingOrg {
     const url = new URL(request.url ?? '', 'https://org');
     const method = String(request.method);
     if (url.pathname.includes('/Soap/')) {
-      const said = this.undelete(text);
+      const said = text.includes('getUserInfo') ? WHO : this.undelete(text);
       if (said === undefined) return void request.socket.destroy();
       response.writeHead(200, { 'content-type': 'text/xml;charset=utf-8' });
       return void response.end(said);
@@ -151,7 +163,7 @@ export class DroppingOrg {
     return [200, { totalSize: records.length, done: true, records }];
   }
 
-  /** The SOAP API, whose undelete alone is served. */
+  /** The SOAP API, whose undelete is served, and who the session is ({@link WHO}). */
   private undelete(message: string): string | undefined {
     const ids = [...message.matchAll(/<ns1:ids>(\w+)</g)].map(([, id]) => id);
     this.calls.push(`undelete ${ids.join(' ')}`);
@@ -167,12 +179,7 @@ export class DroppingOrg {
             'UNDELETE_FAILED</statusCode></errors><id xsi:nil="true"/><success>false</success></result>';
     });
     if (drop === 'after') return undefined;
-    return (
-      '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.' +
-      'xmlsoap.org/soap/envelope/" xmlns="urn:partner.soap.sforce.com" xmlns:xsi="http://www.w3.' +
-      `org/2001/XMLSchema-instance"><soapenv:Body><undeleteResponse>${results.join('')}` +
-      '</undeleteResponse></soapenv:Body></soapenv:Envelope>'
-    );
+    return soapAnswer(`<undeleteResponse>${results.join('')}</undeleteResponse>`);
   }
 
   private write(method: string, url: URL, body: Row, since: number): [number, unknown?] {

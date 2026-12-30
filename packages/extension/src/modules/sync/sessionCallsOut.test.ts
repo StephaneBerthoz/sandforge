@@ -61,6 +61,23 @@ describe('the writes of the removal of a run', () => {
     expect(left()).toEqual([]);
   });
 
+  it('keep the date an update is held to', async () => {
+    const update = vi.fn(async () => []);
+    const session = writesNoted(
+      { update, destroy: vi.fn() } as Pick<RemovalOrg, 'update' | 'destroy'>,
+      {
+        by: 'removal',
+        runId: 'run-1',
+        orgId: async () => ORG,
+      },
+    );
+    const rows = [{ Id: IDS[0] }];
+
+    await session.update('Contact', rows, { unmodifiedSince: 1_000 });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith('Contact', rows, { unmodifiedSince: 1_000 });
+  });
+
   it('stay noted when no answer came: a rewind of the org waits for them', async () => {
     const { conn } = connection(lost);
 

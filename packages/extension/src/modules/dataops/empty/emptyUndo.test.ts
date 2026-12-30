@@ -269,6 +269,19 @@ describe('undoEmpty', () => {
       });
     });
 
+    it('holds the status it gives back to the date the order was read at', async () => {
+      const { org, journal } = await emptied();
+      const update = vi.spyOn(org, 'update');
+
+      await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+      expect(update).toHaveBeenCalledExactlyOnceWith(
+        'Order',
+        [{ Id: SALES.activatedOrder, Status: 'Activated' }],
+        { unmodifiedSince: expect.any(Number) },
+      );
+    });
+
     it('names the one the org will not take back, and is partial', async () => {
       const { org, journal } = await emptied();
       const message = 'an order must have at least one product';

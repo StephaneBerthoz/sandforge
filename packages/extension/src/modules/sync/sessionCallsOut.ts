@@ -63,9 +63,9 @@ export function writesNoted<Session extends WritingSession>(
   return {
     ...session,
     noted,
-    update: (objectApiName, records) =>
+    update: (objectApiName, records, condition) =>
       noted({ doing: 'update', objectApiName, rows: records.length }, () =>
-        session.update(objectApiName, records),
+        session.update(objectApiName, records, condition),
       ),
     destroy: (objectApiName, ids) =>
       noted({ doing: 'delete', objectApiName, rows: ids.length }, () =>

@@ -96,6 +96,9 @@ import type { EmptyJournal } from './emptyJournal.js';
 /** What an undo reads the org through — queries, and queries of its recycle bin too —, and gives statuses back. */
 export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'> & TellsTime;
 
+/** What gives the statuses back: an order changed since it was read keeps the one it has. */
+type StatusesBackOrg = Pick<EmptyUndoOrg, 'query' | 'update' | 'serverTime'>;
+
 /** What an undo is given. */
 export interface EmptyUndoDeps {
   org: EmptyUndoOrg;
@@ -439,7 +442,7 @@ export async function undoWritesOf(journal: EmptyJournal): Promise<{
  * @returns How many times a record, or an object's, was left in Draft.
  */
 async function giveStatusesBack(
-  org: Pick<EmptyUndoOrg, 'query' | 'update'>,
+  org: StatusesBackOrg,
   drafted: readonly Drafted[],
   cancelled: boolean,
   notes: string[],
@@ -714,11 +717,12 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   }
 
   const drafted = await journal.drafted();
-  const givingBack: Pick<EmptyUndoOrg, 'query' | 'update'> = {
+  const givingBack: StatusesBackOrg = {
+    ...(org.serverTime ? { serverTime: () => org.serverTime!() } : {}),
     query: (soql, options) => org.query(soql, options),
-    update: (objectApiName, records) =>
+    update: (objectApiName, records, condition) =>
       noted({ doing: 'update', objectApiName, rows: records.length }, () =>
-        org.update(objectApiName, records),
+        org.update(objectApiName, records, condition),
       ),
   };
   // Stopped before the statuses are given back, the undo is not through.
