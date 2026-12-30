@@ -176,7 +176,8 @@ function memoryRuns(): SyncRunCreations {
   const files = new Map<string, string>();
   return new SyncRunCreations({
     storagePath: '/storage',
-    readFile: async (file) => files.get(file) ?? Promise.reject(new Error('ENOENT')),
+    readFile: async (file) =>
+      files.get(file) ?? Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })),
     writeFile: async (file, content) => void files.set(file, content),
     appendFile: async (file, content) => void files.set(file, (files.get(file) ?? '') + content),
     rename: async (from, to) => void files.set(to, files.get(from) ?? ''),
