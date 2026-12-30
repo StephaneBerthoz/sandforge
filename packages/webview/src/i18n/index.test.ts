@@ -27,6 +27,10 @@ vi.mock('../hooks/useVSCodeApi', () => ({
 }));
 
 import i18n, { changeLanguageLazy } from './index';
+import { loadEnglishNamespaces } from './englishNamespaces';
+import { ENGLISH_PIECES, type EnglishPiece } from './englishPieces';
+import fr from './locales/fr.json';
+import { startAsAPanel } from './testing/panelStart';
 
 describe('i18n', () => {
   beforeEach(() => {
@@ -68,6 +72,27 @@ describe('i18n', () => {
     expect(i18n.t(missingKey)).toBe(missingKey);
 
     await changeLanguageLazy('en');
+  });
+
+  it('holds another language whole from one answer of the extension, the sections whose English loads apart among it', async () => {
+    const panel = startAsAPanel([]);
+    i18n.removeResourceBundle('fr', 'translation');
+    vscodeApiMock.postMessage.mockClear();
+    try {
+      expect(await changeLanguageLazy('fr')).toBe(true);
+      expect(i18n.getResourceBundle('fr', 'translation')).toEqual(fr);
+      // Said before the English of any of them is in, and as they were once it is.
+      expect(i18n.exists('dataops.refused.busy', { lng: 'en' })).toBe(false);
+      expect(i18n.t('dataops.refused.busy')).toBe(fr.dataops.refused.busy);
+      await loadEnglishNamespaces(Object.keys(ENGLISH_PIECES) as EnglishPiece[]);
+      expect(i18n.exists('dataops.refused.busy', { lng: 'en' })).toBe(true);
+      expect(i18n.getResourceBundle('fr', 'translation')).toEqual(fr);
+      expect(i18n.t('dataops.refused.busy')).toBe(fr.dataops.refused.busy);
+      expect(vscodeApiMock.postMessage).toHaveBeenCalledTimes(1);
+    } finally {
+      panel.putBack();
+      await changeLanguageLazy('en');
+    }
   });
 
   it('should return German strings after changing to de', async () => {
