@@ -49,6 +49,7 @@ import {
   type JournalWriteBounds,
 } from './journalDates.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
+import { changedAsItWroteOf } from './journalChanges.js';
 import { clockOf } from './journalClock.js';
 import { StatusesSentRead } from './statusSent.js';
 import type { ClockReading } from '../sync/clockReadings.js';
@@ -765,6 +766,7 @@ export class ForgeRunJournal {
       // Of every part: one whose machine kept none is told by the nearest.
       const clock: ClockReading[] = [];
       const lastModified: ForgeLastModified[] = [];
+      const changedAsItWrote: string[] = [];
       const statuses = new StatusesSentRead();
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
@@ -826,6 +828,7 @@ export class ForgeRunJournal {
           continue;
         }
         if (asked) lastModified.push(...(lastModifiedOf(line.text) ?? []));
+        if (asked) changedAsItWrote.push(...(changedAsItWroteOf(line.text) ?? []));
         // What an earlier part created tells the object of a record this one filled a lookup of.
         if (!line.text.startsWith('["c"') && !(asked && /^\["[pg]"/.test(line.text))) continue;
         let value: unknown;
@@ -898,6 +901,7 @@ export class ForgeRunJournal {
           : {}),
         ...(clock.length > 0 ? { clock } : {}),
         ...(lastModified.length > 0 ? { lastModified } : {}),
+        ...(changedAsItWrote.length > 0 ? { changedAsItWrote } : {}),
         ...(statuses.unanswered ? { statusesSent: statuses.unanswered } : {}),
       };
     } finally {

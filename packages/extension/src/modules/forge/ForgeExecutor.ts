@@ -461,6 +461,7 @@ import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
+import { changedAsItWroteLine } from './journalChanges.js';
 import { targetClock } from './journalClock.js';
 import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
 import { readsBesideFiles, requestsLeftToFinish, sentOfTheWholeOrg } from './leftToFinish.js';
@@ -520,6 +521,7 @@ import {
 import { JOURNAL_LAST_WRITE_SLACK_MS } from './journalDates.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { ChangedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import {
   FORGE_BULK_JOB_ROWS,
   type BulkWriteAnswer,
@@ -2141,6 +2143,8 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid, Writ
    * once it had written them. Absent when it created nothing, or on a dry run.
    */
   writtenBetween?: ForgeWrittenBetween;
+  /** Of a run the target did not date, what `writtenBetween` would say under that name. */
+  changedAsItWrote?: string[];
   /**
    * The requests to Salesforce the run sent, as its deps count them
    * (`requestsSent`): its reads, the describes and the record types'
@@ -3232,6 +3236,8 @@ interface ExecutionState {
   syncedQuotesLeft: number;
   /** When the target dated the run's writes, once read back at its end. */
   writtenBetween?: ForgeWrittenBetween;
+  /** The records someone changed while a call of the run waited to go again. */
+  readonly theirs: ChangedAsItWrote;
   /** What the deps' `requestsSent` said as the run began; absent when they count none. */
   readonly requestsBefore: number | undefined;
   /**
@@ -6194,6 +6200,7 @@ export class ForgeExecutor {
       failedCount: 0,
       skippedCount: 0,
       orphanParentsCopied: new Map<string, number>(),
+      theirs: ChangedAsItWrote.heard((_, ids) => store?.keepStamps(changedAsItWroteLine(ids))),
     };
     state.notWritten.brought.readById = state.askedForRowsThatNeedThem;
     state.batchWriter.directRelations.goOnFrom(options?.retried);
@@ -6255,6 +6262,7 @@ export class ForgeExecutor {
       keepPartialSummary(err, this.summaryOf(state));
       throw err;
     } finally {
+      state.theirs.stop();
       if (this.running === state) this.running = null;
       // Whatever ended the run, the journal holds every line it was given.
       store?.settleReads();
@@ -12330,7 +12338,9 @@ export class ForgeExecutor {
       ...state.names?.report(),
       ...state.keysAsRead.report(),
       ...ownersOrNothing(ownersReportOf(state, state.ownersSent, state.sameOwners !== undefined)),
-      ...(state.writtenBetween ? { writtenBetween: { ...state.writtenBetween } } : {}),
+      ...(state.writtenBetween
+        ? { writtenBetween: { ...state.writtenBetween, ...state.theirs.kept } }
+        : state.theirs.kept),
       ...requestsOfTheRun(state, requestsNow),
       ...(simulated ? { dryRun: true as const } : {}),
       ...(state.gaps ? { gaps: state.gaps.list(state.config.decisions.ignoredGaps) } : {}),

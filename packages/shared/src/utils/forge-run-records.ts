@@ -292,6 +292,7 @@ export function forgeRemovalPlanOf(entry: ForgeExecutionResult): ForgeRemovalPla
     status: entry.status,
     ...(entry.cancelled ? { cancelled: true as const } : {}),
     ...(entry.writtenBetween ? { writtenBetween: { ...entry.writtenBetween } } : {}),
+    ...(entry.changedAsItWrote ? { changedAsItWrote: [...entry.changedAsItWrote] } : {}),
     ...(entry.retryOf !== undefined ? { retryOf: entry.retryOf } : {}),
     ...(entry.resumed ? { resumed: true as const } : {}),
     objects,

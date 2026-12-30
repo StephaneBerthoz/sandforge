@@ -7,6 +7,7 @@ import { sayUnreadThrough } from '../../core/storage/unreadKept.js';
 import { writtenBy1951 } from '../../test/writtenBy.js';
 import { foundBeforeLine, leftAfterLine, stampsKeptLine } from './changedAtResume.js';
 import { lastModifiedLine } from './changedWhileWriting.js';
+import { changedAsItWroteLine } from './journalChanges.js';
 import {
   ForgeRunJournal,
   nodeRunJournal,
@@ -1342,6 +1343,30 @@ describe("a run's journal", () => {
       expect(whole?.lastModified).toEqual([...counted('Account'), ...counted('Contact')]);
       expect(first?.lastModified).toEqual(counted('Account'));
       expect(second?.lastModified).toEqual(counted('Contact'));
+    });
+
+    it('with the records someone changed as each part taken wrote', async () => {
+      const journal = new ForgeRunJournal(memoryDisk().deps);
+      await runThatWrote(journal, 'run-3');
+      const store = journal.open('run-3');
+      store.keepStamps(changedAsItWroteLine([NEW_ACCOUNT_A]));
+      store.beginPart(new Date('2026-10-13T11:00:00.000Z'));
+      store.setMapping('created', '003000000000002AAA', LATER_CONTACT, 'Contact');
+      store.keepStamps(changedAsItWroteLine([LATER_CONTACT]));
+      store.close();
+      const target = holding({
+        [NEW_ACCOUNT_A]: '2026-10-13T10:00:02.000+0000',
+        [NEW_CONTACT_A]: '2026-10-13T10:00:09.000+0000',
+        [LATER_CONTACT]: '2026-10-13T11:00:03.000+0000',
+      });
+
+      const told = async (...of: [part?: number, scope?: 'part']) =>
+        (await journal.writtenBetween('run-3', target as never, ...of))?.changedAsItWrote;
+
+      expect(await told()).toEqual([NEW_ACCOUNT_A, LATER_CONTACT]);
+      expect(await told(0)).toEqual([NEW_ACCOUNT_A]);
+      expect(await told(1)).toEqual([LATER_CONTACT]);
+      expect(await told(1, 'part')).toBeUndefined();
     });
 
     it("of a part alone, as a verification counts what its user created, from the part's first record to its last", async () => {

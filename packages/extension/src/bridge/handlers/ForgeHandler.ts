@@ -1435,8 +1435,9 @@ function setsMayBeLeft(run: Pick<ForgeExecutionResult, 'runUserId' | 'undo'>): b
 
 type RunToRemove = Pick<
   ForgeRemovalPlan,
-  'forgeId' | 'targetOrgId' | 'timestamp' | 'duration' | 'writtenBetween'
+  'forgeId' | 'targetOrgId' | 'writtenBetween'
 > &
+  UndatedRun &
   RemovalState &
   RunThatFilled & {
     /** Rows a call of the run may have written under ids it never learned. */
@@ -1491,17 +1492,24 @@ interface OtherParts {
   close: () => void;
 }
 
+/** What dates a run the target did not. */
+type UndatedRun = Pick<ForgeRemovalPlan, 'duration' | 'timestamp' | 'changedAsItWrote'>;
+
 /**
  * A run's span as a removal takes it: as the target dated its writes, or,
  * for a run it did not date, how long it took and when it was recorded.
  */
 function runSpanOf(
   span: ForgeWrittenBetween | undefined,
-  run: Pick<ForgeRemovalPlan, 'duration' | 'timestamp'>,
+  run: UndatedRun,
 ): RunPartAlongside['span'] {
   return span
     ? spanDatedOf(span)
-    : { runDurationMs: run.duration, runRecordedAt: new Date(run.timestamp) };
+    : {
+        runDurationMs: run.duration,
+        runRecordedAt: new Date(run.timestamp),
+        ...(run.changedAsItWrote ? { changedAsItWrote: run.changedAsItWrote } : {}),
+      };
 }
 
 /**
@@ -8586,7 +8594,7 @@ export class ForgeHandler implements DomainHandler {
   private async alongside(
     plan: ForgeRunObjectRecords[] | RunRecords,
     span: ForgeWrittenBetween | undefined,
-    run: Pick<ForgeRemovalPlan, 'duration' | 'timestamp'>,
+    run: UndatedRun,
     stamped: Record<string, string> | undefined,
     inJournal: { journalId: string; part: number } | undefined,
     laterParts: readonly RunLaterPart[],

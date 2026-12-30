@@ -2584,6 +2584,7 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
       ? { withTheirRecordSourceIds: summary.withTheirRecordSourceIds }
       : {}),
     ...(summary.writtenBetween ? { writtenBetween: summary.writtenBetween } : {}),
+    ...(summary.changedAsItWrote ? { changedAsItWrote: summary.changedAsItWrote } : {}),
     // Per object, the rows the run read to clone: the size of the clone,
     // where discovery counted each whole table.
     readByObject: summary.readByObject,

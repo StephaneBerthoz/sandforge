@@ -10,6 +10,7 @@ import {
   unreadWords,
 } from '../../core/storage/unreadKept.js';
 import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
+import { changedAsItWroteSchema } from './journalChanges.js';
 import { MADE_KEPT_PER_OBJECT, madeKept } from './sweepTies.js';
 
 /**
@@ -91,8 +92,10 @@ const planSchema = z.object({
         .optional()
         .catch(undefined),
       lastModified: lastModifiedSchema.optional().catch(undefined),
+      changedAsItWrote: changedAsItWroteSchema.optional().catch(undefined),
     })
     .optional(),
+  changedAsItWrote: changedAsItWroteSchema.optional().catch(undefined),
   retryOf: z.string().min(1).max(200).optional(),
   resumed: z.literal(true).optional(),
   objects: z.array(

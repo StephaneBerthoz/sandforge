@@ -100,6 +100,8 @@ export interface JournalWriteBounds {
    * it kept that (`changedWhileWriting`).
    */
   lastModified?: ForgeLastModified[];
+  /** The records someone changed while a call of it waited to go again (`journalChanges`). */
+  changedAsItWrote?: string[];
   /** The statuses it was giving back as it was killed, or whose answer was lost (`statusSent`). */
   statusesSent?: ForgeStatusSent[];
 }
@@ -153,6 +155,9 @@ export async function datedByTarget(
     ...(scope === 'run' && bounds.stoppedAt ? dates.stopped(bounds.stoppedAt) : {}),
     ...(landedLate?.length ? { landedLate } : {}),
     ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
+    ...(scope === 'run' && bounds.changedAsItWrote
+      ? { changedAsItWrote: bounds.changedAsItWrote }
+      : {}),
     ...(scope === 'run' && bounds.statusesSent ? { statusesSent: bounds.statusesSent } : {}),
   };
 }

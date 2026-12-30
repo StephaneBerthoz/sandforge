@@ -1009,7 +1009,7 @@ async function spanOfTheRun(
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
 ): Promise<RunPartTaken['span']> {
   const { journal, finishedAt } = summary;
-  const { writtenBetween } = summary.result;
+  const { writtenBetween, changedAsItWrote } = summary.result;
   if (writtenBetween) return spanDatedOf(writtenBetween);
   if (journal !== undefined && existsSync(journal)) {
     const end = await journals.lastEndAt(journal);
@@ -1021,6 +1021,7 @@ async function spanOfTheRun(
     runDurationMs: summary.elapsedMs,
     ...(finishedAt ? { runRecordedAt: new Date(finishedAt) } : {}),
     ...recordedAhead(summary, journals),
+    ...(changedAsItWrote ? { changedAsItWrote } : {}),
   };
 }
 

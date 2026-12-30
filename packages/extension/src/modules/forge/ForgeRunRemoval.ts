@@ -2792,6 +2792,7 @@ export async function removeRunRecords(
         {
           ...(options.runUserId ? { user: recordKey(options.runUserId) } : {}),
           includeChanged: options.includeChanged,
+          changedAsItWrote: toldChanged,
           ...(options.acceptNotVisible ? { acceptNotVisible: true } : {}),
           removals: earlierRemovals,
           ...(removalUser === undefined ? {} : { now: { start: clock.start, user: removalUser } }),

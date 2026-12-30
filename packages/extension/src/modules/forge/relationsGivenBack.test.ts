@@ -152,6 +152,19 @@ describe('what a run filled of the relations of contacts the target held', () =>
     expect(org.deletes).toEqual([]);
   });
 
+  it('is left where someone wrote to the relation while the run waited to, the run’s own user as much', async () => {
+    const org = target([{ n: 1 }, { n: 2 }]);
+    const told = options({ relationsFilled: filled(1, 2), changedAsItWrote: [id('07k', 2)] });
+
+    const outcome = await removeRunRecords(org, PLAN, told);
+
+    expect(outcome.relations).toMatchObject({ planned: 2, givenBack: 1, keptChanged: 1 });
+    expect([1, 2].map((n) => roleOf(org, n))).toEqual([null, 'Decision Maker']);
+
+    await removeRunRecords(org, PLAN, { ...told, includeChanged: true });
+    expect(roleOf(org, 2)).toBeNull();
+  });
+
   it('is left where someone wrote to the relation since, by when it was written and by whom', async () => {
     const org = target([{ n: 1 }, { n: 2, at: SINCE }, { n: 3, by: COLLEAGUE }]);
 

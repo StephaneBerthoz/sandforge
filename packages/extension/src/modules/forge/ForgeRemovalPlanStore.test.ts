@@ -92,6 +92,37 @@ describe('ForgeRemovalPlanStore', () => {
     expect(damaged.writtenBetween).toEqual(dates);
   });
 
+  it('keeps with a plan the records someone changed as the run wrote, dated or not, and the plan without those that do not read', async () => {
+    const disk = memoryDisk();
+    const store = new ForgeRemovalPlanStore(disk.deps);
+    const dates = { first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:05:00.000Z' };
+    const changedAsItWrote = [id('001', 2)];
+    await store.put(plan('forge-1', 2, { writtenBetween: { ...dates, changedAsItWrote } }));
+    await store.put(plan('forge-2', 2, { changedAsItWrote }));
+
+    const read = async () => new ForgeRemovalPlanStore(disk.deps).list();
+    const said = (plans: Awaited<ReturnType<typeof read>>) =>
+      Object.fromEntries(
+        plans.map((kept) => [
+          kept.forgeId,
+          kept.writtenBetween?.changedAsItWrote ?? kept.changedAsItWrote,
+        ]),
+      );
+    expect(said(await read())).toEqual({
+      'forge-1': changedAsItWrote,
+      'forge-2': changedAsItWrote,
+    });
+
+    const damaged = (disk.files.get(FILE) ?? '').replaceAll(
+      /"changedAsItWrote":\[[^\]]*\]/g,
+      '"changedAsItWrote":["x"]',
+    );
+    disk.files.set(FILE, damaged);
+    const plans = await read();
+    expect(plans.map(({ objects }) => objects)).toHaveLength(2);
+    expect(said(plans)).toEqual({ 'forge-1': undefined, 'forge-2': undefined });
+  });
+
   it('keeps with the plan of a run killed during a call when it had stopped, and what that call wrote', async () => {
     const disk = memoryDisk();
     const writtenBetween = {

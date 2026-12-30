@@ -9,6 +9,9 @@ import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { clockOf } from './journalClock.js';
 import { JOURNAL_LAST_WRITE_SLACK_MS } from './journalDates.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
+import { changedAsItWroteOf } from './journalChanges.js';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -623,5 +626,50 @@ describe('ForgeExecutor, who last modified the records of the run as it ended', 
       last: '2026-09-20T10:00:08.000Z',
     });
     expect(journaled).toEqual([]);
+  });
+});
+
+describe('ForgeExecutor, the records someone changed while a call of it waited to go again', () => {
+  /** A run whose connection tells, as its contact goes, that someone changed its account. */
+  async function ran(options: Parameters<typeof fakeOrgs>[0] = {}) {
+    const { deps, target } = fakeOrgs(options);
+    const insert = deps.insertRecords.getMockImplementation();
+    deps.insertRecords.mockImplementation(async (org, object, rows) => {
+      if (object === 'Contact') {
+        const [account] = target.Account.map(({ Id }) => String(Id));
+        changedAsItWrote('Account', [account]);
+        changedAsItWrote('Account', [account]);
+      }
+      return insert?.(org, object, rows) ?? [];
+    });
+    const file = memoryRunFile();
+    const summary = await inItsOwnRun(() =>
+      new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+        ...SCOPED,
+        stream: { store: ForgeRunStore.open(file) },
+      }),
+    );
+    const journaled = file
+      .text()
+      .split('\n')
+      .flatMap((line) => changedAsItWroteOf(line) ?? []);
+    return { summary, journaled, account: String(target.Account[0]['Id']) };
+  }
+
+  it('go with its dates and in its journal, once each', async () => {
+    const { summary, journaled, account } = await ran();
+    expect(summary.writtenBetween).toEqual({
+      first: '2026-09-20T10:00:05.000Z',
+      last: '2026-09-20T10:00:08.000Z',
+      changedAsItWrote: [account],
+    });
+    expect(summary.changedAsItWrote).toBeUndefined();
+    expect(journaled).toEqual([account]);
+  });
+
+  it('go on their own in what a run the target did not date says', async () => {
+    const { summary, account } = await ran({ refuseDatesOf: 'Contact' });
+    expect(summary.writtenBetween).toBeUndefined();
+    expect(summary.changedAsItWrote).toEqual([account]);
   });
 });

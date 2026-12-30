@@ -17,6 +17,7 @@ import { foundAtResumeOf, StampsRead, WroteToRead } from './changedAtResume.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from './ForgeRunRemoval.js';
 import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
+import { changedAsItWroteOf } from './journalChanges.js';
 import { clockOf } from './journalClock.js';
 import { StatusesSentRead } from './statusSent.js';
 import { laterDateOf, RelationsFilledRead } from './journalRecords.js';
@@ -83,6 +84,8 @@ export interface RunPartSaid {
   relationsFilledAt?: string;
   /** Who was the last to modify its records as it ended, where it kept that. */
   lastModified?: ForgeLastModified[];
+  /** The records someone changed while a call of it waited to go again (`journalChanges`). */
+  changedAsItWrote?: string[];
   /**
    * How far the target's clock stood ahead of the machine's, each time a part
    * of the run read it (`journalClock`). Absent from a journal kept before.
@@ -104,6 +107,7 @@ interface PartLines {
   statuses: StatusesSentRead;
   filled: RelationsFilledRead;
   lastModified?: ForgeLastModified[];
+  changedAsItWrote?: string[];
   /** By object, the records a line names as found since. */
   foundSince: Map<string, string[]>;
 }
@@ -201,6 +205,11 @@ export async function runPartsSaid(
       current.lastModified = lastModified;
       continue;
     }
+    const theirs = changedAsItWroteOf(line);
+    if (theirs) {
+      (current.changedAsItWrote ??= []).push(...theirs);
+      continue;
+    }
     const mapped = (ofARetry || parts.length > 1) && /^\["[ceu]"/.test(line);
     if (!mapped && !/^\["x"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
     let value: unknown;
@@ -244,6 +253,7 @@ export async function runPartsSaid(
     ...(said.filled.relations.length > 0 ? { relationsFilled: said.filled.relations } : {}),
     ...(said.filled.filledAt ? { relationsFilledAt: said.filled.filledAt } : {}),
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
+    ...(said.changedAsItWrote ? { changedAsItWrote: said.changedAsItWrote } : {}),
     ...(said.statuses.unanswered ? { statusesSent: said.statuses.unanswered } : {}),
     ...(clock.length > 0 ? { clock } : {}),
     // Those of a Bulk API job are dated by when it ended.
@@ -304,6 +314,7 @@ export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | und
     ...(part.landedLate ? { landedLate: part.landedLate } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
     ...(part.lastModified ? { lastModified: part.lastModified } : {}),
+    ...(part.changedAsItWrote ? { changedAsItWrote: part.changedAsItWrote } : {}),
     ...(part.statusesSent ? { statusesSent: part.statusesSent } : {}),
   };
 }
@@ -377,6 +388,7 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
       runRecordedAt: span.runRecordedAt,
       runDurationMs: span.runDurationMs,
       ...(ahead === undefined ? {} : { runRecordedAheadMs: ahead }),
+      ...(part.changedAsItWrote ? { changedAsItWrote: part.changedAsItWrote } : {}),
     },
     ...(lastSentAt ? { lastSentAt } : {}),
     wrote,

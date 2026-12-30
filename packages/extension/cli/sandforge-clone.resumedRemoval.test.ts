@@ -33,6 +33,7 @@ import {
   lastModifiedLine,
   lastModifiedOf,
 } from '../src/modules/forge/changedWhileWriting.js';
+import { changedAsItWroteLine } from '../src/modules/forge/journalChanges.js';
 import { statusSentLine } from '../src/modules/forge/statusSent.js';
 import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -3877,6 +3878,68 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await remove('10:06:00');
 
       expect(left()).toEqual({});
+    });
+
+    describe('the change made in another window by the user it writes as, while a call of it waited', () => {
+      /** The clone, told of that change of its second order or not. */
+      async function clonedAs(told: boolean): Promise<void> {
+        await cloned(orderChanged(20, MEMORY_ORG_USER));
+        if (!told) return;
+        lines.splice(-1, 0, JSON.parse(changedAsItWroteLine([ORDERS[1].target])));
+        keepJournal();
+      }
+      /** The summary the clone printed, its journal gone: with the change among its `dates`, or on its own. */
+      function byItsSummary(dates: Record<string, unknown>): void {
+        keepSummary();
+        const summary = JSON.parse(readFileSync(given, 'utf8')) as { result: object };
+        Object.assign(summary.result, {
+          remapTable: Object.fromEntries(
+            [ACCOUNT, ...ORDERS, ...TASKS].map(({ source, target }) => [source, target]),
+          ),
+          createdByObject: [
+            { objectApiName: 'Account', sourceIds: [ACCOUNT.source] },
+            { objectApiName: 'Order', sourceIds: ORDERS.map(({ source }) => source) },
+            { objectApiName: 'Task', sourceIds: TASKS.map(({ source }) => source) },
+          ],
+          ...dates,
+        });
+        Object.assign(summary, { elapsedMs: 60_000, finishedAt: at(sec(60)) });
+        writeFileSync(given, JSON.stringify(summary), 'utf8');
+        rmSync(journal);
+      }
+
+      it('goes with the order when nothing told it from the clone’s own', async () => {
+        await clonedAs(false);
+        expect(counts((await remove('10:05:00')).objects)).toEqual(NOTHING_LEFT);
+      });
+
+      it('stays with the order, and the account under it, by the journal', async () => {
+        await clonedAs(true);
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        expect(org.all('Order')).toMatchObject([{ Id: ORDERS[1].target, ...typed }]);
+        await remove('10:06:00', '--include-changed');
+        expect(left()).toEqual({});
+      });
+
+      it.each([
+        ['which dates the clone', true],
+        ['which could not date it', false],
+      ])('stays with the order by the summary alone, %s', async (_, dated) => {
+        await clonedAs(false);
+        const changedAsItWrote = [ORDERS[1].target];
+        byItsSummary(
+          dated
+            ? { writtenBetween: { first: at(sec(1)), last: at(sec(43)), changedAsItWrote } }
+            : { changedAsItWrote },
+        );
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+      });
     });
 
     it('leaves the account it linked to as a colleague changed it while the clone wrote under it', async () => {

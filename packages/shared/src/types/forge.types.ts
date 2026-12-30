@@ -2915,6 +2915,8 @@ export interface ForgeRemovalPlan {
   cancelled?: true;
   /** When the target dated the run's writes, when it could tell. */
   writtenBetween?: ForgeWrittenBetween;
+  /** Of a run it could not date: see `ForgeExecutionResult.changedAsItWrote`. */
+  changedAsItWrote?: string[];
   /**
    * The run this one retried or resumed, by its `forgeId`
    * (`ForgeExecutionResult.retryOf`): what ties the parts of one run together
@@ -4729,6 +4731,12 @@ export interface ForgeExecutionResult {
    * and from `timestamp` instead.
    */
   writtenBetween?: ForgeWrittenBetween;
+  /**
+   * Of a run whose dates could not be read back, the records someone changed
+   * while a call of it waited to go again, which `writtenBetween` names of
+   * any other run. Absent when no call told one.
+   */
+  changedAsItWrote?: string[];
   /**
    * The calls to Salesforce the run made, as it counted them: the record
    * types it read from both orgs before it started, its reads and each

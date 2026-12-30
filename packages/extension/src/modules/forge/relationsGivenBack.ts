@@ -80,6 +80,8 @@ export interface LeftByTheRun {
   acceptNotVisible?: boolean;
   /** When the earlier removals of the run ran on the org's clock, and as whom: they empty relations too. */
   removals?: ReadonlyArray<{ start: number; end: number; user: string }>;
+  /** By key, those someone changed as the run wrote, whoever the org names and whenever. */
+  changedAsItWrote?: ReadonlySet<string>;
   /** When this one began, and as whom: what its own calls date anew is no one's change. */
   now?: { start: number; user: string };
 }
@@ -329,14 +331,17 @@ async function readRelations(
 
 /** What a relation as read says: when it was last modified, and why it is left as it is, if it is. */
 function relationRead(
-  { fields, fills }: RelationOfTheRun,
+  { id, fields, fills }: RelationOfTheRun,
   row: Readonly<Record<string, unknown>>,
   run: LeftByTheRun,
 ): RecordRead<LeftAsItIs> {
   const now = { at: row['LastModifiedDate'], by: row['LastModifiedById'] };
   const at = orgDateOf(row);
   if (heldStill(row, [...fields]).length === 0) return { at, theirs: 'empty' };
-  if (!run.includeChanged && !leftByTheRun(fills, now, run)) return { at, theirs: 'changed' };
+  const theirs = run.changedAsItWrote?.has(id.slice(0, 15)) === true;
+  if (!run.includeChanged && (theirs || !leftByTheRun(fills, now, run))) {
+    return { at, theirs: 'changed' };
+  }
   return { at };
 }
 

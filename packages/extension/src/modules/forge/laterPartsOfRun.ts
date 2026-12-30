@@ -85,7 +85,11 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
   return {
     span: entry.writtenBetween
       ? spanDatedOf(entry.writtenBetween)
-      : { runDurationMs: entry.duration, runRecordedAt: new Date(entry.timestamp) },
+      : {
+          runDurationMs: entry.duration,
+          runRecordedAt: new Date(entry.timestamp),
+          ...(entry.changedAsItWrote ? { changedAsItWrote: entry.changedAsItWrote } : {}),
+        },
     ...(wrote.length > 0 ? { wrote } : {}),
     ...(linked.length > 0 ? { linked } : {}),
     ...(found ? { found } : {}),

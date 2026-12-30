@@ -16,6 +16,7 @@ import {
 } from './cloneRunParts';
 import { partsTaken } from './clone/remove.js';
 import { lastModifiedLine } from '../src/modules/forge/changedWhileWriting.js';
+import { changedAsItWroteLine } from '../src/modules/forge/journalChanges.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const at = (time: string): string => `2026-10-01T${time}.000Z`;
@@ -255,6 +256,32 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
 
     expect(parts.map((part) => part.lastModified)).toEqual([lastModified, undefined]);
     expect(machineSpanOf(parts[0])?.lastModified).toEqual(lastModified);
+  });
+
+  it('says of each part the records someone changed as it wrote, for the removal of any to read', async () => {
+    const [account, contact] = [id('001', 901), id('003', 901)];
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('001', 1), account, 'Account'],
+      { end: { status: 'cancelled', forgeId: 'run#0', at: at('10:00:05') } },
+      { part: { n: 1, startedAt: at('10:02:00') } },
+      ['c', id('003', 1), contact, 'Contact'],
+      ['p', account, 'ParentId'],
+      JSON.parse(changedAsItWroteLine([contact])),
+      JSON.parse(changedAsItWroteLine([account])),
+      { end: { status: 'success', forgeId: 'run#1', at: at('10:02:05') } },
+    ]);
+
+    const parts = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(parts.map((part) => part.changedAsItWrote)).toEqual([undefined, [contact, account]]);
+    expect(machineSpanOf(parts[0])?.changedAsItWrote).toBeUndefined();
+    expect(machineSpanOf(parts[1])?.changedAsItWrote).toEqual([contact, account]);
+    // To the removal of the first part alone, the second says it with what it wrote.
+    expect(laterPartsOf(parts, 0).map(({ span }) => span.changedAsItWrote)).toEqual([
+      [contact, account],
+    ]);
   });
 
   it('says of each part how its writes found and left the records of the parts before it, or that it kept nothing of it', async () => {
