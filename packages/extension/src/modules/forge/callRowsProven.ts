@@ -14,7 +14,7 @@
  * So a record matched is the call's when it was created while the call may
  * have run, and as a call creates:
  *
- * - with others of the same call, all within {@link SAME_SAVE_MS}: a call is
+ * - with others of the same call, all within `SAME_SAVE_MS`: a call is
  *   one save, and records typed by hand come one at a time. They are every row
  *   the call is still owed, or the fields compared tell one record from
  *   another ({@link tellsRecords});
@@ -24,7 +24,8 @@
  *   keep, a record alone may be a person's.
  *
  * When two groups of records hold different rows of one call, one is not the
- * call's, and nothing says which. What is not proven stays in the target,
+ * call's, and nothing says which, but for a call that went several times: one save
+ * each time (`callSaves.ts`). What is not proven stays in the target,
  * counted among the rows it may hold, and is named by its id.
  *
  * Another clone writes as a call does, in one save: nothing here tells its
@@ -34,7 +35,8 @@
  */
 
 import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
-import { SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
+import { ofSend, savesOf, savesTogether } from './callSaves.js';
+import { TIE_LEAD_MS } from './sweepTies.js';
 
 /**
  * How long after its call went a record alone is still the call's: less than
@@ -90,8 +92,10 @@ export function tellsRecords(
 export interface MatchedCall {
   /** Its rows no record was named of yet. */
   rows: number;
-  /** When it went, by the org's clock. */
+  /** When it went, the first time of several, by the org's clock. */
   went: number;
+  /** When each of its sends went, of a call that went several times. */
+  sends?: readonly number[];
   /** Whether that clock is as the run read it as it wrote: read since, it dates the call roughly. */
   clockKept: boolean;
   /** Whether what was compared tells one record from another ({@link tellsRecords}): asked when it matters. */
@@ -107,23 +111,23 @@ export async function writtenByTheCall<T extends { created: number }>(
   matched: readonly T[],
   call: MatchedCall,
 ): Promise<Set<T>> {
-  const { went, clockKept } = call;
+  const { went, sends = [went], clockKept } = call;
+  const last = sends.at(-1) ?? went;
   const lead = clockKept ? TIE_LEAD_MS : ROUGHLY_MS;
   const whileItRan = matched.filter(
-    ({ created }) => created >= went - lead && created <= went + LONGEST_CALL_MS + lead,
+    ({ created }) => created >= went - lead && created <= last + LONGEST_CALL_MS + lead,
   );
-  const saves: T[][] = [];
-  for (const one of [...whileItRan].sort((a, b) => a.created - b.created)) {
-    const save = saves.at(-1);
-    if (save && one.created - save[0].created <= SAME_SAVE_MS) save.push(one);
-    else saves.push([one]);
-  }
-  const together = saves.filter((save) => save.length > 1);
-  if (together.length > 1) return new Set();
-  const proven =
-    together[0] ??
-    (clockKept ? saves.find(([{ created }]) => created <= went + ALONE_WITHIN_MS) : undefined);
-  if (!proven) return new Set();
-  const whole = proven.length > 1 && proven.length === call.rows;
-  return whole || (await call.tells()) ? new Set(proven) : new Set();
+  const saves = savesOf(whileItRan);
+  const together = savesTogether(saves, sends);
+  if (!together) return new Set();
+  /** The record alone that a send went with, unless one of those groups is that send's. */
+  const alone = (sent: number, nth: number): T[] => {
+    const itsOwn = saves.filter((save) => ofSend(save, sends, nth));
+    if (!clockKept || itsOwn.some((save) => together.includes(save))) return [];
+    return itsOwn.find(([{ created }]) => created <= sent + ALONE_WITHIN_MS) ?? [];
+  };
+  const proven = new Set([...together.flat(), ...sends.flatMap(alone)]);
+  if (proven.size === 0) return proven;
+  const whole = proven.size > 1 && proven.size === call.rows;
+  return whole || (await call.tells()) ? proven : new Set();
 }

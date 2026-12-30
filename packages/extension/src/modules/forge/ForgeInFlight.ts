@@ -1435,7 +1435,7 @@ export async function reconcileInFlight(
 ): Promise<InFlightReconciliation> {
   const outcome = noCallsInFlight();
   // The calls left open, the jobs they went as, and the journal's last time.
-  const open = new Map<string, { offset: number; length: number; firstAt: number }>();
+  const open = new Map<string, { offset: number; length: number; sends: number[] }>();
   const jobs = new Map<string, string>();
   /** Of the calls of feed items left open, what each says of its rows: see {@link writtenAside}. */
   const feedPosts = new Map<string, string[]>();
@@ -1473,10 +1473,10 @@ export async function reconcileInFlight(
     if (line.text.startsWith(`["${SENT_TAG}"`)) {
       const call = sentCallOf(line.text);
       if (call) {
-        // Of a call that went on with one more send, a line each: the last tells
-        // when it may end, and what any created is looked for from the first.
-        const firstAt = open.get(call.callId)?.firstAt ?? call.at;
-        open.set(call.callId, { offset: line.offset, length: line.length, firstAt });
+        // Of a call that went several times, a line each: the last tells when
+        // it may end, and what any created is looked for from the first.
+        const sends = [...(open.get(call.callId)?.sends ?? []), call.at];
+        open.set(call.callId, { offset: line.offset, length: line.length, sends });
         last = Math.max(last, call.at);
       }
       continue;
@@ -1587,6 +1587,10 @@ export async function reconcileInFlight(
     }
   }
 
+  /** When each send of a call went, its line dating the last. */
+  const sendsOf = ({ callId, at }: { callId: string; at: number }): number[] =>
+    open.get(callId)?.sends ?? [at];
+
   // The runs of this machine beside the calls looked for by their records.
   // The same rows cloned again, the first call having written nothing, left
   // records of the same values, in one save, that the first run took for its
@@ -1596,7 +1600,7 @@ export async function reconcileInFlight(
     calls
       .filter(({ callId }) => !byJob.has(callId))
       .filter(({ rows }) => rows.some(({ sourceId }) => !mapped.has(sourceId)))
-      .map(({ at }) => callSpan(at, at + ahead(at))),
+      .map((call) => callSpan(call.at, call.at + ahead(call.at), sendsOf(call)[0])),
     target,
   );
   for (const run of beside) for (const id of createdBy(run)) named.add(id.slice(0, 15));
@@ -1656,7 +1660,7 @@ export async function reconcileInFlight(
       }
       if (user === undefined)
         throw new Error(`the user the run writes as is not known: ${userUnread}`);
-      const firsts = ofObject.map(({ callId, at }) => open.get(callId)?.firstAt ?? at);
+      const firsts = ofObject.map((call) => sendsOf(call)[0]);
       const from = Math.min(...firsts.map((at) => at + ahead(at))) - IN_FLIGHT_LEAD_MS;
       const to = last + ahead(last) + IN_FLIGHT_TRAIL_MS;
       // A run that writes the source's audit fields dates its records by the
@@ -1728,7 +1732,9 @@ export async function reconcileInFlight(
     ): Promise<number> => {
       const rows = rowsLeft.find((one) => one.call === call)?.rows.length ?? 0;
       const went = call.at + ahead(call.at);
-      const runs = runsThatMayHaveWritten(beside, objectApiName, callSpan(call.at, went));
+      const sends = sendsOf(call);
+      const during = callSpan(call.at, went, sends[0]);
+      const runs = runsThatMayHaveWritten(beside, objectApiName, during);
       const written = await writtenByTheCall(
         // While another run may have written them, nothing says the call did.
         (runs.length > 0 ? [] : matched).map(({ row, candidate }) => ({
@@ -1738,7 +1744,8 @@ export async function reconcileInFlight(
         })),
         {
           rows,
-          went,
+          went: sends[0] + (went - call.at),
+          sends: sends.map((at) => at + (went - call.at)),
           clockKept: aheadAt(clock, call.at) !== undefined,
           tells: async () => {
             if (call.upsertField !== undefined) return true;

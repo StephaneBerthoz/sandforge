@@ -1242,6 +1242,26 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
     ]);
   });
 
+  it('takes what each send of a call created, killed in its third before the org made anything of it', async () => {
+    const lines = upsertJournal([1, 2, 3, 4, 5]).split('\n');
+    const sent = lines.find((line) => line.startsWith('["x"')) ?? '';
+    const time = (minutes: number): string =>
+      new Date(Date.parse(SENT_AT) + minutes * 60_000).toISOString();
+    const again = [4, 8].map((minutes) => sent.replace(SENT_AT, time(minutes)));
+    expect(new Set([sent, ...again]).size).toBe(3);
+    const file = memoryRunFile([...lines.slice(0, -1), ...again, ''].join('\n'));
+    // Two rows by the first send, two by the second, seconds after it went.
+    const made = [1, 2, 3, 4].map((n) => {
+      const CreatedDate = new Date(Date.parse(time(n < 3 ? 0 : 4)) + 30_000).toISOString();
+      return { Id: target(n), ...upserted(n), CreatedDate, SystemModstamp: CreatedDate };
+    });
+
+    const outcome = await reconcileInFlight(file, targetHolding(made));
+
+    expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 4 }]);
+    expect(outcome.alike ?? []).toEqual([]);
+  });
+
   it('counts an upsert call under way among the calls a journal names no answer of', () => {
     expect(callsInFlight(memoryRunFile(upsertJournal([1, 2])))).toBe(1);
   });

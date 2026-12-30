@@ -85,7 +85,7 @@ export interface InFlightCall {
   rows: number;
   /** When it went, on this machine's clock. */
   at: string;
-  /** When the first of its sends went, `at` dating the last: see {@link SyncRunCall.firstAt}. */
+  /** When the first of its sends went, `at` dating the last: see {@link SyncRunCall.sends}. */
   firstAt?: string;
   /**
    * Set for an upsert whose every row went to a record the run's file names:
@@ -178,11 +178,11 @@ export function restCallsOpen(
   run: Partial<Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>>,
 ): InFlightCall[] {
   const call = run.inFlight;
-  const named = ({ objectApiName, rows, at, firstAt, gone }: SyncRunCall): InFlightCall => ({
+  const named = ({ objectApiName, rows, at, sends, gone }: SyncRunCall): InFlightCall => ({
     objectApiName,
     rows,
     at,
-    ...(firstAt !== undefined ? { firstAt } : {}),
+    ...(sends !== undefined ? { firstAt: sends[0] } : {}),
     ...(gone !== undefined ? { gone } : {}),
   });
   const underWay =
@@ -192,6 +192,16 @@ export function restCallsOpen(
     broke: true,
   }));
   return [...underWay, ...broken];
+}
+
+/** When each send of a call a run's file names went, of one that went several times. */
+function sendsOfCall(
+  run: Pick<SyncRunKept, 'inFlight' | 'brokenCalls'>,
+  call: Pick<InFlightCall, 'objectApiName' | 'at'>,
+): string[] | undefined {
+  return [run.inFlight, ...(run.brokenCalls ?? [])].find(
+    (one) => one?.objectApiName === call.objectApiName && one.at === call.at,
+  )?.sends;
 }
 
 /** The most records of its object the call can have made: its rows, less those a record in the org is named for. */
@@ -527,10 +537,12 @@ export async function sweepInputOfRun(
       ? {
           calls: calls.map(({ objectApiName, at }) => {
             const ahead = aheadAt(run.clock, at);
+            const sends = sendsOfCall(run, { objectApiName, at });
             const prints = printsOfCall(run[CALL_PRINTS], { objectApiName, at });
             return {
               objectApiName,
               at,
+              ...(sends !== undefined ? { sends } : {}),
               ...(ahead !== undefined ? { ahead } : {}),
               ...(prints ? { prints } : {}),
             };

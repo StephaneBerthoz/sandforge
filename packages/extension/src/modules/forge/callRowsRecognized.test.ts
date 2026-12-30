@@ -199,6 +199,27 @@ describe('the records of a call no answer came for', () => {
     ).toEqual({ ofCall: [], alike: [0, 1] });
   });
 
+  it('are those of each send of a call that went on with one more, a save each time', () => {
+    const rows = [ACME, GLOBEX, INITECH, { Name: 'Hooli', Phone: '04' }];
+    const at = (...seconds: number[]) => seconds.map((s, n) => ({ seconds: s, row: rows[n] }));
+    const last = WENT + 480_000;
+    const twice = { ...call(rows), sends: [WENT, last], ended: last + 600_000 };
+
+    expect(told([twice], at(5, 5, 520, 520), twice.ended)).toEqual({
+      ofCall: [0, 1, 2, 3],
+      alike: [],
+    });
+    // Sent once, one of two groups is not the call's, and nothing says which.
+    expect(told([{ ...twice, sends: undefined }], at(5, 5, 520, 520), twice.ended)).toEqual({
+      ofCall: [],
+      alike: [0, 1, 2, 3],
+    });
+    expect(told([twice], at(5, 5, 90, 90), twice.ended).ofCall).toEqual([]);
+    // Killed in its third send, both groups made before it went.
+    const thrice = { ...twice, sends: [WENT, WENT + 60_000, last] };
+    expect(told([thrice], at(5, 5, 90, 90), thrice.ended).ofCall).toEqual([0, 1, 2, 3]);
+  });
+
   it('are not told by a status or a tick alone, which many records share', () => {
     const rows = [{ Rating: 'Hot' }, { Rating: 'Cold' }];
     expect(fieldsToCompare([call(rows)], FIELDS)).toEqual([]);

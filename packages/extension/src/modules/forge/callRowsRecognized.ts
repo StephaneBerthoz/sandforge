@@ -26,7 +26,8 @@
  *   {@link SAME_SAVE_MS}. A call is one save, all its records dated together;
  *   records typed by hand come one at a time, seconds apart at the least;
  * - no other group of records so created holds other rows of the call: a
- *   file loaded again by another tool goes in the batches of that tool;
+ *   file loaded again by another tool goes in the batches of that tool. A call
+ *   that went several times makes one each time (`callSaves.ts`);
  * - and no other run of this machine whose records are not all named may have
  *   written that object in the time of the call (`runsBesideCalls.ts`): the same
  *   page imported again, from another window or a terminal, leaves the same
@@ -52,15 +53,18 @@ import {
   type PrintedShape,
   type RowPrints,
 } from '../../core/common/rowPrints.js';
+import { savesOf, savesTogether } from './callSaves.js';
 import { SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 
 /** A call no answer came for, with the prints of its rows, on the org's clock. */
 export interface PrintedCall {
   objectApiName: string;
   prints: RowPrints;
-  /** When it went, and when the org can no longer be running it, in epoch milliseconds. */
+  /** When it went, the first time of several, and when the org can no longer be running it, in epoch milliseconds. */
   went: number;
   ended: number;
+  /** When each of its sends went, of a call that went several times. */
+  sends?: readonly number[];
   /**
    * The other runs of this machine that may have written its object
    * meanwhile, whose records nothing names (`runsBesideCalls.ts`): while there is
@@ -227,7 +231,7 @@ export function callRowsAmong(
     matches.push(match);
   }
 
-  for (const [call, { beside }] of over.entries()) {
+  for (const [call, { beside, sends }] of over.entries()) {
     if (beside?.length) continue;
     // One row, one record: a row sent twice, or there twice, proves neither.
     const proven = matches.filter(
@@ -237,11 +241,8 @@ export function callRowsAmong(
         records.get(match.print) === 1 &&
         match.candidate.modified <= match.candidate.created + SAME_SAVE_MS,
     );
-    const together = savesOf(proven.map(({ candidate }) => candidate)).filter(
-      (save) => save.length > 1,
-    );
-    if (together.length !== 1) continue;
-    for (const { id } of together[0]) {
+    const together = savesTogether(savesOf(proven.map(({ candidate }) => candidate)), sends) ?? [];
+    for (const { id } of together.flat()) {
       found.ofCall.add(id);
       found.alike.delete(id);
     }
@@ -297,15 +298,4 @@ export async function rowsOfCalls(
     ),
   );
   return callRowsAmong(ofObject, within, values, fields, readAt);
-}
-
-/** Records in the groups they were created in: each within {@link SAME_SAVE_MS} of the first of its group. */
-function savesOf(candidates: readonly CallCandidate[]): CallCandidate[][] {
-  const saves: CallCandidate[][] = [];
-  for (const candidate of [...candidates].sort((a, b) => a.created - b.created)) {
-    const save = saves.at(-1);
-    if (save && candidate.created - save[0].created <= SAME_SAVE_MS) save.push(candidate);
-    else saves.push([candidate]);
-  }
-  return saves;
 }

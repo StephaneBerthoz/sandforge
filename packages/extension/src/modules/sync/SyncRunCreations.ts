@@ -1077,11 +1077,11 @@ export interface SyncRunCall {
   rows: number;
   at: string;
   /**
-   * Of an upsert sent several times, `at` dating the last, when the first
+   * Of an upsert sent several times, `at` dating the last, when each of them
    * went: with no post asked for, it goes on through REST with the rows XML
    * does not carry, the others created already.
    */
-  firstAt?: string;
+  sends?: string[];
   /** The Bulk API job it is, once the org opened it: what its records are read back by. */
   job?: string;
   /** Set for an upsert: only the rows the org created are the run's. */
@@ -1168,7 +1168,13 @@ export interface SyncRunKept
    * written is in the org and in no file, which a removal that finds nothing
    * to remove says (`callsAcceptedSaid`).
    */
-  callsAccepted?: Array<{ objectApiName: string; at: string; settledAt: string }>;
+  callsAccepted?: Array<{
+    objectApiName: string;
+    at: string;
+    /** When the first of its sends went, `at` dating the last. */
+    firstAt?: string;
+    settledAt: string;
+  }>;
   /**
    * The Bulk API jobs the person settled at their word (`--accept-unread-job`),
    * as each was sent: what they made is in the org and in no file. Absent when
@@ -1583,7 +1589,7 @@ export function readRunFile(
         objectApiName: object,
         rows,
         at,
-        ...(before ? { firstAt: before.firstAt ?? before.at } : {}),
+        ...(before ? { sends: [...(before.sends ?? [before.at]), at] } : {}),
         ...(job !== undefined ? { job } : {}),
         ...(upsert ? { upsert } : {}),
       };
@@ -1599,15 +1605,15 @@ export function readRunFile(
       const { object, rows, at, brokeAt } = broken.data.broken;
       wrote(brokeAt, false);
       times.answered(object, brokeAt);
-      const firstAt =
-        inFlight !== undefined && isCall(inFlight, object, at) ? inFlight.firstAt : undefined;
+      const sends =
+        inFlight !== undefined && isCall(inFlight, object, at) ? inFlight.sends : undefined;
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
       // Two calls of one object that went in the same millisecond, and broke:
       // named as one, of the rows of both.
       const same = brokenCalls.get(callKey(object, at));
       if (same) same.rows += rows;
       else {
-        const call = { objectApiName: object, rows, at, ...(firstAt ? { firstAt } : {}) };
+        const call = { objectApiName: object, rows, at, ...(sends ? { sends } : {}) };
         brokenCalls.set(callKey(object, at), call);
       }
       continue;
@@ -1615,8 +1621,13 @@ export function readRunFile(
     const callSettled = callSettledSchema.safeParse(value);
     if (callSettled.success) {
       const { object, at, by, settledAt } = callSettled.data.callSettled;
-      if (by === 'accepted') callsAccepted.push({ objectApiName: object, at, settledAt });
-      if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
+      const itself = inFlight !== undefined && isCall(inFlight, object, at);
+      const { sends } = (itself ? inFlight : brokenCalls.get(callKey(object, at))) ?? {};
+      if (by === 'accepted') {
+        const from = sends ? { firstAt: sends[0] } : {};
+        callsAccepted.push({ objectApiName: object, at, ...from, settledAt });
+      }
+      if (itself) inFlight = undefined;
       brokenCalls.delete(callKey(object, at));
       continue;
     }

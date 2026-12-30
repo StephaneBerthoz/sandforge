@@ -9,8 +9,16 @@
  */
 
 import { unansweredWrite, type UnansweredWrite } from '../forge/runsBesideCalls.js';
-import { restCallsOpen } from './inFlightCall.js';
+import { restCallsOpen, type InFlightCall } from './inFlightCall.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
+
+/** When the org may have run a call, from the first of its sends on. */
+const whenItRan = ({
+  objectApiName,
+  at,
+  firstAt,
+}: Pick<InFlightCall, 'objectApiName' | 'at' | 'firstAt'>): UnansweredWrite =>
+  unansweredWrite({ objectApiName, at, ...(firstAt !== undefined ? { firstAt } : {}) });
 
 /**
  * The calls and the jobs of a run that name no record they made: those no
@@ -28,7 +36,7 @@ export function openWritesOf(
   const calls = [...restCallsOpen(run), ...(run.callsAccepted ?? [])];
   const jobs = [...(run.jobs ?? []), ...(run.jobsAccepted ?? [])];
   return [
-    ...calls.map(({ objectApiName, at }) => unansweredWrite({ objectApiName, at })),
+    ...calls.map(whenItRan),
     ...jobs.map(({ objectApiName, at, job = '' }) => unansweredWrite({ objectApiName, at, job })),
   ];
 }
@@ -37,7 +45,7 @@ export function openWritesOf(
 export function callSpansOf(
   run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
 ): UnansweredWrite[] {
-  return restCallsOpen(run).map(({ objectApiName, at }) => unansweredWrite({ objectApiName, at }));
+  return restCallsOpen(run).map(whenItRan);
 }
 
 /** The configuration a seed's file names, the panel's and the command line's. */

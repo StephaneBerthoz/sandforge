@@ -74,9 +74,14 @@ export interface OtherRun {
 /**
  * When the org may have run a call sent at `sent` by this machine's clock and
  * at `went` by the org's: the other runs are dated by the one or by the other.
+ *
+ * @param first - When the first of its sends went, by this machine's clock, `sent` being the last.
  */
-export function callSpan(sent: number, went: number): Span {
-  return { from: Math.min(sent, went), to: Math.max(sent, went) + LONGEST_CALL_MS };
+export function callSpan(sent: number, went: number, first = sent): Span {
+  return {
+    from: first + Math.min(0, went - sent),
+    to: Math.max(sent, went) + LONGEST_CALL_MS,
+  };
 }
 
 /** The records a run names as its own making, those it only wrote over left out. */
@@ -92,17 +97,20 @@ export function createdBy({ ids, wroteOver = [] }: OtherRun): string[] {
  */
 export type RunsDuring = (calls: Span) => Promise<readonly OtherRun[]>;
 
-/** When the org may have run a call sent `at`, or the Bulk API job it went as: ten minutes, or a day. */
+/**
+ * When the org may have run a call sent `at`, or the Bulk API job it went as:
+ * ten minutes, or a day; from `firstAt` on, of a call that went several times.
+ */
 export function unansweredWrite(call: {
   objectApiName: string;
   at: string;
+  firstAt?: string;
   job?: string;
 }): UnansweredWrite {
-  const from = Date.parse(call.at);
   return {
     objectApiName: call.objectApiName,
-    from,
-    to: from + (call.job === undefined ? LONGEST_CALL_MS : JOB_COUNTED_MS),
+    from: Date.parse(call.firstAt ?? call.at),
+    to: Date.parse(call.at) + (call.job === undefined ? LONGEST_CALL_MS : JOB_COUNTED_MS),
   };
 }
 

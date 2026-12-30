@@ -72,6 +72,17 @@ describe('SyncRunCreations — what tells the records of a call no answer came f
         fields: ['LastName'],
       }),
     ]);
+    // Said again as it goes on with one more send, it is known by the date of that one.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 480_000 });
+    await recorder.sending('Contact', 2, { sent: rows(), upsert: true });
+    const again = await store.get(RUN);
+    expect(again?.[CALL_PRINTS]).toEqual([expect.objectContaining({ at: again?.inFlight?.at })]);
+    expect(again?.inFlight?.at).not.toBe(run?.inFlight?.at);
+    // And each of its sends by its own, which its records are told apart by.
+    vi.setSystemTime(Date.now() + 60_000);
+    await recorder.sending('Contact', 2, { sent: rows(), upsert: true });
+    const thrice = (await store.get(RUN))?.inFlight;
+    expect(thrice?.sends).toEqual([run?.inFlight?.at, again?.inFlight?.at, thrice?.at]);
     // Carried under a symbol: nothing that writes a run out writes them.
     expect(JSON.stringify(run)).not.toContain('shapes');
   });

@@ -461,6 +461,8 @@ export interface SweepInput {
   calls?: ReadonlyArray<{
     readonly objectApiName: string;
     readonly at: string;
+    /** When each of its sends went, `at` dating the last, of a call that went several times. */
+    readonly sends?: readonly string[];
     ahead?: number;
     prints?: RowPrints;
   }>;
@@ -1016,21 +1018,25 @@ async function callEndsOf(
   const orgNow = epochOf(await org.serverTime().catch(() => undefined));
   if (Number.isFinite(orgNow)) listing.readAt = new Date(orgNow).toISOString();
   const aheadNow = orgNow - (before + Date.now()) / 2;
-  for (const { objectApiName, at, ahead, prints } of calls) {
+  for (const { objectApiName, at, sends = [at], ahead, prints } of calls) {
     const sent = epochOf(at);
     const went = sent + (ahead ?? aheadNow);
+    const first = epochOf(sends[0]);
     const end = went + LONGEST_CALL_MS;
     const key = objectApiName.toLowerCase();
     if (!Number.isFinite(end)) continue;
     ends.set(key, Math.max(end, ends.get(key) ?? end));
     // By either clock: the other runs are dated by this machine's, or by the org's.
-    const during = callSpan(sent, went);
+    const during = callSpan(sent, went, first);
     const beside = otherRuns.flatMap((run) => {
       const named = mayHaveWritten(run, objectApiName, during);
       if (named) besideCalls.add(run);
       return named ?? [];
     });
-    if (prints) printed.push({ objectApiName, prints, went, ended: end, beside });
+    if (prints) {
+      const each = sends.map((one) => epochOf(one) + (went - sent));
+      printed.push({ objectApiName, prints, went: each[0], sends: each, ended: end, beside });
+    }
   }
   return { ends, printed, besideCalls };
 }

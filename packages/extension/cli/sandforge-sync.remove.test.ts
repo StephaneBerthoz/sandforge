@@ -2308,6 +2308,51 @@ describe('sandforge-sync --remove', () => {
         expect(stdout + exit.stderr()).not.toContain(key);
       });
 
+      it('deletes what each send of an upsert killed in its third made, whose rows it knows', async () => {
+        // Rows refused over a field they empty went again without it, then
+        // those XML does not carry, through REST: each send made two contacts,
+        // the last of them after the kill.
+        const sends = [480_000, 240_000, 0].map((before) =>
+          new Date(Date.parse(at) - before).toISOString(),
+        );
+        const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((n) => `Imported ${n}`);
+        names.forEach((LastName, n) =>
+          org.add(
+            'Contact',
+            { Id: fakeId('003', n + 7), LastName, CreatedById: MEMORY_ORG_USER },
+            new Date(Date.parse(sends[Math.floor(n / 2)]) + 40_000).toISOString(),
+          ),
+        );
+        describeContacts(org, ['LastName']);
+        cut(
+          ...sends.map((sent) => ({
+            sending: { object: 'Contact', rows: 6, at: sent, upsert: true },
+          })),
+        );
+        const key = newPrintKey();
+        const prints = printsOf(
+          key,
+          'Contact',
+          names.map((LastName) => ({ LastName })),
+        );
+        writeFileSync(
+          runFile.replace(/\.ndjson$/, CALL_PRINTS_SUFFIX),
+          JSON.stringify({
+            version: 1,
+            key,
+            calls: [{ object: 'Contact', at, fields: prints?.fields, shapes: prints?.shapes }],
+          }),
+        );
+        stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'sweep' });
+        const left = org.all('Contact').map((row) => row.LastName);
+        expect(left.filter((name) => names.includes(String(name)))).toEqual([]);
+        expect(process.exit).not.toHaveBeenCalled();
+      });
+
       it('deletes none of them when a run of the extension wrote the same rows meanwhile, and says which run it is', async () => {
         // The call wrote nothing: the same page went again two minutes later
         // from the panel, whose records no command line can name.

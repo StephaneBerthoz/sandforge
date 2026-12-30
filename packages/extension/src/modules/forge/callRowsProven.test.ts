@@ -66,6 +66,52 @@ describe('writtenByTheCall', () => {
     expect(ids(await writtenByTheCall(loadedAgain, call(4)))).toEqual([]);
   });
 
+  it('is what each send of a call that went twice created, one save each time', async () => {
+    const twice = (rows: number, tells = true) => ({
+      ...call(rows, { tells }),
+      sends: [WENT, WENT + 8 * MINUTE],
+    });
+    const written = async (rows: number, ...at: number[]): Promise<string[]> =>
+      ids(
+        await writtenByTheCall(
+          at.map((ms, n) => record('abcd'[n], ms)),
+          twice(rows),
+        ),
+      );
+    const again = 8 * MINUTE;
+
+    expect(await written(4, 1_000, 1_000, again + 60_000, again + 60_000)).toEqual([...'abcd']);
+    // The rows left to the second send, one of them alone as it went.
+    expect(await written(3, 1_000, 1_000, again + 1_000)).toEqual([...'abc']);
+    expect(await written(3, 1_000, again + 60_000, again + 60_000)).toEqual([...'abc']);
+    expect(await written(2, 1_000, again + 1_000)).toEqual([...'ab']);
+    // Alone long after either, one may be a person's.
+    expect(await written(3, 1_000, 1_000, again + 60_000)).toEqual([...'ab']);
+    // Two groups in the time of one send: one of them is not the call's.
+    expect(await written(4, 1_000, 1_000, 60_000, 60_000)).toEqual([]);
+    expect(await written(2, again + 9 * MINUTE, again + 9 * MINUTE)).toEqual([...'ab']);
+    expect(await written(2, again + 11 * MINUTE, again + 11 * MINUTE)).toEqual([]);
+  });
+
+  it('is what each send of a call that went three times created, killed in the last or not', async () => {
+    const thrice = { ...call(5), sends: [WENT, WENT + MINUTE, WENT + 2 * MINUTE] };
+    const written = async (...at: number[]): Promise<string[]> =>
+      ids(
+        await writtenByTheCall(
+          at.map((ms, n) => record('abcde'[n], ms)),
+          thrice,
+        ),
+      );
+
+    expect(await written(1_000, 1_000, MINUTE + 1_000, 2 * MINUTE, 2 * MINUTE)).toEqual([
+      ...'abcde',
+    ]);
+    expect(await written(1_000, 1_000, MINUTE, MINUTE)).toEqual([...'abcd']);
+    // Alone, long after the send whose time it is in.
+    expect(await written(1_000, 1_000, MINUTE + 40_000)).toEqual([...'ab']);
+    expect(await written(1_000, 1_000, 30_000, 30_000, MINUTE)).toEqual([]);
+  });
+
   it('is none created before the call went, once it could run no more, or on no date', async () => {
     const pair = (ms: number) => [record('a', ms), record('b', ms)];
     expect(ids(await writtenByTheCall(pair(-MINUTE), call(2)))).toEqual([]);

@@ -54,6 +54,22 @@ describe('openWritesOf', () => {
     expect(openWritesOf(kept(sending, broken, ended, settled('accepted')))).toEqual([call]);
   });
 
+  it('names an upsert that went on with one more send from its first on, settled at a word too', () => {
+    const last = new Date(from + 8 * MINUTE).toISOString();
+    const sends = [AT, last].map((at) => ({
+      sending: { object: 'Account', rows: 30, at, upsert: true },
+    }));
+    const call = { objectApiName: 'Account', from, to: from + 18 * MINUTE };
+    const settled = {
+      callSettled: { object: 'Account', at: last, settledAt: last, by: 'accepted' },
+    };
+
+    expect(openWritesOf(kept(...sends))).toEqual([call]);
+    expect(openWritesOf(kept(...sends, settled))).toEqual([call]);
+    const broken = { broken: { object: 'Account', rows: 30, at: last, brokeAt: last } };
+    expect(openWritesOf(kept(...sends, broken, settled))).toEqual([call]);
+  });
+
   it('names a Bulk API job for a day, answered at a word too, and not once the org told its records', () => {
     const sending = { sending: { object: 'Lead', rows: 300, at: AT, job: JOB } };
     const job = { objectApiName: 'Lead', from, to: from + 24 * 60 * MINUTE };

@@ -109,6 +109,12 @@ describe('unansweredWrite', () => {
     expect(unansweredWrite({ objectApiName: 'Account', at, job: '750' }).to).toBe(
       SENT + 24 * 60 * MINUTE,
     );
+    const firstAt = iso(SENT - 8 * MINUTE);
+    expect(unansweredWrite({ objectApiName: 'Account', at, firstAt })).toEqual({
+      objectApiName: 'Account',
+      from: SENT - 8 * MINUTE,
+      to: SENT + 10 * MINUTE,
+    });
   });
 });
 
@@ -118,6 +124,13 @@ describe('callSpan', () => {
 
     expect(callSpan(SENT, SENT + 3 * MINUTE)).toEqual(during);
     expect(callSpan(SENT + 3 * MINUTE, SENT)).toEqual(during);
+    // From the first of its sends, of a call that went several times.
+    const first = SENT - 8 * MINUTE;
+    expect(callSpan(SENT, SENT + 3 * MINUTE, first)).toEqual({ ...during, from: first });
+    expect(callSpan(SENT + 3 * MINUTE, SENT, first + 3 * MINUTE)).toEqual({
+      ...during,
+      from: first,
+    });
   });
 });
 
