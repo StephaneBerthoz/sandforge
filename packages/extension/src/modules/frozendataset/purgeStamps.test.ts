@@ -14,6 +14,7 @@ const SECOND = '001000000000002AAA';
 const LOADED = '2026-11-03T09:00:00.000+0000';
 const LATER = '2026-11-03T09:10:00.000+0000';
 const USER = '005000000000001';
+const COLLEAGUE = '005000000000002AAA';
 
 /** A read that answers with `rows`, whatever it is asked. */
 const answering = (...rows: Array<Record<string, unknown>>) => vi.fn(async () => rows);
@@ -32,7 +33,22 @@ describe('asTheirLoadLeft', () => {
     expect(await asTheirLoadLeft(read, 'Account', [FIRST, SECOND], datedBy)).toEqual(
       new Map([[FIRST, LOADED]]),
     );
-    expect(read).toHaveBeenCalledWith('Account', ['LastModifiedDate'], [FIRST, SECOND]);
+    expect(read).toHaveBeenCalledWith(
+      'Account',
+      ['LastModifiedDate', 'LastModifiedById'],
+      [FIRST, SECOND],
+    );
+  });
+
+  it('gives whom each was last modified by, for one an update of its load may have dated', async () => {
+    const read = answering(
+      { Id: FIRST, LastModifiedDate: LATER, LastModifiedById: `${USER}AAA` },
+      { Id: SECOND, LastModifiedDate: LATER, LastModifiedById: COLLEAGUE },
+    );
+    const asLeft = (_key: string, _modified: number, by: unknown): boolean => by === `${USER}AAA`;
+    expect(await asTheirLoadLeft(read, 'Account', [FIRST, SECOND], asLeft)).toEqual(
+      new Map([[FIRST, LATER]]),
+    );
   });
 
   it('tells none of a load the target did not date, nor when the read fails, and reads nothing for none', async () => {
@@ -72,23 +88,34 @@ describe('asTheirLoadsLeft', () => {
     row: Record<string, unknown>,
     of = load(),
     user = async (): Promise<string | undefined> => undefined,
+    /** A record, and whom the org says modified it last once that update was read. */
+    { of: id = FIRST, by = row.LastModifiedById } = {},
   ) => {
     const query = vi.fn(async () => ({ totalSize: 1, records: [row] }));
     const asLeft = await asTheirLoadsLeft(
-      new Map([[key(FIRST), Date.parse(LOADED)]]),
-      new Map([[key(FIRST), of]]),
+      new Map([[key(id), Date.parse(LOADED)]]),
+      new Map([[key(id), of]]),
       { query },
       async () => 0,
       user,
     );
-    return asLeft(key(FIRST), Date.parse(LATER));
+    return asLeft(key(id), Date.parse(LATER), by);
   };
 
   it('takes what an update no answer came for left on a record for its load’s, and nothing anyone changed', async () => {
     expect(await asked(order())).toBe(true);
     // Its status changed since, or its last change someone else's.
     expect(await asked(order({ Status: 'Cancelled' }))).toBe(false);
-    expect(await asked(order({ LastModifiedById: '005000000000002AAA' }))).toBe(false);
+    expect(await asked(order({ LastModifiedById: COLLEAGUE }))).toBe(false);
+  });
+
+  it.each([
+    ['the record it was sent, changed once that was read', FIRST],
+    ['one the org dates in the same save', SECOND],
+  ])('takes for a colleague’s what they changed in the same second: %s', async (_which, of) => {
+    expect(await asked(order(), load(), undefined, { of })).toBe(true);
+    expect(await asked(order(), load(), undefined, { of, by: COLLEAGUE })).toBe(false);
+    expect(await asked(order(), load(), undefined, { of, by: null })).toBe(false);
   });
 
   it('reads a load that does not say whom it wrote as by the reload’s own user, and none when that is not told', async () => {
@@ -104,10 +131,11 @@ describe('asTheirLoadsLeft', () => {
 
     const asLeft = await asTheirLoadsLeft(datedBy, new Map(), { query }, ahead, ahead as never);
 
-    expect(asLeft(key(FIRST), Date.parse(LOADED))).toBe(true);
-    expect(asLeft(key(FIRST), Date.parse(LATER))).toBe(false);
+    // Dated no later than its load ended, whoever modified it is told elsewhere.
+    expect(asLeft(key(FIRST), Date.parse(LOADED), COLLEAGUE)).toBe(true);
+    expect(asLeft(key(FIRST), Date.parse(LATER), USER)).toBe(false);
     // A record no load dated is as none left it.
-    expect(asLeft(key(SECOND), Date.parse(LOADED))).toBe(false);
+    expect(asLeft(key(SECOND), Date.parse(LOADED), USER)).toBe(false);
     expect(query).not.toHaveBeenCalled();
     expect(ahead).not.toHaveBeenCalled();
   });
@@ -116,7 +144,7 @@ describe('asTheirLoadsLeft', () => {
 describe('stampsLeft', () => {
   const rows = [
     { Id: FIRST, LastModifiedDate: LATER, LastModifiedById: `${USER}AAA` },
-    { Id: SECOND, LastModifiedDate: LATER, LastModifiedById: '005000000000002AAA' },
+    { Id: SECOND, LastModifiedDate: LATER, LastModifiedById: COLLEAGUE },
   ];
 
   it('is the date of each record the purge’s user modified last, and of none someone else did', async () => {

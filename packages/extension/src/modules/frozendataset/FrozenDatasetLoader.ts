@@ -4868,7 +4868,7 @@ export class FrozenDatasetLoader {
         rows = await this.readRecords(
           options.orgId,
           objectApiName,
-          ['Status', 'LastModifiedDate'],
+          ['Status', 'LastModifiedDate', 'LastModifiedById'],
           ids,
         );
       } catch {
@@ -4885,7 +4885,11 @@ export class FrozenDatasetLoader {
             id: row.Id,
             draft,
             status: String(row.Status),
-            unchanged: plan.asLeft(recordKey(row.Id), epochOf(row.LastModifiedDate)),
+            unchanged: plan.asLeft(
+              recordKey(row.Id),
+              epochOf(row.LastModifiedDate),
+              row.LastModifiedById,
+            ),
           },
         ];
       });

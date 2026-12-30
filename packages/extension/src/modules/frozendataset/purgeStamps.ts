@@ -17,7 +17,7 @@
 
 import type { LookBefore } from '../../core/removal/unlessChanged.js';
 import type { OrgSession } from '../dataops/RecordRemoval.js';
-import { updatesLanded } from '../forge/updatesSent.js';
+import { updatesLanded, type UpdatesLanded } from '../forge/updatesSent.js';
 import type { RunningCallsOrg } from '../sync/unansweredCalls.js';
 import type { PreviousLoad } from './types.js';
 
@@ -36,14 +36,18 @@ type ReadRecords = (
   ids: readonly string[],
 ) => Promise<Array<Record<string, unknown>>>;
 
-/** Whether a record, by its key, that the org dates `modified` is as its load left it. */
-export type AsItsLoadLeft = (key: string, modified: number) => boolean;
+/**
+ * Whether a record, by its key, that the org dates `modified`, and says
+ * `modifiedBy` modified last, is as its load left it.
+ */
+export type AsItsLoadLeft = (key: string, modified: number, modifiedBy: unknown) => boolean;
 
 /**
  * By the date of its load's last write, or of what a removal or a reload left
  * on it since, that `datedBy` holds for each record; and, of a load killed as
  * it gave an order its status back or filled in a lookup, by what that update
- * left, read now of the org (`updatesLanded`).
+ * left, read now of the org (`updatesLanded`). The org dates to the second: a
+ * colleague's change in the one of that update shows by its user alone.
  *
  * @param updatedBy - The records of the loads with an update no answer came
  *   for, each with its load.
@@ -59,17 +63,23 @@ export async function asTheirLoadsLeft(
   user: () => Promise<string | undefined>,
 ): Promise<AsItsLoadLeft> {
   const loads = new Set(updatedBy.values());
-  const landed = new Map<PreviousLoad, Awaited<ReturnType<typeof updatesLanded>>>();
+  const landed = new Map<PreviousLoad, { as?: string; wrote?: UpdatesLanded }>();
   const ahead = loads.size > 0 ? await aheadMs() : Number.NaN;
   for (const load of loads) {
     const parts = [{ sent: load.updatesSent, aheadMs: ahead }];
-    const writtenAs = async (): Promise<string | undefined> => load.runUserId ?? (await user());
-    landed.set(load, await updatesLanded(org, org.ingestJobs, parts, writtenAs));
+    const as = load.runUserId ?? (await user());
+    const wrote = await updatesLanded(org, org.ingestJobs, parts, async () => as);
+    landed.set(load, { ...(as ? { as: recordKey(as) } : {}), ...(wrote ? { wrote } : {}) });
   }
-  return (key, modified) => {
+  return (key, modified, modifiedBy) => {
     if (modified <= (datedBy.get(key) ?? Number.NaN)) return true;
     const load = updatedBy.get(key);
-    return load !== undefined && landed.get(load)?.left(key, modified) === true;
+    const { as, wrote } = (load && landed.get(load)) ?? {};
+    return (
+      wrote?.left(key, modified) === true &&
+      typeof modifiedBy === 'string' &&
+      recordKey(modifiedBy) === as
+    );
   };
 }
 
@@ -86,12 +96,12 @@ export async function asTheirLoadLeft(
 ): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   try {
-    const rows = await read(objectApiName, ['LastModifiedDate'], ids);
+    const rows = await read(objectApiName, ['LastModifiedDate', 'LastModifiedById'], ids);
     return new Map(
-      rows.flatMap(({ Id, LastModifiedDate }): Array<[string, string]> =>
+      rows.flatMap(({ Id, LastModifiedDate, LastModifiedById }): Array<[string, string]> =>
         typeof Id === 'string' &&
         typeof LastModifiedDate === 'string' &&
-        asLeft(recordKey(Id), Date.parse(LastModifiedDate))
+        asLeft(recordKey(Id), Date.parse(LastModifiedDate), LastModifiedById)
           ? [[Id, LastModifiedDate]]
           : [],
       ),
