@@ -10,7 +10,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
-import { maskedValueLines, valuesAheadLines } from './maskedValueLines';
+import { maskedValueLines, valuesAheadLines, type MaskingWayBack } from './maskedValueLines';
 
 type AnsweredObject = DataOpsAnonymizeResponse['payload']['objects'][number];
 
@@ -40,7 +40,8 @@ const AHEAD: MaskedValueAhead[] = [
   { field: 'Badge__c', method: 'nullify', by: 'required', methods: ['fake'] },
 ];
 
-const lines = (...objects: AnsweredObject[]): string[] => maskedValueLines(i18n.t, objects);
+const lines = (...objects: AnsweredObject[]): string[] =>
+  maskedValueLines(i18n.t, objects, { resumable: true, valuesKept: true });
 
 afterEach(async () => {
   await i18n.changeLanguage('en');
@@ -92,9 +93,46 @@ describe('maskedValueLines', () => {
     ]);
   });
 
-  it('says which of the refused records may be masked all the same', () => {
-    expect(lines(contact({ failed: 1, mayBeMasked: 1, mayBeMaskedIds: ['a'] }))).toEqual([
-      '1 Contact record may be masked or not (a): the answer to its update was lost, and it was changed in the org before it could go again. What was typed then is in clear until Resume masks it; a restore gives its values back too.',
+  it('sends to a new masking, not to Resume, where no run is left to resume', () => {
+    const refused = contact({ failed: 2, failedToStay: 2 });
+
+    expect(maskedValueLines(i18n.t, [refused], { resumable: false, valuesKept: true }).at(-1)).toBe(
+      'The org would refuse 2 Contact records again for the same reason. Change in the org what refuses them, then apply the masking again, or mask them with a rule the org takes.',
+    );
+  });
+
+  it.each<[string, MaskingWayBack, string]>([
+    [
+      'that Resume masks what was typed and a restore gives the values back, of a run that kept them',
+      { resumable: true, valuesKept: true },
+      ' What was typed then is in clear until Resume masks it. A restore gives its values back too.',
+    ],
+    [
+      'nothing of a restore, of a run that kept no value',
+      { resumable: true, valuesKept: false },
+      ' What was typed then is in clear until Resume masks it.',
+    ],
+    [
+      'to look in the org or mask again, where Resume is not offered',
+      { resumable: false, valuesKept: true },
+      ' What was typed then is in clear: look at it in the org. Applying the masking again masks it. A restore gives its values back too.',
+    ],
+    [
+      'only that what was typed is in clear, while whether a run is left to resume is not known',
+      { valuesKept: false },
+      ' What was typed then is in clear: look at it in the org.',
+    ],
+    [
+      'neither Resume nor a restore, where the run left neither',
+      { resumable: false, valuesKept: false },
+      ' What was typed then is in clear: look at it in the org. Applying the masking again masks it.',
+    ],
+  ])('says of a record that may be masked %s', (_says, left, then) => {
+    const refused = contact({ failed: 1, mayBeMasked: 1, mayBeMaskedIds: ['a'] });
+
+    expect(maskedValueLines(i18n.t, [refused], left)).toEqual([
+      '1 Contact record may be masked or not (a): the answer to its update was lost, and it was changed in the org before it could go again.' +
+        then,
     ]);
   });
 
@@ -157,6 +195,10 @@ describe('maskedValueLines', () => {
     all.values?.push(value({ by: 'rule', kept: 3, untried: 1, methods: [] }));
     const told = (): string[] => [
       ...lines(all),
+      ...maskedValueLines(i18n.t, [contact({ failed: 2, failedToStay: 2, mayBeMasked: 2 })], {
+        resumable: false,
+        valuesKept: false,
+      }),
       ...valuesAheadLines(i18n.t, [{ objectApiName: 'Lead', otherValues: AHEAD }]),
     ];
     const english = told();

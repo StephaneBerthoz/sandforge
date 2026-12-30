@@ -17,7 +17,11 @@ import type { MaskingObjectNotesSaid } from './readMaskingObjectNotes';
  * activities, may keep, or whose feed the org follows no more, which no masking
  * reads.
  */
-export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
+export const MaskingObjectNotes: React.FC<{
+  said: MaskingObjectNotesSaid;
+  /** Whether Resume carries on the run; left out while that is not known. */
+  resumable?: boolean;
+}> = ({ said, resumable }) => {
   const { t } = useTranslation();
   const contactPoints = said.contactPoints.flatMap(({ field, kind, otherForm, emptied }) => {
     const of = (written: number) => ({ count: written, formatted: formatNumber(written), field });
@@ -60,7 +64,7 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
       : [];
   const lines = [
     ...contactPoints,
-    ...maskedValueLines(t, said.objects),
+    ...maskedValueLines(t, said.objects, { resumable, valuesKept: said.valuesKept }),
     ...neverChangedLines(t, said.objects),
     ...notAllowedLines(t, said.objects),
     ...copies,

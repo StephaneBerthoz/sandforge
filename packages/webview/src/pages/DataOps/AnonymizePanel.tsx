@@ -880,16 +880,22 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
     setResumeOverOf(askedTemplateId);
   }, [resumeIsOver, askedTemplateId]);
   /**
-   * What the backup of a masking that wrote nothing is still for: a resume,
-   * or nothing once no run is left to resume, as when more records were
-   * refused than a resume retries. Neither while that is read, nor of a run
-   * no resume carries on for now, which a line of its own says.
+   * Whether a run is left to resume: none is once more records were refused
+   * than a resume retries. Not known while that is read, nor of a run no
+   * resume carries on for now, which a line of its own says.
    */
-  const keptFor = checkpoint
-    ? 'dataops.snapshot.neededByResume'
+  const resumable = checkpoint
+    ? true
     : coverageRead && selectedCoverage && selectedCoverage.resumeRefused === undefined
-      ? 'dataops.snapshot.notNeeded'
+      ? false
       : undefined;
+  /** What the backup of a masking that wrote nothing is still for: a resume, or nothing. */
+  const keptFor =
+    resumable === undefined
+      ? undefined
+      : resumable
+        ? 'dataops.snapshot.neededByResume'
+        : 'dataops.snapshot.notNeeded';
   const lost = selectedCoverage ? unrestorable(selectedCoverage) : [];
   /**
    * The run in slices of this template left open on the org: a new Apply is
@@ -1377,7 +1383,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {!isApplying && <LeftWithoutCopy objects={leftWithoutCopy} notKept={leftNotKept} />}
                 {!isApplying && createdDuringRun && <CreatedDuringRun said={createdDuringRun} />}
                 {!isApplying && createdByRunUser && <CreatedByRunUser said={createdByRunUser} />}
-                {!isApplying && objectNotes && <MaskingObjectNotes said={objectNotes} />}
+                {!isApplying && objectNotes && (
+                  <MaskingObjectNotes said={objectNotes} resumable={resumable} />
+                )}
                 {/* Whether the run left anything, read against what it kept:
                     of one the org refused whole, the line above says it. */}
                 {verifyFrom !== undefined &&

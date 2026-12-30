@@ -32,6 +32,8 @@ export interface MaskingObjectNotesSaid {
   feedsNotFollowed: readonly string[];
   /** Per object, the values the org did not take as the rules write them, and the records left for it. */
   objects: DataOpsAnonymizeResponse['payload']['objects'];
+  /** Whether the run kept the values it wrote over, for a restore. */
+  valuesKept: boolean;
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
@@ -74,5 +76,6 @@ export function readMaskingObjectNotes(
     activitiesElsewhere: names(answer?.activitiesElsewhere),
     feedsNotFollowed: names(answer?.feedsNotFollowed),
     objects: objects as unknown as MaskingObjectNotesSaid['objects'],
+    valuesKept: typeof answer?.valuesKeptIn === 'string',
   };
 }

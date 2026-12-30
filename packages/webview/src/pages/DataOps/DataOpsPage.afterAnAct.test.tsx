@@ -481,6 +481,38 @@ describe('DataOpsPage once a masking had records refused', () => {
     expect(screen.getByTestId(/^masking-verify-.*-snapshot$/)).toBeInTheDocument();
   });
 
+  it.each([
+    ['a resume and a restore, of a run that left both', true, undefined, 'UntilResume', true],
+    ['a new masking, once no run is left to resume', false, undefined, 'InClear', true],
+    ['no restore, of a run that kept no value', true, null, 'UntilResume', false],
+  ] as const)(
+    'names for a record that may be masked %s',
+    async (_says, resumable, keptIn, typed, restored) => {
+      await openPage();
+      await mask(
+        2,
+        {
+          objects: [{ objectApiName: 'Contact', mayBeMasked: 1, mayBeMaskedIds: ['003A'] }],
+          ...(keptIn === null ? { snapshot: undefined, valuesKeptIn: null } : {}),
+        },
+        resumable,
+      );
+
+      const { maskedValues } = en.dataops;
+      expect(screen.getByTestId('anonymize-object-notes').textContent).toBe(
+        [
+          maskedValues.mayBeMasked_one
+            .replace('{{formatted}}', '1')
+            .replace('{{object}}', 'Contact')
+            .replace('{{ids}}', '003A'),
+          maskedValues[`mayBeMasked${typed}`],
+          ...(resumable ? [] : [maskedValues.mayBeMaskedAnew]),
+          ...(restored ? [maskedValues.mayBeMaskedRestored_one] : []),
+        ].join(' '),
+      );
+    },
+  );
+
   it('verifies no set of slices whose every record was refused', async () => {
     await openPage();
     const refusedSlice = { ...slice(1), rows: 5, refused: 5, state: 'masked' };

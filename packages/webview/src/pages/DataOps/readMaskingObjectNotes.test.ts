@@ -12,6 +12,7 @@ const NOTHING = {
   activitiesElsewhere: [],
   feedsNotFollowed: [],
   objects: [],
+  valuesKept: false,
 };
 
 describe('readMaskingObjectNotes', () => {
@@ -30,6 +31,11 @@ describe('readMaskingObjectNotes', () => {
       feedsNotFollowed: ['Lead'],
     };
     expect(readMaskingObjectNotes(said)).toEqual({ ...NOTHING, ...said });
+  });
+
+  it('knows whether the run kept the values it wrote over', () => {
+    const answer = { valuesKeptIn: 'backup-1' };
+    expect(readMaskingObjectNotes(answer)).toEqual({ ...NOTHING, valuesKept: true });
   });
 
   it('keeps of each object the counts above zero, a refused phone or email by its field', () => {

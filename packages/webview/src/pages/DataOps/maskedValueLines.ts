@@ -25,6 +25,14 @@ const MAY_REPEAT = 'dataops.maskedValues.mayRepeat';
 /** The Ids a line names. */
 const IDS_SAID = 5;
 
+/** What a masking left to come back to. */
+export interface MaskingWayBack {
+  /** Whether Resume carries it on; left out while that is not known. */
+  resumable?: boolean;
+  /** Whether it kept the values first, for a restore. */
+  valuesKept: boolean;
+}
+
 /** Methods to choose from, in the reader's language. */
 export function methodChoice(t: TFunction, methods: readonly AnonymizationMethod[]): string {
   return methods.map((each) => ruleTypeLabel(t, each)).join(', ');
@@ -35,13 +43,26 @@ export function methodChoice(t: TFunction, methods: readonly AnonymizationMethod
  * its rules write them: the field and why, what the records hold there
  * instead, and the method that field takes; then, by their Ids, the records
  * that still hold a value, those that may be masked or not, and those a
- * resume would have refused again.
+ * resume would have refused again. Resume and a restore are named only where
+ * the run left them: a run that kept no value has nothing to give back, and one
+ * the org refused too much of is not resumed.
  */
-export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[]): string[] {
+export function maskedValueLines(
+  t: TFunction,
+  objects: readonly AnsweredObject[],
+  { resumable, valuesKept }: MaskingWayBack,
+): string[] {
   const counted = (key: string, count: number, more: Record<string, string> = {}): string[] =>
     count > 0 ? [t(key, { count, formatted: formatNumber(count), ...more })] : [];
   const named = (ids: readonly string[] = [], records = ids.length): string =>
     ids.slice(0, IDS_SAID).join(', ') + (records > IDS_SAID ? '…' : '');
+  /** What masks what a user typed in a record that may be masked. */
+  const typedSince = resumable
+    ? [t('dataops.maskedValues.mayBeMaskedUntilResume')]
+    : [
+        t('dataops.maskedValues.mayBeMaskedInClear'),
+        ...(resumable === false ? [t('dataops.maskedValues.mayBeMaskedAnew')] : []),
+      ];
   return objects.flatMap((of) => {
     const object = of.objectApiName;
     const values = (of.values ?? []).map(
@@ -90,11 +111,27 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
             }),
           ]
         : []),
-      ...counted('dataops.maskedValues.mayBeMasked', of.mayBeMasked ?? 0, {
-        object,
-        ids: named(of.mayBeMaskedIds, of.mayBeMasked),
-      }),
-      ...counted('dataops.maskedValues.refusedAgain', of.failedToStay ?? 0, { object }),
+      ...((of.mayBeMasked ?? 0) > 0
+        ? [
+            [
+              ...counted('dataops.maskedValues.mayBeMasked', of.mayBeMasked ?? 0, {
+                object,
+                ids: named(of.mayBeMaskedIds, of.mayBeMasked),
+              }),
+              ...typedSince,
+              ...(valuesKept
+                ? counted('dataops.maskedValues.mayBeMaskedRestored', of.mayBeMasked ?? 0)
+                : []),
+            ].join(' '),
+          ]
+        : []),
+      ...counted(
+        resumable === false
+          ? 'dataops.maskedValues.refusedAgainAnew'
+          : 'dataops.maskedValues.refusedAgain',
+        of.failedToStay ?? 0,
+        { object },
+      ),
     ];
   });
 }
