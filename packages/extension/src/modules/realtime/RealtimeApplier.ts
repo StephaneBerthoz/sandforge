@@ -49,7 +49,7 @@ import { pickWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { SessionDeletions, type DeletionsSent } from './sessionDeletions.js';
 import { COPY_FLAG, isCopyForAnInvitee, withoutItsSeries } from '../../core/common/calendarRows.js';
-import { calendarChangesNotWritten, type NotWritten } from './calendarChanges.js';
+import { calendarChangesNotWritten, untoldWords } from './calendarChanges.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -916,8 +916,8 @@ export class RealtimeApplier {
     // A long text sent as a difference is read whole.
     const read = await this.readDiffs(pending, report);
     pending = pending.filter((c) => read.has(c.recordId));
-    const unwritten = await this.leftInTheCalendar(pending, report, false);
-    pending = pending.filter((c) => unwritten.get(c.recordId) !== 'event-copy');
+    const calendar = await this.leftInTheCalendar(pending, report, false);
+    pending = calendar.left;
 
     const keys = await this.keysOf(pending, report, false);
     pending = pending.filter((c) => keys.has(c.recordId));
@@ -972,8 +972,9 @@ export class RealtimeApplier {
         continue;
       }
       if (!row) {
-        if (unwritten.get(change.recordId) === 'series') {
-          report(change, { outcome: 'series' });
+        const notCreated = calendar.notCreated.get(change.recordId);
+        if (notCreated) {
+          report(change, notCreated);
         } else if (this.plan.keyField === 'Id') {
           report(change, {
             outcome: 'failed',
@@ -1236,11 +1237,10 @@ export class RealtimeApplier {
     );
     // Under a common Id a copy taken back is the target's own; by another key,
     // which a copy shares with its event, the event itself would go.
-    const unwritten =
+    const named =
       this.plan.keyField === 'Id'
-        ? new Map<string, NotWritten>()
-        : await this.leftInTheCalendar(changes, report, true);
-    const named = changes.filter((c) => unwritten.get(c.recordId) !== 'event-copy');
+        ? changes
+        : (await this.leftInTheCalendar(changes, report, true)).left;
     const keys = await this.keysOf(named, report, true);
     const pending = named.filter((c) => keys.has(c.recordId));
     const targetRows = await this.readTarget(
@@ -1516,21 +1516,41 @@ export class RealtimeApplier {
     return exists ? record : withoutItsSeries(this.plan.objectApiName, record);
   }
 
-  /** The changes whose record no session creates; one of a copy of an event is reported. */
+  /**
+   * The changes left to write once the copies of events are reported, and by
+   * the source record's id, what one is told whose record the target does not
+   * have, and no session creates. A change of an event the source does not
+   * tell from a copy is reported as failed; under a common Id, the target's
+   * own record tells.
+   */
   private async leftInTheCalendar(
     changes: Change[],
     report: (change: Change, result: ItemResult) => void,
     deleted: boolean,
-  ): Promise<Map<string, NotWritten>> {
-    const left = await calendarChangesNotWritten(
-      this.plan.objectApiName,
-      changes,
-      async (ids, select) => this.readSource(ids, select, deleted),
-    );
-    for (const change of changes) {
-      if (left.get(change.recordId) === 'event-copy') report(change, { outcome: 'event-copy' });
-    }
-    return left;
+  ): Promise<{ left: Change[]; notCreated: ReadonlyMap<string, ItemResult> }> {
+    const object = this.plan.objectApiName;
+    const { notWritten, untold } = await calendarChangesNotWritten(object, changes, {
+      fields: async () =>
+        new Set((await this.deps.source.describe(object)).fields.map(({ name }) => name)),
+      read: (ids, select) => this.readSource(ids, select, deleted),
+    });
+    const notCreated = new Map<string, ItemResult>();
+    const left = changes.filter((change) => {
+      const { recordId } = change;
+      const is = notWritten.get(recordId);
+      if (is === 'series') notCreated.set(recordId, { outcome: 'series' });
+      if (is === 'event-copy') report(change, { outcome: 'event-copy' });
+      const why = this.plan.keyField === 'Id' ? undefined : untold.get(recordId);
+      if (why === undefined) return is !== 'event-copy';
+      const failed: ItemResult = { outcome: 'failed', error: untoldWords(object, why, this.say) };
+      if (why.about === 'series') {
+        notCreated.set(recordId, failed);
+        return true;
+      }
+      report(change, failed);
+      return false;
+    });
+    return { left, notCreated };
   }
 
   /** The fields some change will write, for the target read to fetch alongside. */

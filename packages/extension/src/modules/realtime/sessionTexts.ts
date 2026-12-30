@@ -155,6 +155,14 @@ export const SESSION_TEXTS = {
   sourceKeyBlank: 'The source record has no {field}, so its record in the target cannot be found.',
   sourceDeletedSince: 'The source record could not be read back: it was deleted since.',
 
+  // Why a change of a calendar whose record the source did not tell was not written.
+  copyUntold:
+    "The source did not say whether this is a copy of an event in an invitee's calendar, which shares the key of its event: nothing was written or deleted in the target. {reason}",
+  copyHidden:
+    "The user the source is read as does not see {object}.{field}, which tells a copy of an event in an invitee's calendar from the event, and a copy shares the key of its event: nothing was written or deleted in the target. Give that user read access to it.",
+  seriesUntold:
+    'The source did not say whether this is the row of a whole series, which makes its occurrences again: it was not created in the target. {reason}',
+
   // Why a change of the contact of a person account was not written.
   accountNotHeld:
     'This is the contact of a person account, which the platform writes with its account and never ' +

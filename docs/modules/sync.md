@@ -563,9 +563,13 @@ Before execution, the Review step shows:
   event and one of each copy it keeps in the calendars of the users invited.
   The event is written, and its copies are Salesforce's to make in the target:
   a change of one is shown as not written, with that reason, and the deletion
-  of one never deletes the event by the key they share. A series the target
-  does not have is not created from its own row, which would make every
-  occurrence again: each occurrence is written on its own.
+  of one never deletes the event by the key they share. The session reads in
+  the source which of the two a change is of. When the source refuses that
+  read, or its user does not see `Event.IsChild`, a change of an object matched
+  by another key than its Id writes and deletes nothing: it is shown as failed,
+  with the reason. A series the target does not have is not created from its
+  own row, which would make every occurrence again: each occurrence is written
+  on its own.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied
