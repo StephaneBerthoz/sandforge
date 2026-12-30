@@ -3414,7 +3414,7 @@
   "syncVerify": {
     "action": "Verify what this run wrote",
     "again": "Verify again",
-    "hint": "Reads back from the target what this run created and wrote over, once it has settled: each record, a sample of their lookups and fields against the source records, and the email addresses and phone numbers someone can be reached at. Nothing is written.",
+    "hint": "Reads back from the target what this run created and wrote over, once it has settled: each record, a sample of their lookups and fields against the source records, the names a run that anonymized left in the texts of that sample, and the email addresses and phone numbers someone can be reached at. Nothing is written.",
     "verifying": "Verifying: the target is read again until two readings agree…",
     "created_one": "{{formatted}} created",
     "created_other": "{{formatted}} created",
@@ -3453,7 +3453,12 @@
     "contactPointsKept_one": "{{formatted}} email address or phone number someone can be reached at, kept as the source holds it, as the run was set to:",
     "contactPointsKept_other": "{{formatted}} email addresses or phone numbers someone can be reached at, kept as the source holds them, as the run was set to:",
     "contactPointsUnchecked": "Contact points not all read: {{reason}}",
+    "namesLeft_one": "{{field}} still holds a name of the source, whole or half of it, on {{formatted}} record compared, though the run anonymized this text",
+    "namesLeft_other": "{{field}} still holds a name of the source, whole or half of it, on {{formatted}} records compared, though the run anonymized this text",
+    "namesToRead_one": "{{field}} holds words that may be a name, or say something else, on {{formatted}} record compared: to read again",
+    "namesToRead_other": "{{field}} holds words that may be a name, or say something else, on {{formatted}} records compared: to read again",
     "verdictPartialReachable": "Partial: every record read back is there and every lookup checked holds, but email addresses or phone numbers someone can be reached at are in fields the run should have written unreachable, as listed below.",
+    "verdictPartialNames": "Partial: every record read back is there and every lookup checked holds, but a text the run anonymized still holds a name of the source, as listed below.",
     "verdictPartialUnchecked": "Partial: every record read back is there and every lookup checked holds, but the email addresses and phone numbers were not all read: they are not proven unreachable."
   },
   "syncNotes": {

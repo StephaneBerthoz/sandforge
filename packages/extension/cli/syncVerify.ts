@@ -10,7 +10,7 @@
  * lookup that does not hold, a part that could not be checked, more records
  * created by the run's user during the run than the run wrote, an email address
  * or a phone number someone can be reached at that the run should have written
- * unreachable —, 4 when unstable, 2 on a bad command line or a summary or a
+ * unreachable, a name of the source left in a text it anonymized —, 4 when unstable, 2 on a bad command line or a summary or a
  * file it cannot read, 1 when the verification could not run: the exit codes
  * of `sandforge clone --verify`.
  */
@@ -18,7 +18,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import type { SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
+import {
+  peopleNotLookedForWords,
+  type SyncNamesLeft,
+  type SyncObjectConfig,
+  type SyncRunVerification,
+} from '@sandforge/shared';
 
 import { auditVerifyRun } from './auditTrail.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
@@ -409,7 +414,25 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
             o.shortTexts.join(', '),
         );
       }
+      // The names of the source in the texts it anonymized: fields and counts.
+      const on = (names: readonly SyncNamesLeft[]): string =>
+        names.map((f) => `${f.field} on ${f.records}`).join(', ');
+      if (o.namesLeft) {
+        lines.push(
+          `    a name of the source left, whole or half of it, in ${o.namesLeft.length} text(s) ` +
+            `the run anonymized: ${on(o.namesLeft)} record(s)`,
+        );
+      }
+      if (o.namesToRead) {
+        lines.push(
+          `    to read again, words that may be a name or say something else, in ` +
+            `${o.namesToRead.length} text(s): ${on(o.namesToRead)} record(s)`,
+        );
+      }
     }
+  }
+  for (const words of peopleNotLookedForWords(verification)) {
+    lines.push(`not looked for in the texts: ${words}`);
   }
   const points = verification.contactPoints;
   const named = points.fields.map((f) => `${f.objectApiName}.${f.field} ${f.values}`).join(', ');

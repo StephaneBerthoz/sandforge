@@ -1,5 +1,6 @@
 import type { ApiName } from './common.types.js';
 import type { ForgeRunVerification } from './forge.types.js';
+import type { MaskingPeopleNotRead } from './maskingVerification.types.js';
 
 /**
  * What a Sync run wrote of one object, as its file names it: the records it
@@ -14,6 +15,12 @@ export interface SyncVerifiedWrites {
 
 /** One field the target holds otherwise than the run wrote it, and on how many records compared. */
 export interface SyncRewrittenField {
+  field: string;
+  records: number;
+}
+
+/** One text a run that anonymized wrote, and on how many records compared a name of the source is in it. */
+export interface SyncNamesLeft {
   field: string;
   records: number;
 }
@@ -54,6 +61,18 @@ export interface SyncRewrittenObject {
    * the run replaced there. Absent when it read none of the object's.
    */
   shortTexts?: string[];
+  /**
+   * Of the fields and texts the run anonymized, those that still hold, on a
+   * record compared, a name the source's text held: whole, or half of one, a
+   * real first name in front of a made-up last one. The verdict is partial
+   * then. Absent when none was found.
+   */
+  namesLeft?: SyncNamesLeft[];
+  /**
+   * Those that hold words that may be such a name, or say something else:
+   * for someone to read, and counted in no verdict. Absent when none does.
+   */
+  namesToRead?: SyncNamesLeft[];
   /**
    * Set when `fields` names some and nothing says whether the run anonymized
    * them itself: verified from a file kept before files named the fields a
@@ -108,9 +127,10 @@ export interface SyncContactPointsVerified {
 export interface SyncRunVerification extends ForgeRunVerification {
   /**
    * What the records alone come to — there, their lookups, read until two
-   * readings agree — before the contact points: `verdict` is partial too when
-   * a value someone can be reached at is one the run should have written
-   * unreachable, or could not be read.
+   * readings agree — before the contact points and the names left in texts:
+   * `verdict` is partial too when a value someone can be reached at is one
+   * the run should have written unreachable, or could not be read, and when a
+   * text it anonymized still holds a name of the source.
    */
   recordsVerdict: ForgeRunVerification['verdict'];
   /** Per object, what the run created and wrote over. */
@@ -122,6 +142,12 @@ export interface SyncRunVerification extends ForgeRunVerification {
    * no record of where each came from, or the source could not be read.
    */
   rewrittenUnchecked?: string;
+  /**
+   * The people the records compared point at whose name the source did not
+   * give, and so looked for in no text. Absent when it gave every one, or when
+   * the run anonymized no text of theirs.
+   */
+  peopleNotRead?: MaskingPeopleNotRead[];
   /** The contact points of the run's records someone can be reached at. */
   contactPoints: SyncContactPointsVerified;
   /**

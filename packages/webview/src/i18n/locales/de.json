@@ -3414,7 +3414,7 @@
   "syncVerify": {
     "action": "Prüfen, was dieser Lauf geschrieben hat",
     "again": "Erneut prüfen",
-    "hint": "Liest aus dem Ziel zurück, was dieser Lauf erstellt und überschrieben hat, sobald es zur Ruhe gekommen ist: jeden Datensatz, eine Stichprobe ihrer Nachschlagefelder und Felder im Vergleich mit den Quelldatensätzen, und die E-Mail-Adressen und Telefonnummern, unter denen jemand erreichbar ist. Es wird nichts geschrieben.",
+    "hint": "Liest aus dem Ziel zurück, was dieser Lauf erstellt und überschrieben hat, sobald es zur Ruhe gekommen ist: jeden Datensatz, eine Stichprobe ihrer Nachschlagefelder und Felder im Vergleich mit den Quelldatensätzen, die Namen, die ein anonymisierender Lauf in den Texten dieser Stichprobe gelassen hat, und die E-Mail-Adressen und Telefonnummern, unter denen jemand erreichbar ist. Es wird nichts geschrieben.",
     "verifying": "Prüfung: Das Ziel wird erneut gelesen, bis zwei Lesungen übereinstimmen…",
     "created_one": "{{formatted}} erstellt",
     "created_other": "{{formatted}} erstellt",
@@ -3453,7 +3453,12 @@
     "contactPointsKept_one": "{{formatted}} E-Mail-Adresse oder Telefonnummer, unter der jemand erreichbar ist, so behalten, wie die Quelle sie enthält, wie für den Lauf eingestellt:",
     "contactPointsKept_other": "{{formatted}} E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, so behalten, wie die Quelle sie enthält, wie für den Lauf eingestellt:",
     "contactPointsUnchecked": "Kontaktpunkte nicht alle gelesen: {{reason}}",
+    "namesLeft_one": "{{field}} enthält auf {{formatted}} verglichenen Datensatz noch einen Namen der Quelle, ganz oder zur Hälfte, obwohl der Lauf diesen Text anonymisiert hat",
+    "namesLeft_other": "{{field}} enthält auf {{formatted}} verglichenen Datensätzen noch einen Namen der Quelle, ganz oder zur Hälfte, obwohl der Lauf diesen Text anonymisiert hat",
+    "namesToRead_one": "{{field}} enthält auf {{formatted}} verglichenen Datensatz Wörter, die ein Name sein oder etwas anderes sagen können: noch einmal zu lesen",
+    "namesToRead_other": "{{field}} enthält auf {{formatted}} verglichenen Datensätzen Wörter, die ein Name sein oder etwas anderes sagen können: noch einmal zu lesen",
     "verdictPartialReachable": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber in Feldern, die der Lauf unerreichbar hätte schreiben sollen, stehen E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wie unten aufgeführt.",
+    "verdictPartialNames": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber ein Text, den der Lauf anonymisiert hat, enthält noch einen Namen der Quelle, wie unten aufgeführt.",
     "verdictPartialUnchecked": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber die E-Mail-Adressen und Telefonnummern wurden nicht alle gelesen: Dass sie unerreichbar sind, ist nicht belegt."
   },
   "syncNotes": {

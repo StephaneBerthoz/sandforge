@@ -96,6 +96,48 @@ describe('SyncRunVerify', () => {
     mockPostMessage.mockClear();
   });
 
+  it('says the texts a name of the source was left in, those to read again, and whom it looked for nowhere', () => {
+    render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          rewritten: [
+            {
+              ...FOUND.rewritten[0]!,
+              namesLeft: [{ field: 'Description', records: 2 }],
+              namesToRead: [{ field: 'Title', records: 1 }],
+            },
+          ],
+          peopleNotRead: [
+            { objectApiName: 'Lead', code: 'INSUFFICIENT_ACCESS', people: 1, from: ['Task'] },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('sync-verification-names-left').textContent).toContain(
+      'Contact.Description still holds a name of the source, whole or half of it, on 2 records',
+    );
+    expect(screen.getByTestId('sync-verification-names-to-read').textContent).toContain(
+      'Contact.Title holds words that may be a name',
+    );
+    expect(screen.getByTestId('sync-verification-not-read').textContent).toContain('Lead');
+  });
+
+  it('heads a verification a name left makes partial with it', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:response', {
+      verification: {
+        ...FOUND,
+        rewritten: [{ ...FOUND.rewritten[0]!, namesLeft: [{ field: 'Description', records: 1 }] }],
+        contactPoints: { records: 3, reachable: 0, fields: [] },
+      },
+    });
+    expect(screen.getByTestId('sync-verification-verdict').textContent).toContain(
+      'a text the run anonymized still holds a name of the source',
+    );
+  });
+
   it('offers to verify what the run wrote, and says it writes nothing', () => {
     render(<SyncRunVerify runId="run-1" />);
     const action = screen.getByTestId('sync-verify-run');

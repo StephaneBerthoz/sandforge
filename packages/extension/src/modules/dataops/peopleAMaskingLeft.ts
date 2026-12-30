@@ -64,6 +64,24 @@ export class PeopleAMaskingLeft {
     this.people.copied(objectApiName, [id], true);
   }
 
+  /** Note an object whose people the masking left with their own names: nobody of it is looked for. */
+  keptAsRead(objectApiName: string): void {
+    this.people.copied(objectApiName, [], false);
+  }
+
+  /**
+   * Take the names of a record's own values that were replaced, and those
+   * written in their place.
+   *
+   * @param was - Its values before, its Id among them.
+   * @param now - Its values since.
+   * @param fields - The fields that were replaced, by API name.
+   */
+  took(objectApiName: string, was: Row, now: Row, fields: readonly string[]): void {
+    this.names.takeFrom(objectApiName, was, fields);
+    this.names.readBack(objectApiName, { ...now, Id: was['Id'] }, fields, was);
+  }
+
   /** The lookups of an object at people, which its records are read with. */
   lookupsOf(described: unknown): string[] {
     return this.people.lookupsOf(pointingFieldsOf(described));

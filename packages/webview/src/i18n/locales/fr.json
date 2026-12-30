@@ -3414,7 +3414,7 @@
   "syncVerify": {
     "action": "Vérifier ce que cette exécution a écrit",
     "again": "Vérifier à nouveau",
-    "hint": "Relit dans la cible ce que cette exécution a créé et écrasé, une fois la cible stabilisée : chaque enregistrement, un échantillon de leurs références et de leurs champs, comparé aux enregistrements source, et les adresses e-mail et numéros de téléphone qui joignent quelqu'un. Rien n'est écrit.",
+    "hint": "Relit dans la cible ce que cette exécution a créé et écrasé, une fois la cible stabilisée : chaque enregistrement, un échantillon de leurs références et de leurs champs, comparé aux enregistrements source, les noms qu'une exécution qui anonymise a laissés dans les textes de cet échantillon, et les adresses e-mail et numéros de téléphone qui joignent quelqu'un. Rien n'est écrit.",
     "verifying": "Vérification : la cible est relue jusqu'à ce que deux lectures concordent…",
     "created_one": "{{formatted}} créé",
     "created_other": "{{formatted}} créés",
@@ -3453,7 +3453,12 @@
     "contactPointsKept_one": "{{formatted}} adresse e-mail ou numéro de téléphone qui joint quelqu'un, gardé tel que la source le tient, comme l'exécution en avait reçu la consigne :",
     "contactPointsKept_other": "{{formatted}} adresses e-mail ou numéros de téléphone qui joignent quelqu'un, gardés tels que la source les tient, comme l'exécution en avait reçu la consigne :",
     "contactPointsUnchecked": "Coordonnées pas toutes lues : {{reason}}",
+    "namesLeft_one": "{{field}} contient encore un nom de la source, entier ou à moitié, sur {{formatted}} enregistrement comparé, alors que l'exécution a anonymisé ce texte",
+    "namesLeft_other": "{{field}} contient encore un nom de la source, entier ou à moitié, sur {{formatted}} enregistrements comparés, alors que l'exécution a anonymisé ce texte",
+    "namesToRead_one": "{{field}} contient des mots qui peuvent être un nom, ou dire autre chose, sur {{formatted}} enregistrement comparé : à relire",
+    "namesToRead_other": "{{field}} contient des mots qui peuvent être un nom, ou dire autre chose, sur {{formatted}} enregistrements comparés : à relire",
     "verdictPartialReachable": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais des adresses e-mail ou des numéros de téléphone qui joignent quelqu'un sont dans des champs que l'exécution aurait dû rendre injoignables, comme indiqué ci-dessous.",
+    "verdictPartialNames": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais un texte que l'exécution a anonymisé contient encore un nom de la source, comme indiqué ci-dessous.",
     "verdictPartialUnchecked": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais les adresses e-mail et les numéros de téléphone n'ont pas tous été lus : rien ne prouve qu'ils sont injoignables."
   },
   "syncNotes": {

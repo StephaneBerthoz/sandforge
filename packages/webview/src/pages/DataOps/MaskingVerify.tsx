@@ -4,7 +4,6 @@ import {
   AUTO_PERSONAL_TEMPLATE_ID,
   FIELDS_NOT_RECORDED,
   NOT_ON_THIS_MACHINE,
-  PAST_THE_NAMES_HELD,
   type DataOpsAnonymizeVerifyExportResponse,
   type DataOpsAnonymizeVerifyOpenResponse,
   type MaskingAttestationFormat,
@@ -18,6 +17,7 @@ import { formatNumber } from '../../utils/formatters';
 import { objectReasonWords } from './dataOpsRefusal';
 import { HistoryLeft } from './HistoryLeft';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
+import { PeopleNotRead } from './PeopleNotRead';
 import { RecordIds } from './RecordIds';
 import { TiedRecordsFound } from './TiedRecords';
 
@@ -168,35 +168,7 @@ export const VerificationResult: React.FC<{
           })}
         </p>
       )}
-      {peopleNotRead.map(({ objectApiName, code, people, from }) => (
-        <p
-          key={`${objectApiName} ${code} ${String(people === undefined)}`}
-          className="text-status-warning"
-          data-testid="masking-verify-people-not-read"
-        >
-          {people === undefined
-            ? t('maskingVerify.peopleNotReadThrough', {
-                object: objectApiName,
-                from: from.join(', '),
-                code,
-              })
-            : t(
-                code === PAST_THE_NAMES_HELD
-                  ? 'maskingVerify.peopleNotHeld'
-                  : 'maskingVerify.peopleNotRead',
-                {
-                  count: people,
-                  formatted: formatNumber(people),
-                  object: objectApiName,
-                  from: from.join(', '),
-                  code,
-                },
-              )}
-        </p>
-      ))}
-      {peopleNotRead.some(({ code }) => code !== PAST_THE_NAMES_HELD) && (
-        <p className="text-text-secondary">{t('maskingVerify.peopleNotReadNext')}</p>
-      )}
+      <PeopleNotRead people={peopleNotRead} testId="masking-verify-people-not-read" />
       {found.ownersKept && (
         <p className="text-text-secondary" data-testid="masking-verify-owners-kept">
           {t('maskingVerify.ownersKept')}

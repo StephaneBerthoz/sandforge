@@ -7,6 +7,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
+import { PeopleNotRead } from '../DataOps/PeopleNotRead';
 import { ForgeVerificationView } from '../Forge/ForgeResultsVerify';
 
 /**
@@ -73,6 +74,25 @@ function rewrittenParts(t: TFunction, object: SyncRewrittenObject): string[] {
   return parts;
 }
 
+/** What is said of the names of the source left in a text, and of the words that may be one. */
+const NAMES_KEYS = {
+  namesLeft: 'syncVerify.namesLeft',
+  namesToRead: 'syncVerify.namesToRead',
+} as const;
+
+/** The names of the source found in the texts the run anonymized, of every object, a line each. */
+function namesInTexts(
+  t: TFunction,
+  { rewritten }: SyncRunVerification,
+  held: keyof typeof NAMES_KEYS,
+): string[] {
+  return rewritten.flatMap((object) =>
+    (object[held] ?? []).map(({ field, records }) =>
+      counted(t, NAMES_KEYS[held], records, { field: `${object.objectApiName}.${field}` }),
+    ),
+  );
+}
+
 /** Props for {@link SyncVerificationParts}. */
 export interface SyncVerificationPartsProps {
   verification: SyncRunVerification;
@@ -94,6 +114,8 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
   );
   // A value someone can be reached at that the run should have written unreachable.
   const unexpected = points.reachable > 0 && points.kept !== true;
+  const left = namesInTexts(t, verification, 'namesLeft');
+  const toRead = namesInTexts(t, verification, 'namesToRead');
   return (
     <div data-testid="sync-verification" className="flex flex-col gap-1 text-[11px]">
       <p data-testid="sync-verification-writes" className="text-text-secondary">
@@ -146,6 +168,19 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
           </div>
         )
       )}
+      {left.map((line) => (
+        <p key={line} data-testid="sync-verification-names-left" className="text-status-warning">
+          {line}
+        </p>
+      ))}
+      {toRead.map((line) => (
+        <p key={line} data-testid="sync-verification-names-to-read" className="text-text-secondary">
+          {line}
+        </p>
+      ))}
+      {verification.peopleNotRead && (
+        <PeopleNotRead people={verification.peopleNotRead} testId="sync-verification-not-read" />
+      )}
       <div
         data-testid="sync-verification-contact-points"
         className={unexpected ? 'text-status-warning' : 'text-text-secondary'}
@@ -183,17 +218,19 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
 };
 
 /**
- * The words of the verdict of a verification its contact points leave short
- * of what its records come to — an address someone can be reached at that
- * the run should have hidden, or contact points not all read —, as the
- * command line heads it and the audit trail keeps it; none when the records'
- * verdict is the verification's.
+ * The words of the verdict of a verification its contact points, or its
+ * texts, leave short of what its records come to — an address someone can be
+ * reached at that the run should have hidden, a name of the source left in a
+ * text it anonymized, or contact points not all read —, as the command line
+ * heads it and the audit trail keeps it; none when the records' verdict is
+ * the verification's.
  */
-function contactPointsVerdictKey(verification: SyncRunVerification): string | undefined {
+function verdictShortOfRecordsKey(verification: SyncRunVerification): string | undefined {
   if (verification.verdict === verification.recordsVerdict) return undefined;
   const points = verification.contactPoints;
-  return points.reachable > 0 && points.kept !== true
-    ? 'syncVerify.verdictPartialReachable'
+  if (points.reachable > 0 && points.kept !== true) return 'syncVerify.verdictPartialReachable';
+  return verification.rewritten.some(({ namesLeft }) => namesLeft !== undefined)
+    ? 'syncVerify.verdictPartialNames'
     : 'syncVerify.verdictPartialUnchecked';
 }
 
@@ -211,7 +248,7 @@ export interface SyncRunVerifyProps {
  * file says it created and wrote over, once the target has settled, and the
  * verdict is shown in place. The records come to Forge's verdict, as Forge
  * says it; what Sync adds is said under it. A verification its contact
- * points leave partial is headed with that verdict first: headed by the
+ * points or its texts leave partial is headed with that verdict first: headed by the
  * records' green Verified alone, the panel said otherwise than the command
  * line, which exits 3, and the audit trail.
  */
@@ -224,7 +261,7 @@ export const SyncRunVerify: React.FC<SyncRunVerifyProps> = ({ runId, testId }) =
     timeoutMs: VERIFY_TIMEOUT_MS,
   });
   const verification = verify.data?.verification;
-  const overall = verification ? contactPointsVerdictKey(verification) : undefined;
+  const overall = verification ? verdictShortOfRecordsKey(verification) : undefined;
   return (
     <div data-testid={testId ?? 'sync-verify'} className="flex flex-col gap-1.5">
       <Button

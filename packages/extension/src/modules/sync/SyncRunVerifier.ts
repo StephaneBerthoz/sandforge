@@ -29,6 +29,10 @@
  *     hash of a picklist value or of a phone number is found back by trying
  *     them all. What is said is the field and how many records. A file is
  *     read back, never compared.
+ *   - **names left**: a field the run anonymized holds its pseudonym, and is
+ *     not compared; its texts are read, on the same sample, for the names the
+ *     source's text held and half of one, "Bonjour Isaure" before a made-up
+ *     last name (`NamesASyncLeft`). None is expected.
  *   - **contact points**: in every record of the run, the email addresses and
  *     phone numbers of the fields it wrote that someone can be reached at —
  *     none expected, the run writing each under `.invalid` or as a fictional
@@ -71,6 +75,7 @@ import { contactPointsInText } from '../forge/stages/ContactPointNeutralizer.js'
 import { drawnContactPointOf } from '../forge/stages/contactPointForms.js';
 import { aheadAt } from './clockReadings.js';
 import { FieldMappingService, MOVES_ITS_SOURCE } from './FieldMapping.js';
+import { NamesASyncLeft, type RecordOfTheRun } from './namesASyncLeft.js';
 import { runAsLanded } from './landedLate.js';
 import {
   SYNC_FILE_OBJECTS,
@@ -169,6 +174,9 @@ const describedFieldsSchema = z
 
 /** A field of a describe, as a verification reads it. */
 type DescribedField = z.infer<typeof describedFieldsSchema>['fields'][number];
+
+/** The types of a field that holds a text. */
+const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea']);
 
 /**
  * The types a field's value is compared under: a text, a choice, a number, a
@@ -401,6 +409,10 @@ interface ObjectFields {
   compared: { created: Map<string, DescribedField>; updated: Map<string, DescribedField> };
   /** The target fields the run wrote that hold an email address or a phone number, and which. */
   contactPoints: Array<{ field: string; kind: ForgeContactPointKind; typed: boolean }>;
+  /** The target fields the run wrote that hold a text, a rich one among them. */
+  texts: string[];
+  /** The object as the source describes it, when it does. */
+  sourceDescribed?: unknown;
   /** The source fields a query reads, those a mapping reads among them. */
   sourceRead: string[];
   /** Whether either org keeps a record's currency. */
@@ -485,6 +497,10 @@ export class SyncRunVerifier {
     const source = this.deps.source;
     const sourceOrg = 'unavailable' in source ? undefined : source;
     const sourceOf = new Map(Object.entries(remapTable).map(([s, t]) => [recordKey(t), s]));
+    const names =
+      sourceOrg && Object.values(input.anonymized ?? {}).some((fields) => fields.length > 0)
+        ? new NamesASyncLeft(sourceOrg, input.anonymized!)
+        : undefined;
     const rewritten: SyncRewrittenObject[] = [];
     const reachable: SyncReachableField[] = [];
     let contactRecords = 0;
@@ -526,6 +542,7 @@ export class SyncRunVerifier {
             runBegan,
             anonymized: input.anonymized?.[object.objectApiName] ?? [],
             ...(input.anonymizationUnknown ? { anonymizationUnknown: true } : {}),
+            ...(names ? { names } : {}),
           }),
         );
       }
@@ -548,9 +565,12 @@ export class SyncRunVerifier {
     };
     // A value someone can be reached at that the run should have written
     // unreachable, or one that could not be read, leaves the run short of
-    // what it says: its records are not proven unreachable.
+    // what it says: its records are not proven unreachable. So does a name
+    // left in a text it anonymized.
     const short =
-      (kept !== true && contactPoints.reachable > 0) || contactPoints.unchecked !== undefined;
+      (kept !== true && contactPoints.reachable > 0) ||
+      contactPoints.unchecked !== undefined ||
+      rewritten.some(({ namesLeft }) => namesLeft !== undefined);
     return {
       ...verification,
       verdict: verification.verdict === 'verified' && short ? 'partial' : verification.verdict,
@@ -566,6 +586,7 @@ export class SyncRunVerifier {
         : input.configurationUnknown !== undefined
           ? { rewrittenUnchecked: input.configurationUnknown }
           : {}),
+      ...names?.notRead(),
       contactPoints,
     };
   }
@@ -617,9 +638,11 @@ export class SyncRunVerifier {
     const name = object.objectApiName;
     const target = describedFieldsSchema.parse(await this.deps.target.describe(name)).fields;
     let read: DescribedField[] | undefined;
+    let sourceDescribed: unknown;
     if (source) {
       try {
-        read = describedFieldsSchema.parse(await source.describe(name)).fields;
+        sourceDescribed = await source.describe(name);
+        read = describedFieldsSchema.parse(sourceDescribed).fields;
       } catch {
         // The source's names stand in for nothing: the target's are taken.
       }
@@ -674,6 +697,10 @@ export class SyncRunVerifier {
         updated: byName(target.filter((f) => writes(f) && compared(f) && f.updateable === true)),
       },
       contactPoints,
+      texts: target
+        .filter((f) => writes(f) && TEXT_TYPES.has(f.type.toLowerCase()))
+        .map((f) => f.name),
+      ...(sourceDescribed !== undefined ? { sourceDescribed } : {}),
       // Nor from an encrypted field: the run leaves it out where its user reads
       // it masked, and so may the user of the verification.
       sourceRead: (read ?? [])
@@ -705,6 +732,8 @@ export class SyncRunVerifier {
       anonymized: readonly string[];
       /** Set when which ones it anonymized is not known. */
       anonymizationUnknown?: true;
+      /** What looks in them for a name left, of a run that anonymized. */
+      names?: NamesASyncLeft;
     },
   ): Promise<SyncRewrittenObject> {
     const name = object.objectApiName;
@@ -733,12 +762,14 @@ export class SyncRunVerifier {
     if (fields.sourceRead.length === 0) {
       return { ...result, unchecked: `the source org would not describe ${name}` };
     }
+    const texts = window.names ? fields.texts.filter((f) => pseudonyms.has(nameKey(f))) : [];
     const targetColumns = [
-      ...new Set(
-        [...fields.compared.created.values(), ...fields.compared.updated.values()].map(
+      ...new Set([
+        ...[...fields.compared.created.values(), ...fields.compared.updated.values()].map(
           (f) => f.name,
         ),
-      ),
+        ...texts,
+      ]),
       ...(fields.modified.target ? [MODIFIED] : []),
       ...(fields.currency.target ? [CURRENCY_FIELD] : []),
     ];
@@ -768,6 +799,7 @@ export class SyncRunVerifier {
       insertOrder: 0,
     };
     const differ = new Map<string, { field: string; records: number }>();
+    const ofTheRun: RecordOfTheRun[] = [];
     let notInTarget = 0;
     for (const id of sample) {
       const target = targetById.get(recordKey(id));
@@ -818,6 +850,11 @@ export class SyncRunVerifier {
         !isEmpty(read[CURRENCY_FIELD]) &&
         read[CURRENCY_FIELD] !== target[CURRENCY_FIELD];
       result.compared++;
+      ofTheRun.push({
+        read,
+        sent: Object.fromEntries(window.anonymized.map((f) => [f, sentByName.get(nameKey(f))])),
+        now: target,
+      });
       const written = createdKeys.has(recordKey(id))
         ? fields.compared.created
         : fields.compared.updated;
@@ -837,6 +874,14 @@ export class SyncRunVerifier {
       .sort((a, b) => b.records - a.records || a.field.localeCompare(b.field))
       .slice(0, NAMED_REWRITTEN_FIELDS);
     if (window.anonymizationUnknown && result.fields.length > 0) result.anonymizationUnknown = true;
+    if (window.names && texts.length > 0) {
+      const { sourceDescribed: described } = fields;
+      const { anonymized } = window;
+      Object.assign(
+        result,
+        await window.names.leftIn({ objectApiName: name, described, anonymized, texts }, ofTheRun),
+      );
+    }
     return notInTarget > 0 ? { ...result, notInTarget } : result;
   }
 
@@ -952,6 +997,9 @@ export function syncVerificationTotals(verification: SyncRunVerification): Recor
     updated: sum(verification.writes, (w) => w.updated),
     compared: sum(verification.rewritten, (o) => o.compared),
     fieldsRewritten: sum(verification.rewritten, (o) => o.fields.length),
+    ...(verification.rewritten.some((o) => o.namesLeft)
+      ? { textsWithNamesLeft: sum(verification.rewritten, (o) => o.namesLeft?.length ?? 0) }
+      : {}),
     reachableContactPoints: verification.contactPoints.reachable,
     ...(verification.leftAsRead
       ? { fieldsLeftAsRead: sum(Object.values(verification.leftAsRead), (names) => names.length) }

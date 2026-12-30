@@ -3414,7 +3414,7 @@
   "syncVerify": {
     "action": "Verificar lo que escribió esta ejecución",
     "again": "Verificar de nuevo",
-    "hint": "Vuelve a leer en el destino lo que esta ejecución creó y sobrescribió, una vez estabilizado: cada registro, una muestra de sus campos de búsqueda y de sus campos frente a los registros de origen, y las direcciones de correo y los números de teléfono por los que se puede contactar a alguien. No se escribe nada.",
+    "hint": "Vuelve a leer en el destino lo que esta ejecución creó y sobrescribió, una vez estabilizado: cada registro, una muestra de sus campos de búsqueda y de sus campos frente a los registros de origen, los nombres que una ejecución que anonimiza dejó en los textos de esa muestra, y las direcciones de correo y los números de teléfono por los que se puede contactar a alguien. No se escribe nada.",
     "verifying": "Verificando: el destino se vuelve a leer hasta que dos lecturas coinciden…",
     "created_one": "{{formatted}} creado",
     "created_other": "{{formatted}} creados",
@@ -3453,7 +3453,12 @@
     "contactPointsKept_one": "{{formatted}} dirección de correo o número de teléfono por el que se puede contactar a alguien, conservado como lo tiene el origen, según la configuración de la ejecución:",
     "contactPointsKept_other": "{{formatted}} direcciones de correo o números de teléfono por los que se puede contactar a alguien, conservados como los tiene el origen, según la configuración de la ejecución:",
     "contactPointsUnchecked": "No se leyeron todos los puntos de contacto: {{reason}}",
+    "namesLeft_one": "{{field}} aún contiene un nombre del origen, entero o a medias, en {{formatted}} registro comparado, aunque la ejecución anonimizó este texto",
+    "namesLeft_other": "{{field}} aún contiene un nombre del origen, entero o a medias, en {{formatted}} registros comparados, aunque la ejecución anonimizó este texto",
+    "namesToRead_one": "{{field}} contiene palabras que pueden ser un nombre, o decir otra cosa, en {{formatted}} registro comparado: para releer",
+    "namesToRead_other": "{{field}} contiene palabras que pueden ser un nombre, o decir otra cosa, en {{formatted}} registros comparados: para releer",
     "verdictPartialReachable": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero hay direcciones de correo o números de teléfono por los que se puede contactar a alguien en campos que la ejecución debía haber escrito inalcanzables, como se indica abajo.",
+    "verdictPartialNames": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero un texto que la ejecución anonimizó aún contiene un nombre del origen, como se indica abajo.",
     "verdictPartialUnchecked": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero no se leyeron todas las direcciones de correo y números de teléfono: no está probado que sean inalcanzables."
   },
   "syncNotes": {

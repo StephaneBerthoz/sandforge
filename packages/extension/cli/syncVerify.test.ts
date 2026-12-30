@@ -904,6 +904,47 @@ describe('sandforge-sync --verify', () => {
 });
 
 describe('syncVerificationLines', () => {
+  it('names the texts a name of the source was left in, those to read again, and whom it looked for nowhere', () => {
+    const contact = {
+      objectApiName: 'Contact',
+      compared: 3,
+      sourceChanged: 0,
+      targetChanged: 0,
+      notInSource: 0,
+      fields: [],
+      anonymized: ['Description', 'Title'],
+    };
+    const lines = syncVerificationLines(
+      verification({
+        verdict: 'partial',
+        rewritten: [
+          {
+            ...contact,
+            namesLeft: [{ field: 'Description', records: 2 }],
+            namesToRead: [{ field: 'Title', records: 1 }],
+          },
+        ],
+        peopleNotRead: [
+          { objectApiName: 'Lead', code: 'INSUFFICIENT_ACCESS', people: 1, from: ['Task'] },
+        ],
+      }),
+      'TGT',
+    );
+    expect(lines).toContain(
+      '    a name of the source left, whole or half of it, in 1 text(s) the run anonymized: ' +
+        'Description on 2 record(s)',
+    );
+    expect(lines).toContain(
+      '    to read again, words that may be a name or say something else, in 1 text(s): Title on ' +
+        '1 record(s)',
+    );
+    expect(lines.join('\n')).toContain(
+      'not looked for in the texts: the name of 1 Lead record the Task records point at, which could not be read',
+    );
+    const clean = syncVerificationLines(verification({ rewritten: [contact] }), 'TGT');
+    expect(clean.join('\n')).not.toMatch(/name of the source|to read again|not looked for/);
+  });
+
   it('names the fields the target rewrote and the contact points someone can be reached at, counts and names only', () => {
     const lines = syncVerificationLines(
       verification({
