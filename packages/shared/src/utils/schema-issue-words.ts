@@ -379,6 +379,14 @@ const PIPELINE: readonly Wording[] = [
   ),
 ];
 
+/** What the file of a Frozen configuration is refused for, past its schema. */
+const FROZEN: readonly Wording[] = [
+  wording(
+    'schemaIssues.rulesFileNoFolder',
+    "{{file}} is named from the workspace's root, and no folder is open: open the project's folder, or give the rules file from the root of the disk",
+  ),
+];
+
 /** What a file is refused for when no run reads one of its keys (`unread-keys.ts`), the object and the field it is of first. */
 const UNREAD_KEYS: readonly Wording[] = [
   wording('schemaIssues.unreadKey', '"{{quoted}}" is not a key of {{_}}, which takes {{takes}}.'),
@@ -405,6 +413,7 @@ export const SCHEMA_ISSUE_WORDINGS: readonly Wording[] = [
   ...SEED,
   ...SCENARIO,
   ...PIPELINE,
+  ...FROZEN,
   ...UNREAD_KEYS,
   ...VALUES,
 ];

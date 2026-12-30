@@ -9542,7 +9542,6 @@
       "importKept": "Kept from this machine, as the file does not give them: {{keys}}.",
       "importRules": "Its rules file is read from the workspace: {{path}}.",
       "importRefused": "{{file}} is not imported, and the configuration is unchanged:",
-      "wholeFile": "the file",
       "importNotJson": "{{file}} is not JSON: nothing was imported.",
       "importNotConfig": "{{file}} holds no Frozen configuration, as it gives no rootObject: nothing was imported.",
       "importTooLarge": "{{file}} is larger than {{max}} characters, more than a configuration holds: nothing was imported.",
@@ -16182,7 +16181,8 @@
     "keyMeant": "Write {{meant}} in its place.",
     "keyAsNote": "Take it out, or start its name with _ to keep it as a note.",
     "staticRule": "A static rule writes staticValue, and this one gives \"{{quoted}}\", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write \"{{rule}}\" as its ruleType.",
-    "staticRuleOf": "{{subject}}: a static rule writes staticValue, and this one gives \"{{quoted}}\", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write \"{{rule}}\" as its ruleType."
+    "staticRuleOf": "{{subject}}: a static rule writes staticValue, and this one gives \"{{quoted}}\", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write \"{{rule}}\" as its ruleType.",
+    "rulesFileNoFolder": "{{file}} is named from the workspace's root, and no folder is open. Open the project's folder, or give the rules file from the root of the disk."
   },
   "refusals": {
     "caseStatusUnread": "they could not be read: {{why}}",

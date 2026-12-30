@@ -9542,7 +9542,6 @@
       "importKept": "Von diesem Rechner behalten, da die Datei sie nicht angibt: {{keys}}.",
       "importRules": "Ihre Regeldatei wird aus dem Arbeitsbereich gelesen: {{path}}.",
       "importRefused": "{{file}} wurde nicht importiert, die Konfiguration ist unverändert:",
-      "wholeFile": "die Datei",
       "importNotJson": "{{file}} ist kein JSON: Nichts wurde importiert.",
       "importNotConfig": "{{file}} enthält keine Frozen-Konfiguration, da sie kein rootObject angibt: Nichts wurde importiert.",
       "importTooLarge": "{{file}} ist größer als {{max}} Zeichen, mehr als eine Konfiguration enthält: Nichts wurde importiert.",
@@ -16182,7 +16181,8 @@
     "keyMeant": "Schreiben Sie stattdessen {{meant}}.",
     "keyAsNote": "Entfernen Sie ihn oder lassen Sie seinen Namen mit _ beginnen, um ihn als Notiz zu behalten.",
     "staticRule": "Eine static-Regel schreibt staticValue, und diese gibt „{{quoted}}“ an, das eine {{rule}}-Regel liest: Das Feld bliebe leer. Geben Sie staticValue an, oder schreiben Sie „{{rule}}“ als ruleType.",
-    "staticRuleOf": "{{subject}}: Eine static-Regel schreibt staticValue, und diese gibt „{{quoted}}“ an, das eine {{rule}}-Regel liest: Das Feld bliebe leer. Geben Sie staticValue an, oder schreiben Sie „{{rule}}“ als ruleType."
+    "staticRuleOf": "{{subject}}: Eine static-Regel schreibt staticValue, und diese gibt „{{quoted}}“ an, das eine {{rule}}-Regel liest: Das Feld bliebe leer. Geben Sie staticValue an, oder schreiben Sie „{{rule}}“ als ruleType.",
+    "rulesFileNoFolder": "{{file}} wird ab dem Stamm des Arbeitsbereichs genannt, und kein Ordner ist geöffnet. Öffnen Sie den Projektordner, oder geben Sie die Regeldatei ab dem Stamm des Laufwerks an."
   },
   "refusals": {
     "caseStatusUnread": "sie konnten nicht gelesen werden: {{why}}",

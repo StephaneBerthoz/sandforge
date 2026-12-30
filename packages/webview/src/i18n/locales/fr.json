@@ -9542,7 +9542,6 @@
       "importKept": "Gardés de cette machine, car le fichier ne les donne pas : {{keys}}.",
       "importRules": "Son fichier de règles est lu depuis l'espace de travail : {{path}}.",
       "importRefused": "{{file}} n'est pas importé, et la configuration est inchangée :",
-      "wholeFile": "le fichier",
       "importNotJson": "{{file}} n'est pas du JSON : rien n'a été importé.",
       "importNotConfig": "{{file}} ne contient pas de configuration Frozen, car il ne donne pas de rootObject : rien n'a été importé.",
       "importTooLarge": "{{file}} dépasse {{max}} caractères, plus que ce que contient une configuration : rien n'a été importé.",
@@ -16182,7 +16181,8 @@
     "keyMeant": "Écrivez {{meant}} à sa place.",
     "keyAsNote": "Retirez-la, ou faites commencer son nom par _ pour la garder comme note.",
     "staticRule": "Une règle static écrit staticValue, et celle-ci donne « {{quoted}} », que lit une règle {{rule}} : le champ resterait vide. Donnez staticValue, ou écrivez « {{rule}} » comme ruleType.",
-    "staticRuleOf": "{{subject}} : une règle static écrit staticValue, et celle-ci donne « {{quoted}} », que lit une règle {{rule}} : le champ resterait vide. Donnez staticValue, ou écrivez « {{rule}} » comme ruleType."
+    "staticRuleOf": "{{subject}} : une règle static écrit staticValue, et celle-ci donne « {{quoted}} », que lit une règle {{rule}} : le champ resterait vide. Donnez staticValue, ou écrivez « {{rule}} » comme ruleType.",
+    "rulesFileNoFolder": "{{file}} est nommé depuis la racine de l'espace de travail, et aucun dossier n'est ouvert. Ouvrez le dossier du projet, ou donnez le fichier de règles depuis la racine du disque."
   },
   "refusals": {
     "caseStatusUnread": "ils n'ont pas pu être lus : {{why}}",

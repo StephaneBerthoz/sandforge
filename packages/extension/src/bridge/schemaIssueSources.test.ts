@@ -19,6 +19,7 @@ import { payloadIssueList, syncConfigPayloadSchema } from './validatePayload.js'
 const PACKAGES = join(__dirname, '..', '..', '..');
 const SOURCES: readonly string[] = [
   'extension/src/bridge/validatePayload.ts',
+  'extension/src/modules/frozendataset/configFile.ts',
   'extension/src/modules/sync/SyncDelta.ts',
   'extension/src/modules/seed/scenario/compileScenario.ts',
   'extension/src/modules/seed/scenario/scenarioOrg.ts',

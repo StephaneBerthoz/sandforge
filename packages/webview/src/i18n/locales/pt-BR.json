@@ -9542,7 +9542,6 @@
       "importKept": "Mantidas desta máquina, pois o arquivo não as informa: {{keys}}.",
       "importRules": "O arquivo de regras dele é lido do espaço de trabalho: {{path}}.",
       "importRefused": "{{file}} não foi importado, e a configuração não mudou:",
-      "wholeFile": "o arquivo",
       "importNotJson": "{{file}} não é JSON: nada foi importado.",
       "importNotConfig": "{{file}} não contém uma configuração do Frozen, pois não informa rootObject: nada foi importado.",
       "importTooLarge": "{{file}} passa de {{max}} caracteres, mais do que uma configuração contém: nada foi importado.",
@@ -16182,7 +16181,8 @@
     "keyMeant": "Escreva {{meant}} no lugar dela.",
     "keyAsNote": "Retire-a ou comece o nome dela com _ para mantê-la como nota.",
     "staticRule": "Uma regra static grava staticValue, e esta traz \"{{quoted}}\", que uma regra {{rule}} lê: o campo ficaria vazio. Informe staticValue ou escreva \"{{rule}}\" como ruleType.",
-    "staticRuleOf": "{{subject}}: uma regra static grava staticValue, e esta traz \"{{quoted}}\", que uma regra {{rule}} lê: o campo ficaria vazio. Informe staticValue ou escreva \"{{rule}}\" como ruleType."
+    "staticRuleOf": "{{subject}}: uma regra static grava staticValue, e esta traz \"{{quoted}}\", que uma regra {{rule}} lê: o campo ficaria vazio. Informe staticValue ou escreva \"{{rule}}\" como ruleType.",
+    "rulesFileNoFolder": "{{file}} é nomeado a partir da raiz do espaço de trabalho, e nenhuma pasta está aberta. Abra a pasta do projeto, ou informe o arquivo de regras a partir da raiz do disco."
   },
   "refusals": {
     "caseStatusUnread": "não puderam ser lidos: {{why}}",

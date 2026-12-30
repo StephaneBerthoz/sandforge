@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { FrozenConfigFiles } from './FrozenConfigFile';
 
 interface MutationState {
@@ -97,15 +98,17 @@ describe('FrozenConfigFiles — export', () => {
     );
   });
 
-  it('writes nothing for a configuration the schema refuses, and says where', () => {
+  it('writes nothing for a configuration the schema refuses, and says where', async () => {
     mutations['frozen:config:export'] = {
       ...mutation(),
       data: { refusals: [{ path: 'maxNodes', message: 'Too small: expected number to be >=10' }] },
     };
     render(<FrozenConfigFiles disabled={false} onImported={vi.fn()} />);
     expect(save).not.toHaveBeenCalled();
-    expect(screen.getByTestId('frozen-config-export-refused').textContent).toContain(
-      'maxNodes: Too small',
+    await waitFor(() =>
+      expect(screen.getByTestId('frozen-config-export-refused').textContent).toContain(
+        'maxNodes: It is too low: 10 at least.',
+      ),
     );
   });
 
@@ -160,15 +163,58 @@ describe('FrozenConfigFiles — import', () => {
         saved: false,
         refusals: [
           { path: '', message: 'Unrecognized key: "sasDirectory"' },
-          { path: 'budgetMaxRecords', message: 'Too small' },
+          { path: 'budgetMaxRecords', message: 'Too small: expected number to be >=1' },
         ],
       },
     };
     rerender(<FrozenConfigFiles disabled={false} onImported={vi.fn()} />);
 
-    const refused = screen.getByTestId('frozen-config-import-error').textContent ?? '';
-    expect(refused).toContain('the file: Unrecognized key: "sasDirectory"');
-    expect(refused).toContain('budgetMaxRecords: Too small');
+    const refused = screen.getByTestId('frozen-config-import-error');
+    await waitFor(() =>
+      expect([...refused.querySelectorAll('li')].map((line) => line.textContent)).toEqual([
+        'It holds what SandForge does not know: "sasDirectory".',
+        'budgetMaxRecords: It is too low: 1 at least.',
+      ]),
+    );
+  });
+
+  it('says why the host refused the file in the language of the page', async () => {
+    // It printed the English of the schema under a French title.
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      const { rerender } = render(<FrozenConfigFiles disabled={false} onImported={vi.fn()} />);
+      pick(TEXT);
+      await waitFor(() => expect(mutations['frozen:config:import']!.mutate).toHaveBeenCalled());
+      mutations['frozen:config:import'] = {
+        ...mutation(),
+        data: {
+          saved: false,
+          refusals: [
+            { path: 'budgetMaxRecords', message: 'Too small: expected number to be >=1' },
+            {
+              path: 'rulesFilePath',
+              message:
+                "frozen/rules.json is named from the workspace's root, and no folder is open: open " +
+                "the project's folder, or give the rules file from the root of the disk",
+            },
+          ],
+        },
+      };
+      rerender(<FrozenConfigFiles disabled={false} onImported={vi.fn()} />);
+
+      const refused = screen.getByTestId('frozen-config-import-error');
+      await waitFor(() =>
+        expect([...refused.querySelectorAll('li')].map((line) => line.textContent)).toEqual([
+          'budgetMaxRecords : Trop petit : 1 au moins.',
+          "rulesFilePath : frozen/rules.json est nommé depuis la racine de l'espace de travail, et " +
+            "aucun dossier n'est ouvert. Ouvrez le dossier du projet, ou donnez le fichier de règles " +
+            'depuis la racine du disque.',
+        ]),
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('sends nothing for a file that is no configuration', async () => {

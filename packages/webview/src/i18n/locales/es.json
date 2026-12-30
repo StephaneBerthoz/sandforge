@@ -9542,7 +9542,6 @@
       "importKept": "Conservadas de este equipo, ya que el archivo no las da: {{keys}}.",
       "importRules": "Su archivo de reglas se lee desde el espacio de trabajo: {{path}}.",
       "importRefused": "{{file}} no se importó, y la configuración no cambió:",
-      "wholeFile": "el archivo",
       "importNotJson": "{{file}} no es JSON: no se importó nada.",
       "importNotConfig": "{{file}} no contiene una configuración de Frozen, ya que no da rootObject: no se importó nada.",
       "importTooLarge": "{{file}} supera los {{max}} caracteres, más de lo que contiene una configuración: no se importó nada.",
@@ -16182,7 +16181,8 @@
     "keyMeant": "Escriba {{meant}} en su lugar.",
     "keyAsNote": "Quítela o haga que su nombre empiece por _ para conservarla como nota.",
     "staticRule": "Una regla static escribe staticValue, y esta da «{{quoted}}», que lee una regla {{rule}}: el campo quedaría vacío. Dé staticValue o escriba «{{rule}}» como ruleType.",
-    "staticRuleOf": "{{subject}}: una regla static escribe staticValue, y esta da «{{quoted}}», que lee una regla {{rule}}: el campo quedaría vacío. Dé staticValue o escriba «{{rule}}» como ruleType."
+    "staticRuleOf": "{{subject}}: una regla static escribe staticValue, y esta da «{{quoted}}», que lee una regla {{rule}}: el campo quedaría vacío. Dé staticValue o escriba «{{rule}}» como ruleType.",
+    "rulesFileNoFolder": "{{file}} se nombra desde la raíz del espacio de trabajo, y no hay ninguna carpeta abierta. Abra la carpeta del proyecto, o indique el archivo de reglas desde la raíz del disco."
   },
   "refusals": {
     "caseStatusUnread": "no se pudieron leer: {{why}}",

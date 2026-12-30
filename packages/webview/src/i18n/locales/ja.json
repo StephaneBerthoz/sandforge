@@ -8665,7 +8665,6 @@
       "importKept": "ファイルに含まれていないため、このマシンの値を保持しました: {{keys}}。",
       "importRules": "ルールファイルはワークスペースから読み取ります: {{path}}。",
       "importRefused": "{{file}} はインポートされず、設定は変更されていません:",
-      "wholeFile": "ファイル",
       "importNotJson": "{{file}} は JSON ではありません。何もインポートされませんでした。",
       "importNotConfig": "{{file}} には rootObject がなく、Frozen の設定ではありません。何もインポートされませんでした。",
       "importTooLarge": "{{file}} は {{max}} 文字を超えており、設定の大きさを超えています。何もインポートされませんでした。",
@@ -14714,7 +14713,8 @@
     "keyMeant": "代わりに {{meant}} と書いてください。",
     "keyAsNote": "取り除くか、メモとして残す場合はキーの名前を _ で始めてください。",
     "staticRule": "static ルールは staticValue を書き込みますが、このルールには {{rule}} ルールが読み取る「{{quoted}}」があります。項目は空のままになります。staticValue を指定するか、ruleType に「{{rule}}」と書いてください。",
-    "staticRuleOf": "{{subject}}: static ルールは staticValue を書き込みますが、このルールには {{rule}} ルールが読み取る「{{quoted}}」があります。項目は空のままになります。staticValue を指定するか、ruleType に「{{rule}}」と書いてください。"
+    "staticRuleOf": "{{subject}}: static ルールは staticValue を書き込みますが、このルールには {{rule}} ルールが読み取る「{{quoted}}」があります。項目は空のままになります。staticValue を指定するか、ruleType に「{{rule}}」と書いてください。",
+    "rulesFileNoFolder": "{{file}} はワークスペースのルートから指定されていますが、開いているフォルダーがありません。プロジェクトのフォルダーを開くか、ルールファイルをディスクのルートから指定してください。"
   },
   "refusals": {
     "caseStatusUnread": "読み取れませんでした: {{why}}",

@@ -752,11 +752,12 @@ describe('SyncOpsHandler', () => {
 
       const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
       const response = postToWebview.mock.calls[0]![0] as BaseMessage & {
-        payload: { message: string; issues: Array<{ path: string; message: string }> };
+        payload: { message: string; code: string; issues: Array<{ path: string; message: string }> };
       };
       expect(response.type).toBe('sync:error');
       expect(response.payload.message).toContain('"externalId" is not a key');
-      // Each with where it is, for the page to say it in its own language.
+      // Each with where it is, under the code the page says them for in its own language.
+      expect(response.payload.code).toBe('INVALID_PAYLOAD');
       expect(response.payload.issues).toEqual([
         {
           path: 'objects.0.externalId',

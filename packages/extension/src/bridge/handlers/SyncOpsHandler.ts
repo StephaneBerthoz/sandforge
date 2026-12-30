@@ -1023,6 +1023,8 @@ export class SyncOpsHandler implements DomainHandler {
       const refusal = new Error(`${said} Nothing was saved.`);
       const issues = unread.map(({ path, message }) => ({ path: path.join('.'), message }));
       sendHandlerError(this.deps, 'sync:config:save', 'sync:error', msg, refusal, {
+        // The code whose issues a page says in its language, as a schema's.
+        code: 'INVALID_PAYLOAD',
         extraPayload: { issues },
       });
       return;

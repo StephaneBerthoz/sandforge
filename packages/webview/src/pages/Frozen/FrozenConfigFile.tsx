@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import {
   FROZEN_CONFIG_FILE_MAX_CHARS,
   readFrozenConfigFile,
@@ -11,6 +10,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { formatNumber } from '../../utils/formatters';
 import { Button } from '../../components/ui/Button';
+import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
 
 /** The text of a file the user picked. */
 function fileText(file: File): Promise<string> {
@@ -22,15 +22,18 @@ function fileText(file: File): Promise<string> {
   });
 }
 
-/** Where a file is refused, as a line: the file as a whole when no key is named. */
-function refusalLines(
-  t: TFunction,
-  refusals: ReadonlyArray<{ path: string; message: string }>,
-): string[] {
-  return refusals.map(
-    ({ path, message }) => `${path || t('frozen.configFile.wholeFile')}: ${message}`,
-  );
-}
+/** Where a file is refused, and why, a line each: the file as a whole when no key is named. */
+const Refusals: React.FC<{ refusals: ReadonlyArray<{ path: string; message: string }> }> = ({
+  refusals,
+}) => (
+  <ul className="ml-4 list-disc">
+    {refusals.map(({ path, message }) => (
+      <li key={`${path}: ${message}`}>
+        <SchemaIssueText line={`${path || 'the file'}: ${message}`} />
+      </li>
+    ))}
+  </ul>
+);
 
 /**
  * Export of the saved configuration: the host makes the file — the keys of
@@ -88,11 +91,7 @@ export const FrozenConfigExportNote: React.FC<{
     return (
       <div role="alert" className="text-xs text-status-error" data-testid={`${testId}-refused`}>
         <p>{t('frozen.configFile.refused')}</p>
-        <ul className="ml-4 list-disc">
-          {refusalLines(t, answer.refusals).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
+        <Refusals refusals={answer.refusals} />
       </div>
     );
   }
@@ -265,11 +264,7 @@ export const FrozenConfigFiles: React.FC<FrozenConfigFilesProps> = ({
           {answer?.saved === false && (
             <>
               <p>{t('frozen.configFile.importRefused', { file: sent ?? '' })}</p>
-              <ul className="ml-4 list-disc">
-                {refusalLines(t, answer.refusals).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+              <Refusals refusals={answer.refusals} />
             </>
           )}
         </div>

@@ -717,6 +717,43 @@ describe('useMessageResponse', () => {
         }
       });
 
+      it('says in the interface language the key of an imported configuration no run reads, and the one to write', async () => {
+        vi.useRealTimers();
+        i18n.addResourceBundle('fr', 'translation', fr);
+        await i18n.changeLanguage('fr');
+        try {
+          const message =
+            'Account: "externalId" is not a key of an object of a Sync configuration, which takes ' +
+            'objectApiName, operation, externalIdField. Write externalIdField in its place.';
+          const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+          act(() => {
+            result.current.setLoading(true);
+            result.current.listen('req-1');
+          });
+          act(() =>
+            simulateResponse(
+              'org:error',
+              {
+                message: `${message} Nothing was saved.`,
+                code: 'INVALID_PAYLOAD',
+                issues: [{ path: 'objects.0.externalId', message }],
+              },
+              'req-1',
+            ),
+          );
+          await waitFor(() => expect(result.current.loading).toBe(false));
+
+          expect(result.current.error).toBe(
+            'SandForge a refusé cette demande avant de commencer. objects[0].externalId : ' +
+              "Account : « externalId » est une clé qu'aucune exécution ne lit ici. " +
+              'Ce qui se lit ici : objectApiName, operation, externalIdField. ' +
+              'Écrivez externalIdField à sa place.',
+          );
+        } finally {
+          await i18n.changeLanguage('en');
+        }
+      });
+
       it('leaves the next request alone when it was sent before the words came', async () => {
         vi.useRealTimers();
         const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
