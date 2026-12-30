@@ -2,8 +2,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncAnonymizationReport } from '@sandforge/shared';
 import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
+import { ValuesLeftPart } from '../../components/ui/ValuesLeftPart';
 import { formatNumber } from '../../utils/formatters';
-import { ValuesLeftLines } from '../../components/ui/ValuesLeftLines';
 
 /** Props for {@link SyncAnonymizedLine}. */
 export interface SyncAnonymizedLineProps {
@@ -142,7 +142,7 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           })}
         </p>
       )}
-      <ValuesLeftLines left={report.historyLeft} testId={`${testId}-left`} />
+      <ValuesLeftPart left={report.historyLeft} testId={`${testId}-left`} />
     </div>
   );
 };

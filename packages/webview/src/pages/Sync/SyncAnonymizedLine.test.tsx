@@ -86,10 +86,10 @@ describe('SyncAnonymizedLine', () => {
     }
   });
 
-  it('says what the history of the records it wrote over keeps of the fields it replaced', () => {
+  it('says what the history of the records it wrote over keeps of the fields it replaced', async () => {
     const left = { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 12 };
     render(<SyncAnonymizedLine report={{ ...REPORT, historyLeft: [left] }} testId="line" />);
-    expect(screen.getByTestId('line-left').textContent).toContain(
+    expect((await screen.findByTestId('line-left')).textContent).toContain(
       'Contact: 12 lines of field history (ContactHistory) of the records written over',
     );
   });

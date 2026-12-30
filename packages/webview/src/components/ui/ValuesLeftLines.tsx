@@ -32,29 +32,28 @@ export const ValuesLeftLines: React.FC<ValuesLeftLinesProps> = ({ left, testId }
           return (
             <p key={key}>
               {each.feed
-                ? t('anonymizationMode.valuesLeft.feedUnread', unread)
-                : t('anonymizationMode.valuesLeft.historyUnread', unread)}
+                ? t('valuesLeft.feedUnread', unread)
+                : t('valuesLeft.historyUnread', unread)}
             </p>
           );
         }
         const count = each.left ?? 0;
-        const formatted = each.atLeast
-          ? t('anonymizationMode.valuesLeft.atLeast', { formatted: formatNumber(count) })
-          : formatNumber(count);
+        const shown = formatNumber(count);
+        const formatted = each.atLeast ? t('valuesLeft.atLeast', { formatted: shown }) : shown;
         const commented = each.commented ?? 0;
         return (
           <p key={key}>
             {each.feed
-              ? t('anonymizationMode.valuesLeft.feed', {
+              ? t('valuesLeft.feed', {
                   ...{ ...of, count, formatted },
                   feed: each.historyObject,
                 })
-              : t('anonymizationMode.valuesLeft.history', {
+              : t('valuesLeft.history', {
                   ...{ ...of, count, formatted },
                   history: each.historyObject,
                 })}
             {commented > 0 &&
-              ` ${t('anonymizationMode.valuesLeft.commented', {
+              ` ${t('valuesLeft.commented', {
                 count: commented,
                 formatted: formatNumber(commented),
               })}`}
@@ -63,7 +62,7 @@ export const ValuesLeftLines: React.FC<ValuesLeftLinesProps> = ({ left, testId }
       })}
       {held.length > 0 && (
         <p>
-          {t('anonymizationMode.valuesLeft.wayOut', {
+          {t('valuesLeft.wayOut', {
             objects: [...new Set(held.map((each) => each.objectApiName))].join(', '),
           })}
         </p>

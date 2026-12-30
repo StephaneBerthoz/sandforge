@@ -13572,19 +13572,19 @@
       "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie enthält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Erkannte personenbezogene Felder (automatisch)“.",
       "seedCsv": "„Alles anonymisieren“ ist eingestellt, und der CSV-Upload anonymisiert nicht: Er schreibt die personenbezogenen Daten so, wie die Datei sie enthält. Um sie zu anonymisieren, maskieren Sie das Ziel danach in DataOps mit „Erkannte personenbezogene Felder (automatisch)“.",
       "realtime": "„Alles anonymisieren“ ist eingestellt, und eine Echtzeit-Sitzung anonymisiert nicht: Jede Änderung, die sie schreibt, trägt die personenbezogenen Daten so, wie die Quelle sie enthält. Sobald die Sitzung gestoppt ist, maskieren Sie das Ziel in DataOps mit „Erkannte personenbezogene Felder (automatisch)“."
-    },
-    "valuesLeft": {
-      "atLeast": "mindestens {{formatted}}",
-      "history_one": "{{object}}: {{formatted}} Zeile des Feldverlaufs ({{history}}) der überschriebenen Datensätze enthält einen Wert eines Felds, das dieser Lauf ersetzt hat: den vorherigen, wenn der Lauf ihn geändert hat.",
-      "history_other": "{{object}}: {{formatted}} Zeilen des Feldverlaufs ({{history}}) der überschriebenen Datensätze enthalten einen Wert eines Felds, das dieser Lauf ersetzt hat: den vorherigen, wenn der Lauf ihn geändert hat.",
-      "feed_one": "{{object}}: {{formatted}} Beitrag des Feeds ({{feed}}) der überschriebenen Datensätze enthält einen Wert eines Felds, das dieser Lauf ersetzt hat.",
-      "feed_other": "{{object}}: {{formatted}} Beiträge des Feeds ({{feed}}) der überschriebenen Datensätze enthalten einen Wert eines Felds, das dieser Lauf ersetzt hat.",
-      "commented_one": "{{formatted}} davon wurde von Personen kommentiert.",
-      "commented_other": "{{formatted}} davon wurden von Personen kommentiert.",
-      "historyUnread": "{{object}}: Der Feldverlauf der überschriebenen Datensätze wurde nicht gelesen ({{code}}); er kann den vorherigen Wert noch enthalten.",
-      "feedUnread": "{{object}}: Der Feed der überschriebenen Datensätze wurde nicht gelesen ({{code}}); er kann den vorherigen Wert noch enthalten.",
-      "wayOut": "Um sie endgültig zu löschen, maskieren Sie {{objects}} dort in DataOps mit „Erkannte personenbezogene Felder (automatisch)“ und dem Häkchen, das den Feldverlauf und die Beiträge des Feeds löscht."
     }
+  },
+  "valuesLeft": {
+    "atLeast": "mindestens {{formatted}}",
+    "history_one": "{{object}}: {{formatted}} Zeile des Feldverlaufs ({{history}}) der überschriebenen Datensätze enthält einen Wert eines Felds, das dieser Lauf ersetzt hat: den vorherigen, wenn der Lauf ihn geändert hat.",
+    "history_other": "{{object}}: {{formatted}} Zeilen des Feldverlaufs ({{history}}) der überschriebenen Datensätze enthalten einen Wert eines Felds, das dieser Lauf ersetzt hat: den vorherigen, wenn der Lauf ihn geändert hat.",
+    "feed_one": "{{object}}: {{formatted}} Beitrag des Feeds ({{feed}}) der überschriebenen Datensätze enthält einen Wert eines Felds, das dieser Lauf ersetzt hat.",
+    "feed_other": "{{object}}: {{formatted}} Beiträge des Feeds ({{feed}}) der überschriebenen Datensätze enthalten einen Wert eines Felds, das dieser Lauf ersetzt hat.",
+    "commented_one": "{{formatted}} davon wurde von Personen kommentiert.",
+    "commented_other": "{{formatted}} davon wurden von Personen kommentiert.",
+    "historyUnread": "{{object}}: Der Feldverlauf der überschriebenen Datensätze wurde nicht gelesen ({{code}}); er kann den vorherigen Wert noch enthalten.",
+    "feedUnread": "{{object}}: Der Feed der überschriebenen Datensätze wurde nicht gelesen ({{code}}); er kann den vorherigen Wert noch enthalten.",
+    "wayOut": "Um sie endgültig zu löschen, maskieren Sie {{objects}} dort in DataOps mit „Erkannte personenbezogene Felder (automatisch)“ und dem Häkchen, das den Feldverlauf und die Beiträge des Feeds löscht."
   },
   "readAs": {
     "bounded": "Der Benutzer, mit dem SandForge {{org}} liest, hat die Berechtigung „Alle Daten anzeigen“ nicht: Was dieser Benutzer nicht sieht, wird weder gezählt noch kopiert.",

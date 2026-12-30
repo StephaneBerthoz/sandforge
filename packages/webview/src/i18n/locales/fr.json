@@ -13572,19 +13572,19 @@
       "seedClone": "« Tout anonymiser » est choisi, et un clone depuis une org n’anonymise pas : il copie les données personnelles telles que la source les contient. Un clone Forge anonymise ; ou masquez ensuite la cible dans DataOps avec « Champs personnels reconnus (automatique) ».",
       "seedCsv": "« Tout anonymiser » est choisi, et l’import CSV n’anonymise pas : il écrit les données personnelles telles que le fichier les contient. Pour les anonymiser, masquez ensuite la cible dans DataOps avec « Champs personnels reconnus (automatique) ».",
       "realtime": "« Tout anonymiser » est choisi, et une session temps réel n’anonymise pas : chaque changement qu’elle écrit porte les données personnelles telles que la source les contient. Une fois la session arrêtée, masquez la cible dans DataOps avec « Champs personnels reconnus (automatique) »."
-    },
-    "valuesLeft": {
-      "atLeast": "au moins {{formatted}}",
-      "history_one": "{{object}} : {{formatted}} ligne d'historique des champs ({{history}}) des enregistrements écrasés contient une valeur d'un champ que ce run a remplacé : celle d'avant, quand le run l'a changée.",
-      "history_other": "{{object}} : {{formatted}} lignes d'historique des champs ({{history}}) des enregistrements écrasés contiennent une valeur d'un champ que ce run a remplacé : celle d'avant, quand le run l'a changée.",
-      "feed_one": "{{object}} : {{formatted}} publication du fil ({{feed}}) des enregistrements écrasés contient une valeur d'un champ que ce run a remplacé.",
-      "feed_other": "{{object}} : {{formatted}} publications du fil ({{feed}}) des enregistrements écrasés contiennent une valeur d'un champ que ce run a remplacé.",
-      "commented_one": "{{formatted}} d'entre elles a été commentée par des personnes.",
-      "commented_other": "{{formatted}} d'entre elles ont été commentées par des personnes.",
-      "historyUnread": "{{object}} : l'historique des champs des enregistrements écrasés n'a pas été lu ({{code}}) ; il peut garder la valeur d'avant.",
-      "feedUnread": "{{object}} : le fil des enregistrements écrasés n'a pas été lu ({{code}}) ; il peut garder la valeur d'avant.",
-      "wayOut": "Pour les supprimer définitivement, masquez-y {{objects}} dans DataOps avec Champs personnels reconnus (automatique), la case qui supprime l'historique des champs et les publications du fil étant cochée."
     }
+  },
+  "valuesLeft": {
+    "atLeast": "au moins {{formatted}}",
+    "history_one": "{{object}} : {{formatted}} ligne d'historique des champs ({{history}}) des enregistrements écrasés contient une valeur d'un champ que ce run a remplacé : celle d'avant, quand le run l'a changée.",
+    "history_other": "{{object}} : {{formatted}} lignes d'historique des champs ({{history}}) des enregistrements écrasés contiennent une valeur d'un champ que ce run a remplacé : celle d'avant, quand le run l'a changée.",
+    "feed_one": "{{object}} : {{formatted}} publication du fil ({{feed}}) des enregistrements écrasés contient une valeur d'un champ que ce run a remplacé.",
+    "feed_other": "{{object}} : {{formatted}} publications du fil ({{feed}}) des enregistrements écrasés contiennent une valeur d'un champ que ce run a remplacé.",
+    "commented_one": "{{formatted}} d'entre elles a été commentée par des personnes.",
+    "commented_other": "{{formatted}} d'entre elles ont été commentées par des personnes.",
+    "historyUnread": "{{object}} : l'historique des champs des enregistrements écrasés n'a pas été lu ({{code}}) ; il peut garder la valeur d'avant.",
+    "feedUnread": "{{object}} : le fil des enregistrements écrasés n'a pas été lu ({{code}}) ; il peut garder la valeur d'avant.",
+    "wayOut": "Pour les supprimer définitivement, masquez-y {{objects}} dans DataOps avec Champs personnels reconnus (automatique), la case qui supprime l'historique des champs et les publications du fil étant cochée."
   },
   "readAs": {
     "bounded": "L'utilisateur avec lequel SandForge lit {{org}} n'a pas l'autorisation « Afficher toutes les données » : ce qu'il ne voit pas n'est ni compté ni copié.",

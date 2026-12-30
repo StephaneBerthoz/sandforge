@@ -61,7 +61,7 @@ describe('ValuesLeftLines', () => {
       )?.[1];
       const name = template?.replace(/^(?:with|avec|mit|con|com)\s+„?/, '');
       expect(name).toBeDefined();
-      expect(words.anonymizationMode.valuesLeft.wayOut).toContain(name);
+      expect(words.valuesLeft.wayOut).toContain(name);
     }
   });
 });
