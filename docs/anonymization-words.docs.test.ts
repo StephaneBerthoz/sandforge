@@ -557,8 +557,11 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['the first name alone of someone the record is not about', 'Call Marie'],
     ['the last name alone of someone the record is not about', 'J. Dupont'],
     ['a name cut by markup', '<b>Marie</b> Dupont'],
-    ['a name spelled with an entity', 'Zo&eacute; Renard'],
-    ['a name in a file name', 'CV_Marie_Dupont.pdf'],
+    ['a name hyphens join in a file name', 'CV-Marie-Dupont.pdf'],
+    ['a name a link splits by another answer', '?first=Marie&city=Lyon&last=Dupont'],
+    ['a name spelled letter by letter', 'D U P O N T'],
+    ['base64 no message announces', 'TWFyaWUgRHVwb250'],
+    ['a last name alone in a link', 'www.dupont-plumbing.example'],
     ['a name in a path', '/docs/Marie/Dupont'],
     ['a name two people share', 'Marie and Paul Dupont'],
     ['a last name that reads as a verb', 'Rose waters the garden'],
@@ -570,6 +573,41 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   ])('leaves %s, in a text of either length: %s', (_what, example) => {
     expect(guide).toContain(example);
     expect(written(example)).toEqual({ oneLine: example, long: example });
+  });
+
+  it.each([
+    ['?email=marie%40acme.example', /^\?email=redacted-[\da-f]{8}%40example\.invalid$/],
+    ['/in/marie-dupont', /^\/in\/Alex-Ashbury$/],
+    ['?name=Marie%20Dupont', /^\?name=Alex%20Ashbury$/],
+    ['?first=Marie&last=Dupont', /^\?first=Alex&last=Ashbury$/],
+  ])(
+    'replaces what a link holds of someone, in a text of either length: %s',
+    (example, becomes) => {
+      expect(guide).toContain(`\`${example}\``);
+      const link = `https://other.example${example.startsWith('/') ? '' : '/'}`;
+      const { oneLine, long } = written(`See ${link}${example} today`);
+      expect(oneLine).toBe(long);
+      expect(long.slice(`See ${link}`.length, -' today'.length)).toMatch(becomes);
+    },
+  );
+
+  it.each([
+    ['Zo&eacute; Renard', 'Alex Ashbury'],
+    ['=?UTF-8?Q?Marie_Dupont?=', '=?UTF-8?Q?Alex_Ashbury?='],
+    ['MarieDupont', 'AlexAshbury'],
+    ['CV_Marie_Dupont.pdf', 'CV_Alex_Ashbury.pdf'],
+    ['login: mdupont', 'login: aashbury'],
+  ])('replaces a name in the other forms of a text, of either length: %s', (example, becomes) => {
+    expect(guide).toContain(`\`${example}\``);
+    expect(written(example)).toEqual({ oneLine: becomes, long: becomes });
+  });
+
+  it('replaces an address spelled out, and an encoded word it cannot read', () => {
+    expect(guide).toContain('`marie (at) acme.example`');
+    expect(written('Write to marie (at) acme.example').long).toMatch(
+      /^Write to redacted-[\da-f]{8}@example\.invalid$/,
+    );
+    expect(written('=?x-none?B?TWFyaWU=?=')).toEqual({ oneLine: '[REDACTED]', long: '[REDACTED]' });
   });
 
   it('says where a name of two ordinary words is taken for the words, or the words for the name', () => {

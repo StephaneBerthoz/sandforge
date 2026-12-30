@@ -1120,13 +1120,43 @@ mask:
   and so do a mask, the address of a link, and one of seven digits or fewer
   that nothing beside it says is a machine's. In
   `standard`, one of eight digits or more is read as a phone number, and the
-  others stay. What it does not
+  others stay. In the mode `everything` too, and under the automatic template,
+  since 1.96.0, an address and a name are read in the other forms a text writes
+  them in, and what replaces one is written in the form it had, every character
+  around it kept:
+  - in a link, escaped or not, `?email=jane%40acme.example`,
+    `mailto:jane%40acme.example`, `?name=Zelmirande%20Quorvath`,
+    `/in/zelmirande-quorvath`, `?first=Zelmirande&last=Quorvath`; the record's
+    own phone goes too where the link says it is one,
+    `https://wa.me/33612345678` or `?tel=0612345678`, and the other digits of a
+    link stay
+  - with an entity, `Z&eacute;lie`, `jane&#64;acme.example`
+  - in the encoded words of an email's headers, `=?UTF-8?B?…?=` or
+    `=?iso-8859-1?Q?…?=`; one in a charset SandForge cannot read, or broken,
+    becomes `[REDACTED]`
+  - in the body of a message kept in a text, in quoted-printable, `Z=C3=A9lie`,
+    or in base64 after its `Content-Transfer-Encoding: base64`
+  - cut in two, by a hyphen at the end of a line, a soft hyphen or a zero-width
+    space
+  - run together, `ZelmirandeQuorvath`, but for a name of three letters or
+    fewer and for two words of a sentence, "rosewater" where a contact is named
+    Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`
+  - spelled out, `jane (at) acme.example`, "jane [at] acme [dot] example" or
+    `jane @ acme.example`; "arrive (at) noon", "3 @ 5 EUR" and "meet at
+    acme.example" stay
+
+  A Redact rule of a template you write reads none of these forms, but for a
+  plain address in a link: mask the texts that hold them by the automatic
+  template. What it does not
   recognize stays: the name of someone the record neither holds nor points at
   -- under the automatic template, no record of the run --, a street
-  written out in the text. A text grows when an address or a number is
+  written out in the text, what a picture or a PDF shows, base64 that no header
+  of a message announces, and the body of a message in a charset SandForge
+  cannot read. A text grows when an address or a number is
   replaced by a longer one, and a field shorter than the text then refuses
   the record, with what the org said. For a field that is personal as a
   whole, pick Fake, Hash or Nullify
+
 - **Short texts, in a copy.** A Forge clone in the mode `everything` and a
   Sync run that anonymizes read, besides,
   each text field of one line that no rule names -- a reference, a title, a
@@ -1182,7 +1212,9 @@ mask:
   eight digits --, and the web address the run empties on the record, its
   website or a profile, whatever its protocol, `www.` and its final slash:
   `acme.example` where the record holds `https://www.acme.example/`, as in a
-  long text, never a page under it nor any other link. An
+  long text, never a page under it nor any other link -- but for an address, a
+  first and last name side by side or the record's own phone in one, which a
+  one-line text is read for in each form a long one is, since 1.96.0. An
   identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
   `[SSN]`, and `[IBAN]` where the text says an IBAN just before it. An IMEI,
   which carries a Luhn check digit by construction, stays since 1.96.0: no
@@ -1330,8 +1362,8 @@ mask:
   written: the first or the last name alone of anyone else, "Call Marie" or
   "Dupont called" on
   another contact's task that does not say her full name, a last name that reads as a verb, "Rose waters the garden", a list that
-  writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
-  link of a one-line text and the name of someone whose record the run does not
+  writes one last name first, "Martin, Falk and Zed" for Falk Martin, a last
+  name alone in a link of a one-line text and the name of someone whose record the run does not
   read -- a clone of whole tables reads those of records it does not copy too --: the
   verification of a
   clone's values looks for the names of the run in the copies as the run does ([Verify the values of a run that
@@ -1369,7 +1401,8 @@ mask:
   whole once and writes them too. So does the first run of SandForge 1.96.0,
   which also replaces, in the texts, the first or the last name alone of whoever the
   record is about, the last name of anyone after a title, a card run into letters or followed by four more digits,
-  each number of a phone field that lists several, and the name whoever wrote
+  each number of a phone field that lists several, an address or a name in a
+  link, encoded or cut in two, and the name whoever wrote
   in gave with their own address in any record's text. Under target wins, or
   newest wins where the target's change is the later, the run keeps the old
   text, and the simulation lists these texts in conflict at every run
@@ -2377,7 +2410,10 @@ those values. It writes nothing.
   name in one of those is counted, whenever it came there, and one typed since
   in a text the masking wrote is not. It reads their names in the org, in requests
   counted with its others, and ends incomplete, saying how many and of which
-  object, where the org does not give some. Of a masking by any other
+  object, where the org does not give some. It finds an address, a number and a
+  name in the other forms that masking reads too, escaped in a link, encoded,
+  cut in two or run together ([Redact](#masking) lists them): one that said no
+  value left before 1.96.0 may count some, exit 1. Of a masking by any other
   template, it reads nobody more. Since 1.96.0 a full name is found as a copy
   that anonymizes everything finds one: in either order, "MARTINEZ Jeanne", with or without its accents, a
   hyphen or a space between the words of a compound name, "Jean Pierre Roy"
@@ -2413,10 +2449,11 @@ those values. It writes nothing.
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
   roja" for Luz Roja, and, on the person's own record, "Livraison à Nancy" for
-  Nancy, "the june file" for June or "Long wait" for Tom Long. So is a name in
-  a link, which a redaction leaves as it was: "www.roy-plumbing.example" on Rémi
-  Roy's case, or the address of his profile; his full name in a link of his own
-  record is a value left where no rule redacts the field. So is a last
+  Nancy, "the june file" for June or "Long wait" for Tom Long. So is his last
+  name alone in a link, a company's as often: "www.roy-plumbing.example" on Rémi
+  Roy's case. His full name in a link, the address of his profile, is a value
+  left, but in a text a Redact rule of a template you wrote masked: it leaves
+  links as they were, and the text is listed to read again. So is a last
   name alone that the masking wrote for someone else as well, in an org masked
   before. A text masked before 1.96.0 may hold more of
   them, "the hope file" on Hope's own task. Words the sentence plainly says,
