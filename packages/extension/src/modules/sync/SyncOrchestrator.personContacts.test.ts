@@ -1662,7 +1662,7 @@ describe('SyncOrchestrator — a record that names the contact of a person accou
     expect(simulation.objects[0].notes).toEqual([
       '3 record(s) would be written without AccountId (3), ContactId (1): a lookup held an id ' +
         'from the source org that the target does not have, and the run writes the record ' +
-        'without the lookups it did not settle.',
+        'without it.',
     ]);
   });
 });

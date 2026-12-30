@@ -237,7 +237,7 @@ describe('SyncOrchestrator — a large insert whose lookups name records the tar
     expect(org.jobs).toEqual([ROWS]);
     // A statement for two hundred ids, as the gate was told to count.
     expect(org.statements).toHaveLength(Math.ceil(ROWS / 200));
-    expect(run.measured[0]?.objects[0]).toMatchObject({ rows: ROWS, lookupsAsked: true });
+    expect(run.measured[0]?.objects[0]).toMatchObject({ rows: ROWS, lookupsAsked: [1] });
   });
 
   it('keeps the lookup of each record whose account the target holds', async () => {
@@ -271,14 +271,19 @@ describe('SyncOrchestrator — a large insert whose lookups name records the tar
     expect(org.calls.some((call) => call.refusedForALookup > 0)).toBe(true);
   });
 
-  it('asks nothing before a write that goes in REST calls, whose first refusals tell', async () => {
+  it('asks before a write that goes in REST calls too: none of its records is refused for the lookup', async () => {
     const org = targetOrg();
 
     const run = runInto(org, casesOf(40));
     const [object] = (await run.result).objectResults;
 
-    expect(object).toMatchObject({ success: 40, failed: 0 });
-    expect(org.statements).toEqual([]);
-    expect(run.measured[0]?.objects[0]).not.toHaveProperty('lookupsAsked');
+    expect(object).toMatchObject({
+      success: 40,
+      failed: 0,
+      lookupsLeftOut: [{ records: 40, fields: ['AccountId'], reason: 'notInTarget' }],
+    });
+    expect(org.calls).toEqual([{ rows: 40, refusedForALookup: 0 }]);
+    expect(org.statements).toHaveLength(1);
+    expect(run.measured[0]?.objects[0]).toMatchObject({ rows: 40, lookupsAsked: [1] });
   });
 });

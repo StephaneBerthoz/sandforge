@@ -2651,9 +2651,19 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     query: async (q: string) => targetConn.query<Record<string, unknown>>(q),
     queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),
   });
-  /** Every row a statement over the target returns. */
-  const targetRows = async (soql: string): Promise<Array<Record<string, unknown>>> =>
-    (await queryAllPages<Record<string, unknown>>(targetPages, soql)).records;
+  // Through `queryAll`, for the tasks the org archived.
+  const everyRow = {
+    query: async (q: string) => targetConn.query<Record<string, unknown>>(q, { scanAll: true }),
+    queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),
+  };
+  /** Every row a statement over the target returns: the archived too, with `scanAll`. */
+  const targetRows = async (
+    soql: string,
+    options?: { scanAll?: boolean },
+  ): Promise<Array<Record<string, unknown>>> => {
+    const pages = options?.scanAll ? everyRow : targetPages;
+    return (await queryAllPages<Record<string, unknown>>(pages, soql)).records;
+  };
   const keeper = overwrites
     ? syncOverwriteKeeper({
         query: targetRows,

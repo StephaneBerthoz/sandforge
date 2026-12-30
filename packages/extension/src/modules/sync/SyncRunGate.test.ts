@@ -792,13 +792,19 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     ).toBe(2);
   });
 
-  it('prices what it asks of the lookups of an object that goes as a job, a statement for 200 rows at most', () => {
-    const cases = { objectApiName: 'Case', operation: 'insert' as const, rows: 622 };
+  it('prices what it asks of the lookups of an object: a statement for 200 rows, one an object of each lookup at the least', () => {
+    const added = (objectApiName: string, rows: number, lookupsAsked: number[]): number => {
+      const object = { objectApiName, operation: 'insert' as const, rows };
+      return (
+        syncRequestsPastTheGate({ objects: [{ ...object, lookupsAsked }] }, {}) -
+        syncRequestsPastTheGate({ objects: [object] }, {})
+      );
+    };
 
-    expect(
-      syncRequestsPastTheGate({ objects: [{ ...cases, lookupsAsked: true }] }, {}) -
-        syncRequestsPastTheGate({ objects: [cases] }, {}),
-    ).toBe(4);
+    expect(added('Case', 622, [1])).toBe(4);
+    expect(added('Case', 3, [1, 1, 2])).toBe(4);
+    // Those the target takes whatever they name, each asked of every record.
+    expect(added('EmailMessage', 622, [1, 1, 2])).toBe(13);
   });
 
   it('prices the read of what the records it updates keep of the fields set only at creation', () => {

@@ -166,11 +166,12 @@ export interface SyncCountedObject {
    */
   keyParentReads?: number;
   /**
-   * Set on an object that goes as a Bulk API job and whose write carries
-   * lookups: the run asks the target which records they name it does not hold
-   * before it sends the first row (`lookupsNotHeld`).
+   * The lookups the write of an object carries, by how many objects each may
+   * name (`lookupsCounted`), when the run can ask the target which records
+   * they name it does not hold, before it sends the first row
+   * (`lookupsNotHeld`).
    */
-  lookupsAsked?: true;
+  lookupsAsked?: readonly number[];
   /**
    * Set on an object with fields the target takes only as a record is
    * created: the run reads what the target holds in them of `each` record it
@@ -580,9 +581,9 @@ function writeCallsOf(
  *   keys long enough to be cut at four thousand characters exceed; and of an
  *   upsert whose key holds a lookup, those that ask which parents the target
  *   does not hold (`keyParentReads`);
- * - of each object that goes as a Bulk API job with lookups (`lookupsAsked`),
- *   the reads that ask which records they name the target does not hold
- *   (`lookupsNotHeld`), a statement for two hundred rows at most;
+ * - of each object with lookups (`lookupsAsked`), the reads that ask which
+ *   records they name the target does not hold (`lookupsNotHeld`), as many at
+ *   most as the run allows itself (`lookupStatementsAllowed`);
  * - of each object with fields the target takes only as a record is created
  *   (`createOnlyRead`), what it holds in them of the records updated, two
  *   hundred a statement, or of those an upsert was refused for one, counted
@@ -633,8 +634,12 @@ export function syncRequestsPastTheGate(
     if (object.matchKeyed) requests += Math.ceil(object.rows / MATCH_KEY_VALUES_PER_READ);
     // Which parents the lookups of its key name the target does not hold.
     requests += object.keyParentReads ?? 0;
-    // Which records its lookups name the target does not hold, before a job.
-    if (object.lookupsAsked) requests += lookupStatementsAllowed(object.rows);
+    // Which records its lookups name the target does not hold.
+    requests += lookupStatementsAllowed(
+      object.rows,
+      object.lookupsAsked ?? [],
+      object.objectApiName,
+    );
     // What the target holds in the fields an update leaves out.
     if (object.createOnlyRead) {
       requests += object.createOnlyRead === 'each' ? createOnlyReadsFor(object.rows) : 1;

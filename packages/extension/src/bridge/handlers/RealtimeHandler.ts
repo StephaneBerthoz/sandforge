@@ -44,6 +44,7 @@ import { queryAllPages } from '../../modules/forge/queryAllPages.js';
 import { BulkDataWriter, type WriterCalls } from '../../modules/sync/BulkDataWriter.js';
 import type { ClockedConnection } from '../../modules/sync/clockReadings.js';
 import { DataSync } from '../../modules/sync/DataSync.js';
+import { askedOfTheUnchecked } from '../../modules/sync/lookupsNotHeld.js';
 import { ContactPointNeutralizer } from '../../modules/forge/stages/ContactPointNeutralizer.js';
 import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
@@ -255,6 +256,10 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
             ),
           refusalReads: refusalReadsOf(pooled),
           runningUser: async () => (await pooled.identity()).user_id,
+          lookupsNotHeld: askedOfTheUnchecked(
+            async (soql, options) =>
+              (await pooled.query<Record<string, unknown>>(soql, options)).records,
+          ),
           ...(contactPoints ? { contactPoints } : {}),
         });
         try {

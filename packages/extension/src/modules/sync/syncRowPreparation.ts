@@ -35,7 +35,7 @@ import type { MatchKeyCreates } from './matchKeyParents.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { LeavesToTarget } from './lateEdits.js';
-import type { LookupsNotHeld, LookupsNotHeldInput } from './lookupsNotHeld.js';
+import type { AsksLookupsNotHeld } from './lookupsNotHeld.js';
 import type { CreateOnlyReads } from './createOnlyKept.js';
 import {
   CONTACT,
@@ -401,13 +401,11 @@ export interface SyncWriteRun {
   /**
    * Asks the target, before the write's first call, which ids of the lookups
    * the run did not settle it does not hold (`lookupsNotHeld`): the rows go
-   * without those lookups from the start, rather than once refused for them.
-   * It answers of none for a write its refusals tell soon enough. Absent, the
-   * refusals alone tell.
+   * without those lookups from the start, rather than once refused for them,
+   * or taken with them (`leftOutUnlessHeld`). Absent, the write asks by
+   * `DataSyncDeps.lookupsNotHeld`.
    */
-  lookupsNotHeld?: (
-    input: Pick<LookupsNotHeldInput, 'writes' | 'payloads' | 'settled' | 'target'>,
-  ) => Promise<LookupsNotHeld>;
+  lookupsNotHeld?: AsksLookupsNotHeld;
   /**
    * What reads the target for the values the records an update went to hold
    * in the fields it takes only as a record is created (`createOnlyKept`),

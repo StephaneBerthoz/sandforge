@@ -108,7 +108,7 @@ import {
   type StillHanging,
 } from './hangingUnder.js';
 import { LateEdits } from './lateEdits.js';
-import { lookupStatementsAllowed, lookupsNotHeld } from './lookupsNotHeld.js';
+import { lookupsCounted, lookupsNotHeld } from './lookupsNotHeld.js';
 import {
   createOnlyKeptOf,
   createOnlyReadOf,
@@ -539,9 +539,9 @@ export interface SyncOrchestratorDeps {
    * run's writes are through, the record types the target gave the records
    * it created without one (`recordTypeReadBackSoql`), one request an object.
    * Without it, the run says what the describe says the target gives them,
-   * and reads nothing back.
+   * and reads nothing back. With `scanAll`, through the org's `queryAll`.
    */
-  queryTargetRows?: (soql: string) => Promise<readonly unknown[]>;
+  queryTargetRows?: (soql: string, options?: { scanAll?: boolean }) => Promise<readonly unknown[]>;
   /**
    * Keeps what the relations of contacts to other accounts hold before the
    * run's deletions take them (`relationsKeptIn`): its removal makes again
@@ -1294,13 +1294,12 @@ function fieldsCounted(records: ReadonlyMap<string, number>, total: number): str
 }
 
 /**
- * What a simulation makes of the records a run would send again without the
- * lookups it did not settle (`lookupsNotHeld`), as `DataSync.retryRefused`
- * sends them: written without them, or, for a record it creates, refused
- * again when one of them is a field the target requires and gives no value
- * of its own (`REQUIRED_FIELD_MISSING`) — a price whose product and book
- * name nothing the target holds. An update leaves out a lookup without
- * emptying it. Said each once, with how many records.
+ * What a simulation makes of the records a run sends without the lookups at
+ * records the target does not hold (`lookupsNotHeld`): written without them,
+ * or, for a record it creates, refused when one of them is a field the target
+ * requires and gives no value of its own (`REQUIRED_FIELD_MISSING`) — a price
+ * whose product and book name nothing the target holds. An update leaves out a
+ * lookup without emptying it. Said each once, with how many records.
  *
  * @returns The places of the records refused, and the notes.
  */
@@ -1336,14 +1335,14 @@ export function sentAgainWithoutLookups(
     notes.push(
       `${written} record(s) would be written without ${fieldsCounted(without, written)}: a ` +
         'lookup held an id from the source org that the target does not have, and the run ' +
-        'writes the record without the lookups it did not settle.',
+        'writes the record without it.',
     );
   }
   if (refused.length > 0) {
     notes.push(
       `${refused.length} record(s) would be refused: a lookup held an id from the source org ` +
-        'that the target does not have, and sent again without the lookups the run did not ' +
-        `settle, the record lacks ${fieldsCounted(lacked, refused.length)}, which the target requires ` +
+        'that the target does not have, and sent without it, the record lacks ' +
+        `${fieldsCounted(lacked, refused.length)}, which the target requires ` +
         '(REQUIRED_FIELD_MISSING).',
     );
   }
@@ -1576,8 +1575,8 @@ function matchKeyCounted(
  *   mute's lease assigned a permission set (`typed`), the lookups each
  *   write carries (`lookups`) with the objects of its cycle written after
  *   it (`later`), which tell the rows it updates to set them once they are
- *   in ({@link lookupPassesOf}), the rows of an object past which it asks
- *   the target of those lookups before it writes them (`asksPast`), whether
+ *   in ({@link lookupPassesOf}), whether it asks the target of those
+ *   lookups before it writes them (`asks`), whether
  *   it reads back the dates of what it wrote (`dates`, `ownWrites`), how it
  *   reads what its records keep of the fields the target takes only as they
  *   are created (`createOnly`), and the
@@ -1603,7 +1602,7 @@ function countedWriteOf(
     typed?: ReadonlySet<string>;
     lookups?: ReadonlyMap<string, readonly WriteLookup[]>;
     later?: ReadonlyMap<string, ReadonlySet<string>>;
-    asksPast?: number;
+    asks?: boolean;
     dates?: boolean;
     relationsLinked?: number;
     pricesLinked?: number;
@@ -1655,9 +1654,7 @@ function countedWriteOf(
       ...(key ? { overwriteKey: key } : {}),
       ...(passes ? { lookupPasses: passes } : {}),
       ...matchKeyCounted(objectConfig, rows, past.lookups?.get(name)),
-      ...(rows > (past.asksPast ?? Number.POSITIVE_INFINITY) && past.lookups?.get(name)?.length
-        ? { lookupsAsked: true as const }
-        : {}),
+      ...(past.asks ? { lookupsAsked: lookupsCounted(past.lookups?.get(name)) } : {}),
       ...(past.createOnly?.has(name) ? { createOnlyRead: past.createOnly.get(name) } : {}),
       ...(leavesOutTheirAddress(objectConfig) ? { addressLeftOut: true as const } : {}),
     };
@@ -2203,7 +2200,7 @@ export class SyncOrchestrator {
             ...(this.deps.describeTargetFieldsAgain ? { typed } : {}),
             lookups,
             later,
-            asksPast: this.asksPast(),
+            asks: this.deps.queryTargetRows !== undefined,
             dates: ownWrites !== undefined,
             relationsLinked: await this.relationsLinkedAtTheGate(
               config,
@@ -3933,35 +3930,21 @@ export class SyncOrchestrator {
   }
 
   /**
-   * The rows past which an object goes as a Bulk API job, before which the
-   * run asks the target of its lookups; undefined without a statement over it.
+   * What asks the target, before the write of an object, which ids of the
+   * lookups the run did not settle it does not hold (`lookupsNotHeld`), in as
+   * many statements at most as the gate counted.
    */
-  private asksPast(): number | undefined {
-    if (!this.deps.queryTargetRows) return undefined;
-    return this.deps.bulkThreshold ?? SF_LIMITS.REST_API_BATCH_SIZE;
-  }
-
-  /**
-   * What asks the target, before the write of an object that goes as a Bulk
-   * API job, which ids of the lookups the run did not settle it does not hold
-   * (`lookupsNotHeld`), in as many statements at most as the gate counted
-   * (`lookupStatementsAllowed`). A smaller write learns it from the refusals
-   * of its first call. Nothing without a statement over the target.
-   */
-  private lookupsAskedBeforeAJob(): Pick<SyncWriteRun, 'lookupsNotHeld'> {
+  private lookupsAsked(): Pick<SyncWriteRun, 'lookupsNotHeld'> {
     const { queryTargetRows: query, signal } = this.deps;
-    const threshold = this.asksPast();
-    if (!query || threshold === undefined) return {};
     return {
-      lookupsNotHeld: async (input) =>
-        input.writes.length > threshold
-          ? lookupsNotHeld({
-              ...input,
-              query,
-              statements: lookupStatementsAllowed(input.writes.length),
-              ...(signal ? { signal } : {}),
-            })
-          : { lacking: new Map(), notHeld: new Set() },
+      lookupsNotHeld: (input) =>
+        lookupsNotHeld({
+          ...input,
+          ...(query ? { query } : {}),
+          bounded: true,
+          copies: true,
+          ...(signal ? { signal } : {}),
+        }),
     };
   }
 
@@ -5350,7 +5333,7 @@ export class SyncOrchestrator {
                   deltaLoad,
                 ),
                 later: laterInCycles(writeOrder),
-                asksPast: this.asksPast(),
+                asks: this.deps.queryTargetRows !== undefined,
                 dates:
                   OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
                   undefined,
@@ -5906,16 +5889,15 @@ export class SyncOrchestrator {
     // writes them without those lookups.
     const query = this.deps.queryTargetRows;
     const keyLookups = keyRead?.fields.map((field) => field.name) ?? [];
-    const { lacking } = query
-      ? await lookupsNotHeld({
-          writes: writes.filter((k) => !refusedAt.has(k)),
-          payloads: rows.payloads,
-          // Its key's fields are never left out, as the run never leaves them out.
-          settled: rows.settled.map((kept) => new Set([...kept, ...keyLookups])),
-          target,
-          query,
-        })
-      : { lacking: new Map<number, string[]>() };
+    const { lacking } = await lookupsNotHeld({
+      objectApiName: objectConfig.objectApiName,
+      writes: writes.filter((k) => !refusedAt.has(k)),
+      payloads: rows.payloads,
+      // Its key's fields are never left out, as the run never leaves them out.
+      settled: rows.settled.map((kept) => new Set([...kept, ...keyLookups])),
+      target,
+      ...(query ? { query } : {}),
+    });
     const lookups = sentAgainWithoutLookups(lacking, simulated, target);
     for (const k of lookups.refused) refusedAt.add(k);
 
@@ -6669,7 +6651,7 @@ export class SyncOrchestrator {
       // The write is handed the rows once mapped, without their mappings.
       mappings: objectConfig.fieldMappings,
       ownFields: fieldsTheRunMakes(objectConfig, run.anonymizer),
-      ...this.lookupsAskedBeforeAJob(),
+      ...this.lookupsAsked(),
       ...(targetReads ? { targetReads } : {}),
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
       ...(prepared.textsIfCreated ? { textsIfCreated: prepared.textsIfCreated } : {}),

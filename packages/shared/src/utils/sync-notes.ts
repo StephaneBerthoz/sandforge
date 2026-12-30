@@ -638,14 +638,13 @@ const SENTENCES: readonly Wording[] = [
   wording(
     'syncNotes.withoutLookups',
     '{{count}} record(s) would be written without {{fields}}: a lookup held an id from the ' +
-      'source org that the target does not have, and the run writes the record without the ' +
-      'lookups it did not settle.',
+      'source org that the target does not have, and the run writes the record without it.',
   ),
   wording(
     'syncNotes.refusedWithoutLookups',
     '{{count}} record(s) would be refused: a lookup held an id from the source org that the ' +
-      'target does not have, and sent again without the lookups the run did not settle, the ' +
-      'record lacks {{fields}}, which the target requires (REQUIRED_FIELD_MISSING).',
+      'target does not have, and sent without it, the record lacks {{fields}}, which the target ' +
+      'requires (REQUIRED_FIELD_MISSING).',
   ),
   wording(
     'syncNotes.linkedToExisting',

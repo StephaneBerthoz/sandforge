@@ -332,6 +332,88 @@ describe('SyncOrchestrator — the tasks of an email', () => {
     },
   );
 
+  /** The run of `tiedEmail` that copies its cases and its emails, not their tasks nor whom they are tied to. */
+  const withoutTheTasks = (over: Partial<SyncConfig> = {}): SyncConfig =>
+    config({
+      objects: ['Case', 'EmailMessage'].map((name, at) => objectConfig(name, at)),
+      ...over,
+    });
+
+  it('sends the email of a case without the task of the source it names, which the target holds no copy of', async () => {
+    const target = new EmailTarget();
+    const { created, creations } = recorder();
+
+    const result = await orchestrator(target, tiedEmail(), { creations }).execute(
+      withoutTheTasks(),
+    );
+
+    expect(target.beyondDelete()).toEqual([]);
+    const [email] = target.sent['EmailMessage'];
+    expect(email).not.toHaveProperty('ActivityId');
+    // Its case stays: the run copied it.
+    expect(email['ParentId']).toBe(created['Case'][0]);
+    expect(result.objectResults.find((o) => o.objectApiName === 'EmailMessage')).toMatchObject({
+      success: 1,
+      failed: 0,
+      lookupsLeftOut: [{ records: 1, fields: ['ActivityId'], reason: 'notInTarget' }],
+    });
+  });
+
+  it('sends it without that task where the target would not say whether it holds it, or could not be asked', async () => {
+    const refusing = async (soql: string) => {
+      if (/ FROM Task /.test(soql)) throw new Error('INVALID_TYPE: Task');
+      return [];
+    };
+    for (const queryTargetRows of [refusing, undefined]) {
+      const target = new EmailTarget();
+
+      await orchestrator(target, tiedEmail(), { queryTargetRows }).execute(withoutTheTasks());
+
+      expect(target.sent['EmailMessage']).toHaveLength(1);
+      expect(target.beyondDelete()).toEqual([]);
+    }
+  });
+
+  it('keeps the task the target holds under the id of the source, archived or not', async () => {
+    const target = new EmailTarget();
+    const [task] = tiedEmail()['Task'];
+    const statements: Array<{ soql: string; scanAll?: boolean }> = [];
+    const queryTargetRows: SyncOrchestratorDeps['queryTargetRows'] = async (soql, options) => {
+      if (!/ FROM Task /.test(soql)) return target.query(soql);
+      statements.push({ soql, ...options });
+      // Archived: a plain query leaves it out.
+      return options?.scanAll ? [{ Id: task['Id'] }] : [];
+    };
+
+    await orchestrator(target, tiedEmail(), { queryTargetRows }).execute(withoutTheTasks());
+
+    expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(TASK_OF_KIM);
+    expect(statements.some(({ soql }) => soql.includes('IsDeleted = false'))).toBe(true);
+  });
+
+  it('sends it without the copy of its task somebody deleted from the target since', async () => {
+    const target = new EmailTarget();
+    const idMap = savedPairs();
+    idMap.of.set(TASK_OF_KIM, '00TTGT0000000GONE'.padEnd(18, 'A'));
+
+    await orchestrator(target, tiedEmail(), { idMap }).execute(withoutTheTasks());
+
+    expect(target.sent['EmailMessage']).toHaveLength(1);
+    expect(target.beyondDelete()).toEqual([]);
+  });
+
+  it('says in a simulation that the email goes without its task, as the run does', async () => {
+    const target = new EmailTarget();
+
+    const result = await orchestrator(target).simulate(withoutTheTasks());
+
+    const emails = result.objects.find((o) => o.objectApiName === 'EmailMessage');
+    expect(emails).toMatchObject({ insert: 1, refused: 0 });
+    expect(emails?.notes).toContainEqual(
+      expect.stringMatching(/^1 record\(s\) would be written without ActivityId: /),
+    );
+  });
+
   it('links the task of an email on an account to the one Salesforce writes with it', async () => {
     const target = new EmailTarget();
     const rows = tiedEmail();

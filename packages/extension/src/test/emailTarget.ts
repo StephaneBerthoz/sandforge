@@ -16,6 +16,9 @@
  * ties an email to contacts or leads, it deletes the task the email names and
  * writes one a person, the email naming the first.
  *
+ * It takes an email on a case with the task it names, whether it holds that
+ * task or not: see `beyondDelete`.
+ *
  * An email holds its sender twice: the target writes in `ValidatedFromAddress`,
  * a restricted picklist of the addresses its users may send from, the
  * `FromAddress` it takes, in the list or not. Sent another one in it, it
@@ -127,7 +130,12 @@ export class EmailTarget {
     const asked = /^SELECT (.+) FROM EmailMessage /.exec(soql)?.[1].split(', ') ?? [];
     const hidden = asked.find((field) => this.hidden.includes(field));
     if (hidden) throw new Error(`No such column '${hidden}' on entity 'EmailMessage'`);
-    return selectRows(this.tables, soql);
+    if (!/ AND IsDeleted = false$/.test(soql)) return selectRows(this.tables, soql);
+    // Read through the recycle bin, kept to the live rows: all it holds here are.
+    return selectRows(
+      this.tables,
+      soql.replace(/ WHERE \((.+)\) AND IsDeleted = false$/, ' WHERE $1'),
+    );
   }
 
   insert(objectApiName: string, rows: readonly Record<string, unknown>[]): Inserted[] {
@@ -212,6 +220,19 @@ export class EmailTarget {
         each['RelationType'] === row['RelationType'] &&
         said(each['RelationAddress']) === address,
     );
+  }
+
+  /**
+   * The emails nobody can delete any more, by subject: each names a task the
+   * target does not hold, which it took without a word as it was inserted.
+   */
+  beyondDelete(): string[] {
+    const tasks = new Set(
+      [...this.tables['Task'], ...this.deleted, ...this.removed].map((task) => task['Id']),
+    );
+    return this.tables['EmailMessage']
+      .filter((email) => email['ActivityId'] && !tasks.has(email['ActivityId']))
+      .map((email) => String(email['Subject']));
   }
 
   /** A delete of tasks as the API answers it. */

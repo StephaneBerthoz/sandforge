@@ -73,7 +73,7 @@ import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
 import type { LeavesToTarget } from './lateEdits.js';
-import type { LookupsNotHeld } from './lookupsNotHeld.js';
+import { lookupsNotHeld, type AsksLookupsNotHeld, type LookupsNotHeld } from './lookupsNotHeld.js';
 import { createOnlyKeptOf, withCreateOnlyKept } from './createOnlyKept.js';
 import { spellAsListed } from '../../core/common/listedSpelling.js';
 import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
@@ -365,6 +365,13 @@ export interface DataSyncDeps {
    * target has several (`standardPriceAmounts.ts`).
    */
   runningUser?: () => Promise<string | undefined>;
+  /**
+   * What asks the target, before a write on its own sends its first row, which
+   * ids of its lookups it does not hold: the rows go without them. A run hands
+   * its own (`SyncWriteRun.lookupsNotHeld`). Absent, nothing is asked, and the
+   * lookups the target would take whatever they name stay out.
+   */
+  lookupsNotHeld?: AsksLookupsNotHeld;
   /**
    * What the calls of `operations` of an object a limit of the target's
    * automation refused cost, as the run's writer counted them
@@ -695,21 +702,20 @@ export class DataSync {
       };
     }
 
-    // Of a write that goes as a Bulk API job, the lookups at records the
-    // target does not hold, asked of it before the first row goes.
-    const leftBefore = run?.lookupsNotHeld
-      ? leaveOutLookupsNotHeld(
-          prepared.payloads,
-          await run.lookupsNotHeld({
-            writes: prepared.payloads.flatMap((payload, at) =>
-              keyRefused.has(payload) ? [] : [at],
-            ),
-            payloads: prepared.payloads,
-            settled,
-            target,
-          }),
-        )
-      : new Map<number, LookupsLeftBefore>();
+    // The lookups at records the target does not hold, asked of it before the
+    // first row goes. A write that cannot ask goes without those the target
+    // would take whatever they name.
+    const asks = run?.lookupsNotHeld ?? this.deps.lookupsNotHeld ?? lookupsNotHeld;
+    const leftBefore = leaveOutLookupsNotHeld(
+      prepared.payloads,
+      await asks({
+        objectApiName: config.objectApiName,
+        writes: prepared.payloads.flatMap((payload, at) => (keyRefused.has(payload) ? [] : [at])),
+        payloads: prepared.payloads,
+        settled,
+        target,
+      }),
+    );
 
     let outcomes: OperationOutcome[];
     // The rows to send in calls of their own first: the standard prices,
@@ -1300,8 +1306,8 @@ export class DataSync {
    *
    * `lookupsLeftOut` says the rows written once sent again without lookups,
    * and which, apart from the notes: they were written. So are the rows that
-   * went without theirs from the start (`leftBefore`), as though they had
-   * been sent again for them: refused for another, they go again for nothing.
+   * went without theirs from the start (`leftBefore`): refused for another,
+   * they go again without the rest.
    *
    * `withoutCreateOnly` gives the places of the rows written once sent again
    * without the fields the target takes only as a record is created, for the
@@ -1338,12 +1344,7 @@ export class DataSync {
     /** Each row as it was last sent. */
     const current = [...records];
     /** Per row, the kinds of refusal it was sent again for. */
-    const tried = records.map(
-      (_, index) =>
-        new Set<'lookup' | 'fields' | 'createOnly' | 'firstOfList'>(
-          leftBefore.has(index) ? ['lookup'] : [],
-        ),
-    );
+    const tried = records.map(() => new Set<'lookup' | 'fields' | 'createOnly' | 'firstOfList'>());
     /** Per row, the lookups and the named fields it went without. */
     const lookupsLeft = records.map((_, index) => [...(leftBefore.get(index)?.fields ?? [])]);
     const fieldsLeft = records.map(() => [] as FieldToLeaveOut[]);
@@ -1538,7 +1539,7 @@ export class DataSync {
           ? formsOutcome(formsTried[index], fieldsLeft[index], unreachable.fieldOf)
           : [],
       });
-      if (tried[index].size === 0) return;
+      if (tried[index].size === 0 && lookupsLeft[index].length === 0) return;
       if (lookupsLeft[index].length > 0) {
         recoveredLookups++;
         for (const field of lookupsLeft[index]) dropped.add(field);

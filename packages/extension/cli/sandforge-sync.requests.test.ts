@@ -103,15 +103,15 @@ const DESCRIBED = {
   fields: [field('Id', 'id', { createable: false, updateable: false }), field('Name', 'string')],
 };
 
-/** A lookup of the accounts at a contact the target does not hold. */
+/** A lookup of the accounts at a contact the target loses as they are written. */
 const KEY_CONTACT = 'Key_Contact__c';
 
 /** What the target is, beside its room to spare. */
 interface TargetShape {
   /**
    * The accounts' first write refused whole, every row for its lookup at a
-   * contact the target does not hold, as Salesforce refuses one: the run
-   * sends them again without it.
+   * contact the target held as the run asked it, and no longer does, as
+   * Salesforce refuses one: the run sends them again without it.
    */
   refusesFirst?: boolean;
   /** The accounts the target holds, which a whole read of them takes 1,000 a page, as the org answered. */
@@ -214,6 +214,9 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
         // target holds too, when it holds any.
         if (!/ WHERE Id IN /.test(soql)) return heldPage(0);
         return page(shape.held ? ACCOUNTS.filter((account) => soql.includes(account.Id)) : []);
+      }
+      if (side === 'target' && shape.refusesFirst && soql.includes('FROM Contact WHERE Id IN')) {
+        return page([...soql.matchAll(/'(003\w+)'/g)].map(([, Id]) => ({ Id })));
       }
       return page([]);
     };

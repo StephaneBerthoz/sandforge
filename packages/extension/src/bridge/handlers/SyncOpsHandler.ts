@@ -418,7 +418,10 @@ interface SyncReaders {
    * The rows a statement over the target returns, every page of them: what
    * reads back the record types the target gave (`SyncOrchestratorDeps.queryTargetRows`).
    */
-  queryTargetRows: (soql: string) => Promise<Array<Record<string, unknown>>>;
+  queryTargetRows: (
+    soql: string,
+    options?: { scanAll?: boolean },
+  ) => Promise<Array<Record<string, unknown>>>;
   /** The same over the source: see `SyncOrchestratorDeps.querySourceRows`. */
   querySourceRows: (soql: string) => Promise<Array<Record<string, unknown>>>;
   /** Both orgs' record types, what `RecordTypeId` is mapped with: see `readSyncRecordTypes`. */
@@ -2277,8 +2280,15 @@ export class SyncOpsHandler implements DomainHandler {
       query: async (q: string) => targetConn.query<Record<string, unknown>>(q),
       queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),
     });
-    const queryTargetRows = async (soql: string): Promise<Array<Record<string, unknown>>> =>
-      (await queryAllPages<Record<string, unknown>>(targetPages, soql)).records;
+    // With `scanAll`, through `queryAll`, for the tasks the org archived.
+    const everyRow = {
+      query: async (q: string) => targetConn.query<Record<string, unknown>>(q, { scanAll: true }),
+      queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),
+    };
+    const queryTargetRows: SyncReaders['queryTargetRows'] = async (soql, options) => {
+      const pages = options?.scanAll ? everyRow : targetPages;
+      return (await queryAllPages<Record<string, unknown>>(pages, soql)).records;
+    };
 
     // What a simulation asks the target in place of the write: see
     // `targetLookup`.
