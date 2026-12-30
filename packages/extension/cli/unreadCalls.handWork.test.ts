@@ -87,7 +87,10 @@ for (const [command, main, folder, configId, source] of [
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), `sandforge-hand-work-${command}-`));
       vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
-      org = new TimingOutOrg({}, { now: () => Date.now() });
+      org = new TimingOutOrg(
+        { Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }] },
+        { now: () => Date.now() },
+      );
       vi.mocked(removalOrg).mockReturnValue(org);
       vi.mocked(makeConn).mockReturnValue({
         version: org.version,
@@ -335,6 +338,118 @@ for (const [command, main, folder, configId, source] of [
 
       expect(stderr).toContain('is settled: this listing looked at Contact through the call');
       expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'sweep-list' } });
+    });
+
+    describe('the preview of the removal, with --sweep', () => {
+      /** The exit code of the preview of `--sweep`, or of what is given beside it. */
+      const preview = async (...args: string[]): Promise<number> => {
+        const before = process.exitCode;
+        process.exitCode = undefined;
+        const code = await remove('--preview', '--sweep', '--json', ...args);
+        const ended = Number(process.exitCode ?? code);
+        process.exitCode = before;
+        return ended;
+      };
+      /** The preview's exit code, what it said of the call and the run's file as it was, then the same of the removal. */
+      const both = async (...args: string[]) => {
+        const file = readFileSync(runFile, 'utf8');
+        const code = await preview(...args);
+        const { inFlightCall: call, notes } = JSON.parse(stdout);
+        const previewed = { code, call };
+        const said = notes.join('\n');
+        expect(readFileSync(runFile, 'utf8')).toBe(file);
+        expect(org.deletes).toEqual([]);
+        const removed = await remove('--sweep', '--json', ...args);
+        return {
+          previewed,
+          said,
+          removed: { code: removed, call: JSON.parse(stdout).inFlightCall },
+        };
+      };
+
+      it('ends on 3, as the removal, for a call its sweep would leave named, and says why', async () => {
+        const { previewed, said, removed } = await both();
+
+        expect(removed).toMatchObject({ code: 3, call: { unchecked: 'handWork' } });
+        expect(previewed).toMatchObject({
+          code: 3,
+          call: { objectApiName: 'Contact', rows: 3, unchecked: 'handWork' },
+        });
+        expect(said).toContain('the call of 3 Contact row(s) that broke once it was out stays');
+        expect(said).toContain('12 the call or a person made, which no sweep deletes');
+        expect(said).toContain(`--accept-unread-call ${word}`);
+      });
+
+      it('ends on 3 while the org may still be running the call, with the time to ask again', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(Date.parse(at) + 4 * 60_000);
+
+        const { previewed, said, removed } = await both();
+
+        expect(removed).toMatchObject({ code: 3, call: { retryAt: expect.any(String) } });
+        expect(previewed).toMatchObject({ code: 3, call: { retryAt: removed.call.retryAt } });
+        expect(previewed.call).not.toHaveProperty('unchecked');
+        expect(said).toContain('the org may still be running it');
+      });
+
+      it('ends on 0 when its sweep would leave nothing of the call, which it settles, writing no mark itself', async () => {
+        // One contact of the call is the run's, which --sweep deletes.
+        org.edit('Contact', CONTACTS[0], { AccountId: A1 });
+        org.touch('Contact', CONTACTS[0], plus(60_000));
+        for (const id of CONTACTS.slice(1)) org.trash('Contact', id);
+
+        const { previewed, said, removed } = await both();
+
+        expect(removed).toMatchObject({ code: 0, call: { settled: true, by: 'sweep' } });
+        expect(previewed.code).toBe(0);
+        expect(previewed.call).toMatchObject({ objectApiName: 'Contact', rows: 3 });
+        for (const key of ['settled', 'unchecked', 'retryAt']) {
+          expect(previewed.call).not.toHaveProperty(key);
+        }
+        expect(said).toContain(
+          'the call of 3 Contact row(s) that broke once it was out would be settled',
+        );
+      });
+
+      it('ends on 3 for what its sweep would keep, changed by someone since', async () => {
+        org.edit('Contact', CONTACTS[0], { AccountId: A1 });
+        for (const id of CONTACTS.slice(1)) org.trash('Contact', id);
+
+        const { previewed, said, removed } = await both();
+
+        expect(removed.code).toBe(3);
+        expect(removed.call).not.toHaveProperty('settled');
+        expect(previewed.code).toBe(3);
+        expect(said).toContain('1 the sweep kept or the org refused');
+      });
+
+      it.each([
+        ['stays, tied but late, its account kept for it', [], 3],
+        ['goes along with its account', ['--include-changed'], 0],
+        ['is deleted by the sweep', ['--sweep-late'], 0],
+      ])('ends as the removal does where a contact of the call %s', async (_, args, code) => {
+        // Sixty-five seconds after its account: late, and under it in cascade.
+        const late = CONTACTS[5];
+        org.edit('Contact', late, { AccountId: A1 });
+        org.touch('Contact', late, plus(65_000));
+        for (const id of CONTACTS) if (id !== late) org.trash('Contact', id);
+
+        const { previewed, removed } = await both(...args);
+
+        expect(contacts()).toEqual(code === 0 ? [] : [late]);
+        expect(removed.code).toBe(code);
+        expect(previewed.code).toBe(code);
+      });
+
+      it('ends on 0 for that one with --include-changed, whose sweep deletes it', async () => {
+        org.edit('Contact', CONTACTS[0], { AccountId: A1 });
+        for (const id of CONTACTS.slice(1)) org.trash('Contact', id);
+
+        const { previewed, removed } = await both('--include-changed');
+
+        expect(removed).toMatchObject({ code: 0, call: { settled: true } });
+        expect(previewed.code).toBe(0);
+      });
     });
 
     if (command === 'sync') {

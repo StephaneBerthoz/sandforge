@@ -7,6 +7,7 @@ import {
   SAME_SAVE_MS,
   TIE_DEPTH,
   TIE_LEAD_MS,
+  goneOnceThrough,
   madeKept,
   objectsMaybeTied,
   sweepTiesLeaving,
@@ -301,6 +302,34 @@ describe('sweepTiesLeaving: what is left whatever a sweep is asked', () => {
 
     const candidates = input([alone]);
     expect(sweepTiesLeaving(candidates, new Set()).ties).toEqual(sweepTiesOf(candidates));
+  });
+});
+
+describe('goneOnceThrough: what the org no longer holds after a sweep and its removal', () => {
+  const RUN_CASE = key('500', 1);
+  const ASSET = key('02i', 1);
+  const TASK = key('00T', 1);
+  const POST = key('0D5', 1);
+  const LOOSE = key('00T', 2);
+  const links = {
+    candidates: [
+      found(ASSET, 0),
+      found(TASK, 0, [{ key: RUN_CASE, cascade: true }]),
+      found(POST, 0, [{ key: TASK, cascade: true }]),
+      found(LOOSE, 0, [{ key: ASSET, cascade: false }]),
+    ],
+    pointers: [{ from: RUN_CASE, to: ASSET, restricted: true }],
+  };
+
+  it('takes along what hangs in cascade from what goes, link by link', () => {
+    expect([...goneOnceThrough(links, new Set([ASSET]), () => true)].sort()).toEqual(
+      [ASSET, TASK, POST].sort(),
+    );
+  });
+
+  it('leaves what a record of the run that stays names by a lookup that holds it, and what hangs from none that goes', () => {
+    expect([...goneOnceThrough(links, new Set([ASSET, POST]), () => false)]).toEqual([POST]);
+    expect([...goneOnceThrough(links, new Set(), () => false)]).toEqual([]);
   });
 });
 

@@ -404,6 +404,38 @@ export function objectsMaybeTied(
 }
 
 /**
+ * Of the records a sweep found, the keys of those the org no longer holds
+ * once the sweep and the removal are through, told before either deletes
+ * anything: those the sweep sends, but one the org refuses for a record that
+ * stays and points at it (`restrictedDelete`), and those that go in cascade
+ * with a record that goes.
+ *
+ * @param sent - The keys of the records found that the sweep sends.
+ * @param runGoes - Whether the removal takes the record of the run of that key.
+ */
+export function goneOnceThrough(
+  { candidates, pointers }: Pick<SweepTieInput, 'candidates' | 'pointers'>,
+  sent: ReadonlySet<string>,
+  runGoes: (key: string) => boolean,
+): Set<string> {
+  const refused = new Set(
+    pointers.filter(({ from, restricted }) => restricted && !runGoes(from)).map(({ to }) => to),
+  );
+  const gone = new Set([...sent].filter((key) => !refused.has(key)));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const { key, references } of candidates) {
+      if (gone.has(key) || refused.has(key)) continue;
+      if (!references.some((to) => to.cascade && (gone.has(to.key) || runGoes(to.key)))) continue;
+      gone.add(key);
+      grew = true;
+    }
+  }
+  return gone;
+}
+
+/**
  * The ties of {@link sweepTiesOf} where some of the records found are left
  * whatever is asked (`left`): what hangs from them alone is left with them —
  * the task a flow opened on a contact that stays is that contact's —, and

@@ -6,6 +6,7 @@ import type {
   ForgeTargetAutomation,
   ForgeTargetFlow,
   ForgeWrittenBetween,
+  ForgeSweepResult,
 } from '@sandforge/shared';
 
 import { cpuTimer } from '../../test/cpuTime.js';
@@ -3816,6 +3817,78 @@ describe('what a sweep tells the preview of the removal it goes with', () => {
         preview?.objects.map((o) => [o.objectApiName, o.toDelete, o.keptDependents ?? 0]),
       ).toEqual(removal.objects.map((o) => [o.objectApiName, o.deleted, o.keptDependents]));
     }
+  });
+});
+
+describe('what a sweep says it would leave, before it deletes', () => {
+  const RUN = [
+    { objectApiName: 'Case', ids: [CASE] },
+    { objectApiName: 'Contact', ids: [CONTACT] },
+    { objectApiName: 'Account', ids: [ACCOUNT] },
+  ];
+  const keyOf = (value: string): string => value.slice(0, 15);
+  const RUN_KEYS = new Set([CASE, CONTACT, ACCOUNT].map(keyOf));
+  /** Per object, what of it stays, among what it takes and what it leaves by class. */
+  const leaves = ({ objects, left }: ForgeSweepResult) => ({
+    kept: objects
+      .map((o) => [o.objectApiName, o.found - o.deleted - o.alreadyGone] as const)
+      .filter(([, count]) => count > 0),
+    left: left?.map((kept) => [kept.class, kept.objects]),
+  });
+
+  it.each([
+    // A colleague's task holds the case, and what the case hangs from; the case holds its asset.
+    ['keeps the run’s case', false, { kept: [['Asset', 1]], late: 2 }],
+    // Nothing holds: the late tasks go in cascade with the case and the contact.
+    ['takes all the run created', true, { kept: [], late: 0 }],
+  ])('says what is left once a removal that %s is through', async (_, includeChanged, stays) => {
+    const options = {
+      runStartedAt: new Date(FIRST_WRITE),
+      runEndedAt: new Date(LAST_WRITE),
+      runUserId: RUN_USER,
+      includeChanged,
+    };
+    const org = tiedOrg();
+    const asked = sweepParts(org, tiedInput(), { ...NO_SPANS, includeChanged });
+    await asked.ask();
+    const { previewKept } = await removeRunRecords(org, RUN, {
+      ...options,
+      automationMade: asked.wouldTake,
+      previewOnly: true,
+      previewHeld: true,
+    });
+    const foreseen = asked.foreseen((key) => RUN_KEYS.has(key) && !previewKept?.has(key));
+    expect(org.deletes).toEqual([]);
+
+    const parts = sweepParts(org, tiedInput(), { ...NO_SPANS, includeChanged });
+    await removeRunRecords(org, RUN, {
+      ...options,
+      sweep: (splitting) => parts.first(splitting),
+      automationMade: parts.automationMade,
+      afterRemoval: (splitting) => parts.afterRemoval(splitting),
+    });
+
+    expect(leaves(foreseen)).toEqual(leaves(parts.result()));
+    expect(foreseen.status).toBe(parts.result().status);
+    expect(leaves(foreseen).kept).toEqual(stays.kept);
+    const late = foreseen.left?.find((kept) => kept.class === 'late');
+    expect(late?.objects[0]?.count ?? 0).toBe(stays.late);
+  });
+
+  it('says it would delete nothing before it was asked, and once refused', async () => {
+    const parts = sweepParts(tiedOrg(), tiedInput(), {
+      ...NO_SPANS,
+      approve: async () => 'Declined.',
+    });
+    expect(parts.foreseen(() => true)).toMatchObject({ status: 'cancelled', objects: [] });
+
+    await parts.ask();
+
+    expect(parts.foreseen(() => true)).toMatchObject({
+      status: 'refused',
+      refusal: 'Declined.',
+      objects: [],
+    });
   });
 });
 

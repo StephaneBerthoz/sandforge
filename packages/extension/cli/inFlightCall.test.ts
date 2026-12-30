@@ -571,6 +571,25 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(settled.line).toContain('and left nothing of it there');
   });
 
+  it('says of a sweep that is previewed that it would settle the call, and gives the file nothing', async () => {
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const settled = await settleCoveredCall({
+      ...base,
+      store,
+      sweep: { status: 'success', objects: [], unread: [], handWork: [] },
+      foreseen: true,
+      by: 'sweep',
+    });
+
+    expect(settled).toEqual({
+      settled: true,
+      line:
+        '  the call of 3 Contact row(s) the run stopped during would be settled: the sweep looks ' +
+        "at Contact through the call's window, and would leave nothing of it there",
+    });
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+  });
+
   it('keeps naming a call whose listing found records of its object, with what takes them, hand work by hand', async () => {
     const store = { settleInFlight: vi.fn(async () => true) };
     const found: ForgeSweepListing = {

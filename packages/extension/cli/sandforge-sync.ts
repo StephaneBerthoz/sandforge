@@ -714,9 +714,9 @@ Delete what a run created:
                          removal would be refused, 3 while the org may still
                          delete or write records for the run, which it would
                          leave to the next ("underway" and "retryAt" with
-                         --json), or while a call of the run stays named that
-                         a removal without --sweep would leave so
-                         ("inFlightCall"), 0 when it would go
+                         --json), or while a call of the run would stay named
+                         after it ("inFlightCall", with --sweep judged by what
+                         its sweep would leave), 0 when it would go
   --include-changed      delete also the records changed since the run, or by
                          someone else while it was still writing, which are
                          kept otherwise, and give back their values from

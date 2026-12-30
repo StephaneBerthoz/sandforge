@@ -595,9 +595,10 @@ Delete what a run created:
                          under "refusalCodes", in the order of "refusals".
                          It writes nothing, to the org or beside the summary,
                          and asks nothing; it exits 1 as soon as the removal
-                         would be refused, 3 while a call of the run stays
-                         named that a removal without --sweep would leave so
-                         ("inFlightCall" with --json), and 0 when it would go.
+                         would be refused, 3 while a call of the run would
+                         stay named after it ("inFlightCall" with --json; with
+                         --sweep, judged by what its sweep would leave), and 0
+                         when it would go.
                          It reads what hangs from the records, as the removal
                          does, and counts apart those it would keep for
                          records that stay; it cannot know what the target's

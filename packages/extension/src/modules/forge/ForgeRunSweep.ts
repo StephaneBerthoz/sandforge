@@ -126,6 +126,7 @@ import {
   LATE_WITHIN_MS,
   MADE_WITHIN_MS,
   SAME_SAVE_MS,
+  goneOnceThrough,
   objectsMaybeTied,
   sweepTiesLeaving,
   type SweepAnchor,
@@ -134,6 +135,7 @@ import {
   type SweepPointer,
   type SweepReference,
   type SweepTie,
+  type SweepTieInput,
   type SweepTurn,
 } from './sweepTies.js';
 import {
@@ -602,6 +604,8 @@ interface SweepFindings {
    * stays is that record's report, and stays with it.
    */
   reports?: Map<string, string[]>;
+  /** The lookups between the records found and the run's: what goes with what, and what holds what. */
+  links?: Pick<SweepTieInput, 'candidates' | 'pointers'>;
   /** What told whose the last changes of the records found were, when it was asked. */
   changes?: ChangesWhileWriting;
   /** Who had last modified them, for the next sweep: see {@link SweepParts.counted}. */
@@ -1827,6 +1831,7 @@ async function findTied(
   for (const { entry, target } of pointed.unread) {
     entry.mayTie = objectsMaybeTied(candidates, objectOf, target);
   }
+  findings.links = { candidates, pointers };
   for (const pointer of pointers) linked.add(pointer.from);
   if (!(await dateAnchors(org, anchors, linked, stopped))) return halt();
 
@@ -2305,6 +2310,16 @@ export interface SweepParts {
   afterRemoval(splitting?: LimitSplitting): Promise<boolean>;
   /** What the sweep did so far: what `first` did, with what `afterRemoval` did once it ran. */
   result(): ForgeSweepResult;
+  /**
+   * What `result` would say once the sweep and the removal are through, as
+   * `ask` read what they find: for a preview, which deletes nothing. What the
+   * org would refuse for a reason of its own is not known.
+   *
+   * @param runGoes - Whether the removal takes the record of the run of that
+   *   key (`recordKey`): what hangs from it in cascade goes along, and what it
+   *   holds by a lookup the org restricts the delete by can go.
+   */
+  foreseen(runGoes: (key: string) => boolean): ForgeSweepResult;
 }
 
 /**
@@ -2634,12 +2649,43 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
     return asking;
   };
 
+  const result = (): ForgeSweepResult => {
+    if (state === 'refused') {
+      return { status: 'refused', refusal: '', ...refused, objects: [], ...base };
+    }
+    if (state === 'new' || state === 'asked') {
+      return { status: 'cancelled', objects: [], ...base };
+    }
+    const objects = sweeps.map(({ result, refused, lockResent }) => {
+      result.refused = refused.size;
+      const unread = unreadWhy.get(result.objectApiName);
+      result.reasons = [
+        ...new Set([
+          ...(unread !== undefined && (result.heldUnread ?? 0) > 0 ? [unread] : []),
+          ...deleteLimitNotes(result.objectApiName, splitting),
+          // Sent again after a wait, a record the org could not lock was
+          // said only once it was refused for good.
+          ...lockResendNote(lockResent.values()),
+          ...refused.values(),
+        ]),
+      ].slice(0, REASON_LIMIT);
+      return result;
+    });
+    const waiting = sweeps.some((sweep) => sweep.later.length > 0);
+    return {
+      status: sweepStatus(objects, state === 'cancelled', waiting, askedAndLeft(base, options)),
+      objects,
+      ...base,
+    };
+  };
+
   return {
     wouldTake,
     automationMade,
     made,
     late,
     gone,
+    result,
 
     get counted() {
       return found?.counted;
@@ -2785,33 +2831,47 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       return deleted() > before;
     },
 
-    result() {
-      if (state === 'refused') {
-        return { status: 'refused', refusal: '', ...refused, objects: [], ...base };
-      }
-      if (state === 'new' || state === 'asked') {
-        return { status: 'cancelled', objects: [], ...base };
-      }
-      const objects = sweeps.map(({ result, refused, lockResent }) => {
-        result.refused = refused.size;
-        const unread = unreadWhy.get(result.objectApiName);
-        result.reasons = [
-          ...new Set([
-            ...(unread !== undefined && (result.heldUnread ?? 0) > 0 ? [unread] : []),
-            ...deleteLimitNotes(result.objectApiName, splitting),
-            // Sent again after a wait, a record the org could not lock was
-            // said only once it was refused for good.
-            ...lockResendNote(lockResent.values()),
-            ...refused.values(),
-          ]),
-        ].slice(0, REASON_LIMIT);
-        return result;
+    foreseen(runGoes) {
+      if (state !== 'asked' || !found) return result();
+      const findings = found;
+      const goes = goneOnceThrough(
+        findings.links ?? { candidates: [], pointers: [] },
+        new Set([...wouldTake].map(recordKey)),
+        runGoes,
+      );
+      const staying = (rows: readonly SweepRow[]): SweepRow[] =>
+        rows.filter(({ id }) => !goes.has(recordKey(id)));
+      const objects = [...taking].map(([objectApiName, all]): ForgeSweepObjectResult => {
+        const stays = staying(all);
+        const keptChanged = stays.filter((row) => keptAsChanged(row, findings)).length;
+        const keptDependents = stays.filter(({ id }) => heldUnder.has(id)).length;
+        return {
+          objectApiName,
+          found: all.length,
+          deleted: all.length - stays.length,
+          alreadyGone: 0,
+          keptChanged,
+          ...(keptDependents > 0 ? { keptDependents } : {}),
+          refused: stays.length - keptChanged - keptDependents,
+          reasons: [],
+        };
       });
-      const waiting = sweeps.some((sweep) => sweep.later.length > 0);
+      const { left: listed, ...rest } = base;
+      const left = (listed ?? []).flatMap((kept) => {
+        const stays = kept.objects.flatMap((count) => {
+          const rows = (findings.rows.get(count.objectApiName) ?? []).filter(
+            (row) => row.class === kept.class,
+          );
+          const away = rows.length - staying(rows).length;
+          return count.count > away ? [{ ...count, count: count.count - away }] : [];
+        });
+        return stays.length > 0 ? [{ ...kept, objects: stays }] : [];
+      });
+      const foretold = { ...rest, ...(left.length > 0 ? { left } : {}) };
       return {
-        status: sweepStatus(objects, state === 'cancelled', waiting, askedAndLeft(base, options)),
+        status: sweepStatus(objects, false, false, askedAndLeft(foretold, options)),
         objects,
-        ...base,
+        ...foretold,
       };
     },
   };

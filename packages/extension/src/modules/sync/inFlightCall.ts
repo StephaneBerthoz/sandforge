@@ -885,6 +885,11 @@ export async function settleCoveredCall(input: {
   acceptWords?: (call: InFlightCall) => string;
   /** Set where the org takes no delete: what the word does there says so. */
   noDelete?: boolean;
+  /**
+   * Set for a sweep that is previewed (`SweepParts.foreseen`): what settling
+   * the call would do is said, and the store is given nothing.
+   */
+  foreseen?: true;
   by: CallSettledBy;
   now?: () => Date;
 }): Promise<CallSettled> {
@@ -1044,6 +1049,14 @@ export async function settleCoveredCall(input: {
         'All Data',
     });
   }
+  if (input.foreseen) {
+    return {
+      settled: true,
+      line:
+        `${named} would be settled: the sweep looks at ${call.objectApiName} through the call's ` +
+        'window, and would leave nothing of it there',
+    };
+  }
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const kept = await input.store
     .settleInFlight(input.run.runId, call, by, settledAt)
@@ -1102,6 +1115,8 @@ export async function callAfterSweep(input: {
   optionWords?: OptionWords;
   /** Set where the org takes no delete: see {@link settleCoveredCall}. */
   noDelete?: boolean;
+  /** Set for a sweep that is previewed: see {@link settleCoveredCall}. */
+  foreseen?: true;
   by: CallSettledBy;
   /** Told each line, and why the call it is about stays named, when it does. */
   say: (line: string, why?: CallStaysWhy) => void;
