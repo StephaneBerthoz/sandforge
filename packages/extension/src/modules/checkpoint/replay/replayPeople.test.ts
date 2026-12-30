@@ -63,7 +63,7 @@ describe('peopleOfAReplay', () => {
     ]);
     expect(people.named[0]!.selected).toEqual(['FirstName', 'LastName']);
     expect(people.pointedAtBy).toEqual(new Map([[CASE.Id.slice(0, 15), [id('003', 1)]]]));
-    expect(people).toMatchObject({ notRead: [], requests: 0 });
+    expect(people).toMatchObject({ notRead: [], namedThere: [], requests: 0 });
     expect(query).not.toHaveBeenCalled();
   });
 
@@ -99,6 +99,8 @@ describe('peopleOfAReplay', () => {
     expect(copy.query).toHaveBeenCalledTimes(3);
     expect(namesOf(some)).toHaveLength(449);
     expect(some.notRead).toEqual([{ object: 'Contact', people: 1 }]);
+    // Named by that org alone, which may hold a made-up name.
+    expect(some.namedThere).toEqual([{ object: 'Contact', people: 449 }]);
     // Its describe among them.
     expect(some.requests).toBe(4);
   });
@@ -112,6 +114,7 @@ describe('peopleOfAReplay', () => {
     });
     const people = await peopleOfAReplay(read);
     expect(namesOf(people)).toEqual([`User ${CASE.OwnerId} Nadia`]);
+    expect(people.namedThere).toEqual([{ object: 'User', people: 1 }]);
     expect(people.notRead).toEqual([
       { object: 'Contact', people: 1 },
       { object: 'User', people: 1 },

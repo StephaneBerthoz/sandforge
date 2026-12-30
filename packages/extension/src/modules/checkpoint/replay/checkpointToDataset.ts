@@ -1586,6 +1586,9 @@ export async function checkpointToDataset(
             ...(input.people && input.people.notRead.length > 0
               ? { peopleNotRead: input.people.notRead.map((each) => ({ ...each })) }
               : {}),
+            ...(input.people && input.people.namedThere.length > 0
+              ? { peopleNamedByTarget: input.people.namedThere.map((each) => ({ ...each })) }
+              : {}),
             ...(optOuts.length > 0 ? { optOuts: optOuts.sort() } : {}),
           }
         : {}),

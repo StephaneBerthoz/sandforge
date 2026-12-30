@@ -12238,6 +12238,7 @@
         "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), reproduzidas como o ponto de verificação as contém: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
         "hiddenNamesTarget": "Nomes de pessoas que {{target}} oculta de você: {{fields}}. Eles não são gravados, e um texto ainda pode contê-los. Obtenha acesso de leitura e edição a eles (segurança em nível de campo) para que sejam mascarados e procurados nos textos.",
         "peopleNotRead": "Pessoas para quem os registros apontam e cujo nome nem o ponto de verificação nem {{target}} fornecem: {{people}}. Um texto ainda pode contê-lo. Reproduza um ponto de verificação que contenha os registros delas, ou releia esses textos depois da reprodução.",
+        "peopleNamedByTarget": "Pessoas para quem os registros apontam e cujo nome só {{target}} fornece: {{people}}. Nos textos é procurado o nome que elas têm lá, que pode ser inventado, como em uma sandbox já mascarada, ou ter mudado desde então: um texto ainda pode conter o verdadeiro. Reproduza um ponto de verificação que contenha os registros delas, ou releia esses textos depois da reprodução.",
         "contactPointsNeutralized": "E-mails e números de telefone ficam inalcançáveis.",
         "contactPointsKept": "E-mails e números de telefone vão como estão.",
         "archived": "{{records}} tarefas e eventos arquivados são reproduzidos, que {{target}} mantém ativos.",

@@ -88,6 +88,17 @@ describe('the masking of checkpoint_replay', () => {
         'Contact: a text may still say them. Replay a checkpoint that holds their records, or ' +
         'read these texts again once replayed.',
     ]);
+
+    const guessed = {
+      ...EVERYTHING,
+      target: { alias: 'DEV2' },
+      replay: { masked: { fields: [], peopleNamedByTarget: [{ object: 'Contact', people: 1 }] } },
+    };
+    const [said, ...others] = replayMaskingLines({ dryRun: false }, 0, guessed).slice(1);
+    expect(said).toMatch(
+      /^People its records point at whose name DEV2 alone gives: 1 of Contact: .+ a text may still say the real one\./,
+    );
+    expect(others).toEqual([]);
   });
 
   it('says of one that masks nothing that it does not, before and after, and names the replay that would, once it did less than its dry run said', () => {

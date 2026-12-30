@@ -13,6 +13,11 @@
  * there under the same Id or the same username. Two hundred of an object are
  * asked for first, and the others only where some of them are there.
  *
+ * A name read in the other org is that org's, not the checkpoint's: a sandbox
+ * masked before holds a made-up one under the same Id, and a person may have
+ * changed name since. It is looked for all the same, the one name there is,
+ * and whom it stands for is counted apart: a text may still say the real one.
+ *
  * Someone neither gives the name of, or past {@link REPLAY_PEOPLE_MOST}, is
  * counted, for the replay to say: a text may still hold it. A name leaves here
  * for the replay's own anonymizer alone.
@@ -52,6 +57,8 @@ export interface ReplayPeople {
   pointedAtBy: ReadonlyMap<string, readonly string[]>;
   /** By object, how many of them neither the checkpoint nor the other org gave the name of. */
   notRead: ReadonlyArray<{ object: string; people: number }>;
+  /** By object, how many of them the other org alone named, by the name they have there. */
+  namedThere: ReadonlyArray<{ object: string; people: number }>;
   /** The requests the other org was sent. */
   requests: number;
 }
@@ -135,8 +142,18 @@ export async function peopleOfAReplay(
     named: [...named, ...there.named],
     pointedAtBy,
     notRead: there.notRead,
+    namedThere: peopleOfEach(there.named),
     requests: there.requests,
   };
+}
+
+/** How many people are named, by object. */
+function peopleOfEach(named: readonly ReplayPeopleNamed[]): ReplayPeople['namedThere'] {
+  const people = new Map<string, number>();
+  for (const { objectApiName, rows } of named) {
+    people.set(objectApiName, (people.get(objectApiName) ?? 0) + rows.length);
+  }
+  return [...people].flatMap(([object, n]) => (n > 0 ? [{ object, people: n }] : []));
 }
 
 /** Whether an id is of someone the replay looks for. */
@@ -201,7 +218,7 @@ async function namesThere(
   wanted: readonly string[],
   personAccounts: boolean,
   room: number,
-): Promise<Omit<ReplayPeople, 'pointedAtBy'>> {
+): Promise<Omit<ReplayPeople, 'pointedAtBy' | 'namedThere'>> {
   const named: ReplayPeopleNamed[] = [];
   const notRead = new Map<string, number>();
   let requests = 0;

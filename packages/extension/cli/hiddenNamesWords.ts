@@ -80,3 +80,23 @@ export function peopleNotReadByAReplayLines(
       'replayed',
   ];
 }
+
+/**
+ * Whom the records of such a replay point at and whom the other org alone
+ * names: the name it holds was looked for, and is not the checkpoint's.
+ *
+ * @param target - The other org, as the command names it.
+ */
+export function peopleNamedByTheTargetLines(
+  people: CheckpointReplaySummary['masked']['peopleNamedByTarget'],
+  target: string,
+): string[] {
+  if (people === undefined || people.length === 0) return [];
+  return [
+    `people its records point at whose name ${target} alone gives: ` +
+      `${people.map((each) => `${each.people} of ${each.object}`).join(', ')}: the texts are ` +
+      'read for the name they have there, which may be made up, as in a sandbox masked before, ' +
+      'or changed since: a text may still say the real one. Replay a checkpoint that holds ' +
+      'their records, or read these texts again once replayed',
+  ];
+}

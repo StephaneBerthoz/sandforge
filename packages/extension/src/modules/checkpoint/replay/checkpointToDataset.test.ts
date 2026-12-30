@@ -1376,15 +1376,35 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
       expect(first).toBeDefined();
       expect(textOf(conversion)).not.toMatch(/Astrid|Lindqvist/);
       expect(conversion.summary.masked).not.toHaveProperty('peopleNotRead');
+      expect(conversion.summary.masked).not.toHaveProperty('peopleNamedByTarget');
       expect(org.asked.filter((soql) => /FirstName/.test(soql))).toEqual([]);
     });
 
-    it('writes one from the record the other org holds under the same Id, where the checkpoint holds none', async () => {
+    it('writes one from the record the other org holds under the same Id, where the checkpoint holds none, and says whose name that org alone gave', async () => {
       const org = targetWithContactFields().hold('Contact', { ...ASTRID, IsPersonAccount: false });
       const { conversion } = await converted(casesOf([]), org, everything);
 
       expect(textOf(conversion)).toMatch(/^Parcel of .+ called back\.$/);
       expect(textOf(conversion)).not.toMatch(/Astrid|Lindqvist/);
+      expect(conversion.summary.masked.peopleNamedByTarget).toEqual([
+        { object: 'Contact', people: 1 },
+      ]);
+    });
+
+    it('counts apart someone the other org holds under a made-up name, whose real one stays in the text', async () => {
+      const org = targetWithContactFields().hold('Contact', {
+        ...ASTRID,
+        FirstName: 'Reese',
+        LastName: 'Ashfield',
+        IsPersonAccount: false,
+      });
+      const { conversion } = await converted(casesOf([]), org, everything);
+
+      expect(textOf(conversion)).toBe(ABOUT);
+      expect(conversion.summary.masked).not.toHaveProperty('peopleNotRead');
+      expect(conversion.summary.masked.peopleNamedByTarget).toEqual([
+        { object: 'Contact', people: 1 },
+      ]);
     });
 
     it('says how many neither gives the name of, which a text may still say', async () => {

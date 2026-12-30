@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hiddenFromAReplayLines,
+  peopleNamedByTheTargetLines,
   hiddenFromTheSourceLines,
   peopleNotReadByAnExtractionLines,
   peopleNotReadByAReplayLines,
@@ -65,3 +66,22 @@ describe('the names of people hidden from a run', () => {
     expect(peopleNotReadByAReplayLines(undefined, 'DEV2')).toEqual([]);
   });
 });
+
+  it('are said by a replay that read them in the other org alone, which may hold another name', () => {
+    expect(
+      peopleNamedByTheTargetLines(
+        [
+          { object: 'Contact', people: 3 },
+          { object: 'User', people: 1 },
+        ],
+        'DEV2',
+      ),
+    ).toEqual([
+      'people its records point at whose name DEV2 alone gives: 3 of Contact, 1 of User: the ' +
+        'texts are read for the name they have there, which may be made up, as in a sandbox ' +
+        'masked before, or changed since: a text may still say the real one. Replay a checkpoint ' +
+        'that holds their records, or read these texts again once replayed',
+    ]);
+    expect(peopleNamedByTheTargetLines([], 'DEV2')).toEqual([]);
+    expect(peopleNamedByTheTargetLines(undefined, 'DEV2')).toEqual([]);
+  });

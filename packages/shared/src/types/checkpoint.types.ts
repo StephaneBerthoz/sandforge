@@ -830,6 +830,13 @@ export interface CheckpointReplaySummary {
      */
     peopleNotRead?: Array<{ object: string; people: number }>;
     /**
+     * Of those people, by object, how many the other org alone named: the
+     * texts are read for the name they have there, which may be made up, as in
+     * a sandbox masked before, or changed since the checkpoint. A text may
+     * still say the real one. Absent when there is none.
+     */
+    peopleNamedByTarget?: Array<{ object: string; people: number }>;
+    /**
      * In the mode `everything`, which unticks the checkboxes that say
      * something of a person: those that say what they chose, an opt-out, a
      * refusal or a consent, replayed as the checkpoint holds them, as

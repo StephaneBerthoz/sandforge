@@ -365,6 +365,7 @@ describe('what a replay says beside its plan', () => {
               { object: 'Contact', people: 3 },
               { object: 'User', people: 1 },
             ],
+            peopleNamedByTarget: [{ object: 'Contact', people: 2 }],
             optOuts: ['Contact.Refus_Contact__c'],
             classified: ['Contact.Badge__c'],
             classification: {
@@ -417,6 +418,11 @@ describe('what a replay says beside its plan', () => {
     expect(said['people-not-read']).toEqual({
       id: 'people-not-read',
       text: 'People its records point at whose name neither the checkpoint nor QA gives: Contact (3), User (1). A text may still say them. Replay a checkpoint that holds their records, or read these texts again once replayed.',
+      warn: true,
+    });
+    expect(said['people-named-by-target']).toEqual({
+      id: 'people-named-by-target',
+      text: 'People its records point at whose name QA alone gives: Contact (2). The texts are read for the name they have there, which may be made up, as in a sandbox masked before, or changed since: a text may still say the real one. Replay a checkpoint that holds their records, or read these texts again once replayed.',
       warn: true,
     });
     expect(said['redacted-free-text'].text).toBe(

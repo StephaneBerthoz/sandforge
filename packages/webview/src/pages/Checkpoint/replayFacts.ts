@@ -337,14 +337,16 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
       warn: true,
     });
   }
-  // Whom the records point at and nothing gives the name of: neither is theirs.
-  if ((masked.peopleNotRead ?? []).length > 0) {
+  // Whom the records point at and nothing gives the name of, and whom the other org alone names.
+  for (const [id, key, people] of [
+    ['people-not-read', 'peopleNotRead', masked.peopleNotRead ?? []],
+    ['people-named-by-target', 'peopleNamedByTarget', masked.peopleNamedByTarget ?? []],
+  ] as const) {
+    if (people.length === 0) continue;
     lines.push({
-      id: 'people-not-read',
-      text: t('checkpoint.replay.plan.peopleNotRead', {
-        people: (masked.peopleNotRead ?? [])
-          .map(({ object, people }) => `${object} (${people})`)
-          .join(', '),
+      id,
+      text: t(`checkpoint.replay.plan.${key}`, {
+        people: people.map((each) => `${each.object} (${each.people})`).join(', '),
         target,
       }),
       warn: true,
