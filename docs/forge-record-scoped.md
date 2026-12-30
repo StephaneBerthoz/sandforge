@@ -1173,8 +1173,8 @@ would have sent failed with their last refusal, saying why they were not
 written again.
 
 A call is sent again only when the target cannot have written any of its rows.
-One that never reached it — no connection (`ECONNREFUSED`), no address for its
-host (`ENOTFOUND`, `EAI_AGAIN`), the edge answering for the org that it is
+One that never reached it — no connection (`ECONNREFUSED`), one lost before the
+call was sent, no address for its host (`ENOTFOUND`, `EAI_AGAIN`), the edge answering for the org that it is
 unavailable (503) or asked too soon (429) — goes again after a wait of 1 to 2
 seconds, doubled each time, half of it left to chance, three times at most,
 each after the cancel checkpoint, and the run says it waits (`[waiting] …`).
