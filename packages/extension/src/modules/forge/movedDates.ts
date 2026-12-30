@@ -67,6 +67,7 @@ import {
 } from '../dataops/RecordRemoval.js';
 import type { SeedInsert } from '../seed/seedInsert.js';
 import { ID_RE, keyOf } from './changedAtResume.js';
+import type { PassRead } from '../../core/removal/unlessChanged.js';
 import type { RecordKeys, RemovalOrg } from './ForgeRunRemoval.js';
 import { changesOfOthersWhile, type ChangedByOthers, type StampOf } from './resumeStamps.js';
 import {
@@ -312,6 +313,12 @@ export interface DatesOfRemoval {
   besideOthers(objects: Iterable<string>): void;
   /** Whether another run is known to have written to the org: nothing is kept otherwise. */
   keeps(): boolean;
+  /**
+   * What these read of the records of a delete right before it goes, which
+   * the removal reads with their dates (`unlessChanged`): the fields, none
+   * where they read nothing, and the rows it read them in, asked no more.
+   */
+  readonly readsOfDelete?: NonNullable<PassRead['alongside']>;
   /** Bring records back from the recycle bin, the dates it moves kept as a write's are. */
   undeleting<A>(objectApiName: string, ids: readonly string[], send: () => Promise<A>): Promise<A>;
   /**
@@ -350,6 +357,8 @@ export class MovedDates {
   private clock: Promise<number> | undefined;
   private reads = 0;
   private alongReads = 0;
+  /** The records of the delete about to go, by key, when what they name was read with their dates. */
+  private taken: ReadonlyMap<string, Record<string, unknown>> | undefined;
 
   constructor(private readonly options: MovedDatesOptions) {
     const key = orgFileKey(options.orgId);
@@ -382,6 +391,15 @@ export class MovedDates {
         for (const objectApiName of objects) this.besides.add(objectApiName);
       },
       keeps: () => this.keeps(),
+      readsOfDelete: {
+        fieldsOf: async (objectApiName) =>
+          this.keeps() && objectApiName !== DOCUMENT
+            ? (await this.lookupsNamed(asked, objectApiName)).map(({ name }) => name)
+            : [],
+        took: (_, rows) => {
+          this.taken = new Map(rows.map((row) => [keyOf(String(row.Id)), row]));
+        },
+      },
       undeleting: (objectApiName, ids, send) =>
         this.around(asked, { objectApiName, does: 'undelete', ids }, send),
       gaveBack: (records) => this.keepGivenBack(asked, records),
@@ -777,17 +795,43 @@ export class MovedDates {
       gather(named, links, [{ name: 'LinkedEntityId', to: [], master: false }], beside);
       return named;
     }
-    const lookups = (await this.lookupsOf(org, objectApiName, true)).filter(
-      ({ to }) => this.reachesARun(to) && !this.leavesAlone(objectApiName, to),
-    );
+    const lookups = await this.lookupsNamed(org, objectApiName);
     if (lookups.length === 0) return named;
     const columns = lookups.map(({ name }) => name);
+    const known = write.does === 'delete' ? this.takenOf(ids, columns) : undefined;
+    if (known) {
+      gather(named, known, lookups, beside);
+      return named;
+    }
     const reads = write.does === 'undelete' ? binOf(org) : org;
     if (reads && this.spend(ids.length, columns.length)) {
       const rows = await readRecordsById(reads, objectApiName, columns, ids, READS_AT_ONCE);
       gather(named, rows, lookups, beside);
     }
     return named;
+  }
+
+  /** The lookups of an object's records that may name one a write under it dates anew. */
+  private async lookupsNamed(org: DatesOrg, objectApiName: string): Promise<Lookup[]> {
+    return (await this.lookupsOf(org, objectApiName, true)).filter(
+      ({ to }) => this.reachesARun(to) && !this.leavesAlone(objectApiName, to),
+    );
+  }
+
+  /** The rows just read of the records `ids`, their dates looked at before their delete, when they hold `columns`. */
+  private takenOf(
+    ids: readonly string[],
+    columns: readonly string[],
+  ): Array<Record<string, unknown>> | undefined {
+    const { taken } = this;
+    this.taken = undefined;
+    const rows: Array<Record<string, unknown>> = [];
+    for (const id of ids) {
+      const row = taken?.get(keyOf(id));
+      if (!row || !columns.every((column) => column in row)) return undefined;
+      rows.push(row);
+    }
+    return rows;
   }
 
   /** What the links of files to records name, each as of its file. */

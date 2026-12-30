@@ -1,7 +1,8 @@
 /**
- * What the row of an update or of a delete is refused with, by the connection
- * and not by the org, when someone changed its record while its call waited to
- * go again (`connection/sentAgain.ts`, `connection/deletedAgain.ts`).
+ * What the row of an update or of a delete is refused with, by SandForge and
+ * not by the org, when someone changed its record: while its call waited to go
+ * again (`connection/sentAgain.ts`, `connection/deletedAgain.ts`), or, of a
+ * delete, after the pass read it (`removal/unlessChanged.ts`).
  */
 
 /** The record is as whoever changed it left it: nothing of the call reached it. */
@@ -14,6 +15,13 @@ export const CHANGED_SINCE_SENT = 'CHANGED_SINCE_SENT';
  * wrote counts it as written ({@link mayHoldWhatWasSent}).
  */
 export const MAY_BE_WRITTEN_THEN_CHANGED = 'MAY_BE_WRITTEN_THEN_CHANGED';
+
+/**
+ * What the row of a delete is refused with, unsent, when the org did not say
+ * whether someone had changed its record since it was read
+ * (`removal/unlessChanged.ts`): it may be sent again, once the org says.
+ */
+export const NOT_LOOKED_AT = 'NOT_LOOKED_AT';
 
 /** Whether `errors`, a row's of an answer or of a port of ours, name one of `codes`. */
 function names(errors: unknown, codes: readonly string[]): boolean {
@@ -33,4 +41,13 @@ export function mayHoldWhatWasSent(errors: unknown): boolean {
 /** Whether `errors`, of a row refused, say that its record was left as someone changed it. */
 export function leftAsChanged(errors: unknown): boolean {
   return names(errors, [CHANGED_SINCE_SENT, MAY_BE_WRITTEN_THEN_CHANGED]);
+}
+
+/**
+ * Whether `errors`, of a delete's row, say that its record stays for someone
+ * who changed it, or who may have: what it hangs from is to stay too, or its
+ * own delete would take the record along.
+ */
+export function leftWithWhatItHangsFrom(errors: unknown): boolean {
+  return leftAsChanged(errors) || names(errors, [NOT_LOOKED_AT]);
 }

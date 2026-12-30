@@ -96,6 +96,7 @@ import { takingChanged } from '../../core/engine/sameSentTwice.js';
 import { KeptAbove } from '../../core/removal/keptAbove.js';
 import { lockResendNote } from '../../core/removal/deleteRecords.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
+import { unlessChanged } from '../../core/removal/unlessChanged.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
 import { archivedAsked } from '../dataops/archivedActivities.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -2300,8 +2301,7 @@ interface ObjectSweep {
   refused: Map<string, string>;
   /**
    * Of them, those refused for a limit of the target's automation and not
-   * sent again smaller: sent once more, they would be refused the same. And
-   * those someone changed while their delete waited to go again.
+   * sent again smaller: sent once more, they would be refused the same.
    */
   limited: Set<string>;
   /** The records that wait for the run's own: under them in cascade, or pointed at by them. */
@@ -2450,7 +2450,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   /** Of what it takes, by id, what a record of the run hangs from. */
   const overRunRecords = new Set<string>();
   const wouldTake = Object.assign(new Set<string>(), { overRunRecords });
-  const automationMade = Object.assign(new Set<string>(), { overRunRecords });
+  /** The date each record it takes had as it was read, by its key. */
+  const readAs = new Map<string, number>();
+  const dated = (key: string): number | undefined => readAs.get(key);
+  const automationMade = Object.assign(new Set<string>(), { overRunRecords, dated });
   const made = new Set<string>();
   const late = new Set<string>();
   const gone = new Set<string>();
@@ -2459,6 +2462,16 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
     return readSweep(org, input, options.removalSpans);
   });
   asked.among?.join(read);
+  const readFrom = Date.now();
+  /** When its first part was through, the removal writing from then on. */
+  let handedOver: number | undefined;
+  // Read before the question and before the removal, the dates told nothing
+  // of what someone changed since: each delete reads those of its records.
+  const looked = unlessChanged(org, {
+    from: readFrom,
+    dated,
+    wroteFrom: () => handedOver,
+  });
   const sweeps: ObjectSweep[] = [];
   let state: 'new' | 'asked' | 'cancelled' | 'refused' | 'first' | 'done' = 'new';
   let refused: Partial<SweepRefusal> = {};
@@ -2478,8 +2491,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   const unreadWhy = new Map<string, string>();
   /**
    * By id, what stays though a delete of the sweep could take it along, with
-   * its object: what a delete that went again left as someone changed it
-   * meanwhile; and, once the removal is through, the records of the run that
+   * its object: what a delete left as someone changed it after the sweep read
+   * it; and, once the removal is through, the records of the run that
    * hang from what the sweep takes, those still in the org.
    */
   const staying = new Map<string, string>();
@@ -2710,17 +2723,22 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       if (outcome.lockResends !== undefined || sweep.lockResent.has(id)) {
         sweep.lockResent.set(id, outcome.kind);
       }
-      if (outcome.kind === 'refused') {
+      if (outcome.kind === 'refused' && !outcome.changed) {
         sweep.refused.set(id, outcome.reason);
-        if (outcome.limit || outcome.changed) sweep.limited.add(id);
-        if (outcome.changed) {
-          staying.set(id, sweep.result.objectApiName);
-          automationMade.delete(id);
-        }
+        if (outcome.limit) sweep.limited.add(id);
+        // Whether someone changed it is not known: what it hangs from waits.
+        if (outcome.unlooked) staying.set(id, sweep.result.objectApiName);
         return;
       }
       sweep.refused.delete(id);
       sweep.limited.delete(id);
+      if (outcome.kind === 'refused') {
+        // Kept as what someone had changed when the sweep read it is.
+        sweep.result.keptChanged++;
+        staying.set(id, sweep.result.objectApiName);
+        automationMade.delete(id);
+        return;
+      }
       gone.add(id);
       if (outcome.kind === 'deleted') sweep.result.deleted++;
       else goneAlready(sweep, id);
@@ -2748,7 +2766,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       // A call the target's automation refuses for a limit goes again
       // smaller, within the smaller calls the removal allows itself.
       const go = () =>
-        deleteSplittingOnLimits(org, sweep.result.objectApiName, batch, splitting, {
+        deleteSplittingOnLimits(looked, sweep.result.objectApiName, batch, splitting, {
           stopped,
           settle: (sent, outcomes) => settle(sweep, sent, [...outcomes]),
         });
@@ -2867,8 +2885,14 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
           .map(([objectApiName, all]) => [objectApiName, all.filter(taken)] as const)
           .filter(([, all]) => all.length > 0),
       );
+      for (const [objectApiName, rows] of taking) {
+        // A set is read by the date it was made at, not the org's of it.
+        if (objectApiName === DUPLICATE_SET_OBJECT) continue;
+        for (const { id, modified } of rows) readAs.set(recordKey(id), modified);
+      }
       // Read with the rest, before the question: once asked, the sweep reads
-      // nothing more before its first delete.
+      // nothing more before its first delete, but whether someone changed
+      // what that delete takes.
       await readHeldUnder(findings, taking);
       if (stopped()) {
         state = 'cancelled';
@@ -3004,6 +3028,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       }
       // Before the removal deletes the run's records: what stays holds them.
       await holdWhatTheyHangFrom();
+      handedOver = Date.now();
       state = 'first';
       return deleted() > 0;
     },

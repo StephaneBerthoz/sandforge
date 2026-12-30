@@ -45,7 +45,7 @@ import { BULK_RESULT_READS } from '../engine/bulkJobCost.js';
 import { jsforceBulk } from '../engine/jsforceBulk.js';
 import { refusedForALock } from '../engine/lockedRows.js';
 import { sentSince, type EarlierSends } from '../engine/sameSentTwice.js';
-import { CHANGED_SINCE_SENT } from '../common/changedSinceSent.js';
+import { CHANGED_SINCE_SENT, NOT_LOOKED_AT } from '../common/changedSinceSent.js';
 import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.js';
 import {
   orgSession,
@@ -55,7 +55,11 @@ import {
 } from '../../modules/dataops/RecordRemoval.js';
 import { NOT_DELETED } from '../connection/changedSince.js';
 import { brokenDeletesOf } from './brokenDeletes.js';
-import { changedBetweenJobs, type AskedBetweenJobs } from './changedBetweenJobs.js';
+import {
+  changedBetweenJobs,
+  type AskedBetweenJobs,
+  type ChangeOfARecord,
+} from './changedBetweenJobs.js';
 
 /**
  * Records of one object past which a removal deletes them through a Bulk API
@@ -156,7 +160,18 @@ export type DeleteMode = 'recycle' | 'hard';
  * does not say, which counts as one.
  */
 export type BulkDeleteAnswer = (
-  | { kind: 'answered'; rows: ReadonlyArray<{ success: true } | { success: false; error: string }> }
+  | {
+      kind: 'answered';
+      rows: ReadonlyArray<
+        | { success: true }
+        | {
+            success: false;
+            error: string;
+            /** Left out of the job, someone having changed it since it was read: see `unlessChanged`. */
+            changed?: ChangeOfARecord;
+          }
+      >;
+    }
   | { kind: 'aborted' }
   | { kind: 'untouched'; reason: string; code?: string }
 ) & { requests?: number };
@@ -429,11 +444,16 @@ export type DeleteOutcome = (
        */
       locked?: true;
       /**
-       * Not sent again: someone changed it after its delete first went, which
-       * the network broke or a lock refused. When, by the org's clock, and
-       * who, where the org names them.
+       * Not sent: someone changed it after it was read (`unlessChanged`), or
+       * after its delete first went, which the network broke or a lock
+       * refused. When, by the org's clock, and who, where the org names them.
        */
       changed?: { at: number; by?: string };
+      /**
+       * Not sent: the org did not say whether someone had changed it. What it
+       * hangs from waits for it, whose delete would take it along.
+       */
+      unlooked?: true;
     }
 ) & { lockResends?: number };
 
@@ -577,6 +597,9 @@ async function deleteOnce(
       dependency: errors.some((error) => codeOf(error) === DEPENDENCY_REFUSAL),
       ...(locked ? { locked: true as const } : {}),
       ...(typeof changed === 'object' ? { changed: changeOf(changed) } : {}),
+      ...(errors.some((error) => codeOf(error) === NOT_LOOKED_AT)
+        ? { unlooked: true as const }
+        : {}),
     };
   });
 }
@@ -677,6 +700,8 @@ export async function deleteByJob(
         ...(refusedForTheLock([{ statusCode: code ?? '', message }])
           ? { locked: true as const }
           : {}),
+        ...(row?.changed ? { changed: row.changed } : {}),
+        ...(code === NOT_LOOKED_AT ? { unlooked: true as const } : {}),
       };
     });
   };
@@ -691,7 +716,7 @@ export async function deleteByJob(
         kind: 'refused',
         reason,
         dependency: false,
-        ...(changed ? { changed } : {}),
+        ...(changed ? { changed } : { unlooked: true as const }),
       });
     if (again.length > 0) {
       try {
@@ -701,7 +726,7 @@ export async function deleteByJob(
           if (change) leave(id, `${CHANGED_SINCE_SENT}: ${NOT_DELETED}`, change);
         }
       } catch (err: unknown) {
-        for (const id of again) leave(id, `${NOT_LOOKED_AT}${extractErrorMessage(err)}`);
+        for (const id of again) leave(id, `${UNREAD_FOR_GOOD}${extractErrorMessage(err)}`);
         broken.held(again, firstSentAt);
       }
     }
@@ -746,7 +771,7 @@ export async function deleteByJob(
 }
 
 /** What is said, before why, of a record a job for good left as the org did not say whether someone changed it. */
-const NOT_LOOKED_AT =
+const UNREAD_FOR_GOOD =
   'Not deleted for good: whether someone changed it since its delete first went could not be ' +
   'read — ';
 

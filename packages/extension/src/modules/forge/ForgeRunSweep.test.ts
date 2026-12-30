@@ -2170,8 +2170,9 @@ describe('sweepRunRecords', () => {
     expect(org.ids('Task')).toEqual([id('00T', 1)]);
     expect(result.objects[0]).toMatchObject({
       deleted: 1,
-      refused: 1,
-      reasons: [`${changed.statusCode}: ${changed.message}`],
+      keptChanged: 1,
+      refused: 0,
+      reasons: [],
     });
   });
 
@@ -3504,12 +3505,17 @@ describe('what a sweep takes', () => {
     org.events.push('result');
 
     expect(writePathOrderDefects(org.events)).toEqual([]);
-    // No read between the question and its last delete: what it deletes is
-    // what was shown. Once it is through, it reads back what it left, which
-    // deletes nothing.
+    // Between the question and its last delete, one read before each of its
+    // own, whether someone changed what it takes: what it deletes is what was
+    // shown. Once it is through, it reads back what it left, which deletes
+    // nothing.
     const asked = org.events.indexOf('question');
     const lastWrite = org.events.lastIndexOf('write');
-    expect(org.events.slice(asked, lastWrite)).not.toContain('reads');
+    const deleting = org.events.slice(asked + 1, lastWrite + 1);
+    expect(deleting.filter((step) => step === 'reads')).toHaveLength(org.deletes.length - 1);
+    expect(deleting.filter((step, at) => step === 'reads' && deleting[at + 1] !== 'write')).toEqual(
+      [],
+    );
     expect(org.events.slice(lastWrite).filter((step) => step === 'write')).toHaveLength(1);
     expect(org.events.filter((step) => step === 'question')).toHaveLength(1);
     expect(org.events.filter((step) => step === 'write')).toHaveLength(org.deletes.length);
@@ -3535,8 +3541,11 @@ describe('what a sweep takes', () => {
     expect(await parts.first()).toBe(true);
     expect(approve).toHaveBeenCalledTimes(1);
     expect(deletedIds(org)).toEqual([id('00T', 2)]);
-    // What it deletes is what was shown: nothing more is read of the org.
-    expect(org.queries.length).toBe(readsWhenAsked);
+    // What it deletes is what was shown: nothing more is read of the org than
+    // whether someone changed it since.
+    expect(org.queries.slice(readsWhenAsked)).toEqual([
+      `SELECT Id, LastModifiedDate, LastModifiedById FROM Task WHERE Id IN ('${id('00T', 2)}')`,
+    ]);
   });
 
   it('makes `ask` itself when its first part is called alone, and deletes nothing a refusal stopped', async () => {
@@ -3951,10 +3960,7 @@ describe('what a sweep keeps for what someone changed as its delete waited to go
       keptDependents: 1,
       heldBy: ['Task'],
     });
-    expect(of(parts, 'Task')).toMatchObject({
-      refused: 1,
-      reasons: [expect.stringMatching(/^CHANGED_SINCE_SENT: /)],
-    });
+    expect(of(parts, 'Task')).toMatchObject({ keptChanged: 1, refused: 0 });
     expect(parts.result().status).toBe('partial');
   });
 
@@ -3968,7 +3974,7 @@ describe('what a sweep keeps for what someone changed as its delete waited to go
     expect(org.ids('Task')).toContain(TASK_UNDER_IT);
     expect(org.ids('Contact')).toContain(MADE_CONTACT);
     expect(of(parts, 'Contact')).toMatchObject({ deleted: 0, keptDependents: 1, heldBy: ['Task'] });
-    expect(of(parts, 'Task')).toMatchObject({ refused: 1 });
+    expect(of(parts, 'Task')).toMatchObject({ keptChanged: 1, refused: 0 });
   });
 
   it('keeps it when what the org refused goes once more, and the task was changed by then', async () => {
@@ -4011,15 +4017,20 @@ describe('what a sweep keeps for what someone changed as its delete waited to go
     expect(of(parts, 'Contact')?.reasons.join()).toContain('QUERY_TIMEOUT');
   });
 
-  it('reads nothing more, and keeps nothing for it, when nobody changed anything', async () => {
+  it('reads no more than the dates of what each delete takes, and keeps nothing for it, when nobody changed anything', async () => {
     const org = changedAsItWaited({ Source_Case__c: CASE }, 99);
     const parts = sweepParts(org, tiedInput(), NO_SPANS);
     await parts.ask();
     const reads = org.queries.length;
 
+    const deletes = org.deletes.length;
     await parts.first();
 
-    expect(org.queries.length).toBe(reads);
+    const looks = org.queries.slice(reads);
+    expect(looks).toHaveLength(org.deletes.length - deletes);
+    for (const soql of looks) {
+      expect(soql).toMatch(/^SELECT Id, LastModifiedDate, LastModifiedById FROM \w+ WHERE Id IN /);
+    }
   });
 
   it('takes the two when what changed since is asked for', async () => {

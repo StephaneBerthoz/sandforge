@@ -414,7 +414,7 @@ describe('the bricks, as they send their requests to the org', () => {
     expect(spent(org) - before).toBe(restoreCost(450, ['Name']).apiRequests);
   });
 
-  it('counts a removal as it sends it: the global describe, its clock and its user; per object its describe, its reads by id, its dependents and its deletes', async () => {
+  it('counts a removal as it sends it: the global describe, its clock and its user; per object its describe, its reads by id, its dependents and its deletes, each with the read of its records before it', async () => {
     const children = {
       Account: [
         { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
@@ -459,8 +459,8 @@ describe('the bricks, as they send their requests to the org', () => {
 
     // 3 for the call; the contacts: a describe, 3 reads, 3 deletes; the
     // accounts: a describe, 2 reads, each relationship asked once then read
-    // twice, 2 deletes.
-    expect(cost.apiRequests).toBe(3 + (1 + 3 + 3) + (1 + 2 + (2 + 2 * 2) + 2));
+    // twice, 2 deletes. Before each delete, its records read again.
+    expect(cost.apiRequests).toBe(3 + (1 + 3 + 3 * 2) + (1 + 2 + (2 + 2 * 2) + 2 * 2));
     expect(await run(true)).toBe(cost.apiRequests);
     // Nothing points through a relationship: it is not read per 200 records.
     expect(await run(false)).toBeLessThan(cost.apiRequests);
@@ -514,9 +514,9 @@ describe('the bricks, as they send their requests to the org', () => {
       removalCost([{ records: 250, dependents: relationships.dependents }]).apiRequests;
 
     // 3 for the call; a describe, 2 reads, the contacts' relationship asked
-    // once then read twice, 2 deletes.
+    // once then read twice, 2 deletes, each after a read of its records.
     expect(cost(relationshipsOf(describe, { inCheckpoint, worked }))).toBe(
-      3 + (1 + 2 + (1 + 2) + 2),
+      3 + (1 + 2 + (1 + 2) + 2 * 2),
     );
     expect(sent).toBe(cost(relationshipsOf(describe, { inCheckpoint, worked })));
     // Not told who works in what, each relationship is counted, the most the
@@ -526,26 +526,28 @@ describe('the bricks, as they send their requests to the org', () => {
 
   it('prices the deletes past 10,000 records of an object as the Bulk API jobs the removal sends them in, never as the REST calls of 200 they stand for', () => {
     const cost = removalCost([{ records: 12_000, dependents: 0 }]);
-    // 3 for the call; a describe, 60 reads by id, one job: opened, sent,
-    // closed, nine reads of its state, its results read three ways.
-    expect(cost.apiRequests).toBe(3 + 1 + 60 + (3 + 9 + 3));
+    // 3 for the call; a describe, 60 reads by id, a read of what changed
+    // since, one job: opened, sent, closed, nine reads of its state, its
+    // results read three ways.
+    expect(cost.apiRequests).toBe(3 + 1 + 60 + 1 + (3 + 9 + 3));
     // 50,500 go as two jobs of 25,250, as the removal cuts them.
     const two = removalCost([{ records: 50_500, dependents: 0 }]);
     const job = bulkJobRequests({ stateReads: bulkJobStateReads(25_250) });
-    expect(two.apiRequests).toBe(3 + 1 + 253 + 2 * job);
-    // Under 10,000, and a file's versions whatever their number, by REST.
-    expect(removalCost([{ records: 9_999, dependents: 0 }]).apiRequests).toBe(3 + 1 + 50 + 50);
+    expect(two.apiRequests).toBe(3 + 1 + 253 + 2 * (1 + job));
+    // Under 10,000, and a file's versions whatever their number, by REST,
+    // the records of each call read again before it.
+    expect(removalCost([{ records: 9_999, dependents: 0 }]).apiRequests).toBe(3 + 1 + 50 + 50 * 2);
     expect(
       removalCost([{ objectApiName: 'ContentVersion', records: 12_000, dependents: 0 }])
         .apiRequests,
-    ).toBe(3 + 1 + 60 + 60);
+    ).toBe(3 + 1 + 60 + 60 * 2);
   });
 
   it('prices the deletes of files by REST calls of 200 however many, never as a Bulk API job: 12,000 files take 60 calls', () => {
     expect(
       removalCost([{ objectApiName: 'ContentDocument', records: 12_000, dependents: 0 }])
         .apiRequests,
-    ).toBe(3 + 1 + 60 + 60);
+    ).toBe(3 + 1 + 60 + 60 * 2);
   });
 
   it('prices the writes of links, each kind in REST collections of 200 of its own', () => {
@@ -956,8 +958,9 @@ describe('rewindEstimate', () => {
       (1 + 6) +
       // Give back the 5 contacts that came back with their account: a chunk.
       6 +
-      // Delete 4 accounts (2 relationships) and 450 contacts.
-      (3 + (1 + 1 + 2 + 1) + (1 + 3 + 0 + 3));
+      // Delete 4 accounts (2 relationships) and 450 contacts, each call's
+      // records read again before it.
+      (3 + (1 + 1 + 2 + 2) + (1 + 3 + 0 + 3 * 2));
     // The org read again once pass 1 went through: the clock, the describes,
     // the pre-checks, the four reads of what moved and was deleted, the
     // counts, and the values of the 15 accounts and 5 contacts given back or
@@ -1135,9 +1138,10 @@ describe('rewindEstimate', () => {
     const afterOne = 1 + 1 + 1 + 1 + 1 + 1 + 1;
     const verify = 1 + 1 + 1 + 1 + 1;
     // The guard and the limits, the fresh diff, the automation, the user and
-    // what changed meanwhile, nothing in pass 1; pass 2's removal of the 3.
+    // what changed meanwhile, nothing in pass 1; pass 2's removal of the 3,
+    // read again before their delete.
     expect(later.apiRequests).toBe(
-      4 + diff + 7 + (1 + 1) + afterOne + (3 + 1 + 1 + 0 + 1) + verify,
+      4 + diff + 7 + (1 + 1) + afterOne + (3 + 1 + 1 + 0 + 2) + verify,
     );
   });
 
@@ -1174,12 +1178,13 @@ describe('rewindEstimate', () => {
     // stamps read back. The read after it: the account described as one to
     // delete, and who last changed it. Pass 2: its removal — the global
     // describe, the clock and the user, the account described and read by
-    // id, its two relationships read, its delete — then the verify, a read of
-    // the org as the one after pass 1: its clock, the describes, the
-    // pre-checks, the change reads, the counts and the contact read by id.
+    // id, its two relationships read, a last read of it, its delete — then the
+    // verify, a read of the org as the one after pass 1: its clock, the
+    // describes, the pre-checks, the change reads, the counts and the contact
+    // read by id.
     const passOne = 1 + (3 + 1 + 1);
     const afterOne = 1 + 1;
-    const passTwo = 3 + 1 + 1 + 2 + 1;
+    const passTwo = 3 + 1 + 1 + 2 + 2;
     const verify = 1 + 1 + 1 + 1 + 1 + 1;
     expect(carried.apiRequests - alone.apiRequests).toBe(passOne + afterOne + passTwo + verify);
   });
@@ -1238,12 +1243,13 @@ describe('rewindEstimate', () => {
     const split = 2 + 1 + 2 + 1;
     // Waiting for B's deletes, A's 450 are kept first, 3 reads, and given back
     // apart; B's 5 are deleted: the removal's global describe, clock and user,
-    // B's describe, read and delete. Read again after, B moved in the same call.
-    expect(waiting - alone).toBe(3 + split + (3 + 1 + 1 + 1));
+    // B's describe, read, last read and delete. Read again after, B moved in
+    // the same call.
+    expect(waiting - alone).toBe(3 + split + (3 + 1 + 1 + 2));
     // Before C's deletes as well, A's 450 are given back once more apart: the
     // clock, the user, 3 reads, 3 updates with a read before each, 3 stamps
     // reads. C's 1 is deleted, and read again after in a call more.
-    expect(twice - waiting).toBe(2 + 3 + 6 + 3 + split + (1 + 1 + 1) + 1);
+    expect(twice - waiting).toBe(2 + 3 + 6 + 3 + split + (1 + 1 + 2) + 1);
     // Known to hang from nothing, B's records hold none of A's in place.
     expect(
       rewindWritesCost({
@@ -1288,8 +1294,9 @@ describe('rewindEstimate', () => {
         ]),
       }).apiRequests;
 
-    // Deleted on their own, the 450 products: their describe, 3 reads and 3 deletes.
-    expect(cost(450) - cost(0)).toBe(1 + 3 + 3);
+    // Deleted on their own, the 450 products: their describe, 3 reads and 3
+    // deletes, each after a read of its records.
+    expect(cost(450) - cost(0)).toBe(1 + 3 + 3 * 2);
   });
 
   it('counts the deletes of every record Salesforce undeletes only with its parent that Undo couldn’t bring back, whatever the reason: those under a parent that stays and those deleted before one the rewind deletes next', () => {
@@ -1383,10 +1390,11 @@ describe('rewindEstimate', () => {
         ]),
       }).apiRequests;
 
-    // Sent on their own, the 450 contacts: their describe, 3 reads and 3 deletes.
-    expect(cost(0) - cost(450)).toBe(1 + 3 + 3);
-    // 50 of them sent: a read and a delete for one batch, the describe kept.
-    expect(cost(400) - cost(450)).toBe(1 + 1 + 1);
+    // Sent on their own, the 450 contacts: their describe, 3 reads and 3
+    // deletes, each after a read of its records.
+    expect(cost(0) - cost(450)).toBe(1 + 3 + 3 * 2);
+    // 50 of them sent: two reads and a delete for one batch, the describe kept.
+    expect(cost(400) - cost(450)).toBe(1 + 1 + 2);
   });
 
   it('asks again, for each page of 2,000 records a rewind hands its removal, whether anything points through each relationship', () => {
@@ -1547,8 +1555,8 @@ describe('undoEstimate', () => {
     expect(estimate.apiRequests).toBe(
       4 +
         7 +
-        // Back to the bin: the 3 accounts.
-        (3 + (1 + 1 + 2 + 1)) +
+        // Back to the bin: the 3 accounts, read again before their delete.
+        (3 + (1 + 1 + 2 + 2)) +
         // Back from the bin: 4 accounts and 450 contacts, 4 batches of a bin
         // read, a live read and the undelete, no stamps said back.
         4 * 3 +

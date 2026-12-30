@@ -595,7 +595,7 @@ describe('removeRunRecords', () => {
     org.onDelete = (object, row) => {
       if (object !== 'Contact') return;
       const parent = (org.rows.get('Account') ?? []).find((a) => a.Id === row.AccountId);
-      if (parent) parent.LastModifiedDate = AFTER_RUN;
+      if (parent) Object.assign(parent, { LastModifiedDate: org.now(), LastModifiedById: USER });
     };
 
     const outcome = await removeRunRecords(org, plan, options());
@@ -1438,7 +1438,9 @@ describe('removeRunRecords', () => {
       org.refuse = (object, row) => {
         const refusal = refuse?.(object, row);
         // A refused delete still leaves the record modified at that moment.
-        if (refusal) row.LastModifiedDate = AFTER_RUN;
+        if (refusal) {
+          Object.assign(row, { LastModifiedDate: org.now(), LastModifiedById: USER });
+        }
         return refusal;
       };
 
@@ -3288,10 +3290,11 @@ describe('removeRunRecords', () => {
       expect(outcome.stamps).toEqual({});
       expect([...org.rows.values()].flat()).toEqual([]);
       // What hangs from each record is read with who last modified it; what
-      // the removal left is read back by that alone.
+      // each delete takes, right before it, and what the removal left, by that
+      // alone.
       expect(
         org.queries.filter((q) => q.startsWith('SELECT Id, LastModifiedDate, LastModifiedById ')),
-      ).toEqual([]);
+      ).toHaveLength(org.deletes.length);
     });
 
     it('reads back no object that keeps no modified date, and so no one who modified it', async () => {
@@ -3348,6 +3351,8 @@ describe('removeRunRecords', () => {
       expect(outcome.cancelled).toBe(true);
       expect(org.deletes.map((d) => d.object)).toEqual(['EmailMessageRelation', 'EmailMessage']);
       expect(org.queries.filter((q) => q.includes('LastModifiedById'))).toEqual([
+        // Read before its delete; its relations, before theirs, by their stamp.
+        `SELECT Id, LastModifiedDate, LastModifiedById FROM EmailMessage WHERE Id IN ('${message}')`,
         `SELECT Id, LastModifiedDate, LastModifiedById FROM Account WHERE Id IN ('${ACCOUNT}')`,
       ]);
     });

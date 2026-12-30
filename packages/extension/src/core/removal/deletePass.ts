@@ -12,9 +12,10 @@
  * since, nor what hangs from a record: it deletes what it is handed, through
  * the same deletes ({@link sendDeletes}), the same Draft first for an order
  * past it ({@link backToDraft}), and the same rounds of tries of what the org
- * refused ({@link retryRounds}). One record alone holds another back: one
- * someone changed while its delete waited to go again stays, and what it hangs
- * from is not sent a second time.
+ * refused ({@link retryRounds}). An org that looks at its records before each
+ * delete (`unlessChanged`) leaves those someone changed since the pass read
+ * them. One record alone holds another back: one left so, or changed while its
+ * delete waited to go again, stays, and what it hangs from is not sent after.
  */
 
 import { limitSplitting, type LimitSplitting } from '../common/governorLimit.js';
@@ -82,10 +83,10 @@ export interface DeletePassOptions {
    */
   relationsFirst?: { heldBy: readonly AccountHolder[] };
   /**
-   * What is read of a record that stays, someone having changed it while its
-   * delete waited to go again: what it hangs from, which stays with it. Absent,
-   * an account the org had refused at its turn goes at its second try with the
-   * contact the pass had left.
+   * What is read of a record that stays, someone having changed it since it
+   * was read or while its delete waited to go again: what it hangs from, which
+   * stays with it. Absent, an account the org had refused at its turn goes at
+   * its second try with the contact the pass had left.
    */
   above?: AboveOrg;
   /** Told how many records are settled, after each delete. */
@@ -362,7 +363,9 @@ export async function deletePass(
         const before = ledger.deleted + ledger.gone + ledger.refused.size + ledger.refusedUnkept;
         ledger.settle(sent, outcomes);
         outcomes.forEach((outcome, at) => {
-          if (outcome.kind === 'refused' && outcome.changed) leftChanged.push(sent[at]);
+          if (outcome.kind === 'refused' && (outcome.changed || outcome.unlooked)) {
+            leftChanged.push(sent[at]);
+          }
         });
         options.onSettled?.(ledger.objectApiName, sent, outcomes);
         settled +=

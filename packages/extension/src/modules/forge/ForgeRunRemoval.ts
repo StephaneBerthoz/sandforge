@@ -80,6 +80,7 @@ import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { alwaysRefused } from '../../core/removal/refusingCascades.js';
+import { unlessChanged } from '../../core/removal/unlessChanged.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
 import {
   QUOTE_OBJECT,
@@ -636,6 +637,11 @@ export interface SweptRecords extends ReadonlySet<string> {
    * with it, the task of the run on that contact someone had changed since.
    */
   readonly overRunRecords?: ReadonlySet<string>;
+  /**
+   * The date the sweep read of each, by its key: one someone changed later is
+   * kept, and holds the record of the run it would have gone along with.
+   */
+  readonly dated?: (key: string) => number | undefined;
 }
 
 /**
@@ -2231,6 +2237,8 @@ export async function removeRunRecords(
   const copiesCount = new Map<string, number>();
   const copiesOf = (objectApiName: string): number => copiesCount.get(objectApiName) ?? 0;
   const stopped = (): boolean => options.signal?.aborted === true;
+  /** When it began to read the records, on this machine's clock. */
+  const readFrom = Date.now();
   // The sizes the deletes go at and the smaller calls a limit may cost,
   // shared by every object's pages, the second try and the sweep: a size a
   // limit taught one call holds for the rest.
@@ -2286,11 +2294,19 @@ export async function removeRunRecords(
   const describes = new Map<string, Promise<unknown>>();
   /** Whether the removal has asked the org to write: until then it stamped nothing. */
   let wrote = false;
+  /** When it first did, on this machine's clock. */
+  let wroteFrom: number | undefined;
+  const writes = (from = Date.now()): void => {
+    wrote = true;
+    wroteFrom ??= from;
+  };
+  /** The user it runs as, asked once. */
+  let runsAs: Promise<string> | undefined;
   const bulkDestroy = org.bulkDestroy?.bind(org);
   const counted: RemovalOrg = {
     query: (soql) => org.query(soql),
     destroy: (objectApiName, ids) => {
-      wrote = true;
+      writes();
       const destroy = () => org.destroy(objectApiName, ids);
       return options.includeChanged ? takingChanged(destroy) : destroy();
     },
@@ -2298,17 +2314,23 @@ export async function removeRunRecords(
       ? {
           // The removal's stop aborts a job the org does not have yet.
           bulkDestroy: (objectApiName: string, ids: readonly string[]) => {
-            wrote = true;
+            writes();
             return bulkDestroy(objectApiName, ids, options.signal);
           },
         }
       : {}),
     update: (objectApiName, records, condition) => {
-      wrote = true;
+      writes();
       return org.update(objectApiName, records, condition);
     },
     serverTime: () => org.serverTime(),
-    userId: () => org.userId(),
+    userId: () => {
+      runsAs ??= org.userId().catch((err: unknown) => {
+        runsAs = undefined;
+        throw err;
+      });
+      return runsAs;
+    },
     queryDeleted: (soql) => org.queryDeleted(soql),
     describeGlobal: () => org.describeGlobal(),
     describe: (objectApiName) => {
@@ -2322,7 +2344,33 @@ export async function removeRunRecords(
   };
   // A Knowledge article's version is deleted by deleting its article, which
   // its describe and its own delete both refuse: see `articleRemoval`.
-  const session = withArticleRemoval(counted, { includeChanged: options.includeChanged });
+  const articles = withArticleRemoval(counted, { includeChanged: options.includeChanged });
+  const orgClock = new OrgClock(articles);
+  /** The date each record it is about to send had as it was read, by its key, and who changed it then. */
+  const readAs = new Map<string, { modified: number; change?: LastChange }>();
+  // Read once before the first delete, the dates told nothing of what someone
+  // changed while the rest went: each delete reads those of its records again.
+  const session: RemovalOrg = options.includeChanged
+    ? articles
+    : unlessChanged(articles, {
+        from: readFrom,
+        clock: orgClock,
+        dated: (key) => readAs.get(key)?.modified,
+        datedBy: (objectApiName) => snapshots.get(objectApiName)?.modifiedColumn,
+        wroteFrom: () => wroteFrom,
+        itsOwn: (objectApiName, key, { at, by }): boolean => {
+          // The platform unpairs its copies of a quote's lines as the run's
+          // own go, and dates them so: nothing tells that from a change.
+          if (partOfCopy.has(key)) return wroteFrom !== undefined;
+          const change = readAs.get(key)?.change;
+          return (
+            by !== undefined &&
+            change !== undefined &&
+            changes?.reactedSoon({ ...change, modifier: by, modified: at }, objectApiName) === true
+          );
+        },
+        ...(org.dates?.readsOfDelete ? { alongside: org.dates.readsOfDelete } : {}),
+      });
   let order = await removalOrder(session, records.objects);
   // Whether the user may delete each object's records, from the describes the
   // order read, before anything is written: a profile without Delete on
@@ -2343,7 +2391,6 @@ export async function removeRunRecords(
   // Read before the removal's first write: what the org creates from then on,
   // as the user the removal runs as, is the removal's doing, dated by the same
   // clock as the run. A preview writes nothing, and needs the clock alone.
-  const orgClock = new OrgClock(session);
   const [clock, removalUser] = await Promise.all([
     removalClockOf(orgClock),
     options.previewOnly === true ? undefined : removalUserOf(session),
@@ -2831,7 +2878,8 @@ export async function removeRunRecords(
   // Developer Edition whose accounts count their opportunities, the sweep
   // took the opportunity created under a cloned account during the run, and
   // the removal kept the account as changed since the run.
-  if (options.sweep && (await options.sweep(splitting))) wrote = true;
+  const sweptFrom = Date.now();
+  if (options.sweep && (await options.sweep(splitting))) writes(sweptFrom);
 
   const removals: ObjectRemoval[] = [];
   const removalOf = (objectApiName: string): ObjectRemoval | undefined =>
@@ -3105,7 +3153,15 @@ export async function removeRunRecords(
       const places = placeOf;
       candidates = [];
       placeOf = new Map();
-      return removeCandidates(session, dependents, removal, sent, {
+      for (const [key, place] of places) {
+        // A set is read by the date it was made at, not the org's of it.
+        if (objectApiName === DUPLICATE_SET_OBJECT) break;
+        const wasAt = readAt.get(key) ?? place;
+        const modified = snapshot.modified.at(wasAt);
+        const change = snapshot.changes?.at(wasAt, modified);
+        readAs.set(key, { modified, ...(change ? { change } : {}) });
+      }
+      const stoppedPart = await removeCandidates(session, dependents, removal, sent, {
         stopped,
         splitting,
         placeOf: places,
@@ -3119,6 +3175,10 @@ export async function removeRunRecords(
           options.onProgress?.(settled, total, objectApiName);
         },
       });
+      // Kept for the second try, of those it may send again.
+      const again = new Set([...removal.refused.keys(), ...removal.held].map(recordKey));
+      for (const key of places.keys()) if (!again.has(key)) readAs.delete(key);
+      return stoppedPart;
     };
     let at = 0;
     for await (const page of records.pages(objectApiName)) {
@@ -3210,7 +3270,7 @@ export async function removeRunRecords(
   // cases" — and deleting the Case first, then the Asset, took both.
   if (options.afterRemoval) {
     if (stopped()) return outcome(true, true);
-    if (await options.afterRemoval(splitting)) wrote = true;
+    if (await options.afterRemoval(splitting)) writes();
     lastSwept = true;
   }
 
@@ -5033,6 +5093,8 @@ interface DependentsContext {
   automationMade?: Pick<ReadonlySet<string>, 'has'>;
   /** Of those, the ones a record of the run hangs from: see {@link SweptRecords.overRunRecords}. */
   sweptOverRunRecords?: Pick<ReadonlySet<string>, 'has'>;
+  /** The date the sweep read of each: see {@link SweptRecords.dated}. */
+  sweptDated?: SweptRecords['dated'];
   /**
    * Keys of the records the run's other parts created, left in the org: see
    * {@link RunRemovalOptions.otherParts}. One under a record of this part is
@@ -5103,11 +5165,12 @@ function keysAsAsked(ids: ReadonlySet<string>): Pick<ReadonlySet<string>, 'has'>
 /** What a removal is told of the records a granted sweep takes: see {@link RunRemovalOptions.automationMade}. */
 function sweptKeys(
   swept: SweptRecords | undefined,
-): Pick<DependentsContext, 'automationMade' | 'sweptOverRunRecords'> {
+): Pick<DependentsContext, 'automationMade' | 'sweptOverRunRecords' | 'sweptDated'> {
   if (!swept) return {};
   return {
     automationMade: keysAsAsked(swept),
     ...(swept.overRunRecords ? { sweptOverRunRecords: keysAsAsked(swept.overRunRecords) } : {}),
+    ...(swept.dated ? { sweptDated: swept.dated } : {}),
   };
 }
 
@@ -6728,6 +6791,10 @@ class DependentsCheck {
     const unknown = new Map<string, string>();
     for (const record of records) {
       const row = (record ?? {}) as Record<string, unknown>;
+      const changer = this.changedSinceSwept(row);
+      if (changer !== undefined && !this.creatorsRead.has(changer)) {
+        unknown.set(changer, String(row.LastModifiedById));
+      }
       if (typeof row.Id !== 'string' || typeof row.CreatedById !== 'string') continue;
       const creator = recordKey(row.CreatedById);
       if (creator === runUser || this.creatorsRead.has(creator)) continue;
@@ -6763,6 +6830,22 @@ class DependentsCheck {
       this.creatorsRead.add(creator);
       if (!ofThePlatform.has(creator)) this.someoneElse.add(creator);
     }
+  }
+
+  /**
+   * Of a record a granted sweep takes, dated anew since the sweep read it,
+   * the key of the user who dated it so, when it is neither the run's nor the
+   * removal's, whose deletes date what is left.
+   */
+  private changedSinceSwept(row: Readonly<Record<string, unknown>>): string | undefined {
+    const { automationMade, sweptDated, runUser, removalUser } = this.context;
+    if (!sweptDated || typeof row.Id !== 'string') return undefined;
+    const key = recordKey(row.Id);
+    if (automationMade?.has(key) !== true) return undefined;
+    const { modifier, modified } = lastChangeOf(row);
+    if (modifier === undefined || !(modified > (sweptDated(key) ?? Number.NaN))) return undefined;
+    const by = recordKey(modifier);
+    return by === runUser || by === removalUser ? undefined : by;
   }
 
   /**
@@ -6846,8 +6929,12 @@ class DependentsCheck {
     // there once the removal reads, it holds; in a preview, it has not gone yet.
     if (restricted) return !(swept && this.context.preview !== undefined);
     // What a granted sweep found made for the run goes with the record it
-    // hangs from, whatever its dates: the sweep deletes it anyway.
-    if (swept) return false;
+    // hangs from, whatever its dates: the sweep deletes it anyway, unless
+    // someone changed it after the sweep read it.
+    if (swept) {
+      const changer = this.changedSinceSwept(row);
+      return !includeChanged && changer !== undefined && this.someoneElse.has(changer);
+    }
     if (this.toldToGo(row, object, span)) return false;
     // Set to Draft by this removal, it holds that write's date, not a change.
     if (this.context.alongToDraft?.has(key) === true) return false;

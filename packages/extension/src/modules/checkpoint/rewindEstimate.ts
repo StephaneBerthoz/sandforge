@@ -324,6 +324,9 @@ const FILE_VERSION = 'ContentVersion';
  */
 const FILE_DOCUMENT = 'ContentDocument';
 
+/** The link of a file to a record, which the org dates no change of: nothing is read before its delete. */
+const FILE_LINK = 'ContentDocumentLink';
+
 /** Links one REST call of a rewind removes, inserts or updates: a collection of 200. */
 const LINKS_PER_CALL = 200;
 
@@ -1018,7 +1021,8 @@ function relationshipsFor(
  * them (`deleteRounds`): past {@link BULK_DELETE_THRESHOLD}, jobs of one size
  * of up to {@link BULK_DELETE_JOB_RECORDS} records, each priced by the calls
  * it sends; else, and for a file and its versions whatever their number,
- * REST calls of 200.
+ * REST calls of 200. Before each of them, one read of what someone changed of
+ * its records since they were read (`unlessChanged`).
  */
 function deletesCost(records: number, objectApiName: string | undefined): Cost {
   if (
@@ -1026,7 +1030,11 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
     objectApiName === FILE_VERSION ||
     objectApiName === FILE_DOCUMENT
   ) {
-    return calls(runRequestsEstimate([{ rows: records }]), SECONDS_PER_WRITE);
+    const sent = runRequestsEstimate([{ rows: records }]);
+    return sum(
+      calls(sent, SECONDS_PER_WRITE),
+      calls(objectApiName === FILE_LINK ? 0 : sent, SECONDS_PER_READ),
+    );
   }
   const jobs = Math.ceil(records / BULK_DELETE_JOB_RECORDS);
   const size = Math.ceil(records / jobs);
@@ -1034,8 +1042,8 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
   for (let left = records; left > 0; left -= size) {
     const job = Math.min(left, size);
     cost = sum(cost, {
-      apiRequests: bulkJobRequests({ stateReads: bulkJobStateReads(job) }),
-      seconds: bulkJobSeconds(job),
+      apiRequests: bulkJobRequests({ stateReads: bulkJobStateReads(job) }) + 1,
+      seconds: bulkJobSeconds(job) + SECONDS_PER_READ,
     });
   }
   return cost;
@@ -1048,7 +1056,8 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
  * relationship asked once whether anything points through it when the object
  * has more than one batch, then read per batch — and the deletes, as REST
  * calls of 200 or, past 10,000 records of an object, as the Bulk API jobs the
- * removal sends them in (`deletesCost`); before them, an order past Draft set
+ * removal sends them in, each with the read of what changed that goes before
+ * it (`deletesCost`); before them, an order past Draft set
  * back to Draft (`toDraftCost`).
  *
  * Which records a record that stays holds is known only once the rest has

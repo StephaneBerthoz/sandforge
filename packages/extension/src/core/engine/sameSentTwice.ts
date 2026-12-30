@@ -79,6 +79,11 @@ export function sentSince<T>(earlier: EarlierSends, work: () => T): T {
   return earlierSends.run(earlier, work);
 }
 
+/** Whether the calls made here went before, as their sender says: see {@link sentSince}. */
+export function wentBefore(): boolean {
+  return earlierSends.getStore() !== undefined;
+}
+
 /** Whether the work under way takes a record whoever changed it: see {@link takingChanged}. */
 const taken = new AsyncLocalStorage<boolean>();
 
