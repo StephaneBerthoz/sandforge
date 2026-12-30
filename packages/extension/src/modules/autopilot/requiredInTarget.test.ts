@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AutopilotEdge, AutopilotPlanRequiredFields } from '@sandforge/shared';
-import { describeOf, type LargeOrgRow } from '../../test/largeOrg';
+import { describeOf, type LargeOrgField, type LargeOrgRow } from '../../test/largeOrg';
 import { fitConnection, fitOrg } from '../../test/fitOrg';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
 import {
@@ -8,6 +8,7 @@ import {
   requiredInTargetLines,
   writtenWithout,
   type RequiredFieldsPlan,
+  type RequiredFieldsReads,
   type TargetField,
 } from './requiredInTarget.js';
 import { ROWS_READ_AHEAD } from './planRows.js';
@@ -32,12 +33,17 @@ const edge = (from: string, to: string, fieldApiName: string): AutopilotEdge => 
 function planOf(
   rows: Record<string, LargeOrgRow[]>,
   edges: AutopilotEdge[],
-  over: Partial<RequiredFieldsPlan['scan']> & { rules?: RequiredFieldsPlan['rules'] } = {},
+  over: Partial<RequiredFieldsPlan['scan']> & {
+    rules?: RequiredFieldsPlan['rules'];
+    /** The fields its accounts have beside. */
+    has?: LargeOrgField[];
+  } = {},
 ) {
+  const { rules = [], has = [], ...scan } = over;
   const org = fitOrg(rows);
+  org.objects.get('Account')?.fields.push(...has);
   const source = fitConnection(org);
   const names = Object.keys(rows);
-  const { rules = [], ...scan } = over;
   const of: RequiredFieldsPlan = {
     plan: { waves: names.map((name, order) => ({ order, objects: [name], dependsOn: [] })) },
     graph: { edges },
@@ -67,9 +73,14 @@ function planOf(
 async function read(
   { of, source }: ReturnType<typeof planOf>,
   requires: Record<string, TargetField[]>,
+  picklists?: RequiredFieldsReads['picklists'],
 ) {
   return readRequiredInTarget(
-    { targetFields: async (name) => requires[name] ?? [], source: source.conn },
+    {
+      targetFields: async (name) => requires[name] ?? [],
+      source: source.conn,
+      ...(picklists ? { picklists } : {}),
+    },
     of,
   );
 }
@@ -451,25 +462,33 @@ describe('readRequiredInTarget', () => {
   });
 
   it('counts once a record two fields leave out, one empty and one whose value the list does not take', async () => {
+    const tier = { ...ONLY, name: 'Tier__c', type: 'picklist' };
     const rows = {
-      Account: ACCOUNTS.map((row, i) => ({
-        ...row,
-        Name: i === 0 ? null : `A${i}`,
-        ParentId: i === 2 ? id('001', 1) : null,
-      })),
-    };
-    const { list } = await read(planOf(rows, [edge('Account', 'Account', 'ParentId')]), {
       Account: [
-        { ...ONLY, name: 'Name' },
-        { ...ONLY, name: 'Territory__c' },
+        { Id: id('001', 1), Name: null, Tier__c: 'Gone' },
+        { Id: id('001', 2), Name: 'A2', Tier__c: 'Gone' },
       ],
-    });
+    };
 
-    expect(list.fields.map(({ field, records }) => [field, records])).toEqual([
-      ['Name', 1],
-      ['Territory__c', 3],
+    const { list } = await read(
+      planOf(rows, [], {
+        has: [{ ...tier, nillable: true, referenceTo: [] } as unknown as LargeOrgField],
+      }),
+      {
+        Account: [
+          { ...ONLY, name: 'Name' },
+          { ...tier, restrictedPicklist: true, picklistValues: [] },
+        ],
+      },
+      {},
+    );
+
+    expect(list.fields.map(({ field, reason, records }) => [field, reason, records])).toEqual([
+      ['Name', 'emptyInSource', 1],
+      ['Tier__c', 'valueNotInTarget', 2],
     ]);
-    expect(list.heldBack).toEqual([{ objectApiName: 'Account', records: 3, under: ['Account'] }]);
+    // The first is refused for both, and is one record of the two.
+    expect(list.heldBack).toEqual([{ objectApiName: 'Account', records: 2 }]);
   });
 
   it('says the most and the least where which records leave the field empty could not be read', async () => {
