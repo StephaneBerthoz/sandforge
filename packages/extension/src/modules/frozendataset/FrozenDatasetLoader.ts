@@ -193,11 +193,7 @@ import { LoadLateTies } from './loadLateTies.js';
 import { listPricesPlanned, pricesHeldOfTheLoad } from './loadPricesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
-import {
-  leaveOutUntypedRelation,
-  relationsToSend,
-  takeAsSettled,
-} from './datasetEmailRelations.js';
+import { leaveOutUntypedRelation, tiesToSend, takeAsSettled } from './datasetEmailRelations.js';
 import { tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import {
   emailsTiedBy,
@@ -3302,13 +3298,7 @@ export class FrozenDatasetLoader {
         flagsNotKept = linkedWithoutNote(linkedWithout);
       }
       if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {
-        rows = relationsToSend(
-          objectApiName,
-          aligned,
-          mapping,
-          leftToThePlatform,
-          emailsAfterTheirTask,
-        );
+        rows = tiesToSend(objectApiName, aligned, mapping, leftToThePlatform, emailsAfterTheirTask);
         flagsNotKept = await this.matchActivityRelations(
           options,
           objectApiName,

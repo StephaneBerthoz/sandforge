@@ -140,7 +140,12 @@ import {
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
-import { EMAIL_RELATION, TIED_TO, untiedRelations, emailRelationUntied } from '../../core/common/emailRelations.js';
+import {
+  EMAIL_RELATION,
+  TIED_TO,
+  untiedRelations,
+  emailRelationUntied,
+} from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks } from '../../core/common/emailTaskLinks.js';
 import {

@@ -286,24 +286,21 @@ export class EmailTasks {
   }
 
   /**
-   * Take out of `rows` the relations of an address their email goes in without,
-   * that email waiting for the task it names: held back as rows whose parent is
-   * not written, they would say so of an email about to be.
-   *
-   * @returns How many were.
+   * The rows of `rows` but the relations of an address their email goes in
+   * without, that email waiting for the task it names: held back as rows whose
+   * parent is not written, they would say so of an email about to be.
    */
-  leaveUnlisted(
+  listed(
     objectApiName: string,
-    rows: Record<string, unknown>[],
+    rows: readonly Record<string, unknown>[],
     left: Pick<RowsLeftToThePlatform, 'leaveOutAs'>,
-  ): number {
-    if (objectApiName !== EMAIL_RELATION || this.unlisted.size === 0) return 0;
-    const read = rows.splice(0, rows.length);
-    for (const row of read) {
-      if (!this.unlisted.has(idOf(row))) rows.push(row);
-      else left.leaveOutAs(EMAIL_RELATION, idOf(row), emailRelationUntied('address'));
-    }
-    return read.length - rows.length;
+  ): Record<string, unknown>[] {
+    if (objectApiName !== EMAIL_RELATION || this.unlisted.size === 0) return [...rows];
+    return rows.filter((row) => {
+      if (!this.unlisted.has(idOf(row))) return true;
+      left.leaveOutAs(EMAIL_RELATION, idOf(row), emailRelationUntied('address'));
+      return false;
+    });
   }
 
   /** Of a simulation, the relations a real run would send: whom each email would be tied to. */

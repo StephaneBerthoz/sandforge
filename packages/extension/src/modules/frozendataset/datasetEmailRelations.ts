@@ -97,7 +97,7 @@ export function leaveOutUntypedRelation(
  *
  * @param waiting - The emails that wait for their task.
  */
-export function relationsToSend<T extends DatasetRecord>(
+export function tiesToSend<T extends DatasetRecord>(
   objectApiName: string,
   rows: readonly T[],
   inTarget: ReadonlyMap<string, string>,

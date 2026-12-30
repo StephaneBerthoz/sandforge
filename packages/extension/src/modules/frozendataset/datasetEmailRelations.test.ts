@@ -4,7 +4,7 @@ import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/
 import {
   leaveOutUntiedRelations,
   leaveOutUntypedRelation,
-  relationsToSend,
+  tiesToSend,
   relationsWithoutAddress,
   takeAsSettled,
   tiesAnEmail,
@@ -90,7 +90,7 @@ describe('relationsWithoutAddress', () => {
   });
 });
 
-describe('relationsToSend', () => {
+describe('tiesToSend', () => {
   const rows = [
     { referenceId: 'r1', fields: { RelationId: 'Contact-000001' } },
     { referenceId: 'r2', fields: { RelationId: 'Contact-000002' } },
@@ -100,7 +100,7 @@ describe('relationsToSend', () => {
   it('sends the relations whose contact is in the target, and leaves the others', () => {
     const left = new RowsLeftToThePlatform();
 
-    expect(relationsToSend(RELATION, rows, inTarget, left)).toEqual([rows[0]]);
+    expect(tiesToSend(RELATION, rows, inTarget, left)).toEqual([rows[0]]);
     expect(saidOf(left)).toEqual([
       expect.stringContaining('1 email relation tied to nobody: no match was found in the target'),
     ]);
@@ -115,14 +115,14 @@ describe('relationsToSend', () => {
     const relations = [of(1, 'CcAddress'), of(2, 'CcAddress')];
     const waiting = [{ referenceId: 'e1', fields: { ToAddress: 'kim@example.com' } }];
 
-    expect(relationsToSend(RELATION, relations, inTarget, left, waiting)).toEqual([relations[1]]);
+    expect(tiesToSend(RELATION, relations, inTarget, left, waiting)).toEqual([relations[1]]);
     expect(saidOf(left)).toEqual([expect.stringContaining('1 email relation not written')]);
   });
 
   it('sends every row of another object', () => {
     const left = new RowsLeftToThePlatform();
 
-    expect(relationsToSend('TaskRelation', rows, new Map(), left)).toEqual(rows);
+    expect(tiesToSend('TaskRelation', rows, new Map(), left)).toEqual(rows);
     expect(left.counts()).toEqual([]);
   });
 });

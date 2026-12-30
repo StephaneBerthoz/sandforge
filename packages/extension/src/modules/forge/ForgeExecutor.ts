@@ -14712,26 +14712,21 @@ export class ForgeExecutor {
    * a lookup they may not leave empty, keeping the source id of each by kind:
    * what the object's last word and the summary say was left out. Kept by
    * id, the rows of a node read twice are counted once.
-   *
-   * @returns How many rows were taken out.
    */
   private leaveToThePlatform(
     state: ExecutionState,
     objectApiName: string,
     records: Record<string, unknown>[],
     fieldInfos: readonly FieldInfo[],
-  ): number {
+  ): void {
     const kept = state.leftToThePlatform.keep(
       objectApiName,
       records,
       requiredLookupsOf(objectApiName, fieldInfos),
     );
-    const taken = records.length - kept.length;
-    if (taken > 0) {
-      records.length = 0;
-      records.push(...kept);
-    }
-    return taken;
+    if (kept.length === records.length) return;
+    records.length = 0;
+    records.push(...kept);
   }
 
   /**
@@ -14745,13 +14740,11 @@ export class ForgeExecutor {
     fieldInfos: readonly FieldInfo[],
     rows: Record<string, unknown>[],
   ): Record<string, unknown>[] {
-    const kept = [...rows];
-    const taken =
-      this.leaveToThePlatform(state, node.objectApiName, kept, fieldInfos) +
-      state.emailTasks.leaveUnlisted(node.objectApiName, kept, state.leftToThePlatform);
+    const kept = state.emailTasks.listed(node.objectApiName, rows, state.leftToThePlatform);
+    this.leaveToThePlatform(state, node.objectApiName, kept, fieldInfos);
     const read = state.readByObject.get(node.objectApiName);
-    if (taken > 0 && read !== undefined) {
-      state.readByObject.set(node.objectApiName, read - taken);
+    if (kept.length < rows.length && read !== undefined) {
+      state.readByObject.set(node.objectApiName, read - rows.length + kept.length);
     }
     return kept;
   }
