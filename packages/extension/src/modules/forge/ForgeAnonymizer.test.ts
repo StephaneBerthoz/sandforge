@@ -171,6 +171,7 @@ describe('ForgeAnonymizer', () => {
       expect(anonymizer.categorizeField('National_Id__c', 'string')).toBe('ssn_id');
       expect(anonymizer.categorizeField('Passport_Number__c', 'string')).toBe('ssn_id');
       expect(anonymizer.categorizeField('DriverLicense__c', 'string')).toBe('ssn_id');
+      expect(anonymizer.categorizeField('Driving_Licence__c', 'string')).toBe('ssn_id');
     });
 
     it('should categorize financial fields', () => {

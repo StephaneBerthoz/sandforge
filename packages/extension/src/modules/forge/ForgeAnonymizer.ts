@@ -638,6 +638,7 @@ export class ForgeAnonymizer {
       lowerName.includes('passport') ||
       lowerName.includes('driver') ||
       lowerName.includes('license') ||
+      lowerName.includes('licence') ||
       namesAnIdentityNumber(apiNameWords(fieldName))
     )
       return 'ssn_id';

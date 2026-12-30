@@ -942,7 +942,7 @@ function buildNamePatterns(): NamePattern[] {
       paper: true,
     },
     {
-      regex: /\bdriver.?licen/i,
+      regex: /\b(?:driver.?|driving[\s_]?)licen/i,
       classification: 'PII',
       confidence: 0.95,
       label: 'driver_license',
