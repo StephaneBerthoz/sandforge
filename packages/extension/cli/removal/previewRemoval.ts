@@ -92,6 +92,7 @@ import { lessWhatIsInBin } from './deletesInBin.js';
 import { unreadJobsLines } from './ownJobsUnread.js';
 import { callsUnderwayNotes, overwritesUnderwayWords } from './undeletedLines.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
+import { lookedForIn } from './valuesFrom.js';
 import {
   sweepClassOptions,
   sweepListingLines,
@@ -137,13 +138,14 @@ export interface RunRemovalPreview {
    * before are kept (`upTo`), and of these how many it would give back, leave
    * as someone changed them, find gone, and leave to the next removal while
    * the org may still be writing them; how many keep the run's values,
-   * their values from before no longer kept; and until when the backup store
-   * keeps the rest.
+   * their values from before no longer kept; until when the backup store
+   * keeps the rest; and the folder they are read in, or were looked for in.
    */
   giveBack?: {
     objects: Array<GiveBackObject>;
     notKept: number;
     keptUntil?: string;
+    valuesFrom?: string;
   };
   /**
    * Of a Sync run, what its removal brings back from the recycle bin of the
@@ -293,10 +295,14 @@ export function removalPreviewLines(
   );
   const givenBack = preview.giveBack?.objects ?? [];
   for (const o of givenBack) lines.push(...giveBackLines(o, includeChanged, preview.userNames));
+  const valuesFrom = preview.giveBack?.valuesFrom;
+  if (givenBack.length > 0 && valuesFrom !== undefined) {
+    lines.push(`  values from before read in ${valuesFrom}`);
+  }
   if ((preview.giveBack?.notKept ?? 0) > 0) {
     lines.push(
       `  values from before no longer kept: ${preview.giveBack?.notKept} record(s) the run ` +
-        'wrote over keep its values',
+        `wrote over keep its values${lookedForIn(valuesFrom)}`,
     );
   }
   if (preview.giveBack?.keptUntil !== undefined && preview.giveBack.objects.length > 0) {
@@ -350,6 +356,8 @@ export interface PreviewBack {
   /** Records the run wrote over whose values from before are no longer kept. */
   notKept: number;
   keptUntil?: string;
+  /** The folder the values from before are read in, or were looked for in. */
+  valuesFrom?: string;
   bringBack: readonly SyncUndeleteObject[];
   /** Why the backup store could not be read, said as a note. */
   unread?: string;
@@ -446,6 +454,7 @@ function backOf(
             objects: [...objects].map(([objectApiName, ids]) => giveBackOf(objectApiName, ids)),
             notKept: back.notKept,
             ...(back.keptUntil !== undefined ? { keptUntil: back.keptUntil } : {}),
+            ...(back.valuesFrom !== undefined ? { valuesFrom: back.valuesFrom } : {}),
           },
         }
       : {}),

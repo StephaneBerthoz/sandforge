@@ -16,6 +16,7 @@ import { reasonLines } from './removal/reasonLines.js';
 import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
 import { overwritesUnderwayWords } from './removal/undeletedLines.js';
 import { platformCopiesWords, tookAlongLines } from './removal/sweepCli.js';
+import { lookedForIn } from './removal/valuesFrom.js';
 import type { TypedTarget } from './targetKind.js';
 
 /**
@@ -75,10 +76,13 @@ export function removalSummaryLines(
  * What a removal gave back of what the run wrote over, as the lines the
  * command prints: per object, the records holding their values from before
  * the run again, and those it left, with why. Exported so it can be tested.
+ *
+ * @param folder - Where the values from before were read, or looked for.
  */
 export function restoredLines(
   restored: readonly SyncRestoreObjectResult[],
   userNames?: Readonly<Record<string, string>>,
+  folder?: string,
 ): string[] {
   return restored.flatMap((o) => {
     const left = [
@@ -86,7 +90,7 @@ export function restoredLines(
       o.alreadyGone > 0 ? `${o.alreadyGone} no longer in the org` : '',
       o.refused > 0 ? `${o.refused} refused` : '',
       o.notKept > 0
-        ? `${o.notKept} whose values from before are no longer kept (their backup was deleted, or past its retention)`
+        ? `${o.notKept} whose values from before are no longer kept (their backup was deleted, or past its retention${lookedForIn(folder)})`
         : '',
       overwritesUnderwayWords(o),
       (o.notReached ?? 0) > 0 ? `${o.notReached} not reached` : '',

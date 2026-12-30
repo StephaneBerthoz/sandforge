@@ -152,6 +152,11 @@ function fileSegment(name: string): string {
   return name.replace(/[^A-Za-z0-9_-]/g, '_');
 }
 
+/** Whether a file of the backups' folder, by its name, holds records of that backup, in either form. */
+export function isRecordFileOf(backupId: string, fileName: string): boolean {
+  return fileName.startsWith(`${fileSegment(backupId)}__`) && /\.(?:ndjson|json)$/.test(fileName);
+}
+
 /** Whether a value read back is a record: an object, not an array or nothing. */
 function isRecord(value: unknown): value is BackupRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -364,12 +369,8 @@ export class BackupRecordStore {
     const kept: string[] = [];
     const inFolder = await this.deps.listFiles(this.dir);
     for (const backupId of backupIds) {
-      const files = inFolder.filter(
-        (file) =>
-          file.name.startsWith(`${fileSegment(backupId)}__`) &&
-          // Only the files a backup writes: anything else here is not this store's.
-          /\.(?:ndjson|json)$/.test(file.name),
-      );
+      // Only the files a backup writes: anything else here is not this store's.
+      const files = inFolder.filter((file) => isRecordFileOf(backupId, file.name));
       if (files.length === 0) continue;
       const newest = Math.max(...files.map((f) => f.modifiedMs));
       let left = files.length;

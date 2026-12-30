@@ -456,7 +456,8 @@ describe('sandforge-sync --remove --preview', () => {
 
     expect(process.exitCode).toBe(3);
     expect(stdout).toContain(
-      '  values from before no longer kept: 1 record(s) the run wrote over keep its values\n',
+      '  values from before no longer kept: 1 record(s) the run wrote over keep its values; ' +
+        `looked for in ${backupsDir()}\n`,
     );
     expect(stdout).not.toContain('The run created nothing');
     // It would write nothing: nothing is said to fire, and no line is given to run it.

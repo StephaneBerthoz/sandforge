@@ -42,6 +42,8 @@ export interface RemovalSubject {
   configId?: string;
   /** The Organization id of the org it wrote to, when it says it. */
   targetOrgId?: string;
+  /** Its file, given or named by its summary: what the run kept is looked for beside it. */
+  runFile?: string;
   /** What earlier removals of it did. */
   earlier?: SyncRunRemovalState;
   /** Keep what this removal does, for the next one. */
@@ -190,6 +192,7 @@ export async function subjectOfSummary(input: {
     run,
     ...(summary.configId !== undefined ? { configId: summary.configId } : {}),
     ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
+    ...(summary.runFile !== undefined ? { runFile: summary.runFile } : {}),
     ...(earlier ? { earlier } : {}),
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
@@ -266,6 +269,7 @@ export async function subjectOfRunFile(input: {
   const runUserId = runUserIdOf(run.runUserId);
   return {
     run,
+    runFile: file,
     ...(configId !== undefined ? { configId } : {}),
     ...(organizationId !== undefined ? { targetOrgId: organizationId } : {}),
     ...(run.removal ? { earlier: run.removal } : {}),

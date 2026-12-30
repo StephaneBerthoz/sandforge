@@ -256,6 +256,7 @@ import {
   type ConfigurationTold,
 } from './syncRemovalLines.js';
 import { settleOwnJobs, unreadJobsLines } from './removal/ownJobsUnread.js';
+import { valuesFromJson, valuesFromLines } from './removal/valuesFrom.js';
 import { undeletedLines } from './removal/undeletedLines.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
@@ -696,7 +697,9 @@ Delete what a run created:
                          that, gives the records it wrote over — an update,
                          an upsert that found the record — the values they
                          held before the run, of the fields it wrote, which
-                         the run kept first in <dir>/backups (below); one
+                         the run kept first in the backups folder beside the
+                         one its file is in — VS Code's own, for a run of
+                         the Sync page —, or in <dir>/backups (below); one
                          changed since the run stays as it is unless
                          --include-changed. First of all, what a delta run
                          deleted as the source had is brought back from the
@@ -4154,7 +4157,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   });
   // What it would give back, bring back and delete, read and said; nothing written.
   if (args.preview) {
-    const { kept, backups, bringBack, refused } = backupsOfRun(run);
+    const { kept, backups, bringBack, refused, folder } = backupsOfRun(run, subject.runFile);
     const again = await writtenAgainLines({ ...subject, run }, args);
     return previewRemoval(
       {
@@ -4168,6 +4171,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           notKept: kept.notKept,
           ...(kept.keptUntil !== undefined ? { keptUntil: kept.keptUntil } : {}),
           bringBack,
+          ...(folder !== undefined ? { valuesFrom: folder } : {}),
           ...(refused !== undefined ? { unread: refused } : {}),
         },
         maskings: (organizationId, target) =>
@@ -4192,6 +4196,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   let call: InFlightCall | undefined = restCallUnderWay(run);
   /** The org's clock, as the sweep reads it: what the call's date is set in its window by. */
   const clock = orgClock();
+  /** Where the values it gives back are read, or why they are not, as its result says it. */
+  let valuesFrom: ReturnType<typeof valuesFromJson> = {};
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
   let sweepListing: ForgeSweepListing | undefined;
   /** Every request the removal sent the target, as the org counts them: none until it is reached. */
@@ -4228,6 +4234,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
               ...(sweep ? { sweep } : {}),
               ...(sweepListing ? { sweepListing } : {}),
               ...(restored ? { restored } : {}),
+              ...valuesFrom,
               ...(undeleted ? { undeleted } : {}),
               ...(userNames ? { userNames } : {}),
               ...(mutedAutomation ? { mutedAutomation } : {}),
@@ -4249,7 +4256,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of removalSummaryLines(status, objects, userNames)) say(line);
     for (const line of automationHeldLines(objects, args)) say(line);
     for (const line of undeleted ? undeletedLines(undeleted) : []) say(line);
-    for (const line of restored ? restoredLines(restored, userNames) : []) say(line);
+    for (const line of restored ? restoredLines(restored, userNames, valuesFrom.valuesFrom) : []) {
+      say(line);
+    }
     for (const line of unreadJobsLines(waited)) say(line);
     for (const line of configurationToldLines(subject.configId, told)) say(line);
     say(`\ndone in ${elapsedSince(t0)}ms`);
@@ -4401,20 +4410,15 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // What the run wrote over, given back before anything is deleted, from
   // the backup store it was kept in.
   const back = syncRestorePlan(run);
-  const { kept, bringBack, backups, refused: backupsRefused } = backupsOfRun(run);
+  const found = backupsOfRun(run, subject.runFile);
+  const { kept, bringBack, backups, folder, refused: backupsRefused } = found;
   if (backupsRefused !== undefined) say(backupsRefused);
+  valuesFrom = valuesFromJson(found);
   say(`sandforge sync --remove  ${args.summaryPath}  from ${args.target}`);
   for (const { objectApiName, ids } of kept.kept) {
     say(`  ${objectApiName}: ${ids.length} to give back their values from before the run`);
   }
-  // Said before anything is deleted: the summary listed every record the run
-  // wrote over as one to be given back, and the result alone said otherwise.
-  if (kept.notKept > 0) {
-    say(
-      `  values from before no longer kept (past sandforge.backup.maxAgeDays, or deleted): ` +
-        `${kept.notKept} record(s) the run wrote over keep its values`,
-    );
-  }
+  for (const line of valuesFromLines(kept, folder)) say(line);
   if (kept.keptUntil !== undefined && kept.kept.length > 0) {
     say(`  values from before kept until ${kept.keptUntil}, at the default retention`);
   }

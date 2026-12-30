@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
 import { fakeId } from '../../src/test/sampleSource.js';
 import { fileConfigStore } from '../fileConfigStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../src/modules/dataops/BackupRecordStore.js';
 import { backupsOfRun } from './backupsOfRun.js';
 
 const RELATIONS = 'AccountContactRelation';
@@ -87,6 +88,45 @@ describe('what the backup store still keeps for the removal of a run', () => {
     const read = backupsOfRun(KEPT);
 
     expect(read.refused).toEqual(expect.any(String));
+    expect(read.kept.kept).toHaveLength(1);
+    expect(read.backups).toBeUndefined();
+  });
+
+  it("reads the folder beside the run's file first, then the command's own store", async () => {
+    const home = join(dir, 'elsewhere');
+    const file = join(home, 'sync-runs', 'run-1.ndjson');
+    mkdirSync(join(home, 'backups'), { recursive: true });
+    taken();
+
+    // The run's own folder does not hold it, and the command's does.
+    expect(backupsOfRun(KEPT, file)).toMatchObject({
+      folder: join(dir, 'backups'),
+      kept: { notKept: 0 },
+    });
+
+    const store = new BackupRecordStore(nodeBackupFiles(home));
+    await store.begin(BACKUP, 'Account');
+    expect(backupsOfRun(KEPT, file)).toMatchObject({
+      folder: join(home, 'backups'),
+      kept: { notKept: 0 },
+    });
+  });
+
+  it("gives back from the command's store when the run's own folder is not there", () => {
+    taken();
+
+    const read = backupsOfRun(KEPT, join(dir, 'elsewhere', 'sync-runs', 'run-1.ndjson'));
+
+    expect(read.refused).toBeUndefined();
+    expect(read.kept).toMatchObject({ notKept: 0 });
+    expect(read.folder).toBe(join(dir, 'backups'));
+  });
+
+  it("says no value is lost while the run's own folder is not read, and leaves all to give back", () => {
+    const read = backupsOfRun(KEPT, join(dir, 'elsewhere', 'sync-runs', 'run-1.ndjson'));
+
+    expect(read.refused).toContain(join(dir, 'elsewhere', 'backups'));
+    expect(read.kept).toMatchObject({ notKept: 0 });
     expect(read.kept.kept).toHaveLength(1);
     expect(read.backups).toBeUndefined();
   });
