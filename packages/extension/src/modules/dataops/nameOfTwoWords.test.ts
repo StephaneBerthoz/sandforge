@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isAfterThe,
   isAVerbAfter,
   isSomeoneOfTwoWords,
   sayTheWords,
+  sayWhatAThingMayDo,
   writesCapitals,
   type TwoWords,
 } from './nameOfTwoWords.js';
@@ -150,9 +150,19 @@ describe('the words themselves', () => {
     expect(['dupont', 'king', 'water'].map(isAVerbAfter)).toEqual([false, false, false]);
   });
 
-  it('knows a thing by the article before it', () => {
-    expect(isAfterThe(twoWords('The [rains may] flood the site', 'may'))).toBe(true);
-    expect(isAfterThe(twoWords('Vu [rains may] hier', 'may'))).toBe(false);
+  it('knows what the rains may do, and no one whose last name they are', () => {
+    const isDone = (marked: string, first = 'may'): boolean =>
+      sayWhatAThingMayDo(twoWords(marked, first));
+    expect(isDone('The [rains may] flood the site')).toBe(true);
+    expect(isDone('the [rains will] damage the stock', 'will')).toBe(true);
+    for (const marked of [
+      'Vu [rains may] hier',
+      'close the [rains may] account',
+      'the [rains may] complaint',
+    ]) {
+      expect(isDone(marked), marked).toBe(false);
+    }
+    expect(isDone('the [brooks will] flood', 'will')).toBe(false);
   });
 
   it('takes no acronym nor "I" for a text that writes its capitals', () => {

@@ -28,7 +28,7 @@
  */
 
 import { isSaidOfSomeone, isSomeoneThere, isWhatSomeoneHas } from './besideAWordName.js';
-import { isAWordOfAnotherLanguage } from './commonWordNames.js';
+import { isAWordOfAnotherLanguage, isBeforeAVerb } from './commonWordNames.js';
 import { BESIDE_REACH, folded, isSomeone } from './firstNameAlone.js';
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
@@ -160,6 +160,13 @@ const DONE_TO: ReadonlyMap<string, RegExp> = new Map(
   ]),
 );
 
+/** What the rains may do, that no list of verbs has: beside "will" or "may", the others are read as verbs already. */
+const WHAT_MAY = setOf('rains sails hooks staples combs');
+const DAMAGES = new RegExp(
+  wordsAfter('flood|damage|affect|destroy|spoil|soak|slow|swell|ruin|hit|tear|rust|come'),
+  'iu',
+);
+
 /** What a form or a list puts before someone, "Contact: rose waters", and whom a thing is for or from. */
 const LABEL =
   /(?<![\p{L}\p{M}])(?:contact|client|customer|caller|name|nom|nombre|nome|from|to|cc|attn|attendees?|appelant|demandeur|interlocuteur)\s*:\s*$/iu;
@@ -217,9 +224,11 @@ export function isAVerbAfter(last: string): boolean {
   return ALSO_A_VERB_AFTER.has(last);
 }
 
-/** Whether the two are a thing's words by the article before them: "the rains may". */
-export function isAfterThe(two: TwoWords): boolean {
-  return THE.test(beside(two)[0]);
+/** Whether the two say what a thing may do: "The rains may flood the site", and no "rains may" of May Rains. */
+export function sayWhatAThingMayDo(two: TwoWords): boolean {
+  if (!isBeforeAVerb(two.first) || !WHAT_MAY.has(two.last)) return false;
+  const [before, after] = beside(two);
+  return THE.test(before) && DAMAGES.test(after);
 }
 
 /**

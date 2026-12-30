@@ -89,10 +89,10 @@ import {
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { saysAPerson } from './nameOfAPerson.js';
 import {
-  isAfterThe,
   isAVerbAfter,
   isSomeoneOfTwoWords,
   sayTheWords,
+  sayWhatAThingMayDo,
   writesCapitals,
   type TwoWords,
 } from './nameOfTwoWords.js';
@@ -1648,8 +1648,7 @@ class WordsOfText {
     if (capital) return isAWordOfASentence(words[last]) ? beside() : 'name';
     // "Müller will call", "müller, will you call": the verb goes on after it.
     if (this.joinAfter(end - 1) === 'space' && maySayTheVerb(name, words[end])) return 'words';
-    // "The rains may flood the site".
-    const isAThing = isAVerbAfter(words[last]) && isAfterThe(both);
+    const isAThing = sayWhatAThingMayDo(both);
     return lastCapital || isAThing || isAWordOfASentence(words[last]) ? beside() : 'name';
   }
 }

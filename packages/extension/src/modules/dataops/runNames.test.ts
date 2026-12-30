@@ -279,6 +279,27 @@ describe('RunNames, the people of a run in a text', () => {
     },
   );
 
+  it.each([
+    ['May', 'Rains', 'The rains may flood the site'],
+  ])(
+    'leaves what someone or something does, but in a text about the person, and says it may be their name: %s %s, %s',
+    (first, last, text) => {
+      const names = naming(first, last);
+      expect(read(names, text, { ContactId: OTHER })).toBe(text);
+      expect(names.doubtsIn(text)).toHaveLength(1);
+      expect(read(names, text, { ContactId: CONTACT })).toMatch(/Alex Ashbury|Ashbury Alex/);
+    },
+  );
+
+  it('finds a last name put first before a first name that is a verb, wherever no thing is said to do it', () => {
+    for (const about of [{ ContactId: OTHER }, { ContactId: CONTACT }]) {
+      expect(read(naming('May', 'Rains'), 'vu rains may hier', about)).toBe('vu Ashbury Alex hier');
+      expect(read(naming('May', 'Rains'), 'close the rains may account', about)).toBe(
+        'close the Ashbury Alex account',
+      );
+    }
+  });
+
   it('writes what the run writes: one name where it empties the other, a token where it empties both', () => {
     expect(read(naming('Marie', 'Dupont', { first: null, last: 'X1' }), 'Marie Dupont')).toBe('X1');
     expect(read(naming('Marie', 'Dupont', { first: null, last: '' }), 'Marie Dupont')).toBe(
