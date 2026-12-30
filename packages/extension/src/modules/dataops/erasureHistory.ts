@@ -7,6 +7,7 @@
 
 import type { Connection } from 'jsforce';
 
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import type { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import type { ObjectFieldDefinitions } from '../../core/precheck/fieldDefinitions.js';
 import type { HistoryPurge } from './historyPurge.js';
@@ -71,17 +72,21 @@ export function outOfFeedSession(
   };
 }
 
-/** Whether a row of a write's answer says the org saved its record. */
-function saved(row: unknown): boolean {
-  return typeof row === 'object' && row !== null && 'success' in row && row.success === true;
+/** Whether a row of a write's answer says the org saved its record, or may have before someone changed it. */
+export function savedRow(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  return (
+    ('success' in row && row.success === true) ||
+    ('errors' in row && mayHoldWhatWasSent(row.errors))
+  );
 }
 
 /** Told of each record an erasure overwrote or deleted, by object. */
 export type ErasedTold = Pick<HistoryPurge, 'add'>;
 
 /**
- * The session an erasure writes through, each record the org saved, or
- * deleted, told to `told`: what deletes the history of what was overwritten,
+ * The session an erasure writes through, each record the org saved, may have
+ * saved, or deleted, told to `told`: what deletes the history of what was overwritten,
  * and what names the person elsewhere, goes by it.
  */
 export function historyWrittenSession(
@@ -92,7 +97,7 @@ export function historyWrittenSession(
     const rows: unknown[] = Array.isArray(answer) ? answer : [answer];
     const done = rows.flatMap((row, at) => {
       const id = ids[at];
-      return saved(row) && typeof id === 'string' ? [id] : [];
+      return savedRow(row) && typeof id === 'string' ? [id] : [];
     });
     for (const one of told) one.add(objectApiName, done);
   };

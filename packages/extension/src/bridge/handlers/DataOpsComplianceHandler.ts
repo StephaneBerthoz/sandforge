@@ -45,7 +45,6 @@ import {
   dataOpsSubjectSearchPayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
-import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
@@ -87,6 +86,7 @@ import {
   erasureHistoryTargets,
   historyWrittenSession,
   outOfFeedSession,
+  savedRow,
 } from '../../modules/dataops/erasureHistory.js';
 import { historyPurgeOf } from '../../modules/dataops/historyPurge.js';
 import { updatesOutOfFeed } from '../../modules/dataops/maskingFeed.js';
@@ -125,15 +125,6 @@ function simulated(msg: object): boolean {
     : false;
 }
 
-/** Whether a row of a write's answer says the org saved its record, or may have before someone changed it. */
-function saved(row: unknown): boolean {
-  if (typeof row !== 'object' || row === null) return false;
-  return (
-    ('success' in row && row.success === true) ||
-    ('errors' in row && mayHoldWhatWasSent(row.errors))
-  );
-}
-
 /**
  * The session an erasure in place writes through, its updates told to the
  * watch of its duplicate rules: the org's clock before the first of an object
@@ -150,7 +141,7 @@ function watchedSession(session: OrgSession, watch: DuplicatesWatch): OrgSession
         const rows: unknown[] = Array.isArray(answer) ? answer : [answer];
         watch.wrote(
           objectApiName,
-          rows.flatMap((row, at) => (saved(row) ? [records[at]?.Id] : [])),
+          rows.flatMap((row, at) => (savedRow(row) ? [records[at]?.Id] : [])),
         );
         return answer;
       } catch (err: unknown) {

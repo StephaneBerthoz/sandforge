@@ -6797,12 +6797,10 @@ export class DataOpsHandler implements DomainHandler {
             // Same dropped count as the restore: a record the org refuses keeps
             // its real PII, and reporting only the successes hid exactly that.
             const refusedIds: string[] = [];
-            watch.wrote(
-              safeObj,
-              answers.flatMap((r, i) =>
-                r.success || mayHoldWhatWasSent(r.errors) ? [batch[i]?.Id] : [],
-              ),
+            const wrote = answers.flatMap((r, i) =>
+              r.success || mayHoldWhatWasSent(r.errors) ? [String(batch[i]?.Id)] : [],
             );
+            watch.wrote(safeObj, wrote);
             answers.forEach((r, i) => {
               if (r.success) {
                 tally.masked++;
@@ -6823,12 +6821,14 @@ export class DataOpsHandler implements DomainHandler {
             const halves = refusedIds.filter((id) => texts.holdsTextsAlone(id));
             noteTextsAlone(tally, halves);
             // Its lines of field history are deleted once this write is over;
-            // those of a record a text alone of which it wrote, by the resume
-            // that masks the rest: until then its posts are counted.
-            purge?.add(safeObj, [
-              ...answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
-              ...(purge.deletes ? [] : halves),
-            ]);
+            // those of a record a text alone of which it wrote, or that may be
+            // masked, by the resume that masks the rest: until then its posts
+            // are counted.
+            const left = new Set(refusedIds);
+            purge?.add(
+              safeObj,
+              purge.deletes ? wrote.filter((id) => !left.has(id)) : [...wrote, ...halves],
+            );
             keepWithProgress({ tally, progress });
             onAnswered(batch, refusedIds);
             journal?.answered(progress, batch, refusedIds);

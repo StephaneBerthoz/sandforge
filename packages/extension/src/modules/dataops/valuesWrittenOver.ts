@@ -21,6 +21,7 @@
 import type { Connection } from 'jsforce';
 import type { WrittenOverHistoryLeft } from '@sandforge/shared';
 
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import type { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import { describedOnce } from './erasureHistory.js';
 import { updatesOutOfFeed } from './maskingFeed.js';
@@ -39,6 +40,8 @@ export interface RowWritten {
   success: boolean;
   /** Of an upsert: whether the org created the record rather than updated it. */
   created?: boolean;
+  /** Why it was refused: one it may have written all the same says so there. */
+  errors?: unknown;
 }
 
 /** Why the org refused a read, as a code: its words may quote a value. */
@@ -91,11 +94,15 @@ export class ValuesWrittenOver {
     this.outOfFeed = updatesOutOfFeed(conn, this.describe, log, headers);
   }
 
-  /** Take note of what a write answered: the records it wrote over, those it created aside. */
+  /**
+   * Take note of what a write answered: the records it wrote over, or may have
+   * before someone changed them, those it created aside.
+   */
   note(objectApiName: string, operation: string, rows: readonly RowWritten[]): void {
     if (operation !== 'insert' && operation !== 'update' && operation !== 'upsert') return;
-    for (const { id, success, created } of rows) {
-      if (!success || typeof id !== 'string' || id === '') continue;
+    for (const { id, success, created, errors } of rows) {
+      if (!success && !mayHoldWhatWasSent(errors)) continue;
+      if (typeof id !== 'string' || id === '') continue;
       const key = id.slice(0, 15);
       if (operation === 'insert' || created === true) {
         this.created.add(key);

@@ -767,6 +767,41 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     });
   });
 
+  it.each([
+    ['counts, when not asked to delete them,', {}, { left: 2 }],
+    ['leaves to the resume, when asked to,', { purgeHistory: true }, { deleted: 1, left: 0 }],
+  ])(
+    '%s the posts of a record that may be masked, someone having changed it',
+    async (_, asked, of) => {
+      const { conn, feed, update } = followedOrgOf(contactsOf(5, 3), { soap: false });
+      const { sobject } = conn as { sobject: (name: string) => Record<string, unknown> };
+      // The connection says so of a record its second look found changed.
+      Object.assign(conn, {
+        sobject: (name: string) => ({
+          ...sobject(name),
+          update: async (rows: Array<Record<string, unknown>>) =>
+            (await update(rows)).map((row) =>
+              row.id === contactId(2)
+                ? {
+                    ...row,
+                    success: false,
+                    errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED' }],
+                  }
+                : row,
+            ),
+        }),
+      });
+      feed.post(nameChanged(contactId(1), 'Real'));
+      feed.post(nameChanged(contactId(2), 'Real'));
+
+      await send('dataops:anonymize', { ...scope, ...asked }, 'run-may-be');
+
+      const { mayBeMasked } = (last('dataops:anonymize:response')?.payload.objects as never[])[0];
+      expect(mayBeMasked).toBe(1);
+      expect(feedLeft().entry).toMatchObject(of);
+    },
+  );
+
   /** What the end of the last run says of the feed it left: its entry, and its sentence. */
   const feedLeft = (): { entry: unknown; said: string } => {
     const answer = last('dataops:anonymize:response')?.payload;
