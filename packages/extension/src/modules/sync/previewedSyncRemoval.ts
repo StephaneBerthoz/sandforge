@@ -49,23 +49,32 @@ export function notBroughtBack(object: PreviewedBringBack): number {
  */
 export function previewedSyncStatus(preview: {
   objects: readonly PreviewedObject[];
-  giveBack?: { objects: readonly PreviewedGiveBack[] };
+  /** `notKept`: records of every object together whose values from before the run are no longer kept. */
+  giveBack?: { objects: readonly PreviewedGiveBack[]; notKept?: number };
   bringBack?: readonly PreviewedBringBack[];
 }): ForgeUndoStatus {
   const deleted = preview.objects.map(previewedResult);
+  const notKept = preview.giveBack?.notKept ?? 0;
+  const none = { alreadyGone: 0, keptChanged: 0, refused: 0, underway: 0, reasons: [] };
   const restored = {
     cancelled: false,
-    objects: (preview.giveBack?.objects ?? []).map((object) => ({
-      objectApiName: object.objectApiName,
-      planned: object.upTo,
-      restored: object.toGiveBack ?? object.upTo - notGivenBack(object),
-      keptChanged: object.keptChanged ?? 0,
-      alreadyGone: object.alreadyGone ?? 0,
-      refused: object.unread ?? 0,
-      notKept: 0,
-      underway: object.underway ?? 0,
-      reasons: [],
-    })),
+    objects: [
+      ...(preview.giveBack?.objects ?? []).map((object) => ({
+        objectApiName: object.objectApiName,
+        planned: object.upTo,
+        restored: object.toGiveBack ?? object.upTo - notGivenBack(object),
+        keptChanged: object.keptChanged ?? 0,
+        alreadyGone: object.alreadyGone ?? 0,
+        refused: object.unread ?? 0,
+        notKept: 0,
+        underway: object.underway ?? 0,
+        reasons: [],
+      })),
+      // The preview counts them together, and of no object.
+      ...(notKept > 0
+        ? [{ ...none, objectApiName: '', planned: notKept, restored: 0, notKept }]
+        : []),
+    ],
   };
   const undeleted = {
     cancelled: false,

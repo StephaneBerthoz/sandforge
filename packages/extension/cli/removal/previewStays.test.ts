@@ -51,6 +51,16 @@ describe('previewStaysLine', () => {
     );
   });
 
+  it('says apart the records whose values from before are no longer kept, beside those it leaves for another reason', () => {
+    const changed = { objectApiName: 'Account', upTo: 3, keptChanged: 1 };
+
+    expect(previewStaysLine('partial', { giveBack: { objects: [changed], notKept: 1200 } })).toBe(
+      'a removal now would end partial, exit 3: 1 record(s) would keep what the run wrote ' +
+        '(Account: 1); 1200 record(s) would keep what the run wrote, their values from before no ' +
+        'longer kept',
+    );
+  });
+
   it('counts no duplicate record set kept among the records that stay', () => {
     const set = { ...HELD, objectApiName: 'DuplicateRecordSet' };
 

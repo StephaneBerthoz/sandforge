@@ -98,6 +98,7 @@ describe('sandforge-sync --remove --preview', () => {
     target = new MemoryRestoreOrg();
     vi.mocked(removalOrg).mockReturnValue(target);
     edition = 'Developer Edition';
+    automationRead.mockClear();
     vi.mocked(makeConn).mockReturnValue({
       query: vi.fn(async (soql: string) => {
         if (soql.startsWith('SELECT Id, IsSandbox')) {
@@ -159,20 +160,23 @@ describe('sandforge-sync --remove --preview', () => {
     engine.run = undefined;
   });
 
-  /** A run that wrote over one account and created another, the target as it left it. */
-  async function runThatWroteOver(): Promise<string> {
+  /**
+   * A run that wrote over one account and created another, or none when
+   * `made` says so, the target as it left it.
+   */
+  async function runThatWroteOver(made = true): Promise<string> {
     engine.run = async (deps, config) => {
       const result = await deps.dataSync.sync(config.objects[0], [
         { Id: fakeId('001', 90), Ext__c: 'K-1', Name: 'After' },
-        { Id: fakeId('001', 91), Ext__c: 'K-2', Name: 'Made' },
+        ...(made ? [{ Id: fakeId('001', 91), Ext__c: 'K-2', Name: 'Made' }] : []),
       ]);
       return {
         configId: config.id,
         operationId: 'op-1',
         status: 'success',
         objectResults: [result],
-        totalProcessed: 2,
-        totalSuccess: 2,
+        totalProcessed: made ? 2 : 1,
+        totalSuccess: made ? 2 : 1,
         totalFailed: 0,
         totalSkipped: 0,
         duration: 10,
@@ -184,7 +188,7 @@ describe('sandforge-sync --remove --preview', () => {
     // As the run left the target, written a minute ago.
     const at = new Date(Date.now() - 60_000).toISOString();
     target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, at);
-    target.add('Account', { Id: MADE, Name: 'Made', Ext__c: 'K-2' }, at);
+    if (made) target.add('Account', { Id: MADE, Name: 'Made', Ext__c: 'K-2' }, at);
     stdout = '';
     stderr = '';
     return name.replace(/\.ndjson$/, '');
@@ -411,6 +415,77 @@ describe('sandforge-sync --remove --preview', () => {
       'exit 3',
     );
     expect(JSON.parse(stdout).result.status).toBe('partial');
+  });
+
+  it('ends on 3 for a record it wrote over whose values from before are no longer kept, as the removal ends, its last line saying why', async () => {
+    const runId = await runThatWroteOver();
+    // As a backup past its retention leaves it: its values are nowhere.
+    rmSync(backupsDir(), { recursive: true, force: true });
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const { preview, refusals } = JSON.parse(stdout) as {
+      preview: { planned: number; giveBack: unknown };
+      refusals: string[];
+    };
+    expect(preview).toMatchObject({ planned: 1, giveBack: { objects: [], notKept: 1 } });
+    expect(refusals).toEqual([]);
+    expect(process.exitCode).toBe(3);
+    expect(stderr.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end partial, exit 3: 1 record(s) would keep what the run wrote, their ' +
+        'values from before no longer kept',
+    );
+
+    stdout = '';
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    const { result } = JSON.parse(stdout) as { result: { status: string; restored: unknown[] } };
+    expect(result.status).toBe('partial');
+    expect(result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', restored: 0, notKept: 1 }),
+    ]);
+    expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
+  });
+
+  it('says of a run that only wrote over records, none of whose values from before is still kept, that they would stay, not that there is nothing to do', async () => {
+    const runId = await runThatWroteOver(false);
+    rmSync(backupsDir(), { recursive: true, force: true });
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+
+    expect(process.exitCode).toBe(3);
+    expect(stdout).toContain(
+      '  values from before no longer kept: 1 record(s) the run wrote over keep its values\n',
+    );
+    expect(stdout).not.toContain('The run created nothing');
+    // It would write nothing: nothing is said to fire, and no line is given to run it.
+    expect(automationRead).not.toHaveBeenCalled();
+    expect(stdout).not.toContain('the same command without --preview');
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end in failure, exit 3: 1 record(s) would keep what the run wrote, ' +
+        'their values from before no longer kept',
+    );
+
+    stdout = '';
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    expect(JSON.parse(stdout).result.status).toBe('failure');
+    expect(automationRead).not.toHaveBeenCalled();
+  });
+
+  it('says of such a run that a production org would refuse its removal, exit 1', async () => {
+    const runId = await runThatWroteOver(false);
+    rmSync(backupsDir(), { recursive: true, force: true });
+    edition = 'Enterprise Edition';
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    expect((JSON.parse(stdout) as { refusalCodes: string[] }).refusalCodes).toEqual([
+      'PRODUCTION_TARGET',
+    ]);
+    expect(process.exitCode).toBe(1);
   });
 
   /** The run above, killed as it deleted two contacts: the org never answered that call. */

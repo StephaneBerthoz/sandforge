@@ -34,7 +34,7 @@ export interface PreviewedStays {
   /** Of a clone, what it would do of the relations of contacts the run filled. */
   relations?: ForgeRelationsGivenBack;
   /** Of a Sync run, what it would give back and bring back. */
-  giveBack?: { objects: readonly PreviewedGiveBack[] };
+  giveBack?: { objects: readonly PreviewedGiveBack[]; notKept?: number };
   bringBack?: readonly PreviewedBringBack[];
   /** How the sweep asked with it would end. */
   sweep?: ForgeSweepWouldEnd | undefined;
@@ -96,6 +96,11 @@ function clausesOf(stays: PreviewedStays, of: string): string[] {
       sum(over, notGivenBack),
       `would keep what the ${of} wrote`,
       over.map((object) => `${object.objectApiName}: ${notGivenBack(object)}`),
+    ),
+    ...clause(
+      stays.giveBack?.notKept ?? 0,
+      `would keep what the ${of} wrote, their values from before no longer kept`,
+      [],
     ),
     ...clause(
       sum(deleted, notBroughtBack),

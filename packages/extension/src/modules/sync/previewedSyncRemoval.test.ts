@@ -43,6 +43,19 @@ describe('previewedSyncStatus', () => {
     ).toBe('partial');
   });
 
+  it('is partial for a record it wrote over whose values from before are no longer kept, a failure when it does nothing else', () => {
+    const notKept = { objects: [], notKept: 1 };
+
+    expect(previewedSyncStatus({ objects: [ACCOUNTS], giveBack: notKept })).toBe('partial');
+    expect(
+      previewedSyncStatus({ objects: [], giveBack: { objects: [GIVE_BACK], notKept: 1 } }),
+    ).toBe('partial');
+    expect(previewedSyncStatus({ objects: [], giveBack: notKept })).toBe('failure');
+    expect(
+      previewedSyncStatus({ objects: [ACCOUNTS], giveBack: { objects: [], notKept: 0 } }),
+    ).toBe('success');
+  });
+
   it('is a failure when it would give back none of those it leaves, nothing else to do', () => {
     const none = { objectApiName: 'Account', upTo: 1, toGiveBack: 0, keptChanged: 1 };
 

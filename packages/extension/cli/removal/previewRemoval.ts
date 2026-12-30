@@ -494,6 +494,8 @@ export async function previewRemoval(
   const waited = () => unreadJobsOf([...calls.deleting, ...calls.overwriting]);
   /** Whether the removal gives back or brings back anything before it deletes. */
   const backLeft = (back?.giveBack.length ?? 0) > 0 || (back?.bringBack.length ?? 0) > 0;
+  /** Whether it would leave records of the run it can no longer give their values back to. */
+  const notKept = (back?.notKept ?? 0) > 0;
   const notes: string[] = [];
   /** With --sweep, what the sweep would take, once read. */
   let sweepListing: ForgeSweepListing | undefined;
@@ -580,7 +582,8 @@ export async function previewRemoval(
 
   say(`${command.name} --remove  ${args.summaryPath}  --preview  of ${args.target}`);
   // A sweep still has the run's window to look in.
-  if (plan.length === 0 && !backLeft && !args.sweep && !run.upsertsNamed?.length) {
+  const upsertsNamed = (run.upsertsNamed?.length ?? 0) > 0;
+  if (plan.length === 0 && !backLeft && !notKept && !args.sweep && !upsertsNamed) {
     const { earlier } = subject;
     const removedAt = earlier?.undo?.removedAt ?? earlier?.restoredAt ?? earlier?.undeletedAt;
     const accepted = acceptedJobsIn(subject.runs, run.runId);
@@ -712,26 +715,26 @@ export async function previewRemoval(
     },
     sweepListing ? sweepTakenObjects(sweepListing, args) : [],
   );
-  const automation = back
-    ? await targetAutomationReader(conn).read(
-        args.target,
-        [...new Set(Object.values(steps).flat())],
-        { undeletes: true },
-      )
-    : await targetAutomationReader(conn).read(args.target, steps.delete ?? []);
-  say('');
-  for (const line of removalStepsAutomationLines(automation, args.target, steps)) say(line);
-  const automationStop = removalStepsAutomationRefusal(automation, args.target, {
-    steps,
-    assign: bypassesToAssign(automation, removalStepsBypassesOf(automation, steps)),
-    mayMute: !args.muteAutomation && relayTakes('--mute-automation'),
-  });
-  if (automationStop && !args.acceptAutomation) {
-    refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
+  const written = [...new Set(Object.values(steps).flat())];
+  // A removal that has nothing to write makes nothing fire, and asks nothing.
+  if (written.length > 0) {
+    const automation = back
+      ? await targetAutomationReader(conn).read(args.target, written, { undeletes: true })
+      : await targetAutomationReader(conn).read(args.target, steps.delete ?? []);
+    say('');
+    for (const line of removalStepsAutomationLines(automation, args.target, steps)) say(line);
+    const automationStop = removalStepsAutomationRefusal(automation, args.target, {
+      steps,
+      assign: bypassesToAssign(automation, removalStepsBypassesOf(automation, steps)),
+      mayMute: !args.muteAutomation && relayTakes('--mute-automation'),
+    });
+    if (automationStop && !args.acceptAutomation) {
+      refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
+    }
+    const gives = back ? [...back.bringBack, ...back.giveBack] : [];
+    const staging = await removalUnconfirmed(args, org, steps, gives);
+    if (staging) refusals.push(staging);
   }
-  const gives = back ? [...back.bringBack, ...back.giveBack] : [];
-  const staging = await removalUnconfirmed(args, org, steps, gives);
-  if (staging) refusals.push(staging);
   // What it gives back or brings back may have been masked since, by a
   // masking left stopped: said with the count, as the removal then does it.
   const maskings = backLeft
@@ -745,8 +748,10 @@ export async function previewRemoval(
   // or the records brought back.
   if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {
     await foreseeCalls(takenByRemoval(run.created, {}));
-    if (!backLeft) notes.push('nothing left of the run to delete');
-    answer({ planned: 0, objects: [], userNames: {}, ...backOf(back, calls), ...ahead }, refusals);
+    if (!backLeft && !notKept) notes.push('nothing left of the run to delete');
+    const preview = { planned: 0, objects: [], userNames: {}, ...backOf(back, calls), ...ahead };
+    // Records that keep the run's values may be all it leaves, and nothing takes them up.
+    answer(preview, refusals, backLeft || args.sweep || upsertsNamed);
     return;
   }
 
