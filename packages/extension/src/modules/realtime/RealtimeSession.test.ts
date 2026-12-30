@@ -183,6 +183,27 @@ describe('RealtimeSession', () => {
     expect(subject.running).toBe(false);
   });
 
+  it('counts over the session the prices gone at the target’s standard price, and the lines without their list price', async () => {
+    const { subject, out } = session();
+    await subject.start();
+
+    subject.notePricesAtStandard(undefined);
+    subject.noteListPrices(undefined);
+    expect(subject.snapshot().notes).toEqual([]);
+    subject.notePricesAtStandard(1);
+    expect(out.statuses.at(-1)?.notes).toEqual([
+      '1 price that uses the standard price (UseStandardPrice) went in at the amount the target ' +
+        'holds it at, not the one read in the source, as Salesforce requires.',
+    ]);
+    subject.notePricesAtStandard(2);
+    subject.noteListPrices(1);
+
+    expect(out.statuses.at(-1)?.notes).toEqual([
+      expect.stringMatching(/^3 prices that use the standard price \(UseStandardPrice\) went in/),
+      expect.stringMatching(/^1 order product went in without the list price/),
+    ]);
+  });
+
   describe('stopped while it starts', () => {
     /** A session whose connection opens, or fails to, once the test says so. */
     function opening() {

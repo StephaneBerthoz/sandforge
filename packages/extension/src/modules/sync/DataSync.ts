@@ -77,6 +77,11 @@ import type { LookupsNotHeld } from './lookupsNotHeld.js';
 import { createOnlyKeptOf, withCreateOnlyKept } from './createOnlyKept.js';
 import { spellAsListed } from '../../core/common/listedSpelling.js';
 import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
+import {
+  StandardAmounts,
+  standardAmountsUnreadNotes,
+  withPricesAtStandard,
+} from '../../core/common/standardPriceAmounts.js';
 import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
 import { CONTACT, CONTACT_FIELD } from '../../core/common/platformRecords.js';
@@ -297,6 +302,8 @@ export interface WriteAnswer {
   createOnlyKept?: SyncCreateOnlyKept;
   /** The lines of an order it created without the source's list price; absent when none. */
   listPricesLeftOut?: number;
+  /** The prices it wrote at the amount of the target's standard price, not the one read; absent when none. */
+  pricesAtStandard?: number;
 }
 
 /** Dependencies required by DataSync */
@@ -352,6 +359,12 @@ export interface DataSyncDeps {
    */
   refusalReads?: RefusalReads;
   /**
+   * The id of the user the writes go as, in whose currency a price sent with
+   * none goes in: which of a product's standard prices it follows, where the
+   * target has several (`standardPriceAmounts.ts`).
+   */
+  runningUser?: () => Promise<string | undefined>;
+  /**
    * What the calls of `operations` of an object a limit of the target's
    * automation refused cost, as the run's writer counted them
    * (`BulkDataWriter.limitNotes`): said once among the notes of the object's
@@ -381,9 +394,16 @@ export class DataSync {
   /** The validation rules of the target that refused a row on none of its contact points. */
   private readonly rules: RefusingRules;
 
+  /** The amounts the target holds its standard prices at, for the prices that use them. */
+  private readonly standardAmounts: StandardAmounts;
+
   constructor(deps: DataSyncDeps) {
     this.deps = deps;
     this.rules = new RefusingRules(deps.refusalReads);
+    this.standardAmounts = new StandardAmounts({
+      query: deps.refusalReads?.records,
+      ...(deps.runningUser ? { runningUser: deps.runningUser } : {}),
+    });
   }
 
   /**
@@ -400,25 +420,28 @@ export class DataSync {
   ): Promise<SyncObjectResult> {
     const answer = await this.write(config, sourceRecords, run);
     const { outcomes, notes, currencies, lookupsLeftOut, writtenWithoutFields, matchKey } = answer;
-    return withListPricesLeftOut(
-      withCreateOnlyKept(
-        withMatchKey(
-          withCurrencies(
-            buildObjectResult(
-              config.objectApiName,
-              config.operation,
-              outcomes,
-              notes,
-              lookupsLeftOut,
-              writtenWithoutFields,
+    return withPricesAtStandard(
+      withListPricesLeftOut(
+        withCreateOnlyKept(
+          withMatchKey(
+            withCurrencies(
+              buildObjectResult(
+                config.objectApiName,
+                config.operation,
+                outcomes,
+                notes,
+                lookupsLeftOut,
+                writtenWithoutFields,
+              ),
+              currencies,
             ),
-            currencies,
+            matchKey?.outcome,
           ),
-          matchKey?.outcome,
+          answer.createOnlyKept,
         ),
-        answer.createOnlyKept,
+        answer.listPricesLeftOut,
       ),
-      answer.listPricesLeftOut,
+      answer.pricesAtStandard,
     );
   }
 
@@ -780,6 +803,21 @@ export class DataSync {
             config.externalIdField,
             callsOf(payloads, places),
           );
+    // The prices that use the standard one go at the amount the target holds
+    // it at, asked as they are about to go: the standard prices of the run
+    // are in by then, sent in calls of their own.
+    const atStandard = new Set<object>();
+    const priceFields = target?.fields && new Set(target.fields.map(({ name }) => name));
+    const sendPriced: typeof send = async (payloads, places) => {
+      const { taken, unread } = await this.standardAmounts.take(
+        config.objectApiName,
+        payloads.filter((payload) => !keyRefused.has(payload)),
+        priceFields ? { fields: priceFields } : {},
+      );
+      for (const price of taken) atStandard.add(price);
+      prepared.notes.push(...standardAmountsUnreadNotes(unread));
+      return send(payloads, places);
+    };
     const everyPlace = prepared.payloads.map((_, at) => at);
     try {
       // Every record held back: nothing is sent.
@@ -789,11 +827,11 @@ export class DataSync {
           : first > 0 && first < prepared.payloads.length
             ? await sendInTurn(
                 config.objectApiName,
-                send,
+                sendPriced,
                 prepared.payloads.slice(0, first),
                 prepared.payloads.slice(first),
               )
-            : await send(prepared.payloads, everyPlace);
+            : await sendPriced(prepared.payloads, everyPlace);
     } catch (err: unknown) {
       if (!(err instanceof WriteCancelledError)) throw err;
       // The cancel stopped the write before one of its batches: the records
@@ -943,10 +981,14 @@ export class DataSync {
       const { success, created } = retried.outcomes[place] ?? {};
       return success === true && (config.operation === 'insert' || created === true);
     }).length;
+    const priced = prepared.payloads.filter(
+      (payload, place) => atStandard.has(payload) && retried.outcomes[place]?.success === true,
+    ).length;
     return {
       outcomes: all,
       ...(kept ? { createOnlyKept: kept } : {}),
       ...(unlisted > 0 ? { listPricesLeftOut: unlisted } : {}),
+      ...(priced > 0 ? { pricesAtStandard: priced } : {}),
       notes: [...notes, ...limitCost()],
       currencies: prepared.currencies,
       lookupsLeftOut,

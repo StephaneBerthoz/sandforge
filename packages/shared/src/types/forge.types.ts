@@ -4441,6 +4441,12 @@ export interface ForgeExecutionResult {
    */
   listPricesLeftOut?: number;
   /**
+   * The prices created — of a simulation, that would be — that use the standard
+   * price and went in at the amount the target holds it at, not the one read:
+   * Salesforce refuses any other. Absent when there were none.
+   */
+  pricesAtStandard?: number;
+  /**
    * Per object, the rows written again without the fields the target refused
    * them on: a validation rule's, a restricted picklist's refusing their
    * value, or a lookup filter's refusing the record a lookup names. Absent

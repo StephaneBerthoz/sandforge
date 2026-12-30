@@ -8,13 +8,17 @@
  * is asked, before the prices are counted, what the run asks once refused: a
  * product or a book the simulation would link or update has an id of the
  * simulation's own there, and is read by the value the target holds it under.
+ * And the prices it counts that use the standard one take the amount a run
+ * would send them at (`core/common/standardPriceAmounts.ts`).
  */
 
 import { isPricebookEntry, type ForgeGraphNode } from '@sandforge/shared';
 import { RecordsStoodFor } from '../../sync/createOnlyKept.js';
 import { PRICE_PARENTS, PricesHeld } from '../../sync/pricesHeld.js';
 import { matchKeyKindOf } from '../../sync/targetWriteFields.js';
+import type { PricesOfTheRun } from '../../../core/common/orderLineListPrices.js';
 import type { FieldInfo, ForgeProgressEvent } from '../ForgeExecutor.js';
+import { sayStandardAmountsUnread } from './orderLinePrices.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import { requiredLeftEmpty } from './SimulationGaps.js';
 
@@ -48,13 +52,19 @@ export class SimulatedPrices {
   /** The source ids of the records the target may hold under a value of theirs. */
   private readonly noted = new Set<string>();
 
-  /** @param simulated - The ids the simulation gives the rows it counts; `null` on a real run. */
+  /**
+   * @param simulated - The ids the simulation gives the rows it counts; `null` on a real run.
+   * @param prices - What the simulation counts of the prices it would write.
+   * @param runningUser - The id of the user the run would write as.
+   */
   constructor(
     query: (soql: string) => Promise<readonly unknown[]>,
     private readonly simulated: { has(id: string): boolean } | null,
+    private readonly prices: PricesOfTheRun,
+    runningUser?: () => Promise<string | undefined>,
   ) {
     this.stoodFor = new RecordsStoodFor(query);
-    this.held = new PricesHeld(query);
+    this.held = new PricesHeld(query, runningUser);
   }
 
   /** Note under which value the target may hold each product, price book or price of a node. */
@@ -85,16 +95,36 @@ export class SimulatedPrices {
   /**
    * Of the prices of a round, those a run would link to the target's, by
    * their place, said on the object's line; nothing for another object. A
-   * target that would not say is said too, and its prices stay counted.
+   * target that would not say is said too, and its prices stay counted. Those
+   * it counts written that use the standard price take the amount of that one.
    */
   async linked(
     { objectApiName }: Node,
-    { records, cleaned }: Rows,
+    rows: Rows,
     simulation: SimulatedRows | null,
     onProgress: (event: ForgeProgressEvent) => void,
   ): Promise<ReadonlyMap<number, 'held'> | undefined> {
     if (!simulation || !isPricebookEntry(objectApiName)) return undefined;
-    const { linkedByTheirValue, upsertKey, fields } = simulation;
+    const { places, linked } = await this.linkedOf(objectApiName, rows, simulation, onProgress);
+    const read = new Map(rows.records.map((payload, at) => [payload, rows.cleaned[at]?.source]));
+    const { taken, unread } = await this.held.atStandard(
+      places.flatMap((at) => (linked?.has(at) ? [] : [rows.records[at]])),
+      { fields: [...simulation.fields] },
+      this.stoodFor,
+      (payload) => this.asTheTargetNamesIt(payload, read.get(payload)),
+    );
+    this.prices.noteAtStandard(taken);
+    sayStandardAmountsUnread(objectApiName, unread, onProgress, '[dry-run] ');
+    return linked;
+  }
+
+  /** The places of the prices a run would send, and which of them it would link. */
+  private async linkedOf(
+    objectApiName: string,
+    { records, cleaned }: Rows,
+    { linkedByTheirValue, upsertKey, fields }: SimulatedRows,
+    onProgress: (event: ForgeProgressEvent) => void,
+  ): Promise<{ places: readonly number[]; linked?: ReadonlyMap<number, 'held'> }> {
     const places = records.flatMap((payload, at) =>
       linkedByTheirValue.has(payload) ||
       requiredLeftEmpty(objectApiName, payload, cleaned[at]?.source ?? {}, fields).length > 0
@@ -111,7 +141,7 @@ export class SimulatedPrices {
           `(${answer.unread}), so one of them is counted among the records to insert, where the ` +
           'run links it',
       );
-      return undefined;
+      return { places };
     }
     const updated = upsertKey === undefined ? undefined : await this.heldUnderTheirKey(cleaned);
     const linked = new Map<number, 'held'>();
@@ -126,7 +156,7 @@ export class SimulatedPrices {
           `same price book, which keep${one ? 's its' : ' their'} amount`,
       );
     }
-    return linked;
+    return { places, linked };
   }
 
   /**

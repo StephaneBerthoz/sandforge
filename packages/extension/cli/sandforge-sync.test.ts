@@ -73,6 +73,39 @@ describe('what a run prints of an object', () => {
     expect(lines).toContain(`      ${said}`);
   });
 
+  it('prints the prices gone at the amount of the standard price there, of a run and of a dry run', () => {
+    const said =
+      '3 price(s) that use the standard price (UseStandardPrice) go in at the amount the target ' +
+      'org holds it at, not the one read, as Salesforce requires.';
+
+    expect(objectWrittenLines({ pricesAtStandard: 3 })).toEqual([said]);
+    const lines = simulationLines({
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target',
+      conflictStrategy: 'source_wins',
+      objects: [
+        {
+          objectApiName: 'PricebookEntry',
+          operation: 'insert',
+          read: 5,
+          insert: 5,
+          update: 0,
+          delete: 0,
+          skipped: 0,
+          refused: 0,
+          conflicts: 0,
+          conflictFields: [],
+          notes: [],
+          pricesAtStandard: 3,
+        },
+      ],
+      duration: 1,
+      timestamp: '2026-10-06T10:00:00.000Z',
+    });
+    expect(lines).toContain(`      ${said}`);
+  });
+
   it('prints the records updated that keep a value the target takes only at creation, of a run and of a dry run', () => {
     const createOnlyKept = { records: 948, fields: ['Master__c'] };
 

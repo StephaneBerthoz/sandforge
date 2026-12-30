@@ -116,6 +116,10 @@ import {
   type CreateOnlyReads,
 } from './createOnlyKept.js';
 import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
+import {
+  standardAmountsUnreadNotes,
+  withPricesAtStandard,
+} from '../../core/common/standardPriceAmounts.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import {
@@ -4798,8 +4802,8 @@ export class SyncOrchestrator {
 
   /** What asks the target for the prices it holds; absent without a statement over it. */
   private pricesHeldOfRun(): PricesHeld | undefined {
-    const { queryTargetRows: query } = this.deps;
-    return query ? new PricesHeld(query) : undefined;
+    const { queryTargetRows: query, runningUser } = this.deps;
+    return query ? new PricesHeld(query, runningUser) : undefined;
   }
 
   /**
@@ -5853,6 +5857,18 @@ export class SyncOrchestrator {
     const kept = sentRecords.flatMap((_, k) => (refusedAt.has(k) || linkedAt.has(k) ? [] : [k]));
     const keptAt = new Set(kept.map((k) => rows.sentAt[k]));
     const unsettled = prepared.unsettled.filter((_, at) => keptAt.has(at));
+    // Of its prices, those that use the standard one, at the amount the run
+    // would send them at.
+    const standard =
+      objectConfig.objectApiName === PRICEBOOK_ENTRY_OBJECT && objectConfig.operation !== 'delete'
+        ? await run.pricesHeld?.atStandard(
+            kept.flatMap((k) =>
+              REFUSED_BY_THE_TARGET.has(simulated[k]) ? [] : [rows.payloads[k]],
+            ),
+            target,
+            run.stoodFor,
+          )
+        : undefined;
     const outcome = simulateObjectOutcome({
       objectConfig,
       read: prepared.read,
@@ -6047,6 +6063,7 @@ export class SyncOrchestrator {
           (k) => simulated[k] === 'insert' && keptAt.has(rows.sentAt[k]),
         ).length,
       ),
+      ...withPricesAtStandard<{ pricesAtStandard?: number }>({}, standard?.taken.size),
       refused: outcome.refused + rows.held.length + refusedAt.size + heldWith.length,
       ...(refusedFor.length > 0 ? { refusedFor } : {}),
       notes: [
@@ -6076,6 +6093,7 @@ export class SyncOrchestrator {
         ...unique.notes,
         ...toCopies,
         ...pricesLinkedNotes(priceAt.size, pricesUnread),
+        ...standardAmountsUnreadNotes(standard?.unread),
       ],
     };
     if (!plan) return withHeld;
@@ -6571,6 +6589,7 @@ export class SyncOrchestrator {
           matchKey,
           createOnlyKept,
           listPricesLeftOut,
+          pricesAtStandard,
         } = await this.deps.dataSync.write(
           { ...objectConfig, fieldMappings: [], addOnFields: [] },
           records,
@@ -6600,19 +6619,22 @@ export class SyncOrchestrator {
             withPricesHeldWithTheirs(
               withMatchKey(
                 withCurrencies(
-                  withListPricesLeftOut(
-                    withCreateOnlyKept(
-                      buildObjectResult(
-                        objectConfig.objectApiName,
-                        objectConfig.operation,
-                        outcomes,
-                        notes,
-                        lookupsLeftOut,
-                        writtenWithoutFields,
+                  withPricesAtStandard(
+                    withListPricesLeftOut(
+                      withCreateOnlyKept(
+                        buildObjectResult(
+                          objectConfig.objectApiName,
+                          objectConfig.operation,
+                          outcomes,
+                          notes,
+                          lookupsLeftOut,
+                          writtenWithoutFields,
+                        ),
+                        createOnlyKept,
                       ),
-                      createOnlyKept,
+                      listPricesLeftOut,
                     ),
-                    listPricesLeftOut,
+                    pricesAtStandard,
                   ),
                   currencies,
                 ),

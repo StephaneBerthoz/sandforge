@@ -155,6 +155,10 @@ import {
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import {
+  StandardAmounts,
+  standardAmountsUnreadNotes,
+} from '../../core/common/standardPriceAmounts.js';
+import {
   EMAIL_RELATION,
   TIED_TO,
   untiedRelations,
@@ -423,6 +427,11 @@ export interface ObjectOutcome {
    * read, and take the amount of the price they point to. Absent when none.
    */
   listPricesLeftOut?: number;
+  /**
+   * Of the prices written, those that use the standard price and went in at the
+   * amount the target holds it at, not the one read. Absent when none.
+   */
+  pricesAtStandard?: number;
   /**
    * The picklist values the records written did not go in with as read — the
    * target's lists do not take them, or the record type a record goes in with
@@ -802,6 +811,12 @@ export interface AutopilotExecutorDeps extends Pick<PicklistReads, 'recordTypePi
    * asked, and each such record is written — or refused — like any other.
    */
   queryTarget?: SoqlQuery;
+  /**
+   * The id of the user the run writes to the TARGET org as, in whose currency
+   * a price sent with none goes in. Without it such a price follows the
+   * standard price of its product only where that one has a single currency.
+   */
+  runningUser?: () => Promise<string | undefined>;
   /**
    * Each org's Tooling API, which reads its currency settings: whether
    * advanced currency management is on, whatever the user may do with
@@ -3113,6 +3128,30 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }
 
   /**
+   * Give each price that uses the standard one the amount the target holds
+   * that one at, the only one it takes (`standardPriceAmounts.ts`): the
+   * standard prices of the run went in before, in calls of their own.
+   */
+  private async takeStandardAmounts(
+    objectApiName: ApiName,
+    payload: Record<string, unknown>[],
+    fields: ReadonlySet<string> | null,
+    query: SoqlQuery | undefined,
+  ): Promise<void> {
+    const standardBook = this.standardPricebook?.target;
+    const { runningUser } = this.deps;
+    const { taken, unread } = await new StandardAmounts({
+      query,
+      ...(runningUser ? { runningUser } : {}),
+      ...(standardBook === undefined ? {} : { standardBook }),
+    }).take(objectApiName, payload, fields ? { fields } : {});
+    this.prices.noteAtStandard(taken);
+    for (const note of standardAmountsUnreadNotes(unread)) {
+      logger.warn(`[autopilot] ${objectApiName}: ${note}`);
+    }
+  }
+
+  /**
    * Write one batch of source records: remap their lookups, link the records
    * the target already holds, insert the rest, and map every source id the
    * target now has a record for — written or already there — for the
@@ -3317,6 +3356,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       return;
     }
 
+    await this.takeStandardAmounts(objectApiName, payload, writable, queryTarget);
     const drafts = await this.startAsDrafts(objectApiName, payload);
     // Said only of an object of the target with a type besides Master.
     const givenRule = withoutType.size > 0 ? await this.givenRuleOf(objectApiName) : undefined;

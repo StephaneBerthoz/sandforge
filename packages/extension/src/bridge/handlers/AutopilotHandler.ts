@@ -2159,6 +2159,9 @@ export class AutopilotHandler implements DomainHandler {
                   ...(outcome.listPricesLeftOut
                     ? { listPricesLeftOut: outcome.listPricesLeftOut }
                     : {}),
+                  ...(outcome.pricesAtStandard
+                    ? { pricesAtStandard: outcome.pricesAtStandard }
+                    : {}),
                   // The picklist values the target does not take, and what went in instead.
                   ...(outcome.picklistValuesChanged
                     ? { picklistValuesChanged: outcome.picklistValuesChanged }

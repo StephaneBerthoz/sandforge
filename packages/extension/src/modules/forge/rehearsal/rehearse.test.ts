@@ -1058,6 +1058,54 @@ describe('a rehearsal', () => {
         ]);
       });
 
+      it('sends a price that uses it at the amount the target holds it at, as the run does', async () => {
+        const PARTNERS = idOf('01sDg0000000002');
+        const target = fakeTarget((type, record, created) => {
+          if (type !== 'PricebookEntry' || record['UseStandardPrice'] !== true) {
+            return sells(type, record, created);
+          }
+          return record['UnitPrice'] === (record['Product2Id'] === PRODUCT ? 77 : 12)
+            ? undefined
+            : 'FIELD_INTEGRITY_EXCEPTION';
+        });
+
+        const result = await rehearse(
+          deps({
+            prepare: async (writer) => {
+              const products = await writer.insertRecords('target', 'Product2', [
+                { Name: 'Held', Ref__c: 'P-1' },
+                { Name: 'New', Ref__c: 'P-2' },
+              ]);
+              for (const [Pricebook2Id, UseStandardPrice] of [
+                [BOOK, false],
+                [PARTNERS, true],
+              ] as const) {
+                await writer.insertRecords(
+                  'target',
+                  'PricebookEntry',
+                  products.map(({ id }) => ({
+                    Product2Id: id,
+                    Pricebook2Id,
+                    UnitPrice: 12,
+                    UseStandardPrice,
+                  })),
+                );
+              }
+              return undefined;
+            },
+            composite: target.composite,
+            queryTarget: async (soql) =>
+              soql.includes('IsStandard')
+                ? [{ Id: BOOK }]
+                : [{ Id: PRICE, Product2Id: PRODUCT, UnitPrice: 77 }],
+          }),
+        );
+
+        // The product and its standard price linked; the new one, its price and both that follow written.
+        expect(result).toMatchObject({ judged: 6, passed: 4, linked: 2, notJudged: 0 });
+        expect(result.gaps.map(({ severity }) => severity)).not.toContain('blocking');
+      });
+
       it('stays refused when the target does not say which it holds', async () => {
         const result = await rehearse(
           deps({

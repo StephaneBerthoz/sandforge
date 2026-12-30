@@ -141,6 +141,8 @@ export type TargetWrite = (
   notes: string[];
   /** The order products it created without the source's list price; absent when none. */
   listPricesLeftOut?: number;
+  /** The prices it wrote at the amount of the target's standard price; absent when none. */
+  pricesAtStandard?: number;
 }>;
 
 /**

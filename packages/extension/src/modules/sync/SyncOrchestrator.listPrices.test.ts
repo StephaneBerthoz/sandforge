@@ -13,10 +13,11 @@ import { TransformPipeline } from './TransformPipeline.js';
  * does: a book prices a product once, and the refusal names no price but the
  * writer finds it; an order's line is refused a list price other than its
  * price's, and sent without one is given it. A price that uses the standard one
- * takes its amount, whatever it is sent with.
+ * is refused any other amount than its own.
  */
 
 const BOOK = '01s000000000001AAA';
+const STANDARD_BOOK = '01s000000000009AAA';
 const WIDGET = '01t000000000001AAA';
 const PRICE = '01u000000000001AAA';
 const HELD_PRICE = '01u0000000000T1AAA';
@@ -90,11 +91,14 @@ function targetOrg(heldAt?: number, standard?: number) {
       const stored = { ...record };
       if (object === 'PricebookEntry') {
         const same = [...held].find(([, row]) => row['Product2Id'] === record['Product2Id']);
-        if (record['UseStandardPrice'] === true) stored['UnitPrice'] = standard;
         if (same) {
           const refusal =
             'DUPLICATE_VALUE: This price definition already exists in this price book';
           return { success: false, errors: [refusal], existingId: same[0] };
+        }
+        if (record['UseStandardPrice'] === true && record['UnitPrice'] !== standard) {
+          const refusal = 'FIELD_INTEGRITY_EXCEPTION: field integrity exception';
+          return { success: false, errors: [refusal] };
         }
       }
       if (object === 'OrderItem') {
@@ -116,7 +120,14 @@ function targetOrg(heldAt?: number, standard?: number) {
       held.set(id, stored);
       return { success: true, errors: [], id };
     });
-  return { held, sent, insert };
+  /** What it answers of its catalog: its standard price book, and the standard price in it. */
+  const records = async (soql: string): Promise<Array<Record<string, unknown>>> => {
+    if (soql.includes('IsStandard')) return [{ Id: STANDARD_BOOK }];
+    return standard !== undefined && soql.includes(STANDARD_BOOK)
+      ? [{ Id: '01u0000000000S1AAA', Product2Id: WIDGET, UnitPrice: standard }]
+      : [];
+  };
+  return { held, sent, insert, records };
 }
 
 const objectConfig = (objectApiName: string, insertOrder: number): SyncObjectConfig => ({
@@ -155,6 +166,7 @@ function orchestrator(target: ReturnType<typeof targetOrg>, rows = SOURCE_ROWS) 
       upsert: unused,
       delete: unused,
       describeTargetFields,
+      refusalReads: { records: target.records },
     }),
     conflictResolver: new ConflictResolver(),
     fieldMapping: new FieldMappingService(),
@@ -209,6 +221,7 @@ describe('SyncOrchestrator — the list price of an order line', () => {
     }).execute(CONFIG);
 
     expect(result.status).toBe('success');
+    expect(result.objectResults[0]).toMatchObject({ success: 1, errors: [], pricesAtStandard: 1 });
     expect(result.objectResults[2]).toMatchObject({ success: 1, errors: [], listPricesLeftOut: 1 });
     expect(target.sent['OrderItem'][0]).not.toHaveProperty('ListPrice');
     expect([...target.held.values()].at(-1)).toMatchObject({ UnitPrice: 9, ListPrice: 77 });

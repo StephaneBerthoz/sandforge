@@ -26,6 +26,10 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { SoqlQuery } from '../../core/common/platformRecords.js';
 import { replacementCurrency, type RunCurrencies } from '../../core/common/recordCurrencies.js';
 import { recordsHeldByKey, tellsItsCurrency } from '../../core/common/recordsHeldByKey.js';
+import {
+  StandardAmounts,
+  type StandardAmountsTaken,
+} from '../../core/common/standardPriceAmounts.js';
 import type { RecordsStoodFor } from './createOnlyKept.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import { settleSyncPrices, type StandardPricebooks } from './syncPrices.js';
@@ -73,8 +77,21 @@ export class PricesHeld {
   private readonly answers = new Map<string, ReturnType<SoqlQuery>>();
   /** The products and books the run would create, which the target prices nothing of. */
   private readonly made = new Set<string>();
+  private readonly standard: StandardAmounts;
 
-  constructor(private readonly query: (soql: string) => Promise<readonly unknown[]>) {}
+  /**
+   * @param runningUser - The id of the user the run writes as: in whose
+   *   currency a price sent with none goes in.
+   */
+  constructor(
+    private readonly query: (soql: string) => Promise<readonly unknown[]>,
+    runningUser?: () => Promise<string | undefined>,
+  ) {
+    this.standard = new StandardAmounts({
+      query: (soql) => this.once(soql),
+      ...(runningUser ? { runningUser } : {}),
+    });
+  }
 
   /** A record a simulation would create, under the id its rows name it by. */
   noteMade(id: string): void {
@@ -120,6 +137,38 @@ export class PricesHeld {
     } catch (err: unknown) {
       return { unread: extractErrorMessage(err) };
     }
+  }
+
+  /**
+   * Of the prices a simulation counts written, how many of those that use the
+   * standard price would go at the amount the target holds it at, changed in
+   * place as the run changes them; and why where the target would not say.
+   *
+   * @param payloads - The rows it counts written, the standard prices among them.
+   * @param named - A row with its product and its book as `stoodFor` knows them;
+   *   as it is, otherwise.
+   */
+  async atStandard(
+    payloads: readonly Record<string, unknown>[],
+    target: Pick<TargetWriteFields, 'fields'> | null | undefined,
+    stoodFor?: RecordsStoodFor,
+    named: (payload: Record<string, unknown>) => Row = (payload) => payload,
+  ): Promise<StandardAmountsTaken> {
+    const fields = target?.fields && new Set(target.fields.map(({ name }) => name));
+    this.standard.plan(payloads);
+    return this.standard.take(PRICEBOOK_ENTRY_OBJECT, payloads, {
+      ...(fields ? { fields } : {}),
+      named: async (prices) => {
+        const asked = prices.map((price) => ({ key: undefined, values: named(price) }));
+        const rows = stoodFor ? await stoodFor.settled(asked, LOOKUPS) : asked;
+        const unread = stoodFor?.unreadOf(PRICE_PARENTS.map(({ object }) => object));
+        if (unread !== undefined) throw new Error(unread);
+        // Of a product the run would create, the target holds no price.
+        return rows.map(({ values }) =>
+          isId(values[PRODUCT]) && this.made.has(idKey(values[PRODUCT])) ? {} : values,
+        );
+      },
+    });
   }
 
   private readonly once: SoqlQuery = (soql) => {

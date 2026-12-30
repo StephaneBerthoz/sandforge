@@ -11,6 +11,7 @@ import {
   type RecordTypeNameParts,
 } from '../../../core/metadata/recordTypeNames.js';
 import type { SoqlQuery } from '../../../core/common/platformRecords.js';
+import { StandardAmounts } from '../../../core/common/standardPriceAmounts.js';
 import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
 import {
   contactPointFieldInfos,
@@ -52,7 +53,11 @@ import {
   type PlannedUpdate,
   type RowVerdict,
 } from './compositeCalls.js';
-import { foundByTheirKey, leaveTheListPriceOfLinkedPrices } from './heldByAKey.js';
+import {
+  foundByTheirKey,
+  leaveTheListPriceOfLinkedPrices,
+  takeTheStandardPrices,
+} from './heldByAKey.js';
 import { leftToThePlatform } from './leftToThePlatform.js';
 import {
   RESTRICTED_PICKLIST_REFUSAL,
@@ -702,6 +707,10 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const updatesNotJudged = new Map<number, ForgeRehearsalNotJudgedReason>();
   /** By `seq`, what each row refused for a record the target holds stands for. */
   const linked = new Map<number, LinkedTo>();
+  const standardAmounts = new StandardAmounts({
+    query: deps.queryTarget,
+    ...(deps.runningUser ? { runningUser: deps.runningUser } : {}),
+  });
   /** The family as the calls still to come see it: a linked row is no row's parent. */
   let judging = family;
   for (const { seq } of toJudge) if (unnamed.has(seq)) notJudged.set(seq, 'platform_record');
@@ -847,6 +856,11 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
           return row && newlyLinked.get(row.seq);
         },
         rowOfSeq,
+      );
+      await takeTheStandardPrices(
+        toJudge.filter(({ seq }) => !verdicts.has(seq)),
+        standardAmounts,
+        { rowOfSeq, rowNamed: rowOf, linked, targetFields: deps.targetFields },
       );
       // An update that sets a lookup to a linked row sets it to what the row
       // stands for: the record named, which no call creates, or the row that

@@ -357,6 +357,7 @@ import { deltaLine } from './syncDeltaLine.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
+import { pricesAtStandardLines } from '../src/core/common/standardPriceAmounts.js';
 import { WHAT_REFUSED_IT } from '../src/core/common/refusedFields.js';
 import { pricesLinkedCheckLines } from '../src/modules/sync/pricesHeld.js';
 import {
@@ -2108,6 +2109,7 @@ export function simulationLines(
     if (o.matchKey) lines.push(`      ${matchKeyLine(o.matchKey)}`);
     for (const line of createOnlyKeptLines(o.createOnlyKept, true)) lines.push(`      ${line}`);
     for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
+    for (const line of pricesAtStandardLines(o.pricesAtStandard)) lines.push(`      ${line}`);
     if ((o.encryptedLeftOut ?? []).length > 0) {
       lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [], o.encryptedUnread)}`);
     }
@@ -2193,6 +2195,7 @@ export function objectWrittenLines(
     | 'writtenWithoutFields'
     | 'createOnlyKept'
     | 'listPricesLeftOut'
+    | 'pricesAtStandard'
     | 'sentAgainForALock'
     | 'encryptedLeftOut'
     | 'encryptedUnread'
@@ -2248,6 +2251,7 @@ export function objectWrittenLines(
   }
   lines.push(...createOnlyKeptLines(result.createOnlyKept));
   lines.push(...listPricesLeftOutLines(result.listPricesLeftOut));
+  lines.push(...pricesAtStandardLines(result.pricesAtStandard));
   lines.push(...lockAgainLines('record(s)', result.sentAgainForALock));
   return lines;
 }
@@ -3162,6 +3166,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         write('delete', objectName, recordIds, batchSize),
       describeTargetFields,
       refusalReads: refusalReadsOf(targetConn),
+      runningUser: async () => (await targetConn.identity()).user_id,
       limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
     }),
     conflictResolver: new ConflictResolver(),

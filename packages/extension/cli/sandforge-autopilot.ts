@@ -168,6 +168,7 @@ import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/pla
 import { directRelationsLines } from '../src/core/common/directRelations.js';
 import { fieldsLeftOutNote } from '../src/core/common/refusedFields.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
+import { pricesAtStandardLines } from '../src/core/common/standardPriceAmounts.js';
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
 import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
 import { emailTasksPlanLines } from '../src/core/common/emailTaskLinks.js';
@@ -938,6 +939,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     // target is read to its last page.
     querySource: async (soql) => (await sourceConn.query<Record<string, unknown>>(soql)).records,
     queryTarget: everyPage(targetConn),
+    // In whose currency a price sent with none goes in.
+    runningUser: async () => (await targetConn.identity()).user_id,
     // Each org's currency settings: whether advanced currency management
     // is on, which the user's access to dated rates cannot always tell.
     toolingSource: async (soql) =>
@@ -2699,6 +2702,9 @@ export function outcomeLines(
       lines.push(`      ${sentence}`);
     }
     for (const line of listPricesLeftOutLines(outcome.listPricesLeftOut)) {
+      lines.push(`      ${line}`);
+    }
+    for (const line of pricesAtStandardLines(outcome.pricesAtStandard)) {
       lines.push(`      ${line}`);
     }
   }

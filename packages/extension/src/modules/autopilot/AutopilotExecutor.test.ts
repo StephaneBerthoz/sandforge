@@ -36,6 +36,12 @@ import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import {
+  AT_THE_TARGETS,
+  FOLLOWED,
+  FollowingPricesTarget,
+  followingPricesSource,
+} from '../../test/followingPrices.js';
 import { fictionalNumberNote } from '../forge/fictionalNumberLink.js';
 import { notLinkedNote } from '../forge/uniquePersonalFields.js';
 
@@ -1443,6 +1449,87 @@ describe('AutopilotExecutor — records the platform owns or makes', () => {
       listPricesLeftOut: 1,
     });
     expect(result.objectOutcomes?.['PricebookEntry']).not.toHaveProperty('listPricesLeftOut');
+  });
+
+  describe('prices that use the standard price, in an org that has its own', () => {
+    const lookups = (from: string, to: string, fieldApiName: string): AutopilotEdge =>
+      makeEdge({ from: from as ApiName, to: to as ApiName, fieldApiName });
+    const edges = [
+      bookEdge,
+      lookups('Product2', 'PricebookEntry', 'Product2Id'),
+      lookups('Pricebook2', 'Order', 'Pricebook2Id'),
+      lookups('Order', 'OrderItem', 'OrderId'),
+      lookups('PricebookEntry', 'OrderItem', 'PricebookEntryId'),
+    ];
+    const run = async (
+      target: FollowingPricesTarget,
+      queryTarget: SoqlQuery = async (soql) => target.query(soql),
+    ): Promise<ExecutionResult> => {
+      const rows = followingPricesSource();
+      const deps = makeDeps({
+        query: sourceOf(rows),
+        remapper: new RecordIdRemapper(),
+        querySource: async (soql) =>
+          soql === STANDARD_PRICEBOOK_SOQL ? [{ Id: rows.Pricebook2[0]['Id'] }] : [],
+        queryTarget,
+        insert: async (object, records) =>
+          records.map(({ Id: _read, ...sent }): SaveOutcome => {
+            const answer = target.create(object, sent);
+            return 'id' in answer
+              ? { id: answer.id, success: true, errors: [] }
+              : {
+                  id: answer.existingId ?? '',
+                  success: false,
+                  errors: [answer.refused],
+                };
+          }),
+        batchSize: 200,
+      });
+      return new AutopilotExecutor(deps).execute(
+        wavesOf('Pricebook2', 'Product2', 'PricebookEntry', 'Order', 'OrderItem'),
+        edges,
+        [],
+        countsOf(rows),
+      );
+    };
+
+    it('sends each at the amount the target holds that price at, says how many, and writes the lines sold at them', async () => {
+      const target = new FollowingPricesTarget();
+
+      const { objectOutcomes } = await run(target);
+
+      expect(target.followed()).toEqual(FOLLOWED);
+      expect(objectOutcomes?.['PricebookEntry']).toMatchObject({
+        failed: 0,
+        pricesAtStandard: AT_THE_TARGETS,
+      });
+      // Each line at the price it was sold at, the list price its price's.
+      expect(target.lines()).toEqual([
+        [11, 77],
+        [21, 20],
+        [31, 33],
+        [41, 48],
+        [51, 50],
+      ]);
+      expect(objectOutcomes?.['OrderItem']).toMatchObject({ written: 5, failed: 0 });
+    });
+
+    it('sends them at the amount read where the target would not say its own, and leaves the refusals said', async () => {
+      const target = new FollowingPricesTarget();
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      const { objectOutcomes } = await run(target, async (soql) => {
+        if (soql.includes('UnitPrice')) throw new Error('INSUFFICIENT_ACCESS');
+        return target.query(soql);
+      });
+
+      expect(objectOutcomes?.['PricebookEntry']).toMatchObject({ failed: AT_THE_TARGETS });
+      expect(objectOutcomes?.['PricebookEntry']).not.toHaveProperty('pricesAtStandard');
+      expect(warn.mock.calls.flat().join(' ')).toContain(
+        'The standard prices the target holds could not be read',
+      );
+      warn.mockRestore();
+    });
   });
 
   it('keeps a price refused as held a refusal, and goes on, when the target cannot be asked for it', async () => {

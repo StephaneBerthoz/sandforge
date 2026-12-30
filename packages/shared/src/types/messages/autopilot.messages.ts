@@ -284,6 +284,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     pricesSettled?: PriceCurrencySettled[];
     /** Order products written without the list price read: see `AutopilotNode.listPricesLeftOut`. */
     listPricesLeftOut?: number;
+    /** Prices written at the target's standard price: see `AutopilotNode.pricesAtStandard`. */
+    pricesAtStandard?: number;
     /** Picklist values the target does not take, and what the records went in with instead. */
     picklistValuesChanged?: ForgePicklistValuesChanged[];
     /** The record type the target gave the records created without one, read back once written. */

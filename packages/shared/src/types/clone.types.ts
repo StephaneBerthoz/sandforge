@@ -190,6 +190,12 @@ export interface CloneObjectResult {
    */
   listPricesLeftOut?: number;
   /**
+   * Of the prices written, those that use the standard price and went in at the
+   * amount the target holds it at, not the one read: it takes no other. Absent
+   * when none.
+   */
+  pricesAtStandard?: number;
+  /**
    * Classic encrypted fields the user the source is read as reads masked,
    * lacking View Encrypted Data: left out of every record written rather than
    * copied as their masks. Absent when there are none.

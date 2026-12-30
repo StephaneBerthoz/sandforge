@@ -72,6 +72,7 @@ import {
   type SettledEvent,
 } from '../../modules/realtime/RealtimeSession.js';
 import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
+import { pricesInTurn } from '../../modules/realtime/priceTurns.js';
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
 import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionRun.js';
 import { SessionDeletions } from '../../modules/realtime/sessionDeletions.js';
@@ -252,6 +253,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
               await describeCached(orgId, objectApiName, () => pooled.describe(objectApiName)),
             ),
           refusalReads: refusalReadsOf(pooled),
+          runningUser: async () => (await pooled.identity()).user_id,
           ...(contactPoints ? { contactPoints } : {}),
         });
         try {
@@ -803,11 +805,13 @@ export class RealtimeHandler implements DomainHandler {
               log: (message) => this.deps.log(message),
             })
           : undefined;
-      const inner = this.access.writer(
-        parsed.targetOrgId,
-        run?.calls,
-        (notes) => session.sayLimits(notes),
-        this.say,
+      const inner = pricesInTurn(
+        this.access.writer(
+          parsed.targetOrgId,
+          run?.calls,
+          (notes) => session.sayLimits(notes),
+          this.say,
+        ),
       );
       // Noted as it first writes, and as it goes on, until its entry ends it:
       // its file is in the editor's storage, which no removal from a terminal
@@ -828,6 +832,7 @@ export class RealtimeHandler implements DomainHandler {
         }
         const answer = await inner(...sent);
         session.noteListPrices(answer.listPricesLeftOut);
+        session.notePricesAtStandard(answer.pricesAtStandard);
         return answer;
       };
       const write = run ? run.write(noting) : noting;

@@ -61,7 +61,8 @@ import { isNeverCopied, isNeverCopiedWhenPicked } from './excludedObjects.js';
 import type { ChildRelationship } from './GraphDiscoveryService.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
-import { ORDER_LINE_OBJECT, PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
+import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
+import { StandardAmounts } from '../../core/common/standardPriceAmounts.js';
 import {
   READ_RETRIES,
   READ_RETRY_DELAY_MS,
@@ -148,7 +149,12 @@ import {
 } from './stages/recordsNotWritten.js';
 import { leftByAnEarlierPart, lostSince, refusedEarlierReports } from './stages/refusedEarlier.js';
 import { keysByValueSent } from './stages/mappedNames.js';
-import { listPricesNote, noteOrderPrices } from './stages/orderLinePrices.js';
+import {
+  listPricesNote,
+  noteOrderPrices,
+  orderPricesSaid,
+  takeStandardAmounts,
+} from './stages/orderLinePrices.js';
 import { SimulatedPrices } from './stages/simulatedPrices.js';
 import {
   rolesWithTheirOpportunityNote,
@@ -2071,6 +2077,8 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid, Writ
   currenciesReplaced?: CurrencyReplaced[];
   /** The order products written without the list price read: `ForgeExecutionResult.listPricesLeftOut`. */
   listPricesLeftOut?: number;
+  /** The prices written at the target's standard price: `ForgeExecutionResult.pricesAtStandard`. */
+  pricesAtStandard?: number;
   /**
    * Per object of the target with a record type besides Master, the records
    * the run created — on a dry run, would create — without a record type,
@@ -3072,6 +3080,8 @@ interface ExecutionState {
   readonly pricesWritten: PricesOfTheRun;
   /** The prices a simulation would link to the target's: see `SimulatedPrices`. */
   readonly simulatedPrices: SimulatedPrices;
+  /** The amounts the target holds its standard prices at, for the prices that use them. */
+  readonly standardAmounts: StandardAmounts;
   /**
    * Of a target of one currency, the prices kept for each product and book
    * (`keptPrices`), by id: the currency each was read in, and the target's
@@ -5945,6 +5955,7 @@ export class ForgeExecutor {
     this.unreached.begin(onProgress, splitting.again, store?.callsOut);
     const bulk = await this.bulkTransportOf(config, targetOrgId);
     const anonymize = config.anonymization ? this.anonymizerForRun() : null;
+    const pricesWritten = new PricesOfTheRun();
     const state: ExecutionState = {
       ...(bulk ? { bulk } : {}),
       config,
@@ -6106,11 +6117,17 @@ export class ForgeExecutor {
       recordTypesGiven: new Map<string, RecordTypeTally>(),
       recordTypesUnderTheLease: new Map<string, RecordTypeAvailability[]>(),
       pricesSwappedSaid: [],
-      pricesWritten: new PricesOfTheRun(),
+      pricesWritten,
       simulatedPrices: new SimulatedPrices(
         (soql) => this.deps.queryRecords(targetOrgId, soql),
         simulated,
+        pricesWritten,
+        () => this.writesAs(state),
       ),
+      standardAmounts: new StandardAmounts({
+        query: (soql) => this.deps.queryRecords(targetOrgId, soql),
+        runningUser: () => this.writesAs(state),
+      }),
       pricesKeptAsRead: new Map(),
       prices: {
         standsFor: new Map<string, string>(),
@@ -12192,7 +12209,7 @@ export class ForgeExecutor {
       ...(state.currencyChanges.size > 0
         ? { currenciesReplaced: state.currencyChanges.list() }
         : {}),
-      ...state.pricesWritten.saidOf(ORDER_LINE_OBJECT),
+      ...orderPricesSaid(state.pricesWritten),
       ...(state.recordTypesGiven.size > 0
         ? {
             recordTypesGiven: [...state.recordTypesGiven].map(([objectApiName, tally]) =>
@@ -20001,6 +20018,12 @@ export class ForgeExecutor {
             );
             continue;
           }
+          await takeStandardAmounts(node.objectApiName, round, targetFields, {
+            amounts: state.standardAmounts,
+            prices: state.pricesWritten,
+            remapper,
+            onProgress,
+          });
           await state.batchWriter.writeNode(
             {
               node,

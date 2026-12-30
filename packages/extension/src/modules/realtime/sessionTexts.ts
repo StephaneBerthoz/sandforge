@@ -56,6 +56,12 @@ export const SESSION_TEXTS = {
     'The relations of the contacts deleted to other accounts could not be read in the target ' +
     '({reason}): how many are gone for good is not known, and the removal of the session ' +
     'cannot make them again.',
+  priceAtStandardOne:
+    '1 price that uses the standard price (UseStandardPrice) went in at the amount the target ' +
+    'holds it at, not the one read in the source, as Salesforce requires.',
+  pricesAtStandard:
+    '{count} prices that use the standard price (UseStandardPrice) went in at the amount the ' +
+    'target holds it at, not the one read in the source, as Salesforce requires.',
   listPriceLeftOutOne:
     '1 order product went in without the list price read in the source: it takes the amount of the ' +
     'price it points to in the target, as Salesforce requires.',

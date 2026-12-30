@@ -6,7 +6,9 @@ describe('pricesPlanLines', () => {
     expect(pricesPlanLines([{ objectApiName: 'PricebookEntry', rows: 3 }])).toEqual([
       '  PricebookEntry: a price of a product the target already prices in the same price book is ' +
         'linked to that one, which keeps its amount, and is not written. The records to write ' +
-        'above count it all the same, and so does --max-total: the run meets it as it writes.',
+        'above count it all the same, and so does --max-total: the run meets it as it writes. One ' +
+        'that uses the standard price (UseStandardPrice) goes in at the amount the target holds it ' +
+        'at, not the one read, as Salesforce requires: the run says how many.',
     ]);
   });
 

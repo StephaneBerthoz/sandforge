@@ -132,6 +132,11 @@ export interface AutopilotNode {
    */
   listPricesLeftOut?: number;
   /**
+   * Of the prices written, those that use the standard price and went in at the
+   * amount the target holds it at, not the one read.
+   */
+  pricesAtStandard?: number;
+  /**
    * The picklist values the target does not take, which the records written
    * went in without, or with their record type's default instead.
    */

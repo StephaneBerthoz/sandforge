@@ -12,34 +12,23 @@
  *
  * So a line keeps the list price it was read with where the run wrote its
  * price at that very amount, and goes without it anywhere else: a price that
- * uses the standard one takes the amount of the target's standard price, not
- * the one it was sent with. The lines of an opportunity or of a quote have a
- * list price too, which no write can set.
+ * uses the standard one goes at the amount of the target's standard price, not
+ * the one it was read with (`standardPriceAmounts.ts`). The lines of an
+ * opportunity or of a quote have a list price too, which no write can set.
  */
 
 import { PRICEBOOK_ENTRY_OBJECT } from '@sandforge/shared';
+import { PRICE_AMOUNT, amountOf, usesTheStandardPrice } from './standardPriceAmounts.js';
 
 /** The lines whose list price a write can set, and must set to their price's. */
 export const ORDER_LINE_OBJECT = 'OrderItem';
 
 const LIST_PRICE = 'ListPrice';
 const LINE_PRICE = 'PricebookEntryId';
-const PRICE_AMOUNT = 'UnitPrice';
-const AT_THE_STANDARD_PRICE = 'UseStandardPrice';
-
-/** An amount as a number: a query answers one, a bulk read or a mapping may hold its text. */
-function amountOf(value: unknown): number | undefined {
-  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) {
-    return undefined;
-  }
-  const amount = Number(value);
-  return Number.isFinite(amount) ? amount : undefined;
-}
 
 /** The amount a price written so holds in its org; undefined where nothing sent says it. */
 function amountWritten(price: Readonly<Record<string, unknown>>): number | undefined {
-  const standard = price[AT_THE_STANDARD_PRICE];
-  return standard === true || standard === 'true' ? undefined : amountOf(price[PRICE_AMOUNT]);
+  return usesTheStandardPrice(price) ? undefined : amountOf(price[PRICE_AMOUNT]);
 }
 
 /**
@@ -67,10 +56,21 @@ export class PricesOfTheRun {
   /** The lines whose list price was taken out, until they are written. */
   private readonly unlisted = new WeakSet<object>();
   private lines = 0;
+  /** The prices given the amount of the target's standard one, until they are written. */
+  private readonly atStandard = new WeakSet<object>();
+  private standard = 0;
+  /** Why the target would not say its standard prices, where the run says it on the line of its prices. */
+  standardUnread: string | undefined;
+
+  /** Prices about to go at the amount of the target's standard price (`StandardAmounts.take`). */
+  noteAtStandard(prices: Iterable<object>): void {
+    for (const price of prices) this.atStandard.add(price);
+  }
 
   /** A record the run wrote as `payload`, under the id what points to it is given. */
   noteWritten(objectApiName: string, id: string, payload: Readonly<Record<string, unknown>>): void {
     if (this.unlisted.delete(payload)) this.lines++;
+    if (this.atStandard.delete(payload)) this.standard++;
     if (objectApiName !== PRICEBOOK_ENTRY_OBJECT) return;
     const amount = amountWritten(payload);
     if (amount === undefined) this.amounts.delete(idKey(id));
@@ -95,10 +95,17 @@ export class PricesOfTheRun {
     return true;
   }
 
-  /** What an object's result carries of the lines written so: nothing of another object, or of none. */
-  saidOf(objectApiName: string): { listPricesLeftOut?: number } {
-    return objectApiName === ORDER_LINE_OBJECT && this.lines > 0
-      ? { listPricesLeftOut: this.lines }
+  /**
+   * What an object's result carries of the lines written without their list
+   * price, and of the prices written at the target's standard one: nothing of
+   * another object, or of none.
+   */
+  saidOf(objectApiName: string): { listPricesLeftOut?: number; pricesAtStandard?: number } {
+    if (objectApiName === ORDER_LINE_OBJECT && this.lines > 0) {
+      return { listPricesLeftOut: this.lines };
+    }
+    return objectApiName === PRICEBOOK_ENTRY_OBJECT && this.standard > 0
+      ? { pricesAtStandard: this.standard }
       : {};
   }
 }

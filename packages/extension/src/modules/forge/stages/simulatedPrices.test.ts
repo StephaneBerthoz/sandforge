@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PricesOfTheRun } from '../../../core/common/orderLineListPrices.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 import type { FieldInfo, ForgeProgressEvent } from '../ForgeExecutor.js';
 import { SimulatedPrices } from './simulatedPrices.js';
@@ -12,7 +13,7 @@ import { SimulatedPrices } from './simulatedPrices.js';
 const BOOK = '01sT00000000001AAA';
 const HELD_PRODUCT = '01tT00000000001AAA';
 const PRODUCTS = ['01t000000000001AAA', '01t000000000002AAA'];
-const SIMULATED = ['01tSIM000000000001', '01tSIM000000000002'];
+const SIMULATED = ['01tSIM000000001AAA', '01tSIM000000002AAA'];
 
 const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
   name,
@@ -69,10 +70,15 @@ function simulation(
 ) {
   const asked: string[] = [];
   const said: string[] = [];
-  const prices = new SimulatedPrices(async (soql) => {
-    asked.push(soql);
-    return answer(soql);
-  }, new Set(SIMULATED));
+  const written = new PricesOfTheRun();
+  const prices = new SimulatedPrices(
+    async (soql) => {
+      asked.push(soql);
+      return answer(soql);
+    },
+    new Set(SIMULATED),
+    written,
+  );
   const records = [1, 2].map((n) => ({ Name: `Product ${n}`, Code__c: `C-${n}`, Number__c: n }));
   prices.note(
     product,
@@ -85,7 +91,7 @@ function simulation(
     },
   );
   const onProgress = (event: ForgeProgressEvent): void => void said.push(event.message);
-  return { prices, asked, said, onProgress };
+  return { prices, written, asked, said, onProgress };
 }
 
 describe('SimulatedPrices', () => {
@@ -140,6 +146,28 @@ describe('SimulatedPrices', () => {
     expect([
       ...((await prices.linked(price, PRICES, { ...rows, linkedByTheirValue }, onProgress)) ?? []),
     ]).toEqual([]);
+  });
+
+  it('gives a price that uses the standard one the amount of the target’s, or of the one it counts', async () => {
+    // Both in a book of the run's own; the first product is the target's, at 77.
+    const { prices, written, onProgress } = simulation({ linked: 'Code__c' }, (soql) =>
+      soql.includes('IsStandard') ? [{ Id: BOOK }] : selectRows(HELD, soql),
+    );
+    const custom = SIMULATED.map((Product2Id): Record<string, unknown> => ({
+      Pricebook2Id: 'the run’s own',
+      Product2Id,
+      UnitPrice: 5,
+      UseStandardPrice: true,
+    }));
+    const rows = { ...NONE, fields: PRICE_FIELDS };
+    const standard = PRICES.records.map((row) => ({ ...row }));
+
+    await prices.linked(price, { ...PRICES, records: standard }, rows, onProgress);
+    await prices.linked(price, { ...PRICES, records: custom }, rows, onProgress);
+    custom.forEach((row, n) => written.noteWritten('PricebookEntry', `01u-${n}`, row));
+
+    expect(custom.map((row) => row['UnitPrice'])).toEqual([77, 10]);
+    expect(written.saidOf('PricebookEntry')).toEqual({ pricesAtStandard: 2 });
   });
 
   it.each(['Product2', 'PricebookEntry'])(

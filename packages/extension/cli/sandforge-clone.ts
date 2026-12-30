@@ -2664,6 +2664,7 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.currenciesReplaced ? { currenciesReplaced: summary.currenciesReplaced } : {}),
     // The order products without the list price read: said on their object's line too.
     ...(summary.listPricesLeftOut ? { listPricesLeftOut: summary.listPricesLeftOut } : {}),
+    ...(summary.pricesAtStandard ? { pricesAtStandard: summary.pricesAtStandard } : {}),
     // Per object, the records created without a record type, why, the type
     // the target's describe says it gives them, and, of a real run, what the
     // first of them were read back holding; only when there were any.

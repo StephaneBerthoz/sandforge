@@ -155,6 +155,8 @@ export class RealtimeSession {
   private limitNotes: string[] = [];
   /** The order products it created without the source's list price: see {@link noteListPrices}. */
   private listPricesLeftOut = 0;
+  /** The prices it wrote at the amount of the target's standard price: see {@link notePricesAtStandard}. */
+  private pricesAtStandard = 0;
   /** What its deletions leave its removal unable to undo: see {@link sayDeletions}. */
   private deletionNotes: string[] = [];
   private error: string | undefined;
@@ -294,7 +296,7 @@ export class RealtimeSession {
       sessionId: this.config.sessionId,
       watchedObjects: this.watched,
       refused: this.refused,
-      notes: [...this.notes, ...this.limitNotes, ...this.listPriceNotes(), ...this.deletionNotes],
+      notes: [...this.notes, ...this.limitNotes, ...this.priceNotes(), ...this.deletionNotes],
       ...(this.error ? { error: this.error } : {}),
     };
   }
@@ -323,13 +325,31 @@ export class RealtimeSession {
     if (this.running) this.deps.sink.status(this.snapshot());
   }
 
-  private listPriceNotes(): string[] {
-    const count = this.listPricesLeftOut;
-    if (count === 0) return [];
+  /**
+   * `prices` more prices written that use the standard price and went at the
+   * amount the target holds it at, the only one Salesforce takes: counted and
+   * told as {@link noteListPrices}.
+   */
+  notePricesAtStandard(prices: number | undefined): void {
+    if (!prices) return;
+    this.pricesAtStandard += prices;
+    if (this.running) this.deps.sink.status(this.snapshot());
+  }
+
+  private priceNotes(): string[] {
+    const counted = (count: number, one: string, several: string): string[] =>
+      count === 0 ? [] : [count === 1 ? this.say(one) : this.say(several, { count })];
     return [
-      count === 1
-        ? this.say(SESSION_TEXTS.listPriceLeftOutOne)
-        : this.say(SESSION_TEXTS.listPricesLeftOut, { count }),
+      ...counted(
+        this.pricesAtStandard,
+        SESSION_TEXTS.priceAtStandardOne,
+        SESSION_TEXTS.pricesAtStandard,
+      ),
+      ...counted(
+        this.listPricesLeftOut,
+        SESSION_TEXTS.listPriceLeftOutOne,
+        SESSION_TEXTS.listPricesLeftOut,
+      ),
     ];
   }
 

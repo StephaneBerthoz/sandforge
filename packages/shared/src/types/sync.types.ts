@@ -1545,6 +1545,12 @@ export interface SyncObjectResult {
    */
   listPricesLeftOut?: number;
   /**
+   * The prices written that use the standard price and went in at the amount the
+   * target holds it at, not the one read: Salesforce refuses any other. Absent
+   * when none.
+   */
+  pricesAtStandard?: number;
+  /**
    * The records written first without the lookups at an object written after
    * them — a cycle of lookups no order breaks — and given them by an update
    * once that object's records had their copies. Absent when none.
@@ -2254,6 +2260,8 @@ export interface SyncObjectSimulation {
   createOnlyKept?: SyncCreateOnlyKept;
   /** See {@link SyncObjectResult.listPricesLeftOut}: what a run would create so. Absent when none. */
   listPricesLeftOut?: number;
+  /** See {@link SyncObjectResult.pricesAtStandard}: what a run would write so. Absent when none. */
+  pricesAtStandard?: number;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
   /** See {@link SyncObjectResult.encryptedUnread}. */

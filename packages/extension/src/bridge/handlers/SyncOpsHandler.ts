@@ -3080,6 +3080,7 @@ export class SyncOpsHandler implements DomainHandler {
         },
         describeTargetFields: readers.describeTargetFields,
         refusalReads: refusalReadsOf(targetConn),
+        runningUser: async () => (await targetConn.identity()).user_id,
         limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
       });
       const conflictResolver = new ConflictResolver();

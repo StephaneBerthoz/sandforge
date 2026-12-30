@@ -251,6 +251,7 @@ export function forgeRunResult(
     // amounts converted or not: said on each object's line too.
     ...(summary.currenciesReplaced ? { currenciesReplaced: summary.currenciesReplaced } : {}),
     ...(summary.listPricesLeftOut ? { listPricesLeftOut: summary.listPricesLeftOut } : {}),
+    ...(summary.pricesAtStandard ? { pricesAtStandard: summary.pricesAtStandard } : {}),
     // The records created without a record type, and the one the target gave
     // them: what its describe says, and, once written, what they were read
     // back holding, which the results say over the prediction.
