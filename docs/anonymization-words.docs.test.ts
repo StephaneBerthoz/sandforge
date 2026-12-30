@@ -525,7 +525,7 @@ function written(text: string, contact?: string): { oneLine: string; long: strin
   };
   return {
     oneLine: redactShortText(text, { ...options, field: 'Subject' }),
-    long: redactText(text, options),
+    long: redactText(text, { ...options, machines: true }),
   };
 }
 
@@ -611,12 +611,20 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     expect(written('Dupont called', tom).long).toBe('Dupont called');
   });
 
-  it('leaves in a one-line text alone the digits in a row, the groups a code has and a first name that is a common word beside none that says someone', () => {
+  it('leaves in a one-line text alone an IP address, the digits in a row, the groups a code has and a first name that is a common word beside none that says someone', () => {
     for (const example of ['0612345678', '030 1234567', '612 345 678']) {
       expect(guide).toContain(`\`${example}\``);
       expect(written(example).oneLine, example).toBe(example);
       expect(written(example).long, example).not.toContain(example);
     }
+    // An IP address, which takes in a long one the address of a machine that does not exist.
+    expect(guide).toContain('an IP address, `[203.0.113.7]`,');
+    expect(written('[203.0.113.7]')).toEqual({
+      oneLine: '[203.0.113.7]',
+      long: expect.stringMatching(
+        /^\[(?!203\.0\.113\.7\])(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d+\]$/,
+      ),
+    });
     expect(written('Call Jane')).toEqual({ oneLine: 'Call Robin', long: 'Call Robin' });
     expect(written('Call jane')).toEqual({ oneLine: 'Call Robin', long: 'Call Robin' });
     expect(written('Bag jane')).toEqual({ oneLine: 'Bag jane', long: 'Bag Robin' });
@@ -637,8 +645,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
       'in a text, the first or last name alone of someone the record is not about (but for a last ' +
         "name after a title such as Mrs), the name of someone whose record the run does not read, a user's " +
         'among them where it keeps the same owners, a ' +
-        'postal address, a date and most links; in a one-line text, a phone number written as ' +
-        'digits in a row; and any field SandForge does not recognize',
+        'postal address, a date and most links; in a one-line text, an IP address and a phone ' +
+        'number written as digits in a row; and any field SandForge does not recognize',
     );
   });
 });

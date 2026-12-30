@@ -643,7 +643,7 @@ describe('what a clone an agent starts from a production org sends the target, f
       false,
     ]);
     expect(modeWords('everything').left).toContain(
-      'in a one-line text, a phone number written as digits in a row',
+      'in a one-line text, an IP address and a phone number written as digits in a row',
     );
   });
 
