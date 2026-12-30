@@ -138,7 +138,12 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
       {report.classificationUnread && report.classificationUnread.length > 0 && (
         <p className="text-status-warning">
           {t('sync.anonymize.classificationUnread', {
-            objects: report.classificationUnread.join(', '),
+            objects: report.classificationUnread
+              .map((name) => {
+                const answer = report.classificationAnswers?.[name];
+                return answer === undefined ? name : `${name} (${answer})`;
+              })
+              .join(', '),
           })}
         </p>
       )}

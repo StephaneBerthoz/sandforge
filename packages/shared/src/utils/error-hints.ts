@@ -655,6 +655,14 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.syncKeyAnonymized.explanation', 'errors.syncKeyAnonymized.action'],
   },
+  // A run that anonymizes refused because the source org did not say how it
+  // classifies the fields of an object: under the host's message, which names
+  // the object and gives the org's answer.
+  CLASSIFICATION_UNREAD: {
+    severity: 'error',
+    own: true,
+    keys: ['errors.classificationUnread.explanation', 'errors.classificationUnread.action'],
+  },
   // A run refused because another run of its saved configuration into the same
   // org goes on, and both would create the same records: the panel says to wait
   // for it or cancel it, under the host's message, which names since when.

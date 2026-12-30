@@ -95,6 +95,12 @@ import {
   stagingArgsOf,
   type StagingArgs,
 } from '../stagingGate.js';
+import { ACCEPT_UNREAD_CLASSIFICATION } from '../../src/core/precheck/unreadClassification.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION_HELP,
+  acceptUnreadClassificationOf,
+  type AcceptUnreadClassificationArgs,
+} from '../acceptUnreadClassification.js';
 import {
   ACCEPT_SECOND_COPY,
   secondCopyArgsOf,
@@ -103,7 +109,7 @@ import {
 } from '../secondCopyAsk.js';
 import { SF_ID_RE, API_NAME_RE, SWEEP_CLASS_FLAGS, sweepClassArgsOf } from '../removal/sweepCli.js';
 
-export interface CliArgs extends StagingArgs, SecondCopyArgs {
+export interface CliArgs extends StagingArgs, SecondCopyArgs, AcceptUnreadClassificationArgs {
   /**
    * The record a clone of one record starts from, the first of those named
    * of a clone of several (`roots.ids`); undefined for a clone of whole
@@ -763,7 +769,7 @@ Options:
                          triggers as the clone inserts, or as it updates the
                          records it inserted, or could not say what it runs
                                                                 (default: off)
-  --accept-emails        write although the target delivers every email of
+${ACCEPT_UNREAD_CLASSIFICATION_HELP}  --accept-emails        write although the target delivers every email of
                          what still runs as the clone writes, or would not say
                          whether it does; --accept-automation never stands for
                          it. Asked only when what still runs sends one: flows,
@@ -1351,8 +1357,10 @@ Exit codes:
      org or setup (SAMPLE_PLAN_GONE, SAMPLE_PLAN_MISMATCH); a draw whose
      --fit-window, --fit-where or --fit-strata the source cannot take
      (SAMPLE_DRAW_INVALID); a query that cannot choose the records it
-     clones (ROOTS_QUERY_REFUSED); the plan of roots --roots-plan gives
-     gone, or of another org, query or records
+     clones (ROOTS_QUERY_REFUSED); objects it anonymizes whose
+     classification the source org did not give, not accepted by name with
+     --accept-unread-classification (CLASSIFICATION_UNREAD); the plan of
+     roots --roots-plan gives gone, or of another org, query or records
      (ROOTS_PLAN_GONE, ROOTS_PLAN_MISMATCH), and a run taken up whose journal
      names none of the roots it read (ROOTS_PLAN_GONE)
   3  the run was partial and --fail-on-partial was given, or was a clone of
@@ -1738,6 +1746,7 @@ const CLONE_FLAGS: CommandFlags = {
     '--max-orphans',
     '--summary',
     '--resume',
+    ACCEPT_UNREAD_CLASSIFICATION,
     '--exclude',
     '--exclude-object',
     '--owner-map',
@@ -2946,6 +2955,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     acceptEmails: has('--accept-emails'),
     ...stagingArgsOf(args),
     ...secondCopyArgsOf(args),
+    ...acceptUnreadClassificationOf(args),
     muteAutomation: has('--mute-automation'),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     maxTotal,

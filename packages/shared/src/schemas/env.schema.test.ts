@@ -527,7 +527,20 @@ describe('a forge resource', () => {
       refusalsOf(withForge({ tables: [{ object: 'Case' }], accept: { realdata: true } })).join(
         '\n',
       ),
-    ).toContain('"realdata" is not a key of accept, which takes automation, realData');
+    ).toContain(
+      '"realdata" is not a key of accept, which takes automation, realData, unreadClassification',
+    );
+  });
+
+  it('accepts in the file, by API name, objects a clone writes without their classification', () => {
+    const accepting = (unreadClassification: unknown) =>
+      refusalsOf(withForge({ tables: [{ object: 'Case' }], accept: { unreadClassification } }));
+
+    expect(accepting(['Contact', 'Dossier__c'])).toEqual([]);
+    // Never all at once, nor a name no org gives an object.
+    for (const bad of [true, [], ['Contact Case'], ['*']]) {
+      expect(accepting(bad), JSON.stringify(bad)).not.toEqual([]);
+    }
   });
 
   it('clones one record or whole tables, one of them, a record named one way', () => {

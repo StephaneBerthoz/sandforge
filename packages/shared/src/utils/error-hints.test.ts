@@ -1152,6 +1152,13 @@ describe('the connection errors a panel words by their code', () => {
       explanationKey: 'errors.syncKeyAnonymized.explanation',
       actionKey: 'errors.syncKeyAnonymized.action',
     });
+    // Of a run that anonymizes, the objects whose classification the source
+    // did not give, which the host's message names with the org's answer.
+    expect(panelWordingOf('CLASSIFICATION_UNREAD')).toBeUndefined();
+    expect(bannerHintOf('… did not say how …', 'CLASSIFICATION_UNREAD')).toMatchObject({
+      explanationKey: 'errors.classificationUnread.explanation',
+      actionKey: 'errors.classificationUnread.action',
+    });
     // A run refused while another of its configuration goes on: the host's
     // message names since when, and stays above the hint.
     expect(panelWordingOf('SYNC_ALREADY_RUNNING')).toBeUndefined();

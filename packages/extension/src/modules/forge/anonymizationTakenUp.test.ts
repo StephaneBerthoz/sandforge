@@ -148,6 +148,24 @@ describe('anonymizationTakenUp', () => {
     expect(source.readPersonalFields).not.toHaveBeenCalled();
   });
 
+  it('asks a run that takes up no other about the objects it writes whose classification was not read', async () => {
+    const refused = ['Contact', 'Case', 'Lead'].map((objectApiName) => ({
+      objectApiName,
+      message: 'INSUFFICIENT_ACCESS',
+    }));
+    const graph: ForgeGraph = {
+      ...graphOf(node('Account'), node('Contact'), node('Case', { included: false })),
+      classification: { requests: 0, refused },
+    };
+
+    const answer = await anonymizationTakenUp(graph, CONFIG, [], reads());
+    expect(answer.ask).toEqual({ classificationNotRead: [refused[0]] });
+
+    // One that anonymizes nothing writes every field as read: there is nothing to ask.
+    const asRead = { ...CONFIG, anonymizePII: false };
+    expect(await anonymizationTakenUp(graph, asRead, [], reads())).not.toHaveProperty('ask');
+  });
+
   it('anonymizes what a run that selected none left, and says what its records hold', async () => {
     const before = run(NOTHING_SELECTED, { anonymizedAsWritten: [] });
     const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [before], reads());

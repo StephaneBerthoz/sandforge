@@ -117,6 +117,7 @@ import {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { contactPointsOfRun } from '../../modules/autopilot/keptContactPoints.js';
 import {
+  classificationNotReadOf,
   copiedCheckboxesOf,
   detectPersonalFields,
   withClassificationRefusals,
@@ -1797,6 +1798,7 @@ export class AutopilotHandler implements DomainHandler {
     const gate = await gateAutopilotWrite({
       plan: writePlan,
       ...earlierRuns,
+      classificationNotRead: classificationNotReadOf(plan, writePlan),
       storage: await this.readTargetDataStorage(operation.targetOrgId),
       readApiBudget: () => this.readApiBudgetOf(operation.targetOrgId),
       confirmAboveRecords: this.confirmAboveRecords(),

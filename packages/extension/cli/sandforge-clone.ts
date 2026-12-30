@@ -107,6 +107,7 @@ import {
 } from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
+import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
@@ -6076,7 +6077,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       : undefined;
   // Every name of the line that is none of the source's, an object's first;
   // before them, the record it clones, which a dry run is refused for too.
-  const namesRefused = [names.refused, exclusionsRefused].filter((r) => r !== undefined);
+  // Beside them, the objects whose personal fields it cannot tell from the others.
+  const classificationRefused = cloneClassificationRefusal(classification, args);
+  const namesRefused = [names.refused, exclusionsRefused, classificationRefused].filter(
+    (r) => r !== undefined,
+  );
   const notThere =
     args.record !== undefined && args.roots === undefined && args.resume === undefined
       ? recordNotThereStop(discovered.nodes[0], args.objectSoqlFilters)

@@ -1561,8 +1561,9 @@ function copiedAsReadLines({
 }
 
 /**
- * Of such a run, the objects the source org did not say how it classifies the
- * fields of, grouped by what it answered: nobody was shown them on Review.
+ * Of a run that anonymizes, the objects the source org did not say how it
+ * classifies the fields of, grouped by what it answered: confirmed, the run
+ * writes a field the org alone names personal there as read.
  */
 function classificationNotReadLines(
   refused: NonNullable<WriteConfirmation['classificationNotRead']>,
@@ -1574,7 +1575,7 @@ function classificationNotReadLines(
   }
   return [
     vscode.l10n.t(
-      'How the source org classifies the fields of these objects could not be read, and this run anonymizes there only what SandForge recognizes by itself:',
+      'How the source org classifies the fields of these objects could not be read. This run anonymizes there only what SandForge recognizes by itself: confirmed, it writes a field the source alone classifies as personal as the source holds it. To have it anonymized, give the user SandForge connects to the source as the View Setup and Configuration permission, then start again:',
     ),
     ...[...byMessage].map(([message, objects]) => {
       const named = objects.slice(0, LISTED_IN_A_QUESTION).join(', ');

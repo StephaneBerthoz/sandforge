@@ -147,7 +147,7 @@ export function unreadArgument(args: readonly string[], flags: CommandFlags): st
 }
 
 /** Stop the command, exit 2, on `refusal`, and go on without one. */
-function refuseLineFor(refusal: string | undefined): void {
+export function refuseLineFor(refusal: string | undefined): void {
   if (refusal === undefined) return;
   noteRefusal(USAGE, refusal);
   process.stderr.write(`${refusal} Run with --help.\n`);

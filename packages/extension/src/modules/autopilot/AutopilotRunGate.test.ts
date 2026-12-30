@@ -203,6 +203,34 @@ describe('gateAutopilotWrite', () => {
     });
   });
 
+  it('asks about the objects whose classification the source did not give, by name, and stops when declined', async () => {
+    const unread = [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }];
+    const gate = async (
+      answer: 'confirmed' | 'declined',
+      classificationNotRead: WriteConfirmation['classificationNotRead'],
+    ) => {
+      const confirm = vi.fn(async (_question: WriteConfirmation) => answer);
+      const outcome = await gateAutopilotWrite({
+        plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 3]])),
+        storage: roomy,
+        readApiBudget: requestsReadApart,
+        confirmAboveRecords: 2_000,
+        org: 'TARGET',
+        orgTier: 'development',
+        classificationNotRead,
+        confirm,
+      });
+      return { go: outcome.go, asked: confirm.mock.calls.map(([question]) => question) };
+    };
+
+    const declined = await gate('declined', unread);
+    expect(declined.go).toBe(false);
+    expect(declined.asked).toEqual([expect.objectContaining({ classificationNotRead: unread })]);
+    expect((await gate('confirmed', unread)).go).toBe(true);
+    // Every classification read: a plan this small asks nothing.
+    expect(await gate('declined', [])).toEqual({ go: true, asked: [] });
+  });
+
   it('asks when the target would not say what storage it has left', async () => {
     const confirm = vi.fn(async () => 'confirmed' as const);
     await gateAutopilotWrite({

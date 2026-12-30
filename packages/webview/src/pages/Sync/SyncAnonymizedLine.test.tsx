@@ -47,7 +47,8 @@ describe('SyncAnonymizedLine', () => {
           ...REPORT,
           saltSource: 'run',
           matchedAsRead: { Contact: 'Ext_Email__c' },
-          classificationUnread: ['Lead'],
+          classificationUnread: ['Lead', 'Asset'],
+          classificationAnswers: { Lead: 'INSUFFICIENT_ACCESS' },
         }}
         testId="line"
       />,
@@ -56,7 +57,10 @@ describe('SyncAnonymizedLine', () => {
     const said = screen.getByTestId('line').textContent ?? '';
     expect(said).toContain('drawn for this run alone');
     expect(said).toContain('Contact.Ext_Email__c is personal and written as read');
-    expect(said).toContain("The source's classification was not read for Lead");
+    expect(said).toContain(
+      "The source's classification was not read for Lead (INSUFFICIENT_ACCESS), Asset: a field it " +
+        'alone classifies as personal in Setup is written as the source holds it.',
+    );
   });
 
   it('names the keys written as read, one that is personal and one whose text holds someone, with why each is', () => {

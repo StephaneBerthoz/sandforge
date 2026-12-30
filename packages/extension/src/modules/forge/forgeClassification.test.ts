@@ -209,7 +209,9 @@ describe('forgeClassificationLines', () => {
       "classification: 2 field(s) the source org classifies as personal, anonymized as the detector's are (2 Tooling request(s))",
       '  Contact.Reference__c: GDPR',
       '  Contact.Department: Restricted',
-      '  Lead: classification not read, its fields stand as the detector names them: INSUFFICIENT_ACCESS',
+      '  classification not read for Lead (INSUFFICIENT_ACCESS): a field the source org alone ' +
+        'classifies as personal in Setup is written as the source holds it. Give the user the ' +
+        'source is read as the permission View Setup and Configuration to have it anonymized',
     ]);
   });
 

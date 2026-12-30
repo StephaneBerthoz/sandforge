@@ -471,6 +471,13 @@ import {
   stagingArgsOf,
   type StagingArgs,
 } from './stagingGate.js';
+import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION_HELP,
+  acceptUnreadClassificationOf,
+  acceptingUnread,
+  type AcceptUnreadClassificationArgs,
+} from './acceptUnreadClassification.js';
 import { guardedOperationOf } from '../src/modules/sync/guardedOperation.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
@@ -641,7 +648,7 @@ Options:
                          it is not needed. --mute-automation keeps quiet what
                          tests the org's bypass; what an Apex trigger sends is
                          read nowhere                      (default: off)
-${runStagingHelp(DELETIONS_STAGED)}${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
+${ACCEPT_UNREAD_CLASSIFICATION_HELP}${runStagingHelp(DELETIONS_STAGED)}${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --help                 this text
 
 Run a saved configuration:
@@ -921,8 +928,9 @@ before it wrote anything — a production target among the reasons; for the
 run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a sandbox marked Staging without --accept-staging
-(STAGING_UNCONFIRMED), a checkpoint asked first refused or not taken
-(CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
+(STAGING_UNCONFIRMED), a run that anonymizes objects whose classification the
+source org did not give (CLASSIFICATION_UNREAD), a checkpoint asked first
+refused or not taken (CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
 FILE_STORAGE_EXCEEDED, ...), a count of its records that failed
 (SYNC_COUNT_UNREAD) — a dry run that says the run would be refused,
 or that an error a read met stopped, and a preview that says the removal
@@ -957,7 +965,7 @@ interface ObjectSpec {
 }
 
 /** Everything the command line settled. */
-interface CliArgs extends StagingArgs {
+interface CliArgs extends StagingArgs, AcceptUnreadClassificationArgs {
   source: string;
   target: string;
   /**
@@ -1075,6 +1083,7 @@ const RUN_FLAGS: CommandFlags = {
     '--store',
     SFDMU_FLAG,
     SALT_FILE_FLAG,
+    ACCEPT_UNREAD_CLASSIFICATION,
     ...CHECKPOINT_FIRST_FLAGS.values,
   ],
 };
@@ -1156,7 +1165,10 @@ export function parseArgs(
   const target = get('--target');
   // The salt of the pseudonyms of a run that anonymizes, read as Frozen reads it.
   const saltFile = get(SALT_FILE_FLAG);
-  const salted = saltFile !== undefined ? { saltFile } : {};
+  const salted = {
+    ...(saltFile !== undefined ? { saltFile } : {}),
+    ...acceptUnreadClassificationOf(args),
+  };
 
   if (has('--config-file')) {
     const configFile = get('--config-file');
@@ -2401,6 +2413,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   } else {
     config = buildConfig(args);
   }
+  config = acceptingUnread(config, args);
 
   log(`sandforge sync  ${args.source} -> ${args.target}`);
   log(

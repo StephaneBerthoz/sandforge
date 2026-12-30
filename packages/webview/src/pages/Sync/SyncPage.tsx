@@ -313,6 +313,8 @@ export const SyncPage: React.FC = () => {
     setFileCap,
     filesAsIs,
     setFilesAsIs,
+    acceptedUnread,
+    acceptUnread,
     deltaBlockers,
     conflictStrategy,
     setConflictStrategy,
@@ -1126,7 +1128,12 @@ export const SyncPage: React.FC = () => {
                     {t('sync.piiScanFailed', { reason: piiScanError })}
                   </p>
                 )}
-                <SyncPersonalFields objects={piiWarnings} />
+                <SyncPersonalFields
+                  objects={piiWarnings}
+                  {...(anonymizes
+                    ? { accepting: { accepted: acceptedUnread, onAccept: acceptUnread } }
+                    : {})}
+                />
                 <div className="flex gap-3 text-xs flex-wrap">
                   {mode === 'delta' && (
                     <Badge variant="info" data-testid="sync-review-delta">

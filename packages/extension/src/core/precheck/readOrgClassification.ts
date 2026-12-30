@@ -30,7 +30,7 @@ export interface OrgClassificationRead {
 }
 
 /** A read whose every object the org refused with the same answer, said once. */
-function refusedAll(objects: readonly string[], message: string): OrgClassificationRead {
+export function refusedAll(objects: readonly string[], message: string): OrgClassificationRead {
   return {
     objects: new Map(objects.map((o) => [o, { fields: new Map(), refused: message }])),
     requests: 0,

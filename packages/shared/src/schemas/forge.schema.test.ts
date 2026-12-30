@@ -962,6 +962,39 @@ describe('forgeGraphSchema', () => {
     expect(result.nodes).toHaveLength(0);
   });
 
+  it('keeps how the source org classifies its fields, and an answer of any length', () => {
+    const classification = {
+      readFor: ['Account', 'Contact'],
+      requests: 1,
+      refused: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
+      hidden: [
+        {
+          objectApiName: 'Account',
+          fieldApiName: 'Badge__c',
+          classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        },
+      ],
+      copied: [
+        {
+          objectApiName: 'Account',
+          fieldApiName: 'Consent__c',
+          classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+          kind: 'optOut',
+        },
+      ],
+    };
+    const kept = (over: object) =>
+      forgeGraphSchema.parse({
+        ...createValidForgeGraph(),
+        classification: { ...classification, ...over },
+      }).classification;
+
+    expect(kept({})).toEqual(classification);
+    const refused = [{ objectApiName: 'Contact', message: 'x'.repeat(5_000) }];
+    expect(kept({ refused })?.refused[0]?.message).toHaveLength(2_000);
+    expect(() => kept({ requests: -1 })).toThrow();
+  });
+
   it('should reject negative totalRecords', () => {
     expect(() =>
       forgeGraphSchema.parse({ ...createValidForgeGraph(), totalRecords: -1 }),

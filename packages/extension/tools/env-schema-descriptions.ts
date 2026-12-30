@@ -507,6 +507,12 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'data written as read into an org built for tests. Without it, `false` by default, such ' +
     'a source is refused unless the resource gives `anonymize`. Emails and phone numbers ' +
     'are neutralized either way, unless `keepContactPoints: true`.',
+  'resources.<name>{forge}.accept.unreadClassification':
+    'Of a resource that anonymizes, the objects it clones, by API name, {maxItems} at most, ' +
+    'although the source org does not say how it classifies their fields in Setup: a field that ' +
+    'classification alone names as personal is then written as the source holds it. Without it, ' +
+    'the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user ' +
+    'the source is read as has the permission View Setup and Configuration.',
   'resources.<name>{forge}.source':
     'The org role it clones from: a key of the file’s `orgs`, never the org to fill. A role ' +
     'the file does not declare is refused, with the roles it has. The source is known by ' +

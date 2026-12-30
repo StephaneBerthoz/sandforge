@@ -1752,6 +1752,8 @@ describe('AutopilotHandler', () => {
       limits?: Record<string, unknown>;
       /** What the source's `/limits` answer; the source answers as the target, unless told. */
       sourceLimits?: Record<string, unknown>;
+      /** Of a plan that anonymizes, what the source answers when asked how it classifies its fields. */
+      classificationRefused?: string;
     }) {
       const read = vi.fn(async (_org: string, objects: readonly string[]) => {
         if (options.automationFails !== undefined) throw new Error(options.automationFails);
@@ -1775,7 +1777,11 @@ describe('AutopilotHandler', () => {
       (deps.orgManager.getOrg as Mock).mockReturnValue({ orgType: 'Sandbox', alias: 'TGT' });
       const orchestrator = createMockOrchestrator({
         scanSchemas: vi.fn().mockResolvedValue({
-          objectDescribes: new Map(),
+          objectDescribes: new Map(
+            options.classificationRefused === undefined
+              ? []
+              : ['Lead', 'Campaign'].map((name) => [name, { name, fields: [] }]),
+          ),
           recordCounts: options.scanned?.recordCounts ?? new Map([['Lead', 3_000]]),
           parentIds: new Map(),
           personAccounts: options.scanned?.personAccounts ?? new Map(),
@@ -1786,6 +1792,15 @@ describe('AutopilotHandler', () => {
       handler.setOrchestrator(orchestrator);
       const target = {
         ...options.conn,
+        ...(options.classificationRefused !== undefined
+          ? {
+              tooling: {
+                query: vi.fn(async () => {
+                  throw new Error(options.classificationRefused);
+                }),
+              },
+            }
+          : {}),
         // An org that delivers none of the emails of its automation: its
         // read asks nothing.
         request: vi.fn(
@@ -1813,7 +1828,9 @@ describe('AutopilotHandler', () => {
           id: 'plan-gate',
           type: 'autopilot:generate-plan',
           timestamp: Date.now(),
-          payload: { complianceFramework: 'none' },
+          payload: {
+            complianceFramework: options.classificationRefused === undefined ? 'none' : 'gdpr',
+          },
         } as BaseMessage),
       );
       await handler.handle(
@@ -1956,6 +1973,36 @@ describe('AutopilotHandler', () => {
         expect.objectContaining({ emailsUncounted: "the target's automation: timed out" }),
       );
       expect(orchestrator.executePlan).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks about the objects whose classification the source did not give, and writes nothing when declined', async () => {
+      // An admin alone may have classified a Badge__c as personal: the plan
+      // said the read had failed, wrote it as the source holds it, and asked nothing.
+      const refused = {
+        remainingMB: 150,
+        confirmAboveRecords: 5_000,
+        classificationRefused: "sObject type 'FieldDefinition' is not supported.",
+      };
+      const declined = await run({ ...refused, answer: 'declined' });
+
+      expect(declined.asked).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stage: 'write',
+          module: 'autopilot',
+          // Of the lead the plan writes; the campaign it scanned gets no record.
+          classificationNotRead: [
+            {
+              objectApiName: 'Lead',
+              message: "sObject type 'FieldDefinition' is not supported.",
+            },
+          ],
+        }),
+      );
+      expect(declined.orchestrator.executePlan).not.toHaveBeenCalled();
+      expect(declined.errors.map((e) => e.payload.code)).toEqual(['AUTOPILOT_WRITE_DECLINED']);
+
+      const confirmed = await run(refused);
+      expect(confirmed.orchestrator.executePlan).toHaveBeenCalledTimes(1);
     });
 
     it('asks nothing of a plan whose emails fit in what the target has left', async () => {

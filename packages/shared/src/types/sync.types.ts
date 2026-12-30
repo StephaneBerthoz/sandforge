@@ -122,6 +122,13 @@ export interface SyncConfig {
    */
   anonymize?: boolean;
   /**
+   * Of a run that anonymizes, the objects it writes although the source org
+   * does not say how it classifies their fields in Setup, by API name: a
+   * field that classification alone names as personal goes as read there.
+   * Such a run is refused before its first write for an object not named here.
+   */
+  acceptUnreadClassification?: ApiName[];
+  /**
    * Objects the run reads and never writes: each record the others' lookups
    * name is found in the target by its key, and the lookups name that one.
    */
@@ -239,9 +246,12 @@ export interface SyncAnonymizationReport {
   saltSource: SyncSaltSource;
   /**
    * The objects whose classification the source org did not give: their
-   * fields are those the detector and the rule of the mode everything name.
+   * fields are those the detector and the rule of the mode everything name,
+   * and a field that classification alone names as personal goes as read.
    */
   classificationUnread?: ApiName[];
+  /** Of these, what the org answered when it was asked, by object. */
+  classificationAnswers?: Record<ApiName, string>;
   /** The names of its other records it read every text for: counts and API names. */
   namesInTexts?: NamesInTexts;
   /**

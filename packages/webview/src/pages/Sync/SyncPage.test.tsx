@@ -348,6 +348,11 @@ vi.mock('../../hooks/useWebviewPersistedState', () => ({
   ],
 }));
 
+/** What the search for the personal fields of the objects answered; null, not asked. */
+const personalFieldsAnswer = vi.hoisted(() => ({
+  value: null as { success: true; results: unknown[] } | null,
+}));
+
 vi.mock('../../hooks/useBridgeMutation', () => ({
   useBridgeMutation: (type: string) => {
     if (type === 'sync:describe-fields') {
@@ -365,6 +370,15 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
     if (type === 'sync:config:load') {
       return mockLoadConfigMutationState;
     }
+    if (type === 'precheck:pii-scan') {
+      return {
+        mutate: vi.fn(),
+        data: personalFieldsAnswer.value,
+        loading: false,
+        error: null,
+        reset: vi.fn(),
+      };
+    }
     return { mutate: vi.fn(), data: null, loading: false, error: null, reset: vi.fn() };
   },
 }));
@@ -379,6 +393,7 @@ describe('SyncPage', () => {
       filterType: null,
     });
     draft.value = null;
+    personalFieldsAnswer.value = null;
     assignRightAnswer.value = null;
     assignRightAnswer.asked = [];
     mockObjectsRefetch.mockClear();
@@ -1440,6 +1455,58 @@ describe('SyncPage', () => {
         render(<SyncPage />);
         const standard = screen.getByTestId('sync-anonymize-toggle') as HTMLInputElement;
         expect(standard.checked).toBe(false);
+      } finally {
+        useAnonymizationModeStore.setState({ setting: undefined });
+      }
+    });
+
+    it('asks at Review to accept by name the objects whose classification the source did not give, and sends what was accepted', () => {
+      const atReview = {
+        currentStep: 3,
+        direction: 'source_to_target',
+        mode: 'full',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+      };
+      const unread = upsertEntry.objectApiName;
+      personalFieldsAnswer.value = {
+        success: true,
+        results: [{ objectName: unread, piiFields: [], classificationUnread: true }],
+      };
+      useOrgStore.setState({ orgs: mockOrgs });
+      try {
+        // A run that anonymizes nothing copies every field as held: said, and nothing asked.
+        draft.value = { ...atReview, anonymize: false };
+        const copying = render(<SyncPage />);
+        expect(screen.getByTestId('pii-classification-unread')).toBeTruthy();
+        expect(screen.queryByTestId('pii-classification-accept')).toBeNull();
+        copying.unmount();
+
+        const sent = (): { acceptUnreadClassification?: string[] } => {
+          fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+          fireEvent.click(screen.getByTestId('sync-run'));
+          const [payload] = mockExecuteMutate.mock.lastCall as [
+            { config: { acceptUnreadClassification?: string[] } },
+          ];
+          return payload.config;
+        };
+        draft.value = { ...atReview, anonymize: true };
+        const left = render(<SyncPage />);
+        expect(screen.getByTestId('pii-classification-held').textContent).toContain(unread);
+        // Left unticked, the run goes to the refusal that names the object.
+        expect(sent()).not.toHaveProperty('acceptUnreadClassification');
+        left.unmount();
+
+        render(<SyncPage />);
+        fireEvent.click(screen.getByTestId('pii-classification-accept'));
+        expect((screen.getByTestId('pii-classification-accept') as HTMLInputElement).checked).toBe(
+          true,
+        );
+        expect(sent().acceptUnreadClassification).toEqual([unread]);
       } finally {
         useAnonymizationModeStore.setState({ setting: undefined });
       }

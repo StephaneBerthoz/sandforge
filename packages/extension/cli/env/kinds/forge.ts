@@ -89,6 +89,7 @@ import {
 import { anonymizationWords } from '../../anonymizationWords.js';
 import { cloneReportsSchema } from '../../clone/linksLeftEmpty.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { ACCEPT_UNREAD_CLASSIFICATION } from '../../../src/core/precheck/unreadClassification.js';
 import { ACCEPT_SECOND_COPY, secondCopyNote } from '../../secondCopyAsk.js';
 import { EVERYTHING_KEY, askedAbove, askerWords, type EverythingBy } from '../envEverything.js';
 import {
@@ -246,6 +247,7 @@ export function forgeRunOfResource(
         ...(resource.maxTotal !== undefined ? { maxTotal: resource.maxTotal } : {}),
         acceptAutomation: resource.accept?.automation === true,
         acceptRealData: resource.accept?.realData === true,
+        ...unreadClassificationOf(resource),
       },
       warnings,
     };
@@ -354,9 +356,18 @@ export function forgeRunOfResource(
       ...(resource.maxTotal !== undefined ? { maxTotal: resource.maxTotal } : {}),
       acceptAutomation: resource.accept?.automation === true,
       acceptRealData: resource.accept?.realData === true,
+      ...unreadClassificationOf(resource),
     },
     warnings,
   };
+}
+
+/** The objects a resource accepts without the source's classification of their fields. */
+function unreadClassificationOf({
+  accept,
+}: EnvForgeResource): Pick<EnvForgeRun, 'acceptUnreadClassification'> {
+  const objects = accept?.unreadClassification;
+  return objects === undefined ? {} : { acceptUnreadClassification: [...objects] };
 }
 
 /** A resource's anonymize as a template holds it: its mode is the config's, and no rule is the default ones. */
@@ -831,6 +842,8 @@ export interface ForgeRunLine {
   maxTotal: number;
   /** Write although the target runs automation as the records go in: the file's acceptance. */
   acceptAutomation: boolean;
+  /** The objects written without the source's classification of their fields: the file's acceptance. */
+  acceptUnreadClassification?: readonly string[];
   /**
    * Of a record, a query or tables, the anonymization the line says, as
    * {@link forgeAnonymizeOf} gives it: `--anonymize`, `--no-anonymize`, or
@@ -908,6 +921,9 @@ function forgeRunSwitches(input: ForgeRunLine): string[] {
         ? ['--no-anonymize']
         : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
+    ...(input.acceptUnreadClassification !== undefined
+      ? [ACCEPT_UNREAD_CLASSIFICATION, input.acceptUnreadClassification.join(',')]
+      : []),
     ACCEPT_SECOND_COPY,
   ];
 }
@@ -944,6 +960,9 @@ function wholeOrgSwitches(
     ...(wholeOrg.owners !== undefined ? ['--owners', wholeOrg.owners] : []),
     ...(wholeOrg.fit !== undefined ? ['--fit', 'share', ...fitSwitches(wholeOrg.fit)] : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
+    ...(input.acceptUnreadClassification !== undefined
+      ? [ACCEPT_UNREAD_CLASSIFICATION, input.acceptUnreadClassification.join(',')]
+      : []),
     ACCEPT_SECOND_COPY,
   ];
 }

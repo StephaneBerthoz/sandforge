@@ -97,6 +97,17 @@ import {
   stagingArgsOf,
   type StagingArgs,
 } from './stagingGate.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION,
+  CLASSIFICATION_UNREAD,
+  classificationUnreadRefusal,
+  unreadNotAccepted,
+} from '../src/core/precheck/unreadClassification.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION_HELP,
+  acceptUnreadClassificationOf,
+  type AcceptUnreadClassificationArgs,
+} from './acceptUnreadClassification.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
 import { autopilotRefusalLines, leftOutOfTheAutopilot } from './autopilotLeftOut.js';
 import { sayPartialRun } from './partialRun.js';
@@ -177,6 +188,7 @@ import {
 } from '../src/modules/autopilot/requiredInTarget.js';
 import {
   classificationLines,
+  classificationNotReadOf,
   copiedCheckboxesOf,
   detectPersonalFields,
   withClassificationRefusals,
@@ -397,7 +409,7 @@ Options:
                          --fit share, the share is taken of what the caps leave
   --fit-within <MB>      with --fit or --fit-cap: take no more than this many
                          MB, whatever the target has left
-  --accept-emails        write although the target delivers the emails its
+${ACCEPT_UNREAD_CLASSIFICATION_HELP}  --accept-emails        write although the target delivers the emails its
                          flows, processes and workflow rules send as the plan
                          writes (Setup > Deliverability: All email), or would
                          not say whether it does. Read only when something
@@ -455,8 +467,9 @@ data storage (AUTOPILOT_STORAGE_EXCEEDED), the API requests
 left, its emails not accepted (EMAILS_NOT_ACCEPTED), more than 10,000 records
 in a sandbox marked Staging without --accept-staging (STAGING_UNCONFIRMED),
 records the last run between the two orgs copied, still in the target, without
---accept-second-copy (SECOND_COPY_UNCONFIRMED), its checkpoint
-(CHECKPOINT_REFUSED), its mute (MUTE_PRODUCTION, MUTE_NO_RIGHT,
+--accept-second-copy (SECOND_COPY_UNCONFIRMED), objects it anonymizes whose
+classification the source org did not give (CLASSIFICATION_UNREAD), its
+checkpoint (CHECKPOINT_REFUSED), its mute (MUTE_PRODUCTION, MUTE_NO_RIGHT,
 MUTE_FAILED), or its fit (AUTOPILOT_CANNOT_FIT, AUTOPILOT_FIT_STORAGE_UNREAD,
 AUTOPILOT_FIT_READ_REFUSED).
 
@@ -478,7 +491,7 @@ export function helpText(): string {
 }
 
 /** Everything the command line settled. */
-interface CliArgs extends StagingArgs, SecondCopyArgs {
+interface CliArgs extends StagingArgs, SecondCopyArgs, AcceptUnreadClassificationArgs {
   source: string;
   target: string;
   objects: string[];
@@ -560,6 +573,7 @@ const FLAGS: CommandFlags = {
     '--fit',
     '--fit-cap',
     '--fit-within',
+    ACCEPT_UNREAD_CLASSIFICATION,
     ...CHECKPOINT_FIRST_FLAGS.values,
   ],
 };
@@ -735,6 +749,7 @@ export function parseArgs(
     acceptEmails: args.includes('--accept-emails'),
     ...stagingArgsOf(args),
     ...secondCopyArgsOf(args),
+    ...acceptUnreadClassificationOf(args),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     ...(fit ? { fit } : {}),
   };
@@ -1496,6 +1511,10 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   /** Each reason a real run is refused for, under its code, in the order the lines say them. */
   const coded = (code: string, message: string | undefined): RunRefusal | undefined =>
     message === undefined ? undefined : { code, message };
+  const unread = unreadNotAccepted(
+    classificationNotReadOf(plan, writePlan),
+    args.acceptUnreadClassification,
+  );
   const refusedFor = [
     dryRunTarget?.production,
     // The checkpoint's refusal in the command's words, said with the rest.
@@ -1537,6 +1556,10 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       : undefined,
     muteRefused,
     fitRefused,
+    coded(
+      CLASSIFICATION_UNREAD,
+      unread.length > 0 ? classificationUnreadRefusal(unread) : undefined,
+    ),
   ].filter((refused): refused is RunRefusal => refused !== undefined);
   // The records the last run between the two orgs copied that are still in the
   // target, which this one makes again: said nowhere, the same line given

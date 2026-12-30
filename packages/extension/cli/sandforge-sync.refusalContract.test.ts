@@ -76,6 +76,8 @@ interface SyncOrgs {
   limits?: Record<string, unknown>;
   /** Why the source gave no count of its accounts, which it gives all the same when they are read. */
   countFails?: string;
+  /** Why the source would not say how it classifies its fields in Setup. */
+  classificationFails?: string;
   /** The accounts the target holds. */
   held?: Array<Record<string, unknown>>;
   /**
@@ -84,6 +86,9 @@ interface SyncOrgs {
    */
   session?: () => SfSessionError;
 }
+
+/** What an org answers a user who may not read `FieldDefinition`. */
+const UNCLASSIFIED = "INVALID_TYPE: sObject type 'FieldDefinition' is not supported.";
 
 const ROOMY = {
   DataStorageMB: { Max: 200, Remaining: 150 },
@@ -133,7 +138,15 @@ function syncOrgs(over: SyncOrgs = {}): ArrangedOrgs {
         records.map(() => ({ id: '001000000000010AAA', success: true, errors: [] })),
     }),
     describe: async () => described,
-    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    tooling: {
+      query: async () => {
+        if (side === 'source' && over.classificationFails !== undefined) {
+          throw new Error(over.classificationFails);
+        }
+        return page([]);
+      },
+      queryMore: async () => page([]),
+    },
     request: async () => (side === 'target' ? (over.limits ?? ROOMY) : ROOMY),
   });
   const source = recordWrites(conn('source'), writes);
@@ -520,6 +533,16 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     coded: true,
   },
   {
+    name: 'accounts to anonymize whose classification the source does not give',
+    code: 'CLASSIFICATION_UNREAD',
+    refusalClass: 'SyncRunRefused',
+    line: lineOf('--anonymize-everything'),
+    orgs: { classificationFails: UNCLASSIFIED },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
     name: 'records not counted, the call to the source having reached no org',
     code: 'ORG_TEMPORARILY_UNREACHABLE',
     refusalClass: 'SyncRunUncounted',
@@ -542,6 +565,41 @@ describe('sandforge-sync, refused before its first write, the four ways a pipeli
     );
 
     expect(breaches).toEqual(row.known ?? []);
+  });
+
+  it('goes through, and says what goes as read, once the accounts are accepted by name as the refusal says', async () => {
+    const refused = {
+      name: 'accounts to anonymize whose classification the source does not give',
+      code: 'CLASSIFICATION_UNREAD',
+      exit: FAILED_EXIT,
+      dryRun: { as: 'listed' as const, exit: FAILED_EXIT },
+      coded: true,
+    };
+    const orgs = {
+      tool: 'sandforge-sync',
+      run: main,
+      arrange: () => syncOrgs({ classificationFails: UNCLASSIFIED }),
+    };
+    const plays = await playRow(orgs, { ...refused, line: lineOf('--anonymize-everything') });
+    for (const { run, writes } of plays) {
+      const said = `${run.stdout}\n${run.stderr}`;
+      expect(said).toContain(UNCLASSIFIED);
+      expect(said).toContain('--accept-unread-classification Account');
+      expect(said).toContain('View Setup and Configuration');
+      expect(writes).toEqual([]);
+    }
+
+    const accepted = await playRow(orgs, {
+      ...refused,
+      line: lineOf('--anonymize-everything', '--accept-unread-classification', 'account'),
+    });
+    for (const { run } of accepted) {
+      const said = `${run.stdout}\n${run.stderr}`;
+      expect(said).not.toContain('CLASSIFICATION_UNREAD');
+      expect(said).toContain(UNCLASSIFIED);
+      expect(run.code).toBe(0);
+    }
+    expect(accepted.map(({ writes }) => writes.length > 0)).toEqual([false, false, true, true]);
   });
 
   it('ends a dry run whose records could not be counted on what gets the count through, never on "A real run would go"', async () => {

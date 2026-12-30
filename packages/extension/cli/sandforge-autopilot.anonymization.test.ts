@@ -37,8 +37,12 @@ const argv = (...rest: string[]) => [
   ...rest,
 ];
 
-/** A source and a target over one org, whose contacts declare a disability and refuse emails and a survey. */
-function orgs() {
+/**
+ * A source and a target over one org, whose contacts declare a disability and
+ * refuse emails and a survey. Its admin classified no field, unless the org
+ * answers `classificationRefused` when asked.
+ */
+function orgs(over: { classificationRefused?: string } = {}) {
   const org = largeOrg({ customObjects: 0 });
   const contact = org.objects.get('Contact');
   const like = contact?.fields.find((field) => field.name === 'LastName');
@@ -70,6 +74,13 @@ function orgs() {
               done: true as const,
             }
           : conn.query(soql),
+      tooling: {
+        ...conn.tooling,
+        query: async () => {
+          if (over.classificationRefused !== undefined) throw new Error(over.classificationRefused);
+          return conn.tooling.query();
+        },
+      },
     },
   };
   const target = countingConnection(org);
@@ -186,6 +197,58 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
 
       const { plan } = JSON.parse(out.join('')) as { plan: ExecutionPlan };
       expect(plan.anonymizationSummary).not.toHaveProperty('copiedCheckboxes');
+    });
+  });
+
+  describe('objects whose classification the source refuses to give', () => {
+    const REFUSED = "INVALID_TYPE: sObject type 'FieldDefinition' is not supported.";
+
+    it('is refused before its first write, its dry run too, with the access to give and the way through', async () => {
+      const { written } = orgs({ classificationRefused: REFUSED });
+
+      await main(argv('--compliance', 'gdpr', '--dry-run', '--json'));
+      const dry = JSON.parse(out.join('')) as {
+        wouldBeRefused: string[];
+        wouldBeRefusedCodes: string[];
+      };
+      expect(dry.wouldBeRefusedCodes).toEqual(['CLASSIFICATION_UNREAD']);
+      // The accounts its contacts point at, which it writes too.
+      expect(dry.wouldBeRefused[0]).toContain(`the fields of Contact, Account (${REFUSED})`);
+      expect(dry.wouldBeRefused[0]).toContain('the permission View Setup and Configuration');
+      expect(dry.wouldBeRefused[0]).toContain('--accept-unread-classification Contact,Account.');
+      expect(process.exitCode).toBe(1);
+
+      out = [];
+      await expect(main(argv('--compliance', 'gdpr', '--json'))).rejects.toThrow(
+        'CLASSIFICATION_UNREAD',
+      );
+      expect(JSON.parse(out.join(''))).toMatchObject({
+        refused: {
+          code: 'CLASSIFICATION_UNREAD',
+          message: `${dry.wouldBeRefused[0]} Nothing was written.`,
+        },
+      });
+      expect(written).toEqual({});
+    });
+
+    it('goes through once accepted by name, and says what goes as read', async () => {
+      const { written } = orgs({ classificationRefused: REFUSED });
+
+      await main(argv('--compliance', 'gdpr', '--accept-unread-classification', 'account,Contact'));
+
+      expect(written['Contact']).toHaveLength(40);
+      expect([...out, ...err].join('')).toContain(
+        `classification not read for Contact, Account (${REFUSED}): a field the source org alone ` +
+          'classifies as personal in Setup is written as the source holds it.',
+      );
+    });
+
+    it('is not asked of a run that anonymizes nothing', async () => {
+      const { written } = orgs({ classificationRefused: REFUSED });
+
+      await main(argv('--compliance', 'none'));
+
+      expect(written['Contact']).toHaveLength(40);
     });
   });
 

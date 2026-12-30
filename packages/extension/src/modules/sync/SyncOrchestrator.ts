@@ -54,6 +54,8 @@ import {
 } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
 import { EarlierKeys, SYNC_KEY_ANONYMIZED } from './earlierKeys.js';
+import { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassification.js';
+import { syncClassificationRefusal } from './syncClassificationRefusal.js';
 import type { KeysToLeave } from './keysAsRead.js';
 import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { SYNC_ALREADY_RUNNING, type SyncRunLock } from './syncRunLock.js';
@@ -1980,6 +1982,9 @@ export class SyncOrchestrator {
         { ...buildResult(config.id, operationId, [], startTime, 'failure'), error: message },
         code,
       );
+    // An object whose classified fields it cannot tell from the others.
+    const unread = anonymizer && syncClassificationRefusal(config, anonymizer);
+    if (unread !== undefined) throw refuse(unread, CLASSIFICATION_UNREAD);
 
     // The files of every object, found and measured before the first write: a
     // run whose files would not fit in the target is refused with nothing
@@ -5035,6 +5040,8 @@ export class SyncOrchestrator {
     // reads its objects.
     const earlierKeys = this.earlierKeysOf(config);
     const anonymizer = await this.anonymizerOf(config, ordered, earlierKeys);
+    const unread = anonymizer && syncClassificationRefusal(config, anonymizer);
+    if (unread !== undefined) return answer({ error: unread, errorCode: CLASSIFICATION_UNREAD });
     // What reads the target for the keys of the objects matched on fields,
     // as the run reads it.
     const matchKeys = this.matchKeysOfRun();

@@ -145,6 +145,11 @@ export const syncConfigSchema = z.object({
    * reason: parsing drops what the schema does not name.
    */
   anonymize: z.boolean().optional(),
+  /**
+   * The objects a run that anonymizes writes although their classification in
+   * Setup is not read. Named here for the same reason.
+   */
+  acceptUnreadClassification: z.array(z.string().min(1)).optional(),
   /** Objects matched in the target and never written: dropped, their lookups went as read. */
   matched: z.array(syncMatchedObjectSchema).optional(),
 });

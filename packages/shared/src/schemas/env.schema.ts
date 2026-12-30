@@ -857,13 +857,16 @@ export const ENV_FORGE_MAX_TABLES = 50;
 
 /**
  * A forge resource's acceptances, reviewed in the file: those every resource
- * takes, and `realData`, which lets a resource clone a production source
- * without anonymizing what it clones.
+ * takes, `realData`, which lets a resource clone a production source
+ * without anonymizing what it clones, and `unreadClassification`, the objects
+ * it clones without how their org classifies their fields.
  */
 const forgeAcceptSchema = strictObject('accept', {
   automation: z.boolean().optional(),
   /** Real people's data from a production source, written into the org to fill as read. */
   realData: z.boolean().optional(),
+  /** The objects cloned although the source org does not say how it classifies their fields. */
+  unreadClassification: z.array(apiNameSchema).min(1).max(ENV_FORGE_MAX_TABLES).optional(),
 });
 
 export const envForgeResourceSchema = strictObject('a forge resource', {

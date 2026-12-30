@@ -88,8 +88,15 @@ import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDet
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import {
   readOrgClassification,
+  refusedAll,
   type OrgClassificationRead,
 } from '../../core/precheck/readOrgClassification.js';
+import {
+  unreadClassificationsOf,
+  unreadGoesAsReadWords,
+  type UnreadClassification,
+} from '../../core/precheck/unreadClassification.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   everythingEmpties,
   everythingKindOf,
@@ -864,6 +871,11 @@ export class SyncRunAnonymizer {
     this.digest = (input) => createHmac('sha256', salt).update(`redact|${input}`).digest('hex');
   }
 
+  /** The objects whose classification the source was asked for and did not give, with its answer. */
+  classificationRefused(): UnreadClassification[] {
+    return unreadClassificationsOf(this.classification);
+  }
+
   /** The fingerprint of its salt (12 hex characters), the only thing of it ever said. */
   get saltFingerprint(): string {
     return this.pseudonyms.saltFingerprint;
@@ -888,7 +900,9 @@ export class SyncRunAnonymizer {
     const objects = [...new Set(objectApiNames)];
     let classification: OrgClassificationRead | undefined;
     if (deps?.readClassification) {
-      classification = await deps.readClassification(objects).catch((): undefined => undefined);
+      classification = await deps
+        .readClassification(objects)
+        .catch((err: unknown) => refusedAll(objects, extractErrorMessage(err)));
     }
     return kept
       ? new SyncRunAnonymizer(kept.salt, kept.source, classification, objects, deps?.names)
@@ -1308,6 +1322,7 @@ export class SyncRunAnonymizer {
     const heldInKeys: Record<string, Record<string, number>> = {};
     const matchedBefore: Record<string, string[]> = {};
     const unread: string[] = [];
+    const answers: Record<string, string> = {};
     for (const [objectApiName, chosen] of this.objects) {
       const selected = this.saidOf(objectApiName) ?? chosen;
       if (selected.fields.length > 0) {
@@ -1335,6 +1350,7 @@ export class SyncRunAnonymizer {
         shortTexts[objectApiName] = selected.texts.map((field) => field.name).sort();
       const read = this.classification?.objects.get(objectApiName);
       if (!read || read.refused !== undefined) unread.push(objectApiName);
+      if (read?.refused !== undefined) answers[objectApiName] = read.refused;
     }
     const noRows = this.objectApiNames.filter((name) => !this.objects.has(name));
     const { namesInTexts } = this.names.report(next);
@@ -1360,6 +1376,7 @@ export class SyncRunAnonymizer {
       saltFingerprint: this.pseudonyms.saltFingerprint,
       saltSource: this.saltSource,
       ...(unread.length > 0 ? { classificationUnread: unread } : {}),
+      ...(Object.keys(answers).length > 0 ? { classificationAnswers: answers } : {}),
       ...(noRows.length > 0 ? { noRows } : {}),
     };
   }
@@ -1438,10 +1455,11 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
   );
   lines.push(...choicesLeftLine(choices).map((line) => `  ${line}`));
   if (report.classificationUnread && report.classificationUnread.length > 0) {
-    lines.push(
-      `  classification not read for ${report.classificationUnread.join(', ')}: their fields ` +
-        'stand as the detector and the mode everything name them',
-    );
+    const unread = report.classificationUnread.map((objectApiName) => ({
+      objectApiName,
+      message: report.classificationAnswers?.[objectApiName] ?? '',
+    }));
+    lines.push(`  ${unreadGoesAsReadWords(unread)}`);
   }
   return lines;
 }

@@ -1164,6 +1164,53 @@ describe('useSyncPageData', () => {
     expect(result.current.objectEntries.map((e) => e.objectApiName)).toEqual(['Account']);
   });
 
+  it('keeps the objects accepted without their classification in the draft, and forgets them with the source and with the object', () => {
+    const entry = (objectApiName: string) => ({
+      objectApiName,
+      operation: 'insert',
+      externalIdField: '',
+      batchSize: 200,
+      where: '',
+    });
+    draft.value = {
+      currentStep: SYNC_STEP.review,
+      wizardSteps: 5,
+      direction: 'source_to_target',
+      mode: 'full',
+      conflictStrategy: 'source_wins',
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+      anonymize: true,
+      acceptUnreadClassification: ['Contact'],
+      objectEntries: [entry('Contact'), entry('Lead')],
+      mappingsByObject: {},
+      transforms: [],
+    };
+    const { result } = renderHook(() => useSyncPageData());
+    expect(result.current.acceptedUnread).toEqual(['Contact']);
+
+    act(() => result.current.acceptUnread(['Contact', 'Lead'], true));
+    expect(draftWrites.at(-1)).toMatchObject({
+      acceptUnreadClassification: ['Contact', 'Lead'],
+    });
+    // Taken off the set: the run is sent nothing accepted of it.
+    act(() => result.current.handleRemoveObject(0));
+    act(() => result.current.handleExecute());
+    expect(execution.mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ acceptUnreadClassification: ['Lead'] }),
+      }),
+    );
+
+    act(() => result.current.acceptUnread(['Contact', 'Lead'], false));
+    expect(result.current.acceptedUnread).toEqual([]);
+
+    act(() => result.current.acceptUnread(['Lead'], true));
+    act(() => result.current.handleSourceOrgChange('org-3'));
+    expect(result.current.acceptedUnread).toEqual([]);
+    expect(draftWrites.at(-1)).not.toHaveProperty('acceptUnreadClassification');
+  });
+
   it('starts a new sync on the same two orgs, the objects, fields and options of the last one gone', () => {
     draft.value = {
       currentStep: SYNC_STEP.execute,
@@ -1173,6 +1220,8 @@ describe('useSyncPageData', () => {
       propagateDeletes: true,
       files: { maxFileSizeMB: 10, maxRunMB: 100 },
       keepContactPoints: true,
+      anonymize: true,
+      acceptUnreadClassification: ['Account'],
       conflictStrategy: 'target_wins',
       sourceOrgId: 'org-1',
       targetOrgId: 'org-2',
@@ -1201,6 +1250,7 @@ describe('useSyncPageData', () => {
     expect(result.current.propagateDeletes).toBe(false);
     expect(result.current.copyFiles).toBe(false);
     expect(result.current.keepContactPoints).toBe(false);
+    expect(result.current.acceptedUnread).toEqual([]);
     expect(result.current.conflictStrategy).toBe('source_wins');
     // The simulation found before goes with it.
     expect(simulation.reset).toHaveBeenCalled();

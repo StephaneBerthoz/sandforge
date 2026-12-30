@@ -267,6 +267,32 @@ describe('the kinds of resource', () => {
     expect(removeLineOf('seed', { ...removal, sweep: true }).args).toContain('--sweep');
   });
 
+  it('gives a clone the objects its file accepts without their classification, whatever it clones', () => {
+    const context = { target: 'TGT', templateFile: '/tmp/t.json', runId: '' };
+    const flag = '--accept-unread-classification';
+    const objects = ['Contact', 'Dossier__c'];
+    const clones: EnvForgeResource[] = [
+      forge,
+      { kind: 'forge', source: 'uat', record: { id: '500000000000001AAA' } },
+      {
+        kind: 'forge',
+        source: 'uat',
+        records: { object: 'Case', where: 'IsClosed = false', limit: 5 },
+      },
+      { kind: 'forge', source: 'uat', depth: 'all', maxTotal: 10 },
+    ];
+    for (const clone of clones) {
+      const accepted = ready({ ...clone, accept: { unreadClassification: objects } });
+      const applied = { ...context, summaryFile: '/tmp/1.summary.json', maxTotal: 3 };
+      for (const { args } of [dryRunLineOf(accepted, context), applyLineOf(accepted, applied)]) {
+        expect(args[args.indexOf(flag) + 1]).toBe('Contact,Dossier__c');
+      }
+      // What the resource wrote is the same whether its file accepts them or not.
+      expect(writtenOf(accepted)).toEqual(writtenOf(ready(clone)));
+      expect(dryRunLineOf(ready(clone), context).args).not.toContain(flag);
+    }
+  });
+
   it('refuses a forge run with no count from its dry run, and a record its query has not answered', () => {
     const context = {
       target: 'TGT',

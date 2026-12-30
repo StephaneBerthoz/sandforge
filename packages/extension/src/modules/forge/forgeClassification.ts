@@ -5,6 +5,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
+import { unreadGoesAsReadWords } from '../../core/precheck/unreadClassification.js';
 import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import type { ObjectDescribe } from './GraphDiscoveryService.js';
@@ -186,12 +187,7 @@ export function forgeClassificationLines(
       lines.push(`  ${object.objectApiName}.${field}: ${orgClassificationLabel(classification)}`);
     }
   }
-  for (const refused of read.refused) {
-    lines.push(
-      `  ${refused.objectApiName}: classification not read, its fields stand as the detector ` +
-        `names them: ${refused.message}`,
-    );
-  }
+  if (read.refused.length > 0) lines.push(`  ${unreadGoesAsReadWords(read.refused)}`);
   for (const hidden of read.hidden ?? []) {
     lines.push(hiddenClassifiedLine(hidden));
   }

@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import {
+  acceptUnreadFlag,
+  classificationUnreadRefusal,
+  unreadClassificationsOf,
+  unreadGoesAsReadWords,
+  unreadNotAccepted,
+  unreadWithReasons,
+} from './unreadClassification.js';
+
+const NO_ACCESS = 'INSUFFICIENT_ACCESS: insufficient access rights\n on cross-reference id';
+const UNREAD = [
+  { objectApiName: 'Contact', message: NO_ACCESS },
+  { objectApiName: 'Lead', message: 'QUERY_TIMEOUT' },
+  { objectApiName: 'Case', message: NO_ACCESS },
+];
+
+describe('unreadClassificationsOf', () => {
+  it('is of the objects the org refused, not of those it classifies nothing of', () => {
+    const objects = new Map<string, { refused?: string }>([
+      ['Account', {}],
+      ['Contact', { refused: NO_ACCESS }],
+    ]);
+
+    expect(unreadClassificationsOf({ objects })).toEqual([UNREAD[0]]);
+    expect(unreadClassificationsOf(undefined)).toEqual([]);
+  });
+});
+
+describe('unreadNotAccepted', () => {
+  it('holds back the objects no one named, whatever the case of a name', () => {
+    expect(unreadNotAccepted(UNREAD)).toEqual(UNREAD);
+    expect(unreadNotAccepted(UNREAD, ['contact', ' CASE '])).toEqual([UNREAD[1]]);
+    expect(unreadNotAccepted(UNREAD, ['Contact', 'Lead', 'Case', 'Asset'])).toEqual([]);
+  });
+});
+
+describe('unreadWithReasons', () => {
+  it('says each answer of the org once, on one line, with the objects it was given for', () => {
+    expect(unreadWithReasons(UNREAD)).toBe(
+      'Contact, Case (INSUFFICIENT_ACCESS: insufficient access rights on cross-reference id); ' +
+        'Lead (QUERY_TIMEOUT)',
+    );
+    expect(unreadWithReasons([{ objectApiName: 'Lead', message: ' ' }])).toBe('Lead');
+  });
+});
+
+describe('classificationUnreadRefusal', () => {
+  it("gives the org's reason, what would go as read, the access to give and the flag that accepts the objects", () => {
+    expect(classificationUnreadRefusal([UNREAD[1]])).toBe(
+      'The source org did not say how it classifies in Setup the fields of Lead (QUERY_TIMEOUT). ' +
+        'This run anonymizes, and a field that classification alone names as personal would be ' +
+        'written as the source holds it. Give the user the source is read as the permission View ' +
+        'Setup and Configuration, then run again; or leave Lead out; or accept that such a field ' +
+        'is written as read: --accept-unread-classification Lead.',
+    );
+    expect(classificationUnreadRefusal(UNREAD)).toContain(
+      'or leave them out; or accept that such a field is written as read: ' +
+        '--accept-unread-classification Contact,Lead,Case.',
+    );
+    expect(classificationUnreadRefusal(UNREAD, 'the box of the review')).toMatch(
+      /written as read: the box of the review\.$/,
+    );
+  });
+
+  it('names objects its own flag then accepts', () => {
+    const names = acceptUnreadFlag(UNREAD).split(' ')[1].split(',');
+    expect(unreadNotAccepted(UNREAD, names)).toEqual([]);
+  });
+});
+
+describe('unreadGoesAsReadWords', () => {
+  it("says the org's reason, that such a field goes as read, and the access that has it anonymized", () => {
+    expect(unreadGoesAsReadWords([UNREAD[1]])).toBe(
+      'classification not read for Lead (QUERY_TIMEOUT): a field the source org alone classifies ' +
+        'as personal in Setup is written as the source holds it. Give the user the source is ' +
+        'read as the permission View Setup and Configuration to have it anonymized',
+    );
+  });
+});

@@ -66,6 +66,8 @@ interface CloneOrgs {
    * source will not answer the links of the files of the records.
    */
   file?: boolean | 'links unread';
+  /** What the source answers when asked how it classifies its fields; none are classified without it. */
+  classificationRefused?: string;
 }
 
 const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
@@ -138,7 +140,20 @@ function cloneOrgs(over: CloneOrgs = {}): ArrangedOrgs {
             };
           },
         }) as Connection);
-  const read = sourceConn(source);
+  const answered = sourceConn(source);
+  const { classificationRefused } = over;
+  const read =
+    classificationRefused === undefined
+      ? answered
+      : (Object.assign(Object.create(answered) as object, {
+          tooling: {
+            ...answered.tooling,
+            query: async (soql: string) => {
+              if (/FROM FieldDefinition/.test(soql)) throw new Error(classificationRefused);
+              return page([]);
+            },
+          },
+        }) as unknown as Connection);
   const conns: Record<string, Connection> = {
     SRC: recordWrites(
       over.file === undefined || over.file === false
@@ -364,6 +379,15 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     coded: true,
   },
   {
+    name: 'objects it anonymizes whose classification the source would not give',
+    code: 'CLASSIFICATION_UNREAD',
+    line: lineOf(ENERGY, '--anonymize'),
+    orgs: { classificationRefused: "sObject type 'FieldDefinition' is not supported." },
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
     // Refused on its line, before any org: Sync refuses the same files under
     // FILES_NOT_ACCEPTED, exit 1, once it read the orgs.
     name: 'files the run anonymizes, not accepted as they are',
@@ -434,6 +458,44 @@ describe('sandforge-clone, a target that will not say what org it is', () => {
           'permission: give it to the user the alias signs in as, or name an alias of a user ' +
           'who has it. Nothing was written.\n',
       );
+    }
+  });
+});
+
+describe('sandforge-clone, a source that will not say how it classifies its fields', () => {
+  const orgs = { classificationRefused: "sObject type 'FieldDefinition' is not supported." };
+  const played = async (...accepting: string[]) => {
+    const row = TABLE.find((each) => each.code === 'CLASSIFICATION_UNREAD')!;
+    return playRow(
+      { tool: 'sandforge-clone', run, arrange: () => cloneOrgs(orgs) },
+      { ...row, line: [...row.line, ...accepting] },
+    );
+  };
+
+  it('is refused with what the org answered, the access to give and the flag that accepts its objects', async () => {
+    for (const { mode, run: ran } of await played()) {
+      const said = ran.stdout + ran.stderr;
+      expect(said, mode).toContain(orgs.classificationRefused);
+      expect(said, mode).toContain('the permission View Setup and Configuration');
+      expect(said, mode).toContain(
+        '--accept-unread-classification Account,Contact,Opportunity,Case.',
+      );
+    }
+  });
+
+  it('is cloned once they are accepted by name, saying what goes as read', async () => {
+    const plays = await played(
+      '--accept-unread-classification',
+      'Account,Contact,Opportunity,Case',
+    );
+
+    for (const { mode, run: ran, writes } of plays) {
+      expect(ran.stdout + ran.stderr, mode).not.toContain('CLASSIFICATION_UNREAD');
+      expect(ran.stdout + ran.stderr, mode).toContain(
+        'a field the source org alone classifies as personal in Setup is written as the source ' +
+          'holds it',
+      );
+      expect(writes.length > 0, mode).toBe(!mode.startsWith('dry run'));
     }
   });
 });

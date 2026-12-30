@@ -1518,7 +1518,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     } as WriteConfirmation).split('\n');
     expect(lines).toEqual(
       expect.arrayContaining([
-        'How the source org classifies the fields of these objects could not be read, and this run anonymizes there only what SandForge recognizes by itself:',
+        'How the source org classifies the fields of these objects could not be read. This run anonymizes there only what SandForge recognizes by itself: confirmed, it writes a field the source alone classifies as personal as the source holds it. To have it anonymized, give the user SandForge connects to the source as the View Setup and Configuration permission, then start again:',
         '• Account, Contact: INVALID_SESSION_ID: Session expired',
         '• Case: The org did not answer for this object.',
       ]),

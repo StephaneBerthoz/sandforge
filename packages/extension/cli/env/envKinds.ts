@@ -574,11 +574,18 @@ function forgeLineOf(resource: Extract<EnvFileResource, { kind: 'forge' }>): {
   tables?: EnvForgeRun['tables'];
   wholeOrg?: EnvForgeRun['wholeOrg'];
   acceptAutomation: boolean;
+  acceptUnreadClassification?: readonly string[];
   anonymize?: boolean;
 } {
   const { run, source } = resource;
+  const accepted = {
+    acceptAutomation: run.acceptAutomation,
+    ...(run.acceptUnreadClassification !== undefined
+      ? { acceptUnreadClassification: run.acceptUnreadClassification }
+      : {}),
+  };
   if (run.wholeOrg) {
-    return { source: source.alias, wholeOrg: run.wholeOrg, acceptAutomation: run.acceptAutomation };
+    return { source: source.alias, wholeOrg: run.wholeOrg, ...accepted };
   }
   // A production source is anonymized at every depth unless told: the file's.
   const anonymized = forgeAnonymizeOf(run);
@@ -586,7 +593,7 @@ function forgeLineOf(resource: Extract<EnvFileResource, { kind: 'forge' }>): {
     return {
       source: source.alias,
       tables: run.tables,
-      acceptAutomation: run.acceptAutomation,
+      ...accepted,
       ...anonymized,
     };
   }
@@ -594,7 +601,7 @@ function forgeLineOf(resource: Extract<EnvFileResource, { kind: 'forge' }>): {
     return {
       source: source.alias,
       records: run.records,
-      acceptAutomation: run.acceptAutomation,
+      ...accepted,
       ...anonymized,
     };
   }
@@ -606,7 +613,7 @@ function forgeLineOf(resource: Extract<EnvFileResource, { kind: 'forge' }>): {
       `${resource.name} names its record by a query its source has not answered: plan again.`,
     );
   }
-  return { source: source.alias, recordId, acceptAutomation: run.acceptAutomation, ...anonymized };
+  return { source: source.alias, recordId, ...accepted, ...anonymized };
 }
 
 /** A dry run's answer, read by its kind's reader. */

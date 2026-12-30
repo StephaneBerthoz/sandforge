@@ -2656,6 +2656,8 @@
     "piiScanNoReason": "die Quell-Org nannte keinen Grund",
     "piiClassified": "von der Org klassifiziert: {{classes}}",
     "piiClassificationUnread": "Die Quell-Org hat nicht mitgeteilt, wie sie die Felder von {{objects}} in Setup klassifiziert: Ein Feld, das nur sie als personenbezogen klassifiziert, ist hier nicht aufgeführt.",
+    "piiClassificationHeld": "Die Quell-Org hat nicht mitgeteilt, wie sie die Felder von {{objects}} in Setup klassifiziert, und dieser Lauf anonymisiert: Ein Feld, das nur sie als personenbezogen klassifiziert, würde so geschrieben, wie die Quelle es enthält, daher wird der Lauf abgelehnt. Geben Sie dem Benutzer, mit dem sich SandForge mit der Quelle verbindet, die Berechtigung „Setup und Konfiguration anzeigen“ (View Setup and Configuration) und kehren Sie zu diesem Schritt zurück, oder akzeptieren Sie es hier.",
+    "piiClassificationAccept": "{{objects}} trotzdem schreiben, ein solches Feld so, wie die Quelle es enthält",
     "mappingForObject": "Felder von",
     "mappingForObjectHint": "Jedes Objekt trägt die für es erstellten Zuordnungen und Regeln. Ein Objekt ohne beides wird Feld für Feld kopiert.",
     "fieldMappingCount_one": "{{count}} Feld-Zuordnung",
@@ -2890,7 +2892,7 @@
       "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), wie gelesen geschrieben: {{fields}}. Wären sie deaktiviert, würde die Kopie eine andere Entscheidung angeben.",
       "namesAgain": "Der nächste Lauf liest dieselben Datensätze noch einmal, um ihre Texte mit den Namen aus {{objects}} zu schreiben: Der Grund, aus dem sie nicht gelesen wurden, kann vorübergehen.",
       "namesRefused": "Der nächste Lauf liest nur, was sich seit diesem geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{objects}}, deren Felder und deren Datensätze und verwenden Sie dann „Nächstes Mal vollständig ausführen“, damit die Texte geschrieben werden.",
-      "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
+      "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ein Feld, das nur sie in Setup als personenbezogen klassifiziert, wird so geschrieben, wie die Quelle es enthält."
     },
     "files": {
       "toggle": "Die Dateien dieser Datensätze kopieren",
@@ -7707,14 +7709,14 @@
       },
       "classification": {
         "reading": "Die Klassifizierung der Felder dieser Objekte in der Quell-Org wird gelesen…",
-        "error": "Die Klassifizierung der Felder in der Quell-Org konnte nicht gelesen werden: {{error}}. Anonymisiert werden die Felder, die die Ermittlung gefunden hat.",
+        "error": "Die Klassifizierung der Felder in der Quell-Org konnte nicht gelesen werden: {{error}}. Anonymisiert werden die Felder, die die Ermittlung gefunden hat: Ein Feld, das nur die Quell-Org als personenbezogen klassifiziert, wird so geschrieben, wie die Quelle es enthält; der Lauf bittet Sie vor dem Schreiben, das zu akzeptieren.",
         "found_one": "{{formatted}} Feld, das die Org in Setup klassifiziert, wird wie die von der Ermittlung gefundenen Felder anonymisiert:",
         "found_other": "{{formatted}} Felder, die die Org in Setup klassifiziert, werden wie die von der Ermittlung gefundenen Felder anonymisiert:",
         "none": "Die Quell-Org klassifiziert in Setup kein Feld dieser Objekte als personenbezogen.",
         "requests_one": "Mit {{formatted}} Tooling-Anfrage gelesen.",
         "requests_other": "Mit {{formatted}} Tooling-Anfragen gelesen.",
         "field": "von der Org klassifiziert: {{classes}}",
-        "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat.",
+        "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat: Ein Feld, das nur die Quell-Org als personenbezogen klassifiziert, wird so geschrieben, wie die Quelle es enthält. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, die Berechtigung „Setup und Konfiguration anzeigen“ (View Setup and Configuration), damit es anonymisiert wird.",
         "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
         "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
@@ -8631,7 +8633,7 @@
       "noWayBackHere": "Was dieser Lauf in {{org}} erstellt, bleibt dort, bis Sie es in der Org selbst löschen: SandForge löscht Datensätze nur in einer Sandbox, einer Scratch-Org oder einer Developer Edition. Probieren Sie den Lauf zuerst in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
       "orgClassified_one": "{{formatted}} Feld, das die Quell-Org in Setup als personenbezogen klassifiziert, wird ebenfalls anonymisiert, obwohl der Detektor es nicht erkennt.",
       "orgClassified_other": "{{formatted}} Felder, die die Quell-Org in Setup als personenbezogen klassifiziert, werden ebenfalls anonymisiert, obwohl der Detektor sie nicht erkennt.",
-      "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden, daher bleiben ihre Felder so, wie der Detektor sie erkennt: {{message}}",
+      "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden ({{message}}): Ein Feld, das nur sie als personenbezogen klassifiziert, wird so geschrieben, wie sie es enthält; der Lauf bittet Sie vor dem Schreiben, das zu akzeptieren. Damit es anonymisiert wird, geben Sie dem Benutzer, mit dem sich SandForge mit der Quelle verbindet, die Berechtigung „Setup und Konfiguration anzeigen“ (View Setup and Configuration) und erstellen Sie den Plan neu.",
       "orgClassifiedHidden_one": "{{formatted}} Feld, das die Quell-Org klassifiziert, ist für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um es anonymisiert zu kopieren.",
       "orgClassifiedHidden_other": "{{formatted}} Felder, die die Quell-Org klassifiziert, sind für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
     },
@@ -11623,6 +11625,10 @@
     "syncKeyAnonymized": {
       "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Sie findet die Datensätze des Ziels über ein Feld, das ein früherer Lauf anonymisiert oder ausgelassen oder dessen E-Mail-Adressen oder Telefonnummern er unerreichbar gemacht hat. Die Kopien dieses Laufs enthalten dort nicht den Wert der Quelle: Dieser Lauf fände keine davon und würde jede ein zweites Mal schreiben.",
       "action": "Gleichen Sie das Objekt über ein Feld ab, das kein Lauf ändert oder auslässt, etwa eine externe ID. Oder löschen Sie die Datensätze des Laufs, den die Meldung nennt, im Verlauf der Sync-Seite oder, bei einer Sitzung, unter „Frühere Sitzungen“ auf dem Tab Echtzeit, und führen Sie diesen dann erneut aus."
+    },
+    "classificationUnread": {
+      "explanation": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Er anonymisiert, und die Quell-Org hat nicht mitgeteilt, wie sie die Felder der Objekte klassifiziert, die die Meldung nennt. Ein Feld, das nur diese Klassifizierung als personenbezogen ausweist, wäre so geschrieben worden, wie die Quelle es enthält.",
+      "action": "Geben Sie dem Benutzer, mit dem sich SandForge mit der Quelle verbindet, die Berechtigung „Setup und Konfiguration anzeigen“ (View Setup and Configuration) und führen Sie den Lauf erneut aus. Oder lassen Sie diese Objekte weg. Oder akzeptieren Sie sie namentlich mit dem Kontrollkästchen im Schritt „Überprüfen“ des Assistenten; eine gespeicherte Konfiguration oder ein Schnell-Sync hat keines: Stellen Sie sie im Assistenten zusammen."
     },
     "syncAlreadyRunning": {
       "explanation": "Die Synchronisierung wurde nicht gestartet: Ein anderer Lauf dieser Konfiguration in diese Org ist nicht beendet — von der Seite, einem Zeitplan, einer Pipeline oder einem anderen Fenster —, und beide würden dieselben Datensätze anlegen. Es wurde nichts geschrieben.",

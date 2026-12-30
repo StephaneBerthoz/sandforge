@@ -382,9 +382,9 @@ export interface WriteConfirmation {
    */
   copiedAsReadBefore?: ForgeCopiedAsRead;
   /**
-   * Of such a run, the objects whose classification by the source org could
-   * not be read, with what the org answered: a field it alone names personal
-   * is written there as read. Absent when none.
+   * Of a run that anonymizes, the objects whose classification by the source
+   * org could not be read, with what the org answered: a field it alone names
+   * personal is written there as read. Absent when none.
    */
   classificationNotRead?: ForgeClassificationRead['refused'];
   /**

@@ -12,6 +12,7 @@ import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { targetRefusalMessage, targetWriteFieldsOf } from './targetWriteFields.js';
 import type { SyncAnonymizationDeps } from './syncAnonymization.js';
+import { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassification.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
 import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
 
@@ -151,6 +152,101 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
       saltFingerprint: fingerprintOf(SALT),
       saltSource: 'secretStorage',
       classificationUnread: ['Contact'],
+    });
+  });
+
+  describe('when the source refuses to say how it classifies the fields of an object', () => {
+    const REFUSED = 'INSUFFICIENT_ACCESS: insufficient access rights on cross-reference id';
+    /** A source that answers for every object but Contact, whose `Title` its admin classified. */
+    const answers: SyncAnonymizationDeps['readClassification'] = async (objects) => ({
+      objects: new Map(
+        objects.map((name) => [
+          name,
+          { fields: new Map(), ...(name === 'Contact' ? { refused: REFUSED } : {}) },
+        ]),
+      ),
+      requests: 1,
+    });
+    const said =
+      `The source org did not say how it classifies in Setup the fields of Contact (${REFUSED}). ` +
+      'This run anonymizes, and a field that classification alone names as personal would be ' +
+      'written as the source holds it. Give the user the source is read as the permission View ' +
+      'Setup and Configuration, then run again; or leave Contact out; or accept that such a ' +
+      'field is written as read: the box of the review on the Sync page, ' +
+      '--accept-unread-classification Contact on the command line, or Contact under ' +
+      'acceptUnreadClassification in the configuration. Nothing was written.';
+
+    it.each([
+      ['in the mode everything', 'everything', {}],
+      ['as its configuration asks', 'standard', { anonymize: true }],
+    ] as const)(
+      'refuses a run that anonymizes %s before it reads or writes a record, and its dry run, naming the object',
+      async (_how, mode, asked) => {
+        const { orchestratorDeps, written } = deps({
+          ...inMode(mode),
+          readClassification: answers,
+        });
+        const run = new SyncOrchestrator(orchestratorDeps);
+
+        await expect(run.execute(config(asked))).rejects.toMatchObject({
+          code: CLASSIFICATION_UNREAD,
+          message: said,
+          result: { status: 'failure', objectResults: [] },
+        });
+        const simulation = await run.simulate(config(asked));
+
+        expect(simulation).toMatchObject({ error: said, errorCode: CLASSIFICATION_UNREAD });
+        expect(written).toEqual([]);
+        expect(orchestratorDeps.querySource).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses it too when the read of the classification fails whole', async () => {
+      const { orchestratorDeps, written } = deps({
+        ...inMode('everything'),
+        readClassification: async () => {
+          throw new Error('socket hang up');
+        },
+      });
+
+      await expect(new SyncOrchestrator(orchestratorDeps).execute(config())).rejects.toMatchObject({
+        code: CLASSIFICATION_UNREAD,
+        message: expect.stringContaining('the fields of Contact (socket hang up)'),
+      });
+      expect(written).toEqual([]);
+    });
+
+    it('goes on once the object is accepted by name, and says what went as read and why', async () => {
+      const { orchestratorDeps, written } = deps({
+        ...inMode('everything'),
+        readClassification: answers,
+      });
+      const accepted = config({ acceptUnreadClassification: ['contact'] });
+      const run = new SyncOrchestrator(orchestratorDeps);
+
+      const simulation = await run.simulate(accepted);
+      const result = await run.execute(accepted);
+
+      expect(written).toEqual([[ANONYMIZED]]);
+      for (const { anonymization } of [simulation, result]) {
+        expect(anonymization).toMatchObject({
+          classificationUnread: ['Contact'],
+          classificationAnswers: { Contact: REFUSED },
+        });
+      }
+    });
+
+    it('holds back no run that anonymizes nothing, nor one that only deletes the object', async () => {
+      const runs: Array<['standard' | 'everything', Partial<SyncConfig>]> = [
+        ['standard', {}],
+        ['everything', { objects: [objectConfig({ operation: 'delete' })] }],
+      ];
+      for (const [mode, asked] of runs) {
+        const { orchestratorDeps } = deps({ ...inMode(mode), readClassification: answers });
+        await expect(
+          new SyncOrchestrator(orchestratorDeps).execute(config(asked)),
+        ).resolves.toMatchObject({ status: 'success' });
+      }
     });
   });
 

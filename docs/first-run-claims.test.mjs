@@ -605,6 +605,10 @@ function helpFlags(script) {
       flags.add(flag);
     }
   }
+  // So is the flag that accepts objects whose classification is not read.
+  if (help.includes('${ACCEPT_UNREAD_CLASSIFICATION_HELP}')) {
+    flags.add('--accept-unread-classification');
+  }
   return flags;
 }
 

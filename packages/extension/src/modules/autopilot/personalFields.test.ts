@@ -10,6 +10,7 @@ import { ComplianceEngine } from './ComplianceEngine';
 import { SmartAnonymizer } from './SmartAnonymizer';
 import type { FieldDescribeResult, ObjectDescribeResult } from './SchemaScanner';
 import {
+  classificationNotReadOf,
   classificationLines,
   copiedCheckboxesOf,
   detectPersonalFields,
@@ -419,8 +420,47 @@ describe('with the org classification', () => {
     expect(classificationLines(read, detected)).toEqual([
       "classification: 1 field(s) only the source org's classification names, anonymized with the rest (2 Tooling request(s))",
       '  Contact.Title: GDPR',
-      '  Lead: classification not read, its fields stand as the detector names them: INSUFFICIENT_ACCESS',
+      '  classification not read for Lead (INSUFFICIENT_ACCESS): a field the source org alone ' +
+        'classifies as personal in Setup is written as the source holds it. Give the user the ' +
+        'source is read as the permission View Setup and Configuration to have it anonymized',
     ]);
+  });
+});
+
+describe('classificationNotReadOf', () => {
+  const plan = {
+    anonymizationSummary: {
+      orgClassification: {
+        fields: 0,
+        refused: [
+          { objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' },
+          { objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' },
+          { objectApiName: 'Asset', message: 'INSUFFICIENT_ACCESS' },
+        ],
+      },
+    },
+  };
+
+  it('is of the objects the plan writes records of', () => {
+    const writes = {
+      objects: [
+        { objectApiName: 'Lead', rows: 3 },
+        { objectApiName: 'Case', rows: 0 },
+      ],
+    };
+
+    expect(classificationNotReadOf(plan, writes)).toEqual([
+      { objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' },
+    ]);
+  });
+
+  it('is empty of a plan that anonymizes nothing, which asks the org nothing', () => {
+    expect(
+      classificationNotReadOf(
+        { anonymizationSummary: {} },
+        { objects: [{ objectApiName: 'Lead', rows: 3 }] },
+      ),
+    ).toEqual([]);
   });
 });
 

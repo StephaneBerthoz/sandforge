@@ -2656,6 +2656,8 @@
     "piiScanNoReason": "the source org gave no reason",
     "piiClassified": "classified by the org: {{classes}}",
     "piiClassificationUnread": "The source org did not say how it classifies the fields of {{objects}} in Setup: a field it alone classifies as personal is not listed here.",
+    "piiClassificationHeld": "The source org did not say how it classifies the fields of {{objects}} in Setup, and this run anonymizes: a field it alone classifies as personal would be written as the source holds it, so the run is refused. Give the user SandForge connects to the source as the View Setup and Configuration permission and come back to this step, or accept it here.",
+    "piiClassificationAccept": "Write {{objects}} all the same, such a field as the source holds it",
     "mappingForObject": "Fields of",
     "mappingForObjectHint": "Each object carries the mappings and rules made for it. An object with neither is copied field for field.",
     "fieldMappingCount_one": "{{count}} field mapping",
@@ -2890,7 +2892,7 @@
       "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), written as read: {{fields}}. Unticked, the copy would say they chose otherwise.",
       "namesAgain": "The next run reads the same records again, once, to write their texts with the names of {{objects}}: what kept them from being read may pass.",
       "namesRefused": "The next run reads only what changed since this one. Give the user read access to {{objects}}, to their fields and to their records, then use Run full next time to have the texts written.",
-      "classificationUnread": "The source's classification was not read for {{objects}}: their fields are those the detector names."
+      "classificationUnread": "The source's classification was not read for {{objects}}: a field it alone classifies as personal in Setup is written as the source holds it."
     },
     "files": {
       "toggle": "Copy the files of these records",
@@ -7707,14 +7709,14 @@
       },
       "classification": {
         "reading": "Reading how the source org classifies the fields of these objects…",
-        "error": "How the source org classifies its fields could not be read: {{error}}. The fields anonymized are those discovery found.",
+        "error": "How the source org classifies its fields could not be read: {{error}}. The fields anonymized are those discovery found: one the source org alone classifies as personal is written as the source holds it, which the run asks you to accept before it writes.",
         "found_one": "{{formatted}} field classified by the org in Setup, anonymized as the fields discovery found are:",
         "found_other": "{{formatted}} fields classified by the org in Setup, anonymized as the fields discovery found are:",
         "none": "The source org classifies none of these objects' fields as personal in Setup.",
         "requests_one": "Read in {{formatted}} Tooling request.",
         "requests_other": "Read in {{formatted}} Tooling requests.",
         "field": "classified by the org: {{classes}}",
-        "refused": "Not read for {{objects}}: {{message}}. Their fields stand as discovery found them.",
+        "refused": "Not read for {{objects}}: {{message}}. Their fields stand as discovery found them: one the source org alone classifies as personal is written as the source holds it. Give the user the source is read as the View Setup and Configuration permission to have it anonymized.",
         "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too.",
         "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized.",
         "copied": "Classified by the org, copied as the source holds them: {{fields}}. No method replaces a time: to keep one out of the copy, leave the field out of its object's rows.",
@@ -8631,7 +8633,7 @@
       "noWayBackHere": "What this run creates in {{org}} stays there until you delete it in the org itself: SandForge deletes records in a sandbox, a scratch org or a Developer Edition only. Try the run first on a scratch org or a sandbox you can refresh.",
       "orgClassified_one": "{{formatted}} field the source org classifies as personal in Setup is anonymized too, though the detector does not name it.",
       "orgClassified_other": "{{formatted}} fields the source org classifies as personal in Setup are anonymized too, though the detector does not name them.",
-      "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read, so their fields stand as the detector names them: {{message}}",
+      "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read ({{message}}): a field it alone classifies as personal is written as it holds it, which the run asks you to accept before it writes. To have it anonymized, give the user SandForge connects to the source as the View Setup and Configuration permission, then make the plan again.",
       "orgClassifiedHidden_one": "{{formatted}} field the source org classifies is hidden from you: not read, not copied ({{fields}}). Give Read access to it (field-level security) to copy it anonymized.",
       "orgClassifiedHidden_other": "{{formatted}} fields the source org classifies are hidden from you: not read, not copied ({{fields}}). Give Read access to them (field-level security) to copy them anonymized."
     },
@@ -11623,6 +11625,10 @@
     "syncKeyAnonymized": {
       "explanation": "The sync was refused before it wrote anything: it finds the target's records by a field an earlier run anonymized or left out, or whose emails or phone numbers it made unreachable. The copies that run made do not hold the source's value there, so this run would find none of them and write each a second time.",
       "action": "Match the object on a field no run changes or leaves out, such as an External ID. Or delete the records of the run the message names, in History on the Sync page, or under Earlier sessions on the Real-Time tab for a session, then run this one again."
+    },
+    "classificationUnread": {
+      "explanation": "The run was refused before it wrote anything: it anonymizes, and the source org did not say how it classifies the fields of the objects the message names. A field only that classification names as personal would have been written as the source holds it.",
+      "action": "Give the user SandForge connects to the source as the View Setup and Configuration permission, then run it again. Or leave those objects out. Or accept them by name with the box of the wizard's review; a saved configuration or a Quick Sync has none, so build it in the wizard."
     },
     "syncAlreadyRunning": {
       "explanation": "The sync was not started: another run of this configuration into this org has not ended — from the page, a schedule, a pipeline or another window — and both would create the same records. Nothing was written.",

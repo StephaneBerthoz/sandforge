@@ -108,6 +108,12 @@ export interface EnvForgeAccept extends EnvAccept {
    * real people's data written into the org to fill, reviewed in the file.
    */
   realData?: boolean;
+  /**
+   * `--accept-unread-classification`: the objects cloned, by API name, although
+   * the source org does not say how it classifies their fields: a field it
+   * alone names personal is then written as read.
+   */
+  unreadClassification?: string[];
 }
 
 /** A replay resource's acceptances: those of every resource, and what DataOps changed since. */
@@ -623,6 +629,8 @@ export interface EnvForgeRun {
   acceptAutomation: boolean;
   /** A production source cloned without anonymization: accepted in the file. */
   acceptRealData: boolean;
+  /** The objects cloned without the source's classification of their fields. Only when accepted. */
+  acceptUnreadClassification?: string[];
 }
 
 // ─── The state (state.json, version 1) ──────────────────────────────────────

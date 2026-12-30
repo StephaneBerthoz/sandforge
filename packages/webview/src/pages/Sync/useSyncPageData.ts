@@ -113,6 +113,8 @@ interface SyncDraftState {
   keepContactPoints?: boolean;
   /** Anonymize recognized personal fields (`SyncConfig.anonymize`). Absent where the mode decides. */
   anonymize?: boolean;
+  /** The objects accepted without the source's classification. Absent when none is, and from older drafts. */
+  acceptUnreadClassification?: string[];
   objectEntries: ObjectSetEntry[];
   /**
    * Field mappings, per object.
@@ -235,6 +237,14 @@ export interface SyncPageData {
   filesAsIs: boolean;
   /** Accept the files as they are, or not. */
   setFilesAsIs: (on: boolean) => void;
+  /**
+   * The objects a run that anonymizes writes although the source did not say
+   * how it classifies their fields (`SyncConfig.acceptUnreadClassification`):
+   * it is refused for them without it.
+   */
+  acceptedUnread: readonly string[];
+  /** Accept these objects without their classification, or no longer. */
+  acceptUnread: (objects: readonly string[], on: boolean) => void;
   /**
    * The objects a delta run cannot write, by API name: those written by
    * insert or delete. The run is refused for them, so the wizard does not go
@@ -487,6 +497,9 @@ function orgOfSaved(
 /** One shared empty list: a fresh `[]` per render would retrigger every memo. */
 const EMPTY_MAPPINGS: FieldMapping[] = [];
 
+/** No object: one list, as the others below. */
+const NO_OBJECT: readonly string[] = [];
+
 /** No object the target takes none of: one list, so the picker's props stay the same. */
 const NO_UNWRITABLE: NonNullable<SyncDescribeGlobalResponse['payload']['unwritable']> = [];
 
@@ -669,6 +682,15 @@ export function useSyncPageData(): SyncPageData {
   const [filesAsIs, setFilesAsIs] = useState<boolean>(
     initialDraft.current.files?.acceptedAsIs === true,
   );
+  const [acceptedUnread, setAcceptedUnread] = useState<readonly string[]>(
+    initialDraft.current.acceptUnreadClassification ?? NO_OBJECT,
+  );
+  const acceptUnread = useCallback((objects: readonly string[], on: boolean) => {
+    setAcceptedUnread((prev) => {
+      const others = prev.filter((name) => !objects.includes(name));
+      return on ? [...others, ...objects] : others;
+    });
+  }, []);
   /**
    * What the configuration carries of the files: the caps while on, and
    * their acceptance as they are when given; nothing while off.
@@ -753,6 +775,7 @@ export function useSyncPageData(): SyncPageData {
       files,
       ...(keepContactPoints ? { keepContactPoints: true } : {}),
       ...(anonymize !== undefined ? { anonymize } : {}),
+      ...(acceptedUnread.length > 0 ? { acceptUnreadClassification: [...acceptedUnread] } : {}),
       conflictStrategy,
       sourceOrgId,
       targetOrgId,
@@ -768,6 +791,7 @@ export function useSyncPageData(): SyncPageData {
     files,
     keepContactPoints,
     anonymize,
+    acceptedUnread,
     conflictStrategy,
     sourceOrgId,
     targetOrgId,
@@ -906,6 +930,10 @@ export function useSyncPageData(): SyncPageData {
   const sentMappings = objectEntries.map(
     (entry) => mappingsByObject[entry.objectApiName] ?? EMPTY_MAPPINGS,
   );
+  // Of an object taken off the set, nothing is left accepted.
+  const sentAccepted = objectEntries
+    .map((entry) => entry.objectApiName)
+    .filter((name) => acceptedUnread.includes(name));
   const configFingerprint = JSON.stringify({
     sourceOrgId,
     targetOrgId,
@@ -915,6 +943,7 @@ export function useSyncPageData(): SyncPageData {
     files,
     keepContactPoints,
     anonymize,
+    acceptUnreadClassification: sentAccepted,
     conflictStrategy: sentStrategy,
     objectEntries,
     mappings: sentMappings,
@@ -958,6 +987,7 @@ export function useSyncPageData(): SyncPageData {
     files,
     keepContactPoints,
     anonymize,
+    acceptUnreadClassification: sentAccepted,
     conflictStrategy: sentStrategy,
     objectEntries,
     mappings: sentMappings,
@@ -1084,6 +1114,8 @@ export function useSyncPageData(): SyncPageData {
 
   const handleSourceOrgChange = useCallback((orgId: string) => {
     setSourceOrgId(orgId);
+    // Accepted of what another org did not say of its fields.
+    setAcceptedUnread(NO_OBJECT);
   }, []);
 
   const handleTargetOrgChange = (orgId: string) => {
@@ -1208,6 +1240,7 @@ export function useSyncPageData(): SyncPageData {
     (pick: { sourceOrgId: string; targetOrgId: string; objects: string[] }) => {
       setOpenedConfig(null);
       setSourceOrgId(pick.sourceOrgId);
+      setAcceptedUnread(NO_OBJECT);
       setTargetOrgId(pick.targetOrgId);
       setMode('full');
       setObjectEntries(
@@ -1244,6 +1277,9 @@ export function useSyncPageData(): SyncPageData {
     ...(keepContactPoints ? { keepContactPoints: true } : {}),
     // Sent only when said: absent, the run's mode decides wherever it runs.
     ...(anonymize !== undefined ? { anonymize } : {}),
+    // Sent only when accepted: absent, a run that anonymizes is refused for
+    // an object whose classification the source does not give.
+    ...(sentAccepted.length > 0 ? { acceptUnreadClassification: sentAccepted } : {}),
     objects: objectEntries.map((entry, index): SyncObjectConfig => ({
       objectApiName: entry.objectApiName,
       operation: entry.operation,
@@ -1475,6 +1511,7 @@ export function useSyncPageData(): SyncPageData {
     setFilesAsIs(false);
     setKeepContactPoints(false);
     setAnonymize(undefined);
+    setAcceptedUnread(NO_OBJECT);
     setConflictStrategy('source_wins');
     setCurrentStep(SYNC_STEP.select);
   };
@@ -1640,6 +1677,8 @@ export function useSyncPageData(): SyncPageData {
     setFileCap,
     filesAsIs,
     setFilesAsIs,
+    acceptedUnread,
+    acceptUnread,
     deltaBlockers,
     conflictStrategy,
     setConflictStrategy,

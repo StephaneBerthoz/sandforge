@@ -717,6 +717,37 @@ export const forgeLeftOutObjectSchema = z.object({
  */
 export const FORGE_LEFT_OUT_MAX = 50_000;
 
+/** An object and a field of it, with how the org classifies it, as a read of the classification names one. */
+const classifiedFieldSchema = z.object({
+  objectApiName: z.string().max(80),
+  fieldApiName: z.string().max(80),
+  classification: orgFieldClassificationSchema,
+});
+
+/**
+ * Zod schema for ForgeClassificationRead. Kept through the parse: without it
+ * a run did not know that the source org had refused to say how it classifies
+ * an object, and wrote what that alone names as personal without a question.
+ */
+export const forgeClassificationReadSchema = z.object({
+  readFor: z.array(z.string().max(80)).max(2_000).optional(),
+  requests: z.number().int().nonnegative(),
+  refused: z
+    .array(
+      z.object({
+        objectApiName: z.string().max(80),
+        // Cut rather than refused: the length of an org's answer stops no run.
+        message: z.string().overwrite((text) => text.slice(0, 2_000)),
+      }),
+    )
+    .max(2_000),
+  hidden: z.array(classifiedFieldSchema).max(20_000).optional(),
+  copied: z
+    .array(classifiedFieldSchema.extend({ kind: z.enum(['checkbox', 'optOut', 'time']) }))
+    .max(20_000)
+    .optional(),
+});
+
 /**
  * Zod schema for ForgeGraph — bounded by .max() on nodes/edges to block
  * a forged payload from triggering O(n²) or recursive algorithms (Tarjan
@@ -737,6 +768,8 @@ export const forgeGraphSchema = z.object({
   withoutEdges: z.literal(true).optional(),
   // Of the graph a run keeps, read back from its journal to take it up.
   leftAsChosen: z.literal(true).optional(),
+  // What Review read of the source org, asked about before the run writes.
+  classification: forgeClassificationReadSchema.optional(),
 });
 
 // A run's result has no schema, on purpose. Nothing parses one: the extension

@@ -426,6 +426,29 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     expect((await history())[0]?.graph.classification?.refused).toEqual(notRead);
   });
 
+  it('asks a run that takes up no other before it writes what the org alone may classify as personal', async () => {
+    // Review named the objects, and the run wrote such a field as the source
+    // holds it with no more than that.
+    const refused = [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }];
+    const graph: ForgeGraph = {
+      ...(await nothingSelected()),
+      classification: { requests: 0, refused },
+    };
+    answer = false;
+    const { code } = await answered<{ code: string }>(
+      'forge:execute',
+      { graph, config: CONFIG },
+      'forge:execute:error',
+    );
+    expect(code).toBe('WRITE_DECLINED');
+    expect(writeQuestion()?.classificationNotRead).toEqual(refused);
+    expect(sent).toEqual([]);
+
+    answer = true;
+    await answered('forge:execute', { graph, config: CONFIG }, 'forge:execute:response');
+    expect(sent.map(({ object }) => object)).toEqual(['Account', 'Contact', 'Contact']);
+  });
+
   it('goes on as it began with a run of this version, whose fields its person left', async () => {
     contacts = 'aborted';
     const graph = await nothingSelected();

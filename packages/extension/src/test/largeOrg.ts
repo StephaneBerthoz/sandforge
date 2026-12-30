@@ -729,7 +729,11 @@ export function countingConnection(org: LargeOrg, describes: RealDescribesOption
       calls.limits++;
       return { DataStorageMB: { Max: 200, Remaining: 25 } };
     },
-    tooling: { describeGlobal: async () => ({ sobjects: [] }) },
+    tooling: {
+      describeGlobal: async () => ({ sobjects: [] }),
+      // Its admin classified none of its fields.
+      query: async () => ({ records: [], totalSize: 0, done: true as const }),
+    },
   };
   /** Every call so far. */
   const total = (): number =>

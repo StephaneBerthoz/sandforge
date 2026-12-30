@@ -1393,6 +1393,7 @@ describe('SyncRunAnonymizer', () => {
       saltFingerprint: fingerprintOf(SALT),
       saltSource: 'file',
       classificationUnread: ['Lead'],
+      classificationAnswers: { Lead: 'INSUFFICIENT_ACCESS' },
     });
     expect(run.report(false).values).toBeUndefined();
   });
@@ -1677,6 +1678,7 @@ describe('syncAnonymizationLines', () => {
       saltFingerprint: 'a1b2c3d4e5f6',
       saltSource: 'run',
       classificationUnread: ['Lead'],
+      classificationAnswers: { Lead: 'QUERY_TIMEOUT' },
     });
 
     expect(lines).toEqual([
@@ -1685,8 +1687,9 @@ describe('syncAnonymizationLines', () => {
       '  pseudonyms keyed by the salt a1b2c3d4e5f6 (none kept: drawn for this run alone, the ' +
         'next run gives the same values other pseudonyms)',
       "  Contact.Ext_Email__c: personal, written as read: the write matches the target's records on it",
-      '  classification not read for Lead: their fields stand as the detector and the mode ' +
-        'everything name them',
+      '  classification not read for Lead (QUERY_TIMEOUT): a field the source org alone ' +
+        'classifies as personal in Setup is written as the source holds it. Give the user the ' +
+        'source is read as the permission View Setup and Configuration to have it anonymized',
     ]);
   });
 

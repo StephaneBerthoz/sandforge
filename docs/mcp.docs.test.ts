@@ -403,7 +403,9 @@ describe('docs/mcp.md', () => {
     // Given by the line of its tool, or by the one the writes that take
     // every acceptance share.
     expect(
-      SERVER.split("...(args.muteAutomation === true ? ['--mute-automation'] : []),"),
+      (SERVER + CLONE_ACCEPTED).split(
+        "...(args.muteAutomation === true ? ['--mute-automation'] : []),",
+      ),
     ).toHaveLength(7);
     expect(SERVER.match(/\.\.\.accordLine\(args\)/g)).toHaveLength(7);
     expect(rule).toContain("the script's line calls this script's own");

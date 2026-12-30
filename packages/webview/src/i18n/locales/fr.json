@@ -2656,6 +2656,8 @@
     "piiScanNoReason": "l'org source n'a pas donné de raison",
     "piiClassified": "classé par l'org : {{classes}}",
     "piiClassificationUnread": "L'org source n'a pas dit comment elle classe les champs de {{objects}} dans la Configuration : un champ qu'elle seule classe comme personnel n'est pas listé ici.",
+    "piiClassificationHeld": "L'org source n'a pas dit comment elle classe les champs de {{objects}} dans la Configuration, et cette exécution anonymise : un champ qu'elle seule classe comme personnel serait écrit tel que la source le détient, et l'exécution est donc refusée. Donnez à l'utilisateur avec lequel SandForge se connecte à la source l'autorisation « Afficher la configuration » (View Setup and Configuration) et revenez à cette étape, ou acceptez-le ici.",
+    "piiClassificationAccept": "Écrire {{objects}} quand même, un tel champ tel que la source le détient",
     "mappingForObject": "Champs de",
     "mappingForObjectHint": "Chaque objet porte les mappings et les règles créés pour lui. Un objet qui n'en a pas est copié champ pour champ.",
     "fieldMappingCount_one": "{{count}} mapping de champ",
@@ -2890,7 +2892,7 @@
       "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), écrites telles que lues : {{fields}}. Si elles étaient décochées, la copie dirait qu'elle a choisi autre chose.",
       "namesAgain": "La prochaine exécution relit les mêmes enregistrements, une fois, pour écrire leurs textes avec les noms de {{objects}} : ce qui a empêché de les lire est peut-être passager.",
       "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}}, de leurs champs et de leurs enregistrements, puis cliquez sur « Tout relire la prochaine fois » pour que les textes soient écrits.",
-      "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : leurs champs sont ceux que le détecteur nomme."
+      "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : un champ qu'elle seule classe comme personnel dans la Configuration est écrit tel que la source le détient."
     },
     "files": {
       "toggle": "Copier les fichiers de ces enregistrements",
@@ -7707,14 +7709,14 @@
       },
       "classification": {
         "reading": "Lecture de la classification que l'org source donne aux champs de ces objets…",
-        "error": "La classification des champs par l'org source n'a pas pu être lue : {{error}}. Les champs anonymisés sont ceux que la découverte a trouvés.",
+        "error": "La classification des champs par l'org source n'a pas pu être lue : {{error}}. Les champs anonymisés sont ceux que la découverte a trouvés : un champ que l'org source seule classe comme personnel est écrit tel que la source le détient, ce que l'exécution vous demande d'accepter avant d'écrire.",
         "found_one": "{{formatted}} champ classé par l'org dans la Configuration, anonymisé comme les champs trouvés par la découverte :",
         "found_other": "{{formatted}} champs classés par l'org dans la Configuration, anonymisés comme les champs trouvés par la découverte :",
         "none": "L'org source ne classe aucun champ de ces objets comme personnel dans la Configuration.",
         "requests_one": "Lu en {{formatted}} requête Tooling.",
         "requests_other": "Lu en {{formatted}} requêtes Tooling.",
         "field": "classé par l'org : {{classes}}",
-        "refused": "Non lue pour {{objects}} : {{message}}. Leurs champs restent ceux que la découverte a trouvés.",
+        "refused": "Non lue pour {{objects}} : {{message}}. Leurs champs restent ceux que la découverte a trouvés : un champ que l'org source seule classe comme personnel est écrit tel que la source le détient. Donnez à l'utilisateur sous lequel la source est lue l'autorisation « Afficher la configuration » (View Setup and Configuration) pour qu'il soit anonymisé.",
         "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi.",
         "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
         "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet.",
@@ -8631,7 +8633,7 @@
       "noWayBackHere": "Ce que cette exécution crée dans {{org}} y reste tant que vous ne le supprimez pas depuis l'org elle-même : SandForge ne supprime des enregistrements que dans une sandbox, une scratch org ou une Developer Edition. Essayez d'abord l'exécution sur une scratch org ou une sandbox que vous pouvez rafraîchir.",
       "orgClassified_one": "{{formatted}} champ que l'org source classe comme personnel dans la Configuration est anonymisé aussi, bien que le détecteur ne le repère pas.",
       "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans la Configuration sont anonymisés aussi, bien que le détecteur ne les repère pas.",
-      "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}",
+      "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue ({{message}}) : un champ qu'elle seule classe comme personnel est écrit tel qu'elle le détient, ce que l'exécution vous demande d'accepter avant d'écrire. Pour qu'il soit anonymisé, donnez à l'utilisateur avec lequel SandForge se connecte à la source l'autorisation « Afficher la configuration » (View Setup and Configuration), puis refaites le plan.",
       "orgClassifiedHidden_one": "{{formatted}} champ que l'org source classe est caché pour vous : ni lu, ni copié ({{fields}}). Donnez à votre utilisateur l'accès en lecture à ce champ (sécurité au niveau du champ) pour le copier anonymisé.",
       "orgClassifiedHidden_other": "{{formatted}} champs que l'org source classe sont cachés pour vous : ni lus, ni copiés ({{fields}}). Donnez à votre utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés."
     },
@@ -11623,6 +11625,10 @@
     "syncKeyAnonymized": {
       "explanation": "La synchronisation a été refusée avant d'écrire quoi que ce soit : elle retrouve les enregistrements de la cible par un champ qu'une exécution précédente a anonymisé ou laissé de côté, ou dont elle a rendu les e-mails ou les numéros de téléphone injoignables. Les copies faites par cette exécution n'y détiennent pas la valeur de la source : celle-ci n'en retrouverait aucune et les écrirait une seconde fois.",
       "action": "Appariez l'objet sur un champ qu'aucune exécution ne modifie ni ne laisse de côté, comme un ID externe. Ou supprimez les enregistrements de l'exécution que nomme le message, dans l'Historique de la page Sync ou, pour une session, sous Sessions précédentes dans l'onglet Temps réel, puis relancez celle-ci."
+    },
+    "classificationUnread": {
+      "explanation": "L'exécution a été refusée avant d'écrire quoi que ce soit : elle anonymise, et l'org source n'a pas dit comment elle classe les champs des objets que nomme le message. Un champ que seule cette classification désigne comme personnel aurait été écrit tel que la source le détient.",
+      "action": "Donnez à l'utilisateur avec lequel SandForge se connecte à la source l'autorisation « Afficher la configuration », puis relancez. Ou laissez ces objets de côté. Ou acceptez-les par leur nom avec la case de l'étape Vérification de l'assistant ; une configuration enregistrée ou un Sync rapide n'en a pas : refaites-la dans l'assistant."
     },
     "syncAlreadyRunning": {
       "explanation": "La synchronisation n'a pas démarré : une autre exécution de cette configuration dans cette org n'est pas terminée — depuis la page, une planification, un pipeline ou une autre fenêtre — et les deux créeraient les mêmes enregistrements. Rien n'a été écrit.",

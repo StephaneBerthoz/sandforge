@@ -377,6 +377,21 @@ describe('clone_org_plan', () => {
     await c.close();
   });
 
+  it('gives the dry run, and the run of its plan, the objects accepted without their classification', async () => {
+    const { run, ran } = cloneScript();
+    const c = client(run);
+
+    const { id } = await planned(c, { acceptUnreadClassification: ['Contact', 'Dossier__c'] });
+    await c.call('clone_org', { plan: id, confirm: 'TGT' });
+
+    const lines = ran.map(({ args }) => args.join(' ')).filter((line) => /--depth all/.test(line));
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).toContain('--accept-unread-classification Contact,Dossier__c');
+    }
+    await c.close();
+  });
+
   it('keeps the plan of a sample that would go: a receipt and a copy of its ids held to its SHA-256, its owner’s alone, and says its question and the call that writes it', async () => {
     const drawn = await drawnPlan();
     const { run } = cloneScript((args) =>

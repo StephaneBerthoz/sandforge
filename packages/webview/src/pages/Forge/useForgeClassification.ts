@@ -75,8 +75,8 @@ export function objectsToClassify(
  *
  * Only the answer to the last request counts: one that comes back for an
  * earlier graph would put its fields on this one. A read that fails is not
- * made again here, and lets the run go; an object put back in the run after it
- * is read all the same.
+ * made again here, and the run asks about its objects before it writes; an
+ * object put back in the run after it is read all the same.
  */
 export function useForgeClassification(): ForgeClassificationState {
   const config = useForgeStore((s) => s.config);

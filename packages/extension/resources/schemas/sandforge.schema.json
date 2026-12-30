@@ -806,6 +806,20 @@
                     "type": "boolean",
                     "markdownDescription": "`true`: clone a source that is a production org without anonymizing it, real people’s data written as read into an org built for tests. Without it, `false` by default, such a source is refused unless the resource gives `anonymize`. Emails and phone numbers are neutralized either way, unless `keepContactPoints: true`.",
                     "description": "`true`: clone a source that is a production org without anonymizing it, real people’s data written as read into an org built for tests. Without it, `false` by default, such a source is refused unless the resource gives `anonymize`. Emails and phone numbers are neutralized either way, unless `keepContactPoints: true`."
+                  },
+                  "unreadClassification": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                      "markdownDescription": "Of a resource that anonymizes, the objects it clones, by API name, 50 at most, although the source org does not say how it classifies their fields in Setup: a field that classification alone names as personal is then written as the source holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the source is read as has the permission View Setup and Configuration.",
+                      "description": "Of a resource that anonymizes, the objects it clones, by API name, 50 at most, although the source org does not say how it classifies their fields in Setup: a field that classification alone names as personal is then written as the source holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the source is read as has the permission View Setup and Configuration."
+                    },
+                    "markdownDescription": "Of a resource that anonymizes, the objects it clones, by API name, 50 at most, although the source org does not say how it classifies their fields in Setup: a field that classification alone names as personal is then written as the source holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the source is read as has the permission View Setup and Configuration.",
+                    "description": "Of a resource that anonymizes, the objects it clones, by API name, 50 at most, although the source org does not say how it classifies their fields in Setup: a field that classification alone names as personal is then written as the source holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the source is read as has the permission View Setup and Configuration."
                   }
                 },
                 "additionalProperties": false,

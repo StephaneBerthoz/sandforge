@@ -44,7 +44,7 @@ export interface PersonalFieldsReads {
   ): Promise<ForgeClassificationResult | undefined>;
 }
 
-/** What a run that takes another up says in its question: `copied`, and what the org did not say. */
+/** What a run says in its question of the run it takes up, and of what the org did not say. */
 type SaidBeforeItWrites = Pick<WriteConfirmation, 'copiedAsReadBefore' | 'classificationNotRead'>;
 
 /** What a run goes on with, once the one it takes up was looked at. */
@@ -142,6 +142,8 @@ export function asItBegan(sent: ForgeGraph, entry: ForgeGraph, begun: ForgeGraph
  *
  * One that takes up no other goes on with the graph it is handed, marked: the
  * fields it leaves are those its person left ({@link ForgeGraph.leftAsChosen}).
+ * The objects whose classification the source org did not give are asked about
+ * before it writes: Review names them, and nobody has accepted them yet.
  *
  * One that takes up a run so marked goes on with that run's fields. One that
  * takes up any other has them read again, in its mode: a field that run's graph
@@ -164,7 +166,16 @@ export async function anonymizationTakenUp(
   if (!config.anonymizePII) return { graph, setUpWith: graph, requests: 0 };
   if (line.length === 0) {
     const marked: ForgeGraph = { ...graph, leftAsChosen: true };
-    return { graph: marked, setUpWith: marked, requests: 0 };
+    const written = new Set(graph.nodes.flatMap((n) => (n.included ? [n.objectApiName] : [])));
+    const unread = (graph.classification?.refused ?? []).filter((o) =>
+      written.has(o.objectApiName),
+    );
+    return {
+      graph: marked,
+      setUpWith: marked,
+      ...(unread.length > 0 ? { ask: { classificationNotRead: unread } } : {}),
+      requests: 0,
+    };
   }
   const told = line.find((run) => run.graph.leftAsChosen === true);
   if (told) {

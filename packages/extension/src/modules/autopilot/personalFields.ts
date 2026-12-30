@@ -31,6 +31,11 @@ import type {
   ObjectClassification,
   OrgClassificationRead,
 } from '../../core/precheck/readOrgClassification.js';
+import {
+  unreadClassificationsOf,
+  unreadGoesAsReadWords,
+  type UnreadClassification,
+} from '../../core/precheck/unreadClassification.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import { everythingKindOf, isOnlyACount, isPersonalNumber } from '../dataops/everyPersonalField.js';
@@ -455,10 +460,7 @@ export function withClassificationRefusals<
   read: OrgClassificationRead | undefined,
   describes?: ReadonlyMap<ApiName, ObjectDescribeResult>,
 ): P {
-  const refused = [...(read?.objects ?? new Map<string, ObjectClassification>())].flatMap(
-    ([objectApiName, object]) =>
-      object.refused !== undefined ? [{ objectApiName, message: object.refused }] : [],
-  );
+  const refused = unreadClassificationsOf(read);
   const hidden = hiddenOf(read, describes).map(({ objectApiName, fieldApiName }) => ({
     objectApiName,
     fieldApiName,
@@ -476,6 +478,24 @@ export function withClassificationRefusals<
       },
     },
   };
+}
+
+/**
+ * The objects a plan writes records of whose classification the org did not
+ * give: a field it alone names personal there goes as read, so the run waits
+ * for them to be accepted by name.
+ *
+ * @param plan - What the plan says of the read ({@link withClassificationRefusals}).
+ * @param writes - The records it writes, by object.
+ */
+export function classificationNotReadOf(
+  plan: { anonymizationSummary: Pick<AnonymizationSummary, 'orgClassification'> },
+  writes: { objects: ReadonlyArray<{ objectApiName: string; rows: number }> },
+): UnreadClassification[] {
+  const written = new Set(writes.objects.flatMap((o) => (o.rows > 0 ? [o.objectApiName] : [])));
+  return (plan.anonymizationSummary.orgClassification?.refused ?? []).flatMap((o) =>
+    written.has(o.objectApiName) ? [{ objectApiName: o.objectApiName, message: o.message }] : [],
+  );
 }
 
 /**
@@ -549,13 +569,8 @@ export function classificationLines(
     const label = org ? orgClassificationLabel(org.classification) : d.piiCategory;
     lines.push(`  ${d.objectApiName}.${d.fieldApiName}: ${label}`);
   }
-  for (const [objectApiName, object] of read.objects) {
-    if (object.refused === undefined) continue;
-    lines.push(
-      `  ${objectApiName}: classification not read, its fields stand as the detector names ` +
-        `them: ${object.refused}`,
-    );
-  }
+  const unread = unreadClassificationsOf(read);
+  if (unread.length > 0) lines.push(`  ${unreadGoesAsReadWords(unread)}`);
   for (const hidden of hiddenOf(read, describes)) lines.push(hiddenClassifiedLine(hidden));
   return lines;
 }

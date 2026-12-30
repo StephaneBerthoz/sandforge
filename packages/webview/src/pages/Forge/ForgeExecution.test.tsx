@@ -299,7 +299,7 @@ describe('ForgeExecution', () => {
       render(<ForgeExecution />);
 
       expect(screen.getByTestId('anonymization-classification-refused').textContent).toBe(
-        'Not read for Account: INSUFFICIENT_ACCESS. Their fields stand as discovery found them.',
+        'Not read for Account: INSUFFICIENT_ACCESS. Their fields stand as discovery found them: one the source org alone classifies as personal is written as the source holds it. Give the user the source is read as the View Setup and Configuration permission to have it anonymized.',
       );
     });
 

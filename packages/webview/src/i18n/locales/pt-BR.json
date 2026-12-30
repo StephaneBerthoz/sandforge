@@ -2656,6 +2656,8 @@
     "piiScanNoReason": "a org de origem não informou o motivo",
     "piiClassified": "classificado pela org: {{classes}}",
     "piiClassificationUnread": "A org de origem não informou como classifica os campos de {{objects}} na Configuração: um campo que só ela classifica como pessoal não aparece nesta lista.",
+    "piiClassificationHeld": "A org de origem não informou como classifica os campos de {{objects}} na Configuração, e esta execução anonimiza: um campo que só ela classifica como pessoal seria gravado como a origem o guarda, por isso a execução é recusada. Conceda ao usuário com o qual o SandForge se conecta à origem a permissão Ver configuração (View Setup and Configuration) e volte a esta etapa, ou aceite aqui.",
+    "piiClassificationAccept": "Gravar {{objects}} mesmo assim, um campo desses como a origem o guarda",
     "mappingForObject": "Campos de",
     "mappingForObjectHint": "Cada objeto carrega os mapeamentos e regras criados para ele. Um objeto sem nenhum é copiado campo a campo.",
     "fieldMappingCount_one": "{{count}} mapeamento de campo",
@@ -2890,7 +2892,7 @@
       "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), gravadas como lidas: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa.",
       "namesAgain": "A próxima execução lê os mesmos registros de novo, uma vez, para gravar seus textos com os nomes de {{objects}}: o que impediu a leitura pode passar.",
       "namesRefused": "A próxima execução lê apenas o que mudou desde esta. Dê ao usuário acesso de leitura a {{objects}}, aos seus campos e aos seus registros e use Executar completo na próxima vez para que os textos sejam gravados.",
-      "classificationUnread": "A classificação da origem não foi lida para {{objects}}: seus campos são os que o detector nomeia."
+      "classificationUnread": "A classificação da origem não foi lida para {{objects}}: um campo que só ela classifica como pessoal na Configuração é gravado como a origem o guarda."
     },
     "files": {
       "toggle": "Copiar os arquivos destes registros",
@@ -7707,14 +7709,14 @@
       },
       "classification": {
         "reading": "Lendo como a org de origem classifica os campos destes objetos…",
-        "error": "Não foi possível ler como a org de origem classifica seus campos: {{error}}. Os campos anonimizados são os que a descoberta encontrou.",
+        "error": "Não foi possível ler como a org de origem classifica seus campos: {{error}}. Os campos anonimizados são os que a descoberta encontrou: um que só a org de origem classifica como pessoal é gravado como a origem o guarda, o que a execução pede que você aceite antes de gravar.",
         "found_one": "{{formatted}} campo classificado pela org na Configuração, anonimizado como os campos que a descoberta encontrou:",
         "found_other": "{{formatted}} campos classificados pela org na Configuração, anonimizados como os campos que a descoberta encontrou:",
         "none": "A org de origem não classifica como pessoal na Configuração nenhum campo destes objetos.",
         "requests_one": "Lido com {{formatted}} solicitação Tooling.",
         "requests_other": "Lido com {{formatted}} solicitações Tooling.",
         "field": "classificado pela org: {{classes}}",
-        "refused": "Não lido para {{objects}}: {{message}}. Seus campos ficam como a descoberta os encontrou.",
+        "refused": "Não lido para {{objects}}: {{message}}. Seus campos ficam como a descoberta os encontrou: um que só a org de origem classifica como pessoal é gravado como a origem o guarda. Conceda ao usuário com o qual a origem é lida a permissão Ver configuração (View Setup and Configuration) para que ele seja anonimizado.",
         "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza.",
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados.",
         "copied": "Classificados pela org, copiados como a origem os contém: {{fields}}. Nenhum método substitui um horário: para manter um deles fora da cópia, deixe o campo fora das linhas do seu objeto.",
@@ -8631,7 +8633,7 @@
       "noWayBackHere": "O que esta execução cria em {{org}} fica lá até que você o exclua na própria org: o SandForge só exclui registros em uma sandbox, uma scratch org ou uma Developer Edition. Teste primeiro a execução em uma scratch org ou em uma sandbox que você possa atualizar.",
       "orgClassified_one": "{{formatted}} campo que a org de origem classifica como pessoal na Configuração também é anonimizado, embora o detector não o identifique.",
       "orgClassified_other": "{{formatted}} campos que a org de origem classifica como pessoais na Configuração também são anonimizados, embora o detector não os identifique.",
-      "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}",
+      "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}} ({{message}}): um campo que só ela classifica como pessoal é gravado como ela o guarda, o que a execução pede que você aceite antes de gravar. Para que ele seja anonimizado, conceda ao usuário com o qual o SandForge se conecta à origem a permissão Ver configuração (View Setup and Configuration) e refaça o plano.",
       "orgClassifiedHidden_one": "{{formatted}} campo que a org de origem classifica está oculto para você: nem lido, nem copiado ({{fields}}). Dê acesso de leitura a ele (segurança em nível de campo) para copiá-lo anonimizado.",
       "orgClassifiedHidden_other": "{{formatted}} campos que a org de origem classifica estão ocultos para você: nem lidos, nem copiados ({{fields}}). Dê acesso de leitura a eles (segurança em nível de campo) para copiá-los anonimizados."
     },
@@ -11623,6 +11625,10 @@
     "syncKeyAnonymized": {
       "explanation": "A sincronização foi recusada antes de gravar qualquer coisa: ela encontra os registros do destino por um campo que uma execução anterior anonimizou ou deixou de fora, ou cujos e-mails ou números de telefone ela tornou inalcançáveis. As cópias que aquela execução fez não têm ali o valor da origem: esta não encontraria nenhuma e gravaria cada uma pela segunda vez.",
       "action": "Faça a correspondência do objeto por um campo que nenhuma execução altera nem deixa de fora, como um ID externo. Ou exclua os registros da execução que a mensagem nomeia, no Histórico da página Sync ou, no caso de uma sessão, em Sessões anteriores na aba Tempo real, e execute esta de novo."
+    },
+    "classificationUnread": {
+      "explanation": "A execução foi recusada antes de gravar qualquer coisa: ela anonimiza, e a org de origem não informou como classifica os campos dos objetos que a mensagem nomeia. Um campo que só essa classificação aponta como pessoal teria sido gravado como a origem o guarda.",
+      "action": "Conceda ao usuário com o qual o SandForge se conecta à origem a permissão Ver configuração e execute de novo. Ou deixe esses objetos de fora. Ou aceite-os pelo nome com a caixa da etapa “Revisar” do assistente; uma configuração salva ou um Sync rápido não a tem: monte-a no assistente."
     },
     "syncAlreadyRunning": {
       "explanation": "A sincronização não foi iniciada: outra execução desta configuração nesta org não terminou — pela página, por um agendamento, por um pipeline ou por outra janela — e as duas criariam os mesmos registros. Nada foi gravado.",

@@ -156,8 +156,9 @@ function startDirectRun(): void {
 /**
  * Take what the source org answered a Clone directly of how it classifies
  * its fields, and start the run. A read that failed whole starts it too, as
- * Review lets a run go and the command line does, each object kept as one
- * the org did not answer for: the execution screen and the results name them.
+ * Review lets a run go, each object kept as one the org did not answer for:
+ * the run asks about them before it writes, and the execution screen and the
+ * results name them.
  */
 function takeDirectClassification(type: string, correlationId: unknown, payload: unknown): void {
   const store = useForgeStore.getState();

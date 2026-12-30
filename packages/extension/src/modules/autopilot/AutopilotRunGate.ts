@@ -485,6 +485,12 @@ export interface AutopilotGateInput {
   /** The runs kept that could not be read: one may have made such copies, and the plan is asked about it. */
   earlierRunsUnread?: EarlierRunsUnread;
   /**
+   * Of a plan that anonymizes, the objects whose classification the source
+   * org did not give: a field it alone names personal is written there as
+   * read, and the plan is asked about them.
+   */
+  classificationNotRead?: WriteConfirmation['classificationNotRead'];
+  /**
    * The source the run reads its records from: a plan whose reads take more
    * of its daily API requests than it has left is refused. Absent, the
    * source is not judged.
@@ -612,6 +618,7 @@ export async function gateAutopilotWrite(
   // them or would not say: the answer to the question sends them.
   const emailsGate = input.runEmails?.gate;
   const delivered = emailsGate?.verdict === 'asks';
+  const { classificationNotRead = [] } = input;
   // The checkpoint asked first is taken once the plan may write: after its
   // question, before the lease its caller takes.
   const go = async (asked: boolean): Promise<AutopilotCheckpointGateOutcome> => {
@@ -635,6 +642,7 @@ export async function gateAutopilotWrite(
     sourceNear === undefined &&
     input.earlierCopies?.asked !== true &&
     input.earlierRunsUnread === undefined &&
+    classificationNotRead.length === 0 &&
     !delivered
   ) {
     return go(false);
@@ -659,6 +667,7 @@ export async function gateAutopilotWrite(
     ...(checkpoint !== undefined ? { checkpoint } : {}),
     ...(input.earlierCopies ? { earlierCopies: input.earlierCopies } : {}),
     ...(input.earlierRunsUnread ? { earlierRunsUnread: input.earlierRunsUnread } : {}),
+    ...(classificationNotRead.length > 0 ? { classificationNotRead } : {}),
     ...emailsGate?.confirmation,
   });
   if (answer === 'confirmed') return go(true);
