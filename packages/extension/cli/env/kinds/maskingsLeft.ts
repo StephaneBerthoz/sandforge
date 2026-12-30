@@ -2,10 +2,10 @@
  * What the plan of a mask resource says of the maskings its store keeps
  * stopped before their end: one its rules, its object or its condition were
  * changed after, which a run of the resource as the file gives it now does
- * not carry on.
+ * not carry on. And of those another process still writes.
  *
- * A run forgot it, and the plan said nothing of it: the records it left kept
- * their values, in an environment said applied.
+ * A run forgot the first, and the plan said nothing of either: the records
+ * they had not masked kept their values, in an environment said applied.
  */
 
 import type { MaskingWaiting } from '@sandforge/shared';
@@ -34,21 +34,39 @@ export interface MaskingsLeftRead {
 }
 
 /**
- * The maskings that wait beside the run the plan is of, in words that name
- * no value of a filter: the plan goes in a pipeline's log.
+ * The maskings that wait beside the run the plan is of, then those that go on
+ * in another process, that run among them, in words that name no value of a
+ * filter: the plan goes in a pipeline's log. The set the plan is refused for
+ * is left to its refusal.
  */
 export function maskingsLeftNotes(read: MaskingsLeftRead): string[] {
   const own = [read.checkpoint?.id, read.resumeRefusedRun, read.sliceSet?.setId];
-  const others = (read.waiting ?? []).filter(
+  const waiting = read.waiting ?? [];
+  const others = waiting.filter(
     ({ id, setId, goesOn }) => !goesOn && !own.includes(id) && (!setId || !own.includes(setId)),
   );
-  if (others.length === 0) return [];
+  const on = waiting.filter(
+    ({ setId, goesOn }) => goesOn && (!setId || setId !== read.sliceSet?.setId),
+  );
   const one = others.length === 1;
+  const oneGoesOn = on.length === 1;
   return [
-    `${one ? 'a masking' : `${others.length} maskings`} of its store stopped before ` +
-      `${one ? 'its' : 'their'} end, asked for something else than this one: ` +
-      `${maskingsInWords(others)}. What ${one ? 'it' : 'each'} left keeps its values until it is ` +
-      `carried on or given up, with ${commandOf('dataops')} anonymize and the resource's store, ` +
-      '--resume or --abandon <its id>',
+    ...(others.length > 0
+      ? [
+          `${one ? 'a masking' : `${others.length} maskings`} of its store stopped before ` +
+            `${one ? 'its' : 'their'} end, asked for something else than this one: ` +
+            `${maskingsInWords(others)}. What ${one ? 'it' : 'each'} left keeps its values until ` +
+            `it is carried on or given up, with ${commandOf('dataops')} anonymize and the ` +
+            "resource's store, --resume or --abandon <its id>",
+        ]
+      : []),
+    ...(on.length > 0
+      ? [
+          `${oneGoesOn ? 'a masking of its store goes' : `${on.length} maskings of its store go`} ` +
+            `on in another process: ${maskingsInWords(on)}. What ` +
+            `${oneGoesOn ? 'it has' : 'they have'} not masked yet keeps its values: plan again ` +
+            `once ${oneGoesOn ? 'it has' : 'they have'} ended`,
+        ]
+      : []),
   ];
 }

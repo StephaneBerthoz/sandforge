@@ -2762,6 +2762,20 @@ describe('sandforge-mcp: the verification of a masking', () => {
     expect(textOf(result)).toContain('verify refused (BACKUP_NOT_FOUND)');
     await c.close();
   });
+
+  it('says of the maskings a verification lists beside its own that some may go on elsewhere', async () => {
+    const c = client();
+    await c.initialized();
+    const listed = await c.request('tools/list');
+    const verify = (listed.result?.tools as Array<{ name: string; description: string }>).find(
+      (tool) => tool.name === 'dataops_verify',
+    );
+    expect(verify?.description).toContain(
+      "the org's maskings that stopped before their end, or go on elsewhere (goesOn): what they " +
+        'have not masked keeps its values',
+    );
+    await c.close();
+  });
 });
 
 describe('sandforge-mcp: the environment tools against the env script’s own line', () => {

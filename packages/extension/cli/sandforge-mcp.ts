@@ -4267,16 +4267,16 @@ export const TOOLS: readonly ServedTool[] = [
     name: 'dataops_verify',
     title: 'Verify a masking',
     description:
-      'Read again in org, by Id, the records a masking wrote over, against the values the ' +
-      'snapshot it took — or its set of slices — keeps on this machine, as sandforge dataops ' +
-      'verify --json does: per object and field the values left, and personal data found ' +
-      'elsewhere in their text fields. Answers its attestation — counts and names, no value, no ' +
-      'record Id — with the SHA-256 of its JSON, its verdict, clean, left or incomplete, and ' +
-      'waiting, the maskings of the org that stopped before their end: what they left keeps its ' +
-      'values. Writes nothing to the org; the store keeps the verification in its audit trail. ' +
-      'backup: the snapshot a masking run named, or its set. store: its folder, by default ' +
-      "sandforge dataops's own; a mask resource's is the one env_plan names. Of a masking made " +
-      'in the editor, whose snapshot stays there, Verify the masking in DataOps reads it.',
+      'Read again in org, by Id, the records a masking wrote over, against the values its ' +
+      'snapshot — or its set of slices — keeps on this machine, as sandforge dataops verify ' +
+      '--json does: per object and field the values left, and personal data found elsewhere in ' +
+      'their text fields. Answers its attestation — counts and names, no value, no record Id — ' +
+      'with the SHA-256 of its JSON, its verdict, clean, left or incomplete, and waiting, the ' +
+      "org's maskings that stopped before their end, or go on elsewhere (goesOn): what they have " +
+      'not masked keeps its values. Writes nothing to the org; the store keeps the verification ' +
+      'in its audit trail. backup: the snapshot a masking run named, or its set. store: its ' +
+      "folder, by default sandforge dataops's own; a mask resource's is the one env_plan names. " +
+      'For one made in the editor, whose snapshot stays there: Verify the masking, in DataOps.',
     // Its verification goes in the audit trail of the store it reads, as
     // an audit given save keeps the jobs it read: no tool that keeps
     // something on this machine says it reads only.
