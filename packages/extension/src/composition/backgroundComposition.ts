@@ -1486,9 +1486,9 @@ function dayAndTime(at: Date): string {
 
 /**
  * The line a clone from records opens its question on: its roots and what
- * they reach, from where to where, and where the roots came from — "Clone 37
- * Account records and what they reach, from SRC to TGT: 412 records of 9
- * objects (roots of the simulation of 14:02)".
+ * they reach, from where to where, and where the roots came from — "Clone
+ * Account records (37) and what they reach, from SRC to TGT: 412 records, 9
+ * objects (roots of the simulation of 14:02)."
  */
 function rootsLead(
   question: WriteConfirmation,

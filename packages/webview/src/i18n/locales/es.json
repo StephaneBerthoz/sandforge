@@ -15892,7 +15892,7 @@
     "chooseObjects": "Elija primero los objetos que copiar: el análisis parte de ellos.",
     "scanFirst": "Esta ventana ya no tiene el análisis de las dos orgs: analícelas de nuevo y después ejecute.",
     "fitReadCut": "{{object}}: solo se leyeron {{number}} de los {{max}} registros que copia el plan, y el ajuste elegiría solo entre ellos. Copie menos registros por objeto y ajuste de nuevo.",
-    "noFieldsGiven": "Este plan anonimiza todos los campos personales, y esta ventana ya no tiene los campos del origen: analice de nuevo las orgs y después ejecute. No se escribió nada.",
+    "noFieldsGiven": "Este plan anonimiza los campos personales que SandForge reconoce, y esta ventana ya no tiene los campos del origen: analice de nuevo las orgs y después ejecute. No se escribió nada.",
     "pathEmpty": "Elija el archivo que importar.",
     "pathNotAbsolute": "Indique la ruta completa del archivo, desde la raíz del disco, o elíjalo con Examinar.",
     "pathExtension": "Esta importación lee archivos que terminan en {{text}}, no en {{quoted}}.",

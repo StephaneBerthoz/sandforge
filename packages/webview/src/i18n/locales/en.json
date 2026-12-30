@@ -15892,7 +15892,7 @@
     "chooseObjects": "Choose the objects to copy first: the scan starts from them.",
     "scanFirst": "This window no longer holds the scan of the two orgs: scan them again, then run.",
     "fitReadCut": "{{object}}: only {{number}} of the {{max}} records the plan copies were read, and a fit would choose among those alone. Copy fewer records per object, then fit again.",
-    "noFieldsGiven": "This plan anonymizes every personal field, and this window no longer holds the fields of the source: scan the orgs again, then run. Nothing was written.",
+    "noFieldsGiven": "This plan anonymizes the personal fields SandForge recognizes, and this window no longer holds the fields of the source: scan the orgs again, then run. Nothing was written.",
     "pathEmpty": "Choose the file to import.",
     "pathNotAbsolute": "Give the whole path of the file, from the root of the disk, or pick it with Browse.",
     "pathExtension": "This import reads files that end in {{text}}, not {{quoted}}.",

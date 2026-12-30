@@ -15892,7 +15892,7 @@
     "chooseObjects": "Escolha primeiro os objetos a copiar: a varredura começa por eles.",
     "scanFirst": "Esta janela não tem mais a varredura das duas orgs: faça-a novamente e depois execute.",
     "fitReadCut": "{{object}}: só {{number}} dos {{max}} registros que o plano copia foram lidos, e o ajuste escolheria só entre eles. Copie menos registros por objeto e ajuste de novo.",
-    "noFieldsGiven": "Este plano anonimiza todos os campos pessoais, e esta janela não tem mais os campos da origem: faça a varredura das orgs novamente e depois execute. Nada foi gravado.",
+    "noFieldsGiven": "Este plano anonimiza os campos pessoais que o SandForge reconhece, e esta janela não tem mais os campos da origem: faça a varredura das orgs novamente e depois execute. Nada foi gravado.",
     "pathEmpty": "Escolha o arquivo a importar.",
     "pathNotAbsolute": "Informe o caminho completo do arquivo, desde a raiz do disco, ou escolha-o em Procurar.",
     "pathExtension": "Esta importação lê arquivos que terminam em {{text}}, não em {{quoted}}.",

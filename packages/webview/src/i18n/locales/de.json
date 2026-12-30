@@ -15892,7 +15892,7 @@
     "chooseObjects": "Wählen Sie zuerst die zu kopierenden Objekte: Der Scan beginnt bei ihnen.",
     "scanFirst": "Dieses Fenster hat den Scan der beiden Orgs nicht mehr: Scannen Sie sie erneut und starten Sie dann den Lauf.",
     "fitReadCut": "{{object}}: Nur {{number}} der {{max}} Datensätze, die der Plan kopiert, wurden gelesen, und eine Anpassung würde nur unter ihnen wählen. Kopieren Sie weniger Datensätze je Objekt und passen Sie dann erneut an.",
-    "noFieldsGiven": "Dieser Plan anonymisiert jedes personenbezogene Feld, und dieses Fenster hat die Felder der Quelle nicht mehr: Scannen Sie die Orgs erneut und starten Sie dann den Lauf. Es wurde nichts geschrieben.",
+    "noFieldsGiven": "Dieser Plan anonymisiert die personenbezogenen Felder, die SandForge erkennt, und dieses Fenster hat die Felder der Quelle nicht mehr: Scannen Sie die Orgs erneut und starten Sie dann den Lauf. Es wurde nichts geschrieben.",
     "pathEmpty": "Wählen Sie die zu importierende Datei.",
     "pathNotAbsolute": "Geben Sie den vollständigen Pfad der Datei ab dem Stammverzeichnis an, oder wählen Sie sie über Durchsuchen aus.",
     "pathExtension": "Dieser Import liest Dateien mit der Endung {{text}}, nicht {{quoted}}.",
