@@ -136,7 +136,8 @@ export class RestoreWrites {
           }),
         ),
       },
-      readAgain: (again) => readFrom(() => this.changedSince(objectApiName, again, since)),
+      readAgain: (again, told) =>
+        readFrom(() => this.changedSince(objectApiName, again, since, told)),
       send: (sent, condition) => this.call(objectApiName, sent, 'update', condition),
     });
     const failed = [...outcomes.values()].flatMap((out) => ('failed' in out ? [out.failed] : []));
@@ -221,6 +222,7 @@ export class RestoreWrites {
     objectApiName: string,
     rows: readonly Row[],
     { runEnd, of }: Pick<ChangesSince, 'runEnd' | 'of'>,
+    told: ReadonlySet<Row>,
   ): Promise<Map<Row, RecordRead<'changed since'>>> {
     const { conn } = this.input;
     const object = assertSoqlIdentifier(objectApiName);
@@ -254,7 +256,9 @@ export class RestoreWrites {
           typeof held.LastModifiedById === 'string' &&
           keyOf(held.LastModifiedById) === keyOf(user);
         const theirs =
-          !(at <= runEnd || landed || own) || others?.changeOf(String(held.Id)) !== undefined;
+          told.has(row) ||
+          !(at <= runEnd || landed || own) ||
+          others?.changeOf(String(held.Id)) !== undefined;
         return [[row, { at, ...(theirs ? { theirs: 'changed since' as const } : {}) }]];
       }),
     );

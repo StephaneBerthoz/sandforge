@@ -150,18 +150,25 @@ describe('ForgeRemovalPlanStore', () => {
     const swept = { sweptAt: ran.last, deleted: 0, keptChanged: 1, refused: 0 };
     await new ForgeRemovalPlanStore(disk.deps).put(
       plan('forge-1', 3, {
-        removalSpans: [{ ...ran, counted: { parts: ['forge-1'], lastModified } }],
+        removalSpans: [
+          {
+            ...ran,
+            changedAsItWrote: ['001000000000001AAA'],
+            counted: { parts: ['forge-1'], lastModified },
+          },
+        ],
         sweep: { ...swept, lastModified },
       }),
     );
 
     const [kept] = await new ForgeRemovalPlanStore(disk.deps).list();
+    expect(kept.removalSpans?.[0].changedAsItWrote).toEqual(['001000000000001AAA']);
     expect(kept.removalSpans?.[0].counted).toEqual({ parts: ['forge-1'], lastModified });
     expect(kept.sweep).toEqual({ ...swept, lastModified });
 
     disk.files.set(FILE, (disk.files.get(FILE) ?? '').replaceAll('"records":3,"by"', '"by"'));
     const [damaged] = await new ForgeRemovalPlanStore(disk.deps).list();
-    expect(damaged.removalSpans).toEqual([ran]);
+    expect(damaged.removalSpans).toEqual([{ ...ran, changedAsItWrote: ['001000000000001AAA'] }]);
     expect(damaged.sweep).toEqual(swept);
   });
 

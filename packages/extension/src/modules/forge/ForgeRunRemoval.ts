@@ -56,6 +56,7 @@ import {
   RECORDS_PER_CALL,
   workedObjects,
 } from '../dataops/RecordRemoval.js';
+import { ChangedAsItWrote, listenedTo } from '../../core/engine/changedAsItWrote.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { takingChanged } from '../../core/engine/sameSentTwice.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
@@ -1361,14 +1362,18 @@ function linkedLaterOf(
 
 /**
  * The records of a run someone changed as it wrote, by key, whichever of its
- * parts told it: a part taken up writes to the records of those before it.
+ * parts told it: a part taken up writes to the records of those before it. An
+ * earlier removal of the run was told of some too, as it wrote.
  */
 function changedAsTheyWrote(
-  run: Pick<RunRemovalOptions, 'changedAsItWrote' | 'laterParts' | 'withParts' | 'otherParts'>,
+  run: Pick<
+    RunRemovalOptions,
+    'changedAsItWrote' | 'laterParts' | 'withParts' | 'otherParts' | 'removalSpans'
+  >,
 ): Set<string> {
   const parts = [...(run.withParts ?? []), ...(run.otherParts ?? [])];
   const later = [run, ...parts].flatMap(({ laterParts }) => laterParts ?? []);
-  const spans = [run, ...[...parts, ...later].map(({ span }) => span)];
+  const spans = [run, ...[...parts, ...later].map(({ span }) => span), ...(run.removalSpans ?? [])];
   return new Set(spans.flatMap(({ changedAsItWrote = [] }) => changedAsItWrote.map(recordKey)));
 }
 
@@ -2254,6 +2259,20 @@ export async function removeRunRecords(
   plan: readonly ForgeRunObjectRecords[] | RunRecords,
   asked: RunRemovalOptions,
 ): Promise<RunRemovalOutcome> {
+  // Someone's change as a call of the removal waited to go again bears a date
+  // and, as often as not, a user of the removal's: kept with when it ran.
+  const theirs = new ChangedAsItWrote();
+  const outcome = await listenedTo(() => recordsRemoved(org, plan, asked), theirs.tell);
+  if (outcome.span) Object.assign(outcome.span, theirs.kept);
+  return outcome;
+}
+
+/** What {@link removeRunRecords} does. */
+async function recordsRemoved(
+  org: RemovalOrg,
+  plan: readonly ForgeRunObjectRecords[] | RunRecords,
+  asked: RunRemovalOptions,
+): Promise<RunRemovalOutcome> {
   const options = await withGivenBackSpans(org, asked);
   /** The parts of the run it takes, the plan's first: one, but for a run cut and taken up. */
   const taken: PartRead[] = [
@@ -2639,8 +2658,7 @@ export async function removeRunRecords(
         if (told) {
           changed.add(key);
           modifiedSince?.push(id);
-          const byAnother =
-            change && changes?.whose(change, objectApiName, wroteAs) === 'someone';
+          const byAnother = change && changes?.whose(change, objectApiName, wroteAs) === 'someone';
           if (byAnother && modified <= ownEnd) during.add(key);
           continue;
         }

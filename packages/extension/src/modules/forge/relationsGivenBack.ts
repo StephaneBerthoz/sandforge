@@ -267,7 +267,7 @@ export async function relationsToGiveBack(
             // Asked for with what changed since, it is emptied whoever writes to it.
             of: new Map(run.includeChanged ? [] : call.map((update) => [update, update.read])),
           },
-          readAgain: (rows) =>
+          readAgain: (rows, told) =>
             readFrom(async () => {
               const relations = rows.map(({ relation }) => relation);
               const byId = await readRelations(org, relations);
@@ -275,7 +275,8 @@ export async function relationsToGiveBack(
                 rows.flatMap((update) => {
                   const row = byId.get(update.relation.id.slice(0, 15));
                   if (!row) return [];
-                  return [[update, relationRead(update.relation, row, { ...run, removals })]];
+                  const judged = { ...run, removals };
+                  return [[update, relationRead(update.relation, row, judged, told.has(update))]];
                 }),
               );
             }),
@@ -329,16 +330,23 @@ async function readRelations(
   return new Map(rows.map((row) => [String(row['Id']).slice(0, 15), row]));
 }
 
-/** What a relation as read says: when it was last modified, and why it is left as it is, if it is. */
+/**
+ * What a relation as read says: when it was last modified, and why it is left
+ * as it is, if it is.
+ *
+ * @param told - Whether someone changed it while its update waited for the
+ *   connection to come back, the removal's own user included.
+ */
 function relationRead(
   { id, fields, fills }: RelationOfTheRun,
   row: Readonly<Record<string, unknown>>,
   run: LeftByTheRun,
+  told = false,
 ): RecordRead<LeftAsItIs> {
   const now = { at: row['LastModifiedDate'], by: row['LastModifiedById'] };
   const at = orgDateOf(row);
   if (heldStill(row, [...fields]).length === 0) return { at, theirs: 'empty' };
-  const theirs = run.changedAsItWrote?.has(id.slice(0, 15)) === true;
+  const theirs = told || run.changedAsItWrote?.has(id.slice(0, 15)) === true;
   if (!run.includeChanged && (theirs || !leftByTheRun(fills, now, run))) {
     return { at, theirs: 'changed' };
   }

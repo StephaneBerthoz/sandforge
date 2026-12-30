@@ -122,6 +122,17 @@ describe('what a removal counted, in the file it keeps', () => {
     });
   });
 
+  it('is read back with the records someone changed as the removal waited for the connection', () => {
+    const told = text.replace('"counted"', `"changedAsItWrote":["${fakeId('07k', 1)}"],"counted"`);
+
+    const { earlier } = readEarlierRemovals(told, runKey(plan)) as {
+      earlier: { removalSpans: unknown[] };
+    };
+    expect(earlier.removalSpans).toEqual([
+      { ...ran, changedAsItWrote: [fakeId('07k', 1)], counted: { parts: ['0'], lastModified } },
+    ]);
+  });
+
   it('refuses no removal when it does not read: the rest of the file stands', () => {
     const read = readEarlierRemovals(text.replaceAll('"soon":1', '"soon":-1'), runKey(plan));
 

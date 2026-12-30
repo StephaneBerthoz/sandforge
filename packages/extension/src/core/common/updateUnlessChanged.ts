@@ -30,7 +30,7 @@
  * between that read and the call.
  */
 
-import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from './changedSinceSent.js';
+import { CHANGED_SINCE_SENT, leftAsChanged, mayHoldWhatWasSent } from './changedSinceSent.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import { monotonicNow } from './monotonic.js';
 import { ORG_SECOND_MS, secondOf, type OrgClock } from './orgClock.js';
@@ -155,8 +155,13 @@ export interface UpdateUnlessChanged<T, A, K> {
   rows: readonly T[];
   /** What a read made before says of them, when one was: it is the first. */
   read?: RecordsRead<T, K>;
-  /** Reads `rows` again. */
-  readAgain: (rows: readonly T[]) => Promise<RecordsRead<T, K>>;
+  /**
+   * Reads `rows` again. Those of `told` someone changed while their call waited
+   * for the connection to come back, as the connection says, which made no other
+   * meanwhile: theirs, though the org may name the writer's own user, whose
+   * change is otherwise taken for one its calls set off.
+   */
+  readAgain: (rows: readonly T[], told: ReadonlySet<T>) => Promise<RecordsRead<T, K>>;
   /**
    * Sends one update of `rows` held to `condition`, and answers row by row; or
    * undefined when it sent none of them, and said why itself.
@@ -206,10 +211,11 @@ export async function updateUnlessChanged<T, A, K>(
   /** The date the records still to write were refused under. */
   let refusedUnder = Number.NEGATIVE_INFINITY;
   let conditioned = true;
+  const told = new Set<T>();
   for (let reads = 1; pending.length > 0 && !signal?.aborted; reads++) {
     let read: RecordsRead<T, K>;
     try {
-      read = already ?? (await input.readAgain(pending));
+      read = already ?? (await input.readAgain(pending, told));
     } catch (err: unknown) {
       if (!signal?.aborted) for (const row of pending) outcomes.set(row, { unread: err });
       break;
@@ -265,6 +271,7 @@ export async function updateUnlessChanged<T, A, K>(
     const answered = answers;
     pending = pending.filter((row, place) => {
       const answer = answered[place];
+      if (leftAsChanged(errorsOf(answer))) told.add(row);
       if (refusedAsChanged(answer)) return true;
       if (input.givesBack && mayHoldWhatWasSent(errorsOf(answer))) return true;
       outcomes.set(row, { answer });

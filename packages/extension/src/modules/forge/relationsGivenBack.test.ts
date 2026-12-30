@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { relationsLeftOf } from '@sandforge/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { GivenBack, asGivenBack } from '../checkpoint/givenBack.js';
@@ -284,6 +285,33 @@ describe('what a run filled of the relations of contacts the target held', () =>
     });
     expect([1, 2].map((n) => roleOf(org, n))).toEqual([null, 'Theirs']);
     expect(org.updates).toHaveLength(1);
+  });
+
+  it('is left where the removal’s own user gives it another role as its update waits for the connection to come back, and by the next removal too', async () => {
+    const org = target([{ n: 1 }, { n: 2 }]);
+    const update = org.update.bind(org);
+    vi.spyOn(org, 'update').mockImplementationOnce(async (object, [first, second], condition) => {
+      const [answer] = (await update(object, [first], condition)) as unknown[];
+      org.edit(RELATION, String(second.Id), { Roles: 'Theirs' }, MEMORY_ORG_USER);
+      changedAsItWrote(RELATION, [String(second.Id)]);
+      const errors = [{ statusCode: 'CHANGED_SINCE_SENT', message: 'changed', fields: [] }];
+      return [answer, { id: second.Id, success: false, errors }];
+    });
+    const asked = options({ relationsFilled: filled(1, 2) });
+
+    const { relations, span } = await removeRunRecords(org, PLAN, asked);
+
+    expect(relations).toMatchObject({ givenBack: 1, keptChanged: 1, refused: 0 });
+    expect(span?.changedAsItWrote).toEqual([id('07k', 2)]);
+    if (!span) throw new Error('the removal said not when it ran');
+
+    // The org dates their change within that removal, by its user.
+    const next = await removeRunRecords(org, PLAN, { ...asked, removalSpans: [span] });
+    expect(next.relations).toMatchObject({ givenBack: 0, alreadyEmpty: 1, keptChanged: 1 });
+    expect(roleOf(org, 2)).toBe('Theirs');
+
+    await removeRunRecords(org, PLAN, { ...asked, removalSpans: [span], includeChanged: true });
+    expect(roleOf(org, 2)).toBeNull();
   });
 
   it('is emptied where the removal’s own calls dated the relation anew meanwhile, and once the records changed since are asked for whoever writes to it', async () => {

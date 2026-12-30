@@ -63,6 +63,16 @@ describe('changedSinceRead', () => {
     expect(await changed(org, read)).toEqual([]);
   });
 
+  it('tells as someone’s one changed as its write waited, though its own user made the change', async () => {
+    const { org, pass } = accounts();
+    const read = await readNow(org);
+    pass(1_000);
+    for (const n of [1, 2]) org.edit('Account', accountId(n), { Name: 'By hand' }, OWN);
+    const waited = read.map((record, at) => ({ ...record, changedAsItWaited: at === 0 }));
+
+    expect(await changed(org, waited)).toEqual([accountId(1).slice(0, 15)]);
+  });
+
   it('tells two changes of one second apart by who made them, when who changed the record last was read', async () => {
     const { org } = accounts();
     const read = await readNow(org);

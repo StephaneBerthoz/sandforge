@@ -22,6 +22,8 @@ export interface ReadRecord {
   LastModifiedDate?: unknown;
   /** Absent when the restore did not read who changed it last. */
   LastModifiedById?: unknown;
+  /** Set once someone changed it while its write waited for the connection to come back, whoever the org names. */
+  changedAsItWaited?: boolean;
 }
 
 /** Who last modified a record someone changed since it was read, and when; NaN where the org gave no date. */
@@ -37,7 +39,8 @@ const keyOf = (id: string): string => id.slice(0, 15);
  * `records` as the org dates them now, by key, those someone else changed
  * since they were read with who did: dated otherwise now, or by another user,
  * and last changed by none of `own`, the restore's own writers — its
- * automation restamps what it writes under. A record the org no longer gives
+ * automation restamps what it writes under —, or changed as its write waited
+ * for the connection to come back. A record the org no longer gives
  * is not among them: its write answers why.
  *
  * @param object - The object's API name, checked as an identifier.
@@ -75,7 +78,9 @@ export async function changedSinceRead(
         saysWho &&
         typeof before.LastModifiedById === 'string' &&
         by !== keyOf(before.LastModifiedById);
-      const theirs = (redated || byAnother) && !(by !== undefined && own.has(by));
+      const theirs =
+        before.changedAsItWaited === true ||
+        ((redated || byAnother) && !(by !== undefined && own.has(by)));
       dated.set(keyOf(row.Id), {
         at: orgDateOf(row),
         ...(theirs

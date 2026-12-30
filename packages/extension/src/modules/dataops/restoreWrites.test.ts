@@ -150,6 +150,24 @@ describe('the rows of a Sync run’s backup written back', () => {
     expect(writes.takeLeft('Account', refused, kept)).toEqual(refused);
   });
 
+  it('leave the record the restore’s own user changed as the call waited for the connection to come back', async () => {
+    const { org, writes, send, names } = restoring();
+    const update = org.update.bind(org);
+    vi.spyOn(org, 'update').mockImplementationOnce(async (...call) => {
+      const [first] = (await update(...call)) as unknown[];
+      org.edit('Account', account(2), { Name: null }, RESTORING);
+      const errors = [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED', message: 'lost', fields: [] }];
+      return [first, { id: account(2), success: false, errors }];
+    });
+
+    expect((await send()).map(({ success }) => success)).toEqual([true, false]);
+
+    expect(names()).toEqual(['Before the run', null]);
+    const kept: Array<{ objectApiName: string; count: number }> = [];
+    writes.takeLeft('Account', [], kept);
+    expect(kept).toEqual([{ objectApiName: 'Account', count: 1 }]);
+  });
+
   it('go again to the record the restore’s own writes had dated anew', async () => {
     const { org, send, names, meanwhile, verbs, held } = restoring();
     meanwhile.push(() => org.edit('Account', account(2), { Rating: 'Rolled up' }, RESTORING));

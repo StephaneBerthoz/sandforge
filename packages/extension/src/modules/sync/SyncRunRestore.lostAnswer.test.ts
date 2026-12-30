@@ -69,6 +69,22 @@ it.each(['before', 'after'] as const)(
   },
 );
 
+it.each(['before', 'after'] as const)(
+  'keeps what the removal’s own user empties meanwhile, which the org dates as it does the removal’s writes, the update dropped %s the org had it',
+  async (drop) => {
+    const { org, outcome, names } = await givenBack(drop, (records) =>
+      records.set(B, { ...records.get(B), Name: null, ...changedOn(LATER, RUN_USER) }),
+    );
+
+    expect(names).toEqual(['From before', null]);
+    expect(outcome.objects).toEqual([
+      expect.objectContaining({ planned: 2, restored: 1, keptChanged: 1, refused: 0 }),
+    ]);
+    expect(outcome.left).toEqual([B]);
+    expect(org.calls.filter((call) => call === `PATCH ${B}`)).toEqual([]);
+  },
+);
+
 it('gives a record back its values once, the answer to its update lost', async () => {
   const { org, outcome, names } = await givenBack('after', undefined);
 

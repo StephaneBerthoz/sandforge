@@ -152,6 +152,30 @@ describe('giveOwedValues', () => {
     ]);
   });
 
+  it('leaves one the rewind’s own user changed as its update waited for the connection to come back', async () => {
+    const { org, clock } = orgWith((at) => {
+      for (const n of [1, 2]) at.add(RELATION, { Id: relation(n), Roles: null, ...BY_REWIND });
+    });
+    const update = org.update.bind(org);
+    vi.spyOn(org, 'update').mockImplementationOnce(async (object, [first, second], condition) => {
+      const [answer] = (await update(object, [first], condition)) as unknown[];
+      org.edit(RELATION, String(second.Id), { Roles: 'Theirs' }, MEMORY_ORG_USER);
+      const errors = [{ statusCode: 'CHANGED_SINCE_SENT', message: 'changed', fields: [] }];
+      return [answer, { id: second.Id, success: false, errors }];
+    });
+
+    const said = await giveOwedValues(
+      org,
+      RELATION,
+      'platform',
+      [1, 2].map((n) => ({ id: relation(n), values: { Roles: 'Decision Maker' } })),
+      clock,
+    );
+
+    expect(org.all(RELATION).map((row) => row.Roles)).toEqual(['Decision Maker', 'Theirs']);
+    expect(said).toEqual([undefined, expect.stringMatching(/then changed by someone before/)]);
+  });
+
   it('leaves empty a lookup someone may have emptied, the answer to its update lost, and says nothing of one that holds it', async () => {
     const { org, clock } = orgWith((at) => {
       for (const n of [1, 2, 3, 4]) {

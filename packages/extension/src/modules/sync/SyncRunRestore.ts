@@ -954,11 +954,15 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     /** What the org dates `items` now, those someone else changed since they were read told. */
     const datesOf = async <T extends { record: ToWrite }>(
       items: readonly T[],
+      told: ReadonlySet<T>,
     ): Promise<Map<T, RecordRead<ChangedSince>>> => {
       const dates = await changedSinceRead(
         dated,
         object,
-        items.map(({ record: { Id } }): ReadRecord => ({ ...now.get(recordKey(Id)), Id })),
+        items.map((item): ReadRecord => {
+          const { Id } = item.record;
+          return { ...now.get(recordKey(Id)), Id, changedAsItWaited: told.has(item) };
+        }),
         ownKeys,
         !byDate,
       );
@@ -1010,7 +1014,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
           : byDate && !items.some(({ record }) => ownDate.has(recordKey(record.Id)))
             ? { read: { began: readBegan, of: datesRead(items, now) } }
             : {}),
-        readAgain: (rows) => readFrom(() => datesOf(rows)),
+        readAgain: (rows, told) => readFrom(() => datesOf(rows, told)),
         send: async (rows, condition) => {
           if (!kept) {
             if (!(await keptFirst(rows.map(({ record }) => record)))) {

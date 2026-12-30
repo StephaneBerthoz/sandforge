@@ -19,6 +19,7 @@ import {
 } from '@sandforge/shared';
 import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
 import type { ForgeRunJournalRead } from './ForgeRunJournal.js';
+import { changedAsItWroteSchema } from './journalChanges.js';
 import { spansOf } from './removalOutcome.js';
 import { MADE_KEPT_PER_OBJECT } from './sweepTies.js';
 
@@ -89,6 +90,7 @@ const runRemovalsSchema = z.object({
       userId: summaryIdSchema,
       // One that does not read tells nothing, and refuses no removal.
       counted: removalCountSchema.optional().catch(undefined),
+      changedAsItWrote: changedAsItWroteSchema.optional().catch(undefined),
     }),
   ),
   removalLeft: z.array(summaryIdSchema).optional(),

@@ -375,6 +375,35 @@ describe('updateUnlessChanged, of a record changed once its update may have gone
   });
 });
 
+describe('updateUnlessChanged, of a record someone changed while its call waited to go again', () => {
+  it.each(['CHANGED_SINCE_SENT', 'MAY_BE_WRITTEN_THEN_CHANGED'])(
+    'names it to the read that follows, whoever the org says changed it, and no other: %s',
+    async (statusCode) => {
+      const org = new DatedOrg(['a', 'b']);
+      const told: string[][] = [];
+
+      const outcomes = await org.run({
+        givesBack: true,
+        readAgain: (rows, theirs) => {
+          told.push([...theirs]);
+          return readFrom(async () => org.read(rows));
+        },
+        send: async (rows, condition) => {
+          const answers = org.update(rows, condition);
+          if (org.conditions.length > 1) return answers;
+          org.change('b', 'the writer');
+          const errors = [{ statusCode, message: 'changed', fields: [] }];
+          return rows.map((id, at) => (id === 'b' ? { success: false, errors } : answers[at]));
+        },
+      });
+
+      expect(told[0]).toEqual([]);
+      expect(told.at(-1)).toEqual(['b']);
+      expect(outcomes.get('a')).toEqual(WRITTEN);
+    },
+  );
+});
+
 describe('conditionHeaders', () => {
   it('writes the date as an HTTP date, and nothing without one', () => {
     expect(conditionHeaders({ unmodifiedSince: Date.parse('2026-10-22T14:00:05.000Z') })).toEqual({

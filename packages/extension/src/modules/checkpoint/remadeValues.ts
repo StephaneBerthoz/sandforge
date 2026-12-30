@@ -158,7 +158,8 @@ function updateAsTheyStand(
     rows: batch,
     clock,
     givesBack: true,
-    readAgain: (rows) => readFrom(() => standing(org, objectApiName, rows, mayHold)),
+    readAgain: (rows, told) =>
+      readFrom(() => standing(org, objectApiName, rows, { mayHold, told })),
     send: async (rows, condition) => {
       const answer = await org.update(
         objectApiName,
@@ -213,12 +214,16 @@ export async function giveTasksAsTheyStand(
   });
 }
 
-/** What each of `rows` holds now in the fields it is owed: see {@link OwedValues.left}. */
+/**
+ * What each of `rows` holds now in the fields it is owed: see
+ * {@link OwedValues.left}. One told by who changed it last is someone's too
+ * when the connection says so of `told`, changed while its update waited.
+ */
 async function standing(
   org: RemadeValuesOrg,
   objectApiName: string,
   rows: readonly OwedValues[],
-  mayHold: ReadonlySet<OwedValues>,
+  { mayHold, told }: Record<'mayHold' | 'told', ReadonlySet<OwedValues>>,
 ): Promise<Map<OwedValues, RecordRead<LeftAs>>> {
   const fields = new Set<string>(['LastModifiedDate']);
   for (const { values, left } of rows) {
@@ -237,7 +242,8 @@ async function standing(
       if (!one) return [];
       const at = Date.parse(String(row.LastModifiedDate));
       if (one.left !== undefined && holdsThem(one, row)) return [[one, { at, theirs: 'given' }]];
-      if (changedSince(one, row)) return [[one, { at, theirs: 'another' }]];
+      const theirs = changedSince(one, row) || (one.left === undefined && told.has(one));
+      if (theirs) return [[one, { at, theirs: 'another' }]];
       return [[one, mayHold.has(one) ? { at, theirs: 'unsure' } : { at }]];
     }),
   );

@@ -3989,6 +3989,11 @@ export interface ForgeRemovalSpan {
   userId: string;
   /** What it counted of the run's records as it began, of the parts no removal had counted before it. */
   counted?: ForgeRemovalCount;
+  /**
+   * The records someone changed while a call of it waited for the connection
+   * to come back, by id: theirs, though dated within it and by its own user.
+   */
+  changedAsItWrote?: string[];
 }
 
 /**

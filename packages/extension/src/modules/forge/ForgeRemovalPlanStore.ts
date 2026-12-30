@@ -141,6 +141,7 @@ const planSchema = z.object({
         last: dateSchema,
         userId: idSchema,
         counted: removalCountSchema.optional().catch(undefined),
+        changedAsItWrote: changedAsItWroteSchema.optional().catch(undefined),
       }),
     )
     .optional(),
