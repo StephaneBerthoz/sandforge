@@ -237,6 +237,20 @@ const NOTES: readonly Note[] = [
     ),
   },
   {
+    key: 'common.rowNote.changedEachTime',
+    said: ending(
+      "The org's own automation changed it again each time it was about to be given its values " +
+        'back, so it was left as it is \\(ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE: entity failed ' +
+        'If-Unmodified-Since test on update\\)\\. Run it again once that automation is through\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.changedUnmasked',
+    said: ending(
+      'It was changed after it was read, and the run stopped before it was masked again\\.',
+    ),
+  },
+  {
     key: 'common.rowNote.notSentWithAnother',
     said: ending('Not sent: another row of its call was not\\.'),
   },

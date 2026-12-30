@@ -53,6 +53,7 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
 ];
 
 const ORG = 'modules/checkpoint/rewindOrg.ts';
+const REMADE = 'modules/checkpoint/remadeValues.ts';
 const PLAN = 'modules/checkpoint/rewindPlan.ts';
 const EMAILS = 'modules/checkpoint/emailsMadeAgain.ts';
 /** What a plan limited to some objects adds, and what it says of an object it does not know. */
@@ -76,14 +77,47 @@ const IN_PLACE: ReadonlyArray<
   [
     'Made again as a draft, but its status was refused: the org gave no answer for it.',
     'statusRefused',
-    ORG,
+    REMADE,
     ['Made again as a draft, but its status was refused: ', 'the org gave no answer for it.'],
   ],
   [
     'Made again, but a lookup to a record made after it was refused: LOCKED: no',
     'lookupRefused',
-    ORG,
+    REMADE,
     ['Made again, but a lookup to a record made after it was refused: '],
+  ],
+  [
+    'Made again as a draft, then given another status, by someone or by the org’s automation, ' +
+      'before the rewind gave it its own: left as it is now.',
+    'statusTheirs',
+    REMADE,
+    [],
+  ],
+  [
+    'Made again, then a lookup to a record made after it filled in with another, by someone or ' +
+      'by the org’s automation, before the rewind filled it in: left as it is now.',
+    'lookupTheirs',
+    REMADE,
+    [],
+  ],
+  [
+    'Written by the platform with the record it hangs from, then changed by someone before the ' +
+      'rewind gave it the checkpoint’s values: left as it is now.',
+    'platformTheirs',
+    REMADE,
+    [],
+  ],
+  [
+    'changed by someone before the rewind gave it the checkpoint’s values, left as it is now',
+    'taskTheirs',
+    REMADE,
+    [],
+  ],
+  [
+    'not written, its values not read: reset',
+    'notWrittenUnread',
+    REMADE,
+    ['not written, its values not read: '],
   ],
   [
     'The org ties an email to a record by an address: the one this relation names has none, and ' +

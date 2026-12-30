@@ -48,6 +48,26 @@ export const REWIND_REASONS: readonly SaidReason[] = [
     'Made again, but a lookup to a record made after it was refused: {{why}}',
   ],
   [
+    'removalReasons.rewind.statusTheirs',
+    'Made again as a draft, then given another status, by someone or by the org’s automation, ' +
+      'before the rewind gave it its own: left as it is now.',
+  ],
+  [
+    'removalReasons.rewind.lookupTheirs',
+    'Made again, then a lookup to a record made after it filled in with another, by someone or ' +
+      'by the org’s automation, before the rewind filled it in: left as it is now.',
+  ],
+  [
+    'removalReasons.rewind.platformTheirs',
+    'Written by the platform with the record it hangs from, then changed by someone before the ' +
+      'rewind gave it the checkpoint’s values: left as it is now.',
+  ],
+  [
+    'removalReasons.rewind.taskTheirs',
+    'changed by someone before the rewind gave it the checkpoint’s values, left as it is now',
+  ],
+  ['removalReasons.rewind.notWrittenUnread', 'not written, its values not read: {{why}}'],
+  [
     'removalReasons.rewind.relationNoAddress',
     'The org ties an email to a record by an address: the one this relation names has none, and ' +
       'the email holds none for it. Give that contact, lead or user an email address in the org, ' +

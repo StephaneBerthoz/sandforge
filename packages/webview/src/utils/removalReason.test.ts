@@ -69,6 +69,32 @@ describe('removalReasonText', () => {
     );
   });
 
+  it('says that someone, or the org’s automation, changed a record before its values came', async () => {
+    await i18n.changeLanguage('fr');
+    const automation =
+      "The org's own automation changed it again each time it was about to be given its values " +
+      'back, so it was left as it is (ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE: entity failed ' +
+      'If-Unmodified-Since test on update). Run it again once that automation is through.';
+    const left = removalReasonText(
+      `Status set to Draft for the delete, and left there: the org refused Activated back — ${automation}`,
+      t,
+    );
+    expect(left).toMatch(/^Statut passé à Draft pour la suppression/);
+    expect(left).toContain("L'automatisation de l'org l'a modifié de nouveau");
+    expect(left).toContain('(ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE: ');
+    expect(
+      removalReasonText(
+        '2 written by Salesforce with an email went without WhoId: changed by someone before ' +
+          'the rewind gave it the checkpoint’s values, left as it is now',
+        t,
+      ),
+    ).toBe(
+      '2 tâches écrites par Salesforce avec un e-mail sont restées sans WhoId : modifiée par ' +
+        "quelqu'un avant que le retour arrière lui donne les valeurs du point de contrôle, " +
+        'laissée telle quelle',
+    );
+  });
+
   it('names the relations to make again in the interface language, those left out counted', async () => {
     await i18n.changeLanguage('fr');
     expect(

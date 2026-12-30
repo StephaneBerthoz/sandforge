@@ -10,6 +10,7 @@ import {
   governorLimitNotSplit,
 } from '../common/governorLimit.js';
 import { notSentAloneNote, sentAloneInVainNote } from '../common/rowsSentAlone.js';
+import { CHANGED_EACH_TIME } from '../common/updateUnlessChanged.js';
 import { sentAgainNotes } from '../../modules/forge/stages/BatchWriter.js';
 import {
   readByItsWordsNote,
@@ -129,6 +130,12 @@ const LINES: readonly Line[] = [
     'setByOthers',
   ],
   [
+    'modules/dataops/maskedTexts.ts',
+    "'It was changed after it was read, and the run stopped before it was masked again.'",
+    'It was changed after it was read, and the run stopped before it was masked again.',
+    'changedUnmasked',
+  ],
+  [
     'modules/dataops/erasureRefused.ts',
     "'value there. The rest of the record is erased. Let the org take an empty value, or ' +",
     '003xx still holds its LastName, Passport__c: the org took no other value there. The rest of ' +
@@ -155,6 +162,7 @@ const SAID: ReadonlyArray<readonly [string, string, Record<string, string | numb
   ['unansweredOne', MAY_HAVE_BEEN_WRITTEN, {}],
   ['unansweredChange', MAY_HAVE_BEEN_DONE, {}],
   ['notSaidEmpty', notSaidWhy('A: b (c)'), { why: 'A: b (c)' }],
+  ['changedEachTime', CHANGED_EACH_TIME, {}],
 ];
 
 const PICKLIST = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';
