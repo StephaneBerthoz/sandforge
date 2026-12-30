@@ -26,7 +26,7 @@
  * (base64), which a query of several records does not return, is not kept.
  */
 
-import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import type { BulkOperation } from '../../core/engine/BulkApiExecutor.js';
 import {
   assertSoqlIdentifier,

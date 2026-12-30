@@ -45,7 +45,7 @@ import { BULK_RESULT_READS } from '../engine/bulkJobCost.js';
 import { jsforceBulk } from '../engine/jsforceBulk.js';
 import { refusedForALock } from '../engine/lockedRows.js';
 import { sentSince, type EarlierSends } from '../engine/sameSentTwice.js';
-import { CHANGED_SINCE_SENT } from '../connection/changedSince.js';
+import { CHANGED_SINCE_SENT } from '../common/changedSinceSent.js';
 import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.js';
 import {
   orgSession,

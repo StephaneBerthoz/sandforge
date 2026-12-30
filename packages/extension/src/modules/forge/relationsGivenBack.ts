@@ -256,6 +256,7 @@ export async function relationsToGiveBack(
         const outcomes = await updateUnlessChanged<RelationToEmpty, unknown, LeftAsItIs>({
           rows: call,
           clock,
+          givesBack: true,
           ...(signal ? { signal } : {}),
           read: {
             began: Math.min(...call.map(({ began }) => began)),

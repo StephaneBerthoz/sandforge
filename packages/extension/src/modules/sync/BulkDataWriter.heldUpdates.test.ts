@@ -38,6 +38,8 @@ function heldUpdate(
     arriving?: (call: number, change: (id: string, fields: Row) => void) => void;
     /** Whether the org's records carry the date of their last change. */
     dated?: boolean;
+    /** The record the connection says may hold what was sent, the org's answer lost, then changed. */
+    mayHold?: string;
     /** What the org answers a call that carries a date, in place of taking it. */
     refusesTheDate?: Error;
     /** Told each read of the keeper's, before it is answered. */
@@ -86,6 +88,11 @@ function heldUpdate(
             return { success: false, errors: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }] };
           }
           held.set(id, { ...record, ...row });
+          if (id === over.mayHold) {
+            change(id, { Phone: 'typed' });
+            const statusCode = 'MAY_BE_WRITTEN_THEN_CHANGED';
+            return { success: false, errors: [{ statusCode, message: 'lost', fields: [] }] };
+          }
           return { id, success: true, errors: [] };
         });
       },
@@ -245,6 +252,22 @@ describe('BulkDataWriter.update, of what the target may keep', () => {
       [1, 2, 3].map((n) => [idOf(n), true]),
     );
     expect(target.recorder.writing).not.toHaveBeenCalled();
+  });
+
+  it('names as written over a record its update may have reached before someone changed it, and sends it no more', async () => {
+    const target = heldUpdate({ mayHold: idOf(3) });
+
+    const outcomes = await target.give();
+
+    expect(target.phones()).toEqual(['01', '02', 'typed']);
+    expect(target.sent).toHaveLength(1);
+    expect(outcomes[2]).toMatchObject({
+      success: false,
+      errors: [expect.stringContaining('MAY_BE_WRITTEN_THEN_CHANGED')],
+    });
+    // Its removal then finds it changed, with the phone it had before the run.
+    expect(target.writtenOver()).toEqual([idOf(1), idOf(2), idOf(3)]);
+    expect(target.kept.map((row) => row.Phone)).toEqual([null, null, null]);
   });
 
   it('leaves a record the org changes again each time, and says why', async () => {

@@ -28,6 +28,7 @@
  * nothing; `POST /composite/batch` refuses it. A delete keeps its window.
  */
 
+import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from './changedSinceSent.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import { monotonicNow } from './monotonic.js';
 import { ORG_SECOND_MS, secondOf, type OrgClock } from './orgClock.js';
@@ -52,17 +53,15 @@ export const CHANGED_SINCE_REFUSAL = {
 } as const;
 
 /**
- * What a row is refused with, by the connection and not by the org, when
- * someone changed its record while its update waited to go again
- * (`connection/sentAgain.ts`).
- */
-export const CHANGED_SINCE_SENT = 'CHANGED_SINCE_SENT';
-
-/**
  * What the org answers a whole call it does not take the date on, as it
  * answered a DELETE that carried it: 500.
  */
 export const CONDITION_NOT_TAKEN = 'UNKNOWN_EXCEPTION';
+
+/** The errors of a row of an update's answer. */
+function errorsOf(answer: unknown): unknown {
+  return (answer as { errors?: unknown } | null | undefined)?.errors;
+}
 
 /**
  * Whether a row of an update's answer refuses its record as modified since
@@ -70,7 +69,7 @@ export const CONDITION_NOT_TAKEN = 'UNKNOWN_EXCEPTION';
  * the `statusCode` of the answer, or the `code` a port of ours reads it into.
  */
 export function refusedAsChanged(answer: unknown): boolean {
-  const errors = (answer as { errors?: unknown } | null | undefined)?.errors;
+  const errors = errorsOf(answer);
   return (
     Array.isArray(errors) &&
     errors.some((error) => {
@@ -164,6 +163,13 @@ export interface UpdateUnlessChanged<T, A, K> {
     rows: readonly T[],
     condition: WriteCondition | undefined,
   ) => Promise<readonly A[] | undefined>;
+  /**
+   * Set where the values sent are given back to their records. One the org may
+   * have written before someone changed it, its answer lost, is then judged as
+   * any record changed since: read again, and left or given its values.
+   * Elsewhere that is its answer: the run may have written it, and counts it so.
+   */
+  givesBack?: boolean;
   /** The clock of the org written to. */
   clock: OrgClock;
   /** Stops before the next call. */
@@ -258,6 +264,7 @@ export async function updateUnlessChanged<T, A, K>(
     pending = pending.filter((row, place) => {
       const answer = answered[place];
       if (refusedAsChanged(answer)) return true;
+      if (input.givesBack && mayHoldWhatWasSent(errorsOf(answer))) return true;
       outcomes.set(row, { answer });
       return false;
     });

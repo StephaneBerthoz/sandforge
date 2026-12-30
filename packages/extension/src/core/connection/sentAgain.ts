@@ -24,6 +24,7 @@
 import type { Connection } from 'jsforce';
 
 import { OrgNotReachedError, ProxyRefusedError } from '../common/orgNotReached.js';
+import { CHANGED_SINCE_SENT, MAY_BE_WRITTEN_THEN_CHANGED } from '../common/changedSinceSent.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import {
@@ -35,8 +36,6 @@ import {
   type SentBefore,
 } from '../engine/sameSentTwice.js';
 import {
-  CHANGED_SINCE_SENT,
-  MAY_BE_WRITTEN_THEN_CHANGED,
   MAY_HOLD_THE_VALUES,
   NOT_WRITTEN_OVER,
   notSentWithIt,

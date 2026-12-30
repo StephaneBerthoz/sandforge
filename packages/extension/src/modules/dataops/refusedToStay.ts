@@ -11,7 +11,7 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
-import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
+import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';

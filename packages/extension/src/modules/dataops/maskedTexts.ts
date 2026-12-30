@@ -19,7 +19,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { monotonicNow } from '../../core/common/monotonic.js';
 import { OrgClock, ORG_SECOND_MS, secondOf } from '../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
-import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import type { HeldUpdate } from '../../core/connection/updateWithoutPost.js';
 import {
   CHANGED_EACH_TIME,

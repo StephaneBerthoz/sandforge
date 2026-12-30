@@ -22,13 +22,12 @@ import type { Connection } from 'jsforce';
 import { recordWriteHeaders } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { onOneLine } from '../../core/common/onOneLine.js';
 import type { TellsTime } from '../../core/common/orgClock.js';
 import { refusalWords } from '../../core/common/refusalWords.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
-import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 
 /** The rows one sObject Collections call holds at most: the org refuses a 201st. */
 export const USERS_COLLECTION_ROWS = 200;

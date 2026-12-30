@@ -152,6 +152,49 @@ describe('giveOwedValues', () => {
     ]);
   });
 
+  it('leaves empty a lookup someone may have emptied, the answer to its update lost, and says nothing of one that holds it', async () => {
+    const { org, clock } = orgWith((at) => {
+      for (const n of [1, 2, 3, 4]) {
+        at.add('Account', { Id: account(n), ParentId: null, ...BY_REWIND });
+      }
+    });
+    const update = org.update.bind(org);
+    vi.spyOn(org, 'update').mockImplementationOnce(async (...call) => {
+      const answers = (await update(...call)) as unknown[];
+      // Its answer lost, a colleague changes two of the three before it can go again.
+      org.edit('Account', account(1), { ParentId: null }, COLLEAGUE);
+      org.edit('Account', account(2), { Phone: 'Theirs' }, COLLEAGUE);
+      const errors = [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED', message: 'lost', fields: [] }];
+      return answers.map((answer, at) => (at < 2 ? { success: false, errors } : answer));
+    });
+
+    const said = await giveOwedValues(
+      org,
+      'Account',
+      'lookup',
+      [1, 2, 3].map((n) => ({
+        id: account(n),
+        values: { ParentId: account(4) },
+        left: { ParentId: null },
+      })),
+      clock,
+    );
+
+    expect(org.all('Account').map((row) => row.ParentId)).toEqual([
+      null,
+      account(4),
+      account(4),
+      null,
+    ]);
+    expect(said).toEqual([
+      expect.stringMatching(
+        /^Made again, but the answer to the update .* was lost, .* the lookup was left so\. Fill it in/,
+      ),
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('says the org’s words for one it refuses, and why when the records could not be read', async () => {
     const { org, clock } = orgWith(drafts);
     org.refuseUpdate.set(order(1), { statusCode: 'FAILED_ACTIVATION', message: 'Not now.' });

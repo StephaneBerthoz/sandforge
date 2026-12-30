@@ -920,6 +920,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       const outcomes = await updateUnlessChanged<T, UpdateAnswer, ChangedSince>({
         rows: items,
         clock,
+        givesBack: true,
         ...(input.signal ? { signal: input.signal } : {}),
         ...(input.includeChanged
           ? { read: { began: readBegan, of: new Map() } }

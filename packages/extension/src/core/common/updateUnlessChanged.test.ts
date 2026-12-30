@@ -331,6 +331,50 @@ describe('updateUnlessChanged', () => {
   });
 });
 
+describe('updateUnlessChanged, of a record changed once its update may have gone in', () => {
+  const MAY: Answer = {
+    success: false,
+    errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED', message: 'answer lost', fields: [] }],
+  };
+  /** The first update answered so for `a`, which `who` changed meanwhile. */
+  const lost =
+    (org: DatedOrg, who: Who) =>
+    async (rows: readonly string[], condition?: WriteCondition): Promise<Answer[]> => {
+      const answers = org.update(rows, condition);
+      if (org.conditions.length > 1) return answers;
+      org.change('a', who);
+      return rows.map((id, at) => (id === 'a' ? MAY : answers[at]));
+    };
+
+  it('reads it again where values are given back, and leaves it to who changed it', async () => {
+    const org = new DatedOrg(['a', 'b']);
+
+    const outcomes = await org.run({ givesBack: true, send: lost(org, 'a colleague') });
+
+    expect(outcomes.get('a')).toEqual({ theirs: 'a colleague' });
+    expect(outcomes.get('b')).toEqual(WRITTEN);
+    expect(org.conditions).toHaveLength(1);
+  });
+
+  it('gives it its values again when the change is not someone’s', async () => {
+    const org = new DatedOrg(['a', 'b']);
+
+    const outcomes = await org.run({ givesBack: true, send: lost(org, 'the writer') });
+
+    expect(outcomes.get('a')).toEqual(WRITTEN);
+    expect(org.written).toEqual(['a', 'b', 'a']);
+  });
+
+  it('takes it for the answer where a run writes values of its own, which it accounts for', async () => {
+    const org = new DatedOrg(['a', 'b']);
+
+    const outcomes = await org.run({ send: lost(org, 'a colleague') });
+
+    expect(outcomes.get('a')).toEqual({ answer: MAY });
+    expect(org.reads).toBe(1);
+  });
+});
+
 describe('conditionHeaders', () => {
   it('writes the date as an HTTP date, and nothing without one', () => {
     expect(conditionHeaders({ unmodifiedSince: Date.parse('2026-10-22T14:00:05.000Z') })).toEqual({

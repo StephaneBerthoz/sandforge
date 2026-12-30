@@ -45,7 +45,7 @@ import {
   dataOpsSubjectSearchPayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
-import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';

@@ -63,7 +63,7 @@ import {
   isAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
-import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { readOnce } from '../../core/connection/readOnce.js';
 import {
   RequestBoundError,

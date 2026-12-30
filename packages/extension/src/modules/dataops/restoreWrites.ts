@@ -84,6 +84,7 @@ export class RestoreWrites {
     const outcomes = await updateUnlessChanged<Row, RowAnswer, 'changed since'>({
       rows,
       clock: this.clock,
+      givesBack: true,
       // Read before the first write of the object: none of them was modified
       // since the run, but by an update of it that landed later.
       read: {

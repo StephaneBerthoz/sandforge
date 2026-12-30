@@ -17,9 +17,9 @@
  * undelete is read so too: of what the next send no longer finds in the
  * recycle bin, the first one took out what the org dates back since.
  */
+import { CHANGED_SINCE_SENT } from '../common/changedSinceSent.js';
 import { takesChanged, type SentBefore } from '../engine/sameSentTwice.js';
 import {
-  CHANGED_SINCE_SENT,
   NOT_BROUGHT_BACK,
   NOT_DELETED,
   notSentWithIt,

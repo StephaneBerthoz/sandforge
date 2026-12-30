@@ -14,7 +14,7 @@ import {
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import { fillingIn, sendUntilAnswered, sentSince } from '../engine/sameSentTwice.js';
-import { mayHoldWhatWasSent } from './changedSince.js';
+import { mayHoldWhatWasSent } from '../common/changedSinceSent.js';
 
 const A = '001000000000001AAA';
 const B = '001000000000002AAA';

@@ -287,6 +287,7 @@ export async function putBackStatuses(
       const outcomes = await updateUnlessChanged<Drafted, unknown, 'given another'>({
         rows: batch,
         clock,
+        givesBack: true,
         read: { began, of: first },
         readAgain: (again) => readFrom(async () => standing(await read(again))),
         send: (sent, condition) =>

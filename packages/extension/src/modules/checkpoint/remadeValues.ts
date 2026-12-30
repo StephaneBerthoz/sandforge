@@ -10,6 +10,7 @@
  * that read (`updateUnlessChanged`): the value someone gave stays.
  */
 
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { toSaveOutcome, type SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OrgClock } from '../../core/common/orgClock.js';
@@ -56,20 +57,36 @@ const SAID = {
     kept:
       'Made again as a draft, then given another status, by someone or by the org’s automation, ' +
       'before the rewind gave it its own: left as it is now.',
+    unsure:
+      'Made again as a draft, but the answer to the update that gave it its status was lost, and ' +
+      'it was changed since: a draft now, it was left so. Give it its status if it is to have it.',
   },
   lookup: {
     refused: 'Made again, but a lookup to a record made after it was refused: ',
     kept:
       'Made again, then a lookup to a record made after it filled in with another, by someone or ' +
       'by the org’s automation, before the rewind filled it in: left as it is now.',
+    unsure:
+      'Made again, but the answer to the update that filled in its lookup to a record made after ' +
+      'it was lost, and it was changed since: empty now, the lookup was left so. Fill it in if it ' +
+      'is to have one.',
   },
   platform: {
     refused: '',
     kept:
       'Written by the platform with the record it hangs from, then changed by someone before the ' +
       'rewind gave it the checkpoint’s values: left as it is now.',
+    // Told by who changed it last: always kept.
+    unsure: '',
   },
 } as const;
+
+/**
+ * Why a record is left as it is: it holds the values already, or another's;
+ * or what the rewind left there, but the answer to its update was lost and
+ * someone changed it since: the values may have gone in and been taken out.
+ */
+type LeftAs = 'given' | 'another' | 'unsure';
 
 const NO_ANSWER = 'the org gave no answer for it.';
 
@@ -104,7 +121,7 @@ export async function giveOwedValues(
   clock: OrgClock,
 ): Promise<Array<string | undefined>> {
   const said: Array<string | undefined> = [];
-  const { refused, kept } = SAID[kind];
+  const { refused, kept, unsure } = SAID[kind];
   for (let at = 0; at < owed.length; at += RECORDS_PER_CALL) {
     const batch = owed.slice(at, at + RECORDS_PER_CALL);
     const outcomes = await updateAsTheyStand(org, objectApiName, batch, clock);
@@ -112,8 +129,9 @@ export async function giveOwedValues(
       const outcome = outcomes.get(one);
       if (outcome === undefined) said.push(`${refused}${NO_ANSWER}`);
       else if ('failed' in outcome) throw outcome.failed;
-      else if ('theirs' in outcome) said.push(outcome.theirs === 'given' ? undefined : kept);
-      else if ('changing' in outcome) said.push(`${refused}${CHANGED_EACH_TIME}`);
+      else if ('theirs' in outcome) {
+        said.push({ given: undefined, another: kept, unsure }[outcome.theirs]);
+      } else if ('changing' in outcome) said.push(`${refused}${CHANGED_EACH_TIME}`);
       else if ('unread' in outcome) {
         said.push(
           `${refused}not written, its values not read: ${extractErrorMessage(outcome.unread)}`,
@@ -133,18 +151,27 @@ function updateAsTheyStand(
   objectApiName: string,
   batch: readonly OwedValues[],
   clock: OrgClock,
-): Promise<Map<OwedValues, UpdateOutcome<unknown, 'given' | 'another'>>> {
-  return updateUnlessChanged<OwedValues, unknown, 'given' | 'another'>({
+): Promise<Map<OwedValues, UpdateOutcome<unknown, LeftAs>>> {
+  /** The records an update may have reached before someone changed them, its answer lost. */
+  const mayHold = new Set<OwedValues>();
+  return updateUnlessChanged<OwedValues, unknown, LeftAs>({
     rows: batch,
     clock,
-    readAgain: (rows) => readFrom(() => standing(org, objectApiName, rows)),
+    givesBack: true,
+    readAgain: (rows) => readFrom(() => standing(org, objectApiName, rows, mayHold)),
     send: async (rows, condition) => {
       const answer = await org.update(
         objectApiName,
         rows.map(({ id, values }) => ({ ...values, Id: id })),
         condition,
       );
-      return Array.isArray(answer) ? answer : [answer];
+      const answers: unknown[] = Array.isArray(answer) ? answer : [answer];
+      rows.forEach((row, at) => {
+        if (mayHoldWhatWasSent((answers[at] as { errors?: unknown } | undefined)?.errors)) {
+          mayHold.add(row);
+        }
+      });
+      return answers;
     },
   });
 }
@@ -191,7 +218,8 @@ async function standing(
   org: RemadeValuesOrg,
   objectApiName: string,
   rows: readonly OwedValues[],
-): Promise<Map<OwedValues, RecordRead<'given' | 'another'>>> {
+  mayHold: ReadonlySet<OwedValues>,
+): Promise<Map<OwedValues, RecordRead<LeftAs>>> {
   const fields = new Set<string>(['LastModifiedDate']);
   for (const { values, left } of rows) {
     for (const field of left === undefined ? WHO : Object.keys(values)) fields.add(field);
@@ -204,12 +232,13 @@ async function standing(
     rows.map(({ id }) => id),
   );
   return new Map(
-    read.flatMap((row): Array<[OwedValues, RecordRead<'given' | 'another'>]> => {
+    read.flatMap((row): Array<[OwedValues, RecordRead<LeftAs>]> => {
       const one = typeof row.Id === 'string' ? byKey.get(row.Id.slice(0, 15)) : undefined;
       if (!one) return [];
       const at = Date.parse(String(row.LastModifiedDate));
       if (one.left !== undefined && holdsThem(one, row)) return [[one, { at, theirs: 'given' }]];
-      return [[one, changedSince(one, row) ? { at, theirs: 'another' } : { at }]];
+      if (changedSince(one, row)) return [[one, { at, theirs: 'another' }]];
+      return [[one, mayHold.has(one) ? { at, theirs: 'unsure' } : { at }]];
     }),
   );
 }

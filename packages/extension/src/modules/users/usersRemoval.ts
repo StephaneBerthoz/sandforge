@@ -591,6 +591,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       const outcomes = await updateUnlessChanged<Row, UsersSaveResult, ProfileLeft>({
         rows: part,
         clock,
+        givesBack: true,
         ...(options.includeChanged
           ? { read: { began: usersRead.began, of: new Map() } }
           : redated
