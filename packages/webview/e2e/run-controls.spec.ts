@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations, sendExtensionMessage } from './helpers';
+import {
+  expectOutcomeFocused,
+  expectWorkFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
 import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
@@ -516,12 +521,14 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('csv-no-way-back')).toHaveCount(0);
       await passesAxe(page);
 
-      await page.getByTestId('execute-button').click();
+      await pressByKeyboard(page, page.getByTestId('execute-button'));
       await expect(page.getByTestId('csv-stop')).toBeVisible();
+      await expectWorkFocused(page.getByTestId('csv-running'));
       await expect(page.getByTestId('csv-cancel-button')).toHaveCount(0);
       await expect(page.getByTestId('back-to-modes')).toHaveCount(0);
-      await page.getByTestId('csv-stop').click();
+      await pressByKeyboard(page, page.getByTestId('csv-stop'));
       await expect(page.getByTestId('csv-stopping')).toBeVisible();
+      await expect(page.getByTestId('csv-stop')).toBeFocused();
       await passesAxe(page);
 
       const csvRequest = (await outgoing(page, 'seed:csv:execute')).at(-1);
@@ -533,6 +540,7 @@ for (const theme of THEMES) {
         runId: String(csvRequest?.id),
       });
       await expect(page.getByTestId('csv-cancelled')).toBeVisible({ timeout: 10_000 });
+      await expectOutcomeFocused(page.getByTestId('csv-outcome'));
       // What the import wrote before the stop, kept as a seed's is, and offered back.
       await answerAll(page, 'seed:removal:info', 'seed:removal:info:response', {
         info: {
@@ -678,11 +686,13 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('clone-no-way-back')).toHaveCount(0);
       await passesAxe(page);
 
-      await page.getByTestId('clone-preview-execute').click();
+      await pressByKeyboard(page, page.getByTestId('clone-preview-execute'));
       await expect(page.getByTestId('clone-stop')).toBeVisible();
+      await expectWorkFocused(page.getByTestId('clone-running'));
       await expect(page.getByTestId('back-to-modes')).toHaveCount(0);
-      await page.getByTestId('clone-stop').click();
+      await pressByKeyboard(page, page.getByTestId('clone-stop'));
       await expect(page.getByTestId('clone-stopping')).toBeVisible();
+      await expect(page.getByTestId('clone-stop')).toBeFocused();
       await passesAxe(page);
 
       // Stopped once it had written: what it created is kept as a seed's is, and offered back.
@@ -719,6 +729,7 @@ for (const theme of THEMES) {
         },
       });
       await expect(page.getByTestId('clone-results-cancelled')).toBeVisible({ timeout: 10_000 });
+      await expectOutcomeFocused(page.getByTestId('clone-result-sentence'));
       await expect(page.getByTestId('seed-removal-remove')).toBeVisible({ timeout: 10_000 });
       await passesAxe(page);
     });

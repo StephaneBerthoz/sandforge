@@ -6,6 +6,7 @@ import type { SalesforceOrg, SeedTemplate } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { SeedGenerateFlow } from './SeedGenerateFlow';
 
 /*
@@ -168,6 +169,27 @@ describe('SeedGenerateFlow, one run after another', () => {
       orgs: [org('org-1', 'deva'), org('org-2', 'devb')],
       selectedOrgId: null,
     });
+  });
+
+  it('keeps the keyboard on the progress of the run, then on the sentence that says how it ended', async () => {
+    // Start seeding goes as the run starts: the focus fell to the page, and
+    // stayed there once the run had ended.
+    render(
+      <SeedGenerateFlow
+        active
+        onBack={vi.fn()}
+        start={{ orgId: 'org-1', objects: ['Account'], ownObjects: [] }}
+      />,
+    );
+    await next();
+    await waitFor(() => expect(sent('seed:describe-object')).toHaveLength(1));
+    await answer('seed:describe-object', ACCOUNT);
+    await next();
+    pressFromTheKeyboard(await screen.findByTestId('seed-wizard-finish'));
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(1));
+    expect(keyboardOn()).toBe('seed-run-progress');
+    await answer('seed:execute', runResult(100));
+    expect(keyboardOn()).toBe('seed-result-sentence');
   });
 
   it('starts a second run after Seed again, and says nothing of the first one on its way there', async () => {

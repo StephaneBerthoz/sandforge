@@ -4,6 +4,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../../bridge/sendBridgeMessage';
 import { useOperationCancel } from '../../../hooks/useOperationCancel';
 import { useLatestRef } from '../../../hooks/useLatestRef';
+import { useWorkFocus } from '../../../hooks/useOutcomeFocus';
 import { Button } from '../../../components/ui/Button';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { Wizard } from '../../../components/ui/Wizard';
@@ -52,6 +53,25 @@ export interface CloneWizardProps {
    */
   onRunningChange?: (running: boolean) => void;
 }
+
+/**
+ * The title of the running step. It is drawn once the preview has left, and
+ * takes the keyboard its Execute held then.
+ */
+const CloneRunning: React.FC = () => {
+  const { t } = useTranslation();
+  const title = useWorkFocus<HTMLSpanElement>('running');
+  return (
+    <span
+      ref={title}
+      tabIndex={-1}
+      className="text-sm font-semibold text-(--sf-text-primary) focus:outline-hidden"
+      data-testid="clone-running"
+    >
+      {t('seed.running')}
+    </span>
+  );
+};
 
 /**
  * Four-step wizard for the clone operation:
@@ -323,9 +343,7 @@ export const CloneWizard: React.FC<CloneWizardProps> = ({
           <>
             {clone.executionStatus === 'executing' ? (
               <div className="flex flex-col gap-(--sf-space-3)" data-testid="clone-executing">
-                <span className="text-sm font-semibold text-(--sf-text-primary)">
-                  {t('seed.running')}
-                </span>
+                <CloneRunning />
                 {clone.selectedObjects.map((obj) => (
                   <div key={obj.objectApiName} className="flex items-center gap-2 text-xs">
                     <Badge variant="info">{obj.objectApiName}</Badge>

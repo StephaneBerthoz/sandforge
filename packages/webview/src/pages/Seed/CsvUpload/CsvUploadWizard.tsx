@@ -1,9 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
+import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useLatestRef } from '../../../hooks/useLatestRef';
 import { useOperationCancel } from '../../../hooks/useOperationCancel';
+import { useOutcomeFocus, useWorkFocus } from '../../../hooks/useOutcomeFocus';
 import { Button } from '../../../components/ui/Button';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
@@ -88,6 +90,16 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
     running ? csv.runRequestId : null,
     { title: t('common.runCancelRefused'), message: t('common.runCancelRefusedDetail') },
   );
+  /*
+   * Next goes as the file is checked, Proceed as the import is offered, and
+   * the import's own button as it runs: the keyboard goes to the step, to
+   * where the import stands, then to what it wrote.
+   */
+  const wizardRef = useRef<HTMLDivElement>(null);
+  const stepRef = useRef<HTMLDivElement>(null);
+  useFocusOnChange(stepRef, csv.step, { scope: wizardRef });
+  const runningLine = useWorkFocus<HTMLSpanElement>(running ? 'running' : null);
+  const outcome = useOutcomeFocus<HTMLDivElement>(csv.executionResult);
   const toldRunning = useLatestRef(onRunningChange);
   useEffect(() => {
     toldRunning.current?.(running);
@@ -181,7 +193,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
     })) ?? [];
 
   return (
-    <div className="flex flex-col gap-4" data-testid="csv-upload-wizard">
+    <div ref={wizardRef} className="flex flex-col gap-4" data-testid="csv-upload-wizard">
       {/* Step indicator */}
       <nav
         className="flex gap-1"
@@ -235,6 +247,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
           page hands it the keyboard when the import opens, in place of the
           card that opened it, as the other wizards' steps take it. */}
       <div
+        ref={stepRef}
         className="flex-1"
         role="group"
         aria-label={t(CSV_STEPS[currentIndex].labelKey)}
@@ -459,7 +472,12 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
             {csv.executionStatus === 'executing' && (
               <div className="flex flex-col items-center gap-3 py-6" data-testid="csv-executing">
                 <Skeleton variant="rect" height="60px" />
-                <span className="text-xs text-(--sf-text-secondary)">
+                <span
+                  ref={runningLine}
+                  tabIndex={-1}
+                  className="text-xs text-(--sf-text-secondary) focus:outline-hidden"
+                  data-testid="csv-running"
+                >
                   {t('seed.csv.wizard.executing')}
                 </span>
                 {csv.runRequestId && (
@@ -488,27 +506,34 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
 
             {csv.executionStatus === 'complete' && csv.executionResult && (
               <div className="flex flex-col items-center gap-3 py-6" data-testid="csv-complete">
-                {/* A stopped import is said as one: it read as a success. */}
-                {stoppedFor.length > 0 ? (
-                  <Badge variant="warning" data-testid="csv-stopped">
-                    {t('seed.csv.wizard.stopped', { count: csv.executionResult.insertedCount })}
-                  </Badge>
-                ) : csv.executionResult.cancelled ? (
-                  <Badge variant="warning" data-testid="csv-cancelled">
-                    {t('seed.csv.wizard.cancelled', {
-                      count: csv.executionResult.insertedCount,
-                    })}
-                  </Badge>
-                ) : (
-                  <Badge variant="success">
-                    {t('seed.csv.wizard.inserted', { count: csv.executionResult.insertedCount })}
-                  </Badge>
-                )}
-                {csv.executionResult.failedCount > 0 && (
-                  <Badge variant="error">
-                    {t('seed.csv.wizard.failed', { count: csv.executionResult.failedCount })}
-                  </Badge>
-                )}
+                <div
+                  ref={outcome}
+                  tabIndex={-1}
+                  className="flex flex-col items-center gap-3 focus:outline-hidden"
+                  data-testid="csv-outcome"
+                >
+                  {/* A stopped import is said as one: it read as a success. */}
+                  {stoppedFor.length > 0 ? (
+                    <Badge variant="warning" data-testid="csv-stopped">
+                      {t('seed.csv.wizard.stopped', { count: csv.executionResult.insertedCount })}
+                    </Badge>
+                  ) : csv.executionResult.cancelled ? (
+                    <Badge variant="warning" data-testid="csv-cancelled">
+                      {t('seed.csv.wizard.cancelled', {
+                        count: csv.executionResult.insertedCount,
+                      })}
+                    </Badge>
+                  ) : (
+                    <Badge variant="success">
+                      {t('seed.csv.wizard.inserted', { count: csv.executionResult.insertedCount })}
+                    </Badge>
+                  )}
+                  {csv.executionResult.failedCount > 0 && (
+                    <Badge variant="error">
+                      {t('seed.csv.wizard.failed', { count: csv.executionResult.failedCount })}
+                    </Badge>
+                  )}
+                </div>
                 {/* What stopped it, when nobody did, apart from what refused rows. */}
                 {stoppedFor.length > 0 && (
                   <ErrorBanner

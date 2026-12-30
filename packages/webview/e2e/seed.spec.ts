@@ -7,6 +7,7 @@ import {
   expectOutcomeFocused,
   expectWorkFocused,
 } from './helpers/confirmByKeyboard';
+import { expectWorkFocused, pressByKeyboard } from './helpers/confirmByKeyboard';
 import { HOST_THEMES, paintHostTheme } from './helpers/hostTheme';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
@@ -620,7 +621,9 @@ test.describe('Seed — a wizard run of three objects, which skips the configure
     const start = page.getByTestId('seed-wizard-finish');
     await expect(start).toHaveText('Start seeding');
     expect(await outgoing(page, 'seed:execute')).toEqual([]);
-    await start.click();
+    // It goes as the run starts: the run's progress takes the keyboard it held.
+    await pressByKeyboard(page, start);
+    await expectWorkFocused(page.getByTestId('seed-run-progress'));
 
     await bridge.waitForMessage('seed:execute', { timeout: 10_000 });
     expect((await bridge.getMessages('seed:execute')).length).toBe(1);
@@ -1868,7 +1871,10 @@ test.describe('Seed Clone — a preview on its way', () => {
     await page.keyboard.press('Enter');
 
     await expect(page.getByTestId('clone-executing')).toBeVisible();
-    await expect(page.getByRole('group', { name: 'Execute', exact: true })).toBeFocused();
+    const running = page
+      .getByRole('group', { name: 'Execute', exact: true })
+      .getByTestId('clone-running');
+    await expectWorkFocused(running);
     expect(await outgoing(page, 'seed:clone:execute')).toHaveLength(1);
   });
 });

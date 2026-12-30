@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
@@ -100,7 +100,7 @@ export interface RunOutcomeProps {
   /** What the run did, in detail, folded. */
   detail?: React.ReactNode;
   /** The sentence's heading, for the page to hand the keyboard to. */
-  headingRef?: React.RefObject<HTMLHeadingElement | null>;
+  headingRef?: (heading: HTMLHeadingElement | null) => void;
   testId: string;
 }
 
@@ -128,7 +128,14 @@ export const RunOutcome: React.FC<RunOutcomeProps> = ({
   testId,
 }) => {
   const { t } = useTranslation();
-  const heading = useOutcomeFocus<HTMLHeadingElement>('ended', headingRef);
+  const own = useOutcomeFocus<HTMLHeadingElement>('ended');
+  const heading = useCallback(
+    (element: HTMLHeadingElement | null): void => {
+      own.current = element;
+      headingRef?.(element);
+    },
+    [own, headingRef],
+  );
   const tone = toneOf(kind, failed);
   const { icon: Mark, mark, edge } = TONES[tone];
   return (

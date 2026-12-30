@@ -17,6 +17,7 @@ import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { Select } from '../../../components/ui/Select';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
+import { useWorkFocus } from '../../../hooks/useOutcomeFocus';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { useRunNoteText } from '../../../utils/useRunNotes';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
@@ -99,6 +100,8 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
     phaseTarget.current = element;
   }, []);
   useFocusOnChange(phaseTarget, phase, { scope: flowRef, onMount: true });
+  // A run asked for again from its refusal, the phase the same: it goes back to the run.
+  useWorkFocus(scenario.isRunning ? 'running' : null, phaseTarget);
 
   const knowledge = preparation?.knowledge;
   const runInfo = result?.scenario;

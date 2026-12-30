@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { PersonaMsg } from '@sandforge/shared';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import { useSendMessage } from '../../hooks/useMessageBus';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -178,6 +179,9 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
     [state.fieldConfigs, state.availableObjects],
   );
 
+  // Start seeding goes as the run starts: the keyboard waits on its progress.
+  const progress = useWorkFocus<HTMLDivElement>(state.isRunning ? 'running' : null);
+
   // Why the objects to pick from could not be read is said where they are
   // picked, with the button that reads them again: not a second time above.
   const objectsErrorInPlace =
@@ -311,12 +315,20 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
           {state.currentStep === 3 &&
             !state.executionResult &&
             state.executionError === undefined && (
-              <Step7Execute
-                isRunning={state.isRunning}
-                objectProgress={state.objectProgress}
-                overallPercent={state.overallPercent}
-                elapsedMs={state.elapsedMs}
-              />
+              <div
+                ref={progress}
+                tabIndex={-1}
+                className="focus:outline-hidden"
+                {...(state.isRunning ? { role: 'group', 'aria-label': t('seed.running') } : {})}
+                data-testid="seed-run-progress"
+              >
+                <Step7Execute
+                  isRunning={state.isRunning}
+                  objectProgress={state.objectProgress}
+                  overallPercent={state.overallPercent}
+                  elapsedMs={state.elapsedMs}
+                />
+              </div>
             )}
           {state.currentStep === 3 &&
             state.fitProposal &&

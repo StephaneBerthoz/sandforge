@@ -101,7 +101,9 @@ function waitOn(work: HTMLElement): void {
     return;
   }
   const focused = document.activeElement;
-  if (!nowhere(focused) && focused !== awaited.opener && !onItsPart(focused, work)) return;
+  const free =
+    nowhere(focused) || focused === awaited.opener || focused === work || onItsPart(focused, work);
+  if (!free) return;
   awaited.work = work;
   work.focus({ preventScroll: true });
 }

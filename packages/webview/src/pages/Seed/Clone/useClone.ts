@@ -8,6 +8,7 @@ import type {
   RunCheckpointInfo,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
+import { actStarted } from '../../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { useMessageListener } from '../../../hooks/useMessageBus';
 import { formatNumber, roundedUpMegabytes } from '../../../utils/formatters';
@@ -672,6 +673,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
       setError(t('seed.clone.wizard.targetChanged'));
       return;
     }
+    actStarted();
     setExecutionResult(null);
     setStoppedCheckpoint(undefined);
     setExecutionStatus('executing');

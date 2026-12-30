@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import '../../../i18n';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { developerOrg } from '../../Checkpoint/testing/checkpointFixtures';
+import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 
 /*
  * The import from the first step to the last, with the parser and the bridge
@@ -266,6 +267,47 @@ describe('CsvUploadWizard, from the file to the import', () => {
     await answer('seed:csv:execute', { insertedCount: 1, failedCount: 0, errors: [] });
     expect(screen.getByTestId('csv-complete')).toBeDefined();
     expect(screen.queryByTestId('csv-back-button')).toBeNull();
+  });
+
+  it('keeps the keyboard on the step, then on the line that says the import runs, then on what it wrote', async () => {
+    // Execute went with the import it started, and Proceed with the check: the
+    // focus fell to the page until the end, and stayed there.
+    await openMapStep();
+    pressFromTheKeyboard(next());
+    await answer('seed:csv:validate', oneError);
+    expect(screen.getByRole('group', { name: 'Validate' })).toBe(document.activeElement);
+    pressFromTheKeyboard(screen.getByTestId('back-button'));
+    mapColumn('Industry', '');
+    pressFromTheKeyboard(next());
+    await answer('seed:csv:validate', { valid: true, warningCount: 0, errors: [] });
+    expect(screen.getByRole('group', { name: 'Execute' })).toBe(document.activeElement);
+
+    pressFromTheKeyboard(screen.getByTestId('execute-button'));
+    expect(keyboardOn()).toBe('csv-running');
+    await answer('seed:csv:execute', { insertedCount: 1, failedCount: 0, errors: [] });
+    expect(keyboardOn()).toBe('csv-outcome');
+    expect(screen.getByTestId('csv-outcome').textContent).toBe('1 record inserted');
+  });
+
+  it('hands the keyboard to why an import was refused, and takes it from nobody who moved on', async () => {
+    await openMapStep();
+    fireEvent.click(next());
+    await answer('seed:csv:validate', { valid: true, warningCount: 0, errors: [] });
+    pressFromTheKeyboard(screen.getByTestId('execute-button'));
+    await answer(
+      'seed:csv:execute',
+      { message: 'No', code: 'API_BUDGET_EXCEEDED', retryable: false },
+      'seed:csv:error',
+    );
+    expect(keyboardOn()).toBe('csv-error');
+
+    pressFromTheKeyboard(screen.getByTestId('execute-button'));
+    act(() => screen.getByTestId('csv-stop').focus());
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    await answer('seed:csv:execute', { insertedCount: 1, failedCount: 0, errors: [] });
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
   });
 
   it('offers no way back from an import that failed once it may have written, as going on again would write twice', async () => {

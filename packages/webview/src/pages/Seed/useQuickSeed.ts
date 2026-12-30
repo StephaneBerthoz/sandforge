@@ -8,6 +8,7 @@ import type {
 } from '@sandforge/shared';
 import { isDevelopmentOrg, seedEntriesByObject } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { RUN_OUTLIVED_WAIT } from '../../hooks/useMessageResponse';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -318,6 +319,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
 
       const template: SeedTemplate = withContactPointsKept({ ...kept, objects }, keepContactPoints);
 
+      actStarted();
       setPhase('executing');
       setElapsedMs(0);
       // A run sent again from a refusal no longer stands under it.

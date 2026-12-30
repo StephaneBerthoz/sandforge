@@ -13,6 +13,7 @@ import type {
 } from '@sandforge/shared';
 import { CSV_IMPORT_MAX_COLUMNS, CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
+import { actStarted } from '../../../hooks/useOutcomeFocus';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { formatNumber } from '../../../utils/formatters';
@@ -554,6 +555,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     setError(null);
     const payload = importPayload();
     if (!payload) return;
+    actStarted();
     setExecutionStatus('executing');
     executeMutation.mutate({
       ...payload,

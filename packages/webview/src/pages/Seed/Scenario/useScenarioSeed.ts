@@ -9,6 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { isDevelopmentOrg } from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
+import { actStarted } from '../../../hooks/useOutcomeFocus';
 import { RUN_OUTLIVED_WAIT } from '../../../hooks/useMessageResponse';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
@@ -205,6 +206,7 @@ export function useScenarioSeed(picked: ScenarioPicked): ScenarioSeedState {
 
   const execute = useCallback(() => {
     if (!preparation || !orgId || mustSave) return;
+    actStarted();
     setError(null);
     setElapsedMs(0);
     setPhase('executing');

@@ -15,6 +15,7 @@ import { ProgressAnnouncer } from '../../components/ui/ProgressBar';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { useFocusOnChange } from '../../hooks/useFocusOnChange';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { Step7Execute } from './Step7_Execute';
 import { SeedRunRemoval } from './SeedRunRemoval';
@@ -129,6 +130,8 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
     phaseTarget.current = element;
   }, []);
   useFocusOnChange(phaseTarget, quickSeed.phase, { scope: flowRef, onMount: true });
+  // A run asked for again from its refusal, the phase the same: it goes back to the run.
+  useWorkFocus(quickSeed.isRunning ? 'running' : null, phaseTarget);
 
   const result = quickSeed.executionResult;
   /** The records the run set out to create, which the page and the announcer both say. */

@@ -6,6 +6,7 @@ import { OrgSafetyTier } from '@sandforge/shared';
 import type { CloneExecutionResult, ClonePreviewResult, SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAppStore } from '../../../stores/useAppStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 import { CloneWizard } from './CloneWizard';
 
 /* ------------------------------------------------------------------ */
@@ -585,18 +586,37 @@ describe('CloneWizard', () => {
       expect(mockExecuteMutate).not.toHaveBeenCalled();
     });
 
-    it('hands the keyboard to the running step when the preview’s Execute starts the clone', () => {
+    it('keeps the keyboard on what says the clone runs, then on how it ended', () => {
       // Execute goes with the preview, and the focus it held fell to the page.
+      const view = previewShown();
+      pressFromTheKeyboard(screen.getByTestId('clone-preview-execute'));
+      expect(keyboardOn()).toBe('clone-running');
+      expect(
+        screen
+          .getByRole('group', { name: en.seed.clone.wizard.stepExecute })
+          .contains(document.activeElement),
+      ).toBe(true);
+
+      executeAnswer = RESULT;
+      view.rerender(<CloneWizard onBack={vi.fn()} />);
+      expect(keyboardOn()).toBe('clone-result-sentence');
+    });
+
+    it('leaves the keyboard on the Stop of a running clone once pressed, then hands it to how it ended', () => {
+      const stopped = previewShown();
+      pressFromTheKeyboard(screen.getByTestId('clone-preview-execute'));
+      pressFromTheKeyboard(screen.getByTestId('clone-stop'));
+      expect(keyboardOn()).toBe('clone-stop');
+      executeAnswer = { ...RESULT, status: 'partial', cancelled: true };
+      stopped.rerender(<CloneWizard onBack={vi.fn()} />);
+      expect(keyboardOn()).toBe('clone-result-sentence');
+    });
+
+    it('hands the keyboard to why a clone was refused', () => {
       previewShown();
-      const execute = screen.getByTestId('clone-preview-execute');
-      execute.focus();
-
-      fireEvent.click(execute);
-
-      expect(screen.getByTestId('clone-executing')).toBeDefined();
-      expect(document.activeElement).toBe(
-        screen.getByRole('group', { name: en.seed.clone.wizard.stepExecute }),
-      );
+      pressFromTheKeyboard(screen.getByTestId('clone-preview-execute'));
+      runFailed();
+      expect(keyboardOn()).toBe('clone-error');
     });
 
     it('stops a running clone by the id of its request, and says the page may not be left meanwhile', () => {

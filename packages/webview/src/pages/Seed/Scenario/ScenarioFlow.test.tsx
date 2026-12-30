@@ -23,6 +23,7 @@ vi.mock('../../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
+import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 import { ScenarioFlow } from './ScenarioFlow';
 import { useOrgStore } from '../../../stores/useOrgStore';
 
@@ -496,6 +497,33 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     expect(screen.getByTestId('scenario-result-checkpoint-action').textContent).toBe(
       'Rewind to before this run…',
     );
+  });
+
+  it('keeps the keyboard on the run, then on its result, or on why it was refused', () => {
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-start'));
+    const run = screen.getByRole('group', { name: 'Seeding data...' });
+    expect(run.contains(document.activeElement)).toBe(true);
+    answer('seed:scenario:execute', 'seed:error', {
+      message: 'Refused.',
+      code: 'CHECKPOINT_REFUSED',
+      checkpointRefusal: 'DISK',
+    });
+    expect(keyboardOn()).toBe('scenario-error');
+
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-back-to-confirm'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-start'));
+    answer('seed:scenario:execute', 'seed:execute:response', result({ kind: 'kept' }));
+    expect(keyboardOn()).toBe('scenario-result-summary');
   });
 
   it('goes back from a refusal to the confirmation, where the box it names is still ticked', () => {

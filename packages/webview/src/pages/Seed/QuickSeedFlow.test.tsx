@@ -5,6 +5,8 @@ import en from '../../i18n/locales/en.json';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
+import { actStarted } from '../../hooks/useOutcomeFocus';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { QuickSeedFlow } from './QuickSeedFlow';
 import type { QuickSeedState } from './useQuickSeed';
 import { OrgSafetyTier } from '@sandforge/shared';
@@ -1842,6 +1844,24 @@ describe('QuickSeedFlow', () => {
       expect(seedFitted).toHaveBeenCalledTimes(1);
       fireEvent.click(within(card).getByRole('button', { name: 'Change the counts' }));
       expect(seedAgain).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the keyboard to the run again as its counts that fit are seeded, then to why it was refused', () => {
+      // The refusal is drawn in place of the run, on the same phase: the
+      // button that seeded the counts went, and the focus fell to the page.
+      const { rerender } = render(
+        <QuickSeedFlow quickSeed={{ ...refused, seedFitted: actStarted }} orgs={mockOrgs} />,
+      );
+      pressFromTheKeyboard(screen.getByRole('button', { name: 'Seed these counts' }));
+      rerender(
+        <QuickSeedFlow
+          quickSeed={{ ...refused, isRunning: true, error: null, operationId: 'op-1' }}
+          orgs={mockOrgs}
+        />,
+      );
+      expect(keyboardOn()).toBe('quick-seed-executing');
+      rerender(<QuickSeedFlow quickSeed={refused} orgs={mockOrgs} />);
+      expect(keyboardOn()).toBe('quick-seed-error');
     });
 
     it('shows no proposal while the fitted run is in flight', () => {

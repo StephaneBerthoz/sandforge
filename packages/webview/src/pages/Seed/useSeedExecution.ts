@@ -10,6 +10,7 @@ import type {
 } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { useElapsedSince } from '../../hooks/useElapsedSince';
@@ -276,6 +277,7 @@ export function useSeedExecution(
       updatedAt: new Date().toISOString(),
     };
 
+    actStarted();
     setStartedAt(Date.now());
     setLastTemplate(template);
     setExecutionResult(undefined);
@@ -354,6 +356,7 @@ export function useSeedExecution(
       },
       keepContactPoints,
     );
+    actStarted();
     setStartedAt(Date.now());
     setLastTemplate(template);
     setExecutionResult(undefined);

@@ -1,6 +1,7 @@
-import { StrictMode } from 'react';
+import { StrictMode, useRef } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { useFocusOnChange } from './useFocusOnChange';
 import {
   actStarted,
   questionAsked,
@@ -324,6 +325,34 @@ describe('useWorkFocus', () => {
     act(() => screen.getByRole('region', { name: 'Step' }).focus());
     rerender(<Act button="gone" result="Copied 3 records" />);
     expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+
+  it('is the line the outcome takes it from when the screen of the run had it already', () => {
+    // A screen that takes the keyboard as it is drawn, and stays once refused.
+    const Phase = ({ phase, refusal = null }: { phase: string; refusal?: string | null }) => {
+      const screenRef = useRef<HTMLDivElement>(null);
+      useFocusOnChange(screenRef, phase);
+      useWorkFocus(phase === 'run' && refusal === null ? 'running' : null, screenRef);
+      const why = useOutcomeFocus<HTMLHeadingElement>(refusal);
+      return (
+        <>
+          {refusal !== null && (
+            <h4 ref={why} tabIndex={-1}>
+              {refusal}
+            </h4>
+          )}
+          {phase === 'ask' && <button>Start</button>}
+          <div ref={screenRef} tabIndex={-1} role="group" aria-label={phase} />
+        </>
+      );
+    };
+    const { rerender } = render(<Phase phase="ask" />);
+    button('Start').focus();
+    actStarted();
+    rerender(<Phase phase="run" />);
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'run' }));
+    rerender(<Phase phase="run" refusal="Refused" />);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Refused' }));
   });
 
   it('gives it back to the line when a question asked meanwhile is closed and its button is gone', () => {
