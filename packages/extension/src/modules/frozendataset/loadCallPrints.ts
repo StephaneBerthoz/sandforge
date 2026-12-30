@@ -61,13 +61,16 @@ export function holdsPrintedCalls(load: CallsUnanswered): boolean {
   return callsOpenOf(load).some((call) => call.job === undefined);
 }
 
-/** Hand a load read back the prints of its open calls, when its file holds some. */
+/** Hand a load read back the prints of its open calls, when the first of `files` that holds some is there. */
 export async function withLoadPrints<T extends CallsUnanswered & WithCallPrints>(
   load: T,
-  file: string,
+  files: readonly string[],
 ): Promise<T> {
   if (!holdsPrintedCalls(load)) return load;
-  const text = await fs.readFile(file, 'utf8').catch(() => undefined);
-  const kept = text === undefined ? [] : readCallPrints(text);
-  return kept.length > 0 ? { ...load, [CALL_PRINTS]: kept } : load;
+  for (const file of files) {
+    const text = await fs.readFile(file, 'utf8').catch(() => undefined);
+    const kept = text === undefined ? [] : readCallPrints(text);
+    if (kept.length > 0) return { ...load, [CALL_PRINTS]: kept };
+  }
+  return load;
 }

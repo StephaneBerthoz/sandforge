@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 /** The load read back, with what its file of prints hands it. */
-const readBack = (load: CallsUnanswered & WithCallPrints) => withLoadPrints(load, file);
+const readBack = (load: CallsUnanswered & WithCallPrints) => withLoadPrints(load, [file]);
 
 /** The file as a load writes it before its call of one contact goes. */
 const text = (): string =>

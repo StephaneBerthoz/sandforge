@@ -1325,12 +1325,25 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       : `referenceid-mapping.${orgFileKey(this.orgId)}`;
   }
 
+  /** The stems of the journals of the store's loads: its own, then those of the other ids of its org. */
+  private get stems(): string[] {
+    return [
+      this.journalStem,
+      ...this.alsoIn.map((orgId) => referenceIdMappingFileName(orgId).replace(/\.json$/, '')),
+    ];
+  }
+
   /** The journal of the load that began at `startedAt`, in the sas. */
-  private journalPath(startedAt: Date | string): string {
+  private journalPath(startedAt: Date | string, stem = this.journalStem): string {
     const at = typeof startedAt === 'string' ? Date.parse(startedAt) : startedAt.getTime();
     return this.guard.assertOutsideRepo(
-      path.join(this.sasDir, `${this.journalStem}.load-${Math.max(0, Math.trunc(at))}.ndjson`),
+      path.join(this.sasDir, `${stem}.load-${Math.max(0, Math.trunc(at))}.ndjson`),
     );
+  }
+
+  /** The journals the load that began at `startedAt` may have had: which id of the org named it, its load does not say. */
+  private journalPathsOf(startedAt: string): string[] {
+    return this.stems.map((stem) => this.journalPath(startedAt, stem));
   }
 
   /** The journals being retired once their load's mapping was written, by path. */
@@ -1616,7 +1629,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     for (const { file, read } of scanned) {
       const open = read.load ? [] : callsOpenOf(read);
       if (open.length === 0 || (await this.writtenToAnotherOrg(read))) continue;
-      const alone = callsAloneOf(read, this.orgId);
+      const alone = callsAloneOf(read, this.toldAs ?? this.orgId);
       unnamed.push(
         ...open.map((call) => ({
           call,
@@ -1725,7 +1738,19 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   private async dropPrintsOnceSettled(startedAt: string): Promise<void> {
     const open = await this.stoppedCalls().catch(() => undefined);
     const holds = open?.some((one) => one.startedAt === startedAt && one.call.job === undefined);
-    if (holds === false) await dropLoadPrints(loadPrintsPath(this.journalPath(startedAt)));
+    if (holds !== false) return;
+    for (const journal of this.journalPathsOf(startedAt)) {
+      await dropLoadPrints(loadPrintsPath(journal));
+    }
+  }
+
+  /** The files of prints of the store's loads among `names`, each with the journal it is beside. */
+  private printsIn(names: readonly string[]): Array<{ name: string; journal: string }> {
+    return names.flatMap((name) => {
+      const journal = journalOfPrints(name);
+      const ours = journal && this.stems.some((stem) => name.startsWith(`${stem}.load-`));
+      return ours ? [{ name, journal }] : [];
+    });
   }
 
   /**
@@ -1739,12 +1764,11 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const names = await fs.readdir(dir).catch((): string[] => []);
     const held = new Set(
       kept.flatMap((load) =>
-        load.load && holdsPrintedCalls(load) ? [this.journalPath(load.load.startedAt)] : [],
+        load.load && holdsPrintedCalls(load) ? this.journalPathsOf(load.load.startedAt) : [],
       ),
     );
-    for (const name of names) {
-      const journal = name.startsWith(`${this.journalStem}.load-`) && journalOfPrints(name);
-      if (!journal || names.includes(journal)) continue;
+    for (const { name, journal } of this.printsIn(names)) {
+      if (names.includes(journal)) continue;
       const file = this.guard.assertOutsideRepo(path.join(dir, journal));
       // One a load of this process still writes goes, or stays, as that load ends.
       if (held.has(file) || JOURNALS_WRITING.has(file)) continue;
@@ -1872,10 +1896,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw err;
     }
-    const stems = [
-      this.journalStem,
-      ...this.alsoIn.map((orgId) => referenceIdMappingFileName(orgId).replace(/\.json$/, '')),
-    ];
+    const { stems } = this;
     const known = new Set(recorded.flatMap((load) => (load.load ? [load.load.startedAt] : [])));
     const stopped: Array<{ file: string; read: JournalRead }> = [];
     for (const name of names) {
@@ -1998,7 +2019,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     return scanned.flatMap(({ read }) =>
       org && read.organizationId && !sameOrg(org, read.organizationId)
         ? []
-        : (callsAloneOf(read, this.orgId) ?? []),
+        : (callsAloneOf(read, this.toldAs ?? this.orgId) ?? []),
     );
   }
 
@@ -2008,7 +2029,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       loads.map((load) =>
         load.startedAt === undefined
           ? load
-          : withLoadPrints(load, loadPrintsPath(this.journalPath(load.startedAt))),
+          : withLoadPrints(load, this.journalPathsOf(load.startedAt).map(loadPrintsPath)),
       ),
     );
   }
@@ -2046,7 +2067,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       const { organizationId, startedAt } = read;
       // One of the org a refresh replaced left nothing in the org there is now.
       if (!call || (org && organizationId && !sameOrg(org, organizationId))) continue;
-      const alone = callsAloneOf(read, this.orgId);
+      const alone = callsAloneOf(read, this.toldAs ?? this.orgId);
       cutShort.push({ startedAt, call, ...(alone ? { loadedAt: alone.endedAt } : {}) });
     }
     return {
@@ -2248,9 +2269,26 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     };
   }
 
-  /** Let the journals and the files whose loads a written mapping now holds go. */
+  /**
+   * Let the journals and the files whose loads a written mapping now holds go.
+   * The prints of a call of one of them come under the store's own name first:
+   * once no file of the other id is left, nothing says to look for them there.
+   */
   private async letGo(takenIn: readonly string[]): Promise<void> {
+    if (this.alsoIn.length > 0 && takenIn.length > 0) await this.takeInPrints(takenIn);
     for (const file of takenIn) await letGo(file).catch(() => undefined);
+  }
+
+  /** Rename as the store's own the prints of the other ids' loads whose journal goes, or went. */
+  private async takeInPrints(takenIn: readonly string[]): Promise<void> {
+    const dir = this.guard.assertOutsideRepo(this.sasDir);
+    const names = await fs.readdir(dir).catch((): string[] => []);
+    for (const { name, journal } of this.printsIn(names)) {
+      const own = `${this.journalStem}${name.slice(name.lastIndexOf('.load-'))}`;
+      const beside = this.guard.assertOutsideRepo(path.join(dir, journal));
+      if (names.includes(own) || (names.includes(journal) && !takenIn.includes(beside))) continue;
+      await fs.rename(path.join(dir, name), path.join(dir, own)).catch(() => undefined);
+    }
   }
 
   /**

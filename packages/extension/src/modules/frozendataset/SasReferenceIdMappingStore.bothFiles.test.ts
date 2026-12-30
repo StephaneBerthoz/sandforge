@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CALL_PRINTS, CallPrintsOfRun } from '../../core/common/callPrints.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 import { sasFilesOf } from './sasOrgKey.js';
@@ -53,10 +54,11 @@ describe('a sas whose loads into one org are in the files of two of its Ids', ()
     });
   }
 
-  /** The journal of a load kept under `key` whose process was killed during a call of contacts. */
-  function killed(key: string, at: string): void {
+  /** The journal of a load kept under `key` whose process was killed during a call of contacts, once it had created `account`. */
+  function killed(key: string, at: string, account?: string): void {
     const lines = [
       { journal: { startedAt: at, pid: GONE, organizationId: NOW } },
+      ...(account ? [{ at, object: 'Account', created: [['Account-1', account]] }] : []),
       { at, object: 'Contact', sending: 150 },
     ];
     fs.writeFileSync(
@@ -64,6 +66,21 @@ describe('a sas whose loads into one org are in the files of two of its Ids', ()
       lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
     );
   }
+
+  /** The prints of the rows of that call, beside that journal. */
+  function printed(key: string, at: string): void {
+    fs.writeFileSync(
+      path.join(sas, `referenceid-mapping.${key}.load-${Date.parse(at)}.prints.json`),
+      new CallPrintsOfRun().sending('Contact', at, [{ LastName: 'Lovelace' }]) ?? '',
+    );
+  }
+  const printsKept = (): string[] =>
+    fs.readdirSync(sas).filter((name) => name.endsWith('.prints.json'));
+  /** The calls a store holds prints of, by the load a removal may be asked of. */
+  const printsOf = async (store: SasReferenceIdMappingStore): Promise<string[]> =>
+    (await store.loadsToTakeBack()).flatMap((load) =>
+      (load[CALL_PRINTS] ?? []).map(({ at }) => `${load.endedAt} ${at}`),
+    );
 
   /** The store of the page, or of a command line, of the sas as it is. */
   const storeOf = (orgId: string, now = LATER): SasReferenceIdMappingStore =>
@@ -180,5 +197,74 @@ describe('a sas whose loads into one org are in the files of two of its Ids', ()
     expect(await storeOf(REGISTERED).stoppedCalls()).toMatchObject([
       { call: { objectApiName: 'Contact' } },
     ]);
+  });
+
+  it.each([
+    ['the page', REGISTERED],
+    ['the command line', NOW],
+  ])('gives %s the prints of a load of the other told by its call alone', async (_, me) => {
+    await loaded(REGISTERED, OF_THE_PAGE, PAGE_AT);
+    killed(NOW, COMMAND_AT);
+    printed(NOW, COMMAND_AT);
+
+    expect(await printsOf(storeOf(me))).toEqual([`${COMMAND_AT} ${COMMAND_AT}`]);
+  });
+
+  it('tells such a load by the Id its reader knows the org by, the only one of the sas too', async () => {
+    killed(NOW, COMMAND_AT);
+
+    for (const me of [REGISTERED, NOW]) {
+      const store = storeOf(me);
+      const told = { orgId: me, callsAlone: true };
+      expect(await store.loadsToTakeBack()).toMatchObject([told]);
+      expect((await store.loadsAndCutShort()).toTakeBack).toMatchObject([told]);
+    }
+  });
+
+  it('keeps the prints of a load the other wrote, once both are in one file', async () => {
+    await loaded(REGISTERED, OF_THE_PAGE, PAGE_AT);
+    killed(NOW, COMMAND_AT, OF_THE_COMMAND);
+    printed(NOW, COMMAND_AT);
+    const [open] = await storeOf(REGISTERED).stoppedCalls();
+    expect(open.loadedAt).toBeDefined();
+    expect(await printsOf(storeOf(REGISTERED))).toEqual([`${open.loadedAt} ${COMMAND_AT}`]);
+
+    await expect(storeOf(REGISTERED).recordStamps({ [OF_THE_COMMAND]: LATER })).resolves.toBe(true);
+
+    // The other's journal went, its load being in the one file there is now.
+    expect(fs.readdirSync(sas).some((name) => name.endsWith('.ndjson'))).toBe(false);
+    expect(mappings().filter((name) => !name.endsWith('.prints.json'))).toEqual([
+      fileOf(REGISTERED),
+    ]);
+    for (const me of [REGISTERED, NOW]) {
+      expect(await printsOf(storeOf(me))).toEqual([`${open.loadedAt} ${COMMAND_AT}`]);
+    }
+
+    // Settled, the call has no print left to be told by.
+    await expect(
+      storeOf(NOW).settleCall(open.call, open.loadedAt, 'accepted', LATER),
+    ).resolves.toBe(true);
+    expect(printsKept()).toEqual([]);
+  });
+
+  it('leaves no print of a call settled in the other’s journal, nor of a load the next one let go', async () => {
+    await loaded(REGISTERED, OF_THE_PAGE, PAGE_AT);
+    killed(NOW, COMMAND_AT);
+    printed(NOW, COMMAND_AT);
+    // One of a load gone since, whose process left it.
+    printed(NOW, PAGE_AT);
+
+    const [open] = await storeOf(REGISTERED).stoppedCalls();
+    await storeOf(REGISTERED).settleCall(open.call, open.loadedAt, 'accepted', LATER);
+    expect(printsKept()).toEqual([
+      `referenceid-mapping.${NOW}.load-${Date.parse(PAGE_AT)}.prints.json`,
+    ]);
+
+    await storeOf(REGISTERED).persist(new Map([['Account-1', '001000000000003AAA']]), {
+      created: [{ objectApiName: 'Account', referenceIds: ['Account-1'] }],
+      startedAt: new Date(LATER),
+      earlier: { settled: [OF_THE_PAGE] },
+    });
+    expect(printsKept()).toEqual([]);
   });
 });
