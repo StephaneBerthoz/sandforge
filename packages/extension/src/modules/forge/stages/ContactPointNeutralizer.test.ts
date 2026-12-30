@@ -66,6 +66,24 @@ describe('contactPointsInText', () => {
       expect(drawnContactPointOf(value)).toEqual({ kind: 'phone' });
     }
   });
+
+  it('finds those the tags of a rich text cut, and a run writes them in their first part', () => {
+    const text = '<p>Tel <b>01 23</b> 45 67 89, jane@<i>acme.com</i>, <b>12</b> rue 34</p>';
+    expect(contactPointsInText('phone', text)).toEqual(['01 23 45 67 89']);
+    expect(contactPointsInText('email', text)).toEqual(['jane@acme.com']);
+
+    const row: Record<string, unknown> = { Notes_Phone__c: text, Notes_Email__c: text };
+    new ContactPointNeutralizer().forObject('Contact', [
+      field('Notes_Phone__c', 'textarea', 255),
+      field('Notes_Email__c', 'textarea', 255),
+    ])?.(row);
+    expect(row['Notes_Phone__c']).toMatch(
+      /^<p>Tel <b>(?:\+3363998\d{4}|06 39 98 \d\d \d\d)<\/b>, jane@<i>acme\.com<\/i>, <b>12<\/b> rue 34<\/p>$/,
+    );
+    expect(row['Notes_Email__c']).toBe(
+      '<p>Tel <b>01 23</b> 45 67 89, jane@acme.com.invalid<i></i>, <b>12</b> rue 34</p>',
+    );
+  });
 });
 
 describe('contactPointFieldsOf', () => {

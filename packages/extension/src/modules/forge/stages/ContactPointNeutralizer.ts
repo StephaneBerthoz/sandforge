@@ -37,8 +37,9 @@
  *   without the field once every one is refused.
  * - A text field whose API name gives it to either (`contactPointOf`) has
  *   each address in its value, or each run of seven digits or more, treated
- *   so, and the rest of the text left as it is: a text that holds neither is
- *   no contact point, whatever the field's name.
+ *   so, one the tags of a rich text cut among them, "<b>06 12</b> 34 56 78",
+ *   and the rest of the text left as it is: a text that holds neither is no
+ *   contact point, whatever the field's name.
  *
  * Wired where a row is cleaned for its insert — `cleanNodeRecords` for the
  * rows of a node, the orphan parent's own cleaning for a parent copied from
@@ -66,6 +67,7 @@ import {
   type FormOutcome,
   type UnreachableField,
 } from './contactPointForms.js';
+import { readOverTags, writtenOverTags } from './contactPointsOverTags.js';
 
 /** The most characters an email field takes: 80, whatever the object. */
 export const EMAIL_FIELD_LENGTH = 80;
@@ -136,12 +138,13 @@ function fictionalKey(value: string): string {
 
 /**
  * The addresses, or the numbers, a text holds, as a run finds them in a text
- * field its API name gives to either and makes each unreachable: what the
- * verification of a run reads, to count those of its records someone can
- * still be reached at (`SyncRunVerifier`).
+ * field its API name gives to either and makes each unreachable, one a tag
+ * cuts among them (`contactPointsOverTags.ts`): what the verification of a
+ * run reads, to count those of its records someone can still be reached at
+ * (`SyncRunVerifier`).
  */
 export function contactPointsInText(kind: ForgeContactPointKind, text: string): string[] {
-  return text.match(kind === 'email' ? ADDRESS_IN_TEXT : PHONE_IN_TEXT) ?? [];
+  return readOverTags(text, kind === 'email' ? ADDRESS_IN_TEXT : PHONE_IN_TEXT);
 }
 
 /** Whether a value a run left as it is holds an address, or a number, and so one that reaches no one. */
@@ -671,11 +674,11 @@ export class ContactPointNeutralizer {
   addressesIn(text: string, maxLength?: number, key = false): string | null {
     const fits = (candidate: string): boolean =>
       maxLength === undefined || candidate.length <= maxLength;
-    const suffixed = text.replace(ADDRESS_IN_TEXT, (address) =>
+    const suffixed = writtenOverTags(text, ADDRESS_IN_TEXT, (address) =>
       ENDS_INVALID.test(address) ? address : `${address}${INVALID_TLD}`,
     );
     if (suffixed === text || fits(suffixed)) return suffixed;
-    const shortened = text.replace(ADDRESS_IN_TEXT, (address) =>
+    const shortened = writtenOverTags(text, ADDRESS_IN_TEXT, (address) =>
       ENDS_INVALID.test(address) ? address : this.shortAddress(address, key),
     );
     return fits(shortened) ? shortened : null;
@@ -696,7 +699,7 @@ export class ContactPointNeutralizer {
       maxLength === undefined || candidate.length <= maxLength;
     let exhausted = false;
     const replaced = (national: boolean): string =>
-      text.replace(PHONE_IN_TEXT, (run) => {
+      writtenOverTags(text, PHONE_IN_TEXT, (run) => {
         if (isFictionalNumber(run)) {
           this.taken.add(fictionalKey(run));
           return run;
