@@ -2846,9 +2846,10 @@ describe('SeedCloneHandler', () => {
 
       it('counts the updates of the second pass its preview leaves, one a record of each object written without a lookup', async () => {
         // 400 contacts whose ReportsToId names another contact: written
-        // without it, then given it in two updates of 200. Counted the job
-        // alone, the clone said 13 where it sends 15; the run's reads as it
-        // writes, and the read of the automation's four, besides.
+        // without it, then given it in two updates of 200, each after a read
+        // of whether its contacts lack it still, the target's clock read once.
+        // Counted the job alone, the clone said 13 where it sends 18; the run's
+        // reads as it writes, and the read of the automation's four, besides.
         oneRequestLeft([]);
         linker.lookupsFilledAfter.mockReturnValue([
           {
@@ -2868,7 +2869,9 @@ describe('SeedCloneHandler', () => {
         expect(posted(deps, 'operation:failed')).toEqual([
           expect.objectContaining({
             payload: expect.objectContaining({
-              error: expect.stringContaining(`The run takes about ${14 + 2 + 5 + 4} API requests`),
+              error: expect.stringContaining(
+                `The run takes about ${14 + (2 + 2) + 1 + 5 + 4} API requests`,
+              ),
             }),
           }),
         ]);

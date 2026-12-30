@@ -8,12 +8,14 @@ import {
   writtenByThePlatformLine,
 } from './seedPlatformRoles.js';
 import {
+  contactRolesOfSoql,
   contactRolesSoql,
   madeWithItsOpportunity,
   rolesMadeAlikeWords,
 } from '../../core/common/platformRecords.js';
 import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 import { MADE_BY_THE_RUN, RUN_USER, secondsAfterItWentIn } from '../../test/contactRoleReads.js';
+import { NINE, RUN, SharedOrg, dated } from '../../test/sharedOrg.js';
 
 const OPP = '006000000000001AAA';
 const OPP_2 = '006000000000002AAA';
@@ -95,6 +97,64 @@ describe('SeedPlatformRoles', () => {
       { Id: PLATFORM_ROLE, Role: 'Decision Maker' },
     ]);
     expect(said.resultOf('OpportunityContactRole').linkedIds).toEqual([PLATFORM_ROLE]);
+  });
+
+  it('leaves the role someone gave the contact since its opportunity went in, gives the rest, and says it', async () => {
+    const org = new SharedOrg(0, 'OpportunityContactRole');
+    const at = dated(NINE - 60_000);
+    const made = (id: string) => ({
+      Id: id,
+      ContactId: CONTACT,
+      Role: null,
+      CreatedDate: at,
+      CreatedById: RUN,
+      LastModifiedDate: at,
+      LastModifiedById: RUN,
+    });
+    org.records.set(PLATFORM_ROLE, { ...made(PLATFORM_ROLE), OpportunityId: OPP });
+    org.records.set(HAND_ROLE, { ...made(HAND_ROLE), OpportunityId: OPP_2 });
+    const said = new SeedPlatformRoles({
+      orgId: 'org',
+      readTarget: async (soql) => {
+        const asked = contactRolesOfSoql(soql);
+        if (!asked) return org.query(soql);
+        const held = [...org.records.values()].map((role) => ({
+          ...role,
+          Opportunity: { CreatedDate: at, CreatedById: RUN },
+        }));
+        // Once the run has looked its roles up, a colleague gives one its role.
+        org.edit(PLATFORM_ROLE, { Role: 'Influencer' });
+        return held;
+      },
+      update: async (_orgId, _objectApiName, records, condition) =>
+        (await org.send(records, condition)).map(({ success, errors }) => ({
+          success,
+          ...(errors.length > 0 ? { error: errors.join('; ') } : {}),
+        })),
+      clock: org.clock,
+      stopped: () => false,
+    });
+    said.opportunitiesWritten([{ ContactId: CONTACT }, { ContactId: CONTACT }], {
+      successIds: [OPP, OPP_2],
+      errors: [],
+      rows: [{ id: OPP }, { id: OPP_2 }],
+    });
+
+    await said.link([
+      { OpportunityId: OPP, ContactId: CONTACT, Role: 'Decision Maker' },
+      { OpportunityId: OPP_2, ContactId: CONTACT, Role: 'Decision Maker' },
+    ]);
+
+    expect(org.records.get(PLATFORM_ROLE)?.['Role']).toBe('Influencer');
+    expect(org.records.get(HAND_ROLE)?.['Role']).toBe('Decision Maker');
+    expect(said.resultOf('OpportunityContactRole')).toEqual({
+      linkedIds: [PLATFORM_ROLE, HAND_ROLE],
+      writtenByThePlatform: { records: 2, given: 1 },
+      notes: [
+        '1 of them left with its own value of Role: someone has written to the role since the ' +
+          'run made its opportunity.',
+      ],
+    });
   });
 
   it('links none, sends the role as generated and says why, where the opportunity holds two roles of its contact made with it', async () => {

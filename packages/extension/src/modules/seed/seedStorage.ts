@@ -238,7 +238,7 @@ export function seedWritesEstimate(
   return (
     writes.reduce((sum, calls) => sum + calls, 0) +
     (jobs ? DUPLICATE_RULES_READ : 0) +
-    runRequestsEstimate(platformRoleCalls(template))
+    platformRoleRequests(template)
   );
 }
 
@@ -425,7 +425,9 @@ export function importRunReads(describes = 0, automation = 0): number {
  * drafts and given their status at the end (`startsAsDraft`), a read of the
  * target's statuses and an update of each record; its second pass,
  * an update of each record of an object written without a lookup the order
- * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); the
+ * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); what those
+ * the update of a role, a relation, a status or a lookup goes to hold right
+ * before it, a read each 200, and once the target's clock (`OwnRecords`); the
  * target's currencies, read where both orgs hold several (`currencies`), and
  * its standard price book (`pricebooks`), the standard prices going in calls
  * of their own before the others; the records outside the clone its own name,
@@ -463,8 +465,11 @@ export function cloneRequestsEstimate(
     .map(({ rows: owing }) => ({ rows: owing }));
   const drafts = objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName));
   const prices = rows(PRICEBOOK_ENTRY_OBJECT);
+  const heldFirst = readsBeforeUpdates([{ rows: roles }, ...drafts, ...secondPass]);
   return (
     importRequestsEstimate(objects, path) +
+    heldFirst +
+    (relations.rows > 0 && heldFirst === 0 ? 1 : 0) +
     drafts.length +
     importRequestsEstimate(drafts, path) +
     (roles > 0
@@ -514,20 +519,28 @@ export function cloneRuledRequests(
  * inserts, for the role the platform writes with each opportunity it inserts
  * with a contact (`SeedPlatformRoles`): a read of the roles of two hundred
  * opportunities, and an update of two hundred of the roles linked to the
- * platform's. And as many for its relations of contacts with accounts
- * (`SeedDirectRelations`). Counted as though every one were linked, and
- * inserted all the same: too high by what is linked, never too low.
+ * platform's, after a read of what those hold by then. A read and an update
+ * as well for its relations of contacts with accounts
+ * (`SeedDirectRelations`); and once the target's clock, which both are held
+ * to. Counted as though every one were linked, and inserted all the same:
+ * too high by what is linked, never too low.
  */
-function platformRoleCalls(template: Pick<SeedTemplate, 'objects'>): Array<{ rows: number }> {
+function platformRoleRequests(template: Pick<SeedTemplate, 'objects'>): number {
   const counts = seedObjectRecords(template.objects);
   const count = (name: string): number =>
     counts.find((object) => object.objectApiName === name)?.recordCount ?? 0;
-  const linkable = Math.min(count('OpportunityContactRole'), count('Opportunity'));
-  return [linkable, count(ACCOUNT_CONTACT_RELATION)]
-    .filter((rows) => rows > 0)
-    .flatMap((rows) => [{ rows }, { rows }]);
+  const roles = { rows: Math.min(count('OpportunityContactRole'), count('Opportunity')) };
+  const relations = { rows: count(ACCOUNT_CONTACT_RELATION) };
+  const beforeRoles = readsBeforeUpdates([roles]);
+  const clock = relations.rows > 0 && beforeRoles === 0 ? 1 : 0;
+  return (
+    runRequestsEstimate([roles, roles, relations, relations].filter(({ rows }) => rows > 0)) +
+    beforeRoles +
+    clock
+  );
 }
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { readsBeforeUpdates } from '../../core/common/fillWhereLeft.js';
 import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import { startsAsDraft } from './cloneDraftStatuses.js';

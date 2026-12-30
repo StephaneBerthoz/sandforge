@@ -30,7 +30,9 @@ import {
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { asThePlatformLeft } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
+import { OwnRecords, takenOf, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import {
@@ -40,7 +42,11 @@ import {
 } from '../../core/common/existingRecordMatch.js';
 import { refusalReadsOf, type RefusalReads } from '../forge/stages/refusalReads.js';
 import { sendNoted, type CallsOut } from '../sync/callsOut.js';
-import { relationsOfADryRun } from './seedDirectRelations.js';
+import {
+  ownValuesKeptNote,
+  relationsOfADryRun,
+  type WrittenToSince,
+} from './seedDirectRelations.js';
 import { seedPricesOf, type SeedPrices } from './seedPrices.js';
 import type { Connection } from 'jsforce';
 import type { InsertResult } from './SeedOrchestrator';
@@ -92,6 +98,12 @@ export function rolesNotLookedUpNote(why: string): string {
   );
 }
 
+/** The roles of an opportunity's contact someone wrote to. */
+const ROLES_WRITTEN_TO: WrittenToSince = {
+  one: 'the role since the run made its opportunity',
+  several: 'the roles since the run made their opportunities',
+};
+
 /** What a seed holds of the roles the platform wrote with its opportunities, across its objects. */
 export interface SeedPlatformRolesDeps {
   orgId: string;
@@ -99,7 +111,11 @@ export interface SeedPlatformRolesDeps {
   readTarget: SoqlQuery | undefined;
   /** Updates records of the target; without it, a linked role keeps what the platform wrote. */
   update: UpdateFn | undefined;
-  /** The target's clock, which each update is held to what was read before it by; absent, to nothing but that read. */
+  /**
+   * The target's clock, which each update is held to what was read right
+   * before it by. Absent — a dry run, which updates nothing — a role is given
+   * its fields as it was first read.
+   */
   clock?: OrgClock;
   /** Whether the run's cancel came: no role is given its fields after it. */
   stopped: () => boolean;
@@ -122,8 +138,15 @@ export class SeedPlatformRoles {
   private unread: string | undefined;
   /** The roles whose opportunity holds several of their contact made with it, sent as generated. */
   private alike = 0;
+  /** The roles someone gave a value since their opportunity went in, and the fields of it: those stay. */
+  private readonly kept = { records: 0, fields: new Set<string>() };
+  /** Their updates, each held to what its role holds right before it. */
+  private readonly own: OwnRecords | undefined;
 
-  constructor(private readonly deps: SeedPlatformRolesDeps) {}
+  constructor(private readonly deps: SeedPlatformRolesDeps) {
+    const { readTarget, clock } = deps;
+    this.own = readTarget && clock ? new OwnRecords(readTarget, clock) : undefined;
+  }
 
   /**
    * Note, of an insert of opportunities, the contact each it created went in
@@ -208,7 +231,8 @@ export class SeedPlatformRoles {
   /**
    * Give each role linked to the platform's the fields the run generated for
    * it it lacks, and count what the target took: a role it refused stays as
-   * the platform wrote it, linked all the same, its words kept.
+   * the platform wrote it, linked all the same, its words kept. So does what
+   * someone gave a role since its opportunity went in, which is said.
    */
   private async give(
     records: readonly Record<string, unknown>[],
@@ -233,21 +257,45 @@ export class SeedPlatformRoles {
     const refused = (why: string): void => {
       said.refusal ??= why;
     };
-    if (!this.deps.update) return refused('This run cannot update the target.');
+    const { update, orgId } = this.deps;
+    if (!update) return refused('This run cannot update the target.');
+    const send = async (
+      rows: readonly Record<string, unknown>[],
+      condition?: WriteCondition,
+    ): Promise<OwnRecordUpdated[]> => {
+      const named = rows.map((row) => ({ ...row, Id: String(row['Id']) }));
+      const answers = condition
+        ? await update(orgId, OPPORTUNITY_CONTACT_ROLE, named, condition)
+        : await update(orgId, OPPORTUNITY_CONTACT_ROLE, named);
+      return answers.map(({ success, error }) => ({
+        success,
+        errors: error === undefined ? [] : [error],
+      }));
+    };
     for (let i = 0; i < updates.length; i += UPDATE_CHUNK) {
       if (this.deps.stopped()) return refused('The run was stopped before they were given them.');
       const chunk = updates.slice(i, i + UPDATE_CHUNK);
-      let answers: UpdatedRow[];
+      let answers: OwnRecordUpdated[];
       try {
-        answers = await this.deps.update(this.deps.orgId, OPPORTUNITY_CONTACT_ROLE, chunk);
+        answers = this.own
+          ? await this.own.update(OPPORTUNITY_CONTACT_ROLE, chunk, send, {
+              asLeft: asThePlatformLeft,
+            })
+          : await send(chunk);
       } catch (err: unknown) {
         refused(extractErrorMessage(err));
         continue;
       }
-      chunk.forEach((_, at) => {
+      chunk.forEach((row, at) => {
         const answer = answers[at];
-        if (answer?.success) said.given++;
-        else refused(answer?.error ?? 'The org gave no answer for it.');
+        if (answer?.kept) {
+          this.kept.records++;
+          for (const field of answer.kept) this.kept.fields.add(field);
+        }
+        if (takenOf(row, answer)) said.given++;
+        else if (!answer?.success) {
+          refused(answer?.errors[0] ?? 'The org gave no answer for it.');
+        }
       });
     }
   }
@@ -269,6 +317,9 @@ export class SeedPlatformRoles {
       notes: [
         ...(this.unread !== undefined ? [rolesNotLookedUpNote(this.unread)] : []),
         ...(this.alike > 0 ? [rolesMadeAlikeWords(this.alike, 'generated')] : []),
+        ...(this.kept.records > 0
+          ? [ownValuesKeptNote(this.kept.records, [...this.kept.fields], ROLES_WRITTEN_TO)]
+          : []),
       ],
     };
   }

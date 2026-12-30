@@ -41,6 +41,17 @@ export type RowToFill = Record<string, unknown>;
 export const FILLED_PER_CALL = 200;
 
 /**
+ * What a run asks its target before it updates its own rows: which of their
+ * fields are still as it left them, a read a call of 200 whether REST sends it
+ * or a job does, and once its clock, which the call is dated by
+ * ({@link fillWhereLeft}).
+ */
+export function readsBeforeUpdates(updates: ReadonlyArray<{ rows: number }>): number {
+  const reads = updates.reduce((sum, { rows }) => sum + Math.ceil(rows / FILLED_PER_CALL), 0);
+  return reads > 0 ? reads + 1 : 0;
+}
+
+/**
  * What dates the last change of a record: all of it, or, of an object that
  * keeps no creation date or no change at all, what it does keep.
  */

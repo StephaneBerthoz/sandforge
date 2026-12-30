@@ -98,7 +98,7 @@ import type { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassifica
 import { emailTaskRequestsOfThePlan } from './emailTasksAtTheGate.js';
 import type { ForgeMayBeByThePlatform, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { FILLED_PER_CALL } from '../../core/common/fillWhereLeft.js';
+import { readsBeforeUpdates } from '../../core/common/fillWhereLeft.js';
 import {
   FORGE_BULK_POLL_SCHEDULE,
   bulkJobCost,
@@ -1557,17 +1557,6 @@ export function forgeRequestPartsOf(input: {
     ...(input.observe !== undefined && input.observe > 0 ? { observe: input.observe } : {}),
     ...(duplicates > 0 ? { duplicates } : {}),
   };
-}
-
-/**
- * What a run asks its target before it updates its own rows: which of their
- * fields are still as it left them, a read a call of 200 whether REST sends it
- * or a job does, and once its clock, which the call is dated by
- * (`fillWhereLeft`).
- */
-export function readsBeforeUpdates(updates: ReadonlyArray<{ rows: number }>): number {
-  const reads = updates.reduce((sum, { rows }) => sum + Math.ceil(rows / FILLED_PER_CALL), 0);
-  return reads > 0 ? reads + 1 : 0;
 }
 
 /**

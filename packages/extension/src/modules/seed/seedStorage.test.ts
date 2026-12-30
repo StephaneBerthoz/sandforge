@@ -507,8 +507,10 @@ describe('seedWritesEstimate', () => {
   it('counts the reads and the updates of the roles the platform writes with the opportunities, beside their insert', () => {
     // A seed of 300 contacts, 300 opportunities and 300 roles of their
     // contact may link every role to the platform's: two reads of two
-    // hundred opportunities' roles and two updates, besides the three Bulk
-    // API jobs of thirteen calls each, and the query of the rules, it counts.
+    // hundred opportunities' roles, then two updates, each after a read of
+    // what its roles hold by then, and the target's clock they are held to,
+    // besides the three Bulk API jobs of thirteen calls each, and the query
+    // of the rules, it counts.
     const none = rules({ Contact: false, Opportunity: false, OpportunityContactRole: false });
     const job = 3 + 7 + 3;
     expect(seedWritesEstimate(objects({ Contact: 300, Opportunity: 300 }), none)).toBe(
@@ -519,14 +521,14 @@ describe('seedWritesEstimate', () => {
         objects({ Contact: 300, Opportunity: 300, OpportunityContactRole: 300 }),
         none,
       ),
-    ).toBe(job + job + job + 1 + 2 + 2);
+    ).toBe(job + job + job + 1 + 2 + (2 + 2) + 1);
   });
 
   it('counts as many for its relations of contacts with accounts, linked where the org holds them', () => {
     const none = rules({ Contact: false, AccountContactRelation: false });
     const job = 3 + 7 + 3;
     expect(seedWritesEstimate(objects({ Contact: 300, AccountContactRelation: 300 }), none)).toBe(
-      job + job + 1 + 2 + 2,
+      job + job + 1 + 2 + 2 + 1,
     );
   });
 
@@ -777,15 +779,17 @@ describe('cloneRequestsEstimate', () => {
     // One job of fourteen calls, and what the run reads of the target as it
     // writes: its limits, who it writes as, the account's describe.
     expect(cloneRequestsEstimate(accounts, path)).toBe(14 + importRunReads(1));
-    // Their parent account filled once they are all in.
+    // Their parent account filled once they are all in: each update after a
+    // read of what its accounts hold by then, and the target's clock once.
     expect(cloneRequestsEstimate(accounts, { ...path, secondPass: new Set(['Account']) })).toBe(
-      14 + 3 + importRunReads(1),
+      14 + (3 + 3) + 1 + importRunReads(1),
     );
   });
 
   it('counts the reads of the roles the platform wrote with the opportunities, and their updates', () => {
     // 150 opportunities with their roles: one read of their roles, then one
-    // REST call to give them the source's fields, besides the two inserts.
+    // REST call to give them the source's fields, after a read of what they
+    // hold by then and one of the target's clock, besides the two inserts.
     expect(
       cloneRequestsEstimate(
         [
@@ -794,7 +798,7 @@ describe('cloneRequestsEstimate', () => {
         ],
         { ...path, ...rules({ Opportunity: false, OpportunityContactRole: false }) },
       ),
-    ).toBe(1 + 13 + (1 + 1) + importRunReads(2));
+    ).toBe(1 + 13 + (1 + 1 + 1) + 1 + importRunReads(2));
     // No roles to link without opportunities.
     expect(
       cloneRequestsEstimate([{ objectApiName: 'OpportunityContactRole', rows: 300 }], path),
@@ -807,16 +811,17 @@ describe('cloneRequestsEstimate', () => {
     const none = { ...path, ...rules({ EmailMessage: false, Task: false, Lead: false }) };
     const inserted = cloneRequestsEstimate(rowsOf('Lead', 'Task'), none);
 
-    expect(cloneRequestsEstimate(rowsOf('EmailMessage', 'Task'), none)).toBe(inserted + 3);
+    // Two reads that find them; then what they hold by then, their update, and the target's clock.
+    expect(cloneRequestsEstimate(rowsOf('EmailMessage', 'Task'), none)).toBe(inserted + 2 + 3);
   });
 
   it('counts the reads of the relations the target makes with their contacts, and their updates', () => {
     const known = { ...path, ...rules({ AccountContactRelation: false, Account: false }) };
     const inserted = cloneRequestsEstimate([{ objectApiName: 'Account', rows: 150 }], known);
-    // One read of those the target holds, and one call of updates.
+    // One read of those the target holds, one call of updates, and the clock they are held to.
     expect(
       cloneRequestsEstimate([{ objectApiName: 'AccountContactRelation', rows: 150 }], known),
-    ).toBe(inserted + 1 + 1);
+    ).toBe(inserted + 1 + 1 + 1);
   });
 
   it('counts the reads of the contacts the platform writes with person accounts', () => {
@@ -860,9 +865,10 @@ describe('cloneRequestsEstimate', () => {
   it('counts the status given back to the orders and contracts written as drafts', () => {
     const known = { ...path, ...rules({ Order: false, Account: false }) };
     const inserted = cloneRequestsEstimate([{ objectApiName: 'Account', rows: 150 }], known);
-    // The read of the target's statuses, and one call of updates.
+    // The read of the target's statuses, then one call of updates, after a read
+    // of whether its orders are drafts still and one of the target's clock.
     expect(cloneRequestsEstimate([{ objectApiName: 'Order', rows: 150 }], known)).toBe(
-      inserted + 2,
+      inserted + 1 + 2 + 1,
     );
   });
 

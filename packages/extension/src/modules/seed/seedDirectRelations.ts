@@ -82,6 +82,31 @@ const SECOND_OF_THE_TWO = 'DUPLICATE_VALUE';
 /** What a relation written is answered when the insert did not say the id of each of its rows. */
 const ID_NOT_SAID: InsertedRow = { id: '', unmatched: true };
 
+/** The records {@link ownValuesKeptNote} is said of, one and several. */
+export interface WrittenToSince {
+  one: string;
+  several: string;
+}
+
+/** The words of an object's result on the records whose own values stay, `fields` of theirs. */
+export function ownValuesKeptNote(
+  records: number,
+  fields: readonly string[],
+  to: WrittenToSince,
+): string {
+  const one = records === 1;
+  return (
+    `${records} of them left with ${one ? 'its' : 'their'} own value of ${fields.join(', ')}: ` +
+    `someone has written to ${one ? to.one : to.several}.`
+  );
+}
+
+/** The relations of contacts with their accounts someone wrote to. */
+const RELATIONS_WRITTEN_TO: WrittenToSince = {
+  one: 'the relation since the run made the contact',
+  several: 'the relations since the run made the contact',
+};
+
 /** The run's relations of contacts with accounts the org held as they were about to go. */
 export class SeedDirectRelations {
   /** The contacts the run created, by key; read off its ids at the first relations. */
@@ -324,13 +349,7 @@ export class SeedDirectRelations {
                 `held ${leftAsHeld === 1 ? 'its contact' : 'their contacts'} before the run.`,
             ]
           : []),
-        ...(kept
-          ? [
-              `${kept.records} of them left with ${kept.records === 1 ? 'its' : 'their'} own value ` +
-                `of ${kept.fields.join(', ')}: someone has written to ` +
-                `${kept.records === 1 ? 'the relation' : 'the relations'} since the run made the contact.`,
-            ]
-          : []),
+        ...(kept ? [ownValuesKeptNote(kept.records, kept.fields, RELATIONS_WRITTEN_TO)] : []),
         ...(again > 0 ? [linkedToAnotherNote(again)] : []),
         ...(without
           ? [
