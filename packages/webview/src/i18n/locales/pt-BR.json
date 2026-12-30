@@ -4748,6 +4748,8 @@
         "notReached_other": "O feed de {{formatted}} registros mascarados não foi alcançado antes de a execução parar: Retomar exclui as suas publicações.",
         "leftNotKnown_one": "Não se sabe se o feed de {{formatted}} registro ainda guarda um valor: a org não quis lê-lo.",
         "leftNotKnown_other": "Não se sabe se o feed de {{formatted}} registros ainda guarda um valor: a org não quis lê-lo.",
+        "leftStopped_one": "Não se sabe se o feed de {{formatted}} registro ainda guarda um valor: a execução parou antes de contar as suas publicações.",
+        "leftStopped_other": "Não se sabe se o feed de {{formatted}} registros ainda guarda um valor: a execução parou antes de contar as suas publicações.",
         "leftTitle": "Publicações do feed que restam",
         "left_one": "{{feed}}: {{formatted}} publicação ainda guarda um valor de um campo que acaba de ser sobrescrito.",
         "left_other": "{{feed}}: {{formatted}} publicações ainda guardam um valor de um campo que acaba de ser sobrescrito.",
@@ -4791,8 +4793,7 @@
       },
       "notRead": "Não foi possível ler {{apiName}}: {{why}}",
       "linesNotCounted": "Não foi possível contar suas linhas: {{why}}",
-      "postsNotCounted": "Não foi possível contar suas publicações: {{why}}",
-      "postsCountStopped": "Suas publicações não foram contadas até o fim: a execução parou antes."
+      "postsNotCounted": "Não foi possível contar suas publicações: {{why}}"
     },
     "slices": {
       "column": "Em partes",

@@ -864,10 +864,6 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
   ['ContactHistory was not read: INVALID_TYPE', ['dataops.history.notRead']],
   ['its lines were not counted: QUERY_TIMEOUT', ['dataops.history.linesNotCounted']],
   ['its posts were not counted: QUERY_TIMEOUT', ['dataops.history.postsNotCounted']],
-  [
-    'its posts were not counted to the end: the run stopped before.',
-    ['dataops.history.postsCountStopped'],
-  ],
   ['PII Detector not available.', ['detectorMissing']],
   ['Invalid payload — orgId: Invalid input', ['invalidRequest']],
 ];

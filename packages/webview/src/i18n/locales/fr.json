@@ -4748,6 +4748,8 @@
         "notReached_other": "Le fil de {{formatted}} enregistrements masqués n’a pas été atteint avant l’arrêt de l’exécution : « Reprendre » supprime leurs publications.",
         "leftNotKnown_one": "On ne sait pas si le fil de {{formatted}} enregistrement garde encore une valeur : l’org n’a pas voulu le lire.",
         "leftNotKnown_other": "On ne sait pas si le fil de {{formatted}} enregistrements garde encore une valeur : l’org n’a pas voulu le lire.",
+        "leftStopped_one": "On ne sait pas si le fil de {{formatted}} enregistrement garde encore une valeur : l’exécution s’est arrêtée avant d’en compter les publications.",
+        "leftStopped_other": "On ne sait pas si le fil de {{formatted}} enregistrements garde encore une valeur : l’exécution s’est arrêtée avant d’en compter les publications.",
         "leftTitle": "Publications du fil restantes",
         "left_one": "{{feed}} : {{formatted}} publication garde encore une valeur d’un champ qui vient d’être écrasé.",
         "left_other": "{{feed}} : {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé.",
@@ -4791,8 +4793,7 @@
       },
       "notRead": "{{apiName}} n'a pas pu être lu : {{why}}",
       "linesNotCounted": "Ses lignes n'ont pas pu être comptées : {{why}}",
-      "postsNotCounted": "Ses publications n'ont pas pu être comptées : {{why}}",
-      "postsCountStopped": "Ses publications n'ont pas été comptées jusqu'au bout : l'exécution s'est arrêtée avant."
+      "postsNotCounted": "Ses publications n'ont pas pu être comptées : {{why}}"
     },
     "slices": {
       "column": "Par tranches",

@@ -3,6 +3,7 @@ import { leftTheOrgAsItWas, readMaskingEnded, type MaskingEndedSaid } from './re
 
 /** What a run that wrote everything it read says, with what `more` changes of it. */
 const said = (more: Partial<MaskingEndedSaid>): MaskingEndedSaid => ({
+  why: 'ended',
   processed: 0,
   notMasked: 0,
   inPart: [],
@@ -48,6 +49,14 @@ describe('readMaskingEnded', () => {
     }
     expect(readMaskingEnded({ status: 'partial' })).toBeNull();
     expect(readMaskingEnded(null)).toBeNull();
+  });
+
+  it('reads who stopped it before its end, its user or the requests the org has left', () => {
+    const whyOf = (answer: Record<string, unknown>) =>
+      readMaskingEnded({ recordsProcessed: 4, recordsNotMasked: 2, ...answer })?.why;
+    expect(whyOf({ cancelled: true })).toBe('cancelled');
+    expect(whyOf({ stoppedAtApiLimit: true, cancelled: false })).toBe('apiLimit');
+    expect(whyOf({ cancelled: false })).toBe('ended');
   });
 
   it('reads the records masked in part, with the fields they keep', () => {

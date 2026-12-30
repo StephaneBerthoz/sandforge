@@ -140,6 +140,11 @@ export interface MaskingHistoryRunObject {
    * a run that deletes it reads it again. Absent when every one was read.
    */
   notRead?: number;
+  /**
+   * Set of a feed whose posts are only counted, when the run stopped before it
+   * counted those of the `notRead` records: the org refused none of them.
+   */
+  stopped?: true;
   /** What the org would not say or delete, in its words. */
   unread?: string;
 }

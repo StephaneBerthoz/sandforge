@@ -10,6 +10,7 @@ afterEach(cleanup);
 
 /** What a run that wrote everything it read says, with what `more` changes of it. */
 const said = (more: Partial<MaskingEndedSaid>): MaskingEndedSaid => ({
+  why: 'ended',
   processed: 0,
   notMasked: 0,
   inPart: [],
@@ -65,6 +66,33 @@ describe('MaskingEnded', () => {
       'The masking of DevSandbox ended. 201 records processed. 1 of them held nothing to mask. ' +
         '630 keep their original values.',
     );
+  });
+
+  it.each([
+    ['cancelled', 'You stopped the masking of DevSandbox before its end.'],
+    [
+      'apiLimit',
+      'The masking of DevSandbox stopped before its end: the org has used nearly all its API ' +
+        'requests of the day.',
+    ],
+  ] as const)('says it stopped before its end, and why, when it did: %s', (why, words) => {
+    const { rerender } = render(
+      <MaskingEnded said={said({ why, processed: 400, notMasked: 200 })} org="DevSandbox" />,
+    );
+    const line = screen.getByTestId('anonymize-ended');
+    expect(line).toHaveTextContent(
+      `${words} 400 records processed. 200 keep their original values.`,
+    );
+    expect(line).not.toHaveTextContent('ended.');
+
+    // Refused as far as it went: the stop is said before the refusal.
+    rerender(
+      <MaskingEnded
+        said={said({ why, notMasked: 9, refused: 3, wroteNothing: true, refusals: [REFUSED] })}
+        org="DevSandbox"
+      />,
+    );
+    expect(line).toHaveTextContent(`${words} 0 records processed. The org refused 3 records`);
   });
 
   it('names the maskings that had stopped it gave up, having masked what they left', () => {

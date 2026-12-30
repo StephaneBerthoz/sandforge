@@ -4748,6 +4748,8 @@
         "notReached_other": "Der Feed von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihre Beiträge.",
         "leftNotKnown_one": "Ob der Feed von {{formatted}} Datensatz noch einen Wert enthält, ist nicht bekannt: Die Org wollte ihn nicht lesen.",
         "leftNotKnown_other": "Ob der Feed von {{formatted}} Datensätzen noch einen Wert enthält, ist nicht bekannt: Die Org wollte ihn nicht lesen.",
+        "leftStopped_one": "Ob der Feed von {{formatted}} Datensatz noch einen Wert enthält, ist nicht bekannt: Der Lauf wurde gestoppt, bevor er dessen Beiträge gezählt hatte.",
+        "leftStopped_other": "Ob der Feed von {{formatted}} Datensätzen noch einen Wert enthält, ist nicht bekannt: Der Lauf wurde gestoppt, bevor er deren Beiträge gezählt hatte.",
         "leftTitle": "Verbliebene Beiträge des Feeds",
         "left_one": "{{feed}}: {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds.",
         "left_other": "{{feed}}: {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds.",
@@ -4791,8 +4793,7 @@
       },
       "notRead": "{{apiName}} konnte nicht gelesen werden: {{why}}",
       "linesNotCounted": "Seine Zeilen konnten nicht gezählt werden: {{why}}",
-      "postsNotCounted": "Seine Beiträge konnten nicht gezählt werden: {{why}}",
-      "postsCountStopped": "Seine Beiträge wurden nicht bis zum Ende gezählt: Der Lauf wurde vorher gestoppt."
+      "postsNotCounted": "Seine Beiträge konnten nicht gezählt werden: {{why}}"
     },
     "slices": {
       "column": "In Abschnitten",

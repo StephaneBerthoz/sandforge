@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 import { maskedInPartWords } from '../../utils/maskedInPartWords';
+import { MASKING_ENDED_KEYS } from '../../utils/maskingStopped';
 import type { MaskingEndedSaid } from './readMaskingEnded';
 import { RefusedReasons } from './RefusedReasons';
 
@@ -14,26 +15,26 @@ export interface MaskingEndedProps {
 }
 
 /**
- * How a masking run ended: the records it went through, those it masked in
- * part, with the fields they keep, and those that keep their values, the org's
- * refusals grouped by reason under them. A run that masked everything left the
- * tab as it was before it: only one short of a record was said, in a
- * notification. One the org refused whole read "0 records processed", its
- * reason nowhere on the tab.
+ * How a masking run ended, or that it was stopped before its end: the records
+ * it went through, those it masked in part, with the fields they keep, and
+ * those that keep their values, the org's refusals grouped by reason under
+ * them. A run that masked everything left the tab as it was before it: only
+ * one short of a record was said, in a notification. One the org refused
+ * whole read "0 records processed", its reason nowhere on the tab.
  */
 export const MaskingEnded: React.FC<MaskingEndedProps> = ({ said, org }) => {
   const { t } = useTranslation();
   const line = useOutcomeFocus<HTMLParagraphElement>(said);
-  const { processed, nothingToMask, notMasked, inPart, refused, refusals } = said;
+  const { why, processed, nothingToMask, notMasked, inPart, refused, refusals } = said;
   const counted = (count: number) => ({ count, formatted: formatNumber(count) });
-  const allRefused = said.wroteNothing && processed === 0 && refused > 0;
+  const allRefused = why === 'ended' && said.wroteNothing && processed === 0 && refused > 0;
   const inPartSaid = maskedInPartWords(inPart, t);
   const others = notMasked - refused - inPart.reduce((sum, { records }) => sum + records, 0);
   const sentences = [
     ...(allRefused
       ? [t('dataops.maskingEnded.nothingWritten', { ...counted(refused), org })]
       : [
-          t('common.masking.ended.ended', { org }),
+          t(MASKING_ENDED_KEYS[why], { org }),
           // None gone through whole, those masked in part say what it did.
           ...(processed > 0 || inPartSaid === ''
             ? [t('dataops.maskingEnded.processed', counted(processed))]

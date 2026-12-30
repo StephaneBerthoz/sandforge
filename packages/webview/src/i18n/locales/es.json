@@ -4748,6 +4748,8 @@
         "notReached_other": "El feed de {{formatted}} registros enmascarados no se alcanzó antes de que la ejecución se detuviera: Reanudar elimina sus publicaciones.",
         "leftNotKnown_one": "No se sabe si el feed de {{formatted}} registro aún guarda un valor: la org no quiso leerlo.",
         "leftNotKnown_other": "No se sabe si el feed de {{formatted}} registros aún guarda un valor: la org no quiso leerlo.",
+        "leftStopped_one": "No se sabe si el feed de {{formatted}} registro aún guarda un valor: la ejecución se detuvo antes de contar sus publicaciones.",
+        "leftStopped_other": "No se sabe si el feed de {{formatted}} registros aún guarda un valor: la ejecución se detuvo antes de contar sus publicaciones.",
         "leftTitle": "Publicaciones del feed que quedan",
         "left_one": "{{feed}}: {{formatted}} publicación aún guarda un valor de un campo que se acaba de sobrescribir.",
         "left_other": "{{feed}}: {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir.",
@@ -4791,8 +4793,7 @@
       },
       "notRead": "No se pudo leer {{apiName}}: {{why}}",
       "linesNotCounted": "No se pudieron contar sus líneas: {{why}}",
-      "postsNotCounted": "No se pudieron contar sus publicaciones: {{why}}",
-      "postsCountStopped": "Sus publicaciones no se contaron hasta el final: la ejecución se detuvo antes."
+      "postsNotCounted": "No se pudieron contar sus publicaciones: {{why}}"
     },
     "slices": {
       "column": "Por tramos",

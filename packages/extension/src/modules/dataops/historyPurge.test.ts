@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PostMadeFor } from '@sandforge/shared';
+import { stepPieces, type MaskingHistoryRunObject, type PostMadeFor } from '@sandforge/shared';
 
 import { PostsMade } from '../../core/connection/postsMade.js';
 import { HistoryPurge, historyPurgeOf, historyRunSentence } from './historyPurge.js';
@@ -203,8 +203,14 @@ describe('HistoryPurge over a feed', () => {
     const stopped = historyPurgeOf(quiet, read, { deletes: false })!;
     stopped.add('Contact', [C1]);
     await stopped.flushAll(() => true);
-    expect(stopped.result()[0]).toMatchObject({ notRead: 1 });
+    expect(stopped.result()[0]).toMatchObject({ notRead: 1, stopped: true });
     expect(stopped.result()[0]).not.toHaveProperty('left');
+    // Nobody asked the org: no word of its is given as why.
+    expect(stopped.result()[0]).not.toHaveProperty('unread');
+    expect(stopped.sentence()).toBe(
+      'Feed: whether a post still holds a value of a masked field is not known. The run stopped ' +
+        'before it counted those of 1 masked record(s).',
+    );
   });
 
   it('counts, of a feed whose posts the user may not delete, those left, and keeps none for a resume', async () => {
@@ -408,5 +414,43 @@ describe('historyRunSentence', () => {
         '4): they say changes this run did not make. A run asked to delete the field ' +
         'history deletes them too.',
     );
+  });
+
+  it('says at least the posts counted before a stop, and how many records it did not come to', () => {
+    const cut = { ...feed, trackedFields: ['LastName'], left: 4, atLeast: true as const };
+    expect(historyRunSentence([{ ...cut, notRead: 200, stopped: true }])).toMatch(
+      /^Feed: at least 4 post\(s\).*deletes them too\. The run stopped before it counted those of 200 masked record\(s\)\.$/,
+    );
+    expect(historyRunSentence([{ ...cut, notRead: 200, unread: 'QUERY_TIMEOUT.' }])).toMatch(
+      / The org said: QUERY_TIMEOUT\.$/,
+    );
+  });
+
+  it('says all of it in words a pipeline reads in the language of its page', () => {
+    const kept = { ...feed, trackedFields: ['LastName'], left: 4 };
+    const keysOf = (object: MaskingHistoryRunObject): string[] =>
+      stepPieces(historyRunSentence([object])).pieces.flatMap(({ said }) =>
+        typeof said === 'string'
+          ? [`not worded: ${said}`]
+          : said.map(({ key }) => key.replace('stepWords.feed.', '')),
+      );
+    const made = (count: number, why: PostMadeFor) =>
+      keysOf({ ...kept, made: count, madeBecause: [why] });
+
+    expect(keysOf(kept)).toEqual(['stillHold', 'madeByOthers', 'purgeTakesThem']);
+    for (const why of ['refused', 'character', 'held', 'duplicate'] as const) {
+      expect(made(4, why)).toEqual(['stillHold', 'madeByTheRun', 'purgeTakesThem']);
+      expect(made(3, why)).toEqual(['stillHold', 'someByTheRun', 'theOthers', 'purgeTakesThem']);
+    }
+    expect(keysOf({ ...kept, atLeast: true, notRead: 200, stopped: true })).toEqual([
+      'stillHoldAtLeast',
+      'madeByOthers',
+      'purgeTakesThem',
+      'notCounted',
+    ]);
+    expect(keysOf({ ...kept, left: 0, notRead: 200, stopped: true })).toEqual([
+      'unknown',
+      'notCounted',
+    ]);
   });
 });

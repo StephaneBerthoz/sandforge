@@ -4147,6 +4147,7 @@
         "commentsDeleted_other": "{{formatted}} 件のコメントが投稿とともに削除されました。",
         "notReached_other": "マスキングした {{formatted}} 件のレコードのフィードは、実行が止まる前に処理されませんでした: 「再開」で投稿が削除されます。",
         "leftNotKnown_other": "{{formatted}} 件のレコードのフィードに値が残っているかどうかは不明です。組織が読み取りに応じませんでした。",
+        "leftStopped_other": "{{formatted}} 件のレコードのフィードに値が残っているかどうかは不明です。投稿を数える前に実行が止まりました。",
         "leftTitle": "残っているフィードの投稿",
         "left_other": "{{feed}}: {{formatted}} 件の投稿に、上書きしたばかりの項目の値が残っています。",
         "leftAtLeast_other": "{{feed}}: 少なくとも {{formatted}} 件の投稿に、上書きしたばかりの項目の値が残っています。",
@@ -4179,8 +4180,7 @@
       },
       "notRead": "{{apiName}} を読み取れませんでした: {{why}}",
       "linesNotCounted": "履歴の行数を数えられませんでした: {{why}}",
-      "postsNotCounted": "フィードの投稿数を数えられませんでした: {{why}}",
-      "postsCountStopped": "フィードの投稿数は最後まで数えられませんでした。その前に実行が止まりました。"
+      "postsNotCounted": "フィードの投稿数を数えられませんでした: {{why}}"
     },
     "slices": {
       "column": "分割",

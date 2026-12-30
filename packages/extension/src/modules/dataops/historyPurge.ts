@@ -41,6 +41,8 @@ interface Work {
   why: string[];
   /** Whether the lines or posts of one record at least were read. */
   read: boolean;
+  /** Whether the run stopped before the posts of those waiting were counted. */
+  stopped: boolean;
   /** Records past the bound of a count, not gone through. */
   past: boolean;
   /** The most requests two hundred records took: their lines read, one delete, a count. */
@@ -133,7 +135,8 @@ export class HistoryPurge {
     this.work = of
       .filter((o) => asked.deletes || o.feed === true)
       .map((o) => ({
-        ...{ of: o, waiting: [], unread: [], why: [], read: false, past: false, perCall: 0 },
+        ...{ of: o, waiting: [], unread: [], why: [] },
+        ...{ read: false, stopped: false, past: false, perCall: 0 },
         counts: !asked.deletes || (o.feed === true && !o.deletable),
         done: {
           ...{ deleted: 0, refused: 0, left: 0, commented: 0, commentsDeleted: 0, made: 0 },
@@ -285,7 +288,7 @@ export class HistoryPurge {
     const tell = await this.madeAmong(of, done);
     while (work.waiting.length > 0) {
       if (stop()) {
-        noteOnce(done.errors, ['its posts were not counted to the end: the run stopped before.']);
+        work.stopped = true;
         return;
       }
       const ids = work.waiting.slice(0, RECORDS_PER_CALL);
@@ -394,6 +397,7 @@ export class HistoryPurge {
             ...commented,
             ...(made > 0 ? { made, madeBecause: [...madeBecause] } : {}),
             ...(notRead > 0 ? { notRead } : {}),
+            ...(work.stopped ? { stopped: true as const } : {}),
             ...words,
           },
         ];
@@ -568,6 +572,15 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
     const way = kept.some((o) => o.notDeletable)
       ? ` This user may not delete them. ${FEED_SETUP_WAY}`
       : ` A run asked to delete the field history deletes them${all}.`;
+    // Of records the run stopped before, the org said nothing: no refusal is told.
+    const notCounted = sum(
+      kept.filter((o) => o.stopped),
+      'notRead',
+    );
+    const stop =
+      notCounted > 0
+        ? ` The run stopped before it counted those of ${notCounted} masked record(s).`
+        : '';
     const whose =
       made === 0
         ? 'they say changes this run did not make.'
@@ -579,8 +592,10 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
       left > 0
         ? `Feed: ${atLeast}${left} post(s) of the masked records still hold a value of a masked ` +
             `field (${each(kept, (o) => o.left ?? 0)}): ${whose}${way}` +
+            stop +
             reason(kept)
-        : `Feed: whether a post still holds a value of a masked field is not known.${reason(kept)}`,
+        : `Feed: whether a post still holds a value of a masked field is not known.${stop}` +
+            reason(kept),
     );
   }
   return said.join(' ');

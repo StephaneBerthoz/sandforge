@@ -169,10 +169,12 @@ export const RecordFeedResult: React.FC<RecordFeedResultProps> = ({ feeds, testI
             )}
             {o.notRead !== undefined && (
               <span className="block">
-                {t('dataops.history.feed.leftNotKnown', {
-                  count: o.notRead,
-                  formatted: formatNumber(o.notRead),
-                })}
+                {t(
+                  o.stopped
+                    ? 'dataops.history.feed.leftStopped'
+                    : 'dataops.history.feed.leftNotKnown',
+                  { count: o.notRead, formatted: formatNumber(o.notRead) },
+                )}
               </span>
             )}
             {o.unread !== undefined && (

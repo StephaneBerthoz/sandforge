@@ -283,6 +283,37 @@ describe('FieldHistoryResult', () => {
     expect(said).toContain('QUERY_TIMEOUT');
   });
 
+  it('says the run stopped before it counted the posts of a feed, and never that the org would not read it', () => {
+    const feed = {
+      objectApiName: 'Lead',
+      historyObject: 'LeadFeed',
+      feed: true as const,
+      trackedFields: ['LastName'],
+      notRead: 400,
+    };
+    const { rerender } = render(
+      <FieldHistoryResult
+        run={{ purge: false, objects: [{ ...feed, stopped: true }] }}
+        testId="r"
+      />,
+    );
+    const said = () => screen.getByTestId('r-Lead-feed').textContent ?? '';
+    expect(said()).toContain(
+      'Whether the feed of 400 records still holds a value is not known: the run stopped before ' +
+        'it counted their posts.',
+    );
+    expect(said()).not.toContain('would not read');
+
+    rerender(
+      <FieldHistoryResult
+        run={{ purge: false, objects: [{ ...feed, unread: 'QUERY_TIMEOUT' }] }}
+        testId="r"
+      />,
+    );
+    expect(said()).toContain('the org would not read it.');
+    expect(said()).not.toContain('stopped before');
+  });
+
   it('shows nothing for a run that deleted no history', () => {
     const { container } = render(
       <FieldHistoryResult run={{ purge: false, objects: [] }} testId="r" />,

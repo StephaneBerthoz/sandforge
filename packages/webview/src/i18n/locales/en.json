@@ -4748,6 +4748,8 @@
         "notReached_other": "The feed of {{formatted}} masked records was not reached before the run stopped: Resume deletes their posts.",
         "leftNotKnown_one": "Whether the feed of {{formatted}} record still holds a value is not known: the org would not read it.",
         "leftNotKnown_other": "Whether the feed of {{formatted}} records still holds a value is not known: the org would not read it.",
+        "leftStopped_one": "Whether the feed of {{formatted}} record still holds a value is not known: the run stopped before it counted its posts.",
+        "leftStopped_other": "Whether the feed of {{formatted}} records still holds a value is not known: the run stopped before it counted their posts.",
         "leftTitle": "Posts of the feed left",
         "left_one": "{{feed}}: {{formatted}} post still holds a value of a field just written over.",
         "left_other": "{{feed}}: {{formatted}} posts still hold a value of a field just written over.",
@@ -4791,8 +4793,7 @@
       },
       "notRead": "{{apiName}} could not be read: {{why}}",
       "linesNotCounted": "Its lines could not be counted: {{why}}",
-      "postsNotCounted": "Its posts could not be counted: {{why}}",
-      "postsCountStopped": "Its posts were not counted to the end: the run stopped before."
+      "postsNotCounted": "Its posts could not be counted: {{why}}"
     },
     "slices": {
       "column": "In slices",

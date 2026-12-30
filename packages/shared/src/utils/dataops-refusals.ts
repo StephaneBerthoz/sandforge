@@ -543,10 +543,6 @@ const REFUSALS: readonly Wording[] = [
   wording('dataops.history.notRead', '{{apiName}} was not read: {{why}}'),
   wording('dataops.history.linesNotCounted', 'its lines were not counted: {{why}}'),
   wording('dataops.history.postsNotCounted', 'its posts were not counted: {{why}}'),
-  wording(
-    'dataops.history.postsCountStopped',
-    'its posts were not counted to the end: the run stopped before.',
-  ),
   // A request the page does not send: a window that kept its page through an update.
   wording('dataops.refused.invalidRequest', 'Invalid payload — {{why}}'),
 ];

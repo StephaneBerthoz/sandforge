@@ -5,12 +5,15 @@ import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { AnonymizePanel } from './AnonymizePanel';
+import type { MaskingEndedSaid } from './readMaskingEnded';
 import type { ListedAnonymizationTemplate, RunNotice } from '@sandforge/shared';
 
 /** What a masking that wrote every record it went through says at its end. */
-const ENDED = {
+const ENDED: MaskingEndedSaid = {
+  why: 'ended',
   processed: 2,
   notMasked: 0,
+  inPart: [],
   nothingToMask: 0,
   refused: 0,
   wroteNothing: false,

@@ -119,7 +119,8 @@ export function maskingStoppedWords(
   ].join(' ');
 }
 
-const ENDED_KEYS: Readonly<Record<MaskingEndedShort['why'], string>> = {
+/** How a masking that ended by itself is said to have ended: the page and its notification alike. */
+export const MASKING_ENDED_KEYS: Readonly<Record<MaskingEndedShort['why'], string>> = {
   cancelled: 'common.masking.ended.cancelled',
   apiLimit: 'common.masking.ended.apiLimit',
   ended: 'common.masking.ended.ended',
@@ -130,7 +131,7 @@ export function maskingEndedShortWords(ended: MaskingEndedShort, t: Translate): 
   const { org, why, refusal, duplicateSets = 0, duplicateItems = 0 } = ended;
   const written = duplicateSets > 0 ? duplicateSets : duplicateItems;
   return [
-    t(ENDED_KEYS[why], { org }),
+    t(MASKING_ENDED_KEYS[why], { org }),
     ...countsWords(ended, t),
     ...(written > 0
       ? [

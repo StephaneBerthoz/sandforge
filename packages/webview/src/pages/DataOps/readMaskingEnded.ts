@@ -1,7 +1,14 @@
-import type { MaskedInPart, MaskingTiedObject, RefusedRows } from '@sandforge/shared';
+import type {
+  MaskedInPart,
+  MaskingEndedShort,
+  MaskingTiedObject,
+  RefusedRows,
+} from '@sandforge/shared';
 
 /** What the Masking tab says of a run that ended (`MaskingEnded.tsx`, fetched with the tab). */
 export interface MaskingEndedSaid {
+  /** Whether its user stopped it, or it stopped itself short of the org's daily requests. */
+  why: MaskingEndedShort['why'];
   /** The records it went through: masked, or holding nothing to mask. */
   processed: number;
   /** The records that keep their values, or some: refused, not reached, left for want of a copy, or masked in part. */
@@ -43,6 +50,8 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
   const covered = readCovered(answer?.covered);
   const wroteNothing = answer?.wroteNothing === true;
   return {
+    why:
+      answer?.cancelled === true ? 'cancelled' : answer?.stoppedAtApiLimit ? 'apiLimit' : 'ended',
     processed,
     notMasked: count(answer?.recordsNotMasked),
     inPart: Array.isArray(answer?.maskedInPart) ? (answer.maskedInPart as MaskedInPart[]) : [],

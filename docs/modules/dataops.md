@@ -2419,7 +2419,8 @@ history production had, those values among it, before any masking.
   not read the lines or the posts of some records, a query that times out for
   one, whether those still hold a value is said not known, for how many
   (`notRead`), never that none is left; `left` counts the others, and is absent
-  when none was read
+  when none was read. Where it was the run that stopped before it counted them,
+  the entry says so instead (`stopped: true`) and gives no refusal of the org
 - **Stopped, resumed.** A cancel or the org's day stops the deletes with the
   run: the records it masked whose lines it had not reached are kept with its
   checkpoint, and the result says how many. So are those whose lines or posts
