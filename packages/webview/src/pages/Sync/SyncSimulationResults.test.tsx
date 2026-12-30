@@ -652,6 +652,41 @@ describe('SyncSimulationResults', () => {
     );
   });
 
+  it('says a stopped simulation counted nothing, rather than that there is nothing to do', () => {
+    // "To insert: 0, To update: 0" above the error read as an org up to date.
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({ objects: [], error: 'Nothing was written.' })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    const summary = screen.getByTestId('sync-simulation-summary').textContent;
+    expect(summary).toContain('Would insert: not counted');
+    expect(summary).toContain('Would update: not counted');
+    expect(summary).not.toMatch(/\d/);
+    // It names no object when none stopped it, and ends the org's sentence once.
+    expect(screen.getByTestId('sync-simulation-error').textContent).toBe(
+      'The simulation stopped: Nothing was written. A run would stop there too.',
+    );
+  });
+
+  it('names the objects a stopped simulation had counted, whose figures are not the whole', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({ error: 'INVALID_TYPE', failedObject: 'Case' })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-counted').textContent).toBe(
+      'Counted before the simulation stopped: Account, Contact. No other object is in these figures.',
+    );
+    expect(screen.getByTestId('sync-simulation-summary').textContent).not.toContain('not counted');
+  });
+
   it('says a simulation its button stopped was stopped', () => {
     render(
       <SyncSimulationResults

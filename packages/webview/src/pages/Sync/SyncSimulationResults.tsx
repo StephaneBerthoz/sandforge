@@ -25,6 +25,7 @@ import { SyncRelatedLines } from './SyncRelatedLines';
 import { useHintNotSaid } from '../../hooks/useHintWords';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { syncNoteText } from '../../utils/syncNotes';
+import { useRunErrorText } from './useRunErrorText';
 import { withColon } from '../../i18n/typography';
 
 /**
@@ -83,6 +84,13 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
   const strategy = t(`sync.conflicts.${simulation.conflictStrategy}`);
   const cutAtReadCap = new Set(simulation.cutAtReadCap ?? []);
   const readCap = simulation.readCap;
+  const error = useRunErrorText(simulation.error);
+  // Stopped before its end: what it had not read is not "nothing to do".
+  const stopped = simulation.error !== undefined || simulation.cancelled === true;
+  const counted = (figure: number): string =>
+    stopped && simulation.objects.length === 0
+      ? t('sync.simulation.notCounted')
+      : formatNumber(figure);
 
   return (
     <div className="flex flex-col gap-3" data-testid="sync-simulation-results">
@@ -96,18 +104,18 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
           {simulation.cancelled ? t('sync.simulation.cancelled') : t('sync.simulation.badge')}
         </Badge>
         <span>
-          {withColon(t('sync.simulation.insert'))} <strong>{formatNumber(totals.insert)}</strong>
+          {withColon(t('sync.simulation.insert'))} <strong>{counted(totals.insert)}</strong>
         </span>
         <span>
-          {withColon(t('sync.simulation.update'))} <strong>{formatNumber(totals.update)}</strong>
+          {withColon(t('sync.simulation.update'))} <strong>{counted(totals.update)}</strong>
         </span>
         {deletes && (
           <span>
-            {withColon(t('sync.simulation.delete'))} <strong>{formatNumber(totals.delete)}</strong>
+            {withColon(t('sync.simulation.delete'))} <strong>{counted(totals.delete)}</strong>
           </span>
         )}
         <span>
-          {withColon(t('sync.simulation.skipped'))} <strong>{formatNumber(totals.skipped)}</strong>
+          {withColon(t('sync.simulation.skipped'))} <strong>{counted(totals.skipped)}</strong>
         </span>
         {totals.refused > 0 && (
           <span className="text-status-warning">
@@ -117,12 +125,18 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
         )}
         {bidirectional && (
           <span>
-            {withColon(t('sync.simulation.conflicts'))}{' '}
-            <strong>{formatNumber(totals.conflicts)}</strong>
+            {withColon(t('sync.simulation.conflicts'))} <strong>{counted(totals.conflicts)}</strong>
           </span>
         )}
       </div>
       <p className="text-xs text-text-secondary">{t('sync.simulation.nothingWritten')}</p>
+      {stopped && simulation.objects.length > 0 && (
+        <p className="text-xs text-status-warning" data-testid="sync-simulation-counted">
+          {t('sync.simulation.countedBefore', {
+            objects: simulation.objects.map((o) => o.objectApiName).join(', '),
+          })}
+        </p>
+      )}
       {/* Another run of the configuration still writing as this one read. */}
       {simulation.runningNow && (
         <p className="text-xs text-status-warning" data-testid="sync-simulation-running-now">
@@ -217,14 +231,12 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
 
       {simulation.error && (
         <p className="text-xs text-status-error" role="alert" data-testid="sync-simulation-error">
-          {t('sync.simulation.stoppedAt', {
-            object: simulation.failedObject ?? '',
-            error: simulation.error,
-          })}
+          {simulation.failedObject
+            ? t('sync.simulation.stoppedAt', { object: simulation.failedObject, error })
+            : t('sync.simulation.stopped', { error })}
         </p>
       )}
-      {/* What the refusal a real run would meet means, and what to do, by its
-          code, in the page's language: the host's words are English. */}
+      {/* What the refusal a real run would meet means, and what to do, by its code. */}
       {simulation.error && simulation.errorCode && (
         <SimulationErrorHint message={simulation.error} code={simulation.errorCode} />
       )}
