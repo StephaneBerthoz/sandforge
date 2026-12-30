@@ -55,6 +55,7 @@ import { withEnvironmentWaysOut } from '../../relayWords.js';
 import { defaultsGivenNotes } from '../../defaultsGiven.js';
 import { picklistsRewrittenNotes } from '../../picklistsRewritten.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { contactPointsKeptNotes, loadNoteLines } from './loadNotes.js';
 import {
   codesSaidIn,
   countSchema,
@@ -713,6 +714,7 @@ export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
             'identity keys',
         ]
       : []),
+    ...contactPointsKeptNotes(plan),
     ...maskNotes(plan),
     ...alignmentNotes(plan),
   ];
@@ -745,6 +747,18 @@ export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
     ...(codes.length > 0 ? { refusalCodes: codes } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };
+}
+
+/**
+ * What a load did that its counts say nothing of, under the step of an apply:
+ * see {@link loadNoteLines}. None for the answer of another script, nor of a
+ * load that gave no report.
+ */
+export function frozenNoteLines(answer: unknown): string[] {
+  const read = z.object({ posted: z.array(postedSchema) }).safeParse(answer);
+  return read.success
+    ? loadNoteLines(postedOf(read.data.posted, 'frozen:load:response')?.['report'])
+    : [];
 }
 
 /** What a frozen run wrote, per object, from its answer: the records it inserted, and those refused. */

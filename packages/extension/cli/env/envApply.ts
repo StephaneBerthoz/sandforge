@@ -173,6 +173,8 @@ import { forgeFieldLines } from './kinds/forgeFieldsLeftOut.js';
 import { withJobsStillWriting } from './kinds/forgeJobsUnderway.js';
 import { relationsWritten, withRelationsGivenBack } from './kinds/forgeRelations.js';
 import {
+  FROZEN_SCRIPT,
+  frozenNoteLines,
   frozenRunCount,
   frozenSasOf,
   frozenVerdictShortOf,
@@ -193,6 +195,7 @@ import {
   type MaskRunCount,
   type MaskStoreForgotten,
 } from './kinds/mask.js';
+import { loadNoteLines } from './kinds/loadNotes.js';
 import {
   REPLAY_SCRIPT,
   readReplayRun,
@@ -2626,6 +2629,7 @@ function replayStepLines(step: EnvStepResult): string[] {
   for (const object of step.objects) {
     if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
   }
+  lines.push(...loadNoteLines((step.answer as { result?: unknown } | undefined)?.result));
   return lines;
 }
 
@@ -2701,6 +2705,10 @@ export function runResultLines(
     // The fields a clone's records went without, which ends with 0.
     if (step.script === FORGE_SCRIPT && step.phase === 'run') {
       lines.push(...forgeFieldLines(step.answer));
+    }
+    // The real addresses a dataset holds, and the picklists the load filled.
+    if (step.script === FROZEN_SCRIPT && step.phase === 'run') {
+      lines.push(...frozenNoteLines(step.answer));
     }
   }
   for (const skip of result.skipped ?? []) lines.push(`  ${skip.resource}: not run, ${skip.why}`);
