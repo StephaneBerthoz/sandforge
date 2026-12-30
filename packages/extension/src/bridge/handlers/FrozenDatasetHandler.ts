@@ -2397,13 +2397,12 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
     // Its files, whichever of the page and the command line named them.
     const now = organizationIdNowOf(this.deps, targetOrgId) ?? targetOrgId;
-    const serverTime = this.serverTimeOf(targetOrgId);
     return new SasReferenceIdMappingStore(sasDir, {
       ...sasFilesOf(sasDir, targetOrgId, now, guard),
       toldAs: targetOrgId,
       organizationId,
       guard,
-      serverTime,
+      serverTime: this.serverTimeOf(targetOrgId),
     });
   }
 
@@ -2804,15 +2803,11 @@ export class FrozenDatasetHandler implements DomainHandler {
       contractPath: stores.replays.contractPathOf(folder, targetKey),
       ...(stagingReplay ? { stagingReplay } : {}),
     };
+    const serverTime = this.serverTimeOf(targetOrgId);
     const mappingStore = (guard: SasPathGuard): SasReferenceIdMappingStore =>
       new ReplayMappingStore(
         folder.dir,
-        {
-          guard,
-          orgId: targetKey,
-          organizationId: target.organizationId,
-          serverTime: this.serverTimeOf(targetOrgId),
-        },
+        { guard, orgId: targetKey, organizationId: target.organizationId, serverTime },
         targetOrgId,
       );
     if (reads === 'mapping') {
