@@ -182,6 +182,19 @@ const SYNC: readonly Wording[] = [
   wording('refusals.noCount', 'the source answered no count of {{object}}'),
 ];
 
+/** What the removal or the verification of a Sync or a Seed run is refused for, a file it kept not read. */
+const KEPT_RUN: readonly Wording[] = [
+  wording(
+    'refusals.runRemovalsUnread',
+    'What the removals of the run {{_}} did is kept in {{file}}, which does not read ({{why}}). Put that file back as it was; without it, move it away, and the run is read as one no removal deleted anything of.',
+  ),
+  wording(
+    'refusals.runFileUnread',
+    '{{file}} is kept for the run {{_}} and does not read as the file of a run. Put that file back as it was, or use the version of SandForge that wrote it; without it, move it away, and the run is read as one no longer kept.',
+  ),
+  wording('refusals.notJson', 'it is not JSON'),
+];
+
 /** What a discovery or a clone of Forge is refused for. */
 const FORGE: readonly Wording[] = [
   wording('refusals.notReady', 'Forge module is not initialized'),
@@ -568,6 +581,10 @@ const FROZEN: readonly Wording[] = [
     'refusals.mappingOdd',
     'The mapping of the loads of this sas, {{file}}, does not read as JSON: a write of it was cut short. Put back a copy of it from a backup of the sas; without one, move it out of the sas: the loads it recorded are then no longer known, and the records they created stay in the org until you delete them or refresh the sandbox.',
   ),
+  wording(
+    'refusals.mappingUnread',
+    'The mapping of the loads of this sas, {{file}}, holds what does not read: {{why}}. The next write of it would lose that. Put back a copy of it from a backup of the sas; without one, move it out of the sas: the loads it recorded are then no longer known, and the records they created stay in the org until you delete them or refresh the sandbox.',
+  ),
   wording('refusals.journalUnread', 'The journal {{file}} of a load could not be read'),
   wording(
     'refusals.axisAlias',
@@ -856,6 +873,7 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...COMPARE,
   ...SCHEDULE,
   ...SYNC,
+  ...KEPT_RUN,
   ...FORGE,
   ...SEED,
   ...AGENT_TESTS,

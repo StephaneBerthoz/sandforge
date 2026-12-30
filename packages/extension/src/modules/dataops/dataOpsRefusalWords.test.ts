@@ -406,6 +406,11 @@ const WRITTEN: readonly Written[] = [
     () => syncUnread('removals'),
     ['syncRemovalsUnread'],
   ],
+  [
+    'why such a file does not read',
+    async () => /does not read \((.+?)\)/.exec(await syncUnread('removals'))?.[1] ?? '',
+    ['notJson'],
+  ],
   ['a Sync run whose own file does not read', () => syncUnread('run'), ['syncRunUnread']],
   [
     'a Sync run whose file the machine refuses to read',

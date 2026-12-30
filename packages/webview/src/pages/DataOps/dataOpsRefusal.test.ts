@@ -275,6 +275,16 @@ describe('what the DataOps page is refused, in the interface language', () => {
       "Les valeurs n'ont pas pu être conservées d'abord, donc rien n'a été masqué : La " +
         "sauvegarde n'a pas pu être écrite sur le disque : ENOSPC: no space left on device",
     );
+    // Why a file kept of a Sync run does not read.
+    const unread = dataOpsReasonWords(
+      'The restore needs what this machine keeps of the Sync run r-1, to tell the records ' +
+        'changed since from those it wrote. What the removals of the run r-1 did is kept in ' +
+        '/runs/r-1.removal.json, which does not read (it is not JSON). Put that file back as it ' +
+        'was; without it, move it away, and the run is read as one no removal deleted anything ' +
+        'of. Nothing was restored.',
+      t,
+    );
+    expect(unread).toContain("Le fichier est /runs/r-1.removal.json (ce n'est pas du JSON).");
   });
 
   it('says what stopped a masking part way, its counts beside it', async () => {

@@ -50,6 +50,36 @@ describe('refusalText', () => {
     );
   });
 
+  it('says which file of a run or of a sas does not read, why when it is one of its reasons, and the way out', async () => {
+    await i18n.changeLanguage('fr');
+    const file = '/storage/sync-runs/run-1.removal.json';
+    const removals = (why: string): string =>
+      refusalText(
+        i18n.t,
+        `What the removals of the run run-1 did is kept in ${file}, which does not read (${why}). ` +
+          'Put that file back as it was; without it, move it away, and the run is read as one no ' +
+          'removal deleted anything of.',
+      );
+    expect(removals('it is not JSON')).toBe(
+      `Ce que les suppressions de cette exécution ont fait est noté dans ${file}, qui n'est pas ` +
+        "lisible (ce n'est pas du JSON). Remettez ce fichier tel qu'il était. Sans copie, " +
+        "déplacez-le ailleurs : l'exécution est alors lue comme si rien n'en avait été supprimé.",
+    );
+    expect(removals('removalSpans.0: Invalid input')).toContain('(removalSpans.0: Invalid input)');
+    expect(
+      refusalText(
+        i18n.t,
+        'The mapping of the loads of this sas, /sas/mapping.json, holds what does not read: ' +
+          'created.0.referenceIds: Invalid input. The next write of it would lose that. Put back ' +
+          'a copy of it from a backup of the sas; without one, move it out of the sas: the loads ' +
+          'it recorded are then no longer known, and the records they created stay in the org ' +
+          'until you delete them or refresh the sandbox.',
+      ),
+    ).toMatch(
+      /^\/sas\/mapping\.json, qui dit ce que les chargements .* \(created\.0\.referenceIds: Invalid input\)/,
+    );
+  });
+
   it('says each thing wrong in a rules file on its own line', async () => {
     await i18n.changeLanguage('fr');
     expect(

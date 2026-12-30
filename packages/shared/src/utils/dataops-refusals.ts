@@ -151,6 +151,7 @@ const REFUSALS: readonly Wording[] = [
         `changed since from those it wrote. ${said} Nothing was restored.`,
     ),
   ),
+  wording('dataops.refused.notJson', 'it is not JSON'),
   wording(
     'dataops.refused.restoreElsewhere',
     `The records of backup {{_}} are not on this host: ${ON_EACH_HOST} Nothing was written. ` +

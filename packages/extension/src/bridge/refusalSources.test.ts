@@ -60,6 +60,7 @@ const SOURCES: readonly string[] = [
   'modules/sync/SyncDelta.ts',
   'modules/sync/SyncFiles.ts',
   'modules/sync/SyncOrchestrator.ts',
+  'modules/sync/SyncRunCreations.ts',
   'modules/sync/targetByKey.ts',
 ];
 

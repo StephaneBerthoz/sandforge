@@ -426,12 +426,6 @@ export function referenceIdMappingFileName(orgId: string): string {
   return `referenceid-mapping.${orgFileKey(orgId)}.json`;
 }
 
-/** What puts a sas whose mapping does not read back to work. */
-const MAPPING_WAY_OUT =
-  'Put back a copy of it from a backup of the sas; without one, move it out of the sas: the ' +
-  'loads it recorded are then no longer known, and the records they created stay in the org ' +
-  'until you delete them or refresh the sandbox.';
-
 /**
  * The files of sas read, for their loads, without what of them does not read:
  * each is put aside, rather than written over or deleted, once a mapping holds
@@ -468,7 +462,9 @@ async function readMappingFile(filePath: string): Promise<MappingFilePayload | u
     // Read again as a load or a removal ends, it cannot say nothing was written.
     throw new Error(
       `The mapping of the loads of this sas, ${filePath}, does not read as JSON: a write of it ` +
-        `was cut short. ${MAPPING_WAY_OUT}`,
+        'was cut short. Put back a copy of it from a backup of the sas; without one, move it ' +
+        'out of the sas: the loads it recorded are then no longer known, and the records they ' +
+        'created stay in the org until you delete them or refresh the sandbox.',
       { cause: err },
     );
   }
@@ -481,7 +477,10 @@ async function readMappingFile(filePath: string): Promise<MappingFilePayload | u
   if (unread !== undefined) {
     throw new Error(
       `The mapping of the loads of this sas, ${filePath}, holds what does not read: ${unread}. ` +
-        `The next write of it would lose that. ${MAPPING_WAY_OUT}`,
+        'The next write of it would lose that. Put back a copy of it from a backup of the sas; ' +
+        'without one, move it out of the sas: the loads it recorded are then no longer known, ' +
+        'and the records they created stay in the org until you delete them or refresh the ' +
+        'sandbox.',
     );
   }
   return payload;
