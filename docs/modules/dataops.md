@@ -1233,8 +1233,13 @@ mask:
     becomes `[REDACTED]`
   - in the body of a message kept in a text, in quoted-printable, `Z=C3=A9lie`,
     or in base64 after its `Content-Transfer-Encoding: base64`
-  - cut in two, by a hyphen at the end of a line, a soft hyphen, a zero-width
-    space or a tag within a line, `Qu<b>orvath</b>`, every tag kept
+  - cut in two, by a hyphen at the end of a line, a soft hyphen or a zero-width
+    space
+  - over the tags of a rich text that end no line, `Qu<b>orvath</b>`,
+    `<b>Zelmirande</b> <i>Quorvath</i>` or a comment between the two: each word
+    is replaced where it stands, and every tag kept. A paragraph, a cell, a
+    list item, a `<br>` or an image ends a line, and a name in two cells is
+    read as two texts are
   - run together, `ZelmirandeQuorvath`, but for a name of three letters or
     fewer and for two words of a sentence, "rosewater" where a contact is named
     Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`,
@@ -2555,7 +2560,11 @@ those values. It writes nothing.
   that anonymizes everything finds one: in either order, "MARTINEZ Jeanne", with or without its accents, a
   hyphen or a space between the words of a compound name, "Jean Pierre Roy"
   for Jean-Pierre Roy; past 200,000 people, in its own order and spelling
-  alone. A first or a last name alone is looked for in the records of its
+  alone. In a text the masking wrote, half of a full name it held is found too,
+  since 1.96.0: the first name left in front of a made-up last one, "Bonjour
+  Rémi Martinez" for Rémi Roy, or the last name behind a made-up first one. It
+  is a name left, exit 1, but where its word is also one a masking draws,
+  which is listed to read again. A first or a last name alone is looked for in the records of its
   person and in those that point at them, "Rémi called" or "Roy called" on Rémi
   Roy's record or on his case, and on a case that holds his name as its web name,
   by the rule of the short texts above, "Dean of
