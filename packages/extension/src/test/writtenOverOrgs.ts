@@ -128,10 +128,11 @@ export function writtenOverOrgs(count = 3, describes: RealDescribesOptions = {})
         }),
       upsert: async (sent: Row[]) =>
         sent.map((row) => {
-          const refused = writeAsTheOrg('Contact', 'update', row, describes, ASKED_BY);
-          if (refused) return { id: null, success: false, errors: [refused] };
           const id = byKey(row) ?? contactId(900 + held.size);
           const created = !held.has(id);
+          const kind = created ? 'create' : 'update';
+          const refused = writeAsTheOrg('Contact', kind, row, describes, ASKED_BY);
+          if (refused) return { id: null, success: false, errors: [refused] };
           saved(id, row);
           return { id, success: true, created, errors: [] };
         }),

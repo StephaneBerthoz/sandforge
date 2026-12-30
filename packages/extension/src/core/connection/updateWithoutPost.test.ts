@@ -16,6 +16,7 @@ import {
   UpdatesWithoutPost,
 } from './updateWithoutPost.js';
 import { jsforce } from './jsforceEntry.js';
+import { soapFieldsOf } from './soapValues.js';
 
 const ID = '003000000000001AAA';
 const OTHER = '003000000000002AAA';
@@ -163,7 +164,11 @@ describe('an upsert, and a date with its time', () => {
       'Contact',
       [{ Id: ID, LastSeen__c: at, Later__c: '2026-01-31T10:00:00.000Z', Note__c: at }],
       { accessToken: 't' },
-      { dateTimes: new Set(['lastseen__c', 'later__c']) },
+      {
+        fields: soapFieldsOf({
+          fields: ['LastSeen__c', 'Later__c'].map((name) => ({ name, type: 'datetime' })),
+        }),
+      },
     );
     expect(envelope).toContain('<s:LastSeen__c>2026-01-31T10:00:00.000+00:00</s:LastSeen__c>');
     expect(envelope).toContain('<s:Later__c>2026-01-31T10:00:00.000Z</s:Later__c>');

@@ -51,6 +51,22 @@ describe('CloneWrittenOver', () => {
     expect(orgs.asked.some((soql) => /'Email'/.test(soql))).toBe(true);
   });
 
+  it('creates a record that leaves a field empty no record is created with, and empties it in one held', async () => {
+    const orgs = writtenOverOrgs(1);
+    const over = CloneWrittenOver.of(orgs.target as never as Connection, UPSERTS, () => {});
+    const outcomes = await over!.upsert('Contact', 'Key__c', [
+      { Key__c: 'K-1', LastName: 'Lee', RecordTypeId: null },
+      { Key__c: 'K-new', LastName: 'Lee', RecordTypeId: null },
+    ]);
+    expect(outcomes).toMatchObject([
+      { success: true, created: false },
+      { success: true, created: true },
+    ]);
+    expect(orgs.held.get(contactId(1))).toMatchObject({ RecordTypeId: null });
+    expect(orgs.followed.soapCalls).toHaveLength(1);
+    expect(orgs.followed.posts).toEqual([]);
+  });
+
   it('leaves the summary as it was when nothing is left', async () => {
     const orgs = writtenOverOrgs(1);
     const over = CloneWrittenOver.of(orgs.target as never as Connection, UPSERTS, () => {});
@@ -58,7 +74,7 @@ describe('CloneWrittenOver', () => {
   });
 
   it('prices the reads of a run and of its dry run alike', () => {
-    expect(cloneLeftReads(UPSERTS, [{ rows: 250 }, { rows: 0 }])).toBe(5);
+    expect(cloneLeftReads(UPSERTS, [{ rows: 250 }, { rows: 0 }])).toBe(7);
     expect(cloneLeftReads({ ...UPSERTS, upsert: false }, [{ rows: 250 }])).toBe(0);
   });
 });

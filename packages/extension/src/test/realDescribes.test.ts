@@ -37,6 +37,7 @@ import {
   surveyed,
   writeRefusal,
 } from './realDescribes.js';
+import { restAndSoapOrg } from './restAndSoapOrg.js';
 import { RuledContactsOrg } from './ruledContactsOrg.js';
 import { SampleSourceOrg } from './sampleSourceOrg.js';
 import { SlicedOrg } from './slicedOrg.js';
@@ -670,6 +671,10 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
       'SELECT Id, LastModifiedById, (SELECT FieldName FROM FeedTrackedChanges) FROM FeedItem ' +
         "WHERE Type = 'TrackedChange'",
     ),
+  'restAndSoapOrg.ts': async () =>
+    (await restAndSoapOrg({ objectApiName: 'Case', fields: [] })).conn.query(
+      'SELECT Id, LastName FROM Case',
+    ),
   'writtenOverOrgs.ts': () =>
     contactsOf(writtenOverOrgs(1).target).query('SELECT Id, Nickname FROM Contact LIMIT 1'),
   'fakeSoql.ts': async () =>
@@ -757,6 +762,19 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
         .finally(close);
     };
     return { send, kept: () => [...org.records.values()] };
+  },
+  'restAndSoapOrg.ts: update': () => {
+    const records = [{ Id: contactId(1) }];
+    let kept: unknown[] = [];
+    return {
+      send: async () => {
+        const org = await restAndSoapOrg({ objectApiName: 'Contact', fields: [], records });
+        const answer = await org.conn.sobject('Contact').update([DATED_CONTACT]);
+        kept = [...org.held.values()];
+        return answer;
+      },
+      kept: () => kept,
+    };
   },
   'followedOrg.ts: update': () => {
     const kept: unknown[] = [];

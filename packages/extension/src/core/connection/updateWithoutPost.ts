@@ -30,7 +30,9 @@
  * An upsert goes the same way, by the field it finds its records by: those it
  * updates make no post, those it creates none either. A row a duplicate rule
  * refused is sent again through REST, whose answer alone names the record the
- * rule matched.
+ * rule matched. A field a record cannot be created with named empty, which
+ * REST takes, is left out of the rows the org holds no record for
+ * (`emptiedAtCreation.ts`).
  */
 
 import type { Connection, Schema } from 'jsforce';
@@ -48,9 +50,11 @@ import {
   RESENDS_OF_A_BROKEN_CALL,
   tellOneMoreSend,
 } from '../engine/sameSentTwice.js';
+import { emptiedInVain, refusedEmpty, RowsHeld, without } from './emptiedAtCreation.js';
 import { PostsMade } from './postsMade.js';
 import { resending, updatedSince } from './sentAgain.js';
 import { codeOfRefusal, soapRefusalOf } from './soapRefusal.js';
+import { carriedInXml, empties, escapedInXml, textInXml, type SoapFields } from './soapValues.js';
 
 type Row = Record<string, unknown>;
 
@@ -69,31 +73,12 @@ export const ANSWER_NOT_READ = 'ANSWER_NOT_READ';
 /** An API name, as it goes into a tag. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
-/** What XML 1.0 does not carry, escaped or not. */
-// eslint-disable-next-line no-control-regex
-const NOT_IN_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/u;
-
-/** `value` as the text of a tag; a carriage return, which a reader of XML would drop, by its number. */
-function escaped(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('\r', '&#13;');
-}
-
-/** Whether a value goes into a tag as it is: a text, a number, a yes or no, or nothing. */
-function carried(value: unknown): boolean {
-  if (typeof value === 'string') return !NOT_IN_XML.test(value);
-  return value === null || ['number', 'boolean', 'undefined'].includes(typeof value);
-}
-
-/** What a call names its records by, and how it writes a date with its time. */
+/** What a call names its records by, and how it writes the values of its fields. */
 export interface CallShape {
   /** The field an upsert finds its records by; absent, an update, by their Id. */
   externalIdField?: string;
-  /** The date and time fields of the object, in lowercase: see {@link momentInXml}. */
-  dateTimes?: ReadonlySet<string>;
+  /** The fields of the object, whose types say how a value is written (`soapValues.ts`). */
+  fields?: SoapFields;
   /** Whether the org's active assignment rules apply to the records: they do not unless asked. */
   assigns?: boolean;
 }
@@ -101,6 +86,10 @@ export interface CallShape {
 /** Whether a value names a record: a text or a number that says something. */
 const names = (value: unknown): boolean =>
   typeof value === 'number' || (typeof value === 'string' && value !== '');
+
+/** The type of a field, where the describe of its object says it. */
+const typeOf = (fields: SoapFields | undefined, field: string): string | undefined =>
+  fields?.get(field.toLowerCase())?.type;
 
 /** Whether every row can go through the SOAP API: fields by name, values it carries. */
 export function fitsSoap(
@@ -113,18 +102,27 @@ export function fitsSoap(
     rows.every(
       (row) =>
         names(row[externalIdField]) &&
-        Object.entries(row).every(([field, value]) => API_NAME.test(field) && carried(value)),
+        Object.entries(row).every(([field, value]) => API_NAME.test(field) && carriedInXml(value)),
     )
   );
 }
 
-/**
- * A date and its time as XML writes them: REST gives, and takes, an offset
- * without its colon (`2026-01-31T10:00:00.000+0000`), which the type of XML
- * does not allow.
- */
-function momentInXml(value: string): string {
-  return value.replace(/^(\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d)(\d\d)$/, '$1:$2');
+/** One record of a call, as {@link updateEnvelope} writes it. */
+function recordInXml(objectApiName: string, row: Row, fields?: SoapFields): string {
+  const given = Object.entries(row).filter(([f, value]) => f !== 'Id' && value !== undefined);
+  const emptied = given.filter(([, value]) => empties(value));
+  const written = given.filter(([, value]) => !empties(value));
+  return (
+    `<m:sObjects><s:type>${objectApiName}</s:type>` +
+    emptied.map(([field]) => `<s:fieldsToNull>${field}</s:fieldsToNull>`).join('') +
+    (names(row.Id) ? `<s:Id>${escapedInXml(String(row.Id))}</s:Id>` : '') +
+    written
+      .map(
+        ([field, value]) => `<s:${field}>${textInXml(value, typeOf(fields, field))}</s:${field}>`,
+      )
+      .join('') +
+    '</m:sObjects>'
+  );
 }
 
 /**
@@ -137,31 +135,18 @@ export function updateEnvelope(
   objectApiName: string,
   rows: readonly Row[],
   session: { accessToken: string; client?: string },
-  { externalIdField, dateTimes, assigns }: CallShape = {},
+  { externalIdField, fields, assigns }: CallShape = {},
 ): string {
-  const text = (field: string, value: unknown): string =>
-    escaped(dateTimes?.has(field.toLowerCase()) ? momentInXml(String(value)) : String(value));
   const call = externalIdField === undefined ? 'update' : 'upsert';
-  const records = rows.map((row) => {
-    const given = Object.entries(row).filter(([f, value]) => f !== 'Id' && value !== undefined);
-    const emptied = given.filter(([, value]) => value === null || value === '');
-    const written = given.filter(([, value]) => value !== null && value !== '');
-    return (
-      `<m:sObjects><s:type>${objectApiName}</s:type>` +
-      emptied.map(([field]) => `<s:fieldsToNull>${field}</s:fieldsToNull>`).join('') +
-      (names(row.Id) ? `<s:Id>${escaped(String(row.Id))}</s:Id>` : '') +
-      written.map(([field, value]) => `<s:${field}>${text(field, value)}</s:${field}>`).join('') +
-      '</m:sObjects>'
-    );
-  });
+  const records = rows.map((row) => recordInXml(objectApiName, row, fields));
   return (
     '<?xml version="1.0" encoding="UTF-8"?>' +
     '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"' +
     ' xmlns:m="urn:partner.soap.sforce.com" xmlns:s="urn:sobject.partner.soap.sforce.com">' +
     '<soapenv:Header>' +
-    `<m:SessionHeader><m:sessionId>${escaped(session.accessToken)}</m:sessionId></m:SessionHeader>` +
+    `<m:SessionHeader><m:sessionId>${escapedInXml(session.accessToken)}</m:sessionId></m:SessionHeader>` +
     (session.client !== undefined
-      ? `<m:CallOptions><m:client>${escaped(session.client)}</m:client></m:CallOptions>`
+      ? `<m:CallOptions><m:client>${escapedInXml(session.client)}</m:client></m:CallOptions>`
       : '') +
     '<m:DisableFeedTrackingHeader><m:disableFeedTracking>true</m:disableFeedTracking>' +
     '</m:DisableFeedTrackingHeader>' +
@@ -284,8 +269,8 @@ export interface HeldUpdate {
 export interface UpdatesOptions {
   /** Whether the org follows an object in the feed of its records: asked once per object. */
   follows: (objectApiName: string) => Promise<boolean>;
-  /** The date and time fields of an object the org follows, in lowercase; absent, none is told apart. */
-  dateTimesOf?: (objectApiName: string) => Promise<ReadonlySet<string>>;
+  /** The fields of an object the org follows; absent, their values go as texts. */
+  fieldsOf?: (objectApiName: string) => Promise<SoapFields>;
   /** The headers of a call through REST; absent, those of every module's writes. */
   headers?: () => Record<string, string>;
   log: (line: string) => void;
@@ -332,6 +317,25 @@ async function orRefused(
       ...{ id: typeof Id === 'string' ? Id : null, success: false },
       errors: [{ statusCode, message: extractErrorMessage(err), fields: [] }],
     }));
+  }
+}
+
+/**
+ * Send again the rows of a call at `places`, refused in `answers`, and put
+ * there what the org says of them now. A send that wrote nothing leaves their
+ * first answer; one that may have written says so of the whole call.
+ */
+async function answeredAgain(
+  answers: UpdateSaved[],
+  places: readonly number[],
+  call: () => Promise<UpdateSaved[]>,
+): Promise<void> {
+  try {
+    await tellOneMoreSend();
+    const again = await call();
+    if (again.length === places.length) places.forEach((at, k) => (answers[at] = again[k]));
+  } catch (err: unknown) {
+    if (whatTheWriteLeft(err) === 'may-have-written') throw err;
   }
 }
 
@@ -584,14 +588,21 @@ export class UpdatesWithoutPost {
   private async write(
     objectApiName: string,
     rows: readonly Row[],
-    shape: CallShape,
+    key: Pick<CallShape, 'externalIdField'>,
     byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
   ): Promise<UpdateSaved[]> {
     if (!(await this.follows(objectApiName))) return byRest(rows);
     if (this.byRest.has(objectApiName)) {
       return this.withPosts(objectApiName, rows, 'refused', byRest);
     }
-    const fits = rows.map((row) => fitsSoap(objectApiName, [row], shape.externalIdField));
+    const fields = await this.options.fieldsOf?.(objectApiName).catch(() => undefined);
+    const shape: CallShape = {
+      ...key,
+      ...(fields ? { fields } : {}),
+      // As the call through REST asks it.
+      assigns: this.headers()[AUTO_ASSIGN_HEADER] === 'TRUE',
+    };
+    const fits = rows.map((row) => fitsSoap(objectApiName, [row], key.externalIdField));
     const others = rows.filter((_, at) => !fits[at]);
     if (others.length === rows.length) {
       return this.withPosts(objectApiName, rows, 'character', byRest);
@@ -616,17 +627,13 @@ export class UpdatesWithoutPost {
     shape: CallShape,
     byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
   ): Promise<UpdateSaved[]> {
-    const dateTimes = await this.options.dateTimesOf?.(objectApiName).catch(() => undefined);
-    const asked: CallShape = {
-      ...shape,
-      ...(dateTimes ? { dateTimes } : {}),
-      // As the call through REST asks it.
-      assigns: this.headers()[AUTO_ASSIGN_HEADER] === 'TRUE',
-    };
+    const lookedFor = new RowsHeld(this.conn, objectApiName, rows, shape);
+    const leftOut = await lookedFor.emptiedInVain();
+    const sent = rows.map((row, at) => without(row, leftOut.get(at) ?? []));
     const stopped = stoppedFromNow();
     let answers: UpdateSaved[];
     try {
-      answers = await this.bySoapOnceItPasses(objectApiName, rows, asked, stopped);
+      answers = await this.bySoapOnceItPasses(objectApiName, sent, shape, stopped);
     } catch (err: unknown) {
       // Anything but a call refused whole ends as it does through REST; nor is
       // more sent once the run was stopped: a resume takes these rows up.
@@ -637,25 +644,68 @@ export class UpdatesWithoutPost {
       const refusal = this.refusedWhole(objectApiName, err);
       return this.withPosts(objectApiName, rows, 'refused', byRest, refusal);
     }
+    await this.emptiesPutRight(objectApiName, { rows, sent, leftOut, lookedFor }, shape, answers);
     const ruled = answers.flatMap((answer, at) =>
       !answer.success && answer.errors.some((e) => e.statusCode === DUPLICATES_DETECTED)
         ? [at]
         : [],
     );
     if (ruled.length === 0) return answers;
-    // Nothing of these rows was written: refused again, they are answered with
-    // the record the rule matched. A call that fails leaves the first answer.
-    const again = await tellOneMoreSend()
-      .then(() =>
-        this.withPosts(
-          objectApiName,
-          ruled.map((at) => rows[at]),
-          'duplicate',
-          byRest,
-        ),
-      )
-      .catch((): UpdateSaved[] => []);
-    if (again.length === ruled.length) ruled.forEach((at, k) => (answers[at] = again[k]));
+    // Refused again, they are answered with the record the rule matched.
+    await answeredAgain(answers, ruled, () =>
+      this.withPosts(
+        objectApiName,
+        ruled.map((at) => rows[at]),
+        'duplicate',
+        byRest,
+      ),
+    );
     return answers;
+  }
+
+  /**
+   * Send again the rows of an upsert whose empty fields went the wrong way: a
+   * record found under its key after all is sent the fields it was to have
+   * emptied, and a row refused for a field it empties goes without it, unless
+   * the org holds its record, which keeps its refusal.
+   */
+  private async emptiesPutRight(
+    objectApiName: string,
+    of: {
+      rows: readonly Row[];
+      sent: readonly Row[];
+      leftOut: ReadonlyMap<number, string[]>;
+      lookedFor: RowsHeld;
+    },
+    shape: CallShape,
+    answers: UpdateSaved[],
+  ): Promise<void> {
+    if (shape.externalIdField === undefined || shape.externalIdField === 'Id') return;
+    const again = new Map<number, string[]>();
+    const refused = new Map<number, string[]>();
+    answers.forEach(({ success, created, errors }, at) => {
+      if (success) {
+        if (created === false && of.leftOut.has(at)) again.set(at, []);
+        return;
+      }
+      const fields = refusedEmpty(of.sent[at], errors);
+      if (fields.length > 0) refused.set(at, fields);
+    });
+    for (const [at, held] of await of.lookedFor.at([...refused.keys()])) {
+      const vain = emptiedInVain(of.rows[at], shape.fields);
+      if (held !== true) again.set(at, [...new Set([...(refused.get(at) ?? []), ...vain])]);
+    }
+    if (again.size === 0) return;
+    const rows = [...again].map(([at, left]) => without(of.rows[at], left));
+    await answeredAgain(answers, [...again.keys()], () => this.bySoap(objectApiName, rows, shape));
+    const kept = [...again].filter(
+      ([at, left]) => left.length > 0 && answers[at].success && answers[at].created !== true,
+    );
+    if (kept.length === 0) return;
+    const names = [...new Set(kept.flatMap(([, left]) => left))].join(', ');
+    this.options.log(
+      `[WARN] ${kept.length} record(s) of ${objectApiName} updated but for ${names}, which the ` +
+        'org does not let be empty: they keep the value they had there.',
+    );
   }
 }

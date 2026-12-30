@@ -34,6 +34,7 @@ import * as z from 'zod';
 
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { soapFieldsOf } from '../../core/connection/soapValues.js';
 import { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 
@@ -95,19 +96,6 @@ export function feedNotFollowed(described: unknown): boolean {
   return parsed.success && parsed.data.feedEnabled === false;
 }
 
-const typedFieldsSchema = z
-  .object({ fields: z.array(z.object({ name: z.string(), type: z.string() }).loose()) })
-  .loose();
-
-/** The date and time fields of an object, in lowercase, from its describe. */
-function dateTimesIn(described: unknown): ReadonlySet<string> {
-  const parsed = typedFieldsSchema.safeParse(described);
-  const fields = parsed.success ? parsed.data.fields : [];
-  return new Set(
-    fields.filter((field) => field.type === 'datetime').map((field) => field.name.toLowerCase()),
-  );
-}
-
 /**
  * The updates of a run that writes over personal values: of an object the org
  * follows, they ask Salesforce for no post (`updateWithoutPost.ts`).
@@ -120,11 +108,9 @@ export function updatesOutOfFeed(
 ): UpdatesWithoutPost {
   const follows = async (name: string): Promise<boolean> =>
     feedOf(await describe(name)) !== undefined;
-  const dateTimesOf = async (name: string): Promise<ReadonlySet<string>> =>
-    dateTimesIn(await describe(name));
   return new UpdatesWithoutPost(conn, {
     follows,
-    dateTimesOf,
+    fieldsOf: async (name) => soapFieldsOf(await describe(name)),
     log,
     ...(headers ? { headers } : {}),
   });

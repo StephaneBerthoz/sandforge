@@ -156,16 +156,17 @@ export class ValuesWrittenOver {
 /**
  * The requests {@link ValuesWrittenOver} asks of the org at most beside the
  * writes: a describe of each object written over, then the history and the
- * feed of its first records, two hundred a read.
+ * feed of its first records, two hundred a read; and before each call of an
+ * upsert, which of its records the org holds (`emptiedAtCreation.ts`).
  */
 export function readsOfWhatIsLeft(
   objects: ReadonlyArray<{ rows: number; operation?: string }>,
 ): number {
+  const calls = (rows: number): number => Math.ceil(rows / RECORDS_PER_CALL);
   return objects
     .filter(({ rows, operation }) => rows > 0 && (operation === 'update' || operation === 'upsert'))
-    .reduce(
-      (sum, { rows }) =>
-        sum + 1 + 2 * Math.ceil(Math.min(rows, HISTORY_COUNT_RECORDS) / RECORDS_PER_CALL),
-      0,
-    );
+    .reduce((sum, { rows, operation }) => {
+      const lookedFor = operation === 'upsert' ? calls(rows) : 0;
+      return sum + 1 + 2 * calls(Math.min(rows, HISTORY_COUNT_RECORDS)) + lookedFor;
+    }, 0);
 }

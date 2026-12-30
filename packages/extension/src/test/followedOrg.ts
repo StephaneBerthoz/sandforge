@@ -11,6 +11,11 @@
  * by one, those of `refuses` refused as the org refuses a post of someone
  * else.
  *
+ * An upsert through the SOAP API is refused a record to be created that names
+ * empty a field the org gives every record, or one set as it is created and
+ * never after, as an org answered of `Opportunity.ContactId`; through REST the
+ * same record is taken (`restAndSoapOrg.ts` holds both to every type).
+ *
  * What it lets through it asks of the real org's describes
  * (`realDescribes.ts`), and refuses as the org does unless told to survey: a
  * column a post does not have, a field no user may write.
@@ -20,7 +25,7 @@
 
 import { PassThrough } from 'node:stream';
 
-import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
+import { realFieldTakes, writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 import { readAsTheOrg } from './realReads.js';
 
 /** Who asks the real describes, as their survey names it. */
@@ -155,6 +160,21 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
     if (message === undefined) return undefined;
     return { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: [] };
   };
+  /** What an upsert does with the record of `row`: creates it where none is held under its key. */
+  const kindOf = (row: Row): 'create' | 'update' =>
+    options.idByKey !== undefined && recordOf(idIn(row)) === undefined ? 'create' : 'update';
+  /** What the SOAP API refuses of the fields an upsert names empty in a record it is to create. */
+  const namedEmpty = (row: Row): ReturnType<typeof writeAsTheOrg> => {
+    const fields = Object.keys(row).filter(
+      (field) =>
+        row[field] === null &&
+        (['OwnerId', 'RecordTypeId', 'CurrencyIsoCode'].includes(field) ||
+          realFieldTakes(objectApiName, field, 'update', describes.functions) === false),
+    );
+    if (fields.length === 0) return undefined;
+    const message = `Required fields are missing: [${fields.join(', ')}]`;
+    return { statusCode: 'REQUIRED_FIELD_MISSING', message, fields };
+  };
   /** Write the rows the org takes, `refused` what it says of the others, each in its place. */
   const write = async (
     call: 'update' | 'upsert',
@@ -246,7 +266,8 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
               const rows = listOf(sent);
               const refused = rows.map(
                 (row) =>
-                  ruleOn(row) ?? writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+                  ruleOn(row) ??
+                  writeAsTheOrg(objectApiName, kindOf(row), row, describes, ASKED_BY),
               );
               return write('upsert', rows, refused, true, more);
             },
@@ -273,10 +294,14 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
           const key = /<m:externalIDFieldName>(\w+)</.exec(body)?.[1];
           const call = key === undefined ? 'update' : 'upsert';
           const more = key === undefined ? [] : [key];
-          const refused = rows.map(
-            (row) =>
-              ruleOn(row) ?? writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
-          );
+          const refused = rows.map((row) => {
+            const kind = call === 'upsert' ? kindOf(row) : 'update';
+            return (
+              (kind === 'create' ? namedEmpty(row) : undefined) ??
+              ruleOn(row) ??
+              writeAsTheOrg(objectApiName, kind, row, describes, ASKED_BY)
+            );
+          });
           const saved = await write(call, rows, refused, !quiet, more);
           const results = saved.map(({ id, success, created, errors }) => {
             const said = ((errors ?? []) as Row[]).map(

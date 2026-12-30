@@ -80,6 +80,33 @@ describe('followInFeed', () => {
     expect(followed.posts).toHaveLength(1);
   });
 
+  it('refuses a record to be created that names empty a field every record has, or set as it is created', async () => {
+    const upsert = vi.fn(async (rows: unknown[]) => rows.map(() => ({ id: ID, success: true })));
+    const conn = {
+      ...{ describe: vi.fn(), query: vi.fn(), destroy: vi.fn() },
+      sobject: () => ({ upsert }),
+    };
+    followInFeed(conn, {
+      ...{ objectApiName: 'Opportunity', fields: ['Name'] },
+      recordOf: (id) => (id === ID ? { Id: ID } : undefined),
+      idByKey: ({ Name }) => (Name === 'Held' ? ID : undefined),
+    });
+    const row = { Name: 'New', ContactId: null, OwnerId: null, NextStep: null };
+    const transport = (
+      conn as never as { _transport: { httpRequest: (r: object) => Promise<{ body: string }> } }
+    )._transport;
+    const soap = async (sent: object): Promise<string> => {
+      const shape = { externalIdField: 'Name' };
+      const body = updateEnvelope('Opportunity', [sent as never], { accessToken: 't' }, shape);
+      return (await transport.httpRequest({ body })).body;
+    };
+    expect(await soap(row)).toContain('Required fields are missing: [ContactId, OwnerId]');
+    expect(await soap({ ...row, Name: 'Held', ContactId: undefined })).toContain('true</success>');
+    // Through REST, the same record is taken.
+    const rest = conn.sobject as never as (name: string) => { upsert: typeof upsert };
+    expect(await rest('Opportunity').upsert([row])).toMatchObject([{ success: true }]);
+  });
+
   it('refuses the call where the org takes no SOAP call', async () => {
     const { conn, followed } = org({ soap: false });
     const transport = (

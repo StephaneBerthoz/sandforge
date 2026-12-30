@@ -73,6 +73,10 @@ describe('ValuesWrittenOver', () => {
       1 + (2 * HISTORY_COUNT_RECORDS) / 200,
     );
     expect(readsOfWhatIsLeft([{ rows: 5, operation: 'insert' }])).toBe(0);
+    // An upsert asks before each of its calls which of its records the org holds.
+    expect(readsOfWhatIsLeft([{ rows: many.length, operation: 'upsert' }])).toBe(
+      1 + (2 * HISTORY_COUNT_RECORDS) / 200 + Math.ceil(many.length / 200),
+    );
   });
 
   it('says a read the org refused by its code, and undoes nothing', async () => {
