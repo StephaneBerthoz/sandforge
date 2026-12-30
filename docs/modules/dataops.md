@@ -2941,7 +2941,7 @@ one person's records, export them, and erase them.
   name like `Birthdate` or `MailingStreet`). It reads each word of an API
   name too, for a text field (and a date, for a birth date), in English,
   French, German, Spanish, Portuguese, Italian and Dutch: `Customer_SSN__c`,
-  `Bank_Account_Number__c`, `Birth_Date__c`, `Given_Name__c`, `Prenom__c`,
+  `Bank_Account_Number__c`, `Birth_Date__c`, `DOB__c`, `Given_Name__c`, `Prenom__c`,
   `Nom_de_famille__c`, `Vorname__c`, `Apellido__c`, `Achternaam__c`,
   `Cognome__c`, `Fecha_Nacimiento__c`, `Date_Naissance__c`, `NIR__c`, `DNI__c`,
   `CPF__c`, `Steuernummer__c` and `Codice_Fiscale__c` are named. So is what

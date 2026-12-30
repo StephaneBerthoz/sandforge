@@ -338,26 +338,35 @@ function plainWords(text: string): string[] {
     .filter((word) => word !== '');
 }
 
-/** A birthdate in the languages names are read in: "date de naissance", "Geburtsdatum", "seinengappi". */
-const BIRTHDATE_OTHER_LANGUAGES =
-  /\b(?:date (?:de )?naissance|geburts ?(?:datum|tag)|fecha (?:de )?(?:nacimiento|nac)|data (?:de )?(?:nascimento|nasc)|data (?:di )?nascita|geboorte ?(?:datum|dag)|seinengappi|tanjou?bi)\b/;
+/**
+ * A birthdate in the languages names are read in: "DOB", "birthday", "date de
+ * naissance", "Geburtsdatum", "seinengappi". A company's birthday is nobody's.
+ */
+const BIRTHDATE_WORDS =
+  /\b(?:dob|d o b|birth ?date|date of birth|(?<!\b(?:company|store|shop|brand|product|website|club) )birth ?day|date (?:de )?naissance|geburts ?(?:datum|tag)|fecha (?:de )?(?:nacimiento|nac)|data (?:de )?(?:nascimento|nasc)|data (?:di )?nascita|geboorte ?(?:datum|dag)|seinengappi|tanjou?bi)\b/;
 
-/** What the text of a date says besides the date: `Fecha_Nacimiento_Texto__c`. */
-const AS_A_TEXT = /^(?:text|txt|texte|texto)$/;
+/** What a name says besides the date: that it is one, or its text, `DOB_Date__c`, `Fecha_Nacimiento_Texto__c`. */
+const AS_A_DATE = /^(?:date|text|txt|texte|texto)$/;
+
+/** A word for a number, which is no birthdate's: `DOB_Number__c`. */
+const NUMBER_OF_IT = /^(?:number|num|no|nbr|nr|numero|nummer)$/;
 
 /**
  * Whether words say someone's birthdate in one of those languages, and after
  * it only whose it is: `Date_Naissance_Verifiee_Le__c` is the day it was
- * checked. A short form alone, `DOB__c`, is read in the mode `everything`.
+ * checked, and `Birthday_Card_Date__c` the day a card was sent.
  */
 function saysABirthdate(text: string): boolean {
   const words = plainWords(text).join(' ');
-  const found = BIRTHDATE_OTHER_LANGUAGES.exec(words);
+  const found = BIRTHDATE_WORDS.exec(words);
   if (!found) return false;
   return words
     .slice(found.index + found[0].length)
     .split(' ')
-    .every((word) => word === '' || AS_A_TEXT.test(word) || saysWhoseOrWhich(word));
+    .every(
+      (word) =>
+        word === '' || AS_A_DATE.test(word) || (saysWhoseOrWhich(word) && !NUMBER_OF_IT.test(word)),
+    );
 }
 
 /** Whether words say a number that identifies someone, in French or another language ({@link namesAnIdentityNumber}). */

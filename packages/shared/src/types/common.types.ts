@@ -111,7 +111,7 @@ export interface DateRange {
  * mode `everything` of `sandforge.anonymization.mode`: the fields the detector
  * names and those the org classifies, and account and company names, an
  * assistant's name, the rest of most addresses, a birthdate under a name such
- * as `DOB__c` and the long texts too.
+ * as `Born_On__c` and the long texts too.
  */
 export type ComplianceFrameworkType =
   | 'gdpr'

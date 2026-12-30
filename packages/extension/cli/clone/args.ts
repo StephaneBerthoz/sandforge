@@ -725,7 +725,7 @@ Options:
                          assistant's name, a name in a field such as
                          Spouse_Name__c, websites, the rest of most addresses,
                          a person's number in a Number field such as Mobile__c
-                         and a birthdate under a name such as DOB__c, and the
+                         and a birthdate under a name such as Born_On__c, and the
                          texts, redacted where they stand, the full names of
                          the run's other people and of those its records point
                          at among them. In a text, the first or last name alone

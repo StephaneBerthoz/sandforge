@@ -56,7 +56,7 @@ describe('anonymizationWords', () => {
         'company names, ' +
         'their websites, ticker symbols and D-U-N-S numbers, the name of an ' +
         "assistant, of an email's sender or on a quote, a name in a field such as Spouse_Name__c, " +
-        'the rest of the addresses, a birthdate in a field such as DOB__c, the words typed in a ' +
+        'the rest of the addresses, a birthdate in a field such as Born_On__c, the words typed in a ' +
         'phone field, such as "see Mrs Martin", a phone or an identity number in most Number ' +
         'fields, Mobile__c among them, every text whatever it holds, and any field SandForge does not recognize. anonymizeEverything: true replaces most of those too.',
     );

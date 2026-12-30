@@ -672,7 +672,7 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect(stdout).toContain(
       "masked in the mode everything: account and company names, an assistant's name, a name in a " +
         "field such as Spouse_Name__c, websites, the rest of most addresses, a person's number in a " +
-        'Number field such as Mobile__c and a birthdate under a name such as DOB__c too',
+        'Number field such as Mobile__c and a birthdate under a name such as Born_On__c too',
     );
     expect(stdout).toContain(
       'To replay it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay ' +

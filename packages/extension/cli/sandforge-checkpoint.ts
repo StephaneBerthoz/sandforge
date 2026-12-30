@@ -450,7 +450,7 @@ replay:
   --anonymize-everything         mask, and account and company names, an assistant's name, a name
                                  in a field such as Spouse_Name__c, websites, the rest of most
                                  addresses, a person's number in a Number field such as Mobile__c
-                                 and a birthdate under a name such as DOB__c too, and
+                                 and a birthdate under a name such as Born_On__c too, and
                                  in the texts the full names of the replay's other people; an
                                  External ID or a field the other org holds unique is a key: as
                                  read, and named when it holds personal data;

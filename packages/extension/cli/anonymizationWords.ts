@@ -49,7 +49,7 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
     left:
       'account and company names, their websites, ticker symbols and D-U-N-S numbers, the name of ' +
       "an assistant, of an email's sender or on a quote, a name in a field such as " +
-      'Spouse_Name__c, the rest of the addresses, a birthdate in a field such as DOB__c, the ' +
+      'Spouse_Name__c, the rest of the addresses, a birthdate in a field such as Born_On__c, the ' +
       'words typed in a phone field, such as "see Mrs Martin", a phone or an identity number in ' +
       'most Number fields, Mobile__c among them, every text whatever it holds, and any field ' +
       'SandForge does not recognize',
@@ -81,7 +81,7 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
 export const EVERYTHING_ADDS =
   "account and company names, an assistant's name, a name in a field such as Spouse_Name__c, " +
   "websites, the rest of most addresses, a person's number in a Number field such as Mobile__c " +
-  'and a birthdate under a name such as DOB__c';
+  'and a birthdate under a name such as Born_On__c';
 
 /** What a clone in `mode` replaces, and what it copies as the source holds it. */
 export function modeWords(mode: RunAnonymizationMode): ModeWords {

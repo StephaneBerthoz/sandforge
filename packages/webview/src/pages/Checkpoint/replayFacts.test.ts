@@ -414,7 +414,7 @@ describe('what a replay says beside its plan', () => {
     );
     const said = Object.fromEntries(lines.map((line) => [line.id, line]));
     expect(said['masked-everything'].text).toBe(
-      'Masked in the mode everything: account and company names, an assistant’s name, the rest of most addresses, a person’s number in a Number field such as Mobile__c and a birthdate under a name such as DOB__c too.',
+      'Masked in the mode everything: account and company names, an assistant’s name, the rest of most addresses, a person’s number in a Number field such as Mobile__c and a birthdate under a name such as Born_On__c too.',
     );
     expect(said['opt-outs'].text).toBe(
       'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), replayed as the checkpoint holds them: Contact.Refus_Contact__c. Unticked, the record would say they chose otherwise.',

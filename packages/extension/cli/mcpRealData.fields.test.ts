@@ -83,13 +83,16 @@ const NO_ONES_NAMES = {
   Name_Changed__c: 'string',
 };
 
-/** Birthdates in the admin's own fields, which everything reads by their names. */
+/** Birthdates in the admin's own fields, read by their names in both modes. */
 const BIRTHDATES = {
   Date_de_naissance__c: 'date',
   DOB__c: 'date',
   Fecha_Nacimiento__c: 'date',
   Geburtsdatum__c: 'date',
 };
+
+/** One by a word on its own, which everything alone reads. */
+const BORN_ON = { Born_On__c: 'date' };
 
 /** One that no mode reads, its name saying nothing of a birth; and a date that is no one's. */
 const OTHER_DATES = { Anniversaire__c: 'date', Startdatum__c: 'date' };
@@ -124,6 +127,7 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
             ...UNKNOWN_NAME,
             ...NO_ONES_NAMES,
             ...BIRTHDATES,
+    ...BORN_ON,
             ...OTHER_DATES,
             ...NUMBERS,
           }).map(([part, type]) => [part, [type, 'create', 'update']]),
@@ -195,6 +199,7 @@ const VALUES: Record<string, unknown> = {
   Name_Changed__c: 'Not since the merger',
   Date_de_naissance__c: '1984-02-09',
   DOB__c: '1984-02-09',
+  Born_On__c: '1984-02-09',
   Fecha_Nacimiento__c: '1984-02-09',
   Geburtsdatum__c: '1984-02-09',
   Anniversaire__c: '1984-02-09',
@@ -446,7 +451,7 @@ const BY_DEFAULT = {
     'Phone',
     'Salutation',
     // Read in the languages a name is.
-    ...Object.keys(BIRTHDATES).filter((name) => name !== 'DOB__c'),
+    ...Object.keys(BIRTHDATES),
   ].sort(),
   EmailMessage: ['BccAddress', 'CcAddress', 'FromAddress', 'ToAddress'],
   Event: [],
@@ -475,7 +480,7 @@ const WITH_EVERYTHING = {
   Case: ['Comments', 'Description', 'SuppliedCompany'],
   Contact: [
     'AssistantName',
-    'DOB__c',
+    'Born_On__c',
     'Description',
     ...Object.keys(CUSTOM_ADDRESS),
     ...Object.keys(NAMES_OF_THE_ADMIN),
@@ -545,7 +550,7 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
     'a name in a field such as Spouse_Name__c': /^Contact\.(?:Full|Spouse)_Name__c$/,
     'the rest of the addresses':
       /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
-    'a birthdate in a field such as DOB__c': /^Contact\.DOB__c$/,
+    'a birthdate in a field such as Born_On__c': /^Contact\.Born_On__c$/,
     'a phone or an identity number in most Number fields, Mobile__c among them':
       /^Contact\.(?:Mobile|NIR)__c$/,
     'every text whatever it holds': /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Subject)$/,

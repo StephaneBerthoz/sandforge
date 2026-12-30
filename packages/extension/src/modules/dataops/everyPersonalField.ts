@@ -360,6 +360,9 @@ const DONE_FOR_IT = new RegExp(
   ].join('|'),
 );
 
+/** A company's birthday, the day it was founded: nobody's. */
+const NOBODYS_BIRTHDAY = /(?:^|_)(?:company|store|shop|brand|product|website|club)_birth_?day/;
+
 /** Someone's death. */
 const DEATH = /death_?date|date_of_death/;
 
@@ -380,6 +383,7 @@ const BIRTHDATE_WHOLE = new RegExp(
  */
 function isBirthdate(name: string, type: string): boolean {
   const words = apiNameWords(name).join('_');
+  if (NOBODYS_BIRTHDAY.test(words)) return false;
   if (BIRTHDATE_WHOLE.test(words)) return DATE_TYPES.has(type) || TEXT_TYPES.has(type);
   if (!DATE_TYPES.has(type) || BIRTH_RECORD.test(words) || DONE_FOR_IT.test(words)) return false;
   return (

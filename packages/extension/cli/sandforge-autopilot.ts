@@ -343,7 +343,7 @@ Options:
                          name in a field such as Spouse_Name__c, websites, the
                          rest of most addresses, a person's number in a Number
                          field such as Mobile__c and a birthdate under a name
-                         such as DOB__c, and the long texts, replaced whole. It
+                         such as Born_On__c, and the long texts, replaced whole. It
                          unticks a checkbox that says something of a person,
                          such as Disability__c, which the others copy and the
                          plan names; one that says what the person chose, an
