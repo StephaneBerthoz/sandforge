@@ -109,6 +109,14 @@ describe('what a clone reads of its target as it writes', () => {
     expect(await readsOf([role])).toBe(2);
   });
 
+  it('counts the relations the platform writes with the contacts: found, then given their fields', async () => {
+    const relations: AtTheGate = {
+      ...rows('AccountContactRelation', 0),
+      leftOut: { byThePlatform: 201 },
+    };
+    expect(await readsOf([relations])).toBe(2 + 2);
+  });
+
   it('counts the missing parents it copies, each inserted on its own, up to the most it copies', async () => {
     const naming = (objectApiName: string, parents: number, ...mayFetch: string[]): AtTheGate => ({
       ...rows(objectApiName, 1),

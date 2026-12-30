@@ -1837,17 +1837,23 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
             objectApiName,
             rows,
           )
-        : objectApiName === 'OpportunityContactRole'
+        : objectApiName === 'AccountContactRelation'
           ? vscode.l10n.t(
-              'Not counted: {0}, {1} records written by the platform with their opportunity, for its contact, which the run links to and does not send.',
+              'Not counted: {0}, {1} records written by the platform with their contact, which the run links to and does not send.',
               objectApiName,
               rows,
             )
-          : vscode.l10n.t(
-              'Not counted: {0}, {1} records written by the platform with their opportunity, for its owner, which the run links to and does not send.',
-              objectApiName,
-              rows,
-            ),
+          : objectApiName === 'OpportunityContactRole'
+            ? vscode.l10n.t(
+                'Not counted: {0}, {1} records written by the platform with their opportunity, for its contact, which the run links to and does not send.',
+                objectApiName,
+                rows,
+              )
+            : vscode.l10n.t(
+                'Not counted: {0}, {1} records written by the platform with their opportunity, for its owner, which the run links to and does not send.',
+                objectApiName,
+                rows,
+              ),
     );
   }
   // What holds a unique value the target holds: its insert refused, the

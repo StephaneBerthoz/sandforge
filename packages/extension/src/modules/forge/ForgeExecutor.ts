@@ -138,7 +138,7 @@ import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
-import { withoutHeldRelations } from './stages/heldRelations.js';
+import { directRelationsOfTheTables, relationsAtTheGate } from './stages/relationsAtTheGate.js';
 import {
   RecordsNotWritten,
   rowsThatNeedOne,
@@ -1491,7 +1491,7 @@ export interface ForgeRowsLeftOut extends CalendarRowsNotSent {
   outsideFilter?: number;
   /**
    * Relations of contacts to accounts the write holds back, their contact
-   * going in without its account: counted as failed. See `withoutHeldRelations`.
+   * going in without its account: counted as failed. See `relationsAtTheGate`.
    */
   withoutAccount?: number;
   /**
@@ -7008,7 +7008,7 @@ export class ForgeExecutor {
           ),
         ),
       );
-      const objects = await withoutHeldRelations(counted, state, targetOf);
+      const objects = await relationsAtTheGate(counted, state, targetOf, this.deps);
       const typeReads = await this.recordTypeRequests(state, objects);
       // Read before the gate prices the run, the read of why the target will
       // take none of some fields' values is among what it counts as sent.
@@ -8817,7 +8817,8 @@ export class ForgeExecutor {
     }
     const held = everything ? await this.heldAtTheGate(state, runOrder, objects) : undefined;
     if (held) held.requests += await this.pricesReplacedAtTheGate(state, objects);
-    if (held) held.requests += await this.directRelationsAtTheGate(state, objects, readInPart);
+    const asked = await directRelationsOfTheTables(objects, readInPart, state, this.deps);
+    if (held) held.requests += asked;
     const measured = everything
       ? await this.measureTheWholeOrg(state, objects, readWhole, written, held)
       : undefined;
@@ -9229,73 +9230,6 @@ export class ForgeExecutor {
     entry.counted = { ...entry.counted, rows: entry.counted.rows - replaced };
     entry.leftOut = { ...entry.leftOut, currencyReplaced: replaced };
     return sent;
-  }
-
-  /**
-   * Of a clone of the whole org that writes the contacts, the relations
-   * between a contact and its account the platform writes with each contact
-   * the run creates with an account (`IsDirect`), counted out of what its gate
-   * is shown and said apart (`leftOut.byThePlatform`): the write finds each
-   * and links to it, and sends none (`directAccountContactRelations`). The
-   * rows the gate held back or left aside already, which may be such
-   * relations, are taken off them, said too few rather than too many. A count
-   * the source refuses counts nothing out, as before.
-   *
-   * Run for real on a whole org, its dry run counted 3473 relations to write
-   * and a Bulk API job for them; the run linked 3472 and wrote one, by REST.
-   * A sample's plan counts them already (`countToWriteOfThePlan`).
-   *
-   * @returns The requests it sent: one count, or none.
-   */
-  private async directRelationsAtTheGate(
-    state: ExecutionState,
-    objects: Array<{
-      objectApiName: string;
-      counted: ForgeCountedObject;
-      leftOut?: ForgeRowsLeftOut;
-    }>,
-    readInPart: ReadonlySet<string>,
-  ): Promise<number> {
-    if (state.sample?.drawn.has(ACCOUNT_CONTACT_RELATION)) return 0;
-    const relations = objects.find((o) => o.objectApiName === ACCOUNT_CONTACT_RELATION);
-    if (!relations || relations.counted.rows <= 0) return 0;
-    if (!objects.some((o) => o.objectApiName === CONTACT)) return 0;
-    if (readInPart.has(CONTACT) || readInPart.has(ACCOUNT_CONTACT_RELATION)) return 0;
-    const countRecords = this.deps.countRecords;
-    if (!countRecords) return 0;
-    const resumed = state.config.stream?.resumeAfter.get(ACCOUNT_CONTACT_RELATION);
-    const filter = this.filterOf(state, ACCOUNT_CONTACT_RELATION);
-    const terms = [
-      ...(filter ? [`(${filter})`] : []),
-      ...(resumed && SALESFORCE_ID.test(resumed.lastId) ? [`Id > '${resumed.lastId}'`] : []),
-      'IsDirect = true',
-    ];
-    let direct: number;
-    try {
-      direct = await countRecords(
-        state.sourceOrgId,
-        `SELECT COUNT() FROM ${ACCOUNT_CONTACT_RELATION} WHERE ${terms.join(' AND ')}`,
-      );
-    } catch (err) {
-      logger.warn(
-        `[forge] the relations the platform writes with the contacts could not be counted at the gate: ${extractErrorMessage(err)}`,
-      );
-      return 1;
-    }
-    const leftOut = relations.leftOut;
-    const heldAlready =
-      (leftOut?.writtenBefore ?? 0) +
-      (leftOut?.withoutParent ?? 0) +
-      (leftOut?.noParentInSource ?? 0) +
-      (leftOut?.outsideFilter ?? 0);
-    const taken = Math.max(0, Math.min(direct - heldAlready, relations.counted.rows));
-    if (taken === 0) return 1;
-    relations.counted = { ...relations.counted, rows: relations.counted.rows - taken };
-    relations.leftOut = {
-      ...leftOut,
-      byThePlatform: (leftOut?.byThePlatform ?? 0) + taken,
-    };
-    return 1;
   }
 
   /**

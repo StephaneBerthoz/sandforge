@@ -101,6 +101,12 @@ const READS_OF_THE_PLATFORMS_OWN: Readonly<Record<string, number>> = {
   ...Object.fromEntries(Object.keys(ACTIVITY_OF_RELATION).map((name) => [name, 1])),
 };
 
+/** The objects whose records the platform wrote take, in an update, what the source holds and they lack. */
+const GIVEN_THEIR_FIELDS: ReadonlySet<string> = new Set([
+  OPPORTUNITY_CONTACT_ROLE,
+  ACCOUNT_CONTACT_RELATION,
+]);
+
 /** The statements that ask for so many ids. */
 function listsOf(ids: number): number {
   return Math.ceil(ids / RECORDS_PER_CALL);
@@ -154,8 +160,8 @@ function platformReadsOf(
     (READS_OF_THE_PLATFORMS_OWN[objectApiName] ?? 0) * lists +
     // The split types of the target.
     (objectApiName === OPPORTUNITY_SPLIT ? 1 : 0) +
-    // A role the platform wrote is given the fields it left out.
-    (objectApiName === OPPORTUNITY_CONTACT_ROLE ? listsOf(byThePlatform) : 0)
+    // A role or a relation the platform wrote is given the fields it left out.
+    (GIVEN_THEIR_FIELDS.has(objectApiName) ? listsOf(byThePlatform) : 0)
   );
 }
 

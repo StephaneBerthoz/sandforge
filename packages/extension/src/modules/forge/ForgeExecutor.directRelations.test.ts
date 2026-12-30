@@ -11,6 +11,7 @@ import type {
 } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { relationFilledOf, RelationsFilledRead, relationsGivenShortOf } from './journalRecords.js';
+import { leftOutLines, writePlanOf } from './ForgeRunGate.js';
 import { finishedRunStatus } from './runResult.js';
 import { whatTheLineLeft } from './runRetried.js';
 import { forgeDirectRelationsWords } from './stages/DirectRelations.js';
@@ -621,6 +622,69 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
 
     expect(orgs.relationOf('Buyer')).toMatchObject({ Roles: 'Evaluator' });
     expect(again.summary.directRelations?.kept).toEqual({ records: 1, fields: ['Roles'] });
+  });
+});
+
+describe('ForgeExecutor, what its gate counts of the relations of contacts', () => {
+  /** A clone, with what it showed before its first write and the lines that leave rows out. */
+  async function gated(orgs: ReturnType<typeof twoOrgs>, more: ExecuteOptions) {
+    let plan: ReturnType<typeof writePlanOf> | undefined;
+    orgs.deps.countRecords = async (org, soql) => (await orgs.deps.queryRecords(org, soql)).length;
+    const ran = await orgs.clone({
+      ...more,
+      beforeWrite: async ({ objects }) => {
+        plan = writePlanOf(objects);
+      },
+    });
+    return { ...ran, plan, said: leftOutLines(plan?.leftOut) };
+  }
+  const sentTo = ({ inserted }: ReturnType<typeof twoOrgs>): number =>
+    Object.values(inserted).reduce((sum, rows) => sum + rows.length, 0);
+
+  it.each(WAYS)(
+    'leaves out those the platform writes, as the run and its simulation do, in a clone %s',
+    async (_, way) => {
+      const orgs = twoOrgs();
+      const dry = await gated(orgs, { ...way, dryRun: true });
+      const run = await gated(orgs, way);
+
+      // Two accounts, four contacts, and the relation with another account.
+      expect(sentTo(orgs)).toBe(7);
+      expect([dry.plan?.totalRows, run.plan?.totalRows]).toEqual([7, 7]);
+      expect(dry.summary.wouldInsertCount).toBe(7);
+      const apart =
+        `  not counted: ${RELATION}, 4 record(s) written by the platform with their contact, ` +
+        'which the run links to and does not send';
+      expect([dry.said, run.said]).toEqual([[apart], [apart]]);
+    },
+  );
+
+  it('leaves out, of a run gone on with, those of the contacts it wrote before', async () => {
+    const orgs = twoOrgs();
+    const { deps } = orgs;
+    const insert = deps.insertRecords;
+    deps.insertRecords = async (org, object, rows, ...rest) =>
+      object === RELATION
+        ? rows.map(() => ({ id: '', success: false, errors: ['CUSTOM: not now'] }))
+        : insert(org, object, rows, ...rest);
+    const first = await orgs.clone(WAYS[2][1]);
+    deps.insertRecords = insert;
+    const writtenBefore = Object.fromEntries(
+      Object.entries(first.summary.remapTable).filter(([sourceId]) => !sourceId.startsWith('07k')),
+    );
+
+    const again = await gated(orgs, { ...WAYS[2][1], writtenBefore });
+
+    expect(again.plan?.totalRows).toBe(1);
+    expect(again.summary.successCount).toBe(1);
+  });
+
+  it('counts what it sends: the relation of a contact whose account it leaves out', async () => {
+    const orgs = twoOrgs();
+    const from = { roots: { objectApiName: 'Contact', ids: [BUYER], cap: 10 } };
+    const { plan } = await gated(orgs, { ...from, fieldExclusions: { Contact: ['AccountId'] } });
+
+    expect(plan?.leftOut?.byThePlatform).toBeUndefined();
   });
 });
 
