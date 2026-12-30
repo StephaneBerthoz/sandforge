@@ -2253,8 +2253,11 @@ describe('FrozenDatasetExtractor — the items an order past Draft needs', () =>
 
     expect(sourceIdsOf(dataset, 'Order')).toEqual([ACTIVATED, DRAFT].sort());
     // A draft goes in as it is and needs no item: the cap left its items
-    // out, and out they stay.
+    // out, out they stay, and the dataset says so.
     expect(sourceIdsOf(dataset, 'OrderItem')).toEqual([ACTIVATED_ITEM]);
+    expect(dataset.rowsOfDrafts).toEqual([
+      { objectApiName: 'OrderItem', parent: 'Order', count: 1 },
+    ]);
     expect(sourceIdsOf(dataset, 'PricebookEntry')).toEqual([PRICE, STANDARD_PRICE].sort());
     expect(sourceIdsOf(dataset, 'Product2')).toEqual([PRODUCT]);
     expect(sourceIdsOf(dataset, 'Pricebook2')).toEqual([BOOK, STANDARD_BOOK].sort());
@@ -2297,6 +2300,7 @@ describe('FrozenDatasetExtractor — the items an order past Draft needs', () =>
 
     expect(sourceIdsOf(dataset, 'Order')).toEqual([ACTIVATED, DRAFT].sort());
     expect(sourceIdsOf(dataset, 'OrderItem')).toEqual([]);
+    expect(dataset.rowsOfDrafts?.map(({ count }) => count)).toEqual([2]);
     expect(sourceIdsOf(dataset, 'PricebookEntry')).toEqual([]);
   });
 
@@ -2396,6 +2400,7 @@ describe('FrozenDatasetExtractor — the items an order past Draft needs', () =>
     });
 
     expect(sourceIdsOf(dataset, 'OrderItem')).toEqual([ACTIVATED_ITEM, DRAFT_ITEM].sort());
+    expect(dataset).not.toHaveProperty('rowsOfDrafts');
     expect(sent).not.toContain(ORDER_STATUSES);
   });
 });

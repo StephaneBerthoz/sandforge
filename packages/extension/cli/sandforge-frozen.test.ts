@@ -3376,7 +3376,7 @@ describe('messageLines', () => {
     expect(extracted({ viewAllData: true }).join('\n')).not.toContain('View All Data');
   });
 
-  it('names what the objects excludedObjects leaves out cost the records the dataset holds', () => {
+  it('names what the objects excludedObjects leaves out cost the records the dataset holds, and the rows of the drafts it left', () => {
     const lines = messageLines({
       type: 'frozen:extract:response',
       payload: {
@@ -3401,6 +3401,7 @@ describe('messageLines', () => {
                   'their PricebookEntryId names, which excludedObjects leaves out',
               },
             ],
+            rowsOfDrafts: [{ objectApiName: 'OrderItem', parent: 'Order', count: 2 }],
           },
         },
       },
@@ -3409,6 +3410,11 @@ describe('messageLines', () => {
     expect(lines).toContain(
       'OpportunityLineItem: 3 OpportunityLineItem records cannot be loaded without the ' +
         'PricebookEntry their PricebookEntryId names, which excludedObjects leaves out',
+    );
+    expect(lines).toContain(
+      'OrderItem: 2 left out, of the Order records in Draft. Discovery stopped before OrderItem, ' +
+        'and the extraction read only those of the Order records past Draft, which need them for ' +
+        'their status. Raise maxNodes in the configuration, then extract again, to take them all.',
     );
   });
 

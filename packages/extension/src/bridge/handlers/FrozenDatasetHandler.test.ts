@@ -3883,7 +3883,7 @@ describe('FrozenDatasetHandler', () => {
       }
     });
 
-    it('records in the manifest what the objects it excludes cost the records it holds', async () => {
+    it('records in the manifest what the objects it excludes cost the records it holds, and the rows of the drafts it left', async () => {
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
       const exclusionCosts = [
         {
@@ -3895,11 +3895,12 @@ describe('FrozenDatasetHandler', () => {
             'PricebookEntryId, which excludedObjects leaves out',
         },
       ];
+      const rowsOfDrafts = [{ objectApiName: 'OrderItem', parent: 'Order', count: 2 }];
       const real = FrozenDatasetExtractor.prototype.extract;
       const extract = vi
         .spyOn(FrozenDatasetExtractor.prototype, 'extract')
         .mockImplementation(async function (this: FrozenDatasetExtractor, options) {
-          return { ...(await real.call(this, options)), exclusionCosts };
+          return { ...(await real.call(this, options)), exclusionCosts, rowsOfDrafts };
         });
       onTestFinished(() => extract.mockRestore());
       const { conn } = fakeOrg();
@@ -3913,9 +3914,10 @@ describe('FrozenDatasetHandler', () => {
 
       expect(posted(deps, 'frozen:extract:error')).toEqual([]);
       const manifest = posted(deps, 'frozen:extract:response')[0].payload.manifest as {
-        coverage: { exclusionCosts?: unknown };
+        coverage: { exclusionCosts?: unknown; rowsOfDrafts?: unknown };
       };
       expect(manifest.coverage.exclusionCosts).toEqual(exclusionCosts);
+      expect(manifest.coverage.rowsOfDrafts).toEqual(rowsOfDrafts);
     });
 
     it('records in the manifest the names of people the user the source is read as does not see', async () => {

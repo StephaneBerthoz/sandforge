@@ -74,6 +74,7 @@ import type {
   FrozenRemovalPreview,
   FrozenLoadPlanObject,
   FrozenPeopleNotRead,
+  FrozenRowsOfDrafts,
   FrozenPerObjectLoadResult,
   FrozenPicklistAdjustment,
   FrozenPicklistValuesRewritten,
@@ -2133,6 +2134,7 @@ export function messageLines(
           filesLeftOut?: string[];
           leftToThePlatform?: Array<{ objectApiName: string; note: string }>;
           exclusionCosts?: Array<{ objectApiName: string; note: string }>;
+          rowsOfDrafts?: FrozenRowsOfDrafts[];
           requiredLeftEmpty?: string[];
           keptWithoutARule?: string[];
           valuesNotKept?: FrozenValuesNotKept[];
@@ -2176,6 +2178,13 @@ export function messageLines(
         // In the dataset, and not loadable as they are: excludedObjects left
         // out what they need.
         ...(m.coverage?.exclusionCosts ?? []).map((cost) => `${cost.objectApiName}: ${cost.note}`),
+        ...(m.coverage?.rowsOfDrafts ?? []).map(
+          ({ objectApiName, parent, count }) =>
+            `${objectApiName}: ${count} left out, of the ${parent} records in Draft. Discovery ` +
+            `stopped before ${objectApiName}, and the extraction read only those of the ${parent} ` +
+            'records past Draft, which need them for their status. Raise maxNodes in the ' +
+            'configuration, then extract again, to take them all.',
+        ),
         // Said now, not at the load that would give or ask a value for each.
         // And how to give each one: run for real, a dry run of the load after
         // it was the first to name requiredFieldDefaults.

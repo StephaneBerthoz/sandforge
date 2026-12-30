@@ -31,6 +31,7 @@ import type {
   ForgeGraphEdge,
   ForgeGraphNode,
   FrozenExclusionCost,
+  FrozenRowsOfDrafts,
 } from '@sandforge/shared';
 import {
   PRICEBOOK_ENTRY_BOOK_FIELD,
@@ -428,6 +429,7 @@ export class FrozenDatasetExtractor {
       fieldsOf,
       leftOut,
     );
+    const rowsOfDrafts: FrozenRowsOfDrafts[] = [];
     const graph = forStatuses.graph;
     const nodes = [...graph.nodes].filter((n) => n.included).sort((a, b) => a.level - b.level);
     // A required lookup holds a row to the dossier only through an object the
@@ -510,13 +512,17 @@ export class FrozenDatasetExtractor {
       );
       for (const row of past.rows) read.push(row);
       for (const id of past.reached) reached.push(id);
+      const added = forStatuses.added.get(node.objectApiName);
+      const needed = await this.keepWhatStatusesNeed(added, read, recordsByObject);
+      if (added && needed.length < read.length) {
+        const keptIds = new Set(needed.map(({ Id }) => Id));
+        const left = new Set(read.map(({ Id }) => Id).filter((id) => !keptIds.has(id)));
+        const { objectApiName } = node;
+        rowsOfDrafts.push({ objectApiName, parent: added.parent, count: left.size });
+      }
       const rows = leftToThePlatform.keep(
         node.objectApiName,
-        await this.keepWhatStatusesNeed(
-          forStatuses.added.get(node.objectApiName),
-          read,
-          recordsByObject,
-        ),
+        needed,
         requiredLookupsOf(node.objectApiName, fields),
       );
       let bucket = recordsByObject.get(node.objectApiName);
@@ -689,6 +695,7 @@ export class FrozenDatasetExtractor {
       ...(standardPricebookSourceId ? { standardPricebookSourceId } : {}),
       leftToThePlatform: leftToThePlatform.counts(),
       ...(exclusionCosts.length > 0 ? { exclusionCosts } : {}),
+      ...(rowsOfDrafts.length > 0 ? { rowsOfDrafts } : {}),
       ...(notKept.encryptedNotKept.length > 0 ? notKept : {}),
       ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
       ...(archivedActivities.length > 0 ? { archivedActivities } : {}),
@@ -866,7 +873,8 @@ export class FrozenDatasetExtractor {
    * cannot give that record its status back without, and the only ones the
    * object was added for. The others are no part of the dataset, as when
    * discovery stopped before the object. The rows of any other object are
-   * returned as they are.
+   * returned as they are. Those left out are counted (`rowsOfDrafts`): the
+   * object is in the dataset, and passed for whole.
    *
    * Past Draft as the source has it, by the categories of its own statuses:
    * the extraction knows no target, and the record's status is the source's.

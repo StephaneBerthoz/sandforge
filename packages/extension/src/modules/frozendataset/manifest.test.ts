@@ -230,6 +230,7 @@ describe('what a manifest says was left to the platform', () => {
       encryptedNotKept: ['Contact.SSN__c'],
       hiddenNames: ['Contact.FirstName'],
       archivedActivities: [{ objectApiName: 'Task', count: 12, taken: false }],
+      rowsOfDrafts: [{ objectApiName: 'OrderItem', parent: 'Order', count: 2 }],
     };
     const manifest = buildFrozenManifest({
       ...buildValid(),

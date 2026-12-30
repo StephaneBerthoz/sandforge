@@ -214,6 +214,20 @@ describe('FrozenCoverageNotes', () => {
     expect(text).toContain('OpportunityLineItem (3) → PricebookEntry, Order (2) → PricebookEntry');
   });
 
+  it('counts the rows of the drafts it left, of an object it holds, and says how to take them', () => {
+    render(
+      <FrozenCoverageNotes
+        rowsOfDrafts={[{ objectApiName: 'OrderItem', parent: 'Order', count: 2 }]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage').textContent).toBe(
+      'Left out — records under one in Draft, which discovery stopped before: OrderItem (2) → ' +
+        'Order. This dataset holds only those a record past Draft needs for its status. To take ' +
+        'them all, raise maxNodes in the advanced configuration, then extract again.',
+    );
+  });
+
   it('counts the tasks and events the source archived, and says how to take those left out', () => {
     const { rerender, container } = render(
       <FrozenCoverageNotes

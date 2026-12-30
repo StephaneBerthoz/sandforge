@@ -21,6 +21,7 @@ import type {
   ForgeWrittenBetween,
   FrozenArchivedActivities,
   FrozenExclusionCost,
+  FrozenRowsOfDrafts,
   FrozenPeopleNotRead,
 } from '@sandforge/shared';
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
@@ -126,6 +127,11 @@ export interface ExtractedDataset {
    * none is.
    */
   exclusionCosts?: FrozenExclusionCost[];
+  /**
+   * The rows of an object added for a status, read and left out: those of the
+   * records in Draft, which need none. Absent when there are none.
+   */
+  rowsOfDrafts?: FrozenRowsOfDrafts[];
   /**
    * The fields, as `Object.Field`, left out of every record: classic
    * encrypted fields the user the source was read as reads masked, lacking

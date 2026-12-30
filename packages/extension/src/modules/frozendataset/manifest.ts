@@ -7,6 +7,7 @@
 import type {
   FrozenArchivedActivities,
   FrozenExclusionCost,
+  FrozenRowsOfDrafts,
   FrozenLeftToThePlatform,
   FrozenPeopleNotRead,
   FrozenRootsNotRead,
@@ -93,6 +94,12 @@ export interface ManifestCoverage {
    * written before it was recorded.
    */
   exclusionCosts?: FrozenExclusionCost[];
+  /**
+   * The records under one in Draft, of an object discovery stopped before,
+   * which the dataset does not hold. Absent when there are none, and from
+   * manifests written before it was recorded.
+   */
+  rowsOfDrafts?: FrozenRowsOfDrafts[];
   /**
    * The fields, as `Object.Field`, the source requires and the rules leave
    * empty, on one record or more: a load of the dataset asks a value for each,
@@ -277,6 +284,7 @@ export function validateManifest(manifest: FrozenManifest): void {
       (coverage.rootsNotRead !== undefined && typeof coverage.rootsNotRead?.missing !== 'number') ||
       (coverage.leftToThePlatform !== undefined && !Array.isArray(coverage.leftToThePlatform)) ||
       (coverage.exclusionCosts !== undefined && !Array.isArray(coverage.exclusionCosts)) ||
+      (coverage.rowsOfDrafts !== undefined && !Array.isArray(coverage.rowsOfDrafts)) ||
       (coverage.requiredLeftEmpty !== undefined && !Array.isArray(coverage.requiredLeftEmpty)) ||
       (coverage.keptWithoutARule !== undefined && !Array.isArray(coverage.keptWithoutARule)) ||
       (coverage.valuesNotKept !== undefined && !Array.isArray(coverage.valuesNotKept)) ||

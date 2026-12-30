@@ -7,6 +7,7 @@ import type {
   FrozenLeftToThePlatform,
   FrozenPeopleNotRead,
   FrozenRootsNotRead,
+  FrozenRowsOfDrafts,
   FrozenValuesNotKept,
 } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
@@ -27,6 +28,8 @@ export interface FrozenCoverageNotesProps {
   leftToThePlatform?: readonly FrozenLeftToThePlatform[];
   /** Records held that cannot be loaded as they are, for an object `excludedObjects` leaves out. */
   exclusionCosts?: readonly FrozenExclusionCost[];
+  /** Records under one in Draft, of an object discovery stopped before. */
+  rowsOfDrafts?: readonly FrozenRowsOfDrafts[];
   /** Fields, as `Object.Field`, the source requires and the rules leave empty. */
   requiredLeftEmpty?: readonly string[];
   /** Per field kept without a rule, the values emptied: no word of the schema, or a contact point. */
@@ -56,6 +59,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   filesLeftOut = [],
   leftToThePlatform = [],
   exclusionCosts = [],
+  rowsOfDrafts = [],
   requiredLeftEmpty = [],
   valuesNotKept = [],
   hiddenNames = [],
@@ -82,6 +86,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     filesLeftOut.length === 0 &&
     leftToThePlatform.length === 0 &&
     exclusionCosts.length === 0 &&
+    rowsOfDrafts.length === 0 &&
     requiredLeftEmpty.length === 0 &&
     valuesNotKept.length === 0 &&
     hiddenNames.length === 0 &&
@@ -167,6 +172,16 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
           {t('frozen.coverage.exclusionCosts', {
             objects: exclusionCosts
               .map((c) => `${c.objectApiName} (${c.count}) → ${c.excludedObject}`)
+              .join(', '),
+          })}
+        </li>
+      )}
+      {/* The object is in the dataset: what it lacks of it, no list tells. */}
+      {rowsOfDrafts.length > 0 && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.rowsOfDrafts', {
+            objects: rowsOfDrafts
+              .map((of) => `${of.objectApiName} (${of.count}) → ${of.parent}`)
               .join(', '),
           })}
         </li>

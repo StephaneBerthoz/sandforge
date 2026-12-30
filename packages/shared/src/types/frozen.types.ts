@@ -409,6 +409,20 @@ export interface FrozenExclusionCost {
   note: string;
 }
 
+/**
+ * The records of an object discovery stopped before, read for the status of
+ * their parent's records, that the dataset does not hold: those of its
+ * records in Draft, an order's items, which go in without them.
+ */
+export interface FrozenRowsOfDrafts {
+  /** The object of the records. */
+  objectApiName: string;
+  /** The object of the records in Draft they are under. */
+  parent: string;
+  /** How many. */
+  count: number;
+}
+
 /** People, or companies, the records of a dataset point at whose name it did not read. */
 export interface FrozenPeopleNotRead {
   /** The object their records are of, or the one that ties them to a record. */
@@ -504,6 +518,12 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    * written before it was recorded.
    */
   exclusionCosts?: FrozenExclusionCost[];
+  /**
+   * The records under one in Draft, of an object discovery stopped before,
+   * which the dataset does not hold. Absent when there are none, and from
+   * manifests written before it was recorded.
+   */
+  rowsOfDrafts?: FrozenRowsOfDrafts[];
   /**
    * The fields, as `Object.Field`, the source requires and the rules leave
    * empty, on one record or more: a load of the dataset asks a value for each,

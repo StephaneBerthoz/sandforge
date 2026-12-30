@@ -3584,6 +3584,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           // What it holds and cannot load as it is, for an object the
           // configuration leaves out.
           ...(extracted.exclusionCosts ? { exclusionCosts: extracted.exclusionCosts } : {}),
+          ...(extracted.rowsOfDrafts ? { rowsOfDrafts: extracted.rowsOfDrafts } : {}),
           // What the rules leave empty that the source requires, said now
           // rather than at the load that would ask for it.
           ...(requiredLeftEmpty.length > 0 ? { requiredLeftEmpty } : {}),
