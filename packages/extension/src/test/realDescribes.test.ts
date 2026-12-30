@@ -37,6 +37,7 @@ import {
   surveyed,
   writeRefusal,
 } from './realDescribes.js';
+import { readBackOrg } from './readBackOrg.js';
 import { restAndSoapOrg } from './restAndSoapOrg.js';
 import { RuledContactsOrg } from './ruledContactsOrg.js';
 import { SampleSourceOrg } from './sampleSourceOrg.js';
@@ -672,6 +673,8 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
       'SELECT Id, LastModifiedById, (SELECT FieldName FROM FeedTrackedChanges) FROM FeedItem ' +
         "WHERE Type = 'TrackedChange'",
     ),
+  'readBackOrg.ts': () =>
+    readBackOrg({ tables: { Case: [] } }).query('SELECT Id, LastName FROM Case'),
   'restAndSoapOrg.ts': async () =>
     (await restAndSoapOrg({ objectApiName: 'Case', fields: [] })).conn.query(
       'SELECT Id, LastName FROM Case',
