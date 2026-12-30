@@ -82,6 +82,11 @@ export interface SyncRewrittenObject {
   anonymizationUnknown?: true;
   /** Why the object's records could not be compared, when they could not. */
   unchecked?: string;
+  /**
+   * Set beside `unchecked` when an org did not answer the read, and may once
+   * asked again: the verification is partial then.
+   */
+  mayPass?: true;
 }
 
 /** Email addresses and phone numbers someone can be reached at, in one field of the run's records. */

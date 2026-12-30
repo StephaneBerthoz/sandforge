@@ -55,6 +55,7 @@ import { forgeRemovalPlanLeft, syncMatchKeyOf } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { byIdReadsOf } from '../dataops/archivedActivities.js';
@@ -566,11 +567,12 @@ export class SyncRunVerifier {
     // A value someone can be reached at that the run should have written
     // unreachable, or one that could not be read, leaves the run short of
     // what it says: its records are not proven unreachable. So does a name
-    // left in a text it anonymized.
+    // left in a text it anonymized, and a sample an org did not answer the
+    // read of: nothing was compared, and the next verification may compare it.
     const short =
       (kept !== true && contactPoints.reachable > 0) ||
       contactPoints.unchecked !== undefined ||
-      rewritten.some(({ namesLeft }) => namesLeft !== undefined);
+      rewritten.some((object) => object.mayPass || object.namesLeft !== undefined);
     return {
       ...verification,
       verdict: verification.verdict === 'verified' && short ? 'partial' : verification.verdict,
@@ -784,7 +786,11 @@ export class SyncRunVerifier {
         sample.map((id) => sourceOf.get(recordKey(id)) as string),
       );
     } catch (err: unknown) {
-      return { ...result, unchecked: extractErrorMessage(err) };
+      return {
+        ...result,
+        unchecked: extractErrorMessage(err),
+        ...(mayPassByTheNextRun(err) ? { mayPass: true as const } : {}),
+      };
     }
     const targetById = new Map(targetRows.map((row) => [recordKey(String(row.Id)), row]));
     const sourceById = new Map(sourceRows.map((row) => [recordKey(String(row.Id)), row]));

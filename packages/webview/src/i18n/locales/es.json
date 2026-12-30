@@ -3459,7 +3459,8 @@
     "namesToRead_other": "{{field}} contiene palabras que pueden ser un nombre, o decir otra cosa, en {{formatted}} registros comparados: para releer",
     "verdictPartialReachable": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero hay direcciones de correo o números de teléfono por los que se puede contactar a alguien en campos que la ejecución debía haber escrito inalcanzables, como se indica abajo.",
     "verdictPartialNames": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero un texto que la ejecución anonimizó aún contiene un nombre del origen, como se indica abajo.",
-    "verdictPartialUnchecked": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero no se leyeron todas las direcciones de correo y números de teléfono: no está probado que sean inalcanzables."
+    "verdictPartialUnchecked": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero no se leyeron todas las direcciones de correo y números de teléfono: no está probado que sean inalcanzables.",
+    "verdictPartialNotCompared": "Parcial: cada registro releído está ahí y cada campo de búsqueda comprobado es correcto, pero una org no respondió a la lectura de una muestra que comparar, como se indica abajo: haga clic en «Verificar de nuevo» cuando ambas orgs respondan."
   },
   "syncNotes": {
     "notInTarget": "{{object}} no está en la org de destino, o el usuario con el que escribe la ejecución no lo ve: no se envía ninguno de sus registros.",
@@ -7609,6 +7610,7 @@
       "linkLeftEmptyByFilter": "{{record}}: {{field}} está vacío: el filtro de búsqueda del destino rechazó {{expected}}, y la ejecución lo dejó vacío",
       "linkSetByAutomation": "{{record}}: {{field}} apunta a {{found}}, que la automatización del destino creó durante la ejecución; la ejecución lo fijó en {{expected}}",
       "recycleBinUnread": "No se pudo leer la papelera de reciclaje: {{reason}}",
+      "createdUnread": "No se pudo leer si durante la ejecución se crearon más registros de los que escribió ({{reason}}): haga clic en «Verificar de nuevo» cuando la org responda.",
       "objectUnread": "no leído: {{reason}}",
       "changedTitle_one": "{{formatted}} registro modificado desde la ejecución: una eliminación lo conserva, salvo que elimine también los registros modificados desde la ejecución.",
       "changedTitle_other": "{{formatted}} registros modificados desde la ejecución: una eliminación los conserva, salvo que elimine también los registros modificados desde la ejecución.",

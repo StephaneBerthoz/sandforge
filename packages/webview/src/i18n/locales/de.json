@@ -3459,7 +3459,8 @@
     "namesToRead_other": "{{field}} enthält auf {{formatted}} verglichenen Datensätzen Wörter, die ein Name sein oder etwas anderes sagen können: noch einmal zu lesen",
     "verdictPartialReachable": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber in Feldern, die der Lauf unerreichbar hätte schreiben sollen, stehen E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wie unten aufgeführt.",
     "verdictPartialNames": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber ein Text, den der Lauf anonymisiert hat, enthält noch einen Namen der Quelle, wie unten aufgeführt.",
-    "verdictPartialUnchecked": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber die E-Mail-Adressen und Telefonnummern wurden nicht alle gelesen: Dass sie unerreichbar sind, ist nicht belegt."
+    "verdictPartialUnchecked": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber die E-Mail-Adressen und Telefonnummern wurden nicht alle gelesen: Dass sie unerreichbar sind, ist nicht belegt.",
+    "verdictPartialNotCompared": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber eine Org hat auf das Lesen einer zu vergleichenden Stichprobe nicht geantwortet, wie unten angegeben: Klicken Sie auf „Erneut prüfen“, sobald beide Orgs antworten."
   },
   "syncNotes": {
     "notInTarget": "{{object}} gibt es in der Ziel-Org nicht, oder der Benutzer, als der der Lauf schreibt, sieht es nicht: Keiner seiner Datensätze wird gesendet.",
@@ -7609,6 +7610,7 @@
       "linkLeftEmptyByFilter": "{{record}}: {{field}} ist leer: Der Nachschlagefilter des Ziels hat {{expected}} abgelehnt, und der Lauf hat es leer gelassen",
       "linkSetByAutomation": "{{record}}: {{field}} zeigt auf {{found}}, den die Automatisierung des Ziels während des Laufs erstellt hat; der Lauf hat es auf {{expected}} gesetzt",
       "recycleBinUnread": "Der Papierkorb konnte nicht gelesen werden: {{reason}}",
+      "createdUnread": "Ob während des Laufs mehr Datensätze angelegt wurden, als er geschrieben hat, konnte nicht gelesen werden ({{reason}}): Klicken Sie auf „Erneut prüfen“, sobald die Org antwortet.",
       "objectUnread": "nicht gelesen: {{reason}}",
       "changedTitle_one": "{{formatted}} Datensatz seit dem Lauf geändert: Eine Entfernung behält ihn, es sei denn, Sie löschen auch die seit dem Lauf geänderten Datensätze.",
       "changedTitle_other": "{{formatted}} Datensätze seit dem Lauf geändert: Eine Entfernung behält sie, es sei denn, Sie löschen auch die seit dem Lauf geänderten Datensätze.",

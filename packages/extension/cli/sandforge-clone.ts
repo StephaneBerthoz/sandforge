@@ -441,6 +441,7 @@ import {
 } from '../src/modules/forge/firingPastTheGraph.js';
 import type { RunWrites } from '../src/modules/forge/writesOfTheRows.js';
 import { partialSummaryOf } from '../src/modules/forge/interruptedRun.js';
+import { createdUnreadWords } from '../src/modules/forge/partialReasons.js';
 import {
   ForgeRunJournal,
   SUMMARY_IDS_BOUND,
@@ -4668,6 +4669,7 @@ export function verificationLines(verification: ForgeRunVerification, target: st
           ": the target's automation, another session writing as that user, or a call written twice",
       );
     }
+    if (o.createdUnread !== undefined) lines.push(`      ${createdUnreadWords(o.createdUnread)}`);
     for (const change of o.changedRecords) {
       changed.push(
         `      ${o.objectApiName} ${change.recordId}: modified ${change.modifiedAt}` +
@@ -4684,6 +4686,9 @@ export function verificationLines(verification: ForgeRunVerification, target: st
   }
   if (verification.linksUnchecked !== undefined) {
     lines.push(`lookups not checked: ${verification.linksUnchecked}`);
+  }
+  if (verification.createdUnread !== undefined) {
+    lines.push(`records: ${createdUnreadWords(verification.createdUnread)}`);
   }
   return lines;
 }

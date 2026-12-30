@@ -893,8 +893,10 @@ export const seedVerifyAnswerSchema = z.object({
         error: z.string().optional(),
         linksUnchecked: z.string().optional(),
         moreInTheWindow: countSchema.optional(),
+        createdUnread: z.string().optional(),
       }),
     ),
+    createdUnread: z.string().optional(),
     contactPoints: z.object({
       kept: z.boolean().optional(),
       reachable: countSchema,

@@ -2657,7 +2657,9 @@ those values. It writes nothing.
   emails when the relations, the cases or the tasks they are found by were not
   all read. It is under `tied` in `--json` and in the attestation, and changes neither the
   verdict nor the exit code: these say whether the masking did what it was
-  asked, and it was not asked for those records. The sentence of the verdict
+  asked, and it was not asked for those records. A read of them the org did not
+  answer, the connection lost for a moment, leaves the verification
+  incomplete: verify again once it answers. The sentence of the verdict
   says both: no value left in the records masked, then what the others hold.
   [What a masking leaves in the records tied to
   it](#what-a-masking-leaves-in-the-records-tied-to-it) says what takes it away
@@ -2756,7 +2758,8 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
   short in turn and was resumed again
 - **Exit codes**: `0` no value left and every record read; `1` values left,
   records not read or not kept, or the verification refused. What records of
-  other objects tied to those masked still hold is said, and changes none. With
+  other objects tied to those masked still hold is said, and changes none; that
+  the org did not answer the read of them is `1`, to verify again. With
   `anonymize --verify`, the run's own code stands when it is not `0`
 - **In a pipeline**, an Anonymize step set to `verify` verifies its masking
   once it ended, against the snapshot it took, and fails on a value left, a

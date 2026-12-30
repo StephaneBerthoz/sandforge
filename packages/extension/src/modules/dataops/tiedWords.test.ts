@@ -146,6 +146,11 @@ describe('the words of tied records', () => {
     expect(lines).toContain('ToAddress (email address) on 5 record(s)');
     expect(lines).toContain('not read to the end (the bound of requests came first)');
     expect(lines).toContain('--max-requests reads the others');
+    expect(lines).not.toContain('did not answer');
+    const cut = { ...READ[0]!, unread: 'ECONNRESET', mayPass: true as const };
+    expect(tiedVerifiedLines([cut], noIds).join('\n')).toContain(
+      'the org did not answer for some of them: verify it again once it does',
+    );
     expect(tiedVerifiedLines([], noIds)).toEqual(['  tied to them: no record of another object']);
     expect(tiedVerifiedLines(undefined, noIds)).toEqual([]);
   });

@@ -3459,7 +3459,8 @@
     "namesToRead_other": "{{field}} contém palavras que podem ser um nome, ou dizer outra coisa, em {{formatted}} registros comparados: para reler",
     "verdictPartialReachable": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas há endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado em campos que a execução deveria ter gravado inalcançáveis, como listado abaixo.",
     "verdictPartialNames": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas um texto que a execução anonimizou ainda contém um nome da origem, como listado abaixo.",
-    "verdictPartialUnchecked": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas nem todos os endereços de e-mail e números de telefone foram lidos: não está provado que sejam inalcançáveis."
+    "verdictPartialUnchecked": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas nem todos os endereços de e-mail e números de telefone foram lidos: não está provado que sejam inalcançáveis.",
+    "verdictPartialNotCompared": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido está correto, mas uma org não respondeu à leitura de uma amostra a comparar, como indicado abaixo: clique em “Verificar novamente” quando as duas orgs responderem."
   },
   "syncNotes": {
     "notInTarget": "{{object}} não está na org de destino, ou o usuário com que a execução grava não o vê: nenhum de seus registros é enviado.",
@@ -7609,6 +7610,7 @@
       "linkLeftEmptyByFilter": "{{record}}: {{field}} está vazio: o filtro de pesquisa do destino recusou {{expected}}, e a execução o deixou vazio",
       "linkSetByAutomation": "{{record}}: {{field}} aponta para {{found}}, que a automação do destino criou durante a execução; a execução o definiu como {{expected}}",
       "recycleBinUnread": "A lixeira não pôde ser lida: {{reason}}",
+      "createdUnread": "Não foi possível ler se foram criados durante a execução mais registros do que ela gravou ({{reason}}): clique em “Verificar de novo” quando a org responder.",
       "objectUnread": "não lido: {{reason}}",
       "changedTitle_one": "{{formatted}} registro alterado desde a execução: uma remoção o mantém, a menos que você exclua também os registros alterados desde a execução.",
       "changedTitle_other": "{{formatted}} registros alterados desde a execução: uma remoção os mantém, a menos que você exclua também os registros alterados desde a execução.",

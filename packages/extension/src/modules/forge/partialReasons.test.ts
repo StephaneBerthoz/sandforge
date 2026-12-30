@@ -25,6 +25,7 @@ describe('leavesPartial', () => {
     ['a lookup that does not hold', { linksBroken: 1 }],
     ['a part that could not be checked', { error: 'not read' }],
     ['a part that could not be checked', { linksUnchecked: 'the source is gone' }],
+    ['a part that could not be checked', { createdUnread: 'socket hang up' }],
     [
       "more records created by the run's user during the run than the run wrote",
       { moreInTheWindow: 2 },

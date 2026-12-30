@@ -2115,7 +2115,7 @@ interface VerificationSaid {
   notVisible?: number;
   /** The lookups that do not point where the run set them. */
   linksBroken?: number;
-  /** The objects it could not read back, or whose lookups it could not check. */
+  /** The objects it could not read back, or not check whole (`UNCHECKED_PARTS`). */
   unchecked?: number;
   /**
    * The records the run's user created in the target during the run, past
@@ -2129,6 +2129,9 @@ interface VerificationSaid {
 
 /** The objects a verification lists at most, of those it found short. */
 const SHORT_OBJECTS_SAID = 50;
+
+/** Where a verification says of an object why it was not read, or not checked whole. */
+const UNCHECKED_PARTS = ['error', 'linksUnchecked', 'createdUnread'] as const;
 
 /**
  * Verify what a run of a plan wrote, as an environment verifies a clone
@@ -2182,8 +2185,8 @@ async function verifyTheRun(
             deleted: sum('deleted'),
             notVisible: sum('notVisible'),
             linksBroken: sum('linksBroken'),
-            unchecked: objects.filter(
-              (o) => stringOf(o.error) !== undefined || stringOf(o.linksUnchecked) !== undefined,
+            unchecked: objects.filter((o) =>
+              UNCHECKED_PARTS.some((part) => stringOf(o[part]) !== undefined),
             ).length,
             ...(more > 0 ? { moreInTheWindow: more } : {}),
           }
@@ -2196,8 +2199,7 @@ async function verifyTheRun(
                   (numberOf(o.present) ?? 0) < (numberOf(o.expected) ?? 0) ||
                   (numberOf(o.linksBroken) ?? 0) > 0 ||
                   (numberOf(o.moreInTheWindow) ?? 0) > 0 ||
-                  stringOf(o.error) !== undefined ||
-                  stringOf(o.linksUnchecked) !== undefined,
+                  UNCHECKED_PARTS.some((part) => stringOf(o[part]) !== undefined),
               )
               .slice(0, SHORT_OBJECTS_SAID)
               .map((o) => ({
@@ -2213,10 +2215,11 @@ async function verifyTheRun(
                 ...((numberOf(o.moreInTheWindow) ?? 0) > 0
                   ? { moreInTheWindow: o.moreInTheWindow }
                   : {}),
-                ...(stringOf(o.error) !== undefined ? { error: o.error } : {}),
-                ...(stringOf(o.linksUnchecked) !== undefined
-                  ? { linksUnchecked: o.linksUnchecked }
-                  : {}),
+                ...Object.fromEntries(
+                  UNCHECKED_PARTS.flatMap((part) =>
+                    stringOf(o[part]) !== undefined ? [[part, o[part]]] : [],
+                  ),
+                ),
               })),
           }
         : {}),

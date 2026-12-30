@@ -479,6 +479,27 @@ describe('ForgeVerificationView', () => {
     );
   });
 
+  it('says a count of what was created during the run the org did not answer, of an object and of the run', () => {
+    render(
+      <ForgeVerificationView
+        verification={{
+          ...PARTIAL,
+          objects: [{ ...PARTIAL.objects[1]!, createdUnread: 'QUERY_TIMEOUT' }],
+          createdUnread: 'socket hang up',
+        }}
+      />,
+    );
+    const words = (reason: string): string =>
+      'Whether more records were created during the run than it wrote could not be read ' +
+      `(${reason}): click “Verify again” once the org answers.`;
+    expect(
+      screen.getByTestId(`forge-verification-${PARTIAL.objects[1]!.objectApiName}`).textContent,
+    ).toContain(words('QUERY_TIMEOUT'));
+    expect(screen.getByTestId('forge-verification-created-unread').textContent).toBe(
+      words('socket hang up'),
+    );
+  });
+
   it('says why an object could not be read', () => {
     render(
       <ForgeVerificationView

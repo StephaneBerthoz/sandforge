@@ -3459,7 +3459,8 @@
     "namesToRead_other": "{{field}} contient des mots qui peuvent être un nom, ou dire autre chose, sur {{formatted}} enregistrements comparés : à relire",
     "verdictPartialReachable": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais des adresses e-mail ou des numéros de téléphone qui joignent quelqu'un sont dans des champs que l'exécution aurait dû rendre injoignables, comme indiqué ci-dessous.",
     "verdictPartialNames": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais un texte que l'exécution a anonymisé contient encore un nom de la source, comme indiqué ci-dessous.",
-    "verdictPartialUnchecked": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais les adresses e-mail et les numéros de téléphone n'ont pas tous été lus : rien ne prouve qu'ils sont injoignables."
+    "verdictPartialUnchecked": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais les adresses e-mail et les numéros de téléphone n'ont pas tous été lus : rien ne prouve qu'ils sont injoignables.",
+    "verdictPartialNotCompared": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est correct, mais une org n'a pas répondu à la lecture d'un échantillon à comparer, comme indiqué ci-dessous : cliquez sur « Vérifier à nouveau » une fois que les deux orgs répondent."
   },
   "syncNotes": {
     "notInTarget": "{{object}} n'est pas dans l'org cible, ou l'utilisateur sous lequel l'exécution écrit ne le voit pas : aucun de ses enregistrements n'est envoyé.",
@@ -7609,6 +7610,7 @@
       "linkLeftEmptyByFilter": "{{record}} : {{field}} est vide : le filtre de recherche de la cible a refusé {{expected}}, et l'exécution l'a laissé vide",
       "linkSetByAutomation": "{{record}} : {{field}} pointe vers {{found}}, que l'automatisation de la cible a créé pendant l'exécution ; l'exécution l'avait fixé à {{expected}}",
       "recycleBinUnread": "La corbeille n'a pas pu être lue : {{reason}}",
+      "createdUnread": "Impossible de lire si d'autres enregistrements que ceux qu'elle a écrits ont été créés pendant l'exécution ({{reason}}) : cliquez sur « Vérifier à nouveau » une fois que l'org répond.",
       "objectUnread": "non lu : {{reason}}",
       "changedTitle_one": "{{formatted}} enregistrement modifié depuis l'exécution : une suppression le conserve, sauf si vous supprimez aussi les enregistrements modifiés depuis l'exécution.",
       "changedTitle_other": "{{formatted}} enregistrements modifiés depuis l'exécution : une suppression les conserve, sauf si vous supprimez aussi les enregistrements modifiés depuis l'exécution.",

@@ -56,6 +56,7 @@ import {
   lookupsThePlatformFills,
   rowsNotThePlatforms,
 } from '../../core/common/platformRecords.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { articleStatusFilters } from '../seed/articleRemoval.js';
 import { emailsOwnTasks, namesATask } from './emailsOwnTasks.js';
@@ -353,6 +354,8 @@ interface ObjectReading {
   linksUnchecked?: string;
   /** Records the run's user created in the run's window: see `ForgeVerificationObject.moreInTheWindow`. */
   createdInTheWindow?: number;
+  /** Why they could not be counted: see `ForgeVerificationObject.createdUnread`. */
+  createdUnread?: string;
   /** Records the platform wrote with the run's, read back: see `ForgeVerificationObject.withTheirRecord`. */
   withTheirRecord: number;
   /**
@@ -523,8 +526,17 @@ export class RunVerifier {
     let last: ObjectReading[] = [];
     let attempts = 0;
     const explaining = this.explaining(run, runEnd);
-    const user = explaining.window ? (run.runUserId ?? (await this.runUser(run))) : undefined;
-    const ofThePlatform = await this.writtenByThePlatformAlone(run, explaining);
+    // Why the user the run wrote as, or the objects the platform wrote with
+    // it, are not known, the org not having answered: what was created during
+    // the run is then not looked for, which leaves the verification partial.
+    let createdUnread: string | undefined;
+    const onCut = (reason: string): void => {
+      createdUnread ??= reason;
+    };
+    const user = explaining.window
+      ? (run.runUserId ?? (await this.runUser(run, onCut)))
+      : undefined;
+    const ofThePlatform = await this.writtenByThePlatformAlone(run, explaining, onCut);
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       attempts = attempt;
       await sleep(intervalMs);
@@ -548,11 +560,12 @@ export class RunVerifier {
     const objects = (stable ?? last).map(objectResult);
     const roots = run.roots ? rootsInTheTarget(run, run.roots, stable ?? last) : undefined;
     return {
-      verdict: verdictOf(stable !== null, objects, linksUnchecked),
+      verdict: verdictOf(stable !== null, objects, linksUnchecked ?? createdUnread),
       verifiedAt: now().toISOString(),
       attempts,
       objects,
       ...(linksUnchecked !== undefined ? { linksUnchecked } : {}),
+      ...(createdUnread !== undefined ? { createdUnread } : {}),
       ...(roots ? { roots } : {}),
     };
   }
@@ -1022,8 +1035,14 @@ export class RunVerifier {
   /**
    * The user the run wrote as: who created the first of its records the
    * target reads back. Undefined when none can be read.
+   *
+   * @param onCut - Told why, when a read of one the org did not answer left it unknown.
    */
-  private async runUser(run: RunToVerify): Promise<string | undefined> {
+  private async runUser(
+    run: RunToVerify,
+    onCut: (reason: string) => void,
+  ): Promise<string | undefined> {
+    let cut: string | undefined;
     for (const object of run.records) {
       const first = object.ids[0];
       if (first === undefined) continue;
@@ -1036,16 +1055,19 @@ export class RunVerifier {
         );
         const user = row?.[CREATED_BY];
         if (typeof user === 'string' && /^[A-Za-z0-9]{15,18}$/.test(user)) return user;
-      } catch {
+      } catch (err: unknown) {
         // An object that keeps no creator: the next.
+        if (mayPassByTheNextRun(err)) cut ??= extractErrorMessage(err);
       }
     }
+    if (cut !== undefined) onCut(cut);
     return undefined;
   }
 
   /**
    * The records of `objectApiName` the run's user created in the run's window,
-   * by the org's dates; undefined when they cannot be counted. Of an event
+   * by the org's dates; undefined when they cannot be counted, `reading` told
+   * why when the org did not answer. Of an event
    * and of the relations of an activity, those the platform writes itself are
    * none of them: it writes one relation to each address of an email as it
    * takes the email, and one copy of an event in the calendar of each user
@@ -1055,6 +1077,7 @@ export class RunVerifier {
     objectApiName: string,
     user: string,
     window: { from: number; to: number },
+    reading: ObjectReading,
     only?: { field: string; value: string },
   ): Promise<number | undefined> {
     // The archived ones too, which the run's own are read back with.
@@ -1077,7 +1100,9 @@ export class RunVerifier {
         counted += answer.totalSize;
       }
       return counted;
-    } catch {
+    } catch (err: unknown) {
+      // An object that keeps no creator, or no date, is counted by none.
+      if (mayPassByTheNextRun(err)) reading.createdUnread ??= extractErrorMessage(err);
       return undefined;
     }
   }
@@ -1087,8 +1112,9 @@ export class RunVerifier {
    * `object` the target reads back: told by their key prefix, which every id
    * of an object shares with the run's own of it. Gone since with their
    * record, a removal's or anyone's, the target counts them no more among
-   * what the run's user created, and neither do they. Unread, none is
-   * counted: the window is counted against the run's records alone.
+   * what the run's user created, and neither do they. Refused, none is
+   * counted: the window is counted against the run's records alone. Not
+   * answered, why (`createdUnread`): what more was created is not known then.
    *
    * @returns How many are there, and how many of them the window counted
    *   holds, a record that says neither who created it nor when among them.
@@ -1098,7 +1124,9 @@ export class RunVerifier {
     explaining: Explaining,
     prefix: string | undefined = object.ids[0]?.slice(0, 3),
     user?: string,
-  ): Promise<Pick<ObjectReading, 'withTheirRecord' | 'withTheirRecordInTheWindow'>> {
+  ): Promise<
+    Pick<ObjectReading, 'withTheirRecord' | 'withTheirRecordInTheWindow' | 'createdUnread'>
+  > {
     const none = { withTheirRecord: 0 };
     if (prefix === undefined) return none;
     const own = new Set(object.ids.map(recordKey));
@@ -1107,6 +1135,7 @@ export class RunVerifier {
     );
     if (ids.length === 0) return none;
     const { counted } = explaining;
+    let createdUnread: string | undefined;
     for (const columns of [[CREATED_BY, CREATED_DATE], []]) {
       try {
         const rows = await readRecordsById(
@@ -1128,11 +1157,12 @@ export class RunVerifier {
             (row) => createdInTheWindow(row, user, counted) !== false,
           ).length,
         };
-      } catch {
+      } catch (err: unknown) {
         // Without their dates, then none.
+        if (mayPassByTheNextRun(err)) createdUnread = extractErrorMessage(err);
       }
     }
-    return none;
+    return { ...none, ...(createdUnread !== undefined ? { createdUnread } : {}) };
   }
 
   /**
@@ -1141,11 +1171,13 @@ export class RunVerifier {
    * the platform writes as it takes an opportunity with its contact, the
    * opportunity's own created by the run. Counted under no object, they had
    * no line: neither there, nor more than the run wrote. None when the
-   * target will not list its objects, as before.
+   * target will not list its objects, as before; `onCut` is told why when it
+   * did not answer.
    */
   private async writtenByThePlatformAlone(
     run: RunToVerify,
     explaining: Explaining,
+    onCut: (reason: string) => void,
   ): Promise<Array<{ objectApiName: string; prefix: string }>> {
     const written = new Set(run.records.flatMap((object) => object.ids.slice(0, 1)).map(prefixOf));
     const prefixes = [...new Set(explaining.withTheirRecord.map(prefixOf))].filter(
@@ -1159,7 +1191,8 @@ export class RunVerifier {
         const object = sobjects.find((o) => o.keyPrefix === prefix);
         return object ? [{ objectApiName: object.name, prefix }] : [];
       });
-    } catch {
+    } catch (err: unknown) {
+      if (mayPassByTheNextRun(err)) onCut(extractErrorMessage(err));
       return [];
     }
   }
@@ -1193,7 +1226,12 @@ export class RunVerifier {
       )),
     };
     if (user !== undefined && explaining.counted) {
-      const counted = await this.countInTheWindow(object.objectApiName, user, explaining.counted);
+      const counted = await this.countInTheWindow(
+        object.objectApiName,
+        user,
+        explaining.counted,
+        reading,
+      );
       if (counted !== undefined) reading.createdInTheWindow = counted;
     }
     return reading;
@@ -1272,7 +1310,7 @@ export class RunVerifier {
     Object.assign(reading, await this.withTheirRecordThere(object, explaining, undefined, user));
     if (user !== undefined && explaining.counted) {
       const window = explaining.counted;
-      const counted = await this.countInTheWindow(name, user, window);
+      const counted = await this.countInTheWindow(name, user, window, reading);
       if (counted !== undefined) {
         reading.createdInTheWindow = counted;
         // The run's own records the window holds, told by id: those the
@@ -1292,7 +1330,7 @@ export class RunVerifier {
         // What the platform posted of the records created in the window, the
         // run's among them: written with its record, as the user created it.
         if (posted) {
-          const posts = await this.countInTheWindow(name, user, window, posted);
+          const posts = await this.countInTheWindow(name, user, window, reading, posted);
           if (posts !== undefined && posts > ownPosts)
             reading.postedWithTheirRecord = posts - ownPosts;
         }
@@ -1497,9 +1535,14 @@ function objectResult(reading: ObjectReading): ForgeVerificationObject {
       ? { recycleBinUnread: reading.recycleBinUnread }
       : {}),
     ...(withTheirRecord > 0 ? { withTheirRecord } : {}),
-    ...(reading.createdInTheWindow !== undefined && reading.createdInTheWindow > ofTheRun
+    // Told of a count whose every part was read: with the platform's own
+    // records unread, those would be said as written past the run.
+    ...(reading.createdUnread === undefined &&
+    reading.createdInTheWindow !== undefined &&
+    reading.createdInTheWindow > ofTheRun
       ? { moreInTheWindow: reading.createdInTheWindow - ofTheRun }
       : {}),
+    ...(reading.createdUnread !== undefined ? { createdUnread: reading.createdUnread } : {}),
   };
 }
 
@@ -1517,10 +1560,10 @@ function objectResult(reading: ObjectReading): ForgeVerificationObject {
 function verdictOf(
   stable: boolean,
   objects: readonly ForgeVerificationObject[],
-  linksUnchecked: string | undefined,
+  unchecked: string | undefined,
 ): ForgeVerificationVerdict {
   if (!stable) return 'unstable';
-  return objects.some(leavesPartial) || linksUnchecked !== undefined ? 'partial' : 'verified';
+  return objects.some(leavesPartial) || unchecked !== undefined ? 'partial' : 'verified';
 }
 
 /**

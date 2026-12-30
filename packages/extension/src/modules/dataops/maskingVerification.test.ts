@@ -1,5 +1,6 @@
 import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 import { describe, it, expect } from 'vitest';
+import type { MaskingTiedVerified } from '@sandforge/shared';
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { realDescribe } from '../../test/realDescribes.js';
@@ -1193,6 +1194,18 @@ describe('verifyMasking', () => {
     expect(verified.verdict).toBe('clean');
     expect(verified.tied).toEqual([task]);
     expect(verified.reads.stoppedAtBound).toBe(true);
+  });
+
+  it('is incomplete when the org did not answer a read of those tied to them', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+    const task = { objectApiName: 'Task', read: 0, holding: 0, fields: [], unread: 'ECONNRESET' };
+    const verdictWith = async (tied: MaskingTiedVerified): Promise<string> =>
+      (await verifyMasking(org, snapshotOf(KEPT), { ...OPTIONS, readTied: async () => [tied] }))
+        .verdict;
+
+    expect(await verdictWith({ ...task, mayPass: true })).toBe('incomplete');
+    // Refused by the org for good, they are said, and the verdict is of the records masked.
+    expect(await verdictWith({ ...task, unread: 'INSUFFICIENT_ACCESS' })).toBe('clean');
   });
 
   it('counts the records of a read the org refused as not read, under its code alone', async () => {

@@ -1033,4 +1033,29 @@ describe('syncVerificationLines', () => {
     expect(lines).toContain('  Lead: none compared (not compared: 2 changed in TGT since the run)');
     expect(lines.join('\n')).not.toContain('every field as the run wrote it');
   });
+
+  it('says to verify again a sample an org did not answer the read of, and not one it refused', () => {
+    const notRead = {
+      compared: 0,
+      sourceChanged: 0,
+      targetChanged: 0,
+      notInSource: 0,
+      fields: [],
+    };
+    const lines = syncVerificationLines(
+      verification({
+        verdict: 'partial',
+        rewritten: [
+          { ...notRead, objectApiName: 'Contact', unchecked: 'socket hang up', mayPass: true },
+          { ...notRead, objectApiName: 'Lead', unchecked: 'INVALID_FIELD' },
+        ],
+      }),
+      'TGT',
+    );
+
+    expect(lines).toContain(
+      '  Contact: not compared (socket hang up); verify the run again once both orgs answer',
+    );
+    expect(lines).toContain('  Lead: not compared (INVALID_FIELD)');
+  });
 });

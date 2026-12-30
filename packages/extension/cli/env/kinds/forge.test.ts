@@ -1180,6 +1180,12 @@ describe('what an apply says of a verification that ended partial', () => {
       undefined,
       "Contact 2 more record(s) created during the run by the run's user than the run wrote",
     ],
+    [
+      { createdUnread: 'socket hang up' },
+      undefined,
+      'Contact: whether more were created during the run than it wrote could not be read ' +
+        '(socket hang up): verify it again once the org answers',
+    ],
   ];
 
   it.each(CASES)('says it, none dropped without a word: %o', (found, short, besides) => {
@@ -1197,6 +1203,10 @@ describe('what an apply says of a verification that ended partial', () => {
     expect(said(read({}, { linksUnchecked: 'the source is gone' }))).toEqual([
       undefined,
       'lookups not checked (the source is gone)',
+    ]);
+    expect(said(read({}, { createdUnread: 'socket hang up' }))).toEqual([
+      undefined,
+      expect.stringMatching(/^whether more were created .* \(socket hang up\)/),
     ]);
     expect(
       verificationBesidesOf(read({ moreInTheWindow: 2 }, { verdict: 'unstable' })),

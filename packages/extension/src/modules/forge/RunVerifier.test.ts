@@ -1193,6 +1193,71 @@ describe('RunVerifier — lookups the target explains', () => {
       expect(objectOf(verification, 'Event').moreInTheWindow).toBeUndefined();
     });
 
+    describe('when the org does not answer', () => {
+      const DROPPED = Object.assign(new Error('request failed, reason: socket hang up'), {
+        code: 'ECONNRESET',
+      });
+
+      it('says of an object that its count was not answered, never that it holds more, and is partial', async () => {
+        const { target, source, run } = withCopies(200);
+        const answered = target.query;
+        target.query = vi.fn(async (soql: string) => {
+          if (soql.startsWith('SELECT COUNT() FROM Contact')) throw DROPPED;
+          return answered(soql);
+        });
+
+        const verification = await new RunVerifier({ target, source }).verify(run, NO_WAIT);
+
+        expect(verification.verdict).toBe('partial');
+        expect(objectOf(verification, 'Contact')).toMatchObject({
+          present: 2,
+          createdUnread: expect.stringContaining('socket hang up'),
+        });
+        expect(objectOf(verification, 'Contact').moreInTheWindow).toBeUndefined();
+        expect(objectOf(verification, 'Account').createdUnread).toBeUndefined();
+      });
+
+      it('is verified when the org lets no one count them, as before', async () => {
+        const { target, source, run } = withCopies(0);
+        const answered = target.query;
+        target.query = vi.fn(async (soql: string) => {
+          if (soql.startsWith('SELECT COUNT()')) {
+            throw new Error("INVALID_FIELD: No such column 'CreatedById'");
+          }
+          return answered(soql);
+        });
+
+        const verification = await new RunVerifier({ target, source }).verify(run, NO_WAIT);
+
+        expect(verification.verdict).toBe('verified');
+        expect(objectOf(verification, 'Contact').createdUnread).toBeUndefined();
+      });
+
+      it('is partial for the whole run when the user it wrote as could not be read', async () => {
+        const { target, source, run } = withCopies(0);
+        const answered = target.query;
+        target.query = vi.fn(async (soql: string) => {
+          if (/^SELECT Id, CreatedById FROM/.test(soql)) throw DROPPED;
+          return answered(soql);
+        });
+
+        const verification = await new RunVerifier({ target, source }).verify(run, NO_WAIT);
+
+        expect(verification).toMatchObject({
+          verdict: 'partial',
+          createdUnread: expect.stringContaining('socket hang up'),
+        });
+        expect(
+          (
+            await new RunVerifier({ target, source }).verify(
+              { ...run, runUserId: RUN_USER },
+              NO_WAIT,
+            )
+          ).verdict,
+        ).toBe('verified');
+      });
+    });
+
     it('counts nothing when the run’s first write is not known', async () => {
       const { target, source, run, counts } = withCopies(200);
 
@@ -1512,20 +1577,27 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
     expect(verification.verdict).toBe('partial');
   });
 
-  it('says no line of the platform’s records when the target will not list its objects', async () => {
-    const { source, rows, run } = wholeOrgClone();
-    const target = org(rows);
-    target.describeGlobal = vi.fn(async () => {
-      throw new Error('REQUEST_LIMIT_EXCEEDED');
-    });
+  it.each([
+    ['refuses to list its objects', 'INSUFFICIENT_ACCESS', undefined, 'verified'],
+    ['did not answer the list of them', 'SERVER_UNAVAILABLE', 'SERVER_UNAVAILABLE', 'partial'],
+  ])(
+    'says no line of the platform’s records when the target %s, and is partial only when it may answer once asked again',
+    async (_, refusal, createdUnread, verdict) => {
+      const { source, rows, run } = wholeOrgClone();
+      const target = org(rows);
+      target.describeGlobal = vi.fn(async () => {
+        throw new Error(refusal);
+      });
 
-    const verification = await new RunVerifier({ target, source }).verify(run, NO_WAIT);
+      const verification = await new RunVerifier({ target, source }).verify(run, NO_WAIT);
 
-    expect(verification.objects.map((o) => o.objectApiName)).not.toContain(
-      'OpportunityContactRole',
-    );
-    expect(verification.verdict).toBe('verified');
-  });
+      expect(verification.objects.map((o) => o.objectApiName)).not.toContain(
+        'OpportunityContactRole',
+      );
+      expect(verification.createdUnread).toBe(createdUnread);
+      expect(verification.verdict).toBe(verdict);
+    },
+  );
 
   it('keeps as broken the synced quote of a run that does not say it leaves it empty', async () => {
     const { source, rows, run } = wholeOrgClone();

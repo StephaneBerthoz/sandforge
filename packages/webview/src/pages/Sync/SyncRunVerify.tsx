@@ -218,20 +218,23 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
 };
 
 /**
- * The words of the verdict of a verification its contact points, or its
- * texts, leave short of what its records come to — an address someone can be
- * reached at that the run should have hidden, a name of the source left in a
- * text it anonymized, or contact points not all read —, as the command line
- * heads it and the audit trail keeps it; none when the records' verdict is
- * the verification's.
+ * The words of the verdict of a verification its contact points, its texts or
+ * its samples leave short of what its records come to — an address someone
+ * can be reached at that the run should have hidden, a name of the source
+ * left in a text it anonymized, contact points not all read, or the read of a
+ * sample an org did not answer —, as the command line heads it and the audit
+ * trail keeps it; none when the records' verdict is the verification's.
  */
-function verdictShortOfRecordsKey(verification: SyncRunVerification): string | undefined {
+function overallVerdictKey(verification: SyncRunVerification): string | undefined {
   if (verification.verdict === verification.recordsVerdict) return undefined;
   const points = verification.contactPoints;
   if (points.reachable > 0 && points.kept !== true) return 'syncVerify.verdictPartialReachable';
-  return verification.rewritten.some(({ namesLeft }) => namesLeft !== undefined)
-    ? 'syncVerify.verdictPartialNames'
-    : 'syncVerify.verdictPartialUnchecked';
+  if (verification.rewritten.some(({ namesLeft }) => namesLeft !== undefined)) {
+    return 'syncVerify.verdictPartialNames';
+  }
+  return points.unchecked !== undefined
+    ? 'syncVerify.verdictPartialUnchecked'
+    : 'syncVerify.verdictPartialNotCompared';
 }
 
 /** Props for {@link SyncRunVerify}. */
@@ -261,7 +264,7 @@ export const SyncRunVerify: React.FC<SyncRunVerifyProps> = ({ runId, testId }) =
     timeoutMs: VERIFY_TIMEOUT_MS,
   });
   const verification = verify.data?.verification;
-  const overall = verification ? verdictShortOfRecordsKey(verification) : undefined;
+  const overall = verification ? overallVerdictKey(verification) : undefined;
   return (
     <div data-testid={testId ?? 'sync-verify'} className="flex flex-col gap-1.5">
       <Button

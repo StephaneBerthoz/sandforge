@@ -226,7 +226,8 @@ export const ForgeVerificationView: React.FC<ForgeVerificationViewProps> = ({ ve
             {objectParts(t, object).join(' · ')}
             {(object.brokenLinks.length > 0 ||
               (object.explainedLinks ?? []).length > 0 ||
-              object.recycleBinUnread !== undefined) && (
+              object.recycleBinUnread !== undefined ||
+              object.createdUnread !== undefined) && (
               <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
                 {[...object.brokenLinks, ...(object.explainedLinks ?? [])].map((link) => (
                   <li key={`${link.recordId}:${link.field}`}>{linkLine(t, link)}</li>
@@ -235,6 +236,9 @@ export const ForgeVerificationView: React.FC<ForgeVerificationViewProps> = ({ ve
                   <li>
                     {t('forgeRun.verify.recycleBinUnread', { reason: object.recycleBinUnread })}
                   </li>
+                )}
+                {object.createdUnread !== undefined && (
+                  <li>{t('forgeRun.verify.createdUnread', { reason: object.createdUnread })}</li>
                 )}
               </ul>
             )}
@@ -260,6 +264,11 @@ export const ForgeVerificationView: React.FC<ForgeVerificationViewProps> = ({ ve
       {verification.linksUnchecked !== undefined && (
         <p data-testid="forge-verification-links-unchecked" className="text-status-warning">
           {t('forgeRun.verify.linksUncheckedRun', { reason: verification.linksUnchecked })}
+        </p>
+      )}
+      {verification.createdUnread !== undefined && (
+        <p data-testid="forge-verification-created-unread" className="text-status-warning">
+          {t('forgeRun.verify.createdUnread', { reason: verification.createdUnread })}
         </p>
       )}
     </section>

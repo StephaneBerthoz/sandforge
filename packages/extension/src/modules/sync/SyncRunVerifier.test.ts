@@ -1002,6 +1002,40 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     expect(verification.contactPoints.records).toBe(3);
   });
 
+  it.each([
+    [
+      'is partial when the source did not answer the read of a sample',
+      Object.assign(new Error('request failed, reason: socket hang up'), { code: 'ECONNRESET' }),
+      'partial',
+    ],
+    [
+      'keeps the verdict when the source refuses it',
+      new Error('INVALID_FIELD: not yours to read'),
+      'verified',
+    ],
+  ])('%s, and says why it was not compared', async (_, refusal, verdict) => {
+    const { source, target } = orgs();
+    // The lookups are read before the samples, the names of the persons among the latter alone.
+    const answered = source.query;
+    source.query = vi.fn(async (soql: string) => {
+      if (soql.includes('LastName')) throw refusal;
+      return answered(soql);
+    });
+
+    const verification = await new SyncRunVerifier({ target, source }).verify(
+      { run: runKept() },
+      NO_WAIT,
+    );
+
+    expect(verification).toMatchObject({ verdict, recordsVerdict: 'verified' });
+    const contact = verification.rewritten.find((o) => o.objectApiName === 'Contact');
+    expect(contact).toMatchObject({
+      compared: 0,
+      unchecked: expect.stringContaining(refusal.message),
+    });
+    expect(contact?.mayPass).toBe(verdict === 'partial' ? true : undefined);
+  });
+
   it('compares no field of a run whose configuration is not known, and says why, rather than take a renamed field for a rewritten one', async () => {
     const verification = await verify(
       { target: { [C1.t]: { Title: null, Department: 'Engineer' } } },

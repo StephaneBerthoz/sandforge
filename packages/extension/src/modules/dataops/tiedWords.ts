@@ -225,5 +225,8 @@ export function tiedVerifiedLines(
   if (tied.some((one) => one.unread === TIED_PAST_BOUND)) {
     lines.push('    --max-requests reads the others');
   }
+  if (tied.some((one) => one.mayPass)) {
+    lines.push('    the org did not answer for some of them: verify it again once it does');
+  }
   return lines;
 }

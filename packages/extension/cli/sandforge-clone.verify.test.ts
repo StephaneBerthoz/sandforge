@@ -931,4 +931,17 @@ describe('sandforge-clone verification lines', () => {
     );
     expect(lines.at(-1)).toBe('lookups not checked: not kept');
   });
+
+  it('says a count of what was created during the run the org did not answer, with what reads it again', () => {
+    const found = verification({ createdUnread: 'socket hang up' });
+    const lines = verificationLines(
+      { ...found, objects: [{ ...found.objects[0]!, createdUnread: 'QUERY_TIMEOUT' }] },
+      'TGT',
+    );
+    const words = (reason: string): string =>
+      `whether more were created during the run than it wrote could not be read (${reason}): ` +
+      'verify it again once the org answers';
+    expect(lines).toContain(`      ${words('QUERY_TIMEOUT')}`);
+    expect(lines.at(-1)).toBe(`records: ${words('socket hang up')}`);
+  });
 });

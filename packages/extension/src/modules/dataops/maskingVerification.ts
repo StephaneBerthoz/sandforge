@@ -1163,7 +1163,7 @@ export async function verifyMasking(
   }
 
   later.forEach(sayElsewhere);
-  /** Of the records masked alone: those tied to them change no verdict. */
+  /** Of the records masked alone: what those tied to them hold changes no verdict. */
   const isCutShort = stoppedAtBound;
   const tied =
     options.readTied !== undefined && toVerify.from !== 'clone'
@@ -1179,6 +1179,8 @@ export async function verifyMasking(
         })
       : undefined;
   if (tied?.some((one) => one.unread === TIED_PAST_BOUND)) stoppedAtBound = true;
+  /** But a read of them the org did not answer: the next verification may read them. */
+  const isTiedCut = tied?.some((one) => one.mayPass) === true;
   /** In the order the masking names its objects, not the one they were read in. */
   const place = ({ objectApiName }: { objectApiName: string }): number =>
     objectNames.indexOf(objectApiName);
@@ -1225,6 +1227,7 @@ export async function verifyMasking(
       : totals.gone + totals.notRead + totals.notKept > 0 ||
           unseen ||
           isCutShort ||
+          isTiedCut ||
           peopleNotRead.peopleNotRead !== undefined ||
           toVerify.leftUnsaid === true ||
           history.some((h) => h.unread !== undefined) ||

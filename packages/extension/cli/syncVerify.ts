@@ -372,7 +372,10 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
     lines.push('fields, on a sample compared with the source as the run wrote it:');
     for (const o of verification.rewritten) {
       if (o.unchecked !== undefined) {
-        lines.push(`  ${o.objectApiName}: not compared (${o.unchecked})`);
+        lines.push(
+          `  ${o.objectApiName}: not compared (${o.unchecked})` +
+            (o.mayPass ? '; verify the run again once both orgs answer' : ''),
+        );
         continue;
       }
       const apart = [

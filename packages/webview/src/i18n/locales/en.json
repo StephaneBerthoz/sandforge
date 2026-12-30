@@ -3459,7 +3459,8 @@
     "namesToRead_other": "{{field}} holds words that may be a name, or say something else, on {{formatted}} records compared: to read again",
     "verdictPartialReachable": "Partial: every record read back is there and every lookup checked holds, but email addresses or phone numbers someone can be reached at are in fields the run should have written unreachable, as listed below.",
     "verdictPartialNames": "Partial: every record read back is there and every lookup checked holds, but a text the run anonymized still holds a name of the source, as listed below.",
-    "verdictPartialUnchecked": "Partial: every record read back is there and every lookup checked holds, but the email addresses and phone numbers were not all read: they are not proven unreachable."
+    "verdictPartialUnchecked": "Partial: every record read back is there and every lookup checked holds, but the email addresses and phone numbers were not all read: they are not proven unreachable.",
+    "verdictPartialNotCompared": "Partial: every record read back is there and every lookup checked holds, but an org did not answer the read of a sample to compare, as said below: click “Verify again” once both orgs answer."
   },
   "syncNotes": {
     "notInTarget": "{{object}} is not in the target org, or the user the run writes as cannot see it: none of its records is sent.",
@@ -7609,6 +7610,7 @@
       "linkLeftEmptyByFilter": "{{record}}: {{field}} is empty: the target's lookup filter refused {{expected}}, and the run left it empty",
       "linkSetByAutomation": "{{record}}: {{field}} points at {{found}}, which the target's automation created during the run; the run set it to {{expected}}",
       "recycleBinUnread": "The recycle bin could not be read: {{reason}}",
+      "createdUnread": "Whether more records were created during the run than it wrote could not be read ({{reason}}): click “Verify again” once the org answers.",
       "objectUnread": "not read: {{reason}}",
       "changedTitle_one": "{{formatted}} record changed since the run: a removal keeps it unless you also delete the records changed since the run.",
       "changedTitle_other": "{{formatted}} records changed since the run: a removal keeps them unless you also delete the records changed since the run.",

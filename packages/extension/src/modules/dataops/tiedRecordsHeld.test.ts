@@ -312,6 +312,25 @@ describe('readTied', () => {
     });
   });
 
+  it('says apart what the org did not answer, which it may once asked again, and of the emails found by it', async () => {
+    const dropped = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const org = orgOf({
+      Task: [{ Id: '00T1', WhoId: CONTACT }],
+      EmailMessage: [{ Id: '02s1', ActivityId: '00T1', TextBody: 'Hello' }],
+    }).look(masked);
+
+    const tied = await readTied({
+      ...org,
+      describe: (name) => (name === 'Task' ? Promise.reject(dropped) : org.describe(name)),
+    });
+
+    const short = tied.filter((one) => one.unread !== undefined);
+    expect(short.map((one) => [one.objectApiName, one.unread, one.mayPass])).toEqual([
+      ['Task', 'ECONNRESET', true],
+      ['EmailMessage', 'ECONNRESET', true],
+    ]);
+  });
+
   it.each(['Case', 'EmailMessageRelation', 'Task'])(
     'says that emails may be missing when the org refused the records of %s they are found by',
     async (short) => {

@@ -78,6 +78,7 @@ import {
   valuesToType,
   withoutFilterValues,
 } from '@sandforge/shared';
+import { createdUnreadWords } from '../../../src/modules/forge/partialReasons.js';
 import { rootsSha256, rootsStatement } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { rootsDirOf } from '../../../src/modules/forge/roots/rootPlanStore.js';
 import {
@@ -1241,9 +1242,11 @@ export const forgeVerifyAnswerSchema = z.object({
         error: z.string().optional(),
         linksUnchecked: z.string().optional(),
         moreInTheWindow: countSchema.optional(),
+        createdUnread: z.string().optional(),
       }),
     ),
     linksUnchecked: z.string().optional(),
+    createdUnread: z.string().optional(),
   }),
 });
 
@@ -1476,7 +1479,7 @@ export function verificationShortOf(answer: Pick<ForgeVerifyAnswer, 'result'>): 
 /**
  * What else left a verification partial, in words: lookups it could not
  * check, and more records created during the run by the user it wrote as than
- * it wrote. Neither says a record of the run is gone or wrong; nothing for a
+ * it wrote, or that the org did not count. None says a record of the run is gone or wrong; nothing for a
  * run whose readings never agreed, which `verificationShortOf` says.
  */
 export function verificationBesidesOf(
@@ -1495,10 +1498,14 @@ export function verificationBesidesOf(
               "the run by the run's user than the run wrote",
           ]
         : []),
+      ...(object.createdUnread !== undefined
+        ? [`${object.objectApiName}: ${createdUnreadWords(object.createdUnread)}`]
+        : []),
     ]),
     ...(result.linksUnchecked !== undefined
       ? [`lookups not checked (${result.linksUnchecked})`]
       : []),
+    ...(result.createdUnread !== undefined ? [createdUnreadWords(result.createdUnread)] : []),
   ];
   return parts.length > 0 ? parts.join('; ') : undefined;
 }

@@ -3921,6 +3921,13 @@ export interface ForgeVerificationObject {
    * or when the run's window or user is not known.
    */
   moreInTheWindow?: number;
+  /**
+   * Why the records the run's user created in the run's window could not be
+   * counted, the org not having answered: whether it holds more than the run
+   * wrote is not known, and the verification is partial. Absent when they
+   * were counted, and when the org lets no one count them.
+   */
+  createdUnread?: string;
 }
 
 /**
@@ -3943,6 +3950,13 @@ export interface ForgeRunVerification {
    * that org could not be read. Absent when they were checked.
    */
   linksUnchecked?: string;
+  /**
+   * Why the records created during the run were not all looked for, of an
+   * object that has no line of its own for it: the user the run wrote as, or
+   * the target's list of objects, could not be read, the org not having
+   * answered. Absent when they were.
+   */
+  createdUnread?: string;
   /**
    * Of a clone from records (`ForgeExecutionResult.roots`), its roots the
    * run wrote or linked to (`of`), and of them those the target holds

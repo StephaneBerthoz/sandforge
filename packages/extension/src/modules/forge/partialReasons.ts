@@ -19,15 +19,30 @@ export const PARTIAL_REASONS: readonly PartialReason[] = [
   { said: 'a record not there', holds: (o) => o.deleted > 0 || o.notVisible > 0 },
   { said: 'a lookup that does not hold', holds: (o) => o.linksBroken > 0 },
   {
-    // Of the whole run too: see `ForgeRunVerification.linksUnchecked`.
+    // Of the whole run too: see `ForgeRunVerification.linksUnchecked` and `createdUnread`.
     said: 'a part that could not be checked',
-    holds: (o) => o.error !== undefined || o.linksUnchecked !== undefined,
+    holds: (o) =>
+      o.error !== undefined || o.linksUnchecked !== undefined || o.createdUnread !== undefined,
   },
   {
     said: "more records created by the run's user during the run than the run wrote",
     holds: (o) => (o.moreInTheWindow ?? 0) > 0,
   },
 ];
+
+/**
+ * What a verification says of a count of the records created during the run
+ * that the org did not answer, begun as the rest of a line.
+ *
+ * Dropped, the count said nothing: a connection lost for one read left a run
+ * `verified` whose call may have been written twice.
+ */
+export function createdUnreadWords(reason: string): string {
+  return (
+    `whether more were created during the run than it wrote could not be read (${reason}): ` +
+    'verify it again once the org answers'
+  );
+}
 
 /** Whether what was read of an object leaves the run short of verified. */
 export function leavesPartial(object: ForgeVerificationObject): boolean {

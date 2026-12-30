@@ -214,6 +214,35 @@ describe('SyncRunVerify', () => {
     expect(screen.queryByTestId('sync-verification-verdict')).toBeNull();
   });
 
+  it('heads as partial one whose sample an org did not answer the read of, with the button that reads it again', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:response', {
+      verification: {
+        ...FOUND,
+        contactPoints: { records: 3, reachable: 0, fields: [] },
+        rewritten: [
+          {
+            objectApiName: 'Contact',
+            compared: 0,
+            sourceChanged: 0,
+            targetChanged: 0,
+            notInSource: 0,
+            fields: [],
+            unchecked: 'socket hang up',
+            mayPass: true,
+          },
+        ],
+      },
+    });
+    const verdict = screen.getByTestId('sync-verification-verdict').textContent ?? '';
+    expect(verdict).toContain('an org did not answer the read of a sample to compare');
+    expect(verdict).toContain(`“${screen.getByTestId('sync-verify-run').textContent}”`);
+    expect(screen.getByTestId('sync-verification-fields').textContent).toContain(
+      'not compared: socket hang up',
+    );
+  });
+
   it('says why the extension refused or failed', () => {
     render(<SyncRunVerify runId="run-1" />);
     fireEvent.click(screen.getByTestId('sync-verify-run'));

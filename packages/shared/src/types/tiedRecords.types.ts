@@ -49,6 +49,11 @@ export interface MaskingTiedVerified {
    * bound of requests came first. More may hold one.
    */
   unread?: string;
+  /**
+   * Set beside `unread` when the org did not answer the read, and may once
+   * asked again: the verification is incomplete then.
+   */
+  mayPass?: true;
   /** Set where Salesforce lets no one change such records: no masking takes the values away. */
   neverChanged?: true;
 }
