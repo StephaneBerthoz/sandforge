@@ -331,6 +331,7 @@
       "shortUnsaidUncounted": "{{object}}, les {{held}} premiers",
       "leftMasked": "Sur les comptes personnels, ce qu'elle a remis de {{second}} (tranches : {{slices}}) est encore masqué : cette sauvegarde a été prise une fois {{first}} masqué. Restaurez ensuite {{first}} (tranches : {{missing}}) : sa sauvegarde contient les noms, les e-mails, les téléphones et les adresses d'avant.",
       "landedLate": "Une mise à jour de l'exécution Sync est restée sans réponse. Les enregistrements que son utilisateur a modifiés en dernier pendant que l'org pouvait encore la traiter ont été pris pour ce que cette mise à jour a écrit, et non pour des modifications faites depuis : {{objects}}.",
+      "keptLate": "Une mise à jour de l'exécution Sync est restée sans réponse, et son job Bulk API n'a pas pu être relu. Les enregistrements qu'elle a pu écrire après l'exécution ont été gardés, comme modifiés depuis : {{objects}}.",
       "maskingCounts": "Le masquage pour lequel la sauvegarde a été prise compte encore : un retour arrière, une annulation et un rejeu posent toujours la question.",
       "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, ou n'a pas pu être relu, et pourquoi."
     },
@@ -465,8 +466,32 @@
       "jobWorking": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, est encore en cours dans l'org ; réessayez une fois qu'il sera terminé",
       "jobUnread": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui",
       "jobUnreadUntil": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui, ou à partir du {{until}}, quand il ne restera aucun job de ce jour-là",
-      "restoreSync": "L'exécution Sync pour laquelle cette sauvegarde a été prise s'est arrêtée pendant qu'elle écrivait ces enregistrements, et l'org les écrit peut-être encore : ses valeurs reviendraient par-dessus celles restaurées. Rien n'a été restauré.",
-      "restoreMasking": "Un masquage de cette org s'est arrêté pendant qu'il écrivait des enregistrements que cette sauvegarde contient, et l'org les écrit peut-être encore : elle les masquerait de nouveau par-dessus les valeurs restaurées. Rien n'a été restauré."
+      "jobPriced": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) ; vu sa taille, il sera terminé au plus tard le {{until}} : réessayez à partir de là",
+      "ofRun": "{{run}}, {{call}}",
+      "restoreSync": "L'exécution Sync pour laquelle cette sauvegarde a été prise s'est arrêtée pendant qu'elle écrivait ces enregistrements, et l'org les écrit peut-être encore : ses valeurs reviendraient par-dessus celles restaurées.",
+      "restoreMasking": "Un masquage de cette org s'est arrêté pendant qu'il écrivait des enregistrements que cette sauvegarde contient, et l'org les écrit peut-être encore : elle les masquerait de nouveau par-dessus les valeurs restaurées.",
+      "restoreRestore": "Une restauration de cette org s'est arrêtée pendant qu'elle remettait des enregistrements que cette sauvegarde contient, et l'org les écrit peut-être encore : ses valeurs passeraient par-dessus celles de la restauration demandée.",
+      "restoreRun": "Une exécution s'est arrêtée pendant qu'elle écrivait dans cette org, qui écrit peut-être encore ce qui lui a été envoyé, par-dessus les valeurs restaurées.",
+      "restoreOther": "Une exécution de SandForge n'a pas reçu de réponse à un appel sur des enregistrements d'un objet que cette sauvegarde contient, et l'org l'exécute peut-être encore : ce qu'il écrit passerait après les valeurs restaurées.",
+      "nothingRestored": "Rien n'a été restauré.",
+      "jobNotNoted": "Le job Bulk API {{job}} n'a pas pu être noté comme terminé sur cet ordinateur ({{why}}).",
+      "by": {
+        "sync": "une exécution Sync",
+        "realtime": "une session temps réel",
+        "seed": "une exécution Seed",
+        "empty": "un vidage",
+        "masking": "un masquage",
+        "restore": "une restauration",
+        "clone": "un clonage",
+        "load": "un chargement de jeu de données figé",
+        "removal": "la suppression de ce qu'une exécution a écrit",
+        "cleanup": "un nettoyage",
+        "erasure": "l'effacement d'une personne",
+        "rewind": "un retour arrière",
+        "undo": "l'annulation d'un retour arrière",
+        "emptyUndo": "l'annulation d'un vidage",
+        "autopilot": "une copie Autopilot"
+      }
     },
     "restoreToasts": {
       "title": "Restauration",
@@ -4608,7 +4633,6 @@
     "refused": {
       "busy": "Une autre sauvegarde, une restauration ou un masquage est en cours sur cette org : attendez sa fin, puis réessayez.",
       "busySlices": "Un masquage par tranches écrit dans cette org et retient ses sauvegardes et ses restaurations jusqu'à sa fin. Attendez-le, ou arrêtez-le : une fois arrêté, « {{resume}} » masque le reste, et « {{abandon}} » y renonce.",
-      "duplicate": "Ceci a été demandé deux fois : la première demande continue, et celle-ci n'a rien fait.",
       "access": "Rien n'a été écrit : l'utilisateur connecté n'a pas le droit d'écrire tout ce que l'opération écrirait. Ce qui lui manque : {{denied}}. Donnez-le-lui dans un ensemble d'autorisations, ou connectez-vous avec un utilisateur qui l'a.",
       "accessFields": "la modification de {{fields}} sur {{apiName}}",
       "accessObject": "l'écriture des enregistrements {{apiName}}",
@@ -12223,6 +12247,8 @@
         "noAnswer": "{{org}} n'a pas répondu ({{why}}) : réessayez une fois qu'elle répond.",
         "recordRefused": "{{org}} n'a pas montré son enregistrement Organization ({{why}}) : le lire demande l'autorisation View Setup and Configuration, que l'utilisateur avec lequel SandForge se connecte n'a pas. Donnez-la-lui, ou connectez-vous avec un utilisateur qui l'a.",
         "unreached": "{{org}} n'a pas pu être jointe ({{why}}). Vérifiez le réseau de cette machine, puis réessayez. Si elle sort par un proxy, HTTPS_PROXY le nomme.",
+        "lost": "{{org}} n'a pas été jointe : la connexion a été perdue avant le départ de l'appel. Vérifiez le réseau de cette machine, puis réessayez. Si elle sort par un proxy, HTTPS_PROXY le nomme.",
+        "lostByProxy": "{{org}} n'a pas été jointe : le proxy par lequel passe cette machine a fermé la connexion avant le départ de l'appel. Réessayez dans un instant. Si cela se reproduit, demandez à la personne qui gère ce proxy pourquoi il ferme les connexions vers *.salesforce.com.",
         "proxy": "{{org}} n'a pas été jointe : le proxy par lequel passe cette machine a arrêté l'appel ({{why}}). Vérifiez son adresse, son utilisateur et son mot de passe, ou demandez à qui le gère d'autoriser *.salesforce.com sur le port 443, puis réessayez.",
         "proxySilent": "{{org}} n'a pas été jointe : le proxy par lequel passe cette machine a raccroché sans répondre. Vérifiez son adresse, ou videz HTTPS_PROXY si cette machine n'a pas besoin de proxy, puis réessayez.",
         "proxyUnreadable": "{{org}} n'a pas été jointe : l'utilisateur ou le mot de passe dans l'adresse du proxy contient un caractère spécial écrit tel quel, et l'adresse ne peut pas être lue. Écrivez chacun par son code %XX (%23 pour #, %2F pour /, %3F pour ?), puis réessayez.",
@@ -12422,6 +12448,9 @@
       },
       "underway": {
         "undo": "{{org}} n'en a peut-être pas fini avec le retour arrière : {{calls}}. Annulé maintenant, le retour arrière écrirait par-dessus ce que son annulation aurait remis.",
+        "runsRewind": "{{org}} n'a pas répondu à tous les appels des exécutions de SandForge qui y ont écrit, et en exécute peut-être encore : {{calls}}. Si le retour arrière partait maintenant, ce qu'ils écrivent arriverait après le retour arrière.",
+        "runsUndo": "{{org}} n'a pas répondu à tous les appels des exécutions de SandForge qui y ont écrit, et en exécute peut-être encore : {{calls}}. Si l'annulation partait maintenant, ce qu'ils écrivent arriverait après l'annulation.",
+        "runLate": "Une exécution de SandForge n'a pas reçu de réponse à un appel qui a pu écrire après la lecture de {{org}}. Relancez le retour arrière : l'org est d'abord relue.",
         "remaking_one": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrement {{object}}, que Salesforce exécute peut-être encore, dix minutes au plus après son départ : recréé maintenant, il y serait deux fois. Relancez le retour arrière à partir du {{until}}, dans {{minutes}} min environ.",
         "remaking_other": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrements {{object}}, que Salesforce exécute peut-être encore, dix minutes au plus après son départ : recréés maintenant, ils y seraient deux fois. Relancez le retour arrière à partir du {{until}}, dans {{minutes}} min environ.",
         "remade_one": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrement {{object}}, que Salesforce a pu écrire après la lecture de {{org}}. Relancez le retour arrière : l'org est d'abord relue.",
@@ -13424,6 +13453,7 @@
     "relationsInTheWay_one": "{{formatted}} relation avec un compte qui reste, d'un contact qui part avec eux : là où Salesforce refuse un compte à cause d'elle, elle est supprimée d'abord, et Salesforce n'en rend jamais aucune depuis la corbeille.",
     "relationsInTheWay_other": "{{formatted}} relations avec des comptes qui restent, de contacts qui partent avec eux : là où Salesforce refuse un compte à cause de l'une d'elles, elles sont supprimées d'abord, et Salesforce n'en rend jamais aucune depuis la corbeille.",
     "secondTry": "Refusés d'abord, renvoyés une fois le reste parti : {{outcomes}}.",
+    "refusedAgain": "Refusé de nouveau une fois le reste parti. {{why}}",
     "became": {
       "deleted_one": "{{formatted}} supprimé",
       "deleted_other": "{{formatted}} supprimés",
@@ -13431,6 +13461,8 @@
       "gone_other": "{{formatted}} déjà partis",
       "held_one": "{{formatted}} gardé pour des enregistrements qui restent",
       "held_other": "{{formatted}} gardés pour des enregistrements qui restent",
+      "unread_one": "{{formatted}} gardé, ce qui en dépend n'ayant pas pu être lu",
+      "unread_other": "{{formatted}} gardés, ce qui en dépend n'ayant pas pu être lu",
       "refused_one": "{{formatted}} encore refusé",
       "refused_other": "{{formatted}} encore refusés"
     },
@@ -13453,7 +13485,8 @@
       "jobOpen": "Le job Bulk API {{job}}, qui les porte, est ouvert et n'a jamais été fermé ; il ne fait rien tant qu'il n'est pas fermé, et sera abandonné à la prochaine lecture à partir du {{until}}",
       "jobWorking": "Le job Bulk API {{job}}, qui les porte, est encore en cours dans l'org ; réessayez une fois qu'il sera terminé",
       "jobUnread": "Le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui",
-      "jobUnreadUntil": "Le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui, ou à partir du {{until}}, quand il ne restera aucun job de ce jour-là"
+      "jobUnreadUntil": "Le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui, ou à partir du {{until}}, quand il ne restera aucun job de ce jour-là",
+      "jobPriced": "Le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) ; vu sa taille, il sera terminé au plus tard le {{until}} : réessayez à partir de là"
     },
     "rewind": {
       "noValues": "Le point de contrôle n'en contient aucune valeur.",

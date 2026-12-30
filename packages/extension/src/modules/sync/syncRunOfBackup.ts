@@ -108,6 +108,8 @@ export interface ChangesSince {
   of: { late?: LandedLate['stamps']; wroteOver?: WrittenOverChanges };
   /** Of each object, the records an update of the run wrote after it; empty when none did. */
   landedLate: LandedLate['counts'];
+  /** Of each object, those kept for a job of the run not read back; empty when there is none. */
+  keptLate: LandedLate['kept'];
   /** What is said of them. */
   notes: readonly string[];
 }
@@ -133,6 +135,7 @@ export async function changesSince(
     runNotKept: lastWriteAt === undefined,
     of: { ...(late ? { late: late.stamps } : {}), ...(wroteOver ? { wroteOver } : {}) },
     landedLate: late?.counts ?? [],
+    keptLate: late?.kept ?? [],
     notes: late?.notes ?? [],
   };
 }

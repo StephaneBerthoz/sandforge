@@ -4658,6 +4658,7 @@ export class DataOpsHandler implements DomainHandler {
               maskingCounts: (left?.fields.length ?? 0) > 0,
               leftMasked,
               landedLate: since?.landedLate ?? [],
+              keptLate: since?.keptLate ?? [],
               notices: [
                 ...comingBack.notices(),
                 ...putBack.notices(),

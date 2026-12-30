@@ -37,6 +37,7 @@ const NUMBERS: ReadonlySet<string> = new Set([
   'deleted',
   'gone',
   'held',
+  'unread',
   'refused',
   'minutes',
 ]);
@@ -105,6 +106,10 @@ const CALLS: readonly SaidReason[] = [
   [
     'removalReasons.call.jobWorking',
     /^Bulk API job (?<job>\w+) is still (?:deleting|writing) them in the org: ask again once it has ended$/,
+  ],
+  [
+    'removalReasons.call.jobPriced',
+    /^Bulk API job (?<job>\w+), which (?:deletes|writes) them, could not be read back \((?<why>[\s\S]+)\), and is priced to have ended by (?<until>\S+): ask again from then$/,
   ],
   [
     'removalReasons.call.jobUnreadUntil',
@@ -236,9 +241,11 @@ const REASONS: readonly SaidReason[] = [
     new RegExp(
       `^${SECOND_TRY}(?:(?<deleted>\\d+) deleted)?(?:, )?(?:(?<gone>\\d+) already gone)?(?:, )?` +
         '(?:(?<held>\\d+) kept for records that stay)?(?:, )?' +
+        '(?:(?<unread>\\d+) kept, what hangs from them not read)?(?:, )?' +
         '(?:(?<refused>\\d+) refused again)?\\.$',
     ),
   ],
+  ['removalReasons.refusedAgain', 'Refused again once the rest had gone. {{why}}'],
   ['removalReasons.notChecked', `${NOT_CHECKED}.`],
   ['removalReasons.notCheckedWhy', `${NOT_CHECKED} — {{why}}`],
   [

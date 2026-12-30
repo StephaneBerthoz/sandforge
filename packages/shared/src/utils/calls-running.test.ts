@@ -19,6 +19,7 @@ describe('restoreHeldWords', () => {
     );
     expect(said).toEqual([
       { key: 'common.callsRunning.restoreSync', params: {} },
+      { key: 'common.callsRunning.nothingRestored', params: {} },
       {
         key: 'common.callsRunning.noAnswer',
         params: { count: 1200, apiName: 'Contact', until: '2026-01-05T14:10:00Z', minutes: '9' },
@@ -44,7 +45,7 @@ describe('restoreHeldWords', () => {
         unread('750E', 'socket hang up'),
     );
     expect(
-      said?.slice(1).map(({ key, params: { job, why, until: from } }) => [key, job, why, from]),
+      said?.slice(2).map(({ key, params: { job, why, until: from } }) => [key, job, why, from]),
     ).toEqual([
       ['common.callsRunning.jobWorking', '750A', undefined, undefined],
       ['common.callsRunning.jobOpen', '750B', undefined, until],
@@ -63,11 +64,56 @@ describe('restoreHeldWords', () => {
     );
     expect(said?.map(({ key }) => key)).toEqual([
       'common.callsRunning.restoreMasking',
+      'common.callsRunning.nothingRestored',
       'common.callsRunning.noteUnread',
     ]);
-    expect(said?.[1].params.why).toBe(
+    expect(said?.[2].params.why).toBe(
       '/home/me/.sandforge/calls/a.json: Unexpected end of JSON input',
     );
+  });
+
+  it('tells each run whose calls it waits for, with which run left each call', () => {
+    const said = restoreHeldWords(
+      'A run of SandForge got no answer for a call over records of an object this backup holds, ' +
+        'and the org may still be running it, which would come after the restored values. A ' +
+        'restore of this org stopped as it was putting back records this backup holds, and the ' +
+        'org may still be writing them, which would put the values of that restore over this ' +
+        `one’s. Nothing was restored. the undo of an emptying, 1,200 Contact record(s): their undelete got no answer: ${AGAIN}. ` +
+        `2 Contact record(s): their update got no answer: ${AGAIN}`,
+    );
+    const noAnswer = (count: number) => ({
+      key: 'common.callsRunning.noAnswer',
+      params: { count, apiName: 'Contact', until: '2026-01-05T14:10:00Z', minutes: '9' },
+    });
+    expect(said).toEqual([
+      { key: 'common.callsRunning.restoreOther', params: {} },
+      { key: 'common.callsRunning.restoreRestore', params: {} },
+      { key: 'common.callsRunning.nothingRestored', params: {} },
+      {
+        key: 'common.callsRunning.ofRun',
+        params: {
+          run: [{ key: 'common.callsRunning.by.emptyUndo', params: {} }],
+          call: [noAnswer(1200)],
+        },
+      },
+      noAnswer(2),
+    ]);
+  });
+
+  it('tells apart two calls held for the same reason, whatever the org answered of each', () => {
+    const unread = (rows: number, why: string): string =>
+      `${rows} Contact record(s): Bulk API job 750000000000001AAA, which writes them, could not ` +
+      `be read back (${why}), and may still be running: ask again once the org answers for it`;
+    const said = restoreHeldWords(
+      `${SYNC} ${unread(2, 'ETIMEDOUT')}. ${unread(3, 'ECONNRESET')}. 4 Contact record(s): ` +
+        `their update got no answer: ${AGAIN}. 5 Contact record(s): their update got no answer: ${AGAIN}`,
+    );
+    expect(said?.slice(2).map(({ params }) => [params.count, params.why ?? params.until])).toEqual([
+      [2, 'ETIMEDOUT'],
+      [3, 'ECONNRESET'],
+      [4, '2026-01-05T14:10:00Z'],
+      [5, '2026-01-05T14:10:00Z'],
+    ]);
   });
 
   it('tells nothing of a refusal a part of which is not known', () => {
@@ -78,6 +124,6 @@ describe('restoreHeldWords', () => {
   it('names each key once', () => {
     const keys = callsRunningKeys();
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toHaveLength(8);
+    expect(keys).toHaveLength(29);
   });
 });

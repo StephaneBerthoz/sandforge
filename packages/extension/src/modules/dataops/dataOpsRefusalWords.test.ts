@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
@@ -16,6 +15,7 @@ import {
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
+import { CALLS_OUT_FOLDER } from '../sync/callsOut.js';
 import { syncRunOfBackup } from '../sync/syncRunOfBackup.js';
 import { shortfallSentence } from './backupShortfall.js';
 import { countGaveUp } from './countRefusal.js';
@@ -136,7 +136,7 @@ async function syncWaits(
     { soap, bulk2: { job } } as unknown as Parameters<typeof syncRunOfBackup>[2],
     () => undefined,
   );
-  return wait ?? '';
+  return wait?.message ?? '';
 }
 
 /**
@@ -145,9 +145,7 @@ async function syncWaits(
  */
 async function maskingWaits(noted = false): Promise<string> {
   const unconfirmed = [{ id: CONTACT, digest: 'a'.repeat(64) }];
-  const folder = noted ? mkdtempSync(path.join(tmpdir(), 'sandforge-waits-')) : undefined;
   const calls = new MaskingCalls({
-    backups: () => folder && path.join(folder, 'backups'),
     checkpoints: () => ({ templatesOf: () => (noted ? [] : ['tpl-1']) }),
     journals: {
       adopted: () => ({
@@ -163,13 +161,13 @@ async function maskingWaits(noted = false): Promise<string> {
     },
     log: () => undefined,
   } as unknown as ConstructorParameters<typeof MaskingCalls>[0]);
-  if (folder !== undefined) {
+  const notes = path.join(process.env['SANDFORGE_JOURNAL_DIR'] as string, CALLS_OUT_FOLDER);
+  if (noted) {
     // Killed during the call, its note cut short.
-    const call = { orgId: 'org-1', runId: 'run-1', objectApiName: 'Contact', rows: [] };
+    const rows = [{ Id: CONTACT, Email: 'masked@example.invalid' }];
+    const call = { orgId: 'org-1', runId: 'run-1', objectApiName: 'Contact', rows };
     void calls.through(call, () => new Promise<never>(() => undefined));
-    for (const name of readdirSync(path.join(folder, 'masking-calls'))) {
-      writeFileSync(path.join(folder, 'masking-calls', name), '{"at":');
-    }
+    for (const name of readdirSync(notes)) writeFileSync(path.join(notes, name), '{"at":');
   }
   const none = async () => ({ records: [], done: true, totalSize: 0 });
   const conn = { soap, query: none, queryMore: none };
@@ -185,8 +183,8 @@ async function maskingWaits(noted = false): Promise<string> {
       }),
     },
   );
-  if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
-  return wait ?? '';
+  if (noted) for (const name of readdirSync(notes)) rmSync(path.join(notes, name));
+  return wait?.message ?? '';
 }
 
 /** What the undo of an emptying cut off as it deleted waits with. */
@@ -332,23 +330,27 @@ const WRITTEN: readonly Written[] = [
   [
     'a call of the Sync run without its answer',
     () => syncWaits([undefined]),
-    ['restoreSync', 'noAnswer'],
+    ['restoreSync', 'nothingRestored', 'noAnswer'],
   ],
   [
     'the Bulk API jobs of the Sync run, one still writing, one never closed, one not read, and a call',
     () => syncWaits(['InProgress', 'Open', 'unread', undefined]),
-    ['restoreSync', 'jobWorking', 'jobOpen', 'jobUnreadUntil', 'noAnswer'],
+    ['restoreSync', 'nothingRestored', 'jobWorking', 'jobOpen', 'jobUnreadUntil', 'noAnswer'],
   ],
   [
     'a job not read whose run does not say when it began',
     () => syncWaits(['unread'], 'undated'),
-    ['restoreSync', 'jobUnread'],
+    ['restoreSync', 'nothingRestored', 'jobUnread'],
   ],
-  ['a call of a masking without its answer', () => maskingWaits(), ['restoreMasking', 'noAnswer']],
   [
-    'a call of a masking whose note does not read',
+    'a call of a masking without its answer',
+    () => maskingWaits(),
+    ['restoreMasking', 'nothingRestored', 'noAnswer'],
+  ],
+  [
+    'a call whose note does not read, of any run then',
     () => maskingWaits(true),
-    ['restoreMasking', 'noteUnread'],
+    ['restoreRun', 'nothingRestored', 'noteUnread'],
   ],
   ['an undo the org may still be deleting under', undoWaits, ['undoWaits', 'nothingBack']],
   ['records no undo brings back', () => noUndoSaid({ records: 3 }), ['noUndo', 'nothingDeleted']],
@@ -705,6 +707,7 @@ function sources(): string {
   const files = [
     ...under('modules/dataops', true),
     ...under('core', true),
+    'modules/sync/settledJobs.ts',
     'modules/sync/unansweredCalls.ts',
     'modules/seed/articleRemoval.ts',
     'bridge/validatePayload.ts',

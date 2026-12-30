@@ -85,6 +85,23 @@ const ONE_NAME: ReadonlySet<string> = new Set(['org', 'user']);
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** What holds the Id of one Bulk API job, and no other word. */
+const JOB_ID = 'job';
+
+/** What holds a date and its hour, as a machine writes them. */
+const INSTANT = 'until';
+
+/** What one name of a wording may hold, as a pattern. */
+function heldPattern(name: string, bracketed: boolean): string {
+  if (bracketed) return '(?: \\(.+?\\))?';
+  if (NUMBERS.has(name)) return '\\d+(?:,\\d{3})*';
+  if (ONE_NAME.has(name)) return '(?:(?![.:;](?:\\s|$)).)+?';
+  if (name === API_NAME || name === JOB_ID) return '\\w+';
+  if (name === API_NAMES) return '\\w+(?:, \\w+)*';
+  if (name === INSTANT) return '\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z';
+  return FREE_TEXT.has(name) ? '.+?' : '[^;]+?';
+}
+
 /** The words of a wording as a pattern, its groups named or not. */
 function patternOf(said: string, lists: WordingLists, named: boolean): string {
   let pattern = '';
@@ -97,22 +114,36 @@ function patternOf(said: string, lists: WordingLists, named: boolean): string {
       pattern += `(?:${forms.split('|').map(escaped).join('|')})`;
       continue;
     }
-    let what = FREE_TEXT.has(name) ? '.+?' : '[^;]+?';
-    if (list !== undefined) what = listPattern(lists[list], lists);
-    else if (bracketed) what = '(?: \\(.+?\\))?';
-    else if (NUMBERS.has(name)) what = '\\d+(?:,\\d{3})*';
-    else if (ONE_NAME.has(name)) what = '(?:(?![.:;](?:\\s|$)).)+?';
-    else if (name === API_NAME) what = '\\w+';
-    else if (name === API_NAMES) what = '\\w+(?:, \\w+)*';
+    const what =
+      list === undefined
+        ? heldPattern(name, bracketed !== undefined)
+        : listPattern(lists[list], lists);
     pattern += named && name !== '_' ? `(?<${name}>${what})` : what;
   }
   return pattern + escaped(said.slice(from));
 }
 
-/** One item of a list, or several. */
+/** Whether a wording ends on what may hold anything: nothing in it says where that stops. */
+function endsOpen({ said }: Wording): boolean {
+  const [, name, bracketed] = /\{\{(\w+)(\?)?\}\}$/.exec(said) ?? [];
+  return name !== undefined && heldPattern(name, bracketed !== undefined).endsWith('?');
+}
+
+let onces = 0;
+/**
+ * One item of a list, or several. Each is read as it first holds, never again
+ * another way: a reason in it may hold anything, and a long list that does not
+ * hold would else be read in every way its items could be put together.
+ */
 function listPattern(items: readonly Wording[], lists: WordingLists): string {
-  const item = `(?:${items.map(({ said }) => patternOf(said, lists, false)).join('|')})`;
-  return `${item}(?:${ITEMS}${item})*`;
+  const open = items.some(endsOpen);
+  const item = (): string => {
+    const any = items.map(({ said }) => patternOf(said, lists, false)).join('|');
+    if (open) return `(?:${any})`;
+    const name = `_${++onces}`;
+    return `(?=(?<${name}>${any}))\\k<${name}>`;
+  };
+  return `${item()}(?:${ITEMS}${item()})*`;
 }
 
 /** The names a wording holds a list under, with that list. */
@@ -125,6 +156,8 @@ function listsOf(said: string): Map<string, string> {
 interface Reader {
   wording: Wording;
   lists: Map<string, string>;
+  /** Whether it ends where another may follow: an item of a list, or a sentence with its full stop. */
+  closed: boolean;
   whole: RegExp;
   /** The same, with what follows it. */
   first: RegExp;
@@ -142,6 +175,7 @@ function readersOf(wordings: readonly Wording[], lists: WordingLists, between: s
       return {
         wording: each,
         lists: listsOf(each.said),
+        closed: between === ITEMS || each.said.endsWith('.'),
         // A list opens its sentence with a capital: no case is told apart.
         whole: new RegExp(`^${pattern}$`, 'is'),
         first: new RegExp(`^${pattern}${between}(?<rest>.+)$`, 'is'),
@@ -153,12 +187,6 @@ function readersOf(wordings: readonly Wording[], lists: WordingLists, between: s
   return read;
 }
 
-const BETWEEN_ITEMS = new RegExp(ITEMS);
-
-/** Whether an item may run over the next: a name of it, which is no list, holds what separates two. */
-const mayRunOver = ({ lists }: Reader, held: Record<string, string | undefined>): boolean =>
-  Object.entries(held).some(([name, value]) => !lists.has(name) && BETWEEN_ITEMS.test(value ?? ''));
-
 /** What `text` says, wording after wording, or nothing when one of them is not known. */
 function wordsOf(
   text: string,
@@ -167,16 +195,22 @@ function wordsOf(
   between: string,
 ): SyncNoteWords[] | undefined {
   const read = readersOf(wordings, lists, between);
-  // The words of an org may run over the item after them: kept for when no other reading is found.
-  let runOver: SyncNoteWords[] | undefined;
-  for (const part of ['whole', 'first'] as const) {
-    for (const reader of read) {
+  // One that ends before the others is read so first: a reason, or a date, would else
+  // run on to the end of the last sentence said the same way.
+  const tries = [
+    { part: 'first', of: read.filter(({ closed }) => closed) },
+    { part: 'whole', of: read },
+    { part: 'first', of: read.filter(({ closed }) => !closed) },
+  ] as const;
+  for (const { part, of } of tries) {
+    for (const reader of of) {
       const match = reader[part].exec(text);
       if (!match) continue;
       const { rest, ...held } = match.groups ?? {};
       const params: Record<string, SyncNoteValue> = {};
       let known = true;
       for (const [name, value] of Object.entries(held)) {
+        if (name.startsWith('_')) continue;
         const list = reader.lists.get(name);
         const said = list === undefined ? undefined : wordsOf(value, lists[list], lists, ITEMS);
         if (list !== undefined && said === undefined) known = false;
@@ -184,16 +218,12 @@ function wordsOf(
       }
       if (!known) continue;
       const words = reader.wording.keys.map((key) => ({ key, params }));
-      if (part === 'whole') {
-        if (between !== ITEMS || !mayRunOver(reader, held)) return words;
-        runOver ??= words;
-        continue;
-      }
+      if (part === 'whole') return words;
       const following = wordsOf(rest, wordings, lists, between);
       if (following) return [...words, ...following];
     }
   }
-  return runOver;
+  return undefined;
 }
 
 /**

@@ -9,6 +9,7 @@ const NONE = {
   leftRecords: false,
   maskingCounts: false,
   landedLate: [],
+  keptLate: [],
   notices: [],
 };
 const STARTS_OVER = { code: 'MASKING_STARTS_OVER', params: {} };
@@ -60,6 +61,9 @@ describe('restoreEndedOf', () => {
     const none = { ...TOTALS, totalFailed: 0 };
     const said = restoreEndedOf('uat', none, { ...NONE, landedLate });
     expect(said).toMatchObject({ landedLate });
+    expect(said).not.toHaveProperty('keptLate');
+    const keptLate = [{ objectApiName: 'Account', count: 3 }];
+    expect(restoreEndedOf('uat', none, { ...NONE, keptLate })).toMatchObject({ keptLate });
     // Its page lists nothing of it.
     expect(said).not.toHaveProperty('listed');
   });

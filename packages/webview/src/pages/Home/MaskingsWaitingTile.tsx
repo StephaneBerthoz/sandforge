@@ -5,6 +5,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import type { DataOpsMaskingsWaitingResponse, SalesforceOrg } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
+import { usePanelReturn } from '../../hooks/usePanelReturn';
 import { BentoTile } from '../../components/ui/BentoGrid';
 import { Button } from '../../components/ui/Button';
 import { PartBoundary } from '../../components/ui/PartBoundary';
@@ -35,6 +36,8 @@ export const MaskingsWaitingTile: React.FC<MaskingsWaitingTileProps> = ({ orgs, 
   const { data, loading, error, refetch } = useBridgeQuery<
     DataOpsMaskingsWaitingResponse['payload']
   >('dataops:maskings-waiting', {}, { errorType: 'dataops:error' });
+  // One given up, resumed or stopped elsewhere meanwhile sends this window nothing.
+  usePanelReturn(refetch);
   const unread = useHeldFailure(error, loading);
   const stopped = (data?.maskings ?? []).filter((one) => !one.goesOn);
   const byOrg = orgs

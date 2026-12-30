@@ -75,8 +75,14 @@ describe('checkpointRefusalKeys', () => {
     expect(new Set(keys).size).toBe(keys.length);
     for (const key of CHECKPOINT_NOTHING_KEYS) expect(keys).toContain(key);
     // What stops it before a masking left stopped is told is said by every page.
-    const own = keys.filter((key) => !key.startsWith('common.stoppedMasking.refused.'));
-    expect(own.length).toBeLessThan(keys.length);
+    // So is a job a person says has ended, which could not be noted.
+    const own = keys.filter((key) => !key.startsWith('common.'));
+    expect(keys.filter((key) => !own.includes(key))).toEqual(
+      expect.arrayContaining([
+        'common.callsRunning.jobNotNoted',
+        expect.stringMatching(/^common\.stoppedMasking\.refused\./),
+      ]),
+    );
     expect(own.every((key) => key.startsWith(`${KEY}.`))).toBe(true);
   });
 });

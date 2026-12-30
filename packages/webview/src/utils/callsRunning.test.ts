@@ -55,6 +55,27 @@ describe('what waits for the calls an org may still be running, on a page in Fre
     expect(said).not.toContain('record(s)');
   });
 
+  it('says each run a restore waits for, and which one left each call', () => {
+    const said = restoreHeldText(
+      CODE,
+      'A run of SandForge got no answer for a call over records of an object this backup holds, ' +
+        'and the org may still be running it, which would come after the restored values. A ' +
+        'restore of this org stopped as it was putting back records this backup holds, and the ' +
+        'org may still be writing them, which would put the values of that restore over this ' +
+        'one’s. Nothing was restored. a cleanup, 1,200 Contact record(s): Bulk API job ' +
+        '750000000000001AAA is still deleting them in the org: ask again once it has ended. 2 ' +
+        'Contact record(s): their update got no answer: the org may still be running it, which ' +
+        'Salesforce lets last ten minutes at most, and what it writes would come after this ' +
+        `read: ask again from ${UNTIL}, in about 9 minute(s)`,
+      t,
+    );
+    expect(said).toMatch(
+      /^Une exécution de SandForge n'a pas reçu de réponse .* Une restauration de cette org s'est arrêtée .* Rien n'a été restauré\. Un nettoyage, Contact \(1\s200\) : le job Bulk API 750000000000001AAA.* terminé\. Contact \(2\) : l'appel .* environ\.$/,
+    );
+    expect(said?.split("Rien n'a été restauré.")).toHaveLength(2);
+    expect(said).not.toContain('record(s)');
+  });
+
   it('says why a clone is not removed, the calls of one object as one, and from when to ask again', () => {
     const said = callsHoldWords([CONTACTS, LATER], 'removal', t);
     expect(said).toMatch(/^1\s200 lignes Contact sont parties dans des appels, le dernier le /);
@@ -86,9 +107,12 @@ describe('the words of the calls that may still run', () => {
   it.each(Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja }))(
     'hold every one of them in %s',
     (_language, locale) => {
-      const { callsRunning } = locale.common;
       const missing = callsRunningKeys().filter(
-        (key) => !(key.replace('common.callsRunning.', '') in callsRunning),
+        (key) =>
+          typeof key
+            .split('.')
+            .reduce<unknown>((at, name) => (at as Record<string, unknown>)?.[name], locale) !==
+          'string',
       );
       expect(missing).toEqual([]);
     },

@@ -223,14 +223,13 @@ describe('a call that found no way to its host', () => {
       fix: CHECK_NETWORK,
       code: 'ECONNRESET',
     });
+    expect((neverLeft(lost, URL_OF_THE_CALL, undefined, 'UAT') as OrgNotReachedError).said).toBe(
+      'The connection to UAT was lost before the call was sent: the org never had it.',
+    );
     expect(neverLeft(lost, URL_OF_THE_CALL, PROXY)).toMatchObject({
       fix:
         'Try again in a moment. If it says so again, ask whoever runs the proxy HTTPS_PROXY ' +
         'names, http://proxy.example.test:8080, why it closes connections to *.salesforce.com.',
-    });
-    // Known by its alias, the org is not named by its host.
-    expect(neverLeft(lost, URL_OF_THE_CALL, undefined, 'dev')).toMatchObject({
-      said: 'The connection to dev was lost before the call was sent: the org never had it.',
     });
     // The address of one that would show its password is not said.
     const hidden = neverLeft(lost, URL_OF_THE_CALL, { namedBy: 'HTTPS_PROXY', signsIn: true });

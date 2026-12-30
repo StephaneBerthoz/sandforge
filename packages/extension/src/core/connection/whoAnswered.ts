@@ -204,11 +204,13 @@ export function sayingWhoAnswered<C extends object>(
           resolve(saidInWords(whole));
         },
         (err: unknown) => {
-          const said =
-            notReached(err, url, proxy, org) ??
-            (call.left === false ? neverLeft(err, url, proxy, org) : err);
-          // One kept as it came quotes the address of the call.
-          reject(said === err && err instanceof Error ? withoutTheAddress(err, url, org) : said);
+          const unreached = notReached(err, url, proxy, org);
+          if (unreached !== undefined) {
+            reject(unreached);
+            return;
+          }
+          const named = err instanceof Error ? withoutTheAddress(err, url, org) : err;
+          reject(call.left === false ? neverLeft(named, url, proxy, org) : named);
         },
       );
     });

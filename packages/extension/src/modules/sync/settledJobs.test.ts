@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { checkpointRefusalWords, dataOpsRefusalWords } from '@sandforge/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
@@ -84,9 +85,20 @@ describe('settleUnreadJobs', () => {
     mkdirSync(join(FOLDER, '..'), { recursive: true });
     writeFileSync(FOLDER, 'a file in the place of the folder');
 
-    await expect(settleUnreadJobs([JOB], orgOf(unasked).org)).rejects.toThrow(
+    const refused: unknown = await settleUnreadJobs([JOB], orgOf(unasked).org).catch(
+      (err: unknown) => err,
+    );
+    const said = (refused as Error).message;
+    expect(said).toMatch(
       new RegExp(`^Bulk API job ${JOB} could not be noted as ended on this machine \\(.*\\)\\. No`),
     );
+    // Whichever page asked, it says so in its own language.
+    for (const words of [checkpointRefusalWords(said), dataOpsRefusalWords(said)]) {
+      expect(words?.map(({ key }) => key)).toEqual([
+        'common.callsRunning.jobNotNoted',
+        'checkpoint.refused.nothing.done',
+      ]);
+    }
   });
 });
 

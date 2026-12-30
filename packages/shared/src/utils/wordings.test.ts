@@ -57,6 +57,17 @@ describe('wordsIn', () => {
       expect(wordsIn(text, WORDINGS, LISTS), text).toBeUndefined();
     }
   });
+
+  it('gives up at once on a long list it does not know the end of', () => {
+    const lists = { jobs: [wording('job', '{{count}} job[|s] not read ({{why}})')] };
+    const wordings = [wording('waits', 'Waits for {{jobs:jobs}}. Ask again.')];
+    const jobs = Array.from({ length: 200 }, (_, i) => `${i + 1} jobs not read (E${i}; x)`);
+    const waits = `Waits for ${jobs.join('; ')}.`;
+    const asked = performance.now();
+    expect(wordsIn(`${waits} Ask later.`, wordings, lists)).toBeUndefined();
+    expect(performance.now() - asked).toBeLessThan(2_000);
+    expect(wordsIn(`${waits} Ask again.`, wordings, lists)?.[0].params.jobs).toHaveLength(200);
+  });
 });
 
 describe('partsIn', () => {

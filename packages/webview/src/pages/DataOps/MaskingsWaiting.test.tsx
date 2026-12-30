@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import type { ListedAnonymizationTemplate, MaskingWaiting } from '@sandforge/shared';
@@ -191,6 +191,29 @@ describe('the maskings that stopped, on the Masking tab', () => {
     rerender(panel());
     expect(left('run-1')).toHaveTextContent('The records it left are not counted');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads the list again as the panel is come back to, and counts one stopped meanwhile', () => {
+    const killed = { ...CONTACTS, left: undefined };
+    list = state({ maskings: [killed] });
+    counts = state({ maskings: [{ ...killed, left: 1200 }] });
+    const { rerender } = render(panel());
+    const { refetch } = list;
+    const { refetch: recount } = counts;
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(refetch).toHaveBeenCalledTimes(1);
+    // The same ones: what they left is not counted in the org again.
+    rerender(panel());
+    expect(recount).not.toHaveBeenCalled();
+
+    list = { ...list, data: { maskings: [killed, { ...killed, id: 'run-9' }] } };
+    rerender(panel());
+    expect(recount).toHaveBeenCalledTimes(1);
+    rerender(panel());
+    expect(recount).toHaveBeenCalledTimes(1);
   });
 
   it('says the list could not be read, and reads it again, keeping what it held', () => {

@@ -331,6 +331,7 @@
       "shortUnsaidUncounted": "{{object}}, die ersten {{held}}",
       "leftMasked": "Bei Personenaccounts ist noch maskiert, was von {{second}} zurückgeschrieben wurde (Abschnitte: {{slices}}): Diese Sicherung wurde erstellt, als {{first}} schon maskiert war. Stellen Sie danach {{first}} wieder her (Abschnitte: {{missing}}): Diese Sicherung enthält die Namen, E-Mails, Telefonnummern und Adressen von vorher.",
       "landedLate": "Eine Aktualisierung des Sync-Laufs blieb ohne Antwort. Die Datensätze, die dessen Benutzer zuletzt geändert hat, während die Org sie noch ausführen konnte, galten als das, was diese Aktualisierung geschrieben hat, nicht als spätere Änderungen: {{objects}}.",
+      "keptLate": "Eine Aktualisierung des Sync-Laufs blieb ohne Antwort, und ihr Bulk-API-Job konnte nicht zurückgelesen werden. Die Datensätze, die sie nach dem Lauf vielleicht geschrieben hat, blieben unverändert, weil sie als seither geändert gelten: {{objects}}.",
       "maskingCounts": "Die Maskierung, für die die Sicherung erstellt wurde, zählt noch: Ein Zurücksetzen, eine Rücknahme und eine Wiedergabe fragen weiterhin danach.",
       "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum."
     },
@@ -465,8 +466,32 @@
       "jobWorking": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, läuft in der Org noch; versuchen Sie es erneut, sobald er beendet ist",
       "jobUnread": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt",
       "jobUnreadUntil": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt, oder ab {{until}}, wenn kein Job jenes Tages mehr übrig ist",
-      "restoreSync": "Der Sync-Lauf, für den diese Sicherung erstellt wurde, hielt an, während er diese Datensätze überschrieb, und die Org schreibt sie vielleicht noch: Seine Werte kämen über die wiederhergestellten zurück. Es wurde nichts wiederhergestellt.",
-      "restoreMasking": "Eine Maskierung dieser Org hielt an, während sie Datensätze dieser Sicherung überschrieb, und die Org schreibt sie vielleicht noch: Sie würde sie über den wiederhergestellten Werten erneut maskieren. Es wurde nichts wiederhergestellt."
+      "jobPriced": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}); seiner Größe nach ist er spätestens am {{until}} beendet: Versuchen Sie es ab dann erneut",
+      "ofRun": "{{run}}, {{call}}",
+      "restoreSync": "Der Sync-Lauf, für den diese Sicherung erstellt wurde, hielt an, während er diese Datensätze überschrieb, und die Org schreibt sie vielleicht noch: Seine Werte kämen über die wiederhergestellten zurück.",
+      "restoreMasking": "Eine Maskierung dieser Org hielt an, während sie Datensätze dieser Sicherung überschrieb, und die Org schreibt sie vielleicht noch: Sie würde sie über den wiederhergestellten Werten erneut maskieren.",
+      "restoreRestore": "Eine Wiederherstellung dieser Org hielt an, während sie Datensätze dieser Sicherung zurückschrieb, und die Org schreibt sie vielleicht noch: Ihre Werte kämen über die der jetzt verlangten.",
+      "restoreRun": "Ein Lauf hielt an, während er in diese Org schrieb; sie schreibt vielleicht noch, was ihr gesendet wurde, über die wiederhergestellten Werte.",
+      "restoreOther": "Ein Lauf von SandForge erhielt keine Antwort auf einen Aufruf zu Datensätzen eines Objekts, das diese Sicherung enthält, und die Org führt ihn vielleicht noch aus: Was er schreibt, käme nach den wiederhergestellten Werten.",
+      "nothingRestored": "Es wurde nichts wiederhergestellt.",
+      "jobNotNoted": "Der Bulk-API-Job {{job}} konnte auf diesem Computer nicht als beendet vermerkt werden ({{why}}).",
+      "by": {
+        "sync": "ein Sync-Lauf",
+        "realtime": "eine Echtzeit-Sitzung",
+        "seed": "ein Seed-Lauf",
+        "empty": "ein Leeren",
+        "masking": "eine Maskierung",
+        "restore": "eine Wiederherstellung",
+        "clone": "ein Klonen",
+        "load": "das Laden eines eingefrorenen Datasets",
+        "removal": "das Löschen dessen, was ein Lauf geschrieben hat",
+        "cleanup": "eine Bereinigung",
+        "erasure": "die Löschung einer Person",
+        "rewind": "ein Zurücksetzen",
+        "undo": "das Rückgängigmachen eines Zurücksetzens",
+        "emptyUndo": "das Rückgängigmachen eines Leerens",
+        "autopilot": "eine Autopilot-Kopie"
+      }
     },
     "restoreToasts": {
       "title": "Wiederherstellung",
@@ -4608,7 +4633,6 @@
     "refused": {
       "busy": "Eine andere Sicherung, eine Wiederherstellung oder eine Maskierung läuft auf dieser Org: Warten Sie ihr Ende ab und versuchen Sie es dann erneut.",
       "busySlices": "Eine Maskierung in Abschnitten schreibt in diese Org und hält deren Sicherungen und Wiederherstellungen bis zu ihrem Ende zurück. Warten Sie sie ab, oder stoppen Sie sie: Danach maskiert „{{resume}}“ den Rest, und „{{abandon}}“ gibt sie auf.",
-      "duplicate": "Dies wurde zweimal angefordert: Die erste Anforderung läuft weiter, diese hat nichts getan.",
       "access": "Nichts wurde geschrieben: Der verbundene Benutzer darf nicht alles schreiben, was der Vorgang schreiben würde. Es fehlt: {{denied}}. Geben Sie es ihm in einem Berechtigungssatz, oder verbinden Sie sich als ein Benutzer, der es hat.",
       "accessFields": "das Bearbeiten von {{fields}} auf {{apiName}}",
       "accessObject": "das Schreiben von {{apiName}}-Datensätzen",
@@ -12223,6 +12247,8 @@
         "noAnswer": "{{org}} hat nicht geantwortet ({{why}}): Versuchen Sie es erneut, sobald sie antwortet.",
         "recordRefused": "{{org}} hat ihren Organization-Datensatz nicht gezeigt ({{why}}): Ihn zu lesen erfordert die Berechtigung View Setup and Configuration, die dem Benutzer fehlt, mit dem SandForge sich verbindet. Geben Sie sie ihm, oder verbinden Sie sich als ein Benutzer, der sie hat.",
         "unreached": "{{org}} war nicht erreichbar ({{why}}). Prüfen Sie das Netzwerk dieses Rechners und versuchen Sie es dann erneut. Geht er über einen Proxy hinaus, nennt HTTPS_PROXY ihn.",
+        "lost": "{{org}} wurde nicht erreicht: Die Verbindung brach ab, bevor der Aufruf gesendet war. Prüfen Sie das Netzwerk dieses Rechners und versuchen Sie es dann erneut. Geht er über einen Proxy hinaus, nennt HTTPS_PROXY ihn.",
+        "lostByProxy": "{{org}} wurde nicht erreicht: Der Proxy, über den dieser Rechner geht, schloss die Verbindung, bevor der Aufruf gesendet war. Versuchen Sie es gleich noch einmal. Geschieht es wieder, fragen Sie, wer diesen Proxy betreibt, warum er Verbindungen zu *.salesforce.com schließt.",
         "proxy": "{{org}} wurde nicht erreicht: Der Proxy, über den dieser Rechner geht, hat den Aufruf angehalten ({{why}}). Prüfen Sie seine Adresse, seinen Benutzer und sein Passwort, oder bitten Sie den Betreiber, *.salesforce.com auf Port 443 zuzulassen, und versuchen Sie es dann erneut.",
         "proxySilent": "{{org}} wurde nicht erreicht: Der Proxy, über den dieser Rechner geht, hat ohne Antwort aufgelegt. Prüfen Sie seine Adresse, oder leeren Sie HTTPS_PROXY, wenn dieser Rechner keinen Proxy braucht, und versuchen Sie es dann erneut.",
         "proxyUnreadable": "{{org}} wurde nicht erreicht: Der Benutzer oder das Passwort in der Adresse des Proxys enthält ein Sonderzeichen im Klartext, und die Adresse lässt sich nicht lesen. Schreiben Sie jedes als seinen %XX-Code (%23 für #, %2F für /, %3F für ?), und versuchen Sie es dann erneut.",
@@ -12422,6 +12448,9 @@
       },
       "underway": {
         "undo": "{{org}} ist mit dem Zurücksetzen vielleicht noch nicht fertig: {{calls}}. Jetzt rückgängig gemacht, würde das Zurücksetzen überschreiben, was dabei zurückgegeben wurde.",
+        "runsRewind": "{{org}} hat nicht auf jeden Aufruf der SandForge-Läufe geantwortet, die dorthin geschrieben haben, und führt diese Aufrufe vielleicht noch aus: {{calls}}. Würde jetzt zurückgesetzt, käme das, was sie schreiben, erst nach dem Zurücksetzen.",
+        "runsUndo": "{{org}} hat nicht auf jeden Aufruf der SandForge-Läufe geantwortet, die dorthin geschrieben haben, und führt diese Aufrufe vielleicht noch aus: {{calls}}. Würde es jetzt rückgängig gemacht, käme das, was sie schreiben, erst danach.",
+        "runLate": "Ein SandForge-Lauf erhielt keine Antwort auf einen Aufruf, der vielleicht erst nach dem Lesen von {{org}} geschrieben hat. Setzen Sie erneut zurück: Die Org wird zuerst neu gelesen.",
         "remaking_one": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensatz neu anlegte und den Salesforce vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden: Jetzt erneut angelegt, wäre er doppelt vorhanden. Setzen Sie ab {{until}} erneut zurück, in etwa {{minutes}} Min.",
         "remaking_other": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensätze neu anlegte und den Salesforce vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden: Jetzt erneut angelegt, wären sie doppelt vorhanden. Setzen Sie ab {{until}} erneut zurück, in etwa {{minutes}} Min.",
         "remade_one": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensatz neu anlegte, den Salesforce vielleicht erst nach dem Lesen von {{org}} geschrieben hat. Setzen Sie erneut zurück: Die Org wird zuerst neu gelesen.",
@@ -13424,6 +13453,7 @@
     "relationsInTheWay_one": "{{formatted}} Beziehung zu einem Account, der bleibt, von einem Kontakt, der mit ihnen weggeht: Verweigert Salesforce ihretwegen einen Account, wird sie zuerst gelöscht, und Salesforce holt nie eine aus dem Papierkorb zurück.",
     "relationsInTheWay_other": "{{formatted}} Beziehungen zu Accounts, die bleiben, von Kontakten, die mit ihnen weggehen: Verweigert Salesforce wegen einer davon einen Account, werden sie zuerst gelöscht, und Salesforce holt nie eine aus dem Papierkorb zurück.",
     "secondTry": "Zuerst verweigert, nach dem Löschen der übrigen erneut gesendet: {{outcomes}}.",
+    "refusedAgain": "Nach dem Löschen der übrigen erneut verweigert. {{why}}",
     "became": {
       "deleted_one": "{{formatted}} gelöscht",
       "deleted_other": "{{formatted}} gelöscht",
@@ -13431,6 +13461,8 @@
       "gone_other": "{{formatted}} schon weg",
       "held_one": "{{formatted}} wegen bleibender Datensätze behalten",
       "held_other": "{{formatted}} wegen bleibender Datensätze behalten",
+      "unread_one": "{{formatted}} behalten, weil nicht lesbar war, was daran hängt",
+      "unread_other": "{{formatted}} behalten, weil nicht lesbar war, was an ihnen hängt",
       "refused_one": "{{formatted}} weiterhin verweigert",
       "refused_other": "{{formatted}} weiterhin verweigert"
     },
@@ -13453,7 +13485,8 @@
       "jobOpen": "Der Bulk-API-Job {{job}}, der sie trägt, ist offen und wurde nie geschlossen; er tut nichts, solange er nicht geschlossen wird, und wird beim nächsten Lesen ab {{until}} beendet",
       "jobWorking": "Der Bulk-API-Job {{job}}, der sie trägt, läuft in der Org noch; versuchen Sie es erneut, sobald er beendet ist",
       "jobUnread": "Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt",
-      "jobUnreadUntil": "Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt, oder ab {{until}}, wenn kein Job jenes Tages mehr übrig ist"
+      "jobUnreadUntil": "Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt, oder ab {{until}}, wenn kein Job jenes Tages mehr übrig ist",
+      "jobPriced": "Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}); seiner Größe nach ist er spätestens am {{until}} beendet: Versuchen Sie es ab dann erneut"
     },
     "rewind": {
       "noValues": "Der Prüfpunkt enthält keine Werte davon.",

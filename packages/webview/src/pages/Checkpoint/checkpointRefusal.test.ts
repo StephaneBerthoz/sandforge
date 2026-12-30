@@ -255,6 +255,65 @@ describe('a rewind or its undo that waits for a call of the rewind before', () =
     expect(said).not.toContain('record(s)');
   });
 
+  it('says which runs left the calls a rewind or an undo waits for', () => {
+    const refused = (act: string): string =>
+      'DEV-SB has not answered every call of the runs of SandForge that wrote to it, and may ' +
+      'still be running them: a Sync, 200 Contact record(s): their update got no answer: the org ' +
+      'may still be running it, which Salesforce lets last ten minutes at most, and what it ' +
+      `writes would come after this read: ask again from ${AGAIN}, in about 6 minute(s); the ` +
+      'deletion of what a run wrote, 1,200 Account record(s): Bulk API job 750000000000001AAA, ' +
+      'which deletes them, could not be read back (no such job), and is priced to have ended by ' +
+      `${AGAIN}: ask again from then. ${act} No record was written.`;
+    const said = checkpointErrorText(
+      t,
+      refused('Rewound now, what they write would come after the rewind.'),
+      'RUN_WRITING',
+      { orgName: ORG, kind: 'rewind' },
+    );
+    expect(said).toMatch(/^DEV-SB n'a pas répondu à tous les appels des exécutions de SandForge/);
+    expect(said).toContain("une exécution Sync, Contact (200) : l'appel qui les portait");
+    expect(said).toMatch(
+      /; la suppression de ce qu'une exécution a écrit, Account \(1\s200\) : le job/,
+    );
+    expect(said).toContain(`terminé au plus tard le ${when()}`);
+    expect(said).toMatch(/après le retour arrière\. Aucun enregistrement n'a été écrit\.$/);
+    expect(said).not.toMatch(/record\(s\)|a Sync|priced/);
+    expect(
+      checkpointErrorText(
+        t,
+        refused('Undone now, what they write would come after the undo.'),
+        'RUN_WRITING',
+        { orgName: ORG, kind: 'undo' },
+      ),
+    ).toContain("après l'annulation.");
+    expect(
+      checkpointErrorText(
+        t,
+        'A run of SandForge got no answer for a call that may have written after DEV-SB was ' +
+          'read. Rewind again: it is read again first. No record was written.',
+        'RUN_WRITING',
+        { orgName: ORG, kind: 'rewind' },
+      ),
+    ).toMatch(/^Une exécution de SandForge n'a pas reçu de réponse .* DEV-SB.* relue\. Aucun/);
+  });
+
+  it('tells apart two jobs the org did not answer of', () => {
+    const unread = (rows: number, why: string): string =>
+      `${rows} Contact record(s): Bulk API job 750000000000001AAA, which writes them, could not ` +
+      `be read back (${why}), and may still be running: ask again once the org answers for it`;
+    const said = checkpointErrorText(
+      t,
+      `The org may not be through with the rewind of DEV-SB: ${unread(2, 'ETIMEDOUT')}; ` +
+        `${unread(3, 'ECONNRESET')}. Undone now, the rewind would write over what its undo put ` +
+        'back. No record was written.',
+      'RUN_WRITING',
+      { orgName: ORG, kind: 'undo' },
+    );
+    expect(said).toContain('relu (ETIMEDOUT) et tourne peut-être encore');
+    expect(said).toContain('; Contact (3) : le job Bulk API');
+    expect(said).toContain('relu (ECONNRESET) et tourne peut-être encore');
+  });
+
   it('says the records a rewind stopped as it made again, and from when to rewind', () => {
     const last =
       'The last rewind of DEV-SB stopped during the call that made 2 Account record(s) again, ' +

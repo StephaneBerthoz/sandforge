@@ -25,6 +25,8 @@ export interface LandedLate {
   stamps: Record<string, string>;
   /** How many of each object were taken so. */
   counts: Array<{ objectApiName: string; count: number }>;
+  /** How many of each were kept as changed since, for a job not read back that may have written them. */
+  kept: Array<{ objectApiName: string; count: number }>;
   /** The same in words, and how many were kept for a job not read back. */
   notes: string[];
 }
@@ -58,11 +60,12 @@ export async function landedLate(
   },
 ): Promise<LandedLate> {
   const stamps: Record<string, string> = {};
-  if (overwrote.length === 0) return { stamps, counts: [], notes: [] };
+  if (overwrote.length === 0) return { stamps, counts: [], kept: [], notes: [] };
   const writerOf = runUserId ? async () => runUserId.slice(0, 15) : writerOnce(org);
   const { end, pauses } = await wroteOnOrgClock(run, lastWriteAt, () => orgAheadOf(org));
   const counts = new Map<string, number>();
-  const kept: string[] = [];
+  const keptNotes: string[] = [];
+  const kept = new Map<string, Set<string>>();
   for (const { call, from, until, unread } of overwrote) {
     if (unread !== undefined && includeChanged) continue;
     const object = assertSoqlIdentifier(call.objectApiName);
@@ -73,7 +76,8 @@ export async function landedLate(
     });
     if (late.length === 0) continue;
     if (unread !== undefined) {
-      kept.push(
+      kept.set(object, new Set([...(kept.get(object) ?? []), ...late.map(([id]) => id)]));
+      keptNotes.push(
         `${late.length} ${object} record(s) the run's user changed after the run's last write ` +
           `are kept as changed since: Bulk API job ${call.job ?? ''}, an update of the run that got no ` +
           `answer, may have written them, and could not be read back (${unread}).` +
@@ -89,6 +93,7 @@ export async function landedLate(
   return {
     stamps,
     counts: taken,
+    kept: [...kept].map(([objectApiName, ids]) => ({ objectApiName, count: ids.size })),
     notes: [
       ...taken.map(
         ({ objectApiName, count }) =>
@@ -96,7 +101,7 @@ export async function landedLate(
           'run that got no answer, while the org could still run it, were taken for what that ' +
           'update wrote, not for a change made since.',
       ),
-      ...kept,
+      ...keptNotes,
     ],
   };
 }

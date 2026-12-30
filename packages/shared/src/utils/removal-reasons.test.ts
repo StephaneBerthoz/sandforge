@@ -43,7 +43,7 @@ describe('removalReasonWords', () => {
       ),
     ).toEqual({
       key: 'removalReasons.secondTry',
-      params: { deleted: 0, gone: 0, held: 3, refused: 2 },
+      params: { deleted: 0, gone: 0, held: 3, unread: 0, refused: 2 },
     });
   });
 

@@ -9,6 +9,7 @@ import {
 } from '@sandforge/shared';
 
 import {
+  neverLeft,
   notReached,
   proxyHungUp,
   proxyUnreadable,
@@ -247,6 +248,15 @@ describe('what the guard refuses a checkpoint for, as the page says it', () => {
     ]) {
       expect(said(refused, 'network')).toEqual(['untyped.proxy', ...end]);
     }
+    const broken = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    expect(said(neverLeft(broken, url, undefined, ORG), 'network')).toEqual([
+      'untyped.lost',
+      ...end,
+    ]);
+    expect(said(neverLeft(broken, url, proxy, ORG), 'network')).toEqual([
+      'untyped.lostByProxy',
+      ...end,
+    ]);
     expect(said(proxyHungUp(proxy), 'network')).toEqual(['untyped.proxySilent', ...end]);
     expect(said(proxyUnreadable({ ...proxy, unreadable: true }), 'network')).toEqual([
       'untyped.proxyUnreadable',

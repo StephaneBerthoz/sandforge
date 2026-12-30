@@ -10,7 +10,7 @@
  * the extension, reads both.
  */
 
-import { CALLS_RUNNING, FROM_THEN } from './calls-running.js';
+import { CALLS_RUNNING, CALLS_RUNNING_LISTS, FROM_THEN } from './calls-running.js';
 import { MASKING_UNTOLD } from './masking-untold.js';
 import {
   countOf,
@@ -84,6 +84,18 @@ const UNTYPED: readonly Wording[] = [
     'checkpoint.refused.untyped.unreached',
     '{{org}} was not reached. {{_}} could not be reached ({{why}}). Check the network of this ' +
       'machine, then try again. Where it goes out through a proxy, HTTPS_PROXY names it.',
+  ),
+  wording(
+    'checkpoint.refused.untyped.lost',
+    '{{org}} was not reached. The connection to {{_}} was lost before the call was sent: the org ' +
+      'never had it. Check the network of this machine, then try again. Where it goes out ' +
+      'through a proxy, HTTPS_PROXY names it.',
+  ),
+  wording(
+    'checkpoint.refused.untyped.lostByProxy',
+    '{{org}} was not reached. The connection to {{_}} was lost before the call was sent: the org ' +
+      'never had it. Try again in a moment. If it says so again, ask whoever runs the proxy ' +
+      '{{_}}, why it closes connections to *.salesforce.com.',
   ),
   wording(
     'checkpoint.refused.untyped.proxySilent',
@@ -351,11 +363,33 @@ const RUN_WRITING: readonly Wording[] = [
   ]),
 ];
 
+/** The calls other runs left without an answer in the org a rewind, or its undo, writes to. */
+const OF_RUNS =
+  '{{org}} has not answered every call of the runs of SandForge that wrote to it, and may still ' +
+  'be running them: {{calls:running}}.';
+
 /** A call of the org's last rewind it may still be running, or that ended after the org was read. */
 const REMADE =
   'The last rewind of {{org}} stopped during the call that made {{count}} {{apiName}} record(s) ' +
   'again, which Salesforce may';
 const CALLS_UNDERWAY: readonly Wording[] = [
+  wording(
+    'checkpoint.refused.underway.runsRewind',
+    `${OF_RUNS} Rewound now, what they write would come after the rewind.`,
+  ),
+  wording(
+    'checkpoint.refused.underway.runsUndo',
+    `${OF_RUNS} Undone now, what they write would come after the undo.`,
+  ),
+  wording(
+    'checkpoint.refused.underway.runLate',
+    'A run of SandForge got no answer for a call that may have written after {{org}} was read. ' +
+      'Rewind again: it is read again first.',
+  ),
+  wording(
+    'common.callsRunning.jobNotNoted',
+    'Bulk API job {{job}} could not be noted as ended on this machine ({{why}}).',
+  ),
   wording(
     'checkpoint.refused.underway.undo',
     'The org may not be through with the rewind of {{org}}: {{calls:running}}. Undone now, the ' +
@@ -742,7 +776,12 @@ const REFUSALS: readonly Wording[] = [
   ...PERMISSIONS,
 ];
 
-const LISTS: WordingLists = { notHeld: NOT_HELD, emails: EMAILS, running: CALLS_RUNNING };
+const LISTS: WordingLists = {
+  notHeld: NOT_HELD,
+  emails: EMAILS,
+  running: CALLS_RUNNING,
+  ...CALLS_RUNNING_LISTS,
+};
 
 /** What a sentence holds under one name: a text, a number, or sentences of its own. */
 export type CheckpointRefusalValue = string | number | readonly CheckpointRefusalWords[];

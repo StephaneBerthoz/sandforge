@@ -48,7 +48,6 @@ const REFUSALS: readonly Wording[] = [
       'restores until it ends: wait for it, or stop it; once stopped, Resume masks the rest, ' +
       'and Abandon gives the set up.',
   ),
-  wording('dataops.refused.duplicate', 'Duplicate operation: {{_}}'),
   wording(
     'common.refusal.guardMissing',
     'Production Guard is not initialized — infrastructure services missing',
@@ -85,6 +84,11 @@ const REFUSALS: readonly Wording[] = [
     "The confirmation's box that mutes the target's automation would not keep enough of them quiet.",
   ),
   wording('dataops.refused.nothingDone', 'Nothing was [written|deleted].'),
+  wording(
+    ['common.callsRunning.jobNotNoted', 'checkpoint.refused.nothing.done'],
+    'Bulk API job {{job}} could not be noted as ended on this machine ({{why}}). No record was ' +
+      'read or written.',
+  ),
 
   // A backup, and what a restore of it is refused for.
   wording('dataops.refused.backupGone', 'No backup found for operation {{_}}. Cannot rollback.'),

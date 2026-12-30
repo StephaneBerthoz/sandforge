@@ -131,6 +131,7 @@ describe('a restore after a masking stopped during a call', () => {
     );
     expect(restoreHeldWords(wait ?? '')).toMatchObject([
       { key: 'common.callsRunning.restoreMasking' },
+      { key: 'common.callsRunning.nothingRestored' },
       { key: 'common.callsRunning.noAnswer', params: { count: 2, apiName: 'Contact' } },
     ]);
   });
@@ -252,7 +253,13 @@ describe('the calls of a masking', () => {
     writeFileSync(file, 'not a note');
     const { conn } = orgOf(ORIGINAL);
     const { calls } = journalsOf();
-    expect(await wordsOf(calls.waitBefore(ORG, conn, backupOf([1])))).toMatch(
+    const wait = await wordsOf(calls.waitBefore(ORG, conn, backupOf([1])));
+    expect(restoreHeldWords(wait ?? '')?.map(({ key }) => key)).toEqual([
+      'common.callsRunning.restoreRun',
+      'common.callsRunning.nothingRestored',
+      'common.callsRunning.noteUnread',
+    ]);
+    expect(wait).toMatch(
       /Nothing was restored\. Records not known, the note of the call that names them not read \(.*\): .*ask again from /,
     );
 
@@ -327,6 +334,14 @@ describe('the calls of a masking', () => {
     expect(said).toContain('A masking of this org stopped');
     expect(said).toContain('A restore of this org stopped');
     expect(said?.split('Nothing was restored.')).toHaveLength(2);
+    // Every word of it known to the page, which says it in its own language.
+    expect(restoreHeldWords(said ?? '')?.map(({ key }) => key)).toEqual([
+      'common.callsRunning.restoreMasking',
+      'common.callsRunning.restoreRestore',
+      'common.callsRunning.nothingRestored',
+      'common.callsRunning.noAnswer',
+      'common.callsRunning.noAnswer',
+    ]);
   });
 });
 
@@ -351,6 +366,17 @@ describe('a restore after another run left a call without an answer', () => {
       /^A run of SandForge got no answer for a call over records of an object this backup holds, and the org may still be running it, which would come after the restored values\. Nothing was restored\. /,
     );
     expect(wait).toContain(said);
+    expect(restoreHeldWords(wait ?? '')).toMatchObject([
+      { key: 'common.callsRunning.restoreOther' },
+      { key: 'common.callsRunning.nothingRestored' },
+      {
+        key: 'common.callsRunning.ofRun',
+        params: {
+          run: [{ key: `common.callsRunning.by.${by}` }],
+          call: [{ key: 'common.callsRunning.noAnswer', params: { count: 200 } }],
+        },
+      },
+    ]);
   });
 
   it('goes on past an insert, a call of an object it holds none of, one ten minutes old and one of the run its backup is of', async () => {

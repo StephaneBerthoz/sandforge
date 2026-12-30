@@ -36,7 +36,7 @@ function holding(changes: ReadonlyArray<{ at: number; by?: string }>) {
 }
 
 /** What it finds of a run that nothing landed late of. */
-const NONE = { stamps: {}, counts: [], notes: [] };
+const NONE = { stamps: {}, counts: [], kept: [], notes: [] };
 
 describe('landedLate', () => {
   it('takes what the call wrote in a pause of the run for its own, and says how many', async () => {
@@ -84,14 +84,23 @@ describe('landedLate', () => {
     async (_which, until, again) => {
       const org = holding([{ at: 9 }]);
       const call = { ...ended(1, [idOf(1)]), until, unread: 'no read' };
-      const { stamps, notes } = await landedLate(org, RUN, [call], TIMES);
+      const { stamps, kept, notes } = await landedLate(org, RUN, [call], TIMES);
       expect(stamps).toEqual({});
+      expect(kept).toEqual([{ objectApiName: 'Contact', count: 1 }]);
       expect(notes).toEqual([
         expect.stringMatching(/^1 Contact .* kept as changed since: .* could not be read back/),
       ]);
       expect(notes[0].includes('Ask again once the org answers for it.')).toBe(again);
     },
   );
+
+  it('counts once a record two jobs not read back may have written', async () => {
+    const org = holding([{ at: 9 }, { at: 9 }]);
+    const unread = { until: Number.POSITIVE_INFINITY, unread: 'no read' };
+    const calls = [[1], [1, 2]].map((ids) => ({ ...ended(1, ids.map(idOf)), ...unread }));
+    const { kept } = await landedLate(org, RUN, calls, TIMES);
+    expect(kept).toEqual([{ objectApiName: 'Contact', count: 2 }]);
+  });
 
   it('asks the org nothing of a run whose every update was answered, and takes nothing it cannot read', async () => {
     const org = holding([{ at: 4 }]);

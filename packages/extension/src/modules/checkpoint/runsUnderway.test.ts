@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrgCheckpoint } from '@sandforge/shared';
+import {
+  checkpointRefusalWords,
+  type CheckpointRefusal,
+  type OrgCheckpoint,
+} from '@sandforge/shared';
 
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { CallsOut, type CallerKind, type CallGoing } from '../sync/callsOut.js';
@@ -26,6 +30,15 @@ const TAKES: RewindTakes = {
     ['Contact', { fields: [{ name: 'AccountId', referenceTo: ['Account'] }, { name: 'Email' }] }],
     ['Account', { fields: [{ name: 'OwnerId', referenceTo: ['User'] }] }],
   ]),
+};
+
+/** What a page is told of a refusal, sentence by sentence. */
+const keysOf = (refusal: CheckpointRefusal | undefined): string[] | undefined =>
+  checkpointRefusalWords(refusal?.message ?? '')?.map(({ key }) => key);
+/** The same of each call its first sentence names. */
+const callsSaidIn = (refusal: CheckpointRefusal | undefined): string[] => {
+  const calls = checkpointRefusalWords(refusal?.message ?? '')?.[0].params.calls;
+  return typeof calls === 'object' ? calls.map(({ key }) => key) : [];
 };
 
 describe('runsUnderway', () => {
@@ -51,7 +64,7 @@ describe('runsUnderway', () => {
   /** The guard, `after` the call went, on a read of the org begun `readAfter` it. */
   const asked = (
     after: number,
-    more: { readAfter?: number; takes?: RewindTakes; state?: string | Error } = {},
+    more: { readAfter?: number; takes?: RewindTakes; state?: string | Error; act?: 'undo' } = {},
   ): ReturnType<typeof runsUnderway> => {
     vi.setSystemTime(SENT + after);
     serverTime.mockClear();
@@ -79,6 +92,7 @@ describe('runsUnderway', () => {
         } as never,
       },
       readAt: new Date(SENT + AHEAD + (more.readAfter ?? after)).toISOString(),
+      ...(more.act ? { act: more.act } : {}),
       nothingDone: 'No record was written.',
       takes: more.takes ?? TAKES,
       notes: { dir },
@@ -88,7 +102,8 @@ describe('runsUnderway', () => {
   it('refuses until ten minutes after a killed Sync’s call went, by the org’s clock, and names when', async () => {
     killed('sync');
 
-    expect(await asked(4 * MINUTE)).toEqual([
+    const refused = await asked(4 * MINUTE);
+    expect(refused).toEqual([
       {
         code: 'RUN_WRITING',
         message:
@@ -101,6 +116,35 @@ describe('runsUnderway', () => {
         retryAt: '2026-10-22T15:10:00Z',
       },
     ]);
+    // Every word of it known to the page, which says it in its own language.
+    expect(checkpointRefusalWords(refused[0].message)).toEqual([
+      {
+        key: 'checkpoint.refused.underway.runsRewind',
+        params: {
+          org: 'DEV-ED',
+          calls: [
+            {
+              key: 'common.callsRunning.ofRun',
+              params: {
+                run: [{ key: 'common.callsRunning.by.sync', params: {} }],
+                call: [
+                  {
+                    key: 'common.callsRunning.noAnswer',
+                    params: {
+                      count: 200,
+                      apiName: 'Contact',
+                      until: '2026-10-22T15:10:00Z',
+                      minutes: 6,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      { key: 'checkpoint.refused.nothing.written', params: {} },
+    ]);
     expect(await asked(10 * MINUTE)).toEqual([]);
   });
 
@@ -112,6 +156,10 @@ describe('runsUnderway', () => {
       /^A run of SandForge got no answer for a call that may have written after DEV-ED was read\. Rewind again: .* No record was written\.$/,
     );
     expect(refusal).not.toHaveProperty('retryAt');
+    expect(keysOf(refusal)).toEqual([
+      'checkpoint.refused.underway.runLate',
+      'checkpoint.refused.nothing.written',
+    ]);
   });
 
   it('waits for the last of several runs, each named', async () => {
@@ -124,6 +172,21 @@ describe('runsUnderway', () => {
     expect(refusal?.message).toContain('a masking, 200 Contact record(s): ');
     expect(refusal?.message).toContain('an emptying, 1,200 Account record(s): their delete got');
     expect(refusal?.retryAt).toBe('2026-10-22T15:13:00Z');
+    expect(callsSaidIn(refusal)).toEqual([
+      'common.callsRunning.ofRun',
+      'common.callsRunning.ofRun',
+    ]);
+  });
+
+  it('refuses an undo the same way', async () => {
+    killed('seed');
+
+    const [refusal] = await asked(4 * MINUTE, { act: 'undo' });
+    expect(refusal?.message).toContain('Undone now, what they write would come after the undo.');
+    expect(keysOf(refusal)).toEqual([
+      'checkpoint.refused.underway.runsUndo',
+      'checkpoint.refused.nothing.written',
+    ]);
   });
 
   it('waits for a Bulk API job as long as the org runs it, then for a read made after its end', async () => {
@@ -146,6 +209,7 @@ describe('runsUnderway', () => {
     expect(others).toEqual([]);
     expect(early).toMatchObject({ code: 'RUN_WRITING', retryAt: '2026-10-22T15:01:30Z' });
     expect(early).not.toHaveProperty('unreadJobs');
+    expect(callsSaidIn(early)).toEqual(['common.callsRunning.ofRun']);
 
     const [late] = await asked(3 * MINUTE, { state, readAfter: MINUTE });
     expect(late?.message).toContain('Rewind again: it is read again first');
@@ -210,5 +274,6 @@ describe('runsUnderway', () => {
     writeFileSync(join(dir, name), 'not a note');
     const [refusal] = await asked(MINUTE);
     expect(refusal?.message).toContain('a run whose note does not read (');
+    expect(callsSaidIn(refusal)).toEqual(['common.callsRunning.noteUnread']);
   });
 });

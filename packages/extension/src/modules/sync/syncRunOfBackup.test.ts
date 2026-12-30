@@ -70,10 +70,7 @@ describe('syncRunOfBackup', () => {
       /^The Sync run run-1 stopped as it was writing over records .*Nothing was restored\. 1 Contact record\(s\): their update got no answer: .*ask again from /,
     );
     expect(wait).not.toHaveProperty('unreadJobs');
-    expect(restoreHeldWords(wait?.message ?? '')?.map(({ key }) => key)).toEqual([
-      'common.callsRunning.restoreSync',
-      'common.callsRunning.noAnswer',
-    ]);
+    expect(restoreHeldWords(wait?.message ?? '')?.at(-1)?.key).toBe('common.callsRunning.noAnswer');
   });
 
   it('names the job of the run the org cannot be asked about, for a person to say it has ended', async () => {
@@ -93,6 +90,12 @@ describe('syncRunOfBackup', () => {
     );
     expect(wait?.message).toContain('insufficient access rights');
     expect(wait?.unreadJobs).toEqual([JOB]);
+    // Every word of it known to the page, which says it in its own language.
+    expect(restoreHeldWords(wait?.message ?? '')?.map(({ key }) => key)).toEqual([
+      'common.callsRunning.restoreSync',
+      'common.callsRunning.nothingRestored',
+      'common.callsRunning.jobUnreadUntil',
+    ]);
   });
 
   it('dates the run by the end of the job that ran on after it', async () => {
@@ -166,11 +169,13 @@ describe('changesSince', () => {
     const late = {
       stamps: { [C1]: ago(26) },
       counts: [{ objectApiName: 'Contact', count: 1 }],
+      kept: [{ objectApiName: 'Lead', count: 2 }],
       notes: ['One record of an update that landed late.'],
     };
     expect(await changesSince({ run, late }, connection())).toMatchObject({
       of: { late: late.stamps },
       landedLate: late.counts,
+      keptLate: late.kept,
       notes: late.notes,
     });
 
@@ -179,6 +184,7 @@ describe('changesSince', () => {
       runNotKept: true,
       of: {},
       landedLate: [],
+      keptLate: [],
       notes: [],
     });
   });

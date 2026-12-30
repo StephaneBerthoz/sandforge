@@ -86,6 +86,13 @@ describe('restoreEndedWords', () => {
     );
   });
 
+  it('says how many records it kept for a job of the Sync run it could not read back', async () => {
+    const kept = { ...ENDED, keptLate: [{ objectApiName: 'Contact', count: 1200 }] };
+    expect(words(kept)).toMatch(/were kept as changed since: Contact \(1,200\)\.$/);
+    await i18n.changeLanguage('fr');
+    expect(words(kept)).toMatch(/son job Bulk API n'a pas pu être relu.* : Contact \(1\s200\)\.$/u);
+  });
+
   it('says on how many records the org no longer takes a value, of which fields, and why', async () => {
     const refused = {
       ...ENDED,

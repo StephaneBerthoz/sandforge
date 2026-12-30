@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '../../i18n';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { MaskingsWaitingTile } from './MaskingsWaitingTile';
@@ -57,6 +57,16 @@ describe('the maskings that stopped, on Home', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Masking on uat' }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('org-2');
+  });
+
+  it('reads the list again as the panel is come back to', () => {
+    render(<MaskingsWaitingTile orgs={ORGS} onOpen={vi.fn()} />);
+    expect(refetch).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('says the list could not be read, and reads it again', async () => {

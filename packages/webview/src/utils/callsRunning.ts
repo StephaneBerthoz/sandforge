@@ -1,20 +1,44 @@
-import { restoreHeldWords, type ForgeCallUnderway, type SyncNoteWords } from '@sandforge/shared';
+import {
+  RESTORE_HELD_KEYS,
+  restoreHeldWords,
+  type ForgeCallUnderway,
+  type SyncNoteValue,
+  type SyncNoteWords,
+} from '@sandforge/shared';
 
 import { formatNumber, localInstant } from './formatters';
 
 /** Translate a key with interpolation, `i18n.t` or a page's own `t`. */
 type Say = (key: string, options?: Record<string, unknown>) => string;
 
+/** What a sentence holds, itself a sentence of its own or a text. */
+const heldIn = (value: SyncNoteValue, t: Say): string | number =>
+  typeof value === 'object' ? value.map((each) => callRunningText(each, t)).join('; ') : value;
+
 /** One call the org may still be running, or whose calls they are, in the interface language. */
 export function callRunningText({ key, params }: SyncNoteWords, t: Say): string {
   const { count, apiName, until, ...held } = params;
   return t(key, {
-    ...held,
+    ...Object.fromEntries(Object.entries(held).map(([name, value]) => [name, heldIn(value, t)])),
     ...(typeof count === 'number' ? { count, formatted: formatNumber(count) } : {}),
     ...(apiName === undefined ? {} : { object: apiName }),
     // To the second: asked again within the minute it names, a wait is not over.
     ...(typeof until === 'string' ? { until: localInstant(until, 'medium') } : {}),
   });
+}
+
+/** What opens on a word of ours, not on the name of an object, which keeps its case. */
+const OPENS_ON_A_WORD: ReadonlySet<string> = new Set([
+  'common.callsRunning.ofRun',
+  'common.callsRunning.noteUnread',
+]);
+
+/** One call as a sentence of its own: its capital, and its full stop. */
+function sentenceOf(call: SyncNoteWords, t: Say): string {
+  const words = callRunningText(call, t);
+  return OPENS_ON_A_WORD.has(call.key)
+    ? `${words.charAt(0).toLocaleUpperCase()}${words.slice(1)}.`
+    : `${words}.`;
 }
 
 /**
@@ -25,11 +49,11 @@ export function callRunningText({ key, params }: SyncNoteWords, t: Say): string 
  */
 export function restoreHeldText(code: string | null, message: string, t: Say): string | undefined {
   if (code !== 'RESTORE_CALL_UNDERWAY') return undefined;
-  const [whose, ...calls] = restoreHeldWords(message) ?? [];
-  if (whose === undefined) return undefined;
-  return [callRunningText(whose, t), ...calls.map((call) => `${callRunningText(call, t)}.`)].join(
-    ' ',
-  );
+  return restoreHeldWords(message)
+    ?.map((each) =>
+      RESTORE_HELD_KEYS.has(each.key) ? callRunningText(each, t) : sentenceOf(each, t),
+    )
+    .join(' ');
 }
 
 /** The calls of one object, as one: their rows, when the last one went, and when it is over. */

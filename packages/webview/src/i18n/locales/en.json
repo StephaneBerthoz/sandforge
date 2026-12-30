@@ -331,6 +331,7 @@
       "shortUnsaidUncounted": "{{object}}, the first {{held}}",
       "leftMasked": "On person accounts, what it put back of {{second}} (slices: {{slices}}) is still masked: that backup was taken once {{first}} was masked. Restore {{first}} (slices: {{missing}}) after it: its backup holds the names, emails, phones and addresses from before.",
       "landedLate": "An update of the Sync run got no answer. The records its user last changed while the org could still be running it were taken for what that update wrote, not for changes made since: {{objects}}.",
+      "keptLate": "An update of the Sync run got no answer, and its Bulk API job could not be read back. The records it may have written after the run were kept as changed since: {{objects}}.",
       "maskingCounts": "The masking its backup was taken for still counts: a rewind, an undo and a replay still ask about it.",
       "more": "The Backups tab of DataOps says what is left as it was, or could not be read back, and why."
     },
@@ -465,8 +466,32 @@
       "jobWorking": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, is still running in the org; try again once it has ended",
       "jobUnread": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it",
       "jobUnreadUntil": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it, or from {{until}} on, when no job of that day is left",
-      "restoreSync": "The Sync run this backup was taken for stopped as it was writing over these records, and the org may still be writing them: its values would come back over the restored ones. Nothing was restored.",
-      "restoreMasking": "A masking of this org stopped as it was writing over records this backup holds, and the org may still be writing them: it would mask them again over the restored values. Nothing was restored."
+      "jobPriced": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, could not be read back ({{why}}); by its size, it will have ended by {{until}}: try again from then on",
+      "ofRun": "{{run}}, {{call}}",
+      "restoreSync": "The Sync run this backup was taken for stopped as it was writing over these records, and the org may still be writing them: its values would come back over the restored ones.",
+      "restoreMasking": "A masking of this org stopped as it was writing over records this backup holds, and the org may still be writing them: it would mask them again over the restored values.",
+      "restoreRestore": "A restore of this org stopped as it was putting back records this backup holds, and the org may still be writing them: the values of that restore would come over those of this one.",
+      "restoreRun": "A run stopped as it was writing to this org, which may still be writing what it was sent, over the restored values.",
+      "restoreOther": "A run of SandForge got no answer for a call over records of an object this backup holds, and the org may still be running it: what it writes would come after the restored values.",
+      "nothingRestored": "Nothing was restored.",
+      "jobNotNoted": "Bulk API job {{job}} could not be noted as ended on this computer ({{why}}).",
+      "by": {
+        "sync": "a Sync run",
+        "realtime": "a Real-Time session",
+        "seed": "a Seed run",
+        "empty": "an emptying",
+        "masking": "a masking",
+        "restore": "a restore",
+        "clone": "a clone",
+        "load": "a Frozen Dataset load",
+        "removal": "the deletion of what a run wrote",
+        "cleanup": "a cleanup",
+        "erasure": "an erasure",
+        "rewind": "a rewind",
+        "undo": "the undo of a rewind",
+        "emptyUndo": "the undo of an emptying",
+        "autopilot": "an Autopilot copy"
+      }
     },
     "restoreToasts": {
       "title": "Restore",
@@ -4608,7 +4633,6 @@
     "refused": {
       "busy": "Another backup, restore or masking is under way on this org: wait for it to end, then try again.",
       "busySlices": "A masking run in slices is writing to this org, and holds its backups and restores until it ends. Wait for it, or stop it: once stopped, “{{resume}}” masks the rest, and “{{abandon}}” gives the run up.",
-      "duplicate": "This was asked twice: the first request goes on, and this one did nothing.",
       "access": "Nothing was written: the connected user may not write all it would. What they lack: {{denied}}. Give it to them in a permission set, or connect as a user who has it.",
       "accessFields": "the edit of {{fields}} on {{apiName}}",
       "accessObject": "the write of {{apiName}} records",
@@ -12223,6 +12247,8 @@
         "noAnswer": "{{org}} did not answer ({{why}}): try again once it answers.",
         "recordRefused": "{{org}} would not show its Organization record ({{why}}): reading it takes the View Setup and Configuration permission, which the user SandForge connects as lacks. Give it to them, or connect as a user who has it.",
         "unreached": "{{org}} could not be reached ({{why}}). Check the network of this machine, then try again. Where it goes out through a proxy, HTTPS_PROXY names it.",
+        "lost": "{{org}} was not reached: the connection was lost before the call was sent. Check the network of this machine, then try again. Where it goes out through a proxy, HTTPS_PROXY names it.",
+        "lostByProxy": "{{org}} was not reached: the proxy this machine goes through closed the connection before the call was sent. Try again in a moment. If it happens again, ask whoever runs that proxy why it closes connections to *.salesforce.com.",
         "proxy": "{{org}} was not reached: the proxy this machine goes through stopped the call ({{why}}). Check its address, its user and its password, or ask whoever runs it to allow *.salesforce.com on port 443, then try again.",
         "proxySilent": "{{org}} was not reached: the proxy this machine goes through hung up without an answer. Check its address, or empty HTTPS_PROXY where this machine needs no proxy, then try again.",
         "proxyUnreadable": "{{org}} was not reached: the user or the password in the address of the proxy holds a special character written as it is, and the address cannot be read. Write each one as its %XX code (%23 for #, %2F for /, %3F for ?), then try again.",
@@ -12422,6 +12448,9 @@
       },
       "underway": {
         "undo": "{{org}} may not be through with the rewind: {{calls}}. Undone now, the rewind would write over what its undo put back.",
+        "runsRewind": "{{org}} has not answered every call of the SandForge runs that wrote to it, and may still be running them: {{calls}}. Rewound now, what they write would come after the rewind.",
+        "runsUndo": "{{org}} has not answered every call of the SandForge runs that wrote to it, and may still be running them: {{calls}}. Undone now, what they write would come after the undo.",
+        "runLate": "A SandForge run got no answer for a call that may have written after {{org}} was read. Rewind again: it is read again first.",
         "remaking_one": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} record again, which Salesforce may still be running, ten minutes at most after it went: made again now, it would be there twice. Rewind again from {{until}} on, in about {{minutes}} min.",
         "remaking_other": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} records again, which Salesforce may still be running, ten minutes at most after it went: made again now, they would be there twice. Rewind again from {{until}} on, in about {{minutes}} min.",
         "remade_one": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} record again, which Salesforce may have written after {{org}} was read. Rewind again: it is read again first.",
@@ -13424,6 +13453,7 @@
     "relationsInTheWay_one": "{{formatted}} relation to an account that stays, of a contact that goes with them: where Salesforce refuses an account for it, it is deleted first, and Salesforce never brings one back from the recycle bin.",
     "relationsInTheWay_other": "{{formatted}} relations to accounts that stay, of contacts that go with them: where Salesforce refuses an account for one, they are deleted first, and Salesforce never brings one back from the recycle bin.",
     "secondTry": "Refused at first, sent again once the rest had gone: {{outcomes}}.",
+    "refusedAgain": "Refused again once the rest had gone. {{why}}",
     "became": {
       "deleted_one": "{{formatted}} deleted",
       "deleted_other": "{{formatted}} deleted",
@@ -13431,6 +13461,8 @@
       "gone_other": "{{formatted}} already gone",
       "held_one": "{{formatted}} kept for records that stay",
       "held_other": "{{formatted}} kept for records that stay",
+      "unread_one": "{{formatted}} kept, as what hangs from it could not be read",
+      "unread_other": "{{formatted}} kept, as what hangs from them could not be read",
       "refused_one": "{{formatted}} still refused",
       "refused_other": "{{formatted}} still refused"
     },
@@ -13453,7 +13485,8 @@
       "jobOpen": "Bulk API job {{job}}, which carries them, is open and was never closed; it does nothing unless it is closed, and is ended when read again from {{until}} on",
       "jobWorking": "Bulk API job {{job}}, which carries them, is still running in the org; try again once it has ended",
       "jobUnread": "Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it",
-      "jobUnreadUntil": "Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it, or from {{until}} on, when no job of that day is left"
+      "jobUnreadUntil": "Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it, or from {{until}} on, when no job of that day is left",
+      "jobPriced": "Bulk API job {{job}}, which carries them, could not be read back ({{why}}); by its size, it will have ended by {{until}}: try again from then on"
     },
     "rewind": {
       "noValues": "The checkpoint holds no values of it.",

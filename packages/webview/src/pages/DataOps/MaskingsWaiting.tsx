@@ -11,6 +11,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
+import { usePanelReturn } from '../../hooks/usePanelReturn';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -246,7 +247,12 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
     { orgId },
     { errorType: 'dataops:error' },
   );
-  const toCount = list.data?.maskings.some(isToCount) ?? false;
+  /** The ones whose records left are to be counted in the org. */
+  const uncounted = (list.data?.maskings ?? [])
+    .filter(isToCount)
+    .map(({ id }) => id)
+    .join();
+  const toCount = uncounted !== '';
   const counts = useBridgeQuery<DataOpsMaskingsWaitingResponse['payload']>(
     'dataops:maskings-waiting',
     { orgId, count: true },
@@ -266,6 +272,14 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
     }
     wasBusy.current = busy;
   }, [busy, refetch, recount, toCount]);
+  // Another VS Code window, or the command line, may have stopped, resumed or given up one meanwhile.
+  usePanelReturn(refetch);
+  const counted = useRef('');
+  useEffect(() => {
+    // The first are counted by the query itself; others, met since, are asked for.
+    if (uncounted !== '' && counted.current !== '' && counted.current !== uncounted) recount();
+    counted.current = uncounted;
+  }, [uncounted, recount]);
   const unread = useHeldFailure(list.error, list.loading);
 
   /** What one left once the org answered, by its id alone: the list is what says the rest of it. */

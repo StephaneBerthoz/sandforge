@@ -228,10 +228,24 @@ const IN_PLACE: ReadonlyArray<
   [`${NOT_READ}reset`, 'relationsNotRead', 'core/removal/contactRelations.ts', [NOT_READ]],
   [`${NOT_DELETED}reset`, 'relationsNotDeleted', 'core/removal/contactRelations.ts', [NOT_DELETED]],
   [
-    `${AGAIN}: 4 deleted, 1 already gone, 2 kept for records that stay, 3 refused again.`,
+    `${AGAIN}: 4 deleted, 1 already gone, 2 kept for records that stay, 5 kept, what hangs from ` +
+      'them not read, 3 refused again.',
     'secondTry',
     FORGE,
-    [AGAIN, ' deleted', ' already gone', ' kept for records that stay', ' refused again'],
+    [
+      AGAIN,
+      ' deleted',
+      ' already gone',
+      ' kept for records that stay',
+      ' kept, what hangs from them not read',
+      ' refused again',
+    ],
+  ],
+  [
+    'Refused again once the rest had gone. DELETE_FAILED: held',
+    'refusedAgain',
+    FORGE,
+    ['Refused again once the rest had gone. '],
   ],
   [`Not checked: 4 ${UNCHECKED}${TOOK}.`, 'notChecked', PASS, ['Not checked: ', UNCHECKED, TOOK]],
   [`Not checked: 4 ${UNCHECKED}${TOOK} — reset`, 'notCheckedWhy', PASS, [TOOK]],
@@ -357,7 +371,7 @@ const IN_PLACE: ReadonlyArray<
 /** What is said of the records of a call the org may still be running, by what its job answers. */
 async function whyOf(
   doing: 'delete' | 'update' | 'undelete' | 'insert',
-  job?: { state: string } | 'unread',
+  job?: { state: string } | 'unread' | 'gone',
 ): Promise<string> {
   const now = Date.parse('2026-12-01T08:00:00Z');
   const at = new Date(now - 60_000).toISOString();
@@ -368,6 +382,7 @@ async function whyOf(
     ...(job === undefined ? {} : { job: '750000000000001AAA' }),
   };
   const check = async () => {
+    if (job === 'gone') throw Object.assign(new Error('no such job'), { errorCode: 'NOT_FOUND' });
     if (typeof job !== 'object') throw new Error('ECONNRESET');
     return { state: job.state, createdDate: at };
   };
@@ -402,6 +417,8 @@ const CALLS: ReadonlyArray<readonly [key: string, doing: Doing, job: Job]> = [
   ['call.jobOpen', 'update', { state: 'Open' }],
   ['call.jobWorking', 'delete', { state: 'InProgress' }],
   ['call.jobWorking', 'update', { state: 'InProgress' }],
+  ['call.jobPriced', 'delete', 'gone'],
+  ['call.jobPriced', 'update', 'gone'],
   ['call.jobUnreadUntil', 'delete', 'unread'],
   ['call.jobUnreadUntil', 'update', 'unread'],
 ];

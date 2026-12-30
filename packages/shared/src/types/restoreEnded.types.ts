@@ -98,6 +98,12 @@ export interface RestoreEndedShort {
    */
   landedLate?: Array<{ objectApiName: string; count: number }>;
   /**
+   * Of a Sync run's backup, the records of each object it kept as changed
+   * since, a job of the run that may have written them not read back; absent
+   * when there is none.
+   */
+  keptLate?: Array<{ objectApiName: string; count: number }>;
+  /**
    * What the maskings left stopped were told of the records put back, or could
    * not be, and what the duplicate rules wrote.
    */

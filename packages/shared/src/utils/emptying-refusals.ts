@@ -8,7 +8,7 @@
  * reads both.
  */
 
-import { CALLS_RUNNING } from './calls-running.js';
+import { CALLS_RUNNING, CALLS_RUNNING_LISTS } from './calls-running.js';
 import {
   wording,
   wordsIn,
@@ -220,7 +220,7 @@ const REFUSALS: readonly Wording[] = [
   wording(
     'dataopsEmpty.refused.undoWaits',
     'The emptying {{runId}} was cut off as it deleted, and the org may not be through: ' +
-      '{{calls:calls}}. Undone now, it would end as undone, and they would go to the recycle bin ' +
+      '{{calls:running}}. Undone now, it would end as undone, and they would go to the recycle bin ' +
       'after it.',
   ),
   wording(
@@ -275,7 +275,11 @@ const CHANGED: readonly Wording[] = [
 ];
 
 /** What changed, and the deletes an undo waits for. */
-const LISTS: WordingLists = { changed: CHANGED, calls: CALLS_RUNNING };
+const LISTS: WordingLists = {
+  changed: CHANGED,
+  running: CALLS_RUNNING,
+  ...CALLS_RUNNING_LISTS,
+};
 
 /**
  * What a refusal of an emptying says, for a panel to say it in its own

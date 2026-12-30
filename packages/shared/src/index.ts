@@ -592,7 +592,7 @@ export {
   type CheckpointRefusalValue,
   type CheckpointRefusalWords,
 } from './utils/checkpoint-refusals.js';
-export { callsRunningKeys, restoreHeldWords } from './utils/calls-running.js';
+export { callsRunningKeys, RESTORE_HELD_KEYS, restoreHeldWords } from './utils/calls-running.js';
 export { rowNoteKeys, rowNoteWords, type RowNoteWords } from './utils/row-notes.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';

@@ -31,6 +31,8 @@ export interface RestoreEnding {
   leftMasked?: RestoreLeftMasked;
   /** Of each object, the records it took for what an update of the Sync run wrote late. */
   landedLate: NonNullable<RestoreEndedShort['landedLate']>;
+  /** Of each object, the records it kept for a job of the Sync run it could not read back. */
+  keptLate: NonNullable<RestoreEndedShort['keptLate']>;
   /** What else it says, by the codes of the notifications that say it alone; none for nothing. */
   notices: ReadonlyArray<Partial<RestoreNotice>>;
 }
@@ -72,7 +74,7 @@ export function restoreEndedOf(
   ending: RestoreEnding,
 ): RestoreEndedShort {
   const { cancelled, errors, shortfall, valuesRefused, leftRecords, maskingCounts } = ending;
-  const { leftMasked, landedLate } = ending;
+  const { leftMasked, landedLate, keptLate } = ending;
   const [refusal] = errors;
   const notices = noticesLeft(ending.notices);
   const listed =
@@ -103,6 +105,7 @@ export function restoreEndedOf(
     ...(listed ? { listed: true as const } : {}),
     ...(leftMasked ? { leftMasked } : {}),
     ...(landedLate.length > 0 ? { landedLate } : {}),
+    ...(keptLate.length > 0 ? { keptLate } : {}),
     ...(notices.length > 0 ? { notices } : {}),
   };
 }
