@@ -134,7 +134,7 @@ A choice holds for what it was made on. Give the form another record, another or
 | the values and record types mapped, the default values, the texts cut to the length | kept                    | dropped            | dropped            | kept                    |
 | the owners, and the fields written under another name                               | kept                    | dropped            | dropped            | kept                    |
 
-**ALL** is a graph of its own: going to it, or back from it, counts as another record. The personal fields ticked on Review are chosen again by each discovery.
+Back on the first record after another one, its graph starts whole too: save the choice in a template to keep it. **ALL** is a graph of its own: going to it, or back from it, counts as another record. The personal fields ticked on Review are chosen again by each discovery.
 
 What a template sets, and what a past run put back in the form from **History** had, was set on purpose: it goes with every record and every org until you drop it.
 
