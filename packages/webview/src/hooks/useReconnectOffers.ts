@@ -4,6 +4,9 @@ import { offerReconnect, withdrawReconnect } from '../bridge/offerReconnect';
 import { isRequestFromHere } from '../bridge/sendBridgeMessage';
 import { useOrgStore } from '../stores/useOrgStore';
 
+/** What a Real-Time session that did not start, or could not be reopened, is said by: no error. */
+const SESSION_SAID: ReadonlySet<string> = new Set(['realtime:started', 'realtime:status:response']);
+
 /**
  * Offers the Reconnect of an org whose session ended, for every page of the
  * panel, and takes it back once the org is reconnected.
@@ -22,7 +25,8 @@ export function useReconnectOffers(): void {
       const data = event.data as (BaseMessage & { payload?: unknown }) | undefined;
       const payload = data?.payload as Record<string, unknown> | undefined;
       const ended = data?.type === 'operation:failed';
-      if (typeof data?.type !== 'string' || !(ended || data.type.endsWith(':error'))) return;
+      if (typeof data?.type !== 'string') return;
+      if (!ended && !data.type.endsWith(':error') && !SESSION_SAID.has(data.type)) return;
       const request = ended ? payload?.operationId : data.correlationId;
       if (typeof request === 'string' && request !== '' && !isRequestFromHere(request)) return;
       offerReconnect(payload);

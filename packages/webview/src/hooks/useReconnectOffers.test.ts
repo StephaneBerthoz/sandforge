@@ -64,6 +64,19 @@ describe('useReconnectOffers', () => {
     expect(offered()).toEqual(['uat']);
   });
 
+  it('offers it for a Real-Time session that did not start, or could not be reopened', () => {
+    renderHook(() => useReconnectOffers());
+
+    posted('realtime:started', 'asked-by-another-panel', { ...ended, success: false });
+    expect(offered()).toEqual([]);
+    posted('realtime:started', sendBridgeMessage('realtime:start'), { ...ended, success: false });
+    expect(offered()).toEqual(['uat']);
+
+    act(() => useNotificationStore.setState({ notifications: [] }));
+    posted('realtime:status:response', undefined, { ...ended, status: 'error' });
+    expect(offered()).toEqual(['uat']);
+  });
+
   it('offers nothing for the request of another panel, nor for an answer that is no error', () => {
     renderHook(() => useReconnectOffers());
 

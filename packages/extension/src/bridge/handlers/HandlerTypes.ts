@@ -1,6 +1,7 @@
 import type {
   BaseMessage,
   ConnectionFacts,
+  ConnectionTold,
   ExtensionToWebViewType,
   NotificationAction,
   PayloadOf,
@@ -699,7 +700,7 @@ function targetLostOf(err: ForgeTargetLostError): ConnectionFailure {
 }
 
 /** What the panel words `connection` by, and offers Reconnect on its org for, as an error's payload carries it. */
-function toldOf(connection: ConnectionFailure | undefined): Record<string, unknown> {
+function toldOf(connection: ConnectionFailure | undefined): ConnectionTold {
   if (connection === undefined) return {};
   const { orgId, facts, said, sessionEnded, targetLost } = connection;
   return {
@@ -707,16 +708,17 @@ function toldOf(connection: ConnectionFailure | undefined): Record<string, unkno
     ...(facts ? { connection: facts } : {}),
     ...(said !== undefined ? { said } : {}),
     // Offers Reconnect on that org, under whatever code the error came.
-    ...(sessionEnded ? { sessionEnded: true } : {}),
+    ...(sessionEnded ? { sessionEnded: true as const } : {}),
     ...(targetLost ? { targetLost } : {}),
   };
 }
 
 /**
- * The same of `err`, with its code, for a run whose failure the panel hears
- * of in `operation:failed` alone; nothing of an error that is no connection's.
+ * The same of `err`, with its code, for a failure the panel hears of in
+ * another message than the error of its request: the end of an operation, a
+ * session that did not start; nothing of an error that is no connection's.
  */
-export function connectionToldOf(err: unknown): Record<string, unknown> {
+export function connectionToldOf(err: unknown): ConnectionTold {
   const connection = connectionFailureOf(err);
   return { ...(connection?.code ? { code: connection.code } : {}), ...toldOf(connection) };
 }

@@ -14,3 +14,22 @@ export interface ConnectionFacts {
   /** The HTTP status that was answered. */
   status?: number;
 }
+
+/**
+ * What an answer of the bridge says of a connection that failed it, beside the
+ * host's own words: by these the panel says it in the interface language, and
+ * offers what renews a session that ended.
+ */
+export interface ConnectionTold {
+  /** The code the panel words it by; none where the host's own words are kept. */
+  code?: string;
+  /** The org it failed on. */
+  orgId?: string;
+  connection?: ConnectionFacts;
+  /** The host's words before what it says of the session. */
+  said?: string;
+  /** Set when the org takes the session no longer. */
+  sessionEnded?: true;
+  /** What took the target of a clone stopped part way, and the code it is worded by. */
+  targetLost?: { loss: string; code?: string };
+}

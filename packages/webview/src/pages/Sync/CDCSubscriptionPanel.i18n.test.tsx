@@ -20,6 +20,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 /* `t` echoes its key, so any label still hardcoded in the component shows up
    as English prose instead of a key. */
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => undefined },
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { changeLanguage: vi.fn(), language: 'en' },

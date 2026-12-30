@@ -1,6 +1,7 @@
 import type {
   BaseMessage,
   ConflictStrategy,
+  ConnectionTold,
   GuardDecision,
   PayloadOf,
   RealTimeApplyObject,
@@ -12,6 +13,7 @@ import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.
 import {
   buildResponse,
   bulkManagerOf,
+  connectionToldOf,
   PRODUCTION_GUARD_MISSING,
   productionGuardMissingError,
   robustnessConfigOf,
@@ -557,12 +559,12 @@ export class RealtimeHandler implements DomainHandler {
    * with its orgs and what it writes, as an answer to `realtime:status` names
    * them. Nothing asked, so nothing is correlated.
    */
-  private pushStatus(snapshot: SessionSnapshot, asked: SessionAsked): void {
+  private pushStatus(snapshot: SessionSnapshot, asked: SessionAsked, lostTo?: unknown): void {
     const message: BaseMessage & { payload: PayloadOf<'realtime:status:response'> } = {
       id: this.deps.nextId(),
       type: 'realtime:status:response',
       timestamp: Date.now(),
-      payload: { ...snapshot, ...askedNamed(asked) },
+      payload: { ...snapshot, ...askedNamed(asked), ...connectionToldOf(lostTo) },
     };
     this.deps.broker.postToWebview(message);
   }
@@ -591,6 +593,7 @@ export class RealtimeHandler implements DomainHandler {
     const held = this.current.session.heldChanges().slice(-HELD_SHOWN_MAX);
     return {
       ...this.current.session.snapshot(),
+      ...connectionToldOf(this.current.session.lostTo()),
       ...askedNamed(this.current),
       ...(masked.length > 0 ? { encryptedLeftOut: masked } : {}),
       ...(held.length > 0 ? { held: held.map(heldAsShown) } : {}),
@@ -721,7 +724,7 @@ export class RealtimeHandler implements DomainHandler {
   private async handleStart(msg: InboundRequest): Promise<void> {
     const parsed = validatePayload(realtimeStartPayloadSchema, msg, 'realtime:error', this.deps);
     if (!parsed) return;
-    const refuse = (error: string): void => {
+    const refuse = (error: string, told: ConnectionTold = {}): void => {
       this.post(
         buildResponse(this.deps, msg, 'realtime:started', {
           success: false,
@@ -729,6 +732,7 @@ export class RealtimeHandler implements DomainHandler {
           refused: [],
           notes: [],
           error,
+          ...told,
         }),
       );
     };
@@ -956,7 +960,7 @@ export class RealtimeHandler implements DomainHandler {
               // tab lists it for removal as it hears.
               finish(snapshot.error);
               void endRun().then(() => {
-                if (held()) this.pushStatus(snapshot, asked);
+                if (held()) this.pushStatus(snapshot, asked, session.lostTo());
               });
             },
           },
@@ -1057,7 +1061,7 @@ export class RealtimeHandler implements DomainHandler {
         }),
       );
     } catch (err: unknown) {
-      refuse(extractErrorMessage(err));
+      refuse(extractErrorMessage(err), connectionToldOf(err));
     } finally {
       if (this.starting === start) this.starting = undefined;
     }

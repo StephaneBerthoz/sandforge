@@ -1,4 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
+import type { ConnectionTold } from '../connectionFacts.types.js';
 import type { ConflictStrategy, RealTimeSyncMetrics } from '../sync.types.js';
 
 /**
@@ -216,7 +217,7 @@ export interface RealTimeStartedResponse extends BaseMessage {
      */
     encryptedLeftOut?: Array<{ objectApiName: string; fields: string[]; encryptedUnread?: string }>;
     error?: string;
-  };
+  } & ConnectionTold;
 }
 
 /** Response confirming a real-time sync session has stopped. */
@@ -309,7 +310,7 @@ export interface RealTimeStatusResponse extends BaseMessage {
      * were pushed. Absent when it holds none, and from a status nothing asked.
      */
     held?: RealTimeHeldChange[];
-  };
+  } & ConnectionTold;
 }
 
 /** Response containing real-time sync metrics, `null` while no session has run. */

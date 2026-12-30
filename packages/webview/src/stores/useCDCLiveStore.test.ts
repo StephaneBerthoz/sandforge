@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from '@sandforge/shared';
 import { useCDCLiveStore } from './useCDCLiveStore';
 import type { CDCFeedEvent, CDCSettledEvent } from './useCDCLiveStore';
 import { unresolvedCount, useConflictStore } from './useConflictStore';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../test/orgNotReached';
 
 /** Envelope shape posted to the extension host (see sendBridgeMessage). */
 interface PostedEnvelope {
@@ -579,6 +580,54 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().error).toBe(
       'Invalid payload — apply: Every applied object must be watched.',
     );
+  });
+
+  it('says in the words of the page that a certificate kept its start from an org', () => {
+    useCDCLiveStore.getState().setWatchedObjects(['Lead']);
+    useCDCLiveStore.getState().startStream();
+    const { payload } = mockPostMessage.mock.calls[0][0] as PostedEnvelope & {
+      payload: { id: string };
+    };
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'realtime:error', correlationId: payload.id, payload: CERTIFICATE_REFUSED },
+      }),
+    );
+
+    expect(useCDCLiveStore.getState().error).toBe(CERTIFICATE_REFUSED_SAID);
+  });
+
+  it('says so of a start the host answers as refused', () => {
+    const { message, code, connection } = CERTIFICATE_REFUSED;
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'realtime:started',
+          payload: { success: false, error: message, code, connection },
+        },
+      }),
+    );
+
+    expect(useCDCLiveStore.getState()).toMatchObject({
+      status: 'error',
+      error: CERTIFICATE_REFUSED_SAID,
+    });
+  });
+
+  it('says after what the host says of a session it could not reopen what kept it from the org', () => {
+    const { code, connection } = CERTIFICATE_REFUSED;
+    const error = 'The connection was closed and could not be reopened.';
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'realtime:status:response',
+          payload: { status: 'error', sessionId: 'session-9', error, code, connection },
+        },
+      }),
+    );
+
+    expect(useCDCLiveStore.getState().error).toBe(`${error} ${CERTIFICATE_REFUSED_SAID}`);
   });
 
   it('learns the session a reloaded panel did not start, and what went wrong with it', () => {

@@ -16,6 +16,7 @@ import type { DescribedField, OrgReader } from '../../modules/realtime/RealtimeA
 import type { OperationOutcome } from '../../modules/sync/DataSync.js';
 import { ContactPointNeutralizer } from '../../modules/forge/stages/ContactPointNeutralizer.js';
 import { sayIn } from '../../test/sayIn.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 
 /** Config store held in memory, with the category reads SyncConfigStore makes. */
 function memoryConfigStore() {
@@ -789,6 +790,57 @@ describe('RealtimeHandler', () => {
     );
 
     expect(String(ofType('realtime:started')[0].payload.error)).toContain('no longer exists');
+  });
+
+  it('answers a start a certificate kept from an org with what the page words it by', async () => {
+    const { handler, access, ofType } = setup();
+    vi.mocked(access.openTransport).mockRejectedValue(
+      new OrgConnectionError(
+        'CERTIFICATE_NOT_TRUSTED',
+        'org-source',
+        '"UAT" was not reached.',
+        undefined,
+        { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+      ),
+    );
+
+    await handler.handle(start());
+
+    expect(ofType('realtime:started')[0].payload).toMatchObject({
+      success: false,
+      code: 'CERTIFICATE_NOT_TRUSTED',
+      orgId: 'org-source',
+      connection: { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+    });
+  });
+
+  it('tells the page the session that ended, of one that could not be reopened for it', async () => {
+    const { handler, access, transport, ofType } = setup();
+    await handler.handle(start());
+    vi.mocked(access.openTransport).mockRejectedValue(
+      new OrgConnectionError('ORG_AUTH_EXPIRED', 'org-source', 'expired', undefined, {
+        org: 'UAT',
+      }),
+    );
+
+    transport.goDown('401::Authentication invalid');
+    await vi.advanceTimersByTimeAsync(0);
+    // Trying again, it says nothing of why yet.
+    expect(ofType('realtime:status:response').at(-1)?.payload).not.toHaveProperty('code');
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    const ended = {
+      status: 'error',
+      code: 'ORG_AUTH_EXPIRED',
+      orgId: 'org-source',
+      connection: { org: 'UAT' },
+      sessionEnded: true,
+    };
+    expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject(ended);
+    // A panel opened again since is told it as well.
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject(ended);
+    await handler.dispose();
   });
 
   it('writes through a saved configuration between the same orgs', async () => {

@@ -160,6 +160,8 @@ export class RealtimeSession {
   /** What its deletions leave its removal unable to undo: see {@link sayDeletions}. */
   private deletionNotes: string[] = [];
   private error: string | undefined;
+  /** What the last attempt to reopen its connection failed on: see {@link lostTo}. */
+  private notReopenedFor: unknown;
   private stopped = false;
   /** Settles {@link halted}: called by {@link stop}. */
   private halt: () => void = () => {};
@@ -299,6 +301,15 @@ export class RealtimeSession {
       notes: [...this.notes, ...this.limitNotes, ...this.priceNotes(), ...this.deletionNotes],
       ...(this.error ? { error: this.error } : {}),
     };
+  }
+
+  /**
+   * What kept its connection from being opened again, once it gave up: a
+   * session that ended, a certificate refused. The reason it was closed for,
+   * which its words give, says none of it, nor what to do.
+   */
+  lostTo(): unknown {
+    return this.state === 'error' ? this.notReopenedFor : undefined;
   }
 
   /**
@@ -610,6 +621,7 @@ export class RealtimeSession {
   private async reconnect(reason: string): Promise<void> {
     if (this.stopped || this.state !== 'syncing') return;
     this.state = 'connecting';
+    this.notReopenedFor = undefined;
     this.error = this.say(SESSION_TEXTS.reconnecting, { reason });
     this.deps.sink.status(this.snapshot());
     this.closeSubscription();
@@ -638,6 +650,7 @@ export class RealtimeSession {
         }
         this.closeSubscription();
       } catch (err: unknown) {
+        this.notReopenedFor = err;
         this.deps.log(`[WARN] realtime reconnect failed: ${extractErrorMessage(err)}`);
       }
     }

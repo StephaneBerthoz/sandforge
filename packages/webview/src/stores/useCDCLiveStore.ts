@@ -13,6 +13,8 @@ import type {
 } from '@sandforge/shared';
 import { isExtensionMessage } from '../bridge/extensionMessage';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
+import i18n from '../i18n';
+import { codedErrorWords } from '../utils/runCheckpoint';
 import { decisionAnswered, decisionDropped, useConflictStore } from './useConflictStore';
 
 /** A single event in the live CDC feed, displayed in the WebView. */
@@ -489,6 +491,10 @@ function conflictOf(held: Partial<RealTimeHeldChange>): UIConflict {
   };
 }
 
+/** What an answer says of an org that was not reached, in the interface language. */
+const said = (payload: unknown): string | undefined =>
+  codedErrorWords(payload, (key, options) => i18n.t(key, options));
+
 /**
  * Message listener for CDC events from the extension.
  * Listens for realtime:event, realtime:events-batch, realtime:outcomes, realtime:started,
@@ -561,7 +567,7 @@ function handleExtensionMessage(event: MessageEvent): void {
         refused: started?.refused ?? [],
         notes: started?.notes ?? [],
         encryptedLeftOut: started?.encryptedLeftOut ?? [],
-        error: started?.error ?? null,
+        error: (opened ? undefined : said(started)) ?? started?.error ?? null,
         pendingStartId: null,
       });
       // What a session this panel did not ask for watches and writes, and
@@ -586,7 +592,7 @@ function handleExtensionMessage(event: MessageEvent): void {
       if (pending && msg.correlationId === pending) {
         useCDCLiveStore.setState({
           status: 'error',
-          error: msg.payload?.message ?? null,
+          error: said(msg.payload) ?? msg.payload?.message ?? null,
           pendingStartId: null,
         });
       }
@@ -657,9 +663,9 @@ function handleExtensionMessage(event: MessageEvent): void {
       if (response.status) {
         useCDCLiveStore.setState({
           status: response.status,
-          // The host's words on a session that went wrong, and nothing once
-          // it works again.
-          error: response.error ?? null,
+          // The host's words on a session that went wrong, then what kept its
+          // connection from being opened again, and nothing once it works.
+          error: [response.error, said(response)].filter(Boolean).join(' ') || null,
           // One that gave up is over, though the changes it holds are kept.
           ...(response.status === 'error' ? picksOfAnotherPair() : {}),
         });
