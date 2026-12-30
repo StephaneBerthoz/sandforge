@@ -5316,6 +5316,7 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect((error as FrozenLoadCancelledError).written.left).toEqual({
         records: [],
         lookups: [{ objectApiName: 'ObjA__c', field: 'B__c', records: 3 }],
+        statuses: [],
       });
       expect((error as Error).message).toBe(
         'The load was cancelled after it had created 4 record(s) (ObjA__c: 3, ObjB__c: 1). ' +
@@ -5342,6 +5343,7 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect((error as FrozenLoadCancelledError).written.left).toEqual({
         records: [],
         lookups: [{ objectApiName: 'ObjA__c', field: 'B__c', records: 1 }],
+        statuses: [],
       });
     });
 
@@ -5387,33 +5389,38 @@ describe('FrozenDatasetLoader — a cancel', () => {
       ]);
     });
 
+    /** Orders the source had activated: they go in as drafts, and take their status last. */
+    const ordersPastDraft = (records: number): FrozenDataset => ({
+      datasetVersion: '1.0.0',
+      objects: [
+        {
+          objectApiName: 'Order',
+          records: Array.from({ length: records }, (_, i) => ({
+            referenceId: `Order-00000${i + 1}`,
+            fields: { Name: `Repair ${i + 1}`, Status: 'Activated' },
+          })),
+        },
+      ],
+      recordTypes: {},
+      personContactSidecar: [],
+    });
+    /** The statuses of an order, as the target lists them. */
+    const orderStatuses = async (_org: string, soql: string) =>
+      soql.includes('FROM OrderStatus')
+        ? [
+            { ApiName: 'Activated', StatusCode: 'Activated' },
+            { ApiName: 'Draft', StatusCode: 'Draft' },
+          ]
+        : [];
+
     it('ends the statuses stopped when the cancel cuts their write short, saying what it applied and what it kept back', async () => {
-      const dataset: FrozenDataset = {
-        datasetVersion: '1.0.0',
-        objects: [
-          {
-            objectApiName: 'Order',
-            records: [1, 2].map((n) => ({
-              referenceId: `Order-00000${n}`,
-              fields: { Name: `Repair ${n}`, Status: 'Activated' },
-            })),
-          },
-        ],
-        recordTypes: {},
-        personContactSidecar: [],
-      };
+      const dataset = ordersPastDraft(2);
       const stop = new AbortController();
       const progress: FrozenLoadProgressEvent[] = [];
       const deps = makeDeps({
         dataset,
         writer: cutShortAt(stop, 'update', 'Order', 1),
-        queryImpl: async (_org, soql) =>
-          soql.includes('FROM OrderStatus')
-            ? [
-                { ApiName: 'Activated', StatusCode: 'Activated' },
-                { ApiName: 'Draft', StatusCode: 'Draft' },
-              ]
-            : [],
+        queryImpl: orderStatuses,
       });
 
       const error: unknown = await new FrozenDatasetLoader(deps)
@@ -5427,6 +5434,39 @@ describe('FrozenDatasetLoader — a cancel', () => {
         ['done', 'Pass 2: 0 resolved, 0 unresolved'],
         ['stopped', 'Statuses: 1 applied, 0 refused, 1 not applied: the load was cancelled first'],
       ]);
+      expect((error as FrozenLoadCancelledError).written.left).toEqual({
+        records: [],
+        lookups: [],
+        statuses: [{ objectApiName: 'Order', records: 1 }],
+      });
+    });
+
+    it('says the orders it leaves in Draft once it is stopped before their statuses, and the way on', async () => {
+      const dataset = ordersPastDraft(2);
+      const stop = new AbortController();
+      const writer = makeWriter([]);
+      const deps = makeDeps({ dataset, writer, queryImpl: orderStatuses });
+
+      const error: unknown = await new FrozenDatasetLoader(deps)
+        .load(
+          makeOptions(deps, dataset, {
+            signal: stop.signal,
+            // Every order is in, each a draft, and none has its own status yet.
+            onProgress: (e) => {
+              if (e.phase === 'pass2' && e.status === 'done') stop.abort();
+            },
+          }),
+        )
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(FrozenLoadCancelledError);
+      expect(writer.update).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(
+        'The load was cancelled after it had created 2 record(s) (Order: 2). Statuses still to ' +
+          'set, the records created still drafts (Order: 2). What it created is kept in the ' +
+          'mapping: a removal deletes it, and a reload deletes it or finds it again. The reload ' +
+          'then writes the whole dataset.',
+      );
     });
 
     describe("of a reload's purge", () => {

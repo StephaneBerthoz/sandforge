@@ -1041,6 +1041,11 @@ export interface FrozenWrittenBeforeStop {
   notSent?: number;
   /** The lookups its records of it were still to be given, by field. Absent when none. */
   lookupsLeft?: Array<{ field: string; records: number }>;
+  /**
+   * Its records whose status it had still to set: an order or a contract goes
+   * in as a draft, and takes its own once every object is in. Absent when none.
+   */
+  statusesLeft?: number;
 }
 
 /**

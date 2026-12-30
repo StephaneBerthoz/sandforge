@@ -10108,6 +10108,7 @@
     },
     "stoppedLeft": {
       "lookups": "Lookups left to set: {{fields}}.",
+      "statuses": "Statuses left to set, the records created still drafts: {{objects}}.",
       "load": "A reload deletes what this load created, or finds it again, then writes the whole dataset.",
       "replay": "The same replay, run again with Replace ticked, deletes what this one created, or finds it again, then writes the whole checkpoint."
     },
@@ -16600,6 +16601,7 @@
     "loadFailedDeleted": "The load failed once it had deleted records of earlier loads: {{number}}.",
     "loadStillToWrite": "Still to write: {{text}}.",
     "loadStillToSet": "Lookups left to set: {{text}}.",
+    "loadStatusesToSet": "Statuses left to set, the records created still drafts: {{text}}.",
     "loadKept": "What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.",
     "reloadWritesAll": "The reload then writes everything again.",
     "earlierLoadsKept": "What the earlier loads created and it did not delete is still named in the mapping, for a removal or the next reload.",

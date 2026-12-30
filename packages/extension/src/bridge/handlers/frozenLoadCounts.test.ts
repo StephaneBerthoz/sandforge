@@ -33,7 +33,7 @@ describe('frozenAuditObjects', () => {
     expect(
       frozenAuditObjects({
         ...LOADED,
-        left: { records: [{ objectApiName: 'Order', records: 5 }], lookups: [] },
+        left: { records: [{ objectApiName: 'Order', records: 5 }], lookups: [], statuses: [] },
       }),
     ).toContainEqual({
       objectApiName: 'Order',
@@ -116,7 +116,7 @@ describe('loadedRecords', () => {
     expect(
       loadedRecords({
         ...LOADED,
-        left: { records: [{ objectApiName: 'Order', records: 5 }], lookups: [] },
+        left: { records: [{ objectApiName: 'Order', records: 5 }], lookups: [], statuses: [] },
       }),
     ).toEqual({ records: 8, of: 17 });
   });

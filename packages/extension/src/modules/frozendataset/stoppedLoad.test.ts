@@ -24,6 +24,7 @@ describe('what a stopped load still had to do', () => {
       objects: OBJECTS,
       perObject: [{ objectApiName: 'Account' }, { objectApiName: 'Contact', notInserted: 2 }],
       pending: [],
+      statuses: [],
       mapping: new Map([
         ['Account-1', '001A'],
         ['Account-2', '001B'],
@@ -37,6 +38,7 @@ describe('what a stopped load still had to do', () => {
         { objectApiName: 'Case', records: 1 },
       ],
       lookups: [],
+      statuses: [],
     });
   });
 
@@ -46,6 +48,7 @@ describe('what a stopped load still had to do', () => {
         objects: OBJECTS.slice(0, 1),
         perObject: [{ objectApiName: 'Account' }],
         pending: [],
+        statuses: [],
         mapping: new Map([['Account-1', '001A']]),
       }),
     ).toBeUndefined();
@@ -66,6 +69,7 @@ describe('what a stopped load still had to do', () => {
         objects: OBJECTS.slice(0, 2),
         perObject: [{ objectApiName: 'Account' }, { objectApiName: 'Contact' }],
         pending,
+        statuses: [],
         mapping: new Map([
           ['Account-1', '001A'],
           ['Account-2', '001B'],
@@ -76,6 +80,7 @@ describe('what a stopped load still had to do', () => {
     ).toEqual({
       records: [],
       lookups: [{ objectApiName: 'Account', field: 'Main__c', records: 2 }],
+      statuses: [],
     });
   });
 
@@ -92,6 +97,7 @@ describe('what a stopped load still had to do', () => {
             targetReferenceId: 'Contact-1',
           },
         ],
+        statuses: [],
         mapping: new Map([
           ['Account-1', '001A'],
           ['Account-2', '001B'],
@@ -100,6 +106,36 @@ describe('what a stopped load still had to do', () => {
     ).toEqual({
       records: [{ objectApiName: 'Contact', records: 3 }],
       lookups: [{ objectApiName: 'Account', field: 'Main__c', records: 1 }],
+      statuses: [],
+    });
+  });
+
+  it('counts by object the records written as drafts whose own status it had still to set', () => {
+    expect(
+      leftOfTheLoad({
+        objects: [{ objectApiName: 'Order', referenceIds: ['Order-1', 'Order-2', 'Order-3'] }],
+        perObject: [{ objectApiName: 'Order' }],
+        pending: [],
+        statuses: [
+          { objectApiName: 'Order', referenceId: 'Order-1' },
+          { objectApiName: 'Order', referenceId: 'Order-2' },
+          { objectApiName: 'Contract', referenceId: 'Contract-1' },
+          // Refused as it was written: it has no status to be given.
+          { objectApiName: 'Order', referenceId: 'Order-3' },
+        ],
+        mapping: new Map([
+          ['Order-1', '801A'],
+          ['Order-2', '801B'],
+          ['Contract-1', '800A'],
+        ]),
+      }),
+    ).toEqual({
+      records: [],
+      lookups: [],
+      statuses: [
+        { objectApiName: 'Order', records: 2 },
+        { objectApiName: 'Contract', records: 1 },
+      ],
     });
   });
 
@@ -111,8 +147,12 @@ describe('what a stopped load still had to do', () => {
           { objectApiName: 'Case', records: 12 },
         ],
         lookups: [{ objectApiName: 'Account', field: 'Main__c', records: 3 }],
+        statuses: [{ objectApiName: 'Order', records: 2 }],
       }),
-    ).toBe(' Still to write (Contact: 60, Case: 12). Lookups still to set (Account.Main__c: 3).');
+    ).toBe(
+      ' Still to write (Contact: 60, Case: 12). Lookups still to set (Account.Main__c: 3). ' +
+        'Statuses still to set, the records created still drafts (Order: 2).',
+    );
     expect(leftWords(undefined)).toBe('');
   });
 });

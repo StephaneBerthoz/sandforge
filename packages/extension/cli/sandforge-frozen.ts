@@ -1973,8 +1973,9 @@ function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
  * What a load a cancel or a failure stopped had written per object before it,
  * as its error carries it, under a line naming it: no report follows such a
  * load, and its message said what it created per object and what its purge
- * took as one count. What it still had to write of each, and the lookups its
- * records were left without, beside it. Nothing when it wrote nothing.
+ * took as one count. What it still had to write of each, and the lookups and
+ * the statuses its records were left without, beside it. Nothing when it wrote
+ * nothing.
  */
 function writtenBeforeStopLines(
   entries: readonly FrozenWrittenBeforeStop[],
@@ -1990,6 +1991,7 @@ function writtenBeforeStopLines(
       deactivated,
       notSent,
       lookupsLeft = [],
+      statusesLeft = 0,
     }) => {
       const parts = [
         ...(inserted > 0 ? [`${inserted} inserted`] : []),
@@ -1999,6 +2001,9 @@ function writtenBeforeStopLines(
         ...(deactivated > 0 ? [`${deactivated} deactivated by the purge`] : []),
         ...(notSent ? [`${notSent} never sent`] : []),
         ...lookupsLeft.map(({ field, records }) => `${field} left to set on ${records}`),
+        ...(statusesLeft > 0
+          ? [`${statusesLeft} status(es) left to set, the records created still drafts`]
+          : []),
       ];
       return parts.length > 0 ? [`  ${objectApiName}: ${parts.join(', ')}`] : [];
     },
@@ -2967,7 +2972,7 @@ export interface FrozenAnswer {
    * along that the load never wrote, where it took any: added or changed
    * since (`tookAlong`), or come with its records (`cameAlong`), and what it
    * keeps apart: see {@link keptApartJson}. Of a load stopped part way, what
-   * it left to write (`left`), and to set (`lookupsLeft`).
+   * it never sent (`notSent`), and left to set (`lookupsLeft`, `statusesLeft`).
    */
   objects?: Array<
     Record<

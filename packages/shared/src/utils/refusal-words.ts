@@ -735,6 +735,10 @@ const FROZEN_LOAD: readonly Wording[] = [
   wording('refusals.loadStillToWrite', 'Still to write ({{text}}).'),
   wording('refusals.loadStillToSet', 'Lookups still to set ({{text}}).'),
   wording(
+    'refusals.loadStatusesToSet',
+    'Statuses still to set, the records created still drafts ({{text}}).',
+  ),
+  wording(
     'refusals.loadKept',
     'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.',
   ),

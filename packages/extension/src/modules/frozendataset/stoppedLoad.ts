@@ -3,7 +3,8 @@
  * follows such a load, and its error carries what it had written, and what it
  * still had to write. It said the first alone: a load stopped between its
  * inserts and the pass that sets the lookups of a cycle named none of the
- * lookups its records were left without, nor the objects it never got to.
+ * lookups its records were left without, nor the objects it never got to, nor
+ * the orders it left as drafts.
  */
 
 import type { FrozenSentAgainForALock } from '@sandforge/shared';
@@ -23,8 +24,8 @@ interface PendingLookup {
 
 /**
  * What a load stopped once it had written still had to do, by object: the
- * records it never sent, and the lookups its records wait for. A lookup at a
- * record the target refused is none: no load sets it.
+ * records it never sent, and the lookups and the statuses its records wait
+ * for. A lookup at a record the target refused is none: no load sets it.
  */
 export function leftOfTheLoad(input: {
   /** The objects of the load in the order it writes them, each with its records' ids in the dataset. */
@@ -33,10 +34,12 @@ export function leftOfTheLoad(input: {
   perObject: ReadonlyArray<Pick<PerObjectLoadResult, 'objectApiName' | 'notInserted'>>;
   /** The lookups its records went in without, those it set since left out. */
   pending: readonly PendingLookup[];
+  /** The records written as drafts, those given their own status since left out. */
+  statuses: ReadonlyArray<{ objectApiName: string; referenceId: string }>;
   /** The records in the target, by their id in the dataset. */
   mapping: ReadonlyMap<string, string>;
 }): LoadLeft | undefined {
-  const { objects, perObject, pending, mapping } = input;
+  const { objects, perObject, pending, statuses, mapping } = input;
   /** The records of each object reached that no answer came for. */
   const cut = new Map(
     perObject.map(({ objectApiName, notInserted }) => [objectApiName, notInserted ?? 0]),
@@ -58,19 +61,31 @@ export function leftOfTheLoad(input: {
     if (known) known.records++;
     else lookups.set(`${objectApiName}.${field}`, { objectApiName, field, records: 1 });
   }
-  return records.length + lookups.size > 0
-    ? { records, lookups: [...lookups.values()] }
+  const drafts = new Map<string, number>();
+  for (const { objectApiName, referenceId } of statuses) {
+    if (mapping.has(referenceId)) drafts.set(objectApiName, (drafts.get(objectApiName) ?? 0) + 1);
+  }
+  return records.length + lookups.size + drafts.size > 0
+    ? {
+        records,
+        lookups: [...lookups.values()],
+        statuses: [...drafts].map(([objectApiName, count]) => ({ objectApiName, records: count })),
+      }
     : undefined;
 }
 
 /** What is left of a stopped load in a sentence of its error; nothing of a load that left none. */
 export function leftWords(left: LoadLeft | undefined): string {
   if (!left) return '';
-  const written = left.records.map((o) => `${o.objectApiName}: ${o.records}`).join(', ');
+  const byObject = (of: LoadLeft['records']): string =>
+    of.map((o) => `${o.objectApiName}: ${o.records}`).join(', ');
+  const written = byObject(left.records);
   const set = left.lookups.map((o) => `${o.objectApiName}.${o.field}: ${o.records}`).join(', ');
+  const drafts = byObject(left.statuses);
   return (
     (written === '' ? '' : ` Still to write (${written}).`) +
-    (set === '' ? '' : ` Lookups still to set (${set}).`)
+    (set === '' ? '' : ` Lookups still to set (${set}).`) +
+    (drafts === '' ? '' : ` Statuses still to set, the records created still drafts (${drafts}).`)
   );
 }
 

@@ -211,6 +211,7 @@ describe('a load stopped part way', () => {
   const left: LoadWritten['left'] = {
     records: [{ objectApiName: 'Contact', records: 60 }],
     lookups: [{ objectApiName: 'Account', field: 'Main__c', records: 2 }],
+    statuses: [{ objectApiName: 'Order', records: 3 }],
   };
   /** Why it failed is the org's to say, or one of the sentences above. */
   const cause = new Error('Nothing was written.');
@@ -220,9 +221,20 @@ describe('a load stopped part way', () => {
     ['that created records', written({ Account: 2, Contact: 1200 })],
     ['that deleted those of earlier loads', written({}, { Account: 3 })],
     ['that did both', written({ Account: 2 }, { Account: 3 })],
-    ['with records still to write', written({ Account: 2 }, {}, { ...left, lookups: [] })],
-    ['with lookups still to set', written({ Account: 2 }, {}, { ...left, records: [] })],
-    ['with both', written({ Account: 2 }, { Account: 3 }, left)],
+    [
+      'with records still to write',
+      written({ Account: 2 }, {}, { ...left, lookups: [], statuses: [] }),
+    ],
+    [
+      'with lookups still to set',
+      written({ Account: 2 }, {}, { ...left, records: [], statuses: [] }),
+    ],
+    [
+      'with statuses still to set',
+      written({ Order: 3 }, {}, { ...left, records: [], lookups: [] }),
+    ],
+    ['with all of them', written({ Account: 2 }, { Account: 3 }, left)],
+    ['stopped in its purge, with records still to write', written({}, { Account: 3 }, left)],
   ])('%s', (_, wrote) => {
     said(new FrozenLoadFailedError(cause, wrote).message);
     said(new FrozenLoadFailedError(cause, wrote, 'ENOSPC: no space left on device').message);

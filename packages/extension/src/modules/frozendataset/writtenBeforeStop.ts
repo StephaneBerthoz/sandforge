@@ -8,7 +8,7 @@ import type { LoadWritten } from './FrozenDatasetLoader.js';
  * reload's purge deleted or deactivated, in the order the load reached them,
  * and the rows the stop kept from the target, of the object it cut and of
  * those it came before, without which what went in read as the whole dataset,
- * and the lookups its records were still to be given.
+ * and the lookups and the statuses its records were still to be given.
  * No report follows such a load: what it created per object was in its
  * English message alone, and the panel said its count. Nothing when it wrote
  * and was refused nothing.
@@ -53,6 +53,9 @@ export function writtenPerObjectPart(
     const counts = of(objectApiName);
     counts.lookupsLeft = [...(counts.lookupsLeft ?? []), { field, records }];
   }
+  for (const { objectApiName, records } of written.left?.statuses ?? []) {
+    of(objectApiName).statusesLeft = records;
+  }
   const writtenPerObject = [...byObject.values()].filter(
     (counts) =>
       counts.inserted +
@@ -61,7 +64,8 @@ export function writtenPerObjectPart(
         counts.deleted +
         counts.deactivated +
         (counts.notSent ?? 0) +
-        (counts.lookupsLeft?.length ?? 0) >
+        (counts.lookupsLeft?.length ?? 0) +
+        (counts.statusesLeft ?? 0) >
       0,
   );
   return writtenPerObject.length > 0 ? { writtenPerObject } : {};

@@ -2537,6 +2537,9 @@ export class FrozenDatasetLoader {
     let patches = pendingFk;
     /** The records whose lookups the pass after the inserts had an answer for. */
     const answeredFk = new Set<string>();
+    const deferredStatuses: DeferredStatus[] = [];
+    /** The records whose status the pass after that one had an answer for. */
+    const answeredStatuses = new Set<string>();
     /*
      * What the load wrote so far, as a cancel or a failure says it: with what
      * its writer sent again for a lock past its inserts, judged by what the
@@ -2556,6 +2559,7 @@ export class FrozenDatasetLoader {
             })),
             perObject,
             pending: patches.filter(({ referenceId }) => !answeredFk.has(referenceId)),
+            statuses: deferredStatuses.filter((one) => !answeredStatuses.has(one.referenceId)),
             mapping,
           })
         : undefined;
@@ -2844,7 +2848,6 @@ export class FrozenDatasetLoader {
           )
         : group,
     );
-    const deferredStatuses: DeferredStatus[] = [];
     const duplicatePatterns =
       this.config.duplicateErrorPatterns ?? DEFAULT_DUPLICATE_ERROR_PATTERNS;
     // An email on a case names its task, which the tasks inserted after the
@@ -3657,7 +3660,13 @@ export class FrozenDatasetLoader {
         failedOn,
       );
     try {
-      await this.applyDeferredStatuses(options, deferredStatuses, mapping, statusPass);
+      await this.applyDeferredStatuses(
+        options,
+        deferredStatuses,
+        mapping,
+        statusPass,
+        answeredStatuses,
+      );
     } catch (err: unknown) {
       emit(endOfTheStatuses({ cause: err }));
       throw err;
@@ -6158,6 +6167,7 @@ export class FrozenDatasetLoader {
     deferred: readonly DeferredStatus[],
     mapping: ReadonlyMap<string, string>,
     pass: PassSoFar<FrozenLoadReport['statuses']>,
+    answered: Set<string>,
   ): Promise<void> {
     const { refused } = pass.report;
     const byObject = new Map<string, Array<DeferredStatus & { id: string }>>();
@@ -6181,6 +6191,7 @@ export class FrozenDatasetLoader {
         drafts.has(String(status)),
       );
       outcomes.forEach((outcome, i) => {
+        answered.add(entries[i].referenceId);
         if (outcome.success) {
           if (!outcome.kept) pass.report.restored++;
         } else {

@@ -41,6 +41,7 @@ export function writtenAfterErrorOf(value: unknown): FrozenWrittenBeforeStop[] {
       typeof counts.objectApiName === 'string' &&
       WRITTEN_BEFORE_STOP_COUNTS.every((count) => typeof counts[count] === 'number') &&
       (counts.notSent === undefined || typeof counts.notSent === 'number') &&
+      (counts.statusesLeft === undefined || typeof counts.statusesLeft === 'number') &&
       (counts.lookupsLeft === undefined || areLookupsLeft(counts.lookupsLeft))
     );
   });
@@ -84,8 +85,8 @@ const WAY_ON_KEYS: Readonly<Record<WrittenBeforeStopProps['run'], string>> = {
  * error says one count of them all. A column of a count nothing was written
  * of is left out, but what it inserted. The records the stop kept from the
  * target are counted beside. Nothing when it had written nothing.
- * Under it, the lookups its records are left without and the way on, when it
- * left something to do.
+ * Under it, the lookups its records are left without, those it left as drafts
+ * and the way on, when it left something to do.
  */
 export const WrittenBeforeStop: React.FC<WrittenBeforeStopProps> = ({
   written,
@@ -100,6 +101,9 @@ export const WrittenBeforeStop: React.FC<WrittenBeforeStopProps> = ({
     (o.lookupsLeft ?? []).map(
       ({ field, records }) => `${o.objectApiName}.${field} (${formatNumber(records)})`,
     ),
+  );
+  const drafts = written.flatMap(({ objectApiName, statusesLeft = 0 }) =>
+    statusesLeft > 0 ? [`${objectApiName} (${formatNumber(statusesLeft)})`] : [],
   );
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
@@ -130,7 +134,15 @@ export const WrittenBeforeStop: React.FC<WrittenBeforeStopProps> = ({
           {t('frozen.stoppedLeft.lookups', { fields: lookups.join(', ') })}
         </p>
       )}
-      {(leftToWrite || lookups.length > 0) && (
+      {drafts.length > 0 && (
+        <p
+          className="text-xs text-text-primary wrap-break-word"
+          data-testid={`${testId}-statuses-left`}
+        >
+          {t('frozen.stoppedLeft.statuses', { objects: drafts.join(', ') })}
+        </p>
+      )}
+      {(leftToWrite || lookups.length + drafts.length > 0) && (
         <p className="text-xs text-text-secondary" data-testid={`${testId}-way-on`}>
           {t(WAY_ON_KEYS[run])}
         </p>

@@ -27,11 +27,17 @@ describe('writtenAfterErrorOf', () => {
   });
 
   it('keeps what a load left to do, and drops an entry whose count or lookups read as none', () => {
-    const left = { ...ACCOUNT, notSent: 3, lookupsLeft: [{ field: 'Main__c', records: 2 }] };
+    const left = {
+      ...ACCOUNT,
+      notSent: 3,
+      lookupsLeft: [{ field: 'Main__c', records: 2 }],
+      statusesLeft: 1,
+    };
     expect(
       writtenAfterErrorOf([
         left,
         { ...ACCOUNT, notSent: 'three' },
+        { ...ACCOUNT, statusesLeft: 'one' },
         { ...ACCOUNT, lookupsLeft: 'Main__c' },
         { ...ACCOUNT, lookupsLeft: [{ field: 'Main__c' }] },
       ]),
@@ -111,6 +117,25 @@ describe('WrittenBeforeStop', () => {
     expect(screen.getByTestId('written-way-on').textContent).toMatch(
       /run again with Replace ticked/,
     );
+  });
+
+  it('names the records left as drafts, and the way on of a run that left nothing else', () => {
+    render(
+      <WrittenBeforeStop
+        written={[
+          { ...ACCOUNT, objectApiName: 'Order', failed: 0, statusesLeft: 2 },
+          { ...ACCOUNT, objectApiName: 'Contract', failed: 0, statusesLeft: 1200 },
+        ]}
+        title="Before it ended:"
+        run="load"
+        testId="written"
+      />,
+    );
+    expect(screen.getByTestId('written-statuses-left').textContent).toBe(
+      'Statuses left to set, the records created still drafts: Order (2), Contract (1,200).',
+    );
+    expect(screen.getByTestId('written-way-on').textContent).toMatch(/^A reload deletes/);
+    expect(screen.queryByTestId('written-lookups-left')).toBeNull();
   });
 
   it('says no way on of a run that left nothing to do', () => {

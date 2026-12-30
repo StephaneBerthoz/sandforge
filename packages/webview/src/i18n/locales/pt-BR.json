@@ -10108,6 +10108,7 @@
     },
     "stoppedLeft": {
       "lookups": "Campos de pesquisa que falta preencher: {{fields}}.",
+      "statuses": "Status que falta definir, com os registros criados ainda como rascunhos: {{objects}}.",
       "load": "Uma recarga exclui o que esta carga criou, ou o encontra de novo, e depois grava todo o conjunto de dados.",
       "replay": "A mesma reprodução, executada de novo com Substituir marcado, exclui o que esta criou, ou o encontra de novo, e depois grava todo o ponto de verificação."
     },
@@ -16600,6 +16601,7 @@
     "loadFailedDeleted": "A carga falhou depois de ter excluído registros de cargas anteriores: {{number}}.",
     "loadStillToWrite": "Falta gravar: {{text}}.",
     "loadStillToSet": "Campos de pesquisa que falta preencher: {{text}}.",
+    "loadStatusesToSet": "Status que falta definir, com os registros criados ainda como rascunhos: {{text}}.",
     "loadKept": "O que ela criou fica guardado no mapeamento: uma remoção o exclui, e uma recarga o exclui ou o reencontra.",
     "reloadWritesAll": "A recarga grava então tudo de novo.",
     "earlierLoadsKept": "O que as cargas anteriores criaram e ela não excluiu continua nomeado no mapeamento, para uma remoção ou a próxima recarga.",

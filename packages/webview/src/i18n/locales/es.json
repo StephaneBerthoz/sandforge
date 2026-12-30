@@ -10108,6 +10108,7 @@
     },
     "stoppedLeft": {
       "lookups": "Campos de búsqueda que quedan por rellenar: {{fields}}.",
+      "statuses": "Estados que quedan por asignar, con los registros creados aún como borradores: {{objects}}.",
       "load": "Una recarga elimina lo que creó esta carga, o lo vuelve a encontrar, y luego escribe todo el conjunto de datos.",
       "replay": "La misma reproducción, ejecutada de nuevo con Reemplazar marcado, elimina lo que creó esta, o lo vuelve a encontrar, y luego escribe todo el punto de control."
     },
@@ -16600,6 +16601,7 @@
     "loadFailedDeleted": "La carga falló después de haber eliminado registros de cargas anteriores: {{number}}.",
     "loadStillToWrite": "Queda por escribir: {{text}}.",
     "loadStillToSet": "Campos de búsqueda que quedan por rellenar: {{text}}.",
+    "loadStatusesToSet": "Estados que quedan por asignar, con los registros creados aún como borradores: {{text}}.",
     "loadKept": "Lo que creó se guarda en la correspondencia de Ids: una eliminación lo borra, y una recarga lo elimina o vuelve a encontrarlo.",
     "reloadWritesAll": "La recarga escribe después todo de nuevo.",
     "earlierLoadsKept": "Lo que crearon las cargas anteriores y no eliminó sigue nombrado en la correspondencia de Ids, para una eliminación o la próxima recarga.",

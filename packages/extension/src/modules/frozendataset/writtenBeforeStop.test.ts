@@ -22,7 +22,7 @@ describe('writtenPerObjectPart', () => {
     ).toEqual({});
   });
 
-  it('counts per object what a load inserted, had refused, made, purged and never sent, with the lookups left to set, those it came before last', () => {
+  it('counts per object what a load inserted, had refused, made, purged and never sent, with the lookups and the statuses left to set, those it came before last', () => {
     expect(
       writtenPerObjectPart(
         written({
@@ -39,6 +39,7 @@ describe('writtenPerObjectPart', () => {
               { objectApiName: 'Account', field: 'Main__c', records: 2 },
               { objectApiName: 'Account', field: 'Backup__c', records: 1 },
             ],
+            statuses: [{ objectApiName: 'Order', records: 4 }],
           },
           placeholders: [{ placeholderObjectApiName: 'Account' }],
           purge: { deleted: { Lead: 2 }, deactivated: { Product2: 1 }, failures: [] },
@@ -60,6 +61,7 @@ describe('writtenPerObjectPart', () => {
         { objectApiName: 'Lead', ...none, deleted: 2 },
         { objectApiName: 'Product2', ...none, deactivated: 1 },
         { objectApiName: 'Case', ...none, notSent: 5 },
+        { objectApiName: 'Order', ...none, statusesLeft: 4 },
       ],
     });
   });

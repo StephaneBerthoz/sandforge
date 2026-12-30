@@ -10108,6 +10108,7 @@
     },
     "stoppedLeft": {
       "lookups": "Champs de référence restant à renseigner : {{fields}}.",
+      "statuses": "Statuts restant à définir, les enregistrements créés étant encore en brouillon : {{objects}}.",
       "load": "Un rechargement supprime ce que ce chargement a créé, ou le retrouve, puis écrit tout le jeu de données.",
       "replay": "Le même rejeu, relancé avec « Remplacer le dernier rejeu » coché, supprime ce que celui-ci a créé, ou le retrouve, puis écrit tout le point de contrôle."
     },
@@ -16600,6 +16601,7 @@
     "loadFailedDeleted": "Le chargement a échoué après avoir supprimé des enregistrements de chargements précédents : {{number}}.",
     "loadStillToWrite": "Reste à écrire : {{text}}.",
     "loadStillToSet": "Champs de référence restant à renseigner : {{text}}.",
+    "loadStatusesToSet": "Statuts restant à définir, les enregistrements créés étant encore en brouillon : {{text}}.",
     "loadKept": "Ce qu'il a créé est gardé dans le mapping : une suppression l'efface, et un rechargement le supprime ou le retrouve.",
     "reloadWritesAll": "Le rechargement écrit ensuite tout de nouveau.",
     "earlierLoadsKept": "Ce que les chargements précédents ont créé et qu'il n'a pas supprimé reste nommé dans le mapping, pour une suppression ou le prochain rechargement.",

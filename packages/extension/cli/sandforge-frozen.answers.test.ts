@@ -403,6 +403,7 @@ describe('the --json answer of each step, as an environment reads it', () => {
         // What it had still to do of them, beside it.
         notSent: 40,
         lookupsLeft: [{ field: 'Main__c', records: 2 }],
+        statusesLeft: 1,
       },
       {
         objectApiName: 'Opportunity',

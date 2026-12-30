@@ -10108,6 +10108,7 @@
     },
     "stoppedLeft": {
       "lookups": "Noch zu setzende Nachschlagefelder: {{fields}}.",
+      "statuses": "Noch zu setzende Status, die erstellten Datensätze sind noch Entwürfe: {{objects}}.",
       "load": "Ein Neuladen löscht, was dieser Ladevorgang erstellt hat, oder findet es wieder, und schreibt dann das ganze Dataset.",
       "replay": "Dieselbe Wiedergabe löscht, mit „Ersetzen“ erneut gestartet, was diese angelegt hat, oder findet es wieder, und schreibt dann den ganzen Prüfpunkt."
     },
@@ -16600,6 +16601,7 @@
     "loadFailedDeleted": "Der Ladevorgang ist fehlgeschlagen, nachdem er Datensätze früherer Ladevorgänge gelöscht hatte: {{number}}.",
     "loadStillToWrite": "Noch zu schreiben: {{text}}.",
     "loadStillToSet": "Noch zu setzende Nachschlagefelder: {{text}}.",
+    "loadStatusesToSet": "Noch zu setzende Status, die erstellten Datensätze sind noch Entwürfe: {{text}}.",
     "loadKept": "Was er angelegt hat, steht in der Zuordnung: Ein Löschen des Ladevorgangs entfernt es, und ein Neuladen löscht es oder findet es wieder.",
     "reloadWritesAll": "Das Neuladen schreibt dann alles neu.",
     "earlierLoadsKept": "Was die früheren Ladevorgänge angelegt haben und er nicht gelöscht hat, steht weiter in der Zuordnung, für ein Löschen oder das nächste Neuladen.",

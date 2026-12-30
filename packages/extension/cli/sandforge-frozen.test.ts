@@ -2196,6 +2196,7 @@ describe('messageLines', () => {
           },
           { ...none, objectApiName: 'Contact', inserted: 200, notSent: 60 },
           { ...none, objectApiName: 'Case', notSent: 12 },
+          { ...none, objectApiName: 'Order', inserted: 5, statusesLeft: 4 },
         ],
       },
     });
@@ -2205,6 +2206,7 @@ describe('messageLines', () => {
       '  Account: 3 inserted, Main__c left to set on 2',
       '  Contact: 200 inserted, 60 never sent',
       '  Case: 12 never sent',
+      '  Order: 5 inserted, 4 status(es) left to set, the records created still drafts',
     ]);
   });
 
