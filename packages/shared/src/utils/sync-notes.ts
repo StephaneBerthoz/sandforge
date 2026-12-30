@@ -626,6 +626,16 @@ const SENTENCES: readonly Wording[] = [
       '(REQUIRED_FIELD_MISSING).',
   ),
   wording(
+    'syncNotes.notListed',
+    "{{count}} record(s) hold a {{field}} the target's list does not hold: the run writes them " +
+      'without it.',
+  ),
+  wording(
+    'syncNotes.notListedFirst',
+    "{{count}} record(s) hold a {{field}} the target's list does not hold: the run writes " +
+      '"{{value}}" there, the first value of its list, as the target requires one.',
+  ),
+  wording(
     'syncNotes.textTooLong',
     "{{count}} record(s) hold a {{field}} longer than the {{limit}} characters the target's " +
       'field takes (the longest, {{longest}}): it refuses them (STRING_TOO_LONG).',

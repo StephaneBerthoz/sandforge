@@ -254,6 +254,9 @@ import {
   type StandardPricebooks,
 } from './syncPrices.js';
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
+import type { RefusalReads } from '../forge/stages/refusalReads.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
+import { valuesNotListed } from './valuesNotListed.js';
 import {
   contactPointsOfResult,
   contactPointsOfRun,
@@ -555,6 +558,12 @@ export interface SyncOrchestratorDeps {
    * call stays (`OwnRecords`). Without it, those are held to that read alone.
    */
   targetClock?: OrgClock;
+  /**
+   * What the record types of the target take of its lists, for a simulation
+   * to say the value a write gives a field the target requires. Without it,
+   * the first of the field's own list.
+   */
+  refusalReads?: Pick<RefusalReads, 'recordTypePicklists'>;
   /**
    * Keeps what the relations of contacts to other accounts hold before the
    * run's deletions take them (`relationsKeptIn`): its removal makes again
@@ -5909,8 +5918,24 @@ export class SyncOrchestrator {
             target.fields,
           )
         : { refused: new Set<number>(), notes: [], refusedFor: [] };
+    // Of the others, those that hold a value a list of the target does not:
+    // the run writes them without it, or with another.
+    const goesOn = writes.filter((_, position) => !checked.refused.has(position));
+    const matchedOn = keyNames ?? (keyField === null ? [] : [keyField]);
+    const unlisted = await valuesNotListed(
+      objectConfig.objectApiName,
+      goesOn.map((k) => ({
+        payload: rows.payloads[k],
+        source: {},
+        creates: simulated[k] === 'insert',
+      })),
+      target ?? {},
+      new RequiredLists(this.deps.refusalReads),
+      matchedOn,
+    );
     const refusedAt = new Set([
       ...[...checked.refused].map((position) => writes[position]),
+      ...[...unlisted.refused].map((position) => goesOn[position]),
       ...(repeated?.refused ?? []),
       ...(keyRefused?.refusedAt ?? []),
     ]);
@@ -6191,6 +6216,7 @@ export class SyncOrchestrator {
       ...(repeated?.refusedFor ?? []),
       ...(keyRefused?.refusedFor ?? []),
       ...checked.refusedFor,
+      ...unlisted.refusedFor,
       ...unique.refusedFor,
     ];
     const matchKey = keyRead
@@ -6263,6 +6289,7 @@ export class SyncOrchestrator {
         // Said as the command line says them: the simulation's notes are text.
         ...rows.currencies.map((entry) => `${describeCurrencyReplaced(entry)}.`),
         ...checked.notes,
+        ...unlisted.notes,
         ...lookups.notes,
         ...unique.notes,
         ...toCopies,

@@ -3223,6 +3223,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // What reads back the record types the target gave the records the run
     // created without one, once its writes are through.
     queryTargetRows: targetRows,
+    refusalReads: refusalReadsOf(targetConn),
     // The tasks the target writes for the run's emails are the run's: it keeps no value of them.
     ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
     // The currency a dry run counts the platform's own relations in is this user's.

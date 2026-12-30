@@ -18,6 +18,7 @@ import {
 import { describeCurrencyReplaced } from '../../core/common/recordCurrencies.js';
 import { standardAmountsUnreadNotes } from '../../core/common/standardPriceAmounts.js';
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import { deletionsKeptWords, type NotCarriedBecause } from './deletionsKept.js';
 import {
   directRelationsNotes,
@@ -71,6 +72,7 @@ import {
   type SimulatedRecord,
 } from './SyncSimulation.js';
 import { targetRefusalMessage, targetWriteFieldsOf } from './targetWriteFields.js';
+import { valuesNotListed } from './valuesNotListed.js';
 
 /** Every key a note met so far was told by. */
 const told = new Set<string>();
@@ -577,6 +579,30 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         key: 'syncNotes.refusedWithoutLookups',
         params: { count: 1, fields: 'Product2Id' },
       },
+    ]);
+  });
+
+  it('knows a value the lists of the target do not hold, left out or replaced', async () => {
+    const list = (name: string, nillable: boolean) => ({
+      name,
+      type: 'picklist',
+      createable: true,
+      nillable,
+      restrictedPicklist: true,
+      picklistValues: ['Low'],
+    });
+    const { notes } = await valuesNotListed(
+      'Visit__c',
+      [{ payload: { Tier__c: 'Gold', Kind__c: 'Odd' }, source: {}, creates: true }],
+      targetWriteFieldsOf({
+        name: 'Visit__c',
+        fields: [list('Tier__c', true), list('Kind__c', false)],
+      }),
+      new RequiredLists(),
+    );
+    expect(wordsOf(...notes)).toMatchObject([
+      { key: 'syncNotes.notListed', params: { count: 1, field: 'Tier__c' } },
+      { key: 'syncNotes.notListedFirst', params: { count: 1, field: 'Kind__c', value: 'Low' } },
     ]);
   });
 

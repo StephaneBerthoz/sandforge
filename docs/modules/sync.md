@@ -706,7 +706,11 @@ Before execution, the Review step shows:
   earlier run of the configuration wrote names that copy, as in the run. A
   record in a currency the target does not hold active is said in the
   currency the run writes it in, its amounts converted, from the same
-  preparation.
+  preparation. A value the list of a restricted picklist of the target does not
+  hold is said too, per field, with how many records hold one: left out, or
+  replaced by the first value the record type takes, named, in a field the
+  target requires of a record it would create. One the field lists and the
+  record's type alone does not take is told by the write only.
 - A simulation checks the field types of both orgs as a run does, and stops at
   an object whose read fails, where a run would stop. It does not run the
   target's validation rules, duplicate rules or automations: a record one of
