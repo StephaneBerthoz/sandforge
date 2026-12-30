@@ -560,6 +560,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['a name in a path', '/docs/Marie/Dupont'],
     ['a name two people share', 'Marie and Paul Dupont'],
     ['a last name that reads as a verb', 'Rose waters the garden'],
+    ['a last name that did what the first name says', 'the waters rose'],
     ['two everyday words that are a name with their capitals', 'Max power 3.5 kW'],
     ['a company by a common word', 'Orange'],
     ['a company without its legal form, in lower case', 'lumiere fictive'],
@@ -567,6 +568,20 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   ])('leaves %s, in a text of either length: %s', (_what, example) => {
     expect(guide).toContain(example);
     expect(written(example)).toEqual({ oneLine: example, long: example });
+  });
+
+  it('says where a name of two ordinary words is taken for the words, or the words for the name', () => {
+    const page = joined(read('docs/modules/dataops.md'));
+    for (const [example, becomes] of [
+      ['Quote for rose waters', 'Quote for Alex Ashbury'],
+      ['when rose waters the garden', 'when rose waters the garden'],
+      ['The Waters Rose', 'The Ashbury Alex'],
+      ['the rose waters smell nice', 'the Alex Ashbury smell nice'],
+      ['Rose waters from Acme', 'Rose waters from Acme'],
+    ]) {
+      expect(page).toContain(`"${example}"`);
+      expect(written(example)).toEqual({ oneLine: becomes, long: becomes });
+    }
   });
 
   it('replaces the name of another person that is all a text says, whatever joins the two', () => {

@@ -362,10 +362,14 @@ describe('a first name that is a verb as well', () => {
     ['Mark', 'Stone', 'mark stone au téléphone'],
     ['Rose', 'Petite', 'rose petite au téléphone'],
     ['Luz', 'Roja', 'Luz roja au téléphone'],
-    ['Rose', 'Waters', 'Rose waters au téléphone'],
   ])('is their name in a text about them, two words as it is: %s %s', (first, last, text) => {
     expect(read(first, last, text, true)).toBe('Alex Ashbury au téléphone');
     expect(read(first, last, text)).toBe(text);
+  });
+
+  it('is their name in a text about them, and the verb of someone else in any other', () => {
+    expect(read('Rose', 'Waters', 'Rose waters the garden', true)).toBe('Alex Ashbury the garden');
+    expect(read('Rose', 'Waters', 'Rose waters the garden')).toBe('Rose waters the garden');
   });
 
   it('leaves the verb its subject says, in a text about them too', () => {

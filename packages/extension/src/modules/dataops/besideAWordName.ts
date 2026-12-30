@@ -451,6 +451,24 @@ export function isSomeoneThere(text: string, start: number, end: number): boolea
   return isCalledBefore(lead) || MET_WITH.test(lead) || acts(tail);
 }
 
+/**
+ * Whether what stands before a name calls them, meets them or speaks to them,
+ * or says whose something is: "ask hope", "spoke to hope", "parcel of hope".
+ */
+export function isSaidOfSomeone(lead: string): boolean {
+  const [, earlier = '', previous = ''] = WORDS_BEFORE.exec(lead) ?? [];
+  const [one, other] = [folded(previous), folded(earlier)];
+  return (
+    (isCalledBefore(lead) && !APART.test(lead)) ||
+    MET_WITH.test(lead) ||
+    (/^(?:to|a)$/.test(one) && SAID_TO.has(other)) ||
+    (OF_SOMEONE.has(one) && OF_A_PERSON.has(other))
+  );
+}
+
+/** Whether a word, without its case nor its accents, is what someone has and no thing: a file, a call. */
+export const isWhatSomeoneHas = (word: string): boolean => OF_A_PERSON.has(word);
+
 /** Whether what stands after a first name is what someone does, or has done. */
 const acts = (tail: string): boolean =>
   isSomeoneAfter(tail) || HAS_DONE.test(tail) || DOES_AS_SOMEONE.test(tail);
@@ -477,11 +495,7 @@ export function saysThere(text: string, start: number, end: number): SaysThere {
     previous: one,
     earlier: other,
     next: folded(WORD_AFTER.exec(tail)?.[1] ?? ''),
-    called:
-      (isCalledBefore(lead) && !APART.test(lead)) ||
-      MET_WITH.test(lead) ||
-      (/^(?:to|a)$/.test(one) && SAID_TO.has(other)) ||
-      (OF_SOMEONE.has(one) && OF_A_PERSON.has(other)),
+    called: isSaidOfSomeone(lead),
     acts: acts(tail),
   };
   const together =

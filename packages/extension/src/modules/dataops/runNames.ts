@@ -11,11 +11,13 @@
  *   "Marie Dupont", "DUPONT Marie", "Dupont, Marie", whatever the case and the
  *   accents, a middle name of the record or an initial between them. Two words
  *   a sentence may say, "mark stone", are looked for with their capitals, but
- *   in a text about that person ({@link WordsOfText.reads}). Each part
- *   becomes what the run writes for it, what stands between them kept. A text
- *   that is their name and nothing else is theirs whatever stands between the
- *   two, "marie_dupont" or "DUPONT / Marie", and whatever words they are,
- *   "mark will": a neutral field, a contact typed as text.
+ *   in a text about that person ({@link WordsOfText.reads}). Two that are a
+ *   name as often, "rose waters", are left only where the sentence says the
+ *   words, "the waters rose" (`nameOfTwoWords.ts`). Each part becomes what the
+ *   run writes for it, what stands between them kept. A text that is their
+ *   name and nothing else is theirs whatever stands between the two,
+ *   "marie_dupont" or "DUPONT / Marie", and whatever words they are, "mark
+ *   will": a neutral field, a contact typed as text.
  * - The first name alone of someone the text's record points at, or whom one
  *   of its fields names whole, where it names them and no other thing
  *   (`namesThemAlone`): "Rappeler Marie demain" on a task about Marie Dupont.
@@ -86,6 +88,14 @@ import {
 } from './lastNamesOfTheRun.js';
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { saysAPerson } from './nameOfAPerson.js';
+import {
+  isAfterThe,
+  isAVerbAfter,
+  isSomeoneOfTwoWords,
+  sayTheWords,
+  writesCapitals,
+  type TwoWords,
+} from './nameOfTwoWords.js';
 import { isAWordOfNobody, isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
@@ -150,18 +160,6 @@ const LETTERS: Readonly<Record<string, string>> = {
   ł: 'l',
   đ: 'd',
 };
-
-/**
- * Last names that are a verb after a first name: "Rose waters the garden"
- * names no Rose Waters. Read as the verb in lower case after a first name
- * with its capital alone: "rose waters" is a name typed in haste.
- */
-const ALSO_A_VERB_AFTER: ReadonlySet<string> = new Set(
-  (
-    'waters banks marks parks brooks fields stokes rains flowers powers mills hands means wells ' +
-    'burns combs hooks staples stocks speaks works walls grounds sails rides boots keys'
-  ).split(' '),
-);
 
 /**
  * What a first name field holds that is none: a title, or a service typed as
@@ -1492,6 +1490,8 @@ class WordsOfText {
   /** Whether a hyphen joins another name to them, and not a thing: "Müller-Vertrag". */
   isJoinedToAName = (at: number, end: number): boolean => this.joinedTo(at, end) !== undefined;
 
+  private capitals: boolean | undefined;
+
   private honorific: boolean | undefined;
 
   /** Whether one of the words may be an honorific, "Sato-san". */
@@ -1619,14 +1619,25 @@ class WordsOfText {
             maySayTheVerb(name, words[end]);
       if (isSaid) return 'words';
     }
+    const both: TwoWords = {
+      text: plain,
+      start: starts[from],
+      end: ends[end - 1],
+      first: name,
+      last: words[last],
+      isTurned: first !== from,
+      hasCapitals: () => (this.capitals ??= writesCapitals(plain)),
+    };
     if (its) return 'name';
     if (capital && lastCapital) return 'name';
-    const verbAfter = first === from && last === end - 1 && ALSO_A_VERB_AFTER.has(words[last]);
-    if (verbAfter && capital) return 'doubt';
+    if (capital && first === from && last === end - 1 && isAVerbAfter(words[last])) {
+      return isSomeoneOfTwoWords(both) ? 'name' : 'doubt';
+    }
     if (!two) return 'name';
     const beside = (): Reading =>
       isSomeoneBeside(plain, starts[from], ends[end - 1], name) ? 'name' : 'doubt';
     if (bothAreWords(name, words[last])) return beside();
+    if (sayTheWords(both)) return 'doubt';
     if (!verb) return 'name';
     if (first === from) {
       // "May brown spots appear?", "Will price the renewal".
@@ -1637,6 +1648,8 @@ class WordsOfText {
     if (capital) return isAWordOfASentence(words[last]) ? beside() : 'name';
     // "Müller will call", "müller, will you call": the verb goes on after it.
     if (this.joinAfter(end - 1) === 'space' && maySayTheVerb(name, words[end])) return 'words';
-    return lastCapital || isAWordOfASentence(words[last]) ? beside() : 'name';
+    // "The rains may flood the site".
+    const isAThing = isAVerbAfter(words[last]) && isAfterThe(both);
+    return lastCapital || isAThing || isAWordOfASentence(words[last]) ? beside() : 'name';
   }
 }

@@ -198,6 +198,56 @@ describe('RunNames, the people of a run in a text', () => {
     expect(read(naming('Marie', 'Dupont'), 'Marie dupont called')).toBe('Alex Ashbury called');
   });
 
+  it.each([
+    'the waters rose',
+    'the Waters rose',
+    'when rose waters the garden',
+    'The waters rose by 3 cm, and the site was closed',
+    'When waters rose in May, we moved the stock',
+    'Two bottles of rose waters',
+  ])(
+    'leaves two words a sentence says, but in a text about the person they also name: %s',
+    (text) => {
+      const names = naming('Rose', 'Waters');
+      expect(read(names, text)).toBe(text);
+      expect(read(names, text, { ContactId: OTHER })).toBe(text);
+      for (const about of [{ Id: CONTACT }, { ContactId: CONTACT }]) {
+        expect(read(names, text, about)).toMatch(/Alex Ashbury|Ashbury Alex/);
+      }
+      // For someone to read: they may be her name all the same.
+      const [doubt] = names.doubtsIn(text);
+      expect(text.slice(doubt.start, doubt.end)).toMatch(/^(?:rose waters|waters rose)$/i);
+    },
+  );
+
+  it.each([
+    'rose waters',
+    'rose waters a appelé',
+    'vu rose waters hier, elle rappelle demain',
+    'call rose waters back',
+    'told rose waters the file is closed',
+    'close the rose waters file',
+    'waters rose a appelé',
+    'waters, rose : voir lundi',
+    'Rose waters a appelé',
+    'Vu avec rose waters hier',
+    'Quote for rose waters, call tomorrow',
+    'John and rose waters agreed',
+    'Attendees: John Smith, rose waters, Paul Roy',
+    'Close the rose waters file',
+    'Customer waters rose complained',
+    'Vu WATERS rose au comptoir',
+    'THE CLIENT ROSE WATERS CALLED',
+  ])('finds the same two words typed for their name, whoever the text is about: %s', (text) => {
+    const names = naming('Rose', 'Waters');
+    const found = text
+      .replace(/rose waters/i, 'Alex Ashbury')
+      .replace(/waters(,?) rose/i, 'Ashbury$1 Alex');
+    for (const about of [{}, { ContactId: OTHER }, { ContactId: CONTACT }]) {
+      expect(read(names, text, about)).toBe(found);
+    }
+  });
+
   it('writes what the run writes: one name where it empties the other, a token where it empties both', () => {
     expect(read(naming('Marie', 'Dupont', { first: null, last: 'X1' }), 'Marie Dupont')).toBe('X1');
     expect(read(naming('Marie', 'Dupont', { first: null, last: '' }), 'Marie Dupont')).toBe(

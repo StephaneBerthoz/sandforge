@@ -417,6 +417,25 @@ export function isFirstNameToo(last: string): boolean {
   return LAST_AND_FIRST.has(last);
 }
 
+/**
+ * Small words of French, Spanish, Italian, Portuguese and German that are none
+ * of English. Beside one, two words of English are no words of the sentence:
+ * "Vu rose waters hier".
+ */
+const OF_ANOTHER_LANGUAGE: ReadonlySet<string> = setOf(`
+  vu vue vus avec chez par pour sur et ou puis le les un une du des de au aux ce cette notre votre
+  est sont etait hier demain lundi mardi mercredi jeudi vendredi samedi dimanche
+  con para por y el los las una del ayer hoy manana lunes martes miercoles jueves viernes
+  il gli della ieri oggi domani com uma dos das foi ontem hoje amanha
+  mit bei von und oder der das dem ist wurde heute gestern morgen montag dienstag mittwoch
+  donnerstag freitag samstag
+`);
+
+/** Whether a word, without its case nor its accents, is one of another language than English, and none of English. */
+export function isAWordOfAnotherLanguage(word: string): boolean {
+  return OF_ANOTHER_LANGUAGE.has(word);
+}
+
 /** A word that joins the last of a list to the others, in the languages the texts are read in. */
 const AND: ReadonlySet<string> = setOf('and or et ou und oder y e o ed en');
 

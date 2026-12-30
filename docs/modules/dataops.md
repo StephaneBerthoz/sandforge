@@ -1209,8 +1209,16 @@ mask:
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
   of a contact so named. Where the last name is no such word, the first name
   being one asks for nothing, since 1.96.0: "will müller", "Hope de la Tour" and
-  "mark van dyke" are found as they are typed. So are two such words in the texts
-  about the person themselves, "mark stone" on Mark Stone's own task. A "will"
+  "mark van dyke" are found as they are typed. So is a name whose two words a
+  sentence says now and then, "Quote for rose waters", but where the sentence
+  does say them: since 1.96.0, "the waters rose", "when rose waters the garden"
+  and "the summer rains are late" stay where a contact is named Rose Waters or
+  Summer Rains. Two words of either kind are found however they are typed in the
+  texts about the person themselves, "mark stone" on Mark Stone's own task, "the
+  waters rose" on a case of Rose Waters. A sentence takes the name all the same
+  with a capital to each word, "The Waters Rose", or where what follows does not
+  tell, "the rose waters smell nice"; and "Rose waters from Acme", with a capital
+  to the first name alone and no word that says someone, stays. A "will"
   or a "may" after its subject is the verb wherever it stands, "she will power
   on", "this may best suit you", and stays. What stays of the others is said by
   the verification, for someone to read ([Verifying a
