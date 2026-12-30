@@ -56,7 +56,7 @@ describe('JobsTable', () => {
     ];
     render(<JobsTable jobs={jobs} />);
     expect(screen.getByText('2 runs')).toBeDefined();
-    expect(screen.getByText('50% success')).toBeDefined();
+    expect(screen.getByText('50% succeeded')).toBeDefined();
     expect(screen.getByText('1 failed')).toBeDefined();
   });
 

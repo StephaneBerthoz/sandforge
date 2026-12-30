@@ -379,9 +379,9 @@ describe('ConflictResolutionPanel', () => {
     try {
       rerender(<ConflictResolutionPanel conflict={{ ...resolved }} />);
       const words = fr.sync.conflictResolution;
-      expect(summary()).toContain(`Name:Custom Name${words.manualEdit}`);
-      expect(summary()).toContain(`Industry:Tech${words.sourceValue}`);
-      expect(summary()).toContain(`Rating:Hot${words.targetValue}`);
+      expect(summary()).toContain(`Name\u00a0:Custom Name${words.manualEdit}`);
+      expect(summary()).toContain(`Industry\u00a0:Tech${words.sourceValue}`);
+      expect(summary()).toContain(`Rating\u00a0:Hot${words.targetValue}`);
     } finally {
       await act(async () => {
         await i18n.changeLanguage('en');

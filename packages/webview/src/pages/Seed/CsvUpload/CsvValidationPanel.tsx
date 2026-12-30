@@ -125,7 +125,7 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
     const remaining = errors.length - MAX_ERRORS_PER_GROUP;
 
     return {
-      title: `${t(typeKey)} (${errors.length})`,
+      title: `${t(typeKey)} (${formatNumber(errors.length)})`,
       defaultOpen: true,
       content: (
         <div className="flex flex-col gap-1">

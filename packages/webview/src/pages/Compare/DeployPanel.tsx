@@ -32,6 +32,7 @@ import {
   parseTestNames,
   suggestDeployment,
 } from './deploymentSuggestion';
+import { formatNumber } from '../../utils/formatters';
 
 /**
  * How long the page waits for a validation: the extension may ask the source
@@ -326,7 +327,7 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
               data-testid={`deploy-reason-${reason}`}
             >
               <p className="text-xs text-text-primary">
-                {t(`compare.deployment.reason.${reason}`)} ({candidates.length})
+                {t(`compare.deployment.reason.${reason}`)} ({formatNumber(candidates.length)})
               </p>
               <ul className="flex flex-wrap gap-x-3 gap-y-0.5 pl-3 text-xs text-text-secondary">
                 {candidates.slice(0, NAMES_SHOWN).map((c) => (

@@ -7,6 +7,7 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Icon } from '../../components/ui/Icon';
+import { formatNumber } from '../../utils/formatters';
 
 /** Object set entry for editing. */
 export interface ObjectSetEntry {
@@ -126,7 +127,7 @@ export const ObjectSetEditor: React.FC<ObjectSetEditorProps> = ({
   return (
     <div className={cn('flex flex-col gap-3', className)} data-testid="object-set-editor">
       <span className="text-xs font-medium text-text-primary">
-        {t('syncParts.objectSet')} ({entries.length})
+        {t('syncParts.objectSet')} ({formatNumber(entries.length)})
       </span>
 
       {entries.length > 0 && (

@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useForgeRehearsal, type ForgeRehearsalState } from './useForgeRehearsal';
 import { heldButton } from '../../hooks/useOutcomeFocus';
+import { formatNumber } from '../../utils/formatters';
 
 /** Rows counted by object, as a line lists them: `Task (1), Contact (2)`. */
 const listed = (objects: ReadonlyArray<{ objectApiName: string; rows: number }>): string =>
-  objects.map(({ objectApiName, rows }) => `${objectApiName} (${rows})`).join(', ');
+  objects.map(({ objectApiName, rows }) => `${objectApiName} (${formatNumber(rows)})`).join(', ');
 
 /** The line under the action: where the rehearsal stands, or what it came to. */
 function statusLine(

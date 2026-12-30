@@ -6,7 +6,8 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Badge } from '../../components/ui/Badge';
 import { ListCapNote } from './ListCapNote';
-import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { dateTimeFormat, formatStoredDate, formatNumber } from '../../utils/formatters';
+import { withColon } from '../../i18n/typography';
 
 /** Response shape from monitor:error-logs. */
 interface ErrorLogsData {
@@ -94,7 +95,7 @@ export const ErrorLogsPanel: React.FC = () => {
         <h3 className="text-sm font-semibold text-text-primary flex-1">
           {t('monitor.errorLogs.title', 'Error Logs')}
         </h3>
-        <Badge variant="error">{totalCount}</Badge>
+        <Badge variant="error">{formatNumber(totalCount)}</Badge>
       </div>
 
       {data?.truncated && <ListCapNote shown={errors.length} testId="error-logs-list-cap" />}
@@ -104,7 +105,7 @@ export const ErrorLogsPanel: React.FC = () => {
         <div className="flex flex-wrap gap-1.5 mb-3" data-testid="error-type-summary">
           {errorsByType.slice(0, 3).map((et) => (
             <Badge key={et.type} variant="default">
-              {et.type}: {et.count}
+              {withColon(et.type)} {formatNumber(et.count)}
             </Badge>
           ))}
         </div>

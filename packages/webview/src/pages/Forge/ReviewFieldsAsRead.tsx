@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { personalFieldsLeft, type PersonalFieldsPicked } from '../../utils/forgePersonalFields';
+import { withColon } from '../../i18n/typography';
 
 /** Props for {@link ReviewFieldsAsRead}. */
 export interface ReviewFieldsAsReadProps {
@@ -50,7 +51,7 @@ export const ReviewFieldsAsRead: React.FC<ReviewFieldsAsReadProps> = ({ picked }
         <ul className="mt-1 flex flex-col gap-0.5">
           {picked.left.map(({ objectApiName, fields }) => (
             <li key={objectApiName} className="wrap-break-word">
-              <span className="font-mono">{objectApiName}</span>: {fields.join(', ')}
+              <span className="font-mono">{withColon(objectApiName)}</span> {fields.join(', ')}
             </li>
           ))}
         </ul>

@@ -41,6 +41,8 @@ import { useScenarioSeed } from './useScenarioSeed';
 import type { ScenarioPicked } from './scenarioPacks';
 import { orgDisplayName } from '@sandforge/shared';
 import { useRefusalText } from '../../../hooks/useRefusalText';
+import { formatNumber } from '../../../utils/formatters';
+import { withColon } from '../../../i18n/typography';
 
 /** Props of a scenario's flow. */
 export interface ScenarioFlowProps {
@@ -222,7 +224,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                     {preparation.objects.map((object) => (
                       <li key={object.objectApiName} className="flex gap-3">
                         <span className="w-40 truncate">{object.objectApiName}</span>
-                        <span>{object.recordCount}</span>
+                        <span>{formatNumber(object.recordCount)}</span>
                         {object.optional && (
                           <span className="text-(--sf-text-secondary)">
                             {t('seed.scenario.confirm.optional')}
@@ -434,16 +436,17 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
               </Badge>
             )}
             <span className="text-(--sf-text-primary)">
-              {t('seed.recordsCreated')}:{' '}
+              {withColon(t('seed.recordsCreated'))}{' '}
               <strong>
-                {result.totalRecordsCreated}
+                {formatNumber(result.totalRecordsCreated)}
                 {/* Of all it was to create, for one a stop cut: alone, it read as the whole run. */}
-                {result.notSent && `/${planned}`}
+                {result.notSent && `/${formatNumber(planned)}`}
               </strong>
             </span>
             {result.totalRecordsFailed > 0 && (
               <span className="text-status-error">
-                {t('seed.recordsFailed')}: <strong>{result.totalRecordsFailed}</strong>
+                {withColon(t('seed.recordsFailed'))}{' '}
+                <strong>{formatNumber(result.totalRecordsFailed)}</strong>
               </span>
             )}
           </div>

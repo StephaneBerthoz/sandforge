@@ -98,7 +98,7 @@ describe('SyncFilesLine', () => {
     });
 
     expect(textOf(<SyncFilesLine files={outcome({ copied: 2, bytes: 52 })} testId="line" />)).toBe(
-      '2 fichiers copiés · 52 B',
+      '2 fichiers copiés · 52\u00a0o',
     );
   });
 });

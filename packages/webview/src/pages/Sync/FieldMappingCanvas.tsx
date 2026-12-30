@@ -5,6 +5,7 @@ import { cn } from '../../theme';
 import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { formatNumber, formatPercent } from '../../utils/formatters';
 
 /** Field info for mapping. */
 export interface FieldInfo {
@@ -87,7 +88,7 @@ export const FieldMappingCanvas: React.FC<FieldMappingCanvasProps> = ({
     <div className={cn('flex flex-col gap-3', className)} data-testid="field-mapping-canvas">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-(--sf-text-primary)">
-          {t('sync.fieldMapping')} ({mappings.length})
+          {t('sync.fieldMapping')} ({formatNumber(mappings.length)})
         </span>
         {onAutoMap && (
           <Button variant="secondary" size="sm" onClick={onAutoMap} data-testid="auto-map-btn">
@@ -142,7 +143,8 @@ export const FieldMappingCanvas: React.FC<FieldMappingCanvasProps> = ({
       {autoMapSuggestions.length > 0 && (
         <div className="flex flex-col gap-1" data-testid="auto-map-suggestions">
           <span className="text-[10px] font-medium text-text-secondary">
-            {t('sync.suggestedMappings', 'Suggested Mappings')} ({autoMapSuggestions.length})
+            {t('sync.suggestedMappings', 'Suggested Mappings')} (
+            {formatNumber(autoMapSuggestions.length)})
           </span>
           {autoMapSuggestions.map((s, i) => (
             <div
@@ -163,7 +165,7 @@ export const FieldMappingCanvas: React.FC<FieldMappingCanvasProps> = ({
                   s.confidence >= 0.8 ? 'success' : s.confidence >= 0.5 ? 'warning' : 'default'
                 }
               >
-                {Math.round(s.confidence * 100)}%
+                {formatPercent(Math.round(s.confidence * 100))}
               </Badge>
             </div>
           ))}

@@ -34,9 +34,10 @@ import { useMessageListener, useSendMessage } from '../../hooks/useMessageBus';
 import { keyboardGoesOn, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { slideUp, staggerContainer } from '../../motion/presets';
-import { formatSizeMB, formatDurationSec, uiLocale } from '../../utils/formatters';
+import { formatSizeMB, formatDurationSec, uiLocale, formatNumber } from '../../utils/formatters';
 import { cn } from '../../theme';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { withColon } from '../../i18n/typography';
 
 /**
  * Where a discovery stands, as its progress events say it: a walk from a
@@ -472,7 +473,7 @@ export const ForgeDiscovery: React.FC = () => {
               <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
                 {leftOutGroups.map((group) => (
                   <li key={group.reason} data-testid={`forge-discovery-left-out-${group.reason}`}>
-                    {leftOutReasonLabel(t, group.reason)}:{' '}
+                    {withColon(leftOutReasonLabel(t, group.reason))}{' '}
                     <span className="tabular-nums text-text-primary">
                       {group.objects.length.toLocaleString(uiLocale())}
                     </span>
@@ -571,18 +572,18 @@ export const ForgeDiscovery: React.FC = () => {
         >
           <div className="flex items-center gap-1.5 text-sm">
             <Box size={14} className="text-text-secondary" />
-            <span className="text-text-secondary">{t('forge.objects')}:</span>
+            <span className="text-text-secondary">{withColon(t('forge.objects'))}</span>
             <span className="font-medium text-text-primary" data-testid="stat-objects">
-              {stats.objectCount}
+              {formatNumber(stats.objectCount)}
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-sm">
             <Database size={14} className="text-text-secondary" />
             <span className="text-text-secondary">
-              {t(oneRecord ? 'forgeRun.recordsInSourceTables' : 'forgeRun.records')}:
+              {withColon(t(oneRecord ? 'forgeRun.recordsInSourceTables' : 'forgeRun.records'))}
             </span>
             <span className="font-medium text-text-primary" data-testid="stat-records">
-              {stats.recordCount}
+              {formatNumber(stats.recordCount)}
             </span>
           </div>
           {/* A clone of one record reads only what the record reaches: a size
@@ -600,14 +601,14 @@ export const ForgeDiscovery: React.FC = () => {
             <>
               <div className="flex items-center gap-1.5 text-sm">
                 <HardDrive size={14} className="text-text-secondary" />
-                <span className="text-text-secondary">{t('forge.estSize')}:</span>
+                <span className="text-text-secondary">{withColon(t('forge.estSize'))}</span>
                 <span className="font-medium text-text-primary" data-testid="stat-size">
                   {stats.estSize}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-sm">
                 <Clock size={14} className="text-text-secondary" />
-                <span className="text-text-secondary">{t('forgeRun.estDuration')}:</span>
+                <span className="text-text-secondary">{withColon(t('forgeRun.estDuration'))}</span>
                 <span className="font-medium text-text-primary" data-testid="stat-duration">
                   {stats.estDuration}
                 </span>

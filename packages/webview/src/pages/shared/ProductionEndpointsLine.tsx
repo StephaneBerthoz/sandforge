@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { EnvAuditEndpoint, ProductionEndpoints } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { formatNumber } from '../../utils/formatters';
+import { withColon } from '../../i18n/typography';
 
 /** How each place is named: as Back into service names it. */
 const SOURCE_KEYS: Readonly<Record<EnvAuditEndpoint['source'], string>> = {
@@ -62,8 +63,9 @@ export const ProductionEndpointsLine: React.FC<ProductionEndpointsLineProps> = (
       <ul className="flex flex-col gap-0.5 pl-4 list-disc">
         {endpoints.found.map((found) => (
           <li key={`${found.source}-${found.name}`} data-testid={`${testId}-place`}>
-            {t(SOURCE_KEYS[found.source])} <span className="font-semibold">{found.name}</span>:{' '}
-            {found.url} ({t(WHY_KEYS[found.why])})
+            {t(SOURCE_KEYS[found.source])}{' '}
+            <span className="font-semibold">{withColon(found.name)}</span> {found.url} (
+            {t(WHY_KEYS[found.why])})
           </li>
         ))}
       </ul>

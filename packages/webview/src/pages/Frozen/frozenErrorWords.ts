@@ -2,6 +2,7 @@ import { saysRunFileStop } from '@sandforge/shared';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
+import { withColon } from '../../i18n/typography';
 
 /** A `frozen:*:error` payload: the host's English, its code, and what it names beside them. */
 export interface FrozenErrorPayload {
@@ -104,7 +105,7 @@ function unansweredCalls(payload: FrozenErrorPayload): string | undefined {
   const calls = payload.mayHaveBeenWritten.flatMap((call: unknown): string[] => {
     const { objectApiName, rows } = (call ?? {}) as Record<string, unknown>;
     return typeof objectApiName === 'string' && typeof rows === 'number'
-      ? [`${objectApiName}: ${rows}`]
+      ? [`${withColon(objectApiName)} ${formatNumber(rows)}`]
       : [];
   });
   return calls.length > 0 ? calls.join(', ') : undefined;

@@ -71,6 +71,7 @@ import { ConnectionHelp } from '../../components/ui/runReportParts';
 import { useRecoveryLeads } from '../Home/useRecoveryLeads';
 import { CliOrgPicker, cliOrgChoicesOf } from '../../components/org/CliOrgPicker';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { withColon } from '../../i18n/typography';
 
 /** What the inline connect form submits for a new org. */
 interface ConnectOrgPayload {
@@ -1207,7 +1208,7 @@ export const OrgManagerPage: React.FC = () => {
             data-testid="org-cli-login-ended"
           >
             {reconnecting && (
-              <span className="font-semibold">{orgDisplayName(reconnecting)}: </span>
+              <span className="font-semibold">{withColon(orgDisplayName(reconnecting))} </span>
             )}
             {t('errors.cliLoginEnded.explanation')} {t('errors.cliLoginEnded.action')}
           </div>

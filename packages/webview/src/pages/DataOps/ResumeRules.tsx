@@ -4,6 +4,7 @@ import type { AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { Badge } from '../../components/ui/Badge';
 import { ruleTypeLabel } from './ruleTypeLabel';
+import { withColon } from '../../i18n/typography';
 
 /** Props of {@link ResumeRules}. */
 export interface ResumeRulesProps {
@@ -34,7 +35,7 @@ export const ResumeRules: React.FC<ResumeRulesProps> = ({ plan, listed = false, 
         <div className="flex flex-wrap gap-1">
           {plan.rules.map((rule) => (
             <Badge key={rule.fieldPattern} variant="default">
-              {rule.fieldPattern}: {ruleTypeLabel(t, rule.ruleType)}
+              {withColon(rule.fieldPattern)} {ruleTypeLabel(t, rule.ruleType)}
             </Badge>
           ))}
         </div>

@@ -1,4 +1,5 @@
 import { cleanup, configure, getConfig } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, vi } from 'vitest';
 import { watchCrashes } from './crashGuard';
 
@@ -10,6 +11,15 @@ const crashes = watchCrashes(console);
 afterEach(() => {
   cleanup();
   crashes.ended();
+});
+
+/**
+ * A French sentence is expected here as a keyboard types it, with plain
+ * spaces. The no-break ones the panel writes before a colon, a mark or a unit
+ * have tests of their own (i18n/typography.test.ts).
+ */
+i18next.on('initialized', (options) => {
+  options.postProcess = ['oneStop'];
 });
 
 /** How long what a test waits for is given, unless the wait names its own bound. */

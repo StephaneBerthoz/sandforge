@@ -141,8 +141,8 @@
     },
     "relativeTime": {
       "justNow": "agora mesmo",
-      "minutesAgo": "há {{count}}min",
-      "hoursAgo": "há {{count}}h"
+      "minutesAgo": "há {{count}} min",
+      "hoursAgo": "há {{count}} h"
     },
     "selectOrg": "Selecione uma org",
     "fillChoice": {
@@ -1302,8 +1302,8 @@
     "dismiss": "Dispensar",
     "selectOrg": "Selecione uma org para monitorar",
     "orgPicker": "Org cuja saúde é exibida",
-    "limitReachedIn": "Limite atingido em ~{{hours}}h",
-    "period24h": "24h",
+    "limitReachedIn": "Limite atingido em ~{{hours}} h",
+    "period24h": "24 h",
     "period7d": "7d",
     "alertsCount_one": "alerta",
     "alertsCount_other": "alertas",
@@ -1316,7 +1316,6 @@
     "activeJobs_one": "{{count}} ativo",
     "activeJobs_other": "{{count}} ativos",
     "noJobs": "Sem trabalhos recentes",
-    "success": "sucesso",
     "predictions": "Previsões de tempo até o limite",
     "noPredictions": "Nenhuma previsão disponível",
     "errorTitle": "Erro do Monitor",
@@ -1524,6 +1523,7 @@
       "dailyBulkV2QueryJobs": "Trabalhos de consulta da Bulk API 2.0 diários",
       "dailyAsyncApexExecutions": "Execuções assíncronas de Apex diárias"
     },
+    "groupSuccessRate": "{{percent}} de sucesso",
     "anomalyScanNotReady": "A varredura de anomalias ainda está iniciando. Tente de novo daqui a pouco.",
     "insight": {
       "stuck": "{{type}} {{id}}: nenhum lote concluído em {{still}}",
@@ -2922,7 +2922,7 @@
         "errorRate": "Taxa de erro",
         "uptime": "Tempo ativo",
         "noMetrics": "Inicie o stream para ver as métricas dele.",
-        "average": "média: {{value}}ms",
+        "average": "média: {{value}} ms",
         "since": "desde {{time}}",
         "evtPerSec": "evt/s",
         "undecided_one": "{{count}} não gravado: a sessão parou antes de uma decisão",
@@ -6192,7 +6192,11 @@
     "copyCode": "Copiar o código",
     "codeCopied": "Código copiado",
     "deleteConversation": "Excluir “{{title}}”",
-    "deleteConfirm": "Excluir a conversa “{{title}}”? Ela não poderá ser recuperada."
+    "deleteConfirm": "Excluir a conversa “{{title}}”? Ela não poderá ser recuperada.",
+    "tokenBudget": {
+      "used": "{{used}} de {{budget}} tokens",
+      "detail": "Tokens enviados: {{input}} · recebidos: {{output}} · lidos do cache: {{cacheRead}} · gravados no cache: {{cacheCreate}}"
+    }
   },
   "notifications": {
     "title": "Notificações"
@@ -7032,8 +7036,8 @@
     "connectOrg": "Conectar uma org",
     "viewAll": "Ver tudo",
     "justNow": "agora mesmo",
-    "minutesAgo": "{{count}}min atrás",
-    "hoursAgo": "{{count}}h atrás",
+    "minutesAgo": "há {{count}} min",
+    "hoursAgo": "há {{count}} h",
     "opsLast7d": "Operações (7 dias)",
     "limitWarnings": "Avisos de limites",
     "forgeASandbox": "Forjar uma sandbox",
@@ -7348,7 +7352,7 @@
     "expandOrphanParents": "Buscar pais automaticamente",
     "expandOrphanParentsHint": "Copia também os registros pai que o clone não lê por conta própria: atrás de um campo de pesquisa que pode apontar para vários objetos, além de cinco níveis ou do limite. Um clone a partir de um registro já lê por ID os registros pai sem os quais seus registros não podem ser gravados.",
     "reuseLastGraph": "Reutilizar último grafo (pular descoberta)",
-    "reuseLastGraphHint": "Pule a descoberta de 30s+ e reutilize o grafo da sua última execução.",
+    "reuseLastGraphHint": "Pule a descoberta de mais de 30 s e reutilize o grafo da sua última execução.",
     "quickStartTemplate": "Início rápido ({{name}})",
     "quickStartTemplateHint": "Pule a descoberta e use o conjunto de objetos conhecido do modelo inicial. As quantidades de registros serão consultadas durante a execução.",
     "otherWaysToStart": "Outras formas de começar",
@@ -12729,7 +12733,6 @@
     "newQuickSync": "Novo Sync rápido",
     "add": "Adicionar",
     "dismiss": "Dispensar",
-    "seconds": "{{count}}s",
     "sourceOrg": "Org de origem",
     "targetOrg": "Org de destino",
     "next": "Próximo",

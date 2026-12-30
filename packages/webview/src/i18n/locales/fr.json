@@ -1303,7 +1303,7 @@
     "selectOrg": "Sélectionnez une org à surveiller",
     "orgPicker": "Org dont la santé est affichée",
     "limitReachedIn": "Limite atteinte dans ~{{hours}} h",
-    "period24h": "24h",
+    "period24h": "24 h",
     "period7d": "7j",
     "alertsCount_one": "alerte",
     "alertsCount_other": "alertes",
@@ -1316,7 +1316,6 @@
     "activeJobs_one": "{{count}} actif",
     "activeJobs_other": "{{count}} actifs",
     "noJobs": "Aucun job récent",
-    "success": "réussi",
     "predictions": "Prédictions de limite",
     "noPredictions": "Aucune prédiction disponible",
     "errorTitle": "Erreur du moniteur",
@@ -1524,6 +1523,7 @@
       "dailyBulkV2QueryJobs": "Jobs de requête Bulk API 2.0 quotidiens",
       "dailyAsyncApexExecutions": "Exécutions Apex asynchrones quotidiennes"
     },
+    "groupSuccessRate": "{{percent}} de réussite",
     "anomalyScanNotReady": "L'analyse d'anomalies démarre encore. Réessayez dans un instant.",
     "insight": {
       "stuck": "{{type}} {{id}} : aucun lot terminé en {{still}}",
@@ -6192,7 +6192,11 @@
     "copyCode": "Copier le code",
     "codeCopied": "Code copié",
     "deleteConversation": "Supprimer « {{title}} »",
-    "deleteConfirm": "Supprimer la conversation « {{title}} » ? Elle ne pourra pas être récupérée."
+    "deleteConfirm": "Supprimer la conversation « {{title}} » ? Elle ne pourra pas être récupérée.",
+    "tokenBudget": {
+      "used": "{{used}} tokens sur {{budget}}",
+      "detail": "Tokens envoyés : {{input}} · reçus : {{output}} · lus dans le cache : {{cacheRead}} · écrits dans le cache : {{cacheCreate}}"
+    }
   },
   "notifications": {
     "title": "Notifications"
@@ -7032,8 +7036,8 @@
     "connectOrg": "Connecter une org",
     "viewAll": "Voir tout",
     "justNow": "à l'instant",
-    "minutesAgo": "il y a {{count}}m",
-    "hoursAgo": "il y a {{count}}h",
+    "minutesAgo": "il y a {{count}} min",
+    "hoursAgo": "il y a {{count}} h",
     "opsLast7d": "Ops (7 jours)",
     "limitWarnings": "Alertes limites",
     "forgeASandbox": "Forger une sandbox",
@@ -7348,7 +7352,7 @@
     "expandOrphanParents": "Récupérer les parents automatiquement",
     "expandOrphanParentsHint": "Copie aussi les parents que le clone ne lit pas de lui-même : derrière une référence pouvant désigner plusieurs objets, au-delà de cinq niveaux ou du plafond. Un clone à partir d'un enregistrement lit déjà par id les parents sans lesquels ses enregistrements ne peuvent pas être écrits.",
     "reuseLastGraph": "Réutiliser le dernier graphe (sans nouvelle découverte)",
-    "reuseLastGraphHint": "Saute la découverte (30s+) et réutilise le graphe de la dernière exécution.",
+    "reuseLastGraphHint": "Saute la découverte (plus de 30 s) et réutilise le graphe de la dernière exécution.",
     "quickStartTemplate": "Démarrage rapide ({{name}})",
     "quickStartTemplateHint": "Saute la découverte et utilise les objets connus du modèle de démarrage. Les nombres d'enregistrements seront calculés pendant l'exécution.",
     "otherWaysToStart": "Autres façons de lancer",
@@ -12729,7 +12733,6 @@
     "newQuickSync": "Nouveau Sync rapide",
     "add": "Ajouter",
     "dismiss": "Ignorer",
-    "seconds": "{{count}}s",
     "sourceOrg": "Org source",
     "targetOrg": "Org cible",
     "next": "Suivant",

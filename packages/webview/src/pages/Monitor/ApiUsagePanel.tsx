@@ -6,7 +6,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Badge } from '../../components/ui/Badge';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatPercent } from '../../utils/formatters';
 import type { ApiUsageCategory } from '@sandforge/shared';
 
 /** Response shape from monitor:api-usage. */
@@ -123,14 +123,16 @@ export const ApiUsagePanel: React.FC = () => {
             <span className="w-14 text-right">
               {cat.usedPercent >= 95 ? (
                 <span data-testid={`api-usage-badge-critical-${cat.category}`}>
-                  <Badge variant="error">{cat.usedPercent}%</Badge>
+                  <Badge variant="error">{formatPercent(cat.usedPercent)}</Badge>
                 </span>
               ) : cat.usedPercent >= 80 ? (
                 <span data-testid={`api-usage-badge-warning-${cat.category}`}>
-                  <Badge variant="warning">{cat.usedPercent}%</Badge>
+                  <Badge variant="warning">{formatPercent(cat.usedPercent)}</Badge>
                 </span>
               ) : (
-                <span className="text-xs tabular-nums text-text-secondary">{cat.usedPercent}%</span>
+                <span className="text-xs tabular-nums text-text-secondary">
+                  {formatPercent(cat.usedPercent)}
+                </span>
               )}
             </span>
           </div>

@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Icon } from '../../components/ui/Icon';
 import type { FieldInfo } from './FieldMappingCanvas';
+import { formatNumber } from '../../utils/formatters';
 
 /**
  * A rule of the Sync wizard: the rule a run carries, and the object it was
@@ -174,7 +175,7 @@ export const TransformBuilder: React.FC<TransformBuilderProps> = ({
       </p>
 
       <span className="text-xs font-medium text-text-primary">
-        {t('sync.transforms')} ({shown.length})
+        {t('sync.transforms')} ({formatNumber(shown.length)})
       </span>
 
       {needsField && (

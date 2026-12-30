@@ -6,7 +6,7 @@ import type {
 } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatPercent } from '../../utils/formatters';
 import { objectReasonWords } from './dataOpsRefusal';
 import { FieldFill } from './FieldFill';
 
@@ -52,7 +52,7 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
   const headingId = useId();
   const notDeletableId = useId();
   const number = (n: number): string => formatNumber(n);
-  const percent = (share: number): string => `${Math.round(share * 100)}%`;
+  const percent = (share: number): string => formatPercent(Math.round(share * 100));
 
   if (result.status === 'failed') {
     return (

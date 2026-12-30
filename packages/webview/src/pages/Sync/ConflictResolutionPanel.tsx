@@ -10,6 +10,7 @@ import { ConflictDiffViewer } from './ConflictDiffViewer';
 import { Badge } from '../../components/ui/Badge';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { cn } from '../../theme';
+import { withColon } from '../../i18n/typography';
 
 /** Conflict type display map keyed by ConflictType. */
 const conflictTypeI18nMap: Record<ConflictType, string> = {
@@ -178,7 +179,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
             </p>
             {Object.entries(conflict.fieldResolutions).map(([field, res]) => (
               <div key={field} className="flex items-center gap-2 text-[10px]">
-                <span className="font-medium">{field}:</span>
+                <span className="font-medium">{withColon(field)}</span>
                 <span className="font-mono">{String(res.value)}</span>
                 <Badge variant="default">{t(originKeys[res.source])}</Badge>
               </div>

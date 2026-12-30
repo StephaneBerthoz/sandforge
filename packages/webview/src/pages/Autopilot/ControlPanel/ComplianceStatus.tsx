@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { formatNumber } from '../../../utils/formatters';
 import { FRAMEWORK_LABEL_KEYS, anonymizationCounts } from '../compliance';
+import { withColon } from '../../../i18n/typography';
 
 /** One figure of the panel, over what it counts. */
 const Tile: React.FC<{ figure: string; label: string; testId: string }> = ({
@@ -33,7 +34,9 @@ export const ComplianceStatus: React.FC = () => {
     <div className="flex flex-col gap-3" data-testid="compliance-status">
       {/* Framework badge */}
       <div className="flex items-center gap-2">
-        <span className="text-xs text-text-secondary">{t('autopilot.report.framework')}:</span>
+        <span className="text-xs text-text-secondary">
+          {withColon(t('autopilot.report.framework'))}
+        </span>
         <span
           className="px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-(--sf-badge-bg) text-(--sf-badge-fg)"
           data-testid="framework-badge"

@@ -13,6 +13,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Accordion } from '../../components/ui/Accordion';
 import { VirtualList } from '../../components/ui/VirtualList';
 import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
 
 /** Field configuration for the UI. */
 export interface FieldConfig {
@@ -506,7 +507,7 @@ export const Step3ConfigureFields: React.FC<Step3ConfigureFieldsProps> = ({
               ...(groupedConfigs.standard.length > 0
                 ? [
                     {
-                      title: `${t('seed.adaptive.groupStandard')} (${groupedConfigs.standard.length})`,
+                      title: `${t('seed.adaptive.groupStandard')} (${formatNumber(groupedConfigs.standard.length)})`,
                       content: (
                         <div className="flex flex-col gap-3">
                           {renderFlatList(groupedConfigs.standard)}
@@ -519,7 +520,7 @@ export const Step3ConfigureFields: React.FC<Step3ConfigureFieldsProps> = ({
               ...(groupedConfigs.custom.length > 0
                 ? [
                     {
-                      title: `${t('seed.adaptive.groupCustom')} (${groupedConfigs.custom.length})`,
+                      title: `${t('seed.adaptive.groupCustom')} (${formatNumber(groupedConfigs.custom.length)})`,
                       content: (
                         <div className="flex flex-col gap-3">
                           {renderFlatList(groupedConfigs.custom)}
@@ -532,7 +533,7 @@ export const Step3ConfigureFields: React.FC<Step3ConfigureFieldsProps> = ({
               ...(groupedConfigs.managed.length > 0
                 ? [
                     {
-                      title: `${t('seed.adaptive.groupManaged')} (${groupedConfigs.managed.length})`,
+                      title: `${t('seed.adaptive.groupManaged')} (${formatNumber(groupedConfigs.managed.length)})`,
                       content: (
                         <div className="flex flex-col gap-3">
                           {renderFlatList(groupedConfigs.managed)}

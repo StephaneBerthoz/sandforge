@@ -60,7 +60,7 @@ describe('ObjectNode', () => {
 
   it('should display record count', () => {
     renderObjectNode();
-    expect(screen.getByTestId('record-count').textContent).toBe('2340 / 5200');
+    expect(screen.getByTestId('record-count').textContent).toBe('2,340 / 5,200');
   });
 
   it('should display elapsed time formatted', () => {
@@ -112,6 +112,6 @@ describe('ObjectNode', () => {
 
   it('should render with completed status', () => {
     renderObjectNode({ ...defaultData, status: 'completed', progress: 100, successCount: 5200 });
-    expect(screen.getByTestId('record-count').textContent).toBe('5200 / 5200');
+    expect(screen.getByTestId('record-count').textContent).toBe('5,200 / 5,200');
   });
 });

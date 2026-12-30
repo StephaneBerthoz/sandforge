@@ -17,9 +17,9 @@ import ptBR from './locales/pt-BR.json';
  * About 600 strings interpolate `{{count}}` and i18next wrote it bare: the
  * Seed gallery card read "7,600 records" in its description and "7600
  * records" on the badge under it, "3.800 Datensätze" above "3800 Datensätze"
- * in German. The count is now grouped in the language of the interface; the
- * plural is still chosen on the number, and no other variable is touched, so
- * a line number or a port stays as written.
+ * in German. Every number is now grouped in the language of the interface; the
+ * plural is still chosen on the number, and what counts nothing — a line, a
+ * process, the seed of a draw — stays as written.
  */
 
 const BUNDLES: Record<string, Record<string, unknown>> = {
@@ -79,7 +79,7 @@ describe('the count a sentence interpolates', () => {
     expect(i18n.t('common.relativeTime.minutesAgo', { count: 5 })).toBe('5m ago');
   });
 
-  it('touches no other variable: a line number stays as written', async () => {
+  it('leaves what counts nothing as written: a line, a row, a process', async () => {
     expect(i18n.t('compare.deployment.report.atLine', { line: 1717 })).toBe('line 1717');
     expect(i18n.t('seed.csv.validation.row', { row: 12000 })).toBe('Row 12000');
 
@@ -87,18 +87,21 @@ describe('the count a sentence interpolates', () => {
     expect(i18n.t('compare.deployment.report.atLine', { line: 1717 })).toBe('Zeile 1717');
   });
 
-  it('groups the count beside variables it leaves alone in the same sentence', () => {
-    expect(
-      i18n.t('frozen.rulesReview.drafted', {
-        count: 1200,
-        path: 'rules.json',
-        version: 3,
-        objects: 4,
-        ruled: 0,
-      }),
-    ).toBe(
-      '1,200 rules drafted into rules.json (rules 3), objects read: 4; fields already ruled, left as declared: 0.',
+  it('groups every number of a sentence, whatever name the text gives it', async () => {
+    const drafted = { count: 1200, path: 'rules.json', version: 3017, objects: 4, ruled: 31718 };
+    expect(i18n.t('frozen.rulesReview.drafted', drafted)).toBe(
+      '1,200 rules drafted into rules.json (rules 3017), objects read: 4; fields already ruled, left as declared: 31,718.',
     );
+
+    await speak('fr');
+    expect(i18n.t('forgeRun.discoveryProgress', { discovered: 31718, queued: 3482 })).toMatch(
+      /31\u202f718.*3\u202f482/u,
+    );
+  });
+
+  it('writes the decimals of a size as its language does', async () => {
+    await speak('fr');
+    expect(i18n.t('forge.files.maxSizeHint', { max: 0.05 })).toContain('0,05');
   });
 });
 

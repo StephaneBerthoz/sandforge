@@ -8,6 +8,7 @@ import type { EnrichedDiff, DiffRiskLevel } from '@sandforge/shared';
 import { CHANGE_LOOK, CHANGE_ORDER } from './changeLook';
 import { isDeployedChange } from './enrichDiffs';
 import { groupLabel } from './groupLabel';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for the DiffGroupAccordion component. */
 export interface DiffGroupAccordionProps {
@@ -210,7 +211,7 @@ export const DiffGroupAccordion: React.FC<DiffGroupAccordionProps> = ({
                   <Badge key={kind} variant={CHANGE_LOOK[kind].variant} title={words}>
                     <span aria-hidden="true">
                       {CHANGE_LOOK[kind].symbol}
-                      {group.counts[kind]}
+                      {formatNumber(group.counts[kind])}
                     </span>
                     <span className="sr-only">{words}</span>
                   </Badge>

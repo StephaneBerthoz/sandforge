@@ -109,7 +109,7 @@ describe('TriggerConfigPanel', () => {
         'Rafraîchissement de la sandbox',
       ]);
       expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ce pipeline');
-      expect(screen.getByText('Expression cron:')).toBeDefined();
+      expect(screen.getByText('Expression cron :')).toBeDefined();
       expect(fr.automation.newPipeline).toBe('Nouveau pipeline');
       expect(fr.automation.savedPipelines).toBe('Pipelines enregistrés');
     } finally {

@@ -4,7 +4,7 @@ import { Database } from 'lucide-react';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatPercent } from '../../utils/formatters';
 import { cn } from '../../theme';
 import type { StorageObjectEntry } from '@sandforge/shared';
 import { StorageDonut } from './monitorCharts';
@@ -163,7 +163,9 @@ export const StorageBreakdownPanel: React.FC = () => {
               <span className="text-text-secondary tabular-nums w-20 text-right">
                 {formatNumber(obj.recordCount)}
               </span>
-              <span className="text-text-secondary tabular-nums w-12 text-right">{pct}%</span>
+              <span className="text-text-secondary tabular-nums w-12 text-right">
+                {formatPercent(pct)}
+              </span>
             </div>
           );
         })}

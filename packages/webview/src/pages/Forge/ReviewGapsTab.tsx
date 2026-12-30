@@ -40,6 +40,7 @@ import {
 } from '../../utils/forgeGapDecisions';
 import { BypassAssistant, type BypassTarget } from './BypassAssistant';
 import { ForgeSaveTemplate } from './ForgeSaveTemplate';
+import { formatNumber } from '../../utils/formatters';
 
 /** The reads of the gaps, in the order the tab names them. */
 const SOURCES: readonly ForgeGapSource[] = ['metadata', 'simulation', 'rehearsal'];
@@ -849,7 +850,7 @@ export const ReviewGapsTab: React.FC<{
               SEVERITY_STYLES[severity],
             )}
           >
-            {t(`forgeRun.gaps.severity.${severity}`)} ({ofSeverity.length})
+            {t(`forgeRun.gaps.severity.${severity}`)} ({formatNumber(ofSeverity.length)})
           </h3>
         );
         const list = objects.map((object) => (

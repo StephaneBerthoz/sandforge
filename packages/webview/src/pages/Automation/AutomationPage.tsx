@@ -37,6 +37,7 @@ import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { PipelineHeader } from './PipelineHeader';
 import { PipelineKpis } from './PipelineKpis';
 import { formatTriggerTime } from './TriggerConfigPanel';
+import { withColon } from '../../i18n/typography';
 
 /** Main Automation page — wired to extension via bridge hooks. */
 export const AutomationPage: React.FC = () => {
@@ -706,7 +707,7 @@ export const AutomationPage: React.FC = () => {
                         )}
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-xs text-text-secondary">
-                            {t('automation.marketplaceAuthor')}: {tpl.author}
+                            {withColon(t('automation.marketplaceAuthor'))} {tpl.author}
                           </span>
                           {/* Named by its template: nine buttons read
                               "Install" alike to a screen reader. */}

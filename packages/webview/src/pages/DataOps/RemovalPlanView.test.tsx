@@ -551,7 +551,7 @@ describe('RemovalOutcomeView', () => {
         />,
       );
       expect(screen.getByTestId('removal-outcome-errors')).toHaveTextContent(
-        /^Contact: 003xx garde ce qu'il contenait dans LastName : l'org n'y a accepté aucune autre valeur\./,
+        /^Contact : 003xx garde ce qu'il contenait dans LastName : l'org n'y a accepté aucune autre valeur\./,
       );
     } finally {
       await i18n.changeLanguage('en');

@@ -16,7 +16,7 @@ import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { Button } from '../../components/ui/Button';
 import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useForgeStore } from '../../stores/useForgeStore';
-import { uiLocale } from '../../utils/formatters';
+import { uiLocale, formatNumber } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { useForgeRunGateStore } from './runGate';
 import { useNoticeRevealed } from './useNoticeRevealed';
@@ -264,16 +264,16 @@ export function gateStopSentence(
       fitted: (stop.sample?.fittedMB ?? 0).toLocaleString(locale),
       holds: (stop.sample?.holdsMB ?? 0).toLocaleString(locale),
       // A clone from the records a query chooses: the object, the most it
-      // takes, and that most as a LIMIT the query is given, never grouped.
+      // takes, and that most as a LIMIT the query is given, there never grouped.
       object: stop.roots?.objectApiName ?? '',
       cap: (stop.roots?.cap ?? FORGE_ROOTS_DEFAULT).toLocaleString(locale),
-      limit: String(stop.roots?.cap ?? FORGE_ROOTS_DEFAULT),
+      limit: formatNumber(stop.roots?.cap ?? FORGE_ROOTS_DEFAULT),
       // The LIMIT it lacks, after the ORDER BY of the newest when it has none.
       clause:
         `${stop.roots?.ordered === true ? '' : 'ORDER BY CreatedDate DESC, Id DESC '}` +
         `LIMIT ${String(stop.roots?.cap ?? FORGE_ROOTS_DEFAULT)}`,
       // Of one refused for its storage, how many of those records fit.
-      fits: String(stop.roots?.fits ?? 0),
+      fits: formatNumber(stop.roots?.fits ?? 0),
     },
   );
   // What the gate took off what the target says, said after a refusal for

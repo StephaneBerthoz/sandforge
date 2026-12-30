@@ -5,7 +5,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { Check, CircleStop, Loader2, Clock, X, AlertTriangle, Minus, Shield } from 'lucide-react';
 import type { ForgeNodeStatus } from '@sandforge/shared';
 import { cn } from '../../theme';
-import { uiLocale } from '../../utils/formatters';
+import { uiLocale, formatNumber, formatSizeMB } from '../../utils/formatters';
 
 /** Data payload carried by a ProgressNode in the React Flow graph. */
 export type ProgressNodeData = {
@@ -225,7 +225,7 @@ export const ProgressNode: React.FC<NodeProps<ProgressFlowNode>> = ({ data }) =>
                 records: recordCount.toLocaleString(uiLocale()),
               })}
             </span>
-            <span>~{estimatedSizeMB.toFixed(1)} MB</span>
+            <span>~{formatSizeMB(estimatedSizeMB)}</span>
           </div>
           <div className="mt-0.5 text-[10px] text-text-secondary">
             <span>
@@ -281,7 +281,7 @@ export const ProgressNode: React.FC<NodeProps<ProgressFlowNode>> = ({ data }) =>
               className="flex items-center gap-0.5 text-[9px] text-status-warning"
             >
               <Shield className="h-2.5 w-2.5" />
-              {piiCount} PII
+              {formatNumber(piiCount)} PII
             </span>
           )}
         </div>
@@ -291,7 +291,7 @@ export const ProgressNode: React.FC<NodeProps<ProgressFlowNode>> = ({ data }) =>
             className="flex items-center gap-0.5 text-[9px] text-status-error"
           >
             <AlertTriangle className="h-2.5 w-2.5" />
-            <span aria-hidden="true">{errorCount}</span>
+            <span aria-hidden="true">{formatNumber(errorCount)}</span>
             {/* A bare figure beside an icon is no word for a screen reader. */}
             <span id={`${idBase}-errors`} className="sr-only">
               {t('forgeRun.node.errors', { count: errorCount })}

@@ -18,6 +18,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { cn } from '../../theme';
 import { RefusedText } from '../../components/ui/RefusedText';
 import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
+import { formatNumber } from '../../utils/formatters';
 
 /**
  * Available configuration categories for export/import.
@@ -228,7 +229,7 @@ export const ConfigProfilePanel: React.FC = () => {
               >
                 {selected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                 <span>{t(cat.labelKey)}</span>
-                {count > 0 && <Badge variant="default">{count}</Badge>}
+                {count > 0 && <Badge variant="default">{formatNumber(count)}</Badge>}
               </button>
             );
           })}

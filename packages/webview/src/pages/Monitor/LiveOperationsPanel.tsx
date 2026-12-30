@@ -18,7 +18,12 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../theme';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
 import { withEnglish } from '../../i18n/englishNamespaces';
-import { formatNumber } from '../../utils/formatters';
+import {
+  formatNumber,
+  formatPercent,
+  formatDuration,
+  formatEstimateSec,
+} from '../../utils/formatters';
 import { loadOnce, useLoaded } from '../../utils/loadOnce';
 import { operationText } from '../../utils/operationWords';
 import { LiveFailure } from './LiveFailure';
@@ -94,16 +99,9 @@ const STATUS_NAME_KEYS: Record<LiveOperationSnapshot['status'], string> = {
   cancelled: 'home.opStatus.cancelled',
 };
 
-/** Formats elapsed milliseconds as human-readable string. */
+/** The time a run has taken, to the second: a run just begun reads "0s", never in milliseconds. */
 function formatElapsed(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  const remainingSec = seconds % 60;
-  if (minutes < 60) return `${minutes}m ${remainingSec}s`;
-  const hours = Math.floor(minutes / 60);
-  const remainingMin = minutes % 60;
-  return `${hours}h ${remainingMin}m`;
+  return ms < 1000 ? formatEstimateSec(0) : formatDuration(ms);
 }
 
 /** The badge that says in a word how a run stands; one that goes on needs none. */
@@ -256,12 +254,12 @@ const OperationRow: React.FC<OperationRowProps> = ({
           <div className="flex items-center gap-1">
             <Zap className="w-3 h-3" />
             <span>
-              {operation.recordsPerSecond} {t('monitor.liveOps.recsPerSec', 'rec/s')}
+              {formatNumber(operation.recordsPerSecond)} {t('monitor.liveOps.recsPerSec', 'rec/s')}
             </span>
           </div>
         )}
         {counted && <span className="tabular-nums">{recordsOf(t, operation)}</span>}
-        <span className="font-medium">{Math.round(operation.percentage)}%</span>
+        <span className="font-medium">{formatPercent(Math.round(operation.percentage))}</span>
       </div>
 
       {/* The step it is at, or the last one it was at when it ended past its first:

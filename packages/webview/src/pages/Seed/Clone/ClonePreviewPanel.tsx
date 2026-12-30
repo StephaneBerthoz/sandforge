@@ -19,6 +19,7 @@ import { isCalendarObject, invitesNoUser } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { useRunNoteText } from '../../../utils/useRunNotes';
 import { ArrowDown } from 'lucide-react';
+import { withColon } from '../../../i18n/typography';
 
 /** Large clone threshold for showing a performance warning. */
 const LARGE_CLONE_THRESHOLD = 10_000;
@@ -263,14 +264,16 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                       className="text-(--sf-text-secondary)"
                       data-testid="clone-preview-left-to-the-platform"
                     >
-                      {t(
-                        isCalendarObject(obj.objectApiName)
-                          ? invitesNoUser(obj.objectApiName, previewResult.objects)
-                            ? 'seed.clone.preview.calendarLeftOutNoUser'
-                            : 'seed.clone.preview.calendarLeftOut'
-                          : 'seed.clone.preview.leftToThePlatform',
-                      )}
-                      : {obj.leftToThePlatform}
+                      {withColon(
+                        t(
+                          isCalendarObject(obj.objectApiName)
+                            ? invitesNoUser(obj.objectApiName, previewResult.objects)
+                              ? 'seed.clone.preview.calendarLeftOutNoUser'
+                              : 'seed.clone.preview.calendarLeftOut'
+                            : 'seed.clone.preview.leftToThePlatform',
+                        ),
+                      )}{' '}
+                      {formatNumber(obj.leftToThePlatform ?? 0)}
                     </span>
                   )}
                   {obj.heldBack && (
@@ -278,7 +281,8 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                       className="text-status-warning"
                       data-testid="clone-preview-held-back-count"
                     >
-                      {t('seed.clone.preview.heldBack')}: {formatNumber(obj.heldBack.records)}
+                      {withColon(t('seed.clone.preview.heldBack'))}{' '}
+                      {formatNumber(obj.heldBack.records)}
                     </span>
                   )}
                   {(obj.heldForLookups ?? []).length > 0 && (

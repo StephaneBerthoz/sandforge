@@ -1,10 +1,9 @@
 /**
  * Locale-aware display formatting utilities.
  *
- * Canonical implementations shared by the extension host and the webview —
- * ported from `packages/webview/src/utils/formatters.ts` (step 1 of the
- * formatter convergence; the webview will re-export these in a later step).
- * Output shapes are frozen by tests: "2h 14min", "1.2 MB", "02:05"…
+ * Canonical implementations shared by the extension host and the webview.
+ * English shapes are frozen by tests: "2h 14min", "1.2 MB", "02:05"…; the
+ * other languages write the same figures with their own decimal mark and units.
  * All functions handle edge cases (NaN, negative, zero) gracefully.
  */
 
@@ -19,61 +18,137 @@ export function formatNumber(n: number, locale?: string): string {
   return new Intl.NumberFormat(locale).format(n);
 }
 
+/** A unit a figure is written with, by its symbol in English. */
+export type FigureUnit = 'day' | 'h' | 'min' | 's' | 'ms' | 'B' | 'KB' | 'MB' | 'GB' | 'TB';
+
+/** The symbols a language writes otherwise than English: French counts in octets. */
+const UNIT_SYMBOLS: Readonly<Record<string, Partial<Record<FigureUnit, string>>>> = {
+  en: { day: 'd' },
+  fr: { day: 'j', B: 'o', KB: 'Ko', MB: 'Mo', GB: 'Go', TB: 'To' },
+  de: { day: 'Tg.' },
+  es: { day: 'd' },
+  pt: { day: 'd' },
+  ja: { day: '日', h: '時間', min: '分', s: '秒', ms: 'ミリ秒' },
+};
+
+/** The units English writes against their figure: "18.9s", beside "1.2 MB". */
+const TIGHT_IN_ENGLISH: ReadonlySet<FigureUnit> = new Set<FigureUnit>([
+  'day',
+  'h',
+  'min',
+  's',
+  'ms',
+]);
+
+/**
+ * A figure and its unit as a language writes the two: "18.9s" and "1.2 MB" in
+ * English, "18,9 s" and "1,2 Mo" in French, where the space between them does
+ * not break at the end of a line.
+ * @param n - The figure; what is no finite number is written 0.
+ * @param unit - The unit, by its English symbol.
+ * @param locale - BCP-47 locale; English by default.
+ * @param decimals - How many decimals are written, at least and at most.
+ */
+export function withUnit(
+  n: number,
+  unit: FigureUnit,
+  locale = 'en',
+  { least = 0, most = 1 }: { least?: number; most?: number } = {},
+): string {
+  const language = locale.split('-')[0].toLowerCase();
+  const figure = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: least,
+    maximumFractionDigits: Math.max(least, most),
+  }).format(Number.isFinite(n) ? n : 0);
+  const symbol = UNIT_SYMBOLS[language]?.[unit] ?? unit;
+  if (language !== 'en') return `${figure}\u00a0${symbol}`;
+  return `${figure}${TIGHT_IN_ENGLISH.has(unit) ? '' : ' '}${symbol}`;
+}
+
+/**
+ * A percentage as a language writes it, "12.5%" in English and "12,5 %" in
+ * French.
+ * @param percent - The percentage, 12.5 for 12.5%.
+ * @param locale - BCP-47 locale; English by default.
+ * @param decimals - How many decimals are written, at least and at most.
+ */
+export function formatPercent(
+  percent: number,
+  locale = 'en',
+  { least = 0, most = 1 }: { least?: number; most?: number } = {},
+): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'percent',
+    minimumFractionDigits: least,
+    maximumFractionDigits: Math.max(least, most),
+  }).format(Number.isFinite(percent) ? percent / 100 : 0);
+}
+
 /**
  * Format a duration in milliseconds to a human-readable string.
  * @param ms - Duration in milliseconds.
+ * @param locale - BCP-47 locale; English by default.
  * @returns Formatted string like "2h 14min", "45s", "120ms", or "0ms" for invalid values.
  */
-export function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return '0ms';
-  if (ms === 0) return '0ms';
+export function formatDuration(ms: number, locale = 'en'): string {
+  if (!Number.isFinite(ms) || ms <= 0) return withUnit(0, 'ms', locale);
 
   const hours = Math.floor(ms / 3_600_000);
   const minutes = Math.floor((ms % 3_600_000) / 60_000);
   const seconds = Math.floor((ms % 60_000) / 1_000);
 
   if (hours > 0) {
-    return minutes > 0 ? `${hours}h ${minutes}min` : `${hours}h`;
+    const said = withUnit(hours, 'h', locale);
+    return minutes > 0 ? `${said} ${withUnit(minutes, 'min', locale)}` : said;
   }
   if (minutes > 0) {
-    return seconds > 0 ? `${minutes}min ${seconds}s` : `${minutes}min`;
+    const said = withUnit(minutes, 'min', locale);
+    return seconds > 0 ? `${said} ${withUnit(seconds, 's', locale)}` : said;
   }
   if (seconds > 0) {
-    return `${seconds}s`;
+    return withUnit(seconds, 's', locale);
   }
-  return `${Math.round(ms)}ms`;
+  return withUnit(ms, 'ms', locale, { most: 0 });
 }
 
-/** File size unit thresholds. */
-const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
+/** File size units, each 1024 of the one before. */
+const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const satisfies readonly FigureUnit[];
 
 /**
  * Format a byte count to a human-readable file size string.
  * @param bytes - Number of bytes.
+ * @param locale - BCP-47 locale; English by default.
  * @returns Formatted string like "1.2 MB", or "0 B" for invalid values.
  */
-export function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-  if (bytes === 0) return '0 B';
+export function formatFileSize(bytes: number, locale = 'en'): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return withUnit(0, 'B', locale);
 
   const exponent = Math.min(
     Math.floor(Math.log(bytes) / Math.log(1024)),
     FILE_SIZE_UNITS.length - 1,
   );
-  const value = bytes / Math.pow(1024, exponent);
-  const rounded = exponent === 0 ? value : parseFloat(value.toFixed(1));
 
-  return `${rounded} ${FILE_SIZE_UNITS[exponent]}`;
+  return withUnit(bytes / Math.pow(1024, exponent), FILE_SIZE_UNITS[exponent], locale);
 }
 
 /**
  * Format a duration in seconds to a human-readable string.
  * Convenience wrapper around {@link formatDuration} for APIs that report in seconds.
  * @param seconds - Duration in seconds.
+ * @param locale - BCP-47 locale; English by default.
  * @returns Formatted string like "2h 14min", "45s", or "0ms".
  */
-export function formatDurationSec(seconds: number): string {
-  return formatDuration(seconds * 1_000);
+export function formatDurationSec(seconds: number, locale = 'en'): string {
+  return formatDuration(seconds * 1_000, locale);
+}
+
+/**
+ * A time measured, in seconds and to the tenth: "18.9s" for 18,900 ms.
+ * @param ms - Duration in milliseconds.
+ * @param locale - BCP-47 locale; English by default.
+ */
+export function formatSeconds(ms: number, locale = 'en'): string {
+  return withUnit(Math.max(0, ms) / 1_000, 's', locale, { least: 1 });
 }
 
 /**
@@ -95,13 +170,14 @@ export function formatElapsed(totalSeconds: number): string {
 /**
  * Format a size given in megabytes to a human-readable string.
  * @param mb - Size in megabytes.
+ * @param locale - BCP-47 locale; English by default.
  * @returns Formatted string like "512 KB", "3.5 MB", or "1.2 GB".
  */
-export function formatSizeMB(mb: number): string {
-  if (!Number.isFinite(mb) || mb < 0) return '0 MB';
-  if (mb < 1) return `${Math.round(mb * 1024)} KB`;
-  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-  return `${mb.toFixed(1)} MB`;
+export function formatSizeMB(mb: number, locale = 'en'): string {
+  if (!Number.isFinite(mb) || mb < 0) return withUnit(0, 'MB', locale);
+  if (mb < 1) return withUnit(mb * 1024, 'KB', locale, { most: 0 });
+  if (mb >= 1024) return withUnit(mb / 1024, 'GB', locale, { least: 1 });
+  return withUnit(mb, 'MB', locale, { least: 1 });
 }
 
 /**

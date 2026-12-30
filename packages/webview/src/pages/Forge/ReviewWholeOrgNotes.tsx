@@ -13,6 +13,7 @@ import { uiLocale } from '../../utils/formatters';
 import { copiedAllTheSame } from './copiedAllTheSame';
 import type { ForgeRunAnonymizationChoice } from './forgeRunMode';
 import { ReviewWholeOrgSample } from './ReviewWholeOrgSample';
+import { withColon } from '../../i18n/typography';
 
 /** The id of the line that says the personal fields copied as they are, which Execute is described by. */
 export const PERSONAL_AS_IS_ID = 'review-personal-as-is';
@@ -158,7 +159,7 @@ export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
               <ul className="mt-1 flex flex-col gap-0.5">
                 {asIs.map(({ objectApiName, fields }) => (
                   <li key={objectApiName}>
-                    <span className="font-mono text-text-primary">{objectApiName}</span>:{' '}
+                    <span className="font-mono text-text-primary">{withColon(objectApiName)}</span>{' '}
                     {fields.join(', ')}
                   </li>
                 ))}
@@ -216,7 +217,9 @@ export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
                 <ul className="mt-1 flex flex-col gap-0.5 text-text-secondary">
                   {holds.map(({ objectApiName, records }) => (
                     <li key={objectApiName}>
-                      <span className="font-mono text-text-primary">{objectApiName}</span>:{' '}
+                      <span className="font-mono text-text-primary">
+                        {withColon(objectApiName)}
+                      </span>{' '}
                       {t('forgeRun.review.wholeOrg.aboutRecords', {
                         count: records,
                         formatted: records.toLocaleString(locale),

@@ -6,7 +6,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { useForgeStore } from '../../stores/useForgeStore';
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import { cn } from '../../theme';
-import { uiLocale } from '../../utils/formatters';
+import { uiLocale, formatPercent, formatNumber } from '../../utils/formatters';
 import { statusColors } from './ForgeTableView';
 
 /** The names of a store that holds no graph. */
@@ -102,7 +102,7 @@ const ForgeExecutionRow = memo(function ForgeExecutionRow({
               className="w-20"
             />
             <span className="text-xs tabular-nums text-text-secondary">
-              {Math.round(node.progress)}%
+              {formatPercent(Math.round(node.progress))}
             </span>
           </div>
         )}
@@ -132,10 +132,10 @@ const ForgeExecutionRow = memo(function ForgeExecutionRow({
         </td>
       )}
       <td className="px-3 py-1.5 tabular-nums text-text-secondary">
-        {node.piiFields.length > 0 ? node.piiFields.length : '-'}
+        {node.piiFields.length > 0 ? formatNumber(node.piiFields.length) : '-'}
       </td>
       <td className="px-3 py-1.5 tabular-nums text-text-secondary">
-        {node.errors.length > 0 ? node.errors.length : '-'}
+        {node.errors.length > 0 ? formatNumber(node.errors.length) : '-'}
       </td>
     </tr>
   );

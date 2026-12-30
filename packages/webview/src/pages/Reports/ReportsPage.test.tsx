@@ -434,7 +434,7 @@ describe('ReportsPage', () => {
     );
     expect(screen.getByTestId('reports-kpi-row')).toBeDefined();
     const tiles = screen.getAllByTestId('kpi-card').map((tile) => tile.textContent);
-    expect(tiles).toEqual(['Runs1', 'Success rate95.0%', 'Average duration5s', 'Audit entries1']);
+    expect(tiles).toEqual(['Runs1', 'Success rate95%', 'Average duration5s', 'Audit entries1']);
   });
 
   it('should render BentoTile content wrapper', () => {

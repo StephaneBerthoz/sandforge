@@ -6,6 +6,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
+import { withColon } from '../../i18n/typography';
 
 /**
  * OrgEditPayload — fields that can be edited. The safety tier is not one of
@@ -93,7 +94,7 @@ export const OrgEditDialog: React.FC<OrgEditDialogProps> = ({ org, open, onClose
           data-testid="edit-alias-input"
         />
         <div className="flex items-center gap-2">
-          <span className="text-xs text-(--sf-text-primary)">{t('org.username')}:</span>
+          <span className="text-xs text-(--sf-text-primary)">{withColon(t('org.username'))}</span>
           <span className="text-xs text-(--sf-text-secondary)">{org?.username}</span>
         </div>
         <Select

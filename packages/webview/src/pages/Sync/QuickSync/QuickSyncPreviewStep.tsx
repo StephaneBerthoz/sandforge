@@ -29,7 +29,8 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useRunDeletion } from '../../../stores/useRunDeletionStore';
 import { orgDisplayName } from '@sandforge/shared';
-import { formatNumber } from '../../../utils/formatters';
+import { formatNumber, formatEstimateSec } from '../../../utils/formatters';
+import { withColon } from '../../../i18n/typography';
 
 /** Props for the QuickSyncPreviewStep component. */
 export interface QuickSyncPreviewStepProps {
@@ -290,14 +291,16 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
               {t('quickSync.objectCount', { count: preview.objects.length })}
             </Badge>
             <span>
-              {t('quickSync.totalRecords')}: <strong>{formatNumber(preview.totalRecords)}</strong>
+              {withColon(t('quickSync.totalRecords'))}{' '}
+              <strong>{formatNumber(preview.totalRecords)}</strong>
             </span>
             <span>
-              {t('quickSync.totalApiCalls')}: <strong>{formatNumber(preview.totalApiCalls)}</strong>
+              {withColon(t('quickSync.totalApiCalls'))}{' '}
+              <strong>{formatNumber(preview.totalApiCalls)}</strong>
             </span>
             <span>
-              {t('quickSync.estimatedDuration')}:{' '}
-              <strong>{t('quickSync.seconds', { count: preview.estimatedDurationSec })}</strong>
+              {withColon(t('quickSync.estimatedDuration'))}{' '}
+              <strong>{formatEstimateSec(preview.estimatedDurationSec)}</strong>
             </span>
           </div>
 

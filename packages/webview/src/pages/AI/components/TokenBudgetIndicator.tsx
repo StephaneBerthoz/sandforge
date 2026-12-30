@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface TokenBudgetState {
   sessionId: string;
@@ -21,6 +22,7 @@ export interface TokenBudgetIndicatorProps {
  * `aria-live='polite'` so screen readers announce major state transitions.
  */
 export const TokenBudgetIndicator: React.FC<TokenBudgetIndicatorProps> = ({ state }) => {
+  const { t } = useTranslation();
   if (!state) return null;
 
   const colour =
@@ -33,9 +35,8 @@ export const TokenBudgetIndicator: React.FC<TokenBudgetIndicatorProps> = ({ stat
   // Bar visual width clamped to 0..100; raw used.total still shown in label.
   const barWidth = Math.min(100, Math.max(0, state.percent));
 
-  const tooltip =
-    `input: ${state.used.input} | output: ${state.used.output} | ` +
-    `cacheRead: ${state.used.cacheRead} | cacheCreate: ${state.used.cacheCreate}`;
+  const { total, input, output, cacheRead, cacheCreate } = state.used;
+  const tooltip = t('ai.tokenBudget.detail', { input, output, cacheRead, cacheCreate });
 
   return (
     <div
@@ -52,7 +53,7 @@ export const TokenBudgetIndicator: React.FC<TokenBudgetIndicatorProps> = ({ stat
         />
       </div>
       <span data-testid="ai-token-budget-label" className="font-mono">
-        {state.used.total}/{state.budget}
+        {t('ai.tokenBudget.used', { used: total, budget: state.budget })}
       </span>
     </div>
   );

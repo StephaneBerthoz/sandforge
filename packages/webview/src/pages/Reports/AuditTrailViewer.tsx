@@ -17,9 +17,10 @@ import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
-import { localInstant } from '../../utils/formatters';
+import { localInstant, formatNumber } from '../../utils/formatters';
 import { auditDetailLines } from './auditDetails';
 import { moduleName, namesModule } from './moduleName';
+import { withColon } from '../../i18n/typography';
 
 /** The module and org a trail is narrowed to. */
 export interface AuditFilter {
@@ -342,7 +343,9 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
         .filter((job) => job.jobType === type && (!failedOnly || job.status === 'Failed'))
         .reduce((sum, job) => sum + job.count, 0);
     const perObject = (counts: AuditOrgReaction['made']): string =>
-      counts.map((object) => `${object.objectApiName}: ${object.count}`).join(', ');
+      counts
+        .map((object) => `${withColon(object.objectApiName)} ${formatNumber(object.count)}`)
+        .join(', ');
     return [
       made.length > 0
         ? t('reports.orgReaction.made', { list: perObject(made) })
@@ -357,7 +360,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                 .map((type) => {
                   const failed = ofType(type, true);
                   return (
-                    `${type}: ${ofType(type, false)}` +
+                    `${withColon(type)} ${formatNumber(ofType(type, false))}` +
                     (failed > 0 ? ` (${t('reports.orgReaction.failed', { count: failed })})` : '')
                   );
                 })

@@ -40,8 +40,9 @@ import { SeedFitProposalCard, SeedFitResultLine } from './SeedFitProposal';
 import { ReportRunLink, ReviewOnceLine } from '../../components/ui/runReportParts';
 import { reportedObjectsOf } from '../../utils/issueUrl';
 import { orgDisplayName, seedEntriesByObject, seedObjectRecords } from '@sandforge/shared';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatSeconds } from '../../utils/formatters';
 import { cn } from '../../theme';
+import { withColon } from '../../i18n/typography';
 
 /** Props for the QuickSeedFlow component. */
 export interface QuickSeedFlowProps {
@@ -560,19 +561,21 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                 data-testid="quick-seed-result-summary"
               >
                 <span>
-                  {t('seed.recordsCreated')}:{' '}
-                  <strong className="text-(--sf-text-primary)">{result.totalRecordsCreated}</strong>
+                  {withColon(t('seed.recordsCreated'))}{' '}
+                  <strong className="text-(--sf-text-primary)">
+                    {formatNumber(result.totalRecordsCreated)}
+                  </strong>
                 </span>
                 {result.totalRecordsFailed > 0 && (
                   <span>
-                    {t('seed.recordsFailed')}:{' '}
+                    {withColon(t('seed.recordsFailed'))}{' '}
                     <strong className="text-(--sf-text-primary)">
-                      {result.totalRecordsFailed}
+                      {formatNumber(result.totalRecordsFailed)}
                     </strong>
                   </span>
                 )}
                 <span>
-                  {t('seed.executionTime')}: {(result.duration / 1000).toFixed(1)}s
+                  {withColon(t('seed.executionTime'))} {formatSeconds(result.duration)}
                 </span>
               </div>
 

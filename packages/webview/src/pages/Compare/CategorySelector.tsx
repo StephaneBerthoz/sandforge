@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MetadataComponentType } from '@sandforge/shared';
 import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
 
 /**
  * Grouped metadata component types for visual organization.
@@ -93,8 +94,8 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     <div className={className} data-testid="category-selector">
       <div className="flex items-center justify-between mb-2">
         <span className="text-xs font-medium text-text-primary">
-          {t('compareParts.categories', 'Categories')} ({selected.length}/
-          {ALL_COMPONENT_TYPES.length})
+          {t('compareParts.categories', 'Categories')} ({formatNumber(selected.length)}/
+          {formatNumber(ALL_COMPONENT_TYPES.length)})
         </span>
         <div className="flex gap-2">
           <button
@@ -135,7 +136,8 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                 )}
                 style={{ background: 'none', border: 'none', padding: 0 }}
               >
-                {t(group.labelKey)} ({groupSelectedCount}/{group.types.length})
+                {t(group.labelKey)} ({formatNumber(groupSelectedCount)}/
+                {formatNumber(group.types.length)})
               </button>
 
               <div className="flex flex-wrap gap-1.5">

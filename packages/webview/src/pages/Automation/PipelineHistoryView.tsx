@@ -12,11 +12,12 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
-import { formatDuration } from '../../utils/formatters';
+import { formatDuration, formatNumber } from '../../utils/formatters';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import { StepText } from './StepText';
 import { historyOutsideLine } from './pipelineOutside';
 import { SeeInReportsButton } from '../Reports/SeeInReportsButton';
+import { withColon } from '../../i18n/typography';
 
 /** A saved pipeline a launcher starts since an export, as History names it. */
 export interface HistoryOutsidePipeline {
@@ -61,7 +62,7 @@ function missedLine(entry: PipelineHistoryEntry, t: TFunction): string {
   // formatting it threw, and the history did not render.
   const unknown = t('common.dateUnknown');
   const time = formatTriggerTime(entry.startTime) ?? unknown;
-  const n = missed.atLeast ? `${missed.count}+` : String(missed.count);
+  const n = missed.atLeast ? `${formatNumber(missed.count)}+` : formatNumber(missed.count);
   const last = missed.lastDueAt ? (formatTriggerTime(missed.lastDueAt) ?? unknown) : time;
   const since = missed.busySince ? (formatTriggerTime(missed.busySince) ?? unknown) : '';
   const many = missed.count > 1;
@@ -226,13 +227,14 @@ export const PipelineHistoryView: React.FC<PipelineHistoryViewProps> = ({
             <CardBody>
               <div className="flex gap-4 text-xs text-(--sf-text-secondary)">
                 <span>
-                  {t('automation.triggeredBy')}: {t(`automation.triggerTypes.${entry.triggeredBy}`)}
+                  {withColon(t('automation.triggeredBy'))}{' '}
+                  {t(`automation.triggerTypes.${entry.triggeredBy}`)}
                 </span>
                 {/* A missed start ran nothing: no duration, no step to count. */}
                 {!entry.missed && (
                   <>
                     <span>
-                      {t('automation.duration')}: {formatDuration(entry.duration)}
+                      {withColon(t('automation.duration'))} {formatDuration(entry.duration)}
                     </span>
                     <span>{t('automation.stepCount', { count: entry.stepCount })}</span>
                   </>

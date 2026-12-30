@@ -464,7 +464,7 @@ describe('SeedResultsStep', () => {
     expect(first.textContent).toContain('standard price book');
     // Ten refusals listed of the 1,200 the run counted.
     expect(screen.getByTestId('seed-result-errors-listed-Contact').textContent).toBe(
-      'Grouped from the first 10 of the 1200 records refused.',
+      'Grouped from the first 10 of the 1,200 records refused.',
     );
   });
 

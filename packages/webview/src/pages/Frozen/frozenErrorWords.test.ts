@@ -350,7 +350,7 @@ describe('frozenErrorWords', () => {
         aliasOf,
       ),
     ).toBe(
-      'The selection measured 3200 records for a budget of 2500. The heaviest: FeedItem 900, ' +
+      'The selection measured 3,200 records for a budget of 2,500. The heaviest: FeedItem 900, ' +
         'Event 400. Leave out the objects the dataset does not need, narrow the coverage axes ' +
         'or edge cases, or raise the budget.',
     );
@@ -692,7 +692,7 @@ describe('frozenErrorWords', () => {
           aliasOf,
         ),
       ).toBe(
-        'The load would take about 30 API requests of UAT, which has 25 of its 15000 daily ' +
+        'The load would take about 30 API requests of UAT, which has 25 of its 15,000 daily ' +
           'requests left: it would stop part way through, and nothing was written. Load once ' +
           'the org has requests to spare — the daily limit is counted over the last 24 hours —, ' +
           'or into an org with more left today.',

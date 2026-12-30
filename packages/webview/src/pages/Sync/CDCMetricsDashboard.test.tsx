@@ -140,7 +140,7 @@ describe('CDCMetricsDashboard', () => {
     render(<CDCMetricsDashboard />);
 
     const throughput = screen.getByTestId('cdc-metric-throughput');
-    expect(throughput.textContent).toContain('5.0');
+    expect(throughput.textContent).toBe('Throughput5 evt/s');
     expect(throughput.textContent).toContain('evt/s');
   });
 
@@ -234,14 +234,14 @@ describe('formatUptime', () => {
   });
 
   it('should format minutes and seconds', () => {
-    expect(formatUptime(135)).toBe('2m 15s');
+    expect(formatUptime(135)).toBe('2min 15s');
   });
 
   it('should format hours, minutes, and seconds', () => {
-    expect(formatUptime(8130)).toBe('2h 15m 30s');
+    expect(formatUptime(8130)).toBe('2h 15min 30s');
   });
 
-  it('should show 0m when hours present but no minutes', () => {
-    expect(formatUptime(3605)).toBe('1h 0m 5s');
+  it('should show 0min when hours present but no minutes', () => {
+    expect(formatUptime(3605)).toBe('1h 0min 5s');
   });
 });

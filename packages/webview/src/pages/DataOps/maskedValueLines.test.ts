@@ -66,7 +66,7 @@ describe('maskedValueLines', () => {
 
     expect(lines(contact({ values: [said], keepAValue: 7, keepAValueIds: ids }))).toEqual([
       'Contact.Badge__c: the org refused what Mask writes, with “Badge starts with B”. 7 records keep what they held there, the rest of them masked. Method to give the field in a template: Constant.',
-      'Still holding a value in Contact: a, b, c, d, e….',
+      'Still holding a value in Contact: a, b, c, d, e…',
     ]);
   });
 

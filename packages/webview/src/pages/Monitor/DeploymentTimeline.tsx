@@ -9,7 +9,7 @@ import { Timeline } from '../../components/ui/Timeline';
 import type { TimelineItem, TimelineStatus } from '../../components/ui/Timeline';
 import type { DeploymentEntry } from '@sandforge/shared';
 import { ListCapNote } from './ListCapNote';
-import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { dateTimeFormat, formatStoredDate, formatNumber } from '../../utils/formatters';
 
 /** Response shape from monitor:deployments. */
 interface DeploymentData {
@@ -105,7 +105,9 @@ export const DeploymentTimeline: React.FC = () => {
         <h3 className="text-sm font-semibold text-text-primary">
           {t('monitor.deployments.title', 'Recent Deployments')}
         </h3>
-        {deployments.length > 0 && <Badge variant="default">{deployments.length}</Badge>}
+        {deployments.length > 0 && (
+          <Badge variant="default">{formatNumber(deployments.length)}</Badge>
+        )}
       </div>
 
       {data?.truncated && <ListCapNote shown={deployments.length} testId="deployment-list-cap" />}

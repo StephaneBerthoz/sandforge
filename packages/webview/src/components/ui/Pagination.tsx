@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for the Pagination component. */
 export interface PaginationProps extends React.HTMLAttributes<HTMLElement> {
@@ -93,7 +94,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>
-                {opt}
+                {formatNumber(opt)}
               </option>
             ))}
           </select>

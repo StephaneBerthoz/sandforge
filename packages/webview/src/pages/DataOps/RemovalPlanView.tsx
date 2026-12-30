@@ -18,6 +18,7 @@ import { removalReasonText } from '../../utils/removalReason';
 import { dataOpsReasonWords, objectReasonWords } from './dataOpsRefusal';
 import { readRefusedWords } from './readRefused';
 import type { Translate } from '../../utils/refusalSentences';
+import { withColon } from '../../i18n/typography';
 
 /** Props for {@link RemovalPlanView}. */
 export interface RemovalPlanViewProps {
@@ -327,11 +328,11 @@ const ORG_KEPT = /^DELETE_FAILED\b/;
 function refusedRecordText(error: RemovalOutcome['errors'][number], t: Translate): string {
   const record = [error.objectApiName, error.recordId].filter(Boolean).join(' ');
   const known = dataOpsReasonWords(error.message, t) ?? readRefusedWords(error.message, t);
-  if (known !== undefined) return `${record}: ${known}`;
+  if (known !== undefined) return `${withColon(record)} ${known}`;
   const said = removalReasonText(error.message, t);
   return said === error.message
     ? t('dataops.removal.orgAnswered', { record, said })
-    : `${record}: ${said}`;
+    : `${withColon(record)} ${said}`;
 }
 
 /** What an erasure or a delete did, and what the org said about the records it refused. */
@@ -340,7 +341,7 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
   const number = (n: number): string => formatNumber(n);
   const left = mode === 'anonymize' ? classifiedLeft(plan) : 0;
   const choices = (mode === 'anonymize' ? (plan ?? []) : []).flatMap((object) =>
-    (object.optOuts ?? []).map((field) => `${object.label}: ${field.label}`),
+    (object.optOuts ?? []).map((field) => `${withColon(object.label)} ${field.label}`),
   );
   // The org kept a record it was asked to delete: for what depends on it, or by its automation.
   const kept = mode === 'delete' && outcome.errors.some(({ message }) => ORG_KEPT.test(message));

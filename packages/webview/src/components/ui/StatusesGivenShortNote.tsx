@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StatusesGivenShort } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link StatusesGivenShortNote}. */
 export interface StatusesGivenShortNoteProps {
@@ -39,7 +40,7 @@ export const StatusesGivenShortNote: React.FC<StatusesGivenShortNoteProps> = ({
               lacking,
               ids:
                 named.map(({ id }) => id).join(', ') +
-                (records > named.length ? ` (+${records - named.length})` : ''),
+                (records > named.length ? ` (+${formatNumber(records - named.length)})` : ''),
             })}
           </li>
         ))}

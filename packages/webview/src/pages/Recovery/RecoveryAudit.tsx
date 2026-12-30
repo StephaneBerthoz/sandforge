@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import type { EnvAuditResult } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { instantWords, setupPageOfEndpoint, setupUrlOf, type SetupPage } from './recoveryFacts';
+import { withColon } from '../../i18n/typography';
 
 /** The audit a step reads: the deliverability, the scheduled jobs, the endpoints. */
 export type AuditStep = 'deliverability' | 'scheduledJobs' | 'endpoints';
@@ -175,7 +176,7 @@ export const RecoveryAudit: React.FC<RecoveryAuditProps> = ({ step, audit, alias
             >
               <span>
                 {t(`productionEndpoints.source.${found.source}`)}{' '}
-                <span className="font-semibold">{found.name}</span>: {found.host} (
+                <span className="font-semibold">{withColon(found.name)}</span> {found.host} (
                 {t(`productionEndpoints.why.${found.why}`)})
               </span>
               <SetupLink

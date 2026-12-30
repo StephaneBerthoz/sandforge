@@ -1,6 +1,7 @@
 import React from 'react';
 import { m } from 'framer-motion';
 import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
 
 /** The statuses the gauge draws: an org whose health was not read has no gauge. */
 type HealthGaugeStatus = 'healthy' | 'degraded' | 'critical';
@@ -126,7 +127,7 @@ export const HealthGauge: React.FC<HealthGaugeProps> = ({
           fontWeight="bold"
           fill="var(--sf-text-primary, #d4d4d4)"
         >
-          {clamped}
+          {formatNumber(clamped)}
         </text>
         {/* Status label */}
         <text

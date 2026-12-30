@@ -63,6 +63,7 @@ import { resumeNotOfferedWords } from './resumeRefusal';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 import { MaskingAsCode } from './MaskingAsCode';
 import { ValuesAhead } from './ValuesAhead';
+import { withColon } from '../../i18n/typography';
 
 /** The set of a run in slices, as its end says it, or as giving it up does. */
 export interface SliceRun {
@@ -904,7 +905,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     <div className="flex flex-wrap gap-1">
                       {selectedTemplate.rules.map((rule, i) => (
                         <Badge key={`${rule.fieldPattern}-${i}`} variant="default">
-                          {rule.fieldPattern}: {ruleTypeLabel(t, rule.ruleType)}
+                          {withColon(rule.fieldPattern)} {ruleTypeLabel(t, rule.ruleType)}
                         </Badge>
                       ))}
                     </div>
@@ -1431,7 +1432,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   <ul className="list-disc pl-4">
                     {lost.map((o) => (
                       <li key={o.objectApiName}>
-                        {o.objectApiName}:{' '}
+                        {withColon(o.objectApiName)}{' '}
                         {o.rows === null
                           ? t('dataops.coverage.notCounted')
                           : t(o.upTo ? 'dataops.coverage.upTo' : 'common.recordCountFormatted', {

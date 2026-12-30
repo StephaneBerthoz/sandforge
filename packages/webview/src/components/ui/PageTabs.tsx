@@ -2,6 +2,7 @@ import React from 'react';
 import { cn } from '../../theme';
 import { Icon, type IconName } from './Icon';
 import { handleTabListKeyDown } from './tabListKeys';
+import { formatNumber } from '../../utils/formatters';
 
 /** Single tab definition for PageTabs. */
 export interface PageTab {
@@ -124,7 +125,7 @@ export const PageTabs: React.FC<PageTabsProps> = ({ tabs, activeTab, onTabChange
                 )}
                 data-testid={`page-tab-badge-${tab.id}`}
               >
-                {tab.badge}
+                {formatNumber(tab.badge)}
               </span>
             )}
           </button>

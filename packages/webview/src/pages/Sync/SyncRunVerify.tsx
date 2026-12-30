@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
 import { PeopleNotRead } from '../DataOps/PeopleNotRead';
 import { ForgeVerificationView } from '../Forge/ForgeResultsVerify';
+import { withColon } from '../../i18n/typography';
 
 /**
  * How long a verification may take: every record read back, after a pause
@@ -202,7 +203,7 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
           <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
             {points.fields.map((field) => (
               <li key={`${field.objectApiName}.${field.field}`} className="font-mono">
-                {`${field.objectApiName}.${field.field}: ${formatNumber(field.values)}`}
+                {`${field.objectApiName}.${withColon(field.field)} ${formatNumber(field.values)}`}
               </li>
             ))}
           </ul>

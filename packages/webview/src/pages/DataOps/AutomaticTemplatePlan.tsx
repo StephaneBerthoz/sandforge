@@ -7,6 +7,7 @@ import { PersonObjectsLine } from '../shared/PersonObjectsLine';
 import { OtherObjects } from './OtherObjects';
 import { ruleTypeLabel } from './ruleTypeLabel';
 import { objectReasonWords, reasonInPassing } from './dataOpsRefusal';
+import { withColon } from '../../i18n/typography';
 
 /** Props of {@link AutomaticTemplatePlan}. */
 export interface AutomaticTemplatePlanProps {
@@ -91,7 +92,7 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
       <div className="flex flex-wrap gap-1">
         {plan.rules.map((rule) => (
           <Badge key={rule.fieldPattern} variant="default">
-            {rule.fieldPattern}: {ruleTypeLabel(t, rule.ruleType)}
+            {withColon(rule.fieldPattern)} {ruleTypeLabel(t, rule.ruleType)}
           </Badge>
         ))}
       </div>

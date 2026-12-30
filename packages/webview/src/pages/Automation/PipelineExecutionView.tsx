@@ -11,6 +11,7 @@ import { cn } from '../../theme';
 import { formatDurationSec } from '../../utils/formatters';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import { StepText } from './StepText';
+import { withColon } from '../../i18n/typography';
 
 /**
  * One step of the run in progress, as the host last reported it. An Approval
@@ -355,7 +356,7 @@ export const PipelineExecutionView: React.FC<PipelineExecutionViewProps> = ({
                 )}
                 data-testid={`exec-error-${s.stepId}`}
               >
-                <strong>{s.stepName}:</strong> <StepText text={s.error ?? ''} />
+                <strong>{withColon(s.stepName)}</strong> <StepText text={s.error ?? ''} />
               </div>
             ))}
         </div>

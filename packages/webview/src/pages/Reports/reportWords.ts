@@ -1,6 +1,6 @@
 import type { GeneratedReport } from '@sandforge/shared';
 import type { TFunction } from 'i18next';
-import { formatNumber, uiLocale } from '../../utils/formatters';
+import { formatNumber, formatSeconds } from '../../utils/formatters';
 
 /** What a run came to, by the status its report gives. */
 const STATUS_KEYS: Readonly<Record<string, string>> = {
@@ -31,22 +31,10 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
   triggeredBy: 'reports.detailField.triggeredBy',
 };
 
-/** So many milliseconds, in seconds to a tenth: English alone writes the unit against the figure. */
-export function secondsWords(ms: number): string {
-  const locale = uiLocale();
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit: 'second',
-    unitDisplay: locale.startsWith('en') ? 'narrow' : 'short',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(ms / 1000);
-}
-
 /** What a figure of an outcome is, as the interface language writes it. */
 function valueWords(t: TFunction, field: string, value: unknown): string {
   if (typeof value === 'number')
-    return field === 'durationMs' ? secondsWords(value) : formatNumber(value);
+    return field === 'durationMs' ? formatSeconds(value) : formatNumber(value);
   const text = String(value);
   if (field === 'status')
     return STATUS_KEYS[text] ? t(STATUS_KEYS[text]) : t('reports.run.unknown');

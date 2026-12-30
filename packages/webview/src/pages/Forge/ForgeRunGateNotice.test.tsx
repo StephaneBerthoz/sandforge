@@ -484,7 +484,7 @@ describe('ForgeRunGateNotice', () => {
   });
 
   describe('a clone from the records a query chooses, refused for them', () => {
-    it('says a query past the most it clones with the LIMIT that holds it, after the order it lacks, ungrouped in every language', async () => {
+    it('says a query past the most it clones with the LIMIT that holds it, after the order it lacks, the LIMIT ungrouped in every language', async () => {
       act(() =>
         useForgeRunGateStore.getState().setStop({
           code: 'ROOTS_EXCEEDED',
@@ -493,7 +493,7 @@ describe('ForgeRunGateNotice', () => {
       );
       const { unmount } = render(<ForgeRunGateNotice />);
       expect(screen.getByTestId('forge-run-gate-reason').textContent).toBe(
-        'The run was refused before it read anything else: its query chooses more Account records than the 2,000 it clones, and nothing was written. Give the query ORDER BY CreatedDate DESC, Id DESC LIMIT 2000 to clone the first 2000 of its order, or narrow its WHERE.',
+        'The run was refused before it read anything else: its query chooses more Account records than the 2,000 it clones, and nothing was written. Give the query ORDER BY CreatedDate DESC, Id DESC LIMIT 2000 to clone the first 2,000 of its order, or narrow its WHERE.',
       );
       unmount();
       // A query that orders its records is given its LIMIT alone.
@@ -521,7 +521,7 @@ describe('ForgeRunGateNotice', () => {
       try {
         render(<ForgeRunGateNotice />);
         const reason = screen.getByTestId('forge-run-gate-reason').textContent ?? '';
-        expect(reason).toContain('LIMIT 2000 pour cloner les 2000 premiers');
+        expect(reason).toContain('LIMIT 2000 pour cloner les 2\u202f000 premiers');
         expect(reason).toContain('que les 2');
       } finally {
         await act(() => i18n.changeLanguage('en'));

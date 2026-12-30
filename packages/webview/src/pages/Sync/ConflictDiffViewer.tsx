@@ -5,6 +5,7 @@ import { ConflictDiffService } from '../../services/ConflictDiffService';
 import type { ConflictFieldDiff } from '../../services/ConflictDiffService';
 import { Badge } from '../../components/ui/Badge';
 import { cn } from '../../theme';
+import { withColon } from '../../i18n/typography';
 
 /** Props for the ConflictDiffViewer component. */
 export interface ConflictDiffViewerProps {
@@ -100,7 +101,7 @@ export const ConflictDiffViewer: React.FC<ConflictDiffViewerProps> = ({ conflict
                 key={field}
                 className="text-[10px] font-mono bg-surface-1 px-1.5 py-0.5 rounded-sm"
               >
-                {field}: {formatValue(value)}
+                {withColon(field)} {formatValue(value)}
               </span>
             ))}
           </div>

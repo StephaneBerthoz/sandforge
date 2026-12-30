@@ -58,6 +58,7 @@ import {
   formatNumber,
   formatStoredDate,
   uiLocale,
+  formatPercent,
 } from '../../utils/formatters';
 import { ForgeSaveTemplate } from './ForgeSaveTemplate';
 import { nodeErrorWords } from './forgePageWords';
@@ -145,6 +146,8 @@ import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { operationText } from '../../utils/operationWords';
 import { useRunNoteText, useRunTitleText } from '../../utils/useRunNotes';
+import { rowNoteText } from '../../utils/rowNote';
+import { withColon } from '../../i18n/typography';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -1464,7 +1467,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
               <KPICard
                 icon="trophy"
                 label={t('forgeRun.successRate')}
-                value={`${String(successRate)}%`}
+                value={formatPercent(successRate)}
                 variant={successRateVariant}
               />
               <KPICard
@@ -1841,17 +1844,20 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         {result && (
           <div className="flex items-center gap-4 text-sm text-text-secondary">
             <span data-testid="forge-results-duration">
-              {t('forgeRun.executionDuration')}:{' '}
+              {withColon(t('forgeRun.executionDuration'))}{' '}
               <strong className="text-text-primary">
                 {formatElapsed(Math.round(result.duration / 1000))}
               </strong>
             </span>
             <span data-testid="forge-results-timestamp">
               {/* When it stopped, for a run that did not complete. */}
-              {t(
-                stoppedBeforeItsEnd ? 'forgeRun.executionStoppedAt' : 'forgeRun.executionTimestamp',
-              )}
-              :{' '}
+              {withColon(
+                t(
+                  stoppedBeforeItsEnd
+                    ? 'forgeRun.executionStoppedAt'
+                    : 'forgeRun.executionTimestamp',
+                ),
+              )}{' '}
               <strong className="text-text-primary">
                 {/* A stored time that is not a date read "Invalid Date". */}
                 {formatStoredDate(result.timestamp, (date) => date.toLocaleString(uiLocale())) ??
@@ -1965,7 +1971,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                   >
                     <td className="px-4 py-2 font-mono text-text-primary">{row.objectApiName}</td>
                     <td className="px-4 py-2 tabular-nums text-text-primary">
-                      {row.records ?? '-'}
+                      {row.records === undefined ? '-' : formatNumber(row.records)}
                     </td>
                     <td className="px-4 py-2">
                       {/* In words: the badge printed the code — "done",
@@ -2463,8 +2469,8 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
                   {t(stage.labelKey)}
                 </span>
                 <span className="ml-auto text-xs text-text-secondary tabular-nums">
-                  {err.failedCount}
-                  {err.attemptedCount > 0 ? `/${err.attemptedCount}` : ''}
+                  {formatNumber(err.failedCount)}
+                  {err.attemptedCount > 0 ? `/${formatNumber(err.attemptedCount)}` : ''}
                   {err.notSent !== undefined && (
                     <span data-testid="forge-errors-not-sent">
                       {' · '}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FrozenPricesStoodFor } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 
 /** The rule by which one price was kept, or would be. */
 const LEAD_KEYS = {
@@ -36,7 +37,9 @@ export function FrozenPricesStoodForLines({
     >
       <p>
         {t(LEAD_KEYS[when], {
-          objects: prices.map((left) => `${left.objectApiName} (${left.count})`).join(', '),
+          objects: prices
+            .map((left) => `${left.objectApiName} (${formatNumber(left.count)})`)
+            .join(', '),
         })}
       </p>
       {from !== '' && (

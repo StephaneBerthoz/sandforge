@@ -2,7 +2,7 @@ import type { GeneratedReport } from '@sandforge/shared';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { outcomeFieldWords, reportWords, secondsWords } from './reportWords';
+import { outcomeFieldWords, reportWords } from './reportWords';
 
 const report = (over: Partial<GeneratedReport>): GeneratedReport => ({
   id: 'r',
@@ -82,11 +82,5 @@ describe('outcomeFieldWords', () => {
     expect(said('durationMs', 12_340)).toBe('Durée : 12,3 s');
     expect(said('triggeredBy', 'manual')).toBe('Lancé par : lancée à la main');
     expect(said('status', 'unknown')).toBe('Statut : inconnu');
-  });
-});
-
-describe('secondsWords', () => {
-  it('writes a duration as the interface language does', () => {
-    expect(plain(secondsWords(12_000))).toBe('12.0s');
   });
 });

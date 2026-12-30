@@ -4,7 +4,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { m, useReducedMotion, type Variants } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../../theme';
-import { formatDuration } from '../../../utils/formatters';
+import { formatDuration, formatNumber } from '../../../utils/formatters';
 
 /** Data payload for the ObjectNode custom ReactFlow node. */
 export type ObjectNodeData = {
@@ -148,7 +148,7 @@ export const ObjectNode: React.FC<NodeProps<ObjectFlowNode>> = ({ data }) => {
       {/* Stats row */}
       <div className="flex items-center justify-between text-[10px] text-text-secondary">
         <span data-testid="record-count">
-          {data.successCount} / {data.recordCount}
+          {formatNumber(data.successCount)} / {formatNumber(data.recordCount)}
         </span>
         {skipped ? (
           <span data-testid="node-skipped">{t('autopilot.graph.skipped')}</span>

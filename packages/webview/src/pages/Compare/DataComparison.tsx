@@ -24,6 +24,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../utils/formatters';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
+import { withColon } from '../../i18n/typography';
 
 /** Props for {@link DataComparison}. */
 export interface DataComparisonProps {
@@ -231,7 +232,7 @@ const DataFound: React.FC<{
                 data-testid={`data-feature-${name}`}
               >
                 <span>
-                  {t(`compare.data.feature.${name}`)}: {sourceLabel}{' '}
+                  {withColon(t(`compare.data.feature.${name}`))} {sourceLabel}{' '}
                   {t(`compare.data.state.${feature.source}`)} · {targetLabel}{' '}
                   {t(`compare.data.state.${feature.target}`)}
                 </span>

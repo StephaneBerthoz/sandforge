@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgePicklistChangeReason, ForgePicklistValuesChanged } from '@sandforge/shared';
+import { withColon } from '../../i18n/typography';
 
 /** Why the target would have refused the values, or what emptied the field, in the user's words. */
 const REASON_KEYS: Record<ForgePicklistChangeReason, string> = {
@@ -55,7 +56,7 @@ export const PicklistChangeLine: React.FC<{ change: ForgePicklistValuesChanged }
   return (
     <>
       <span className="font-mono text-text-primary">{`${change.objectApiName}.${change.field}`}</span>
-      {` — ${t('runResults.picklists.rows', { count: change.rows })}: `}
+      {` — ${withColon(t('runResults.picklists.rows', { count: change.rows }))} `}
       {change.values.length > 0 ? (
         <span className="font-mono">{change.values.join(', ')}</span>
       ) : (

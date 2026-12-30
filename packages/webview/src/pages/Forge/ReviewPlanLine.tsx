@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
 import type { ForgeGraph, ForgePlan } from '@sandforge/shared';
-import { uiLocale } from '../../utils/formatters';
+import { uiLocale, formatNumber, formatEstimateSec } from '../../utils/formatters';
 import { forgeRunBuckets } from './reviewSummaries';
 import { DEFAULT_OBJECT_CAP, MOST_OBJECTS_OFFERED } from './forgeUtils';
 
@@ -18,12 +18,14 @@ const LinePart: React.FC<{
 }> = ({ label, value, objects, testId }) => (
   <span data-testid={testId} title={objects.join(', ')}>
     <span className="text-text-secondary">{label}</span>{' '}
-    <span className="font-medium tabular-nums">{value}</span>
+    <span className="font-medium tabular-nums">
+      {typeof value === 'number' ? formatNumber(value) : value}
+    </span>
     {objects.length > 0 && (
       <span className="text-text-secondary">
         {' '}
         {objects.slice(0, OBJECTS_NAMED).join(', ')}
-        {objects.length > OBJECTS_NAMED ? ` +${objects.length - OBJECTS_NAMED}` : ''}
+        {objects.length > OBJECTS_NAMED ? ` +${formatNumber(objects.length - OBJECTS_NAMED)}` : ''}
       </span>
     )}
   </span>
@@ -144,7 +146,7 @@ export const ReviewPlanLine: React.FC<ReviewPlanLineProps> = ({
         {reckoned && (
           <span data-testid="forge-preview-reckoned" className="text-text-secondary">
             {t('common.estimatedApiCallCount', { count: plan.totalApiCalls })} · ~
-            {plan.estimatedDurationSeconds.toFixed(0)}s
+            {formatEstimateSec(plan.estimatedDurationSeconds)}
           </span>
         )}
       </span>

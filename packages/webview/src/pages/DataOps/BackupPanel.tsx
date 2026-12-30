@@ -34,6 +34,7 @@ import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './Da
 import { RestoreErasedSince } from './RestoreErasedSince';
 import { RestoreValuesRefused } from './RestoreValuesRefused';
 import { latestErased, type RestoreRefused } from './restoreRefused';
+import { withColon } from '../../i18n/typography';
 
 /** What the last restore did, as its answer counts it. */
 export interface RestoreCounts {
@@ -264,7 +265,9 @@ export const BackupPartialNote: React.FC<{ backup: BackupSummary; 'data-testid':
       {older.length > 0 && (
         <p>
           {t('dataops.backupPartial', {
-            objects: older.map((o) => `${o.objectApiName} (${o.recordCount})`).join(', '),
+            objects: older
+              .map((o) => `${o.objectApiName} (${formatNumber(o.recordCount)})`)
+              .join(', '),
           })}
         </p>
       )}
@@ -1164,7 +1167,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
               <ul className="list-disc pl-4">
                 {askedBackup.objectResults.map((o) => (
                   <li key={o.objectApiName}>
-                    {o.objectApiName}:{' '}
+                    {withColon(o.objectApiName)}{' '}
                     {t('common.recordCountFormatted', {
                       count: o.recordCount,
                       formatted: formatNumber(o.recordCount),
@@ -1271,7 +1274,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
               <ul className="list-disc pl-4">
                 {askedObjects.map((o) => (
                   <li key={o.objectApiName}>
-                    {o.objectApiName}:{' '}
+                    {withColon(o.objectApiName)}{' '}
                     {t('common.recordCountFormatted', {
                       count: o.records,
                       formatted: formatNumber(o.records),

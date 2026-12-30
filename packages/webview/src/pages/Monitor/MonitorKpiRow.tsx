@@ -118,8 +118,8 @@ export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
           <KPICard
             icon="database"
             label={t('monitor.dataStorage', 'Data Storage')}
-            value={`${fmtGB(storageUsedMB)} GB`}
-            subtitle={`/ ${fmtGB(storageLimit.max)} GB`}
+            value={fmtGB(storageUsedMB)}
+            subtitle={`/ ${fmtGB(storageLimit.max)}`}
             progress={storageLimit.usedPercent}
             variant={usageVariant(storageLimit.usedPercent)}
             trendWarning={storageWarning}
@@ -129,8 +129,8 @@ export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
           <KPICard
             icon="database"
             label={t('monitor.fileStorage', 'File Storage')}
-            value={`${fmtGB(fileStorageUsedMB)} GB`}
-            subtitle={`/ ${fmtGB(fileStorageLimit.max)} GB`}
+            value={fmtGB(fileStorageUsedMB)}
+            subtitle={`/ ${fmtGB(fileStorageLimit.max)}`}
             progress={fileStorageLimit.usedPercent}
             variant={usageVariant(fileStorageLimit.usedPercent)}
             trendWarning={fileStorageWarning}
@@ -140,7 +140,7 @@ export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
           <KPICard
             icon="bell"
             label={t('monitor.alerts', 'Alerts')}
-            value={String(activeAlertsCount)}
+            value={activeAlertsCount}
             subtitle={t('monitor.alertsCount', { count: activeAlertsCount })}
             variant={activeAlertsCount > 0 ? 'warning' : 'default'}
           />

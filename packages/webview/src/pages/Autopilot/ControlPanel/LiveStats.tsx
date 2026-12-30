@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { useElapsedSince } from '../../../hooks/useElapsedSince';
-import { formatDuration, uiLocale } from '../../../utils/formatters';
+import { formatDuration, uiLocale, formatNumber } from '../../../utils/formatters';
 import { ProgressBar, ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 
 /** Props of {@link LiveStats}. */
@@ -84,7 +84,7 @@ export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
           {t('autopilot.control.currentWave')}
         </span>
         <span className="text-lg font-bold text-text-primary" data-testid="live-stats-wave">
-          {liveStats.currentWave} / {liveStats.totalWaves}
+          {formatNumber(liveStats.currentWave)} / {formatNumber(liveStats.totalWaves)}
         </span>
       </div>
 

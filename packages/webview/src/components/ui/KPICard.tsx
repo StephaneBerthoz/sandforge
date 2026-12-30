@@ -7,6 +7,7 @@ import { slideUp } from '../../motion/presets';
 import { Icon, type IconName } from './Icon';
 import { ProgressBar } from './ProgressBar';
 import { Sparkline } from './Sparkline';
+import { formatNumber } from '../../utils/formatters';
 
 /** Visual variant for KPI accent color. */
 export type KPICardVariant = 'default' | 'success' | 'warning' | 'error';
@@ -126,7 +127,7 @@ export const KPICard: React.FC<KPICardProps> = ({
         data-testid="kpi-value"
         style={{ lineHeight: 1.2 }}
       >
-        {value}
+        {typeof value === 'number' ? formatNumber(value) : value}
       </div>
 
       {/* Subtitle */}

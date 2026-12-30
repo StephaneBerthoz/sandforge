@@ -6,6 +6,7 @@ import { buildMessage } from '../bridge/messageHelpers';
 import { postEnvelopedMessage } from '../bridge/sendBridgeMessage';
 
 import { countFormatter } from './countFormat';
+import { noBreakSpaces, oneStop } from './typography';
 import en from './locales/en.json';
 
 /** Supported application languages. */
@@ -82,18 +83,22 @@ function persistLanguage(lng: string): void {
  * the persisted language is restored asynchronously through the boot gate
  * ({@link i18nReady}). Interpolation escaping is disabled because React
  * handles XSS prevention. Every interpolation goes through
- * {@link countFormatter}, which groups a `{{count}}` in the interface's
- * language and leaves other variables as given.
+ * {@link countFormatter}, which groups its numbers in the interface's
+ * language, and every text, once its values are in, through {@link oneStop}
+ * and {@link noBreakSpaces}, which punctuate it.
  */
 void i18n
   .use(initReactI18next)
   .use(countFormatter)
+  .use(oneStop)
+  .use(noBreakSpaces)
   .init({
     resources: {
       en: { translation: en },
     },
     lng: 'en',
     fallbackLng: 'en',
+    postProcess: [oneStop.name, noBreakSpaces.name],
     interpolation: {
       escapeValue: false,
       alwaysFormat: true,

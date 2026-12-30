@@ -29,6 +29,7 @@ import { configObjects, objectOfEntry, objectSetEntryOf } from '../Sync/objectSe
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { withColon } from '../../i18n/typography';
 
 /** Response payload of `migration:import-sfdmu:response`. */
 type MigrationImportResult = MigrationImportSfdmuResponse['payload'];
@@ -258,7 +259,7 @@ function editProblem(
   const [issue] = checked.error.issues;
   return {
     kind: 'invalid',
-    reason: issue ? `${issue.path.join('.')}: ${issue.message}` : checked.error.message,
+    reason: issue ? `${withColon(issue.path.join('.'))} ${issue.message}` : checked.error.message,
   };
 }
 

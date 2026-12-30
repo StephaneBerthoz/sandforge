@@ -7,6 +7,7 @@ import type {
   AutopilotValidationRule,
 } from '@sandforge/shared';
 import { VALIDATION_REFUSAL, ruleOfRefusal } from '@sandforge/shared';
+import { withColon } from '../../../i18n/typography';
 
 /** Custom permissions as a formula names them, one or another of them. */
 function permissionsOf(names: readonly string[]): string {
@@ -148,7 +149,9 @@ export const ValidationRulesReview: React.FC<{
             <p className="text-xs text-text-secondary" data-testid="step4-validation-rules-change">
               {t('autopilot.rules.onChangeOnly', {
                 rules: onChange
-                  .map(({ objectApiName, names }) => `${objectApiName}: ${names.join(', ')}`)
+                  .map(
+                    ({ objectApiName, names }) => `${withColon(objectApiName)} ${names.join(', ')}`,
+                  )
                   .join('; '),
               })}
             </p>

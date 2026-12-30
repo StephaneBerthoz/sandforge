@@ -26,6 +26,7 @@ import { PlanNotesPart } from './PlanNotesPart';
 import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
 import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
+import { withColon } from '../../../i18n/typography';
 
 /** Step4Review component props. */
 export interface Step4ReviewProps {
@@ -481,7 +482,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
               <ul className="flex flex-col gap-0.5 pl-3" data-testid="step4-scope-parents">
                 {scope.parents.map((parent) => (
                   <li key={parent.objectApiName}>
-                    {parent.objectApiName}: {fmt(parent.records)}
+                    {withColon(parent.objectApiName)} {fmt(parent.records)}
                   </li>
                 ))}
               </ul>
@@ -513,7 +514,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
               <ul className="flex flex-col gap-0.5 pl-3" data-testid="step4-scope-left-empty">
                 {scope.leftEmpty.map((lookup) => (
                   <li key={`${lookup.objectApiName}.${lookup.fieldApiName}>${lookup.target}`}>
-                    {lookup.objectApiName}.{lookup.fieldApiName} → {lookup.target}:{' '}
+                    {lookup.objectApiName}.{lookup.fieldApiName} → {withColon(lookup.target)}{' '}
                     {reasonOf(lookup)}
                   </li>
                 ))}

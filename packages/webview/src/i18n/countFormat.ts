@@ -5,23 +5,42 @@ import { formatNumber } from '../utils/formatters';
 /** A named format is refused: the strings name none, and this formatter has none to apply. */
 function refuseNamedFormat(name: string): never {
   throw new Error(
-    `No named format "${name}": SandForge groups {{count}} itself and is given other numbers already formatted.`,
+    `No named format "${name}": SandForge groups {{count}} and every other number itself.`,
   );
 }
 
 /**
- * The i18next formatter of SandForge: it writes the `{{count}}` of a sentence
- * as {@link formatNumber} writes a number, and leaves every other variable as
- * it is given.
+ * The numbers a sentence gives that count nothing, by the names the texts give
+ * them: a line, a process, the seed of a draw. Grouped, "process 41,207" is no
+ * process, and "seed 482,910" draws another sample once copied.
+ */
+const COUNTS_NOTHING: ReadonlySet<string> = new Set([
+  'code',
+  'column',
+  'dataFormat',
+  'fileFormat',
+  'id',
+  'index',
+  'line',
+  'pid',
+  'port',
+  'row',
+  'rule',
+  'run',
+  'seed',
+  'status',
+  'version',
+]);
+
+/**
+ * The i18next formatter of SandForge: it writes the numbers of a sentence as
+ * {@link formatNumber} writes one, but for those that count nothing.
  *
- * About 600 strings interpolate `{{count}}`, and i18next wrote it bare: the
- * Seed gallery card read "7,600 records" in its description and "7600
- * records" on the badge under it. The plural is unchanged by this: i18next
- * picks `_one` or `_other` from the number before the text is interpolated.
- *
- * Only `count` is formatted: other names carry numbers that are not
- * quantities (a line, a row, a port, a version), and a caller that passes a
- * quantity under another name formats it there, as `formatted`.
+ * i18next writes a number bare: the Seed gallery card read "7,600 records" in
+ * its description and "7600 records" on the badge under it, and a discovery
+ * "31718 objets" above a review that said "31 919". The plural is unchanged by
+ * this: i18next picks `_one` or `_other` from the number before the text is
+ * interpolated.
  *
  * A formatter module because i18next 26 sets `interpolation.format` to its own
  * formatter during `init()`, over any function given there: with that option
@@ -38,9 +57,9 @@ export const countFormatter: FormatterModule = {
   // writes 0 for NaN, which would hide the defect that made it.
   format: (value, format, _lng, options) =>
     format === undefined &&
-    options?.interpolationkey === 'count' &&
     typeof value === 'number' &&
-    Number.isFinite(value)
+    Number.isFinite(value) &&
+    !COUNTS_NOTHING.has(String(options?.interpolationkey))
       ? formatNumber(value)
       : value,
 };

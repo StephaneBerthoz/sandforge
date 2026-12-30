@@ -7,6 +7,7 @@ import type { ScheduleLayoutProps } from '../Sync/SyncSchedulePanel';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import { useAppStore } from '../../stores/useAppStore';
+import { withColon } from '../../i18n/typography';
 
 /** A schedule trigger of a saved pipeline, with what the extension says of it. */
 export interface PipelineScheduleRow {
@@ -121,7 +122,7 @@ const AgendaEntry: React.FC<{
             <span>{schedule.timezone}</span>
             {schedule.lastRunAt && (
               <span>
-                {t('syncParts.schedules.lastRun')}:{' '}
+                {withColon(t('syncParts.schedules.lastRun'))}{' '}
                 {formatStoredDate(schedule.lastRunAt, 'yyyy-MM-dd HH:mm') ??
                   t('common.dateUnknown')}
               </span>

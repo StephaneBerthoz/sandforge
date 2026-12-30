@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useFileSave } from '../../../hooks/useFileSave';
 import { useTranslation } from 'react-i18next';
 import { orgDisplayName } from '@sandforge/shared';
@@ -33,10 +33,12 @@ import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useRunDeletion } from '../../../stores/useRunDeletionStore';
 import { invitesNoUser, isCalendarObject } from '../../../utils/calendarRows';
-import { formatNumber } from '../../../utils/formatters';
+import { formatNumber, formatSeconds } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
 import { useRunNoteText } from '../../../utils/useRunNotes';
+import { rowNoteText } from '../../../utils/rowNote';
+import { withColon } from '../../../i18n/typography';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
@@ -69,12 +71,6 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
   /** Track current pagination page per object. */
   const [objectPages, setObjectPages] = useState<Record<string, number>>({});
-
-  /** Format duration from milliseconds. */
-  const formattedDuration = useMemo(
-    () => (result.durationMs / 1000).toFixed(1),
-    [result.durationMs],
-  );
 
   /** Whether its own file stopped the clone: no cancel of anyone's, wherever what it left is said. */
   const fileStoppedIt = result.stoppedByFile !== undefined;
@@ -217,7 +213,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
       <div className="flex flex-col gap-2">
         {(objResult.linkedCount ?? 0) > 0 && (
           <span className="text-xs text-status-success" data-testid="clone-object-linked">
-            {t('seed.clone.results.linked')}: {objResult.linkedCount}
+            {withColon(t('seed.clone.results.linked'))} {formatNumber(objResult.linkedCount ?? 0)}
           </span>
         )}
         {(objResult.writtenByThePlatform ?? 0) > 0 && (
@@ -225,14 +221,16 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             className="text-xs text-(--sf-text-secondary)"
             data-testid="clone-object-written-by-the-platform"
           >
-            {objResult.objectApiName === 'Contact'
-              ? t('seed.clone.results.writtenWithTheirPersonAccount')
-              : objResult.objectApiName === 'Task'
-                ? t('seed.clone.results.writtenWithTheirEmail')
-                : objResult.objectApiName === 'FeedItem'
-                  ? t('seed.clone.results.postsWithWhatTheyTellOf')
-                  : t('seed.clone.results.writtenByThePlatform')}
-            : {objResult.writtenByThePlatform}
+            {withColon(
+              objResult.objectApiName === 'Contact'
+                ? t('seed.clone.results.writtenWithTheirPersonAccount')
+                : objResult.objectApiName === 'Task'
+                  ? t('seed.clone.results.writtenWithTheirEmail')
+                  : objResult.objectApiName === 'FeedItem'
+                    ? t('seed.clone.results.postsWithWhatTheyTellOf')
+                    : t('seed.clone.results.writtenByThePlatform'),
+            )}{' '}
+            {formatNumber(objResult.writtenByThePlatform ?? 0)}
           </span>
         )}
         {objResult.postsNotLookedUp && (
@@ -263,14 +261,16 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             className="text-xs text-(--sf-text-secondary)"
             data-testid="clone-object-left-to-the-platform"
           >
-            {t(
-              isCalendarObject(objResult.objectApiName)
-                ? invitesNoUser(objResult.objectApiName, result.objectResults)
-                  ? 'seed.clone.results.calendarLeftOutNoUser'
-                  : 'seed.clone.results.calendarLeftOut'
-                : 'seed.clone.results.leftToThePlatform',
-            )}
-            : {objResult.leftToThePlatform}
+            {withColon(
+              t(
+                isCalendarObject(objResult.objectApiName)
+                  ? invitesNoUser(objResult.objectApiName, result.objectResults)
+                    ? 'seed.clone.results.calendarLeftOutNoUser'
+                    : 'seed.clone.results.calendarLeftOut'
+                  : 'seed.clone.results.leftToThePlatform',
+              ),
+            )}{' '}
+            {formatNumber(objResult.leftToThePlatform ?? 0)}
           </span>
         )}
         <EmailRelationsUntied
@@ -315,7 +315,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         {totalErrors > 0 && (
           <>
             <span className="text-xs font-medium text-status-error">
-              {t('seed.clone.results.failed')} ({totalErrors})
+              {t('seed.clone.results.failed')} ({formatNumber(totalErrors)})
             </span>
             <DataTable
               columns={errorColumns}
@@ -749,17 +749,17 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           data-testid="clone-results-counts"
         >
           <span className="text-(--sf-text-primary)">
-            {t('seed.clone.results.summary')}:{' '}
+            {withColon(t('seed.clone.results.summary'))}{' '}
             {t('common.recordCount', { count: result.totalSourceRecords })}
           </span>
           <span className="text-(--sf-text-primary)">
-            {t('seed.clone.results.inserted')}: {result.totalInserted}
+            {withColon(t('seed.clone.results.inserted'))} {formatNumber(result.totalInserted)}
           </span>
           {/* Records the target already held, linked to rather than written:
               neither inserted nor failed, so counted on their own. */}
           {(result.totalLinked ?? 0) > 0 && (
             <span className="text-(--sf-text-primary)" data-testid="clone-results-linked">
-              {t('seed.clone.results.linked')}: {result.totalLinked}
+              {withColon(t('seed.clone.results.linked'))} {formatNumber(result.totalLinked ?? 0)}
             </span>
           )}
           {/* Records read and never sent: neither inserted nor failed. */}
@@ -768,7 +768,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               className="text-(--sf-text-secondary)"
               data-testid="clone-results-left-to-the-platform"
             >
-              {t('seed.clone.results.leftToThePlatform')}: {leftToThePlatform}
+              {withColon(t('seed.clone.results.leftToThePlatform'))}{' '}
+              {formatNumber(leftToThePlatform)}
             </span>
           )}
           {/* A calendar's apart: the platform may make none of them. */}
@@ -777,21 +778,23 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               className="text-(--sf-text-secondary)"
               data-testid="clone-results-calendar-left-out"
             >
-              {t(
-                invitesNoUser(calendarLeftOut[0].objectApiName, result.objectResults)
-                  ? 'seed.clone.results.calendarLeftOutNoUser'
-                  : 'seed.clone.results.calendarLeftOut',
-              )}
-              : {calendarRows}
+              {withColon(
+                t(
+                  invitesNoUser(calendarLeftOut[0].objectApiName, result.objectResults)
+                    ? 'seed.clone.results.calendarLeftOutNoUser'
+                    : 'seed.clone.results.calendarLeftOut',
+                ),
+              )}{' '}
+              {formatNumber(calendarRows)}
             </span>
           )}
           {result.totalFailed > 0 && (
             <span className="text-status-error">
-              {t('seed.clone.results.failed')}: {result.totalFailed}
+              {withColon(t('seed.clone.results.failed'))} {formatNumber(result.totalFailed)}
             </span>
           )}
           <span className="text-(--sf-text-secondary)" data-testid="clone-results-duration">
-            {t('seed.clone.results.duration')}: {formattedDuration}s
+            {withColon(t('seed.clone.results.duration'))} {formatSeconds(result.durationMs)}
           </span>
         </div>
 

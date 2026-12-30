@@ -519,7 +519,7 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
 
     expect(screen.getByTestId('scenario-knowledge-body').textContent).toBe(
       "This org's Knowledge has no other field for an article body: each body goes to Summary, " +
-        'within its 1000 characters, every fact kept.',
+        'within its 1,000 characters, every fact kept.',
     );
     expect(screen.getByTestId('scenario-knowledge-publication').textContent).toBe(
       'Once every record is written, the articles are published and each closed case is linked ' +

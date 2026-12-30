@@ -26,7 +26,7 @@ import type { AuditExportFormat, AuditFilter } from './AuditTrailViewer';
 import { LineageGraph } from './reportsPanels';
 import { moduleName } from './moduleName';
 import { PartBoundary } from '../../components/ui/PartBoundary';
-import { formatDuration, localInstant } from '../../utils/formatters';
+import { formatDuration, localInstant, formatPercent } from '../../utils/formatters';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import { useAppStore } from '../../stores/useAppStore';
@@ -340,7 +340,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 <KPICard
                   icon="check"
                   label={t('reports.successRate')}
-                  value={`${successRate.toFixed(1)}%`}
+                  value={formatPercent(successRate, 1)}
                   variant={successRate >= 90 ? 'success' : 'warning'}
                 />
               </m.div>

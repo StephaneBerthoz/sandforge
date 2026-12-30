@@ -4,7 +4,8 @@ import { ProgressAnnouncer, ProgressBar } from './ui/ProgressBar';
 import { Badge } from './ui/Badge';
 import { cn } from '../theme';
 import { useGrappeStore } from '../stores/useGrappeStore';
-import { uiLocale } from '../utils/formatters';
+import { uiLocale, formatNumber, formatPercent } from '../utils/formatters';
+import { withColon } from '../i18n/typography';
 
 /**
  * Panel displaying grappe (cluster) operation progress.
@@ -57,7 +58,8 @@ export const GrappeProgressPanel: React.FC<{
             {active ? t('grappe.active', 'Grappe') : t('grappe.completed', 'Completed')}
           </Badge>
           <span className="text-xs text-(--sf-text-primary)">
-            {t('grappe.partitions', 'Partitions')}: {completedPartitions}/{totalPartitions}
+            {withColon(t('grappe.partitions', 'Partitions'))} {formatNumber(completedPartitions)}/
+            {formatNumber(totalPartitions)}
           </span>
         </div>
       </div>
@@ -84,7 +86,7 @@ export const GrappeProgressPanel: React.FC<{
       {/* Stats */}
       <div className="flex gap-4 text-[10px] text-(--sf-text-secondary)" data-testid="grappe-stats">
         <span>
-          {t('grappe.totalRecords', 'Records')}: {totalRecords.toLocaleString(uiLocale())}
+          {withColon(t('grappe.totalRecords', 'Records'))} {totalRecords.toLocaleString(uiLocale())}
         </span>
         {!active && (
           <>
@@ -126,7 +128,9 @@ export const GrappeProgressPanel: React.FC<{
                   className="flex-1"
                   ariaLabel={p.grappeId}
                 />
-                <span className="w-12 text-right text-(--sf-text-secondary)">{p.percentage}%</span>
+                <span className="w-12 text-right text-(--sf-text-secondary)">
+                  {formatPercent(p.percentage)}
+                </span>
               </div>
             ))}
         </div>

@@ -14,6 +14,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { formatNumber } from '../../utils/formatters';
 import { Button } from './Button';
 import { ErrorBanner } from './ErrorBanner';
+import { withColon } from '../../i18n/typography';
 
 /** How long the read may take: the extension gives up after two minutes. */
 const READ_TIMEOUT_MS = 150_000;
@@ -32,7 +33,7 @@ function counted(t: TFunction, key: string, count: number, extra: Record<string,
 /** Records per object: "Task: 20, FeedItem: 3". */
 function perObject(counts: readonly ForgeRemovalLeftCount[]): string {
   return counts
-    .map(({ objectApiName, count }) => `${objectApiName}: ${formatNumber(count)}`)
+    .map(({ objectApiName, count }) => `${withColon(objectApiName)} ${formatNumber(count)}`)
     .join(', ');
 }
 

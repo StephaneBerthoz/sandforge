@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link FrozenDeclaredDefaults}. */
 export interface FrozenDeclaredDefaultsProps {
@@ -23,7 +24,7 @@ export const FrozenDeclaredDefaults: React.FC<FrozenDeclaredDefaultsProps> = ({
     <p className="text-[11px] text-text-secondary" data-testid={testId}>
       {t('frozen.preview.defaults', {
         fields: defaults
-          .map((d) => `${d.objectApiName}.${d.field} (${d.affectedRecords})`)
+          .map((d) => `${d.objectApiName}.${d.field} (${formatNumber(d.affectedRecords)})`)
           .join(', '),
       })}
     </p>

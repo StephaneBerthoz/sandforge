@@ -6,9 +6,10 @@ import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
-import { formatStoredDate } from '../../utils/formatters';
+import { formatStoredDate, formatNumber } from '../../utils/formatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
 import { useRunErrorText } from './useRunErrorText';
+import { runFileStopWords } from '../../utils/runFileStop';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
@@ -36,6 +37,7 @@ import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import type { RewoundMark as RewoundMarkOf, SyncHistoryEntry } from '@sandforge/shared';
 import { syncRefusedForGood } from '@sandforge/shared';
+import { withColon } from '../../i18n/typography';
 
 /** Map sync status to badge variant. */
 const statusVariant: Record<string, BadgeVariant> = {
@@ -119,11 +121,11 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
       <div className="flex gap-(--sf-space-3) text-xs text-text-secondary">
         <span>{formatStoredDate(startTime, 'yyyy-MM-dd HH:mm:ss') ?? t('common.dateUnknown')}</span>
         <span>
-          {t('sync.history.triggeredBy')}: {t(TRIGGERED_BY_KEYS[triggeredBy])}
+          {withColon(t('sync.history.triggeredBy'))} {t(TRIGGERED_BY_KEYS[triggeredBy])}
         </span>
         {endTime && (
           <span>
-            {t('sync.history.endTime')}:{' '}
+            {withColon(t('sync.history.endTime'))}{' '}
             {formatStoredDate(endTime, 'HH:mm:ss') ?? t('common.dateUnknown')}
           </span>
         )}
@@ -140,7 +142,9 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
         <Card>
           <CardBody>
             <div className="text-center">
-              <div className="text-lg font-bold text-text-primary">{result.totalProcessed}</div>
+              <div className="text-lg font-bold text-text-primary">
+                {formatNumber(result.totalProcessed)}
+              </div>
               <div className="text-[10px] text-text-secondary">{t('syncParts.totalProcessed')}</div>
             </div>
           </CardBody>
@@ -148,7 +152,9 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
         <Card>
           <CardBody>
             <div className="text-center">
-              <div className="text-lg font-bold text-status-success">{result.totalSuccess}</div>
+              <div className="text-lg font-bold text-status-success">
+                {formatNumber(result.totalSuccess)}
+              </div>
               <div className="text-[10px] text-text-secondary">{t('syncParts.totalSuccess')}</div>
             </div>
           </CardBody>
@@ -157,7 +163,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
           <CardBody>
             <div className="text-center">
               <div className="text-lg font-bold text-status-error">
-                {result.totalFailed - syncNotSentAgainOf(result)}
+                {formatNumber(result.totalFailed - syncNotSentAgainOf(result))}
               </div>
               <div className="text-[10px] text-text-secondary">{t('syncParts.totalFailed')}</div>
             </div>
@@ -166,7 +172,9 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
         <Card>
           <CardBody>
             <div className="text-center">
-              <div className="text-lg font-bold text-text-secondary">{result.totalSkipped}</div>
+              <div className="text-lg font-bold text-text-secondary">
+                {formatNumber(result.totalSkipped)}
+              </div>
               <div className="text-[10px] text-text-secondary">{t('syncParts.totalSkipped')}</div>
             </div>
           </CardBody>
@@ -226,27 +234,29 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                 data-testid={`history-counts-${obj.objectApiName}`}
               >
                 <span>
-                  {t('sync.history.processed')}: {obj.processed}
+                  {withColon(t('sync.history.processed'))} {formatNumber(obj.processed)}
                 </span>
                 <span className="text-status-success">
-                  {t('sync.history.successCount')}: {obj.success}
+                  {withColon(t('sync.history.successCount'))} {formatNumber(obj.success)}
                 </span>
                 <span className="text-status-error">
-                  {t('sync.history.failedCount')}: {syncRefusedForGood(obj)}
+                  {withColon(t('sync.history.failedCount'))} {formatNumber(syncRefusedForGood(obj))}
                 </span>
                 {/* What the run linked rather than wrote is kept among the
                     result's skipped: counted linked, as the lines under it say. */}
                 <span>
-                  {t('sync.history.skippedCount')}: {Math.max(0, obj.skipped - linkedOf(obj))}
+                  {withColon(t('sync.history.skippedCount'))}{' '}
+                  {formatNumber(Math.max(0, obj.skipped - linkedOf(obj)))}
                 </span>
                 {obj.notSentAgain && (
                   <span>
-                    {t('syncParts.totalNotSentAgain')}: {obj.notSentAgain.records}
+                    {withColon(t('syncParts.totalNotSentAgain'))}{' '}
+                    {formatNumber(obj.notSentAgain.records)}
                   </span>
                 )}
                 {linkedOf(obj) > 0 && (
                   <span>
-                    {t('sync.history.linkedCount')}: {linkedOf(obj)}
+                    {withColon(t('sync.history.linkedCount'))} {formatNumber(linkedOf(obj))}
                   </span>
                 )}
                 {(obj.notSent ?? 0) > 0 && (

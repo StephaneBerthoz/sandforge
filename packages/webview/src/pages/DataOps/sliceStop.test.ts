@@ -55,7 +55,7 @@ describe('why a masking in slices stopped between two of them', () => {
     expect(grown).toContain(
       'Task a grandi pendant ce temps et contient plus de lignes que 2 000 tranches de 1 000',
     );
-    expect(disk).toContain('prend environ 5 GB, et le disque a 1 GB de libre');
+    expect(disk).toContain('prend environ 5 Go, et le disque a 1 Go de libre');
     expect(heavy).toContain('même réduite de moitié 3 fois (QUERY_TIMEOUT: too long)');
     expect(notTaken).toContain(
       "La sauvegarde n'a pas pu être écrite sur le disque : ENOSPC: no space left on device",

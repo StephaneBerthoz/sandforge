@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../../theme';
+import { formatPercent } from '../../utils/formatters';
 
 /** What every progress bar takes, with or without a value. */
 interface ProgressBarCommonProps {
@@ -75,7 +76,9 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
             </span>
           )}
           {showPercent && !indeterminate && (
-            <span className="text-xs text-text-secondary">{Math.round(percent)}%</span>
+            <span className="text-xs text-text-secondary">
+              {formatPercent(Math.round(percent))}
+            </span>
           )}
         </div>
       )}
@@ -94,7 +97,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
               'aria-valuenow': value,
               'aria-valuemin': 0,
               'aria-valuemax': max,
-              'aria-valuetext': valueText ?? `${Math.round(percent)}%`,
+              'aria-valuetext': valueText ?? formatPercent(Math.round(percent)),
             })}
       >
         <div

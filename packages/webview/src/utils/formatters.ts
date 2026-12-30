@@ -3,15 +3,22 @@
  * durations, file sizes, and relative time, and the order words sort in.
  * All functions handle edge cases (NaN, negative, zero) gracefully.
  *
- * The numeric/duration/file-size formatters are re-exported from the canonical
- * implementations in `@sandforge/shared` (single source of truth shared with
- * the extension host); `formatNumber` is wrapped so its locale defaults to the
- * interface language. The date/currency/relative-time helpers below are
- * webview-only (Intl + i18n shaped for the UI).
+ * The numeric/duration/file-size formatters are those of `@sandforge/shared`
+ * (single source of truth shared with the extension host), wrapped so their
+ * locale defaults to the interface language: a size read "792.7 KB" in French
+ * beside a sentence that counts in Ko. The date/currency/relative-time helpers
+ * below are webview-only (Intl + i18n shaped for the UI).
  */
 import {
+  formatDuration as formatDurationIn,
   formatDurationSec as formatDurationSecIn,
+  formatFileSize as formatFileSizeIn,
   formatNumber as formatNumberIn,
+  formatPercent as formatPercentIn,
+  formatSeconds as formatSecondsIn,
+  formatSizeMB as formatSizeMBIn,
+  withUnit as withUnitIn,
+  type FigureUnit,
 } from '@sandforge/shared';
 import { format } from 'date-fns';
 // The i18next singleton, not `../i18n`: that module initialises it for React
@@ -19,13 +26,47 @@ import { format } from 'date-fns';
 // needs, and a test that mocks react-i18next can still import a formatter.
 import i18n from 'i18next';
 
-export {
-  formatDuration,
-  formatFileSize,
-  formatDurationSec,
-  formatElapsed,
-  formatSizeMB,
-} from '@sandforge/shared';
+export { formatElapsed } from '@sandforge/shared';
+
+/** A figure and its unit, "3.5 GB", as the interface language writes the two. */
+export function withUnit(
+  n: number,
+  unit: FigureUnit,
+  decimals: { least?: number; most?: number } = {},
+  locale: string = uiLocale(),
+): string {
+  return withUnitIn(n, unit, locale, decimals);
+}
+
+/** A duration in milliseconds, "2h 14min", in the interface language. */
+export function formatDuration(ms: number, locale: string = uiLocale()): string {
+  return formatDurationIn(ms, locale);
+}
+
+/** A duration in seconds, "2h 14min", in the interface language. */
+export function formatDurationSec(seconds: number, locale: string = uiLocale()): string {
+  return formatDurationSecIn(seconds, locale);
+}
+
+/** A time measured in milliseconds, "18.9s", in the interface language. */
+export function formatSeconds(ms: number, locale: string = uiLocale()): string {
+  return formatSecondsIn(ms, locale);
+}
+
+/** A size in bytes, "792.7 KB", in the interface language: "792,7 Ko" in French. */
+export function formatFileSize(bytes: number, locale: string = uiLocale()): string {
+  return formatFileSizeIn(bytes, locale);
+}
+
+/** A size in megabytes, "3.5 MB", in the interface language. */
+export function formatSizeMB(mb: number, locale: string = uiLocale()): string {
+  return formatSizeMBIn(mb, locale);
+}
+
+/** A percentage to the unit, 83 for "83%", or to `most` decimals, in the interface language. */
+export function formatPercent(percent: number, most = 0, locale: string = uiLocale()): string {
+  return formatPercentIn(percent, locale, { most });
+}
 
 /**
  * An estimated duration in seconds, to the nearest second: "11s" for 10.6.
@@ -36,9 +77,9 @@ export {
  * and a plan of two hours said "7200s". Under a second it says "1s", and an
  * estimate of nothing "0s".
  */
-export function formatEstimateSec(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
-  return formatDurationSecIn(Math.max(1, Math.round(seconds)));
+export function formatEstimateSec(seconds: number, locale: string = uiLocale()): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return withUnitIn(0, 's', locale);
+  return formatDurationSecIn(Math.max(1, Math.round(seconds)), locale);
 }
 
 /** `en` of `en-GB`, lower-cased. */

@@ -7,6 +7,8 @@ import {
   formatDuration,
   formatEstimateSec,
   formatFileSize,
+  formatPercent,
+  formatSeconds,
   formatRelativeTime,
   formatRelativeTimeI18n,
   formatStoredDate,
@@ -441,5 +443,27 @@ describe('the UI locale', () => {
 
     expect(['停止', '完了'].sort(collator().compare)).toEqual(['完了', '停止']);
     expect(english).toEqual(['停止', '完了']);
+  });
+});
+
+describe('a figure and its unit', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('follow the language of the interface when no locale is given', async () => {
+    expect([formatFileSize(811_725), formatSeconds(18_900), formatPercent(83)]).toEqual([
+      '792.7 KB',
+      '18.9s',
+      '83%',
+    ]);
+    await i18n.changeLanguage('fr');
+    expect([
+      formatFileSize(811_725),
+      formatSeconds(18_900),
+      formatPercent(83),
+      formatEstimateSec(30),
+      formatDuration(65_000),
+    ]).toEqual(['792,7\u00a0Ko', '18,9\u00a0s', '83\u00a0%', '30\u00a0s', '1\u00a0min 5\u00a0s']);
   });
 });

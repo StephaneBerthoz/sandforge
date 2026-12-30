@@ -5,6 +5,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { Icon } from '../../components/ui/Icon';
 import { cn } from '../../theme';
 import type { OrgHealthSummary } from './useOrgHealthSummary';
+import { formatNumber, formatPercent } from '../../utils/formatters';
 
 /** Placeholder shown wherever a measurement is not available. */
 const NO_VALUE = '—';
@@ -35,7 +36,7 @@ export const OrgHealthCard: React.FC<OrgHealthCardProps> = ({ health }) => {
       label: t('home.healthScore'),
       value:
         health.healthScore !== null
-          ? `${health.healthScore}%`
+          ? formatPercent(health.healthScore)
           : health.healthNotRead
             ? t('home.healthNotRead')
             : NO_VALUE,
@@ -43,12 +44,12 @@ export const OrgHealthCard: React.FC<OrgHealthCardProps> = ({ health }) => {
     {
       testId: 'home-limit-warnings',
       label: t('home.limitWarnings'),
-      value: health.limitWarnings !== null ? String(health.limitWarnings) : NO_VALUE,
+      value: health.limitWarnings !== null ? formatNumber(health.limitWarnings) : NO_VALUE,
     },
     {
       testId: 'home-api-usage',
       label: t('status.apiUsage'),
-      value: health.apiUsedPercent !== null ? `${health.apiUsedPercent}%` : NO_VALUE,
+      value: health.apiUsedPercent !== null ? formatPercent(health.apiUsedPercent) : NO_VALUE,
     },
   ];
 

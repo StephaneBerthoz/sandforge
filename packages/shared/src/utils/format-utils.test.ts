@@ -6,8 +6,11 @@ import {
   formatFileSize,
   formatDurationSec,
   formatElapsed,
+  formatPercent,
+  formatSeconds,
   formatSizeMB,
   localDay,
+  withUnit,
 } from './format-utils.js';
 
 describe('formatNumber', () => {
@@ -188,5 +191,68 @@ describe('localDay', () => {
 
   it('names no day for what is no date', () => {
     expect(localDay('soon')).toBe('');
+  });
+});
+
+describe('a figure and its unit, in each language', () => {
+  const written = (locale: string) => [
+    formatFileSize(811_725, locale),
+    formatSizeMB(0.25, locale),
+    formatSeconds(18_900, locale),
+    formatSeconds(0, locale),
+    formatDuration(2 * 3_600_000 + 14 * 60_000, locale),
+    formatDuration(120, locale),
+    formatPercent(12.5, locale),
+  ];
+
+  it('sets the decimal mark, the space and the symbol as the language does', () => {
+    expect(written('en')).toEqual([
+      '792.7 KB',
+      '256 KB',
+      '18.9s',
+      '0.0s',
+      '2h 14min',
+      '120ms',
+      '12.5%',
+    ]);
+    expect(written('fr')).toEqual([
+      '792,7\u00a0Ko',
+      '256\u00a0Ko',
+      '18,9\u00a0s',
+      '0,0\u00a0s',
+      '2\u00a0h 14\u00a0min',
+      '120\u00a0ms',
+      '12,5\u00a0%',
+    ]);
+    expect(written('de')).toEqual([
+      '792,7\u00a0KB',
+      '256\u00a0KB',
+      '18,9\u00a0s',
+      '0,0\u00a0s',
+      '2\u00a0h 14\u00a0min',
+      '120\u00a0ms',
+      '12,5\u00a0%',
+    ]);
+    expect(written('es')[0]).toBe('792,7\u00a0KB');
+    expect(written('pt-BR').slice(2)).toEqual([
+      '18,9\u00a0s',
+      '0,0\u00a0s',
+      '2\u00a0h 14\u00a0min',
+      '120\u00a0ms',
+      '12,5%',
+    ]);
+    expect(written('ja').slice(2)).toEqual([
+      '18.9\u00a0秒',
+      '0.0\u00a0秒',
+      '2\u00a0時間 14\u00a0分',
+      '120\u00a0ミリ秒',
+      '12.5%',
+    ]);
+  });
+
+  it('writes 0 for what is no finite number', () => {
+    expect(withUnit(Number.NaN, 'MB', 'fr')).toBe('0\u00a0Mo');
+    expect(formatPercent(Number.NaN)).toBe('0%');
+    expect(formatSeconds(-5)).toBe('0.0s');
   });
 });

@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { uiLocale } from '../../utils/formatters';
 import { rowNoteText } from '../../utils/rowNote';
 import { runFileStopWords } from '../../utils/runFileStop';
+import { withColon } from '../../i18n/typography';
 
 /** A count in the panel's language. */
 const n = (value: number): string => value.toLocaleString(uiLocale());
@@ -229,7 +230,7 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
           <ul className="mt-1 flex flex-col gap-0.5 font-mono">
             {refused.slice(0, 20).map((failure) => (
               <li key={failure.id}>
-                {failure.id}: {rowNoteText(t, runFileStopWords(t, failure.reason))}
+                {withColon(failure.id)} {rowNoteText(t, runFileStopWords(t, failure.reason))}
               </li>
             ))}
           </ul>

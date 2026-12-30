@@ -77,6 +77,7 @@ import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
 import { PartSuspense } from '../../components/ui/PartSuspense';
+import { formatNumber, formatPercent, formatSeconds } from '../../utils/formatters';
 
 /** Tab options for the Sync page. `schedules` is the Saved tab, by the id it always had. */
 type SyncTab = 'sync' | 'history' | 'schedules' | 'realtime';
@@ -137,7 +138,7 @@ const ConflictCountBadge: React.FC = () => {
   if (count === 0) return null;
   return (
     <Badge variant="warning" data-testid="conflict-count-badge">
-      {count}
+      {formatNumber(count)}
     </Badge>
   );
 };
@@ -1457,7 +1458,7 @@ export const SyncPage: React.FC = () => {
                         ? t('sync.simulation.running')
                         : isRunning
                           ? t('sync.running')
-                          : `${Math.round(overallPercent)}%`
+                          : formatPercent(Math.round(overallPercent))
                     }
                     showPercent
                     variant={overallPercent >= 100 ? 'success' : 'default'}
@@ -1472,7 +1473,7 @@ export const SyncPage: React.FC = () => {
                   testId="sync-progress-status"
                 />
                 <div className="text-[10px] text-text-secondary" data-testid="sync-elapsed">
-                  {(elapsedMs / 1000).toFixed(1)}s
+                  {formatSeconds(elapsedMs)}
                 </div>
                 {busy && runOperationId !== null && (
                   <SyncRunControls

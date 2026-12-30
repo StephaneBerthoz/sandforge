@@ -4,6 +4,7 @@ import { Server } from 'lucide-react';
 import type { OrgInfo } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../utils/formatters';
+import { withColon } from '../../i18n/typography';
 
 /** Props for the MonitorOrgInfoBar section. */
 export interface MonitorOrgInfoBarProps {
@@ -102,13 +103,13 @@ export const MonitorOrgInfoBar: React.FC<MonitorOrgInfoBarProps> = React.memo(({
         <div className="flex items-center gap-4 mt-2 pt-2 border-t border-subtle text-[10px] text-text-secondary">
           {orgInfo.namespacePrefix && (
             <span>
-              {t('monitor.namespace')}:{' '}
+              {withColon(t('monitor.namespace'))}{' '}
               <span className="font-mono text-text-secondary">{orgInfo.namespacePrefix}</span>
             </span>
           )}
           {createdDate && (
             <span>
-              {t('monitor.orgCreated', 'Created')}:{' '}
+              {withColon(t('monitor.orgCreated', 'Created'))}{' '}
               {formatStoredDate(createdDate, dateTimeFormat({ dateStyle: 'medium' }).format) ??
                 t('common.dateUnknown')}
             </span>

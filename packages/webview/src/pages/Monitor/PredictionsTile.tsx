@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../theme';
+import { formatPercent, withUnit } from '../../utils/formatters';
 
 /** Single limit prediction entry. */
 export interface LimitPrediction {
@@ -46,14 +47,11 @@ function urgencyLabelKey(hours: number): string {
 
 /** Formats hours into a human-readable string. */
 function formatHours(hours: number): string {
-  if (hours < 1) {
-    return `${Math.round(hours * 60)}m`;
-  }
-  if (hours >= 24) {
-    const days = Math.floor(hours / 24);
-    return `${days}d ${Math.round(hours % 24)}h`;
-  }
-  return `${Math.round(hours)}h`;
+  if (hours < 1) return withUnit(Math.round(hours * 60), 'min');
+  const left = Math.round(hours);
+  if (left < 24) return withUnit(left, 'h');
+  const days = withUnit(Math.floor(left / 24), 'day');
+  return left % 24 === 0 ? days : `${days} ${withUnit(left % 24, 'h')}`;
 }
 
 /**
@@ -103,7 +101,7 @@ export const PredictionsTile: React.FC<PredictionsTileProps> = ({ predictions, c
 
                 {/* Current usage */}
                 <span className="text-xs tabular-nums text-text-secondary">
-                  {Math.round(prediction.currentUsage)}%
+                  {formatPercent(Math.round(prediction.currentUsage))}
                 </span>
 
                 {/* Time estimate */}

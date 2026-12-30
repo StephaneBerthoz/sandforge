@@ -32,7 +32,6 @@ const NO_PLURAL_NEEDED: Record<string, string> = {
   'home.hoursAgo': 'an abbreviated unit ("5h ago"), not a noun',
   'common.relativeTime.minutesAgo': 'an abbreviated unit, not a noun',
   'common.relativeTime.hoursAgo': 'an abbreviated unit, not a noun',
-  'quickSync.seconds': 'an abbreviated unit ("12s")',
   'seed.csv.validation.andMore': '"and 1 more" reads right in all six',
   'seed.csv.mapper.mapped': 'the noun agrees with the total, not with the count',
   'autopilot.step2.selectedCount': 'the noun agrees with the total, not with the count',

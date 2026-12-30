@@ -51,6 +51,7 @@ import { OptOutsLeft, OrgClassificationNotes, PersonObjectsTaken } from './OrgCl
 import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 import { LeftOutByYou } from './LeftOutByYou';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { withColon } from '../../i18n/typography';
 
 /**
  * What the top bar says: that the run is forging, or held paused; that it is
@@ -429,14 +430,14 @@ export const ForgeExecution: React.FC = () => {
           </span>
           <span className="flex items-center gap-3 text-text-secondary tabular-nums">
             <span data-testid="forge-execution-timer">
-              {t('forgeRun.elapsed')}: {formatElapsed(elapsed)}
+              {withColon(t('forgeRun.elapsed'))} {formatElapsed(elapsed)}
             </span>
             {/* Measured on the objects, it has nothing left to count once they
                 have all settled — it read 0:00 while the run went on — and no
                 time is left to a run that stopped, or is stopping. */}
             {!finishing && !stopped && !stopping && (
               <span data-testid="forge-execution-eta" className="text-hue-forge">
-                {t('forgeRun.eta')}:{' '}
+                {withColon(t('forgeRun.eta'))}{' '}
                 {etaSeconds !== null ? formatElapsed(etaSeconds) : t('forgeRun.etaCalculating')}
               </span>
             )}

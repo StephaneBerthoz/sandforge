@@ -6,6 +6,7 @@ import type {
   AnomalyType,
 } from '@sandforge/shared';
 import type { BadgeVariant } from '../../components/ui/Badge';
+import { withUnit } from '../../utils/formatters';
 
 /** Job info for display in the jobs DataTable. */
 export interface JobDisplayInfo {
@@ -75,7 +76,7 @@ export function usageBadge(pct: number): BadgeVariant {
   return 'success';
 }
 
-/** Formats MB as GB with one decimal. */
+/** Megabytes as gigabytes with one decimal, their unit beside them. */
 export function fmtGB(mb: number): string {
-  return (mb / 1024).toFixed(1);
+  return withUnit(mb / 1024, 'GB', { least: 1 });
 }

@@ -14,6 +14,7 @@ import { RealtimeCut } from './RealtimeCut';
 import { RealtimeSessionRuns } from './syncRemovalParts';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { withColon } from '../../i18n/typography';
 
 /** The standard channel every object selected in Setup → Change Data Capture publishes on. */
 const STANDARD_CHANNEL = 'ChangeEvents';
@@ -187,7 +188,7 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
           <ul className="list-disc pl-5">
             {refused.map(({ objectApiName, reason }) => (
               <li key={objectApiName}>
-                {objectApiName}: <span className="font-mono">{reason}</span>
+                {withColon(objectApiName)} <span className="font-mono">{reason}</span>
               </li>
             ))}
           </ul>

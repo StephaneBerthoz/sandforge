@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
+import '../../../i18n';
 import { TokenBudgetIndicator, type TokenBudgetState } from './TokenBudgetIndicator';
 
 const mkState = (
@@ -30,7 +31,7 @@ describe('TokenBudgetIndicator', () => {
     );
     const indicator = screen.getByTestId('ai-token-budget-indicator');
     expect(indicator.getAttribute('data-state')).toBe('ok');
-    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('5000/10000');
+    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('5,000 of 10,000 tokens');
   });
 
   it('renders yellow bar for warn state (80%-99%)', () => {
@@ -58,7 +59,7 @@ describe('TokenBudgetIndicator', () => {
     );
     const indicator = screen.getByTestId('ai-token-budget-indicator');
     expect(indicator.getAttribute('data-state')).toBe('exceeded');
-    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('11000/10000');
+    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('11,000 of 10,000 tokens');
   });
 
   it('tooltip shows the 4-field breakdown', () => {
@@ -72,10 +73,9 @@ describe('TokenBudgetIndicator', () => {
       />,
     );
     const indicator = screen.getByTestId('ai-token-budget-indicator');
-    expect(indicator.getAttribute('title')).toContain('input: 100');
-    expect(indicator.getAttribute('title')).toContain('output: 50');
-    expect(indicator.getAttribute('title')).toContain('cacheRead: 25');
-    expect(indicator.getAttribute('title')).toContain('cacheCreate: 10');
+    expect(indicator.getAttribute('title')).toBe(
+      'Tokens sent: 100 · received: 50 · read from the cache: 25 · written to the cache: 10',
+    );
   });
 
   it('uses aria-live=polite for screen-reader announcements', () => {

@@ -641,7 +641,7 @@ function changedKept(result: FrozenReloadSwept['result']): number {
 
 /** The records a load created that the platform does not delete, per object, in words. */
 function keptObjects(kept: NonNullable<FrozenLoadRecordsInfo['keptByThePlatform']>): string {
-  return kept.map((object) => `${object.objectApiName} (${object.count})`).join(', ');
+  return kept.map((object) => `${object.objectApiName} (${formatNumber(object.count)})`).join(', ');
 }
 
 /** How far a load's last write may lie past its report's end, as two clocks read it. */

@@ -727,7 +727,7 @@ describe('BackupPanel', () => {
       <BackupPanel backups={backups} lastRestore={{ written: 3, unchanged: 11_997, failed: 0 }} />,
     );
     expect(screen.getByTestId('restore-result').textContent).toBe(
-      'Last restore — written: 3 · already as in the backup, left alone: 11997 · refused: 0',
+      'Last restore — written: 3 · already as in the backup, left alone: 11,997 · refused: 0',
     );
   });
 

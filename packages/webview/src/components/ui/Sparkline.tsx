@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for the Sparkline SVG component. */
 export interface SparklineProps {
@@ -215,8 +216,8 @@ export const Sparkline: React.FC<SparklineProps> = ({
       {animate && (
         <style>{`
           .sparkline-line-animate {
-            stroke-dasharray: ${width * 3};
-            stroke-dashoffset: ${width * 3};
+            stroke-dasharray: ${formatNumber(width * 3)};
+            stroke-dashoffset: ${formatNumber(width * 3)};
             animation: sparkline-draw 1s ease-in-out forwards;
           }
           @keyframes sparkline-draw {

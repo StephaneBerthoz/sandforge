@@ -242,7 +242,7 @@ describe('RecordErrorGroups', () => {
       />,
     );
     expect(screen.getByTestId('seed-result-errors-listed-Account').textContent).toBe(
-      'Grouped from the first 2 of the 4000 records refused.',
+      'Grouped from the first 2 of the 4,000 records refused.',
     );
   });
 
@@ -333,10 +333,10 @@ describe('RecordErrorGroups', () => {
       />
     );
     const { rerender } = render(counted(1200));
-    expect(screen.getByTestId('run-error-group-Contact-0').textContent).toContain('1200 × ');
+    expect(screen.getByTestId('run-error-group-Contact-0').textContent).toContain('1,200 × ');
     expect(screen.queryByTestId('run-errors-listed-Contact')).toBeNull();
 
     rerender(counted(1203));
-    expect(screen.getByTestId('run-errors-listed-Contact').textContent).toContain('1203');
+    expect(screen.getByTestId('run-errors-listed-Contact').textContent).toContain('1,203');
   });
 });

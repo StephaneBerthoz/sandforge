@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Icon } from '../../components/ui/Icon';
 import { uiLocale } from '../../utils/formatters';
+import { withColon } from '../../i18n/typography';
 
 /** Data submitted by the cron schedule builder form. */
 export interface CronScheduleFormData {
@@ -544,7 +545,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
         className="text-[10px] text-text-secondary bg-(--sf-bg-primary) rounded-sm p-2"
         data-testid="cron-preview"
       >
-        <span className="font-semibold">{t('syncParts.schedules.preview')}:</span>{' '}
+        <span className="font-semibold">{withColon(t('syncParts.schedules.preview'))}</span>{' '}
         {noDay ? '—' : cronToHuman(currentCron, t)}
       </div>
 

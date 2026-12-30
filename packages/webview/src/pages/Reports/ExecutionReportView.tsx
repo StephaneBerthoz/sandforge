@@ -5,7 +5,9 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { moduleName } from './moduleName';
-import { outcomeFieldWords, reportWords, secondsWords } from './reportWords';
+import { outcomeFieldWords, reportWords } from './reportWords';
+import { withColon } from '../../i18n/typography';
+import { formatSeconds } from '../../utils/formatters';
 
 /** ExecutionReportView component props. */
 export interface ExecutionReportViewProps {
@@ -81,7 +83,7 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
                       )}
                       {selectedReport.metadata.duration !== undefined && (
                         <span className="text-[10px] text-text-secondary">
-                          {secondsWords(selectedReport.metadata.duration)}
+                          {formatSeconds(selectedReport.metadata.duration)}
                         </span>
                       )}
                     </div>
@@ -105,7 +107,7 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
                                 >
                                   {Object.entries(row).map(([k, v]) => (
                                     <span key={k}>
-                                      {k}: {String(v as string)}
+                                      {withColon(k)} {String(v as string)}
                                     </span>
                                   ))}
                                 </div>

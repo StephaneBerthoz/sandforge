@@ -19,6 +19,7 @@ import { Icon } from '../../components/ui/Icon';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 import { getLocalTimezone, getTimezones } from '../Sync/CronScheduleBuilder';
 import { StepText } from './StepText';
+import { withColon } from '../../i18n/typography';
 
 /** A registered sandbox a sandbox refresh trigger can name. */
 export interface TriggerSandbox {
@@ -396,7 +397,7 @@ export const TriggerConfigPanel: React.FC<TriggerConfigPanelProps> = ({
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs text-(--sf-text-secondary)">
-                        {t('automation.cronExpression')}:
+                        {withColon(t('automation.cronExpression'))}
                       </span>
                       <Input
                         value={trigger.config.cron ?? ''}

@@ -370,7 +370,7 @@ function maskingLines(
     lines.push({
       id,
       text: t(`checkpoint.replay.plan.${key}`, {
-        people: people.map((each) => `${each.object} (${each.people})`).join(', '),
+        people: people.map((each) => `${each.object} (${formatNumber(each.people)})`).join(', '),
         target,
       }),
       warn: true,

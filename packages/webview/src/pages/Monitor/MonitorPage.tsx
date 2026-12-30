@@ -65,6 +65,7 @@ import { withEnglish } from '../../i18n/englishNamespaces';
 import { lazyPart } from '../../utils/loadOnce';
 import { jobInsightWords } from './jobInsightWords';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
+import { withColon } from '../../i18n/typography';
 
 /* Re-export so existing importers (`JobsTable`, `useMonitorPageData`) keep working. */
 export type { JobDisplayInfo } from './monitorUtils';
@@ -668,7 +669,7 @@ export const MonitorPage: React.FC = () => {
         >
           {Object.entries(sectionErrors).map(([section, msg]) => (
             <div key={section} className="flex gap-2">
-              <span className="font-medium text-text-secondary">{section}:</span>
+              <span className="font-medium text-text-secondary">{withColon(section)}</span>
               <span>{msg}</span>
             </div>
           ))}

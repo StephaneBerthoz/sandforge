@@ -25,6 +25,7 @@ import { SyncRelatedLines } from './SyncRelatedLines';
 import { useHintNotSaid } from '../../hooks/useHintWords';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { syncNoteText } from '../../utils/syncNotes';
+import { withColon } from '../../i18n/typography';
 
 /**
  * The most records of one object a run holds, which no setting raises: the
@@ -95,27 +96,29 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
           {simulation.cancelled ? t('sync.simulation.cancelled') : t('sync.simulation.badge')}
         </Badge>
         <span>
-          {t('sync.simulation.insert')}: <strong>{totals.insert}</strong>
+          {withColon(t('sync.simulation.insert'))} <strong>{formatNumber(totals.insert)}</strong>
         </span>
         <span>
-          {t('sync.simulation.update')}: <strong>{totals.update}</strong>
+          {withColon(t('sync.simulation.update'))} <strong>{formatNumber(totals.update)}</strong>
         </span>
         {deletes && (
           <span>
-            {t('sync.simulation.delete')}: <strong>{totals.delete}</strong>
+            {withColon(t('sync.simulation.delete'))} <strong>{formatNumber(totals.delete)}</strong>
           </span>
         )}
         <span>
-          {t('sync.simulation.skipped')}: <strong>{totals.skipped}</strong>
+          {withColon(t('sync.simulation.skipped'))} <strong>{formatNumber(totals.skipped)}</strong>
         </span>
         {totals.refused > 0 && (
           <span className="text-status-warning">
-            {t('sync.simulation.refused')}: <strong>{totals.refused}</strong>
+            {withColon(t('sync.simulation.refused'))}{' '}
+            <strong>{formatNumber(totals.refused)}</strong>
           </span>
         )}
         {bidirectional && (
           <span>
-            {t('sync.simulation.conflicts')}: <strong>{totals.conflicts}</strong>
+            {withColon(t('sync.simulation.conflicts'))}{' '}
+            <strong>{formatNumber(totals.conflicts)}</strong>
           </span>
         )}
       </div>
@@ -260,30 +263,32 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
             <ul className="flex gap-x-4 gap-y-1 flex-wrap text-xs text-text-primary">
               {o.operation !== 'delete' && (
                 <li>
-                  {t('sync.simulation.insert')}: <strong>{o.insert}</strong>
+                  {withColon(t('sync.simulation.insert'))} <strong>{formatNumber(o.insert)}</strong>
                 </li>
               )}
               {(o.operation === 'upsert' || o.operation === 'update') && (
                 <li>
-                  {t('sync.simulation.update')}: <strong>{o.update}</strong>
+                  {withColon(t('sync.simulation.update'))} <strong>{formatNumber(o.update)}</strong>
                 </li>
               )}
               {(o.operation === 'delete' || o.delta?.deletionsChecked === true) && (
                 <li>
-                  {t('sync.simulation.delete')}: <strong>{o.delete}</strong>
+                  {withColon(t('sync.simulation.delete'))} <strong>{formatNumber(o.delete)}</strong>
                 </li>
               )}
               <li>
-                {t('sync.simulation.skipped')}: <strong>{o.skipped}</strong>
+                {withColon(t('sync.simulation.skipped'))} <strong>{formatNumber(o.skipped)}</strong>
               </li>
               {o.refused > 0 && (
                 <li className="text-status-warning">
-                  {t('sync.simulation.refused')}: <strong>{o.refused}</strong>
+                  {withColon(t('sync.simulation.refused'))}{' '}
+                  <strong>{formatNumber(o.refused)}</strong>
                 </li>
               )}
               {bidirectional && (
                 <li>
-                  {t('sync.simulation.conflicts')}: <strong>{o.conflicts}</strong>
+                  {withColon(t('sync.simulation.conflicts'))}{' '}
+                  <strong>{formatNumber(o.conflicts)}</strong>
                 </li>
               )}
             </ul>

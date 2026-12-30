@@ -2,7 +2,10 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
-import { uiLocale } from '../../../utils/formatters';
+import { uiLocale, formatPercent } from '../../../utils/formatters';
+import { rowNoteText } from '../../../utils/rowNote';
+import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
+import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { PicklistsPart } from './PicklistsPart';
 import { WithoutFieldsPart } from './WithoutFieldsPart';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
@@ -53,7 +56,7 @@ export const NodeDetail: React.FC = () => {
       <div className="flex flex-col gap-1">
         <div className="flex justify-between text-xs text-text-secondary">
           <span>{t('common.progress')}</span>
-          <span>{selectedNode.progress}%</span>
+          <span>{formatPercent(selectedNode.progress)}</span>
         </div>
         <ProgressBar value={selectedNode.progress} ariaLabel={t('common.progress')} />
       </div>

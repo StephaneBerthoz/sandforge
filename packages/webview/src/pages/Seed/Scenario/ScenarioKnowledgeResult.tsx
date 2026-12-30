@@ -4,6 +4,7 @@ import type { SeedKnowledgeOutcome, SeedKnowledgeStep, SeedObjectResult } from '
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
 import { RefusedText } from '../../../components/ui/RefusedText';
 import { useRunNoteText } from '../../../utils/useRunNotes';
+import { withColon } from '../../../i18n/typography';
 
 /** Props of a scenario's Knowledge results. */
 export interface ScenarioKnowledgeResultProps {
@@ -26,7 +27,7 @@ const StepLine: React.FC<{
       <ul className="list-disc pl-4 text-(--sf-text-secondary)">
         {step.notDone.map(({ key, reason }) => (
           <li key={key} className="break-words">
-            <code>{key}</code>: <RefusedText text={noteText(reason)} />
+            <code>{withColon(key)}</code> <RefusedText text={noteText(reason)} />
           </li>
         ))}
       </ul>

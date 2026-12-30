@@ -26,6 +26,8 @@ import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { reportedObjectsOf } from '../../utils/issueUrl';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useRunDeletion } from '../../stores/useRunDeletionStore';
+import { withColon } from '../../i18n/typography';
+import { formatNumber, formatSeconds } from '../../utils/formatters';
 
 /**
  * The CSV of a run's results, one row per object: the records the run asked
@@ -313,21 +315,21 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             data-testid="result-summary"
           >
             <span>
-              {t('seed.recordsCreated')}:{' '}
+              {withColon(t('seed.recordsCreated'))}{' '}
               <strong className="text-(--sf-text-primary)">
-                {executionResult.totalRecordsCreated}
+                {formatNumber(executionResult.totalRecordsCreated)}
               </strong>
             </span>
             {executionResult.totalRecordsFailed > 0 && (
               <span>
-                {t('seed.recordsFailed')}:{' '}
+                {withColon(t('seed.recordsFailed'))}{' '}
                 <strong className="text-(--sf-text-primary)">
-                  {executionResult.totalRecordsFailed}
+                  {formatNumber(executionResult.totalRecordsFailed)}
                 </strong>
               </span>
             )}
             <span>
-              {t('seed.executionTime')}: {(executionResult.duration / 1000).toFixed(1)}s
+              {withColon(t('seed.executionTime'))} {formatSeconds(executionResult.duration)}
             </span>
           </div>
 

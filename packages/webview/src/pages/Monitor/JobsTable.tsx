@@ -14,6 +14,7 @@ import {
   formatNumber,
   formatRelativeTimeI18n,
   formatStoredDate,
+  formatPercent,
 } from '../../utils/formatters';
 
 /** Filter for job status */
@@ -374,7 +375,7 @@ export const JobsTable: React.FC<JobsTableProps> = React.memo(({ jobs, className
                         color: 'var(--sf-text-secondary)',
                       }}
                     >
-                      {group.successRate}% {t('monitor.success', 'success')}
+                      {t('monitor.groupSuccessRate', { percent: formatPercent(group.successRate) })}
                     </span>
                     {group.failedCount > 0 && (
                       <Badge variant="error">

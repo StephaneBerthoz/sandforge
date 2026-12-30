@@ -6,6 +6,7 @@ import { Card, CardBody } from '../../components/ui/Card';
 import type { CompareReport, DiffRiskLevel } from '@sandforge/shared';
 import { CHANGE_LOOK, CHANGE_ORDER } from './changeLook';
 import { isDeployedChange } from './enrichDiffs';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for the RiskScoreCard component. */
 export interface RiskScoreCardProps {
@@ -145,7 +146,7 @@ export const RiskScoreCard: React.FC<RiskScoreCardProps> = ({ report, className 
                 }}
                 data-testid="risk-score-value"
               >
-                {riskScore}
+                {formatNumber(riskScore)}
               </span>
               <span
                 className={RISK_LABEL_CLASS[level]}

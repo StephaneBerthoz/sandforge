@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FrozenOthersUnderKept } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link FrozenKeptUnderDeactivated}. */
 export interface FrozenKeptUnderDeactivatedProps {
@@ -14,7 +15,7 @@ export interface FrozenKeptUnderDeactivatedProps {
 
 const named = (counts: Readonly<Record<string, number>>): string =>
   Object.entries(counts)
-    .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+    .map(([objectApiName, records]) => `${objectApiName} (${formatNumber(records)})`)
     .join(', ');
 
 /**

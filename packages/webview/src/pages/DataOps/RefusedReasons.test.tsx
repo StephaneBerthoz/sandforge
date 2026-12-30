@@ -32,7 +32,7 @@ describe('RefusedReasons', () => {
       />,
     );
     expect(screen.getByText('Contact')).toBeInTheDocument();
-    expect(screen.getByTestId('run-error-group-Contact-0')).toHaveTextContent('1199 × FIELD');
+    expect(screen.getByTestId('run-error-group-Contact-0')).toHaveTextContent('1,199 × FIELD');
     expect(screen.getByTestId('run-error-group-Contact-1')).toHaveTextContent('1 × UNABLE');
     expect(screen.getByTestId('run-errors-Lead')).toHaveTextContent('2 × REQUIRED_FIELD_MISSING');
     // Every record is counted: nothing is said of a list cut short.

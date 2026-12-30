@@ -167,7 +167,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
         return left.length > 0 ? (
           <li key={key} className="text-[11px] text-text-secondary">
             {t(`frozen.coverage.${key}`, {
-              objects: left.map((l) => `${l.objectApiName} (${l.count})`).join(', '),
+              objects: left.map((l) => `${l.objectApiName} (${formatNumber(l.count)})`).join(', '),
             })}
           </li>
         ) : null;
@@ -188,7 +188,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
         <li className="text-[11px] text-status-warning">
           {t('frozen.coverage.exclusionCosts', {
             objects: exclusionCosts
-              .map((c) => `${c.objectApiName} (${c.count}) → ${c.excludedObject}`)
+              .map((c) => `${c.objectApiName} (${formatNumber(c.count)}) → ${c.excludedObject}`)
               .join(', '),
           })}
         </li>

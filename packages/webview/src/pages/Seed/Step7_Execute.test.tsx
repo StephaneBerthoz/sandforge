@@ -73,7 +73,7 @@ describe('Step7Execute', () => {
       <Step7Execute isRunning objectProgress={progress} overallPercent={73} elapsedMs={5000} />,
     );
     expect(screen.getByTestId('progress-Account').textContent).toContain('500/500');
-    expect(screen.getByTestId('progress-Contact').textContent).toContain('600/1000');
+    expect(screen.getByTestId('progress-Contact').textContent).toContain('600/1,000');
   });
 
   it('should show running label when in progress', () => {

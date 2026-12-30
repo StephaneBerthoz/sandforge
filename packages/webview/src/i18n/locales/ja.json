@@ -1152,7 +1152,6 @@
     "recentJobs": "最近の Apex ジョブ",
     "activeJobs_other": "{{count}}件実行中",
     "noJobs": "最近のジョブはありません",
-    "success": "成功",
     "predictions": "制限到達予測",
     "noPredictions": "予測はありません",
     "errorTitle": "モニターエラー",
@@ -1342,6 +1341,7 @@
       "dailyBulkV2QueryJobs": "1 日の Bulk API 2.0 クエリジョブ",
       "dailyAsyncApexExecutions": "1 日の非同期 Apex 実行"
     },
+    "groupSuccessRate": "成功率 {{percent}}",
     "anomalyScanNotReady": "異常スキャンはまだ起動中です。しばらくしてからもう一度お試しください。",
     "insight": {
       "stuck": "{{type}} {{id}}: {{still}}の間に完了したバッチがありません",
@@ -5490,7 +5490,11 @@
     "copyCode": "コードをコピー",
     "codeCopied": "コードをコピーしました",
     "deleteConversation": "「{{title}}」を削除",
-    "deleteConfirm": "会話「{{title}}」を削除しますか？元に戻すことはできません。"
+    "deleteConfirm": "会話「{{title}}」を削除しますか？元に戻すことはできません。",
+    "tokenBudget": {
+      "used": "{{used}} / {{budget}} トークン",
+      "detail": "送信トークン: {{input}} · 受信: {{output}} · キャッシュから読み取り: {{cacheRead}} · キャッシュに書き込み: {{cacheCreate}}"
+    }
   },
   "notifications": {
     "title": "通知"
@@ -11431,7 +11435,6 @@
     "newQuickSync": "新規クイック Sync",
     "add": "追加",
     "dismiss": "閉じる",
-    "seconds": "{{count}}秒",
     "sourceOrg": "ソース組織",
     "targetOrg": "ターゲット組織",
     "next": "次へ",

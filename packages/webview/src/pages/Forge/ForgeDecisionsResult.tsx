@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeDecisionApplied } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link ForgeDecisionsResult}. */
 export interface ForgeDecisionsResultProps {
@@ -89,7 +90,7 @@ export const ForgeDecisionsResult: React.FC<ForgeDecisionsResultProps> = ({
                     : ''}
                 </td>
                 <td className="py-0.5 pr-2 font-mono">{values}</td>
-                <td className="py-0.5 text-right tabular-nums">{decision.rows}</td>
+                <td className="py-0.5 text-right tabular-nums">{formatNumber(decision.rows)}</td>
               </tr>
             );
           })}

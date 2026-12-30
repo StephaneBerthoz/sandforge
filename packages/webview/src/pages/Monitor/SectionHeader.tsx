@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
+import { formatNumber } from '../../utils/formatters';
 
 /** Section header with optional collapse toggle. */
 export const SectionHeader: React.FC<{
@@ -23,7 +24,7 @@ export const SectionHeader: React.FC<{
       </button>
     )}
     <h3 className="text-sm font-semibold text-text-primary flex-1">{title}</h3>
-    {count !== undefined && <Badge variant="default">{count}</Badge>}
+    {count !== undefined && <Badge variant="default">{formatNumber(count)}</Badge>}
     {actions}
   </div>
 );

@@ -23,7 +23,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import type { SalesforceOrg } from '@sandforge/shared';
 import type { NavigationIntent } from '../../stores/useAppStore';
 import type { FrozenTab } from '../../stores/useFrozenStore';
-import { formatDate, formatStoredDate } from '../../utils/formatters';
+import { formatDate, formatStoredDate, formatNumber } from '../../utils/formatters';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
 
@@ -345,10 +345,10 @@ export const FrozenPage: React.FC = () => {
           <KPICard
             icon="list-selection"
             label={t('frozen.status.selection')}
-            value={status?.selection ? String(status.selection.rootCount) : '—'}
+            value={status?.selection ? formatNumber(status.selection.rootCount) : '—'}
             subtitle={
               status?.selection
-                ? `${status.selection.total} / ${status.selection.budgetMax}`
+                ? `${status.selection.total} / ${formatNumber(status.selection.budgetMax)}`
                 : t('frozen.status.noSelection')
             }
           />

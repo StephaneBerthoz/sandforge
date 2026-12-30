@@ -8,6 +8,7 @@ import { BackupNotes } from './BackupNotes';
 import { AwaitedNote } from './BackupAwaited';
 import { DeleteQuestion, type DeletionAccord } from './DeleteQuestion';
 import { NotHere } from './NotHere';
+import { withColon } from '../../i18n/typography';
 
 /** The word for where a slice stands, in the interface language. */
 const SLICE_STATE_KEYS: Record<SliceState, string> = {
@@ -240,7 +241,7 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
       {filters.length > 0 && (
         <p className="text-xs text-text-secondary" data-testid={`${testId}-filters`}>
           {t('dataops.slices.set.filtered', {
-            filters: filters.map(([object, where]) => `${object}: ${where}`).join('; '),
+            filters: filters.map(([object, where]) => `${withColon(object)} ${where}`).join('; '),
           })}
         </p>
       )}

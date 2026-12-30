@@ -141,8 +141,8 @@
     },
     "relativeTime": {
       "justNow": "justo ahora",
-      "minutesAgo": "hace {{count}}m",
-      "hoursAgo": "hace {{count}}h"
+      "minutesAgo": "hace {{count}} min",
+      "hoursAgo": "hace {{count}} h"
     },
     "selectOrg": "Seleccione una org",
     "fillChoice": {
@@ -1303,7 +1303,7 @@
     "selectOrg": "Seleccione una org para vigilar",
     "orgPicker": "Org cuyo estado se muestra",
     "limitReachedIn": "Se alcanzará el límite en ~{{hours}} h",
-    "period24h": "24h",
+    "period24h": "24 h",
     "period7d": "7d",
     "alertsCount_one": "alerta",
     "alertsCount_other": "alertas",
@@ -1316,7 +1316,6 @@
     "activeJobs_one": "{{count}} activo",
     "activeJobs_other": "{{count}} activos",
     "noJobs": "Sin trabajos recientes",
-    "success": "éxito",
     "predictions": "Predicciones de tiempo hasta el límite",
     "noPredictions": "Sin predicciones disponibles",
     "errorTitle": "Error de Monitor",
@@ -1524,6 +1523,7 @@
       "dailyBulkV2QueryJobs": "Trabajos de consulta de Bulk API 2.0 diarios",
       "dailyAsyncApexExecutions": "Ejecuciones de Apex asíncronas diarias"
     },
+    "groupSuccessRate": "{{percent}} de éxito",
     "anomalyScanNotReady": "El análisis de anomalías todavía se está iniciando. Vuelva a intentarlo dentro de un momento.",
     "insight": {
       "stuck": "{{type}} {{id}}: ningún lote completado en {{still}}",
@@ -2020,7 +2020,7 @@
         "proceedAnyway": "Continuar de todos modos",
         "fixAndRevalidate": "Corregir y revalidar",
         "andMore": "y {{count}} más...",
-        "warningProceed": "Los errores afectan a menos del 10% de las filas. Puede continuar con la importación parcial.",
+        "warningProceed": "Los errores afectan a menos del 10 % de las filas. Puede continuar con la importación parcial.",
         "warningProceedRequired": "Continúe solo si un desencadenador o un flujo de la org rellena estos campos: de lo contrario, rechaza todas las filas.",
         "requiredUnmapped_one": "Cada registro nuevo necesita este campo, y ninguna columna del archivo va a él: {{fields}}. Asigne una columna a este campo, o añada al archivo la columna que falta.",
         "requiredUnmapped_other": "Cada registro nuevo necesita estos campos, y ninguna columna del archivo va a ellos: {{fields}}. Asigne una columna a cada uno, o añada al archivo las columnas que faltan.",
@@ -2922,7 +2922,7 @@
         "errorRate": "Tasa de error",
         "uptime": "Tiempo activo",
         "noMetrics": "Inicie el flujo para ver sus métricas.",
-        "average": "prom.: {{value}}ms",
+        "average": "prom.: {{value}} ms",
         "since": "desde {{time}}",
         "evtPerSec": "ev/s",
         "undecided_one": "{{count}} no escrito: la sesión se detuvo antes de una decisión",
@@ -6192,7 +6192,11 @@
     "copyCode": "Copiar el código",
     "codeCopied": "Código copiado",
     "deleteConversation": "Eliminar «{{title}}»",
-    "deleteConfirm": "¿Eliminar la conversación «{{title}}»? No se podrá recuperar."
+    "deleteConfirm": "¿Eliminar la conversación «{{title}}»? No se podrá recuperar.",
+    "tokenBudget": {
+      "used": "{{used}} de {{budget}} tokens",
+      "detail": "Tokens enviados: {{input}} · recibidos: {{output}} · leídos de la caché: {{cacheRead}} · escritos en la caché: {{cacheCreate}}"
+    }
   },
   "notifications": {
     "title": "Notificaciones"
@@ -7032,8 +7036,8 @@
     "connectOrg": "Conectar una org",
     "viewAll": "Ver todo",
     "justNow": "justo ahora",
-    "minutesAgo": "hace {{count}}m",
-    "hoursAgo": "hace {{count}}h",
+    "minutesAgo": "hace {{count}} min",
+    "hoursAgo": "hace {{count}} h",
     "opsLast7d": "Ops (7 días)",
     "limitWarnings": "Advertencias de límites",
     "forgeASandbox": "Forjar un sandbox",
@@ -12729,7 +12733,6 @@
     "newQuickSync": "Nuevo Sync rápido",
     "add": "Añadir",
     "dismiss": "Descartar",
-    "seconds": "{{count}}s",
     "sourceOrg": "Org de origen",
     "targetOrg": "Org de destino",
     "next": "Siguiente",

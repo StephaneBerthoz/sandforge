@@ -8,7 +8,14 @@ import {
 } from '../../stores/useCDCMetricsStore';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
-import { uiLocale } from '../../utils/formatters';
+import {
+  uiLocale,
+  formatDuration,
+  formatNumber,
+  formatPercent,
+  formatSeconds,
+  withUnit,
+} from '../../utils/formatters';
 
 /** SVG viewBox dimensions for sparklines. */
 const SPARK_WIDTH = 80;
@@ -80,14 +87,13 @@ function errorRateColor(rate: number): string {
  * @returns Formatted string (e.g., "245ms" or "1.2s").
  */
 function formatLag(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
+  return ms < 1000 ? formatDuration(Math.round(ms)) : formatSeconds(ms);
 }
 
 /**
  * Format a duration in seconds to a human-readable uptime string.
  * @param totalSeconds - Duration in seconds.
- * @returns Formatted string (e.g., "2h 15m 30s").
+ * @returns Formatted string (e.g., "2h 15min 30s").
  */
 export function formatUptime(totalSeconds: number): string {
   const hours = Math.floor(totalSeconds / 3600);
@@ -95,9 +101,9 @@ export function formatUptime(totalSeconds: number): string {
   const seconds = totalSeconds % 60;
 
   const parts: string[] = [];
-  if (hours > 0) parts.push(`${hours}h`);
-  if (minutes > 0 || hours > 0) parts.push(`${minutes}m`);
-  parts.push(`${seconds}s`);
+  if (hours > 0) parts.push(withUnit(hours, 'h'));
+  if (minutes > 0 || hours > 0) parts.push(withUnit(minutes, 'min'));
+  parts.push(withUnit(seconds, 's'));
 
   return parts.join(' ');
 }
@@ -180,7 +186,7 @@ export const CDCMetricsDashboard: React.FC = () => {
           {t('sync.realtime.metricsPanel.throughput')}
         </div>
         <div className="text-xl font-semibold">
-          {evtPerSec.toFixed(1)}{' '}
+          {formatNumber(Math.round(evtPerSec * 10) / 10)}{' '}
           <span className="text-sm text-text-secondary">
             {t('sync.realtime.metricsPanel.evtPerSec')}
           </span>
@@ -257,7 +263,7 @@ export const CDCMetricsDashboard: React.FC = () => {
           {t('sync.realtime.metricsPanel.errorRate')}
         </div>
         <div className={`text-xl font-semibold ${currentErrorColor}`}>
-          {metrics.errorRate.toFixed(1)}%
+          {formatPercent(metrics.errorRate, 1)}
         </div>
       </div>
 

@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import type { ComplianceRowStatus } from './reviewSummaries';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
+import { withColon } from '../../i18n/typography';
 
 /** What `forge:compliance:response` carries: no report for the framework `none`. */
 interface CompliancePayload {
@@ -117,7 +118,7 @@ export const ReviewComplianceTab: React.FC<{
   return (
     <div data-testid="review-compliance-tab" className="flex flex-col gap-3">
       <label className="flex items-center gap-2 text-xs text-text-secondary">
-        {t('forgeRun.review.framework', 'Framework')}:
+        {withColon(t('forgeRun.review.framework', 'Framework'))}
         <select
           data-testid="framework-select"
           value={framework}

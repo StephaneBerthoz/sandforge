@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AutopilotOneLineTexts, ForgeFieldsAnonymized, NamesInTexts } from '@sandforge/shared';
 import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 import { formatNumber } from '../../utils/formatters';
+import { withColon } from '../../i18n/typography';
 
 type FieldsByObject = readonly ForgeFieldsAnonymized[];
 
@@ -20,7 +21,7 @@ const FieldsList: React.FC<{ texts: FieldsByObject; testId: string }> = ({ texts
       <ul className="flex flex-col gap-0.5 pl-3">
         {texts.map(({ objectApiName, fields }) => (
           <li key={objectApiName} className="wrap-anywhere">
-            {objectApiName}: {fields.join(', ')}
+            {withColon(objectApiName)} {fields.join(', ')}
           </li>
         ))}
       </ul>

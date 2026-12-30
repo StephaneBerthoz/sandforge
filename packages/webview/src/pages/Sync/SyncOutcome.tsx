@@ -14,6 +14,7 @@ import { ValuesSetSince } from '../shared/ValuesSetSince';
 import { readCutOf } from './SyncReadCutLine';
 import { SyncNoteLines, useSyncNoteText } from './syncNoteParts';
 import { useRunErrorText } from './useRunErrorText';
+import { withColon } from '../../i18n/typography';
 
 /** The sum of one count over a run's objects. */
 function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) => number): number {
@@ -384,22 +385,23 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
         data-testid={`${testId}-summary`}
       >
         <span>
-          {t('syncParts.totalProcessed')}:{' '}
-          <strong className="text-text-primary">{result.totalProcessed}</strong>
+          {withColon(t('syncParts.totalProcessed'))}{' '}
+          <strong className="text-text-primary">{formatNumber(result.totalProcessed)}</strong>
         </span>
         <span>
-          {t('syncParts.totalSuccess')}:{' '}
-          <strong className="text-text-primary">{result.totalSuccess}</strong>
+          {withColon(t('syncParts.totalSuccess'))}{' '}
+          <strong className="text-text-primary">{formatNumber(result.totalSuccess)}</strong>
         </span>
         {result.totalFailed - notSentAgain > 0 && (
           <span className="text-status-error">
-            {t('syncParts.totalFailed')}: <strong>{result.totalFailed - notSentAgain}</strong>
+            {withColon(t('syncParts.totalFailed'))}{' '}
+            <strong>{formatNumber(result.totalFailed - notSentAgain)}</strong>
           </span>
         )}
         {notSentAgain > 0 && (
           <span data-testid={`${testId}-not-sent-again`}>
-            {t('syncParts.totalNotSentAgain')}:{' '}
-            <strong className="text-text-primary">{notSentAgain}</strong>
+            {withColon(t('syncParts.totalNotSentAgain'))}{' '}
+            <strong className="text-text-primary">{formatNumber(notSentAgain)}</strong>
           </span>
         )}
       </div>

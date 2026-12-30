@@ -5,6 +5,7 @@ import { Check, Minus } from 'lucide-react';
 import { cn } from '../../theme';
 import { pageTransition, SPRING } from '../../motion/presets';
 import { Button } from './Button';
+import { formatNumber } from '../../utils/formatters';
 
 /** Wizard step definition. */
 export interface WizardStep {
@@ -210,7 +211,7 @@ export const Wizard: React.FC<WizardProps> = ({
                 ) : status === 'completed' ? (
                   <Check size={12} data-testid={tid(testIdPrefix, `check-${step.id}`)} />
                 ) : (
-                  i + 1
+                  formatNumber(i + 1)
                 )}
               </span>
               <span className="flex flex-col min-w-0">

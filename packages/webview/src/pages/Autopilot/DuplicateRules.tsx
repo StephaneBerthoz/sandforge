@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AutopilotPlanDuplicateRules } from '@sandforge/shared';
+import { withColon } from '../../i18n/typography';
 
 /** DuplicateRules component props. */
 export interface DuplicateRulesProps {
@@ -41,7 +42,7 @@ export const DuplicateRules: React.FC<DuplicateRulesProps> = ({
           <ul className="list-disc pl-4 text-text-primary">
             {rules.objects.map(({ objectApiName, rules: names }) => (
               <li key={objectApiName} className="wrap-break-word">
-                {`${objectApiName}: ${names.join(', ')}`}
+                {`${withColon(objectApiName)} ${names.join(', ')}`}
               </li>
             ))}
           </ul>

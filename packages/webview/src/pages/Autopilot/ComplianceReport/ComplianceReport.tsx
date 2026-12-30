@@ -7,7 +7,7 @@ import { useHeldFailure } from '../../../hooks/useHeldFailure';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { Button } from '../../../components/ui/Button';
 import { ComplianceTimeline } from './ComplianceTimeline';
-import { uiLocale } from '../../../utils/formatters';
+import { uiLocale, formatNumber } from '../../../utils/formatters';
 import { CATEGORY_LABEL_KEYS, FRAMEWORK_LABEL_KEYS, METHOD_LABEL_KEYS } from '../compliance';
 import { keyboardGoesOn } from '../../../hooks/useOutcomeFocus';
 
@@ -133,7 +133,7 @@ export const ComplianceReport: React.FC = () => {
             {t('autopilot.report.piiDetected')}
           </span>
           <span className="text-sm font-semibold text-text-primary">
-            {report.piiFieldsDetected}
+            {formatNumber(report.piiFieldsDetected)}
           </span>
         </div>
         <div className="flex flex-col gap-0.5 p-3 rounded-sm bg-(--sf-bg-primary)">
@@ -141,7 +141,7 @@ export const ComplianceReport: React.FC = () => {
             {t('autopilot.report.piiAnonymized')}
           </span>
           <span className="text-sm font-semibold text-text-primary">
-            {report.piiFieldsAnonymized}
+            {formatNumber(report.piiFieldsAnonymized)}
           </span>
         </div>
       </div>

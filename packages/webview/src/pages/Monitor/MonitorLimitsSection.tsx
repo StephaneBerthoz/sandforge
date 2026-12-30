@@ -19,7 +19,7 @@ import {
   usageBadge,
   usageVariant,
 } from './monitorUtils';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatPercent } from '../../utils/formatters';
 
 /**
  * Object the scan targets until the user picks another one. Account exists in
@@ -361,7 +361,7 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
                       </span>
                       <span className="w-12 text-right shrink-0">
                         <Badge variant={usageBadge(l.usedPercent)}>
-                          {Math.round(l.usedPercent)}%
+                          {formatPercent(Math.round(l.usedPercent))}
                         </Badge>
                       </span>
                     </div>

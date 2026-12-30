@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { withColon } from '../../i18n/typography';
 
 /** Past this many fields, they are listed by object, folded: a run that selected none left them all. */
 const NAMED_IN_LINE = 12;
@@ -39,7 +40,7 @@ export const LeftUnsaidNote: React.FC = () => {
           <ul className="mt-1 flex flex-col gap-0.5">
             {objects.map(({ objectApiName, fields }) => (
               <li key={objectApiName}>
-                <span className="font-mono">{objectApiName}</span>: {fields.join(', ')}
+                <span className="font-mono">{withColon(objectApiName)}</span> {fields.join(', ')}
               </li>
             ))}
           </ul>

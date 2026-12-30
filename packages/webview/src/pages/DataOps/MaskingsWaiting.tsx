@@ -25,6 +25,7 @@ import { ResumeHistory } from './ResumeHistory';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 import { resumeReasonShown } from './resumeRefusal';
+import { withColon } from '../../i18n/typography';
 
 /** How long what a masking left may take to be counted in the org. */
 const COUNT_TIMEOUT_MS = 120_000;
@@ -156,7 +157,7 @@ const ResumeOne: React.FC<{
         <ul className="list-disc pl-4 text-xs text-text-primary" data-testid="waiting-resume-left">
           {left.map((o) => (
             <li key={o.objectApiName}>
-              {o.objectApiName}:{' '}
+              {withColon(o.objectApiName)}{' '}
               {o.left === null
                 ? t('dataops.coverage.notCounted')
                 : t('common.recordCountFormatted', {

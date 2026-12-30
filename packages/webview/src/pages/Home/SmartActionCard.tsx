@@ -9,6 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { OWN_OBJECT_COUNT_BOUND, SAMPLE_DATA_CEILING, orgDisplayName } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link SmartActionWhy}. */
 export interface SmartActionWhyProps {
@@ -55,8 +56,8 @@ function ownCountsOf(t: TFunction, org: string, own: readonly OrgOwnObject[]): s
       records === undefined
         ? t('home.smartAction.ownNotCounted')
         : records >= OWN_OBJECT_COUNT_BOUND
-          ? `${OWN_OBJECT_COUNT_BOUND}+`
-          : String(records);
+          ? `${formatNumber(OWN_OBJECT_COUNT_BOUND)}+`
+          : formatNumber(records);
     return `${apiName} (${count})`;
   });
   const more = own.length - named.length;

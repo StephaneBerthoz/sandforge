@@ -1316,7 +1316,6 @@
     "activeJobs_one": "{{count}} active",
     "activeJobs_other": "{{count}} active",
     "noJobs": "No recent jobs",
-    "success": "success",
     "predictions": "Time-to-Limit Predictions",
     "noPredictions": "No predictions available",
     "errorTitle": "Monitor Error",
@@ -1524,6 +1523,7 @@
       "dailyBulkV2QueryJobs": "Daily Bulk API 2.0 query jobs",
       "dailyAsyncApexExecutions": "Daily async Apex executions"
     },
+    "groupSuccessRate": "{{percent}} succeeded",
     "anomalyScanNotReady": "The anomaly scan is still starting up. Try again in a moment.",
     "insight": {
       "stuck": "{{type}} {{id}}: no batch completed in {{still}}",
@@ -6192,7 +6192,11 @@
     "copyCode": "Copy code",
     "codeCopied": "Code copied",
     "deleteConversation": "Delete “{{title}}”",
-    "deleteConfirm": "Delete the conversation “{{title}}”? It cannot be brought back."
+    "deleteConfirm": "Delete the conversation “{{title}}”? It cannot be brought back.",
+    "tokenBudget": {
+      "used": "{{used}} of {{budget}} tokens",
+      "detail": "Tokens sent: {{input}} · received: {{output}} · read from the cache: {{cacheRead}} · written to the cache: {{cacheCreate}}"
+    }
   },
   "notifications": {
     "title": "Notifications"
@@ -12729,7 +12733,6 @@
     "newQuickSync": "New Quick Sync",
     "add": "Add",
     "dismiss": "Dismiss",
-    "seconds": "{{count}}s",
     "sourceOrg": "Source org",
     "targetOrg": "Target org",
     "next": "Next",

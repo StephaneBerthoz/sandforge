@@ -63,7 +63,12 @@ import { AdminCopy } from '../../components/ui/AdminCopy';
 import { objectAdminText, type ObjectAdminStep } from '../../utils/objectAdminText';
 import { FrozenLoadEmails } from './FrozenLoadEmails';
 import { isOfACalendar } from './calendarLeftOut';
-import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
+import {
+  formatNumber,
+  roundedUpMegabytes,
+  formatPercent,
+  formatEstimateSec,
+} from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
 import { FrozenDeclaredDefaults } from './FrozenDeclaredDefaults';
@@ -96,6 +101,7 @@ import { orgsToPick } from '../../utils/orgFormatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { PartSuspense } from '../../components/ui/PartSuspense';
+import { withColon } from '../../i18n/typography';
 
 /**
  * The code the extension refuses a reload with, before anything is written,
@@ -270,7 +276,10 @@ function loadWrote(report: FrozenLoadReportInfo): boolean {
 function maybeMasks(removals: readonly FrozenFieldRemoval[] | undefined): string {
   return (removals ?? [])
     .filter((removal) => removal.reason === 'may-hold-masks')
-    .map((removal) => `${removal.objectApiName}.${removal.field} (${removal.affectedRecords})`)
+    .map(
+      (removal) =>
+        `${removal.objectApiName}.${removal.field} (${formatNumber(removal.affectedRecords)})`,
+    )
     .join(', ');
 }
 
@@ -308,7 +317,7 @@ function excludedReasonOf(
       count: o.records,
     });
   }
-  return `${o.objectApiName}: ${o.reason}`;
+  return `${withColon(o.objectApiName)} ${o.reason}`;
 }
 
 /** The rows of a table of failure reasons, one per object, status code and message. */
@@ -325,7 +334,7 @@ function reasonRows(
     // What the reason means and what to do, as the other modules say it: the
     // table showed the platform's code and the org's words alone.
     hint: translateError(
-      reason.statusCode ? `${reason.statusCode}: ${reason.message}` : reason.message,
+      reason.statusCode ? `${withColon(reason.statusCode)} ${reason.message}` : reason.message,
     ),
   }));
 }
@@ -1452,7 +1461,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.preview.heldForExcludedParents', {
                     objects: (plan.heldForExcludedParents ?? [])
-                      .map((held) => `${held.objectApiName} (${held.count})`)
+                      .map((held) => `${held.objectApiName} (${formatNumber(held.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -1464,7 +1473,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.preview.quotesLeftUnsynced', {
                     objects: (plan.quotesLeftUnsynced ?? [])
-                      .map((left) => `${left.objectApiName} (${left.count})`)
+                      .map((left) => `${left.objectApiName} (${formatNumber(left.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -1481,7 +1490,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     objects: (plan.keysLeftEmpty ?? [])
                       .map(
                         (left) =>
-                          `${left.objectApiName} (${left.count}: ${left.fields.join(', ')})`,
+                          `${left.objectApiName} (${withColon(formatNumber(left.count))} ${left.fields.join(', ')})`,
                       )
                       .join(', '),
                   })}
@@ -1498,7 +1507,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     objects: (plan.keysShared ?? [])
                       .map(
                         (shared) =>
-                          `${shared.objectApiName} (${shared.inserted} / ${shared.count})`,
+                          `${shared.objectApiName} (${formatNumber(shared.inserted)} / ${formatNumber(shared.count)})`,
                       )
                       .join(', '),
                   })}
@@ -1518,7 +1527,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   {t('frozen.preview.writtenByThePlatform', {
                     objects: plan.perObject
                       .filter((o) => (o.writtenByThePlatform ?? 0) > 0)
-                      .map((o) => `${o.objectApiName} (${o.writtenByThePlatform ?? 0})`)
+                      .map(
+                        (o) => `${o.objectApiName} (${formatNumber(o.writtenByThePlatform ?? 0)})`,
+                      )
                       .join(', '),
                   })}
                 </p>
@@ -1558,7 +1569,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.preview.placeholders', {
                     fields: plan.placeholders
-                      .map((p) => `${p.objectApiName}.${p.field} (${p.affectedRecords})`)
+                      .map(
+                        (p) => `${p.objectApiName}.${p.field} (${formatNumber(p.affectedRecords)})`,
+                      )
                       .join(', '),
                   })}
                 </p>
@@ -1611,7 +1624,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 <p className="text-[11px] text-text-secondary">
                   {t('frozen.report.purge.leftUnrecorded', {
                     objects: Object.entries(plan.leftUnrecorded ?? {})
-                      .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                      .map(
+                        ([objectApiName, records]) => `${objectApiName} (${formatNumber(records)})`,
+                      )
                       .join(', '),
                   })}
                 </p>
@@ -1623,7 +1638,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.purge.keptByThePlatform', {
                     objects: Object.entries(plan.keptByThePlatform ?? {})
-                      .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                      .map(
+                        ([objectApiName, records]) => `${objectApiName} (${formatNumber(records)})`,
+                      )
                       .join(', '),
                   })}
                 </p>
@@ -1704,7 +1721,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     {t('frozen.preview.lookupFilters', {
                       object: o.objectApiName,
                       fields: (o.lookupFilters ?? [])
-                        .map((f) => `${f.field} → ${f.referenceTo.join(', ')} (${f.records})`)
+                        .map(
+                          (f) =>
+                            `${f.field} → ${f.referenceTo.join(', ')} (${formatNumber(f.records)})`,
+                        )
                         .join(', '),
                     })}
                   </p>
@@ -1783,7 +1803,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 </h2>
                 {latestProgress && (
                   <span className="text-[10px] text-text-secondary tabular-nums">
-                    {latestProgress.progress}%
+                    {formatPercent(latestProgress.progress)}
                   </span>
                 )}
               </div>
@@ -1839,7 +1859,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     : t(`frozen.report.status.${loadReport.status}`)}
                 </Badge>
                 <span className="text-[10px] text-text-secondary">
-                  {Math.round(loadReport.durationMs / 1000)}s
+                  {formatEstimateSec(loadReport.durationMs / 1000)}
                 </span>
               </div>
               {/* The report is of what the load did: the card above took of it since. */}
@@ -1947,7 +1967,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                       className={`text-xs ${emailsTiedLate.short ? 'text-status-warning' : 'text-text-secondary'}`}
                     >
                       {emailsTiedLate.notes.map((note) => (
-                        <li key={note}>{`${objectApiName}: ${noteText(note)}`}</li>
+                        <li key={note}>{`${withColon(objectApiName)} ${noteText(note)}`}</li>
                       ))}
                     </ul>
                   ),
@@ -2094,7 +2114,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     >
                       {t('frozen.report.purge.alreadyGone', {
                         objects: purgeAlreadyGone
-                          .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                          .map(
+                            ([objectApiName, records]) =>
+                              `${objectApiName} (${formatNumber(records)})`,
+                          )
                           .join(', '),
                       })}
                     </p>
@@ -2106,7 +2129,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     >
                       {t('frozen.report.purge.leftUnrecorded', {
                         objects: leftUnrecorded
-                          .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                          .map(
+                            ([objectApiName, records]) =>
+                              `${objectApiName} (${formatNumber(records)})`,
+                          )
                           .join(', '),
                       })}
                     </p>
@@ -2120,7 +2146,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                         objects: purgeCameAlong
                           .map(
                             ([objectApiName, came]) =>
-                              `${objectApiName}: ${came.count} (${came.objects.join(', ')})`,
+                              `${withColon(objectApiName)} ${formatNumber(came.count)} (${came.objects.join(', ')})`,
                           )
                           .join(', '),
                       })}
@@ -2133,7 +2159,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     >
                       {t('frozen.report.purge.keptByThePlatform', {
                         objects: keptByThePlatform
-                          .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                          .map(
+                            ([objectApiName, records]) =>
+                              `${objectApiName} (${formatNumber(records)})`,
+                          )
                           .join(', '),
                       })}
                     </p>
@@ -2281,7 +2310,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     >
                       {t('frozen.report.unresolved.lostWithTheirRecord', {
                         links: lostWithTheirRecord
-                          .map((link) => `${link.objectApiName}.${link.field} (${link.count})`)
+                          .map(
+                            (link) =>
+                              `${link.objectApiName}.${link.field} (${formatNumber(link.count)})`,
+                          )
                           .join(', '),
                       })}
                     </p>
@@ -2296,7 +2328,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.leftToThePlatform', {
                     objects: writtenByThePlatform
-                      .map((left) => `${left.objectApiName} (${left.count})`)
+                      .map((left) => `${left.objectApiName} (${formatNumber(left.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -2308,7 +2340,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.calendarLeftOut', {
                     objects: calendarLeftOut
-                      .map((left) => `${left.objectApiName} (${left.count})`)
+                      .map((left) => `${left.objectApiName} (${formatNumber(left.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -2332,7 +2364,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.untypedFeedItems', {
                     objects: (loadReport.untypedFeedItems ?? [])
-                      .map((left) => `${left.objectApiName} (${left.count})`)
+                      .map((left) => `${left.objectApiName} (${formatNumber(left.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -2345,7 +2377,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.heldForExcludedParents', {
                     objects: (loadReport.heldForExcludedParents ?? [])
-                      .map((held) => `${held.objectApiName} (${held.count})`)
+                      .map((held) => `${held.objectApiName} (${formatNumber(held.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -2358,7 +2390,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.quotesLeftUnsynced', {
                     objects: (loadReport.quotesLeftUnsynced ?? [])
-                      .map((left) => `${left.objectApiName} (${left.count})`)
+                      .map((left) => `${left.objectApiName} (${formatNumber(left.count)})`)
                       .join(', '),
                   })}
                 </p>
@@ -2373,7 +2405,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     objects: (loadReport.keysLeftEmpty ?? [])
                       .map(
                         (left) =>
-                          `${left.objectApiName} (${left.count}: ${left.fields.join(', ')})`,
+                          `${left.objectApiName} (${withColon(formatNumber(left.count))} ${left.fields.join(', ')})`,
                       )
                       .join(', '),
                   })}
@@ -2388,7 +2420,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     objects: (loadReport.keysShared ?? [])
                       .map(
                         (shared) =>
-                          `${shared.objectApiName} (${shared.inserted} / ${shared.count})`,
+                          `${shared.objectApiName} (${formatNumber(shared.inserted)} / ${formatNumber(shared.count)})`,
                       )
                       .join(', '),
                   })}
@@ -2410,7 +2442,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                           key={`${r.objectApiName}-${r.referenceId}`}
                           className="text-[11px] text-status-error"
                         >
-                          {r.objectApiName} {r.referenceId} → {r.status}: {noteText(r.detail)}
+                          {r.objectApiName} {r.referenceId} → {withColon(r.status)}{' '}
+                          {noteText(r.detail)}
                         </li>
                       ))}
                     </ul>

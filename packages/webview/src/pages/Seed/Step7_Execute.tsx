@@ -6,6 +6,8 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { GrappeProgressPanel } from '../../components/GrappeProgressPanel';
 import { useGrappeStore } from '../../stores/useGrappeStore';
 import { cn } from '../../theme';
+import { withColon } from '../../i18n/typography';
+import { formatNumber, formatSeconds, formatPercent } from '../../utils/formatters';
 
 /** Per-object execution progress. */
 export interface ObjectProgress {
@@ -55,7 +57,7 @@ export const Step7Execute: React.FC<Step7ExecuteProps> = ({
       <ProgressBar
         value={overallPercent}
         max={100}
-        label={isRunning ? t('seed.running') : `${Math.round(overallPercent)}%`}
+        label={isRunning ? t('seed.running') : formatPercent(overallPercent)}
         showPercent
         variant={overallPercent >= 100 ? 'success' : 'default'}
       />
@@ -69,7 +71,7 @@ export const Step7Execute: React.FC<Step7ExecuteProps> = ({
       />
 
       <div className="text-[10px] text-(--sf-text-secondary)" data-testid="elapsed-time">
-        {t('seed.executionTime')}: {(elapsedMs / 1000).toFixed(1)}s
+        {withColon(t('seed.executionTime'))} {formatSeconds(elapsedMs)}
       </div>
 
       {/* Per-object progress */}
@@ -99,7 +101,7 @@ export const Step7Execute: React.FC<Step7ExecuteProps> = ({
                 ariaLabel={obj.objectApiName}
               />
               <span className="text-(--sf-text-secondary) w-20 text-right">
-                {obj.completed}/{obj.total}
+                {formatNumber(obj.completed)}/{formatNumber(obj.total)}
               </span>
               {obj.failed > 0 && (
                 <span className="text-status-error">

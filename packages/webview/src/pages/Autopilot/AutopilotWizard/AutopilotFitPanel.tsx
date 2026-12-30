@@ -16,6 +16,7 @@ import { Input } from '../../../components/ui/Input';
 import { formatNumber, roundedUpMegabytes, shareRoundedDown } from '../../../utils/formatters';
 import { withItsPackage } from '../../../utils/listWords';
 import { storageCountedWords } from '../../../utils/storageCounted';
+import { withColon } from '../../../i18n/typography';
 
 /*
  * Fit to storage, on the review step: what the plan comes to against its
@@ -485,7 +486,7 @@ export const AutopilotFitReportView = React.forwardRef<
           <ul className="flex flex-col gap-0.5 pl-3" data-testid={`${testId}-parents`}>
             {report.parents.map((parent) => (
               <li key={parent.objectApiName}>
-                {parent.objectApiName}: {formatNumber(parent.records)}
+                {withColon(parent.objectApiName)} {formatNumber(parent.records)}
               </li>
             ))}
           </ul>

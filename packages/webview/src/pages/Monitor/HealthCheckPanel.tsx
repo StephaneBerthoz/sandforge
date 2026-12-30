@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Shield } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
-import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { dateTimeFormat, formatStoredDate, formatNumber } from '../../utils/formatters';
+import { withColon } from '../../i18n/typography';
 
 /** Org health status payload from the monitor:data response. */
 export interface OrgHealthStatus {
@@ -134,7 +135,9 @@ export const HealthCheckPanel: React.FC<HealthCheckPanelProps> = React.memo(
               {t('monitor.healthCheck.failedJobs', 'Failed Jobs')}
             </span>
             <span className="text-sm font-semibold tabular-nums text-text-primary">
-              {orgHealthStatus.failedJobs ?? t('monitor.healthCheck.notRead')}
+              {orgHealthStatus.failedJobs === null
+                ? t('monitor.healthCheck.notRead')
+                : formatNumber(orgHealthStatus.failedJobs)}
             </span>
             {/* The count holds for the latest jobs only: the refresh reads a
                 bounded number of them, and a bare "3" read as the org's total. */}
@@ -157,7 +160,7 @@ export const HealthCheckPanel: React.FC<HealthCheckPanelProps> = React.memo(
               {t('monitor.healthCheck.recentErrorLogs', 'Recent Error Logs')}
             </span>
             {(orgHealthStatus.recentErrorLogs ?? 0) > 0 ? (
-              <Badge variant="error">{orgHealthStatus.recentErrorLogs}</Badge>
+              <Badge variant="error">{formatNumber(orgHealthStatus.recentErrorLogs ?? 0)}</Badge>
             ) : (
               <span className="text-sm font-semibold tabular-nums text-text-primary">
                 {orgHealthStatus.recentErrorLogs ?? t('monitor.healthCheck.notRead')}
@@ -168,7 +171,7 @@ export const HealthCheckPanel: React.FC<HealthCheckPanelProps> = React.memo(
 
         {/* Last checked */}
         <p className="text-[10px] text-text-secondary">
-          {t('monitor.healthCheck.lastChecked', 'Last checked')}:{' '}
+          {withColon(t('monitor.healthCheck.lastChecked', 'Last checked'))}{' '}
           {formatStoredDate(orgHealthStatus.lastChecked, dateFormatter().format) ??
             t('common.dateUnknown')}
         </p>

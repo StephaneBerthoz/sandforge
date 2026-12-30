@@ -43,6 +43,7 @@ import {
 } from './recoveryFacts';
 import { RecoveryError } from './RecoveryError';
 import { useRecoveryUsersBridge } from './useRecoveryBridge';
+import { withColon } from '../../i18n/typography';
 
 /**
  * The most users one run sets up, as `sandforge users` takes them
@@ -195,7 +196,7 @@ const PlanView: React.FC<{
       <ul className="flex flex-col gap-1 text-xs text-text-primary">
         {plan.users.map((user) => (
           <li key={usernameKey(user.username)} data-testid="recovery-users-plan-user">
-            <span className="font-semibold">{user.username}</span>:{' '}
+            <span className="font-semibold">{withColon(user.username)}</span>{' '}
             {user.changes.length === 0
               ? t('recovery.users.nothingToChange')
               : user.changes.map((change) => changeWords(change, t)).join(' · ')}
@@ -378,7 +379,7 @@ const ResultView: React.FC<{
       <ul className="flex flex-col gap-1 text-xs text-text-primary">
         {applied.users.map((user) => (
           <li key={user.userId} data-testid="recovery-users-result-user">
-            <span className="font-semibold">{user.username}</span>:{' '}
+            <span className="font-semibold">{withColon(user.username)}</span>{' '}
             {user.done.length > 0
               ? user.done.map((change) => changeWords(change, t)).join(' · ')
               : (user.alreadyGone ?? []).length === 0 &&

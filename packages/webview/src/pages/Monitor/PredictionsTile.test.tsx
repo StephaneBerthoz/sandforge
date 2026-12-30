@@ -78,7 +78,7 @@ describe('PredictionsTile', () => {
     const storageTime = screen.getByTestId('prediction-time-DataStorageMB');
     expect(storageTime.textContent).toBe('8h');
     const asyncTime = screen.getByTestId('prediction-time-DailyAsyncApexExecutions');
-    expect(asyncTime.textContent).toBe('2d 0h');
+    expect(asyncTime.textContent).toBe('2d');
   });
 
   it('should display current usage percentages', () => {
@@ -105,6 +105,6 @@ describe('PredictionsTile', () => {
     ];
     render(<PredictionsTile predictions={shortPredictions} />);
     const timeEl = screen.getByTestId('prediction-time-QuickLimit');
-    expect(timeEl.textContent).toBe('30m');
+    expect(timeEl.textContent).toBe('30min');
   });
 });

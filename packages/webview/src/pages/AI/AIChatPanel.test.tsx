@@ -423,7 +423,7 @@ describe('AIChatPanel', () => {
 
     const indicator = screen.getByTestId('ai-token-budget-indicator');
     expect(indicator.getAttribute('data-state')).toBe('warn');
-    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('40000/50000');
+    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('40,000 of 50,000 tokens');
   });
 
   const budgetSnapshot = {
@@ -469,7 +469,7 @@ describe('AIChatPanel', () => {
     expect(sentTypes()).toContain('ai:status');
     expect(screen.queryByTestId('ai-token-budget-indicator')).toBeNull();
     pushStatus(budgetSnapshot);
-    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('40000/50000');
+    expect(screen.getByTestId('ai-token-budget-label').textContent).toBe('40,000 of 50,000 tokens');
   });
 
   it('keeps the gauge when a status push carries no budget', () => {

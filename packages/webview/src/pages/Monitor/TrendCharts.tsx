@@ -4,7 +4,7 @@ import { cn } from '../../theme';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Tabs } from '../../components/ui/Tabs';
 import { Sparkline } from '../../components/ui/Sparkline';
-import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { dateTimeFormat, formatStoredDate, formatPercent } from '../../utils/formatters';
 
 /** Data point for trend charts. */
 export interface TrendDataPoint {
@@ -209,7 +209,7 @@ export const TrendCharts: React.FC<TrendChartsProps> = ({ series, className }) =
                         fontSize={9}
                         data-testid={`y-label-${pct}`}
                       >
-                        {pct}%
+                        {formatPercent(pct)}
                       </text>
                     );
                   })}

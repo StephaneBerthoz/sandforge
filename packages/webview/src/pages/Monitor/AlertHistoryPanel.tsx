@@ -11,6 +11,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { dateTimeFormat, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { alertWords } from '../../utils/limitAlerts';
 import { ALERT_SEVERITY_KEYS, ALERT_STATUS_KEYS } from './monitorUtils';
+import { withColon } from '../../i18n/typography';
 
 /** Payload returned by monitor:alerts:result (includes history). */
 interface AlertsWithHistoryPayload {
@@ -261,7 +262,7 @@ export const AlertHistoryPanel: React.FC<AlertHistoryPanelProps> = ({
                           className="text-[10px] text-status-warning"
                           data-testid={`acknowledged-time-${alert.id}`}
                         >
-                          {t('monitor.ack', 'Ack')}:{' '}
+                          {withColon(t('monitor.ack', 'Ack'))}{' '}
                           {formatStoredDate(alert.acknowledgedAt, timeFmt().format) ?? unknownDate}
                         </span>
                       )}
@@ -270,7 +271,7 @@ export const AlertHistoryPanel: React.FC<AlertHistoryPanelProps> = ({
                           className="text-[10px] text-status-success"
                           data-testid={`resolved-time-${alert.id}`}
                         >
-                          {t('monitor.resolved', 'Resolved')}:{' '}
+                          {withColon(t('monitor.resolved', 'Resolved'))}{' '}
                           {formatStoredDate(alert.resolvedAt, timeFmt().format) ?? unknownDate}
                         </span>
                       )}

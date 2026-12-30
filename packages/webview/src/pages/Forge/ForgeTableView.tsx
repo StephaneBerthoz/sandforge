@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import type { ForgeNodeStatus } from '@sandforge/shared';
 import { cn } from '../../theme';
-import { collator } from '../../utils/formatters';
+import { collator, formatNumber } from '../../utils/formatters';
 import type { ForgeGraphNode, ForgeGraph } from '../../stores/useForgeStore';
 
 /** Sortable column fields for the table. */
@@ -114,8 +114,8 @@ const ForgeTableRow = memo(function ForgeTableRow({
           node.objectApiName
         )}
       </td>
-      <td className="px-3 py-2 text-text-secondary">{node.recordCount}</td>
-      <td className="px-3 py-2 text-text-secondary">{node.fieldCount}</td>
+      <td className="px-3 py-2 text-text-secondary">{formatNumber(node.recordCount)}</td>
+      <td className="px-3 py-2 text-text-secondary">{formatNumber(node.fieldCount)}</td>
       <td className="px-3 py-2">
         {/* In words: the column printed the code — "done", "error" —
             in every language. */}
@@ -130,7 +130,7 @@ const ForgeTableRow = memo(function ForgeTableRow({
         </span>
       </td>
       <td className="px-3 py-2 text-text-secondary">
-        {node.piiFields.length > 0 ? node.piiFields.length : '-'}
+        {node.piiFields.length > 0 ? formatNumber(node.piiFields.length) : '-'}
       </td>
     </tr>
   );

@@ -29,6 +29,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatStoredDate } from '../../utils/formatters';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { withColon } from '../../i18n/typography';
 
 /**
  * How a schedule's last result reads: its badge colour and its word. A run
@@ -449,7 +450,7 @@ const ScheduleCards: React.FC<ScheduleLayoutProps> = ({ schedules, actionsFor })
                       that time is not a run, as the agenda already knew. */}
                   {schedule.enabled && schedule.nextRunAt && (
                     <span>
-                      {t('syncParts.schedules.nextRun')}:{' '}
+                      {withColon(t('syncParts.schedules.nextRun'))}{' '}
                       {formatStoredDate(schedule.nextRunAt, 'yyyy-MM-dd HH:mm') ??
                         t('common.dateUnknown')}
                     </span>
@@ -465,7 +466,7 @@ const ScheduleCards: React.FC<ScheduleLayoutProps> = ({ schedules, actionsFor })
                   )}
                   {schedule.lastRunAt && (
                     <span>
-                      {t('syncParts.schedules.lastRun')}:{' '}
+                      {withColon(t('syncParts.schedules.lastRun'))}{' '}
                       {formatStoredDate(schedule.lastRunAt, 'yyyy-MM-dd HH:mm') ??
                         t('common.dateUnknown')}
                     </span>

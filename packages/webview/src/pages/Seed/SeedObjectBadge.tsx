@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { useRunNoteText } from '../../utils/useRunNotes';
+import { formatNumber } from '../../utils/formatters';
 
 /**
  * How many of the object's records the run linked to one the platform wrote
@@ -106,7 +107,8 @@ export const SeedObjectBadge: React.FC<{
   }
   return (
     <Badge variant={result.recordsFailed + notSent > 0 ? 'warning' : 'success'}>
-      {result.recordsCreated}/{result.recordsCreated + result.recordsFailed + notSent}
+      {formatNumber(result.recordsCreated)}/
+      {formatNumber(result.recordsCreated + result.recordsFailed + notSent)}
     </Badge>
   );
 };
