@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { useQuickSeed, isSeedTargetCandidate } from './useQuickSeed';
 import type { QuickSeedState } from './useQuickSeed';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { nextScreenTakesTheKeyboard } from '../../test/keyboardFocus';
 import { RUN_OUTLIVED_WAIT } from '../../hooks/useMessageResponse';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import {
@@ -295,6 +296,22 @@ describe('useQuickSeed', () => {
 
     const contactObj = template.objects.find((o) => o.objectApiName === 'Contact');
     expect(contactObj?.recordCount).toBe(100);
+  });
+
+  it('hands the keyboard of the button that runs it to the screen that says it runs', () => {
+    const { result } = renderHook(() => useQuickSeed());
+    act(() => {
+      result.current.startQuickSeed(mockTemplate, {});
+      result.current.selectOrg('org-456');
+    });
+    const run = document.createElement('button');
+    document.body.append(run);
+    run.focus();
+    act(() => {
+      result.current.execute();
+    });
+    run.remove();
+    expect(nextScreenTakesTheKeyboard()).toBe(true);
   });
 
   it('sends each entry of an object given twice with its own count, and shows them as one line', () => {
