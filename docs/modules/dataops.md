@@ -1053,11 +1053,25 @@ mask:
   their own record or not -- the contact of a case masked without the
   contacts, the user who owns it --, each by a made-up one, the same in every
   text of the run; their own record keeps their name.
+  So does it, since 1.96.0, with the company a record is tied to, where the
+  run masks the names of the accounts, by a Fake, a Mask or any rule on
+  `Account.Name`, and always under the automatic template: "Devis Lumiere
+  Fictive", the subject of a case of the account Lumiere Fictive SAS, takes
+  the name the run writes on that account, or a made-up one where the
+  automatic template leaves the account as it is. It is the account of the
+  record, or, of an email, a comment or a custom object with no account of its
+  own, that of the case, the contact, the opportunity, the quote, the order,
+  the contract or the custom record it points at. The company a lead or a web
+  case names itself is looked for in its other texts too, without its legal
+  form as well. A company is found as a clone finds one (see short texts
+  below), and one the record is not tied to stays.
   For that a run masks the objects with a text to redact
-  before the people, reads the lookups of the rows that hold a text, two
-  hundred a request, then each person once, and leaves the name of anyone its
+  first, then the accounts, then the people, reads the lookups of the rows that hold a text, two
+  hundred a request, then each person and each account once, and leaves the name of anyone its
   own filter leaves as they are, but for the automatic template, which looks
-  for them too. These requests are in the ones the plan counts, and under
+  for them too. It holds in memory the names of the accounts it masked, for
+  the titles of their contacts: a run resumed after its accounts were masked
+  no longer has them, and **Verify** counts the titles that kept one. These requests are in the ones the plan counts, and under
   `--max-requests`. A first name the run leaves is read as well,
   a request more for two hundred people whose own texts it redacts, and stays
   there: "Marie Dupont called" becomes "Marie Oakdale called" where the last
@@ -1290,8 +1304,12 @@ mask:
   the run writes on their own record. A company is found by its whole name,
   or, with its capitals, without the legal form at its end: "Lumiere Fictive"
   for an account "Lumiere Fictive SAS", a legal form written after it going
-  with it; by its whole name alone where the rest is short or any text says
-  it, "Orange SA", "Total SE" or "Air SAS". A name made of two words a sentence
+  with it, and, since 1.96.0, "LUMIERE FICTIVE", all in capitals, where that
+  name has two words or more; by its whole name alone where the rest is short or any text says
+  it, "Orange SA", "Total SE" or "Air SAS". So is, since 1.96.0, the company of an
+  account the run does not copy, which takes a made-up name. One the record is
+  not tied to stays: a campaign, which no lookup ties to an account, keeps the
+  company its name quotes, "Lumiere Fictive fair", in every module. A name made of two words a sentence
   may put side by side, "mark stone" or "will power", is found with a capital to
   each alone, or beside a word that says someone, "call mark stone": "Max power
   3.5 kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
@@ -1415,9 +1433,12 @@ mask:
   ([Personal data anonymized](sync.md#what-a-run-writes)). Since 1.96.0 a
   masking in place by the recognized personal fields (automatic) reads the
   same texts by the same rules, `Visit of Jane Doe` on a custom record among
-  them (see below). A template's own rules read the fields they name and no
-  other: the verification of such a masking looks in the other texts too (see
-  [Verifying a masking](#verifying-a-masking))
+  them (see below), and `Devis Lumiere Fictive` on an opportunity of that
+  account. A template's own rules read the fields they name and no other: a
+  rule **Redact** on the title of a contact gives it the names the run writes,
+  and without one it keeps the person, or the company, it quotes. The
+  verification of such a masking looks for the people in the other texts too
+  (see [Verifying a masking](#verifying-a-masking))
 - **Person accounts.** On the accounts of an org with person accounts, a
   template masks a person account's own fields as it masks a contact's: each
   of its Contact rules applies to the field the person account holds it in
@@ -2416,7 +2437,11 @@ those values. It writes nothing.
   name in one of those is counted, whenever it came there, and one typed since
   in a text the masking wrote is not. It reads their names in the org, in requests
   counted with its others, and ends incomplete, saying how many and of which
-  object, where the org does not give some. It finds an address, a number and a
+  object, where the org does not give some. It looks as well, since 1.96.0, for
+  the company each record is tied to, in the texts a Redact rule wrote alone, as
+  the masking reads them: that of an account the masking masked, by the name it
+  kept, under any template, that of an account it left, read in the org, under
+  the automatic one, and the one a lead named itself (`as: "company"`). It finds an address, a number and a
   name in the other forms that masking reads too, escaped in a link, encoded,
   cut in two or run together ([Redact](#masking) lists them): one that said no
   value left before 1.96.0 may count some, exit 1. Of a masking by any other
@@ -2450,7 +2475,7 @@ those values. It writes nothing.
   one to look for in their texts, nor has its verification, which may say no
   value left: mask the people and the records that point at them in one run,
   or restore the backup of the run that masked the people, then mask both
-  together
+  together. So it is of the accounts, and of the companies the texts name
 - **To read again.** The words that may be a name of someone the masking
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
@@ -2843,7 +2868,12 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     or received keeps what it holds, as Salesforce lets no one change one: the
     review says how many before anything is written, the drafts alone are sent,
     and the result counts the others, each with its Id, as not erased. Choose
-    **Delete** for them. Made-up names and
+    **Delete** for them. The company the
+    person works for stays, on its account and in the texts that name it, the
+    title of the person among them, "Director of Lumiere Fictive": the request is
+    about the person, and the name of the company is in the records of its other
+    contacts too. Where the two together still say who it was, the only director
+    of a small company, clear the title by hand, or delete the record. Made-up names and
     addresses can look like another record's: the result says what the
     org's active duplicate rules wrote during it for the records it
     overwrote, kept, as a masking says it (see [Masking](#masking))
