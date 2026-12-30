@@ -115,6 +115,7 @@ import {
   CATALOG_OBJECTS,
   CATALOG_READ_ORDER,
   catalogBeyond,
+  columnsToRead,
   fieldsToSelect,
   followsToItsParent,
   matchFieldExclusions,
@@ -215,6 +216,7 @@ import {
   withoutRecordTypeWhy,
   type RecordTypeTally,
 } from './stages/recordTypeTally.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { withCurrenciesRead } from './currencyRequests.js';
 import { countOrphanParentCopied, parentsBroughtOf } from './stages/orphanParentsCopied.js';
@@ -13078,14 +13080,13 @@ export class ForgeExecutor {
       state.askedForRowsThatNeedThem.set(parent, asked);
       const again = await this.fieldsReadAgain(state, node);
       if (!again) continue;
-      const selectFields = fieldsToSelect(again.fields, config.fieldExclusions[parent]);
       const fresh = await this.readMore(
         state,
         node,
         again.fields,
         new ScopedSoqlBuilder().buildById({
           objectApiName: parent,
-          selectFields: selectFields.length > 0 ? selectFields : ['Id'],
+          selectFields: columnsToRead(parent, again.fields, config.fieldExclusions[parent]),
           ids,
           extraWhere: this.filterOf(state, parent),
         }),
@@ -13437,6 +13438,7 @@ export class ForgeExecutor {
     } else {
       try {
         described = await this.deps.describeFields(state.sourceOrgId, parent);
+        if (described.length === 0) throw new Error(describesNoField(parent, 'source org'));
       } catch (err) {
         state.errors.push({
           objectApiName: parent,
@@ -13458,10 +13460,9 @@ export class ForgeExecutor {
     const asked = state.askedForRowsThatNeedThem.get(parent) ?? new Set<string>();
     for (const id of wanted.ids) asked.add(id);
     state.askedForRowsThatNeedThem.set(parent, asked);
-    const selectFields = fieldsToSelect(fields, config.fieldExclusions[parent]);
     const statements = new ScopedSoqlBuilder().buildById({
       objectApiName: parent,
-      selectFields: selectFields.length > 0 ? selectFields : ['Id'],
+      selectFields: columnsToRead(parent, fields, config.fieldExclusions[parent]),
       ids: wanted.ids,
       extraWhere: this.filterOf(state, parent),
     });
@@ -16270,7 +16271,11 @@ export class ForgeExecutor {
       }
       // Read by the ids named since its read, then, while the rows read name
       // more of their own object — a category's parent — by those, up the tree.
-      const selectFields = fieldsToSelect(fields, config.fieldExclusions[objectApiName]);
+      const selectFields = columnsToRead(
+        objectApiName,
+        fields,
+        config.fieldExclusions[objectApiName],
+      );
       const asked = new Set<string>();
       for (let level = 0; level < CATALOG_TREE_LEVELS; level++) {
         if (this.isAborted) {
@@ -16287,7 +16292,7 @@ export class ForgeExecutor {
           fields,
           new ScopedSoqlBuilder().buildById({
             objectApiName,
-            selectFields: selectFields.length > 0 ? selectFields : ['Id'],
+            selectFields,
             ids: new Set(named),
             extraWhere,
           }),
@@ -16362,11 +16367,14 @@ export class ForgeExecutor {
       const statements: string[] = [];
       let heldOnceRead: readonly HeldOnceRead[] | undefined;
       if (named.size > 0) {
-        const selectFields = fieldsToSelect(fields, config.fieldExclusions[objectApiName]);
         statements.push(
           ...new ScopedSoqlBuilder().buildById({
             objectApiName,
-            selectFields: selectFields.length > 0 ? selectFields : ['Id'],
+            selectFields: columnsToRead(
+              objectApiName,
+              fields,
+              config.fieldExclusions[objectApiName],
+            ),
             ids: named,
             extraWhere,
           }),
@@ -16407,7 +16415,8 @@ export class ForgeExecutor {
    * The source fields a node is read again by: those its read described, or,
    * for one no read kept, its describe now — `described`, of which `fields`
    * leaves out those that hold a file's content, as every read does.
-   * Undefined when it cannot be described: its own read said why.
+   * Undefined when it cannot be described, or is described without a field:
+   * its own read said why.
    */
   private async fieldsReadAgain(
     state: ExecutionState,
@@ -16417,6 +16426,7 @@ export class ForgeExecutor {
     if (read) return { fields: [...read.fieldInfos] };
     try {
       const described = await this.deps.describeFields(state.sourceOrgId, node.objectApiName);
+      if (described.length === 0) return undefined;
       return { fields: described.filter((f) => !isFileContentField(f)), described };
     } catch {
       return undefined;

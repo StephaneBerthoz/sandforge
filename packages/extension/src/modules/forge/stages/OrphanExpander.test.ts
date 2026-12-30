@@ -5,6 +5,7 @@ import { RecordScopeCache } from '../RecordScopeCache.js';
 import type { FieldInfo, ForgeExecutorDeps, InsertResult } from '../ForgeExecutor.js';
 import type { ForgeGraphNode } from '@sandforge/shared';
 import { RowsLeftToThePlatform } from '../../../core/common/platformRecords.js';
+import { describesNoField } from '../../../core/metadata/describesNoField.js';
 import {
   RELAYED_DUPLICATE_NOTE,
   canonicalRecordId,
@@ -144,6 +145,30 @@ describe('OrphanExpander', () => {
       ),
     ).toEqual(without);
     expect(ownerOf).not.toHaveBeenCalled();
+  });
+
+  it('neither reads nor writes a parent whose object the source describes without a field, and says so', async () => {
+    const fields = await makeDeps().describeFields('src', 'Account');
+    const deps = makeDeps({
+      describeFields: vi
+        .fn<ExpanderDeps['describeFields']>()
+        .mockImplementation(async (org) => (org === 'src' ? [] : fields)),
+    });
+    const expander = new OrphanExpander(deps);
+
+    await expander.expandForNode(makeInput(deps).input);
+
+    expect(deps.queryRecords).not.toHaveBeenCalled();
+    expect(deps.insertRecords).not.toHaveBeenCalled();
+    expect(expander.buildErrorReport()).toMatchObject({
+      failedCount: 1,
+      samples: [
+        {
+          recordSummary: `Account/${ORPHAN_ID}`,
+          messages: [describesNoField('Account', 'source org')],
+        },
+      ],
+    });
   });
 
   it('writes a parent again without an owner the target holds inactive, unless the user mapped it', async () => {

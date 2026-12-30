@@ -74,7 +74,7 @@ import {
 import { intersect, targetFieldSetsOf, type TargetFieldSets } from './RecordCleaner.js';
 import { ownValueReplaced } from './mappedNames.js';
 import { lookupsFetchedThrough, objectFetchedFor } from './parentsFetched.js';
-import { fieldsToSelect } from './ScopeResolver.js';
+import { columnsToRead } from './ScopeResolver.js';
 import {
   checkRowPicklists,
   recordTypeValuesOf,
@@ -704,9 +704,10 @@ export class OrphanExpander {
     // A field holding a file's content reads as its file's address: the
     // parent is copied without it, as every record of the run is.
     const fields = withoutFileContent ? withoutFileContent(objectName, described) : described;
-    // Nor are the fields the user left out of the object's rows read: see `fieldsToSelect`.
-    const queryFields = fieldsToSelect(fields, input.fieldExclusions?.[objectName]);
-    if (queryFields.length === 0) queryFields.push('Id');
+    // Nor are the fields the user left out of the object's rows read. A parent
+    // the source describes without a field is neither read nor written: its
+    // copy would be an empty record.
+    const queryFields = columnsToRead(objectName, fields, input.fieldExclusions?.[objectName]);
     const soql = `SELECT ${queryFields.join(', ')} FROM ${objectName} WHERE Id = '${sanitizeSoqlValue(sourceRecordId)}'`;
     const records = await this.deps.queryRecords(sourceOrgId, soql);
     if (records.length === 0) return null;

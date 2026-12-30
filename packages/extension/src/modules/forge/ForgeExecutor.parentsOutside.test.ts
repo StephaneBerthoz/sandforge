@@ -9,6 +9,7 @@ import type {
   ForgeProgressEvent,
   InsertResult,
 } from './ForgeExecutor.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { finishedRunStatus } from './runResult.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
@@ -299,6 +300,33 @@ describe('ForgeExecutor, a record whose required parent belongs to an object out
         ],
       },
     ]);
+  });
+
+  it('neither reads nor writes the invoices when the source describes their object without a field, and names it, in the graph or not', async () => {
+    for (const nodes of [[], [node('Invoice__c', 2)]]) {
+      const { deps, inserted, asked } = orgs(sourceRows(), {
+        fields: { ...FIELDS, Invoice__c: [] },
+        targetFields: { Invoice__c: FIELDS['Invoice__c'] },
+      });
+
+      const summary = await new ForgeExecutor(deps).execute(
+        graphOf([...caseGraph().nodes, ...nodes], caseGraph().edges),
+        'src',
+        'tgt',
+        () => undefined,
+        ROOTED_AT_THE_CASE,
+      );
+
+      expect(statementsOf(asked, 'Invoice__c')).toEqual([]);
+      expect(inserted['Invoice__c']).toBeUndefined();
+      expect(
+        summary.errors
+          .filter((e) => e.objectApiName === 'Invoice__c')
+          .flatMap((e) => e.samples.flatMap(({ messages }) => messages)),
+      ).toContain(describesNoField('Invoice__c', 'source org'));
+      expect(inserted['Case']).toHaveLength(1);
+      expect(finishedRunStatus(summary)).toBe('partial');
+    }
   });
 
   it('reads no other row than before: none under the invoices, nor any more of the objects of the graph', async () => {

@@ -639,6 +639,23 @@ export function fieldsToSelect(
     .map((field) => field.name);
 }
 
+/**
+ * The columns a read of `objectApiName` selects: {@link fieldsToSelect}, its
+ * id alone where the rows leave out every other field.
+ *
+ * @throws When the source describes no field of the object: read by its ids
+ *   alone, each record was created in the target with nothing in it.
+ */
+export function columnsToRead(
+  objectApiName: string,
+  fields: readonly FieldInfo[],
+  leftOut: readonly string[] | undefined,
+): string[] {
+  if (fields.length === 0) throw new Error(describesNoField(objectApiName, 'source org'));
+  const columns = fieldsToSelect(fields, leftOut);
+  return columns.length > 0 ? columns : ['Id'];
+}
+
 /** What {@link matchFieldExclusions} makes of the fields the user left out. */
 export interface FieldExclusionsMatched {
   /** The exclusions under the names the source gives its objects and fields. */
@@ -844,17 +861,14 @@ export type NodeQueryResult = NodeQuery | { kind: 'skip'; reason: string };
  * (narrowed by the object's filter when it has one).
  * Appends `LIMIT N` when a positive per-object cap is configured.
  *
- * @throws When the source describes no field of the object: read by its ids
- *   alone, each record was created in the target with nothing in it.
+ * @throws When the source describes no field of the object ({@link columnsToRead}).
  */
 export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
-  if (input.fieldInfos.length === 0) {
-    throw new Error(describesNoField(input.node.objectApiName, 'source org'));
-  }
-  const queryFields = fieldsToSelect(input.fieldInfos, input.fieldsLeftOut);
-  if (queryFields.length === 0) {
-    queryFields.push('Id');
-  }
+  const queryFields = columnsToRead(
+    input.node.objectApiName,
+    input.fieldInfos,
+    input.fieldsLeftOut,
+  );
 
   let statements: string[];
   let byIdCount = 0;
