@@ -11,7 +11,9 @@
  * with the fields and the filter the run masks them by: what it writes over
  * their names is what their texts are given (`RunNames`). A person's full name
  * is replaced in any text, as is their last name after a civility; their first
- * or their last name alone, in those about them.
+ * or their last name alone, in those about them. In a masking that replaces the
+ * recognized personal fields, those of an object an admin added are among them,
+ * each by the `Name` of their record (`isPersonObject`).
  *
  * The companies those records are tied to are looked for with them, each by
  * the name the run writes on its account (`CompaniesOfTheRows`).
@@ -42,6 +44,7 @@ import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlVal
 import type { AccountsBefore, ValuesHeld } from './accountsBefore.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { rowsById } from './archivedActivities.js';
+import type { RuleOnItsField } from './fieldTakes.js';
 import { isFilledValue } from './personalDataFields.js';
 import { CompaniesOfTheRows, masksACompany } from './companiesOfTheRows.js';
 import { feedOf } from './maskingFeed.js';
@@ -49,6 +52,7 @@ import { idKey, mayBeAnId, RunNames } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { PeopleNotMasked, readsOfPeopleNotMasked } from './peopleNotMasked.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
+import { personNamePartsOf } from './personNameParts.js';
 import type { NamesAround } from './textRedaction.js';
 
 type Row = Record<string, unknown>;
@@ -61,7 +65,7 @@ const IDS_PER_READ = 200;
 
 /** What the run masks of an object, and what it reads it with. */
 export interface MaskedObject {
-  rules: readonly DataOpsAnonymizationRule[];
+  rules: readonly RuleOnItsField[];
   select: string;
   rulesOf: (row: Row) => DataOpsAnonymizationRule[];
   lengths: ReadonlyMap<string, number>;
@@ -114,11 +118,26 @@ interface People extends MaskedObject {
   others: readonly string[];
   /** Whether it leaves their first name as it is, which the rows it masks are read without. */
   keepsFirstName: boolean;
+  /** Whether they are named by the `Name` of their record, on an object an admin added. */
+  byTheirName?: true;
 }
 
 /** Whether rules mask the last name of a record, by which its person is named with their first name or without. */
 function masksAPerson(fields: ReadonlyArray<{ field: string; redacts: boolean }>): boolean {
   return fields.some(({ field, redacts }) => !redacts && field.toLowerCase() === 'lastname');
+}
+
+/**
+ * Whether rules mask the `Name` of an object's records as a person's: those of
+ * a masking that anonymizes everything alone write one there.
+ */
+function masksTheirOwnName(
+  objectApiName: string,
+  fields: ReadonlyArray<{ field: string; redacts: boolean; type?: string }>,
+): boolean {
+  if (!fields.some(({ field, redacts }) => !redacts && field === 'Name')) return false;
+  const read = fields.map(({ field, type }) => ({ name: field, ...(type ? { type } : {}) }));
+  return personNamePartsOf(objectApiName, read).get('Name') === 'wholeName';
 }
 
 /** The columns people are read by, their first name among them where no rule masks it. */
@@ -146,7 +165,8 @@ export function textsFirst<T>(
       redacts: ruleType === 'redact',
     }));
     const [name = ''] = rulesOf(object).map(({ fieldPattern }) => fieldPattern.split('.')[0]);
-    const last = masksAPerson(rules) ? 2 : masksACompany(name, rules) ? 1 : 0;
+    const isPeople = masksAPerson(rules) || masksTheirOwnName(name, rules);
+    const last = isPeople ? 2 : masksACompany(name, rules) ? 1 : 0;
     return { object, last, redacts: rules.some((rule) => rule.redacts) };
   });
   if (!read.some(({ last, redacts }) => redacts && last < 2)) return [...objects];
@@ -421,11 +441,14 @@ export class PeopleOfTheRows {
       const people: People[] = [];
       for (const { objectApiName, where, masked: read } of this.reads.objects) {
         const masked = await this.asked(objectApiName, read);
-        const fields = (masked?.rules ?? []).map(({ fieldApiName, method }) => ({
+        const fields = (masked?.rules ?? []).map(({ fieldApiName, method, takes }) => ({
           field: fieldApiName,
           redacts: method === 'redact',
+          ...(takes?.type ? { type: takes.type } : {}),
         }));
-        if (!masked || !masksAPerson(fields)) continue;
+        const byTheirName =
+          this.reads.automatic !== undefined && masksTheirOwnName(objectApiName, fields);
+        if (!masked || !(byTheirName || masksAPerson(fields))) continue;
         const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
         if (!described) continue;
         const select = withTheirFirstName(masked.select, described.fields);
@@ -433,6 +456,7 @@ export class PeopleOfTheRows {
           ...masked,
           select,
           keepsFirstName: select !== masked.select,
+          ...(byTheirName ? { byTheirName } : {}),
           objectApiName,
           where,
           prefix: described.keyPrefix,
@@ -553,6 +577,10 @@ export class PeopleOfTheRows {
         const value = masked[field];
         return value === null || value === undefined ? null : String(value);
       };
+      if (people.byTheirName) {
+        this.names.addWhole(id, row['Name'], () => written('Name'));
+        continue;
+      }
       const last = row['LastName'];
       for (const first of ['FirstName', ...people.others]) {
         this.names.addPerson(

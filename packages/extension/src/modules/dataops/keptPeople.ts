@@ -44,6 +44,7 @@ import { namesSomeoneWhole } from './everyPersonalField.js';
 import { fullNameOf, nameKeyOf } from './runFullNames.js';
 import { idKey, mayBeAnId, nameWordsOf, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
+import { isPersonObject } from './personObjects.js';
 import type { HalfName } from './halfNames.js';
 import { LastNamesGiven } from './lastNamesGiven.js';
 import { linksAndAddressesOf } from './textRedaction.js';
@@ -105,6 +106,13 @@ function namesOf(row: Row): Set<string> {
   return new Set(firsts.flatMap((field) => keysOfAPerson(valueOf(row, field), last)));
 }
 
+/** The keys a person named by one field is looked for by: the two names together, and each alone. */
+function keysOfAWhole(name: unknown): string[] {
+  const full = nameKeyOf(name);
+  const first = full === undefined ? undefined : aloneKeyOf(full.split(' ')[0]);
+  return [full, first, ...lastKeysOfWhole(name)].filter((key) => key !== undefined);
+}
+
 /** The people of a masking: see the module's comment. */
 export class KeptPeople {
   private readonly people: PeopleOfTheRun;
@@ -121,12 +129,18 @@ export class KeptPeople {
   /** The objects whose records are people it holds the names of, in lower case. */
   private readonly persons = new Set<string>();
 
+  /** Those of an admin whose records' `Name` is their person's, which a masking of everything writes over. */
+  private readonly named = new Set<string>();
+
   /**
    * @param most - The most people looked for so; those past it, by their first and last name in that order.
    * @param everyForm - Whether the masking read every form a text writes a
    *   name in, its links among them, and is verified so.
    */
-  constructor(most: number = RUN_NAMES_MOST, everyForm = false) {
+  constructor(
+    most: number = RUN_NAMES_MOST,
+    private readonly everyForm = false,
+  ) {
     // An address kept is looked for as one, and a link is another's words.
     this.people = new PeopleOfTheRun(true, most, { apart: linksAndAddressesOf, everyForm });
   }
@@ -156,10 +170,29 @@ export class KeptPeople {
       for (const first of firsts) this.people.addPerson(id, valueOf(row, first), last);
       if (lastKeyOf(last) !== undefined) this.persons.add(objectApiName.toLowerCase());
     }
+    if (this.everyForm && names.includes('Name')) this.noteTheirName(objectApiName, names);
     for (const field of names) {
-      if (namesSomeoneWhole(objectApiName, field)) this.people.addWhole(id, valueOf(row, field));
+      if (this.isWhole(objectApiName, field)) this.people.addWhole(id, valueOf(row, field));
     }
     return isNamed;
+  }
+
+  /** Note an object whose fields masked say its records are people named by their `Name`. */
+  private noteTheirName(objectApiName: string, names: readonly string[]): void {
+    const object = objectApiName.toLowerCase();
+    if (this.named.has(object)) return;
+    const beside = names.map((name) => ({ name }));
+    if (!isPersonObject(objectApiName, beside)) return;
+    this.named.add(object);
+    this.persons.add(object);
+  }
+
+  /** Whether a field holds a person's name whole. */
+  private isWhole(objectApiName: string, field: string): boolean {
+    return (
+      namesSomeoneWhole(objectApiName, field) ||
+      (field === 'Name' && this.named.has(objectApiName.toLowerCase()))
+    );
   }
 
   /** Take the first and last name of someone the masking did not anonymize; their key, when it is a name. */
@@ -202,8 +235,12 @@ export class KeptPeople {
       this.give(fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName')), last);
       if (last !== undefined && this.people.has(last)) this.lasts.note(namesOf(before), last);
     }
+    if (wrote.has('name') && this.named.has(objectApiName.toLowerCase())) {
+      const names = new Set(keysOfAWhole(valueOf(row, 'Name')));
+      this.now.set(idKey(String(valueOf(row, 'Id') ?? '')), names);
+    }
     for (const field of written) {
-      if (!namesSomeoneWhole(objectApiName, field)) continue;
+      if (!this.isWhole(objectApiName, field)) continue;
       const value = valueOf(row, field);
       this.give(nameKeyOf(value), ...lastKeysOfWhole(value));
     }

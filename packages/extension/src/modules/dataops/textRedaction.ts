@@ -196,6 +196,8 @@ export interface KnownValue {
    * it is written alone, its capitals included (`asATextNames`).
    */
   asWritten?: true;
+  /** A person's name whole, where its field does not say it: the `Name` of a record that is someone. */
+  whole?: true;
 }
 
 /** A name found in a text: where it stands, and what takes its place. */

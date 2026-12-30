@@ -26,6 +26,7 @@ import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
 import { DeletedBefore, deletePlanSaid, mayHoldBack, planDelete } from './deleteBlockers.js';
 import { EMAIL_NEVER_CHANGED, keepsItsFields, masksDraftsAlone } from './neverChanged.js';
+import { personNamePartsOf } from './personNameParts.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
 import {
   deleteRecords,
@@ -316,16 +317,26 @@ export function erasureWrittenOf(plan: readonly RemovalPlanObject[]): DataOpsAut
  * The anonymizer's rules for one object's erasure. Each carries no salt, so
  * the engine draws its made-up values from the key it was built with, and what
  * its field takes, so that a value made up fits it and is no other record's
- * where the org holds each once.
+ * where the org holds each once. A record of an admin's object that is a
+ * person takes one person's names, its `Name` among them.
  */
-function erasureRules(objectApiName: string, erased: readonly ErasedField[]): RuleOnItsField[] {
-  return erased.map((e) => ({
-    objectApiName,
-    fieldApiName: e.field.name,
-    method: e.method,
-    config: {},
-    ...takesOf(e.field),
-  }));
+function erasureRules({
+  objectApiName,
+  erased = [],
+  described,
+}: PreparedErasure): RuleOnItsField[] {
+  const parts = personNamePartsOf(objectApiName, described ?? erased.map(({ field }) => field));
+  return erased.map(({ field, method }) => {
+    const namePart = parts.get(field.name);
+    return {
+      objectApiName,
+      fieldApiName: field.name,
+      method,
+      config: {},
+      ...takesOf(field),
+      ...(namePart ? { namePart } : {}),
+    };
+  });
 }
 
 /** Delete `ids`, but what a record left as someone changed it hangs from: counted refused, with why. */
@@ -420,7 +431,7 @@ export async function runErasure(
         if (never) done.push({ objectApiName: object.objectApiName, counts: never });
         continue;
       }
-      const rules = erasureRules(object.objectApiName, erased);
+      const rules = erasureRules(object);
       const masked = engine.anonymize(records, rules);
       // Only the Id and the fields that held something are sent: an empty
       // field holds no one's data, and a made-up value written into it would

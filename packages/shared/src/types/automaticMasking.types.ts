@@ -34,6 +34,13 @@ export interface AutomaticMaskingPlan {
    */
   optOuts?: Array<{ objectApiName: string; fieldApiName: string }>;
   /**
+   * The objects an admin added whose records are people by their own fields, a
+   * first or last name, a birthdate, a private email or phone: their `Name` is
+   * replaced as a person's whole name.
+   * Absent when there is none.
+   */
+  personObjects?: string[];
+  /**
    * The texts of one line a write finds records by, an External ID or a field
    * the org holds unique: left as they are, whatever they hold, and read by
    * the verification of the masking. Absent when there is none.

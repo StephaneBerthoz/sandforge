@@ -1423,6 +1423,8 @@ export async function checkpointToDataset(
   const hiddenNames = { checkpoint: [] as string[], target: [] as string[] };
   /** The checkboxes that say what a person chose, replayed as they are held. */
   const optOuts: string[] = [];
+  /** The objects whose `Name` it replaces as a person's, by their own fields. */
+  const personObjects: string[] = [];
   /** The texts of one line it reads in the mode everything, and the keys that hold a person. */
   const shortTexts: string[] = [];
   const keysRead = new KeysHolding();
@@ -1513,6 +1515,7 @@ export async function checkpointToDataset(
     for (const name of plan.classified) classified.push(`${objectApiName}.${name}`);
     for (const name of plan.redacted) redacted.push(`${objectApiName}.${name}`);
     for (const name of plan.optOuts) optOuts.push(`${objectApiName}.${name}`);
+    if (plan.ofPeople) personObjects.push(objectApiName);
     const redact = mode === 'everything' ? [] : plan.redacted;
     const { texts, keys } = plan;
     for (const { name } of texts) shortTexts.push(`${objectApiName}.${name}`);
@@ -1630,6 +1633,7 @@ export async function checkpointToDataset(
               ? { peopleNamedByTarget: input.people.namedThere.map((each) => ({ ...each })) }
               : {}),
             ...(optOuts.length > 0 ? { optOuts: optOuts.sort() } : {}),
+            ...(personObjects.length > 0 ? { personObjects: personObjects.sort() } : {}),
             ...(shortTexts.length > 0 ? { shortTexts: shortTexts.sort() } : {}),
             ...keysRead.report(),
           }

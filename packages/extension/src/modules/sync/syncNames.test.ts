@@ -419,6 +419,36 @@ describe('SyncNames', () => {
     expect(names.report()).toMatchObject({ namesInTexts: { people: 1 } });
   });
 
+  it('reads ahead the Name of an object whose own fields say its records are people, made of what they hold', async () => {
+    const { source, asked } = sourceOf({
+      Patient__c: {
+        fields: ['Id', 'Name', 'First_Name__c', 'DOB__c'],
+        pages: [[{ Id: fakeId('a01', 1), Name: 'Marie Durand', First_Name__c: 'Marie' }]],
+      },
+    });
+    const whole: SyncAnonymizedField = {
+      name: 'Name',
+      treatment: { generator: 'fullName' },
+      halves: { first: 'First_Name__c' },
+    };
+    const held: unknown[] = [];
+    const names = new SyncNames((field, value, valueOf) => {
+      held.push(valueOf?.('First_Name__c'));
+      return written(field, value);
+    });
+    await names.readAhead(
+      [{ config: object('Patient__c'), fields: async () => [whole] }],
+      source,
+      () => false,
+    );
+
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/^SELECT Id, Name.* FROM Patient__c ORDER BY Id /);
+    expect(read(names, 'Marie Durand called')).toBe('<Marie Durand> called');
+    expect(held).toContain('Marie');
+    expect(names.report()).toMatchObject({ namesInTexts: { people: 1 } });
+  });
+
   it('takes the name a case was opened under as its record is read, for the texts after it', () => {
     const names = new SyncNames(written);
     const opened = fakeId('500', 1);

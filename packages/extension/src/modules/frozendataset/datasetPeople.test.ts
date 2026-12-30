@@ -268,6 +268,26 @@ describe('DatasetNames', () => {
     expect(descriptionOf(held).text).toMatch(/^\[REDACTED\].* called\.$/);
   });
 
+  it('writes for a record of an admin’s object that is someone the name its own Name gets', () => {
+    const PATIENT = idOf('a01', 1);
+    const rules = rulesOf({
+      'Patient__c.Name': { generator: 'fullName' },
+      'Patient__c.First_Name__c': { generator: 'firstName' },
+    });
+    const held = datasetOf({
+      Case: [aCase('Lindqvist Astrid called.', { ContactId: null, Patient__c: PATIENT })],
+      Patient__c: [{ Id: PATIENT, Name: 'Astrid Lindqvist', First_Name__c: 'Astrid' }],
+    });
+
+    const { text, report, frozen } = descriptionOf(held, rules);
+    const patient = frozen.objects.find(({ objectApiName }) => objectApiName === 'Patient__c');
+    const { Name, First_Name__c: first } = patient?.records[0].fields ?? {};
+    const [, last] = String(Name).split(' ');
+    expect(Name).toBe(`${String(first)} ${last}`);
+    expect(text).toBe(`${last} ${String(first)} called.`);
+    expect(report.passed).toBe(true);
+  });
+
   it('writes over two words that are a name as often, and leaves them where the sentence says the words', () => {
     const naming = (FirstName: string, LastName: string): PeopleOfADataset => ({
       named: [{ objectApiName: 'Contact', rows: [{ Id: ROSE, FirstName, LastName }] }],

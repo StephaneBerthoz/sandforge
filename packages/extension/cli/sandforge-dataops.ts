@@ -90,6 +90,7 @@ import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { nameTakenUnder } from '../src/modules/dataops/orgNamesKept.js';
 import { keptFieldsWords } from '../src/modules/dataops/maskedInPart.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
+import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
   slicesReachedOf,
@@ -1705,6 +1706,7 @@ export function automaticPlanLines(
   )) {
     lines.push(`    ${line}`);
   }
+  for (const line of peopleByTheirFieldsLine(plan.personObjects ?? [])) lines.push(`    ${line}`);
   if (plan.keysLeft && plan.keysLeft.length > 0) {
     lines.push(
       `    left as they are, whatever they hold: ${byObject(plan.keysLeft)}: a write finds records ` +

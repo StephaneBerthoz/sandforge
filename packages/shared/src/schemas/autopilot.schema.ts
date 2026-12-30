@@ -88,6 +88,7 @@ export const anonymizationRuleSchema = z.object({
   userOverridden: z.boolean(),
   fieldType: z.string().min(1).optional(),
   addressPart: z.enum(['address', 'city', 'postalCode']).optional(),
+  namePart: z.enum(['firstName', 'lastName', 'wholeName']).optional(),
   fieldLength: z.number().int().positive().optional(),
   required: z.literal(true).optional(),
   unique: z.literal(true).optional(),
@@ -222,6 +223,7 @@ export const anonymizationSummarySchema = z.object({
       }),
     )
     .optional(),
+  personObjects: z.array(z.string().min(1)).optional(),
 });
 
 /** Zod schema for AutopilotPlanScope */

@@ -16,7 +16,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
-import { addressPartsOf, everyPersonalField } from './everyPersonalField.js';
+import { addressPartsOf, everyPersonalField, nameOfItsPeople } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import { hiddenNamesOf } from './hiddenNames.js';
 import { masksDraftsAlone } from './neverChanged.js';
@@ -42,6 +42,7 @@ import {
   withOrgClassification,
   type PersonalDataField,
 } from './personalDataFields.js';
+import { isPersonObject } from './personObjects.js';
 
 /** What an inventory needs of the detector: its verdict, and the patterns it reads values with, their checks included. */
 export type InventoryDetector = Pick<PIIDetector, 'detectPII' | 'contentMatches'>;
@@ -59,7 +60,8 @@ export interface InventoryRequest {
   everything?: boolean;
   /**
    * Whether it lists the parts of an address too (`addressPartsOf`): a state,
-   * a country, the coordinates, which the detector names nothing of.
+   * a country, the coordinates, which the detector names nothing of; and the
+   * `Name` of an admin's object whose records are people (`nameOfItsPeople`).
    */
   addressParts?: boolean;
 }
@@ -154,14 +156,18 @@ async function inventoryObject(
   const classified = orgClassification?.fields;
   // The checkboxes that say something of a person, which an erasure unticks too.
   const unticked = untickedFieldsOf(objectApiName, described.fields, classified);
+  const notNamed = (found: readonly PersonalDataField[]): PersonalDataField[] =>
+    addressParts
+      ? [addressPartsOf, nameOfItsPeople].flatMap((read) =>
+          read(objectApiName, described.fields, found),
+        )
+      : [];
   // The fields the org classifies are sampled too: how many records fill
   // them is said of them as of the others.
   const named = new Set([
+    ...notNamed(byNameAndType).map((d) => d.field.name),
     ...byNameAndType.map((d) => d.field.name),
     ...described.fields.filter((f) => classified?.has(f.name.toLowerCase())).map((f) => f.name),
-    ...(addressParts
-      ? addressPartsOf(objectApiName, described.fields, byNameAndType).map((d) => d.field.name)
-      : []),
     ...unticked.map((d) => d.field.name),
   ]);
   const sampled = described.fields.filter(
@@ -183,11 +189,7 @@ async function inventoryObject(
   );
   const detected = everything
     ? everyPersonalField(objectApiName, described.fields, nameOrOrg, classified)
-    : [
-        ...nameOrOrg,
-        ...unticked,
-        ...(addressParts ? addressPartsOf(objectApiName, described.fields, nameOrOrg) : []),
-      ];
+    : [...nameOrOrg, ...unticked, ...notNamed(nameOrOrg)];
   // On an object the user may not edit, no text is read to be written back.
   const oneLine =
     everything && described.updateable !== false
@@ -238,6 +240,9 @@ async function inventoryObject(
   const optOuts = everything
     ? choicesLeftOf(objectApiName, described.fields, classified).map((field) => field.name)
     : [];
+  const listsTheNameOfItsPeople =
+    fields.some((field) => field.fieldApiName === 'Name') &&
+    isPersonObject(objectApiName, described.fields);
   return {
     status: 'scanned',
     objectApiName: requested,
@@ -252,6 +257,7 @@ async function inventoryObject(
     ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
     ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
     ...(optOuts.length > 0 ? { optOuts } : {}),
+    ...(listsTheNameOfItsPeople ? { recordsArePeople: true as const } : {}),
     ...(oneLine && oneLine.keys.length > 0 ? { keysLeft: oneLine.keys } : {}),
     ...(oneLine && oneLine.readMasked.length > 0 ? { encryptedLeft: oneLine.readMasked } : {}),
     ...(masksDraftsAlone(objectApiName) ? { neverChanged: true as const } : {}),

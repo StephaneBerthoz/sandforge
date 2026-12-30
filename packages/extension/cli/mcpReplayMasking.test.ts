@@ -93,6 +93,16 @@ describe('the masking of checkpoint_replay', () => {
         'refusal or a consent): unticked, the record would say they chose otherwise.',
     ]);
 
+    const people = {
+      ...EVERYTHING,
+      replay: { masked: { fields: ['Patient__c.Name'], personObjects: ['Patient__c'] } },
+    };
+    expect(replayMaskingLines({ dryRun: false, mask: true }, 0, people).slice(1)).toEqual([
+      "Replaced as a person's name: Patient__c.Name, since the object has a first or last name, a " +
+        'birthdate or a personal email or phone, which says its records are people; a number ' +
+        'typed there is replaced too.',
+    ]);
+
     const unread = {
       ...EVERYTHING,
       target: { alias: 'DEV2' },

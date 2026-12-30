@@ -636,6 +636,7 @@ export const forgeGraphNodeSchema = z.object({
         type: z.string().max(40),
         required: z.literal(true).optional(),
         computed: z.literal(true).optional(),
+        ofItsPeople: z.literal(true).optional(),
         precision: z.number().int().nonnegative().optional(),
         scale: z.number().int().nonnegative().optional(),
         digits: z.number().int().nonnegative().optional(),

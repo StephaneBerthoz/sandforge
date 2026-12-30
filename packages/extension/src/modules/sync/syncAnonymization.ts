@@ -115,8 +115,10 @@ import {
   isCheckbox,
   personalCheckboxesOf,
 } from '../dataops/personalCheckboxes.js';
+import { peopleByTheirFieldsLine } from '../dataops/personObjects.js';
 import { takesOf, type FieldTakes } from '../dataops/fieldTakes.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
+import { halvesHeldBy, personNamePartsOf } from '../dataops/personNameParts.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import type { ValuesApart } from '../dataops/valuesApart.js';
 import { isFirstNameField } from '../dataops/firstNameFields.js';
@@ -241,6 +243,11 @@ export interface SyncAnonymizedField {
    * being given one, and where it holds a person's number, to make one up.
    */
   takes?: FieldTakes;
+  /**
+   * Of the whole name of a record that is someone, the fields that hold their
+   * first and their last name on it: the whole takes what those two take.
+   */
+  halves?: { first?: string; last?: string };
 }
 
 /** Types a pseudonym of text is written in. */
@@ -296,11 +303,14 @@ let categories: ForgeAnonymizer | undefined;
  * decides it, and by its type.
  *
  * @param classification - The class the source org's classification gives it.
+ * @param isTheirWholeName - Whether it is the whole name of a record that is
+ *   someone (`personNamePartsOf`): the pseudonyms of its two names then.
  */
 export function syncTreatmentOf(
   objectApiName: string,
   field: { name: string; type?: string; compoundFieldName?: string } & NumberRoom,
   classification?: PiiClassification,
+  isTheirWholeName = false,
 ): SyncFieldTreatment {
   const type = (field.type ?? 'string').toLowerCase();
   if (isCheckbox({ type })) return 'untick';
@@ -323,6 +333,7 @@ export function syncTreatmentOf(
   if (DATE_TYPES.has(type)) return { generator: 'dateShift' };
   if (!TEXT_TYPES.has(type)) return 'empty';
   if (kind === 'company_name') return { generator: 'companyName' };
+  if (isTheirWholeName) return { generator: 'fullName' };
   if (kind === 'person_name' || category === 'name') {
     // A first name where the field's name says one, so that a value takes one
     // pseudonym whatever its field: "first" alone drew a first name for a
@@ -567,7 +578,7 @@ export function syncAnonymizedFieldsOf(
   // org classifies is redrawn letter by letter, as it was.
   const wholeNameKeys = new Set(
     typed
-      .filter((field) => isKey(field) && namesSomeoneWhole(objectApiName, field.name))
+      .filter((field) => isKey(field) && namesSomeoneWhole(objectApiName, field.name, typed))
       .map((field) => field.name.toLowerCase()),
   );
   const named = new Set(
@@ -627,6 +638,8 @@ export function syncAnonymizedFieldsOf(
       };
     });
   }
+  const parts = personNamePartsOf(objectApiName, typed);
+  const halves = halvesHeldBy(parts);
   for (const field of candidates) {
     const key = field.name.toLowerCase();
     if ((!named.has(key) && !keys.has(key)) || kept.has(key)) continue;
@@ -642,10 +655,17 @@ export function syncAnonymizedFieldsOf(
       result.externalIds = [...(result.externalIds ?? []), field.name];
     const treatment: SyncFieldTreatment = wholeNameKeys.has(key)
       ? { generator: 'contractNumber' }
-      : syncTreatmentOf(objectApiName, field, classified.get(key));
+      : syncTreatmentOf(
+          objectApiName,
+          field,
+          classified.get(key),
+          parts.get(field.name) === 'wholeName',
+        );
+    const isWhole = typeof treatment === 'object' && treatment.generator === 'fullName';
     result.fields.push({
       name: field.name,
       treatment,
+      ...(isWhole ? { halves } : {}),
       ...(field.length !== undefined ? { length: field.length } : {}),
       ...(field.nillable === false ? { requiredAs: field.type ?? 'string' } : {}),
       ...(isKey(field) || treatment === 'number' ? takesOf(field) : {}),
@@ -653,6 +673,10 @@ export function syncAnonymizedFieldsOf(
   }
   return result;
 }
+
+/** Whether a field is the `Name` of an object whose own fields say its records are people. */
+const isTheNameOfItsPeople = ({ name, treatment }: SyncAnonymizedField): boolean =>
+  name === 'Name' && typeof treatment === 'object' && treatment.generator === 'fullName';
 
 /**
  * The generators whose values a short text is read for: a name, a company,
@@ -662,6 +686,7 @@ export function syncAnonymizedFieldsOf(
 const SHORT_TEXT_KNOWN: ReadonlySet<PseudonymGenerator> = new Set([
   'firstName',
   'lastName',
+  'fullName',
   'companyName',
   'email',
   'phoneE164',
@@ -688,13 +713,17 @@ export interface SyncValuesApart {
  * which is redacted. Of a field the target holds unique, no other row's: the
  * number made up where one is required is the same for all, a name is drawn
  * from forty, and a short code is redrawn as another's now and then.
+ *
+ * @param valueOf - What the record holds in another of its fields: the first
+ *   and the last name a whole one is made of ({@link SyncAnonymizedField.halves}).
  */
 function pseudonymIn(
-  { name, treatment, length, requiredAs, takes }: SyncAnonymizedField,
+  { name, treatment, length, requiredAs, takes, halves }: SyncAnonymizedField,
   held: unknown,
   pseudonyms: DeterministicPseudonymizer,
   digest: (input: string) => string,
   own?: SyncValuesApart,
+  valueOf?: (field: string) => unknown,
 ): unknown {
   const once =
     own && takes
@@ -721,7 +750,14 @@ function pseudonymIn(
       null
     );
   }
-  const written = pseudonyms.pseudonymize(treatment.generator, held, length);
+  const half = (field: string | undefined): string | undefined => {
+    const value = field === undefined ? undefined : valueOf?.(field);
+    return typeof value === 'string' ? value : undefined;
+  };
+  const written = pseudonyms.pseudonymize(treatment.generator, held, length, {
+    first: half(halves?.first),
+    last: half(halves?.last),
+  });
   return fit(once && own ? own.apart.of(once, held, written) : written, length);
 }
 
@@ -749,6 +785,11 @@ export function anonymizeSyncRow(
   keys?: { texts: readonly SyncAnonymizedField[]; holds: (field: string) => void },
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
+  // Read before a name is written over: a whole one is made of what its two halves were.
+  const asRead = fields.some(({ halves }) => halves !== undefined)
+    ? new Map(Object.entries(row).map(([key, value]) => [key.toLowerCase(), value]))
+    : undefined;
+  const valueOf = (name: string): unknown => asRead?.get(name.toLowerCase());
   const known: KnownValue[] = [];
   /** What a short text is read for: the names, emails and phones the run wrote over. */
   const knownToShort: KnownValue[] = [];
@@ -772,7 +813,7 @@ export function anonymizeSyncRow(
       if (String(held).toLowerCase() !== 'false') changed++;
       continue;
     }
-    const now = pseudonymIn(field, held, pseudonyms, digest, own);
+    const now = pseudonymIn(field, held, pseudonyms, digest, own, valueOf);
     row[key] = now;
     // A mobile held as a number is one the row's texts may say in digits.
     const said = field.treatment === 'number' ? numberAsTyped(held) : held;
@@ -875,8 +916,8 @@ export class SyncRunAnonymizer {
   ) {
     this.pseudonyms = new DeterministicPseudonymizer(salt);
     this.apart = this.pseudonyms.valuesApart();
-    this.names = new SyncNames((field, value) =>
-      pseudonymIn(field, value, this.pseudonyms, this.digest),
+    this.names = new SyncNames((field, value, valueOf) =>
+      pseudonymIn(field, value, this.pseudonyms, this.digest, undefined, valueOf),
     );
     this.digest = (input) => createHmac('sha256', salt).update(`redact|${input}`).digest('hex');
   }
@@ -1327,6 +1368,7 @@ export class SyncRunAnonymizer {
     const keysAsRead: Record<string, string[]> = {};
     const externalIds: Record<string, string[]> = {};
     const optOuts: Record<string, string[]> = {};
+    const personObjects: string[] = [];
     const shortTexts: Record<string, string[]> = {};
     const heldInKeys: Record<string, Record<string, number>> = {};
     const matchedBefore: Record<string, string[]> = {};
@@ -1355,6 +1397,7 @@ export class SyncRunAnonymizer {
       if (named('earlierRun').length > 0) matchedBefore[objectApiName] = named('earlierRun');
       if (selected.externalIds) externalIds[objectApiName] = [...selected.externalIds].sort();
       if (selected.optOuts) optOuts[objectApiName] = [...selected.optOuts].sort();
+      if (selected.fields.some(isTheNameOfItsPeople)) personObjects.push(objectApiName);
       if (selected.texts && selected.texts.length > 0)
         shortTexts[objectApiName] = selected.texts.map((field) => field.name).sort();
       const read = this.classification?.objects.get(objectApiName);
@@ -1372,6 +1415,7 @@ export class SyncRunAnonymizer {
       ...(Object.keys(matchedBefore).length > 0 ? { matchedBefore } : {}),
       ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
       ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
+      ...(personObjects.length > 0 ? { personObjects: personObjects.sort() } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
       ...(namesInTexts
         ? {
@@ -1463,6 +1507,7 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
     fields.map((name) => `${object}.${name}`),
   );
   lines.push(...choicesLeftLine(choices).map((line) => `  ${line}`));
+  lines.push(...peopleByTheirFieldsLine(report.personObjects ?? []).map((line) => `  ${line}`));
   if (report.classificationUnread && report.classificationUnread.length > 0) {
     const unread = report.classificationUnread.map((objectApiName) => ({
       objectApiName,

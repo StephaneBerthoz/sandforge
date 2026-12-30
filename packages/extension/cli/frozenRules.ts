@@ -12,6 +12,7 @@ import type {
   FrozenRulesFileInfo,
 } from '@sandforge/shared';
 
+import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import { commandOf, typedWord } from './invocation.js';
 
 /** Why a draft gave a rule, as a line says it. */
@@ -47,6 +48,7 @@ export function rulesDraftLines(result: FrozenRulesDraftResult): string[] {
           .join(', '),
     );
   }
+  lines.push(...peopleByTheirFieldsLine(result.personObjects ?? []).map((line) => `  ${line}`));
   if (count('company') > 0) lines.push(`  ${count('company')} company name(s) — companyName`);
   if (count('text') > 0) {
     lines.push(

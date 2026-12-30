@@ -7,6 +7,8 @@
 
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
+import type { PersonNamePart } from './personNameParts.js';
+
 /** What a describe says of a field that decides which values go in it. */
 export interface FieldTakes {
   /** The field's Salesforce type, in lower case. */
@@ -26,6 +28,8 @@ export interface FieldTakes {
 /** A rule, and what the field it writes takes, as the run read it from the describe. */
 export interface RuleOnItsField extends DataOpsAnonymizationRule {
   takes?: FieldTakes;
+  /** What `fake` writes there of the person made up for a record that is someone (`personNamePartsOf`). */
+  namePart?: PersonNamePart;
 }
 
 /** A field as a describe gives it, as far as its values are concerned. */

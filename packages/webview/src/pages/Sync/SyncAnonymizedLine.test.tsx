@@ -125,6 +125,16 @@ describe('SyncAnonymizedLine', () => {
     );
   });
 
+  it('names the objects whose Name it replaces as a person’s', () => {
+    render(
+      <SyncAnonymizedLine report={{ ...REPORT, personObjects: ['Patient__c'] }} testId="line" />,
+    );
+
+    expect(screen.getByTestId('sync-person-objects').textContent).toMatch(
+      /^Replaced as a person's name: Patient__c\.Name\. /,
+    );
+  });
+
   it('says it recognized no personal field, never that none holds personal data', () => {
     render(<SyncAnonymizedLine report={{ ...REPORT, fields: {} }} testId="line" />);
     const said = screen.getByTestId('line').textContent ?? '';

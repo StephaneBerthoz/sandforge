@@ -131,7 +131,7 @@ export function readsAsAFullName(value: unknown): boolean {
 
 /** The texts of an object that may name someone: of one line, written by people, told as nothing else. */
 function textsToRead(objectApiName: string, fields: readonly FieldDescribe[]): FieldDescribe[] {
-  const beside = fieldsBeside(fields);
+  const beside = fieldsBeside(objectApiName, fields);
   return fields.filter((field) => {
     if (field.createable === false) return false;
     const type = field.type.toLowerCase();

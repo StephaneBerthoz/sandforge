@@ -1091,6 +1091,22 @@ mask:
   postal code, as a contact's mailing address is. The `Name` of a record that
   is someone, a service resource's or a messaging end user's, takes a first
   and a last name since 1.96.0; an account's takes a company's
+- **A record of your own that is someone.** In **Recognized personal fields
+  (automatic)**, and in every run in the mode `everything`, the `Name` of a
+  custom object is replaced as a person's name, since 1.96.0, where another
+  field of the object says that its records are people: a first or a last name,
+  a birthdate, a personal email or phone, or, on an object named for people,
+  `Patient__c` or `Mitarbeiter__c`, any email, phone or full name of theirs.
+  Its first name, its last name and its `Name` then hold one made-up person's,
+  in the texts too. A number typed there, `P-00042`, is replaced with the
+  others; one the org gives itself, an auto number, stays. The `Name` of an
+  object that is no person keeps its value, whatever fields it has: an
+  invoice, a visit, a household, a supplier or a pet with a birthdate -- it is
+  read as any text of one line, for the names the record's other fields hold.
+  So does the `Name` of an object whose field says someone else, a project's
+  `Owner_First_Name__c`. The plan and the results name each object taken so
+  (`personObjects` in `--json`): untick the field in a clone's details, or
+  leave the object out, to keep one
 - **GDPR Complete.** GDPR Standard masks a contact's and a lead's names,
   email, phone and mailing address, and an account's billing street and
   phone. GDPR Complete masks the same, the same way, and the other standard

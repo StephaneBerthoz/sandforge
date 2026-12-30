@@ -3828,6 +3828,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           proposedKeep: drafted.added.filter((key) => draft.rules.get(key)?.proposed === 'keep'),
           alreadyRuled: drafted.alreadyRuled.length,
           keptButPersonal: drafted.keptButPersonal,
+          ...(drafted.personObjects.length > 0 ? { personObjects: drafted.personObjects } : {}),
           unread: draft.refused,
           toolingRequests: read.toolingRequests,
         }),

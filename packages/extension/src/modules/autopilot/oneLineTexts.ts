@@ -49,7 +49,11 @@ import type { RedactionOptions } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
 import { numberRoomOf } from '../forge/describeBounds.js';
-import { ForgeAnonymizer, type ForgeAnonymizeRequest } from '../forge/ForgeAnonymizer.js';
+import {
+  ForgeAnonymizer,
+  type ForgeAnonymizeRequest,
+  type ForgeRunAnonymization,
+} from '../forge/ForgeAnonymizer.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import {
   NO_FIELDS,
@@ -145,6 +149,9 @@ export function fieldInfosOf(fields: readonly FieldDescribeResult[]): FieldInfo[
     ...numberRoomOf(field),
   }));
 }
+
+/** How the objects of a run of this module are anonymized: it is made for one of the mode `everything` alone. */
+const EVERYTHING: ForgeRunAnonymization = { ...NO_FIELDS, everything: true };
 
 /** The fields of an object the run anonymizes. */
 function ruledOf({ rules }: OneLineTextsScope, objectApiName: string): string[] {
@@ -270,7 +277,7 @@ function namesReadOf(
         ? fieldInfosOf(await describeSource(objectApiName))
         : sourceFieldsOf(scope, objectApiName),
     as: (objectApiName, fields) =>
-      anonymizedAs(NO_FIELDS, objectApiName, ruledOf(scope, objectApiName), fields, {}),
+      anonymizedAs(EVERYTHING, objectApiName, ruledOf(scope, objectApiName), fields, {}),
     pages,
     // The read gives the first page of an answer alone: one as full as the
     // smallest an org gives may be all there is, or not.
@@ -292,7 +299,7 @@ function namesReadOf(
       cutAt: PAGE_AT_LEAST,
       ...(scope.countSource ? { count: scope.countSource } : {}),
       as: (objectApiName, selected, described) =>
-        anonymizedAs(NO_FIELDS, objectApiName, [...selected], [...described], {}),
+        anonymizedAs(EVERYTHING, objectApiName, [...selected], [...described], {}),
     },
     stopped,
   };
@@ -385,7 +392,7 @@ export class OneLineTexts {
 
   private async openObject(objectApiName: string): Promise<ObjectRead> {
     const as = anonymizedAs(
-      NO_FIELDS,
+      EVERYTHING,
       objectApiName,
       ruledOf(this.run, objectApiName),
       sourceFieldsOf(this.run, objectApiName),

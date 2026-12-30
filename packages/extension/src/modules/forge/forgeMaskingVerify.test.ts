@@ -1292,6 +1292,62 @@ describe('verifyCloneMasking', () => {
     ]);
   });
 
+  it('finds, of a run in the mode everything, the Name of a record that is someone in the text of another', async () => {
+    const [SEEN, OTHER] = ['a01S00000000001AAA', 'a01S00000000002AAA'];
+    const [COPY_1, COPY_2] = ['a01T00000000001AAA', 'a01T00000000002AAA'];
+    const fields = [
+      { name: 'Id', type: 'id' },
+      { name: 'Name', type: 'string' },
+      { name: 'Birthdate__c', type: 'date' },
+      { name: 'Note__c', type: 'textarea' },
+      { name: 'LastModifiedDate', type: 'datetime' },
+    ];
+    const row = (Id: string, Name: string, Birthdate__c: string | null, Note__c: string) => ({
+      Id,
+      Name,
+      Birthdate__c,
+      Note__c,
+      LastModifiedDate: BEFORE_RUN,
+    });
+    const leftIn = async (objectApiName: string): Promise<unknown> => {
+      const verified = await verifyCloneMasking(
+        {
+          source: orgOf(
+            {
+              [SEEN]: row(SEEN, 'Jeanne Martinez', '1984-02-09', 'With Paul Okafor.'),
+              [OTHER]: row(OTHER, 'Paul Okafor', '1990-01-01', ''),
+            },
+            { fields },
+          ),
+          target: orgOf(
+            {
+              [COPY_1]: row(COPY_1, 'Avery Lane', null, 'With Paul Okafor.'),
+              [COPY_2]: row(COPY_2, 'Robin Hale', null, ''),
+            },
+            { fields },
+          ),
+        },
+        cloneOf({
+          mode: 'everything',
+          records: [{ objectApiName, ids: [COPY_1, COPY_2] }],
+          remapTable: { [SEEN]: COPY_1, [OTHER]: COPY_2 },
+          anonymized: { [objectApiName]: ['Name', 'Birthdate__c', 'Note__c'] },
+        }),
+        OPTIONS,
+      );
+      return verified.objects[0]!.elsewhere;
+    };
+
+    expect(await leftIn('Patient__c')).toContainEqual({
+      fieldApiName: 'Note__c',
+      as: 'name',
+      records: 1,
+      ids: [COPY_1],
+    });
+    // The Name of a dog, or of an invoice, is no one's.
+    expect(await leftIn('Pet__c')).toEqual([]);
+  });
+
   it.each([
     ['email', 'escaped in a link', 'https://crm.example/?email=achats42%40ACME'],
     ['email', 'in the encoded words of an email', 'De : =?UTF-8?B?BASE64?='],

@@ -36,6 +36,7 @@ export const PSEUDONYM_GENERATORS = [
   'clear',
   'firstName',
   'lastName',
+  'fullName',
   'companyName',
   'phoneE164',
   'email',
@@ -269,6 +270,44 @@ const GENERALIZERS: Record<GeneralizingGenerator, (value: unknown) => unknown> =
   kmRound10: (value) => roundedNumber(value, (num) => Math.round(num / 10) * 10),
 };
 
+/** The first and the last name of someone, where a field holds each. */
+export interface HalvesOfAName {
+  first?: string;
+  last?: string;
+}
+
+/**
+ * The first and the last name of someone whose whole one a field holds.
+ *
+ * @param held - Those the record holds in fields of their own: they say which
+ *   words of the whole one are which, "Jean Pierre Roy", or name the person
+ *   where it says something else.
+ */
+export function halvesOf(name: string, held: HalvesOfAName = {}): Required<HalvesOfAName> {
+  const read = readInHalves(name);
+  return { first: held.first?.trim() || read.first, last: held.last?.trim() || read.last };
+}
+
+/**
+ * Which words of a whole name are its first and its last one: the first word,
+ * and the others; a comma or capitals say the last name first, "Durand,
+ * Marie", "DURAND Marie". One word may be either.
+ */
+function readInHalves(name: string): Required<HalvesOfAName> {
+  const [before = '', ...after] = name.split(',').map((part) => part.trim());
+  const rest = after.join(' ').trim();
+  if (before !== '' && rest !== '') return { first: rest, last: before };
+  const words = name.trim().split(/\s+/);
+  const inCapitals = (word: string): boolean =>
+    word.length > 1 && word === word.toUpperCase() && word !== word.toLowerCase();
+  const capitals = words.findIndex((word) => !inCapitals(word));
+  if (capitals > 0) {
+    return { first: words.slice(capitals).join(' '), last: words.slice(0, capitals).join(' ') };
+  }
+  const [first = '', ...last] = words;
+  return { first, last: last.length > 0 ? last.join(' ') : first };
+}
+
 /** A name as two spellings of it compare: 'LEA', 'léa ' and 'Léa' are one name. */
 function nameKey(name: string): string {
   return name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
@@ -350,8 +389,15 @@ export class DeterministicPseudonymizer {
    *
    * @param maxLength - The most characters the field takes, when known: a
    *   list is held to it by whole addresses or numbers.
+   * @param held - Of a whole name, the first and the last one the record holds
+   *   in fields of their own ({@link halvesOf}).
    */
-  pseudonymize(generator: PseudonymGenerator, value: unknown, maxLength?: number): unknown {
+  pseudonymize(
+    generator: PseudonymGenerator,
+    value: unknown,
+    maxLength?: number,
+    held?: HalvesOfAName,
+  ): unknown {
     if (value === null || value === undefined) {
       return value;
     }
@@ -364,6 +410,8 @@ export class DeterministicPseudonymizer {
         return this.pick(generator, String(value), FIRST_NAMES);
       case 'lastName':
         return this.pick(generator, String(value), LAST_NAMES);
+      case 'fullName':
+        return this.fullName(halvesOf(String(value), held));
       case 'companyName':
         return this.companyName(String(value));
       case 'phoneE164': {
@@ -457,6 +505,15 @@ export class DeterministicPseudonymizer {
   /** Pick one element of `list` via the base digest, never the value itself. */
   private pick(generator: string, value: string, list: readonly string[]): string {
     return pickedUnlike(value, list, this.digest(generator, value).readUInt32BE(0));
+  }
+
+  /**
+   * A first and a last name for a person's whole one, each what the field that
+   * holds it alone is given: "Marie Durand" becomes what "Marie" and what
+   * "Durand" become, on whatever record.
+   */
+  private fullName({ first, last }: Required<HalvesOfAName>): string {
+    return `${this.pick('firstName', first, FIRST_NAMES)} ${this.pick('lastName', last, LAST_NAMES)}`;
   }
 
   private companyName(value: string): string {

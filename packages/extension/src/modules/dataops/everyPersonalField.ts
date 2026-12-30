@@ -55,11 +55,7 @@ import {
   type PersonalNumberKind,
 } from '@sandforge/shared';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
-import {
-  apiNameWords,
-  holdsSomeonesName,
-  isPersonNameField,
-} from '../../core/precheck/PIIDetector.js';
+import { holdsSomeonesName, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
   isBesideAnAddress,
   readAsAnAddress,
@@ -67,9 +63,11 @@ import {
   type AddressBeside,
   type AddressReading,
 } from './addressWords.js';
+import { isBirthdate } from './birthdateWords.js';
 import { companyTraceOf } from './companyTraces.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { namesAWholePerson } from './personNameWords.js';
+import { isPersonObject, type PersonObjectField } from './personObjects.js';
 import { isCheckbox, untickedCheckbox } from './personalCheckboxes.js';
 import {
   CHECKBOX_PATTERN,
@@ -189,11 +187,20 @@ export function namesAPerson(fieldName: string): boolean {
  * (`namesAWholePerson`). What a verification looks for in the texts of the
  * other records, as a full name of the run. Not a quote's names, a company's
  * as often: an opportunity named after its account held none of a person.
+ *
+ * @param beside - The object's fields, or those a run anonymizes of it: what
+ *   says that the `Name` of an object an admin added is a person's
+ *   (`personObjects`).
  */
-export function namesSomeoneWhole(objectApiName: string, fieldName: string): boolean {
+export function namesSomeoneWhole(
+  objectApiName: string,
+  fieldName: string,
+  beside: readonly PersonObjectField[] = [],
+): boolean {
   return (
     WHOLE_NAMES_IN_ANY_CASE.has(fieldName.toLowerCase()) ||
-    (fieldName === 'Name' && PEOPLE.has(objectApiName.toLowerCase())) ||
+    (fieldName === 'Name' &&
+      (PEOPLE.has(objectApiName.toLowerCase()) || isPersonObject(objectApiName, beside))) ||
     namesAWholePerson(objectApiName, fieldName)
   );
 }
@@ -238,9 +245,6 @@ const COMPANY_NAMES: ReadonlySet<string> = new Set(['Company', 'CompanyName', 'S
 
 /** Types a name, a company or an address part is written in as text. */
 const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encryptedstring']);
-
-/** Types a birthdate is written in, beside a text. */
-const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
 
 /** Types an address part is written in: text, a picked state or country, the coordinates. */
 const ADDRESS_PART_TYPES: ReadonlySet<string> = new Set([
@@ -319,78 +323,6 @@ const ADDRESS_LAST_WORD = new RegExp(
 /** A list so named says where an order stands, pending or shipped, as often as a place. */
 const STATE_OF_AN_ORDER = /(?:^|_)(?:delivery|shipping)_state(?:_?\d+)?$/i;
 
-/** Someone's birth, in a name, in English or in French; read on its words, `patient_dob`, too. */
-const BIRTH = /birth|(?:^|_)(?:dob|born|nee?_le)(?:_|$)|naissance|date_naiss(?:_|$)/i;
-
-/**
- * The same in German, Spanish, Portuguese, Italian, Dutch and Japanese written
- * in Latin letters, and the words a birthday has there. A rebirth is none: "renacimiento", "rinascita".
- */
-const BIRTH_OTHER_LANGUAGES = new RegExp(
-  [
-    'geburts?_?(?:datum|tag)',
-    '(?:^|_)(?:geburt|geboren|geb_datum)(?:_|$)',
-    'geboorte_?(?:datum|dag)',
-    '(?<!re)(?:nacimiento|nascimento)',
-    '(?<!ri)nascita',
-    '(?:^|_)(?:nacid[oa]|nascid[oa]|fec(?:ha)?_nac|data_nasc)(?:_|$)',
-    'cumpleanos|compleanno|seinengappi|tanjou?bi',
-  ].join('|'),
-);
-
-/** What records a birth, whose date is the day it was issued: a certificate, an entry of a register. */
-const BIRTH_RECORD =
-  /certific|certid|partida|(?:^|_)(?:act[ae]|atto|geburtsakte|extrait)(?:_|$)|urkunde|registro/;
-
-/**
- * What is done for a birth, a birthday or a death, whose date is its own: a
- * mail, a card or a present, a leave, a check of the date itself.
- */
-const DONE_FOR_IT = new RegExp(
-  [
-    // A mail or a card, sent.
-    '(?:^|_)(?:e_?mails?|mails?|sms|courriels?|correo|sent|envoi|envoyee?|envio|enviad[oa]|inviat[oa]|gesendet|versendet|verzonden)(?:_|$)',
-    'birthday_(?:cards?|calls?|gifts?|messages?|wish(?:es)?|greetings?|party|bonus|vouchers?|coupons?|discounts?|offers?|campaigns?|reminders?|leave)',
-    'geburtstags_?(?:e_?mail|mail|gruss|gruesse|karte|geschenk|brief|gutschein|rabatt|aktion|anruf|feier)',
-    '(?:^|_)(?:felicitacion(?:es)?|felicitacao|felicitations?|auguri|tarjeta|regalo|cadeau)(?:_|$)',
-    // A leave.
-    '(?:^|_)(?:leave|conges?|permiso|licenca|congedo|urlaub|verlof)(?:_|$)',
-    // The day something was done of the date.
-    '(?:verified|checked|confirmed|updated|modified|changed|recorded|requested)_(?:on|at|date)(?!_of)(?:_|$)',
-  ].join('|'),
-);
-
-/** A company's birthday, the day it was founded: nobody's. */
-const NOBODYS_BIRTHDAY = /(?:^|_)(?:company|store|shop|brand|product|website|club)_birth_?day/;
-
-/** Someone's death. */
-const DEATH = /death_?date|date_of_death/;
-
-/**
- * A birthdate and nothing else, for a text, which may hold a place of birth
- * or what a birthdate was read on.
- */
-const BIRTHDATE_WHOLE = new RegExp(
-  '(?:^|_)(?:dob|birth_?(?:date|day)|date_of_birth|date_(?:de_)?naissance|geburts?_?(?:datum|tag)|' +
-    'fecha_(?:de_)?nacimiento|data_(?:d[ei]_)?(?:nascimento|nascita)|geboorte_?datum|seinengappi)' +
-    '(?:_(?:text|txt|\\d+))?$',
-);
-
-/**
- * Whether a field holds someone's birthdate, or the date of a death, by its
- * name and its type. A name that ends with the birthdate is one whatever
- * comes before, `Certificate_Birth_Date__c`.
- */
-function isBirthdate(name: string, type: string): boolean {
-  const words = apiNameWords(name).join('_');
-  if (NOBODYS_BIRTHDAY.test(words)) return false;
-  if (BIRTHDATE_WHOLE.test(words)) return DATE_TYPES.has(type) || TEXT_TYPES.has(type);
-  if (!DATE_TYPES.has(type) || BIRTH_RECORD.test(words) || DONE_FOR_IT.test(words)) return false;
-  return (
-    BIRTH.test(name) || BIRTH.test(words) || DEATH.test(words) || BIRTH_OTHER_LANGUAGES.test(words)
-  );
-}
-
 /**
  * Whether a person or an integration writes the field: a run can write it
  * too. A describe that does not say — a Forge graph's of an object read
@@ -413,26 +345,33 @@ export interface FieldsBeside {
   address: AddressBeside | 'named';
   /** Whether they hold someone's name, which "Behinderung" is read beside. */
   someone: boolean;
+  /** Whether the object's records are people, whose `Name` is then their own (`isPersonObject`). */
+  person: boolean;
 }
 
 /** What a rule treats is named already: a word that means something else too says what it was named for. */
-export const NAMED_BY_A_RULE: FieldsBeside = { address: 'named', someone: true };
+export const NAMED_BY_A_RULE: FieldsBeside = { address: 'named', someone: true, person: false };
 
 /** Read with nothing beside it: a word that means something else too says nothing. */
 export const READ_ALONE: FieldsBeside = {
   address: { standard: false, named: new Map() },
   someone: false,
+  person: false,
 };
 
 /**
  * What an object's fields say together, read once for all of them, before
  * {@link everythingKindOf} reads each.
  *
+ * @param objectApiName - The object.
  * @param fields - The object's fields, those no run writes among them: what
  *   an object is about shows in what it computes too.
  */
 export function fieldsBeside(
-  fields: ReadonlyArray<Pick<EverythingCandidate, 'name' | 'type' | 'length'>>,
+  objectApiName: string,
+  fields: ReadonlyArray<
+    Pick<EverythingCandidate, 'name' | 'type' | 'length'> & Omit<PersonObjectField, 'type'>
+  >,
 ): FieldsBeside {
   const named = new Map<string, AddressReading>();
   let standard = false;
@@ -447,7 +386,7 @@ export function fieldsBeside(
     if (reading) named.set(field.name.toLowerCase(), reading);
   }
   const someone = holdsSomeonesName(fields.map(({ name, type }) => ({ apiName: name, type })));
-  return { address: { standard, named }, someone };
+  return { address: { standard, named }, someone, person: isPersonObject(objectApiName, fields) };
 }
 
 /**
@@ -455,16 +394,25 @@ export function fieldsBeside(
  * read when a word that means something else too asks for it, and not for each
  * record.
  */
-export function fieldsBesideInRecord(record: Readonly<Record<string, unknown>>): FieldsBeside {
+export function fieldsBesideInRecord(
+  objectApiName: string,
+  record: Readonly<Record<string, unknown>>,
+): FieldsBeside {
   let read: FieldsBeside | undefined;
   const together = (): FieldsBeside =>
-    (read ??= fieldsBeside(Object.keys(record).map((name) => ({ name, type: 'string' }))));
+    (read ??= fieldsBeside(
+      objectApiName,
+      Object.keys(record).map((name) => ({ name, type: 'string' })),
+    ));
   return {
     get address() {
       return together().address;
     },
     get someone() {
       return together().someone;
+    },
+    get person() {
+      return together().person;
     },
   };
 }
@@ -540,6 +488,7 @@ export function everythingKindOf(
     if (namesAParty(field.name) || namesSomeoneWhole(objectApiName, field.name)) {
       return 'person_name';
     }
+    if (field.name === 'Name' && beside.person) return 'person_name';
   }
   const number = personalNumberOf(field.name, type, field);
   if (number) return NUMBER_KINDS[number];
@@ -687,7 +636,7 @@ export function everyPersonalField(
   classified?: ReadonlyMap<string, ClassifiedField>,
 ): PersonalDataField[] {
   const listed = new Set(named.map((n) => n.field.name.toLowerCase()));
-  const beside = fieldsBeside(fields);
+  const beside = fieldsBeside(objectApiName, fields);
   const all: PersonalDataField[] = named
     .filter(
       (found) =>
@@ -744,7 +693,7 @@ export function everythingFieldNames(
   named: readonly string[],
 ): string[] {
   const listed = new Set(named.map((n) => n.toLowerCase()));
-  const beside = fieldsBeside(fields);
+  const beside = fieldsBeside(objectApiName, fields);
   return fields
     .filter(
       (f) =>
@@ -825,7 +774,7 @@ export function shortTextsOf<F extends ShortTextCandidate>(
   keys: readonly string[] = [],
 ): F[] {
   const out = new Set([...named, ...keys].map((name) => name.toLowerCase()));
-  const beside = fieldsBeside(fields);
+  const beside = fieldsBeside(objectApiName, fields);
   return fields.filter(
     (field) =>
       SHORT_TEXT_TYPES.has(field.type.toLowerCase()) &&
@@ -858,5 +807,26 @@ export function addressPartsOf(
   return everyPersonalField(objectApiName, fields, named).filter(
     ({ field, pattern }) =>
       pattern === KIND_PATTERN.address && !already.has(field.name.toLowerCase()),
+  );
+}
+
+/**
+ * The `Name` of an object an admin added whose records are people, where
+ * nothing named it yet: a template that masks a first and a last name still
+ * leaves the two together there.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param named - The fields the detector or the org's classification named on it.
+ */
+export function nameOfItsPeople(
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  named: readonly PersonalDataField[],
+): PersonalDataField[] {
+  if (!isPersonObject(objectApiName, fields)) return [];
+  if (named.some(({ field }) => field.name === 'Name')) return [];
+  return everyPersonalField(objectApiName, fields, named).filter(
+    ({ field }) => field.name === 'Name',
   );
 }

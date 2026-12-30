@@ -47,7 +47,7 @@ import { ForgeExecutionTable } from './ForgeExecutionTable';
 import { ForgeViewToggle } from './ForgeViewToggle';
 import { clonesWholeOrg } from './forgeRunConfig';
 import { stoppedRunWords } from './stoppedRunWords';
-import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
+import { OptOutsLeft, OrgClassificationNotes, PersonObjectsTaken } from './OrgClassificationNotes';
 import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 import { LeftOutByYou } from './LeftOutByYou';
 import { useRefusalText } from '../../hooks/useRefusalText';
@@ -391,6 +391,7 @@ export const ForgeExecution: React.FC = () => {
       {reviewSkipped && <TemplateSetAsideNote />}
       {reviewSkipped && <OrgClassificationNotes graph={graph} />}
       {reviewSkipped && anonymizes && <OptOutsLeft graph={graph} />}
+      {reviewSkipped && anonymizes && <PersonObjectsTaken graph={graph} />}
 
       {/* A simulation goes through every stage a real run does and writes
           nothing: said before a single count, which is otherwise a real run's. */}

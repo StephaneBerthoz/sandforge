@@ -239,6 +239,13 @@ export interface SyncAnonymizationReport {
    * unticks the others, as the copy would say they chose otherwise.
    */
   optOuts?: Record<ApiName, string[]>;
+  /**
+   * The objects an admin added whose records are people by their own fields, a
+   * first or last name, a birthdate, a private email or phone: their `Name` is
+   * replaced as a person's whole name,
+   * the one of the first and last names beside it. Absent when there is none.
+   */
+  personObjects?: ApiName[];
   /** The values replaced, in a run. Absent from a simulation, which writes none. */
   values?: number;
   /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */

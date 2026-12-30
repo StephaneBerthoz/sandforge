@@ -391,6 +391,7 @@ describe('what a replay says beside its plan', () => {
             ],
             peopleNamedByTarget: [{ object: 'Contact', people: 2 }],
             optOuts: ['Contact.Refus_Contact__c'],
+            personObjects: ['Patient__c'],
             shortTexts: ['Contact.Badge_Note__c', 'Task.Subject'],
             heldInKeys: { Contact: { Legacy_Id__c: 1200 } },
             classified: ['Contact.Badge__c'],
@@ -418,6 +419,9 @@ describe('what a replay says beside its plan', () => {
     );
     expect(said['opt-outs'].text).toBe(
       'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), replayed as the checkpoint holds them: Contact.Refus_Contact__c. Unticked, the record would say they chose otherwise.',
+    );
+    expect(said['person-objects'].text).toMatch(
+      /^Replaced as a person's name: Patient__c\.Name\. The object has a first or last name, /,
     );
     expect(said['masked-classified'].text).toBe(
       'Classified as personal by the org, masked: Contact.Badge__c.',

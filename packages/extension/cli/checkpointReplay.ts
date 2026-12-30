@@ -87,6 +87,7 @@ import {
   acceptUnreadClassificationOf,
   type AcceptUnreadClassificationArgs,
 } from './acceptUnreadClassification.js';
+import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
@@ -758,6 +759,7 @@ export function replayMaskingLines(
   lines.push(...peopleNotReadByAReplayLines(masked.peopleNotRead, info.target.name));
   lines.push(...peopleNamedByTheTargetLines(masked.peopleNamedByTarget, info.target.name));
   lines.push(...choicesLeftLine(masked.optOuts ?? []));
+  lines.push(...peopleByTheirFieldsLine(masked.personObjects ?? []));
   return lines;
 }
 

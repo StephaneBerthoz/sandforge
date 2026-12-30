@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { AnonymizationEngine } from './AnonymizationEngine.js';
+import type { RuleOnItsField } from './fieldTakes.js';
 import { PeopleOfTheRows, textsFirst, type MaskedObject } from './peopleOfTheRows.js';
 
 type Row = Record<string, unknown>;
@@ -77,14 +78,21 @@ const DESCRIBED: Record<string, { fields: Array<{ name: string; referenceTo?: st
       { name: 'ContactId', referenceTo: ['Contact'] },
       { name: 'Met__c', referenceTo: ['Lead', 'Contact'] },
       { name: 'AccountId', referenceTo: ['Account'] },
+      { name: 'Patient__c', referenceTo: ['Patient__c'] },
     ],
   },
+  Patient__c: { fields: [] },
 };
 Object.assign(DESCRIBED, {
   Task: { fields: [{ name: 'WhoId', referenceTo: ['Contact'] }] },
   Account: { fields: [{ name: 'OwnerId', referenceTo: ['User'] }] },
 });
-const PREFIX: Record<string, string> = { Contact: '003', Lead: '00Q', Case: '500' };
+const PREFIX: Record<string, string> = {
+  Contact: '003',
+  Lead: '00Q',
+  Case: '500',
+  Patient__c: 'a01',
+};
 
 /** The people of a run over that org, with the names it writes over theirs. */
 function peopleOf(
@@ -356,6 +364,35 @@ describe('PeopleOfTheRows', () => {
     }
   });
 
+  it('takes out, in a run that masks the recognized personal fields, whoever an admin’s object names by its Name', async () => {
+    const PATIENT = 'a01000000000001AAA';
+    const NAME: RuleOnItsField[] = [
+      { ...rule('Patient__c', 'Name', 'fake'), takes: { type: 'string' }, namePart: 'wholeName' },
+      { ...rule('Patient__c', 'DOB__c', 'nullify'), takes: { type: 'date' } },
+    ];
+    const cases = [caseOf(1, 'Vu avec Marie Durand', { Patient__c: PATIENT })];
+    const named = async (everyone: boolean): Promise<unknown[]> => {
+      const org = orgOf(cases);
+      org.rows['Patient__c'] = [{ Id: PATIENT, Name: 'Marie Durand', DOB__c: '1984-02-09' }];
+      const { subjects } = peopleOf(
+        org,
+        [
+          { objectApiName: 'Case', rules: TEXT },
+          { objectApiName: 'Patient__c', rules: NAME },
+        ],
+        undefined,
+        everyone,
+      );
+      return subjects(readOf(cases));
+    };
+
+    const [written] = await named(true);
+    expect(written).toMatch(/^Vu avec \S+ \S+$/);
+    expect(written).not.toMatch(/Marie|Durand/);
+    // Under rules someone wrote, a Name is what they say it is.
+    expect(await named(false)).toEqual(['Vu avec Marie Durand']);
+  });
+
   it('knows the people of the rows themselves by the names they hold, before any is written', async () => {
     const rules = [...PERSON('Contact'), rule('Contact', 'Description', 'redact')];
     const contacts = [
@@ -563,6 +600,12 @@ describe('textsFirst', () => {
 
   it('puts the people last where another object has a text to redact, each in the order it came', () => {
     expect(order(contact, lead, account, texts)).toEqual(['Account', 'Case', 'Contact', 'Lead']);
+  });
+
+  it('puts among them an object named by its Name, which its own fields say is a person', () => {
+    const patient = of('Patient__c', ['Name', 'fake'], ['DOB__c', 'nullify']);
+    const invoice = of('Invoice__c', ['Name', 'fake'], ['DOB__c', 'nullify']);
+    expect(order(patient, invoice, texts)).toEqual(['Invoice__c', 'Case', 'Patient__c']);
   });
 
   it('keeps the order where no other object has one', () => {

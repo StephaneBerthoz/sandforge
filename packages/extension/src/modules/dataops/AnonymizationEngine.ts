@@ -28,6 +28,7 @@ import { withItsCompany } from './companiesOfTheRows.js';
 import { isLookedForInOneLine, readsAsOneLine } from './oneLineTextsInPlace.js';
 import { isOfCompaniesAlone, withOwnNames } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
+import { withNameParts } from './personNameParts.js';
 import { numberAsTyped } from './madeUpNumbers.js';
 import { madeUpSender } from './senderNames.js';
 import { redactShortText } from './shortTextRedaction.js';
@@ -53,12 +54,13 @@ function personaFieldOf(objectApiName: string, fieldApiName: string): PersonaPar
   return undefined;
 }
 
-/** The part of a persona a rule writes: its field's, or a part of a custom address of the person. */
+/** The part of a persona a rule writes: the one it says, its field's, or a part of a custom address of the person. */
 function personaPartIn(
-  { objectApiName, fieldApiName }: DataOpsAnonymizationRule,
+  { objectApiName, fieldApiName, namePart }: RuleOnItsField,
   everything: boolean,
 ): PersonaPart | undefined {
   return (
+    namePart ??
     personaFieldOf(objectApiName, fieldApiName) ??
     (everything ? partOfAPersonsAddress(objectApiName, fieldApiName) : undefined)
   );
@@ -78,7 +80,7 @@ function personaPartIn(
 function knownValuesOf(
   original: Record<string, unknown>,
   masked: Record<string, unknown>,
-  rules: readonly DataOpsAnonymizationRule[],
+  rules: readonly RuleOnItsField[],
   everything: boolean,
 ): KnownValue[] {
   return rules.flatMap((rule) => {
@@ -108,6 +110,7 @@ function knownValuesOf(
         masked: written === null || written === undefined ? null : String(written),
         // Its field said: of its values, a text keeps a first name alone where it is a word.
         field,
+        ...(rule.namePart === 'wholeName' ? { whole: true as const } : {}),
       },
     ];
   });
@@ -348,13 +351,14 @@ export class AnonymizationEngine {
     lengths?: ReadonlyMap<string, number>,
     around?: NamesAround,
   ): Record<string, unknown>[] {
-    const ordered = ownEmailFirst(rules);
+    const told = this.everything ? withNameParts(rules) : rules;
+    const ordered = ownEmailFirst(told);
     return records.map((record) => {
       const copy = { ...record };
       // Every field of a record must draw from the same persona, or a "fake"
       // Contact ends up with one person's name and another's email.
       const recordId = String(record['Id'] ?? record['id'] ?? '');
-      const names = namesHeldBy(record);
+      const names = namesHeldBy(record, told);
       const redacted: RuleOnItsField[] = [];
       for (const rule of ordered) {
         if (!(rule.fieldApiName in copy)) continue;
@@ -383,7 +387,7 @@ export class AnonymizationEngine {
         }
       }
       if (redacted.length > 0) {
-        const known = knownValuesOf(record, copy, rules, this.everything);
+        const known = knownValuesOf(record, copy, told, this.everything);
         const emptied = emptiedLinksOf(record, copy, rules);
         for (const rule of redacted) {
           const read = record[rule.fieldApiName];
@@ -465,13 +469,13 @@ export class AnonymizationEngine {
    */
   applyRule(
     value: unknown,
-    rule: DataOpsAnonymizationRule,
+    rule: RuleOnItsField,
     recordId = '',
     length?: number,
     names: HeldNames = namesHeldBy({ [rule.fieldApiName]: value }),
   ): unknown {
     const handlers: Partial<
-      Record<AnonymizationMethod, (v: unknown, r: DataOpsAnonymizationRule) => unknown>
+      Record<AnonymizationMethod, (v: unknown, r: RuleOnItsField) => unknown>
     > = {
       mask: (v, r) => this.applyMask(v, r),
       hash: (v, r) => this.applyHash(v, r, length),
@@ -627,7 +631,7 @@ export class AnonymizationEngine {
    */
   private applyFake(
     value: unknown,
-    rule: DataOpsAnonymizationRule,
+    rule: RuleOnItsField,
     recordId: string,
     names: HeldNames,
     maxLength?: number,

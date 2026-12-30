@@ -448,10 +448,11 @@ replay:
                                  required of a checkpoint of a Partial Copy, a Full or a Staging
                                  sandbox, told by its data storage and its mark
   --anonymize-everything         mask, and account and company names, an assistant's name, a name
-                                 in a field such as Spouse_Name__c, websites, the rest of most
-                                 addresses, a person's number in a Number field such as Mobile__c
-                                 and a birthdate under a name such as Born_On__c too, and
-                                 in the texts the full names of the replay's other people; an
+                                 in a field such as Spouse_Name__c, the Name of a custom object
+                                 whose own fields say its records are people, websites, the rest
+                                 of most addresses, a person's number in a Number field such as
+                                 Mobile__c and a birthdate under a name such as Born_On__c too,
+                                 and in the texts the full names of the replay's other people; an
                                  External ID or a field the other org holds unique is a key: as
                                  read, and named when it holds personal data;
                                  SANDFORGE_ANONYMIZATION=everything does the same, and a value

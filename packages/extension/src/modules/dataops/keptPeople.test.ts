@@ -320,6 +320,45 @@ describe('KeptPeople.takeFrom', () => {
   });
 });
 
+describe('the Name of an object whose own fields say its records are people', () => {
+  const PATIENT = 'a01000000000001AAA';
+  const taken = (everyForm: boolean, object = 'Patient__c'): KeptPeople => {
+    const held = new KeptPeople(undefined, everyForm);
+    held.takeFrom(object, { Id: PATIENT, Name: 'Astrid Lindqvist', DOB__c: '1984-02-09' }, [
+      'Name',
+      'DOB__c',
+    ]);
+    return held;
+  };
+
+  it('is a person’s in a masking of the recognized personal fields, and no name in another', () => {
+    const about = { Id: CASE, Patient__c: PATIENT };
+    expect(taken(true).heldIn('Vu avec Astrid Lindqvist', { Id: CASE })).toBe(true);
+    expect(taken(true).heldIn('Rappeler Lindqvist', about)).toBe(true);
+    expect(taken(true).holds('Patient__c')).toBe(true);
+    for (const none of [taken(false), taken(true, 'Pet__c')]) {
+      expect(none.heldIn('Vu avec Astrid Lindqvist', about)).toBe(false);
+    }
+  });
+
+  it('is set aside as the masking wrote it', () => {
+    const held = taken(true);
+    const other = 'a01000000000002AAA';
+    held.takeFrom('Patient__c', { Id: other, Name: 'Robin Hale', DOB__c: '1990-01-01' }, [
+      'Name',
+      'DOB__c',
+    ]);
+    const now = { Id: PATIENT, Name: 'Robin Hale', DOB__c: null };
+    held.readBack('Patient__c', now, ['Name', 'DOB__c'], {
+      Name: 'Astrid Lindqvist',
+      DOB__c: '1984-02-09',
+    });
+    const about = { Id: CASE, Patient__c: PATIENT };
+    expect(held.heldIn('Hale called', about, { before: 'Lindqvist called' })).toBe(false);
+    expect(held.heldIn('Lindqvist called', about, { before: 'Lindqvist called' })).toBe(true);
+  });
+});
+
 describe('a masking of rules someone wrote', () => {
   it('is read as those rules read a text: two names run together are one word, and what a hyphen joins to them a name', () => {
     const held = people([CONTACT, 'Zelmirande', 'Quorvath']);

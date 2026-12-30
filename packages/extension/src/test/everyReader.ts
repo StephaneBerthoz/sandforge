@@ -50,6 +50,7 @@ const described = (field: ReadField): DescribedField => ({
   filterable: true,
   ...field,
   label: field.label ?? field.name,
+  ...(field.name === 'Name' ? { nameField: true } : {}),
 });
 
 const ID = '003000000000001AAA';

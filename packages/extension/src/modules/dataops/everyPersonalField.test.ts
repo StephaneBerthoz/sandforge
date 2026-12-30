@@ -833,7 +833,7 @@ describe('isAddressPartNamed', () => {
 describe('fieldsBeside', () => {
   const alone = field('Direccion__c', 'string');
   const kindsOf = (fields: DescribedField[]) => {
-    const beside = fieldsBeside(fields);
+    const beside = fieldsBeside('X__c', fields);
     return Object.fromEntries(fields.map((f) => [f.name, kindBeside('X__c', f, beside)]));
   };
 
@@ -866,7 +866,7 @@ describe('fieldsBeside', () => {
       { Ort__c: 'Köln', PLZ__c: '50667', Status__c: 'Neu' },
       { ownKeys: (held) => ((read += 1), Reflect.ownKeys(held)) },
     );
-    const beside = fieldsBesideInRecord(record);
+    const beside = fieldsBesideInRecord('X__c', record);
     expect(isAddressPartNamed('PLZ__c', 'string', beside)).toBe(true);
     expect(isAddressPartNamed('Status__c', 'string', beside)).toBe(false);
     expect(read).toBe(0);

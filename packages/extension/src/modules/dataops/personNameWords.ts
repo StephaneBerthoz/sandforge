@@ -369,3 +369,17 @@ export function namesAWholePerson(objectApiName: string, apiName: string): boole
   if (reading === 'part') return !objectReadingOf(objectApiName).program;
   return reading === 'person';
 }
+
+/** Whether a word is someone's in one of these languages, "patient", "Kundin", "empleado". */
+export function saysAPerson(word: string): boolean {
+  return VOCABULARIES.some((vocabulary) => vocabulary.get(word) === 'P');
+}
+
+/**
+ * Whether an object's records are things, or what a program writes or reads,
+ * by the words of its API name: a product, a vehicle, an integration's log.
+ */
+export function isOfThingsOrOfAProgram(objectApiName: string): boolean {
+  const { things, program } = objectReadingOf(objectApiName);
+  return things || program;
+}

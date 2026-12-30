@@ -58,6 +58,7 @@ import {
   NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { addressPartOfRule } from '../dataops/personAddress.js';
+import type { PersonNamePart } from '../dataops/personNameParts.js';
 import { nameOfAddressRule } from '../dataops/senderNames.js';
 import { takesOf } from '../dataops/fieldTakes.js';
 import { USERS_LEFT_NAMED } from '../dataops/namesInTexts.js';
@@ -100,6 +101,13 @@ export interface PIIFieldInfo extends NumberRoom {
   compoundFieldName?: string;
   /** A checkbox's label: what the mode tells one that says something of a person by. */
   label?: string;
+  /**
+   * In the mode `everything`, what the field takes of the person made up for a
+   * record that is someone, on an object an admin added (`personNamePartsOf`):
+   * told with the field, since one read to name its person alone is read
+   * without those that say so.
+   */
+  namePart?: PersonNamePart;
 }
 
 /** A method for some PII categories; a category left out takes its default. */
@@ -1097,7 +1105,11 @@ export class ForgeAnonymizer {
         // digest in a card's expiry date cost the row.
         method: takesNoText(field.type) ? ('nullify' as const) : categoryRules[category],
         ...(everything === true
-          ? { ...addressPartOfRule(objectApiName, field.name), ...nameOfAddressRule(field.name) }
+          ? {
+              ...addressPartOfRule(objectApiName, field.name),
+              ...nameOfAddressRule(field.name),
+              ...(field.namePart ? { namePart: field.namePart } : {}),
+            }
           : {}),
         // Its type alone says a checkbox is unticked, not emptied.
         ...(field.type === 'boolean' ? { fieldType: field.type } : {}),

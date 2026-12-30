@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { Badge } from '../../components/ui/Badge';
+import { PersonObjectsLine } from '../shared/PersonObjectsLine';
 import { OtherObjects } from './OtherObjects';
 import { ruleTypeLabel } from './ruleTypeLabel';
 import { objectReasonWords, reasonInPassing } from './dataOpsRefusal';
@@ -110,6 +111,11 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
           {t('dataops.automatic.optOuts', { fields: fieldsOf(plan.optOuts) })}
         </span>
       )}
+      <PersonObjectsLine
+        objects={plan.personObjects}
+        testId="automatic-plan-person-objects"
+        className=""
+      />
       {plan.keysLeft && plan.keysLeft.length > 0 && (
         <span data-testid="automatic-plan-keys-left">
           {t('dataops.automatic.keysLeft', { fields: fieldsOf(plan.keysLeft) })}

@@ -603,6 +603,16 @@ describe('Step4_Review', () => {
     );
   });
 
+  it('names the objects whose Name is replaced as a person’s', () => {
+    const { rerender } = render(<Step4Review {...defaultProps} />);
+    expect(screen.queryByTestId('step4-person-objects')).toBeNull();
+
+    rerender(<Step4Review {...defaultProps} personObjects={['Patient__c']} />);
+    expect(screen.getByTestId('step4-person-objects').textContent).toMatch(
+      /^Replaced as a person's name: Patient__c\.Name\. /,
+    );
+  });
+
   it('says the fields only the source org classifies are anonymized too, and the objects it refused to say', () => {
     render(
       <Step4Review

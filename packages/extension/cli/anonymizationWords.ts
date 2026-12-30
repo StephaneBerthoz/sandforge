@@ -12,6 +12,7 @@
 
 import {
   ANONYMIZE_EVERYTHING_FLAG,
+  personObjectsOf,
   type ForgeClassificationRead,
   type ForgeCopiedAsRead,
   type ForgeGraph,
@@ -25,6 +26,7 @@ import {
 } from '../src/modules/dataops/everyPersonalField.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { FieldsSeenEmpty } from '../src/modules/forge/fieldsHoldingNothing.js';
+import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import { ownOptionWords } from './relayWords.js';
 
 /** What a run in a mode replaces, and what it leaves. */
@@ -49,15 +51,15 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
     left:
       'account and company names, their websites, ticker symbols and D-U-N-S numbers, the name of ' +
       "an assistant, of an email's sender or on a quote, a name in a field such as " +
-      'Spouse_Name__c, the rest of the addresses, a birthdate in a field such as Born_On__c, the ' +
-      'words typed in a phone field, such as "see Mrs Martin", a phone or an identity number in ' +
+      'Spouse_Name__c, the Name of a custom object, the rest of the addresses, a birthdate in a ' +
+      'field such as Born_On__c, the words typed in a phone field, such as "see Mrs Martin", a phone or an identity number in ' +
       'most Number fields, Mobile__c among them, every text whatever it holds, and any field ' +
       'SandForge does not recognize',
   },
   everything: {
     replaced:
-      'the names of people and accounts, emails, phone numbers, the words typed in a phone ' +
-      'field, birthdates, addresses, websites, a phone, a social security, a passport, a card or ' +
+      'the names of people and accounts, the Name of a custom object whose own fields say its ' +
+      'records are people, emails, phone numbers, the words typed in a phone field, birthdates, addresses, websites, a phone, a social security, a passport, a card or ' +
       'a bank account number held in a Number field, ' +
       'what the source org classifies as personal, and, in texts, emails, phone numbers, the IP ' +
       "addresses of the long ones, the record's own names, the full names of the other people the " +
@@ -80,6 +82,7 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
  */
 export const EVERYTHING_ADDS =
   "account and company names, an assistant's name, a name in a field such as Spouse_Name__c, " +
+  'the Name of a custom object whose own fields say its records are people, ' +
   "websites, the rest of most addresses, a person's number in a Number field such as Mobile__c " +
   'and a birthdate under a name such as Born_On__c';
 
@@ -224,41 +227,48 @@ export function fieldPathsOf(fields: Readonly<Record<string, readonly string[]>>
 
 /** What a clone that anonymizes copies as the source holds it, of its graph and its choices. */
 export async function cloneAnonymizationOf(
-  graph: Parameters<typeof personalFieldsCopiedOf>[0] & ChoicesGraph,
+  graph: Parameters<typeof personalFieldsCopiedOf>[0] &
+    ChoicesGraph & { readonly nodes: Parameters<typeof personObjectsOf>[0] },
   fieldsOf: Parameters<typeof personalFieldsCopiedOf>[1],
   run: CopyingRun,
 ): Promise<CloneAnonymization> {
   const optOuts = optOutsCopiedOf(graph, run);
   const copied = await personalFieldsCopiedOf(graph, fieldsOf, run);
+  const personObjects = personObjectsOf(graph.nodes, run.fieldExclusions);
   return {
     mode: run.anonymizationMode,
     copied,
     ...(Object.keys(copied).length > 0 ? { seen: new FieldsSeenEmpty(copied) } : {}),
     ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
+    ...(personObjects.length > 0 ? { personObjects } : {}),
   };
 }
 
 /**
  * What `--json` says of the fields a clone copies as they are: their names,
  * by object, and, once the run has read its rows, those no row it read held
- * anything in, which whoever names a few of them names last.
+ * anything in, which whoever names a few of them names last. And the objects
+ * whose `Name` it replaces as a person's, by their own fields.
  */
 export function personalFieldsCopiedJson(anonymization: CloneAnonymization | undefined): {
   personalFieldsCopied?: CloneAnonymization['copied'];
   personalFieldsEmpty?: Record<string, string[]>;
+  personObjects?: readonly string[];
 } {
   if (!anonymization) return {};
   const personalFieldsEmpty = anonymization.seen?.empty() ?? {};
   return {
     personalFieldsCopied: anonymization.copied,
     ...(Object.keys(personalFieldsEmpty).length > 0 ? { personalFieldsEmpty } : {}),
+    ...(anonymization.personObjects ? { personObjects: anonymization.personObjects } : {}),
   };
 }
 
 /**
- * The lines of {@link cloneAnonymizationOf}: the fields it copies as they are
- * and, in one line, the checkboxes that say what a person chose, but for
- * those the lines of the org's classification have named already.
+ * The lines of {@link cloneAnonymizationOf}: the fields it copies as they are,
+ * in one line the checkboxes that say what a person chose, but for those the
+ * lines of the org's classification have named already, and the objects whose
+ * `Name` it replaces as a person's.
  */
 export function cloneAnonymizationLines(
   graph: ChoicesGraph,
@@ -272,6 +282,7 @@ export function cloneAnonymizationLines(
   return [
     ...copiedFieldsLines(anonymization, run),
     ...choicesLeftLine(fieldPathsOf(Object.fromEntries(byName))),
+    ...peopleByTheirFieldsLine(anonymization.personObjects ?? []),
   ];
 }
 
@@ -294,6 +305,11 @@ export interface CloneAnonymization {
    * {@link optOutsCopiedOf}. Absent when it copies none.
    */
   optOuts?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * The objects whose `Name` it replaces as a person's, by their own fields:
+   * {@link personObjectsOf}. Absent when there is none.
+   */
+  personObjects?: readonly string[];
   /** Of a run `--resume` takes up, what the records already written hold as the source does. */
   copiedAsReadBefore?: ForgeCopiedAsRead;
 }
@@ -464,10 +480,12 @@ export function anonymizationOfPlan(
   const ofWritten = (fields: Readonly<Record<string, readonly string[]>>) =>
     Object.fromEntries(Object.entries(fields).filter(([object]) => written.has(object)));
   const optOuts = ofWritten(anonymization.optOuts ?? {});
+  const personObjects = (anonymization.personObjects ?? []).filter((o) => written.has(o));
   return {
     mode: anonymization.mode,
     copied: ofWritten(anonymization.copied),
     ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
+    ...(personObjects.length > 0 ? { personObjects } : {}),
   };
 }
 

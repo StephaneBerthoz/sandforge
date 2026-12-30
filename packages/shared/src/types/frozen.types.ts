@@ -2178,6 +2178,13 @@ export interface FrozenRulesDraftResult {
    * named, not changed.
    */
   keptButPersonal: string[];
+  /**
+   * The objects an admin added whose records are people by their own fields, a
+   * first or last name, a birthdate, a private email or phone, and to whose
+   * `Name` the draft gave a rule: a person's whole name. Absent when there is
+   * none.
+   */
+  personObjects?: string[];
   /** The objects the org would not describe or classify: drafted from what was read. */
   unread: FrozenRulesUnreadObject[];
   /** Tooling requests its read of the classification sent. */

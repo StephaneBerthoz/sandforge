@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { ForgeClassificationRead, ForgeConfig, ForgeGraph } from '@sandforge/shared';
 import '../../i18n';
 import { useForgeStore } from '../../stores/useForgeStore';
-import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
+import { OptOutsLeft, OrgClassificationNotes, PersonObjectsTaken } from './OrgClassificationNotes';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -164,5 +164,42 @@ describe('OptOutsLeft', () => {
     render(<OptOutsLeft graph={graph} />);
     render(<OptOutsLeft graph={null} />);
     expect(left()).toBeUndefined();
+  });
+});
+
+describe('PersonObjectsTaken', () => {
+  const said = (): string | undefined =>
+    screen.queryByTestId('anonymization-person-objects')?.textContent ?? undefined;
+  /** The graph of a run of patients, whose own fields say that each is a person. */
+  const patients = (anonymizeFields: string[]): ForgeGraph => ({
+    ...graphOf(),
+    nodes: graphOf().nodes.map((node) => ({
+      ...node,
+      objectApiName: 'Patient__c',
+      piiFields: ['Name', 'DOB__c'],
+      piiFieldFacts: {
+        Name: { type: 'string', ofItsPeople: true as const },
+        DOB__c: { type: 'date' },
+      },
+      anonymizeFields,
+    })),
+  });
+
+  beforeEach(() => {
+    useForgeStore.getState().reset();
+    useForgeStore.getState().setConfig(CONFIG);
+  });
+
+  it('names the object whose Name the run replaces as a person’s', () => {
+    render(<PersonObjectsTaken graph={patients(['Name', 'DOB__c'])} />);
+    expect(said()).toMatch(/^Replaced as a person's name: Patient__c\.Name\. /);
+  });
+
+  it('says nothing of a Name taken out of the selection or left out of the rows, nor of no graph', () => {
+    render(<PersonObjectsTaken graph={patients(['DOB__c'])} />);
+    render(<PersonObjectsTaken graph={null} />);
+    useForgeStore.getState().setConfig({ ...CONFIG, fieldExclusions: { Patient__c: ['Name'] } });
+    render(<PersonObjectsTaken graph={patients(['Name', 'DOB__c'])} />);
+    expect(said()).toBeUndefined();
   });
 });

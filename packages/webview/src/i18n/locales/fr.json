@@ -11310,6 +11310,8 @@
       "line_other": "{{object}}.{{field}} : données personnelles sur {{formatted}} enregistrements",
       "why": "Un ID externe, ou un champ que l'une des deux orgs tient unique, est une clé par laquelle une écriture retrouve des enregistrements : il garde la valeur de la source. Pour en faire remplacer un, classez-le comme personnel dans l'org source (Setup, Compliance Categorization), puis relancez."
     },
+    "personObjects_one": "Remplacé comme le nom d'une personne : {{fields}}. L'objet a un prénom, un nom de famille, une date de naissance, un e-mail ou un téléphone personnel, ce qui dit que ses enregistrements sont des personnes. Un numéro saisi dans ce champ est remplacé aussi.",
+    "personObjects_other": "Remplacés comme des noms de personnes : {{fields}}. Chaque objet a un prénom, un nom de famille, une date de naissance, un e-mail ou un téléphone personnel, ce qui dit que ses enregistrements sont des personnes. Un numéro saisi dans ces champs est remplacé aussi.",
     "namesInTexts": {
       "title": "Noms dans les textes",
       "read": "Chaque texte a aussi été lu à la recherche des noms de l'exécution : {{people}} par prénom et nom, et {{companies}} sur les enregistrements qui leur sont liés. Restent le prénom ou le nom de famille seul d'une personne que l'enregistrement ne concerne pas, sauf un nom de famille précédé d'une civilité comme « Mme », et le nom d'une personne que l'exécution ne copie pas et vers qui aucun de ses enregistrements ne pointe.",

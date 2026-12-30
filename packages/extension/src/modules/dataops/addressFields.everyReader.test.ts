@@ -23,7 +23,7 @@ describe('an address named in another language', () => {
   it.each(OBJECTS.map((o) => [`${o.object}: ${o.says}`, o] as const))(
     '%s',
     (_, { object, fields, taken }) => {
-      const beside = fieldsBeside(fields);
+      const beside = fieldsBeside(object, fields);
       const read = fields.filter((field) => everythingKindOf(object, field, beside) === 'address');
       expect(read.map(({ name }) => name)).toEqual(taken);
     },

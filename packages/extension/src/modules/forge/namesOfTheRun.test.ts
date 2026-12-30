@@ -173,6 +173,47 @@ describe('nameFieldsOf', () => {
   });
 });
 
+describe('the Name of an object whose own fields say its records are people', () => {
+  const PATIENT = [field('Name'), field('DOB__c', { type: 'date' })];
+  const asPatient = (object: string, everything: boolean): AnonymizedAs =>
+    anonymizedAs(
+      { ...NO_FIELDS, ...(everything ? { everything } : {}) },
+      object,
+      ['Name', 'DOB__c'],
+      PATIENT,
+      {},
+    );
+
+  it('is the one of the person, everything asked for, and of nobody otherwise', () => {
+    expect(nameFieldsOf(asPatient('Patient__c', true))).toEqual({ whole: ['Name'], own: 'Name' });
+    expect(nameFieldsOf(asPatient('Patient__c', false))).toEqual({ whole: [] });
+    expect(nameFieldsOf(asPatient('Pet__c', true))).toEqual({ whole: [] });
+  });
+
+  it('is read before the first write, and written in a text as on the record', async () => {
+    const row = { Id: 'a01000000000001AAA', Name: 'Marie Durand', DOB__c: '1984-02-09' };
+    const pages = vi.fn(async function* pages(object: string) {
+      yield object === 'Patient__c'
+        ? [row]
+        : [{ ...row, Id: 'a02000000000001AAA', Name: 'Rex Roy' }];
+    });
+    const names = new NamesOfTheRun(anonymize);
+    await names.readAhead([{ objectApiName: 'Patient__c' }, { objectApiName: 'Pet__c' }], {
+      copied: () => true,
+      describe: async () => [field('Id'), ...PATIENT],
+      as: (object) => asPatient(object, true),
+      pages,
+      query: async () => [],
+      prefixOf: async () => undefined,
+      perRequest: () => 2_000,
+      stopped: () => false,
+    });
+
+    expect(pages.mock.calls.map(([object]) => object)).toEqual(['Patient__c']);
+    expect(found(names, 'Vu avec Marie Durand et Rex Roy')).toEqual([`Name-${row.Id}`]);
+  });
+});
+
 describe('NamesOfTheRun', () => {
   it('writes in a text what the run writes on the record, under the name a mapping gives the field', () => {
     const names = new NamesOfTheRun(anonymize);

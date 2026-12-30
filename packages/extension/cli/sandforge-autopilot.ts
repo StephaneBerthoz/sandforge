@@ -297,6 +297,7 @@ import {
 import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
 import { heldInKeysLines } from '../src/modules/dataops/keysHolding.js';
+import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import { encryptedLeftOutLines } from './clone/fieldsLeftEmpty.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
 import {
@@ -340,7 +341,9 @@ Options:
                          fields the detector names (the first and last names of
                          people among them) and those the org classifies, and
                          account and company names, an assistant's name, a
-                         name in a field such as Spouse_Name__c, websites, the
+                         name in a field such as Spouse_Name__c, the Name of a
+                         custom object whose own fields say its records are
+                         people, websites, the
                          rest of most addresses, a person's number in a Number
                          field such as Mobile__c and a birthdate under a name
                          such as Born_On__c, and the long texts, replaced whole. It
@@ -2528,8 +2531,9 @@ export function personAccountLines(personAccounts: ReadonlyMap<string, number>):
 
 /**
  * What the plan anonymizes, on which person objects it finds no rule for a
- * name, an email or a phone, and the checkboxes that say something of a person
- * it copies as they are. Exported so it can be tested.
+ * name, an email or a phone, the checkboxes that say something of a person it
+ * copies as they are, and the objects whose `Name` it replaces as a person's.
+ * Exported so it can be tested.
  */
 export function anonymizationLines(plan: ExecutionPlan): string[] {
   if (plan.complianceFramework === 'none') return [];
@@ -2561,6 +2565,7 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
         `as the source holds them under every framework: ${named(chosen)}`,
     );
   }
+  lines.push(...peopleByTheirFieldsLine(summary.personObjects ?? []).map((line) => `  ${line}`));
   return lines;
 }
 

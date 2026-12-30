@@ -20,6 +20,7 @@ import {
 } from '@sandforge/shared';
 import { z } from 'zod';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
+import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import {
   anonymizationSettingRefusal,
   lineRunMode,
@@ -265,6 +266,7 @@ const answerSchema = z.object({
   personalFieldsCopied: z.record(z.string(), z.array(z.string())).catch({}),
   personalFieldsEmpty: z.record(z.string(), z.array(z.string())).catch({}),
   optOuts: z.record(z.string(), z.array(z.string())).catch({}),
+  personObjects: z.array(z.string()).catch([]),
 });
 
 /** What of a clone was anonymized, as its answer says it. */
@@ -276,6 +278,8 @@ export interface AnonymizationSaid {
   empty?: Record<string, string[]>;
   /** Per object it writes, the checkboxes that say what a person chose, which no mode unticks. */
   optOuts: Record<string, string[]>;
+  /** The objects it writes whose `Name` it replaces as a person's, by their own fields. */
+  personObjects: string[];
 }
 
 /**
@@ -290,11 +294,11 @@ export function anonymizationOf(
 ): AnonymizationSaid | undefined {
   const read = answerSchema.safeParse(answer);
   if (!read.success) return undefined;
-  const { anonymizationMode, personalFieldsCopied, personalFieldsEmpty, optOuts } = read.data;
+  const { anonymizationMode, personalFieldsCopied, personalFieldsEmpty, optOuts, personObjects } =
+    read.data;
+  const isWritten = (object: string): boolean => written.size === 0 || written.has(object);
   const ofWritten = (fields: Record<string, string[]>): Record<string, string[]> =>
-    Object.fromEntries(
-      Object.entries(fields).filter(([object]) => written.size === 0 || written.has(object)),
-    );
+    Object.fromEntries(Object.entries(fields).filter(([object]) => isWritten(object)));
   return {
     mode: anonymizationMode,
     copied: ofWritten(personalFieldsCopied),
@@ -302,6 +306,7 @@ export function anonymizationOf(
       ? { empty: ofWritten(personalFieldsEmpty) }
       : {}),
     optOuts: ofWritten(optOuts),
+    personObjects: personObjects.filter(isWritten),
   };
 }
 
@@ -322,16 +327,18 @@ function named(names: readonly string[], most: number): string {
  * list was read as a copy that held nothing personal.
  */
 function copiedLines(
-  { mode, copied, empty, optOuts }: AnonymizationSaid,
+  { mode, copied, empty, optOuts, personObjects }: AnonymizationSaid,
   source: string,
 ): string[] {
   const objects = Object.entries(copied).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
   const choices = choicesLeftSentences(fieldPathsOf(optOuts));
+  const people = peopleSentences(personObjects);
   if (objects.length === 0) {
     return [
       ...choices,
+      ...people,
       `No ${choices.length > 0 ? 'other ' : ''}field SandForge recognizes is copied as it is: ` +
         'an empty personalFieldsCopied does not ' +
         'say that nothing personal is.',
@@ -350,6 +357,7 @@ function copiedLines(
       ),
     ...(more > 0 ? [`  and of ${more} more objects: answer.personalFieldsCopied names each.`] : []),
     ...choices,
+    ...people,
   ];
 }
 
@@ -362,6 +370,16 @@ export function choicesLeftSentences(fields: readonly string[]): string[] {
   const more = fields.length - FIELDS_NAMED;
   const said = more > 0 ? [...fields.slice(0, FIELDS_NAMED), `and ${more} more`] : fields;
   return choicesLeftLine(said).map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`);
+}
+
+/**
+ * `peopleByTheirFieldsLine` as a sentence of an answer: the objects whose
+ * `Name` is replaced as a person's.
+ */
+export function peopleSentences(objects: readonly string[]): string[] {
+  return peopleByTheirFieldsLine(objects).map(
+    (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
+  );
 }
 
 /** Whether the person has a choice to make: a clone that copies fields the parameter would replace. */

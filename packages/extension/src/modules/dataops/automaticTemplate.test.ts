@@ -424,6 +424,30 @@ describe('the automatic template', () => {
     expect(masked).not.toContain('Contact.Religion_Opt_Out__c');
   });
 
+  it('names the objects whose Name it replaces as a person’s, by their own fields, and no other', async () => {
+    const people = org();
+    people.describe.mockImplementation((object: string) =>
+      Promise.resolve(
+        described(object, [
+          field('Name', 'string', { nameField: true, length: 80 }),
+          field('First_Name__c', 'string'),
+          field('DOB__c', 'date'),
+        ]),
+      ),
+    );
+    const { template, plan } = await planAutomaticTemplate(
+      people,
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Patient__c', 'Invoice__c'] },
+      ['Contact'],
+    );
+
+    expect(plan.personObjects).toEqual(['Patient__c']);
+    expect(template.rules).toContainEqual(
+      expect.objectContaining({ fieldPattern: 'Patient__c.Name', ruleType: 'fake' }),
+    );
+  });
+
   it('masks a business account name and leaves its revenue', async () => {
     const { template } = await planAutomaticTemplate(
       org(),

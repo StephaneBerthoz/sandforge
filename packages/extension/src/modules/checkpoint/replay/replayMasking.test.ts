@@ -130,6 +130,26 @@ describe('what a replay masks of an object', () => {
     ]);
   });
 
+  it('takes in the mode everything the Name of an object whose own fields say its records are people, and says so', () => {
+    const planOf = (object: string, mode: 'standard' | 'everything', name = {}) =>
+      replayMaskingOf(
+        object,
+        [field('Name', 'string', { length: 80, ...name }), field('DOB__c', 'date')],
+        new Map(),
+        mode,
+        new PIIDetector(),
+      );
+
+    const patient = planOf('Patient__c', 'everything');
+    expect([names(patient.fields), patient.ofPeople]).toEqual([['Name', 'DOB__c'], true]);
+    expect(patient.fields[0]).toMatchObject({ name: 'Name', namePart: 'wholeName' });
+    // The org numbers it, the mode does not read it, or the object is no one.
+    expect(planOf('Patient__c', 'everything', { createable: false }).ofPeople).toBe(false);
+    expect(planOf('Patient__c', 'standard').ofPeople).toBe(false);
+    const pet = planOf('Pet__c', 'everything');
+    expect([names(pet.texts), pet.ofPeople]).toEqual([['Name'], false]);
+  });
+
   it('unticks in the mode everything a checkbox that says something of a person, one the org classifies among them, and never an opt-out', () => {
     const boxes = [
       field('Has_Disability__c', 'boolean'),

@@ -125,6 +125,16 @@ describe('AutomaticTemplatePlan', () => {
     );
   });
 
+  it('names the objects whose Name it replaces as a person’s', () => {
+    const { rerender } = render(<AutomaticTemplatePlan plan={PLAN} />);
+    expect(screen.queryByTestId('automatic-plan-person-objects')).toBeNull();
+
+    rerender(<AutomaticTemplatePlan plan={{ ...PLAN, personObjects: ['Patient__c'] }} />);
+    expect(screen.getByTestId('automatic-plan-person-objects').textContent).toMatch(
+      /^Replaced as a person's name: Patient__c\.Name\. /,
+    );
+  });
+
   it('names the texts a write finds records by, which it leaves whatever they hold', () => {
     const { rerender } = render(<AutomaticTemplatePlan plan={PLAN} />);
     expect(screen.queryByTestId('automatic-plan-keys-left')).toBeNull();

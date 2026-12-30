@@ -1836,3 +1836,36 @@ describe('withShortTextsApart', () => {
     ).toEqual([compared(['Email'])]);
   });
 });
+
+describe('the Name of an object whose own fields say its records are people', () => {
+  const targetOf = (name: string, unique = false) =>
+    targetWriteFieldsOf({
+      name,
+      fields: [
+        { name: 'Name', type: 'string', length: 80, createable: true, nillable: false, unique },
+        { name: 'DOB__c', type: 'date', createable: true, nillable: true },
+      ],
+    });
+  const configOf = (objectApiName: string) => contactConfig({ objectApiName });
+
+  it('is named by the run, and not the one of an object that is no one, nor one the target holds unique', async () => {
+    const run = await SyncRunAnonymizer.begin({ mode: 'everything' }, [
+      'Patient__c',
+      'Pet__c',
+      'Student__c',
+    ]);
+    const row = () => ({ Name: 'Marie Durand', DOB__c: '1984-02-09' });
+    run.anonymize(configOf('Patient__c'), targetOf('Patient__c'), 'Id', [row()]);
+    run.anonymize(configOf('Pet__c'), targetOf('Pet__c'), 'Id', [row()]);
+    run.anonymize(configOf('Student__c'), targetOf('Student__c', true), 'Id', [row()]);
+
+    const report = run.report(true);
+    expect(report.personObjects).toEqual(['Patient__c']);
+    expect(report.keysAsRead).toEqual({ Student__c: ['Name'] });
+    expect(syncAnonymizationLines(report)).toContain(
+      "  replaced as a person's name: Patient__c.Name, since the object has a first or last name, a " +
+        'birthdate or a personal email or phone, which says its records are people; a number ' +
+        'typed there is replaced too',
+    );
+  });
+});

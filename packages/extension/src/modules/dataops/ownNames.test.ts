@@ -34,6 +34,12 @@ describe('ownNamesOf', () => {
     expect(read('call zoe bell, or BELL Zoe', known)).toBe('call fake_1, or fake_1');
   });
 
+  it('finds that of a record named by its Name, where the run says it is a person’s', () => {
+    const name = { field: 'Name', original: 'Zoé Bell', masked: 'Alex Ashbury' };
+    expect(read('call BELL Zoe', [{ ...name, whole: true }])).toBe('call Alex Ashbury');
+    expect(read('call BELL Zoe', [name])).toBe('call BELL Zoe');
+  });
+
   it('finds each name alone of whoever a field of the record names whole', () => {
     const known = [{ field: 'SuppliedName', original: 'Jean Young-Durand', masked: 'fake_1' }];
     expect(read('J. Young-Durand signe, M. Young-Durand, young durand', known)).toBe(

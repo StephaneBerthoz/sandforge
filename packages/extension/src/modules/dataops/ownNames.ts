@@ -24,7 +24,8 @@ const ITS_ID = 'the-own-record!';
 const isFirst = ({ field }: KnownValue): boolean => field !== undefined && isFirstNameField(field);
 const isLast = ({ field }: KnownValue): boolean => field !== undefined && isLastNameField(field);
 const isWhole = (value: KnownValue): boolean =>
-  value.field !== undefined && !isLast(value) && namesSomeoneWhole('', value.field);
+  value.whole === true ||
+  (value.field !== undefined && !isLast(value) && namesSomeoneWhole('', value.field));
 
 /**
  * The names a record's texts are read for besides each of its values: its

@@ -56,7 +56,7 @@ describe('anonymizationWords', () => {
         'company names, ' +
         'their websites, ticker symbols and D-U-N-S numbers, the name of an ' +
         "assistant, of an email's sender or on a quote, a name in a field such as Spouse_Name__c, " +
-        'the rest of the addresses, a birthdate in a field such as Born_On__c, the words typed in a ' +
+        'the Name of a custom object, the rest of the addresses, a birthdate in a field such as Born_On__c, the words typed in a ' +
         'phone field, such as "see Mrs Martin", a phone or an identity number in most Number ' +
         'fields, Mobile__c among them, every text whatever it holds, and any field SandForge does not recognize. anonymizeEverything: true replaces most of those too.',
     );
@@ -64,8 +64,8 @@ describe('anonymizationWords', () => {
 
   it('offers nothing more to a run in the mode everything, says what stays and has the texts read', () => {
     expect(anonymizationWords('everything', 'anonymizeEverything: true')).toBe(
-      'Replaced in the fields SandForge recognizes: the names of people and accounts, emails, ' +
-        'phone numbers, the words typed in a phone field, birthdates, addresses, websites, a ' +
+      'Replaced in the fields SandForge recognizes: the names of people and accounts, the Name ' +
+        'of a custom object whose own fields say its records are people, emails, phone numbers, the words typed in a phone field, birthdates, addresses, websites, a ' +
         'phone, a social security, a passport, a card or a bank account number held in a Number ' +
         'field, what the source org classifies as personal, and, ' +
         "in texts, emails, phone numbers, the IP addresses of the long ones, the record's own " +
@@ -206,6 +206,39 @@ describe('the checkboxes that say what a person chose, which a clone copies in e
     const said = await cloneAnonymizationOf(none, fieldsOf, EVERYTHING);
     expect(said).toEqual({ mode: 'everything', copied: {} });
     expect(cloneAnonymizationLines(none, said, { source: 'SRC' })).toEqual([]);
+  });
+});
+
+describe('the objects whose Name a clone replaces as a person’s', () => {
+  const people = (objectApiName: string, over = {}) => ({
+    ...node(objectApiName, ['Name', 'DOB__c']),
+    anonymizeFields: ['Name', 'DOB__c'],
+    piiFieldFacts: { Name: { type: 'string', ofItsPeople: true as const } },
+    ...over,
+  });
+  const graph = {
+    nodes: [
+      people('Patient__c'),
+      people('Membre__c'),
+      people('Student__c', { included: false }),
+      people('Invoice__c', { piiFieldFacts: { Name: { type: 'string' } } }),
+    ],
+  };
+
+  it('are named, those it writes alone, in a line of their own', async () => {
+    const said = await cloneAnonymizationOf(graph, fieldsOf, EVERYTHING);
+    expect(said.personObjects).toEqual(['Membre__c', 'Patient__c']);
+    expect(cloneAnonymizationLines(graph, said, { source: 'SRC' }).at(-1)).toBe(
+      "replaced as people's names: Membre__c.Name, Patient__c.Name, since each object has a first " +
+        'or last name, a birthdate or a personal email or phone, which says its records are ' +
+        'people; a number typed there is replaced too',
+    );
+    expect(
+      anonymizationOfPlan(said, [
+        { objectApiName: 'Patient__c', rows: 3 },
+        { objectApiName: 'Membre__c', rows: 0 },
+      ])?.personObjects,
+    ).toEqual(['Patient__c']);
   });
 });
 

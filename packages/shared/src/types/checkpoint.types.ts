@@ -845,6 +845,13 @@ export interface CheckpointReplaySummary {
      */
     optOuts?: string[];
     /**
+     * In the mode `everything`, the objects an admin added whose records are
+     * people by their own fields, a first or last name, a birthdate, a private
+     * email or phone: their `Name` is replaced as a person's whole name.
+     * Absent when there is none.
+     */
+    personObjects?: string[];
+    /**
      * In the mode `everything`, the texts of one line no rule names, read for
      * the personal data they hold, which is replaced where it stands, as
      * `Object.Field`. Absent when there is none.

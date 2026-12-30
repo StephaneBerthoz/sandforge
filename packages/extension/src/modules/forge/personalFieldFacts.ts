@@ -23,6 +23,7 @@ import {
   NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
+import { isPersonObject } from '../dataops/personObjects.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
 import { numberRoomOf } from './describeBounds.js';
 import type {
@@ -36,13 +37,16 @@ const COORDINATE = /(?:Latitude|Longitude)(?:__p?[cs])?$/;
 
 /**
  * What a node keeps of its personal fields: the type of each, that the source
- * requires it, that it computes it, and the digits one of numbers takes.
- * Nothing of a node with none.
+ * requires it, that it computes it, the digits one of numbers takes, and, of
+ * a `Name`, that the object's own fields say it is a person's. Nothing of a
+ * node with none.
  *
+ * @param objectApiName - The node's object.
  * @param names - The node's personal fields (`piiFields`).
  * @param fields - The object's fields, as the source describes them.
  */
 export function personalFieldFactsOf(
+  objectApiName: string,
   names: readonly string[],
   fields: ReadonlyArray<
     {
@@ -65,6 +69,9 @@ export function personalFieldFactsOf(
           type,
           ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}),
           ...(createable === false && updateable === false ? { computed: true as const } : {}),
+          ...(name === 'Name' && isPersonObject(objectApiName, fields)
+            ? { ofItsPeople: true as const }
+            : {}),
           ...numberRoomOf(field),
         },
       ];

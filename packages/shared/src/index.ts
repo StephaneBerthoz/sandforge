@@ -394,6 +394,7 @@ export {
   orgAloneNames,
   forgeFieldsChosen,
 } from './utils/org-classification.js';
+export { personObjectsOf } from './utils/person-objects.js';
 export {
   forgeTemplateChoseAmongAll,
   forgeTemplateFieldsAsRead,

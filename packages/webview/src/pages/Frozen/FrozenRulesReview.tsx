@@ -181,6 +181,16 @@ export const FrozenRulesReview: React.FC<FrozenRulesReviewProps> = ({
               other: howMany('other'),
             })}
           </p>
+          {/* The sentence of `PersonObjectsLine`, written here: that file would be
+              one more for this page to fetch before it paints. */}
+          {drafted.personObjects && drafted.personObjects.length > 0 && (
+            <p className="text-text-secondary" data-testid="frozen-rules-person-objects">
+              {t('runResults.personObjects', {
+                count: drafted.personObjects.length,
+                fields: drafted.personObjects.map((object) => `${object}.Name`).join(', '),
+              })}
+            </p>
+          )}
           {drafted.keptButPersonal.length > 0 && (
             <p className="text-status-warning" data-testid="frozen-rules-kept-but-personal">
               {t('frozen.rulesReview.keptButPersonal', {

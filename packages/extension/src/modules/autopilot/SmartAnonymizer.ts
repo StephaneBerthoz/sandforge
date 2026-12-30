@@ -20,6 +20,7 @@ import {
 } from '../../core/common/contactPointLists.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
+import type { PersonNamePart } from '../dataops/personNameParts.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { madeUpSender } from '../dataops/senderNames.js';
 import type { RuleOnItsField } from '../dataops/fieldTakes.js';
@@ -291,12 +292,20 @@ export interface HeldNames {
   readonly wholeName?: unknown;
 }
 
-/** The names a record of the platform holds in the fields a persona fills. */
-export function namesHeldBy(record: Readonly<Record<string, unknown>>): HeldNames {
+/**
+ * The names a record holds in the fields a persona fills: the platform's, or
+ * those its rules say hold a part of its person's name.
+ */
+export function namesHeldBy(
+  record: Readonly<Record<string, unknown>>,
+  rules: ReadonlyArray<{ fieldApiName: string; namePart?: PersonNamePart }> = [],
+): HeldNames {
+  const held = (part: PersonNamePart, standard: string): unknown =>
+    record[rules.find(({ namePart }) => namePart === part)?.fieldApiName ?? standard];
   return {
-    firstName: record['FirstName'],
-    lastName: record['LastName'],
-    wholeName: record['Name'],
+    firstName: held('firstName', 'FirstName'),
+    lastName: held('lastName', 'LastName'),
+    wholeName: held('wholeName', 'Name'),
   };
 }
 
@@ -720,7 +729,7 @@ export class SmartAnonymizer {
     for (const record of records) {
       const recordId = String(record['Id'] ?? record['id'] ?? '');
       // Read before a rule writes over one of them.
-      const names = namesHeldBy(record);
+      const names = namesHeldBy(record, objectRules);
       const given = new Map(beside.map((field) => [field, record[field]]));
       for (const rule of objectRules) {
         const value = record[rule.fieldApiName];
@@ -929,7 +938,7 @@ export class SmartAnonymizer {
 
   /**
    * Fake: use PersonaRegistry, match field name to persona property, or the
-   * part of the address the rule says the field is.
+   * part of the address, or of the person's name, the rule says the field is.
    * Falls back to a token if the field is not mapped — one its type takes:
    * under a domain no address is delivered to for an email field, in the
    * range kept for fiction for a phone field.
@@ -952,13 +961,14 @@ export class SmartAnonymizer {
    * records.
    */
   private applyFake(
-    { objectApiName, fieldApiName, fieldType, fieldLength, unique, addressPart }: AnonymizationRule,
+    rule: AnonymizationRule,
     value: string,
     recordId: string,
     names: HeldNames,
   ): string {
+    const { objectApiName, fieldApiName, fieldType, fieldLength, unique } = rule;
     const persona = this.personaRegistry.getPersona(recordId, names);
-    const part = addressPart ?? personaPartOf(objectApiName, fieldApiName);
+    const part = rule.addressPart ?? rule.namePart ?? personaPartOf(objectApiName, fieldApiName);
     if (part) {
       return this.personaRegistry.valueOver(persona, part, value);
     }

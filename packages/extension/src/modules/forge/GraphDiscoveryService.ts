@@ -866,7 +866,7 @@ export class GraphDiscoveryService {
             ? false
             : notCounted || theRecord || !config.skipEmpty || effectiveCount > 0,
           piiFields,
-          ...personalFieldFactsOf(piiFields, describe.fields),
+          ...personalFieldFactsOf(objectName, piiFields, describe.fields),
           ...optOutsOf(describe.fields),
           anonymizeFields: config.anonymizePII ? piiFields : [],
           level: depth,
@@ -1140,7 +1140,7 @@ export class GraphDiscoveryService {
             // An object a discovery measured says how many fields it has again.
             const fieldCount = node.createableFieldCount > 0 ? describe.fields.length : 0;
             if (piiFields.length > 0 || fieldCount > 0 || optOuts.optOuts) {
-              const facts = personalFieldFactsOf(piiFields, describe.fields);
+              const facts = personalFieldFactsOf(objectApiName, piiFields, describe.fields);
               found.set(objectApiName, { fieldCount, piiFields, ...facts, ...optOuts });
             }
           } catch (err: unknown) {

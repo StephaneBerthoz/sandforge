@@ -24,6 +24,7 @@ import type {
   ComplianceObjectSummary,
 } from '@sandforge/shared';
 import { addressPartOfRule } from '../dataops/personAddress.js';
+import { namePartsOfEach } from '../dataops/personNameParts.js';
 import { nameOfAddressRule } from '../dataops/senderNames.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { takesNoText } from './SmartAnonymizer.js';
@@ -137,15 +138,26 @@ export class ComplianceEngine {
     }
 
     const rules: AnonymizationRule[] = [];
+    const namePartOf = namePartsOfEach(
+      profile.framework === 'every_personal_field'
+        ? profile.autoDetectedPII.map(({ objectApiName, fieldApiName, fieldType }) => ({
+            objectApiName,
+            name: fieldApiName,
+            type: fieldType,
+          }))
+        : [],
+    );
 
     for (const detection of profile.autoDetectedPII) {
       const key = `${detection.objectApiName}.${detection.fieldApiName}`;
       const override = overrideMap.get(key);
+      const namePart = namePartOf(detection.objectApiName, detection.fieldApiName);
       const everything =
         profile.framework === 'every_personal_field'
           ? {
               ...addressPartOfRule(detection.objectApiName, detection.fieldApiName),
               ...nameOfAddressRule(detection.fieldApiName),
+              ...(namePart ? { namePart } : {}),
             }
           : {};
 
@@ -216,12 +228,17 @@ export class ComplianceEngine {
     const uniqueObjects = [...new Set(rules.map((r) => r.objectApiName))];
     // The fields only the org's classification names: the plan says them.
     const orgClassified = rules.filter((r) => r.orgClassified === true).length;
+    // The objects whose own fields say they are people: their `Name` alone takes a whole one.
+    const personObjects = rules
+      .filter((r) => r.fieldApiName === 'Name' && r.namePart === 'wholeName')
+      .map((r) => r.objectApiName);
     return {
       totalPiiFields: rules.length,
       totalFieldsToAnonymize: rules.length,
       methodBreakdown,
       objectsWithPii: uniqueObjects,
       ...(orgClassified > 0 ? { orgClassification: { fields: orgClassified, refused: [] } } : {}),
+      ...(personObjects.length > 0 ? { personObjects } : {}),
     };
   }
 

@@ -169,6 +169,7 @@ describe('FrozenRulesReview', () => {
       proposedKeep: ['Opportunity.Amount', 'Opportunity.CloseDate'],
       alreadyRuled: 0,
       keptButPersonal: ['Contact.Phone'],
+      personObjects: ['Membre__c', 'Patient__c'],
       unread: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
       toolingRequests: 1,
     };
@@ -186,6 +187,9 @@ describe('FrozenRulesReview', () => {
     );
     expect(screen.getByTestId('frozen-rules-kept-but-personal').textContent).toContain(
       'Contact.Phone',
+    );
+    expect(screen.getByTestId('frozen-rules-person-objects').textContent).toMatch(
+      /^Replaced as people's names: Membre__c\.Name, Patient__c\.Name\. /,
     );
     expect(screen.getByTestId('frozen-rules-unread').textContent).toContain(
       'Lead (INSUFFICIENT_ACCESS)',

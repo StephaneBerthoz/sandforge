@@ -5,6 +5,7 @@ import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 import { ValuesLeftPart } from '../../components/ui/ValuesLeftPart';
 import { useSayRefusal } from '../../hooks/useRefusalText';
 import { formatNumber } from '../../utils/formatters';
+import { PersonObjectsLine } from '../shared/PersonObjectsLine';
 
 /** Props for {@link SyncAnonymizedLine}. */
 export interface SyncAnonymizedLineProps {
@@ -24,6 +25,7 @@ export interface SyncAnonymizedLineProps {
  * alone —, the fields written as read since a write finds records by them, one
  * that is personal or a text that holds personal data, the External IDs
  * anonymized, which a later write may match on, the opt-outs written as read,
+ * the objects whose Name it replaces as a person's,
  * how many people and companies
  * of the source its texts were read for, what a delta run's next one does of
  * the texts not written for a name that could not be read, the objects whose
@@ -124,6 +126,11 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           {t('sync.anonymize.optOuts', { fields: optOuts.join(', ') })}
         </p>
       )}
+      <PersonObjectsLine
+        objects={report.personObjects}
+        testId="sync-person-objects"
+        className="text-text-secondary"
+      />
       {report.namesInTexts && (
         <div className="flex flex-col gap-0.5 text-text-secondary">
           <NamesInTextsLines report={report.namesInTexts} simulation={simulated} />

@@ -672,6 +672,12 @@ export interface ForgePiiFieldFacts extends NumberRoom {
   required?: true;
   /** Set when the org computes the field: no run writes it, and no copy holds the source's value. */
   computed?: true;
+  /**
+   * Set on the `Name` of an object an admin added whose own fields say its
+   * records are people, a first or last name, a birthdate, a private email or
+   * phone: the mode `everything` replaces it as a person's whole name.
+   */
+  ofItsPeople?: true;
 }
 
 /**

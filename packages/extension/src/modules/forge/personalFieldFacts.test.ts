@@ -13,14 +13,16 @@ describe('personalFieldFactsOf', () => {
       // A checkbox is never empty: its describe always says so.
       { name: 'Disability__c', type: 'boolean', nillable: false },
     ];
-    expect(personalFieldFactsOf(['Birthdate', 'Notes__c', 'Disability__c'], fields)).toEqual({
+    expect(
+      personalFieldFactsOf('Contact', ['Birthdate', 'Notes__c', 'Disability__c'], fields),
+    ).toEqual({
       piiFieldFacts: {
         Birthdate: { type: 'date', required: true },
         Notes__c: { type: 'textarea' },
         Disability__c: { type: 'boolean' },
       },
     });
-    expect(personalFieldFactsOf([], fields)).toEqual({});
+    expect(personalFieldFactsOf('Contact', [], fields)).toEqual({});
   });
 
   it('keeps the digits a field of numbers takes, by which the report tells a phone held as one', () => {
@@ -28,12 +30,31 @@ describe('personalFieldFactsOf', () => {
       { name: 'Mobile__c', type: 'double', precision: 18, scale: 0 },
       { name: 'Phone', type: 'phone', precision: 0, scale: 0, digits: 0 },
     ];
-    expect(personalFieldFactsOf(['Mobile__c', 'Phone'], fields)).toEqual({
+    expect(personalFieldFactsOf('Contact', ['Mobile__c', 'Phone'], fields)).toEqual({
       piiFieldFacts: {
         Mobile__c: { type: 'double', precision: 18, scale: 0 },
         Phone: { type: 'phone' },
       },
     });
+  });
+
+  it('keeps that a Name is a person’s where the object’s own fields say so, and nothing of another', () => {
+    const fields = [
+      { name: 'Name', type: 'string' },
+      { name: 'DOB__c', type: 'date' },
+    ];
+    expect(personalFieldFactsOf('Patient__c', ['Name', 'DOB__c'], fields)).toEqual({
+      piiFieldFacts: { Name: { type: 'string', ofItsPeople: true }, DOB__c: { type: 'date' } },
+    });
+    // A dog has a birthdate too, and an account no field of a person.
+    for (const [object, its] of [
+      ['Pet__c', fields],
+      ['Account', fields.slice(0, 1)],
+    ] as const) {
+      expect(personalFieldFactsOf(object, ['Name'], its)).toEqual({
+        piiFieldFacts: { Name: { type: 'string' } },
+      });
+    }
   });
 });
 

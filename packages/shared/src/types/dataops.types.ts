@@ -382,6 +382,13 @@ export interface PiiInventoryObjectScan {
    */
   optOuts?: string[];
   /**
+   * Set on an object an admin added whose own fields say its records are
+   * people, a first or last name, a birthdate, a private email or phone, when
+   * its `Name` is listed: a masking in the mode `everything` replaces it as a
+   * person's whole name.
+   */
+  recordsArePeople?: true;
+  /**
    * Read for a masking in the mode `everything`: the texts of one line a write
    * finds records by, an External ID or a field the org holds unique, which it
    * leaves as they are. Absent when there is none.

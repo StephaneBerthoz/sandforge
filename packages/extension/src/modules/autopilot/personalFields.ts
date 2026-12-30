@@ -285,7 +285,7 @@ export function detectPersonalFields(
         suggestedMethod: number.personalNumber ? 'fake' : suggestedFor(category, field.type),
       });
     }
-    const beside = fieldsBeside(describe.fields);
+    const beside = fieldsBeside(objectApiName, describe.fields);
     for (const field of everything ? written : []) {
       const kind = everythingKindOf(objectApiName, field, beside);
       if (kind === undefined || detected.has(field.name)) continue;

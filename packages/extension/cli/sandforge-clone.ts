@@ -963,7 +963,8 @@ export function anonymizeLine(
  * its source name, a field the run never wrote when the target has one.
  * `personalFieldsCopied` names what it leaves (`personalFieldsCopiedOf`), by
  * its mode or by choice, which `leftAsChosen` says since 1.96.0; and
- * `optOuts` what the person chose, which no mode unticks (`optOutsCopiedOf`).
+ * `optOuts` what the person chose, which no mode unticks (`optOutsCopiedOf`);
+ * `personObjects` those whose `Name` is replaced as a person's.
  */
 export function anonymizationJson(
   args: Pick<CliArgs, 'anonymize' | 'anonymizationMode' | 'fieldMappings'>,
@@ -973,12 +974,10 @@ export function anonymizationJson(
   anonymize: boolean;
   anonymizationMode: RunAnonymizationMode;
   anonymizedFields?: Record<string, string[]>;
-  personalFieldsCopied?: CloneAnonymization['copied'];
   leftAsChosen?: true;
-  personalFieldsEmpty?: Record<string, string[]>;
   optOuts?: CloneAnonymization['optOuts'];
   fieldMappings?: Record<string, Record<string, string>>;
-} {
+} & ReturnType<typeof personalFieldsCopiedJson> {
   return {
     anonymize: args.anonymize,
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',

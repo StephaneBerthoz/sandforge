@@ -41,7 +41,8 @@ import {
   type NamesOfARun,
 } from '../dataops/runNames.js';
 import { linksAndAddressesOf, namesCompany, type KnownValue } from '../dataops/textRedaction.js';
-import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
+import { halvesIn } from '../dataops/personNameParts.js';
+import { halvesOf, type DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
 
@@ -231,6 +232,7 @@ export class DatasetNames {
     for (const { objectApiName, records } of objects) {
       for (const { fields } of records) {
         if (PEOPLE_OBJECTS.includes(objectApiName)) this.take(objectApiName, fields, true);
+        else this.takeWhole(objectApiName, fields);
         this.takeCompany(objectApiName, fields, true);
       }
     }
@@ -277,6 +279,28 @@ export class DatasetNames {
         return made;
       });
     }
+  }
+
+  /** Whoever a record of an admin's object is, by its `Name`, under a rule that writes a name whole. */
+  private takeWhole(objectApiName: string, row: Row): void {
+    const { Id: id, Name: name } = row;
+    if (typeof id !== 'string' || typeof name !== 'string') return;
+    if (resolveGenerator(this.rules, objectApiName, 'Name') !== 'fullName') return;
+    const { first, last } = halvesOf(name, halvesIn(objectApiName, row));
+    // One word alone names no one in the text of another record.
+    if (first === last) return;
+    const made = (generator: 'firstName' | 'lastName', half: string): string =>
+      String(this.pseudonymizer.pseudonymize(generator, half));
+    const written = (): MadeUp => ({
+      first: made('firstName', first),
+      last: made('lastName', last),
+    });
+    this.taken.push({ id, first, last, written });
+    this.names.addPerson({ id, first, last }, () => {
+      const now = written();
+      this.drawn.add(asOneName(`${now.first ?? ''} ${now.last ?? ''}`));
+      return now;
+    });
   }
 
   /**

@@ -123,7 +123,12 @@ interface Shown {
 }
 
 /** The generators a name of a person or of a company is written with. */
-const NAME_GENERATORS: ReadonlySet<string> = new Set(['firstName', 'lastName', 'companyName']);
+const NAME_GENERATORS: ReadonlySet<string> = new Set([
+  'firstName',
+  'lastName',
+  'fullName',
+  'companyName',
+]);
 
 /** The platform's objects whose records are companies and people, whether an org describes them or not. */
 const HOLDS_NAMES: ReadonlySet<string> = new Set(['Account', 'Contact', 'Lead', 'User']);
@@ -243,10 +248,15 @@ export class SyncNames {
 
   /**
    * @param written - What the run writes in a field for a value: a name in a
-   *   text is the one written on the record.
+   *   text is the one written on the record. A whole name is made of what the
+   *   record's other fields hold, `valueOf`.
    */
   constructor(
-    private readonly written: (field: SyncAnonymizedField, value: unknown) => unknown,
+    private readonly written: (
+      field: SyncAnonymizedField,
+      value: unknown,
+      valueOf?: (field: string) => unknown,
+    ) => unknown,
     most?: number,
   ) {
     this.names = new RunNames(most);
@@ -257,11 +267,18 @@ export class SyncNames {
     const named = fields.filter(
       ({ treatment }) => typeof treatment === 'object' && NAME_GENERATORS.has(treatment.generator),
     );
+    const wholes = new Set(
+      named.flatMap(({ name, halves }) => (halves === undefined ? [] : [name])),
+    );
     const among = (selected: readonly string[]): NameFields =>
       nameFieldsOf({
         objectApiName: config.objectApiName,
         selected,
-        fields: selected.map((name) => ({ name, type: 'string' })),
+        fields: selected.map((name) => ({
+          name,
+          type: 'string',
+          ...(wholes.has(name) ? { namePart: 'wholeName' as const } : {}),
+        })),
         // One of the two names may be the key the write matches on, written as read.
         unselected: ['FirstName', 'LastName'].filter((name) => !selected.includes(name)),
       });
@@ -289,9 +306,9 @@ export class SyncNames {
       const field = byName.get(name);
       // A field left out of the write is still read: its value takes the
       // pseudonym it has anywhere else.
-      const value =
-        valueOf(mapFields(source, fieldMappings, excludedFields), name) ?? readFor(source, name);
-      const now = field ? this.written(field, value) : value;
+      const mapped = mapFields(source, fieldMappings, excludedFields);
+      const held = (of: string): unknown => valueOf(mapped, of) ?? readFor(source, of);
+      const now = field ? this.written(field, held(name), held) : held(name);
       return typeof now === 'string' && now !== '' ? now : null;
     };
     for (const source of sources) {
@@ -343,8 +360,8 @@ export class SyncNames {
 
   /**
    * Read the names of the run's objects ahead of its first write: people by
-   * two fields, the accounts, and whoever wrote in. A read whose failure may pass is asked
-   * again, from the last row it gave; one the source refuses is kept, for the
+   * two fields or by their record's `Name`, the accounts, and whoever wrote in.
+   * A read whose failure may pass is asked again, from the last row it gave; one the source refuses is kept, for the
    * run to say ({@link report}), and the run goes on without those names.
    *
    * @param stopped - Whether the run was cancelled.
@@ -395,10 +412,12 @@ export class SyncNames {
         continue;
       }
       try {
-        const { person, company, whole } = named;
+        const { person, company, whole, own } = named;
         const addresses = addressesBeside(whole);
         const ofPeople =
-          person !== undefined || (company !== undefined && objectApiName === 'Account');
+          person !== undefined ||
+          own !== undefined ||
+          (company !== undefined && objectApiName === 'Account');
         // Both hidden in the target, neither is a field the run anonymizes.
         const unnamed = !person && ((await hiddenNames?.()) ?? []).length === 2;
         if (!ofPeople && !unnamed && addresses.length === 0) continue;
@@ -411,7 +430,7 @@ export class SyncNames {
         const both = pair?.[0] !== undefined && pair[2] !== undefined;
         const ofCompany = ofPeople ? from(company) : undefined;
         const gave = addresses.map(from).filter((name) => name !== undefined);
-        if (!both && ofCompany === undefined && gave.length === 0) continue;
+        if (!both && !from(own) && ofCompany === undefined && gave.length === 0) continue;
         const marks = objectApiName === 'Contact' ? [shown.fields.get('ispersonaccount')] : [];
         const about =
           gave.length > 0
@@ -576,7 +595,8 @@ export class SyncNames {
     const atPeople = lookups.filter(({ objects }) =>
       objects.some((name) => PEOPLE_OBJECTS.includes(name)),
     );
-    const ahead = named.person !== undefined || objectApiName === 'Account';
+    const ahead =
+      named.person !== undefined || named.own !== undefined || objectApiName === 'Account';
     const wanted = [
       ...(ahead ? [] : [named.company, ...named.whole, ...addressesBeside(named.whole)]),
       ...[...links, ...atPeople].map(({ field }) => field),

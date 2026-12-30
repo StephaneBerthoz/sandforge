@@ -42,6 +42,7 @@ import {
 } from '../../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../../dataops/personalCheckboxes.js';
 import { holdsValue } from '../../dataops/personalDataFields.js';
+import { personNamePartsOf } from '../../dataops/personNameParts.js';
 import { numberRoomOf } from '../../forge/describeBounds.js';
 import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
 import { personalFieldsWithKeys } from '../../forge/uniquePersonalFields.js';
@@ -93,6 +94,11 @@ export interface ReplayMasking {
    * them, and named, while the others are unticked.
    */
   optOuts: string[];
+  /**
+   * In the mode `everything`, that the object's own fields say its records
+   * are people: its `Name`, among `fields`, is replaced as one's.
+   */
+  ofPeople: boolean;
   /** In the mode `everything`, the texts of one line read for the personal data they hold. */
   texts: ReplayText[];
   /** In the mode `everything`, those that are keys of the other org: read too, and written as read. */
@@ -192,14 +198,17 @@ export function replayMaskingOf(
     type,
     ...(length !== undefined ? { length } : {}),
   });
+  const parts = mode === 'everything' ? personNamePartsOf(objectApiName, written) : undefined;
   return {
     texts: texts.filter((field) => !isKey(field)).map(textOf),
     keys: texts.filter(isKey).map(textOf),
     fields: masked.map((field) => {
       const org = classified.get(field.name.toLowerCase());
+      const namePart = parts?.get(field.name);
       return {
         name: field.name,
         type: field.type,
+        ...(namePart !== undefined ? { namePart } : {}),
         ...(field.length !== undefined ? { length: field.length } : {}),
         ...(byClassification.has(field.name) && org !== undefined
           ? { classification: org.classification }
@@ -213,5 +222,6 @@ export function replayMaskingOf(
     classified: masked.filter((field) => byClassification.has(field.name)).map((f) => f.name),
     redacted: redacted.map((field) => field.name),
     optOuts: checkboxes.filter((c) => c.optOut).map((c) => c.field.name),
+    ofPeople: maskedNames.has('Name') && parts?.has('Name') === true,
   };
 }

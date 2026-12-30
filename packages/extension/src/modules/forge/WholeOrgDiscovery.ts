@@ -579,7 +579,7 @@ async function wholeOrgGraph(
       progress: 0,
       included: true,
       piiFields,
-      ...personalFieldFactsOf(piiFields, describe.fields),
+      ...personalFieldFactsOf(objectApiName, piiFields, describe.fields),
       ...optOutsOf(describe.fields),
       anonymizeFields: config.anonymizePII ? [...piiFields] : [],
       level: levels.get(objectApiName) ?? 1,

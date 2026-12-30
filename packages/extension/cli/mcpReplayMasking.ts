@@ -25,6 +25,7 @@ import {
   UNMASKED_REPLAY_WORDS,
   askedByTheServer,
   choicesLeftSentences,
+  peopleSentences,
   everythingFlagOf,
   lessRefused,
   modeOfCall,
@@ -126,6 +127,7 @@ const leftSchema = z.object({
       peopleNotRead: peopleOfEachSchema.optional(),
       peopleNamedByTarget: peopleOfEachSchema.optional(),
       optOuts: z.array(z.string()).optional(),
+      personObjects: z.array(z.string()).optional(),
       heldInKeys: z.record(z.string(), z.record(z.string(), z.number())).optional(),
     }),
   }),
@@ -134,8 +136,9 @@ const leftSchema = z.object({
 /**
  * The names of people an answer says its replay did not read, a line for each
  * access that gives them back, whom the other org alone names, the checkboxes
- * it left because they say what a person chose, and the keys it wrote as read
- * that hold personal data.
+ * it left because they say what a person chose, the objects whose `Name` it
+ * replaces as a person's, and the keys it wrote as read that hold personal
+ * data.
  */
 function leftOfAnswer(answer: unknown): string[] {
   const read = leftSchema.safeParse(answer);
@@ -150,6 +153,7 @@ function leftOfAnswer(answer: unknown): string[] {
       ...heldInReplayKeysLines(replay.masked.heldInKeys, org),
     ].map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`),
     ...choicesLeftSentences(replay.masked.optOuts ?? []),
+    ...peopleSentences(replay.masked.personObjects ?? []),
   ];
 }
 

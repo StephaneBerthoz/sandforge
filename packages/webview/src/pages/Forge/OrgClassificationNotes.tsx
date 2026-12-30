@@ -1,10 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeGraph } from '@sandforge/shared';
-import { orgClassificationLabel, orgClassifiedFieldsOf } from '@sandforge/shared';
+import { orgClassificationLabel, orgClassifiedFieldsOf, personObjectsOf } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatNumber } from '../../utils/formatters';
 import { useSayRefusal } from '../../hooks/useRefusalText';
+import { PersonObjectsLine } from '../shared/PersonObjectsLine';
 
 /** What is said of the classified fields the run copies as they are, by why it does. */
 const COPIED_TEXTS = [
@@ -189,5 +190,20 @@ export const OptOutsLeft: React.FC<{ graph: ForgeGraph | null }> = ({ graph }) =
     >
       {t('forgeRun.review.classification.copiedOptOut', { fields: fields.join(', ') })}
     </p>
+  );
+};
+
+/**
+ * The objects whose `Name` a run that anonymizes everything replaces as a
+ * person's, since their own fields say that their records are people: named
+ * beside what it copies as it is. Nothing for a run that takes none so.
+ */
+export const PersonObjectsTaken: React.FC<{ graph: ForgeGraph | null }> = ({ graph }) => {
+  const leftOut = useForgeStore((s) => s.config?.fieldExclusions);
+  return (
+    <PersonObjectsLine
+      objects={personObjectsOf(graph?.nodes ?? [], leftOut)}
+      testId="anonymization-person-objects"
+    />
   );
 };

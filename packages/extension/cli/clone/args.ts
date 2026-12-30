@@ -723,12 +723,13 @@ Options:
                          first and last names of people among them) and those
                          the org classifies, account and company names, an
                          assistant's name, a name in a field such as
-                         Spouse_Name__c, websites, the rest of most addresses,
-                         a person's number in a Number field such as Mobile__c
-                         and a birthdate under a name such as Born_On__c, and the
-                         texts, redacted where they stand, the full names of
-                         the run's other people and of those its records point
-                         at among them. In a text, the first or last name alone
+                         Spouse_Name__c, the Name of a custom object whose own
+                         fields say its records are people, websites, the rest of
+                         most addresses, a person's number in a Number field such
+                         as Mobile__c and a birthdate under a name such as
+                         Born_On__c, and the texts, redacted where they stand,
+                         the full names of the run's other people and of those
+                         its records point at among them. In a text, the first or last name alone
                          of someone the record is not about, but for a last
                          name after a title such as Mrs, the name of someone
                          whose record the run does not read, one it does not

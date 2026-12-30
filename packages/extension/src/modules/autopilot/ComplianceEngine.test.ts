@@ -271,6 +271,22 @@ describe('ComplianceEngine', () => {
     expect(summary.objectsWithPii.length).toBe(2);
   });
 
+  it('names the objects whose Name is replaced as a person’s, by their own fields, everything asked for', () => {
+    const on = (objectApiName: string) =>
+      ['Name', 'First_Name__c'].map((fieldApiName) =>
+        makePiiDetection({ objectApiName: objectApiName as ApiName, fieldApiName }),
+      );
+    const summaryOf = (framework: 'every_personal_field' | 'gdpr') =>
+      engine.buildSummary(
+        engine.generateRules(
+          engine.buildProfile(framework, [...on('Patient__c'), ...on('Invoice__c')]),
+        ),
+      );
+
+    expect(summaryOf('every_personal_field').personObjects).toEqual(['Patient__c']);
+    expect(summaryOf('gdpr')).not.toHaveProperty('personObjects');
+  });
+
   // ─── 9. Report generation ─────────────────────────────────────
 
   it('should generate report with correct entries and status logic', () => {

@@ -127,7 +127,7 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
             ...UNKNOWN_NAME,
             ...NO_ONES_NAMES,
             ...BIRTHDATES,
-    ...BORN_ON,
+            ...BORN_ON,
             ...OTHER_DATES,
             ...NUMBERS,
           }).map(([part, type]) => [part, [type, 'create', 'update']]),

@@ -38,6 +38,7 @@ import {
 import { codeOf } from '../dataops/maskingVerification.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
+import { personNamePartsOf } from '../dataops/personNameParts.js';
 import {
   ParentsOfTexts,
   type LookupOfTexts,
@@ -105,7 +106,7 @@ export const NO_FIELDS: ForgeRunAnonymization = { fields: {}, methods: {} };
  *   pseudonym per value.
  */
 export function anonymizedAs(
-  { classes, methods }: ForgeRunAnonymization,
+  { classes, methods, everything }: ForgeRunAnonymization,
   objectApiName: string,
   selected: readonly string[],
   described: readonly FieldInfo[],
@@ -114,6 +115,7 @@ export function anonymizedAs(
 ): AnonymizedAs {
   const byName = new Map(described.map((field) => [field.name, field]));
   const chosen = new Set(selected);
+  const parts = everything ? personNamePartsOf(objectApiName, described) : undefined;
   return {
     objectApiName,
     selected,
@@ -124,11 +126,13 @@ export function anonymizedAs(
     fields: selected.map((name) => {
       const field = byName.get(name);
       const classification = classes?.[objectApiName]?.[name];
+      const namePart = parts?.get(name);
       return {
         name: rename[name] ?? name,
         type: field?.type ?? '',
         ...(field?.length !== undefined ? { length: field.length } : {}),
         ...(classification !== undefined ? { classification } : {}),
+        ...(namePart !== undefined ? { namePart } : {}),
         ...writtenFieldFacts(field, rename[name] ?? name, write.targetFields, write.shown),
       };
     }),
@@ -147,6 +151,8 @@ export interface NameFields {
   company?: string;
   /** A person's name whole. */
   whole: readonly string[];
+  /** The one of them that is the name of the record itself, on an object an admin added that is a person's. */
+  own?: string;
 }
 
 /** A field that holds a middle name, a contact's as a person account shows it too. */
@@ -228,11 +234,15 @@ export function nameFieldsOf({
   fields,
   unselected = [],
 }: Omit<AnonymizedAs, 'methods'>): NameFields {
-  const typeOf = (name: string): string => fields[selected.indexOf(name)]?.type || 'string';
+  const fieldOf = (name: string): PIIFieldInfo | undefined => fields[selected.indexOf(name)];
+  const typeOf = (name: string): string => fieldOf(name)?.type || 'string';
+  const isTheirWholeName = (name: string): boolean => fieldOf(name)?.namePart === 'wholeName';
   const middle = [...selected, ...unselected].find((name) => MIDDLE_NAME.test(name));
   const whole = selected.filter(
-    (name) => namesSomeoneWhole(objectApiName, name) && !isFirstNameField(name),
+    (name) =>
+      (namesSomeoneWhole(objectApiName, name) || isTheirWholeName(name)) && !isFirstNameField(name),
   );
+  const own = whole.find((name) => name === 'Name' && isTheirWholeName(name));
   const person = pairOf(objectApiName, selected, unselected);
   const others = person
     ? selected.filter((name) => name !== person.first && isOtherFirstNameField(name))
@@ -254,6 +264,7 @@ export function nameFieldsOf({
         }
       : {}),
     ...(company ? { company } : {}),
+    ...(own ? { own } : {}),
     whole,
   };
 }
@@ -377,16 +388,20 @@ function shownOf(fields: readonly FieldInfo[]): ReadonlySet<string> {
 
 /**
  * Whether an object's own names are read ahead whatever wrote in: people by
- * two fields, and the accounts.
+ * two fields or by their record's `Name`, and the accounts.
  */
-function holdsPeople({ as, names: { person, company } }: Known): boolean {
-  return person !== undefined || (company !== undefined && as.objectApiName === 'Account');
+function holdsPeople({ as, names: { person, company, own } }: Known): boolean {
+  return (
+    person !== undefined ||
+    own !== undefined ||
+    (company !== undefined && as.objectApiName === 'Account')
+  );
 }
 
 /**
  * How an object's names are read ahead, and the columns that takes: people by
- * two fields, and the accounts, with what else their records name whole — an
- * assistant, a spouse —; and whoever wrote in, where the source shows the
+ * two fields or by their record's `Name`, and the accounts, with what else
+ * their records name whole — an assistant, a spouse —; and whoever wrote in, where the source shows the
  * address they gave beside their name, with what the message is about.
  * Undefined for any other object.
  */

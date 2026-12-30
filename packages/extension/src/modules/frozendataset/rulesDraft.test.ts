@@ -612,3 +612,29 @@ describe('rulesReviewOf', () => {
     ]);
   });
 });
+
+describe('the Name of an object whose own fields say its records are people', () => {
+  const object = (objectApiName: string): DraftObject => ({
+    objectApiName,
+    fields: [field('Name', 'string'), field('DOB__c', 'date'), field('First_Name__c', 'string')],
+    classified: new Map(),
+  });
+  const draft = draftRules([object('Patient__c'), object('Invoice__c')], detector);
+
+  it('is given a person’s whole name, and the draft names the object', () => {
+    expect(draft.rules.get('Patient__c.Name')).toEqual({
+      generator: 'fullName',
+      basis: 'detector',
+    });
+    expect(draft.rules.get('Invoice__c.Name')?.generator).toBe('redact');
+    expect(withDraftRules(undefined, draft).personObjects).toEqual(['Patient__c']);
+  });
+
+  it('is left as the file already rules it, and is not named', () => {
+    const file = { rulesVersion: '1.0.0', rules: { 'Patient__c.Name': { generator: 'clear' } } };
+    expect(withDraftRules(file, draft)).toMatchObject({
+      personObjects: [],
+      alreadyRuled: ['Patient__c.Name'],
+    });
+  });
+});

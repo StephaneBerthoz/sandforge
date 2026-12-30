@@ -532,6 +532,56 @@ describe('an erasure and the checkboxes that say something of a person', () => {
 });
 
 describe('runErasure', () => {
+  it('gives a record that is someone the name of a made-up person, as it does a contact, and no company’s', async () => {
+    const field = (name: string, type = 'string', more = {}) => ({
+      name,
+      label: name,
+      type,
+      length: 80,
+      createable: true,
+      updateable: true,
+      nillable: true,
+      ...more,
+    });
+    const id = 'a01000000000001AAA';
+    const conn = org({
+      name: 'Patient__c',
+      label: 'Patient',
+      queryable: true,
+      updateable: true,
+      fields: [
+        field('Id', 'id', { createable: false, updateable: false }),
+        field('Name', 'string', { nameField: true }),
+        field('First_Name__c'),
+        field('Last_Name__c'),
+      ],
+    });
+    conn.query.mockResolvedValue({
+      totalSize: 1,
+      records: [
+        { Id: id, Name: 'Marie Durand', First_Name__c: 'Marie', Last_Name__c: 'Durand' } as never,
+      ],
+    });
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', [
+      { objectApiName: 'Patient__c', ids: [id] },
+    ]);
+    await runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared);
+
+    const [[, [sent]]] = conn.update.mock.calls;
+    // The two fields may be left empty; the Name names the record.
+    expect(sent).toMatchObject({ Id: id, First_Name__c: null, Last_Name__c: null });
+    const drawn = new AnonymizationEngine(undefined, 'k').anonymize(
+      [{ Id: id, FirstName: 'Marie', LastName: 'Durand' }],
+      ['FirstName', 'LastName'].map((fieldApiName) => ({
+        objectApiName: 'Contact',
+        fieldApiName,
+        method: 'fake',
+        config: {},
+      })),
+    )[0];
+    expect(sent.Name).toBe(`${String(drawn?.FirstName)} ${String(drawn?.LastName)}`);
+  });
+
   it('overwrites only the fields that held something, and sends nothing else back', async () => {
     const conn = org();
     const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', targets);

@@ -250,6 +250,20 @@ describe('what the server adds to the answer of a clone', () => {
     ]);
   });
 
+  it('names the objects whose Name is replaced as a person’s, of those written alone', () => {
+    const personObjects = ['Contact_Person__c', 'Patient__c'];
+    const said = anonymizationOf(
+      { ...answer('everything'), personObjects },
+      new Set([...WRITTEN, 'Patient__c']),
+    );
+
+    expect(anonymizationLines(said, { source: 'SRC', asks: true })).toContain(
+      "Replaced as a person's name: Patient__c.Name, since the object has a first or last name, a " +
+        'birthdate or a personal email or phone, which says its records are people; a number ' +
+        'typed there is replaced too.',
+    );
+  });
+
   /** That no field is named, which is no promise. */
   const NONE_NAMED =
     'No field SandForge recognizes is copied as it is: an empty personalFieldsCopied does not say ' +
@@ -328,7 +342,7 @@ describe('what the server adds to the answer of a clone', () => {
       Array.from({ length: 14 }, (_, i) => [`Object_${i}__c`, fields]),
     );
     const lines = anonymizationLines(
-      { mode: 'standard', copied: many, optOuts: { Contact: fields } },
+      { mode: 'standard', copied: many, optOuts: { Contact: fields }, personObjects: [] },
       { source: 'SRC', asks: true },
     );
     expect(lines.filter((line) => line.startsWith('  Object_'))).toHaveLength(10);

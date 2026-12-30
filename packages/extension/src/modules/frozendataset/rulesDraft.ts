@@ -92,6 +92,8 @@ export interface RulesDraft {
   rules: Map<string, PseudonymRuleEntry>;
   /** The fields it takes for personal, keyed `Object.Field`: classified, parts of an address, named. */
   personal: Set<string>;
+  /** The objects whose own fields say their records are people: the `Name` of each takes a whole name. */
+  people: Set<string>;
   /** The objects the org would not say all the draft reads of, and why. */
   refused: Array<{ objectApiName: string; message: string }>;
 }
@@ -216,7 +218,12 @@ export function draftRules(
   detector: Pick<PIIDetector, 'detectPII'>,
   excludedFields?: Record<string, readonly string[]>,
 ): RulesDraft {
-  const draft: RulesDraft = { rules: new Map(), personal: new Set(), refused: [] };
+  const draft: RulesDraft = {
+    rules: new Map(),
+    personal: new Set(),
+    people: new Set(),
+    refused: [],
+  };
   // What the rules keep already without a rule: the platform's settings, and
   // the restricted or required picklists the detector does not name.
   const schema = new Map(objects.map((o) => [o.objectApiName, o.fields]));
@@ -234,7 +241,7 @@ export function draftRules(
         )
         .piiFields.map((p) => [p.fieldApiName, p.pattern] as const),
     );
-    const beside = fieldsBeside(object.fields);
+    const beside = fieldsBeside(object.objectApiName, object.fields);
     for (const field of object.fields) {
       if (!loadWrites(field) || excluded.has(field.name)) continue;
       const key = `${object.objectApiName}.${field.name}`;
@@ -262,8 +269,14 @@ export function draftRules(
           named.get(field.name) === 'person_name' && !isPersonNameField(field.name)
             ? halfOfAName(field.name)
             : undefined;
-        draft.rules.set(key, { generator: personalGeneratorOf(field, kind, half), basis });
+        // The name of a record that is someone takes what its first and its last name do.
+        const isTheirs = field.name === 'Name' && kind === 'person_name' && beside.person;
+        draft.rules.set(key, {
+          generator: isTheirs ? 'fullName' : personalGeneratorOf(field, kind, half),
+          basis,
+        });
         draft.personal.add(key);
+        if (isTheirs) draft.people.add(object.objectApiName);
         continue;
       }
       if (resolveGenerator(defaults, object.objectApiName, field.name) === 'keep') continue;
@@ -298,6 +311,8 @@ export interface DraftedRules {
   alreadyRuled: string[];
   /** The fields the file keeps in clear text that the draft takes for personal, sorted. */
   keptButPersonal: string[];
+  /** The objects whose `Name` it gave the rule of a person's whole name, sorted. */
+  personObjects: string[];
 }
 
 /**
@@ -342,6 +357,7 @@ export function withDraftRules(payload: unknown, draft: RulesDraft): DraftedRule
     added: added.sort(),
     alreadyRuled: alreadyRuled.sort(),
     keptButPersonal: keptButPersonal.sort(),
+    personObjects: [...draft.people].filter((object) => added.includes(`${object}.Name`)).sort(),
   };
 }
 

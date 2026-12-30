@@ -382,6 +382,16 @@ function maskingLines(
       text: t('checkpoint.replay.plan.optOuts', { fields: (masked.optOuts ?? []).join(', ') }),
     });
   }
+  const people = masked.personObjects ?? [];
+  if (people.length > 0) {
+    lines.push({
+      id: 'person-objects',
+      text: t('runResults.personObjects', {
+        count: people.length,
+        fields: people.map((object) => `${object}.Name`).join(', '),
+      }),
+    });
+  }
   return lines;
 }
 

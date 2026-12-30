@@ -777,6 +777,13 @@ export interface AnonymizationSummary {
     readonly optOut?: true;
   }>;
   /**
+   * The objects an admin added whose records are people by their own fields, a
+   * first or last name, a birthdate, a private email or phone: their `Name` is
+   * replaced as a person's whole name.
+   * Absent when there is none.
+   */
+  readonly personObjects?: readonly ApiName[];
+  /**
    * What the source org's own classification of its fields (Setup's
    * Compliance Categorization, Data Sensitivity Level) added: the fields only
    * it names, anonymized with the rest, and the objects whose classification
@@ -947,6 +954,13 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
    * the field's name alone says what it takes.
    */
   readonly addressPart?: 'address' | 'city' | 'postalCode';
+  /**
+   * The part of the person's made-up name `fake` writes: set on the names of
+   * an object an admin added whose records are people, its `Name` among them,
+   * in a run that anonymizes everything. Absent, the field's name alone says
+   * what it takes, and a `Name` is a company's.
+   */
+  readonly namePart?: 'firstName' | 'lastName' | 'wholeName';
   /**
    * The field of the address whoever wrote in gave beside the name this one
    * holds, `FromAddress` of `FromName`: set in a run that anonymizes

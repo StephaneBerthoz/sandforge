@@ -794,6 +794,39 @@ describe('GraphDiscoveryService', () => {
       });
     });
 
+    it('takes, in the mode everything, the Name of an object whose own fields say its records are people, and keeps why', async () => {
+      const field = (name: string, type: string) => ({
+        name,
+        type,
+        label: name,
+        referenceTo: [],
+        relationshipName: null,
+        isMasterDetail: false,
+        createable: true,
+      });
+      vi.mocked(deps.describeObject).mockResolvedValue({
+        name: 'Patient__c',
+        fields: [field('Name', 'string'), field('DOB__c', 'date')],
+        childRelationships: [],
+      });
+      vi.mocked(deps.detectPII).mockReturnValue([]);
+
+      const everything = await service.discover(
+        createConfig({
+          inputMode: 'soql',
+          soqlQuery: 'SELECT Id FROM Patient__c',
+          anonymizePII: true,
+          anonymizationMode: 'everything',
+        }),
+      );
+
+      expect(everything.nodes[0].anonymizeFields).toEqual(['Name', 'DOB__c']);
+      expect(everything.nodes[0].piiFieldFacts).toEqual({
+        Name: { type: 'string', ofItsPeople: true },
+        DOB__c: { type: 'date' },
+      });
+    });
+
     it('names, in the mode everything, a checkbox that says something of a person by its name or its label, and one the org classifies, and no opt-out', async () => {
       const box = (name: string, label = name) => ({
         name,

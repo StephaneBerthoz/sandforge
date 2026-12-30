@@ -124,7 +124,7 @@ import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
 import { ForgeRootsResult } from './ForgeRootsResult';
 import { CopiedAsReadBefore } from './CopiedAsReadBefore';
-import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
+import { OptOutsLeft, OrgClassificationNotes, PersonObjectsTaken } from './OrgClassificationNotes';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import {
@@ -1738,6 +1738,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           <>
             <OrgClassificationNotes graph={graph} leftAlone />
             <OptOutsLeft graph={graph} />
+            <PersonObjectsTaken graph={graph} />
             <CopiedAsReadBefore copied={result?.copiedAsReadBefore} />
           </>
         )}

@@ -49,6 +49,7 @@ import {
   type FieldsBeside,
 } from '../dataops/everyPersonalField.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
+import { halvesIn } from '../dataops/personNameParts.js';
 import { DatasetNames } from './datasetPeople.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
@@ -289,7 +290,8 @@ export class FrozenDatasetAnonymizer {
         out[field] = phoneNumber(field, value);
         continue;
       }
-      const written = pseudonymizer.pseudonymize(generator, value, lengths.get(field));
+      const halves = generator === 'fullName' ? halvesIn(objectApiName, sourceFields) : undefined;
+      const written = pseudonymizer.pseudonymize(generator, value, lengths.get(field), halves);
       out[field] = generator === 'keep' ? written : own(field, value, written);
     }
     if (redacted.length > 0) {
@@ -326,6 +328,7 @@ export class FrozenDatasetAnonymizer {
 const NAMING_GENERATORS: ReadonlySet<PseudonymGenerator> = new Set([
   'firstName',
   'lastName',
+  'fullName',
   'companyName',
   'email',
   'phoneE164',
@@ -383,7 +386,7 @@ export function knownValuesOf(
   rules: PseudonymRulesFile,
 ): Array<KnownValue & { field: string }> {
   const known: Array<KnownValue & { field: string }> = [];
-  const beside = fieldsBesideInRecord(source);
+  const beside = fieldsBesideInRecord(objectApiName, source);
   for (const [field, held] of Object.entries(source)) {
     const value = typeof held === 'number' ? numberAsTyped(held) : held;
     if (typeof value !== 'string' || value === '' || !(field in out)) continue;

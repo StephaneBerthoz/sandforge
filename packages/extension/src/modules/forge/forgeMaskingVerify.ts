@@ -112,6 +112,7 @@ import {
   type MaskingRuleKept,
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
+import { isPersonObject } from '../dataops/personObjects.js';
 import { mayBeWhatIsMadeUp, takesOneOfItsList } from '../dataops/requiredValues.js';
 import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
@@ -380,6 +381,8 @@ interface ObjectPlan {
    * it was.
    */
   person?: { first: ReadColumn; last: ReadColumn };
+  /** Whether its records are people the run named by their `Name`, on an object an admin added (`isPersonObject`). */
+  byTheirName?: boolean;
   /** The object's fields, as the source describes them. */
   fields: readonly VerifiedField[];
   /** The source field that holds the name of the company a record is, in the mode `everything`. */
@@ -469,6 +472,10 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
   'combobox',
   'encryptedstring',
 ]);
+
+/** Whether a source field of a plan holds a person's name whole. */
+const holdsAWhole = ({ objectApiName, byTheirName }: ObjectPlan, name: string): boolean =>
+  namesSomeoneWhole(objectApiName, name) || (name === 'Name' && byTheirName === true);
 
 /** The source fields a plan's records are read by, each once. */
 function fieldsReadOf(plan: ObjectPlan): string[] {
@@ -766,6 +773,13 @@ async function verifyValues(
       );
     }
     const selected = plan.columns.map((c) => c.source);
+    plan.byTheirName =
+      clone.mode === 'everything' &&
+      selected.includes('Name') &&
+      isPersonObject(
+        objectApiName,
+        selected.map((name) => ({ name, type: byName.get(name.toLowerCase())?.type ?? 'string' })),
+      );
     const { person } = nameFieldsOf({
       objectApiName,
       selected,
@@ -806,7 +820,8 @@ async function verifyValues(
     clone.mode === 'everything' && plan.columns.some(({ source }) => isTypedByASender(source));
   const anySender = [...plans.values()].some(holdsASender);
   const anyPerson =
-    clone.mode === 'everything' && [...plans.values()].some((plan) => plan.person !== undefined);
+    clone.mode === 'everything' &&
+    [...plans.values()].some((plan) => plan.person !== undefined || plan.byTheirName);
   // The full names of the people the run anonymized, and of those its records
   // point at, copied or not; and the companies, looked for in the texts of the
   // copies tied to them.
@@ -894,18 +909,15 @@ async function verifyValues(
    * The columns a plan's names are read from: a first and a last name, the
    * other first names their person goes by, and whole names.
    */
-  const nameColumnsOf = ({
-    objectApiName,
-    columns,
-    person,
-  }: ObjectPlan): { pair: string[]; others: string[]; whole: string[] } => {
-    const sources = columns.map((c) => c.source);
+  const nameColumnsOf = (
+    plan: ObjectPlan,
+  ): { pair: string[]; others: string[]; whole: string[] } => {
+    const { person } = plan;
+    const sources = plan.columns.map((c) => c.source);
     return {
       pair: person ? [person.first.source, person.last.source] : [],
       others: person && clone.mode === 'everything' ? sources.filter(isOtherFirstNameField) : [],
-      whole: sources.filter(
-        (name) => namesSomeoneWhole(objectApiName, name) && !isFirstNameField(name),
-      ),
+      whole: sources.filter((name) => holdsAWhole(plan, name) && !isFirstNameField(name)),
     };
   };
   /** Per plan, the copy of each source record, by their first fifteen characters. */
@@ -1106,7 +1118,7 @@ async function verifyValues(
       if (was !== lastKey) lastsGiven.note(their, lastKey);
     }
     for (const column of plan.columns) {
-      if (!namesSomeoneWhole(plan.objectApiName, column.source)) continue;
+      if (!holdsAWhole(plan, column.source)) continue;
       const whole = valueIn(column.target.toLowerCase());
       if (typeof whole !== 'string') continue;
       carried.addWhole(id, whole);

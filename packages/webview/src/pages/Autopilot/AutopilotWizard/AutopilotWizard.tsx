@@ -573,6 +573,7 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
             scope={plan?.scope}
             notCovered={plan?.anonymizationSummary.notCovered}
             copiedCheckboxes={plan?.anonymizationSummary.copiedCheckboxes}
+            personObjects={plan?.anonymizationSummary.personObjects}
             orgClassification={plan?.anonymizationSummary.orgClassification}
             fit={{
               writeGate,

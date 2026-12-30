@@ -181,6 +181,12 @@ export async function planAutomaticTemplate(
       fieldApiName,
     }));
     if (choices.length > 0) plan.optOuts = [...(plan.optOuts ?? []), ...choices];
+    if (
+      scan.recordsArePeople &&
+      scan.fields.some((field) => field.fieldApiName === 'Name' && field.suggestedRule)
+    ) {
+      plan.personObjects = [...(plan.personObjects ?? []), scan.objectApiName];
+    }
     const keys = (scan.keysLeft ?? []).map((fieldApiName) => ({
       objectApiName: scan.objectApiName,
       fieldApiName,

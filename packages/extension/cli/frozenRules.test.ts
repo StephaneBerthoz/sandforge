@@ -21,6 +21,7 @@ describe('rulesDraftLines', () => {
       proposedKeep: ['Opportunity.Amount', 'Opportunity.CloseDate'],
       alreadyRuled: 0,
       keptButPersonal: ['Contact.Email'],
+      personObjects: ['Patient__c'],
       unread: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
       toolingRequests: 1,
     });
@@ -37,6 +38,11 @@ describe('rulesDraftLines', () => {
     expect(lines).toContain(
       '  2 value(s) — keep proposed, cleared until approved: Opportunity.Amount, ' +
         'Opportunity.CloseDate',
+    );
+    expect(lines).toContain(
+      "  replaced as a person's name: Patient__c.Name, since the object has a first or last name, " +
+        'a birthdate or a personal email or phone, which says its records are people; a number ' +
+        'typed there is replaced too',
     );
     expect(
       lines.some((l) => l.startsWith('! kept in clear text') && l.includes('Contact.Email')),

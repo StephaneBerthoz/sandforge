@@ -22,6 +22,7 @@ const pB = new DeterministicPseudonymizer(SALT_B);
 const HMAC_DERIVED: Array<[PseudonymGenerator, unknown]> = [
   ['firstName', 'Jean'],
   ['lastName', 'Dupont'],
+  ['fullName', 'Jean Dupont'],
   ['companyName', 'Acme Assistance'],
   ['phoneE164', '+33612345678'],
   ['email', 'jean.dupont@example.com'],
@@ -71,7 +72,8 @@ describe('DeterministicPseudonymizer — determinism of every generator', () => 
   it('supports all documented generator names', () => {
     expect(PSEUDONYM_GENERATORS).toContain('dateShift');
     expect(PSEUDONYM_GENERATORS).toContain('redact');
-    expect(PSEUDONYM_GENERATORS).toHaveLength(15);
+    expect(PSEUDONYM_GENERATORS).toContain('fullName');
+    expect(PSEUDONYM_GENERATORS).toHaveLength(16);
   });
 
   it('null/undefined pass through for every generator', () => {
@@ -90,6 +92,35 @@ describe('DeterministicPseudonymizer — cross-object joins', () => {
     const onAsset = pA.pseudonymize('lastName', 'Dupont'); // Asset.Beneficiary__c
     expect(onContact).toBe(onAccount);
     expect(onContact).toBe(onAsset);
+  });
+});
+
+describe('DeterministicPseudonymizer — a whole name', () => {
+  const both = (first: string, last: string): string =>
+    `${String(pA.pseudonymize('firstName', first))} ${String(pA.pseudonymize('lastName', last))}`;
+
+  it.each([
+    ['Marie Durand', 'Marie', 'Durand'],
+    ['Durand, Marie', 'Marie', 'Durand'],
+    ['DURAND Marie', 'Marie', 'DURAND'],
+    ['Marie de la Tour', 'Marie', 'de la Tour'],
+  ])(
+    '%s takes what its first and its last name take in fields of their own',
+    (name, first, last) => {
+      expect(pA.pseudonymize('fullName', name)).toBe(both(first, last));
+    },
+  );
+
+  it('takes those the record’s other fields hold, which say the words apart', () => {
+    expect(
+      pA.pseudonymize('fullName', 'Jean Pierre Roy', undefined, {
+        first: 'Jean Pierre',
+        last: 'Roy',
+      }),
+    ).toBe(both('Jean Pierre', 'Roy'));
+    expect(pA.pseudonymize('fullName', 'P-00042', undefined, { last: 'Roy' })).toBe(
+      both('P-00042', 'Roy'),
+    );
   });
 });
 

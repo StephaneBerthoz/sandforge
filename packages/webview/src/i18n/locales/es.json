@@ -11310,6 +11310,8 @@
       "line_other": "{{object}}.{{field}}: datos personales en {{formatted}} registros",
       "why": "Un ID externo, o un campo que una de las dos orgs mantiene único, es una clave por la que una escritura encuentra registros: conserva el valor del origen. Para que se sustituya, clasifíquelo como personal en la org de origen (Setup, Compliance Categorization) y ejecute de nuevo."
     },
+    "personObjects_one": "Se reemplaza como el nombre de una persona: {{fields}}. El objeto tiene un nombre de pila, un apellido, una fecha de nacimiento o un correo electrónico o teléfono personal, lo que dice que sus registros son personas. Un número escrito ahí también se reemplaza.",
+    "personObjects_other": "Se reemplazan como nombres de personas: {{fields}}. Cada objeto tiene un nombre de pila, un apellido, una fecha de nacimiento o un correo electrónico o teléfono personal, lo que dice que sus registros son personas. Un número escrito ahí también se reemplaza.",
     "namesInTexts": {
       "title": "Nombres en los textos",
       "read": "Cada texto se leyó también en busca de los nombres de la ejecución: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Se quedan el nombre de pila o el apellido solo de alguien a quien el registro no se refiere, salvo un apellido tras un tratamiento como «Sra.», y el nombre de alguien que la ejecución no copia y a quien no apunta ninguno de sus registros.",

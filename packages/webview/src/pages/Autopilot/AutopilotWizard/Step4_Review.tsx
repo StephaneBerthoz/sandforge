@@ -21,6 +21,7 @@ import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotF
 import { OneLineTextsReview } from '../OneLineTexts';
 import { FRAMEWORK_LABEL_KEYS } from '../compliance';
 import { DuplicateRules } from '../DuplicateRules';
+import { PersonObjectsLine } from '../../shared/PersonObjectsLine';
 import { PlanNotesPart } from './PlanNotesPart';
 import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
@@ -69,6 +70,8 @@ export interface Step4ReviewProps {
   readonly notCovered?: AnonymizationSummary['notCovered'];
   /** The checkboxes that say something of a person, which the run copies as they are, opt-outs told apart. */
   readonly copiedCheckboxes?: AnonymizationSummary['copiedCheckboxes'];
+  /** The objects whose Name the run replaces as a person's, by their own fields. */
+  readonly personObjects?: AnonymizationSummary['personObjects'];
   /** What the source org's classification of its fields added to the plan, and what it refused. */
   readonly orgClassification?: AnonymizationSummary['orgClassification'];
   /**
@@ -113,6 +116,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   scope,
   notCovered,
   copiedCheckboxes,
+  personObjects,
   orgClassification,
   fit,
   onExecute,
@@ -435,6 +439,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           {t('autopilot.step4.optOutsCopied', { fields: fieldNames(optOuts) })}
         </p>
       )}
+      <PersonObjectsLine objects={personObjects} testId="step4-person-objects" />
 
       {scope && (
         <div
