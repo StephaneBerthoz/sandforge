@@ -41,7 +41,8 @@ import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './Da
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { historyAskedFor, NOTHING_DELETED, type FieldHistoryChoice } from './fieldHistoryChoice';
 import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser';
-import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
+import { MaskingObjectNotes } from './MaskingObjectNotes';
+import type { MaskingObjectNotesSaid } from './readMaskingObjectNotes';
 import { NeverChanged } from './NeverChanged';
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';

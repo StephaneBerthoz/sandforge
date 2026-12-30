@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { readMaskingObjectNotes } from './readMaskingObjectNotes';
+
+const NOTHING = {
+  contactPoints: [],
+  leftSince: [],
+  namesNotRead: [],
+  namesElsewhere: [],
+  activitiesElsewhere: [],
+  feedsNotFollowed: [],
+  objects: [],
+};
+
+describe('readMaskingObjectNotes', () => {
+  it('reads nothing before a masking, and of one that says nothing of its objects', () => {
+    expect(readMaskingObjectNotes(null)).toEqual(NOTHING);
+    expect(readMaskingObjectNotes({ objects: 'Contact', namesElsewhere: [3, null] })).toEqual(
+      NOTHING,
+    );
+  });
+
+  it('names what the masking did not read: names on other records, activities, feeds not followed', () => {
+    const said = {
+      namesNotRead: ['Case'],
+      namesElsewhere: ['Contact'],
+      activitiesElsewhere: ['Task'],
+      feedsNotFollowed: ['Lead'],
+    };
+    expect(readMaskingObjectNotes(said)).toEqual({ ...NOTHING, ...said });
+  });
+
+  it('keeps of each object the counts above zero, a refused phone or email by its field', () => {
+    const contact = {
+      objectApiName: 'Contact',
+      leftSince: 2,
+      contactPoints: [{ field: 'Phone', kind: 'phone', otherForm: 3, emptied: -1 }, null],
+    };
+    const lead = { objectApiName: 'Lead', leftSince: 0 };
+    expect(readMaskingObjectNotes({ objects: [contact, lead] })).toEqual({
+      ...NOTHING,
+      contactPoints: [{ field: 'Contact.Phone', kind: 'phone', otherForm: 3, emptied: 0 }],
+      leftSince: [{ object: 'Contact', records: 2 }],
+      objects: [contact, lead],
+    });
+  });
+});

@@ -1,0 +1,67 @@
+import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
+
+/** Of a masking, a phone or email field the org refused as the template writes it. */
+interface ContactPointWritten {
+  /** The object and its field: `Contact.Phone`. */
+  field: string;
+  kind: 'email' | 'phone';
+  otherForm: number;
+  emptied: number;
+}
+
+/**
+ * What the last masking says of its objects, beside what it masked and left
+ * (`MaskingObjectNotes.tsx`, fetched with the tab).
+ */
+export interface MaskingObjectNotesSaid {
+  contactPoints: readonly ContactPointWritten[];
+  /** Per object, the records of its backup that had left the org, or the filter, when it read them. */
+  leftSince: ReadonlyArray<{ object: string; records: number }>;
+  /** The objects the org refused to give whom the masked texts are about in. */
+  namesNotRead: readonly string[];
+  /** The objects whose names it masked, which records that pointed at them may keep. */
+  namesElsewhere: readonly string[];
+  /** The activities it masked, whose history the org keeps apart. */
+  activitiesElsewhere: readonly string[];
+  /** Those it masked that the org does not follow in the feed now, whose posts of before were not read. */
+  feedsNotFollowed: readonly string[];
+  /** Per object, the values the org did not take as the rules write them, and the records left for it. */
+  objects: DataOpsAnonymizeResponse['payload']['objects'];
+}
+
+const count = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
+
+const records = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value)
+    ? value.filter(
+        (item): item is Record<string, unknown> => typeof item === 'object' && item !== null,
+      )
+    : [];
+
+const names = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
+
+/** Those of a masking's answer. */
+export function readMaskingObjectNotes(
+  answer: Record<string, unknown> | null,
+): MaskingObjectNotesSaid {
+  const objects = records(answer?.objects);
+  return {
+    contactPoints: objects.flatMap(({ objectApiName, contactPoints }) =>
+      records(contactPoints).map((point) => ({
+        field: `${String(objectApiName)}.${String(point.field)}`,
+        kind: point.kind === 'email' ? 'email' : 'phone',
+        otherForm: count(point.otherForm),
+        emptied: count(point.emptied),
+      })),
+    ),
+    leftSince: objects
+      .map((of) => ({ object: String(of.objectApiName), records: count(of.leftSince) }))
+      .filter((of) => of.records > 0),
+    namesNotRead: names(answer?.namesNotRead),
+    namesElsewhere: names(answer?.namesElsewhere),
+    activitiesElsewhere: names(answer?.activitiesElsewhere),
+    feedsNotFollowed: names(answer?.feedsNotFollowed),
+    objects: objects as unknown as MaskingObjectNotesSaid['objects'],
+  };
+}

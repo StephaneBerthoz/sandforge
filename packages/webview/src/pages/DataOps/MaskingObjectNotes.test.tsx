@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import '../../i18n';
-import { MaskingObjectNotes, readMaskingObjectNotes } from './MaskingObjectNotes';
+import { MaskingObjectNotes } from './MaskingObjectNotes';
+import { readMaskingObjectNotes } from './readMaskingObjectNotes';
 
 afterEach(cleanup);
 

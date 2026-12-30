@@ -67,7 +67,7 @@ import {
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
 import { inPageWords } from './automaticTemplateWords';
 import { readCreatedByRunUser } from './CreatedByRunUser';
-import { readMaskingObjectNotes } from './MaskingObjectNotes';
+import { readMaskingObjectNotes } from './readMaskingObjectNotes';
 import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import { valuesRefusedOf } from './RestoreValuesRefused';
