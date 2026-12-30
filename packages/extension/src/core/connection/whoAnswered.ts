@@ -39,6 +39,7 @@ import {
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
+import { holdsNoEarlierAnswer } from './freshConnection.js';
 import { goesTwice, sendingAgain } from './sentAgain.js';
 
 type Transport = Connection['_transport'];
@@ -94,7 +95,12 @@ function hearAnswers(): void {
   if (hearing) return;
   hearing = true;
   subscribe('net.client.socket', (message) => {
-    if (calls.getStore() !== undefined) failOnceHungUp((message as { socket: Socket }).socket);
+    const call = calls.getStore();
+    if (call === undefined) return;
+    const { socket } = message as { socket: Socket };
+    const { answer: before } = call;
+    failOnceHungUp(socket);
+    holdsNoEarlierAnswer(socket, () => call.answer !== before);
   });
   subscribe('http.client.response.finish', (message) => {
     const call = calls.getStore();
