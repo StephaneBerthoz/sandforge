@@ -93,7 +93,8 @@ import {
   serverReplayRefusal,
   type EnvServerRelay,
 } from './env/envServerGuard.js';
-import { withoutRecordIds } from './relayedLines.js';
+import { bothRelays, withoutRecordIds } from './relayedLines.js';
+import { previewEndHeldBack } from './removal/previewStays.js';
 import {
   RELAYED_BY_VARIABLE,
   spawnRunner,
@@ -1571,7 +1572,8 @@ async function reachOrg(alias: string): Promise<Reached> {
  * is previewed when it is taken back — gone from the file, or `whole`, a
  * destroy —: what the org runs as its users are put back refused it once
  * the resources before it were deleted. With `only`, the resources of that
- * kind alone are read.
+ * kind alone are read. With `asked` false, no one asked for a removal: how one
+ * would end is not relayed, the plan saying what a replace would leave.
  */
 async function previewRuns(
   prepared: Prepared,
@@ -1582,6 +1584,7 @@ async function previewRuns(
     sweep?: boolean;
     whole?: boolean;
     only?: EnvResourceState['kind'];
+    asked?: false;
   },
   say: (line: string) => void,
   signal: AbortSignal,
@@ -1637,7 +1640,10 @@ async function previewRuns(
       });
       const given = {
         ...withWhatResetsGaveBack(prepared.store, where),
-        relayLine: stagingHeldBack,
+        relayLine:
+          options.asked === false
+            ? bothRelays(stagingHeldBack, previewEndHeldBack)
+            : stagingHeldBack,
       };
       const ran = await prepared.runner(line.script, line.args, signal, given);
       let preview: EnvRunPreview;
@@ -2048,7 +2054,12 @@ async function planOf(
   if (args.quick) return { plan: envPlan(common), dryRuns: {} };
   const previews = await previewRuns(
     prepared,
-    { includeChanged: false, acceptAutomation: args.acceptAutomation, refresh: true },
+    {
+      includeChanged: false,
+      acceptAutomation: args.acceptAutomation,
+      refresh: true,
+      asked: false,
+    },
     say,
     signal,
   );

@@ -40,6 +40,7 @@ import { sfDisplayFailure } from './sfFailure.js';
 import { acquireEnvLock } from './env/envLock.js';
 import { noteStorageSaid, noteStorageWritten } from '../src/modules/forge/storageWritten.js';
 import { MEMORY_ORG_USER, orgStamp } from '../src/test/memoryRemovalOrg.js';
+import type { CommandRunner } from './scriptRunner.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import {
   envRelayOf,
@@ -617,6 +618,39 @@ describe('plan, apply, plan again, destroy', () => {
         .parse((await run(['state', '--json'])).answer)
         .states.map((entry) => entry.resources),
     ).toEqual([{ accounts: 'destroyed', contacts: 'destroyed' }]);
+  });
+
+  it('relays how a removal would end to who asks for a destroy, and not to who asks for a plan', async () => {
+    worldOf({ sandbox: true, scratch: true });
+    expect((await run(['apply', '--org', 'TGT', '--yes'])).code).toBe(0);
+    const [contact] = world.records('Contact');
+    world.org.edit(
+      'Contact',
+      String(contact?.['Id']),
+      { LastName: 'Theirs' },
+      '005000000000003AAA',
+    );
+    let relayed: string[] = [];
+    /** The world's runner, its scripts' lines relayed as the environment asks. */
+    const runner: CommandRunner = async (script, args, signal, told) => {
+      const ran = await world.runner(script, args, signal, told);
+      const lines = ran.stderr.split('\n').flatMap((line) => told?.relayLine?.(line) ?? []);
+      if (args.includes('--preview')) relayed.push(...lines);
+      return ran;
+    };
+    const ENDS = expect.stringMatching(/^a removal now would end partial.*Contact: 1 kept/);
+
+    const planned = await run(['plan', '--org', 'TGT'], { runner });
+
+    expect(planned.code).toBe(0);
+    // Its preview was read, its other lines relayed, and the plan says the change itself.
+    expect(relayed.join('\n')).toContain('Contact');
+    expect(relayed).not.toContainEqual(ENDS);
+    expect(stdout.join('')).toContain('1 changed');
+
+    relayed = [];
+    await run(['destroy', '--org', 'TGT', '--yes'], { runner });
+    expect(relayed).toContainEqual(ENDS);
   });
 
   it('offers no --replace of a drifted seed its org would refuse to take back, and names the way out, which works', async () => {

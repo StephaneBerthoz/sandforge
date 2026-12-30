@@ -15,6 +15,7 @@ import {
   type PreviewedGiveBack,
 } from '../../src/modules/sync/previewedSyncRemoval.js';
 import { relayedBy } from '../relayWords.js';
+import type { RelayLine } from '../relayedLines.js';
 import { keptAsChangedWords, keptForThoseThatStay } from './keptWords.js';
 import { stayWords } from './previewWords.js';
 
@@ -24,6 +25,9 @@ import { stayWords } from './previewWords.js';
  * alone, one object a line, left the reader of a long preview to find the one
  * account it said it would keep, and its code said everything would go.
  */
+
+/** How the last line of a removal's preview that would leave something begins. */
+const WOULD_END = 'a removal now would end ';
 
 /** The most objects a clause of the line names. */
 const OBJECTS_NAMED = 10;
@@ -135,11 +139,16 @@ export function previewStaysLine(
 ): string | undefined {
   if (status === 'success') return undefined;
   const clauses = clausesOf(stays, of);
-  return (
-    `a removal now would end ${endWords(status)}` +
-    (clauses.length > 0 ? `: ${clauses.join('; ')}` : '')
-  );
+  return `${WOULD_END}${endWords(status)}` + (clauses.length > 0 ? `: ${clauses.join('; ')}` : '');
 }
+
+/**
+ * Holds that line back, for a command that reads the preview though no one
+ * asked it for a removal: the plan of an environment reads what the org holds
+ * of each resource it keeps, and says itself what a replace would leave.
+ */
+export const previewEndHeldBack: RelayLine = (line) =>
+  line.trimStart().startsWith(WOULD_END) ? undefined : line;
 
 /** Whether a sweep asked as its list was would leave some of what it is asked to take, or be refused. */
 export function sweepListLeaves(listing: ForgeSweepListing | undefined): boolean {

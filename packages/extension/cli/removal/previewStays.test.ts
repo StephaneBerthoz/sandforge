@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ForgeSweepListing } from '@sandforge/shared';
 import { RELAYED_BY_VARIABLE } from '../scriptRunner.js';
-import { previewStaysLine, sweepListLeaves, sweepListStaysLine } from './previewStays.js';
+import {
+  previewEndHeldBack,
+  previewStaysLine,
+  sweepListLeaves,
+  sweepListStaysLine,
+} from './previewStays.js';
 
 /** An object of a preview, one record kept for an opportunity that stays. */
 const HELD = {
@@ -112,6 +117,16 @@ describe('previewStaysLine', () => {
     expect(previewStaysLine('partial', { objects: [HELD] })).toMatch(
       /^a removal now would end partial: 1 record/,
     );
+  });
+});
+
+describe('previewEndHeldBack', () => {
+  it('holds back that line alone, however the script sets it in', () => {
+    const line = previewStaysLine('partial', { objects: [HELD] }) ?? '';
+
+    expect(previewEndHeldBack(line)).toBeUndefined();
+    expect(previewEndHeldBack(`  ${line}`)).toBeUndefined();
+    expect(previewEndHeldBack('  Account: 0 to delete of 1')).toBe('  Account: 0 to delete of 1');
   });
 });
 
