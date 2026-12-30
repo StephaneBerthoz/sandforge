@@ -802,6 +802,7 @@ async function verifyValues(
           byId: (objectApiName) => sourceReads(objectApiName),
           users: clone.ownersKept !== true,
           companies: (accounts) => companies.takeOutside(accounts),
+          tie: (records) => companies.tieOutside(records),
           hasRoom: () => shares.source.has(ofTheComparison + 1),
           onBound: () => {
             stopped = true;

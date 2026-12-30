@@ -385,7 +385,7 @@ export class SyncNames {
         named = this.fieldsOf(config, await askedAgain(fields, stopped));
         this.objects.set(objectApiName, { config, named, lookups: (await lookups?.()) ?? [] });
         // Written as read, the name of an account is on its copy as it is.
-        if (objectApiName === 'Account' && !named.company) people.holdCompanies('all');
+        if (objectApiName === 'Account' && !named.company) people.lookForNoCompany();
       } catch (err: unknown) {
         if (await this.namesPeople(objectApiName, counted)) {
           this.miss(objectApiName, err);
@@ -644,7 +644,7 @@ export class SyncNames {
       })),
       held,
     );
-    await this.people?.readFor(opened, sources);
+    await this.people?.readFor(opened, sources, held);
   }
 
   /**

@@ -5,9 +5,7 @@ import type { AccountsBefore } from './accountsBefore.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { PeopleOfTheRows, textsFirst, type MaskedObject } from './peopleOfTheRows.js';
 import {
-  AccountsOfRecords,
   CompaniesOfTheRows,
-  lookupsAtCompanies,
   masksACompany,
   namesItsCompany,
   withItsCompany,
@@ -22,7 +20,6 @@ const PERSON = id('001', 3);
 const CASE = id('500', 1);
 const DEAL = id('006', 1);
 const EMAIL = id('02s', 1);
-const VISIT = id('a01', 1);
 
 const lookup = (name: string, ...referenceTo: string[]) => ({ name, referenceTo });
 const FIELDS: Record<string, Array<{ name: string; referenceTo?: string[] }>> = {
@@ -421,38 +418,6 @@ describe('the accounts past those a run holds the names of', () => {
     expect(lost).not.toHaveBeenCalled();
     await originals(3);
     expect(lost).toHaveBeenCalledWith('a run holds the names of 2 accounts at most');
-  });
-});
-
-describe('lookupsAtCompanies', () => {
-  it('gives those at accounts, or else those at records that have one', () => {
-    const of = (object: string) => lookupsAtCompanies(FIELDS[object]!);
-
-    expect(of('Case')).toEqual([{ field: 'AccountId', objects: ['Account'] }]);
-    expect(of('CaseComment')).toEqual([{ field: 'ParentId', objects: ['Case'] }]);
-    expect(of('Photo__c')).toEqual([{ field: 'Visit__c', objects: ['Visit__c'] }]);
-    expect(of('Campaign')).toEqual([]);
-    expect(lookupsAtCompanies([{ ...lookup('AccountId', 'Account'), queryable: false }])).toEqual(
-      [],
-    );
-  });
-});
-
-describe('AccountsOfRecords', () => {
-  it('reads a record once, and gives its accounts, itself where it is one', async () => {
-    const rows = vi.fn(async () => [{ Id: VISIT, Shop__c: QUORVATH }]);
-    const accounts = new AccountsOfRecords({
-      describe: async (name) => ({ fields: FIELDS[name] ?? [] }),
-      rows,
-    });
-    const photo = { Id: id('a02', 1), Visit__c: VISIT };
-    await accounts.readFor(FIELDS['Photo__c']!, [photo]);
-    await accounts.readFor(FIELDS['Photo__c']!, [photo]);
-
-    expect(rows).toHaveBeenCalledTimes(1);
-    expect(accounts.of(photo)).toEqual([QUORVATH]);
-    expect(accounts.of({ Id: QUORVATH, ParentId: NORTHWIND })).toEqual([QUORVATH, NORTHWIND]);
-    expect(accounts.of({ Id: CASE, Subject: 'Quorvath Reliures' })).toEqual([]);
   });
 });
 

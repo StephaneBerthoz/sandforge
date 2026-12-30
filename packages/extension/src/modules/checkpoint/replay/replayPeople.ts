@@ -14,6 +14,11 @@
  * there under the same Id or the same username. Two hundred of an object are
  * asked for first, and the others only where some of them are there.
  *
+ * A record with no account of its own is about the company of the record it
+ * points at, an email about that of its case. The replay sets the case up with
+ * its account, or it is read here the same way: in the checkpoint, or in the
+ * other org.
+ *
  * A name read in the other org is that org's, not the checkpoint's: a sandbox
  * masked before holds a made-up one under the same Id, and a person may have
  * changed name since. It is looked for all the same, the one name there is,
@@ -35,7 +40,15 @@ import {
 } from '../../dataops/peoplePointedAt.js';
 import { isPersonAccountRow } from '../../../core/common/platformRecords.js';
 import { isOtherFirstNameField } from '../../dataops/firstNameFields.js';
-import { RECORDS_PER_CALL } from '../../dataops/RecordRemoval.js';
+import { idLists, RECORDS_PER_CALL } from '../../dataops/RecordRemoval.js';
+import {
+  AccountsOfRecords,
+  lookupsAtAccounts,
+  lookupsAtCompanies,
+  objectsBetween,
+  type AccountsUnseen,
+  type PointingField,
+} from '../../dataops/recordsWithAnAccount.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from '../../dataops/runNames.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -54,8 +67,10 @@ export interface ReplayPeopleNamed {
 /** The people of a replay: see the module's comment. */
 export interface ReplayPeople {
   named: readonly ReplayPeopleNamed[];
-  /** Whom each record replayed points at, by the first fifteen characters of its Id. */
+  /** Whom each record replayed points at, or through which it leads to a company, by the first fifteen characters of its Id. */
   pointedAtBy: ReadonlyMap<string, readonly string[]>;
+  /** The records they lead to a company through that it does not set up: each by its `Id` and its lookups at accounts. */
+  between?: readonly Row[];
   /** By object, how many of them, companies among them, neither the checkpoint nor the other org gave the name of. */
   notRead: ReadonlyArray<{ object: string; people: number }>;
   /** By object, how many of them the other org alone named, by the name they have there. */
@@ -106,15 +121,28 @@ export async function peopleOfAReplay(
   };
 
   const replayedIds = new Map<string, Set<string>>();
+  /** Of the objects with no account of their own, their records by the lookups that lead to one. */
+  const leading: Array<{ fields: readonly PointingField[]; rows: Row[] }> = [];
   for (const objectApiName of read.replayed) {
     const ids = new Set<string>();
     replayedIds.set(objectApiName, ids);
+    const fields = await read.describe(objectApiName).catch(() => []);
+    const lookups = objectsBetween(fields).length > 0 ? lookupsAtCompanies(fields) : [];
+    const rows: Row[] = [];
+    if (lookups.length > 0) leading.push({ fields, rows });
     for await (const row of read.records(objectApiName)) {
       const id = row['Id'];
       if (!mayBeAnId(id)) continue;
       ids.add(idKey(id));
+      const leads = lookups.flatMap(({ field }) =>
+        mayBeAnId(row[field]) ? [[field, row[field]] as const] : [],
+      );
+      if (leads.length > 0) rows.push(Object.fromEntries(leads));
+      const through = new Set(leads.map(([field]) => field));
       const at = Object.entries(row).flatMap(([field, value]) =>
-        field !== 'Id' && mayBeAnId(value) && isSought(value, read.users) ? [value] : [],
+        field !== 'Id' && mayBeAnId(value) && (through.has(field) || isSought(value, read.users))
+          ? [value]
+          : [],
       );
       if (at.length === 0) continue;
       pointedAtBy.set(idKey(id), at);
@@ -136,16 +164,80 @@ export async function peopleOfAReplay(
     }
   }
 
+  const { between, unseen, requests } = await accountsBetween(read, leading, replayedIds);
+  // The accounts they are on, not the records themselves.
+  for (const row of between) {
+    for (const [field, value] of Object.entries(row)) if (field !== 'Id') want(value);
+  }
+
   const named = await namesHeld(read, wanted, most);
   const room = most - named.reduce((sum, { rows }) => sum + rows.length, 0);
   const there = await namesThere(read, [...wanted.values()], room);
   return {
     named: [...named, ...there.named],
     pointedAtBy,
-    notRead: there.notRead,
+    ...(between.length > 0 ? { between } : {}),
+    notRead: [
+      ...there.notRead,
+      ...unseen.map(({ objectApiName, ids }) => ({ object: objectApiName, people: ids.length })),
+    ],
     namedThere: peopleOfEach(there.named),
-    requests: there.requests,
+    requests: there.requests + requests,
   };
+}
+
+/**
+ * The records through which those replayed lead to a company and that it does
+ * not set up, as the checkpoint holds them, or the other org under the same
+ * Id: asked two hundred at first, and for the others where some are there.
+ */
+async function accountsBetween(
+  read: ReplayPeopleRead,
+  leading: ReadonlyArray<{ fields: readonly PointingField[]; rows: readonly Row[] }>,
+  replayed: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<{ between: Row[]; unseen: AccountsUnseen[]; requests: number }> {
+  const between: Row[] = [];
+  const unseen: AccountsUnseen[] = [];
+  const described = new Map<string, readonly PointingField[]>();
+  let requests = 0;
+  const accounts = new AccountsOfRecords({
+    held: (objectApiName, key) => replayed.get(objectApiName)?.has(key) === true,
+    describe: async (objectApiName) => {
+      const fields = await read.describe(objectApiName).catch(() => undefined);
+      if (!fields) return undefined;
+      described.set(objectApiName, fields);
+      return { fields };
+    },
+    rows: async (objectApiName, ids, statement) => {
+      const rows: Row[] = [];
+      const wanted = new Map(ids.map((id) => [idKey(id), id]));
+      const lookups = lookupsAtAccounts(described.get(objectApiName) ?? []);
+      if (read.held.includes(objectApiName)) {
+        for await (const row of read.records(objectApiName)) {
+          const { Id } = row;
+          // One it was taken without the account of may say it there.
+          if (!mayBeAnId(Id) || !lookups.some((lookup) => lookup in row)) continue;
+          if (wanted.delete(idKey(Id))) rows.push(row);
+        }
+      }
+      const [first, ...others] = idLists([...wanted.values()]);
+      let there: readonly Row[] = [];
+      const ask = async (listed: string): Promise<void> => {
+        requests += 1;
+        there = await read.query(statement(listed), () => undefined).catch(() => []);
+        rows.push(...there);
+      };
+      if (first !== undefined) await ask(first);
+      if (there.length > 0) for (const listed of others) await ask(listed);
+      return rows;
+    },
+  });
+  for (const { fields, rows } of leading) {
+    const found = await accounts.readFor(fields, rows);
+    for (const row of found.read) between.push(row);
+    unseen.push(...found.unseen);
+  }
+  return { between, unseen, requests };
 }
 
 /** How many people are named, by object. */

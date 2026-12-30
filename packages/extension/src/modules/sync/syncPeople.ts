@@ -10,7 +10,8 @@
  * ahead the names of every contact, lead, person account and user its records
  * may point at, where they fit in what a run keeps; a delta run, and what an
  * object's filter narrows, read them by their ids, with the rows that point at
- * them; and so does every run the companies.
+ * them; and so does every run the companies, those of the case or the
+ * opportunity a record is on where it has none of its own among them.
  *
  * Nothing of a name leaves it, as nothing leaves the names of the run.
  */
@@ -49,7 +50,7 @@ export interface PointingObject {
 
 /** What a run asks of the people its records point at. */
 export interface SyncPeopleOf {
-  names: Pick<RunNames, 'addPerson' | 'addCompany' | 'room' | 'companiesRoom' | 'leftOut'>;
+  names: Pick<RunNames, 'addPerson' | 'addCompany' | 'tie' | 'room' | 'companiesRoom' | 'leftOut'>;
   source: SyncPeopleSource;
   /** What the run writes in a field for a value. */
   written: (field: SyncAnonymizedField, value: unknown) => unknown;
@@ -92,6 +93,7 @@ export class SyncPeople {
           take: (rows, described) => this.takeCompanies(rows, described),
           room: () => names.companiesRoom,
           leftOut: () => names.leftOut({ whole: [], company: 'Name' }),
+          tie: (rows) => rows.forEach((row) => names.tie(row)),
         },
         room: () => names.room,
         leftOut: () => names.leftOut({ whole: ['LastName'] }),
@@ -111,6 +113,11 @@ export class SyncPeople {
   holdCompanies(accounts: readonly Row[] | 'all'): void {
     if (accounts === 'all') this.people.holdEveryCompany();
     else this.people.holdCompanies(accounts);
+  }
+
+  /** Note that no company is looked for: the run writes the accounts' names as read. */
+  lookForNoCompany(): void {
+    this.people.lookForNoCompany();
   }
 
   /** Note an object whose every record the source shows was held so. */
@@ -143,9 +150,20 @@ export class SyncPeople {
     for (const objectApiName of reached) await this.people.readWhole(objectApiName);
   }
 
-  /** Read who rows of an object point at, those not known yet. */
-  async readFor(object: PointingObject, rows: readonly Row[]): Promise<void> {
-    await this.people.readFor(object.config.objectApiName, pointingFieldsOf(object), rows);
+  /**
+   * Read who rows of an object point at, those not known yet.
+   *
+   * @param held - Every row of the object the run read, a text in it or not:
+   *   it holds the companies they are on.
+   */
+  async readFor(
+    object: PointingObject,
+    rows: readonly Row[],
+    held: readonly Row[] = rows,
+  ): Promise<void> {
+    const fields = pointingFieldsOf(object);
+    this.people.pass(fields, held);
+    await this.people.readFor(object.config.objectApiName, fields, rows);
   }
 
   /**

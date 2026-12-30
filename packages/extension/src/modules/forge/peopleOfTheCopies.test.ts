@@ -28,11 +28,15 @@ function copiesOf(
     users = true,
     most = Infinity,
     companies,
+    tie,
+    fields = {},
   }: {
     refuse?: (objectApiName: string) => string | undefined;
     users?: boolean;
     most?: number;
     companies?: (accounts: readonly Row[]) => void;
+    tie?: (records: readonly Row[]) => void;
+    fields?: Partial<typeof FIELDS>;
   } = {},
 ) {
   const soql: string[] = [];
@@ -61,12 +65,13 @@ function copiesOf(
   const people = new PeopleOfTheCopies(names, {
     describe: async (objectApiName) => {
       describes.push(objectApiName);
-      return FIELDS[objectApiName] ?? [{ name: 'Id' }];
+      return fields[objectApiName] ?? FIELDS[objectApiName] ?? [{ name: 'Id' }];
     },
     query,
     byId: () => ({ query }) as never,
     users,
     ...(companies ? { companies } : {}),
+    ...(tie ? { tie } : {}),
     hasRoom: () => soql.length < most,
     onBound,
     stopped: () => false,
@@ -213,6 +218,40 @@ describe('the people the copies of a clone point at', () => {
         { objectApiName: 'Account', code: 'RECORD_NOT_VISIBLE', people: 1, from: ['Order'] },
       ],
     });
+  });
+
+  it('come with the records the run did not copy that lead to those companies, an email to that of its case', async () => {
+    const QUORVATH = id('001', 1);
+    const fields = [{ name: 'Id' }, lookup('ParentId', 'Case')];
+    const email = { Id: id('02s', 1), ParentId: CASE };
+    const read = async (rows: Record<string, Row[]>, tie = true) => {
+      const tied: Row[] = [];
+      const of = copiesOf(
+        { Account: [{ Id: QUORVATH, Name: 'Quorvath Reliures' }], ...rows },
+        {
+          companies: () => undefined,
+          ...(tie ? { tie: (records: readonly Row[]) => tied.push(...records) } : {}),
+          fields: { Case: [{ name: 'Id' }, lookup('AccountId', 'Account')] },
+        },
+      );
+      const lookups = of.people.lookupsOf(fields);
+      const leads = of.people.leadsToSomeone('Note__c', fields);
+      await of.people.readFor('Note__c', fields, [email]);
+      return { tied, lookups, leads, ...of.people.notRead() };
+    };
+    const kase = { Id: CASE, AccountId: QUORVATH };
+
+    expect(await read({ Case: [kase] })).toEqual({
+      tied: [kase],
+      lookups: ['ParentId'],
+      leads: true,
+    });
+    // Not given, or not visible: the names the records lead to through it are not known.
+    expect(await read({ Case: [] })).toMatchObject({
+      tied: [],
+      peopleNotRead: [{ objectApiName: 'Case', code: 'RECORD_NOT_VISIBLE', from: ['Note__c'] }],
+    });
+    expect(await read({ Case: [kase] }, false)).toEqual({ tied: [], lookups: [], leads: false });
   });
 
   it('stop at the bound of the verification, which is told, and no failure', async () => {

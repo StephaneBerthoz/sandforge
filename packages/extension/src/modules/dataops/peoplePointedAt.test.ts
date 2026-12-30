@@ -311,6 +311,183 @@ describe('the companies the lookups of records name', () => {
   });
 });
 
+describe('the companies of the records others point at', () => {
+  const ON = [field('Id'), field('AccountId', 'Account')];
+  const DESCRIBED: Record<string, PointingField[]> = {
+    ...FIELDS,
+    Case: ON,
+    Opportunity: ON,
+    Contract: ON,
+    Visit__c: [field('Id'), field('Shop__c', 'Account')],
+    Topic__c: [field('Id')],
+  };
+  const TASK = [field('Id'), field('WhatId', 'Account', 'Case', 'Opportunity', 'Campaign')];
+  const task = (n: number, WhatId: string): Row => ({ Id: id('00T', n), WhatId });
+  const onAccount = (prefix: string, n: number, account = n): Row => ({
+    Id: id(prefix, n),
+    AccountId: id('001', account),
+  });
+  /** What a run ties of an org, each record with the names of its companies held then. */
+  const tying = (
+    rows: Record<string, Row[]>,
+    more: Partial<PeopleRead> & { fields?: Record<string, PointingField[]>; most?: number } = {},
+  ) => {
+    const names = new Map<string, string>();
+    const tied: string[][] = [];
+    const read = org(
+      { TaskRelation: [], ...rows },
+      {
+        fields: DESCRIBED,
+        ...more,
+        companies: {
+          take: (found) => found.forEach(({ Id, Name }) => names.set(String(Id), String(Name))),
+          room: () => 1_000,
+          leftOut: () => undefined,
+          tie: (records) => {
+            for (const { Id, ...lookups } of records) {
+              const of = Object.values(lookups).map((each) => names.get(String(each)) ?? 'none');
+              tied.push([String(Id), ...of]);
+            }
+          },
+        },
+      },
+    );
+    return { ...read, tied };
+  };
+  const accounts = [1, 2, 3].map((n) => ({ Id: id('001', n), Name: `Quorvath ${n}` }));
+  const past = (asked: readonly string[]): string[] =>
+    asked.filter((soql) => !soql.includes('FROM TaskRelation '));
+
+  it('are read with those records, each once, but of one the run holds with its account', async () => {
+    const { people, asked, told, tied } = tying({
+      Case: [onAccount('500', 1), onAccount('500', 2)],
+      Opportunity: [onAccount('006', 3)],
+      Account: accounts,
+    });
+    people.pass(ON, [onAccount('500', 2), { Id: id('500', 1) }]);
+    const tasks = [
+      task(1, id('500', 1)),
+      task(2, id('500', 2)),
+      task(3, id('006', 3)),
+      task(4, id('001', 2)),
+      task(5, id('701', 1)),
+    ];
+    await people.readFor('Task', TASK, tasks);
+    await people.readFor('Task', TASK, tasks);
+
+    expect(tied).toEqual([
+      [id('500', 1), 'Quorvath 1'],
+      [id('006', 3), 'Quorvath 3'],
+    ]);
+    expect(past(asked)).toEqual([
+      `SELECT Id, AccountId FROM Case WHERE Id IN ('${id('500', 1)}')`,
+      `SELECT Id, AccountId FROM Opportunity WHERE Id IN ('${id('006', 3)}')`,
+      expect.stringContaining('SELECT Id, Name FROM Account WHERE Id IN ('),
+    ]);
+    expect(told).toEqual([]);
+    expect(tasks.some((row) => people.lacksACompany(TASK, row))).toBe(false);
+  });
+
+  it('are read of an org whose every account the run holds, and of none where it looks for no company', async () => {
+    const rows = { Case: [onAccount('500', 1)], Account: accounts };
+    const all = tying(rows);
+    all.people.holdTable('Account');
+    await all.people.readFor('Task', TASK, [task(1, id('500', 1))]);
+    expect(all.tied).toHaveLength(1);
+    expect(past(all.asked)).toHaveLength(1);
+
+    const none = tying(rows);
+    none.people.lookForNoCompany();
+    await none.people.readFor('Task', TASK, [task(1, id('500', 1))]);
+    expect(none.people.looksBetween).toBe(false);
+    expect(past(none.asked)).toEqual([]);
+  });
+
+  it('are told by the record that leads to them where the org does not say whose it is', async () => {
+    const lost = tying({ Case: [onAccount('500', 2, 9)], Account: accounts });
+    const tasks = [task(1, id('500', 1)), task(2, id('500', 2)), task(3, id('001', 1))];
+    await lost.people.readFor('Task', TASK, tasks);
+    expect(lost.told).toEqual([
+      ['Case', 'RECORD_NOT_VISIBLE', 0],
+      ['Account', 'RECORD_NOT_VISIBLE', 1],
+    ]);
+    expect(tasks.map((row) => lost.people.lacksACompany(TASK, row))).toEqual([true, true, false]);
+
+    const refuses = tying({ Account: accounts });
+    await refuses.people.readFor('Task', TASK, tasks);
+    await refuses.people.readFor('Task', TASK, [task(4, id('500', 4))]);
+    expect(refuses.told).toEqual([
+      ['Case', 'INVALID_TYPE', 0],
+      ['Case', 'INVALID_TYPE', 0],
+    ]);
+    // Refused once, it is not asked again.
+    expect(refuses.asked.filter((soql) => soql.includes('FROM Case '))).toHaveLength(1);
+
+    const hides = tying({}, { fields: { ...DESCRIBED, Case: [field('Id')] } });
+    await hides.people.readFor('Task', TASK, tasks.slice(0, 1));
+    expect(hides.told).toEqual([['Case', 'LOOKUP_NOT_VISIBLE', 0]]);
+  });
+
+  it('are read through the one custom object of a lookup, which may be on no account', async () => {
+    const VISIT = id('a01', 1);
+    const { people, tied, told } = tying({
+      Visit__c: [{ Id: VISIT, Shop__c: id('001', 1) }],
+      Account: accounts,
+    });
+    const note = [field('Id'), field('Visit__c', 'Visit__c'), field('Topic__c', 'Topic__c')];
+    await people.readFor('Note__c', note, [
+      { Id: id('a02', 1), Visit__c: VISIT, Topic__c: id('a03', 1) },
+    ]);
+
+    expect(tied).toEqual([[VISIT, 'Quorvath 1']]);
+    expect(told).toEqual([]);
+  });
+
+  it('are not asked for anew past the records it keeps, of an object the run holds whole', async () => {
+    const { people, asked } = tying(
+      { Case: [1, 2, 3].map((n) => onAccount('500', n)), Account: accounts },
+      { most: 1, held: (objectApiName) => objectApiName === 'Case' },
+    );
+    people.pass(
+      ON,
+      [1, 2].map((n) => onAccount('500', n)),
+    );
+    await people.readFor('Task', TASK, [task(1, id('500', 2))]);
+    expect(past(asked)).toEqual([]);
+
+    // Not yet written, a record of theirs is asked for.
+    const early = tying(
+      { Case: [onAccount('500', 1)], Account: accounts },
+      { held: (objectApiName) => objectApiName === 'Case' },
+    );
+    await early.people.readFor('Task', TASK, [task(1, id('500', 1))]);
+    expect(early.tied).toHaveLength(1);
+  });
+
+  it('are in the requests, those of each object its lookups may name', () => {
+    const between = new Map([
+      ['Case', { accounts: 1 }],
+      ['Opportunity', { accounts: 2 }],
+    ]);
+    const COMMENT = [field('Id'), field('ParentId', 'Case')];
+    // Three for the cases, three for their accounts.
+    expect(requestsForTheCompaniesOf(COMMENT, 450, undefined, 200, between)).toBe(6);
+    expect(requestsForTheCompaniesOf(COMMENT, 450, 0, 200, between)).toBe(3);
+    expect(requestsForTheCompaniesOf(COMMENT, 450, undefined)).toBe(0);
+    // One on an account of its own leads through no other.
+    expect(requestsForTheCompaniesOf(ON, 450, undefined, 200, between)).toBe(3);
+    // Two hundred tasks may be on cases and on opportunities, each on two accounts.
+    expect(requestsForTheCompaniesOf(TASK, 200, undefined, 200, between)).toBe(4);
+    expect(requestsForTheCompaniesOf(TASK, 200, undefined, 200, new Map())).toBe(1);
+    expect(requestsForTheCompaniesOf(TASK, 200, undefined, 200, new Map(), false)).toBe(0);
+    // No more than the records there are of each.
+    const few = new Map([['Case', { accounts: 1, records: 2 }]]);
+    expect(requestsForTheCompaniesOf(COMMENT, 100_000, 1, 200, few)).toBe(3);
+    // Read two thousand at a time, those of one lookup are shared out over its objects.
+    expect(requestsForTheCompaniesOf(TASK, 2_000, 0, 2_000, between)).toBe(11);
+  });
+});
+
 describe('whom relations tie to records', () => {
   const astrid = { Contact: [contact(1), contact(2, { AccountId: id('001', 1) })] };
   it.each([

@@ -25,6 +25,11 @@ const CASES: PointingObject = {
   config: config('Case'),
   lookups: [{ field: 'ContactId', objects: ['Contact'] }],
 };
+/** The cases as every org has them, each on an account of its own. */
+const CASES_OF_ACCOUNTS: PointingObject = {
+  ...CASES,
+  lookups: [...CASES.lookups, { field: 'AccountId', objects: ['Account'] }],
+};
 const COMMENTS: PointingObject = {
   config: config('CaseComment'),
   lookups: [{ field: 'ParentId', objects: ['Case'] }],
@@ -58,7 +63,11 @@ function peopleOf(
     names,
     source: {
       describe: async () => ({
-        fields: fields.map((name) => ({ name, length: name === 'LastName' ? 80 : 40 })),
+        fields: fields.map((name) => ({
+          name,
+          length: name === 'LastName' ? 80 : 40,
+          ...(name === 'AccountId' ? { referenceTo: ['Account'] } : {}),
+        })),
       }),
       query: async (soql) => {
         asked.push(soql);
@@ -168,7 +177,7 @@ describe('SyncPeople', () => {
     const lost = { Id: CASE, ContactId: ASTRID };
     const other = { Id: id('500', 2), ContactId: null };
 
-    await people.readFor(CASES, [lost, other]);
+    await people.readFor(CASES_OF_ACCOUNTS, [lost, other]);
 
     expect(refused).toHaveBeenCalledTimes(1);
     expect(refused).toHaveBeenCalledWith(
@@ -176,18 +185,15 @@ describe('SyncPeople', () => {
       expect.objectContaining({ errorCode: 'RECORD_NOT_VISIBLE' }),
       1,
     );
-    expect(people.lacks(CASES, lost)).toBe('people');
-    expect(people.lacks(CASES, other)).toBeUndefined();
+    expect(people.lacks(CASES_OF_ACCOUNTS, lost)).toBe('people');
+    expect(people.lacks(CASES_OF_ACCOUNTS, other)).toBeUndefined();
     expect(people.lacks(COMMENTS, { Id: id('00a', 1), ParentId: CASE })).toBe('people');
     expect(people.lacks(COMMENTS, { Id: id('00a', 2), ParentId: id('500', 2) })).toBeUndefined();
   });
 
   it('reads the company of an account the rows point at, told apart from someone where it is not given', async () => {
     const ACCOUNT = id('001', 1);
-    const cases: PointingObject = {
-      ...CASES,
-      lookups: [...CASES.lookups, { field: 'AccountId', objects: ['Account'] }],
-    };
+    const cases = CASES_OF_ACCOUNTS;
     const row = { Id: CASE, AccountId: ACCOUNT };
     const { people, asked, companiesOf, written } = peopleOf(
       { Account: [{ Id: ACCOUNT, Name: 'Quorvath Reliures' }] },
@@ -218,10 +224,57 @@ describe('SyncPeople', () => {
     people.gaveUp('Contact', Object.assign(new Error('no'), { errorCode: 'INVALID_FIELD' }));
 
     await people.readAhead([CASES]);
-    await people.readFor(CASES, [{ Id: CASE, ContactId: ASTRID }]);
+    await people.readFor(CASES_OF_ACCOUNTS, [{ Id: CASE, ContactId: ASTRID }]);
 
     expect(asked.filter((soql) => / FROM Contact/.test(soql))).toEqual([]);
     expect(refused).toHaveBeenCalled();
-    expect(people.lacks(CASES, { Id: CASE, ContactId: ASTRID })).toBe('people');
+    expect(people.lacks(CASES_OF_ACCOUNTS, { Id: CASE, ContactId: ASTRID })).toBe('people');
+
+    // One with no account of its own is on the contact's, which nothing says either.
+    await people.readFor(CASES, [{ Id: CASE, ContactId: ASTRID }]);
+    expect(asked.filter((soql) => / FROM Contact/.test(soql))).toEqual([]);
+    expect(people.lacks(CASES, { Id: CASE, ContactId: ASTRID })).toBe('companies');
+  });
+
+  it('reads the account of a case the run does not write for the texts that point at it, once', async () => {
+    const ACCOUNT = id('001', 1);
+    const quorvath = { Id: ACCOUNT, Name: 'Quorvath Reliures' };
+    const comment = { Id: id('00a', 1), ParentId: CASE };
+    const inAccounts = { fields: ['Id', 'Name', 'AccountId'] };
+    const { people, asked, companiesOf } = peopleOf(
+      { Case: [{ Id: CASE, AccountId: ACCOUNT }], Account: [quorvath] },
+      inAccounts,
+    );
+    await people.readFor(COMMENTS, [comment]);
+    await people.readFor(COMMENTS, [{ ...comment, Id: id('00a', 2) }]);
+
+    expect(companiesOf(comment).map(({ original }) => original)).toEqual(['Quorvath Reliures']);
+    expect(asked).toEqual([
+      `SELECT Id, AccountId FROM Case WHERE Id IN ('${CASE}')`,
+      `SELECT Id, Name FROM Account WHERE Id IN ('${ACCOUNT}')`,
+    ]);
+    expect(people.lacks(COMMENTS, comment)).toBeUndefined();
+
+    // Read by the run, a case without a text is not asked for.
+    const read = peopleOf({ Case: [], Account: [quorvath] }, inAccounts);
+    await read.people.readFor(CASES_OF_ACCOUNTS, [], [{ Id: CASE, AccountId: ACCOUNT }]);
+    await read.people.readFor(COMMENTS, [comment]);
+    expect(read.asked).toEqual([]);
+
+    // One the source does not give: the text may name its company.
+    const lost = peopleOf({ Case: [] }, inAccounts);
+    await lost.people.readFor(COMMENTS, [comment]);
+    expect(lost.refused).toHaveBeenCalledWith(
+      'Case',
+      expect.objectContaining({ errorCode: 'RECORD_NOT_VISIBLE' }),
+      0,
+    );
+    expect(lost.people.lacks(COMMENTS, comment)).toBe('companies');
+
+    // Nor is any where the accounts are written by their names as read.
+    const asRead = peopleOf({ Case: [{ Id: CASE, AccountId: ACCOUNT }] }, inAccounts);
+    asRead.people.lookForNoCompany();
+    await asRead.people.readFor(COMMENTS, [comment]);
+    expect(asRead.asked).toEqual([]);
   });
 });

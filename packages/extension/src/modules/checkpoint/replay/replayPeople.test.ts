@@ -112,6 +112,45 @@ describe('peopleOfAReplay', () => {
     expect(people.notRead).toEqual([{ object: 'Account', people: 1 }]);
   });
 
+  it('reads the account of a case it does not set up for the emails on it, in the checkpoint, then in the other org', async () => {
+    const ON = { Case: [{ name: 'AccountId', referenceTo: ['Account'] }] };
+    const EMAIL = [{ name: 'ParentId', referenceTo: ['Case'] }];
+    const describe: ReplayPeopleRead['describe'] = async (name) =>
+      name === 'EmailMessage' ? EMAIL : name === 'Case' ? ON.Case : [{ name: 'Name' }];
+    const email = (n: number) => ({ Id: id('02s', n), ParentId: id('500', n) });
+    const onAccount = (n: number) => ({ Id: id('500', n), AccountId: id('001', n) });
+    const company = (n: number) => ({ Id: id('001', n), Name: `Quorvath ${n}` });
+    const { read, query } = reading(
+      {
+        EmailMessage: [1, 2, 3].map(email),
+        // Taken by a user who did not see the account of the third.
+        Case: [onAccount(1), { Id: id('500', 3) }],
+        Account: [company(1), company(2)],
+      },
+      { Case: [onAccount(2)] },
+      { replayed: ['EmailMessage'], describe },
+    );
+    const people = await peopleOfAReplay(read);
+
+    expect(people.between).toEqual([onAccount(1), onAccount(2)]);
+    expect(namesOf(people)).toEqual([1, 2].map((n) => `Account ${id('001', n)} Quorvath ${n}`));
+    expect(people.pointedAtBy.get(email(1).Id.slice(0, 15))).toEqual([id('500', 1)]);
+    expect(query.mock.calls.map(([soql]) => soql)).toEqual([
+      `SELECT Id, AccountId FROM Case WHERE Id IN ('${id('500', 2)}', '${id('500', 3)}')`,
+    ]);
+    // Whose the third is, neither says: its emails may name the company.
+    expect(people).toMatchObject({ notRead: [{ object: 'Case', people: 1 }], requests: 1 });
+
+    // One the replay sets up holds its own.
+    const both = reading(
+      { EmailMessage: [email(1)], Case: [onAccount(1)], Account: [company(1)] },
+      {},
+      { replayed: ['Case', 'EmailMessage'], describe },
+    );
+    expect(await peopleOfAReplay(both.read)).not.toHaveProperty('between');
+    expect(both.query).not.toHaveBeenCalled();
+  });
+
   it('asks the other org for those the checkpoint does not name, and for more than two hundred only where it holds some', async () => {
     const cases = Array.from({ length: 450 }, (_, n) => ({
       Id: id('500', n + 1),

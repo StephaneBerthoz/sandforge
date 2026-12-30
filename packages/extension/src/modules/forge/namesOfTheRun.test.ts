@@ -822,6 +822,110 @@ describe('the companies the records point at and the run does not copy', () => {
     },
   );
 
+  describe('of the cases its emails are on', () => {
+    type Row = Readonly<Record<string, unknown>>;
+    const EMAILS = 450;
+    const caseOf = (n: number): string => `500S${String(n).padStart(11, '0')}AAA`;
+    const DESCRIBED: Record<string, FieldInfo[]> = {
+      Account: FIELDS.Account,
+      Case: [field('Id'), field('AccountId', { referenceTo: ['Account'] })],
+      EmailMessage: [field('Id'), field('Subject'), field('ParentId', { referenceTo: ['Case'] })],
+    };
+    const emailsAt = (at: number): Row[] =>
+      Array.from({ length: Math.min(200, EMAILS - at) }, (_, n) => ({
+        Id: `02sS${String(at + n).padStart(11, '0')}AAA`,
+        Subject: null,
+        ParentId: caseOf(at + n),
+      }));
+    const casesAt = (at: number): Row[] =>
+      emailsAt(at).map(({ ParentId }, n) => ({ Id: ParentId, AccountId: accountOf(at + n) }));
+    /** A run of the emails, of the cases too where it copies them, which tells what it asks. */
+    const ofEmails = (
+      asked: string[],
+      people: Partial<NonNullable<NamesRead['people']>>,
+      copied = ['EmailMessage'],
+    ): NamesRead => {
+      const run = running(asked, false);
+      return {
+        ...run,
+        copied: (object) => copied.includes(object),
+        describe: async (object) => DESCRIBED[object],
+        pages: async function* pages(object, select) {
+          for (let at = 0; at < EMAILS; at += 200) {
+            asked.push(`${select.join(', ')} of ${object}`);
+            yield emailsAt(at);
+          }
+        },
+        query: async (soql, onCut) => {
+          if (!soql.includes(' FROM Case ')) return run.query(soql, onCut);
+          asked.push(soql);
+          return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({
+            Id,
+            AccountId: accountOf(Number(Id.slice(4, 15))),
+          }));
+        },
+        people: {
+          ...run.people!,
+          count: async (soql) => (/ FROM (?:Account|Case)$/.test(soql) ? 10_000 : 0),
+          held: (object) => object === 'EmailMessageRelation' || object === 'CaseContactRole',
+          ...people,
+        },
+      };
+    };
+    const written = async (names: NamesOfTheRun, object: string, at: (n: number) => Row[]) => {
+      for (let n = 0; n < EMAILS; n += 200) {
+        await names.parentsOf(object, at(n), DESCRIBED[object]);
+      }
+    };
+
+    const ALL = (): boolean => true;
+    // Three requests for the cases, three for their accounts.
+    const reads: Array<[string, Partial<NonNullable<NamesRead['people']>>, number]> = [
+      ['whole tables, as they are written', {}, 6],
+      ['a sample, as it is written', { few: ALL }, 6],
+      ['records taken apart from one another, before the first', { few: ALL, apart: true }, 9],
+    ];
+    it.each(reads)(
+      'are read as many requests as announced, of %s',
+      async (_of, people, requests) => {
+        const asked: string[] = [];
+        const run = ofEmails(asked, people);
+        expect(await namesAheadRequests(new Map([['EmailMessage', EMAILS]]), run)).toBe(requests);
+        expect(asked).toEqual([]);
+
+        const names = new NamesOfTheRun(anonymize);
+        await names.readAhead([{ objectApiName: 'EmailMessage' }], run);
+        if (requests === 9) expect(asked).toHaveLength(9);
+        await written(names, 'EmailMessage', emailsAt);
+
+        expect(asked).toHaveLength(requests);
+        expect(names.of(of('EmailMessage', []), emailsAt(0))(7)?.companies).toEqual([
+          { original: 'Company 7', masked: `Name-${accountOf(7)}` },
+        ]);
+        expect(names.report().namesInTexts).not.toHaveProperty('unread');
+      },
+    );
+
+    it('are not read again where the run writes the cases before, an anonymized text in them or not', async () => {
+      const asked: string[] = [];
+      const run = ofEmails(asked, { whole: () => true }, ['Case', 'EmailMessage']);
+      const rows = new Map([
+        ['Case', EMAILS],
+        ['EmailMessage', EMAILS],
+      ]);
+      // The accounts of the cases alone.
+      expect(await namesAheadRequests(rows, run)).toBe(3);
+
+      const names = new NamesOfTheRun(anonymize);
+      await names.readAhead([{ objectApiName: 'Case' }, { objectApiName: 'EmailMessage' }], run);
+      await written(names, 'Case', casesAt);
+      await written(names, 'EmailMessage', emailsAt);
+
+      expect(asked).toHaveLength(3);
+      expect(names.of(of('EmailMessage', []), emailsAt(0))(7)?.companies).toHaveLength(1);
+    });
+  });
+
   it('are announced in no more requests than the accounts there are', async () => {
     const rows = new Map([['Opportunity', OPPORTUNITIES]]);
     expect(await namesAheadRequests(rows, running([], false, 1))).toBe(1);

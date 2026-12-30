@@ -3,7 +3,8 @@
  * copied them or not: their names, read in the source as the run reads them
  * (`PeoplePointedAt`), are looked for in the texts of every copy. With them,
  * where they are asked for, the companies of the accounts the records point at,
- * looked for in the texts tied to each (`CompaniesOfTheRun`).
+ * looked for in the texts tied to each (`CompaniesOfTheRun`), and those of the
+ * records they point at that the run did not copy, an email's case.
  *
  * A verification knew the names of the records copied alone. A clone made
  * without its contacts kept, in a case's subject, the full name of the
@@ -28,6 +29,7 @@ import {
   peopleReachedFrom,
   type PointingField,
 } from '../dataops/peoplePointedAt.js';
+import { lookupsAtCompanies } from '../dataops/recordsWithAnAccount.js';
 import { aloneKeyOf, lastKeyOf, type PeopleOfTheRun } from './peopleOfTheRun.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -44,6 +46,11 @@ export interface PeopleOfTheCopiesRead {
   users: boolean;
   /** Take the companies of accounts the run did not copy, by their `Id` and their `Name`. */
   companies?: (accounts: readonly Row[]) => void;
+  /**
+   * Take the records it did not copy that others lead to a company through, by
+   * their `Id` and their lookups at accounts; absent, none is read.
+   */
+  tie?: (records: readonly Row[]) => void;
   /** Whether one request more stays within the verification's bound. */
   hasRoom: () => boolean;
   /** Told that the bound left people unread. */
@@ -80,6 +87,7 @@ export class PeopleOfTheCopies {
           ? {
               companies: {
                 take: org.companies,
+                ...(org.tie ? { tie: org.tie } : {}),
                 room: () => Infinity,
                 leftOut: () => org.onBound(),
               },
@@ -95,14 +103,19 @@ export class PeopleOfTheCopies {
     );
   }
 
-  /** Whether the records of an object may point at someone. */
+  /** Whether the records of an object may point at someone, or at what is on an account. */
   leadsToSomeone(objectApiName: string, fields: readonly PointingField[]): boolean {
-    return peopleReachedFrom(objectApiName, fields, this.org).size > 0;
+    return (
+      peopleReachedFrom(objectApiName, fields, this.org).size > 0 ||
+      this.lookupsOf(fields).length > 0
+    );
   }
 
-  /** The lookups of an object at people, which {@link readFor} reads its records by. */
+  /** The lookups of an object at people and at companies, which {@link readFor} reads its records by. */
   lookupsOf(fields: readonly PointingField[]): string[] {
-    return lookupsAtPeople(fields, this.org.users).map(({ name }) => name);
+    const atPeople = lookupsAtPeople(fields, this.org.users).map(({ name }) => name);
+    if (!this.people.looksBetween) return atPeople;
+    return [...new Set([...atPeople, ...lookupsAtCompanies(fields).map(({ field }) => field)])];
   }
 
   /**
@@ -125,7 +138,7 @@ export class PeopleOfTheCopies {
     else this.people.holdWhole(objectApiName);
     if (objectApiName !== 'Account') return;
     if (companies) this.people.holdCompanies(rows);
-    else this.people.holdEveryCompany();
+    else this.people.lookForNoCompany();
   }
 
   /**

@@ -66,6 +66,11 @@ export class CompaniesOfTheRun {
     }
   }
 
+  /** Take the records the run did not copy that its own lead to a company through: an email's case. */
+  tieOutside(records: Iterable<SourceRow>): void {
+    for (const record of records) this.names.tie(record);
+  }
+
   /** Note what the rows of a batch point at, each with its copy, for {@link leftIn}. */
   tie(pairs: ReadonlyArray<{ target: string; row: SourceRow }>): void {
     for (const { row } of pairs) this.names.tie(row);

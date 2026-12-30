@@ -117,7 +117,8 @@ export const COMPANY_FIELDS: Readonly<Record<string, readonly CompanyField[]>> =
   ],
 };
 
-const PREFIX: Readonly<Record<string, string>> = {
+/** What the ids of the records of each object begin with. */
+export const COMPANY_PREFIXES: Readonly<Record<string, string>> = {
   Account: '001',
   Contact: '003',
   Lead: '00Q',
@@ -132,7 +133,7 @@ const PREFIX: Readonly<Record<string, string>> = {
 
 /** The id of the `n`th record of an object. */
 export const companyRecordId = (objectApiName: string, n: number): string =>
-  canonicalRecordId(`${PREFIX[objectApiName]}S${String(n).padStart(11, '0')}`)!;
+  canonicalRecordId(`${COMPANY_PREFIXES[objectApiName]}S${String(n).padStart(11, '0')}`)!;
 
 /** The company the texts quote, with its legal form and without. */
 export const COMPANY = 'Quorvath Reliures SARL';

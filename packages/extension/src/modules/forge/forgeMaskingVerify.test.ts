@@ -89,9 +89,9 @@ function targetRows(): Record<string, Record<string, unknown>> {
 /** What keeps a read through the recycle bin to the live rows. */
 const LIVE = ' AND IsDeleted = false';
 
-/** The read of the people tied to records of an account, of a case or of a task. */
+/** The read of the people tied to records of an account, of a case, of a task or of an email. */
 const TIED_PEOPLE =
-  /^SELECT .+ FROM (?:Contact|AccountContactRelation|CaseContactRole|TaskRelation) WHERE (?:AccountId|CasesId|TaskId) IN \(.+\) ORDER BY Id LIMIT 2000$/;
+  /^SELECT .+ FROM (?:Contact|AccountContactRelation|CaseContactRole|TaskRelation|EmailMessageRelation) WHERE (?:AccountId|CasesId|TaskId|EmailMessageId) IN \(.+\) ORDER BY Id LIMIT 2000$/;
 
 /** An org holding `rows`, read by Id, every query noted. */
 function orgOf(
@@ -1436,6 +1436,7 @@ describe('verifyCloneMasking', () => {
         ...CONTACT_FIELDS,
         { name: 'Subject', type: 'string', createable: true, updateable: true },
         { name: 'WhoId', type: 'reference', referenceTo: ['Contact', 'Lead'] },
+        { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
       ];
       const task = (id: string, Subject: string, WhoId: string | null) => ({
         Id: id,
@@ -1932,6 +1933,60 @@ describe('verifyCloneMasking', () => {
       const { elsewhere, verdict } = await verify(text);
       expect(elsewhere).toEqual({ Case: [], Account: [] });
       expect(verdict).toBe('clean');
+    });
+
+    it.each([
+      ['Lumiere Fictive - renewal', 'left'],
+      ['Summit Group - renewal', 'clean'],
+      // The company of no account the email leads to.
+      ['Quorvath - renewal', 'clean'],
+    ])('counts it in an email of a case the run left out: %s, %s', async (text, verdict) => {
+      const EMAIL = { source: '02sS00000000001AAA', target: '02sT00000000001AAA' };
+      const described: typeof fields = {
+        ...fields,
+        EmailMessage: [
+          { name: 'Id', type: 'id' },
+          { name: 'ParentId', type: 'reference', referenceTo: ['Case'] },
+          { name: 'Subject', type: 'string' },
+        ],
+      };
+      const org = (rows: Record<string, Record<string, unknown>>): ReturnType<typeof orgOf> => ({
+        ...orgOf(rows),
+        describe: async (object: string) => ({ name: object, fields: described[object] }),
+      });
+      const email = (Id: string, ParentId: string | null): Record<string, unknown> => ({
+        Id,
+        ParentId,
+        Subject: text,
+        LastModifiedDate: BEFORE_RUN,
+      });
+      const source = org({
+        [ACCOUNT.source]: { Id: ACCOUNT.source, Name: 'Lumiere Fictive SAS' },
+        [TIED.source]: { Id: TIED.source, AccountId: ACCOUNT.source },
+        [EMAIL.source]: email(EMAIL.source, TIED.source),
+      });
+      const verified = await verifyCloneMasking(
+        { source, target: org({ [EMAIL.target]: email(EMAIL.target, null) }) },
+        cloneOf({
+          mode: 'everything',
+          records: [{ objectApiName: 'EmailMessage', ids: [EMAIL.target] }],
+          remapTable: { [EMAIL.source]: EMAIL.target },
+          anonymized: {},
+          shortTexts: { EmailMessage: ['Subject'] },
+        }),
+        OPTIONS,
+      );
+
+      expect(verified.verdict).toBe(verdict);
+      expect(verified.objects[0]?.elsewhere).toEqual(
+        verdict === 'left'
+          ? [{ fieldApiName: 'Subject', as: 'company', records: 1, ids: [EMAIL.target] }]
+          : [],
+      );
+      expect(verified).not.toHaveProperty('peopleNotRead');
+      expect(source.soql.filter((soql) => / FROM Case /.test(soql))).toEqual([
+        `SELECT Id, AccountId FROM Case WHERE Id IN ('${TIED.source}')`,
+      ]);
     });
 
     it('looks for none in the mode standard, which leaves it in a text', async () => {

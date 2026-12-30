@@ -73,6 +73,7 @@ function sourceOf(rows: Record<string, Row[]>, refuses: readonly string[] = []) 
     Case: [
       { name: 'Id' },
       { name: 'Description' },
+      lookup('AccountId', 'Account'),
       lookup('ContactId', 'Contact'),
       lookup('OwnerId', 'Group', 'User'),
     ],
@@ -130,6 +131,59 @@ describe('peopleOfADataset', () => {
       'Contact',
       'Contact',
     ]);
+  });
+
+  it('reads the account of a record its texts point at and the dataset does not hold, and says one it could not', async () => {
+    const account = idOf('001', 1);
+    const quorvath = { Id: account, Name: 'Quorvath Reliures SARL' };
+    const comment = {
+      Id: idOf('00a', 1),
+      CommentBody: 'Vu chez Quorvath Reliures',
+      ParentId: CASE,
+    };
+    const rules = rulesOf({ 'CaseComment.CommentBody': { generator: 'redact' } });
+    const reading = (rows: Record<string, Row[]>) => {
+      const { source, soqls } = sourceOf({ Account: [quorvath], ...rows });
+      const describe: PeopleSource['describe'] = async (name) =>
+        name === 'CaseComment'
+          ? [{ name: 'CommentBody' }, { name: 'ParentId', referenceTo: ['Case'] }]
+          : source.describe(name);
+      return { source: { ...source, describe }, soqls };
+    };
+    const onIt = { Id: CASE, AccountId: account };
+
+    const left = reading({ Case: [onIt] });
+    const people = await peopleOfADataset(
+      datasetOf({ CaseComment: [comment] }),
+      rules,
+      left.source,
+    );
+    expect(people).toEqual({
+      named: [{ objectApiName: 'Account', rows: [quorvath] }],
+      between: [onIt],
+      notRead: [],
+    });
+    const names = new DatasetNames(
+      { ...datasetOf({ CaseComment: [comment] }), people },
+      rules,
+      pseudonymizer,
+    );
+    expect(names.around(comment)?.companies.map(({ original }) => original)).toEqual([
+      'Quorvath Reliures SARL',
+    ]);
+
+    // One the dataset holds is asked for nowhere, a text in it or not.
+    const held = reading({});
+    await peopleOfADataset(datasetOf({ CaseComment: [comment], Case: [onIt] }), rules, held.source);
+    expect(held.soqls.filter((soql) => / FROM Case /.test(soql))).toEqual([]);
+
+    const lost = reading({ Case: [] });
+    const { notRead } = await peopleOfADataset(
+      datasetOf({ CaseComment: [comment] }),
+      rules,
+      lost.source,
+    );
+    expect(notRead).toEqual([{ object: 'Case' }]);
   });
 
   it('reads no more people than it keeps the names of, and says so', async () => {

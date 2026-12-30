@@ -304,6 +304,7 @@ describe('the people the records of a run point at', () => {
     Case: [
       ID,
       field('Subject'),
+      lookup('AccountId', 'Account'),
       lookup('ContactId', 'Contact'),
       lookup('OwnerId', 'Group', 'User'),
     ],

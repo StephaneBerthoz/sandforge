@@ -16,6 +16,8 @@
  * A company is looked for in the texts of the records tied to it alone, as
  * every run looks for it: an opportunity named after its account went into the
  * dataset with the account's real name beside the made-up one of its record.
+ * The account of an email is the one of its case, read in the source too where
+ * the dataset was extracted without the cases.
  *
  * The names stay with the raw extraction, in memory: none is written, logged
  * or told. Those the source did not give are counted, for the dataset to say,
@@ -55,6 +57,7 @@ export async function peopleOfADataset(
   most: number = RUN_NAMES_MOST,
 ): Promise<PeopleOfADataset> {
   const named: Array<{ objectApiName: string; rows: readonly Row[] }> = [];
+  const between: Row[] = [];
   const notRead = new Map<string, number>();
   const past = new Set<string>();
   let room = most;
@@ -70,6 +73,7 @@ export async function peopleOfADataset(
         take: (rows) => named.push({ objectApiName: 'Account', rows }),
         room: () => Infinity,
         leftOut: () => undefined,
+        tie: (rows) => rows.forEach((row) => between.push(row)),
       },
       room: () => room,
       leftOut: (objectApiName) => past.add(objectApiName),
@@ -84,18 +88,31 @@ export async function peopleOfADataset(
       records.map(({ fields }) => fields),
     );
   }
+  const withATextOf = new Map(
+    objects.map(({ objectApiName, records }) => [
+      objectApiName,
+      records.flatMap(({ fields }) =>
+        holdsARedactedText(objectApiName, fields, rules) ? [fields] : [],
+      ),
+    ]),
+  );
+  const withAText = [...withATextOf].filter(([, rows]) => rows.length > 0);
+  if (withAText.length > 0) {
+    // Of an object with none too: an email is read for the account of its case.
+    for (const { objectApiName, records } of objects) {
+      people.pass(
+        await source.describe(objectApiName),
+        records.map(({ fields }) => fields),
+      );
+    }
+  }
   /** The records a text's record points at. */
   const pointedAt = new Set<string>();
-  for (const { objectApiName, records } of objects) {
-    const rows = records.flatMap(({ fields }) =>
-      holdsARedactedText(objectApiName, fields, rules) ? [fields] : [],
-    );
+  for (const [objectApiName, rows] of withAText) {
     for (const row of rows) {
       for (const value of Object.values(row)) if (mayBeAnId(value)) pointedAt.add(idKey(value));
     }
-    if (rows.length > 0) {
-      await people.readFor(objectApiName, await source.describe(objectApiName), rows);
-    }
+    await people.readFor(objectApiName, await source.describe(objectApiName), rows);
   }
   for (const { objectApiName, records } of objects) {
     const rows = records.flatMap(({ sourceId, fields }) =>
@@ -107,6 +124,7 @@ export async function peopleOfADataset(
   }
   return {
     named,
+    ...(between.length > 0 ? { between } : {}),
     notRead: [
       ...[...notRead].map(([object, count]) => ({
         object,
@@ -187,6 +205,7 @@ export class DatasetNames {
     }
     // The account of a case, for the texts of its comments.
     for (const { records } of objects) for (const { fields } of records) this.names.tie(fields);
+    for (const row of people?.between ?? []) this.names.tie(row);
   }
 
   /** @param held - Whether the dataset holds the record that names it. */

@@ -1313,14 +1313,17 @@ mask:
   for an account "Lumiere Fictive SAS", a legal form written after it going
   with it, and, since 1.96.0, in a run that anonymizes everything, "LUMIERE
   FICTIVE", all in capitals, where that name has two words or more, one of them
-  no word of any text: "TOUT LE MONDE" stays for Le Monde SAS; by its whole name alone where the rest is short or any text says
-  it, "Orange SA", "Total SE" or "Air SAS". Where any text says the whole name
-  too, "Total", "Express" or "Le Monde", it is found, since 1.96.0, as its record
-  writes it alone, capitals included: "livraison express" stays. So is replaced, since 1.96.0, the company of an
-  account the run does not copy, which takes a made-up name. One the record is
-  not tied to stays: a campaign, which no lookup ties to an account, keeps the
-  company its name quotes, "Lumiere Fictive fair", in every module. A name made of two words a sentence
-  may put side by side, "mark stone" or "will power", is found with a capital to
+  no word of any text: "TOUT LE MONDE" stays for Le Monde SAS; by its whole
+  name alone where the rest is short or any text says it, "Orange SA", "Total
+  SE" or "Air SAS". Where any text says the whole name too, "Total", "Express"
+  or "Le Monde", it is found, since 1.96.0, as its record writes it alone,
+  capitals included: "livraison express" stays. So is replaced, since 1.96.0,
+  the company of an account the run does not copy, which takes a made-up name,
+  and the one an email, a comment or a task is about through a case or an
+  opportunity the run does not copy. One the record is not tied to stays: a
+  campaign, which no lookup ties to an account, keeps the company its name
+  quotes, "Lumiere Fictive fair", in every module. A name made of two words a
+  sentence may put side by side, "mark stone" or "will power", is found with a capital to
   each alone, or beside a word that says someone, "call mark stone": "Max power
   3.5 kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record

@@ -76,6 +76,11 @@ export interface PeopleOfADataset {
     objectApiName: string;
     rows: ReadonlyArray<Readonly<Record<string, unknown>>>;
   }>;
+  /**
+   * The records the dataset's lead to a company through and that it does not
+   * hold, the case of an email: each by its `Id` and its lookups at accounts.
+   */
+  between?: ReadonlyArray<Readonly<Record<string, unknown>>>;
   /** Those the source did not give the name of, by object. */
   notRead: FrozenPeopleNotRead[];
 }

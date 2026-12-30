@@ -47,6 +47,7 @@ import { TransformPipeline } from '../modules/sync/TransformPipeline.js';
 import {
   COMPANY,
   COMPANY_FIELDS,
+  COMPANY_PREFIXES,
   LEAD_TEXT,
   TEXTS_THAT_STAY,
   TIED_TEXTS,
@@ -117,6 +118,7 @@ class Org {
       deletable: true,
       childRelationships: [],
       fields: [...fields],
+      ...(COMPANY_PREFIXES[name] ? { keyPrefix: COMPANY_PREFIXES[name] } : {}),
     };
   };
 }
@@ -556,6 +558,30 @@ describe.each(ENGINES)('the texts that quote a company, read by $engine', (engin
     expect(name).toMatch(/^(?!.*Quorvath)\S/);
     expect(read(written, TIED_TEXTS)).toEqual(saying(TIED_TEXTS, name));
     expect(read(written, TEXTS_THAT_STAY)).toEqual(saying(TEXTS_THAT_STAY));
+  });
+
+  // The email of a case names its account, and so does the task of an opportunity.
+  it.each([
+    ['the cases', ['Case']],
+    ['the opportunities', ['Opportunity']],
+    ['the accounts and all that leads to them', ['Account', 'Case', 'Opportunity']],
+  ])('say the same name where the run leaves %s out', async (_without, left) => {
+    const kept = ({ object }: Pick<Text, 'object'>): boolean => !left.includes(object);
+    const org = new Org();
+    const written = await run(
+      org,
+      EVERY_OBJECT.filter((object) => kept({ object })),
+    );
+    const account = written.get(companyRecordId('Account', 1))?.['Name'];
+    const title = String(written.get(companyRecordId('Contact', 1))?.['Title']);
+    const name = title.replace(/^Gérante de /, '');
+
+    expect(name).toMatch(/^(?!.*Quorvath)\S/);
+    if (kept({ object: 'Account' })) expect(name).toBe(account);
+    const tied = TIED_TEXTS.filter(kept);
+    expect(read(written, tied)).toEqual(saying(tied, name));
+    const stay = TEXTS_THAT_STAY.filter(kept);
+    expect(read(written, stay)).toEqual(saying(stay));
   });
 });
 

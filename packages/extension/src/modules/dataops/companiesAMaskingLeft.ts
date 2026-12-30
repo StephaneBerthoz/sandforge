@@ -22,12 +22,12 @@ import { PAST_THE_NAMES_HELD, type MaskingPeopleNotRead } from '@sandforge/share
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { namesCompanyAsIs } from '../forge/companiesOfTheRun.js';
-import { AccountsOfRecords, lookupsAtCompanies } from './companiesOfTheRows.js';
 import { asATextNames } from './companyShortNames.js';
 import type { KeptValues } from './keptPeople.js';
 import { codeOf } from './maskingVerification.js';
 import { pointingFieldsOf, type PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
 import { idLists } from './RecordRemoval.js';
+import { AccountsOfRecords, lookupsAtCompanies } from './recordsWithAnAccount.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
 import type { KnownValue } from './textRedaction.js';
 

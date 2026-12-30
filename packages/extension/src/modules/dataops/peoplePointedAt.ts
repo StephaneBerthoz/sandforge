@@ -18,7 +18,10 @@
  *
  * And, for a run that looks for them ({@link PeopleRead.companies}), the
  * companies a lookup names, the accounts that are no one: an opportunity kept
- * the name of its account in its own where the accounts were left out.
+ * the name of its account in its own where the accounts were left out. Of a
+ * record with no lookup at one, the account of the case or the opportunity it
+ * is on, read where the run does not hold it (`recordsWithAnAccount.ts`): an
+ * email kept the name of the company where the cases were left out.
  *
  * They are read by their ids, each once, as many as a request takes, up to a
  * bound; or, for a run that writes before it has read every record, the whole
@@ -34,9 +37,17 @@ import { askedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { NAME_HIDDEN } from './hiddenNames.js';
-import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
+import { LOOKUP_NOT_VISIBLE, RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
+import {
+  AccountsOfRecords,
+  lookupsAtAccounts,
+  lookupsAtCompanies,
+  type PointingField,
+} from './recordsWithAnAccount.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
+
+export type { PointingField } from './recordsWithAnAccount.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -58,13 +69,6 @@ export const PEOPLE_OBJECTS: readonly string[] = [ACCOUNT, CONTACT, LEAD, USER];
 
 /** How many rows a page of a table read whole holds: what one request answers. */
 export const PEOPLE_PER_PAGE = 2_000;
-
-/** A field, as far as it is read here. */
-export interface PointingField {
-  name: string;
-  queryable?: boolean;
-  referenceTo?: readonly string[] | null;
-}
 
 /** An object whose records tie people to those of another. */
 interface Relation {
@@ -192,6 +196,12 @@ export interface CompaniesRead<F extends PointingField = PointingField> {
   room: () => number;
   /** Told that companies the records point at were left unread, the bound met. */
   leftOut: () => void;
+  /**
+   * Take the records others lead to a company through, of those the run did
+   * not hold, each by its `Id` and its lookups at accounts, once the companies
+   * they name are taken. Absent, none is read.
+   */
+  tie?: (rows: readonly Row[]) => void;
 }
 
 /** How the people are read, and who is told of them. */
@@ -230,7 +240,8 @@ export interface PeopleRead<F extends PointingField = PointingField> {
   leftOut: (objectApiName: string) => void;
   /**
    * Told an object the org refused, or people of it whose name it did not
-   * give, how many more of them, and why.
+   * give, how many more of them, and why; none of an object that leads to
+   * others, of which how many is not known.
    */
   refused: (objectApiName: string, err: unknown, people: number) => void;
   /** Whether the run was cancelled. */
@@ -257,12 +268,9 @@ function hasNoSuchObject(err: unknown): boolean {
   return code === 'INVALID_TYPE' || code === 'NOT_FOUND';
 }
 
-/** The lookups of an object's records at accounts, by name. */
-export function lookupsAtAccounts(fields: readonly PointingField[]): string[] {
-  return fields.flatMap(({ name, queryable, referenceTo }) =>
-    queryable !== false && referenceTo?.includes(ACCOUNT) ? [name] : [],
-  );
-}
+/** The accounts the records of an object name. */
+const accountsNamedBy = (rows: readonly Row[], fields: readonly PointingField[]): unknown[] =>
+  lookupsAtAccounts(fields).flatMap((lookup) => rows.map((row) => row[lookup]));
 
 /** The lookups of an object's records at people, by name. */
 export function lookupsAtPeople(fields: readonly PointingField[], users: boolean): PointingField[] {
@@ -403,27 +411,65 @@ export function requestsForThePeopleOf(
 }
 
 /**
+ * The objects whose records lead others to a company and are read for it: how
+ * many lookups at accounts each has, and how many records the org holds of it,
+ * where that was asked.
+ */
+export type ReadBetween = ReadonlyMap<string, { accounts: number; records?: number }>;
+
+/**
  * The most requests that read the companies `rows` records of an object point
- * at: two hundred a request, none twice.
+ * at: two hundred a request, none twice; and those of the records they point
+ * at, where they have none of their own, with those records.
  *
  * @param accounts - How many accounts the org holds, where that was asked.
  * @param perRead - The records of the object read together, whose companies
  *   are asked for together.
+ * @param between - Those records' objects, of those the run does not hold.
+ * @param direct - Whether the accounts they point at themselves are counted.
  */
 export function requestsForTheCompaniesOf(
   fields: readonly PointingField[],
   rows: number,
   accounts: number | undefined,
   perRead: number = RECORDS_PER_CALL,
+  between: ReadBetween = new Map(),
+  direct = true,
 ): number {
-  const each = lookupsAtAccounts(fields).length;
-  if (rows <= 0 || each === 0) return 0;
+  const lookups = lookupsAtCompanies(fields).map(({ objects }) => objects);
+  if (rows <= 0 || lookups.length === 0) return 0;
   const per = Math.max(1, perRead);
-  const asked =
+  const reads = Math.ceil(rows / per);
+  const listsOf = (each: number): number =>
     Math.floor(rows / per) * Math.ceil((per * each) / RECORDS_PER_CALL) +
     Math.ceil(((rows % per) * each) / RECORDS_PER_CALL);
+  // One record a lookup, on as many accounts as its object has lookups at them.
+  const each = lookups.reduce(
+    (sum, objects) =>
+      sum +
+      Math.max(
+        direct && objects.includes(ACCOUNT) ? 1 : 0,
+        ...objects.map((name) => between.get(name)?.accounts ?? 0),
+      ),
+    0,
+  );
   const most = Math.min(accounts ?? Infinity, RUN_NAMES_MOST + RECORDS_PER_CALL);
-  return Math.min(asked, listsOver(most, Math.ceil(rows / per)));
+  let shared = 0;
+  const byObject = new Map<string, number>();
+  for (const objects of lookups) {
+    const read = objects.filter((name) => between.has(name));
+    if (read.length === 0) continue;
+    for (const name of read) byObject.set(name, (byObject.get(name) ?? 0) + 1);
+    // What one lookup names is shared out over the objects it may name.
+    shared +=
+      Math.floor(rows / per) * listsOver(per, read.length) + listsOver(rows % per, read.length);
+  }
+  let apart = 0;
+  for (const [name, by] of byObject) {
+    const held = between.get(name)?.records ?? Infinity;
+    apart += Math.min(listsOf(by), listsOver(held, reads));
+  }
+  return Math.min(listsOf(each), listsOver(most, reads)) + Math.min(shared, apart);
 }
 
 /**
@@ -489,8 +535,23 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   /** The accounts whose company the org did not give. */
   private readonly companiesMissing = new Set<string>();
 
-  /** Whether no company is to ask for: the run took them all, or looks for none. */
+  /** Whether no company is to ask for: the run took them all, or as many as it takes. */
   private companiesOver = false;
+
+  /** Whether no company is looked for. */
+  private withoutCompanies = false;
+
+  /** The records whose accounts the run holds itself, as many as are kept. */
+  private readonly passed = new Set<string>();
+
+  /** The accounts of the records others point at, that the run does not hold. */
+  private readonly between: AccountsOfRecords;
+
+  /** The objects of those the org refused, with why. */
+  private readonly betweenRefused = new Map<string, unknown>();
+
+  /** Those whose account, or whose company, the org did not give. */
+  private readonly betweenMissing = new Set<string>();
 
   /** The fields of the accounts, once described. */
   private accountFields: readonly F[] = [];
@@ -502,7 +563,18 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   constructor(
     private readonly org: PeopleRead<F>,
     private readonly most: number = RUN_NAMES_MOST,
-  ) {}
+  ) {
+    this.between = new AccountsOfRecords({
+      describe: (objectApiName) =>
+        this.askedBetween(objectApiName, async () => ({
+          fields: await askedAgain(() => org.describe(objectApiName), org.stopped),
+        })),
+      rows: (objectApiName, ids, statement) => this.rowsBetween(objectApiName, ids, statement),
+      held: (objectApiName, key) =>
+        this.passed.has(key) ||
+        (this.passed.size >= this.most && org.held?.(objectApiName) === true),
+    });
+  }
 
   /** Note the records the run holds of an object: their names are its own to take. */
   hold(objectApiName: string, rows: readonly Row[]): void {
@@ -528,9 +600,20 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     if (objectApiName === ACCOUNT) this.companiesOver = true;
   }
 
-  /** Note that no company is to look for: a run that writes the accounts' names as read. */
+  /** Note that the run took every company the org shows. */
   holdEveryCompany(): void {
     this.companiesOver = true;
+  }
+
+  /** Note that no company is to look for: a run that writes the accounts' names as read. */
+  lookForNoCompany(): void {
+    this.companiesOver = true;
+    this.withoutCompanies = true;
+  }
+
+  /** Whether the records that lead others to a company are read, those the run does not hold. */
+  get looksBetween(): boolean {
+    return this.org.companies?.tie !== undefined && !this.withoutCompanies;
   }
 
   /** Whether companies the records point at may still be asked for. */
@@ -564,7 +647,10 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   }
 
   /**
-   * Read who the records of an object point at, those not known yet.
+   * Read who the records of an object point at, those not known yet, and
+   * their companies: those they point at, and those of the records they point
+   * at, where they have none of their own. The run holds the companies of the
+   * records themselves, with their lookups.
    *
    * @param fields - The object's fields, in the org the records come from.
    * @param rows - The records, as that org holds them.
@@ -583,7 +669,88 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     }
     this.remember(objectApiName, rows);
     for (const [people, ids] of wanted) await this.readByIds(people, [...ids.values()]);
-    await this.readCompaniesFor(fields, rows);
+    this.pass(fields, rows);
+    const between = await this.readBetween(fields, rows);
+    const accounts = between.flatMap((row) => Object.values(row));
+    await this.readCompanies([...accountsNamedBy(rows, fields), ...accounts]);
+    if (between.length === 0) return;
+    for (const row of between) {
+      const isMissing = Object.values(row).some(
+        (id) => mayBeAnId(id) && this.companiesMissing.has(idKey(id)),
+      );
+      if (isMissing) this.betweenMissing.add(idKey(String(row['Id'])));
+    }
+    this.org.companies?.tie?.(between);
+  }
+
+  /**
+   * Note records the run holds with their accounts, or reads all at once:
+   * whose they are is not to read for those that point at them.
+   */
+  pass(fields: readonly PointingField[], rows: readonly Row[]): void {
+    if (!this.looksBetween) return;
+    const lookups = lookupsAtAccounts(fields);
+    // The account every org has, where the object has it: a user may have left out another.
+    const says = lookups.includes('AccountId') ? ['AccountId'] : lookups;
+    for (const row of rows) {
+      if (this.passed.size >= this.most) return;
+      const { Id } = row;
+      if (typeof Id === 'string' && says.some((name) => name in row)) this.passed.add(idKey(Id));
+    }
+  }
+
+  /** The records `rows` lead to an account through that the run does not hold, each with its accounts. */
+  private async readBetween(
+    fields: readonly PointingField[],
+    rows: readonly Row[],
+  ): Promise<readonly Row[]> {
+    if (!this.looksBetween || this.org.stopped()) return [];
+    const { read, unseen } = await this.between.readFor(fields, rows);
+    if (this.org.stopped()) return read;
+    for (const { objectApiName, ids, lookupShown } of unseen) {
+      for (const id of ids) this.betweenMissing.add(idKey(id));
+      const why = lookupShown ? RECORD_NOT_VISIBLE : LOOKUP_NOT_VISIBLE;
+      this.org.refused(objectApiName, this.betweenRefused.get(objectApiName) ?? why, 0);
+    }
+    return read;
+  }
+
+  /** What a read of an object between answers; undefined once the org refused one. */
+  private async askedBetween<T>(
+    objectApiName: string,
+    read: () => Promise<T>,
+  ): Promise<T | undefined> {
+    if (this.betweenRefused.has(objectApiName)) return undefined;
+    // Refused for the names it holds: its records are not asked for either.
+    const refusal = this.refusals.get(objectApiName);
+    if (refusal !== undefined) {
+      this.betweenRefused.set(objectApiName, refusal);
+      return undefined;
+    }
+    try {
+      return await read();
+    } catch (err: unknown) {
+      this.betweenRefused.set(objectApiName, err);
+      return undefined;
+    }
+  }
+
+  private async rowsBetween(
+    objectApiName: string,
+    ids: readonly string[],
+    statement: (listed: string) => string,
+  ): Promise<readonly Row[]> {
+    const rows: Row[] = [];
+    for (const listed of idLists(ids)) {
+      if (this.org.stopped()) return rows;
+      this.org.before?.(objectApiName);
+      const read = await this.askedBetween(objectApiName, () =>
+        askedAgain(() => this.org.query(statement(listed), () => undefined), this.org.stopped),
+      );
+      if (!read) return rows;
+      rows.push(...read);
+    }
+    return rows;
   }
 
   /**
@@ -594,15 +761,17 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
    * @param rows - The records, as that org holds them.
    */
   async readCompaniesFor(fields: readonly PointingField[], rows: readonly Row[]): Promise<void> {
+    await this.readCompanies(accountsNamedBy(rows, fields));
+  }
+
+  /** Read the companies accounts are, those not known yet. */
+  private async readCompanies(accounts: readonly unknown[]): Promise<void> {
     const { companies } = this.org;
     if (!companies || this.companiesOver) return;
     const wanted = new Map<string, string>();
-    for (const lookup of lookupsAtAccounts(fields)) {
-      for (const row of rows) {
-        const id = row[lookup];
-        if (!isRecordId(id) || peopleObjectOf(id) !== ACCOUNT) continue;
-        if (!this.companiesKnown.has(idKey(id))) wanted.set(idKey(id), id);
-      }
+    for (const id of accounts) {
+      if (!isRecordId(id) || peopleObjectOf(id) !== ACCOUNT) continue;
+      if (!this.companiesKnown.has(idKey(id))) wanted.set(idKey(id), id);
     }
     const ids = [...wanted.values()];
     if (ids.length === 0 || this.org.stopped()) return;
@@ -809,13 +978,18 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     );
   }
 
-  /** Whether a record points at an account whose company the org did not give: {@link lacks} is true of it too. */
+  /**
+   * Whether a record points at an account whose company the org did not give,
+   * or, where it has none, at a record of which it did not say whose it is.
+   */
   lacksACompany(fields: readonly PointingField[], row: Row): boolean {
-    if (this.companiesMissing.size === 0) return false;
-    return lookupsAtAccounts(fields).some((name) => {
-      const id = row[name];
-      return mayBeAnId(id) && this.companiesMissing.has(idKey(id));
-    });
+    if (this.companiesMissing.size + this.betweenMissing.size === 0) return false;
+    const isMissing = (id: unknown): boolean =>
+      mayBeAnId(id) && (this.companiesMissing.has(idKey(id)) || this.betweenMissing.has(idKey(id)));
+    return (
+      lookupsAtAccounts(fields).some((name) => isMissing(row[name])) ||
+      lookupsAtCompanies(fields).some(({ field }) => isMissing(row[field]))
+    );
   }
 
   /** Whether nothing more is to be read of an object's people. */

@@ -44,7 +44,7 @@ const idOf = (referenceId: string): string => referenceId.slice(referenceId.last
 export function replayNamesOf(
   anonymizer: Pick<ForgeAnonymizer, 'anonymize'>,
   objects: readonly ReplayNamed[],
-  people?: Pick<ReplayPeople, 'named' | 'pointedAtBy'>,
+  people?: Pick<ReplayPeople, 'named' | 'pointedAtBy' | 'between'>,
 ): (object: ReplayNamed) => (row: number) => NamesAround | undefined {
   const keys = new Set(
     objects.flatMap(({ records }) => records.map(({ referenceId }) => referenceId)),
@@ -97,6 +97,7 @@ export function replayNamesOf(
       rows.filter(({ Id }) => !setUp.has(idKey(String(Id)))),
     );
   }
+  names.tie(people?.between ?? []);
   // What each record points at is noted for them all before the first text is read.
   const around = new Map(
     [...sources].map(([object, rows]) => [object, names.of(asOf(object), rows)]),
