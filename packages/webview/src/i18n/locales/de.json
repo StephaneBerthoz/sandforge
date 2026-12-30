@@ -9336,6 +9336,11 @@
       "skipped": "Übersprungen (Duplikate)",
       "failed": "Fehlgeschlagen",
       "removals": "Beim Abgleich entfernte Felder",
+      "removedWhy": {
+        "notInTarget": "nicht in der Ziel-Org vorhanden oder für den ladenden Benutzer nicht sichtbar",
+        "notCreateable": "die Ziel-Org lässt den ladenden Benutzer das Feld beim Erstellen nicht schreiben",
+        "mayHoldMasks": "in dieser Org verschlüsselt: Das Dataset kann Masken davon enthalten"
+      },
       "field": "Feld",
       "reason": "Grund",
       "affected": "Datensätze",

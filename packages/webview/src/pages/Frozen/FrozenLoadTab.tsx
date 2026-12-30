@@ -221,6 +221,13 @@ const REFUSED_BY_KEYS: Readonly<Record<ForgeFieldRefusal, string>> = {
   'invalid-email': 'runResults.writtenWithoutFields.byInvalidEmail',
 };
 
+/** Why the load left a field out of what it wrote, by the code its report keeps. */
+const REMOVED_WHY_KEYS: Readonly<Record<FrozenFieldRemoval['reason'], string>> = {
+  'not-in-target': 'frozen.report.removedWhy.notInTarget',
+  'not-createable': 'frozen.report.removedWhy.notCreateable',
+  'may-hold-masks': 'frozen.report.removedWhy.mayHoldMasks',
+};
+
 /** What a reload's purge would take, by the preview's plan: records deleted, and deactivated. */
 function purgeOf(plan: FrozenLoadPlanInfo): { deleted: number; deactivated: number } {
   return plan.perObject.reduce(
@@ -733,7 +740,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const removalRows = (loadReport?.alignment.removals ?? []).map((r) => ({
     key: `${r.objectApiName}.${r.field}`,
     field: `${r.objectApiName}.${r.field}`,
-    reason: r.reason,
+    reason: t(REMOVED_WHY_KEYS[r.reason]),
     affectedRecords: r.affectedRecords,
   }));
 

@@ -9336,6 +9336,11 @@
       "skipped": "Ignorés (doublons)",
       "failed": "En échec",
       "removals": "Champs retirés à l'alignement",
+      "removedWhy": {
+        "notInTarget": "absent de l'org cible, ou invisible pour l'utilisateur qui charge",
+        "notCreateable": "l'org cible ne laisse pas l'utilisateur qui charge l'écrire à la création",
+        "mayHoldMasks": "chiffré dans cette org : le jeu de données peut en contenir des masques"
+      },
       "field": "Champ",
       "reason": "Raison",
       "affected": "Enregistrements",

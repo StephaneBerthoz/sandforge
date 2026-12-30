@@ -9336,6 +9336,11 @@
       "skipped": "Skipped (duplicates)",
       "failed": "Failed",
       "removals": "Fields removed at alignment",
+      "removedWhy": {
+        "notInTarget": "not in the target org, or not visible to the user who loads",
+        "notCreateable": "the target org does not let the user who loads write it on creation",
+        "mayHoldMasks": "encrypted in this org: the dataset may hold masks of it"
+      },
       "field": "Field",
       "reason": "Reason",
       "affected": "Records",

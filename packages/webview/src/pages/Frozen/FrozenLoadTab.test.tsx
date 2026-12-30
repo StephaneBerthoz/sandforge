@@ -1335,6 +1335,66 @@ describe('FrozenLoadTab', () => {
       }
     });
 
+    it('says why each field the target does not take was left out, in the language of the page', async () => {
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'completed',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          startedAt: '2026-11-04T10:00:00.000Z',
+          durationMs: 1000,
+          alignment: {
+            excludedObjects: [],
+            removals: [
+              {
+                objectApiName: 'Case',
+                field: 'Legacy__c',
+                reason: 'not-in-target',
+                affectedRecords: 3,
+              },
+              {
+                objectApiName: 'Case',
+                field: 'Total__c',
+                reason: 'not-createable',
+                affectedRecords: 2,
+              },
+              {
+                objectApiName: 'Case',
+                field: 'Card__c',
+                reason: 'may-hold-masks',
+                affectedRecords: 1,
+              },
+            ],
+            adjustments: [],
+            recordTypeIssues: [],
+          },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        render(tab());
+        const [, ...lines] = within(await screen.findByTestId('frozen-report-removals'))
+          .getAllByRole('row')
+          .map((row) => within(row).queryAllByRole('cell')[1]?.textContent);
+        expect(lines).toEqual([
+          "absent de l'org cible, ou invisible pour l'utilisateur qui charge",
+          "l'org cible ne laisse pas l'utilisateur qui charge l'écrire à la création",
+          'chiffré dans cette org : le jeu de données peut en contenir des masques',
+        ]);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    });
+
     it('calls a load its verification did not pass partial for the verification, and a sweep’s for the sweep', () => {
       // Said completed, a load whose products the platform deleted once
       // written drew a green badge above the verification's FAILED.

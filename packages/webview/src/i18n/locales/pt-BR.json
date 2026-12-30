@@ -9336,6 +9336,11 @@
       "skipped": "Ignorados (duplicados)",
       "failed": "Com falha",
       "removals": "Campos removidos no alinhamento",
+      "removedWhy": {
+        "notInTarget": "não está na org de destino, ou não é visível para o usuário que carrega",
+        "notCreateable": "a org de destino não deixa o usuário que carrega gravá-lo na criação",
+        "mayHoldMasks": "criptografado nesta org: o dataset pode conter máscaras dele"
+      },
       "field": "Campo",
       "reason": "Motivo",
       "affected": "Registros",
