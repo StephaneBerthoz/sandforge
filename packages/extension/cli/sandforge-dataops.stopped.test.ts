@@ -400,6 +400,28 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(kept()).toEqual([]);
   });
 
+  it('says with --json the filter of a masking that stopped without the name it compares with, whole in what its resume is asked for alone', async () => {
+    const filter = "LastName LIKE 'Last%'";
+    expect(await run('--where', filter, '--yes')).toBe(3);
+
+    for (const how of [['--dry-run'], ['--resume', '--dry-run'], ['--resume', '--yes']]) {
+      await run('--where', filter, ...how, '--json');
+      const resumes: unknown[] = [];
+      const said = JSON.stringify(
+        JSON.parse(stdout, (key, held: unknown) => {
+          if (key !== 'resume') return held;
+          resumes.push(held);
+          return undefined;
+        }),
+      );
+
+      expect(said).not.toContain('Last%');
+      if (how.length > 1) continue;
+      expect(said).toContain(`"where":"LastName LIKE '…'"`);
+      expect(resumes).toEqual([{ objects: ['Contact'], where: filter }]);
+    }
+  });
+
   it('forgets a run whose snapshot was deleted once its resume is refused, never on a dry run', async () => {
     await stopped();
     const config = fileConfigStore(join(store, 'snapshots.json'));

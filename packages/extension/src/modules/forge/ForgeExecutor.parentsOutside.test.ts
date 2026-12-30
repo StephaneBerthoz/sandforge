@@ -869,6 +869,38 @@ describe('ForgeExecutor, a record whose required parent belongs to an object out
       expect(finishedRunStatus(unread)).toBe('partial');
     });
 
+    it('asks the source for no record of an object the target does not have and the source describes without a field: said skipped whole, the others written', async () => {
+      const notFound = Object.assign(new Error('The requested resource does not exist'), {
+        errorCode: 'NOT_FOUND',
+      });
+      const { deps, asked, inserted } = orgs(sourceRows(), {
+        fields: { ...FIELDS, Contact: [] },
+        counts: 'answered',
+        isObjectCreatable: async (_org, object) => {
+          if (object === 'Contact') throw notFound;
+          return true;
+        },
+      });
+
+      const summary = await new ForgeExecutor(deps).execute(
+        graphOf(
+          [...caseGraph().nodes, node('Contact', 2)],
+          [...caseGraph().edges, edge('Account', 'Contact')],
+        ),
+        'src',
+        'tgt',
+        () => undefined,
+        ROOTED_AT_THE_CASE,
+      );
+
+      expect(statementsOf(asked, 'Contact')).toEqual([]);
+      expect(summary.errors.find((e) => e.objectApiName === 'Contact')).toMatchObject({
+        skipped: true,
+      });
+      expect(inserted['Case']).toHaveLength(1);
+      expect(finishedRunStatus(summary)).toBe('partial');
+    });
+
     it("writes the rows without the lookup where the target's object does not carry it, as before", async () => {
       const notFound = Object.assign(new Error('The requested resource does not exist'), {
         errorCode: 'NOT_FOUND',

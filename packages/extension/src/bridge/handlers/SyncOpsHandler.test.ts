@@ -64,6 +64,7 @@ import { SyncHistoryStore } from '../../modules/sync/SyncHistoryStore.js';
 import { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
@@ -3211,6 +3212,19 @@ describe('SyncOpsHandler', () => {
         'SELECT Id, Name, Custom__c FROM Account',
       ]);
       expect(notifications()).toHaveLength(0);
+    });
+
+    it('refuses an object the source describes without a field, before any query leaves', async () => {
+      const conn = createOrgConnection(3, 2_000);
+      conn.describe.mockResolvedValue({ fields: [] });
+      mockGetConn.mockResolvedValue(conn as never);
+
+      const querySource = await captureQuerySource('Sandbox');
+
+      await expect(querySource('src-org', accountConfig())).rejects.toThrow(
+        describesNoField('Account', 'source org'),
+      );
+      expect(conn.query).not.toHaveBeenCalled();
     });
 
     describe('an object too wide to name its fields in one query', () => {
