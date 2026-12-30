@@ -445,7 +445,8 @@ import {
   withDuplicateSets,
 } from './rewindDuplicateSets.js';
 import { takeOrgOf, type TakeOrg } from './takeCheckpoint.js';
-import { keepTypedSinceStop } from './typedSinceStop.js';
+import { keepTypedSinceStop, typedNotes, type TypedSinceStop } from './typedSinceStop.js';
+import { draftsLeftOf } from './draftsLeft.js';
 import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
 import { neverBackSaidAs, notRemadeWordsOf } from './notRemade.js';
 import { settleNotInBin } from './undoRewind.js';
@@ -2010,6 +2011,8 @@ class Rewind {
   private early: ChangedBefore | undefined;
   /** What others change as it writes, read before each of its writes. */
   private others: OthersOfARewind | undefined;
+  /** What someone typed on what it had given back, when it takes up one stopped part way. */
+  private typedSinceStop: TypedSinceStop = [];
   /**
    * The duplicate record sets its preview named, by key: those the org's
    * rules made since the checkpoint of the records it deletes, the only ones
@@ -2552,7 +2555,8 @@ class Rewind {
     this.org = journal.namingCalls(this.org, () => this.clock.aheadMs());
     this.begun = Date.parse(prior.head.startedAt);
     this.twice.takesUp(prior.did);
-    this.notes.push(...(await keepTypedSinceStop(this.org, journal, prior, fresh.dir)));
+    this.typedSinceStop = await keepTypedSinceStop(this.org, journal, prior, fresh.dir);
+    this.notes.push(...typedNotes('rewind', this.typedSinceStop));
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
     this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));
@@ -2769,17 +2773,7 @@ class Rewind {
       }
     }
     // Made again as drafts, a stop left before their status went back.
-    const drafts = new Map<string, string[]>();
-    for (const passTally of tallies) {
-      for (const [objectApiName, ids] of passTally.draftsLeft) {
-        drafts.set(objectApiName, [...(drafts.get(objectApiName) ?? []), ...ids]);
-      }
-    }
-    const draftsLeft = [...drafts].map(([objectApiName, ids]) => ({
-      objectApiName,
-      count: ids.length,
-      ids: ids.slice(0, REWIND_RESIDUAL_IDS),
-    }));
+    const draftsLeft = draftsLeftOf(tallies, REWIND_RESIDUAL_IDS);
     const outcome: RewindOutcome & { rewound: true } = {
       rewound: true,
       result: this.resultOf({
@@ -2956,6 +2950,7 @@ class Rewind {
       ...(parts.tally.recreated.length > 0 ? { recreated: parts.tally.recreated } : {}),
       ...((parts.carriers ?? []).length > 0 ? { carriers: parts.carriers } : {}),
       ...((parts.draftsLeft ?? []).length > 0 ? { draftsLeft: parts.draftsLeft } : {}),
+      ...(this.typedSinceStop.length > 0 ? { typedSinceStop: this.typedSinceStop } : {}),
       residual: parts.residual,
       ...((parts.writtenOver ?? []).length > 0 ? { writtenOver: parts.writtenOver } : {}),
       ...((parts.historyUnread ?? []).length > 0 ? { historyUnread: parts.historyUnread } : {}),

@@ -24,6 +24,7 @@ import { ForgeRunRemovalResult } from '../Forge/ForgeRunRemovalView';
 import { StopComparingFields } from './StopComparingFields';
 import { undoCannotReasonOf } from './checkpointFacts';
 import { KeptAsChanged } from './KeptAsChanged';
+import { TypedSinceStop } from './TypedSinceStop';
 import { WrittenOver } from './WrittenOver';
 import {
   automationObjects,
@@ -500,6 +501,7 @@ export const RewindResult: React.FC<RewindResultProps> = ({
           userNames={result.userNames ?? {}}
         />
       )}
+      <TypedSinceStop typed={result.typedSinceStop ?? []} act={rewinding ? 'rewind' : 'undo'} />
       {rewinding && (result.historyUnread?.length ?? 0) > 0 && (
         <p data-testid="checkpoint-result-history-unread">
           {t('checkpoint.result.historyUnread', {

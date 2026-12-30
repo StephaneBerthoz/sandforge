@@ -29,6 +29,9 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import type { Connection } from 'jsforce';
+
+import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
@@ -212,6 +215,27 @@ function checkpointsKept(): string[] {
         .filter((entry) => entry.isDirectory() && entry.name.startsWith('ck-'))
         .map((entry) => entry.name),
     );
+}
+
+/** Run the undo a reset offers, in the line it gives. */
+async function undoneBy(undoLine: string): Promise<Awaited<ReturnType<CommandRunner>>> {
+  // The line runs the checkpoint script as this checkout runs it; the words
+  // after it are the script's own.
+  const command = `${commandOf('checkpoint')} `;
+  expect(undoLine.startsWith(command)).toBe(true);
+  // Each word as the shell hands it on: a quoted one, as typedWord quotes a
+  // store under a folder a Windows runner names RUNNER~1, without its quotes.
+  const args = undoLine
+    .slice(command.length)
+    .split(' ')
+    .map((word) =>
+      /^'.*'$/.test(word)
+        ? word.slice(1, -1).replace(/'\\''/g, "'")
+        : /^".*"$/.test(word)
+          ? word.slice(1, -1).replace(/""/g, '"')
+          : word,
+    );
+  return runner('sandforge-checkpoint', [...args, '--yes', '--json'], new AbortController().signal);
 }
 
 describe('checkpoint.after, and reset', () => {
@@ -913,30 +937,54 @@ describe('checkpoint.after, and reset', () => {
       `undo it until ${answer.undo.until}, sooner if the recycle bin fills: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org POOL --checkpoint ${answer.checkpoint.id} --store ${typedWord(join(journalDir, 'checkpoints'))}`,
     );
 
-    // The line runs the checkpoint script as this checkout runs it; the words
-    // after it are the script's own.
-    const command = `${commandOf('checkpoint')} `;
-    expect(answer.undo.line.startsWith(command)).toBe(true);
-    // Each word as the shell hands it on: a quoted one, as typedWord quotes a
-    // store under a folder a Windows runner names RUNNER~1, without its quotes.
-    const args = answer.undo.line
-      .slice(command.length)
-      .split(' ')
-      .map((word) =>
-        /^'.*'$/.test(word)
-          ? word.slice(1, -1).replace(/'\\''/g, "'")
-          : /^".*"$/.test(word)
-            ? word.slice(1, -1).replace(/""/g, '"')
-            : word,
-      );
-    const undone = await runner(
-      'sandforge-checkpoint',
-      [...args, '--yes', '--json'],
-      new AbortController().signal,
-    );
-
+    const undone = await undoneBy(answer.undo.line);
     expect(undone.code, undone.stderr).toBe(0);
     expect(world.records('Account').map((r) => r['Name'])).toContain('Renamed by a test');
+  });
+
+  it('stopped part way then taken up, answers how many records someone typed on in between, and its undo gives that back', async () => {
+    const asset = '02i000000000777AAA';
+    world.org.add('Asset', { Id: asset, Name: 'Pump' });
+    await run(line('apply', '--yes'));
+    const account = String(world.records('Account')[0]?.['Id']);
+    world.org.edit('Account', account, { Name: 'Renamed by a test' }, COLLEAGUE);
+    world.org.edit('Asset', asset, { Name: 'Renamed by a test' }, COLLEAGUE);
+    const nameOf = (object: string, id: string) =>
+      world.records(object).find((record) => record['Id'] === id)?.['Name'];
+    // The job is ended once one of the two has its value back: the signal reaches the script too.
+    const org = vi.mocked(removalOrg)({} as Connection, 'the reset');
+    const givenBack: Array<[object: string, id: string]> = [];
+    vi.mocked(removalOrg).mockReturnValue({
+      ...org,
+      update: async (object, records, condition) => {
+        const answers = await org.update(object, records, condition);
+        givenBack.push([object, String(records[0]?.['Id'])]);
+        process.emit('SIGTERM', 'SIGTERM');
+        return answers;
+      },
+    });
+    const stopped = await run(line('reset', '--yes', '--json'), { onStop: undefined });
+    vi.mocked(removalOrg).mockReturnValue(org);
+    expect(stopped.code, stopped.said).toBe(143);
+    expect(givenBack).toHaveLength(1);
+    const [[object, id]] = givenBack;
+    const before = nameOf(object, id);
+    expect(before).not.toBe('Renamed by a test');
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    world.org.edit(object, id, { Name: 'Typed in between' }, COLLEAGUE);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    const reset = await run(line('reset', '--yes', '--json'));
+
+    expect(reset.code, reset.said).toBe(0);
+    const answer = envRewindResultSchema.parse(reset.answer) as EnvRewindResult;
+    expect(answer.answer).toMatchObject({ typedSinceStop: [{ object, count: 1 }] });
+    expect(nameOf(object, id)).toBe(before);
+
+    if (!answer.undo.offered) throw new Error('no undo offered');
+    const undone = await undoneBy(answer.undo.line);
+    expect(undone.code, undone.stderr).toBe(0);
+    expect(nameOf(object, id)).toBe('Typed in between');
   });
 
   it('refuses the apply before its first write when the checkpoint guard refuses the take: the user lacks Modify All Data', async () => {

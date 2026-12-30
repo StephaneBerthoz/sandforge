@@ -2203,6 +2203,14 @@ export interface RewindResult {
    */
   draftsLeft?: Array<{ objectApiName: string; count: number; ids: string[] }>;
   /**
+   * Per object, the records a rewind stopped part way had given back that
+   * someone changed before it was taken up. Of the rewind taken up: what they
+   * typed is kept, and its undo gives that back in place of the values from
+   * before the rewind. Of an undo: they hold it again. Absent when there is
+   * none.
+   */
+  typedSinceStop?: Array<{ objectApiName: string; count: number }>;
+  /**
    * An undo's alone: per object, the records it sent back to the recycle bin
    * on their own that had gone there with a record the rewind brought back
    * for a moment, which stays there. Back in the bin, such a record no

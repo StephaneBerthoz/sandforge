@@ -1361,7 +1361,7 @@ A `destroy` then deletes that account with the others, with no `--include-change
 
 One change is not seen: one made only in a field the checkpoint holds no value of, because the field was added since, or because the user cannot read or edit it. Such a record is deleted with the others.
 
-A reset stopped part way tells the state nothing until the reset that takes it up goes through. A rewind run by hand, with [`sandforge checkpoint rewind`](modules/checkpoint.md), tells it nothing either: the plan says `1 written since hold their values again, as a rewind gives them back`, and a `destroy` keeps those records unless `--include-changed`.
+A reset stopped part way tells the state nothing until the reset that takes it up goes through. What someone typed meanwhile, on a record the stopped reset had given back, is written over with the checkpoint's value, but kept first: the reset says on how many records, `answer.typedSinceStop` counts them per object with `--json`, and its undo gives back what they typed. A rewind run by hand, with [`sandforge checkpoint rewind`](modules/checkpoint.md), tells it nothing either: the plan says `1 written since hold their values again, as a rewind gives them back`, and a `destroy` keeps those records unless `--include-changed`.
 
 ### Back to before the first apply: `destroy --rewind`
 

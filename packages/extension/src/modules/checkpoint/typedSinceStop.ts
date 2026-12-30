@@ -24,6 +24,8 @@
 
 import { open } from 'node:fs/promises';
 
+import type { RewindResult } from '@sandforge/shared';
+
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
@@ -38,6 +40,21 @@ import type { RewindJournal, RewindJournalRead } from './rewindJournal.js';
 export const LANDS_WITHIN_MS = 60_000;
 
 const keyOf = (id: string): string => id.slice(0, 15);
+
+/** Per object, how many records someone typed on: `RewindResult.typedSinceStop`. */
+export type TypedSinceStop = NonNullable<RewindResult['typedSinceStop']>;
+
+/** What the log and the command line say of them, of a rewind taken up or of an undo. */
+export function typedNotes(act: 'rewind' | 'undo', typed: TypedSinceStop): string[] {
+  return typed.map(({ objectApiName, count }) =>
+    act === 'rewind'
+      ? `${count} ${objectApiName} record(s) the rewind had given back were changed by someone ` +
+        'since it stopped: what they typed is kept, and Undo gives that back, not the values ' +
+        'from before the rewind.'
+      : `${count} ${objectApiName} record(s) someone changed while the rewind was stopped, before ` +
+        'it was taken up, hold what they typed then, not the values from before the rewind.',
+  );
+}
 
 /** The store of a journal's values, each line it adds flushed to the disk before it answers. */
 function valuesOf({ dir }: Pick<RewindJournal, 'dir'>): BackupRecordStore {
@@ -91,7 +108,7 @@ export function someonesSince(
  *
  * @param dir - The folder of the read it acts on, which names the fields that
  *   differ and who last changed each record.
- * @returns What its result says of them; nothing where no one typed anything.
+ * @returns Per object, how many records it kept some of; nothing where no one typed anything.
  * @throws When the values could not be read or kept: nothing is written then.
  */
 export async function keepTypedSinceStop(
@@ -99,11 +116,11 @@ export async function keepTypedSinceStop(
   journal: Pick<RewindJournal, 'dir' | 'backup' | 'resumed'>,
   read: Pick<RewindJournalRead, 'head' | 'passes' | 'lastWriteAt' | 'orgAheadMs' | 'did'>,
   dir: string,
-): Promise<string[]> {
+): Promise<TypedSinceStop> {
   if (!journal.resumed) return [];
   const someones = someonesSince(read);
   const store = valuesOf(journal);
-  const notes: string[] = [];
+  const typedOn: TypedSinceStop = [];
   for (const { objectApiName, ids } of read.did.givenBack) {
     const given = new Set(ids.map(keyOf));
     /** The fields that differ on each record it had given back, by key. */
@@ -130,7 +147,8 @@ export async function keepTypedSinceStop(
         const rows = await readColumnsApart(
           `SELECT ${['Id', ...fields, ...person].map(assertSoqlIdentifier).join(', ')} ` +
             `FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id IN (${list})`,
-          async (statement) => (await org.query(statement)).records,
+          async (statement) =>
+            (await org.query(statement)).records as Array<Record<string, unknown>>,
         );
         for (const row of rows) {
           const of = typed.get(keyOf(String(row.Id)));
@@ -144,36 +162,26 @@ export async function keepTypedSinceStop(
       await store.keepSince(journal.backup, objectApiName, lines);
       kept += lines.length;
     }
-    if (kept > 0) {
-      notes.push(
-        `${kept} ${objectApiName} record(s) the rewind had given back were changed by someone ` +
-          'since it stopped: what they typed is kept, and Undo gives that back, not the values ' +
-          'from before the rewind.',
-      );
-    }
+    if (kept > 0) typedOn.push({ objectApiName, count: kept });
   }
-  return notes;
+  return typedOn;
 }
 
 /**
- * What an undo says of the records it gave what someone typed while the
+ * Per object, how many records an undo gave what someone typed while the
  * rewind was stopped; `gave` tells the records it gave their values back.
  */
 export async function typedGivenBack(
   { dir, backup }: Pick<RewindJournal, 'dir' | 'backup'>,
   objects: ReadonlyArray<{ objectApiName: string }>,
   gave: (id: string) => boolean,
-): Promise<string[]> {
+): Promise<TypedSinceStop> {
   const store = valuesOf({ dir });
-  const notes: string[] = [];
+  const typedOn: TypedSinceStop = [];
   for (const { objectApiName } of objects) {
     const kept = await keptSinceIn(await store.since(backup, objectApiName, RECORDS_PER_CALL));
-    const typed = [...kept.values()].filter(({ Id, now }) => now && gave(Id)).length;
-    if (typed === 0) continue;
-    notes.push(
-      `${typed} ${objectApiName} record(s) someone changed while the rewind was stopped, before ` +
-        'it was taken up, hold what they typed then, not the values from before the rewind.',
-    );
+    const count = [...kept.values()].filter(({ Id, now }) => now && gave(Id)).length;
+    if (count > 0) typedOn.push({ objectApiName, count });
   }
-  return notes;
+  return typedOn;
 }

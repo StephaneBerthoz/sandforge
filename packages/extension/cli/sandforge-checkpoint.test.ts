@@ -3060,6 +3060,32 @@ describe('rewindLines, undoLines and resultJson', () => {
     );
   });
 
+  it('says what someone typed while a rewind was stopped: kept by the rewind taken up, given back by its undo', () => {
+    const typedSinceStop = [
+      { objectApiName: 'Account', count: 1 },
+      { objectApiName: 'Contact', count: 1200 },
+    ];
+    const result = resultOf({ typedSinceStop });
+
+    expect(rewindLines('DEV-SB', checkpoint, result)).toContain(
+      '  kept what someone typed on 1,201 record(s) (Account 1, Contact 1,200) it had given back, ' +
+        'before it was taken up: undo gives that back, not the values from before the rewind',
+    );
+    expect(undoLines('DEV-SB', checkpoint, result)).toContain(
+      '  gave back what someone typed on 1,201 record(s) (Account 1, Contact 1,200) while the ' +
+        'rewind was stopped, not the values from before the rewind',
+    );
+    for (const act of ['rewind', 'undo'] as const) {
+      expect(resultJson(act, 'DEV-SB', checkpoint, result).typedSinceStop).toEqual([
+        { object: 'Account', count: 1 },
+        { object: 'Contact', count: 1200 },
+      ]);
+      expect(resultJson(act, 'DEV-SB', checkpoint, resultOf())).not.toHaveProperty(
+        'typedSinceStop',
+      );
+    }
+  });
+
   it('says what an undo sent back to the recycle bin on its own that had gone there with a record the rewind brought back for a moment, and lists it in its JSON (P-B1)', () => {
     const result = resultOf({
       deleted: [

@@ -147,7 +147,7 @@ import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { allKeepLastChange, readingByStamp } from '../../core/common/readByStamp.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
-import { typedGivenBack } from './typedSinceStop.js';
+import { typedGivenBack, typedNotes, type TypedSinceStop } from './typedSinceStop.js';
 import { landedLate } from './undoUnderway.js';
 import { KeptByAnUndo } from './undoKept.js';
 
@@ -284,6 +284,8 @@ export interface UndoRewindOutcome {
   userNames?: Record<string, string>;
   /** The records it left as someone changed them, and who (`undoKept.ts`). Absent when it left none. */
   keptAsChanged?: UndoKeptRecords[];
+  /** Per object, the records that hold what someone typed while the rewind was stopped (`typedSinceStop.ts`). */
+  typedSinceStop?: TypedSinceStop;
   /** Why something could not be kept or read, said, never thrown. */
   notes: string[];
   /** Set when it stopped before its first write, as asked of objects the user may not delete. */
@@ -1448,10 +1450,12 @@ async function undoFrom(
   const removed = [...wentAlong, ...outcome.objects];
   const notGiven = new RecordKeySet();
   for (const id of restored?.left ?? []) notGiven.add(id);
+  let typedSinceStop: TypedSinceStop = [];
   if (restored) {
     const gave = (id: string): boolean =>
       plans.giveBackKeys.has(recordKey(id)) && !notGiven.has(id);
-    notes.push(...(await typedGivenBack(journal, plans.giveBack.objects, gave)));
+    typedSinceStop = await typedGivenBack(journal, plans.giveBack.objects, gave);
+    notes.push(...typedNotes('undo', typedSinceStop));
   }
   const said = notes.length;
   const relationsGone = await relationsGoneOf(org, plans, carrierSent, undeleted, notes);
@@ -1555,6 +1559,7 @@ async function undoFrom(
     planned,
     ...named,
     ...(keptAsChanged ? { keptAsChanged } : {}),
+    ...(typedSinceStop.length > 0 ? { typedSinceStop } : {}),
     notes,
     finishedAt,
   };

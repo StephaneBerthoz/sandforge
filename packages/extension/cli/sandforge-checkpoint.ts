@@ -738,6 +738,9 @@ JSON (--json), one value on stdout:
                      deletedBeforeParent: deleted before a record they point at, which the
                      rewind deleted next; carriers, of what it brought back and deleted, the
                      records brought back for a moment;
+                     typedSinceStop?: [{object, count}], of a rewind stopped part way and taken
+                     up, the records it had given back that someone changed in between: what they
+                     typed is kept, for its undo to give back;
                      draftsLeft, of a rewind stopped part way, the orders and contracts it made
                      again as drafts and had not given their status back yet, by their new Ids;
                      writtenOver, what someone changed in the second before the rewind wrote the
@@ -760,7 +763,8 @@ JSON (--json), one value on stdout:
                      per object of all it kept so, each with the user who last changed it, by
                      left out where the org does not say, or an undo dated it since; and
                      redatedByAutomation, what it undid that a user it reads as the org's
-                     automation changed then; the users of both named in result.userNames
+                     automation changed then; the users of both named in result.userNames;
+                     typedSinceStop, the records that hold what was typed so
   delete             {deleted: [id], kept: [id], replaysInPlace?}: replaysInPlace, as replays
                      lists them, those of the checkpoints deleted that left records in their org
   replay             {command, action, dryRun, checkpoint: {id, name, organizationId, takenAt,
@@ -3780,6 +3784,7 @@ export function rewindLines(
         'field history in Salesforce shows what was changed',
     );
   }
+  lines.push(...typedLines('rewind', result));
   lines.push(...linksLines('rewind', orgName, result));
   lines.push(...followingLines('rewind', result, names));
   if (result.undo) {
@@ -3806,6 +3811,21 @@ export function rewindLines(
   }
   lines.push(requestsUsedLine(result.apiRequests, count));
   return lines;
+}
+
+/** What someone typed on records a stopped rewind had given back, before it was taken up: kept, then given back. */
+function typedLines(act: 'rewind' | 'undo', { typedSinceStop = [] }: CommandResult): string[] {
+  if (typedSinceStop.length === 0) return [];
+  const on = `${count(sumOf(typedSinceStop, (o) => o.count))} record(s) (${someOf(
+    typedSinceStop.map((o) => `${o.objectApiName} ${count(o.count)}`),
+  )})`;
+  return [
+    act === 'rewind'
+      ? `  kept what someone typed on ${on} it had given back, before it was taken up: undo gives ` +
+        'that back, not the values from before the rewind'
+      : `  gave back what someone typed on ${on} while the rewind was stopped, not the values ` +
+        'from before the rewind',
+  ];
 }
 
 /**
@@ -3929,6 +3949,7 @@ export function undoLines(
   for (const line of redatedByAutomationLines(redated, namedIn(result.userNames), 'rewind')) {
     lines.push(`  ${line.trim()}`);
   }
+  lines.push(...typedLines('undo', result));
   lines.push(...linksLines('undo', orgName, result));
   lines.push(...followingLines('undo', result, {}));
   lines.push(requestsUsedLine(result.apiRequests, count));
@@ -4109,6 +4130,14 @@ export function resultJson(
             object: o.objectApiName,
             count: o.count,
             ids: [...o.ids],
+          })),
+        }
+      : {}),
+    ...((result.typedSinceStop ?? []).length > 0
+      ? {
+          typedSinceStop: (result.typedSinceStop ?? []).map((o) => ({
+            object: o.objectApiName,
+            count: o.count,
           })),
         }
       : {}),

@@ -101,12 +101,14 @@ describe('a rewind taken up once someone corrected a record it had given back', 
     expect(held(t, 1)).toMatchObject({ Name: 'Account one', Industry: 'Energy' });
     if (!again.rewound) throw new Error('refused');
     expect(again.notes).toContain(KEPT);
+    expect(result.typedSinceStop).toEqual([{ objectApiName: 'Account', count: 1 }]);
 
     const undo = await undone(t, result.rewindId);
 
     expect(held(t, 1)).toMatchObject({ Name: 'Typed', Industry: 'Typed industry' });
     expect(nameOf(t, 2)).toBe('Renamed 2');
     expect(undo.notes).toContain(GIVEN);
+    expect(undo.typedSinceStop).toEqual([{ objectApiName: 'Account', count: 1 }]);
     expect(undo.status).toBe('success');
   });
 
