@@ -61,6 +61,9 @@ describe('the last name alone of whoever a text is about', () => {
       ['de la Fontenelle', 'M. De La Fontenelle, Mme Fontenelle', 'M. Ashfield, Mme Ashfield'],
       ["O'Brien", 'O’Brien called, o&#39;brien', 'Ashfield called, Ashfield'],
       ['Garcia Lopez', 'Sra. Garcia, Lopez Garcia, Lopez', 'Sra. Ashfield, Ashfield, Ashfield'],
+      // Said twice in a row, it is one name each time, and the first name after it goes with the second.
+      ['Garcia Lopez', 'Garcia Lopez\nGARCIA LOPEZ ASTRID', 'Ashfield\nAshfield Grace'],
+      ['Garcia-Lopez', 'Garcia-Lopez. Garcia-Lopez, Astrid', 'Ashfield. Ashfield, Grace'],
       ['Lindqvist', 'Mme Lindqvist-Berg', 'Mme Ashfield'],
       ['Lindqvist', "l'appel d'Lindqvist", "l'appel d'Ashfield"],
       ['Иванова', 'Звонила Иванова', 'Звонила Ashfield'],

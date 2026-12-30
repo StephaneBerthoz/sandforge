@@ -310,8 +310,10 @@ function endOf(
   let end = at + length;
   if (name === words.join(' ')) {
     // Two of its words side by side are one name, in their order or not: "Lopez Garcia".
-    const whole = length === 1 && of.last.includes(' ') ? of.last.split(' ') : [];
-    for (let next = end; whole.includes(read.words[next]); next++) {
+    // Each of them once: "Garcia Lopez. GARCIA LOPEZ Ana" says it twice, then her first name.
+    const others = new Set(length === 1 && of.last.includes(' ') ? of.last.split(' ') : []);
+    others.delete(name);
+    for (let next = end; others.delete(read.words[next]); next++) {
       if (read.name(at, next + 1 - at) === undefined) break;
       if (!isAParticle(read.words[next])) end = next + 1;
     }
