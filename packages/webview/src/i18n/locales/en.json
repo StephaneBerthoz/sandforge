@@ -4437,6 +4437,7 @@
         "notMade_one": "{{formatted}} of them says a change made otherwise.",
         "notMade_other": "{{formatted}} of them say changes made otherwise.",
         "leftUnknown": "{{feed}}: whether its posts still hold a value of a field just written over is not known.",
+        "notFollowed": "The feed of {{objects}} was not read: the org does not follow these objects now. Posts made while it did, if any, still say the values from before. To count them, turn on feed tracking for these objects in Setup, then verify the masking; a run that deletes the field history deletes them.",
         "madeBecause": {
           "refused": "the org refuses its SOAP API to this user, the only way to write with no post",
           "character": "a value holds a character that writing with no post does not carry",

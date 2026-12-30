@@ -25,6 +25,8 @@ export interface MaskingObjectNotesSaid {
   namesElsewhere: readonly string[];
   /** The activities it masked, whose history the org keeps apart. */
   activitiesElsewhere: readonly string[];
+  /** Those it masked that the org does not follow in the feed now, whose posts of before were not read. */
+  feedsNotFollowed: readonly string[];
   /** Per object, the values the org did not take as the rules write them, and the records left for it. */
   objects: DataOpsAnonymizeResponse['payload']['objects'];
 }
@@ -61,6 +63,7 @@ export function readMaskingObjectNotes(
     namesNotRead: names(answer?.namesNotRead),
     namesElsewhere: names(answer?.namesElsewhere),
     activitiesElsewhere: names(answer?.activitiesElsewhere),
+    feedsNotFollowed: names(answer?.feedsNotFollowed),
     objects: objects as unknown as MaskingObjectNotesSaid['objects'],
   };
 }
@@ -73,7 +76,7 @@ export function readMaskingObjectNotes(
  * any change of. Then the records of the backup the run no longer found, and
  * the objects whose people it was refused, whose names may stay in the texts;
  * and those whose names other records, or their own history of activities, may
- * keep, which no masking reads.
+ * keep, or whose feed the org follows no more, which no masking reads.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
   const { t } = useTranslation();
@@ -106,6 +109,10 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     said.activitiesElsewhere.length > 0
       ? [t('dataops.history.activities', { objects: said.activitiesElsewhere.join(', ') })]
       : [];
+  const feedsNotFollowed =
+    said.feedsNotFollowed.length > 0
+      ? [t('dataops.history.feed.notFollowed', { objects: said.feedsNotFollowed.join(', ') })]
+      : [];
   const lines = [
     ...contactPoints,
     ...maskedValueLines(t, said.objects),
@@ -115,6 +122,7 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     ...namesNotRead,
     ...namesElsewhere,
     ...activitiesElsewhere,
+    ...feedsNotFollowed,
   ];
   if (lines.length === 0) return null;
   return (

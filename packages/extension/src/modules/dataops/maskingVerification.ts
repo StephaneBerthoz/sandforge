@@ -89,7 +89,7 @@ import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
 import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
-import { feedOf } from './maskingFeed.js';
+import { feedNotFollowed, feedOf } from './maskingFeed.js';
 import { countFeedLeft, countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { linksOf, withPlainSeparators, wordsOf } from './textRedaction.js';
@@ -609,6 +609,8 @@ export async function verifyMasking(
   const rulesSaid: MaskingVerifiedRule[] = [];
   /** What the field history of each object, and its feed, still hold; read only when the reads can. */
   const history: MaskingHistoryLeft[] = [];
+  /** The objects the org does not follow in the feed now. */
+  const feedsNotFollowed: string[] = [];
   const objectNames = [
     ...new Set([...toVerify.parts, ...(toVerify.notInSnapshot ?? [])].map((p) => p.objectApiName)),
   ];
@@ -975,6 +977,7 @@ export async function verifyMasking(
       }
     }
     if (reads.history) {
+      if (feedNotFollowed(describe)) feedsNotFollowed.push(objectApiName);
       history.push(
         ...(await historyLeftOf(
           reads.history,
@@ -1010,6 +1013,7 @@ export async function verifyMasking(
     objectNames.indexOf(objectApiName);
   rulesSaid.sort((a, b) => place(a) - place(b));
   history.sort((a, b) => place(a) - place(b));
+  feedsNotFollowed.sort((a, b) => objectNames.indexOf(a) - objectNames.indexOf(b));
 
   const said = objectNames
     .map((name) => objects.get(name)!)
@@ -1094,6 +1098,7 @@ export async function verifyMasking(
     verifiedAt: new Date(now()).toISOString(),
     history: reads.history ? history : null,
     ...(tied !== undefined ? { tied } : {}),
+    ...(feedsNotFollowed.length > 0 ? { feedsNotFollowed } : {}),
   };
 }
 

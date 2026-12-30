@@ -4437,6 +4437,7 @@
         "notMade_one": "{{formatted}} delas diz uma mudança feita de outro modo.",
         "notMade_other": "{{formatted}} delas dizem mudanças feitas de outro modo.",
         "leftUnknown": "{{feed}}: não se sabe se as suas publicações ainda guardam um valor de um campo que acaba de ser sobrescrito.",
+        "notFollowed": "O feed de {{objects}} não foi lido: a org não acompanha esses objetos agora. As publicações feitas quando ela acompanhava, se houver, ainda dizem os valores de antes. Para contá-las, ative no Setup o rastreamento de feed desses objetos e verifique depois o mascaramento; uma execução que exclui o histórico de campos as exclui.",
         "madeBecause": {
           "refused": "a org recusa a API SOAP a este usuário, a única forma de gravar sem publicação",
           "character": "um valor contém um caractere que a gravação sem publicação não transporta",

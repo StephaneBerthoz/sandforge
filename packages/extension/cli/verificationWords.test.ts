@@ -79,6 +79,14 @@ describe('the lines of a verification', () => {
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not masked by this run');
   });
 
+  it('name the objects whose feed was not read, the org not following them now, and how to read it', () => {
+    const said = verificationLines({ ...VERIFICATION, history: [], feedsNotFollowed: ['Contact'] });
+    expect(said.join('\n')).toMatch(
+      /\n {2}Not read: the feed of Contact, which the org does not follow now\. .*turn on feed tracking/,
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('feed tracking');
+  });
+
   it('say the posts of the feed that still hold a masked value, and the run that deletes them', () => {
     const feed = { objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const };
     const history = { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 0 };

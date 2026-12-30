@@ -4437,6 +4437,7 @@
         "notMade_one": "{{formatted}} davon nennt eine andere Änderung.",
         "notMade_other": "{{formatted}} davon nennen andere Änderungen.",
         "leftUnknown": "{{feed}}: Ob seine Beiträge noch einen Wert eines gerade überschriebenen Felds enthalten, ist nicht bekannt.",
+        "notFollowed": "Der Feed von {{objects}} wurde nicht gelesen: Die Org verfolgt diese Objekte derzeit nicht. Beiträge aus der Zeit, als sie es tat, nennen, falls vorhanden, noch die Werte von davor. Um sie zu zählen, aktivieren Sie im Setup die Feed-Verfolgung für diese Objekte und prüfen Sie dann die Maskierung; ein Lauf, der den Feldverlauf löscht, löscht sie.",
         "madeBecause": {
           "refused": "die Org verweigert diesem Benutzer ihre SOAP-API, den einzigen Weg, ohne Beitrag zu schreiben",
           "character": "ein Wert enthält ein Zeichen, das sich ohne Beitrag nicht schreiben lässt",

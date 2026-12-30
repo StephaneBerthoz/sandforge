@@ -2123,8 +2123,9 @@ history production had, those values among it, before any masking.
   confirmation offers the same box (see [Personal data](#personal-data-gdprccpa))
 - **Out of reach.** What else keeps a value from before a masking, that
   neither the masking nor its verification reads. The end of a run says it of
-  the names it masked, of the activities and of Field Audit Trail; each of
-  these can be read and deleted through the API, by hand:
+  the names it masked, of the activities, of Field Audit Trail and of the
+  objects whose feed the org does not follow now; each of these can be read and
+  deleted, by hand:
   - **The records that point at a masked one.** A lookup that changes leaves
     the name of both records it pointed at in the history of its own record,
     and in the post of its feed: the case whose contact changed keeps both
@@ -2153,9 +2154,13 @@ history production had, those values among it, before any masking.
     `Database.deleteImmediate()` in Apex. Deleting the record leaves them there
   - **A feed no longer followed.** Once an object's feed tracking is turned off
     in Setup, its records get no post any more, and those made before may
-    still be there. A run looks for the posts of the objects the org follows
-    today. To reach the others, turn the object's feed tracking back on, run
-    the masking with `--purge-history`, then turn it off again
+    still be there. A run and a verification look for the posts of the objects
+    the org follows today, and name the masked objects it does not
+    (`feedsNotFollowed` in `--json` and in the attestation), whether it ever
+    followed them or not: the org does not say. The verdict of a verification
+    is of what it read, and does not count them. To count those posts, turn
+    the object's feed tracking on in Setup, then verify the masking; to delete
+    them, mask with `--purge-history`; then turn it off again
 
 ### The feed of the records
 

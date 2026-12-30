@@ -34,6 +34,7 @@ import type {
 } from '@sandforge/shared';
 import { AUTO_PERSONAL_TEMPLATE_ID, peopleNotLookedForWords } from '@sandforge/shared';
 
+import { feedsNotFollowedSaid } from './namesElsewhere.js';
 import { sendersApartWords } from './namesInTexts.js';
 import { recognizedSinceKept, recognizedSinceWords } from './recognizedSince.js';
 import { notReachedWords } from './slices/setReach.js';
@@ -125,6 +126,8 @@ export interface MaskingAttestation {
    * a value it took away. Absent where they were not looked for.
    */
   tied?: AttestedTied[];
+  /** The objects the org does not follow in the feed now, whose posts of before were not read. */
+  feedsNotFollowed?: string[];
 }
 
 /** One object tied of an attestation: counts and names, never an Id. */
@@ -228,6 +231,9 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     reads: { ...verification.reads },
     history: verification.history ? verification.history.map((h) => ({ ...h })) : null,
     ...(verification.tied ? { tied: tiedWithoutIds(verification.tied) } : {}),
+    ...(verification.feedsNotFollowed
+      ? { feedsNotFollowed: [...verification.feedsNotFollowed] }
+      : {}),
   };
 }
 
@@ -694,6 +700,8 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         '',
       );
     }
+    const notFollowed = feedsNotFollowedSaid(attested.feedsNotFollowed);
+    if (notFollowed) lines.push(notFollowed, '');
   } else {
     lines.push(
       'Not read: this attestation says nothing of what the field history and the feed keep.',

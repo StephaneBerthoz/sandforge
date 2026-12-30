@@ -406,6 +406,12 @@ export interface MaskingVerification {
    * that did not look.
    */
   tied?: MaskingTiedVerified[];
+  /**
+   * The objects the org does not follow in the feed now: the posts made of
+   * their changes while it did, if any, were not read, which the verdict does
+   * not say. Absent when it follows each, or when the history was not read.
+   */
+  feedsNotFollowed?: string[];
 }
 
 /** The format an attestation is written in. */

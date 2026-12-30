@@ -251,6 +251,11 @@ export const VerificationResult: React.FC<{
           history={history}
         />
       ))}
+      {found.feedsNotFollowed && (
+        <p className="text-text-secondary" data-testid="masking-verify-feeds-not-followed">
+          {t('dataops.history.feed.notFollowed', { objects: found.feedsNotFollowed.join(', ') })}
+        </p>
+      )}
       {found.objects.map((object) => (
         <div key={object.objectApiName} className="flex flex-col gap-0.5">
           {object.fields

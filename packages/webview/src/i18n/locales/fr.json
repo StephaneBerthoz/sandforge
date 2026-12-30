@@ -4437,6 +4437,7 @@
         "notMade_one": "{{formatted}} d’entre elles dit un changement fait autrement.",
         "notMade_other": "{{formatted}} d’entre elles disent des changements faits autrement.",
         "leftUnknown": "{{feed}} : on ne sait pas si ses publications gardent encore une valeur d’un champ qui vient d’être écrasé.",
+        "notFollowed": "Le fil de {{objects}} n’a pas été lu : l’org ne suit pas ces objets en ce moment. Les publications faites quand elle les suivait, s’il y en a, disent encore les valeurs d’avant. Pour les compter, activez le suivi de fil de ces objets dans le Setup, puis vérifiez le masquage ; un run qui supprime l’historique des champs les supprime.",
         "madeBecause": {
           "refused": "l’org refuse son API SOAP à cet utilisateur, seule façon d’écrire sans publication",
           "character": "une valeur contient un caractère que l’écriture sans publication ne transporte pas",

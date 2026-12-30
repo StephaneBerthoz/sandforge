@@ -18,11 +18,8 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 
-import {
-  cannotSeeWords,
-  verdictWordsOf,
-  tiedWithoutIds,
-} from '../src/modules/dataops/maskingAttestation.js';
+import { cannotSeeWords, verdictWordsOf, tiedWithoutIds } from '../src/modules/dataops/maskingAttestation.js';
+import { feedsNotFollowedSaid } from '../src/modules/dataops/namesElsewhere.js';
 import { sendersApartWords } from '../src/modules/dataops/namesInTexts.js';
 import { recognizedSinceWords } from '../src/modules/dataops/recognizedSince.js';
 import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
@@ -189,6 +186,8 @@ export function verificationLines(verification: MaskingVerification): string[] {
       );
     }
   }
+  const notFollowed = feedsNotFollowedSaid(verification.feedsNotFollowed);
+  if (notFollowed) lines.push(`  ${notFollowed}`);
   if (verification.leftUnsaid) {
     lines.push(
       '  the run did not say, with this snapshot, every record it left as it was: it was stopped ' +
@@ -284,6 +283,7 @@ const verificationSchema = z
           .loose(),
       )
       .optional(),
+    feedsNotFollowed: z.array(z.string()).optional(),
   })
   .loose();
 

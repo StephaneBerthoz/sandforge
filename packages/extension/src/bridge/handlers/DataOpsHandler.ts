@@ -7858,7 +7858,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
         ...(told ? {} : { lateNotCounted }),
         ...(namesNotRead.length > 0 ? { namesNotRead } : {}),
-        ...namesElsewhereOf(work),
+        ...(await namesElsewhereOf(work, (name) => described.describe(name))),
         message,
         ...refusals.said(),
         ...nothing,

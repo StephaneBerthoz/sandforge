@@ -268,6 +268,20 @@ describe('MaskingVerify', () => {
     );
   });
 
+  it('names the objects whose feed was not read, the org not following them now, and how to read it', () => {
+    verify.data = found({ history: [], feedsNotFollowed: ['Contact'] });
+
+    const { unmount } = render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-feeds-not-followed').textContent).toMatch(
+      /^The feed of Contact was not read: the org does not follow these objects now\./,
+    );
+    unmount();
+    verify.data = found({ history: [] });
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    expect(screen.queryByTestId('masking-verify-feeds-not-followed')).toBeNull();
+  });
+
   it('says per object the records the run left with no copy in its backup, and that another run masks them', () => {
     const base = found();
     verify.data = found({

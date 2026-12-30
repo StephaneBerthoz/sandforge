@@ -1689,6 +1689,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(result.namesNotRead ? { namesNotRead: result.namesNotRead } : {}),
       ...(result.namesElsewhere ? { namesElsewhere: result.namesElsewhere } : {}),
       ...(result.activitiesElsewhere ? { activitiesElsewhere: result.activitiesElsewhere } : {}),
+      ...(result.feedsNotFollowed ? { feedsNotFollowed: result.feedsNotFollowed } : {}),
       // Counts and names: the Ids stay with the run, not in a pipeline's history.
       objects: result.objects.map(
         ({

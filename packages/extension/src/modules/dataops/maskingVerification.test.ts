@@ -1333,10 +1333,26 @@ describe('verifyMasking — the field history', () => {
     expect(held.verdict).toBe('incomplete');
   });
 
+  it('names the object whose feed the org does not follow now, and holds the verdict to what it read', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { historyLines: 0 });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.feedsNotFollowed).toEqual(['Contact']);
+    expect(verified.verdict).toBe('clean');
+    expect(verified.totals).not.toHaveProperty('feedLeft');
+    const followed = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { posts: [] });
+    expect(await verifyMasking(followed, snapshotOf(KEPT), OPTIONS)).not.toHaveProperty(
+      'feedsNotFollowed',
+    );
+  });
+
   it('reads no history when it is given no way to', async () => {
     const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
 
-    expect((await verifyMasking(org, snapshotOf(KEPT), OPTIONS)).history).toBeNull();
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+    expect(verified.history).toBeNull();
+    expect(verified).not.toHaveProperty('feedsNotFollowed');
   });
 });
 

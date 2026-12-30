@@ -130,6 +130,15 @@ describe('MaskingObjectNotes', () => {
     );
   });
 
+  it('says that the feed of what the org does not follow now was not read, and how to read it', () => {
+    render(
+      <MaskingObjectNotes said={readMaskingObjectNotes({ feedsNotFollowed: ['Case', 'Lead'] })} />,
+    );
+    expect(screen.getByTestId('anonymize-object-notes').textContent).toMatch(
+      /^The feed of Case, Lead was not read: the org does not follow these objects now\..*turn on feed tracking for these objects in Setup, then verify the masking/,
+    );
+  });
+
   it('says that the history of the activities it masked was not read', () => {
     render(<MaskingObjectNotes said={readMaskingObjectNotes({ activitiesElsewhere: ['Task'] })} />);
     expect(screen.getByTestId('anonymize-object-notes').textContent).toMatch(

@@ -392,6 +392,18 @@ describe('the attestation of a masking', () => {
     expect(markdown).toContain('in their field history or in their feed');
   });
 
+  it('names the objects whose feed was not read, the org not following them, in both forms', async () => {
+    const verification = { ...(await verified()), history: [], feedsNotFollowed: ['Contact'] };
+
+    expect(attestationOf(verification).feedsNotFollowed).toEqual(['Contact']);
+    expect(attestationMarkdown(verification)).toContain(
+      'Not read: the feed of Contact, which the org does not follow now.',
+    );
+    expect(attestationOf({ ...verification, feedsNotFollowed: undefined })).not.toHaveProperty(
+      'feedsNotFollowed',
+    );
+  });
+
   it('escapes in a Markdown cell the backslash before the pipe, so no text can close the cell it sits in', () => {
     expect(markdownCell('a|b')).toBe('a\\|b');
     // A text ending in a backslash, then a pipe: the backslash escaped first,

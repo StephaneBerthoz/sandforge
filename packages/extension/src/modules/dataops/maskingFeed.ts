@@ -85,6 +85,16 @@ export function feedOf(described: unknown): string | undefined {
   return found && API_NAME.test(found.childSObject) ? found.childSObject : undefined;
 }
 
+/**
+ * Whether the org says it does not follow an object now. A change of it makes
+ * no post then; those made while it did follow it, if any, are not read, and
+ * say what they said.
+ */
+export function feedNotFollowed(described: unknown): boolean {
+  const parsed = describedSchema.safeParse(described);
+  return parsed.success && parsed.data.feedEnabled === false;
+}
+
 const typedFieldsSchema = z
   .object({ fields: z.array(z.object({ name: z.string(), type: z.string() }).loose()) })
   .loose();

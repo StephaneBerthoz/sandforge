@@ -4437,6 +4437,7 @@
         "notMade_one": "{{formatted}} de ellas dice un cambio hecho de otro modo.",
         "notMade_other": "{{formatted}} de ellas dicen cambios hechos de otro modo.",
         "leftUnknown": "{{feed}}: no se sabe si sus publicaciones aún guardan un valor de un campo que se acaba de sobrescribir.",
+        "notFollowed": "El feed de {{objects}} no se leyó: la org no sigue estos objetos ahora. Las publicaciones hechas cuando los seguía, si las hay, aún dicen los valores de antes. Para contarlas, active en Setup el seguimiento de noticias de estos objetos y verifique después el enmascaramiento; una ejecución que elimina el historial de campos las elimina.",
         "madeBecause": {
           "refused": "la org niega su API SOAP a este usuario, la única forma de escribir sin publicación",
           "character": "un valor contiene un carácter que la escritura sin publicación no transporta",

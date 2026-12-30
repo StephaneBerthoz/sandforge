@@ -5,6 +5,7 @@ import {
   deleteTrackedPosts,
   FEED_COUNT_POSTS,
   feedFieldNames,
+  feedNotFollowed,
   feedOf,
 } from './maskingFeed.js';
 import { C1, C2, fakeOrg, idOf, POSTS, type Post } from './maskingHistory.fixtures.js';
@@ -22,6 +23,15 @@ function manyPosts(count: number): { posts: Post[]; parents: string[] } {
     })),
   };
 }
+
+describe('feedNotFollowed', () => {
+  it('is of an object the org says it does not follow, and never one it did not say', () => {
+    expect(feedNotFollowed({ feedEnabled: false })).toBe(true);
+    expect(feedNotFollowed({ feedEnabled: true })).toBe(false);
+    expect(feedNotFollowed({ name: 'Contact' })).toBe(false);
+    expect(feedNotFollowed(undefined)).toBe(false);
+  });
+});
 
 describe('feedOf', () => {
   const feeds = [{ childSObject: 'ContactFeed', field: 'ParentId', relationshipName: 'Feeds' }];

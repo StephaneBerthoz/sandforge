@@ -441,6 +441,15 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(toolingQuery).not.toHaveBeenCalled();
   });
 
+  it('names as it ends the object it masked whose feed the org does not follow now', async () => {
+    const { conn } = orgOf(contactsOf(5, 3), { deletable: true });
+    vi.mocked(conn.describe).mockResolvedValue({ ...contactDescribe, feedEnabled: false } as never);
+
+    await send('dataops:anonymize', scope, 'run-3');
+
+    expect(last('dataops:anonymize:response')?.payload.feedsNotFollowed).toEqual(['Contact']);
+  });
+
   it('keeps for a resume the masked records whose history a cancel came before, and the resume deletes it', async () => {
     const rows = contactsOf(5, 3);
     const { lines, update } = orgOf(rows, { deletable: true });

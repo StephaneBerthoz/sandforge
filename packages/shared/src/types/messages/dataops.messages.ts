@@ -1214,6 +1214,13 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     activitiesElsewhere?: string[];
     /**
+     * The objects it masked that the org does not follow in the feed now: the
+     * posts made of their changes while it did, if any, were not read, and
+     * still say the values from before. With the feed tracking of the object
+     * turned on, a verification counts them. Absent when it follows each.
+     */
+    feedsNotFollowed?: string[];
+    /**
      * Of a resume that read back by Id the rows of the call the run it carries
      * on stopped during, those that already held what the call had sent:
      * counted done, and not written again. Absent when it read none back.

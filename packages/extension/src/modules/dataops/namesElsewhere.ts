@@ -6,9 +6,13 @@
  * there. Neither is of a record the run writes, and its verification reads the
  * same records. An erasure finds them for its person (`personNamedElsewhere.ts`);
  * a masking says that they are there, as it ends. So it does of the history of
- * the activities it masked, a big object that is read an activity at a time.
+ * the activities it masked, a big object that is read an activity at a time;
+ * and of the feed of an object the org follows no more, whose posts of before
+ * neither it nor its verification reads.
  */
 import type { AnonymizationTemplateRule, DataOpsAnonymizeResponse } from '@sandforge/shared';
+
+import { feedNotFollowed } from './maskingFeed.js';
 
 /** Of a run, one object: what masks it, and how many of its records it masked. */
 interface ObjectMasked {
@@ -27,14 +31,20 @@ const ACTIVITIES: ReadonlySet<string> = new Set(['Task', 'Event']);
 /** What a masking's answer says of where values from before it may stay that it does not read. */
 export type ElsewhereSaid = Pick<
   DataOpsAnonymizeResponse['payload'],
-  'namesElsewhere' | 'activitiesElsewhere'
+  'namesElsewhere' | 'activitiesElsewhere' | 'feedsNotFollowed'
 >;
 
 /**
  * Of a run, the objects whose records it masked the names of, which records
- * pointing at them may keep; and the activities it masked.
+ * pointing at them may keep; the activities it masked; and the objects the org
+ * does not follow in the feed now.
+ *
+ * @param describe - The describe of an object, as the run read it.
  */
-export function namesElsewhereOf(work: readonly ObjectMasked[]): ElsewhereSaid {
+export async function namesElsewhereOf(
+  work: readonly ObjectMasked[],
+  describe: (objectName: string) => Promise<unknown>,
+): Promise<ElsewhereSaid> {
   const masked = work.filter(({ tally }) => tally.masked > 0);
   const named = masked.filter(({ objectRules, personRules }) =>
     [...objectRules, ...personRules].some(({ fieldPattern }) => MASKS_A_NAME.test(fieldPattern)),
@@ -43,10 +53,31 @@ export function namesElsewhereOf(work: readonly ObjectMasked[]): ElsewhereSaid {
   const activities = masked
     .map(({ objectName }) => objectName)
     .filter((name) => ACTIVITIES.has(name));
+  const feedsNotFollowed: string[] = [];
+  for (const { objectName } of masked) {
+    const described = await describe(objectName).catch(() => undefined);
+    if (feedNotFollowed(described)) feedsNotFollowed.push(objectName);
+  }
   return {
     ...(names.length > 0 ? { namesElsewhere: names } : {}),
     ...(activities.length > 0 ? { activitiesElsewhere: activities } : {}),
+    ...(feedsNotFollowed.length > 0 ? { feedsNotFollowed } : {}),
   };
+}
+
+/**
+ * What the end of a masking, and of its verification, says of the objects the
+ * org does not follow in the feed now, and what reads their posts; empty for
+ * none.
+ */
+export function feedsNotFollowedSaid(objects: readonly string[] = []): string {
+  if (objects.length === 0) return '';
+  const of = objects.join(' and ');
+  return (
+    `Not read: the feed of ${of}, which the org does not follow now. Posts made while it did, ` +
+    'if any, still say the values from before. To count them, turn on feed tracking for ' +
+    `${of} in Setup, then verify the masking; a run asked to delete the field history deletes them.`
+  );
 }
 
 /** Where the page of DataOps says how to delete them. */
@@ -56,6 +87,7 @@ const HOW = 'the page of DataOps, under "Out of reach", says how to delete them.
 export function namesElsewhereSaid({
   namesElsewhere = [],
   activitiesElsewhere = [],
+  feedsNotFollowed = [],
 }: ElsewhereSaid): string {
   const said: string[] = [];
   if (namesElsewhere.length > 0) {
@@ -73,5 +105,6 @@ export function namesElsewhereSaid({
         `before; ${HOW}`,
     );
   }
+  if (feedsNotFollowed.length > 0) said.push(feedsNotFollowedSaid(feedsNotFollowed));
   return said.join(' ');
 }
