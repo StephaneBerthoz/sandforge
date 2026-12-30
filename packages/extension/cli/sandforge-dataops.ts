@@ -122,7 +122,6 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   AUTO_PERSONAL_TEMPLATE_ID,
   formatDurationSec,
-  historyHoldsValues,
   MAX_SLICES_PER_SET,
   orgTypeOf,
   SLICE_REFUSAL,
@@ -169,11 +168,14 @@ import {
   type CoveredLastRun,
   type WaitingOf,
 } from './stoppedMasking.js';
+import { HISTORY_NOT_DELETABLE } from '../src/modules/dataops/maskingHistory.js';
 import {
-  HISTORY_NOT_DELETABLE,
-  HISTORY_SETUP_WAY,
-  historyNotDeletableMessage,
-} from '../src/modules/dataops/maskingHistory.js';
+  historyLines,
+  historyQuestionWords,
+  historyRefusedLine,
+  historyResultLines,
+  PURGE_COMMENTED_POSTS,
+} from './maskingHistoryWords.js';
 import { refusalsAnswered } from './dataopsRefused.js';
 import { acceptedJobArgsOf } from './unreadJobs.js';
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
@@ -288,10 +290,16 @@ Options:
   --purge-history        delete, for good, the lines of field history of the fields
                          a run masks, for the records it masks, after each page it
                          writes: a masking of a tracked field writes its original
-                         value into the history. Refused before anything is written
+                         value into the history. The posts of their feed that hold
+                         a value of those fields are deleted with them; those a
+                         person wrote never are. Refused before anything is written
                          (HISTORY_NOT_DELETABLE, exit 1) where the user may not
                          delete them; a dry run says it. A --resume of a run given
                          it deletes what that run did not reach
+  --purge-commented-posts
+                         with --purge-history: delete the posts people commented
+                         on too, their comments with them. Without it those posts
+                         are kept, and counted
   --resume               mask only what the last run of the same template, object
                          and filter left, from where it stopped; of a run in
                          slices, the rest of its set, with the key it was masked
@@ -515,7 +523,11 @@ Bulk API batch.
 Before it writes, a run says what field history keeps of the fields it masks:
 the fields the history tracks, and the lines that already hold their values for
 its records; a dry run says it too. Each record it masks adds a line per tracked
-field, the original value with it, unless --purge-history deletes them.
+field, the original value with it, unless --purge-history deletes them. It says
+too the posts of the feed that already hold one: Salesforce makes a post, with
+the value before and the one after, of each change of a field it follows, the
+name of a contact among them. A run asks it to make none of what it writes, and
+says at its end the posts of before that are left; --purge-history deletes them.
 
 Before it writes, a run and a --restore say what the org runs as the records are
 written over — its record-triggered flows, Apex triggers, processes and workflow
@@ -622,8 +634,10 @@ interface CliArgs extends StagingArgs {
   maxRequests?: number;
   /** Of a restore of a set of slices, the slices to put back, by their number. */
   restoreSlices?: number[];
-  /** Delete the field history of what the run masks, as it goes. */
+  /** Delete the field history and the feed posts of what the run masks, as it goes. */
   purgeHistory: boolean;
+  /** With them, the posts people commented on, their comments with them. */
+  purgeCommentedPosts: boolean;
   yes: boolean;
   json: boolean;
   /** What the line accepts of what the org runs as it writes, and the mute it asks for. */
@@ -648,6 +662,7 @@ const FLAGS: CommandFlags = {
     '--include-changed',
     '--accept-erased',
     '--purge-history',
+    PURGE_COMMENTED_POSTS,
     '--yes',
     '--json',
     '--verify',
@@ -838,6 +853,12 @@ export function parseArgs(
         'nothing. The verify command reads a snapshot or a set on its own.',
     );
   }
+  if (args.includes(PURGE_COMMENTED_POSTS) && !args.includes('--purge-history')) {
+    refuseLine(
+      `${PURGE_COMMENTED_POSTS} deletes the posts people commented on with the others: add ` +
+        '--purge-history.',
+    );
+  }
   const common = {
     org,
     verify,
@@ -852,6 +873,7 @@ export function parseArgs(
     slices,
     ...(maxRequests !== undefined ? { maxRequests: Number(maxRequests) } : {}),
     purgeHistory: args.includes('--purge-history'),
+    purgeCommentedPosts: args.includes(PURGE_COMMENTED_POSTS),
     yes: args.includes('--yes'),
     json: args.includes('--json'),
     accord: accordOf(args),
@@ -871,6 +893,7 @@ export function parseArgs(
       '--max-requests',
       '--abandon',
       '--purge-history',
+      PURGE_COMMENTED_POSTS,
       ANONYMIZE_EVERYTHING_FLAG,
       ACCEPT_OTHER_MASKING_FLAG,
     ].filter((flag) => args.includes(flag));
@@ -892,6 +915,7 @@ export function parseArgs(
       '--resume',
       '--max-requests',
       '--purge-history',
+      PURGE_COMMENTED_POSTS,
       ACCEPT_OTHER_MASKING_FLAG,
       ACCEPT_STAGING,
     ].filter((flag) => args.includes(flag));
@@ -1119,14 +1143,7 @@ export function resultLines(
   }
   const set = payload.slices as SliceSetResult | undefined;
   if (set) lines.push(...sliceSetLines(set, nothingToPutBack ? undefined : restoreLine));
-  const history = payload.history as MaskingHistoryRun | undefined;
-  for (const o of history?.purge === true ? history.objects : []) {
-    lines.push(
-      `  field history ${o.historyObject.padEnd(22)} deleted ${o.deleted ?? 0}  refused ` +
-        `${o.refused ?? 0}  left ${o.left ?? 0}` +
-        (o.notReached ? `  not reached ${o.notReached} masked record(s)` : ''),
-    );
-  }
+  lines.push(...historyResultLines(payload.history as MaskingHistoryRun | undefined));
   return lines;
 }
 
@@ -1183,76 +1200,6 @@ export function notInSnapshotLines(
     });
     return [`${head}, and them alone:`, `  ${realRunLine({ tool: 'dataops', words: again })}`];
   });
-}
-
-/**
- * What a dry run, and a run before its question, say of field history: per
- * object the run writes whose history tracks a field it writes, those fields,
- * the lines that already hold their values for its records, and what a run
- * adds; whether --purge-history deletes them, or the two gestures in Setup
- * that let it. Exported so it can be tested.
- *
- * @param purge - Whether the line asks for --purge-history.
- */
-export function historyLines(
-  history: readonly MaskingHistoryObject[] | undefined,
-  purge: boolean,
-): string[] {
-  const lines: string[] = [];
-  for (const o of history ?? []) {
-    const rows =
-      o.rows === undefined
-        ? ''
-        : `; ${o.atLeast ? 'at least ' : ''}${o.rows} line(s) already hold their values for ` +
-          'these records';
-    const head = `  ${o.objectApiName}: its field history (${o.historyObject})`;
-    const valueless = o.withoutValue ?? [];
-    const tracedBare =
-      `${valueless.join(', ')} ${valueless.length > 1 ? 'are' : 'is'} tracked without ` +
-      `${valueless.length > 1 ? 'their' : 'its'} value`;
-    if (o.trackedFields.length > 0) {
-      lines.push(
-        `${head} keeps ${o.trackedFields.join(', ')}${rows}; a run adds a line per record and ` +
-          'field it changes, the original value with it',
-      );
-      if (valueless.length > 0) {
-        lines.push(`    ${tracedBare}: its lines hold none, and are neither counted nor deleted`);
-      }
-    } else if (valueless.length > 0) {
-      lines.push(
-        `${head}: ${tracedBare}${rows}; a run adds a line per record and field it changes, ` +
-          'with no value in it',
-      );
-    } else {
-      lines.push(`${head}${rows}`);
-    }
-    if (o.unread !== undefined) lines.push(`    not read: ${o.unread}`);
-    // A history that keeps no value of what the run writes has nothing to delete.
-    if (!historyHoldsValues(o)) continue;
-    lines.push(
-      o.deletable
-        ? purge
-          ? '    --purge-history deletes those lines of the records it masks, for good, as it goes'
-          : '    --purge-history would delete those lines of the records it masks, for good'
-        : `    they cannot be deleted by this user: ${HISTORY_SETUP_WAY}`,
-    );
-  }
-  return lines;
-}
-
-/**
- * Why a run asked for --purge-history is refused before it writes, in the
- * handler's words, or nothing: an object whose history it may not delete.
- * Exported so it can be tested.
- */
-export function historyRefusedLine(
-  history: readonly MaskingHistoryObject[] | undefined,
-  purge: boolean,
-): string | undefined {
-  const blocked = (history ?? []).filter((o) => historyHoldsValues(o) && !o.deletable);
-  return purge && blocked.length > 0
-    ? `${historyNotDeletableMessage(blocked)} (${HISTORY_NOT_DELETABLE})`
-    : undefined;
 }
 
 /**
@@ -2262,6 +2209,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
             ...(args.slices ? { slices: true } : {}),
             // What its history is read against: a delete the user may not make refuses it.
             ...(args.purgeHistory ? { purgeHistory: true } : {}),
+            ...(args.purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
             posted: withoutOriginals(posted),
             ...extra,
           },
@@ -2684,7 +2632,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       planWithTheRest(plan, {
         readSince: requests.sent() - sent,
         ...(mutePlan ? { mutePlan } : {}),
-        ...(args.purgeHistory ? { purge: { history: history ?? [], masked: records } } : {}),
+        history: { of: history ?? [], purge: args.purgeHistory, masked: records },
       });
     }
     return answer;
@@ -2738,7 +2686,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       for (const line of slicePlanLines(plan, left, args.storeDir)) log(line);
     }
     for (const line of waitingBeside()) log(line);
-    for (const line of historyLines(history, args.purgeHistory)) log(line);
+    for (const line of historyLines(history, args)) log(line);
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
     )) {
@@ -2773,7 +2721,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       log(line);
     }
     for (const line of waitingBeside()) log(line);
-    for (const line of historyLines(history, args.purgeHistory)) log(line);
+    for (const line of historyLines(history, args)) log(line);
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
       coverage.payload?.tied as MaskingTiedObject[] | undefined,
@@ -2910,7 +2858,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   }
   // What field history keeps of what it masks, said before the question; a
   // delete of it the user may not make is refused before it is asked.
-  for (const line of historyLines(history, args.purgeHistory)) log(line);
+  for (const line of historyLines(history, args)) log(line);
   if (historyRefused !== undefined) {
     emit(args.mode);
     fail(historyRefused);
@@ -2949,13 +2897,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       args.org,
       maskingQuestion(args, template.name, maskedWords, coverage, resumesSet),
     );
-    if (
-      !(await confirm(
-        args.purgeHistory
-          ? `${question} The lines of field history of what it masks are then deleted, for good.`
-          : question,
-      ))
-    ) {
+    if (!(await confirm(`${question}${historyQuestionWords(history, args)}`))) {
       log('Nothing written.');
       return;
     }
@@ -2983,6 +2925,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     ...(inSlices ? { slices: true } : {}),
     ...(inSlices && args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
     ...(args.purgeHistory ? { purgeHistory: true } : {}),
+    ...(args.purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
     ...args.accord,
   });
   // Refused as it began, nothing written: under its code, as a refusal before

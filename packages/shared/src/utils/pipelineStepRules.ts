@@ -304,8 +304,10 @@ const ANONYMIZE_STEP_MAX_WHERE_LENGTH = 2000;
  *   masking alone;
  * - `purgeHistory` deletes, for good, the lines of field history of the
  *   fields it masks, for the records it masks, as the DataOps page's box
- *   does: where the org or the user does not allow it, the masking is
- *   refused before it writes (`HISTORY_NOT_DELETABLE`);
+ *   does, and the posts of their feed that hold a value of them: where the
+ *   org or the user does not allow it, the masking is refused before it writes
+ *   (`HISTORY_NOT_DELETABLE`); `purgeCommentedPosts`, given with it, deletes
+ *   the posts people commented on too, their comments with them;
  * - `verify` reads the masked records again once the masking ended, against
  *   the snapshot it took, as Verify the masking does: a value left fails the
  *   step.
@@ -320,7 +322,12 @@ export const pipelineAnonymizeStepConfigSchema = z
     acceptEmails: z.boolean().default(false),
     muteAutomation: z.boolean().default(false),
     purgeHistory: z.boolean().default(false),
+    purgeCommentedPosts: z.boolean().default(false),
     verify: z.boolean().default(false),
+  })
+  .refine((config) => !config.purgeCommentedPosts || config.purgeHistory, {
+    path: ['purgeCommentedPosts'],
+    message: 'The posts people commented on are deleted with the field history: set purgeHistory',
   })
   .refine(
     (config) =>

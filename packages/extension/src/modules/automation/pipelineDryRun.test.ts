@@ -861,6 +861,31 @@ describe('applyDryRun', () => {
     expect(verifyMasking).not.toHaveBeenCalled();
   });
 
+  it('says the posts of the feed a masking would delete, and those it keeps for the comments under them', async () => {
+    const posts = { ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true } };
+    const flows = runners({
+      previewMasking: vi.fn(async () => ({
+        ...{ template: 'GDPR', records: 6, objects: [] },
+        history: [
+          { ...posts, trackedFields: ['LastName'], rows: 4, commented: 1, deletable: true },
+        ],
+      })) as never,
+    });
+    const pipeline = nightly();
+    pipeline.steps = pipeline.steps.map((s) =>
+      s.name === 'Mask' ? { ...s, config: { ...s.config, purgeHistory: true } } : s,
+    );
+
+    const run = await orchestratorOf(flows, true).execute(pipeline, {}, 'manual');
+
+    expect(said(run)['Mask']?.text).toContain(
+      "Contact's feed (ContactFeed), 4 post(s) already holding values of LastName for these " +
+        'records, 1 of them commented on by people: the masking asks for no post of what it ' +
+        'writes. The step deletes those posts of the records it masks, for good, as it goes. ' +
+        'Those people commented on are kept: purgeCommentedPosts deletes them too',
+    );
+  });
+
   it('fails a masking whose field history the step would delete and the user may not, with its code', async () => {
     const flows = runners({
       previewMasking: vi.fn(async () =>

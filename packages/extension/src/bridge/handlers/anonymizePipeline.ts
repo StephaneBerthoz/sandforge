@@ -7,11 +7,13 @@ import type {
   MaskingHistoryObject,
   MaskingTiedObject,
   MaskingHistoryRun,
+  MaskingHistoryRunObject,
   MaskingVerification,
 } from '@sandforge/shared';
 import { historyHoldsValues, pipelineWriteVerdict } from '@sandforge/shared';
 
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
+import { FEED_SETUP_WAY } from '../../modules/dataops/maskingHistory.js';
 import { lateNotCountedWords, notReachedWords } from '../../modules/dataops/slices/setReach.js';
 import { tiedVerdictWords } from '../../modules/dataops/tiedWords.js';
 import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
@@ -39,15 +41,15 @@ import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
  *   page's run, and the run is refused for what fires, the emails the org
  *   delivers or a mute that cannot be, unless the step's own settings accept
  *   it (`acceptAutomation`, `acceptEmails`, `muteAutomation`);
- * - asked to delete the field history of what it masks (`purgeHistory`), the
- *   run is refused before it writes where the org or the user does not allow
- *   it, as the page's run is, and a line it leaves holding a value fails the
- *   step;
+ * - asked to delete the field history of what it masks (`purgeHistory`), and
+ *   the posts of its feed with it, the run is refused before it writes where
+ *   the org or the user does not allow it, as the page's run is, and a line or
+ *   a post it leaves holding a value fails the step;
  * - asked to verify the masking (`verify`), the step reads the masked records
  *   again against its snapshot once the run ended, as Verify the masking
  *   does, and fails on a value left or a record not read: a masking after a
- *   refresh that left a value in a field, in a Description or in the field
- *   history went on as done.
+ *   refresh that left a value in a field, in a Description, in the field
+ *   history or in the feed went on as done.
  */
 
 /** A masking run as it is asked for, before anything is read of its org: what a run of the page is read as. */
@@ -67,10 +69,16 @@ export interface PipelineMaskingRequest {
   retries?: number;
   /**
    * Delete, for good, the lines of field history of the fields it masks, for
-   * the records it masks, as the page's box does: refused before it writes
-   * where the user may not (`HISTORY_NOT_DELETABLE`).
+   * the records it masks, and the posts of their feed that hold a value of
+   * them, as the page's box does: refused before it writes where the user may
+   * not (`HISTORY_NOT_DELETABLE`).
    */
   purgeHistory?: boolean;
+  /**
+   * With `purgeHistory`, delete the feed posts people commented on too, their
+   * comments with them.
+   */
+  purgeCommentedPosts?: boolean;
   /**
    * What the step's settings accept of what the org runs as it masks, as a
    * Rewind step's do: each absent is no. An Approval stands for none of it.
@@ -202,7 +210,7 @@ export function pipelineMaskingTierRefusal(
 export function pipelineMaskingAsked(
   request: Pick<
     PipelineMaskingRequest,
-    'orgId' | 'templateId' | 'object' | 'where' | 'retries' | 'purgeHistory'
+    'orgId' | 'templateId' | 'object' | 'where' | 'retries' | 'purgeHistory' | 'purgeCommentedPosts'
   >,
   exists: (templateId: string) => boolean,
 ): { asked: MaskingAsked } | { refusal: Error & { code: string } } {
@@ -235,6 +243,7 @@ export function pipelineMaskingAsked(
     // nothing is masked: a pipeline's run is undone by nothing else.
     snapshot: true,
     ...(request.purgeHistory === true ? { purgeHistory: true } : {}),
+    ...(request.purgeCommentedPosts === true ? { purgeCommentedPosts: true } : {}),
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -268,18 +277,22 @@ function counted(count: number, noun: string): string {
  * it: of each object whose history tracks a field the masking would write,
  * those fields, the lines that already hold their values for its records, and
  * what the masking adds; then whether the step deletes them, or the two
- * gestures in Setup that let it. Nothing when no history tracks what it writes.
+ * gestures in Setup that let it; and the posts of its feed that already hold
+ * their values, the same way. Nothing when neither keeps what it writes.
  *
- * @param purge - Whether the step deletes the history (`purgeHistory`).
+ * @param asked - What the step deletes of them (`purgeHistory`,
+ *   `purgeCommentedPosts`).
  * @param setupWay - The two gestures in Setup, in the words the run refuses with.
  */
 export function historyPlanWords(
   history: readonly MaskingHistoryObject[] | undefined,
-  purge: boolean,
+  asked: { purgeHistory: boolean; purgeCommentedPosts: boolean },
   setupWay: string,
 ): string {
+  const purge = asked.purgeHistory;
   return (history ?? [])
     .map((o) => {
+      if (o.feed) return feedPlanWords(o, asked);
       const head = `${o.objectApiName}'s field history (${o.historyObject})`;
       const rows =
         o.rows === undefined
@@ -307,27 +320,82 @@ export function historyPlanWords(
         : ` They cannot be deleted by this user: ${setupWay}`;
       return `${said}${unread}${purgeWords}`;
     })
+    .filter((words) => words !== '')
     .join(' ');
+}
+
+/** What a step's dry run says of the feed of an object: nothing where no post holds a value. */
+function feedPlanWords(
+  o: MaskingHistoryObject,
+  asked: { purgeHistory: boolean; purgeCommentedPosts: boolean },
+): string {
+  if (!historyHoldsValues(o)) return '';
+  const commented = o.commented ?? 0;
+  const posts =
+    o.rows === undefined || o.rows === 0
+      ? ' may hold values it writes over'
+      : `, ${o.atLeast ? 'at least ' : ''}${o.rows} post(s) already holding values of ` +
+        `${o.trackedFields.join(', ')} for these records` +
+        (commented > 0 ? `, ${commented} of them commented on by people` : '');
+  const unread = o.unread !== undefined ? ` Not read: ${o.unread}` : '';
+  const kept =
+    commented > 0 && !asked.purgeCommentedPosts
+      ? ' Those people commented on are kept: purgeCommentedPosts deletes them too, their ' +
+        'comments with them.'
+      : '';
+  const purgeWords = !o.deletable
+    ? ` They cannot be deleted by this user: ${FEED_SETUP_WAY}`
+    : asked.purgeHistory
+      ? ` The step deletes those posts of the records it masks, for good, as it goes.${kept}`
+      : ' purgeHistory would delete those posts of the records it masks, for good.';
+  return (
+    `${o.objectApiName}'s feed (${o.historyObject})${posts}: the masking asks for no post of ` +
+    `what it writes.${unread}${purgeWords}`
+  );
 }
 
 /**
  * Why a step asked to delete field history fails all the same, or undefined:
- * lines of the fields it masked that still hold a value — refused by the org,
- * counted after, or of masked records a stop came before —, or a history the
- * org would not say.
+ * lines of the fields it masked, or posts of the feed, that still hold a
+ * value — refused by the org, counted after, kept because people commented on
+ * them, or of masked records a stop came before —, or a history the org would
+ * not say.
  */
 export function historyStillHeld(history: MaskingHistoryRun | undefined): string | undefined {
   if (history?.purge !== true) return undefined;
-  const sum = (key: 'refused' | 'left' | 'notReached'): number =>
-    history.objects.reduce((total, o) => total + (o[key] ?? 0), 0);
+  const held = [
+    stillHeld(
+      history.objects.filter((o) => !o.feed),
+      'history',
+    ),
+    stillHeld(
+      history.objects.filter((o) => o.feed === true),
+      'feed',
+    ),
+  ].filter((words) => words !== undefined);
+  return held.length > 0 ? held.join('. And ') : undefined;
+}
+
+/** What the histories, or the feeds, of a run asked to delete them still hold. */
+function stillHeld(
+  objects: readonly MaskingHistoryRunObject[],
+  what: 'history' | 'feed',
+): string | undefined {
+  const sum = (key: 'refused' | 'left' | 'notReached' | 'commented'): number =>
+    objects.reduce((total, o) => total + (o[key] ?? 0), 0);
   const refused = sum('refused');
   const left = sum('left');
   const notReached = sum('notReached');
-  const unread = history.objects.find((o) => o.unread !== undefined)?.unread;
+  const commented = sum('commented');
+  const unread = objects.find((o) => o.unread !== undefined)?.unread;
   if (refused + left + notReached === 0 && unread === undefined) return undefined;
   return (
-    `its field history still holds values it masked: ${refused} refused by the org, ${left} left` +
-    (notReached > 0 ? `, the history of ${notReached} masked record(s) not reached` : '') +
+    `its ${what === 'feed' ? 'feed' : 'field history'} still holds values it masked: ${refused} ` +
+    `refused by the org, ${left} left` +
+    (commented > 0
+      ? `, ${commented} of them posts people commented on, which purgeCommentedPosts deletes too`
+      : '') +
+    (notReached > 0 ? `, the ${what} of ${notReached} masked record(s) not reached` : '') +
     (unread !== undefined ? `; the org said: ${unread}` : '')
   );
 }
@@ -366,7 +434,11 @@ function verdictSaid(verification: MaskingVerification): string {
   if (verification.verdict === 'clean') {
     return (
       `${against}: no value left, ${readAgain} read again` +
-      (historyRead.length > 0 ? ', and no line of field history holds one.' : '.')
+      (historyRead.length === 0
+        ? '.'
+        : `, and no ${historyRead.some((h) => !h.feed) ? 'line of field history' : ''}` +
+          `${historyRead.some((h) => !h.feed) && historyRead.some((h) => h.feed) ? ' or ' : ''}` +
+          `${historyRead.some((h) => h.feed) ? 'post of the feed' : ''} holds one.`)
     );
   }
   if (verification.verdict === 'left') {
@@ -387,8 +459,8 @@ function verdictSaid(verification: MaskingVerification): string {
         .filter((h) => (h.left ?? 0) > 0)
         .map(
           (h) =>
-            `${counted(h.left ?? 0, 'line')} of ${h.historyObject ?? `${h.objectApiName}'s history`} ` +
-            'still hold a value of a masked field',
+            `${counted(h.left ?? 0, h.feed ? 'post' : 'line')} of ` +
+            `${h.historyObject ?? `${h.objectApiName}'s history`} still hold a value of a masked field`,
         ),
     ];
     return (
@@ -422,7 +494,10 @@ function verdictSaid(verification: MaskingVerification): string {
     ...lateNotCountedWords(verification.slices),
     ...(verification.history ?? [])
       .filter((h) => h.unread !== undefined)
-      .map((h) => `the field history of ${h.objectApiName} not read (${h.unread})`),
+      .map(
+        (h) =>
+          `the ${h.feed ? 'feed' : 'field history'} of ${h.objectApiName} not read (${h.unread})`,
+      ),
   ];
   return (
     `${against}: no value found left, but ${readAgain} were read again` +

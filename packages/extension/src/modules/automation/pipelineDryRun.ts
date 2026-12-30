@@ -479,6 +479,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
       acceptEmails,
       muteAutomation,
       purgeHistory,
+      purgeCommentedPosts,
       verify,
     } = pipelineAnonymizeStepConfigSchema.parse({
       orgId: step.config['orgId'],
@@ -498,6 +499,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
           ...(step.retries !== undefined ? { retries: step.retries } : {}),
           // Refused as its run is where the history cannot be deleted.
           ...(purgeHistory ? { purgeHistory: true } : {}),
+          ...(purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
           accord: { acceptAutomation, acceptEmails, muteAutomation },
           pipeline: { name: pipelineNameOf(context) },
           // The route a dry run follows is the approved one; the guard is
@@ -520,7 +522,8 @@ function dryAnonymize(runners: PipelineStepRunners) {
           );
         });
       // What field history keeps of what it writes, as `anonymize --dry-run` says it.
-      const history = historyPlanWords(preview.history, purgeHistory, HISTORY_SETUP_WAY);
+      const asked = { purgeHistory, purgeCommentedPosts };
+      const history = historyPlanWords(preview.history, asked, HISTORY_SETUP_WAY);
       const after =
         (history ? ` ${history}` : '') +
         never
@@ -546,6 +549,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
           ...(preview.history ? { history: preview.history } : {}),
           ...(preview.tied ? { tied: preview.tied } : {}),
           ...(purgeHistory ? { purgeHistory: true } : {}),
+          ...(purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
           ...(verify ? { verify: true } : {}),
         },
         preview.records === 0

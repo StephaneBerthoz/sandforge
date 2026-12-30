@@ -81,10 +81,9 @@ import { fileConfigStore } from '../../fileConfigStore.js';
 import {
   historyLines,
   historyRefusedLine,
-  masksObject,
-  missingFieldLine,
-  notWritableLine,
-} from '../../sandforge-dataops.js';
+  PURGE_COMMENTED_POSTS,
+} from '../../maskingHistoryWords.js';
+import { masksObject, missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
 import { archivedWords } from '../../../src/modules/dataops/archivedActivities.js';
 import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
 import { attestationJson, attestationOf } from '../../../src/modules/dataops/maskingAttestation.js';
@@ -275,6 +274,7 @@ export function maskRunOfResource(
       // What it deletes beside the records it writes, and nothing it writes:
       // out of the fingerprint as the slices are.
       ...(resource.purgeHistory === true ? { purgeHistory: true } : {}),
+      ...(resource.purgeCommentedPosts === true ? { purgeCommentedPosts: true } : {}),
       // What it reads once it ended, and nothing it writes: out of it too.
       ...(resource.verify === true ? { verify: true } : {}),
     },
@@ -373,6 +373,7 @@ function maskSwitches(input: MaskLine): string[] {
     ...(run.maxRecords !== undefined ? ['--max-records', String(run.maxRecords)] : []),
     ...(run.maxRequests !== undefined ? ['--max-requests', String(run.maxRequests)] : []),
     ...(run.purgeHistory === true ? ['--purge-history'] : []),
+    ...(run.purgeCommentedPosts === true ? [PURGE_COMMENTED_POSTS] : []),
   ];
 }
 
@@ -421,6 +422,8 @@ export const maskDryRunAnswerSchema = z.object({
   slices: z.literal(true).optional(),
   // Asked with --purge-history: a history the user may not delete refuses the run.
   purgeHistory: z.literal(true).optional(),
+  // And with --purge-commented-posts: what its notes say of those posts.
+  purgeCommentedPosts: z.literal(true).optional(),
   // What the script says a run would be refused for: read here for its bound of requests alone.
   wouldBeRefusedCodes: z.array(z.string()).optional(),
 });
@@ -560,7 +563,7 @@ const coverageSchema = z.object({
   // Why its run is refused whose every record is one no one may change.
   nothingToChange: z.object({ code: z.string(), message: z.string() }).loose().optional(),
   tied: tiedSchema.optional(),
-  // What field history keeps of the fields a run writes.
+  // What field history, and the feed, keep of the fields a run writes.
   history: z
     .array(
       z
@@ -569,8 +572,12 @@ const coverageSchema = z.object({
           historyObject: z.string(),
           trackedFields: z.array(z.string()),
           withoutValue: z.array(z.string()).optional(),
+          // Of its feed, counted in posts.
+          feed: z.literal(true).optional(),
           rows: countSchema.optional(),
           atLeast: z.literal(true).optional(),
+          commented: countSchema.optional(),
+          withOtherFields: countSchema.optional(),
           deletable: z.boolean(),
           unread: z.string().optional(),
         })
@@ -797,9 +804,7 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
       ...coverage.data.objects.flatMap((object) =>
         valuesAheadLines(object.objectApiName, object.otherValues),
       ),
-      ...historyLines(coverage.data.history, answer.purgeHistory === true).map((line) =>
-        line.trim(),
-      ),
+      ...historyLines(coverage.data.history, answer).map((line) => line.trim()),
       ...maskingsLeftNotes(coverage.data),
     ],
   };
@@ -1102,13 +1107,16 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
 
 /** The counts of a verification's attestation a short says. */
 type AttestedTotals = Partial<
-  Record<'valuesLeft' | 'foundElsewhere' | 'historyLeft' | 'notRead' | 'notKept', number>
+  Record<
+    'valuesLeft' | 'foundElsewhere' | 'historyLeft' | 'feedLeft' | 'notRead' | 'notKept',
+    number
+  >
 >;
 
 /**
  * Why a masking asked to verify itself is not applied whole, from what its
- * verification found: values left in its fields, elsewhere in its records or
- * in their field history; records it could not read, its bound of requests
+ * verification found: values left in its fields, elsewhere in its records, in
+ * their field history or in their feed; records it could not read, its bound of requests
  * named when it stopped there; or a verification that said nothing. Undefined
  * for one that found nothing left and read every record.
  */
@@ -1131,6 +1139,9 @@ export function maskVerifiedShort(
     `${totals.foundElsewhere ?? 0} found elsewhere in its records`,
     ...((totals.historyLeft ?? 0) > 0
       ? [`${totals.historyLeft ?? 0} line(s) of field history still holding one`]
+      : []),
+    ...((totals.feedLeft ?? 0) > 0
+      ? [`${totals.feedLeft ?? 0} post(s) of the feed still holding one`]
       : []),
     ...(notRead > 0 ? [`${notRead} record(s) not read`] : []),
     ...(notKept > 0 ? [`${notKept} record(s) no copy was kept of`] : []),

@@ -16,6 +16,7 @@ import type { RequestTally } from '../src/core/connection/requestTally.js';
 import { muteLeaseRequests } from '../src/modules/forge/AutomationMuteLease.js';
 import { aboutFirstSlice, boundTooLowMessage } from '../src/modules/dataops/slices/requestRoom.js';
 import { SLICE_WRITE_BATCH } from '../src/modules/dataops/slices/slicePlan.js';
+import { HISTORY_COUNT_RECORDS } from '../src/modules/dataops/maskingHistory.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
 import type { RunRefusal } from './runRefused.js';
 
@@ -165,43 +166,57 @@ export function planWithTheRest(
     /** What reading what the org runs sent, past what the coverage had read. */
     readSince: number;
     mutePlan?: Pick<MutePlan, 'assign'>;
-    /** With `--purge-history`, what field history keeps, and the records masked of each object. */
-    purge?: {
-      history: readonly MaskingHistoryObject[];
+    /**
+     * What field history and the feed keep, whether `--purge-history` deletes
+     * it, and the records masked of each object.
+     */
+    history?: {
+      of: readonly MaskingHistoryObject[];
+      purge: boolean;
       masked: ReadonlyArray<{ objectApiName: string; records: number }>;
     };
   },
 ): void {
-  const { readSince, mutePlan, purge } = rest;
+  const { readSince, mutePlan, history } = rest;
   // A mute is planned on the org again before it is taken: what it assigns may have moved.
   const before = readSince + (mutePlan ? readSince : 0) + muteLeaseRequests(mutePlan);
-  const deletes = (purge?.history ?? []).reduce(
-    (sum, of) =>
-      sum +
-      purgeRequests(
-        of,
-        purge?.masked.find((o) => o.objectApiName === of.objectApiName)?.records ?? 0,
-      ),
-    0,
-  );
-  plan.requests += before + deletes;
-  plan.parts.reads += before;
+  const recordsOf = (name: string): number =>
+    history?.masked.find((o) => o.objectApiName === name)?.records ?? 0;
+  const sum = (of: (object: MaskingHistoryObject, records: number) => number): number =>
+    (history?.of ?? []).reduce((all, o) => all + of(o, recordsOf(o.objectApiName)), 0);
+  const deletes = history?.purge ? sum(purgeRequests) : 0;
+  // Not deleted, the posts of the feed are counted as the run ends.
+  const counts = history && !history.purge ? sum(postsLeftRequests) : 0;
+  plan.requests += before + deletes + counts;
+  plan.parts.reads += before + counts;
   plan.parts.updates += deletes;
   if (plan.firstSlice !== undefined) plan.firstSlice += before;
+}
+
+/** What counting, as a run ends, the posts of the feed of the first records it masked sends. */
+function postsLeftRequests(of: MaskingHistoryObject, records: number): number {
+  return of.feed ? Math.ceil(Math.min(records, HISTORY_COUNT_RECORDS) / SLICE_WRITE_BATCH) : 0;
 }
 
 /**
  * What deleting the field history of an object's records sends, about: of each
  * two hundred records, their lines read, those lines deleted two hundred a
  * call — the ones the org keeps, and the one each field masked adds —, and
- * what is left counted.
+ * what is left counted. Of its feed, the posts read, and where there are
+ * some, deleted and counted again: a run adds none.
  */
 export function purgeRequests(
-  history: Pick<MaskingHistoryObject, 'rows' | 'trackedFields' | 'unread'>,
+  history: Pick<MaskingHistoryObject, 'rows' | 'trackedFields' | 'unread' | 'feed'>,
   records: number,
 ): number {
-  if (records === 0 || !historyHoldsValues(history)) return 0;
+  if (records === 0) return 0;
   const batches = Math.ceil(records / SLICE_WRITE_BATCH);
+  if (history.feed) {
+    const posts = history.rows ?? records;
+    const holding = Math.min(batches, posts);
+    return batches + holding + Math.max(holding, Math.ceil(posts / SLICE_WRITE_BATCH));
+  }
+  if (!historyHoldsValues(history)) return 0;
   const lines = (history.rows ?? 0) + records * history.trackedFields.length;
   return 2 * batches + Math.max(batches, Math.ceil(lines / SLICE_WRITE_BATCH));
 }

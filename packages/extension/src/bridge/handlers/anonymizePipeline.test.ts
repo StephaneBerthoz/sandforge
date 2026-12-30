@@ -109,6 +109,8 @@ describe('pipelineMaskingAsked', () => {
 
 describe('historyPlanWords', () => {
   const SETUP = 'In Setup, do the two gestures.';
+  const NONE = { purgeHistory: false, purgeCommentedPosts: false };
+  const HISTORY = { ...NONE, purgeHistory: true };
   const contact = {
     objectApiName: 'Contact',
     historyObject: 'ContactHistory',
@@ -119,29 +121,60 @@ describe('historyPlanWords', () => {
   };
 
   it('says the fields kept, the lines already holding their values, and what the step does with them', () => {
-    expect(historyPlanWords([contact], false, SETUP)).toBe(
+    expect(historyPlanWords([contact], NONE, SETUP)).toBe(
       "Contact's field history (ContactHistory) keeps Email, Phone, at least 2000 line(s) " +
         'already holding their values for these records: the masking adds a line per record and ' +
         'field it changes, the original value with it. purgeHistory would delete those lines of ' +
         'the records it masks, for good.',
     );
-    expect(historyPlanWords([contact], true, SETUP)).toContain(
+    expect(historyPlanWords([contact], HISTORY, SETUP)).toContain(
       'The step deletes those lines of the records it masks, for good, as it goes.',
     );
   });
 
   it('gives the two gestures where the user may not delete, and nothing to delete for a field tracked without its value', () => {
-    expect(historyPlanWords([{ ...contact, deletable: false }], false, SETUP)).toContain(
+    expect(historyPlanWords([{ ...contact, deletable: false }], NONE, SETUP)).toContain(
       'They cannot be deleted by this user: In Setup, do the two gestures.',
     );
     const bare = historyPlanWords(
       [{ ...contact, trackedFields: [], withoutValue: ['Description'], deletable: false }],
-      false,
+      NONE,
       SETUP,
     );
     expect(bare).toContain('Description is tracked without its value: those lines hold none.');
     expect(bare).not.toContain('cannot be deleted');
-    expect(historyPlanWords(undefined, true, SETUP)).toBe('');
+    expect(historyPlanWords(undefined, HISTORY, SETUP)).toBe('');
+  });
+
+  const feed = {
+    objectApiName: 'Contact',
+    historyObject: 'ContactFeed',
+    feed: true as const,
+    trackedFields: ['FirstName'],
+    rows: 5,
+    commented: 2,
+    deletable: true,
+  };
+
+  it('says the posts of the feed that already hold their values, and that the masking makes none', () => {
+    expect(historyPlanWords([feed], NONE, SETUP)).toBe(
+      "Contact's feed (ContactFeed), 5 post(s) already holding values of FirstName for these " +
+        'records, 2 of them commented on by people: the masking asks for no post of what it ' +
+        'writes. purgeHistory would delete those posts of the records it masks, for good.',
+    );
+    expect(historyPlanWords([{ ...feed, rows: 0, commented: 0 }], NONE, SETUP)).toBe('');
+  });
+
+  it('says those people commented on kept, until the step asks for them too', () => {
+    expect(historyPlanWords([feed], HISTORY, SETUP)).toContain(
+      'Those people commented on are kept: purgeCommentedPosts deletes them too',
+    );
+    const both = historyPlanWords([feed], { ...HISTORY, purgeCommentedPosts: true }, SETUP);
+    expect(both).toContain('The step deletes those posts');
+    expect(both).not.toContain('are kept');
+    expect(historyPlanWords([{ ...feed, deletable: false }], HISTORY, SETUP)).toContain(
+      '"Moderate Chatter"',
+    );
   });
 });
 
@@ -176,6 +209,21 @@ describe('historyStillHeld', () => {
       'the org said: INSUFFICIENT_ACCESS',
     );
   });
+
+  it('says the posts of the feed apart, those people commented on with what deletes them', () => {
+    const feed = run({ feed: true, historyObject: 'ContactFeed', left: 2, commented: 2 });
+    expect(historyStillHeld(feed)).toBe(
+      'its feed still holds values it masked: 0 refused by the org, 2 left, 2 of them posts ' +
+        'people commented on, which purgeCommentedPosts deletes too',
+    );
+    const both = historyStillHeld({
+      purge: true,
+      objects: [...run({ left: 1 }).objects, ...feed.objects],
+    });
+    expect(both).toContain(
+      'its field history still holds values it masked: 0 refused by the org, 1 left. And its feed',
+    );
+  });
 });
 
 describe('verificationWords', () => {
@@ -206,6 +254,28 @@ describe('verificationWords', () => {
     expect(verificationWords(clean)).toBe(
       'Verified against the set of slices set-1: no value left, 1 of 1 record read again.',
     );
+  });
+
+  it('says the feed read beside the history, and the posts that still hold a value', () => {
+    const feed = { objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const };
+    const history = { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 0 };
+    const none = { ...feed, left: 0 };
+    expect(verificationWords({ ...clean, history: [none] })).toContain(
+      ', and no post of the feed holds one.',
+    );
+    expect(verificationWords({ ...clean, history: [history, none] })).toContain(
+      ', and no line of field history or post of the feed holds one.',
+    );
+    expect(
+      verificationWords({ ...clean, verdict: 'left', history: [history, { ...feed, left: 3 }] }),
+    ).toContain('3 posts of ContactFeed still hold a value of a masked field');
+    expect(
+      verificationWords({
+        ...clean,
+        verdict: 'incomplete',
+        history: [history, { ...feed, unread: 'MAX_REQUESTS' }],
+      }),
+    ).toContain('the feed of Contact not read (MAX_REQUESTS)');
   });
 
   it('says why a verification is incomplete: the bound reached, the history not read', () => {

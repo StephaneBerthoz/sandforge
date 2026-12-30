@@ -34,13 +34,7 @@ const validateConnection = vi.hoisted(() => vi.fn());
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import {
-  historyLines,
-  historyRefusedLine,
-  main,
-  parseArgs,
-  resultLines,
-} from './sandforge-dataops';
+import { main, parseArgs, resultLines } from './sandforge-dataops';
 
 /**
  * `sandforge dataops anonymize --purge-history`: what field history keeps of
@@ -71,8 +65,15 @@ const CONTACT_FIELDS = [
   'CreatedDate',
 ];
 
+/** A post the org made as a contact's address changed. */
+interface FeedPost {
+  Id: string;
+  ParentId: string;
+  comments: number;
+}
+
 /** Two contacts whose history tracks Email, each with a line holding the address it had. */
-function trackingOrg(deletable: boolean) {
+function trackingOrg(deletable: boolean, posts?: FeedPost[]) {
   const rows = [1, 2].map((n) => ({
     Id: `003${String(n).padStart(15, '0')}`,
     FirstName: `First${n}`,
@@ -95,6 +96,25 @@ function trackingOrg(deletable: boolean) {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.includes('FROM FeedItem') || soql.includes('FROM ContactFeed')) {
+      const records = (posts ?? [])
+        .filter((p) => soql.includes('FROM ContactFeed') || soql.includes(`'${p.ParentId}'`))
+        .map((p) => ({
+          Id: p.Id,
+          CommentCount: p.comments,
+          FeedTrackedChanges: {
+            done: true,
+            records: [
+              {
+                FieldName: 'Contact.Email',
+                OldValue: 'ada@example.com',
+                NewValue: 'x@example.com',
+              },
+            ],
+          },
+        }));
+      return { records, done: true, totalSize: records.length };
+    }
     if (soql.includes('FROM ContactHistory')) {
       const found = lines.filter((l) => soql.includes(`'${l.Field}'`));
       return soql.startsWith('SELECT COUNT() ')
@@ -114,8 +134,10 @@ function trackingOrg(deletable: boolean) {
   const update = vi.fn(async (batch: Array<Record<string, unknown>>) =>
     batch.map((sent) => ({ success: true, id: sent.Id })),
   );
-  const destroy = vi.fn(async (_type: string, ids: string[]) =>
+  const destroy = vi.fn(async (type: string, ids: string[]) =>
     ids.map((id) => {
+      const post = type === 'FeedItem' ? (posts ?? []).findIndex((p) => p.Id === id) : -1;
+      if (post >= 0) posts!.splice(post, 1);
       const at = lines.findIndex((l) => l.Id === id);
       if (at >= 0) lines.splice(at, 1);
       return { id, success: true, errors: [] };
@@ -125,10 +147,11 @@ function trackingOrg(deletable: boolean) {
     query,
     queryMore: vi.fn(),
     describe: vi.fn(async (name: string) =>
-      name === 'ContactHistory'
-        ? { name, deletable, fields: [] }
+      name === 'ContactHistory' || name === 'FeedItem'
+        ? { name, deletable: deletable || name === 'FeedItem', fields: [] }
         : {
             name: 'Contact',
+            feedEnabled: posts !== undefined,
             label: 'Contact',
             createable: true,
             updateable: true,
@@ -145,6 +168,9 @@ function trackingOrg(deletable: boolean) {
             recordTypeInfos: [],
             childRelationships: [
               { childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' },
+              ...(posts === undefined
+                ? []
+                : [{ childSObject: 'ContactFeed', field: 'ParentId', relationshipName: 'Feeds' }]),
             ],
           },
     ),
@@ -254,6 +280,15 @@ describe('sandforge-dataops --purge-history', () => {
     expect(refuse(...line, '--abandon', '--purge-history').code).toBe(2);
   });
 
+  it('reads --purge-commented-posts beside --purge-history, and refuses it alone', () => {
+    const both = parseArgs(argv(...line, '--purge-history', '--purge-commented-posts'));
+    expect(both).toMatchObject({ purgeHistory: true, purgeCommentedPosts: true });
+    expect(parseArgs(argv(...line, '--purge-history')).purgeCommentedPosts).toBe(false);
+    const alone = refuse(...line, '--purge-commented-posts');
+    expect(alone.code).toBe(2);
+    expect(alone.message).toContain('--purge-history');
+  });
+
   it('says in a dry run what field history keeps of the fields a run masks, and that a run asking to delete it would be refused: exit 1', async () => {
     const { update, destroy } = trackingOrg(false);
 
@@ -299,70 +334,54 @@ describe('sandforge-dataops --purge-history', () => {
     expect(lines).toEqual([]);
     expect(stdout).toContain('field history ContactHistory         deleted 2  refused 0  left 0');
   });
-});
 
-describe('historyLines and historyRefusedLine', () => {
-  const contact = {
-    objectApiName: 'Contact',
-    historyObject: 'ContactHistory',
-    trackedFields: ['Email', 'Phone'],
-    rows: 12,
-    atLeast: true as const,
-    deletable: true,
-  };
-
-  it('says at least past the records counted, and whether --purge-history deletes them', () => {
-    expect(historyLines([contact], false)).toEqual([
-      '  Contact: its field history (ContactHistory) keeps Email, Phone; at least 12 line(s) ' +
-        'already hold their values for these records; a run adds a line per record and field it ' +
-        'changes, the original value with it',
-      '    --purge-history would delete those lines of the records it masks, for good',
-    ]);
-    expect(historyLines([contact], true)[1]).toContain('--purge-history deletes those lines');
-    expect(historyLines(undefined, true)).toEqual([]);
+  /** One post Salesforce made of each contact, the second with a comment under it. */
+  const post = (n: number, comments = 0): FeedPost => ({
+    Id: `0D5${String(n).padStart(15, '0')}`,
+    ParentId: `003${String(n).padStart(15, '0')}`,
+    comments,
   });
 
-  it('says what the org would not tell, and refuses a delete only where it was asked and cannot be made', () => {
-    const unread = { ...contact, trackedFields: [], deletable: false, unread: 'View Setup' };
-    const lines = historyLines([unread], false);
-    expect(lines[1]).toBe('    not read: View Setup');
-    expect(lines[2]).toContain('Enable Delete from Field History');
-    expect(historyRefusedLine([unread], false)).toBeUndefined();
-    expect(historyRefusedLine([contact], true)).toBeUndefined();
-    expect(historyRefusedLine([unread], true)).toMatch(/HISTORY_NOT_DELETABLE\)$/);
-  });
-});
+  it('says in a dry run the posts of the feed that hold a value of what a run masks, never the value', async () => {
+    trackingOrg(true, [post(1), post(2, 3)]);
 
-describe('a field tracked without its value', () => {
-  // A long text or a rich text: the org writes its line with no old value nor new.
-  const caseHistory = {
-    objectApiName: 'Case',
-    historyObject: 'CaseHistory',
-    trackedFields: [],
-    withoutValue: ['Description'],
-    rows: 0,
-    deletable: false,
-  };
+    expect(await run(...line, '--dry-run')).toBeUndefined();
 
-  it('says it tracked without its value, and neither a delete nor the two gestures', () => {
-    expect(historyLines([caseHistory], true)).toEqual([
-      '  Case: its field history (CaseHistory): Description is tracked without its value; 0 ' +
-        'line(s) already hold their values for these records; a run adds a line per record and ' +
-        'field it changes, with no value in it',
-    ]);
-    expect(historyRefusedLine([caseHistory], true)).toBeUndefined();
-  });
-
-  it('says it beside the fields tracked with their value', () => {
-    const lines = historyLines(
-      [{ ...caseHistory, trackedFields: ['SuppliedEmail'], deletable: true }],
-      false,
+    expect(stdout).toContain(
+      '  Contact: the feed of its records (ContactFeed) keeps Email; 2 post(s) already hold ' +
+        'their values for these records, 1 of them commented on by people',
     );
-    expect(lines[0]).toContain('keeps SuppliedEmail');
-    expect(lines[1]).toBe(
-      '    Description is tracked without its value: its lines hold none, and are neither counted ' +
-        'nor deleted',
+    expect(stdout).toContain('a run asks Salesforce to make no post of what it writes');
+    expect(stdout).toContain('--purge-commented-posts deletes them too');
+    expect(stdout).not.toContain('ada@example.com');
+  });
+
+  it('deletes with --purge-history the posts nobody commented on, and with --purge-commented-posts the others', async () => {
+    const posts = [post(1), post(2, 3)];
+    trackingOrg(true, posts);
+
+    expect(await run(...line, '--purge-history', '--yes')).toBeUndefined();
+
+    expect(posts).toEqual([post(2, 3)]);
+    expect(stdout).toContain(
+      'feed posts    ContactFeed            deleted 1  refused 0  left 1  commented on 1',
     );
+
+    stdout = '';
+    trackingOrg(true, posts);
+    expect(
+      await run(...line, '--purge-history', '--purge-commented-posts', '--yes'),
+    ).toBeUndefined();
+    expect(posts).toEqual([]);
+    expect(stdout).toContain('deleted 1  refused 0  left 0  comments deleted 3');
+  });
+
+  it('says of a run that deletes nothing how many posts of what it masked are left', async () => {
+    trackingOrg(true, [post(1)]);
+
+    expect(await run(...line, '--yes')).toBeUndefined();
+
+    expect(stdout).toContain('feed posts    ContactFeed            left 1');
   });
 });
 

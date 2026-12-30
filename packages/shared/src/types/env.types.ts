@@ -370,8 +370,13 @@ export interface EnvMaskResource {
   maxRecords?: number;
   /** With `slices`: the most requests a run sends, its connection among them, `--max-requests`. */
   maxRequests?: number;
-  /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
+  /**
+   * Delete the field history of the fields it masks, for the records it masks,
+   * and the posts of their feed that hold a value of them: `--purge-history`.
+   */
   purgeHistory?: boolean;
+  /** With it, the posts people commented on, their comments with them: `--purge-commented-posts`. */
+  purgeCommentedPosts?: boolean;
   /** Once a run ended, read again by Id the records it masked against its snapshot: `--verify`. */
   verify?: boolean;
 }
@@ -520,8 +525,10 @@ export interface EnvMaskRun {
   maxRecords?: number;
   /** The most requests a run in slices sends: the script's `--max-requests`. */
   maxRequests?: number;
-  /** Delete the field history of what it masks, as it goes: the script's `--purge-history`. */
+  /** Delete the field history and the feed posts of what it masks: the script's `--purge-history`. */
   purgeHistory?: boolean;
+  /** With them, the posts people commented on: the script's `--purge-commented-posts`. */
+  purgeCommentedPosts?: boolean;
   /**
    * Read again by Id, once the run ended, the records it masked against the
    * snapshot it took: the script's `--verify`.

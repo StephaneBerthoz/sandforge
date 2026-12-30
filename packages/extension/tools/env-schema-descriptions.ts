@@ -755,10 +755,15 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{mask}.purgeHistory':
     '`true` deletes, for good, the lines of field history of the fields it masks, for the ' +
     'records it masks, after each page it writes: `--purge-history`. A masking of a tracked ' +
-    'field writes its original value into the history. The plan says what the history keeps; ' +
-    'where the user may not delete it — the org’s Enable Delete from Field History off, or no ' +
+    'field writes its original value into the history. The posts of their feed that hold a ' +
+    'value of those fields go with them; a post a person wrote stays. The plan says what the ' +
+    'history and the feed keep; where the user may not delete it — the org’s Enable Delete from Field History off, or no ' +
     'Delete From Field History permission —, the plan blocks the resource ' +
     '(`HISTORY_NOT_DELETABLE`). Turning it on or off replaces nothing applied.',
+  'resources.<name>{mask}.purgeCommentedPosts':
+    '`true`, with `purgeHistory`, deletes the posts people commented on too, their comments ' +
+    'with them: `--purge-commented-posts`. Without it those posts are kept, still holding the ' +
+    'value, and counted. Turning it on or off replaces nothing applied.',
 
   // The users kind
   'resources.<name>{users}':

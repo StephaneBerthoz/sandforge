@@ -1136,8 +1136,13 @@ export const envMaskResourceSchema = strictObject('a mask resource', {
     .positive()
     .max(MASK_MAX_REQUESTS)
     .optional(),
-  /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
+  /**
+   * Delete the field history of the fields it masks, for the records it masks,
+   * and the posts of their feed that hold a value of them: `--purge-history`.
+   */
   purgeHistory: z.boolean().optional(),
+  /** With it, the posts people commented on, their comments with them: `--purge-commented-posts`. */
+  purgeCommentedPosts: z.boolean().optional(),
   /**
    * Once a run ended, read again by Id the records it masked against its
    * snapshot, as Verify does: `--verify`. A value left makes the run partial.
@@ -1149,6 +1154,16 @@ export const envMaskResourceSchema = strictObject('a mask resource', {
       code: 'custom',
       path: ['where'],
       message: 'where filters the records of one object: give it with object',
+    });
+  }
+  // They are deleted with the rest, never alone: the script refuses it.
+  if (resource.purgeCommentedPosts === true && resource.purgeHistory !== true) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['purgeCommentedPosts'],
+      message:
+        'purgeCommentedPosts deletes the posts people commented on with the field history: ' +
+        'give it with purgeHistory: true',
     });
   }
   // A bound on requests stops a run between two slices: a run of the whole

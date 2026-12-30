@@ -90,11 +90,25 @@ describe('planWithTheRest', () => {
   it('adds the history it deletes to the updates, and to no first slice', () => {
     const plan = planOf();
     const masked = [{ objectApiName: 'Contact', records: 250 }];
-    planWithTheRest(plan, { readSince: 0, purge: { history: [historyOf()], masked } });
+    planWithTheRest(plan, { readSince: 0, history: { of: [historyOf()], purge: true, masked } });
 
     const deletes = purgeRequests(historyOf(), 250);
     expect(plan).toMatchObject({ requests: 40 + deletes, firstSlice: 28 });
     expect(plan.parts.updates).toBe(15 + deletes);
+  });
+
+  it('adds the count of the posts of the feed a run that deletes none makes as it ends', () => {
+    const feed = historyOf({ feed: true, historyObject: 'ContactFeed', rows: 3 });
+    const masked = [{ objectApiName: 'Contact', records: 5_000 }];
+    const plan = planOf();
+    planWithTheRest(plan, {
+      readSince: 0,
+      history: { of: [historyOf(), feed], purge: false, masked },
+    });
+
+    // The first two thousand records it masked, two hundred a read.
+    expect(plan).toMatchObject({ requests: 40 + 10, firstSlice: 28 });
+    expect(plan.parts.updates).toBe(15);
   });
 });
 
@@ -104,6 +118,16 @@ describe('purgeRequests', () => {
     expect(purgeRequests(historyOf(), 250)).toBe(2 * 2 + Math.ceil((1000 + 500) / 200));
     // As many deletes as reads at least: a batch holds the lines of its own records.
     expect(purgeRequests(historyOf({ rows: 0, trackedFields: ['Email'] }), 400)).toBe(2 * 2 + 2);
+  });
+
+  it('counts of a feed its posts read, and where there are some, deleted and counted again', () => {
+    const feed = (rows: number) => historyOf({ feed: true, historyObject: 'ContactFeed', rows });
+    // None holds a value: they are read all the same, two hundred records a call.
+    expect(purgeRequests(feed(0), 1_000)).toBe(5);
+    // Three posts, each of a batch of its own at most.
+    expect(purgeRequests(feed(3), 1_000)).toBe(5 + 3 + 3);
+    expect(purgeRequests(feed(900), 400)).toBe(2 + 2 + 5);
+    expect(purgeRequests(feed(3), 0)).toBe(0);
   });
 
   it('counts nothing for no record, nor for a history that holds no value', () => {

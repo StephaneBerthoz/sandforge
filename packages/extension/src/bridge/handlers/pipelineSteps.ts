@@ -1517,14 +1517,15 @@ function checkAnonymize(runners: PipelineStepRunners): StepCheck {
 
 /**
  * What an Anonymize step's configuration says of each acceptance, and of
- * deleting the field history and verifying the masking, those it does not
- * name left out.
+ * deleting the field history and the feed posts and verifying the masking,
+ * those it does not name left out.
  */
 export function acceptancesOf(config: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(
-    (
-      ['acceptAutomation', 'acceptEmails', 'muteAutomation', 'purgeHistory', 'verify'] as const
-    ).flatMap((key) => (config[key] === undefined ? [] : [[key, config[key]]])),
+    [
+      ...['acceptAutomation', 'acceptEmails', 'muteAutomation'],
+      ...['purgeHistory', 'purgeCommentedPosts', 'verify'],
+    ].flatMap((key) => (config[key] === undefined ? [] : [[key, config[key]]])),
   );
 }
 
@@ -1601,6 +1602,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       acceptEmails,
       muteAutomation,
       purgeHistory,
+      purgeCommentedPosts,
       verify,
     } = pipelineAnonymizeStepConfigSchema.parse({
       orgId: step.config['orgId'],
@@ -1628,6 +1630,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
           ...(step.retries !== undefined ? { retries: step.retries } : {}),
           // Refused before it writes where the history cannot be deleted.
           ...(purgeHistory ? { purgeHistory: true } : {}),
+          ...(purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
           // Each off unless the step says yes: the masking is refused, nothing
           // written, on what fires that they do not accept.
           accord: { acceptAutomation, acceptEmails, muteAutomation },
@@ -1697,6 +1700,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(result.snapshot ? { snapshot: result.snapshot } : {}),
       ...(result.mutedAutomation ? { mutedAutomation: result.mutedAutomation } : {}),
       ...(purgeHistory ? { purgeHistory: true } : {}),
+      ...(purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
       ...(verify ? { verify: true } : {}),
       ...(result.history ? { history: result.history } : {}),
       ...(result.tied ? { tied: result.tied } : {}),

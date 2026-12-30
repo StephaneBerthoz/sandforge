@@ -334,6 +334,14 @@ describe('a mask resource, and the masking sets it names', () => {
     });
   });
 
+  it('takes the posts people commented on with the field history, and refuses them alone, as the script does', () => {
+    const mask = { rules: 'contact-points', object: 'Contact', purgeCommentedPosts: true };
+    expect(refusalsOf(withMask({ ...mask, purgeHistory: true }))).toEqual([]);
+    expect(refusalsOf(withMask(mask))).toEqual([
+      expect.stringMatching(/^resources\.customers\.purgeCommentedPosts: .*purgeHistory: true$/),
+    ]);
+  });
+
   it('refuses a bound on requests that is not a whole number, or given without slices, as the script refuses --max-requests', () => {
     expect(
       refusalsOf(

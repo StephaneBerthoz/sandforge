@@ -924,6 +924,42 @@ describe("the Anonymize step's field history and verification", () => {
     expect(asked).toEqual([undefined, true]);
   });
 
+  it('asks for the posts people commented on beside the history, and is refused for them alone', async () => {
+    const flows = runners();
+    const executor = executorWith(flows);
+    const both = { ...MASK, purgeHistory: true, purgeCommentedPosts: true };
+
+    const result = await executor.execute(step('anonymize', both), context());
+
+    expect(vi.mocked(flows.anonymize!).mock.calls[0]![0]).toMatchObject({
+      purgeHistory: true,
+      purgeCommentedPosts: true,
+    });
+    expect(result.output).toMatchObject({ purgeCommentedPosts: true });
+    const alone = step('anonymize', { ...MASK, purgeCommentedPosts: true });
+    expect(executor.check(alone, placed(alone))).toContain('set purgeHistory');
+  });
+
+  it('fails when posts people commented on still hold a value, and names what deletes them', async () => {
+    const posts = {
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const },
+      ...{ trackedFields: ['LastName'], deleted: 3, refused: 0, left: 1, commented: 1 },
+    };
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op-mask',
+      result: maskingResult({ history: { purge: true, objects: [...PURGED.objects, posts] } }),
+    }));
+
+    const result = await executorWith(runners({ anonymize })).execute(
+      step('anonymize', { ...MASK, purgeHistory: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('1 of them posts people commented on');
+    expect(result.error).toContain('purgeCommentedPosts');
+  });
+
   it('says the lines of field history it deleted, and keeps them in its output', async () => {
     const anonymize = vi.fn(async () => ({
       operationId: 'op-mask',

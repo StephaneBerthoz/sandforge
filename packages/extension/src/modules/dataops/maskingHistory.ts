@@ -392,8 +392,8 @@ export function saidOfHistory({
  * `unread`. Nothing here stops a run: a read the org refuses is said.
  *
  * The feed of an object the org follows is one more entry, `feed`, after its
- * history: the posts that hold a value of the fields written. Counted, a feed
- * with none is left out: a run adds no post to it.
+ * history: the posts that hold a value of the fields written, none of them
+ * the run's. One that holds none is there with `rows` at zero.
 
  */
 export async function readMaskingHistory(
@@ -524,7 +524,6 @@ async function feedEntry(
   try {
     const { ids, atLeast } = await idsToCount(org, target.objectApiName, target.records);
     const counted = await countTrackedPosts(org, entry, ids);
-    if (counted.rows === 0 && !counted.atLeast && !atLeast) return undefined;
     entry.rows = counted.rows;
     entry.trackedFields = counted.fields;
     if (counted.atLeast || atLeast) entry.atLeast = true;

@@ -319,16 +319,27 @@ describe('pipelineAnonymizeStepConfigSchema', () => {
   it('deletes no field history and verifies nothing unless the step says so, and reads each as a yes or a no', () => {
     expect(pipelineAnonymizeStepConfigSchema.parse(masking)).toMatchObject({
       purgeHistory: false,
+      purgeCommentedPosts: false,
       verify: false,
     });
     expect(
       pipelineAnonymizeStepConfigSchema.parse({ ...masking, purgeHistory: true, verify: true }),
     ).toMatchObject({ purgeHistory: true, verify: true });
-    for (const said of ['purgeHistory', 'verify']) {
+    for (const said of ['purgeHistory', 'purgeCommentedPosts', 'verify']) {
       expect(refusalOf(pipelineAnonymizeStepConfigSchema, { ...masking, [said]: 'yes' })).toMatch(
         new RegExp(`^${said}`),
       );
     }
+  });
+
+  it('deletes the posts people commented on with the field history, and never alone', () => {
+    const commented = { ...masking, purgeCommentedPosts: true };
+    expect(refusalOf(pipelineAnonymizeStepConfigSchema, commented)).toMatch(
+      /^purgeCommentedPosts.*set purgeHistory/,
+    );
+    expect(
+      pipelineAnonymizeStepConfigSchema.parse({ ...commented, purgeHistory: true }),
+    ).toMatchObject({ purgeHistory: true, purgeCommentedPosts: true });
   });
 });
 

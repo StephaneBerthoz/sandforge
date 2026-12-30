@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import type { MaskingHistoryObject } from '@sandforge/shared';
+
+import {
+  historyLines,
+  historyQuestionWords,
+  historyRefusedLine,
+  historyResultLines,
+} from './maskingHistoryWords';
+
+/** What a line asks with --purge-history alone. */
+const PURGE = { purgeHistory: true };
+
+describe('historyLines and historyRefusedLine', () => {
+  const contact = {
+    objectApiName: 'Contact',
+    historyObject: 'ContactHistory',
+    trackedFields: ['Email', 'Phone'],
+    rows: 12,
+    atLeast: true as const,
+    deletable: true,
+  };
+
+  it('says at least past the records counted, and whether --purge-history deletes them', () => {
+    expect(historyLines([contact], {})).toEqual([
+      '  Contact: its field history (ContactHistory) keeps Email, Phone; at least 12 line(s) ' +
+        'already hold their values for these records; a run adds a line per record and field it ' +
+        'changes, the original value with it',
+      '    --purge-history would delete those lines of the records it masks, for good',
+    ]);
+    expect(historyLines([contact], PURGE)[1]).toContain('--purge-history deletes those lines');
+    expect(historyLines(undefined, PURGE)).toEqual([]);
+  });
+
+  it('says what the org would not tell, and refuses a delete only where it was asked and cannot be made', () => {
+    const unread = { ...contact, trackedFields: [], deletable: false, unread: 'View Setup' };
+    const lines = historyLines([unread], {});
+    expect(lines[1]).toBe('    not read: View Setup');
+    expect(lines[2]).toContain('Enable Delete from Field History');
+    expect(historyRefusedLine([unread], false)).toBeUndefined();
+    expect(historyRefusedLine([contact], true)).toBeUndefined();
+    expect(historyRefusedLine([unread], true)).toMatch(/HISTORY_NOT_DELETABLE\)$/);
+  });
+});
+
+describe('a field tracked without its value', () => {
+  // A long text or a rich text: the org writes its line with no old value nor new.
+  const caseHistory = {
+    objectApiName: 'Case',
+    historyObject: 'CaseHistory',
+    trackedFields: [],
+    withoutValue: ['Description'],
+    rows: 0,
+    deletable: false,
+  };
+
+  it('says it tracked without its value, and neither a delete nor the two gestures', () => {
+    expect(historyLines([caseHistory], PURGE)).toEqual([
+      '  Case: its field history (CaseHistory): Description is tracked without its value; 0 ' +
+        'line(s) already hold their values for these records; a run adds a line per record and ' +
+        'field it changes, with no value in it',
+    ]);
+    expect(historyRefusedLine([caseHistory], true)).toBeUndefined();
+  });
+
+  it('says it beside the fields tracked with their value', () => {
+    const lines = historyLines(
+      [{ ...caseHistory, trackedFields: ['SuppliedEmail'], deletable: true }],
+      {},
+    );
+    expect(lines[0]).toContain('keeps SuppliedEmail');
+    expect(lines[1]).toBe(
+      '    Description is tracked without its value: its lines hold none, and are neither counted ' +
+        'nor deleted',
+    );
+  });
+});
+
+describe('the feed of what a run masks', () => {
+  const feed: MaskingHistoryObject = {
+    objectApiName: 'Contact',
+    historyObject: 'ContactFeed',
+    feed: true,
+    trackedFields: ['FirstName', 'LastName'],
+    rows: 12,
+    deletable: true,
+  };
+
+  it('says the posts that hold a value of what a run writes, that it makes none, and what deletes them', () => {
+    expect(historyLines([feed], {})).toEqual([
+      '  Contact: the feed of its records (ContactFeed) keeps FirstName, LastName; 12 post(s) ' +
+        'already hold their values for these records',
+      '    a run asks Salesforce to make no post of what it writes',
+      '    --purge-history would delete those posts of the records it masks, for good: nothing ' +
+        'brings a post back; a post a person wrote stays',
+    ]);
+    expect(historyLines([feed], PURGE)[2]).toContain('--purge-history deletes those posts');
+  });
+
+  it('says nothing of a feed that holds none, and says one it could not read', () => {
+    expect(historyLines([{ ...feed, rows: 0, trackedFields: [] }], PURGE)).toEqual([]);
+    const unread = { ...feed, rows: undefined, trackedFields: [], unread: 'no access' };
+    const lines = historyLines([unread], {});
+    expect(lines[0]).toBe(
+      '  Contact: the feed of its records (ContactFeed) may keep the values a run writes over',
+    );
+    expect(lines).toContain('    not read: no access');
+    // The first two thousand posts of many held none: the others were not read.
+    expect(historyLines([{ ...feed, rows: 0, atLeast: true, trackedFields: [] }], {})[0]).toContain(
+      'none of the posts read, the first of many',
+    );
+  });
+
+  it('says the posts people commented on kept unless they are asked for, and those of other fields too', () => {
+    const talked = { ...feed, commented: 2, withOtherFields: 1 };
+    const kept = historyLines([talked], PURGE);
+    expect(kept[0]).toContain('12 post(s) already hold their values for these records, 2 of them');
+    expect(kept[3]).toBe(
+      '    those people commented on are kept, and still say the value: --purge-commented-posts ' +
+        'deletes them too, their comments with them',
+    );
+    expect(kept[4]).toContain('1 of them also say(s) the change of a field the run does not write');
+    expect(historyLines([talked], { ...PURGE, purgeCommentedPosts: true })[3]).toBe(
+      '    --purge-commented-posts deletes those people commented on too, their comments with them',
+    );
+  });
+
+  it('names the right it takes, and refuses the run that asked, where the user may not delete a post', () => {
+    const closed = { ...feed, deletable: false };
+    expect(historyLines([closed], {}).at(-1)).toContain('"Moderate Chatter"');
+    const refused = historyRefusedLine([closed], true);
+    expect(refused).toContain('the posts of its feed (ContactFeed)');
+    expect(refused).not.toContain('Enable Delete from Field History');
+    expect(refused).toMatch(/HISTORY_NOT_DELETABLE\)$/);
+    expect(historyRefusedLine([{ ...closed, rows: 0 }], true)).toBeUndefined();
+  });
+
+  it('asks before a run with what it deletes: the lines, the posts, and the comments under them', () => {
+    expect(historyQuestionWords([feed], {})).toBe('');
+    expect(historyQuestionWords(undefined, PURGE)).toBe(
+      ' The lines of field history of what it masks are then deleted, for good.',
+    );
+    expect(historyQuestionWords([feed], PURGE)).toContain('and the posts of its feed that hold');
+    expect(
+      historyQuestionWords([{ ...feed, commented: 1 }], { ...PURGE, purgeCommentedPosts: true }),
+    ).toContain('those people commented on with their comments');
+  });
+
+  it('says at the end the posts deleted, kept for their comments and left', () => {
+    const { objectApiName, historyObject, trackedFields } = feed;
+    const of = { objectApiName, historyObject, trackedFields, feed: true as const };
+    expect(
+      historyResultLines({
+        purge: true,
+        objects: [{ ...of, deleted: 9, refused: 1, left: 3, commented: 2, notReached: 4 }],
+      }),
+    ).toEqual([
+      '  feed posts    ContactFeed            deleted 9  refused 1  left 3  commented on 2  ' +
+        'not reached 4 masked record(s)',
+    ]);
+    expect(
+      historyResultLines({ purge: false, objects: [{ ...of, left: 3, atLeast: true }] }),
+    ).toEqual(['  feed posts    ContactFeed            left at least 3']);
+    expect(historyResultLines(undefined)).toEqual([]);
+  });
+});

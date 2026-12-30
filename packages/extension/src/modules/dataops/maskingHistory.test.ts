@@ -235,9 +235,12 @@ describe('readMaskingHistory over a feed', () => {
     expect(org.statements.filter((s) => s.startsWith('SELECT Id FROM Contact '))).toHaveLength(1);
   });
 
-  it('leaves out a feed that holds none, and says one it could not read', async () => {
+  it('says a feed that holds none with no post, and one it could not read', async () => {
     const none = fakeOrg({ followed: true, posts: [] });
-    expect(await readMaskingHistory(none, [name], { count: true })).toEqual([]);
+    const [empty] = await readMaskingHistory(none, [name], { count: true });
+    expect(empty).toMatchObject({ historyObject: 'ContactFeed', feed: true, rows: 0 });
+    // Nothing to say of it, and nothing to delete: a reader of the plan counts its read.
+    expect(historyHoldsValues(empty!)).toBe(false);
     const closed = fakeOrg({ followed: true, feedRefused: 'no access to Chatter' });
     const [read] = await readMaskingHistory(closed, [name], { count: true });
     expect(read).toMatchObject({ unread: 'its posts were not counted: no access to Chatter' });
