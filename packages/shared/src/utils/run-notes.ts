@@ -132,6 +132,13 @@ const LISTS: WordingLists = {
   notWritten: [
     wording('runNotes.parent.skipped', '{{object}} was skipped in this run'),
     wording('runNotes.parent.writeFailed', "the run's write of {{object}} failed"),
+    // Of a copy of a template's records, which holds one back with its parent.
+    wording('runNotes.parent.unread', 'this copy could not read {{object}}'),
+    wording(
+      'runNotes.parent.leftToThePlatform',
+      'the platform writes it itself, or what it depends on',
+    ),
+    wording('runNotes.parent.waiting', 'it goes in after the tasks'),
   ],
   /** Why a lookup cannot be set once its record is in. */
   unsettable: [
@@ -339,6 +346,10 @@ const PARENT_SENTENCES: readonly Wording[] = [
   wording(
     ['runNotes.parent.notWritten', 'runNotes.parent.without'],
     `${NAMED}was not written: {{why:notWritten}}, and ${WITHOUT_IT}`,
+  ),
+  wording(
+    ['runNotes.parent.outsideTheCopy', 'runNotes.parent.without'],
+    `${NAMED}is not one this copy reads, and the target shows none under its Id: ${WITHOUT_IT}`,
   ),
   wording(
     ['runNotes.parent.notWritten', 'runNotes.parent.keptEmptyBefore'],
@@ -815,6 +826,8 @@ const STARTS = new RegExp(
 );
 /** The code a line starts with, which every language reads as it is. */
 const CODE = /^[A-Z][A-Z0-9_]+: /;
+/** The record a line gives the reason of, before it: named with its object, or alone. */
+const RECORD_NAMED = /^(?:\w+ )?(?:[0-9A-Za-z]{18}|[0-9A-Za-z]{15}): /;
 /** The fields a refusal names after its words. */
 const FIELDS_NAMED = / \[[\w., ]+\]$/;
 
@@ -871,7 +884,9 @@ export function runNoteWords(text: string): RunNoteWords | undefined {
     const said = sentencesOf(text.slice(at));
     if (said) return { before: text.slice(0, at), ...said };
   }
-  return undefined;
+  const record = RECORD_NAMED.exec(text)?.[0];
+  const why = record === undefined ? undefined : runNoteWords(text.slice(record.length));
+  return why && { ...why, before: `${record}${why.before}` };
 }
 
 /** The keys the wordings of a list are said by. */

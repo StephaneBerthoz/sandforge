@@ -1,4 +1,5 @@
 /** What becomes of a lookup at a record a copy has no counterpart of in the target. */
+import { runNoteWords } from '@sandforge/shared';
 import { describe, it, expect, vi } from 'vitest';
 import {
   CloneParents,
@@ -135,6 +136,40 @@ describe('CloneParents', () => {
     });
     const waiting = await settle('Contact', { Id: 'c2', AccountId: OTHER });
     expect(waiting.held?.parent?.why).toBe('waiting');
+  });
+
+  it('gives each reason in words the panel knows, for a lookup left empty at the record held back', async () => {
+    const { parents, settle } = copy({});
+    parents.read('Account', [{ Id: ACCOUNT }, { Id: OTHER }]);
+    parents.notSent([{ Id: ACCOUNT }], 'leftToThePlatform');
+    parents.notSent([{ Id: OTHER }], 'waiting');
+    const { parents: blind, settle: settleBlind } = copy({});
+    blind.couldNotRead('Account');
+    const { settle: settleAlone } = copy({});
+    const held = [
+      await settle('Contact', { Id: 'c1', AccountId: ACCOUNT }),
+      await settle('Contact', { Id: 'c2', AccountId: OTHER }),
+      await settleBlind('Contact', { Id: 'c3', AccountId: ACCOUNT }),
+      await settleAlone('Contact', { Id: 'c4', AccountId: ACCOUNT }),
+    ].map(({ held: row }) => row?.message ?? '');
+
+    // As the second pass says it, after the record it is the reason of.
+    const said = held.map((why) => runNoteWords(`Contact ${CONTACT}: ${why}`));
+    const named = { parent: 'Account', field: 'AccountId' };
+    const because = (key: string, params: object): object[] => [
+      { key: 'runNotes.parent.notWritten', params: { ...named, why: [{ key, params }] } },
+      { key: 'runNotes.parent.without', params: { ...named, why: [{ key, params }] } },
+    ];
+    expect(said.map((line) => line?.words)).toEqual([
+      because('runNotes.parent.leftToThePlatform', {}),
+      because('runNotes.parent.waiting', {}),
+      because('runNotes.parent.unread', { object: 'Account' }),
+      [
+        { key: 'runNotes.parent.outsideTheCopy', params: named },
+        { key: 'runNotes.parent.without', params: named },
+      ],
+    ]);
+    expect(said[3]?.before).toBe(`Contact ${CONTACT}: PARENT_OUTSIDE_RUN: `);
   });
 
   it('sends an activity that still names what it is about, or whom, and holds back one that names neither', async () => {

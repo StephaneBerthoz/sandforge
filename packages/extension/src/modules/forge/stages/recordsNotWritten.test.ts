@@ -1,3 +1,4 @@
+import { runNoteWords } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { FieldInfo } from '../ForgeExecutor.js';
@@ -140,6 +141,14 @@ describe('RecordsNotWritten', () => {
       `Lookup 'Product__c' left empty: the record it points at (source ${PRODUCT}) was not written by this run.`,
       `${PRODUCT}: ${REFUSED}`,
     ]);
+    // The page of the results says both in its own language.
+    const said = (object?: string): unknown =>
+      runNoteWords(notWritten.leftEmptyAt(owed, object)?.[0] ?? '')?.words;
+    const lookupLeft = { field: 'Product__c', id: PRODUCT };
+    expect(said('Product2')).toEqual([
+      { key: 'runNotes.forge.lookup.notWritten', params: { ...lookupLeft, apiName: 'Product2' } },
+    ]);
+    expect(said()).toEqual([{ key: 'runNotes.forge.lookup.recordNotWritten', params: lookupLeft }]);
     // One an earlier part of the run left out, then one nothing is known of.
     expect(notWritten.leftEmptyAt({ ...owed, sourceRefId: PRICE }, 'Asset')?.[1]).toBe(
       `Asset ${PRICE}: refused or held back by an earlier part of this run`,

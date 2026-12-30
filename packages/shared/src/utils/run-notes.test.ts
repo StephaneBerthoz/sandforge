@@ -110,6 +110,23 @@ describe('runNoteWords', () => {
     ]);
   });
 
+  it('reads a reason after the record it is the reason of, named with its object or alone', () => {
+    // The second pass of a clone says a refusal after the record a lookup is left empty at.
+    const why = 'the Account record its AccountId names was refused in this run.';
+    const words = [
+      { key: 'runNotes.parent.refused', params: { parent: 'Account', field: 'AccountId' } },
+    ];
+    for (const record of ['Contact 003000000000001AAA', '003000000000001AAA', '003000000000001']) {
+      expect(runNoteWords(`${record}: PARENT_REFUSED: ${why}`), record).toEqual({
+        before: `${record}: PARENT_REFUSED: `,
+        words,
+        after: '',
+      });
+    }
+    // What the target said of it is left as it came.
+    expect(runNoteWords('Contact 003000000000001AAA: A phone is asked.')).toBeUndefined();
+  });
+
   it('leaves as they came the words of the target, and a sentence that only looks like a run’s', () => {
     for (const line of [
       'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone holds a phone number of the wrong country.',

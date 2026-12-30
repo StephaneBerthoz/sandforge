@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BaseMessage } from '@sandforge/shared';
+import { runNoteWords, type BaseMessage } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
@@ -425,6 +425,55 @@ describe('SeedCloneHandler — the second pass', () => {
         ],
       },
     });
+  });
+
+  it('names what kept a contact out with its refused account, in words the panel knows', async () => {
+    orgWithAccountsAndContacts({ account: true });
+    const rows = {
+      Account: [
+        { Id: ACME, Name: 'Acme' },
+        { Id: GLOBEX, Name: 'Globex', Key_Contact__c: DOE },
+      ],
+      Contact: [{ Id: DOE, LastName: 'Doe', AccountId: ACME }],
+    };
+    sourceRows(rows);
+    writer.insert.mockImplementation(async (name: string, records: Array<{ Name?: string }>) =>
+      records.map(({ Name }) =>
+        name === 'Account' && Name === 'Acme'
+          ? { success: false, errors: ['DUPLICATES_DETECTED: Use one of these records?'] }
+          : { id: inTarget(GLOBEX), success: true, errors: [] },
+      ),
+    );
+
+    await previewed(ACCOUNTS_AND_CONTACTS);
+    await handler.handle(runOf(ACCOUNTS_AND_CONTACTS));
+
+    const [response] = posted(deps, 'seed:clone:execute:response');
+    const { secondPass } = response.payload as {
+      secondPass: { samples: Array<{ messages: string[] }> };
+    };
+    const [messages] = secondPass.samples.map((sample) => sample.messages);
+    const named = { parent: 'Account', field: 'AccountId' };
+    expect(messages.map((line) => runNoteWords(line))).toEqual([
+      {
+        before: '',
+        words: [
+          {
+            key: 'runNotes.forge.lookup.notWritten',
+            params: { field: 'Key_Contact__c', id: DOE, apiName: 'Contact' },
+          },
+        ],
+        after: '',
+      },
+      {
+        before: `Contact ${DOE}: PARENT_REFUSED: `,
+        words: [
+          { key: 'runNotes.parent.refused', params: named },
+          { key: 'runNotes.parent.without', params: named },
+        ],
+        after: ' [AccountId]',
+      },
+    ]);
   });
 
   it('gives as the reason the record type that held a whole object back, whichever of its records the lookup names', async () => {

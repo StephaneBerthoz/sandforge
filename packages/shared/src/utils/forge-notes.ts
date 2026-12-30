@@ -834,6 +834,17 @@ const CALL_SENTENCES: readonly Wording[] = [
     "Cycle FK '{{field}}' could not be resolved — referenced parent (source {{id}}) was not " +
       'cloned',
   ),
+  // Before the one that names an object: "record" is none.
+  wording(
+    'runNotes.forge.lookup.recordNotWritten',
+    "Lookup '{{field}}' left empty: the record it points at (source {{id}}) was not written by " +
+      'this run.',
+  ),
+  wording(
+    'runNotes.forge.lookup.notWritten',
+    "Lookup '{{field}}' left empty: the {{apiName}} it points at (source {{id}}) was not " +
+      'written by this run.',
+  ),
   wording(
     ['runNotes.forge.lookup.insertOnly', 'runNotes.forge.lookup.primaryContact'],
     "Lookup '{{field}}' left empty: only an insert sets it, and the record it names (source " +
