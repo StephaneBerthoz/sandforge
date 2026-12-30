@@ -2863,7 +2863,10 @@ field and count: an account's entitlements among them, which the org refuses
 the account's delete for though its describe says they go along, and its
 opportunities closed won, which keep it as long as they live. What blocks
 stays, and so do the records it names: neither is counted among what goes,
-and the records of an object you picked that it keeps are said apart.
+and the records of an object you picked that it keeps are said apart. Emptying
+`Event` counts the copies Salesforce keeps of an event in the calendars of the
+users it invites, each a record of the org: they go with their event, and Undo
+brings them back with it.
 
 #### Empty the org
 
