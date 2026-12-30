@@ -248,3 +248,69 @@ describe.each(READS)('ForgeExecutor, a clone %s whose contacts report to one ano
     expect(org.stampsOf(idOf(org, 1))?.LastModifiedById).not.toBe(COLLEAGUE);
   });
 });
+
+describe('ForgeExecutor, a clone whose tasks name one another, of a target that archives them at once', () => {
+  it('leaves what a colleague set on an archived task, and gives the other its own', async () => {
+    const task = (n: number): string => `00T00000000000${String(n)}AAA`;
+    const theirs = task(9);
+    const org: Org = datedTargetOrg(
+      [
+        {
+          Account: [idField, textField('Name')],
+          Task: [
+            idField,
+            textField('Subject'),
+            lookupField('WhatId', 'Account'),
+            lookupField('Follows__c', 'Task'),
+          ],
+        },
+        {
+          Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+          Task: [1, 2].map((n) => ({
+            Id: task(n),
+            Subject: `Call ${String(n)}`,
+            WhatId: ACCOUNT,
+            Follows__c: task(3 - n),
+            IsDeleted: false,
+          })),
+        },
+      ],
+      {
+        inserted: (objectApiName, ids) => {
+          if (objectApiName === 'Task') org.edit('Task', ids[1], { Follows__c: theirs });
+        },
+      },
+    );
+    const { queryRecords } = org.deps;
+    // Its queryAll alone answers them, as an org's does, the deleted ones left out by the statement.
+    org.deps.queryPages = async function* (at, soql, options) {
+      const asked = soql.replace(/ WHERE \((Id IN .+)\) AND IsDeleted = false$/, ' WHERE $1');
+      const rows = await queryRecords(at, asked);
+      yield at === 'tgt' && soql.includes(' FROM Task ') && !options?.all ? [] : rows;
+    };
+    org.deps.queryRecords = async (at, soql) =>
+      at === 'tgt' && soql.includes(' FROM Task ') ? [] : queryRecords(at, soql);
+
+    const summary = await new ForgeExecutor(org.deps).execute(
+      graphOf(
+        [graphNode('Account', 0), graphNode('Task', 1)],
+        [graphEdge('Account', 'Task'), graphEdge('Task', 'Task')],
+      ),
+      'src',
+      'tgt',
+      () => undefined,
+      { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' },
+    );
+
+    const [first, second] = org.rowsOf('Task');
+    expect(second['Follows__c']).toBe(theirs);
+    expect(first['Follows__c']).toBe(second['Id']);
+    expect(summary.errors).toEqual([
+      expect.objectContaining({
+        lookupsSetSince: [
+          { objectApiName: 'Task', field: 'Follows__c', count: 1, recordIds: [second['Id']] },
+        ],
+      }),
+    ]);
+  });
+});
