@@ -74,5 +74,6 @@ export function leftOutOfTheSync(results: readonly SyncObjectResult[]): LeftOutO
     objectApiName: object.objectApiName,
     count: object.failed,
     lines: refusedLinesOf([object]),
+    ...(object.errors.some(saysForGood) ? { lostForGood: true } : {}),
   }));
 }

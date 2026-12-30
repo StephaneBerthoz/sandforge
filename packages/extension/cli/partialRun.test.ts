@@ -75,6 +75,24 @@ describe('partialRunLines', () => {
     expect(lines.filter((line) => line.endsWith('not written'))).toHaveLength(10);
     expect(lines.at(-2)).toBe('  and 2 more object(s), which its summary names');
   });
+
+  it('says what is lost for good of an object past the tenth, and counts the others', () => {
+    // A Sync over fourteen objects, ten of them refused a record: that the
+    // products of the last one were gone for good stood in its summary alone.
+    const many = Array.from({ length: 14 }, (_, n) => ({
+      objectApiName: `O${n}__c`,
+      count: 1,
+      lines: [`  O${n}__c: 1 not written`],
+      ...(n > 11 ? { lostForGood: true as const } : {}),
+    }));
+    const lines = partialRunLines({ status: 'partial', exit: DONE_EXIT, leftOut: many });
+    expect(lines.slice(-4)).toEqual([
+      '  O12__c: 1 not written',
+      '  O13__c: 1 not written',
+      '  and 2 more object(s), which its summary names',
+      'Exit 0: the run did part of its work. --fail-on-partial makes it exit 3.',
+    ]);
+  });
 });
 
 describe('a clone the target refuses part of', () => {

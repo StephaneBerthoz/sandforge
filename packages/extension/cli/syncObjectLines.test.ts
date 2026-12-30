@@ -162,5 +162,10 @@ describe('leftOutOfTheSync', () => {
         ],
       },
     ]);
+    const lost = RUN_NOTES.notComingBack(2, 'Contact');
+    expect(leftOutOfTheSync([result('Contact', [refusal, lost])])[0]).toMatchObject({
+      lines: expect.arrayContaining([`      ${lost}`]),
+      lostForGood: true,
+    });
   });
 });

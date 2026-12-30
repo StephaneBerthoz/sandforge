@@ -17,6 +17,8 @@ import { saidLine } from './saidLine.js';
 export interface LeftOutOfTheRun extends DryRunObjectCount {
   /** The lines the command says of them, as its summary words them; none, and it said no reason. */
   lines: readonly string[];
+  /** Whether one of those lines names records lost for good: said whatever the object's rank. */
+  lostForGood?: true;
 }
 
 /** How a run that wrote ended. */
@@ -28,7 +30,10 @@ export interface RunEnd {
   leftOut: readonly LeftOutOfTheRun[];
 }
 
-/** The objects whose lines are said; the others are named in the counts and in the summary. */
+/**
+ * The objects whose lines are said, with those of the others that lost records
+ * for good; the rest are named in the counts and in the summary.
+ */
 const OBJECTS_SAID = 10;
 
 /** What the code a run ends on means, and what makes a partial one stop a job. */
@@ -43,7 +48,8 @@ export function partialRunLines({ status, exit, leftOut }: RunEnd): string[] {
   if (status === 'success') return [];
   const counted = countsOf(leftOut);
   const said = leftOut.filter(({ lines }) => lines.length > 0);
-  const more = said.length - OBJECTS_SAID;
+  const shown = said.filter(({ lostForGood }, at) => at < OBJECTS_SAID || lostForGood === true);
+  const more = said.length - shown.length;
   return [
     '',
     `${status === 'partial' ? 'Partial run' : 'Failed run'}: ` +
@@ -52,7 +58,7 @@ export function partialRunLines({ status, exit, leftOut }: RunEnd): string[] {
         ? `${counted} refused or held back`
         : `no record refused, ${said.length > 0 ? 'and something is missing' : 'and its summary says what is missing'}`) +
       (said.length > 0 ? ':' : '.'),
-    ...said.slice(0, OBJECTS_SAID).flatMap(({ lines }) => lines),
+    ...shown.flatMap(({ lines }) => lines),
     ...(more > 0 ? [`  and ${more} more object(s), which its summary names`] : []),
     exitWords(exit),
   ];
