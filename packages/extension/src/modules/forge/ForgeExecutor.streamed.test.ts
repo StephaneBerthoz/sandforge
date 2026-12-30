@@ -3143,23 +3143,16 @@ describe('a run of whole tables, with lookups at objects outside the run', () =>
         archivedThere: [TASK],
       };
 
-      it('never sends an email with a task the target does not say it holds', async () => {
-        const schema: Schema = {
-          EmailMessage: {
-            fields: [text('Subject'), several('ActivityId', ['Task'])],
-            rows: [{ Id: sourceId('EmailMessage', 1), Subject: 'Hello', ActivityId: TASK }],
-          },
-        };
+      it('never sends an email with a task the target will not say it holds, its case kept', async () => {
         // The target takes such an email, which nobody can delete afterwards:
         // it answers no read of the tasks here, neither org having them.
-        const { summary, written } = await runWith(
-          schema,
-          { excludedObjects: ['Task'] },
-          { refuse: () => undefined },
-        );
+        const { summary, written } = await runWith(emails, outsideThem, {
+          ...archived,
+          targetHolds: { Case: [{ Id: CASE }] },
+        });
 
         expect(summary.successCount).toBe(1);
-        expect(written('EmailMessage')).toEqual([{ Subject: 'Hello' }]);
+        expect(written('EmailMessage')).toEqual([{ Subject: 'Hello', ParentId: CASE }]);
       });
 
       it('sends an email with a task the target holds archived, and says nothing of it', async () => {
