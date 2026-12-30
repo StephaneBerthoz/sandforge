@@ -753,8 +753,10 @@ describe('AnonymizePanel', () => {
         within(screen.getByTestId('restore-coverage-Lead')).getByText('Not counted'),
       ).toBeDefined();
       // Named where a restore leaves rows masked: past the cap, and only there.
+      // The run keeps their values first, unless it is asked not to.
       expect(screen.getByTestId('restore-coverage-shortfall').textContent).toBe(
-        'Masked for good past what the backup holds: Contact.',
+        'Past what the backup holds: Contact. With “Keep the values first”, Apply keeps these ' +
+          'values before it writes; without it, they are masked for good.',
       );
       // Said ahead of the button that masks.
       expect(
@@ -955,9 +957,9 @@ describe('AnonymizePanel', () => {
       );
 
       expect(screen.getByTestId('restore-coverage-backup').textContent).toBe(
-        'This org has no backup on this machine: once masked, no value can be brought back.',
+        'This org has no backup on this machine. With “Keep the values first”, Apply keeps the ' +
+          'values it masks before it writes; without it, none can be brought back.',
       );
-      expect(screen.getByTestId('restore-coverage-shortfall').textContent).toContain('Contact');
     });
 
     it('shows no answer given for another template than the one on screen', () => {
@@ -997,6 +999,9 @@ describe('AnonymizePanel', () => {
       expect(screen.queryByTestId('confirm-unrestorable')).toBeNull();
       fireEvent.click(screen.getByTestId('confirm-keep-values-toggle'));
 
+      expect(screen.getByTestId('restore-coverage-shortfall').textContent).toBe(
+        'Masked for good past what the backup holds: Contact, Lead.',
+      );
       const lost = screen.getByTestId('confirm-unrestorable');
       expect(lost.textContent).toContain(
         'Once masked, these records can never be brought back by a restore:',
@@ -1026,6 +1031,28 @@ describe('AnonymizePanel', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent),
       ).toEqual(['Contact: 28,000 records', 'Lead: Not counted']);
+    });
+
+    it('says in the confirmation of a run that keeps nothing which rows the backup may not hold', () => {
+      const underFilter = { condition: "Company LIKE '…'", otherRows: true as const };
+      const lead = { objectApiName: 'Lead', count: 8, backedUp: 8, truncated: false };
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{ ...coverage, objects: [{ ...lead, filtered: true, underFilter }] }}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('apply-btn'));
+      expect(screen.queryByTestId('confirm-other-rows')).toBeNull();
+      fireEvent.click(screen.getByTestId('confirm-keep-values-toggle'));
+      expect(screen.getByTestId('confirm-other-rows').textContent).toBe(
+        'The backup holds Lead under another condition than this masking: how many of the rows ' +
+          'to mask it holds is not known.',
+      );
+      expect(screen.queryByTestId('confirm-unrestorable')).toBeNull();
     });
 
     it('says nothing more in the confirmation when the backup holds every record', () => {
@@ -1603,6 +1630,8 @@ describe('AnonymizePanel', () => {
       fireEvent.click(screen.getByTestId('resume-btn'));
       expect(screen.queryByTestId('confirm-keep-values')).toBeNull();
       expect(screen.getByTestId('confirm-slices-lock')).toBeDefined();
+      // Each slice left is backed up as it goes: its records were said lost.
+      expect(screen.queryByTestId('confirm-unrestorable')).toBeNull();
       fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 

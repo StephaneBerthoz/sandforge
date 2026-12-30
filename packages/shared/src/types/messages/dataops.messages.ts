@@ -135,8 +135,8 @@ export interface BackupObjectHeld extends BackupObjectNotes {
   stoppedAt?: BackupStopReason;
   /**
    * The filter the backup held the object's rows to: it holds the rows under
-   * it, not the object, and a masking's coverage does not count it as
-   * holding the object. Absent for a backup of every row.
+   * it, not the object, and a masking's coverage says so beside their count.
+   * Absent for a backup of every row.
    */
   where?: string;
 }
@@ -434,10 +434,31 @@ export interface AnonymizeCoverageObject {
    */
   notWritable?: string[];
   /**
-   * Set when the latest backup held the object to a filter: it holds the rows
-   * under it, not the object, and `backedUp` counts none of them.
+   * Set when the latest backup held the object to a filter the run is not
+   * held to: `backedUp` counts the rows under it.
    */
   filtered?: true;
+  /** That filter; with `filtered` alone. */
+  underFilter?: {
+    /** The filter without the values it compares with (`filterInWords`). */
+    condition: string;
+    /**
+     * Set when the run is held to a filter of its own: which of the rows it
+     * masks are among those the backup holds is not known.
+     */
+    otherRows?: true;
+  };
+  /**
+   * Set when the latest backup is the snapshot of a masking by another
+   * template: it keeps the fields that one masks, and no others.
+   */
+  otherFields?: true;
+  /**
+   * The backup, or the set of slices, that holds more of the rows the run
+   * masks than the latest one does: of those, the one that holds the most.
+   * Absent when the latest holds them all, or no other holds more.
+   */
+  elsewhere?: { timestamp: string; backedUp: number };
   /** How a run in slices cuts it; present when it was planned in slices. */
   slicePlan?: SlicePlanObject;
   /**

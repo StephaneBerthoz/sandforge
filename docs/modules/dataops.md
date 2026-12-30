@@ -544,10 +544,18 @@ mask:
   records per object (see Backups), so on a larger object it cannot bring back
   every record a run masks: the restore check marks, per object, a backup
   that stopped at the cap or on a failed read and names the setting that
-  raises the cap, and Apply's confirmation names, per object, the records a
-  restore of the latest backup can never bring back. An object holding more
-  records than one backup does is planned there in slices, which keep a
-  backup of every record a run masks (see
+  raises the cap. Of a backup taken under a condition, as a pipeline's step
+  with a filter takes one, it gives the rows and the condition, without the
+  values it compares with: `8, under a condition (Company LIKE '…')`. Where
+  another backup, or a backup in slices, brings back more of an object
+  than the latest, it names that one and its date, but for the snapshot of a masking by
+  another template, which keeps the fields that one masks. Apply's confirmation,
+  with **Keep the values first** unticked, names per object the records no
+  backup on this machine holds, and says of which objects the backup holds
+  other rows, those of another condition than the masking's, or other fields,
+  those another template masks. An object holding more records than one backup
+  does is planned there in slices, which keep a backup of every record a run
+  masks (see
   [Masking in slices](#masking-in-slices))
 - **The restore check follows what you do.** **What a restore can bring back**
   is counted again, one `SELECT COUNT()` or two per object the template masks,
@@ -712,8 +720,8 @@ mask:
   hold is masked, kept with the backup first, and a restore gives that one back
   (see **What someone typed since the backup**). Its result
   points to the backup, and **Open in Backups** opens the Backups tab on it.
-  Unticked, the confirmation names instead the records a restore of the latest
-  backup can never bring back, and nothing is masked in slices. A resume takes
+  Unticked, the confirmation names instead the records no backup can bring
+  back, and nothing is masked in slices. A resume takes
   no backup: the run it resumes took one, whose records alone it masks, and it
   is refused once that backup is deleted, or no longer gives back what it kept
   of an object left to mask, its file lost or cut short -- a run in slices
@@ -2113,9 +2121,10 @@ sends no Bulk API batch.
   whole; a slice is never deleted alone (`SLICE_DELETE_ALONE`)
 - **No export.** **Export** on the Backups tab writes a backup that is no set;
   nothing writes a set's slices to one file
-- **Apply's restore check reads no set.** The latest backup it counts, and
-  the records the confirmation says a restore could never bring back, are of
-  a backup that is no set: a backup in slices is not counted there
+- **Apply's restore check sets a set apart.** The latest backup it counts
+  is one that is no set; a set that is over and holds more of an object is
+  named with its date, and its records are not said lost. One left open is not
+  counted there: the run it is of is resumed or given up first
 - **The editor and the command line keep their own.** As their backups, the
   panel's sets live in the editor's storage, the command line's in its store:
   a set taken by one is not listed by the other, and a run is resumed, given

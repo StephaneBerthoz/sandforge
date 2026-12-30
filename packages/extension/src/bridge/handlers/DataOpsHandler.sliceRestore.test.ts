@@ -1833,7 +1833,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     );
   });
 
-  it('backs up each object under its filter, keeps the filter, and a masking coverage does not count it (T14)', async () => {
+  it('backs up each object under its filter, keeps the filter, and a masking coverage counts it under the filter, without its values (T14)', async () => {
     const org = orgOf(contactsOf(10));
 
     await send(
@@ -1857,9 +1857,15 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(
       (last('dataops:anonymize:coverage:response')?.payload.objects as unknown[])[0],
     ).toMatchObject({
-      backedUp: 0,
+      // The count its list gives of it: it read 0, of a backup that holds 5.
+      backedUp: 5,
       filtered: true,
+      underFilter: { condition: "LastName LIKE '…'" },
     });
+    await send('backup:list', { orgId: 'org-1' }, 'list-1');
+    expect(last('backup:list:result')?.payload.backups).toMatchObject([
+      { totalRecords: 5, objectResults: [{ objectApiName: 'Contact', recordCount: 5 }] },
+    ]);
     await send(
       'dataops:anonymize:coverage',
       {

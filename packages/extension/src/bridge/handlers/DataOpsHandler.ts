@@ -530,6 +530,11 @@ import {
   type BackupSlice,
 } from '../../modules/dataops/slices/backupSet.js';
 import {
+  backupsKeptOf,
+  heldByBackups,
+  setsAsBackups,
+} from '../../modules/dataops/heldByBackups.js';
+import {
   countedPast,
   heldOpen,
   lateToCount,
@@ -792,14 +797,6 @@ function masksObject(template: ListedAnonymizationTemplate, objectName: string):
     rulesOfObject(template, objectName).length > 0 ||
     personRulesOfObject(template, objectName).length > 0
   );
-}
-
-/** A backup kept on this machine, as its metadata records it. */
-interface KeptBackup {
-  operationId: string;
-  timestamp: string;
-  /** Per object, the rows it holds, and whether, and why, it stopped with the object holding more. */
-  objects: BackupObjectHeld[];
 }
 
 /** Rows a masking run writes back per update call: the most one REST collection takes. */
@@ -7542,7 +7539,9 @@ export class DataOpsHandler implements DomainHandler {
     const masked = plannedAnonymizeObjects(parsed, template);
     if (refusesNeverMasked(this.deps, 'dataops:anonymize:coverage', msg, masked)) return;
     try {
-      const backup = this.latestBackup(parsed.orgId);
+      const backups = backupsKeptOf(this.deps.configStore, parsed.orgId);
+      const [backup] = backups;
+      const sets = setsAsBackups(this.sliceSets.list(parsed.orgId));
       const conn = await getJsforceConnection(
         parsed.orgId,
         this.deps.orgRegistry,
@@ -7596,12 +7595,6 @@ export class DataOpsHandler implements DomainHandler {
           ...(count !== null ? { rows: count } : figure !== undefined ? { rows: figure } : {}),
           ...(count === null && figure !== undefined ? { approximate: true as const } : {}),
         });
-        const held = backup?.objects.find(
-          (o) => o.objectApiName.toLowerCase() === objectApiName.toLowerCase(),
-        );
-        // A backup held to a filter holds the rows under it, not the object:
-        // it covers a run held to that filter, and no other.
-        const filtered = held?.where !== undefined && held.where !== where;
         // Said before the run writes them: a query typed in the org leaves them out.
         const apart = await countedApart(conn, objectApiName, where);
         objects.push({
@@ -7609,11 +7602,12 @@ export class DataOpsHandler implements DomainHandler {
           count,
           ...never,
           ...apart,
-          backedUp: filtered ? 0 : (held?.recordCount ?? 0),
-          truncated: !filtered && held?.truncated === true,
-          ...(held?.stoppedAt && !filtered ? { stoppedAt: held.stoppedAt } : {}),
-          ...(held?.notWritable && !filtered ? { notWritable: held.notWritable } : {}),
-          ...(filtered ? { filtered: true as const } : {}),
+          ...heldByBackups(backups, sets, {
+            objectApiName,
+            where,
+            rows: count,
+            templateId: parsed.templateId,
+          }),
         });
       }
       const masked = this.historyWork(parsed, template, planned);
@@ -8111,31 +8105,6 @@ export class DataOpsHandler implements DomainHandler {
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:anonymize:preview', 'dataops:error', msg, err);
     }
-  }
-
-  /**
-   * The newest backup kept for an org, as its metadata records it, or
-   * undefined when none is. Keys as `DataOpsBackupsHandler` reads them.
-   */
-  private latestBackup(orgId: string): KeptBackup | undefined {
-    let latest: KeptBackup | undefined;
-    for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
-      const operationId = key.slice('backup:'.length);
-      if (operationId.includes(':')) continue;
-      const meta = this.deps.configStore.get<{
-        orgId?: string;
-        timestamp?: string;
-        objects?: KeptBackup['objects'];
-        origin?: BackupMeta['origin'];
-      }>(key);
-      if (meta?.orgId !== orgId) continue;
-      // A slice holds part of its set: the coverage names the set apart.
-      if (meta.origin === 'slice') continue;
-      const timestamp = meta.timestamp ?? '';
-      if (latest && latest.timestamp.localeCompare(timestamp) >= 0) continue;
-      latest = { operationId, timestamp, objects: meta.objects ?? [] };
-    }
-    return latest;
   }
 
   /**
