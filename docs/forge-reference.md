@@ -655,9 +655,17 @@ notes the status before it asks for it, and the record goes, with what it uses,
 when it holds that status and the run's own user gave it in the save that dated
 the record last. So is a record whose lookups the killed run was filling in,
 such as the contact another reports to: the run notes a digest of what it sends
-each record, never the value, and the record goes when it holds that and the
-run's own user was the last to change it, while the org could still run the
-call. One given another value since, or changed by someone else, stays. Of those that stay, the ones the run's user was the last to
+each record, never the value, and the record goes when it holds that, the run's
+own user was the last to change it, and the org dates it as that call went: the
+first record of a call within twenty seconds of when it went, or went again, the
+others within ten seconds of that one, or, for a Bulk API job, any of them until
+the job ended.
+The removal and its preview say how many went so. One given another value since,
+dated later or changed by someone else stays, counted as changed since the run,
+until `--include-changed`: a call the org was longer to run leaves its records
+there too. What the run's own user typed in another field of such a record
+within those seconds, or before the job ended, cannot be told from what the call
+wrote, and goes with it. Of those that stay, the ones the run's user was the last to
 modify are counted apart, as dated anew since the run: the org alone may have.
 The records they use stay with them. Some changes are not seen, a date of the
 run's covering theirs: one made in the seconds a write takes, in the half minute
