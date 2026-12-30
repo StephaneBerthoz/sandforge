@@ -120,6 +120,51 @@ describe('readRequiredInTarget', () => {
     expect(requests).toBe(0);
   });
 
+  it.each([
+    ['reads it in clear', true, [], []],
+    ['reads it masked, and the run leaves the mask out', false, [], ['notInSource']],
+    ['reads it masked, and the framework makes a value up', false, ['fake'], []],
+  ] as const)(
+    'says of an encrypted field the target requires, its source user: %s',
+    async (_what, views, methods, reasons) => {
+      const secret = {
+        name: 'Secret__c',
+        type: 'encryptedstring',
+        nillable: false,
+        referenceTo: [],
+      } as unknown as LargeOrgField;
+      const org = planOf({ Account: ACCOUNTS.map((row) => ({ ...row, Secret__c: '***' })) }, [], {
+        has: [secret],
+        rules: methods.map((method) => ({
+          objectApiName: 'Account',
+          fieldApiName: 'Secret__c',
+          method,
+        })),
+      });
+      const asked: string[] = [];
+      const { query } = org.source.conn;
+      org.source.conn.query = async (soql) => {
+        if (!soql.includes('UserPermissionAccess')) return query(soql);
+        asked.push(soql);
+        return { done: true, records: [{ PermissionsViewEncryptedData: views }] };
+      };
+
+      const { list, requests } = await read(org, {
+        Account: [{ ...ONLY, name: 'Secret__c', type: 'encryptedstring' }],
+      });
+
+      expect(list.fields.map(({ field, reason }) => [field, reason])).toEqual(
+        reasons.map((reason) => ['Secret__c', reason]),
+      );
+      expect(list.heldBack).toEqual(
+        reasons.map(() => ({ objectApiName: 'Account', records: ACCOUNTS.length })),
+      );
+      // Asked once of a run that reads such a field, and counted.
+      expect(asked).toHaveLength(methods.length > 0 ? 0 : 1);
+      expect(requests).toBe(org.source.total() + asked.length);
+    },
+  );
+
   it('names a field the framework empties, but one it makes up for a source that requires it', async () => {
     const held = { ParentId: id('001', 1), Territory__c: id('a01', 1) };
     const org = planOf({ Account: ACCOUNTS.map((row) => ({ ...row, ...held })) }, [], {

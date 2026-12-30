@@ -46,6 +46,11 @@ import {
   type PlanPicklists,
   type RefusedForAValue,
 } from './planPicklists.js';
+import {
+  ENCRYPTED_FIELD_TYPE,
+  maskedEncryptedFields,
+  viewsEncryptedDataOnce,
+} from '../sync/encryptedFields.js';
 import { planRowsOf, type PlanSource } from './planRows.js';
 import type { SchemaScanResult } from './SchemaScanner.js';
 
@@ -120,16 +125,21 @@ function namesRecordsWrittenLater(
  * its list, and so does a lookup at records written later. The run writes first
  * what the target requires, so such a lookup is left where a cycle requires one
  * the other way too, which no order fills. A person account's field (`…__pc`)
- * is asked of person accounts alone.
+ * is asked of person accounts alone. An encrypted field the source's user reads
+ * masked is one it does not give: the run leaves the mask out, but where the
+ * framework makes a value up (`fieldsReadMasked.ts`).
  *
  * @param order - The objects of the plan that hold records, in the order the run writes them.
+ * @param masked - The encrypted fields of the object its user reads masked,
+ *   asked for one the target requires alone.
  */
-function missingOf(
+async function missingOf(
   objectApiName: string,
   target: readonly TargetField[],
   { scan, rules, graph }: RequiredFieldsPlan,
   order: readonly string[],
-): { missing: AutopilotRequiredField[]; written: FieldToCount[] } {
+  masked: (objectApiName: string) => Promise<readonly string[]>,
+): Promise<{ missing: AutopilotRequiredField[]; written: FieldToCount[] }> {
   const records = scan.recordCounts.get(objectApiName) ?? 0;
   const persons = scan.personAccounts.get(ACCOUNT) ?? 0;
   const inSource = new Map(
@@ -142,6 +152,11 @@ function missingOf(
           rule.objectApiName === objectApiName && rule.method === 'nullify' && !rule.required,
       )
       .map((rule) => rule.fieldApiName),
+  );
+  const ruled = new Set(
+    rules
+      .filter((rule) => rule.objectApiName === objectApiName)
+      .map(({ fieldApiName }) => fieldApiName),
   );
   const missing: AutopilotRequiredField[] = [];
   const written: FieldToCount[] = [];
@@ -158,13 +173,18 @@ function missingOf(
     // Emptied, a picklist takes the first value of its list the target allows.
     const given =
       takesOneOfItsList(field.type) && picklistValues?.some(({ active }) => active !== false);
-    const reason = !sourced
-      ? 'notInSource'
-      : emptied.has(name) && !given
-        ? 'emptied'
-        : namesRecordsWrittenLater(objectApiName, name, order, graph.edges)
-          ? 'requiredCycle'
-          : undefined;
+    const hidden =
+      sourced?.type === ENCRYPTED_FIELD_TYPE &&
+      !ruled.has(name) &&
+      (await masked(objectApiName)).includes(name);
+    const reason =
+      !sourced || hidden
+        ? 'notInSource'
+        : emptied.has(name) && !given
+          ? 'emptied'
+          : namesRecordsWrittenLater(objectApiName, name, order, graph.edges)
+            ? 'requiredCycle'
+            : undefined;
     if (reason !== undefined) {
       const of = personAccountsOnly ? persons : records;
       missing.push({ objectApiName, ...field, reason, records: of });
@@ -205,10 +225,18 @@ export async function readRequiredInTarget(
   const notCounted: Array<{ objectApiName: string; why: string }> = [];
   const missing = new Map<string, AutopilotRequiredField[]>();
   const written = new Map<string, FieldToCount[]>();
+  let permissionReads = 0;
+  const masked = maskedEncryptedFields(
+    viewsEncryptedDataOnce(async (soql) => {
+      permissionReads++;
+      return [...(await reads.source.query(soql)).records];
+    }),
+    async (name) => scan.objectDescribes.get(name) ?? { fields: [] },
+  );
   await inFlight(
     objects.map((name) => async () => {
       try {
-        const fields = missingOf(name, await reads.targetFields(name), of, objects);
+        const fields = await missingOf(name, await reads.targetFields(name), of, objects, masked);
         if (fields.missing.length > 0) missing.set(name, fields.missing);
         if (fields.written.length > 0) written.set(name, fields.written);
       } catch (err: unknown) {
@@ -369,7 +397,7 @@ export async function readRequiredInTarget(
       ...(notCounted.length > 0 ? { notCounted } : {}),
     },
     ...(picklists ? { picklists: picklists.list } : {}),
-    requests: rows.requests() - picklistRequests,
+    requests: rows.requests() - picklistRequests + permissionReads,
     picklistRequests,
   };
 }
