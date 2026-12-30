@@ -227,6 +227,43 @@ describe('the lookups of an email at a record the org does not hold', () => {
     expect(await sent(t, ROW)).toEqual({ Subject: ROW.Subject });
   });
 
+  const VISIT = 'a0P000000000001AAA';
+  /** A checkpoint of an email related to `visit`, over an org whose visits are `held`. */
+  async function relatedTo(visit: string, held: string[] = []) {
+    const t = await taken(
+      (org) => {
+        anEmail(org, { people: 0 });
+        org.edit(EMAIL, email(1), { RelatedToId: visit });
+      },
+      new EmailOrg(),
+      EMAIL_OBJECTS,
+    );
+    t.org.add('Visit__c', { Id: 'a0P000000000009AAA' });
+    for (const Id of held) t.org.add('Visit__c', { Id });
+    const lists = vi.spyOn(t.org, 'describeGlobal').mockResolvedValue({
+      sobjects: [{ name: 'Visit__c', keyPrefix: 'a0P' }],
+    });
+    return { t, lists };
+  }
+
+  it.each([
+    ['go at a record of a custom object the org holds', VISIT, [VISIT], true],
+    ['are left out at one it does not hold', VISIT, [], false],
+    ['are left out at one of an object it does not have', 'a0Q000000000001AAA', [], false],
+  ])('%s', async (_, visit, held, goes) => {
+    const { t } = await relatedTo(visit, held);
+    const row = { Subject: ROW.Subject, RelatedToId: visit };
+
+    expect(await sent(t, row)).toEqual(goes ? row : { Subject: ROW.Subject });
+  });
+
+  it('are left out at a record of a custom object when the org would not list its objects', async () => {
+    const { t, lists } = await relatedTo(VISIT, [VISIT]);
+    lists.mockRejectedValue(new Error('QUERY_TIMEOUT'));
+
+    expect(await sent(t, { RelatedToId: VISIT })).toEqual({});
+  });
+
   it('are left as they are on another object', async () => {
     const emails = await made(await emailOf(0), { [EMAIL]: ALL[EMAIL] });
     const relationSent = { RelatedToId: kase(9) };

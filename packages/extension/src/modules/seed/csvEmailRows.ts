@@ -9,7 +9,11 @@
  */
 
 import type { CsvColumnMapping } from '@sandforge/shared';
-import { standardObjectOfId } from '../../core/common/keyPrefixes.js';
+import {
+  objectOfId,
+  standardObjectOfId,
+  type KeyPrefixesRead,
+} from '../../core/common/keyPrefixes.js';
 import { EMAIL_LOOKUPS_HELD_ONLY, takesLookupsUnchecked } from '../../core/common/lookupsTaken.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import { rowNotSent, type CsvRowsToSend } from './csvCells.js';
@@ -32,6 +36,8 @@ export interface EmailRowsAsked {
   readonly mappings: readonly CsvColumnMapping[];
   /** A read of the org, its archived tasks among the rows. */
   readonly query: (soql: string) => Promise<readonly Record<string, unknown>[]>;
+  /** The org's key prefixes: what tells which of its custom objects an email is related to. */
+  readonly keyPrefixes: KeyPrefixesRead;
 }
 
 /**
@@ -40,21 +46,26 @@ export interface EmailRowsAsked {
  */
 export async function withoutEmailsNamingNothing(
   sending: CsvRowsToSend,
-  { objectApiName, records, mappings, query }: EmailRowsAsked,
+  { objectApiName, records, mappings, query, keyPrefixes }: EmailRowsAsked,
 ): Promise<CsvRowsToSend> {
   const lookups = mappings.filter(({ sfFieldApiName }) =>
     EMAIL_LOOKUPS_HELD_ONLY.some((field) => field === sfFieldApiName),
   );
   if (!takesLookupsUnchecked(objectApiName) || lookups.length === 0) return sending;
-  /** The object to ask for the id of a cell; none for one it cannot be told of, which goes as it is. */
-  const objectOf = ({ sfFieldApiName }: CsvColumnMapping, cell: string): string | undefined =>
-    SALESFORCE_ID.test(cell) ? (NAMED[sfFieldApiName] ?? standardObjectOfId(cell)) : undefined;
   const asked = new Map<string, Set<string>>();
+  /** Read for the first id that is of no standard object. */
+  let prefixes: ReadonlyMap<string, string> | undefined;
   for (const row of sending.rows) {
-    for (const lookup of lookups) {
-      const cell = row[lookup.csvHeader] ?? '';
-      const object = objectOf(lookup, cell);
-      if (object) asked.set(object, (asked.get(object) ?? new Set<string>()).add(cell));
+    for (const { csvHeader, sfFieldApiName } of lookups) {
+      const id = row[csvHeader] ?? '';
+      if (!SALESFORCE_ID.test(id)) continue;
+      let object = NAMED[sfFieldApiName] ?? standardObjectOfId(id);
+      if (object === undefined) {
+        prefixes ??= (await keyPrefixes()) ?? new Map<string, string>();
+        object = objectOfId(id, prefixes);
+      }
+      // Of none the org has, or would list: not said to be held.
+      if (object) asked.set(object, (asked.get(object) ?? new Set<string>()).add(id));
     }
   }
   const held = new Set<string>();
@@ -73,9 +84,9 @@ export async function withoutEmailsNamingNothing(
   const rows: CsvRowsToSend['rows'] = [];
   const refused = [...sending.refused];
   for (const row of sending.rows) {
-    const naming = lookups.find((lookup) => {
-      const cell = row[lookup.csvHeader] ?? '';
-      return objectOf(lookup, cell) !== undefined && !held.has(cell.slice(0, 15));
+    const naming = lookups.find(({ csvHeader }) => {
+      const cell = row[csvHeader] ?? '';
+      return SALESFORCE_ID.test(cell) && !held.has(cell.slice(0, 15));
     });
     if (naming) refused.push(rowNotSent(place.get(row) ?? 0, naming.csvHeader, 'heldRecord'));
     else rows.push(row);

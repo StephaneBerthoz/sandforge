@@ -32,7 +32,7 @@ import {
 import type { FirstTasks, TaskToWrite } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_TASK_FIELD, emailsToTie, isTiedTo } from '../../core/common/emailTasks.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { standardObjectOfId } from '../../core/common/keyPrefixes.js';
+import { keyPrefixesOnce, objectOfId, standardObjectOfId } from '../../core/common/keyPrefixes.js';
 import { EMAIL_LOOKUPS_HELD_ONLY } from '../../core/common/lookupsTaken.js';
 import type { OrgClock } from '../../core/common/orgClock.js';
 import {
@@ -86,6 +86,7 @@ const keyOf = (id: unknown): string => (typeof id === 'string' ? id.slice(0, 15)
 export interface EmailsMadeAgainInput {
   org: PlatformRecordsOrg & {
     query(soql: string, options?: { scanAll?: boolean }): ReturnType<PlatformRecordsOrg['query']>;
+    describeGlobal(): Promise<unknown>;
   };
   folder: CheckpointFolder;
   /** The checkpoint's snapshot, and the objects it holds. */
@@ -160,6 +161,7 @@ export class EmailsMadeAgain implements EmailsHeld {
     }
     /** By the object it is of, the ids the emails name that the pass does not make again. */
     const named = new Map<string, Map<string, Array<{ key: string; field: string }>>>();
+    const keyPrefixes = keyPrefixesOnce(() => org.describeGlobal());
     for await (const { key, row } of this.held(EMAIL_MESSAGE, spool.pages(EMAIL_MESSAGE))) {
       if (lookupsThePlatformFills(EMAIL_MESSAGE, row, toTie.has(key)).length > 0) {
         this.untasked.add(key);
@@ -168,9 +170,15 @@ export class EmailsMadeAgain implements EmailsHeld {
         const id = row[field];
         if (typeof id !== 'string' || id === '' || planned.has(this.heldKeyOf(id))) continue;
         if (field === EMAIL_TASK_FIELD && this.untasked.has(key)) continue;
-        // One of an object its id does not tell, a custom one, goes as it was read.
-        const object = field === EMAIL_TASK_FIELD ? TASK : standardObjectOfId(id);
-        if (object === undefined) continue;
+        const object =
+          field === EMAIL_TASK_FIELD
+            ? TASK
+            : (standardObjectOfId(id) ?? objectOfId(id, await keyPrefixes()));
+        if (object === undefined) {
+          // Of none the org has, or would list: not said to be there.
+          this.goesWithout(key, field);
+          continue;
+        }
         const ids = named.get(object) ?? new Map<string, Array<{ key: string; field: string }>>();
         named.set(object, ids.set(id, [...(ids.get(id) ?? []), { key, field }]));
       }
@@ -188,11 +196,14 @@ export class EmailsMadeAgain implements EmailsHeld {
       const there = await this.heldInTheOrg(object, ids.keys());
       for (const [id, emails] of ids) {
         if (there.has(keyOf(id))) continue;
-        for (const { key, field } of emails) {
-          this.namingNothing.set(key, (this.namingNothing.get(key) ?? new Set()).add(field));
-        }
+        for (const { key, field } of emails) this.goesWithout(key, field);
       }
     }
+  }
+
+  /** Note a lookup an email goes in without. */
+  private goesWithout(key: string, field: string): void {
+    this.namingNothing.set(key, (this.namingNothing.get(key) ?? new Set()).add(field));
   }
 
   /** The keys of the records of `ids` the org says it holds, an archived task among them. */

@@ -24,6 +24,7 @@ import {
 import { validatePayload, seedCsvPayloadSchema } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { keyPrefixesOnce } from '../../core/common/keyPrefixes.js';
 import type { WrittenWithoutFields } from '../../core/common/refusedFields.js';
 import {
   API_BUDGET_EXCEEDED,
@@ -524,6 +525,7 @@ export class SeedCsvHandler implements DomainHandler {
           records: parsed.records,
           mappings: parsed.columnMappings,
           query: (soql) => queryAll(withArchivedActivities(conn), soql),
+          keyPrefixes: keyPrefixesOnce(() => conn.describeGlobal()),
         },
       ));
       const targetName = orgDisplayName(targetOrg, parsed.orgId);
