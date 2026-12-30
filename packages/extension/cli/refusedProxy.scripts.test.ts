@@ -10,6 +10,7 @@ import {
   refusalPage,
   type CompanyProxy,
 } from '../src/test/companyProxy.js';
+import { inspectingProxy } from '../src/test/inspectingProxy.js';
 import { paced } from '../src/test/runnerPace.js';
 
 /*
@@ -82,16 +83,18 @@ async function answerBehind(
   port: number,
   args: readonly string[],
   user = 'jane:s3cret',
+  set: NodeJS.ProcessEnv = {},
 ): Promise<{ code: number | null; answer: Record<string, unknown>; said: string }> {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
-    if (!/^(?:https?_proxy|no_proxy)$/i.test(name)) env[name] = value;
+    if (!/^(?:https?_proxy|no_proxy|node_extra_ca_certs)$/i.test(name)) env[name] = value;
   }
   Object.assign(env, {
     PATH: bin,
     HOME: join(folder, 'home'),
     SANDFORGE_JOURNAL_DIR: join(folder, 'home', '.sandforge'),
     HTTPS_PROXY: `http://${user}@127.0.0.1:${port}`,
+    ...set,
   });
   const child = spawn(
     process.execPath,
@@ -172,6 +175,39 @@ describe.skipIf(process.platform === 'win32')('a command behind a proxy that ref
           ) as unknown,
         });
         expect(said).not.toMatch(/jane|doe|cret|DEP0170|URIError|\n\s+at /);
+      }
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'names the variable that has the certificate of an inspecting proxy taken, which it then is',
+    async () => {
+      const inspecting = await inspectingProxy({ trusted: false });
+      try {
+        const port = Number(new URL(inspecting.url).port);
+        const ask = ['monitor', '--org', 'DEV', '--op', 'api-usage'];
+        const { code, answer, said } = await answerBehind(port, ask);
+
+        expect(code, said).toBe(1);
+        expect(answer['refused']).toEqual({
+          code: 'CERTIFICATE_NOT_TRUSTED',
+          message: expect.stringMatching(
+            /The certificate presented for .* is not recognized \(DEPTH_ZERO_SELF_SIGNED_CERT\): a company proxy or an antivirus probably opens the connection\. .*NODE_EXTRA_CA_CERTS variable of this machine, then run the command again/,
+          ) as unknown,
+        });
+        // The option Node advises, and the address of the call it quotes.
+        expect(said).not.toMatch(/use-system-ca|request to/);
+        expect(await inspecting.served()).toBe(0);
+
+        // Done as it says.
+        const root = join(folder, 'root.pem');
+        writeFileSync(root, inspecting.cert);
+        const again = await answerBehind(port, ask, undefined, { NODE_EXTRA_CA_CERTS: root });
+        expect(again.said).not.toMatch(/CERTIFICATE_NOT_TRUSTED|certificate/i);
+        expect(await inspecting.served()).toBeGreaterThan(0);
+      } finally {
+        await inspecting.close();
       }
     },
     STARTS_WITHIN,

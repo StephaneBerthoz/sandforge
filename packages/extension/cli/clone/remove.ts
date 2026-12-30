@@ -387,8 +387,8 @@ export async function typeOrg(conn: Connection): Promise<TypedOrg> {
 /**
  * The org a run is removed from, previewed or verified in, typed by
  * {@link typeOrg}. One that does not say what it is ends the command on a
- * `refused (ORG_UNTYPED): …` line, `PROXY_REFUSED` where a proxy refused the
- * call, exit {@link REFUSED_EXIT}, as a clone ends:
+ * `refused (ORG_UNTYPED): …` line, or the code of what refused the call on the
+ * way, a proxy or a certificate, exit {@link REFUSED_EXIT}, as a clone ends:
  * what `typeOrg` threw ended it on "FATAL:" and the error's stack.
  */
 export async function typeRunOrg(

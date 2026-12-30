@@ -12,6 +12,7 @@
 
 import { CALLS_RUNNING, CALLS_RUNNING_LISTS, FROM_THEN } from './calls-running.js';
 import { MASKING_UNTOLD } from './masking-untold.js';
+import { notOpenedRefusals } from './not-opened-refusals.js';
 import {
   countOf,
   NUMBERS,
@@ -80,6 +81,7 @@ const UNTYPED: readonly Wording[] = [
       'and Configuration permission, which the user SandForge connects as lacks: give it to ' +
       'them, or connect as a user who has it.',
   ),
+  ...notOpenedRefusals(),
   wording(
     'checkpoint.refused.untyped.unreached',
     '{{org}} was not reached. {{_}} could not be reached ({{why}}). Check the network of this ' +

@@ -113,6 +113,7 @@ describe('namedProxyFor', () => {
     readEditorProxyBy(() => 'http://jane:s3cret@editor.example.test:8080');
     expect(namedProxyFor(at, { HTTPS_PROXY: 'http://proxy:3128' })).toEqual({
       namedBy: 'the "http.proxy" setting of VS Code',
+      setting: 'http.proxy',
       address: 'http://editor.example.test:8080',
       signsIn: true,
     });

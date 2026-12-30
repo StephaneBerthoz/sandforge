@@ -205,13 +205,20 @@
       "notReached": "CLI がセッションを更新できず、組織にも到達できませんでした: {{why}}",
       "scratchGone": "このスクラッチ組織は削除済みだと Salesforce が応答しました",
       "orgGone": "このアドレスに組織はもうないと Salesforce が応答しました",
-      "orgAnswered": "CLI がセッションを更新できず、組織は次のように応答しました: {{said}}"
+      "orgAnswered": "CLI がセッションを更新できず、組織は次のように応答しました: {{said}}",
+      "certificateNotTrusted": "提示された証明書は信頼されていません",
+      "certificateExpired": "提示された証明書は、このマシンの日付では有効ではありません",
+      "certificateWrongName": "提示された証明書は、別のアドレスのものです",
+      "tlsFailed": "応答した相手が TLS に対応していません",
+      "networkFailed": "応答なし: {{why}}",
+      "proxyRefused": "プロキシが呼び出しを拒否しました (HTTP {{status}})"
     },
     "orgLeftOut": {
       "logIn": "Salesforce CLI から接続できない組織: {{orgs}}。CLI または「ブラウザでログイン」で、もう一度ログインしてください。",
       "createNew": "もう存在しない組織: {{orgs}}。Salesforce は期限切れのスクラッチ組織を削除するため、ログインしても戻りません。新しい組織を作成してからインポートしてください。",
       "importAgain": "Salesforce CLI からアクセストークンを取得できなかった組織: {{orgs}}。もう一度インポートしてください。それでも失敗する場合は、CLI または「ブラウザでログイン」でもう一度ログインしてください。",
-      "checkNetwork": "ネットワークで到達できなかった組織: {{orgs}}。このマシンの接続とプロキシを確認してから、もう一度インポートしてください。"
+      "checkNetwork": "ネットワークで到達できなかった組織: {{orgs}}。このマシンの接続とプロキシを確認してから、もう一度インポートしてください。",
+      "trustCertificate": "会社のプロキシまたはウイルス対策ソフトが {{orgs}} への接続を中継していると考えられます。そのルート証明書を追加してください。このマシンの環境変数 NODE_EXTRA_CA_CERTS に証明書のファイル (PEM) を指定し、VS Code を起動し直してから、もう一度インポートしてください。"
     },
     "orgFailure": {
       "signInTimedOut": "Salesforce CLI のログインが {{seconds}} 秒以内に完了しませんでした。もう一度ログインを開始してください。",
@@ -228,7 +235,10 @@
       "deviceNoRefreshToken": "Salesforce へのログインで更新トークンが発行されなかったため、Salesforce CLI がセッションを保持できませんでした。外部クライアントアプリケーションに「Perform requests at any time (refresh_token, offline_access)」の範囲を付与してから、もう一度ログインしてください。",
       "deviceRefused": "Salesforce がコードによるログインを拒否しました: {{detail}}",
       "deviceAnsweredPage": "Salesforce は、ログインに必要なデータではなくページを返しました（HTTP {{status}}）。ログイン URL を確認してください。",
-      "deviceAnswerUnusable": "コードによるログインへの Salesforce の応答を SandForge で使用できません。ログイン URL を確認してから、もう一度ログインを開始してください。"
+      "deviceAnswerUnusable": "コードによるログインへの Salesforce の応答を SandForge で使用できません。ログイン URL を確認してから、もう一度ログインを開始してください。",
+      "salesforceNotReached": "Salesforce に接続できませんでした: {{reason}}。",
+      "trustCertificate": "会社のプロキシまたはウイルス対策ソフトが接続を中継していると考えられます。そのルート証明書を追加してください。このマシンの環境変数 NODE_EXTRA_CA_CERTS に証明書のファイル (PEM) を指定してから、VS Code を起動し直します。",
+      "checkNetwork": "このマシンの日付、ネットワーク、プロキシを確認してから、もう一度お試しください。"
     },
     "limitAlerts": {
       "title": "アラート",
@@ -11492,7 +11502,76 @@
     },
     "proxyRefused": {
       "explanation": "このマシンが経由するプロキシが呼び出しを拒否したため、組織には届いていません。",
-      "action": "HTTP 407: プロキシが求めるユーザー名とパスワードを、HTTPS_PROXY または VS Code の「http.proxy」設定にあるプロキシのアドレスに入れてください。HTTP 403: プロキシの管理者に *.salesforce.com を許可するよう依頼してください。HTTP 502 または 504: プロキシが Salesforce に到達できません。しばらくしてからもう一度お試しください。"
+      "action": "HTTP 407: プロキシが求めるユーザー名とパスワードを、HTTPS_PROXY または VS Code の「http.proxy」設定にあるプロキシのアドレスに入れてください。HTTP 403: プロキシの管理者に *.salesforce.com を許可するよう依頼してください。HTTP 502 または 504: プロキシが Salesforce に到達できません。しばらくしてからもう一度お試しください。",
+      "signIn": {
+        "explanation": "このマシンが経由するプロキシが、登録済みのユーザー名とパスワードを求めているため、組織には呼び出しが届いていません。",
+        "named": "プロキシ {{proxy}} が登録済みのユーザー名とパスワードを求めているため (HTTP 407)、{{org}} には呼び出しが届いていません。",
+        "action": "HTTPS_PROXY または VS Code の「http.proxy」設定にあるアドレスで、ホストの前に入れてください (http://user:password@host:port)。特殊文字は %XX コードで書きます。その後、もう一度お試しください。"
+      },
+      "beyond": {
+        "explanation": "このマシンが経由するプロキシが Salesforce に到達できません。",
+        "named": "プロキシ {{proxy}} が {{org}} に到達できませんでした (HTTP {{status}})。",
+        "action": "しばらくしてからもう一度お試しください。同じ結果になる場合は、プロキシの管理者に、ポート 443 で *.salesforce.com に到達できるか確認してください。"
+      },
+      "notAllowed": {
+        "named": "プロキシ {{proxy}} が {{org}} への呼び出しを拒否しました (HTTP {{status}})。",
+        "action": "プロキシの管理者に、ポート 443 で *.salesforce.com を許可するよう依頼してから、もう一度お試しください。"
+      }
+    },
+    "certificateNotTrusted": {
+      "explanation": "この組織として提示された証明書は信頼されていません。会社のプロキシまたはウイルス対策ソフトが接続を中継していると考えられます。",
+      "named": "{{org}} として提示された証明書は信頼されていません。会社のプロキシまたはウイルス対策ソフトが接続を中継していると考えられます。",
+      "action": "そのルート証明書を追加してください。このマシンの環境変数 NODE_EXTRA_CA_CERTS に証明書のファイル (PEM) を指定してから、VS Code を起動し直します。"
+    },
+    "certificateExpired": {
+      "explanation": "この組織として提示された証明書は、このマシンの日付では有効ではありません。",
+      "named": "{{org}} として提示された証明書は、このマシンの日付では有効ではありません。",
+      "action": "このマシンの日付と時刻を正しく設定してください。正しい場合は、接続を中継するプロキシまたはウイルス対策ソフトの管理者に証明書の更新を依頼してから、もう一度お試しください。"
+    },
+    "certificateWrongName": {
+      "explanation": "この組織として提示された証明書は、別のアドレスのものです。経路上の何かが代わりに応答しました。",
+      "named": "{{org}} として提示された証明書は、別のアドレスのものです。経路上の何かが代わりに応答しました。",
+      "action": "このマシンのブラウザで組織を開いてください。ログインを求めるネットワークであれば、そのページが表示されます。その後、もう一度お試しください。"
+    },
+    "tlsFailed": {
+      "explanation": "この組織への暗号化された接続を開けませんでした。応答した相手が TLS に対応していません。",
+      "named": "{{org}} への暗号化された接続を開けませんでした。応答した相手が TLS に対応していません。",
+      "action": "このマシンのネットワークの管理者に、ポート 443 で *.salesforce.com を通すよう依頼してから、もう一度お試しください。"
+    },
+    "proxyNotTls": {
+      "explanation": "このマシンが経由するプロキシは、アドレスが https:// で始まっているのに TLS に対応していません。",
+      "named": "プロキシ {{proxy}} は、アドレスが https:// で始まっているのに TLS に対応していません。",
+      "action": "HTTPS_PROXY または VS Code の「http.proxy」設定で、アドレスを http:// で書いてから、もう一度お試しください。"
+    },
+    "orgNotReached": {
+      "explanation": "ネットワークからこの組織に接続できませんでした。",
+      "named": "{{org}} に接続できませんでした ({{why}})。",
+      "action": "このマシンのネットワークを確認してから、もう一度お試しください。プロキシを経由する場合は、HTTPS_PROXY または VS Code の「http.proxy」設定で指定します。"
+    },
+    "proxyNotReached": {
+      "explanation": "このマシンが経由するプロキシが応答しなかったため、組織には呼び出しが届いていません。",
+      "named": "プロキシ {{proxy}} が応答しなかったため ({{why}})、組織には呼び出しが届いていません。",
+      "action": "HTTPS_PROXY または VS Code の「http.proxy」設定にあるアドレスを確認するか、プロキシが不要なら空にしてから、もう一度お試しください。"
+    },
+    "proxyAddressUnreadable": {
+      "explanation": "このマシンが経由するプロキシは呼び出されませんでした。アドレスのユーザー名またはパスワードに特殊文字がそのまま書かれており、アドレスを読み取れません。",
+      "named": "プロキシ {{proxy}} は呼び出されませんでした。アドレスのユーザー名またはパスワードに特殊文字がそのまま書かれており、アドレスを読み取れません。",
+      "action": "そのアドレスの特殊文字をそれぞれ %XX コードで書いてください (# は %23、/ は %2F、? は %3F、\\ は %5C、% は %25)。その後、もう一度お試しください。"
+    },
+    "orgUnavailable": {
+      "explanation": "Salesforce は現在この組織を提供していません。障害またはメンテナンス中です。",
+      "named": "Salesforce は現在 {{org}} を提供していません (HTTP {{status}})。障害またはメンテナンス中です。",
+      "action": "数分待ってから、もう一度お試しください。Salesforce Trust (status.salesforce.com) でメンテナンスと障害を確認できます。"
+    },
+    "orgAddressEmpty": {
+      "explanation": "この組織のアドレスでは、どの組織も応答しません。組織が削除されたか、Sandbox がリフレッシュ中です。",
+      "named": "{{org}} のアドレスでは、どの組織も応答しません (HTTP {{status}})。組織が削除されたか、Sandbox がリフレッシュ中です。",
+      "action": "リフレッシュ中の場合は、終わるのを待ってから組織ページで再接続してください（カードの「再接続を試行」）。削除された場合は、そのページで切断してください。"
+    },
+    "orgAnsweredPage": {
+      "explanation": "この組織への呼び出しに、Salesforce の API ではないものが応答しました。",
+      "named": "{{org}} への呼び出しに、Salesforce の API ではないものが応答しました (HTTP {{status}})。",
+      "action": "このマシンのブラウザで組織を開いて、どこのページかを確認してから、もう一度お試しください。"
     },
     "noCliOrgs": {
       "explanation": "Salesforce CLI にはまだ組織がありません。",

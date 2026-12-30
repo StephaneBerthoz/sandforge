@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { SF_DEVICE_CODE_LIFETIME_MS, isSalesforceLoginHost } from '@sandforge/shared';
 import { refusedByProxy } from '../common/orgNotReached.js';
 import { parseHttpsUrl } from '../common/parseHttpsUrl.js';
+import { tlsNotOpened, tlsRefusalOf } from '../common/tlsNotOpened.js';
 import { PanelWordedError } from './orgFailure.js';
 import { namedProxyFor } from './proxyFor.js';
 
@@ -309,9 +310,13 @@ export class DeviceLogin {
       });
     } catch (err: unknown) {
       if (signal?.aborted) throw new DeviceLoginCancelledError();
+      const { host } = new URL(loginUrl);
+      const proxy = namedProxyFor(loginUrl);
       const status = refusedTunnelStatus(err);
-      if (status === undefined) throw err;
-      throw refusedByProxy(status, new URL(loginUrl).host, namedProxyFor(loginUrl));
+      if (status !== undefined) throw refusedByProxy(status, host, proxy);
+      // "fetch failed", Node says of it, the reason in what caused it.
+      const refused = tlsRefusalOf(err);
+      throw refused === undefined ? err : tlsNotOpened(refused, host, proxy);
     }
     // No login host says 407: a proxy that answers in its place does.
     if (response.status === 407) {

@@ -200,6 +200,21 @@ describe('DeviceLogin.authorize', () => {
     }
   });
 
+  it('says a certificate not recognized in place of "fetch failed", and what has it taken', async () => {
+    const { login } = harness([
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('self-signed certificate in certificate chain'), {
+          code: 'SELF_SIGNED_CERT_IN_CHAIN',
+        }),
+      }),
+    ]);
+
+    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toMatchObject({
+      refusedAs: 'CERTIFICATE_NOT_TRUSTED',
+      message: expect.stringContaining('NODE_EXTRA_CA_CERTS') as unknown,
+    });
+  });
+
   it('sends nothing once the sign-in is already cancelled', async () => {
     const { login, sent } = harness([{ json: CODE_ANSWER }]);
     const controller = new AbortController();

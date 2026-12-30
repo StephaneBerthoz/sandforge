@@ -179,7 +179,7 @@ export function namedProxyFor(
   // jsforce reads the environment's first all the same, and throws where no call hears it.
   const throws = proxy !== undefined && holdsABareCode(userOf(proxy));
   if (editors !== '' && !throws) {
-    return namedProxy('the "http.proxy" setting of VS Code', editors);
+    return { ...namedProxy('the "http.proxy" setting of VS Code', editors), setting: 'http.proxy' };
   }
   if (proxy === undefined) return undefined;
   const variable = ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'].find(

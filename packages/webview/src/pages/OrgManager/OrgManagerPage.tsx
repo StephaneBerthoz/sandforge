@@ -20,6 +20,7 @@ import type {
   CheckpointDeleteResponse,
   CliOrgChoice,
   OrgDeviceCode,
+  OrgFailureFacts,
 } from '@sandforge/shared';
 import {
   SF_DEVICE_CODE_LIFETIME_MS,
@@ -55,7 +56,7 @@ import { BrowserLoginChoice, LOGIN_PRODUCTION, LOGIN_SANDBOX } from './BrowserLo
 import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
-import { orgFailureWords } from '../../utils/orgFailure';
+import { orgFailureWords, saysHowToReachSalesforce } from '../../utils/orgFailure';
 import { orgToFill } from '../../utils/orgToFill';
 import { FillOrgChoice, useFillChoice } from '../../components/org/FillOrgChoice';
 import { scratchExpiredOn } from '../../utils/orgFormatters';
@@ -543,18 +544,21 @@ export const OrgManagerPage: React.FC = () => {
     ? connectMutation.errorCode
     : deviceMutation.errorCode;
   // The host's message stays what the hint and the report read their signs in.
-  const connectErrorSaid =
-    orgFailureWords(
-      (connectMutation.error ? connectMutation : deviceMutation).errorPayload ?? {},
-      t,
-    ) ?? connectError;
+  const connectFacts: OrgFailureFacts =
+    (connectMutation.error ? connectMutation : deviceMutation).errorPayload ?? {};
+  const connectErrorSaid = orgFailureWords(connectFacts, t) ?? connectError;
   /** The way in last tried: a report of its failure names its button. */
   const [triedMethod, setTriedMethod] = useState<AuthMethod | null>(null);
   const passwordFailed = Boolean(connectError) && triedMethod === 'usernamePassword';
   const readHint = connectError ? bannerHintOf(connectError, connectErrorCode) : null;
   // The catalogue reads this code as an operation an object refuses: of a
-  // login, it would send the person looking for an object.
-  const connectHint = passwordFailed && readHint?.code === 'INVALID_OPERATION' ? null : readHint;
+  // login, it would send the person looking for an object. One of a call that
+  // did not reach Salesforce ends on what to do already.
+  const connectHint =
+    (passwordFailed && readHint?.code === 'INVALID_OPERATION') ||
+    saysHowToReachSalesforce(connectFacts)
+      ? null
+      : readHint;
   /** The org whose Reconnect asked the CLI for it again, last. */
   const [reconnecting, setReconnecting] = useState<SalesforceOrg | null>(null);
 

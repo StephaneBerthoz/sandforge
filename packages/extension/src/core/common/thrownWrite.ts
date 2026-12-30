@@ -125,10 +125,11 @@ function partsOf(err: unknown): {
  * no count of the run's, nor in what its removal takes back.
  */
 export function whatTheWriteLeft(err: unknown): ThrownWrite {
+  // For a reason that stays, a certificate refused: not one to send a second time.
+  if (sentNothing(err)) return 'not-written';
   if (err instanceof OrgNotReachedError) return 'not-received';
   // No connection was had for the call, which never went.
   if (err instanceof OrgConnectionError || neverMade(err)) return 'not-received';
-  if (sentNothing(err)) return 'not-written';
   // An answer was lost first: whatever the call sent again came to, the org
   // may have carried it out.
   if (extractErrorMessage(err).includes(SENT_AGAIN_WORDS)) return 'may-have-written';

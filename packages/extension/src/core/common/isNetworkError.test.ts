@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isNetworkError, networkFailureOf } from './isNetworkError.js';
+import { tlsNotOpened } from './tlsNotOpened.js';
 import { TimeoutError } from '../engine/TimeoutManager.js';
 
 describe('isNetworkError', () => {
@@ -72,6 +73,20 @@ describe('networkFailureOf', () => {
     expect(networkFailureOf(new Error('request to https://x failed, reason: socket hang up'))).toBe(
       'socket hang up',
     );
+  });
+
+  it('names what a certificate was refused for, which no other try gets past', () => {
+    const refused = tlsNotOpened({ code: 'CERTIFICATE_EXPIRED', system: 'CERT_HAS_EXPIRED' }, 'x');
+    for (const err of [
+      refused,
+      new Error('"DEV" was not reached.', { cause: refused }),
+      new Error('request to https://x failed, reason: certificate has expired'),
+    ]) {
+      expect(networkFailureOf(err)).toBe('CERT_HAS_EXPIRED');
+      expect(isNetworkError(err)).toBe(false);
+    }
+    // Its message alone, as a record's line keeps it.
+    expect(networkFailureOf(refused.message)).toBe('CERTIFICATE_EXPIRED');
   });
 
   it('names nothing when the org answered, refusing or not', () => {

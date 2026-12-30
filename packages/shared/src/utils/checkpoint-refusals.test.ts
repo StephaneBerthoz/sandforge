@@ -76,11 +76,14 @@ describe('checkpointRefusalKeys', () => {
     for (const key of CHECKPOINT_NOTHING_KEYS) expect(keys).toContain(key);
     // What stops it before a masking left stopped is told is said by every page.
     // So is a job a person says has ended, which could not be noted.
-    const own = keys.filter((key) => !key.startsWith('common.'));
+    // An org not reached for its certificate is said by the error catalogue.
+    const own = keys.filter((key) => !/^(?:common|errors)\./.test(key));
     expect(keys.filter((key) => !own.includes(key))).toEqual(
       expect.arrayContaining([
         'common.callsRunning.jobNotNoted',
         expect.stringMatching(/^common\.stoppedMasking\.refused\./),
+        'errors.certificateNotTrusted.named',
+        'errors.certificateNotTrusted.action',
       ]),
     );
     expect(own.every((key) => key.startsWith(`${KEY}.`))).toBe(true);

@@ -1,4 +1,5 @@
 import type {
+  OrgFailure,
   OrgFailureCode,
   OrgFailureFacts,
   OrgLeftOut,
@@ -29,6 +30,22 @@ const REASON_KEYS: Readonly<Record<OrgReasonCode, string>> = {
   scratchGone: 'common.orgReason.scratchGone',
   orgGone: 'common.orgReason.orgGone',
   orgAnswered: 'common.orgReason.orgAnswered',
+  certificateNotTrusted: 'common.orgReason.certificateNotTrusted',
+  certificateExpired: 'common.orgReason.certificateExpired',
+  certificateWrongName: 'common.orgReason.certificateWrongName',
+  tlsFailed: 'common.orgReason.tlsFailed',
+  networkFailed: 'common.orgReason.networkFailed',
+  proxyRefused: 'common.orgReason.proxyRefused',
+};
+
+/** What to do about a reason no sign-in made again gets past, said after a failure that gives it alone. */
+const REASON_ACTIONS: Readonly<Partial<Record<OrgReasonCode, string>>> = {
+  certificateNotTrusted: 'common.orgFailure.trustCertificate',
+  certificateExpired: 'common.orgFailure.checkNetwork',
+  certificateWrongName: 'common.orgFailure.checkNetwork',
+  tlsFailed: 'common.orgFailure.checkNetwork',
+  networkFailed: 'common.orgFailure.checkNetwork',
+  proxyRefused: 'common.orgFailure.checkNetwork',
 };
 
 /** What each group of orgs left out is told, the group most of a login's concern first. */
@@ -37,12 +54,14 @@ const LEFT_OUT_KEYS: ReadonlyArray<readonly [OrgLeftOutNext, string]> = [
   ['createNew', 'common.orgLeftOut.createNew'],
   ['importAgain', 'common.orgLeftOut.importAgain'],
   ['checkNetwork', 'common.orgLeftOut.checkNetwork'],
+  ['trustCertificate', 'common.orgLeftOut.trustCertificate'],
 ];
 
 /** The wording of each failure of an import or a sign-in. */
 const FAILURE_KEYS: Readonly<Record<OrgFailureCode, string>> = {
   cliMissing: 'common.orgToasts.cliMissing',
   cliTimedOut: 'common.orgToasts.cliTimedOut',
+  salesforceNotReached: 'common.orgFailure.salesforceNotReached',
   signInTimedOut: 'common.orgFailure.signInTimedOut',
   signInOrgUnsaid: 'common.orgFailure.signInOrgUnsaid',
   signInNoReason: 'common.orgFailure.signInNoReason',
@@ -58,6 +77,11 @@ const FAILURE_KEYS: Readonly<Record<OrgFailureCode, string>> = {
   deviceAnsweredPage: 'common.orgFailure.deviceAnsweredPage',
   deviceAnswerUnusable: 'common.orgFailure.deviceAnswerUnusable',
 };
+
+/** `text`, closed as a sentence: a reason ends one with no stop of its own. */
+function asSentence(text: string): string {
+  return /[.!?。]$/.test(text) ? text : `${text}.`;
+}
 
 /** Why an org is not there: worded by its code, else as the CLI, Salesforce or the network said it. */
 function reasonWords({ text, code, params }: OrgReason, t: Translate): string {
@@ -93,7 +117,21 @@ export function orgFailureWords(
     ...params,
     ...(reason ? { reason: reasonWords(reason, t) } : {}),
   });
-  return failure.code === 'signInOrgUnsaid' && reason
-    ? `${words} ${t('common.orgFailure.notReadBack', { reason: reasonWords(reason, t) })}`
-    : words;
+  const said =
+    failure.code === 'signInOrgUnsaid' && reason
+      ? `${words} ${t('common.orgFailure.notReadBack', { reason: reasonWords(reason, t) })}`
+      : words;
+  const action = actionOf(failure);
+  return action === undefined ? said : `${asSentence(said)} ${t(action)}`;
+}
+
+/** The key of what to do about the reason `failure` gives, where it takes more than another try. */
+function actionOf(failure: OrgFailure | undefined): string | undefined {
+  const code = failure?.reason?.code;
+  return code === undefined ? undefined : REASON_ACTIONS[code];
+}
+
+/** Whether {@link orgFailureWords} says what to do about what kept Salesforce from being reached. */
+export function saysHowToReachSalesforce({ failure }: OrgFailureFacts): boolean {
+  return actionOf(failure) !== undefined;
 }

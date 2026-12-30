@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import * as live from '../src/core/precheck/orgKindLive.js';
 import { OrgNotReachedError, refusedByProxy } from '../src/core/common/orgNotReached.js';
+import { tlsNotOpened } from '../src/core/common/tlsNotOpened.js';
 import {
   forgetRefusedSessions,
   noteRefusedSession,
@@ -190,6 +191,24 @@ describe('the refusal before a command writes or deletes', () => {
     expect(await targetRefusal(failing(proxy), 'CI-TARGET', WRITE)).toMatchObject({
       code: 'PROXY_REFUSED',
     });
+  });
+
+  it('says a certificate refused under its code, with what has it taken', async () => {
+    const refusal = tlsNotOpened(
+      { code: 'CERTIFICATE_NOT_TRUSTED', system: 'SELF_SIGNED_CERT_IN_CHAIN' },
+      'CI-TARGET',
+    );
+
+    const { code, stderr } = await refused(failing(refusal), WRITE);
+
+    expect(code).toBe(1);
+    expect(stderr).toMatch(
+      /^CI-TARGET was not reached, and sandforge seed writes to no org .* NODE_EXTRA_CA_CERTS .* Nothing was written\.\n$/,
+    );
+    expect(stderr).not.toMatch(/CERTIFICATE_NOT_TRUSTED|sf org login|did not say/);
+    expect(failureAnswer({ tool: 'sandforge-seed', exitCode: 1, stderr }).refused.code).toBe(
+      'CERTIFICATE_NOT_TRUSTED',
+    );
   });
 
   it('keeps the code of an org it could not type where the network did not reach it', async () => {

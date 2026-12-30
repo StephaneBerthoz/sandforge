@@ -9,6 +9,7 @@
  */
 
 import { CALLS_RUNNING, CALLS_RUNNING_LISTS } from './calls-running.js';
+import { notOpenedRefusals } from './not-opened-refusals.js';
 import {
   wording,
   wordsIn,
@@ -16,6 +17,9 @@ import {
   type Wording,
   type WordingLists,
 } from './wordings.js';
+
+/** What an emptying of an org nothing typed ends on. */
+const UNTYPED = 'SandForge empties no org it cannot tell from a production one.';
 
 /** The people at work, as many ways as the refusal says them: a count that may be short, one the simulation did not name, a last change that is known. */
 const PEOPLE: readonly Wording[] = [
@@ -93,6 +97,7 @@ const REFUSALS: readonly Wording[] = [
       'whole of it. Pick the objects to empty instead, which Production Guard asks about, or ' +
       "unmark it on the Organizations page if it holds nobody's work.",
   ),
+  ...notOpenedRefusals({ key: 'dataopsEmpty.refused.untyped', said: UNTYPED }),
   ...(
     [
       ['dataopsEmpty.refused.untypedNotReached', '{{name}} was not reached. {{why}}'],
@@ -112,12 +117,7 @@ const REFUSALS: readonly Wording[] = [
           'it to them, or connect as a user who has it.',
       ],
     ] as const
-  ).map(([key, why]) =>
-    wording(
-      [key, 'dataopsEmpty.refused.untyped'],
-      `${why} SandForge empties no org it cannot tell from a production one.`,
-    ),
-  ),
+  ).map(([key, why]) => wording([key, 'dataopsEmpty.refused.untyped'], `${why} ${UNTYPED}`)),
 
   // What it would take.
   ...(

@@ -15,7 +15,7 @@ import { isAuthError } from '../common/isAuthError.js';
 import { networkFailureOf } from '../common/isNetworkError.js';
 import { NoSfTokenError, type CliCredentials } from './ConnectionHelper.js';
 import { connectionCheck } from './connectionChecks.js';
-import { PanelWordedError } from './orgFailure.js';
+import { notOpenedReason, PanelWordedError } from './orgFailure.js';
 import { proxiedConnection } from './proxiedConnection.js';
 import { sfEnvironment, sfGoesAnotherWay } from './proxyFor.js';
 import { whyNotReached } from './whyNotReached.js';
@@ -87,12 +87,15 @@ const orgGone = (scratch: boolean): HeldSessionError =>
       : { text: 'Salesforce says no org is at this address any more', code: 'orgGone' },
   );
 
-const notReached = (why: string): HeldSessionError =>
-  new HeldSessionError({
-    text: `the CLI could not renew its session, and the org was not reached: ${why}`,
-    code: 'notReached',
-    params: { why },
-  });
+/** Of a call that did not reach the org, for `why`: its certificate when `err` is of one. */
+const notReached = (err: unknown, why: string): HeldSessionError =>
+  new HeldSessionError(
+    notOpenedReason(err) ?? {
+      text: `the CLI could not renew its session, and the org was not reached: ${why}`,
+      code: 'notReached',
+      params: { why },
+    },
+  );
 
 /**
  * `held`, or the session the CLI gives on a second read, whichever its org
@@ -115,7 +118,7 @@ export async function sessionTheOrgTakes(
     return { accessToken: held.accessToken, instanceUrl: held.instanceUrl };
   } catch (err: unknown) {
     const why = unreachedBy(err);
-    if (why !== undefined) throw notReached(why);
+    if (why !== undefined) throw notReached(err, why);
     if (saysGone(err)) throw orgGone(held.scratch === true);
     if (!isAuthError(err)) {
       const said = extractErrorMessage(err);
@@ -128,7 +131,7 @@ export async function sessionTheOrgTakes(
   }
   const again = await readAgain().catch((err: unknown) => {
     const why = unreachedBy(err);
-    if (why !== undefined) throw notReached(why);
+    if (why !== undefined) throw notReached(err, why);
     if (err instanceof NoSfTokenError) throw loginEnded();
     throw err;
   });
@@ -137,7 +140,7 @@ export async function sessionTheOrgTakes(
   if (sfGoesAnotherWay(held.instanceUrl)) {
     const conn = await proxiedConnection({ instanceUrl: held.instanceUrl }, sfEnvironment());
     const failed = await whyNotReached(conn);
-    if (failed !== undefined) throw notReached(unreachedBy(failed) ?? failed.said);
+    if (failed !== undefined) throw notReached(failed, unreachedBy(failed) ?? failed.said);
   }
   throw loginEnded();
 }

@@ -15,6 +15,9 @@
  * Every call of jsforce goes through the connection's transport, whatever the
  * API: what it says there, once, every reader of the error is told.
  *
+ * What answers over TLS under a certificate this machine does not take is told
+ * here as well, in words of its own (`tlsNotOpened.ts`).
+ *
  * A call whose connection closes before its answer came whole settles here
  * too: neither jsforce nor its agent does it. The agent of a proxy waits for
  * ever for the answer of one that hung up, and jsforce for the end of an
@@ -42,9 +45,11 @@ import {
   refusedByProxy,
   withoutTheAddress,
   type NamedProxy,
+  type OrgNotReachedError,
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
 import { refusalWithoutFilterValues } from '@sandforge/shared';
+import { tlsNotOpened, tlsRefusalOf } from '../common/tlsNotOpened.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
 import { holdsNoEarlierAnswer, onceItLeaves, type CallMade } from './freshConnection.js';
 import { goesAgainUnsent, goesTwice, sendingAgain } from './sentAgain.js';
@@ -166,11 +171,12 @@ function saidInWords(answer: Answer): Answer {
 }
 
 /**
- * Have each call of `conn` that a proxy refuses, or that finds no way to its
- * host, fail on an error that says so and what to do, and each web page it is
- * refused with come as one sentence, and each update or delete the network
- * breaks go again. What breaks once the call is out names
- * the org, and not the address of the call. A connection with no transport, a test's, is left as it is.
+ * Have each call of `conn` that a proxy refuses, that finds no way to its
+ * host, or whose certificate is refused, fail on an error that says so and
+ * what to do, and each web page it is refused with come as one sentence, and
+ * each update or delete the network breaks go again. What breaks once the call
+ * is out names the org, and not the address of the call. A connection with no
+ * transport, a test's, is left as it is.
  *
  * @param proxyOf - The proxy the calls to an address go through, when something names one.
  * @param org - What the org is called where the error is read: its alias.
@@ -194,6 +200,15 @@ export function sayingWhoAnswered<C extends object>(
       status === 407 || (status >= 300 && call.inTheClear && /^https:/i.test(url))
         ? refusedByProxy(status, new URL(url).host, proxy)
         : undefined;
+    // A certificate is read before anything is sent. What breaks TLS later may
+    // have had the call out: it is said as the network's.
+    const notOpened = (err: unknown, left: boolean | undefined): OrgNotReachedError | undefined => {
+      const refused = tlsRefusalOf(err);
+      if (refused === undefined || (refused.code === 'TLS_FAILED' && left !== false)) {
+        return undefined;
+      }
+      return tlsNotOpened(refused, org ?? new URL(url).host, proxy);
+    };
     const said = new Promise<Answer>((resolve, reject) => {
       // At its headers: the page of a refusal may never come whole.
       answer.stream().once('response', ({ statusCode }: { statusCode: number }) => {
@@ -214,7 +229,7 @@ export function sayingWhoAnswered<C extends object>(
           resolve(saidInWords(whole));
         },
         (err: unknown) => {
-          const unreached = notReached(err, url, proxy, org);
+          const unreached = notReached(err, url, proxy, org) ?? notOpened(err, call.left);
           if (unreached !== undefined) {
             reject(unreached);
             return;

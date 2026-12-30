@@ -7,6 +7,7 @@ import {
   refusalPage,
   type CompanyProxy,
 } from '../../test/companyProxy.js';
+import { inspectingProxy } from '../../test/inspectingProxy.js';
 import { isAuthError } from '../common/isAuthError.js';
 import { isNetworkError } from '../common/isNetworkError.js';
 import { createAlone, type CreatesOne } from '../common/insertAlone.js';
@@ -101,6 +102,56 @@ describe('a call a proxy refuses', () => {
     const proxy = await companyProxy([whole.slice(0, 200), whole.slice(200)]);
     try {
       expect((await behind(proxy))['errorCode']).toBe('PROXY_REFUSED');
+    } finally {
+      proxy.close();
+    }
+  });
+});
+
+describe('a call whose certificate is refused', () => {
+  const NOT_TRUSTED =
+    /^CERTIFICATE_NOT_TRUSTED: The certificate presented for acme--dev\.sandbox\.my\.salesforce\.test is not recognized \(DEPTH_ZERO_SELF_SIGNED_CERT\): a company proxy or an antivirus probably opens the connection\. .*NODE_EXTRA_CA_CERTS/;
+
+  it.each([
+    ['one this machine does not know', { trusted: false }, NOT_TRUSTED],
+    [
+      'one past its date',
+      { certificate: { until: '200102' } },
+      /^CERTIFICATE_EXPIRED: .* is not valid on the date of this machine \(CERT_HAS_EXPIRED\)\. Set the date and the time/,
+    ],
+    [
+      'one of another address',
+      { certificate: { host: 'portal.example.test' } },
+      /^CERTIFICATE_WRONG_NAME: .* is one of another address \(ERR_TLS_CERT_ALTNAME_INVALID\).* Open the org in a browser/,
+    ],
+  ])(
+    'says %s in one sentence with what to do, and nothing left',
+    async (_what, options, expected) => {
+      const proxy = await inspectingProxy(options);
+      try {
+        const err = await thrownThrough({ HTTPS_PROXY: proxy.url });
+        expect(err.message).toMatch(expected);
+        // The words of Node, whose advice nobody can follow in VS Code, nor the address of the call.
+        expect(err.message).not.toMatch(/use-system-ca|request to|services\/data/);
+        expect(isNetworkError(err)).toBe(false);
+        expect(isAuthError(err)).toBe(false);
+        expect(await proxy.served()).toBe(0);
+      } finally {
+        await proxy.close();
+      }
+    },
+  );
+
+  it('says a proxy called with https:// that does not speak TLS, and what to write in its place', async () => {
+    const proxy = await companyProxy([refusalPage('400 Bad Request', '')]);
+    try {
+      const err = await thrownThrough({
+        HTTPS_PROXY: `https://jane:s3cret@127.0.0.1:${proxy.port}`,
+      });
+      expect(err.message).toMatch(
+        /^PROXY_NOT_TLS: The proxy HTTPS_PROXY names, https:\/\/127\.0\.0\.1:\d+, does not speak TLS .* Write its address with http:\/\//,
+      );
+      expect(err.message).not.toMatch(/jane|s3cret/);
     } finally {
       proxy.close();
     }

@@ -8,6 +8,8 @@ import {
   pagesAskedAgain,
   sleep,
 } from './passingFailure.js';
+import { refusedByProxy } from './orgNotReached.js';
+import { tlsNotOpened } from './tlsNotOpened.js';
 
 const dropped = (): Error => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
 const refused = (): Error =>
@@ -52,6 +54,9 @@ describe('mayPassByTheNextRun', () => {
     [answered('REQUEST_LIMIT_EXCEEDED'), true],
     [new Error('QUERY_TIMEOUT: Your query request was running for too long.'), true],
     [answered('INVALID_SESSION_ID'), true],
+    // The proxy or the certificate of today: nothing the org refuses.
+    [refusedByProxy(403, 'acme.example.test', undefined), true],
+    [tlsNotOpened({ code: 'CERTIFICATE_EXPIRED', system: 'CERT_HAS_EXPIRED' }, 'DEV'), true],
     [refused(), false],
     [answered('INVALID_TYPE'), false],
     [answered('INSUFFICIENT_ACCESS'), false],

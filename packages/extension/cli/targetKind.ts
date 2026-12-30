@@ -23,7 +23,11 @@
 import type { Connection } from 'jsforce';
 import { isAuthError } from '../src/core/common/isAuthError.js';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
-import { orgNotReachedOf, proxyRefusalOf } from '../src/core/common/orgNotReached.js';
+import {
+  orgNotReachedOf,
+  refusedOnTheWayOf,
+  type RefusedOnTheWay,
+} from '../src/core/common/orgNotReached.js';
 import { withoutWebPage } from '../src/core/common/webPage.js';
 import { noteRefusedSession, refusedSession } from '../src/core/connection/refusedSession.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
@@ -35,7 +39,7 @@ import {
   typeTarget,
   type TypedTarget,
 } from '../src/core/precheck/orgKindLive.js';
-import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET, PROXY_REFUSED } from './jsonFailure.js';
+import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET } from './jsonFailure.js';
 import type { RunRefusal } from './runRefused.js';
 import { saidLine } from './saidLine.js';
 import { sessionRenewedWords } from './sfFailure.js';
@@ -141,9 +145,9 @@ export function untypedTargetRefusal(
   return `${alias} did not say what org it is (${why}), and ${refuses}. ${nothing}`;
 }
 
-/** The code of {@link untypedTargetRefusal}: the proxy's where one refused the call, which no org answered. */
-export function untypedTargetCode(err: unknown): typeof ORG_UNTYPED | typeof PROXY_REFUSED {
-  return proxyRefusalOf(err) === undefined ? ORG_UNTYPED : PROXY_REFUSED;
+/** The code of {@link untypedTargetRefusal}: the one of what refused the call on the way, where no org answered. */
+export function untypedTargetCode(err: unknown): typeof ORG_UNTYPED | RefusedOnTheWay {
+  return refusedOnTheWayOf(err) ?? ORG_UNTYPED;
 }
 
 /**
@@ -174,8 +178,8 @@ export const REFUSED_EXIT = 1;
  * command when it is a production org, or when it cannot be told from one:
  * said on stderr, exit {@link REFUSED_EXIT}, before anything is sent; with
  * `--json`, on stdout too, under `PRODUCTION_TARGET` or `ORG_UNTYPED` as the
- * panel's guards code them (`jsonFailure.ts`), `PROXY_REFUSED` where a proxy
- * refused the call that asks it.
+ * panel's guards code them (`jsonFailure.ts`), or the code of what refused the
+ * call that asks it on the way, a proxy or a certificate.
  *
  * @returns The org as typed, for the caller to name the run by its id.
  */

@@ -22,6 +22,7 @@
  * names, and a key assembled from a slug is one.
  */
 
+import type { ConnectionFacts } from '../types/connectionFacts.types.js';
 import { GOVERNOR_LIMIT, NOT_A_BATCH_LIMIT } from './governor-limit.js';
 import {
   ACTIVATED_CONTRACT,
@@ -30,6 +31,7 @@ import {
   PERSON_CONTACT_SENT,
   PRIVATE_CONTACT_RELATED,
 } from './refusal-advice.js';
+import { tlsRefusalIn } from './tls-refusal.js';
 
 /** How much an error costs the run, which tints its hint. */
 export type ErrorHintSeverity = 'info' | 'warning' | 'error';
@@ -133,6 +135,12 @@ interface Entry {
    * message (`panelWordingOf`): the hint would then say it a second time.
    */
   wordsTheMessage?: true;
+  /**
+   * The explanation that names the org or the proxy of a connection that
+   * failed, where the host said each of `facts` beside the code: it stands in
+   * place of a message that named them.
+   */
+  named?: { key: string; facts: ReadonlyArray<keyof ConnectionFacts> };
 }
 
 /**
@@ -561,12 +569,96 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
       'errors.orgTemporarilyUnreachable.action',
     ],
   },
-  // The proxy of the machine refused the call: the message names the proxy, the
-  // HTTP code it answered and the host, which the words here do not.
+  // The proxy of the machine refused the call: worded by the HTTP code it
+  // answered ({@link VARIANTS}), and here where nothing says which it was.
   PROXY_REFUSED: {
     severity: 'error',
     own: true,
+    wordsTheMessage: true,
     keys: ['errors.proxyRefused.explanation', 'errors.proxyRefused.action'],
+  },
+  // A call that reached no org: what answered in its place did so under a
+  // certificate this machine does not take, or nothing answered. The host says
+  // each in English, for a terminal too; Node's own words sent the reader of a
+  // page to an option of Node nobody can give in VS Code.
+  CERTIFICATE_NOT_TRUSTED: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.certificateNotTrusted.explanation', 'errors.certificateNotTrusted.action'],
+    named: { key: 'errors.certificateNotTrusted.named', facts: ['org'] },
+  },
+  CERTIFICATE_EXPIRED: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.certificateExpired.explanation', 'errors.certificateExpired.action'],
+    named: { key: 'errors.certificateExpired.named', facts: ['org'] },
+  },
+  CERTIFICATE_WRONG_NAME: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.certificateWrongName.explanation', 'errors.certificateWrongName.action'],
+    named: { key: 'errors.certificateWrongName.named', facts: ['org'] },
+  },
+  TLS_FAILED: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.tlsFailed.explanation', 'errors.tlsFailed.action'],
+    named: { key: 'errors.tlsFailed.named', facts: ['org'] },
+  },
+  PROXY_NOT_TLS: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.proxyNotTls.explanation', 'errors.proxyNotTls.action'],
+    named: { key: 'errors.proxyNotTls.named', facts: ['proxy'] },
+  },
+  ORG_NOT_REACHED: {
+    severity: 'warning',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.orgNotReached.explanation', 'errors.orgNotReached.action'],
+    named: { key: 'errors.orgNotReached.named', facts: ['org', 'why'] },
+  },
+  PROXY_NOT_REACHED: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.proxyNotReached.explanation', 'errors.proxyNotReached.action'],
+    named: { key: 'errors.proxyNotReached.named', facts: ['proxy', 'why'] },
+  },
+  PROXY_ADDRESS_UNREADABLE: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.proxyAddressUnreadable.explanation', 'errors.proxyAddressUnreadable.action'],
+    named: { key: 'errors.proxyAddressUnreadable.named', facts: ['proxy'] },
+  },
+  // Salesforce answered, and not with what its API answers: down or under
+  // maintenance, no org at the address, or a page someone else wrote.
+  ORG_UNAVAILABLE: {
+    severity: 'warning',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.orgUnavailable.explanation', 'errors.orgUnavailable.action'],
+    named: { key: 'errors.orgUnavailable.named', facts: ['org', 'status'] },
+  },
+  ORG_ADDRESS_EMPTY: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.orgAddressEmpty.explanation', 'errors.orgAddressEmpty.action'],
+    named: { key: 'errors.orgAddressEmpty.named', facts: ['org', 'status'] },
+  },
+  ORG_ANSWERED_PAGE: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.orgAnsweredPage.explanation', 'errors.orgAnsweredPage.action'],
+    named: { key: 'errors.orgAnsweredPage.named', facts: ['org', 'status'] },
   },
   // An import from the Salesforce CLI that found no org: Organizations opens
   // the browser sign-in on it.
@@ -1000,7 +1092,70 @@ const VARIANTS: ReadonlyArray<{
       forge: ['errors.rowLocked.metByTrigger.forge.explanation', 'errors.rowLocked.forge.action'],
     },
   },
+  // One code, and as many things to do as a proxy has reasons to refuse: it
+  // wants to know who calls, it does not reach Salesforce, or its rules do not
+  // let it through.
+  {
+    code: 'PROXY_REFUSED',
+    match: /\(HTTP 407\b/,
+    says: 'PROXY_REFUSED',
+    entry: {
+      severity: 'error',
+      own: true,
+      wordsTheMessage: true,
+      keys: ['errors.proxyRefused.signIn.explanation', 'errors.proxyRefused.signIn.action'],
+      named: { key: 'errors.proxyRefused.signIn.named', facts: ['org', 'proxy'] },
+    },
+  },
+  {
+    code: 'PROXY_REFUSED',
+    match: /\(HTTP 5\d\d\b/,
+    says: 'PROXY_REFUSED',
+    entry: {
+      severity: 'error',
+      own: true,
+      wordsTheMessage: true,
+      keys: ['errors.proxyRefused.beyond.explanation', 'errors.proxyRefused.beyond.action'],
+      named: { key: 'errors.proxyRefused.beyond.named', facts: ['org', 'proxy', 'status'] },
+    },
+  },
+  {
+    code: 'PROXY_REFUSED',
+    match: /\(HTTP \d{3}\b/,
+    says: 'PROXY_REFUSED',
+    entry: {
+      severity: 'error',
+      own: true,
+      wordsTheMessage: true,
+      keys: ['errors.proxyRefused.explanation', 'errors.proxyRefused.notAllowed.action'],
+      named: { key: 'errors.proxyRefused.notAllowed.named', facts: ['org', 'proxy', 'status'] },
+    },
+  },
 ];
+
+/**
+ * The sentences of a connection that failed that name no code, each with the
+ * one it is explained under: what the host writes on a record, in a run's
+ * file or in a notification of a call that reached no org
+ * (`core/common/orgNotReached.ts`, `core/common/webPage.ts`).
+ */
+const CONNECTION_MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/ could not be reached \([^)]*\)\. Check the network of this machine/, 'ORG_NOT_REACHED'],
+  [/ was lost before the call was sent: /, 'ORG_NOT_REACHED'],
+  [/\b[Pp]roxy [^.]*(?:\.[^.\s][^.]*)* did not answer \([^)]*\)\./, 'PROXY_NOT_REACHED'],
+  [/ hung up without an answer\./, 'PROXY_NOT_REACHED'],
+  [/ was not called: the user or the password in its address /, 'PROXY_ADDRESS_UNREADABLE'],
+  [/\bHTTP 4(?:04|20)\b[^,()]*, with (?:a web page|nothing) /, 'ORG_ADDRESS_EMPTY'],
+  [/\bHTTP 5\d\d\b[^,()]*, with (?:a web page|nothing) /, 'ORG_UNAVAILABLE'],
+  [/\bHTTP \d{3}\b[^,()]*, with a web page /, 'ORG_ANSWERED_PAGE'],
+];
+
+/** The code a message of a connection that failed is explained under, when it names none. */
+function connectionCodeIn(message: string): string | undefined {
+  return (
+    tlsRefusalIn(message)?.code ?? CONNECTION_MESSAGES.find(([words]) => words.test(message))?.[1]
+  );
+}
 
 /** The message variant of `code` that `raw` takes, if any. */
 function variantOf(code: string, raw: string): (typeof VARIANTS)[number] | undefined {
@@ -1439,7 +1594,15 @@ export function translateError(raw: string, options: TranslateErrorOptions = {})
   }
   const inner = INNER_CODE.exec(trimmed);
   if (inner) return hintOfCodeIn(inner[1], trimmed, module);
-  return null;
+  const unnamed = connectionCodeIn(trimmed);
+  return unnamed === undefined ? null : hintOfCodeIn(unnamed, trimmed, module);
+}
+
+/** The keys of a panel's words of an error, and what the first one says of this one. */
+export interface PanelWording {
+  explanationKey: string;
+  actionKey: string;
+  vars?: ConnectionFacts;
 }
 
 /**
@@ -1447,14 +1610,22 @@ export function translateError(raw: string, options: TranslateErrorOptions = {})
  * the codes whose host message is English with a command line in it, or
  * `undefined`. The panel shows the explanation and the action as one text,
  * and a banner then says no hint under it.
+ *
+ * @param facts - What the host said of a connection that failed, beside its code.
  */
 export function panelWordingOf(
   code: string | null | undefined,
-): { explanationKey: string; actionKey: string } | undefined {
-  const entry = code ? entryOf(code) : undefined;
+  facts: ConnectionFacts = {},
+): PanelWording | undefined {
+  if (!code) return undefined;
+  const status = facts.status === undefined ? '' : `(HTTP ${facts.status})`;
+  const entry = variantOf(code, status)?.entry ?? entryOf(code);
   if (!entry?.wordsTheMessage) return undefined;
   const [explanationKey, actionKey] = entry.keys;
-  return { explanationKey, actionKey };
+  const { named } = entry;
+  return named?.facts.every((fact) => facts[fact] !== undefined)
+    ? { explanationKey: named.key, actionKey, vars: facts }
+    : { explanationKey, actionKey };
 }
 
 /**

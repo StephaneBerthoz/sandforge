@@ -453,6 +453,37 @@ describe('org:connect answers on every branch', () => {
     expect(replies[0].type).toBe('org:error');
   });
 
+  it('says what kept a password sign-in from Salesforce, for the page to word it', async () => {
+    const cause = Object.assign(
+      new Error('request to https://login.example.test/ failed, reason: self-signed certificate'),
+      { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' },
+    );
+    deps.authProvider = {
+      authenticate: vi
+        .fn()
+        .mockResolvedValue({ success: false, error: `Login failed: ${cause.message}`, cause }),
+    } as unknown as HandlerDeps['authProvider'];
+
+    await new OrgHandler(deps).handle(
+      connectMsg({ authMethod: 'usernamePassword', username: 'u@e.com', password: 'p' }),
+    );
+
+    expect(terminalReplies(deps)).toEqual([
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          code: 'AUTH_FAILED',
+          failure: {
+            code: 'salesforceNotReached',
+            reason: {
+              text: 'the certificate presented is not recognized, DEPTH_ZERO_SELF_SIGNED_CERT',
+              code: 'certificateNotTrusted',
+            },
+          },
+        }) as unknown,
+      }),
+    ]);
+  });
+
   it('answers when the login URL is not HTTPS', async () => {
     await new OrgHandler(deps).handle(
       connectMsg({

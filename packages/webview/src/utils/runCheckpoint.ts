@@ -1,5 +1,6 @@
 import {
   panelWordingOf,
+  type ConnectionFacts,
   type RunCheckpointEstimate,
   type RunCheckpointInfo,
 } from '@sandforge/shared';
@@ -38,25 +39,38 @@ export function checkpointRefusalWords(
   return t(REFUSAL_KEYS.get(reason) ?? 'errors.checkpointRefused.reason.other');
 }
 
+/** What an error carries of a connection that failed, read as the untrusted field of a message it is. */
+function connectionFactsOf(value: unknown): ConnectionFacts {
+  if (typeof value !== 'object' || value === null) return {};
+  const { org, proxy, why, status } = value as Record<string, unknown>;
+  return {
+    ...(typeof org === 'string' ? { org } : {}),
+    ...(typeof proxy === 'string' ? { proxy } : {}),
+    ...(typeof why === 'string' ? { why } : {}),
+    ...(typeof status === 'number' ? { status } : {}),
+  };
+}
+
 /**
  * The words the panel gives an error by its code (`panelWordingOf`), or
  * undefined for a code it leaves to the host: what happened and what to do,
  * as one text, with what refused the checkpoint of a run stopped for one
  * between the two, which the error carries beside its code. A Sync run, a
  * seed, a CSV import and a clone are refused alike; the host's words are
- * English.
+ * English. A connection that failed names its org, or its proxy, from what
+ * the error carries of it.
  *
- * @param payload - The error's payload, read for its `checkpointRefusal`.
+ * @param payload - The error's payload, read for its `checkpointRefusal` and its `connection`.
  * @param t - Translates a key in the interface language.
  */
 export function panelRefusalWords(
   code: string | null | undefined,
   payload: Record<string, unknown>,
-  t: (key: string) => string,
+  t: (key: string, options?: Record<string, unknown>) => string,
 ): string | undefined {
-  const worded = panelWordingOf(code);
+  const { checkpointRefusal, connection } = payload;
+  const worded = panelWordingOf(code, connectionFactsOf(connection));
   if (!worded) return undefined;
-  const { checkpointRefusal } = payload;
   const why =
     code === 'CHECKPOINT_REFUSED'
       ? `${checkpointRefusalWords(
@@ -64,7 +78,7 @@ export function panelRefusalWords(
           t,
         )} `
       : '';
-  return `${t(worded.explanationKey)} ${why}${t(worded.actionKey)}`;
+  return `${t(worded.explanationKey, { ...worded.vars })} ${why}${t(worded.actionKey)}`;
 }
 
 /** Whether `value` is a list of objects, each named with why. */

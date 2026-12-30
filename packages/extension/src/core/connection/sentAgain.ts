@@ -23,7 +23,7 @@
  */
 import type { Connection } from 'jsforce';
 
-import { OrgNotReachedError, ProxyRefusedError } from '../common/orgNotReached.js';
+import { OrgNotReachedError } from '../common/orgNotReached.js';
 import { CHANGED_SINCE_SENT, MAY_BE_WRITTEN_THEN_CHANGED } from '../common/changedSinceSent.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { stoppedFromNow } from '../engine/runStop.js';
@@ -362,9 +362,9 @@ export function goesAgainUnsent({ method, body }: Request, options: Options): bo
   );
 }
 
-/** Whether `err` is of a call whose connection failed before anything of it was sent; not of one a proxy refused. */
+/** Whether `err` is of a call whose connection failed before anything of it was sent; not of one refused on the way. */
 function failedUnsent(err: unknown): boolean {
-  return err instanceof OrgNotReachedError && !(err instanceof ProxyRefusedError);
+  return err instanceof OrgNotReachedError && err.refusedAs === undefined;
 }
 
 /** `request` sent again after the send of `before`, what that one did kept. */

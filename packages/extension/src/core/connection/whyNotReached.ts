@@ -8,7 +8,12 @@
  */
 
 import type { Connection } from 'jsforce';
-import { CHECK_NETWORK, OrgNotReachedError, orgNotReachedOf } from '../common/orgNotReached.js';
+import {
+  CHECK_NETWORK,
+  OrgNotReachedError,
+  orgNotReachedOf,
+  orgSilent,
+} from '../common/orgNotReached.js';
 
 /** Longest the host may take to answer: it is asked for the list of its API versions alone. */
 export const REACH_TIMEOUT_MS = 15_000;
@@ -32,10 +37,11 @@ export async function whyNotReached(
     if (why !== undefined) return why;
     // jsforce gives up on a call past its limit in words of its own.
     if (!(err instanceof Error) || err.name !== 'AbortError') return undefined;
+    const { host } = new URL(conn.instanceUrl);
     return new OrgNotReachedError(
-      `${new URL(conn.instanceUrl).host} did not answer within ${timeoutMs / 1000} s.`,
+      `${host} did not answer within ${timeoutMs / 1000} s.`,
       CHECK_NETWORK,
-      { code: 'ETIMEDOUT' },
+      { code: 'ETIMEDOUT', words: orgSilent(host, 'ETIMEDOUT') },
     );
   }
 }

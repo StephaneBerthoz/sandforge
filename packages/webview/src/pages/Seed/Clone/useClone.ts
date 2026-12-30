@@ -396,7 +396,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     setStoppedCheckpoint(runCheckpointOf(failed.checkpoint));
     const code = typeof failed.code === 'string' ? failed.code : '';
     // What the error catalogue words, a checkpoint refused by what refused it.
-    const worded = panelRefusalWords(code, failed, (key) => t(key));
+    const worded = panelRefusalWords(code, failed, (key, options) => t(key, options));
     if (worded !== undefined) {
       setError(worded);
       return;

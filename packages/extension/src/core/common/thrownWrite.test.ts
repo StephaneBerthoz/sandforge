@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OrgConnectionError } from '../connection/OrgConnectionError.js';
 import { neverLeft, refusedByProxy } from './orgNotReached.js';
 import { SENT_AGAIN_WORDS, whatTheWriteLeft } from './thrownWrite.js';
+import { tlsNotOpened } from './tlsNotOpened.js';
 
 /** An error as jsforce's `HttpApiError` carries one: the code on `errorCode` and on `name`. */
 function httpApiError(errorCode: string, message: string): Error {
@@ -136,6 +137,15 @@ describe('whatTheWriteLeft', () => {
     ]) {
       expect(whatTheWriteLeft(err), String(err)).toBe('not-received');
     }
+  });
+
+  it('reads a certificate refused as nothing written, and not as a call to send a second time', () => {
+    const refused = tlsNotOpened(
+      { code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' },
+      'DEV',
+    );
+    expect(whatTheWriteLeft(refused)).toBe('not-written');
+    expect(whatTheWriteLeft(new Error('Not created.', { cause: refused }))).toBe('not-written');
   });
 
   it('reads an answer lost, then a send a proxy refused, as a call that may have written', () => {

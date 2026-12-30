@@ -22,6 +22,8 @@ export interface AuthResult {
   userId?: string;
   orgId?: string;
   error?: string;
+  /** What the sign-in failed with, for the panel to say it in its own language. */
+  cause?: unknown;
 }
 
 /** Authentication credentials for different methods */
@@ -195,7 +197,7 @@ export class AuthProvider {
       };
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
-      return { success: false, error: `Login failed: ${message}` };
+      return { success: false, error: `Login failed: ${message}`, cause: err };
     }
   }
 

@@ -23,6 +23,7 @@ import {
 } from '@sandforge/shared';
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
+import { tlsNotOpened } from '../../core/common/tlsNotOpened.js';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { writtenEarlier } from '../../test/writtenBy.js';
 import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
@@ -503,6 +504,33 @@ const WRITTEN: readonly Written[] = [
     'an org that did not answer',
     () => untypedSaid(Object.assign(new Error('read ETIMEDOUT'), { code: 'ETIMEDOUT' })),
     ['untypedNoAnswer', 'untyped', 'nothingRead'],
+  ],
+  ...(
+    [
+      [{ code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' }, 'certificateNotTrusted'],
+      [{ code: 'CERTIFICATE_EXPIRED', system: 'CERT_HAS_EXPIRED' }, 'certificateExpired'],
+      [
+        { code: 'CERTIFICATE_WRONG_NAME', system: 'ERR_TLS_CERT_ALTNAME_INVALID' },
+        'certificateWrongName',
+      ],
+      [{ code: 'TLS_FAILED', system: 'EPROTO' }, 'tlsFailed'],
+    ] as const
+  ).map(([refused, key]): (typeof WRITTEN)[number] => [
+    `an org whose connection was not opened, ${refused.code}`,
+    () => untypedSaid(tlsNotOpened(refused, 'acme-uat.example')),
+    [`errors.${key}.named`, `errors.${key}.action`, 'untyped', 'nothingRead'],
+  ]),
+  [
+    'a proxy called with https:// that does not speak TLS',
+    () =>
+      untypedSaid(
+        tlsNotOpened({ code: 'TLS_FAILED', system: 'EPROTO' }, 'acme-uat.example', {
+          namedBy: 'HTTPS_PROXY',
+          address: 'https://proxy.example:8080',
+          signsIn: false,
+        }),
+      ),
+    ['errors.proxyNotTls.explanation', 'errors.proxyNotTls.action', 'untyped', 'nothingRead'],
   ],
   [
     'an org whose session ended',

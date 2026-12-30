@@ -992,6 +992,19 @@ describe('ForgeExecution', () => {
       expect(within(hint).queryByRole('link')).toBeNull();
     });
 
+    it('says once what to do of a run whose certificate was refused, no hint repeating it', () => {
+      const action = i18n.t('errors.certificateNotTrusted.action');
+      mockRunError = {
+        message: `${i18n.t('errors.certificateNotTrusted.named', { org: 'UAT' })} ${action}`,
+        code: 'CERTIFICATE_NOT_TRUSTED',
+        stoppedRun: null,
+      };
+      render(<ForgeExecution />);
+
+      expect(screen.getByRole('alert').textContent?.split(action)).toHaveLength(2);
+      expect(screen.queryByTestId('error-hint')).toBeNull();
+    });
+
     it.each([
       ['DUPLICATE', 'The same run was sent again within a minute.', 'duplicateRun'],
       ['FORGE_RUNNING', 'Another Forge run is still under way in this window.', 'forgeRunning'],

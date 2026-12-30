@@ -31,6 +31,7 @@ import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
+import { tlsNotOpened } from '../../core/common/tlsNotOpened.js';
 import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
 import type { OrgRegistry } from '../../core/connection/OrgRegistry.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
@@ -269,6 +270,47 @@ describe('sendHandlerError', () => {
       expect(sent(new Error('No such column')).code).toBe('UNKNOWN');
       forgetRefusedSessions();
       expect(sent(refusal(), 'PLAN_ERROR').code).toBe('PLAN_ERROR');
+    });
+  });
+
+  describe('of a connection that failed', () => {
+    const sent = (err: unknown, code: string) => {
+      const deps = createMockDeps();
+      sendHandlerError(deps, 'ctx', 'dataops:error', REQUEST, err, { code });
+      return (deps.broker.postToWebview.mock.calls[0][0] as BaseMessage & { payload: object })
+        .payload;
+    };
+    const refused = tlsNotOpened(
+      { code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' },
+      'UAT',
+    );
+    const facts = { org: 'UAT', why: 'CERT_UNTRUSTED' };
+
+    it('gives the page the code and the facts it words it by, in place of the code of whatever fails', () => {
+      const asked = new OrgConnectionError(
+        'CERTIFICATE_NOT_TRUSTED',
+        'org-1',
+        refused.said,
+        { cause: refused },
+        facts,
+      );
+      expect(sent(asked, 'BACKUP_ERROR')).toMatchObject({
+        code: 'CERTIFICATE_NOT_TRUSTED',
+        orgId: 'org-1',
+        connection: facts,
+      });
+      // Part way through the operation, no org of SandForge's is on the error.
+      const midway = sent(refused, 'BACKUP_ERROR');
+      expect(midway).toMatchObject({ code: 'CERTIFICATE_NOT_TRUSTED', connection: facts });
+      expect(midway).not.toHaveProperty('orgId');
+      expect(midway).not.toHaveProperty('sessionEnded');
+    });
+
+    it('leaves a code that says more than whatever fails, the facts beside it', () => {
+      expect(sent(refused, 'RUN_STOPPED')).toMatchObject({
+        code: 'RUN_STOPPED',
+        connection: facts,
+      });
     });
   });
 

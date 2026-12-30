@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { OrgLeftOut } from '@sandforge/shared';
+import type { OrgFailureFacts, OrgLeftOut } from '@sandforge/shared';
 import i18n from '../i18n';
 import en from '../i18n/locales/en.json';
-import { orgFailureWords } from './orgFailure';
+import { orgFailureWords, saysHowToReachSalesforce } from './orgFailure';
 
 const t = (key: string, params?: Record<string, unknown>): string => i18n.t(key, params);
 
@@ -73,6 +73,56 @@ describe('orgFailureWords', () => {
     expect(orgFailureWords({ failure: { code: 'signInOrgUnsaid' } }, t)).toBe(
       en.common.orgFailure.signInOrgUnsaid,
     );
+  });
+
+  it('tells an org left out for its certificate which variable has it taken, and not to log in again', () => {
+    const words = orgFailureWords(
+      {
+        leftOut: [
+          {
+            org: 'dev',
+            reason: {
+              text: 'the certificate presented is not recognized, SELF_SIGNED_CERT_IN_CHAIN',
+              code: 'certificateNotTrusted',
+            },
+            next: 'trustCertificate',
+          },
+        ],
+      },
+      t,
+    );
+    expect(words).toContain('dev (the certificate presented is not recognized)');
+    expect(words).toContain('NODE_EXTRA_CA_CERTS');
+    expect(words).not.toMatch(/[Ll]og in/);
+  });
+
+  it('says what kept a sign-in from Salesforce, then what to do about it, which a hint would say again', () => {
+    const untrusted: OrgFailureFacts = {
+      failure: {
+        code: 'salesforceNotReached',
+        reason: { text: 'self signed certificate', code: 'certificateNotTrusted' },
+      },
+    };
+    expect(orgFailureWords(untrusted, t)).toBe(
+      'Salesforce was not reached: the certificate presented is not recognized. ' +
+        en.common.orgFailure.trustCertificate,
+    );
+    expect(saysHowToReachSalesforce(untrusted)).toBe(true);
+    expect(
+      orgFailureWords(
+        {
+          failure: {
+            code: 'salesforceNotReached',
+            reason: { text: 'x', code: 'networkFailed', params: { why: 'ENOTFOUND' } },
+          },
+        },
+        t,
+      ),
+    ).toBe(
+      `Salesforce was not reached: no answer: ENOTFOUND. ${en.common.orgFailure.checkNetwork}`,
+    );
+    expect(saysHowToReachSalesforce({ failure: { code: 'signInNoReason' } })).toBe(false);
+    expect(saysHowToReachSalesforce({})).toBe(false);
   });
 
   it('leaves the host its words when no code came, or one this panel does not know', () => {

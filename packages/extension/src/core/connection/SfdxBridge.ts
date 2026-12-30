@@ -16,7 +16,7 @@ import { isUsableAccessToken, refreshTokenViaCli, withDeadline } from './Connect
 import type { CliCredentials } from './ConnectionHelper.js';
 import { HeldSessionError, askTheOrg, sessionTheOrgTakes } from './heldSession.js';
 import type { HeldSessionAsk } from './heldSession.js';
-import { PanelWordedError, orgReasonOf } from './orgFailure.js';
+import { notOpenedReason, PanelWordedError, orgReasonOf } from './orgFailure.js';
 import {
   describeSfVariables,
   locateSf,
@@ -527,11 +527,13 @@ function isUsable(entry: SfdxOrgEntry): boolean {
 function notUsableReason(entry: SfdxOrgEntry): OrgReason {
   const { connectedStatus, isScratch, isExpired, status, expirationDate } = entry;
   if (connectedStatus !== undefined) {
-    return {
-      text: `the CLI reports ${connectedStatus}`,
-      code: 'cliStatus',
-      params: { status: connectedStatus },
-    };
+    return (
+      notOpenedReason(connectedStatus) ?? {
+        text: `the CLI reports ${connectedStatus}`,
+        code: 'cliStatus',
+        params: { status: connectedStatus },
+      }
+    );
   }
   if (isScratch !== true) {
     return { text: 'the CLI did not say it is connected', code: 'notSaidConnected' };

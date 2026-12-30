@@ -3,6 +3,7 @@ export * from './types/common.types.js';
 export * from './types/org.types.js';
 export * from './types/errors.types.js';
 export * from './types/callFailure.types.js';
+export * from './types/connectionFacts.types.js';
 export * from './types/grappe.types.js';
 export * from './types/seed.types.js';
 export * from './types/clone.types.js';
@@ -284,8 +285,15 @@ export {
   type ErrorHint,
   type ErrorHintModule,
   type ErrorHintSeverity,
+  type PanelWording,
   type TranslateErrorOptions,
 } from './utils/error-hints.js';
+export {
+  tlsRefusalIn,
+  tlsRefusalOfCode,
+  type TlsRefusal,
+  type TlsRefusalCode,
+} from './utils/tls-refusal.js';
 export {
   groupRecordErrors,
   parseRecordError,

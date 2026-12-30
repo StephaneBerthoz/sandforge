@@ -484,9 +484,13 @@ describe('createMonitorOps', () => {
     it('reads again when the org was not reached at all, and names the network word, not the host', async () => {
       // What the connection layer throws when the identity check never
       // reached the org: the first request of a host just woken.
-      const unreached = new Error(
+      const unreached = new OrgConnectionError(
+        'ORG_NOT_REACHED',
+        'org-1',
         'Connection failed for "uat": request to https://acme.my.salesforce.com/services/data/v62.0 ' +
           'failed, reason: getaddrinfo EAI_AGAIN acme.my.salesforce.com',
+        undefined,
+        { org: 'uat', why: 'EAI_AGAIN' },
       );
       const getConnection = vi
         .fn()

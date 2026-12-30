@@ -216,13 +216,20 @@
       "notReached": "the CLI could not renew its session, and the org was not reached: {{why}}",
       "scratchGone": "Salesforce says this scratch org was deleted",
       "orgGone": "Salesforce says no org is at this address any more",
-      "orgAnswered": "the CLI could not renew its session, and the org answered: {{said}}"
+      "orgAnswered": "the CLI could not renew its session, and the org answered: {{said}}",
+      "certificateNotTrusted": "the certificate presented is not recognized",
+      "certificateExpired": "the certificate presented is not valid on the date of this machine",
+      "certificateWrongName": "the certificate presented is one of another address",
+      "tlsFailed": "what answered does not speak TLS",
+      "networkFailed": "no answer: {{why}}",
+      "proxyRefused": "the proxy refused the call, HTTP {{status}}"
     },
     "orgLeftOut": {
       "logIn": "Out of reach of the Salesforce CLI: {{orgs}}. Log in again, with the CLI or with Log in with your browser.",
       "createNew": "No longer there: {{orgs}}. Salesforce deletes a scratch org when it expires, and no login brings it back. Create a new one, then import it.",
       "importAgain": "The Salesforce CLI gave no access token for {{orgs}}. Import again; if it still fails, log in again, with the CLI or with Log in with your browser.",
-      "checkNetwork": "The network did not reach {{orgs}}. Check the connection of this machine and its proxy, then import again."
+      "checkNetwork": "The network did not reach {{orgs}}. Check the connection of this machine and its proxy, then import again.",
+      "trustCertificate": "A company proxy or an antivirus probably opens the connection to {{orgs}}. Add its root certificate: name the file (PEM) in the NODE_EXTRA_CA_CERTS variable of this machine, start VS Code again, then import again."
     },
     "orgFailure": {
       "signInTimedOut": "The Salesforce CLI did not finish the sign-in within {{seconds}} seconds. Start the sign-in again.",
@@ -239,7 +246,10 @@
       "deviceNoRefreshToken": "Salesforce signed you in without a refresh token, so the Salesforce CLI could not keep the session. Give the external client app the scope “Perform requests at any time (refresh_token, offline_access)”, then sign in again.",
       "deviceRefused": "Salesforce refused the device sign-in: {{detail}}",
       "deviceAnsweredPage": "Salesforce answered HTTP {{status}} with a page, not with the data the sign-in needs. Check the login URL.",
-      "deviceAnswerUnusable": "SandForge cannot use what Salesforce answered to the device sign-in. Check the login URL, then start the sign-in again."
+      "deviceAnswerUnusable": "SandForge cannot use what Salesforce answered to the device sign-in. Check the login URL, then start the sign-in again.",
+      "salesforceNotReached": "Salesforce was not reached: {{reason}}.",
+      "trustCertificate": "A company proxy or an antivirus probably opens the connection. Add its root certificate: name the file (PEM) in the NODE_EXTRA_CA_CERTS variable of this machine, then start VS Code again.",
+      "checkNetwork": "Check the date, the network and the proxy of this machine, then try again."
     },
     "limitAlerts": {
       "title": "Alert",
@@ -12707,7 +12717,76 @@
     },
     "proxyRefused": {
       "explanation": "The proxy this machine goes through refused the call, so the org never received it.",
-      "action": "HTTP 407: put the user and the password the proxy asks for in its address, in HTTPS_PROXY or in the \"http.proxy\" setting of VS Code. HTTP 403: ask whoever runs the proxy to allow *.salesforce.com. HTTP 502 or 504: the proxy does not reach Salesforce; try again in a moment."
+      "action": "HTTP 407: put the user and the password the proxy asks for in its address, in HTTPS_PROXY or in the \"http.proxy\" setting of VS Code. HTTP 403: ask whoever runs the proxy to allow *.salesforce.com. HTTP 502 or 504: the proxy does not reach Salesforce; try again in a moment.",
+      "signIn": {
+        "explanation": "The proxy this machine goes through asks for a user and a password it knows, so the org never received the call.",
+        "named": "The proxy {{proxy}} asks for a user and a password it knows (HTTP 407), so {{org}} never received the call.",
+        "action": "Put them in its address, in HTTPS_PROXY or in the \"http.proxy\" setting of VS Code, before the host (http://user:password@host:port), each special character as its %XX code. Then try again."
+      },
+      "beyond": {
+        "explanation": "The proxy this machine goes through does not reach Salesforce.",
+        "named": "The proxy {{proxy}} could not reach {{org}} (HTTP {{status}}).",
+        "action": "Try again in a moment. If it says so again, ask whoever runs that proxy whether it reaches *.salesforce.com on port 443."
+      },
+      "notAllowed": {
+        "named": "The proxy {{proxy}} refused the call to {{org}} (HTTP {{status}}).",
+        "action": "Ask whoever runs that proxy to allow *.salesforce.com on port 443, then try again."
+      }
+    },
+    "certificateNotTrusted": {
+      "explanation": "The certificate presented for this org is not recognized: a company proxy or an antivirus probably opens the connection.",
+      "named": "The certificate presented for {{org}} is not recognized: a company proxy or an antivirus probably opens the connection.",
+      "action": "Add its root certificate: name the file (PEM) in the NODE_EXTRA_CA_CERTS variable of this machine, then start VS Code again."
+    },
+    "certificateExpired": {
+      "explanation": "The certificate presented for this org is not valid on the date of this machine.",
+      "named": "The certificate presented for {{org}} is not valid on the date of this machine.",
+      "action": "Set the date and the time of this machine right. If they are, ask whoever runs the proxy or the antivirus that opens its connections to renew that certificate, then try again."
+    },
+    "certificateWrongName": {
+      "explanation": "The certificate presented for this org is one of another address: something on the way answered in its place.",
+      "named": "The certificate presented for {{org}} is one of another address: something on the way answered in its place.",
+      "action": "Open the org in a browser on this machine: a network that asks to sign in shows its page there. Then try again."
+    },
+    "tlsFailed": {
+      "explanation": "No encrypted connection to this org could be opened: what answered does not speak TLS.",
+      "named": "No encrypted connection to {{org}} could be opened: what answered does not speak TLS.",
+      "action": "Ask whoever runs the network of this machine to let *.salesforce.com through on port 443, then try again."
+    },
+    "proxyNotTls": {
+      "explanation": "The proxy this machine goes through does not speak TLS, though its address starts with https://.",
+      "named": "The proxy {{proxy}} does not speak TLS, though its address starts with https://.",
+      "action": "Write its address with http://, in HTTPS_PROXY or in the \"http.proxy\" setting of VS Code, then try again."
+    },
+    "orgNotReached": {
+      "explanation": "This org could not be reached through the network.",
+      "named": "{{org}} could not be reached ({{why}}).",
+      "action": "Check the network of this machine, then try again. Where it goes out through a proxy, HTTPS_PROXY or the \"http.proxy\" setting of VS Code names it."
+    },
+    "proxyNotReached": {
+      "explanation": "The proxy this machine goes through did not answer, so the org never received the call.",
+      "named": "The proxy {{proxy}} did not answer ({{why}}), so the org never received the call.",
+      "action": "Check its address in HTTPS_PROXY or in the \"http.proxy\" setting of VS Code, or empty it where this machine needs no proxy. Then try again."
+    },
+    "proxyAddressUnreadable": {
+      "explanation": "The proxy this machine goes through was not called: the user or the password in its address holds a special character written as it is, and the address cannot be read.",
+      "named": "The proxy {{proxy}} was not called: the user or the password in its address holds a special character written as it is, and the address cannot be read.",
+      "action": "Write each special character of that address as its %XX code: %23 for #, %2F for /, %3F for ?, %5C for \\, %25 for %. Then try again."
+    },
+    "orgUnavailable": {
+      "explanation": "Salesforce does not serve this org at the moment: it is down or under maintenance.",
+      "named": "Salesforce does not serve {{org}} at the moment (HTTP {{status}}): it is down or under maintenance.",
+      "action": "Wait a few minutes, then try again; Salesforce Trust (status.salesforce.com) shows maintenance and incidents."
+    },
+    "orgAddressEmpty": {
+      "explanation": "No org answers at the address of this org: it was deleted, or it is a sandbox being refreshed.",
+      "named": "No org answers at the address of {{org}} (HTTP {{status}}): it was deleted, or it is a sandbox being refreshed.",
+      "action": "If it is being refreshed, wait for the end, then reconnect it on the Organizations page (Try Reconnect on its card). If it was deleted, disconnect it there."
+    },
+    "orgAnsweredPage": {
+      "explanation": "Something other than Salesforce's API answered for this org.",
+      "named": "Something other than Salesforce's API answered for {{org}} (HTTP {{status}}).",
+      "action": "Open the org in a browser on this machine to see whose page it is, then try again."
     },
     "noCliOrgs": {
       "explanation": "The Salesforce CLI holds no org yet.",

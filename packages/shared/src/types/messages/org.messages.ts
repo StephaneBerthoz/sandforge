@@ -102,7 +102,19 @@ export type OrgReasonCode =
   /** The same of another org: deleted, or its address changed. */
   | 'orgGone'
   /** The same, and the org answered something else: `said` is what it did. */
-  | 'orgAnswered';
+  | 'orgAnswered'
+  /** What answered for the org did so under a certificate this machine does not know. */
+  | 'certificateNotTrusted'
+  /** The same, its certificate past its date, or not there yet, by the clock of this machine. */
+  | 'certificateExpired'
+  /** The same, its certificate being one of another address. */
+  | 'certificateWrongName'
+  /** What answered for the org does not speak TLS. */
+  | 'tlsFailed'
+  /** Nothing answered: `why` is the network's word. */
+  | 'networkFailed'
+  /** The proxy of the machine refused the call: `status` is what it answered. */
+  | 'proxyRefused';
 
 /** Why an org is not there: SandForge's own words under a code, or an answer as it came. */
 export interface OrgReason {
@@ -122,6 +134,8 @@ export type OrgLeftOutNext =
   | 'importAgain'
   /** The network failed: a login goes through it too. */
   | 'checkNetwork'
+  /** A certificate this machine does not know: its root is to be added first. */
+  | 'trustCertificate'
   /** A scratch org that expired or was deleted: no login brings it back. */
   | 'createNew';
 
@@ -137,6 +151,8 @@ export interface OrgLeftOut {
 export type OrgFailureCode =
   | 'cliMissing'
   | 'cliTimedOut'
+  /** Nothing of Salesforce was reached: `reason` says what kept it from being. */
+  | 'salesforceNotReached'
   | 'signInTimedOut'
   | 'signInOrgUnsaid'
   | 'signInNoReason'

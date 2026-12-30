@@ -9,7 +9,8 @@
 
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
-import { ProxyRefusedError, type OrgNotReachedError } from '../src/core/common/orgNotReached.js';
+import type { OrgNotReachedError, RefusedOnTheWay } from '../src/core/common/orgNotReached.js';
+import { tlsNotOpened, tlsRefusalOf } from '../src/core/common/tlsNotOpened.js';
 import { withoutWebPage } from '../src/core/common/webPage.js';
 import { cliLoginEnded } from '../src/core/connection/cliLoginEnded.js';
 import { sfDocumentOf, type SfDocument } from '../src/core/connection/sfDocument.js';
@@ -20,7 +21,6 @@ import {
   noteRefusal,
   ORG_TEMPORARILY_UNREACHABLE,
   ORG_UNKNOWN,
-  PROXY_REFUSED,
   SESSION_REFUSED,
   SF_MISSING,
   SF_SILENT,
@@ -38,7 +38,7 @@ export type SfSessionCode = Extract<
   | 'SF_TIMEOUT'
   | 'ORG_UNKNOWN'
   | 'SESSION_REFUSED'
-  | 'PROXY_REFUSED'
+  | RefusedOnTheWay
   | 'ORG_TEMPORARILY_UNREACHABLE'
 >;
 
@@ -119,12 +119,15 @@ export function sessionRenewedWords(alias: string, kind?: string): string {
 /**
  * The refusal of an org `sf` knows and gives no session for, or one the org
  * takes no longer: what was said of it, then what signs in to it again. A
- * network that failed is run again instead: a sign-in goes through it too.
+ * network that failed is run again instead: a sign-in goes through it too, and
+ * through what presents a certificate `sf` does not take.
  *
  * @param why - The reason, which names the org.
  * @param kind - What the org is, when it is known.
  */
 export function sessionRefusal(alias: string, why: string, kind?: string): SfSessionError {
+  const refused = tlsRefusalOf(why);
+  if (refused !== undefined) return notReachedRefusal(alias, tlsNotOpened(refused, alias));
   const said = why.replace(/[.\s]+$/, '');
   return isNetworkError(why)
     ? new SfSessionError(
@@ -149,7 +152,7 @@ export function notReachedRefusal(
   return new SfSessionError(
     alias,
     `${before}. ${why.said} ${why.fix}`,
-    why instanceof ProxyRefusedError ? PROXY_REFUSED : ORG_TEMPORARILY_UNREACHABLE,
+    why.refusedAs ?? ORG_TEMPORARILY_UNREACHABLE,
     { cause: why },
   );
 }
@@ -161,8 +164,8 @@ export function notReachedRefusal(
 const A_PAGE_OR_AN_ADDRESS = /\bweb page\b|\bURI malformed\b/;
 
 /**
- * Whether what `sf` failed with may come of a network that is down or a proxy
- * that refuses: it ran past its limit, it says so, or it found no information
+ * Whether what `sf` failed with may come of a network that is down, a proxy
+ * that refuses or a certificate: it ran past its limit, it says so, or it found no information
  * about a scratch org, which is all it says when the Dev Hub did not answer.
  *
  * @param err - As {@link sfDisplayFailure} takes it.
@@ -170,7 +173,9 @@ const A_PAGE_OR_AN_ADDRESS = /\bweb page\b|\bURI malformed\b/;
 export function mayBeTheNetwork(err: unknown): boolean {
   if (err instanceof SfNoAnswerError) return err.why === 'timeout';
   const document = documentSaid(err);
-  if (document?.name === 'NoScratchInfo' || isNetworkError(document?.message ?? err)) return true;
+  if (document?.name === 'NoScratchInfo') return true;
+  const said = document?.message ?? err;
+  if (isNetworkError(said) || tlsRefusalOf(said) !== undefined) return true;
   const stderr = (err as { stderr?: unknown } | null | undefined)?.stderr;
   return A_PAGE_OR_AN_ADDRESS.test(document?.message ?? withoutWebPage(String(stderr ?? '')));
 }
@@ -251,7 +256,7 @@ export function sfDisplayFailure(
     document?.message?.trim() ||
     stderrLine?.trim() ||
     (err instanceof Error ? err.message : String(err));
-  if (cliLoginEnded(`${document?.name ?? ''} ${said}`)) {
+  if (cliLoginEnded(`${document?.name ?? ''} ${said}`) || tlsRefusalOf(said) !== undefined) {
     return sessionRefusal(alias, `sf could not show ${alias}: ${said}`);
   }
   return new SfSessionError(alias, withDoctor(`sf could not show ${alias}: ${said}`));

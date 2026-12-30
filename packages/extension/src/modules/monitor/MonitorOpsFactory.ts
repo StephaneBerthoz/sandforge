@@ -76,6 +76,9 @@ function configSeenStore(configStore: ConfigStore): SeenRefreshStore {
 /** The health signals the Monitor reads, by the name each one reports. */
 export type HealthSignalName = 'apiLimits' | 'storage' | 'recentErrors' | 'activeJobs';
 
+/** The codes of a connection nothing answered, which may be answered a moment later. */
+const NOTHING_ANSWERED: ReadonlySet<string> = new Set(['ORG_NOT_REACHED', 'PROXY_NOT_REACHED']);
+
 /**
  * Whether a read that failed with `err` may go through on a connection asked
  * anew: the org refused the session (`INVALID_SESSION_ID`, HTTP 401), the
@@ -85,7 +88,9 @@ export type HealthSignalName = 'apiLimits' | 'storage' | 'recentErrors' | 'activ
  * scratch org gone, nor an org a run of failures holds back.
  */
 export function readAgainAfter(err: unknown): boolean {
-  if (err instanceof OrgConnectionError) return err.code === 'ORG_AUTH_EXPIRED';
+  if (err instanceof OrgConnectionError) {
+    return err.code === 'ORG_AUTH_EXPIRED' || NOTHING_ANSWERED.has(err.code);
+  }
   return isAuthError(err) || networkFailureOf(err) !== undefined;
 }
 
@@ -97,7 +102,10 @@ export function readAgainAfter(err: unknown): boolean {
  */
 export function unreadWhy(err: unknown): string {
   const network = networkFailureOf(err);
-  if (network !== undefined && !(err instanceof OrgConnectionError)) {
+  if (
+    network !== undefined &&
+    (!(err instanceof OrgConnectionError) || NOTHING_ANSWERED.has(err.code))
+  ) {
     return `the org could not be reached (${network})`;
   }
   return extractErrorMessage(err);

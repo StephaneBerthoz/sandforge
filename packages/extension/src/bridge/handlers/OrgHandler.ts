@@ -43,6 +43,7 @@ import {
 import { cannotAssignPermissionSets } from '../../modules/forge/AutomationMuteLease.js';
 import { organizationRead, OrgUntypedError, typeTarget } from '../../core/precheck/orgKindLive.js';
 import { parseHttpsUrl } from '../../core/common/parseHttpsUrl.js';
+import { TRUST_IT } from '../../core/common/tlsNotOpened.js';
 import { DeviceLogin } from '../../core/connection/DeviceLogin.js';
 import type {
   CliLogin,
@@ -686,16 +687,24 @@ export class OrgHandler implements DomainHandler {
     // Id: never the username, which the log above alone keeps.
     const named = (orgs: readonly SfdxUnreadableOrg[]): string =>
       orgs.map((org) => `${orgDisplayName(org)} (${org.reason})`).join('; ');
-    const noToken = unreadable.filter((org) => org.why !== 'notConnected');
-    const left = unreadable.filter((org) => org.why === 'notConnected');
-    // A login goes through the network that failed: none is asked for.
-    const noWay = left.filter((org) => networkFailed(org.reason, org.said));
-    // Nor does one bring back a scratch org that was deleted.
+    // Nor does a login bring back a scratch org that was deleted.
     const next = (org: SfdxUnreadableOrg): OrgLeftOutNext =>
       nextOf(org.reason, org.said, org.why === 'notConnected');
+    const untrusted = unreadable.filter((org) => next(org) === 'trustCertificate');
+    const others = unreadable.filter((org) => !untrusted.includes(org));
+    const noToken = others.filter((org) => org.why !== 'notConnected');
+    const left = others.filter((org) => org.why === 'notConnected');
+    // A login goes through the network that failed: none is asked for.
+    const noWay = left.filter((org) => networkFailed(org.reason, org.said));
     const gone = left.filter((org) => next(org) === 'createNew');
     const notConnected = left.filter((org) => !noWay.includes(org) && !gone.includes(org));
     const message = [
+      ...(untrusted.length > 0
+        ? [
+            'A company proxy or an antivirus probably opens the connection to these orgs, so they ' +
+              `were not imported: ${named(untrusted)}. ${TRUST_IT} Then import them again.`,
+          ]
+        : []),
       ...(noWay.length > 0
         ? [
             `The Salesforce CLI found no way to these orgs, so they were not imported: ` +
@@ -720,7 +729,7 @@ export class OrgHandler implements DomainHandler {
         ? [`No access token from the Salesforce CLI, so not imported: ${named(noToken)}`]
         : []),
     ].join(' ');
-    const leftOut = [...noWay, ...gone, ...notConnected, ...noToken].map((org) => ({
+    const leftOut = [...untrusted, ...noWay, ...gone, ...notConnected, ...noToken].map((org) => ({
       org: orgDisplayName(org),
       reason: org.said ?? { text: org.reason },
       next: next(org),
@@ -876,14 +885,13 @@ export class OrgHandler implements DomainHandler {
     });
 
     if (!authResult.success || !authResult.accessToken || !authResult.instanceUrl) {
-      sendNotification(
-        this.deps,
-        'error',
-        'Auth Failed',
-        authResult.error ?? 'Authentication failed',
-        { code: 'ORG_SIGN_IN_FAILED' },
-      );
-      this.failConnect(msg, authResult.error ?? 'Authentication failed', 'AUTH_FAILED');
+      const failed = authResult.error ?? 'Authentication failed';
+      const facts = orgFailureOf(authResult.cause);
+      sendNotification(this.deps, 'error', 'Auth Failed', failed, {
+        code: 'ORG_SIGN_IN_FAILED',
+        facts,
+      });
+      this.failConnect(msg, failed, 'AUTH_FAILED', facts);
       return;
     }
 

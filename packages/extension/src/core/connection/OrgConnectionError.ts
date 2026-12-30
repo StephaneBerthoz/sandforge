@@ -1,11 +1,18 @@
-import { PROXY_REFUSED } from '../common/orgNotReached.js';
+import type { ConnectionFacts } from '@sandforge/shared';
+import type { NotReachedCode } from '../common/orgNotReached.js';
 
 /** The codes a connection failure the user can act on is named by. */
 export type OrgConnectionErrorCode =
   | 'ORG_AUTH_EXPIRED'
   | 'ORG_TEMPORARILY_UNREACHABLE'
-  /** The proxy of the machine refused the call: the org never had it. */
-  | typeof PROXY_REFUSED
+  /** The org was not reached: the network, the proxy, or a certificate refused. */
+  | NotReachedCode
+  /** Salesforce answered that it is down, or the org under maintenance. */
+  | 'ORG_UNAVAILABLE'
+  /** Salesforce answered that no org is at the address: deleted, or a sandbox being refreshed. */
+  | 'ORG_ADDRESS_EMPTY'
+  /** A web page, or nothing, came with a refusal where the API of Salesforce answers data. */
+  | 'ORG_ANSWERED_PAGE'
   /** A scratch org past its expiration date: Salesforce deleted it, and no reconnect brings it back. */
   | 'SCRATCH_ORG_EXPIRED';
 
@@ -25,12 +32,14 @@ export class OrgConnectionError extends Error {
    * @param orgId - The org it failed for.
    * @param detail - What the user reads after the code.
    * @param options.cause - The error it was made of, when a reader has more to take from it.
+   * @param facts - What the panel's words of the code say of this one.
    */
   constructor(
     readonly code: OrgConnectionErrorCode,
     readonly orgId: string,
     detail: string,
     options?: { cause: unknown },
+    readonly facts?: ConnectionFacts,
   ) {
     super(`${code}: ${detail}`, options);
     this.name = 'OrgConnectionError';

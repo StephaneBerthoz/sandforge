@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { RunCheckpointEstimate, RunCheckpointTaken } from '@sandforge/shared';
+import type { ConnectionFacts, RunCheckpointEstimate, RunCheckpointTaken } from '@sandforge/shared';
 import i18n from '../i18n';
+import de from '../i18n/locales/de.json';
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import ja from '../i18n/locales/ja.json';
+import ptBR from '../i18n/locales/pt-BR.json';
 import {
   checkpointRefusalWords,
   panelRefusalWords,
@@ -9,7 +15,7 @@ import {
   takenOrDeleted,
 } from './runCheckpoint';
 
-const t = (key: string): string => i18n.t(key);
+const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options);
 
 const TAKEN: RunCheckpointTaken = {
   state: 'taken',
@@ -138,5 +144,76 @@ describe('panelRefusalWords', () => {
     );
     expect(panelRefusalWords('API_BUDGET_EXCEEDED', {}, t)).toBeUndefined();
     expect(panelRefusalWords(null, {}, t)).toBeUndefined();
+  });
+});
+
+/** What the host says of each connection that failed, beside its code. */
+const CONNECTIONS: ReadonlyArray<readonly [string, ConnectionFacts]> = [
+  ['CERTIFICATE_NOT_TRUSTED', { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' }],
+  ['CERTIFICATE_EXPIRED', { org: 'UAT', why: 'CERT_HAS_EXPIRED' }],
+  ['CERTIFICATE_WRONG_NAME', { org: 'UAT', why: 'ERR_TLS_CERT_ALTNAME_INVALID' }],
+  ['TLS_FAILED', { org: 'UAT', why: 'EPROTO' }],
+  ['PROXY_NOT_TLS', { org: 'UAT', proxy: 'https://proxy.example (HTTPS_PROXY)', why: 'EPROTO' }],
+  ['ORG_NOT_REACHED', { org: 'UAT', why: 'ENOTFOUND' }],
+  [
+    'PROXY_NOT_REACHED',
+    { org: 'UAT', proxy: 'http://proxy.example (HTTPS_PROXY)', why: 'ECONNREFUSED' },
+  ],
+  ['PROXY_ADDRESS_UNREADABLE', { org: 'UAT', proxy: 'HTTPS_PROXY' }],
+  ['PROXY_REFUSED', { org: 'UAT', proxy: 'http://proxy.example (HTTPS_PROXY)', status: 407 }],
+  ['PROXY_REFUSED', { org: 'UAT', proxy: 'http://proxy.example (HTTPS_PROXY)', status: 502 }],
+  ['PROXY_REFUSED', { org: 'UAT', proxy: 'http://proxy.example (HTTPS_PROXY)', status: 403 }],
+  ['ORG_UNAVAILABLE', { org: 'UAT', status: 503 }],
+  ['ORG_ADDRESS_EMPTY', { org: 'UAT', status: 420 }],
+  ['ORG_ANSWERED_PAGE', { org: 'UAT', status: 403 }],
+];
+
+describe('panelRefusalWords, of a connection that failed', () => {
+  const inLanguage = (language: string) => {
+    const fixed = i18n.getFixedT(language);
+    return (key: string, options?: Record<string, unknown>): string => fixed(key, options);
+  };
+
+  it('says in French the org, what probably opens its connection, and the variable that has its certificate taken', () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    const said = panelRefusalWords(
+      'CERTIFICATE_NOT_TRUSTED',
+      {
+        message: 'CERTIFICATE_NOT_TRUSTED: "SF-TARGET" was not reached. The certificate…',
+        connection: { org: 'SF-TARGET', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+      },
+      inLanguage('fr'),
+    );
+    expect(said).toBe(
+      "Le certificat présenté pour SF-TARGET n'est pas reconnu : un proxy d'entreprise ou un " +
+        'antivirus ouvre sans doute la connexion. Ajoutez son certificat racine : nommez le ' +
+        'fichier (PEM) dans la variable NODE_EXTRA_CA_CERTS de cette machine, puis relancez VS Code.',
+    );
+  });
+
+  it.each(Object.entries({ en, fr, de, es, ja, 'pt-BR': ptBR }))(
+    'names the org or the proxy, with nothing left to fill in and one text for each failure, in %s',
+    (language, bundle) => {
+      i18n.addResourceBundle(language, 'translation', bundle);
+      const said = CONNECTIONS.map(([code, facts]) => {
+        const words = panelRefusalWords(code, { connection: facts }, inLanguage(language)) ?? '';
+        expect({
+          code,
+          named: words.includes('UAT') || words.includes(facts.proxy ?? '\0'),
+        }).toEqual({ code, named: true });
+        expect(words).not.toMatch(/\{\{|errors\.|--use-system-ca/);
+        return words;
+      });
+      expect(new Set(said).size).toBe(CONNECTIONS.length);
+    },
+  );
+
+  it('says the failure without the org where the host did not name it, whatever came in its place', () => {
+    const unnamed = `${i18n.t('errors.orgNotReached.explanation')} ${i18n.t('errors.orgNotReached.action')}`;
+    expect(panelRefusalWords('ORG_NOT_REACHED', {}, t)).toBe(unnamed);
+    expect(panelRefusalWords('ORG_NOT_REACHED', { connection: 'UAT' }, t)).toBe(unnamed);
+    expect(panelRefusalWords('ORG_NOT_REACHED', { connection: { org: 3, why: {} } }, t)).toBe(
+      unnamed,
+    );
   });
 });

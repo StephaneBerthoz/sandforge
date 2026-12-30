@@ -149,7 +149,7 @@ function guardRefusal(
   // CLI command once: an expired session, an org that failed several times
   // in a row and is left alone for a moment, an import that found no org in
   // the CLI. The error catalogue words them, what happened and what to do.
-  const worded = panelRefusalWords(code, payload, (key) => i18n.t(key));
+  const worded = panelRefusalWords(code, payload, (key, options) => i18n.t(key, options));
   if (worded !== undefined) return worded;
   // A removal, a resume or a retry that waits for a run still writing: which
   // one, since when and how to stop it, that the host names in English.

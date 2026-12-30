@@ -828,6 +828,33 @@ describe('useMessageResponse', () => {
       );
     });
 
+    it('says a certificate refused on the way to an org in the interface language, that org named', () => {
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          {
+            message: 'CERTIFICATE_NOT_TRUSTED: "my-dev-org" was not reached. The certificate…',
+            code: 'CERTIFICATE_NOT_TRUSTED',
+            orgId: 'org-7',
+            connection: { org: 'my-dev-org', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+          },
+          'req-1',
+        );
+      });
+
+      expect(result.current.error).toBe(
+        `${i18n.t('errors.certificateNotTrusted.named', { org: 'my-dev-org' })} ${i18n.t(
+          'errors.certificateNotTrusted.action',
+        )}`,
+      );
+      expect(result.current.error).toContain('my-dev-org');
+    });
+
     it('keeps what a run did before its session ended', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {

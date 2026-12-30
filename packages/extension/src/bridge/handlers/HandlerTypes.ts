@@ -1,5 +1,6 @@
 import type {
   BaseMessage,
+  ConnectionFacts,
   ExtensionToWebViewType,
   NotificationAction,
   PayloadOf,
@@ -22,6 +23,7 @@ import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
 import type { Say } from '../../core/common/say.js';
 import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
+import { OrgNotReachedError } from '../../core/common/orgNotReached.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { refusedSession, sessionEndedWords } from '../../core/connection/refusedSession.js';
 import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
@@ -602,11 +604,13 @@ export interface HandlerErrorOptions {
 
 /** What the page is told of a connection that failed the request: see {@link connectionFailureOf}. */
 interface ConnectionFailure {
-  /** The org it failed on. */
-  orgId: string;
+  /** The org it failed on; none for a call that knows its org by its name alone. */
+  orgId?: string;
   /** The code the panel words it by; none when the error's own words are kept. */
   code?: OrgConnectionError['code'];
   message: string;
+  /** What the panel's words of the code say of this one. */
+  facts?: ConnectionFacts;
   /** Whether the org takes the session no longer, which its Reconnect renews. */
   sessionEnded: boolean;
 }
@@ -629,8 +633,12 @@ const SAYS_HOW_TO_RENEW = /\breconnect\b|\bsf org login\b/i;
 function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
   const said = extractErrorMessage(err);
   if (err instanceof OrgConnectionError) {
-    const { orgId, code } = err;
-    return { orgId, code, message: said, sessionEnded: code === 'ORG_AUTH_EXPIRED' };
+    const { orgId, code, facts } = err;
+    return { orgId, code, message: said, facts, sessionEnded: code === 'ORG_AUTH_EXPIRED' };
+  }
+  // A call that found no way to its org part way through the operation.
+  if (err instanceof OrgNotReachedError && err.words !== undefined) {
+    return { ...err.words, message: said, sessionEnded: false };
   }
   // Made of one: it knows its org, where the last refusal noted may be of the
   // other, renewed since.
@@ -720,7 +728,8 @@ export function sendHandlerError(
       message,
       code,
       retryable: options.retryable ?? false,
-      ...(connection ? { orgId: connection.orgId } : {}),
+      ...(connection?.orgId !== undefined ? { orgId: connection.orgId } : {}),
+      ...(connection?.facts ? { connection: connection.facts } : {}),
       // Offers Reconnect on that org, under whatever code the error came.
       ...(connection?.sessionEnded ? { sessionEnded: true } : {}),
       ...(why !== undefined ? { why, path } : {}),

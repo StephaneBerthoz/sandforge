@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { neverLeft } from '../src/core/common/orgNotReached.js';
+import { tlsNotOpened } from '../src/core/common/tlsNotOpened.js';
 import {
   answerFailuresInJson,
   failureAnswer,
@@ -240,6 +241,19 @@ describe('the code and the words of a failure', () => {
       expect(answer(1, `reading\n${before}PROXY_REFUSED: ${said}\n`)).toEqual({
         code: 'PROXY_REFUSED',
         message: `${before}${said}`,
+      });
+    }
+    // What refused its certificate has a code for each reason, and its own words.
+    for (const [code, system] of [
+      ['CERTIFICATE_NOT_TRUSTED', 'SELF_SIGNED_CERT_IN_CHAIN'],
+      ['CERTIFICATE_EXPIRED', 'CERT_HAS_EXPIRED'],
+      ['CERTIFICATE_WRONG_NAME', 'ERR_TLS_CERT_ALTNAME_INVALID'],
+      ['TLS_FAILED', 'EPROTO'],
+    ] as const) {
+      const refused = tlsNotOpened({ code, system }, 'DEV');
+      expect(answer(1, `FATAL: ${refused.message}\n`)).toEqual({
+        code,
+        message: `FATAL: ${refused.said} ${refused.fix}`,
       });
     }
     const down =

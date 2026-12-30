@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closedPort } from '../../test/companyProxy.js';
+import { inspectingProxy } from '../../test/inspectingProxy.js';
 import type { CliCredentials } from './ConnectionHelper.js';
 import { askTheOrg, HeldSessionError, sessionTheOrgTakes } from './heldSession.js';
 
@@ -114,6 +115,25 @@ describe('sessionTheOrgTakes', () => {
 
     expect(words.reason).toMatchObject({ code: 'notReached', params: { why: 'ECONNREFUSED' } });
     expect(readAgain).not.toHaveBeenCalled();
+  });
+
+  it('says the certificate is not recognized, and asks for no login, where a proxy opens the connection', async () => {
+    const proxy = await inspectingProxy({ trusted: false });
+    try {
+      vi.stubEnv('HTTPS_PROXY', proxy.url);
+      held = { ...held, instanceUrl: 'https://acme.example.test' };
+      const readAgain = vi.fn<() => Promise<CliCredentials>>();
+
+      const { words } = await refusal(readAgain);
+
+      expect(words.reason).toEqual({
+        text: 'the certificate presented is not recognized, DEPTH_ZERO_SELF_SIGNED_CERT',
+        code: 'certificateNotTrusted',
+      });
+      expect(readAgain).not.toHaveBeenCalled();
+    } finally {
+      await proxy.close();
+    }
   });
 
   it('blames the proxy sf goes through where SandForge goes past it, NO_PROXY naming the org', async () => {

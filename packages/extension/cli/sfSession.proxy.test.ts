@@ -13,6 +13,7 @@ import {
   refusalPage,
   type Served,
 } from '../src/test/companyProxy.js';
+import { inspectingProxy } from '../src/test/inspectingProxy.js';
 import { holdsBehindAnInspectingProxy } from '../src/test/inspectedConnections.js';
 import { stubSf, type StubSf } from '../src/test/stubSf.js';
 import { SfSessionError } from './sfFailure.js';
@@ -392,11 +393,27 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
     }
   });
 
+  it('says the certificate that kept the Dev Hub of a scratch org from answering sf', async () => {
+    const proxy = await inspectingProxy({ trusted: false });
+    try {
+      behind(Number(new URL(proxy.url).port), NO_SCRATCH_INFO);
+
+      const refusal = await refusalOf();
+
+      expect(refusal.code).toBe('CERTIFICATE_NOT_TRUSTED');
+      expect(refusal.message).toMatch(
+        /^DEV was not reached\. The certificate presented for DEV is not recognized .*NODE_EXTRA_CA_CERTS/,
+      );
+    } finally {
+      await proxy.close();
+    }
+  });
+
   it("keeps sf's own words of a scratch org where the network answers", async () => {
     const salesforce = await orgOverTls((_request, response) => {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end('[]');
-    });
+    }, 'login.salesforce.com');
     const proxy = await companyProxy([], { tunnelTo: salesforce.port });
     try {
       behind(proxy.port, NO_SCRATCH_INFO);

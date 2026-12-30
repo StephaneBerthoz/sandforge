@@ -15,15 +15,38 @@
  * (`cli/jsonFailure.ts`).
  */
 
+import type { ConnectionFacts } from '@sandforge/shared';
 import { statusWords } from './webPage.js';
 
 /** The code of a call a proxy refused, as `--json` and the panel name it. */
 export const PROXY_REFUSED = 'PROXY_REFUSED';
 
+/**
+ * The codes of a call something on the way refused, for a reason that stays:
+ * a proxy, or the certificate of what answered (`tlsNotOpened.ts`). The
+ * message starts with it, for whatever reads the text alone.
+ */
+export type RefusedOnTheWay =
+  | typeof PROXY_REFUSED
+  | 'CERTIFICATE_NOT_TRUSTED'
+  | 'CERTIFICATE_EXPIRED'
+  | 'CERTIFICATE_WRONG_NAME'
+  | 'TLS_FAILED'
+  | 'PROXY_NOT_TLS';
+
+/** The same codes and those of a call nothing answered, by which the panel words each failure. */
+export type NotReachedCode =
+  | RefusedOnTheWay
+  | 'ORG_NOT_REACHED'
+  | 'PROXY_NOT_REACHED'
+  | 'PROXY_ADDRESS_UNREADABLE';
+
 /** The proxy a call goes through, as it can be said: never the user nor the password of its address. */
 export interface NamedProxy {
   /** What names it: `HTTPS_PROXY`, or a setting of the editor. */
   namedBy: string;
+  /** The same as every language writes it, where `namedBy` is a phrase: `http.proxy`. */
+  setting?: string;
   /** Its address without a user or a password; absent when it cannot be told from them. */
   address?: string;
   /** Whether a user is in its address. */
@@ -46,25 +69,45 @@ function proxyWords(proxy: NamedProxy | undefined): string {
   return `The proxy ${proxy.namedBy} names${address}`;
 }
 
+/** The proxy as a page puts it in a sentence of its own: `http://proxy.example:8080 (HTTPS_PROXY)`. */
+export function proxyFact(proxy: NamedProxy | undefined): Pick<ConnectionFacts, 'proxy'> {
+  if (proxy === undefined) return {};
+  const name = proxy.setting ?? proxy.namedBy;
+  return { proxy: proxy.address === undefined ? name : `${proxy.address} (${name})` };
+}
+
+/** What a page says a call that never reached the org by, in the reader's language. */
+export interface NotReachedWords {
+  code: NotReachedCode;
+  facts: ConnectionFacts;
+}
+
 /** A call that never reached the org: what happened, and what to do about it. */
 export class OrgNotReachedError extends Error {
   /** The system's code (`ENOTFOUND`), which tells every reader the network failed. */
   readonly code?: string;
+  /** The code its message starts with, of a refusal that stays: the call does not go again. */
+  readonly refusedAs?: RefusedOnTheWay;
+  /** What a page words it by. */
+  readonly words?: NotReachedWords;
 
   /**
    * @param said - What happened, in one sentence.
    * @param fix - What to do about it, in sentences.
    * @param options.code - The system's code of the failure.
-   * @param options.saidCode - A code its message starts with, for whatever reads the text alone.
+   * @param options.refusedAs - The code of a refusal that stays, its message starting with it.
+   * @param options.words - What a page words it by.
    */
   constructor(
     readonly said: string,
     readonly fix: string,
-    options: { code?: string; saidCode?: string } = {},
+    options: { code?: string; refusedAs?: RefusedOnTheWay; words?: NotReachedWords } = {},
   ) {
-    super(`${options.saidCode === undefined ? '' : `${options.saidCode}: `}${said} ${fix}`);
+    super(`${options.refusedAs === undefined ? '' : `${options.refusedAs}: `}${said} ${fix}`);
     this.name = 'OrgNotReachedError';
     if (options.code !== undefined) this.code = options.code;
+    if (options.refusedAs !== undefined) this.refusedAs = options.refusedAs;
+    if (options.words !== undefined) this.words = options.words;
     // A refusal, not a fault: a script that prints the stack of an error
     // would bury what to do under its frames.
     this.stack = this.message;
@@ -81,8 +124,12 @@ export class ProxyRefusedError extends OrgNotReachedError {
     fix: string,
     /** What the proxy answered; not `statusCode`, which is read as the org's. */
     readonly status: number,
+    facts: ConnectionFacts = {},
   ) {
-    super(said, fix, { saidCode: PROXY_REFUSED });
+    super(said, fix, {
+      refusedAs: PROXY_REFUSED,
+      words: { code: PROXY_REFUSED, facts: { ...facts, status } },
+    });
     this.name = 'ProxyRefusedError';
   }
 }
@@ -91,8 +138,8 @@ export class ProxyRefusedError extends OrgNotReachedError {
 export function alsoSaying(err: OrgNotReachedError, sentence: string): OrgNotReachedError {
   const said = `${err.said} ${sentence}`;
   return err instanceof ProxyRefusedError
-    ? new ProxyRefusedError(said, err.fix, err.status)
-    : new OrgNotReachedError(said, err.fix, err.code === undefined ? {} : { code: err.code });
+    ? new ProxyRefusedError(said, err.fix, err.status, err.words?.facts)
+    : new OrgNotReachedError(said, err.fix, err);
 }
 
 /** What to do about a proxy that asks who calls, by whether its address says it already. */
@@ -120,6 +167,7 @@ export function refusedByProxy(
   proxy: NamedProxy | undefined,
 ): ProxyRefusedError {
   const who = proxyWords(proxy);
+  const facts = { org: host, ...proxyFact(proxy) };
   if (status === 407) {
     const asks =
       proxy?.signsIn === true
@@ -129,6 +177,7 @@ export function refusedByProxy(
       `${who} refused the call to ${host}: it ${asks} (${statusWords(status)}).`,
       signInFix(proxy),
       status,
+      facts,
     );
   }
   if (status >= 500) {
@@ -137,6 +186,7 @@ export function refusedByProxy(
       `Try again in a moment. If it says so again, ask whoever runs that proxy whether it ` +
         `reaches ${SALESFORCE_HOSTS} on port 443.`,
       status,
+      facts,
     );
   }
   return new ProxyRefusedError(
@@ -144,6 +194,7 @@ export function refusedByProxy(
     `Ask whoever runs that proxy to allow ${SALESFORCE_HOSTS} on port 443, ${host} among them. ` +
       'Then try again.',
     status,
+    facts,
   );
 }
 
@@ -205,7 +256,10 @@ export function proxyUnreadable(proxy: NamedProxy): OrgNotReachedError {
       'special character written as it is, and the address cannot be read.',
     `Write each one as its %XX code in ${proxy.namedBy}: %23 for #, %2F for /, %3F for ?, ` +
       '%5C for \\, %25 for %. Then try again.',
-    { code: 'ECONNREFUSED' },
+    {
+      code: 'ECONNREFUSED',
+      words: { code: 'PROXY_ADDRESS_UNREADABLE', facts: proxyFact(proxy) },
+    },
   );
 }
 
@@ -225,14 +279,26 @@ function whyNoAnswer(reason: string, code: unknown, proxy: NamedProxy): string {
   return known ? reason : String(system);
 }
 
+/** What a page says of a proxy that did not answer, by the system's word for it. */
+const proxySilent = (proxy: NamedProxy, why: string): NotReachedWords => ({
+  code: 'PROXY_NOT_REACHED',
+  facts: { ...proxyFact(proxy), why },
+});
+
 /** The error of a call whose proxy hung up before it said yes or no: it was never sent. */
 export function proxyHungUp(proxy: NamedProxy): OrgNotReachedError {
   return new OrgNotReachedError(
     `${proxyWords(proxy)} hung up without an answer.`,
     noAnswerFix(proxy),
-    { code: 'ECONNREFUSED' },
+    { code: 'ECONNREFUSED', words: proxySilent(proxy, 'ECONNREFUSED') },
   );
 }
+
+/** What a page says of an org nothing reached, by the system's word for it. */
+export const orgSilent = (org: string, why: string): NotReachedWords => ({
+  code: 'ORG_NOT_REACHED',
+  facts: { org, why },
+});
 
 /**
  * The error of a call that failed before it was sent, reworded; nothing for
@@ -267,18 +333,19 @@ export function notReached(
   // The error is not kept as the cause: its message quotes the whole address
   // of the call, a query's or an identity's, whose token no one is to read.
   const options = typeof code === 'string' ? { code } : {};
+  const system = String(NEVER_CONNECTED.exec(reason)?.[1] ?? code);
   if (proxy !== undefined && PROXY_HUNG_UP.test(reason)) return proxyHungUp(proxy);
   if (proxy !== undefined && wasTheProxys(reason, target)) {
     return new OrgNotReachedError(
       `${proxyWords(proxy)} did not answer (${whyNoAnswer(reason, code, proxy)}).`,
       noAnswerFix(proxy),
-      options,
+      { ...options, words: proxySilent(proxy, system) },
     );
   }
   return new OrgNotReachedError(
     `${org ?? target.host} could not be reached (${org === undefined ? why : withoutHost(why, target)}).`,
     CHECK_NETWORK,
-    options,
+    { ...options, words: orgSilent(org ?? target.host, system) },
   );
 }
 
@@ -302,8 +369,8 @@ const nothingSent = new WeakSet<object>();
  * still being made. Lost by the network, the call may go again, a creation as
  * well, and the error says so in place of Node's words, which are those of a
  * call the org may have had ("socket hang up"). Failed for a reason that
- * stays, a certificate this machine does not trust or the time the call was
- * given, it keeps its own words and is known by {@link sentNothing}.
+ * stays, the time the call was given among them, it keeps its own words and
+ * is known by {@link sentNothing}.
  *
  * @param org - What the org is called: named in the place of its host.
  */
@@ -326,12 +393,19 @@ export function neverLeft(
       ? CHECK_NETWORK
       : 'Try again in a moment. If it says so again, ask whoever runs the proxy ' +
           `${proxy.namedBy} names${address}, why it closes connections to ${SALESFORCE_HOSTS}.`,
-    { code },
+    { code, words: orgSilent(org ?? new URL(url).host, code) },
   );
 }
 
-/** Whether `err` itself is of a call that failed with nothing of it sent, for a reason that stays. */
+/**
+ * Whether `err` itself is of a call that failed with nothing of it sent, for a
+ * reason that stays: a certificate refused among them, whose connection was
+ * never opened.
+ */
 export function sentNothing(err: unknown): boolean {
+  if (err instanceof OrgNotReachedError && err.refusedAs !== undefined) {
+    return !(err instanceof ProxyRefusedError);
+  }
   return err instanceof Error && nothingSent.has(err);
 }
 
@@ -389,6 +463,31 @@ export function withoutTheAddress(err: Error, url: string, org = 'the org'): Err
   if (err.stack !== undefined) err.stack = named(err.stack);
   err.message = named(err.message);
   return err;
+}
+
+/** What a message made of a refusal on the way starts it with, whatever is said before. */
+const REFUSAL_IN_WORDS =
+  /\b(PROXY_REFUSED|CERTIFICATE_(?:NOT_TRUSTED|EXPIRED|WRONG_NAME)|TLS_FAILED|PROXY_NOT_TLS): (?=\S)/;
+
+/**
+ * `line` less the code of the refusal on the way it says, with that code;
+ * nothing for a line that says none.
+ */
+export function refusedOnTheWayIn(
+  line: string,
+): { code: RefusedOnTheWay; message: string } | undefined {
+  const code = REFUSAL_IN_WORDS.exec(line)?.[1] as RefusedOnTheWay | undefined;
+  if (code === undefined) return undefined;
+  // Each time it is said: two calls refused alike are two sentences.
+  return { code, message: line.replace(new RegExp(REFUSAL_IN_WORDS, 'g'), '') };
+}
+
+/** The code of the refusal on the way `err` is of: the error, one made of it, or its message. */
+export function refusedOnTheWayOf(err: unknown): RefusedOnTheWay | undefined {
+  const refused = orgNotReachedOf(err)?.refusedAs;
+  if (refused !== undefined) return refused;
+  const said = typeof err === 'string' ? err : (err as { message?: unknown } | null)?.message;
+  return typeof said === 'string' ? refusedOnTheWayIn(said)?.code : undefined;
 }
 
 /** The error `err` is, or was made of, when the call never reached the org. */

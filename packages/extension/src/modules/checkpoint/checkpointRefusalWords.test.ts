@@ -15,6 +15,7 @@ import {
   proxyUnreadable,
   refusedByProxy,
 } from '../../core/common/orgNotReached.js';
+import { tlsNotOpened } from '../../core/common/tlsNotOpened.js';
 import { untypedWords } from '../../core/precheck/orgKindLive.js';
 import { guardCheckpoint, type CheckpointAct } from './checkpointGuard.js';
 import type { OrgLockHolder } from './OrgCheckpointStore.js';
@@ -248,6 +249,31 @@ describe('what the guard refuses a checkpoint for, as the page says it', () => {
     ]) {
       expect(said(refused, 'network')).toEqual(['untyped.proxy', ...end]);
     }
+    // An encrypted connection not opened is said in the words the catalogue has for it.
+    for (const [refused, key] of [
+      [{ code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' }, 'certificateNotTrusted'],
+      [{ code: 'CERTIFICATE_EXPIRED', system: 'CERT_HAS_EXPIRED' }, 'certificateExpired'],
+      [
+        { code: 'CERTIFICATE_WRONG_NAME', system: 'ERR_TLS_CERT_ALTNAME_INVALID' },
+        'certificateWrongName',
+      ],
+      [{ code: 'TLS_FAILED', system: 'EPROTO' }, 'tlsFailed'],
+    ] as const) {
+      expect(said(tlsNotOpened(refused, host), 'network')).toEqual([
+        `errors.${key}.named`,
+        `errors.${key}.action`,
+        ...end,
+      ]);
+    }
+    expect(
+      said(
+        tlsNotOpened({ code: 'TLS_FAILED', system: 'EPROTO' }, host, {
+          ...proxy,
+          address: 'https://proxy.example:8080',
+        }),
+        'network',
+      ),
+    ).toEqual(['errors.proxyNotTls.explanation', 'errors.proxyNotTls.action', ...end]);
     const broken = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     expect(said(neverLeft(broken, url, undefined, ORG), 'network')).toEqual([
       'untyped.lost',

@@ -134,15 +134,14 @@ export const ForgeExecution: React.FC = () => {
    * What the error that ended the run means and what to do about it, as the
    * results say it of a record's error: the platform's code and its English
    * words, shown alone, said neither, in any language. A refusal of the run
-   * before it started is read by its code, its message having none.
+   * before it started is read by its code, its message having none; one the
+   * page already words by its code says what to do itself.
    */
-  const runErrorHint = useMemo(
-    () =>
-      runError && !runError.cancelled
-        ? translateError(runError.message, { code: runError.code, module: 'forge' })
-        : null,
-    [runError],
-  );
+  const runErrorHint = useMemo(() => {
+    if (!runError || runError.cancelled) return null;
+    const hint = translateError(runError.message, { code: runError.code, module: 'forge' });
+    return hint?.actionKey && runError.message.includes(t(hint.actionKey)) ? null : hint;
+  }, [runError, t]);
   /** Whether an abort was asked for and the run has not answered: it stops once its step is done. */
   const stopping = !stopped && stopRequestedAt !== null;
   const statusLine = useWorkFocus<HTMLSpanElement>(

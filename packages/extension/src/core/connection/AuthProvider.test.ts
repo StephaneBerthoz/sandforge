@@ -151,6 +151,8 @@ describe('AuthProvider', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('INVALID_LOGIN');
+      // For the page to say what kept it from Salesforce in its own language.
+      expect(result.cause).toMatchObject({ message: 'INVALID_LOGIN' });
     });
 
     it('ends a sign-in Salesforce never answers, naming the host', async () => {

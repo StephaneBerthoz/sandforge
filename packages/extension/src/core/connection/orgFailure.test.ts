@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NoSfTokenError } from './ConnectionHelper';
+import { refusedByProxy } from '../common/orgNotReached';
 import { PanelWordedError, nextOf, orgFailureOf, orgReasonOf } from './orgFailure';
 import { SfNoAnswerError } from './SfNoAnswerError';
 
@@ -28,6 +29,33 @@ describe('orgReasonOf', () => {
     });
   });
 
+  it('gives a certificate, a proxy and a network that failed a code each, never the advice of Node', () => {
+    for (const [said, code] of [
+      [
+        'self-signed certificate in certificate chain; if the root CA is installed locally, try running Node.js with --use-system-ca',
+        'certificateNotTrusted',
+      ],
+      ['certificate has expired', 'certificateExpired'],
+      ["Hostname/IP does not match certificate's altnames: Host: x.", 'certificateWrongName'],
+      ['write EPROTO 00:error:0A00010B:SSL routines::wrong version number', 'tlsFailed'],
+    ] as const) {
+      const failed = `request to https://acme.example.test/ failed, reason: ${said}`;
+      for (const err of [new Error(failed), new NoSfTokenError(failed)]) {
+        const reason = orgReasonOf(err);
+        expect(reason.code).toBe(code);
+        expect(reason.text).not.toMatch(/use-system-ca|https:/);
+      }
+    }
+    expect(orgReasonOf(refusedByProxy(407, 'acme.example.test', undefined))).toMatchObject({
+      code: 'proxyRefused',
+      params: { status: 407 },
+    });
+    expect(orgReasonOf(new Error('getaddrinfo EAI_AGAIN acme.example.test'))).toMatchObject({
+      code: 'networkFailed',
+      params: { why: 'EAI_AGAIN' },
+    });
+  });
+
   it('gives the narrower reason an error holds in place of its whole message', () => {
     const worded = new PanelWordedError('no token for dev@acme.test: too slow', {
       reason: { text: 'too slow' },
@@ -53,7 +81,28 @@ describe('orgFailureOf', () => {
   });
 });
 
+describe('orgFailureOf, of a call that did not reach Salesforce', () => {
+  it('gives why it did not, for the page to say it and what to do', () => {
+    expect(orgFailureOf(new Error('getaddrinfo ENOTFOUND login.example.test'))).toMatchObject({
+      failure: {
+        code: 'salesforceNotReached',
+        reason: { code: 'networkFailed', params: { why: 'ENOTFOUND' } },
+      },
+    });
+    expect(orgFailureOf(new Error('self-signed certificate'))).toMatchObject({
+      failure: { code: 'salesforceNotReached', reason: { code: 'certificateNotTrusted' } },
+    });
+  });
+});
+
 describe('nextOf', () => {
+  it('sends to the certificate of the proxy, and to no login, where it is not recognized', () => {
+    const said = orgReasonOf(new Error('self-signed certificate'));
+    expect(nextOf(said.text, said, true)).toBe('trustCertificate');
+    const expired = orgReasonOf(new Error('certificate has expired'));
+    expect(nextOf(expired.text, expired, true)).toBe('checkNetwork');
+  });
+
   it.each([
     ['importAgain', 'sf did not answer within 30 s — check the Salesforce CLI', false],
     ['logIn', 'the CLI reports RefreshTokenAuthError', true],

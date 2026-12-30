@@ -7,14 +7,10 @@ import { ConnectionPool } from './ConnectionPool';
 import { CircuitBreaker } from './CircuitBreaker';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
-import { isNetworkError, networkFailureOf } from '../common/isNetworkError.js';
-import {
-  beforeItsCall,
-  orgNotReachedOf,
-  PROXY_REFUSED,
-  proxyRefusalOf,
-} from '../common/orgNotReached.js';
+import { networkFailureOf } from '../common/isNetworkError.js';
+import { beforeItsCall, PROXY_REFUSED } from '../common/orgNotReached.js';
 import { connectionCheck } from './connectionChecks.js';
+import { connectionTroubleOf } from './connectionTrouble.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
 import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
 import { SfNoAnswerError } from './SfNoAnswerError.js';
@@ -342,7 +338,7 @@ export async function refreshTokenViaCli(
   } catch (err: unknown) {
     // A network that failed says nothing of the session: the display after it
     // gave no token either, and the org was said to be signed in to again.
-    if (err instanceof SfNoAnswerError || isNetworkError(err)) throw err;
+    if (err instanceof SfNoAnswerError || networkFailureOf(err) !== undefined) throw err;
     // Older CLI without `org auth show-access-token` — fall through to legacy.
     said = extractErrorMessage(err);
   }
@@ -623,26 +619,30 @@ interface SessionCheck {
 const checksInFlight = new Map<string, SessionCheck>();
 
 /**
- * The error of an org that could not be asked for its session: under its code
- * where the proxy of the machine refused the call, for the panel to say so in
- * the user's language.
+ * The error of an org that could not be asked for its session: under the code
+ * of what kept it from being asked ({@link connectionTroubleOf}), for the
+ * panel to say so in the user's language, and in the org's own words when it
+ * answered something else.
  */
 function connectionFailed(orgId: string, alias: string, err: unknown): Error {
-  const cause = orgNotReachedOf(err);
-  if (proxyRefusalOf(err) === undefined) {
-    const failed = new Error(
-      `Connection failed for "${alias}": ${extractErrorMessage(err)}`,
-      cause === undefined ? undefined : { cause },
-    );
-    return networkFailureOf(err) === undefined ? failed : beforeItsCall(failed);
-  }
-  const said =
-    cause === undefined
-      ? extractErrorMessage(err).replace(`${PROXY_REFUSED}: `, '')
-      : `${cause.said} ${cause.fix}`;
-  return new OrgConnectionError(PROXY_REFUSED, orgId, `"${alias}" was not reached. ${said}`, {
-    cause,
-  });
+  const trouble = connectionTroubleOf(err, alias);
+  const said = extractErrorMessage(err);
+  if (trouble === undefined) return new Error(`Connection failed for "${alias}": ${said}`);
+  const { code, facts, notReached } = trouble;
+  const refused = notReached?.refusedAs;
+  const words =
+    refused !== undefined || code === PROXY_REFUSED
+      ? `"${alias}" was not reached. ` +
+        (notReached ? `${notReached.said} ${notReached.fix}` : said.replace(`${code}: `, ''))
+      : `Connection failed for "${alias}": ${said}`;
+  const failed = new OrgConnectionError(
+    code,
+    orgId,
+    words,
+    notReached && { cause: notReached },
+    facts,
+  );
+  return networkFailureOf(err) === undefined ? failed : beforeItsCall(failed);
 }
 
 /** Steps 2 to 4 of {@link getJsforceConnection}, for the credentials stored of `org`. */

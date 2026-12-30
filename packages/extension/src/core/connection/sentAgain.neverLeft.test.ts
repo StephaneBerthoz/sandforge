@@ -176,7 +176,7 @@ describe('a creation whose connection fails before it is sent', () => {
     expect(proxy.asked).toHaveLength(1);
   });
 
-  it('keeps what a certificate is refused for, wrote nothing, and is not sent to who holds it', async () => {
+  it('says a certificate this machine does not know, wrote nothing, and is not sent to who holds it', async () => {
     const proxy = await inspectingProxy({ trusted: false });
     try {
       const conn = await proxiedConnection(
@@ -184,7 +184,7 @@ describe('a creation whose connection fails before it is sent', () => {
         { HTTPS_PROXY: proxy.url },
       );
       const err = await thrownBy(create(conn));
-      expect(err.message).toContain('self-signed certificate');
+      expect(err.message).toMatch(/^CERTIFICATE_NOT_TRUSTED: The certificate presented for /);
       expect(whatTheWriteLeft(err)).toBe('not-written');
       expect(whatTheWriteLeft(new Error('Not created.', { cause: err }))).toBe('not-written');
       expect(await proxy.served()).toBe(0);

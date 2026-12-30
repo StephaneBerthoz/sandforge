@@ -687,6 +687,29 @@ describe('OrgManagerPage', () => {
     }
   });
 
+  it('says once what to do of a sign-in whose certificate was refused, no hint repeating it', () => {
+    mockConnectState = {
+      ...mockConnectState,
+      error:
+        'Login failed: request to https://login.example/ failed, reason: self signed certificate',
+      errorCode: 'AUTH_FAILED',
+      errorPayload: {
+        failure: {
+          code: 'salesforceNotReached',
+          reason: { text: 'self signed certificate', code: 'certificateNotTrusted' },
+        },
+      },
+    };
+    render(<OrgManagerPage />);
+
+    const banner = screen.getByTestId('org-connect-error');
+    expect(banner.textContent).toContain(
+      'Salesforce was not reached: the certificate presented is not recognized.',
+    );
+    expect(banner.textContent?.split('NODE_EXTRA_CA_CERTS')).toHaveLength(2);
+    expect(banner.textContent).not.toContain('login.example');
+  });
+
   it('links to the CLI install page when the connect failed on a missing CLI', () => {
     // The toast with the install link dismisses; the notice is what stays on
     // screen, and says it once, not under a red error in English too.

@@ -23,10 +23,13 @@
  *   `SF_TIMEOUT`, `ORG_UNKNOWN` and `SESSION_REFUSED` for an org sf could not
  *   show, `PRODUCTION_TARGET` and `ORG_UNTYPED` for an org a write or a delete
  *   is refused on;
- * - `PROXY_REFUSED` and `ORG_TEMPORARILY_UNREACHABLE`, for a call that never
- *   reached an org, read from its words, whichever part of a run it stopped:
- *   the proxy of the machine refused it, or nothing answered. The run may have
- *   written before it, as one that ended `FAILED` may;
+ * - `PROXY_REFUSED`, `CERTIFICATE_NOT_TRUSTED`, `CERTIFICATE_EXPIRED`,
+ *   `CERTIFICATE_WRONG_NAME`, `TLS_FAILED`, `PROXY_NOT_TLS` and
+ *   `ORG_TEMPORARILY_UNREACHABLE`, for a call that never reached an org, read
+ *   from its words, whichever part of a run it stopped: the proxy of the
+ *   machine refused it, what answered over TLS did so under a certificate this
+ *   machine does not take or does not speak TLS, or nothing answered. The run
+ *   may have written before it, as one that ended `FAILED` may;
  * - by the exit codes' table (`exitCodes.ts`): exit 2 is a bad command line,
  *   `USAGE`, or a question with no terminal to answer it, `NO_TERMINAL`; a
  *   stop signal's code is `STOPPED`;
@@ -45,7 +48,11 @@
  */
 
 import { basename, extname } from 'node:path';
-import { NEVER_LEFT_WORDS, PROXY_REFUSED } from '../src/core/common/orgNotReached.js';
+import {
+  NEVER_LEFT_WORDS,
+  refusedOnTheWayIn,
+  type RefusedOnTheWay,
+} from '../src/core/common/orgNotReached.js';
 import { withoutWebPage } from '../src/core/common/webPage.js';
 import { saysWhy } from './reasonLine.js';
 import { withoutRecordIds } from './relayedLines.js';
@@ -67,8 +74,6 @@ export const SESSION_REFUSED = 'SESSION_REFUSED';
 export const PRODUCTION_TARGET = 'PRODUCTION_TARGET';
 /** A write or a delete refused on an org that could not be told from a production one. */
 export const ORG_UNTYPED = 'ORG_UNTYPED';
-/** The proxy of the machine refused the call: the org never had it. */
-export { PROXY_REFUSED };
 /** No answer from the org: no network, a name that does not resolve, a proxy that is down. */
 export const ORG_TEMPORARILY_UNREACHABLE = 'ORG_TEMPORARILY_UNREACHABLE';
 /** A question asked with no terminal to answer it: `--yes` answers it ahead. */
@@ -88,7 +93,7 @@ export type NotedCode =
   | typeof SESSION_REFUSED
   | typeof PRODUCTION_TARGET
   | typeof ORG_UNTYPED
-  | typeof PROXY_REFUSED
+  | RefusedOnTheWay
   | typeof ORG_TEMPORARILY_UNREACHABLE;
 
 /** What stdout carries of a failure the command printed no JSON for. */
@@ -140,9 +145,6 @@ export function isStopExit(exitCode: number): boolean {
 
 /** The words of a question asked with no terminal (`prompt.ts`), or of a typed alias none can type. */
 const NO_TERMINAL_WORDS = /\bno terminal\b/;
-
-/** The code of a call a proxy refused, before the words of its error, whatever a script says before it. */
-const REFUSED_BY_A_PROXY = /\bPROXY_REFUSED: (?=\S)/g;
 
 /** A call that found no way to its host, in Node's words, which SandForge's keep, or in those of `orgNotReached.ts`. */
 const NO_WAY_OUT = new RegExp(
@@ -222,9 +224,10 @@ function endingRefusal(said: readonly string[]): RegExpExecArray | undefined {
  */
 export function notReachedRefusal(line: string): { code: string; message: string } | undefined {
   // Its code alone is left out: what the script says before it may be what the run had written.
-  const message = line.replace(REFUSED_BY_A_PROXY, '');
-  if (message !== line) return { code: PROXY_REFUSED, message };
-  return NO_WAY_OUT.test(line) ? { code: ORG_TEMPORARILY_UNREACHABLE, message: line } : undefined;
+  return (
+    refusedOnTheWayIn(line) ??
+    (NO_WAY_OUT.test(line) ? { code: ORG_TEMPORARILY_UNREACHABLE, message: line } : undefined)
+  );
 }
 
 /** The code and the words of a failure, before its record Ids are said as counts. */

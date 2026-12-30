@@ -15,6 +15,7 @@ import {
   sessionRenewalWords,
 } from './ConnectionHelper';
 import { orgNotReachedOf, OrgNotReachedError, refusedByProxy } from '../common/orgNotReached';
+import { tlsNotOpened } from '../common/tlsNotOpened';
 import { whatTheWriteLeft } from '../common/thrownWrite';
 import { OrgConnectionError } from './OrgConnectionError';
 import { resetSfReading } from './sfRun';
@@ -610,9 +611,85 @@ describe('ConnectionHelper', () => {
       ).catch((err: unknown) => err as Error);
 
       expect((failure as Error).message).toBe(
-        'Connection failed for "test-org": acme could not be reached. Check the network.',
+        'ORG_NOT_REACHED: Connection failed for "test-org": acme could not be reached. Check the network.',
       );
       expect(orgNotReachedOf(failure)?.fix).toBe('Check the network.');
+    });
+
+    it.each([
+      [
+        'a certificate this machine does not know',
+        () => tlsNotOpened({ code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' }, 'acme'),
+        'CERTIFICATE_NOT_TRUSTED',
+        { org: 'test-org', why: 'CERT_UNTRUSTED' },
+      ],
+      [
+        'a host no DNS knows',
+        () => new Error('getaddrinfo ENOTFOUND acme.example'),
+        'ORG_NOT_REACHED',
+        { org: 'test-org', why: 'ENOTFOUND' },
+      ],
+      [
+        'the maintenance of Salesforce',
+        () => Object.assign(new Error('HTTP 503'), { errorCode: 'ERROR_HTTP_503' }),
+        'ORG_UNAVAILABLE',
+        { org: 'test-org', status: 503 },
+      ],
+      [
+        'an address with no org, of a sandbox being refreshed',
+        () => Object.assign(new Error('HTTP 404'), { errorCode: 'ERROR_HTTP_404' }),
+        'ORG_ADDRESS_EMPTY',
+        { org: 'test-org', status: 404 },
+      ],
+    ])(
+      'gives the panel the code and the facts it words %s by, and leaves the login alone',
+      async (_what, thrown, code, facts) => {
+        const orgManager = createMockOrgManager(makeOrg());
+        mockIdentity.mockRejectedValueOnce(thrown());
+
+        const failure = await getJsforceConnection(
+          'org-1',
+          createMockOrgRegistry(makeCreds()),
+          orgManager,
+        ).catch((err: unknown) => err);
+
+        expect(failure).toBeInstanceOf(OrgConnectionError);
+        expect(failure).toMatchObject({ code, orgId: 'org-1', facts });
+        expect(orgManager.updateStatus).not.toHaveBeenCalled();
+        expect(orgManager.endSession).not.toHaveBeenCalled();
+      },
+    );
+
+    it('says the certificate, and not a login that ended, where sf meets it as it renews the session', async () => {
+      const orgManager = createMockOrgManager(makeOrg());
+      const shown = JSON.stringify({ result: { instanceUrl: 'https://test.my.salesforce.com' } });
+      mockIdentity.mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+      mockCliInvoker
+        .mockResolvedValueOnce({ stdout: shown, stderr: '' } as never)
+        .mockRejectedValueOnce(
+          new Error(
+            'request to https://test.my.salesforce.com/ failed, reason: self-signed certificate in ' +
+              'certificate chain; if the root CA is installed locally, try running Node.js with ' +
+              '--use-system-ca',
+          ) as never,
+        );
+
+      const failure = await getJsforceConnection(
+        'org-1',
+        createMockOrgRegistry(makeCreds()),
+        orgManager,
+      ).catch((err: unknown) => err as Error);
+
+      expect(failure).toMatchObject({
+        code: 'CERTIFICATE_NOT_TRUSTED',
+        facts: { org: 'test-org', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+      });
+      expect((failure as Error).message).toMatch(
+        /^CERTIFICATE_NOT_TRUSTED: "test-org" was not reached\. The certificate presented for .*NODE_EXTRA_CA_CERTS/,
+      );
+      expect((failure as Error).message).not.toMatch(/use-system-ca|Reconnect/);
+      expect(orgManager.updateStatus).not.toHaveBeenCalled();
+      expect(orgManager.endSession).not.toHaveBeenCalled();
     });
 
     /** What is told of a write whose connection could not be had, each time it is asked for. */
@@ -779,7 +856,7 @@ describe('ConnectionHelper', () => {
 
         expect(failure).toBeInstanceOf(Error);
         expect((failure as Error).message).toMatch(
-          /^Connection failed for "test-org": .*(ENOTFOUND|ETIMEDOUT)/,
+          /^ORG_NOT_REACHED: Connection failed for "test-org": .*(ENOTFOUND|ETIMEDOUT)/,
         );
         expect(orgManager.updateStatus).not.toHaveBeenCalled();
         expect(orgManager.endSession).not.toHaveBeenCalled();
@@ -1148,7 +1225,9 @@ describe('ConnectionHelper', () => {
 
       const err = await settled;
       // Unanswered, as the first check is: it says nothing of the login.
-      expect((err as Error).message).toMatch(/^Connection failed for "test-org": .*did not answer/);
+      expect((err as Error).message).toMatch(
+        /^ORG_NOT_REACHED: Connection failed for "test-org": .*did not answer/,
+      );
       expect(orgManager.updateStatus).not.toHaveBeenCalled();
       expect(orgManager.endSession).not.toHaveBeenCalled();
       expect(orgRegistry.saveOrg).not.toHaveBeenCalled();

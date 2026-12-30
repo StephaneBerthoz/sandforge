@@ -44,8 +44,17 @@ const SIGNED_BY = der(SEQUENCE, der(0x06, hex('2a8648ce3d040302')));
 /** The host of the org, which no machine resolves: only the proxy is asked for it. */
 export const ORG_HOST = 'acme--dev.sandbox.my.salesforce.test';
 
-/** A key and its self-signed certificate, for {@link ORG_HOST} and this machine. */
-export function selfSigned(): { key: string; cert: string } {
+/**
+ * A key and its self-signed certificate, for {@link ORG_HOST} and this machine.
+ *
+ * @param options.host - Another host for it to be good for.
+ * @param options.until - Its last day, `YYMMDD`: past, it has expired.
+ */
+export function selfSigned(options: { host?: string; until?: string } = {}): {
+  key: string;
+  cert: string;
+} {
+  const { host = ORG_HOST, until = '490101' } = options;
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const name = der(
     SEQUENCE,
@@ -59,7 +68,11 @@ export function selfSigned(): { key: string; cert: string } {
     der(0x02, hex('01')),
     SIGNED_BY,
     name,
-    der(SEQUENCE, der(0x17, Buffer.from('200101000000Z')), der(0x17, Buffer.from('490101000000Z'))),
+    der(
+      SEQUENCE,
+      der(0x17, Buffer.from('200101000000Z')),
+      der(0x17, Buffer.from(`${until}000000Z`)),
+    ),
     name,
     publicKey.export({ type: 'spki', format: 'der' }),
     der(
@@ -72,7 +85,7 @@ export function selfSigned(): { key: string; cert: string } {
           '551d11',
           der(
             SEQUENCE,
-            der(0x82, Buffer.from(ORG_HOST)),
+            der(0x82, Buffer.from(host)),
             der(0x87, hex('7f000001')),
             der(0x87, hex('00000000000000000000000000000001')),
           ),
@@ -95,9 +108,9 @@ export interface Served {
   close: () => void;
 }
 
-/** An org that answers over TLS, trusted by this process until it is closed. */
-export async function orgOverTls(answer: RequestListener): Promise<Served> {
-  const { key, cert } = selfSigned();
+/** An org that answers over TLS at `host`, trusted by this process until it is closed. */
+export async function orgOverTls(answer: RequestListener, host = ORG_HOST): Promise<Served> {
+  const { key, cert } = selfSigned({ host });
   const trusted = getCACertificates('default');
   setDefaultCACertificates([...trusted, cert]);
   const server = createTlsServer({ key, cert }, answer);

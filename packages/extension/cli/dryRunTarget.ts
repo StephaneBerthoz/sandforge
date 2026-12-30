@@ -41,8 +41,8 @@ export interface DryRunSaid {
 /**
  * Type the org a dry run reads, as the real run types it. An org that will
  * not say what it is ends the dry run as it ends the real run: its line on
- * stderr under `ORG_UNTYPED` (`PROXY_REFUSED` where a proxy refused the
- * call), with `--json` its refused summary on stdout,
+ * stderr under `ORG_UNTYPED` (the code of what refused the call on the
+ * way, a proxy or a certificate), with `--json` its refused summary on stdout,
  * exit {@link REFUSED_EXIT}, before anything else is read.
  */
 export async function typeDryRunTarget(

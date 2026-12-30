@@ -7,6 +7,7 @@ import {
 } from '@sandforge/shared';
 import type { GlobalObject } from '../checkpoint/checkpointScope.js';
 import { refusedByProxy } from '../../core/common/orgNotReached.js';
+import { tlsNotOpened } from '../../core/common/tlsNotOpened.js';
 import { TimeoutError } from '../../core/engine/TimeoutManager.js';
 import type {
   DiscoveryProgressEvent,
@@ -900,10 +901,15 @@ describe('recordCountsOf', () => {
 });
 
 describe('refusedByTheOrg', () => {
-  it('takes only a refusal of the org’s own for one, not a proxy that refused the call', () => {
+  it('takes only a refusal of the org’s own for one, not a proxy or a certificate that refused the call', () => {
     const refused = Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' });
     expect(refusedByTheOrg(refused)).toBe(true);
     expect(refusedByTheOrg(refusedByProxy(407, 'acme.my.salesforce.com', undefined))).toBe(false);
+    expect(
+      refusedByTheOrg(
+        tlsNotOpened({ code: 'CERTIFICATE_EXPIRED', system: 'CERT_HAS_EXPIRED' }, 'DEV'),
+      ),
+    ).toBe(false);
     expect(refusedByTheOrg(new Error('socket hang up'))).toBe(false);
   });
 });

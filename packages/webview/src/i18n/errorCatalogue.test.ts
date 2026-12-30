@@ -74,6 +74,9 @@ const MESSAGE_SAMPLES: readonly string[] = [
   'PARENT_NOT_WRITTEN: the FeedItem record its Post__c names was not written: it is a tracked change, which the platform writes itself, and this record keeps its Post__c empty.',
   'MATCH_KEY_EMPTY: Name is empty as the run writes it, so no Account record of the target can be found by its key (Name). Not written. Match Account on an External ID field, or give the person accounts a configuration of their own, filtered by IsPersonAccount = true.',
   'MATCH_KEY_EMPTY: PersonEmail is empty as the run writes it, so no Account record of the target can be found by its key (PersonEmail). Not written. Match Account on an External ID field, or give the business accounts a configuration of their own, filtered by IsPersonAccount = false.',
+  'PROXY_REFUSED: "UAT" was not reached. The proxy HTTPS_PROXY names refused the call to host.example: it asks for a user and a password it knows (HTTP 407 Proxy Authentication Required).',
+  'PROXY_REFUSED: "UAT" was not reached. The proxy HTTPS_PROXY names could not reach host.example (HTTP 502 Bad Gateway).',
+  'PROXY_REFUSED: "UAT" was not reached. The proxy HTTPS_PROXY names refused the call to host.example (HTTP 403 Forbidden).',
   'MATCH_KEY_PARENT_NOT_FOUND: its key (ParentId, Name) names by ParentId a record of Account the target does not hold. Take ParentId out of the key, or match Account on an External ID field. Not written.',
 ];
 

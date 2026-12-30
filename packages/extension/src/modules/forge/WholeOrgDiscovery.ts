@@ -50,7 +50,7 @@ import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { extractErrorCode, extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
 import { isNetworkError } from '../../core/common/isNetworkError.js';
-import { PROXY_REFUSED } from '../../core/common/orgNotReached.js';
+import { refusedOnTheWayOf } from '../../core/common/orgNotReached.js';
 import { TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { logger } from '../../logger.js';
 import {
@@ -119,7 +119,6 @@ const ROWS_PER_CALL = 200;
 const NO_ANSWER_CODES: ReadonlySet<string> = new Set([
   'QUERY_TIMEOUT',
   'OPERATION_TOO_LARGE',
-  PROXY_REFUSED,
   'REQUEST_LIMIT_EXCEEDED',
   'REQUEST_RUNNING_TOO_LONG',
   'SERVER_UNAVAILABLE',
@@ -135,6 +134,7 @@ const NO_ANSWER_CODES: ReadonlySet<string> = new Set([
  */
 export function refusedByTheOrg(error: unknown): boolean {
   if (error instanceof TimeoutError || isNetworkError(error)) return false;
+  if (refusedOnTheWayOf(error) !== undefined) return false;
   const code = extractErrorCode(extractErrorMessage(error));
   if (code === undefined) return false;
   return !NO_ANSWER_CODES.has(code) && !code.startsWith('ERROR_HTTP_');

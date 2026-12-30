@@ -42,7 +42,7 @@ const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dr
  * clone before anything else is read of it, as Seed and Sync end on an org
  * they cannot tell from a production one: their words (`untypedTargetRefusal`),
  * which say what lifts it, on a `refused (ORG_UNTYPED): …` line
- * (`PROXY_REFUSED` where a proxy refused the call), exit
+ * (the code of what refused the call on the way, a proxy or a certificate), exit
  * {@link REFUSED_EXIT}. Asked for JSON, it answers as a run refused before its
  * first read does, its orgs and whether it was a dry run named (`asked`), its
  * exit code beside them: the answer its exit wrote for it said neither, and a

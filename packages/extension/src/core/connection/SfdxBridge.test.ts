@@ -290,6 +290,32 @@ describe('SfdxBridge', () => {
       expect(results[0].org.orgId).toBe('00D1');
     });
 
+    it('says the certificate that kept the CLI from an org, not the advice of Node it reports', async () => {
+      const output = makeSfOrgListOutput([
+        {
+          orgId: '00D3',
+          username: 'admin@uat.example',
+          instanceUrl: 'https://uat.my.salesforce.com',
+          connectedStatus:
+            'request to https://uat.my.salesforce.com/ failed, reason: self-signed certificate in ' +
+            'certificate chain; if the root CA is installed locally, try running Node.js with ' +
+            '--use-system-ca',
+        },
+      ]);
+      mockExec.mockResolvedValueOnce({ stdout: output, stderr: '' } as never);
+      const leftOut = vi.fn();
+
+      await bridge.listOrgs(leftOut);
+
+      expect(leftOut).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reason: 'the certificate presented is not recognized, SELF_SIGNED_CERT_IN_CHAIN',
+          said: expect.objectContaining({ code: 'certificateNotTrusted' }) as unknown,
+          why: 'notConnected',
+        }),
+      );
+    });
+
     it('should dedupe orgs by orgId', async () => {
       const output = makeSfOrgListOutput([
         {

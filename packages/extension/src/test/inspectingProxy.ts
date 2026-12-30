@@ -56,6 +56,8 @@ const PROXY = `
 export interface InspectingProxy {
   /** Its address, as HTTPS_PROXY names it. */
   readonly url: string;
+  /** Its certificate, as the file NODE_EXTRA_CA_CERTS names holds one. */
+  readonly cert: string;
   /** How many calls came to it whole. */
   served: () => Promise<number>;
   close: () => Promise<void>;
@@ -71,12 +73,20 @@ export interface InspectingProxy {
  *   writes it; none by default.
  * @param options.trusted - Whether this process trusts its certificate, as it
  *   does unless told otherwise.
+ * @param options.certificate - What its certificate is good for, another host
+ *   or a day gone, as `selfSigned` takes it.
  */
 export async function inspectingProxy(
-  options: { host?: string; secure?: boolean; user?: string; trusted?: boolean } = {},
+  options: {
+    host?: string;
+    secure?: boolean;
+    user?: string;
+    trusted?: boolean;
+    certificate?: Parameters<typeof selfSigned>[0];
+  } = {},
 ): Promise<InspectingProxy> {
   const { host = '127.0.0.1', secure = false, user, trusted = true } = options;
-  const { key, cert } = selfSigned();
+  const { key, cert } = selfSigned(options.certificate);
   const before = getCACertificates('default');
   if (trusted) setDefaultCACertificates([...before, cert]);
   const thread = new Worker(PROXY, { eval: true, workerData: { key, cert, host, secure, user } });
@@ -92,6 +102,7 @@ export async function inspectingProxy(
   const at = host.includes(':') ? `[${host}]` : host;
   return {
     url: `${secure ? 'https' : 'http'}://${user === undefined ? '' : `${user}@`}${at}:${port}`,
+    cert,
     served: () => {
       const answer = said();
       thread.postMessage('served');

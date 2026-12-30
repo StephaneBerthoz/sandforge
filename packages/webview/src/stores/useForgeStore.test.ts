@@ -1764,6 +1764,18 @@ describe('useForgeStore', () => {
       expect(getState().runError?.message).not.toContain('--accept-emails');
     });
 
+    it('says a run whose org was not reached in the catalogue’s words, that org named', () => {
+      runOnScreen();
+      post('forge:execute:error', 'wv-run-1', {
+        message: 'CERTIFICATE_EXPIRED: "UAT" was not reached. The certificate presented…',
+        code: 'CERTIFICATE_EXPIRED',
+        connection: { org: 'UAT', why: 'CERT_HAS_EXPIRED' },
+      });
+      expect(getState().runError?.message).toBe(
+        `${en.errors.certificateExpired.named.replace('{{org}}', 'UAT')} ${en.errors.certificateExpired.action}`,
+      );
+    });
+
     it('keeps what the org answered of a permission set it would not assign', () => {
       runOnScreen();
       post('forge:execute:error', 'wv-run-1', {

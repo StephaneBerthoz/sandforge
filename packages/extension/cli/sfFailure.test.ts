@@ -4,6 +4,7 @@ import { failureAnswer } from './jsonFailure.js';
 import {
   SfSessionError,
   doctorSentence,
+  mayBeTheNetwork,
   sessionRefusal,
   sfDisplayFailure,
   sfIsMissing,
@@ -121,6 +122,22 @@ describe('what sf said when it could not show an org', () => {
       'sf gave no session for DEV: request failed, reason: getaddrinfo ENOTFOUND ' +
         'example.invalid. Run again once the network answers. Nothing was read from DEV.',
     );
+  });
+
+  it('says the certificate sf does not take, and the variable that has it taken: neither a sign-in nor an option of Node', () => {
+    const said =
+      'request to https://dev.example.test/ failed, reason: self-signed certificate in ' +
+      'certificate chain; if the root CA is installed locally, try running Node.js with ' +
+      '--use-system-ca';
+    for (const refusal of [
+      sessionRefusal('DEV', `sf gave no session for DEV: ${said}`, 'sandbox'),
+      sfDisplayFailure('DEV', sfFailed(JSON.stringify({ name: 'FetchError', message: said }))),
+    ]) {
+      expect(refusal.code).toBe('CERTIFICATE_NOT_TRUSTED');
+      expect(refusal.message).toContain('NODE_EXTRA_CA_CERTS');
+      expect(refusal.message).not.toMatch(/sf org login|use-system-ca|https:/);
+    }
+    expect(mayBeTheNetwork(new Error(said))).toBe(true);
   });
 
   it("says any other failure in sf's own words, and Node's only when sf said nothing", () => {

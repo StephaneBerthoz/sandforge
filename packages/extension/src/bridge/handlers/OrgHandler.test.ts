@@ -1117,6 +1117,35 @@ describe('OrgHandler', () => {
     ]);
   });
 
+  it('tells the orgs of an import whose certificate is not recognized which variable has it taken', async () => {
+    const reason = 'the certificate presented is not recognized, SELF_SIGNED_CERT_IN_CHAIN';
+    deps.sfdxBridge = {
+      isCliAvailable: vi.fn().mockResolvedValue(true),
+      listOrgs: vi.fn(async (onUnreadable?: (org: SfdxUnreadableOrg) => void) => {
+        onUnreadable?.({
+          username: 'dev@acme.example',
+          orgId: '',
+          alias: 'dev',
+          why: 'notConnected',
+          reason,
+          said: { text: reason, code: 'certificateNotTrusted' },
+        });
+        return [];
+      }),
+    } as unknown as HandlerDeps['sfdxBridge'];
+
+    await handler.handle(createMsg('org:connect', { orgId: '', authMethod: 'sfdx_import' }));
+
+    const error = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls
+      .map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
+      .find((m) => m.type === 'org:error');
+    expect(error?.payload['message']).toMatch(
+      /^A company proxy or an antivirus probably opens the connection to these orgs.*dev \(the certificate.*NODE_EXTRA_CA_CERTS .* Then import them again\.$/,
+    );
+    expect(error?.payload['message']).not.toMatch(/[Ll]og in/);
+    expect(error?.payload['leftOut']).toMatchObject([{ org: 'dev', next: 'trustCertificate' }]);
+  });
+
   describe('the Reconnect of one org whose login the CLI can no longer renew', () => {
     /** The CLI leaves the org asked for out, for `reason`. */
     const reconnect = async (

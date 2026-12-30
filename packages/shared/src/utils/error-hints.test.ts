@@ -1078,15 +1078,101 @@ describe('translateError in every other module', () => {
 });
 
 describe('the connection errors a panel words by their code', () => {
-  it('explains a call a proxy refused under its message, which names the proxy and the host', () => {
-    expect(
-      translateError('PROXY_REFUSED: "UAT" was not reached. The proxy refused the call.'),
-    ).toMatchObject({
-      severity: 'error',
+  it('words a call a proxy refused by what the proxy answered, its message said in full', () => {
+    const PROXY = 'http://proxy.example:8080 (HTTPS_PROXY)';
+    const refused = (status: number): string =>
+      `PROXY_REFUSED: "UAT" was not reached. The proxy refused the call to host.example (HTTP ${status} Said).`;
+    for (const [status, words, action] of [
+      [407, 'errors.proxyRefused.signIn', 'errors.proxyRefused.signIn.action'],
+      [502, 'errors.proxyRefused.beyond', 'errors.proxyRefused.beyond.action'],
+      [403, 'errors.proxyRefused.notAllowed', 'errors.proxyRefused.notAllowed.action'],
+    ] as const) {
+      const facts = { org: 'UAT', proxy: PROXY, status };
+      expect(panelWordingOf('PROXY_REFUSED', facts)).toEqual({
+        explanationKey: `${words}.named`,
+        actionKey: action,
+        vars: facts,
+      });
+      // A record's line, a log's: the hint says the same thing to do under it.
+      expect(translateError(refused(status))).toMatchObject({
+        severity: 'error',
+        code: 'PROXY_REFUSED',
+        actionKey: action,
+      });
+      expect(bannerHintOf(refused(status), 'PROXY_REFUSED')).toBeNull();
+    }
+    // Nothing said of the answer: the three things to do, by their status.
+    expect(panelWordingOf('PROXY_REFUSED')).toEqual({
       explanationKey: 'errors.proxyRefused.explanation',
       actionKey: 'errors.proxyRefused.action',
     });
-    expect(panelWordingOf('PROXY_REFUSED')).toBeUndefined();
+  });
+
+  it('names the org, or the proxy, of a connection that failed only where the host said it', () => {
+    const facts = { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' };
+    expect(panelWordingOf('CERTIFICATE_NOT_TRUSTED', facts)).toEqual({
+      explanationKey: 'errors.certificateNotTrusted.named',
+      actionKey: 'errors.certificateNotTrusted.action',
+      vars: facts,
+    });
+    expect(panelWordingOf('CERTIFICATE_NOT_TRUSTED')).toEqual({
+      explanationKey: 'errors.certificateNotTrusted.explanation',
+      actionKey: 'errors.certificateNotTrusted.action',
+    });
+    // Its proxy's address could not be told from its password: the org alone is known.
+    expect(panelWordingOf('PROXY_NOT_REACHED', { org: 'UAT', why: 'ECONNREFUSED' })).toEqual({
+      explanationKey: 'errors.proxyNotReached.explanation',
+      actionKey: 'errors.proxyNotReached.action',
+    });
+    expect(panelWordingOf('ORG_UNAVAILABLE', { org: 'UAT', status: 503 })?.explanationKey).toBe(
+      'errors.orgUnavailable.named',
+    );
+  });
+
+  it.each([
+    [
+      'request to https://x.example/ failed, reason: self signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca',
+      'CERTIFICATE_NOT_TRUSTED',
+    ],
+    ['certificate has expired', 'CERTIFICATE_EXPIRED'],
+    ["Hostname/IP does not match certificate's altnames: Host: x.", 'CERTIFICATE_WRONG_NAME'],
+    ['write EPROTO 00:error:SSL routines:wrong version number', 'TLS_FAILED'],
+    [
+      'UAT could not be reached (getaddrinfo ENOTFOUND). Check the network of this machine, then try again.',
+      'ORG_NOT_REACHED',
+    ],
+    [
+      'The connection to UAT was lost before the call was sent: ECONNRESET. Check the network.',
+      'ORG_NOT_REACHED',
+    ],
+    [
+      'The proxy HTTPS_PROXY names, http://proxy.example:8080, did not answer (ECONNREFUSED). Check it.',
+      'PROXY_NOT_REACHED',
+    ],
+    [
+      'The proxy HTTPS_PROXY names, http://proxy.example:8080, hung up without an answer. Check it.',
+      'PROXY_NOT_REACHED',
+    ],
+    [
+      'The proxy HTTPS_PROXY names was not called: the user or the password in its address holds a special character.',
+      'PROXY_ADDRESS_UNREADABLE',
+    ],
+    [
+      'x.example refused the call: HTTP 503 Service Unavailable, with a web page in place of data.',
+      'ORG_UNAVAILABLE',
+    ],
+    ['HTTP 404 Not Found, with a web page in place of the data.', 'ORG_ADDRESS_EMPTY'],
+    ['HTTP 403 Forbidden, with a web page in place of the data.', 'ORG_ANSWERED_PAGE'],
+  ])('explains "%s", which names no code of SandForge’s, as %s', (said, code) => {
+    expect(translateError(said)?.code).toBe(code);
+  });
+
+  it('does not take what Salesforce answers of a certificate for a connection that failed', () => {
+    expect(
+      translateError(
+        'Certificate Login__c is used by a connected app; its certificate has expired',
+      ),
+    ).toBeNull();
   });
 
   it('gives the keys the panel words an expired session, an unreachable org and an empty CLI with', () => {
