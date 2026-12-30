@@ -7,6 +7,7 @@ import {
   sameNames,
   sameOrg,
   sameSourceOrg,
+  withSourcesBefore,
 } from './runOrganization.js';
 
 const ORG = '00D000000000001AAA';
@@ -45,16 +46,26 @@ describe('whether two names are of one org', () => {
   });
 });
 
-describe('whether two runs read the same org', () => {
+describe('whether two runs read the same source', () => {
   const other = '00D000000000002AAA';
 
   it('goes by its Organization Id, whatever alias each run was given and in either length', () => {
     const run = { sourceOrgId: 'SRC', sourceOrganizationId: ORG };
     expect(sameSourceOrg(run, { sourceOrgId: 'uat', sourceOrganizationId: ORG })).toBe(true);
     expect(sameSourceOrg(run, { sourceOrgId: ORG.slice(0, 15) })).toBe(true);
-    // The alias of an org refreshed since names another org.
-    expect(sameSourceOrg(run, { sourceOrgId: 'SRC', sourceOrganizationId: other })).toBe(false);
+    expect(sameSourceOrg(run, { sourceOrgId: 'uat', sourceOrganizationId: other })).toBe(false);
     expect(sameSourceOrg({ sourceOrgId: ORG }, { sourceOrgId: other })).toBe(false);
+  });
+
+  it('goes by the alias too, a source refreshed since holding its records under their ids', () => {
+    const run = { sourceOrgId: 'SRC', sourceOrganizationId: ORG };
+    const refreshed = { sourceOrgId: 'SRC', sourceOrganizationId: other };
+    expect(sameSourceOrg(run, refreshed)).toBe(true);
+    // Under another alias of it, what its first one named before.
+    const renamed = { sourceOrgId: 'uat', sourceOrganizationId: other };
+    expect(sameSourceOrg(run, renamed)).toBe(false);
+    expect(sameSourceOrg(run, { ...renamed, sourcesBefore: [refreshed] })).toBe(true);
+    expect(sameSourceOrg({ ...renamed, sourcesBefore: [refreshed] }, run)).toBe(true);
   });
 
   it('goes by the name each run gives it, of a file that says no Id', () => {
@@ -65,7 +76,7 @@ describe('whether two runs read the same org', () => {
 });
 
 describe('whether two runs went between the same two orgs', () => {
-  const [source, target, other] = [1, 2, 3].map((n) => `00D00000000000${n}AAA`);
+  const [source, target, other, fourth] = [1, 2, 3, 4].map((n) => `00D00000000000${n}AAA`);
   const run = {
     sourceOrgId: 'prod',
     sourceOrganizationId: source,
@@ -78,7 +89,13 @@ describe('whether two runs went between the same two orgs', () => {
     expect(betweenSameOrgs(run, renamed)).toBe(true);
     expect(betweenSameOrgs(run, { sourceOrgId: source, targetOrgId: target })).toBe(true);
     expect(betweenSameOrgs(run, { ...run, targetOrganizationId: other })).toBe(false);
-    expect(betweenSameOrgs(run, { ...run, sourceOrganizationId: other })).toBe(false);
+    expect(betweenSameOrgs(run, { ...renamed, sourceOrganizationId: other })).toBe(false);
+  });
+
+  it('goes by the alias of a source refreshed since, into the same target alone', () => {
+    const refreshed = { ...run, sourceOrganizationId: other };
+    expect(betweenSameOrgs(run, refreshed)).toBe(true);
+    expect(betweenSameOrgs(run, { ...refreshed, targetOrganizationId: other })).toBe(false);
   });
 
   it('goes by the names where either says no Id', () => {
@@ -92,7 +109,9 @@ describe('whether two runs went between the same two orgs', () => {
     const summary = { sourceOrgId: 'prod', targetOrgId: 'uat', targetOrganizationId: target };
     expect(mayBeOfRemoval(renamed, summary)).toBe(true);
     expect(mayBeOfRemoval(renamed, run)).toBe(true);
-    expect(mayBeOfRemoval({ ...run, sourceOrganizationId: other }, run)).toBe(false);
+    expect(mayBeOfRemoval({ ...renamed, sourceOrganizationId: other }, run)).toBe(false);
+    // The source refreshed since under its alias: the run's copies are gone for it too.
+    expect(mayBeOfRemoval({ ...run, sourceOrganizationId: other }, run)).toBe(true);
     expect(mayBeOfRemoval({ ...run, targetOrganizationId: other }, summary)).toBe(false);
   });
 
@@ -105,6 +124,31 @@ describe('whether two runs went between the same two orgs', () => {
       expect(mayBeOfRemoval(kept, { ...panel, sourceOrganizationId: source })).toBe(true);
     }
     expect(betweenSameOrgs(refreshed, { ...panel, targetOrgId: '00D000000000009AAA' })).toBe(false);
+  });
+
+  it('finds what a source was before through each name and each org it had, into the same target', () => {
+    const refreshed = { ...run, sourceOrganizationId: other };
+    const first = { ...run, sourceOrgId: 'old-prod' };
+    const elsewhere = { ...first, sourceOrgId: 'hr', targetOrganizationId: other };
+    const kept = [
+      elsewhere,
+      first,
+      run,
+      refreshed,
+      { ...run, sourceOrgId: 'eu', sourceOrganizationId: fourth },
+    ];
+
+    const known = withSourcesBefore({ ...refreshed, sourceOrgId: 'ci-prod' }, kept);
+
+    expect(known).toMatchObject({ sourceOrgId: 'ci-prod', sourceOrganizationId: other });
+    expect(known.sourcesBefore).toEqual([
+      { sourceOrgId: 'prod', sourceOrganizationId: other },
+      { sourceOrgId: 'prod', sourceOrganizationId: source },
+      { sourceOrgId: 'old-prod', sourceOrganizationId: source },
+    ]);
+    // Nothing to add of a source known by its one name alone.
+    expect(withSourcesBefore(run, [run])).toBe(run);
+    expect(withSourcesBefore(run, [])).toBe(run);
   });
 
   it('is not whether they named them alike', () => {

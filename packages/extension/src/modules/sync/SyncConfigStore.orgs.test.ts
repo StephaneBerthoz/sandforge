@@ -162,6 +162,54 @@ describe('what a configuration keeps between two orgs, under other aliases of th
     }
   });
 
+  it('gives a source refreshed since what its runs kept, under its alias and those it had with it', () => {
+    const refreshed: RunOrgs = { ...RUN, sourceOrganizationId: OTHER };
+    const renamed: RunOrgs = {
+      ...RENAMED,
+      sourceOrganizationId: OTHER,
+      sourcesBefore: [{ sourceOrgId: 'prod', sourceOrganizationId: OTHER }],
+    };
+    const textsOwed = { since: '2026-10-13T09:00:00.000Z', names: ['Contact'] };
+    store.deltaStore(RUN).record('cfg-1', watermark(RUN, { textsOwed }));
+    store.deltaStore(RUN).awaitNames?.('cfg-1', { ...names(RUN), objects: ['Contact'] });
+    store.fileStore(RUN).record('cfg-1', copied(RUN, 1));
+    store.ownWritesStore(RUN).record('cfg-1', written(RUN));
+
+    for (const run of [refreshed, renamed]) {
+      // Read whole, its records being another org's, which the run says.
+      expect(marksOf(run)).toEqual([
+        expect.objectContaining({ sourceRefreshedAt: expect.any(String), textsOwed }),
+      ]);
+      expect(filesOf(run)).toEqual([[fakeId('069', 1), fakeId('069', 901)]]);
+      expect(store.ownWritesStore(run).load('cfg-1')).toHaveLength(1);
+    }
+    store.deltaStore(renamed).settleTexts?.('cfg-1', names(renamed), 'Account');
+    expect(marksOf(refreshed)[0]).not.toHaveProperty('textsOwed');
+    store.deltaStore(renamed).awaitNames?.('cfg-1', { ...names(renamed), objects: [] });
+    expect(store.loadDelta('cfg-1')).not.toHaveProperty('state.awaitedNames');
+    // One of each, whichever of them recorded it last, and what the source was never kept.
+    store.fileStore(renamed).record('cfg-1', copied(renamed, 1, { targetId: fakeId('069', 950) }));
+    expect(filesOf(refreshed)).toEqual([[fakeId('069', 1), fakeId('069', 950)]]);
+    store.deltaStore(renamed).record('cfg-1', watermark(renamed));
+    const load = store.loadDelta('cfg-1');
+    expect(load).toMatchObject({ state: { entries: [names(renamed)] } });
+    expect(JSON.stringify([load, store.loadFiles('cfg-1')])).not.toContain('sourcesBefore');
+  });
+
+  it('has read whole what a removal took of a source before its refresh', () => {
+    const at = '2026-10-15T08:00:00.000Z';
+    const refreshed: RunOrgs = { ...RUN, sourceOrganizationId: OTHER };
+    store.deltaStore(refreshed).record('cfg-1', watermark(refreshed));
+
+    expect(store.markRemoved('cfg-1', RUN, ['Account'], at)).toEqual(['Account']);
+
+    const renamed: RunOrgs = { ...RENAMED, sourceOrganizationId: OTHER };
+    store.deltaStore({ ...renamed, sourcesBefore: [RUN] }).record('cfg-1', watermark(renamed));
+    expect(store.markRemoved('cfg-1', RUN, ['Account'], at)).toEqual([]);
+    const known = { ...RUN, sourcesBefore: [{ sourceOrgId: 'prod', sourceOrganizationId: OTHER }] };
+    expect(store.markRemoved('cfg-1', known, ['Account'], at)).toEqual(['Account']);
+  });
+
   it('finds what an earlier version kept under the names alone, and under any alias once said', () => {
     store.recordWatermark('cfg-1', watermark(RUN));
     store.recordFile('cfg-1', copied(RUN, 1));

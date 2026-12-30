@@ -14,9 +14,16 @@
 import type { OrganizationIds } from './replacedOrgs.js';
 import { betweenSameOrgs, idsBesideNames, sameNames, type RunOrgs } from './runOrganization.js';
 
-/** Whether an entry says the Organization Id of both its orgs. */
-const saysIds = (entry: RunOrgs): boolean =>
-  entry.sourceOrganizationId !== undefined && entry.targetOrganizationId !== undefined;
+/**
+ * How well an entry between a run's two orgs says they are: best by the
+ * Organization Id of each, the source's the very one that answers, less so of
+ * a source before its refresh, and least by their names alone.
+ */
+function saysOrgs(entry: RunOrgs, run: RunOrgs): number {
+  const { sourceOrganizationId: source, targetOrganizationId: target } = entry;
+  if (source === undefined || target === undefined) return 0;
+  return source.slice(0, 15) === run.sourceOrganizationId?.slice(0, 15) ? 2 : 1;
+}
 
 /**
  * `entries` as `run` reads them: those between its two orgs under the names
@@ -24,9 +31,9 @@ const saysIds = (entry: RunOrgs): boolean =>
  * these names is left out, the alias naming another org since; kept
  * (`replaced`), for what tells a run so, where nothing else stands for it.
  *
- * @param keyOf - What an entry is of, between two orgs: of two of the same,
- *   one found by its ids and one by the names an earlier version kept alone,
- *   the first is the run's. Without it, every one is.
+ * @param keyOf - What an entry is of, between two orgs: of several of the
+ *   same, the one that says them best is the run's ({@link saysOrgs}), the
+ *   last of these. Without it, every one is.
  */
 export function asNamedBy<T extends RunOrgs>(
   entries: readonly T[],
@@ -40,7 +47,7 @@ export function asNamedBy<T extends RunOrgs>(
   if (keyOf) {
     for (const entry of theirs) {
       const other = byKey.get(keyOf(entry));
-      if (!other || saysIds(entry) || !saysIds(other)) byKey.set(keyOf(entry), entry);
+      if (!other || saysOrgs(entry, run) >= saysOrgs(other, run)) byKey.set(keyOf(entry), entry);
     }
   }
   const others = entries.filter(

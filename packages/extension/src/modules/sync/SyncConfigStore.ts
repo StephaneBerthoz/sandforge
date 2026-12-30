@@ -107,14 +107,16 @@ export class SyncConfigStore {
    */
   deltaStore(run?: RunOrgs): SyncDeltaStore {
     const ids = idsOf(run);
+    const before = sourcesBeforeOf(run);
     return {
       load: (configId) =>
         this.isSaved(configId) ? deltaNamedBy(this.loadDelta(configId), run) : null,
-      record: (configId, watermark) => this.recordWatermark(configId, withIdsOf(watermark, ids)),
-      awaitNames: (configId, awaited) => this.awaitNames(configId, withIdsOf(awaited, ids)),
+      record: (configId, watermark) =>
+        this.recordWatermark(configId, withIdsOf(watermark, ids), before),
+      awaitNames: (configId, awaited) => this.awaitNames(configId, withIdsOf(awaited, ids), before),
       meetOrgs: (configId, orgs, now) => this.meetOrgs(configId, orgs, now),
       settleTexts: (configId, orgs, objectApiName) =>
-        this.settleTexts(configId, withIdsOf(orgs, ids), objectApiName),
+        this.settleTexts(configId, { ...withIdsOf(orgs, ids), ...before }, objectApiName),
     };
   }
 
@@ -135,7 +137,8 @@ export class SyncConfigStore {
     };
     return {
       load: (configId) => (this.isSaved(configId) ? load(configId) : null),
-      record: (configId, entry) => this.recordFile(configId, withIdsOf(entry, idsOf(run))),
+      record: (configId, entry) =>
+        this.recordFile(configId, withIdsOf(entry, idsOf(run)), sourcesBeforeOf(run)),
     };
   }
 
@@ -244,12 +247,14 @@ export class SyncConfigStore {
    *
    * @param id - The configuration ID.
    * @param watermark - The object's new watermark.
+   * @param before - What the source of its run was before, where known.
    */
-  recordWatermark(id: string, watermark: SyncWatermark): void {
+  recordWatermark(id: string, watermark: SyncWatermark, before: SourcesBefore = {}): void {
     const current = this.loadDelta(id);
     const entries = current.kind === 'stored' ? current.state.entries : [];
+    const orgs = { ...watermark, ...before };
     const kept = entries.filter(
-      (e) => !betweenSameOrgs(e, watermark) || e.objectApiName !== watermark.objectApiName,
+      (e) => !betweenSameOrgs(e, orgs) || e.objectApiName !== watermark.objectApiName,
     );
     const state: SyncDeltaState = {
       ...(current.kind === 'stored' ? current.state : {}),
@@ -266,14 +271,16 @@ export class SyncConfigStore {
    *
    * @param id - The configuration ID.
    * @param awaited - Those objects and the orgs of the run; no object once every name was read.
+   * @param before - What the source of the run was before, where known.
    */
-  private awaitNames(id: string, awaited: SyncAwaitedNames): void {
+  private awaitNames(id: string, awaited: SyncAwaitedNames, before: SourcesBefore): void {
     const current = this.loadDelta(id);
     const state: SyncDeltaState =
       current.kind === 'stored' ? { ...current.state } : { version: 1, entries: [] };
-    const before = awaitedNamesOf(state);
-    const others = before.filter((one) => !betweenSameOrgs(one, awaited));
-    if (awaited.objects.length === 0 && others.length === before.length) return;
+    const kept = awaitedNamesOf(state);
+    const orgs = { ...awaited, ...before };
+    const others = kept.filter((one) => !betweenSameOrgs(one, orgs));
+    if (awaited.objects.length === 0 && others.length === kept.length) return;
     delete state.namesAwaited;
     state.awaitedNames = awaited.objects.length > 0 ? [...others, awaited] : others;
     if (state.awaitedNames.length === 0) delete state.awaitedNames;
@@ -323,17 +330,19 @@ export class SyncConfigStore {
    *
    * @param id - The configuration ID.
    * @param entry - The file as copied.
+   * @param before - What the source of its run was before, where known.
    * @throws {Error} When the record holds as many files as it may, or does not read.
    */
-  recordFile(id: string, entry: SyncCopiedFile): void {
+  recordFile(id: string, entry: SyncCopiedFile, before: SourcesBefore = {}): void {
     const current = this.loadFiles(id);
     if (current.kind === 'unreadable') {
       throw new Error(`the record of copied files does not read: ${current.issue}`);
     }
     const entries = current.kind === 'stored' ? current.map.entries : [];
-    let kept = entries.filter((e) => !betweenSameOrgs(e, entry) || e.sourceId !== entry.sourceId);
+    const orgs = { ...entry, ...before };
+    let kept = entries.filter((e) => !betweenSameOrgs(e, orgs) || e.sourceId !== entry.sourceId);
     if (kept.length >= SYNC_FILE_MAP_MAX) {
-      kept = kept.filter((e) => !sameNames(e, entry) || betweenSameOrgs(e, entry));
+      kept = kept.filter((e) => !sameNames(e, entry) || betweenSameOrgs(e, orgs));
     }
     if (kept.length >= SYNC_FILE_MAP_MAX) {
       throw new Error(`the record of copied files holds ${SYNC_FILE_MAP_MAX} files already`);
@@ -502,6 +511,13 @@ export class SyncConfigStore {
 /** The Organization Ids a run knows of its two orgs, where it names them by aliases. */
 function idsOf(run: RunOrgs | undefined): OrganizationIds {
   return { source: run?.sourceOrganizationId, target: run?.targetOrganizationId };
+}
+
+/** What the source of a run was before, where that is known. */
+type SourcesBefore = Pick<RunOrgs, 'sourcesBefore'>;
+
+function sourcesBeforeOf(run: RunOrgs | undefined): SourcesBefore {
+  return run?.sourcesBefore ? { sourcesBefore: run.sourcesBefore } : {};
 }
 
 /** An id by its first fifteen characters: the case-sensitive id both forms share. */

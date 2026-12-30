@@ -46,6 +46,8 @@ const SOURCE_ORG = '00D000000000001AAA';
 const TARGET_ORG = '00D000000000002AAA';
 /** The target once refreshed: another org. */
 const REFRESHED_ORG = '00D000000000003AAA';
+/** The source once refreshed: another org too, whose records keep their ids. */
+const REFRESHED_SOURCE = '00D000000000004AAA';
 
 /** Who every run of these tests writes as. */
 const USER = '005000000000007AAA';
@@ -292,8 +294,8 @@ describe('sandforge sync of a saved configuration under another alias of the sam
       { objectApiName: 'Contact', insert: 1, alreadyCopied: 0 },
     ]);
     expect(dry.stderr).toContain(
-      'configuration nightly: 3 record(s) of its earlier runs were copied when prod or uat ' +
-        'named another org',
+      'configuration nightly: 3 record(s) of its earlier runs were copied into the org uat ' +
+        'named before',
     );
     const run = await syncOf('prod', 'uat');
     expect(run.code, run.stderr).toBe(DONE_EXIT);
@@ -304,7 +306,89 @@ describe('sandforge sync of a saved configuration under another alias of the sam
     expect(names(uat)).toEqual({ Account: ['Acme', 'Globex'], Contact: ['Lee'] });
     const again = await syncOf('prod', 'uat');
     expect(names(refreshed)).toEqual({ Account: ['Acme', 'Globex'], Contact: ['Lee'] });
-    expect(again.stderr).not.toContain('named another org');
+    expect(again.stderr).not.toContain('named before');
+  });
+
+  /** The one run kept, as one killed as its second call went: no line answers it, and no process writes it. */
+  const stoppedInContacts = () => {
+    const runs = join(dir, SYNC_RUNS_DIR);
+    const [name] = readdirSync(runs).filter((file) => file.endsWith('.ndjson'));
+    const lines = readFileSync(join(runs, name), 'utf8').split('\n');
+    const sent = lines.findIndex((line) => line.startsWith('{"sending":{"object":"Contact"'));
+    expect(sent).toBeGreaterThan(0);
+    writeFileSync(
+      join(runs, name),
+      `${lines
+        .slice(0, sent + 1)
+        .join('\n')
+        .replace(`"pid":${process.pid}`, `"pid":${ANOTHER_PID}`)}\n`,
+    );
+    const pairs = readFileSync(links(), 'utf8').split('\n');
+    writeFileSync(links(), `${pairs.filter((line) => !line.includes('"Contact"')).join('\n')}\n`);
+  };
+
+  /** The source refreshed from the org it copies: its records under their ids, and two made since. */
+  const refreshedFrom = (before: ReturnType<typeof orgOf>) =>
+    orgOf(REFRESHED_SOURCE, 'SR', {
+      Account: [...before.held.Account, { Id: idOf('001', 'SR', 3), Name: 'Initech' }],
+      Contact: [
+        ...before.held.Contact,
+        { Id: idOf('003', 'SR', 2), LastName: 'Fay', AccountId: idOf('001', 'SR', 1) },
+      ],
+    });
+  const COPIED = { Account: ['Acme', 'Globex'], Contact: ['Lee'] };
+  const COPIED_SINCE = { Account: ['Acme', 'Globex', 'Initech'], Contact: ['Lee', 'Fay'] };
+
+  it('copies from a source refreshed under its alias only what earlier runs did not', async () => {
+    const { prod, uat } = aliases;
+    await syncOf('prod', 'uat');
+    expect(names(uat)).toEqual(COPIED);
+    const acme = uat.held.Account.find((row) => row.Name === 'Acme')?.Id;
+    const refreshed = refreshedFrom(prod);
+    aliases = { ...aliases, prod: refreshed, 'ci-prod': refreshed, 'prod-before': prod };
+
+    const dry = await syncOf('prod', 'uat', '--dry-run');
+    expect(simulated(dry)).toEqual([
+      { objectApiName: 'Account', insert: 1, alreadyCopied: 2 },
+      { objectApiName: 'Contact', insert: 1, alreadyCopied: 1 },
+    ]);
+    const run = await syncOf('prod', 'uat');
+    expect(run.code, run.stderr).toBe(DONE_EXIT);
+    expect(names(uat)).toEqual(COPIED_SINCE);
+    // The new contact hangs from the copy an earlier run made of its account.
+    expect(uat.held.Contact.map((row) => row.AccountId)).toEqual([acme, acme]);
+
+    // Nor under another alias of it, nor from the org the alias named before.
+    for (const source of ['ci-prod', 'prod-before', 'prod']) {
+      const again = await syncOf(source, 'uat');
+      expect(again.code, again.stderr).toBe(DONE_EXIT);
+      expect(names(uat)).toEqual(COPIED_SINCE);
+    }
+  });
+
+  it('copies none twice from a source refreshed under the second of its aliases', async () => {
+    const { prod, uat } = aliases;
+    await syncOf('prod', 'uat');
+    // Nothing left to copy: the run under the second alias writes no pair of its own.
+    await syncOf('ci-prod', 'uat');
+    aliases = { ...aliases, 'ci-prod': refreshedFrom(prod) };
+
+    const run = await syncOf('ci-prod', 'uat');
+
+    expect(run.code, run.stderr).toBe(DONE_EXIT);
+    expect(names(uat)).toEqual(COPIED_SINCE);
+  });
+
+  it('is refused by a run of the source its alias named before that stopped part way', async () => {
+    const { prod, uat } = aliases;
+    await syncOf('prod', 'uat');
+    stoppedInContacts();
+    aliases = { ...aliases, prod: refreshedFrom(prod) };
+
+    const again = await syncOf('prod', 'uat');
+
+    expect(JSON.parse(again.stdout)).toMatchObject({ refused: { code: 'SYNC_EARLIER_RUN_OPEN' } });
+    expect(names(uat)).toEqual(COPIED);
   });
 
   it('names the aliases an earlier version kept the pairs under, and finds them once run under these', async () => {
@@ -339,21 +423,7 @@ describe('sandforge sync of a saved configuration under another alias of the sam
   it('is refused by a run that stopped part way under the first aliases', async () => {
     const { uat } = aliases;
     await syncOf('prod', 'uat');
-    // Killed as its second call went: no line answers it, and no process writes it.
-    const runs = join(dir, SYNC_RUNS_DIR);
-    const [name] = readdirSync(runs).filter((file) => file.endsWith('.ndjson'));
-    const lines = readFileSync(join(runs, name), 'utf8').split('\n');
-    const sent = lines.findIndex((line) => line.startsWith('{"sending":{"object":"Contact"'));
-    expect(sent).toBeGreaterThan(0);
-    writeFileSync(
-      join(runs, name),
-      `${lines
-        .slice(0, sent + 1)
-        .join('\n')
-        .replace(`"pid":${process.pid}`, `"pid":${ANOTHER_PID}`)}\n`,
-    );
-    const pairs = readFileSync(links(), 'utf8').split('\n');
-    writeFileSync(links(), `${pairs.filter((line) => !line.includes('"Contact"')).join('\n')}\n`);
+    stoppedInContacts();
 
     const again = await syncOf(...OTHER_ALIASES);
 

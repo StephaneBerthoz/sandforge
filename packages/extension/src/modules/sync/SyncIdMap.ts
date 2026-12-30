@@ -26,7 +26,9 @@
  * and by an alias on the command line, and by the Organization Id of each,
  * where known, which is what they are found again by: told by the aliases
  * alone, a configuration run again under another alias of the same orgs found
- * no pair, and inserted every record a second time. A line written before
+ * no pair, and inserted every record a second time. A source refreshed under
+ * one of its aliases is found by that alias, its records keeping their ids,
+ * and then by its others, by what the file says of each. A line written before
  * 1.96.0 holds the aliases alone, and is found under them, until a run under
  * them that knows the ids says which orgs they are ({@link SyncIdMap.sayOrgs}).
  *
@@ -61,6 +63,7 @@ import {
   idsBesideNames,
   mayBeOfRemoval,
   sameNames,
+  withSourcesBefore,
   type RunOrgs,
 } from './runOrganization.js';
 
@@ -195,6 +198,12 @@ export interface SyncIdMapStore {
 
 /** What a removal of a run tells the configuration's pairs. */
 export interface SyncLinkForgetter {
+  /**
+   * `orgs` with what their source was to the runs of the configuration, as its
+   * pairs say (`withSourcesBefore`): what the rest of what it keeps between
+   * them is found by. Absent from a store that does not say.
+   */
+  withSources?(configId: string, orgs: SyncLinkOrgs): Promise<SyncLinkOrgs>;
   /**
    * Forget the pairs whose record in the target is one of `targetIds`, and
    * those of the contacts of person accounts among them, gone with them.
@@ -344,14 +353,20 @@ const personsLookedSchema = z.object({
 });
 
 /**
- * A line of a run that knew its orgs' Organization Ids, and found pairs kept
- * under the same two names without them: those of the lines before it.
+ * A line of a run that found pairs kept between its two orgs, no line saying
+ * these under the names it gave them: which orgs the names were then, of the
+ * lines before it that gave them alone, and for a run under other names.
  */
 const metSchema = z.object({ ...betweenShape, n: z.literal(true) });
 
 /** An id by its first fifteen characters: the case-sensitive id both forms share. */
 function idKey(id: string): string {
   return id.slice(0, 15);
+}
+
+/** Whether an id kept is the one given, whichever length each is written in. */
+function idsAlike(kept: string | undefined, now: string): boolean {
+  return kept !== undefined && idKey(kept) === idKey(now);
 }
 
 /** A configuration id as it goes into a file name: letters, digits, `_` and `-`, the rest as `_`. */
@@ -426,6 +441,8 @@ interface FileRead {
   owed: Map<string, KeptOwed>;
   /** The objects {@link SyncIdMapStore.personsLooked} answers, by orgs. */
   personsLooked: Map<string, { orgs: KeptOrgs; c: Set<string> }>;
+  /** The orgs its lines name. */
+  orgs: OrgsOfFile;
 }
 
 /** An owed lookup's key: its orgs' own, its record, its field, a field named in any case. */
@@ -481,60 +498,68 @@ function meetLaterIds(lines: readonly FileLine[]): void {
 
 /** The orgs the lines of a file name, each two of them once: see {@link KeptOrgs}. */
 class OrgsOfFile {
-  private readonly byKey = new Map<string, KeptOrgs>();
+  private readonly byNames = new Map<string, KeptOrgs>();
+  /** Of the orgs of a line, the keys of those that are theirs. */
+  private readonly theirKeys = new Map<KeptOrgs, ReadonlySet<string>>();
+
+  /** @param lines - Every line of the file: what a name was then is told by all of them. */
+  constructor(lines: readonly FileLine[]) {
+    for (const { line } of lines) this.of(line);
+  }
+
+  /** Each two orgs the file names, by each two names it gives them. */
+  all(): KeptOrgs[] {
+    return [...this.byNames.values()];
+  }
 
   /** The two orgs of a line. */
   of({ s, t, si, ti }: Pick<z.infer<typeof metSchema>, 's' | 't' | 'si' | 'ti'>): KeptOrgs {
-    const key = JSON.stringify([
+    const names = JSON.stringify([
       [s, si],
       [t, ti],
     ]);
-    const known = this.byKey.get(key);
+    const known = this.byNames.get(names);
     if (known) return known;
     const orgs = { sourceOrgId: s, targetOrgId: t, ...idsBesideNames({ source: si, target: ti }) };
     // Two names of one org share its key: what is kept under one is found, and
     // written over, under the other.
-    const alike = [...this.byKey.values()].find(
-      (one) => idsKnown(one) && idsKnown(orgs) && betweenSameOrgs(one, orgs),
-    );
-    const kept = { ...orgs, key: alike?.key ?? key };
-    this.byKey.set(key, kept);
+    const kept = { ...orgs, key: idsKey(si ?? s, ti ?? t) ?? names };
+    this.byNames.set(names, kept);
     return kept;
   }
 
-  /** The keys of the orgs that are those of `orgs`. */
-  keysOf(orgs: SyncLinkOrgs): Set<string> {
-    return new Set(
-      [...this.byKey.values()].filter((one) => betweenSameOrgs(one, orgs)).map(({ key }) => key),
-    );
+  /**
+   * What of the file is between the two orgs of `orgs`, whatever their source
+   * was before ({@link withSourcesBefore}), told once for each two it names.
+   *
+   * @param same - What tells it: {@link mayBeOfRemoval} of what a removal took.
+   */
+  between(
+    orgs: SyncLinkOrgs,
+    same: (kept: SyncLinkOrgs, orgs: SyncLinkOrgs) => boolean = betweenSameOrgs,
+  ): (kept: { orgs: KeptOrgs }) => boolean {
+    const all = this.all();
+    const known = withSourcesBefore(orgs, all);
+    const theirs = new Set(all.filter((one) => same(one, known)));
+    return (kept) => theirs.has(kept.orgs);
+  }
+
+  /** The keys of the orgs that are those of a line. */
+  keysOf(orgs: KeptOrgs): ReadonlySet<string> {
+    const known = this.theirKeys.get(orgs);
+    if (known) return known;
+    const isTheirs = this.between(orgs);
+    const keys = new Set(this.all().flatMap((one) => (isTheirs({ orgs: one }) ? [one.key] : [])));
+    this.theirKeys.set(orgs, keys);
+    return keys;
   }
 }
 
-/** Whether both orgs are known by their Organization Id, kept beside the name or the name itself. */
-function idsKnown(orgs: SyncLinkOrgs): boolean {
-  return (
-    ORGANIZATION_ID.test(orgs.sourceOrganizationId ?? orgs.sourceOrgId) &&
-    ORGANIZATION_ID.test(orgs.targetOrganizationId ?? orgs.targetOrgId)
-  );
-}
-
-/**
- * What of a file is between the two orgs of `orgs`, told once for each two it names.
- *
- * @param same - What tells it: {@link mayBeOfRemoval} of what a removal took.
- */
-function between(
-  orgs: SyncLinkOrgs,
-  same: (kept: SyncLinkOrgs, orgs: SyncLinkOrgs) => boolean = betweenSameOrgs,
-): (kept: { orgs: KeptOrgs }) => boolean {
-  const told = new Map<KeptOrgs, boolean>();
-  return ({ orgs: named }) => {
-    const known = told.get(named);
-    if (known !== undefined) return known;
-    const theirs = same(named, orgs);
-    told.set(named, theirs);
-    return theirs;
-  };
+/** The key of two orgs by their Organization Ids, or nothing when either is not known by one. */
+function idsKey(source: string, target: string): string | undefined {
+  return ORGANIZATION_ID.test(source) && ORGANIZATION_ID.test(target)
+    ? `${idKey(source)}>${idKey(target)}`
+    : undefined;
 }
 
 /**
@@ -549,7 +574,7 @@ function readPairs(text: string): FileRead {
   const personsLooked: FileRead['personsLooked'] = new Map();
   const lines = text.split('\n').flatMap((line) => lineOf(line) ?? []);
   meetLaterIds(lines);
-  const orgsOfFile = new OrgsOfFile();
+  const orgsOfFile = new OrgsOfFile(lines);
   for (const read of lines) {
     const orgs = orgsOfFile.of(read.line);
     if (read.kind === 'pairs') {
@@ -573,7 +598,7 @@ function readPairs(text: string): FileRead {
       }
     } else if (read.kind === 'settled') {
       const { x, r } = read.line;
-      const keys = [...orgsOfFile.keysOf(orgs)];
+      const keys = orgsOfFile.keysOf(orgs);
       for (const [target, field] of x) {
         for (const orgsKey of keys) {
           const key = owedKey(orgsKey, target, field);
@@ -586,14 +611,14 @@ function readPairs(text: string): FileRead {
     } else if (read.kind === 'reopened') {
       const { u, i } = read.line;
       const back = new Set(i.map(idKey));
-      const isTheirs = between(orgs);
+      const isTheirs = orgsOfFile.between(orgs);
       for (const debt of owed.values()) {
         if (isTheirs(debt) && debt.paidBy === u && back.has(idKey(debt.target))) {
           delete debt.paidBy;
         }
       }
     } else if (read.kind === 'replaced') {
-      const keys = [...orgsOfFile.keysOf(orgs)];
+      const keys = orgsOfFile.keysOf(orgs);
       for (const [source, was, now] of read.line.m) {
         for (const orgsKey of keys) {
           const pair = kept.get(`${orgsKey}|${idKey(source)}`);
@@ -606,7 +631,7 @@ function readPairs(text: string): FileRead {
       personsLooked.set(orgs.key, of);
     } else if (read.kind === 'forget') {
       const gone = new Set(read.line.f.map(idKey));
-      const isTheirs = between(orgs);
+      const isTheirs = orgsOfFile.between(orgs);
       for (const [key, pair] of kept) {
         if (isTheirs(pair) && gone.has(idKey(pair.target))) kept.delete(key);
       }
@@ -615,16 +640,17 @@ function readPairs(text: string): FileRead {
       }
     }
   }
-  return { pairs: kept, owed, personsLooked };
+  return { pairs: kept, owed, personsLooked, orgs: orgsOfFile };
 }
 
 /** The pairs a file keeps between `orgs`, by the key of each source record, the last written last. */
 function pairsBetween(read: FileRead, orgs: SyncLinkOrgs): Map<string, KeptPair> {
-  const isTheirs = between(orgs);
+  const isTheirs = read.orgs.between(orgs);
   const pairs = new Map<string, KeptPair>();
   for (const pair of read.pairs.values()) {
     if (!isTheirs(pair)) continue;
-    // Kept twice, under its orgs' ids and under their names alone: the last stands.
+    // Kept twice, under its orgs' ids and under their names alone, or from a
+    // source before its refresh and since: the last stands.
     pairs.delete(idKey(pair.source));
     pairs.set(idKey(pair.source), pair);
   }
@@ -715,7 +741,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       text = await this.deps.readFile(this.fileOf(configId));
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-        return { pairs: new Map(), owed: new Map(), personsLooked: new Map() };
+        return readPairs('');
       }
       throw err;
     }
@@ -748,7 +774,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     for (const pair of pairsBetween(read, orgs).values()) {
       if (!pair.linked) created.set(idKey(pair.target), pair.source);
     }
-    const isTheirs = between(orgs);
+    const isTheirs = read.orgs.between(orgs);
     const byObject = new Map<string, SyncOwedLookup[]>();
     for (const debt of read.owed.values()) {
       const { o, target, field, parent, paidBy } = debt;
@@ -870,10 +896,11 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   broughtBack(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number> {
     const back = new Set(targetIds.map(idKey));
     return this.inTurn(configId, async () => {
-      const isTheirs = between(orgs, mayBeOfRemoval);
+      const read = await this.read(configId);
+      const isTheirs = read.orgs.between(orgs, mayBeOfRemoval);
       const byObject = new Map<KeptOrgs, Map<string, Array<[string, string]>>>();
       let again = 0;
-      for (const pair of (await this.read(configId)).pairs.values()) {
+      for (const pair of read.pairs.values()) {
         const { o, source, was } = pair;
         if (was === undefined || !back.has(idKey(was)) || !isTheirs(pair)) continue;
         const objects = byObject.get(pair.orgs) ?? new Map<string, Array<[string, string]>>();
@@ -898,8 +925,9 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   /** See {@link SyncIdMapStore.personsLooked}. */
   async personsLooked(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlySet<string>> {
     await this.queue;
-    const { personsLooked } = await this.read(configId);
-    return new Set([...personsLooked.values()].filter(between(orgs)).flatMap(({ c }) => [...c]));
+    const { personsLooked, orgs: named } = await this.read(configId);
+    const theirs = [...personsLooked.values()].filter(named.between(orgs));
+    return new Set(theirs.flatMap(({ c }) => [...c]));
   }
 
   /** See {@link SyncIdMapStore.notePersonsLooked}. */
@@ -929,9 +957,10 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     if (back.size === 0 || !runIdSchema.safeParse(runId).success) return Promise.resolve(0);
     return this.inTurn(configId, async () => {
       const named = new Map<KeptOrgs, Set<string>>();
-      const isTheirs = between(orgs, mayBeOfRemoval);
+      const read = await this.read(configId);
+      const isTheirs = read.orgs.between(orgs, mayBeOfRemoval);
       let reopened = 0;
-      for (const debt of (await this.read(configId)).owed.values()) {
+      for (const debt of read.owed.values()) {
         if (!isTheirs(debt)) continue;
         if (debt.paidBy !== runId || !back.has(idKey(debt.target))) continue;
         reopened++;
@@ -958,8 +987,9 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   ): Promise<SyncLinkPair[]> {
     await this.queue;
     const accounts = new Set(accountIds.map(idKey));
-    return [...(await this.read(configId)).pairs.values()]
-      .filter(between(orgs, mayBeOfRemoval))
+    const read = await this.read(configId);
+    return [...read.pairs.values()]
+      .filter(read.orgs.between(orgs, mayBeOfRemoval))
       .flatMap(({ source, target, person }): SyncLinkPair[] =>
         person !== undefined && accounts.has(idKey(person.account))
           ? [[source, target, person]]
@@ -974,8 +1004,9 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     return this.inTurn(configId, async () => {
       let forgotten = 0;
       const named = new Map<KeptOrgs, Set<string>>();
-      const isTheirs = between(orgs, mayBeOfRemoval);
-      for (const pair of (await this.read(configId)).pairs.values()) {
+      const read = await this.read(configId);
+      const isTheirs = read.orgs.between(orgs, mayBeOfRemoval);
+      for (const pair of read.pairs.values()) {
         if (!isTheirs(pair)) continue;
         const withAccount = pair.person !== undefined && gone.has(idKey(pair.person.account));
         if (!withAccount && !gone.has(idKey(pair.target))) continue;
@@ -993,25 +1024,38 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   }
 
   /**
-   * Say which orgs the two names of a run are, by their Organization Ids, of
-   * the pairs a version before 1.96.0 kept under these names alone: the run
-   * takes them for its own, and another alias of its orgs finds them from
-   * then on. Nothing is written when there are none, or no id is known.
+   * Say which orgs the two names of a run are, by their Organization Ids, when
+   * pairs are kept between them and no line says so: a version before 1.96.0
+   * kept the names alone, a run that copies nothing writes no pair under the
+   * aliases it was given, and a source refreshed goes by another id. The run
+   * takes these pairs for its own, and another alias of its orgs finds them
+   * from then on. Nothing is written when there are none, or no id is known.
    */
   sayOrgs(configId: string, orgs: SyncLinkOrgs): Promise<void> {
     const line = { ...betweenLine(orgs), n: true as const };
     if (line.si === undefined && line.ti === undefined) return Promise.resolve();
     return this.inTurn(configId, async () => {
-      const unsaid = [...(await this.namesOf(configId)).keys()].some(
-        (kept) =>
-          sameNames(kept, orgs) &&
-          betweenSameOrgs(kept, orgs) &&
-          ((line.si !== undefined && kept.sourceOrganizationId === undefined) ||
-            (line.ti !== undefined && kept.targetOrganizationId === undefined)),
+      const read = await this.read(configId);
+      const theirs = [...read.pairs.values()].filter(read.orgs.between(orgs));
+      const says = (one: SyncLinkOrgs): boolean =>
+        sameNames(one, orgs) &&
+        (line.si === undefined || idsAlike(one.sourceOrganizationId, line.si)) &&
+        (line.ti === undefined || idsAlike(one.targetOrganizationId, line.ti));
+      const unsaid = theirs.some(
+        ({ orgs: one }) =>
+          sameNames(one, orgs) &&
+          ((line.si !== undefined && one.sourceOrganizationId === undefined) ||
+            (line.ti !== undefined && one.targetOrganizationId === undefined)),
       );
-      if (!unsaid) return;
+      if (theirs.length === 0 || (!unsaid && read.orgs.all().some(says))) return;
       await this.deps.appendFile(this.fileOf(configId), `${JSON.stringify(line)}\n`);
     });
+  }
+
+  /** See {@link SyncLinkForgetter.withSources}. */
+  async withSources(configId: string, orgs: SyncLinkOrgs): Promise<SyncLinkOrgs> {
+    await this.queue;
+    return withSourcesBefore(orgs, (await this.read(configId)).orgs.all());
   }
 
   /**
@@ -1118,12 +1162,20 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         replaced.push({ ...betweenLine(orgs), o, m: [[source, was, target]] });
       }
     }
+    // The names of two orgs that no pair is kept under any more, first: they
+    // tell nothing of the lines after them, and still find the pairs kept
+    // under the others.
+    const paired = new Set(kept.map(({ orgs }) => orgs));
+    const met = read.orgs
+      .all()
+      .filter((one) => !paired.has(one) && one.sourceOrganizationId !== undefined)
+      .map((one) => ({ ...betweenLine(one), n: true as const }));
     const written = `${file}.${process.pid}.tmp`;
     const looked = [...read.personsLooked.values()].map(({ orgs, c }) => ({
       ...betweenLine(orgs),
       c: [...c],
     }));
-    const content = [...lines, ...replaced, ...paidBy.values(), ...looked]
+    const content = [...met, ...lines, ...replaced, ...paidBy.values(), ...looked]
       .map((line) => `${JSON.stringify(line)}\n`)
       .join('');
     await this.deps.writeFile(written, content);

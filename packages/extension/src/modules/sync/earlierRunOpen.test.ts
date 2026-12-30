@@ -283,9 +283,17 @@ describe('earlierRunsOpen', () => {
     // The panel, which names its orgs by that id.
     expect(from(source)).toHaveLength(1);
     expect(from('prod')).toHaveLength(1);
-    // The alias of another org since, whose records the run never copied.
-    expect(from('prod', other)).toEqual([]);
+    // The source refreshed since, whose records keep the ids of those the run copied.
+    expect(from('prod', other)).toHaveLength(1);
     expect(from('ci-prod')).toEqual([]);
+    // Then named by another alias: known by what the first one named.
+    expect(from('ci-prod', other)).toEqual([]);
+    const known = { sourcesBefore: [{ sourceOrgId: 'prod', sourceOrganizationId: other }] };
+    expect(
+      earlierRunsOpen(
+        input({ runs: [earlier], sourceOrgId: 'ci-prod', sourceOrganizationId: other, ...known }),
+      ),
+    ).toHaveLength(1);
   });
 
   it('leaves out the files it created, which no pair ever names, and the records its removal took', () => {
@@ -501,6 +509,8 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
       earlierRunOpenOf(earlierRuns(over), CONFIG, [{ objectApiName: 'Contact' }], new Map());
 
     expect((await open({ sourceOrganizationId: source })).refusal).toContain('holds 2 Contact');
+    const known = { sourcesBefore: [{ sourceOrgId: 'prod' }] };
+    expect((await open(known)).refusal).toContain('holds 2 Contact');
     expect(await open({ sourceOrganizationId: fakeId('00D', 2) })).toEqual({});
     expect(await open({})).toEqual({});
   });

@@ -68,7 +68,7 @@ const matchedOnName = (over: Partial<SyncRunKept> = {}): SyncRunKept =>
 function keysOf(
   runs: readonly SyncRunKept[],
   held: ReadonlyArray<Record<string, unknown>> = [{ Id: COPY, Name: 'Contrat Rosa Vega' }],
-  source: Pick<EarlierRuns, 'sourceOrganizationId'> = {},
+  source: Pick<EarlierRuns, 'sourceOrganizationId' | 'sourcesBefore'> = {},
 ) {
   const query = vi.fn(async (soql: string) =>
     held.filter((row) =>
@@ -188,6 +188,18 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
     // A file kept before, or an org that does not say: the alias alone tells.
     expect(await given()(other)).toBeUndefined();
     expect(await given(ORG)(kept())).toContain('run-1.ndjson');
+  });
+
+  it('knows a run of the source before it was refreshed, whose records keep their ids', async () => {
+    const [ORG, REFRESHED] = ['00D000000000001AAA', '00D000000000002AAA'];
+    const refused = (sourceOrgId: string, source: Partial<EarlierRuns>) =>
+      keysOf([kept({ sourceOrgId, sourceOrganizationId: ORG })], undefined, source).refusal();
+
+    expect(await refused('SRC', { sourceOrganizationId: REFRESHED })).toContain('run-1.ndjson');
+    const known = { sourcesBefore: [{ sourceOrgId: 'uat', sourceOrganizationId: REFRESHED }] };
+    expect(await refused('uat', { sourceOrganizationId: REFRESHED, ...known })).toContain(
+      'run-1.ndjson',
+    );
   });
 
   it('reads nothing of the target where no run says it rewrote the key', async () => {

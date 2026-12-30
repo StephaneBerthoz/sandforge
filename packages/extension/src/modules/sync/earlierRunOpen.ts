@@ -29,7 +29,7 @@ import {
   syncUndeletePlan,
   type SyncRunKept,
 } from './SyncRunCreations.js';
-import { sameSourceOrg } from './runOrganization.js';
+import { sameSourceOrg, type RunOrgs } from './runOrganization.js';
 import {
   THIS_HOST,
   writtenElsewhere,
@@ -84,6 +84,8 @@ export interface EarlierRuns {
    * another alias (`sameSourceOrg`).
    */
   sourceOrganizationId?: string;
+  /** What the source was to the runs before, where known ({@link RunOrgs.sourcesBefore}). */
+  sourcesBefore?: RunOrgs['sourcesBefore'];
   /** Whether a run is under way in this process: one being written is never open. */
   running?(runId: string): boolean;
   /**
@@ -113,6 +115,7 @@ export interface EarlierRunsInput {
   sourceOrgId: string;
   /** Its Organization Id, when known: see {@link EarlierRuns.sourceOrganizationId}. */
   sourceOrganizationId?: string;
+  sourcesBefore?: RunOrgs['sourcesBefore'];
   target: EarlierRuns['target'];
   /** The objects the run inserts. */
   inserts: readonly string[];
@@ -298,6 +301,7 @@ export async function earlierRunOpenOf(
     ...(earlierRuns.sourceOrganizationId !== undefined
       ? { sourceOrganizationId: earlierRuns.sourceOrganizationId }
       : {}),
+    ...(earlierRuns.sourcesBefore ? { sourcesBefore: earlierRuns.sourcesBefore } : {}),
     target: earlierRuns.target,
     inserts: inserts.map(({ objectApiName }) => objectApiName),
     pairs,

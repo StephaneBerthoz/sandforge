@@ -35,10 +35,15 @@ describe('cliEarlierRuns', () => {
 
   it('names the source by its Organization id beside the alias, when its session says it', () => {
     const source = '00D000000000009AAA';
-    expect(cliEarlierRuns(runs, undefined, 'TGT', undefined, source).sourceOrganizationId).toBe(
-      source,
-    );
+    expect(
+      cliEarlierRuns(runs, undefined, 'TGT', undefined, { sourceOrganizationId: source })
+        .sourceOrganizationId,
+    ).toBe(source);
     expect(cliEarlierRuns(runs, undefined, 'TGT')).not.toHaveProperty('sourceOrganizationId');
+    const sourcesBefore = [{ sourceOrgId: 'prod', sourceOrganizationId: source }];
+    expect(cliEarlierRuns(runs, undefined, 'TGT', undefined, { sourcesBefore })).toMatchObject({
+      sourcesBefore,
+    });
   });
 
   it('lists a run stopped during a call by its sweep first, then takes it back with it', () => {

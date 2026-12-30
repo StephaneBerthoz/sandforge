@@ -47,6 +47,26 @@ describe('asNamedBy', () => {
     ]);
   });
 
+  it('hands it what is of its source before a refresh, unless the one that answers has its own', () => {
+    const before = { ...IDS, sourceOrganizationId: REFRESHED };
+    const kept = [
+      entry('ci-prod>ci-uat', 'Account', 1, before),
+      entry('prod>uat', 'Contact', 2),
+      entry('ci-prod>ci-uat', 'Contact', 3, before),
+    ];
+
+    expect(ofRun(asNamedBy(kept, RUN, { keyOf }))).toEqual([
+      ['Account', 1],
+      ['Contact', 2],
+    ]);
+    // Under another alias of the source, by what that one named before.
+    const renamed = { ...RUN, sourceOrgId: 'eu', sourcesBefore: [{ sourceOrgId: 'ci-prod' }] };
+    expect(asNamedBy(kept, renamed, { keyOf }).map(({ sourceOrgId }) => sourceOrgId)).toEqual([
+      'eu',
+      'eu',
+    ]);
+  });
+
   it('leaves out what is of an org that had one of its names, unless asked where nothing stands for it', () => {
     const gone = { ...IDS, targetOrganizationId: REFRESHED };
     const kept = [

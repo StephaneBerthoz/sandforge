@@ -13,6 +13,7 @@ import {
   ACCEPT_UNREAD_CALL_DOES_SYNC,
   callWord,
 } from '../src/modules/sync/inFlightCall.js';
+import type { RunOrgs } from '../src/modules/sync/runOrganization.js';
 import {
   nodeSyncRunCreations,
   type SyncRunCreations,
@@ -35,17 +36,18 @@ import type { TypedTarget } from './targetKind.js';
  * @param alias - The alias `--target` was given.
  * @param store - The folder this run's saved configuration is kept in, which
  *   is theirs, for it to be told what a removal of them deletes.
- * @param sourceOrganizationId - The source's own id, when its session says it:
- *   the runs given it by another alias are known by it.
+ * @param source - The source's own id, when its session says it, and what it
+ *   was to the runs before: the runs given it by another alias are known by it.
  */
 export function cliEarlierRuns(
   kept: Pick<SyncRunCreations, 'list' | 'pathOf'> | undefined,
   typed: Pick<TypedTarget, 'id'> | undefined,
   alias: string,
   store?: string,
-  sourceOrganizationId?: string,
+  source: Pick<RunOrgs, 'sourceOrganizationId' | 'sourcesBefore'> = {},
 ): EarlierRuns {
   const runs = kept ?? nodeSyncRunCreations(journalDirOf());
+  const { sourceOrganizationId, sourcesBefore } = source;
   return {
     list: () => runs.list(),
     pathOf: (runId) => runs.pathOf(runId),
@@ -54,6 +56,7 @@ export function cliEarlierRuns(
       ...(typed ? { targetOrganizationId: typed.id } : {}),
     },
     ...(sourceOrganizationId !== undefined ? { sourceOrganizationId } : {}),
+    ...(sourcesBefore ? { sourcesBefore } : {}),
     wayOut: (file, whys, _ended, calls = []) => {
       const removal =
         `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}` +

@@ -55,29 +55,41 @@ export function sameOrg(a: OrgNamed, b: OrgNamed): boolean {
 }
 
 /**
- * Whether what is kept under two names is of one org: {@link sameOrg}, or one
- * org of the page's registry, whichever ids it answered with. A refresh marks,
- * or forgets, what was kept of it before (`SyncConfigStore.forgetOrg`).
+ * Whether what is kept under two names of a target is of one org:
+ * {@link sameOrg}, or one org of the page's registry, whichever ids it
+ * answered with. A refresh marks, or forgets, what was kept of it before
+ * (`SyncConfigStore.forgetOrg`).
  */
-function keptOfOne(a: OrgNamed, b: OrgNamed): boolean {
+function sameTarget(a: OrgNamed, b: OrgNamed): boolean {
   return sameOrg(a, b) || (a.name === b.name && ORGANIZATION_ID.test(a.name));
 }
 
 /** A run's source, by the names its file gives it. */
-type RunSource = Pick<SyncRunKept, 'sourceOrgId' | 'sourceOrganizationId'>;
+export type SourceNamed = Pick<SyncRunKept, 'sourceOrgId' | 'sourceOrganizationId'>;
+
+/** A run's source, with what it was to the runs before it, where that is known. */
+type RunSource = SourceNamed & Pick<RunOrgs, 'sourcesBefore'>;
 
 /**
- * Whether two runs read the same org: the records a run copied from an org
- * under one alias are those another run reads from it under a second one.
+ * Whether two runs read the same source: the same org, whatever aliases it
+ * was given, or the one an alias names now in place of the one before. A
+ * sandbox refreshed holds the records of the org it copies under their ids:
+ * those an earlier run copied are among those it reads, and their copies stand
+ * in the target. Taken for another source, it had every one of them copied a
+ * second time.
  */
 export function sameSourceOrg(a: RunSource, b: RunSource): boolean {
-  return sameOrg(sourceOf(a), sourceOf(b));
+  return sourcesOf(a).some((one) =>
+    sourcesOf(b).some((other) => one.name === other.name || sameOrg(one, other)),
+  );
 }
 
-const sourceOf = ({ sourceOrgId, sourceOrganizationId }: RunSource): OrgNamed => ({
+const sourceOf = ({ sourceOrgId, sourceOrganizationId }: SourceNamed): OrgNamed => ({
   name: sourceOrgId,
   id: sourceOrganizationId,
 });
+
+const sourcesOf = (run: RunSource): OrgNamed[] => [run, ...(run.sourcesBefore ?? [])].map(sourceOf);
 
 /**
  * The two orgs a saved configuration ran between, by the names the run gave
@@ -89,6 +101,12 @@ export interface RunOrgs {
   sourceOrganizationId?: string;
   targetOrgId: string;
   targetOrganizationId?: string;
+  /**
+   * Of a run about to begin, or a removal: what its source was to the runs of
+   * the configuration before it, its other aliases and the orgs these named
+   * ({@link withSourcesBefore}). Never kept.
+   */
+  sourcesBefore?: readonly SourceNamed[];
 }
 
 const targetOf = ({ targetOrgId, targetOrganizationId }: RunOrgs): OrgNamed => ({
@@ -97,27 +115,50 @@ const targetOf = ({ targetOrgId, targetOrganizationId }: RunOrgs): OrgNamed => (
 });
 
 /**
- * Whether two runs went from the same org to the same org ({@link keptOfOne}
- * of each). Told by their names alone, a configuration run again under another
- * alias of its two orgs found nothing of what its runs had written, and wrote
- * it all a second time.
+ * Whether two runs went from the same source ({@link sameSourceOrg}) to the
+ * very same target. Told by their names alone, a configuration run again under
+ * another alias of its two orgs found nothing of what its runs had written,
+ * and wrote it all a second time.
  */
 export function betweenSameOrgs(a: RunOrgs, b: RunOrgs): boolean {
-  return keptOfOne(sourceOf(a), sourceOf(b)) && keptOfOne(targetOf(a), targetOf(b));
+  return sameSourceOrg(a, b) && sameTarget(targetOf(a), targetOf(b));
+}
+
+/**
+ * `orgs` with what their source was before, as `kept` tells it of the runs
+ * into the same target: each alias the org had, each org an alias of it named,
+ * and theirs in turn. A source refreshed under one alias, then named by
+ * another, is found by what the runs between the two said. `orgs` itself when
+ * there is nothing to add.
+ */
+export function withSourcesBefore(orgs: RunOrgs, kept: readonly RunOrgs[]): RunOrgs {
+  const left = new Set(kept.filter((one) => sameTarget(targetOf(one), targetOf(orgs))));
+  let known = orgs;
+  for (let size = -1; size !== left.size;) {
+    size = left.size;
+    for (const one of left) {
+      if (!sameSourceOrg(known, one)) continue;
+      left.delete(one);
+      const { name, id } = sourceOf(one);
+      if (sourcesOf(known).some((source) => source.name === name && source.id === id)) continue;
+      const before = { sourceOrgId: name, ...idsBesideNames({ source: id }) };
+      known = { ...known, sourcesBefore: [...(known.sourcesBefore ?? []), before] };
+    }
+  }
+  return known;
 }
 
 /**
  * Whether what is kept between two orgs may be what a removal of a run
  * between `run`'s took: the same target, and a source not known to be another
- * org, the run's file or its summary having kept its Organization Id since
+ * one, the run's file or its summary having kept its Organization Id since
  * 1.96.0 alone. A removal goes by the ids of the target's records, gone from
  * it whatever their source is called.
  */
 export function mayBeOfRemoval(kept: RunOrgs, run: RunOrgs): boolean {
-  if (!keptOfOne(targetOf(kept), targetOf(run))) return false;
-  const [source, removed] = [sourceOf(kept), sourceOf(run)];
-  const known = idOf(source) !== undefined && idOf(removed) !== undefined;
-  return !known || keptOfOne(source, removed);
+  if (!sameTarget(targetOf(kept), targetOf(run))) return false;
+  const known = idOf(sourceOf(kept)) !== undefined && idOf(sourceOf(run)) !== undefined;
+  return !known || sameSourceOrg(kept, run);
 }
 
 /** Whether two runs named their orgs alike, whichever orgs these were. */

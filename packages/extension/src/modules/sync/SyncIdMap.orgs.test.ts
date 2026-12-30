@@ -87,6 +87,85 @@ describe('the orgs the pairs of a configuration are kept between', () => {
     expect([...(await map.load('cfg-1', RENAMED)).values()]).toEqual([pair(1)[1]]);
   });
 
+  describe('from a source refreshed since, whose records keep their ids', () => {
+    const since: RunOrgs = { ...NAMED, sourceOrganizationId: org(4) };
+    const sinceRenamed: RunOrgs = { ...since, sourceOrgId: 'ci-prod', targetOrgId: 'ci-uat' };
+
+    it('are found under the alias it keeps, and the last copy of a record stands', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record('cfg-1', NAMED, 'Account', [pair(1), pair(2)]);
+
+      expect(await keys(since)).toEqual([key(1), key(2)]);
+      // Not under one it never had, nor into another target.
+      expect(await keys({ ...since, sourceOrgId: 'eu' })).toEqual([]);
+      expect(await keys({ ...since, targetOrganizationId: org(3) })).toEqual([]);
+
+      await map.record('cfg-1', since, 'Account', [[pair(1)[0], fakeId('001', 950)]]);
+      expect([...(await map.load('cfg-1', since))]).toEqual([
+        [key(2), pair(2)[1]],
+        [key(1), fakeId('001', 950)],
+      ]);
+    });
+
+    it('are found under its other aliases once a run under the first said which org it named', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record('cfg-1', NAMED, 'Account', [pair(1)]);
+      expect(await keys(sinceRenamed)).toEqual([]);
+
+      await map.sayOrgs('cfg-1', since);
+
+      expect(lines().at(-1)).toEqual({ s: 'prod', t: 'uat', si: org(4), ti: org(2), n: true });
+      expect(await keys(sinceRenamed)).toEqual([key(1)]);
+      expect((await map.withSources('cfg-1', sinceRenamed)).sourcesBefore).toEqual([
+        { sourceOrgId: 'prod', sourceOrganizationId: org(4) },
+        { sourceOrgId: 'prod', sourceOrganizationId: org(1) },
+      ]);
+      // Said once.
+      await map.sayOrgs('cfg-1', since);
+      expect(lines()).toHaveLength(2);
+    });
+
+    it('are found when it was refreshed under an alias a run copied nothing under', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record('cfg-1', NAMED, 'Account', [pair(1)]);
+      await map.sayOrgs('cfg-1', RENAMED);
+
+      expect(await keys(sinceRenamed)).toEqual([key(1)]);
+    });
+
+    it('are found so through a compaction, which writes them once', async () => {
+      const map = new SyncIdMap({ ...depsOf(nodeSyncIdMap(dir)), compactBytes: 1 });
+      await map.record('cfg-1', NAMED, 'Account', [pair(1)]);
+      await map.sayOrgs('cfg-1', since);
+      await map.record('cfg-1', sinceRenamed, 'Account', [pair(2)]);
+
+      const written = lines();
+      expect(written.map((line) => [line.s, line.si, line.n])).toEqual([
+        ['prod', org(4), true],
+        ['prod', org(1), undefined],
+        ['ci-prod', org(4), undefined],
+      ]);
+      expect(await keys(sinceRenamed)).toEqual([key(1), key(2)]);
+      expect(await keys(NAMED)).toEqual([key(1), key(2)]);
+    });
+
+    it('owe it a lookup, paid under another of its aliases, and are forgotten with a run of before', async () => {
+      const map = nodeSyncIdMap(dir);
+      const owed = { target: pair(1)[1], field: 'ParentId', parent: fakeId('001', 5) };
+      await map.record('cfg-1', NAMED, 'Account', [pair(1)], false, [owed]);
+      await map.sayOrgs('cfg-1', since);
+      const of = async (orgs: RunOrgs) => (await map.owed('cfg-1', orgs)).get('Account') ?? [];
+      expect(await of(since)).toHaveLength(1);
+
+      await map.settleOwed('cfg-1', sinceRenamed, 'Account', [owed]);
+      expect(await of(NAMED)).toEqual([]);
+
+      await map.record('cfg-1', sinceRenamed, 'Account', [pair(2)]);
+      expect(await map.forget('cfg-1', NAMED, [pair(1)[1], pair(2)[1]])).toBe(2);
+      expect(await keys(since)).toEqual([]);
+    });
+  });
+
   it('are found under their names alone where an earlier version kept no id', async () => {
     keptByName({ s: 'prod', t: 'uat', o: 'Account', p: [pair(1)] });
 

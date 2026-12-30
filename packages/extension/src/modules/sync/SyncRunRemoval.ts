@@ -829,8 +829,12 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // and under each org's own id.
   const configs = input.configs;
   if (configs && gone.size > 0 && configs.isSaved(run.configId)) {
-    const orgs = configOrgsOf(run);
     try {
+      const between = configOrgsOf(run);
+      const known = await input.links
+        ?.withSources?.(run.configId, between)
+        .catch((): undefined => undefined);
+      const orgs = known ?? between;
       const filesGone = plan
         .filter((object) => SYNC_FILE_OBJECTS.includes(object.objectApiName))
         .flatMap(({ ids }) => ids.filter((id) => gone.has(id)));

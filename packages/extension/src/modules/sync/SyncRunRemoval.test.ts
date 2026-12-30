@@ -263,6 +263,29 @@ describe('removeSyncRun', () => {
     });
   });
 
+  it('has it told by what its source was to the runs before, and by the run’s own names where its pairs cannot say', async () => {
+    const orgs = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+    const known = { ...orgs, sourcesBefore: [{ sourceOrgId: 'prod' }] };
+    for (const [withSources, told] of [
+      [async () => known, known],
+      [() => Promise.reject(new Error('EIO')), orgs],
+    ] as const) {
+      const saved = configs();
+      const { notes } = await removeSyncRun({
+        run: run(),
+        org: target(),
+        includeChanged: false,
+        store: stateStore(),
+        configs: saved,
+        links: { withSources, forget: async () => 0 },
+      });
+
+      expect(saved.forgetFiles.mock.calls[0]?.[1]).toEqual(told);
+      expect(saved.markRemoved.mock.calls[0]?.[1]).toEqual(told);
+      expect(notes).toEqual([]);
+    }
+  });
+
   it('leaves a configuration no longer saved alone', async () => {
     const gone = configs(false);
 

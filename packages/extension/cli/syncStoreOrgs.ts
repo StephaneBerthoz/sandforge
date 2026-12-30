@@ -7,7 +7,8 @@
  * of the records they copied, watermarks, copied files — is kept under these
  * aliases and under the Organization Id of each org, which it is found again
  * by: an org signed in again under another alias had its configuration copy
- * everything a second time.
+ * everything a second time. So is a source refreshed since, by the alias it
+ * keeps, its records being those of the org it copies.
  */
 
 import { existsSync } from 'node:fs';
@@ -63,24 +64,28 @@ export interface StoreOrgsInput {
  * the ids beside it, so that another alias finds it from then on. A run that
  * finds no pair of its two orgs says which it leaves aside: those such a
  * version kept under other aliases, which nothing tells to be of the same
- * orgs, with the line to run first; and those of an org one of the aliases
- * named before, a sandbox refreshed since. An insert copies again what they
- * say was copied, which a run told by the aliases alone did not do.
+ * orgs, with the line to run first; and those of the target its alias named
+ * before, a sandbox refreshed since. An insert copies again what they say was
+ * copied, which a run told by the aliases alone did not do.
+ *
+ * @returns The orgs of the line, with what its source was to the runs before.
  */
-export async function storeKnowsOrgs(input: StoreOrgsInput): Promise<void> {
+export async function storeKnowsOrgs(input: StoreOrgsInput): Promise<RunOrgs> {
   const { store, configs, configId, orgs, dryRun, say } = input;
   const pairs = nodeSyncIdMap(store);
   const kept = existsSync(join(store, SYNC_LINKS_DIR));
+  let known = orgs;
   try {
-    if (!dryRun) {
-      if (kept) await pairs.sayOrgs(configId, orgs);
-      configs.sayOrgs(configId, orgs);
+    if (!dryRun && kept) await pairs.sayOrgs(configId, orgs);
+    if (kept) known = await pairs.withSources(configId, orgs);
+    if (!dryRun) configs.sayOrgs(configId, known);
+    if (kept) {
+      for (const line of leftAsideLines(configId, known, await pairs.namesOf(configId))) say(line);
     }
-    if (!kept) return;
-    for (const line of leftAsideLines(configId, orgs, await pairs.namesOf(configId))) say(line);
   } catch (err: unknown) {
     say(`which orgs ${store} keeps records of could not be read: ${extractErrorMessage(err)}`);
   }
+  return known;
 }
 
 /** What a run that finds none of its pairs says of those the store keeps, which it leaves aside. */
@@ -114,9 +119,8 @@ export function leftAsideLines(
   if (before.length > 0) {
     lines.push(
       `configuration ${configId}: ${count(before)} record(s) of its earlier runs were copied ` +
-        `when ${orgs.sourceOrgId} or ${orgs.targetOrgId} named another org, one refreshed or ` +
-        'signed in again since: they are not of the two orgs of this line, whose records an ' +
-        'insert copies, those among them too',
+        `into the org ${orgs.targetOrgId} named before, one refreshed or signed in again since: ` +
+        'an insert copies every record it reads into the one it names now',
     );
   }
   return lines;

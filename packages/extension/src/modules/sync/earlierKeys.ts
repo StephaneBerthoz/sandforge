@@ -251,10 +251,11 @@ export class EarlierKeys {
   /** The runs between the two orgs, the first one first; none when their folder cannot be read. */
   private runs(): Promise<readonly SyncRunKept[]> {
     const { runs } = this.reads;
-    const { sourceOrganizationId } = runs;
+    const { sourceOrganizationId, sourcesBefore } = runs;
     const source = {
       sourceOrgId: this.config.sourceOrgId,
       ...(sourceOrganizationId !== undefined ? { sourceOrganizationId } : {}),
+      ...(sourcesBefore ? { sourcesBefore } : {}),
     };
     return (this.listed ??= runs.list().then(
       (kept) =>

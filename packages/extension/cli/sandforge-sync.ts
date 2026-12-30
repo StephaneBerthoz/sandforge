@@ -2475,8 +2475,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     ...(config.keepContactPoints === true ? { keepContactPoints: true as const } : {}),
   });
   // The orgs of the line, as a saved configuration's store keeps what its runs wrote.
-  const orgs = orgsOfLine(args, sourceSession, targetSession, typed);
-  const { store } = args;
+  let orgs = orgsOfLine(args, sourceSession, targetSession, typed);
+  const { store, dryRun } = args;
   const pairs =
     saved && store !== undefined
       ? savedConfigIdMap(nodeSyncIdMap(store), (configId) => saved.isSaved(configId), {
@@ -2485,8 +2485,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         })
       : undefined;
   if (saved && store !== undefined) {
-    const { dryRun } = args;
-    await storeKnowsOrgs({ store, configs: saved, configId: config.id, orgs, dryRun, say });
+    orgs = await storeKnowsOrgs({ store, configs: saved, configId: config.id, orgs, dryRun, say });
   }
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the target says, and only an object settled by date waits for it,
@@ -3088,7 +3087,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       typed,
       args.target,
       saved && args.store !== undefined ? resolvePath(args.store) : undefined,
-      sourceSession.orgId,
+      orgs,
     ),
     onKeysToLeave: (keys) => keysToLeaveLines(keys).forEach((line) => say(`anonymize: ${line}`)),
     ...(fileDeps ? { files: fileDeps } : {}),
