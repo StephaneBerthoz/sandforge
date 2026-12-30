@@ -4811,7 +4811,7 @@
       "gdprStandard": "Standard GDPR compliance: anonymize personal data fields across common Salesforce objects.",
       "ccpaCalifornia": "CCPA compliance: anonymize consumer personal information per California privacy regulations.",
       "hipaaHealth": "HIPAA compliance: de-identify protected health information (PHI) in healthcare Salesforce orgs.",
-      "sandboxScrub": "General-purpose sandbox data scrubbing: mask all PII for safe development use.",
+      "sandboxScrub": "General-purpose sandbox data scrubbing: masks the personal data of the fields it names, for safe development use.",
       "gdprComplete": "GDPR Standard, plus the other personal fields of contacts, leads and cases: other phones, fax, birthdate, other address, coordinates, assistant, web requester, and descriptions redacted. Middle names, states and countries stay."
     },
     "asCode": {

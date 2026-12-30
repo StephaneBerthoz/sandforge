@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, it, expect } from 'vitest';
 import { TEMPLATE_FIELD_PATTERN, savedTemplateRuleSchema } from '@sandforge/shared';
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
@@ -241,6 +244,17 @@ describe('the masking templates that ship', () => {
     for (const [where, rule] of truncations) {
       expect(rule.config?.truncateLength ?? 0, where).toBeGreaterThan(0);
     }
+  });
+
+  it('promises for no template more than the fields it names, on the page as here', () => {
+    const { shipped } = (
+      JSON.parse(
+        readFileSync(join(__dirname, '../../../../webview/src/i18n/locales/en.json'), 'utf8'),
+      ) as { dataops: { shipped: Record<string, string> } }
+    ).dataops;
+    const said = ANONYMIZATION_TEMPLATES.map(({ description }) => description);
+    expect(said.filter((words) => /\b(?:all|every|any)\b/i.test(words))).toEqual([]);
+    expect(Object.values(shipped).sort()).toEqual([...said].sort());
   });
 
   it('carries no salt: the run supplies the key a hash is made with', () => {

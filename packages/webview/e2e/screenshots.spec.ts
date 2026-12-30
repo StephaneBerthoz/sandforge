@@ -530,7 +530,8 @@ const MOCK_MASKING_TEMPLATES = {
     {
       id: 'tpl-sandbox-scrub',
       name: 'Sandbox Data Scrub',
-      description: 'General-purpose sandbox data scrubbing: mask all PII for safe development use.',
+      description:
+        'General-purpose sandbox data scrubbing: masks the personal data of the fields it names, for safe development use.',
       complianceFramework: 'custom',
       rules: [maskingRule('Contact.FirstName', 'fake', 'Fake first name.')],
     },
