@@ -60,6 +60,28 @@ export interface RemovalSubject {
   muted?: z.infer<typeof runMuteSchema>;
 }
 
+/** The records a run wrote, as its removal reads them. */
+type RecordsWritten = Pick<SyncRunKept, 'created' | 'overwritten' | 'deleted' | 'changedAsItWrote'>;
+
+/**
+ * What a run's summary names of the records it wrote, as its removal reads
+ * them: the objects of which it names some, and those someone changed as it
+ * wrote, which the removal leaves.
+ */
+export function recordsOfSummary(
+  said: (Omit<RecordsWritten, 'created'> & { objects: RecordsWritten['created'] }) | undefined,
+): RecordsWritten {
+  const naming = <T extends { ids: readonly string[] }>(objects: readonly T[] = []): T[] =>
+    objects.filter(({ ids }) => ids.length > 0);
+  const [overwritten, deleted] = [naming(said?.overwritten), naming(said?.deleted)];
+  return {
+    created: naming(said?.objects),
+    ...(overwritten.length > 0 ? { overwritten } : {}),
+    ...(deleted.length > 0 ? { deleted } : {}),
+    ...(said?.changedAsItWrote ? { changedAsItWrote: said.changedAsItWrote } : {}),
+  };
+}
+
 /**
  * Where a removal keeps what it left on the run's records, beside the summary
  * — `run.removals.json` for `run.json` — never the summary itself.

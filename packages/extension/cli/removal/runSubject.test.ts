@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { nodeSyncRunCreations, type SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
 import { writtenEarlier } from '../../src/test/writtenBy.js';
 import {
+  recordsOfSummary,
   removalsPathOf,
   subjectOfRunFile,
   subjectOfSummary,
@@ -49,6 +50,36 @@ function stubExit(): { code: () => number | undefined; stderr: () => string } {
   }) as never);
   return { code: () => code, stderr: () => stderr };
 }
+
+describe('the records a summary names of its run', () => {
+  const [A, B] = ['001000000000001AAA', '001000000000002AAA'];
+
+  it('are those of each object it names some of, and those someone changed as it wrote', () => {
+    const backup = 'sync-before-run-1';
+    expect(
+      recordsOfSummary({
+        objects: [
+          { objectApiName: 'Account', ids: [A] },
+          { objectApiName: 'Contact', ids: [] },
+        ],
+        overwritten: [
+          { objectApiName: 'Account', backup, ids: [B] },
+          { objectApiName: 'Contact', backup, ids: [] },
+        ],
+        deleted: [{ objectApiName: 'Contact', ids: [] }],
+        changedAsItWrote: [B],
+      }),
+    ).toEqual({
+      created: [{ objectApiName: 'Account', ids: [A] }],
+      overwritten: [{ objectApiName: 'Account', backup, ids: [B] }],
+      changedAsItWrote: [B],
+    });
+  });
+
+  it('are none of a summary that says nothing it created', () => {
+    expect(recordsOfSummary(undefined)).toEqual({ created: [] });
+  });
+});
 
 describe('the run a removal takes back', () => {
   let dir: string;

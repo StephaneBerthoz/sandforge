@@ -142,6 +142,7 @@ import { sweepListLeaves, sweepListStaysLine } from './removal/previewStays.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
 import { earlierRunsBeside, notToldApartLines, writtenAgainLines } from './removal/runsBeside.js';
 import {
+  recordsOfSummary,
   subjectOfRunFile,
   subjectOfSummary,
   type RemovalSubject,
@@ -4005,14 +4006,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...(created?.lastWriteAt ? { lastWriteAt: created.lastWriteAt } : {}),
     ...(created?.pauses ? { pauses: created.pauses } : {}),
     ...(created?.matchFields ? { matchFields: created.matchFields } : {}),
-    created: (created?.objects ?? []).filter((object) => object.ids.length > 0),
-    ...((created?.overwritten ?? []).some((object) => object.ids.length > 0)
-      ? { overwritten: (created?.overwritten ?? []).filter((object) => object.ids.length > 0) }
-      : {}),
-    ...(created?.changedAsItWrote ? { changedAsItWrote: created.changedAsItWrote } : {}),
-    ...((created?.deleted ?? []).some((object) => object.ids.length > 0)
-      ? { deleted: (created?.deleted ?? []).filter((object) => object.ids.length > 0) }
-      : {}),
+    ...recordsOfSummary(created),
     ...(created?.notComingBack ? { notComingBack: created.notComingBack } : {}),
     ...(created?.relationsKept ? { relationsKept: created.relationsKept } : {}),
     ...(removal ? { removal } : {}),
