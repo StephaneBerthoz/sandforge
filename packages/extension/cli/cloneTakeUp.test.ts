@@ -15,7 +15,7 @@ import {
   leftToTakeUp,
   removalNotKept,
   stoppedByJournal,
-  stoppedOnAnErrorLine,
+  stoppedOnAnErrorLines,
   targetLostLine,
   type UnkeptSaid,
 } from './cloneTakeUp.js';
@@ -212,19 +212,21 @@ describe('how a clone whose rows were not all sent goes on', () => {
 });
 
 describe('a clone an error ended once it had written', () => {
-  it('names what deletes what it created, its summary when it keeps one, and what takes it up', () => {
+  it('names what deletes what it created, its summary when it keeps one, what takes it up, then why on one line', () => {
     const journal = '/runs/my clones/run-1.ndjson';
+    const fault = new Error('a fault\nin two lines');
 
-    expect(stoppedOnAnErrorLine(undefined, journal)).toBe(
+    expect(stoppedOnAnErrorLines(fault, undefined, journal)).toEqual([
       `the clone stopped on an error; what it created is kept in ${journal}, and --remove ` +
         `${typedWord(journal)} deletes it; the same line with --resume ${typedWord(journal)} ` +
         'writes what is left, and nothing twice',
-    );
-    expect(stoppedOnAnErrorLine('/tmp/clone.json', undefined)).toBe(
+      'failed: a fault in two lines',
+    ]);
+    expect(stoppedOnAnErrorLines(fault, '/tmp/clone.json', undefined)[0]).toBe(
       'the clone stopped on an error; what it created is kept in /tmp/clone.json, and --remove ' +
         '/tmp/clone.json deletes it',
     );
-    expect(stoppedOnAnErrorLine(undefined, undefined)).toContain(
+    expect(stoppedOnAnErrorLines(fault, undefined, undefined)[0]).toContain(
       'given that summary saved to a file (--json)',
     );
   });

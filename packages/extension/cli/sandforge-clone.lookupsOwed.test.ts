@@ -12,8 +12,10 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
+import { ForgeExecutor } from '../src/modules/forge/ForgeExecutor.js';
 import { callsOutIn } from '../src/modules/sync/callsOut.js';
 import { typedWord } from './invocation.js';
+import { failureAnswer } from './jsonFailure.js';
 import { main } from './sandforge-clone';
 
 /*
@@ -368,6 +370,64 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
       expect(target.inserted).toEqual([]);
       expect(target.updated).toEqual([{ Id: REPORT_THERE, ReportsToId: BOSS_THERE }]);
       expect(said.filter((line) => line.startsWith('still to set: '))).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['in its summary', []],
+    ['with --json', ['--json']],
+  ])(
+    'says of a run a fault ended past its second object what it wrote and left to set, why, and how it goes on, %s',
+    async (_, mode) => {
+      // It ended on "FATAL:" and the frames of the stack, and named neither
+      // what it had written nor the journal that takes it up.
+      const passes = ForgeExecutor.prototype as unknown as {
+        toldOfRefusedLookups(state: unknown): object;
+      };
+      const told = passes.toldOfRefusedLookups;
+      const fault = vi.spyOn(passes, 'toldOfRefusedLookups').mockImplementation(function (
+        this: unknown,
+        state,
+      ) {
+        if (target.inserted.includes('Contact'))
+          throw new Error('the read of the pass broke\nin two lines');
+        return Reflect.apply(told, this, [state]) as object;
+      });
+      const summary = join(dir, 'summary.json');
+
+      expect(await clone('--summary', summary, ...mode)).toBe(1);
+
+      const journal = journalSaid();
+      expect(said.join('\n')).not.toMatch(/FATAL|\n\s+at /);
+      expect(said.slice(-3)).toEqual([
+        `still to set: Contact.ReportsToId on 1 record(s): ${REPORT_THERE}`,
+        `the clone stopped on an error; what it created is kept in ${summary}, and --remove ` +
+          `${typedWord(summary)} deletes it; the same line with --resume ${typedWord(journal)} ` +
+          'writes what is left, and nothing twice',
+        'failed: the read of the pass broke in two lines',
+      ]);
+      expect(said.join('\n')).toContain('status:  failure');
+      const done = {
+        journal,
+        error: expect.stringContaining('the read of the pass broke'),
+        result: { status: 'failure', successCount: 3 },
+      };
+      expect(JSON.parse(readFileSync(summary, 'utf8'))).toMatchObject(done);
+      // Its answer, written as it exits: why, then the same summary.
+      expect(said.filter((line) => line.startsWith('{'))).toEqual([]);
+      expect(
+        failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: said.join('\n') }),
+      ).toMatchObject({
+        refused: { code: 'FAILED', message: 'failed: the read of the pass broke in two lines' },
+        ...done,
+      });
+
+      // The line given sets the lookup, and writes nothing else.
+      fault.mockRestore();
+      target.inserted.length = 0;
+      expect(await clone('--resume', journal)).toBe(0);
+      expect(target.inserted).toEqual([]);
+      expect(target.updated).toEqual([{ Id: REPORT_THERE, ReportsToId: BOSS_THERE }]);
     },
   );
 });

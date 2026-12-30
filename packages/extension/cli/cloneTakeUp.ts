@@ -30,6 +30,7 @@ import { commandOf, typedWord } from './invocation.js';
 import { relayedByAnEnvironment } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
 import { fieldOnRecords, valuesSetSinceLines } from './valuesSetSince.js';
+import { saidLine } from './saidLine.js';
 
 /** What there is to do about a disk that takes no more of a run's journal. */
 const MAKE_ROOM = 'Free some space on that disk, or let your user write in that folder';
@@ -211,11 +212,11 @@ export function interruptedLine(
   journal: string | undefined,
 ): string {
   return (
+    'interrupted: the clone stopped before it was through; ' +
     (summaryPath
-      ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it ` +
-        `created, and --remove ${typedWord(summaryPath)} deletes it`
-      : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
-        'created, and --remove deletes it, given that summary saved to a file (--json)') +
+      ? `${summaryPath} says what it created, and --remove ${typedWord(summaryPath)} deletes it`
+      : 'the summary above says what it created, and --remove deletes it, given that summary ' +
+        'saved to a file (--json)') +
     // An environment never takes a run up: its next apply takes it back.
     (journal === undefined || relayedByAnEnvironment()
       ? ''
@@ -224,11 +225,24 @@ export function interruptedLine(
 }
 
 /**
- * The line of a clone an error ended once it had written: what deletes what it
- * created, and what takes it up. The error alone was said, under its stack,
- * and the journal was named only as the run began.
+ * What a clone an error ended once it had written says last: what deletes what
+ * it created and what takes it up, then why, on one line, where its answer
+ * reads it (`jsonFailure.ts`). The error alone was said, after "FATAL:" and
+ * over the frames of its stack, and the journal was named only as the run began.
  */
-export function stoppedOnAnErrorLine(
+export function stoppedOnAnErrorLines(
+  failure: unknown,
+  summaryPath: string | undefined,
+  journal: string | undefined,
+): string[] {
+  return [
+    stoppedOnAnErrorLine(summaryPath, journal),
+    `failed: ${saidLine(extractErrorMessage(failure))}`,
+  ];
+}
+
+/** What deletes what a clone an error ended had created, and what takes it up. */
+function stoppedOnAnErrorLine(
   summaryPath: string | undefined,
   journal: string | undefined,
 ): string {
@@ -242,7 +256,7 @@ export function stoppedOnAnErrorLine(
   return (
     `the clone stopped on an error; what it created is kept in ${kept}, and ` +
     `--remove ${typedWord(kept)} deletes it` +
-    (journal === undefined
+    (journal === undefined || relayedByAnEnvironment()
       ? ''
       : `; the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice`)
   );

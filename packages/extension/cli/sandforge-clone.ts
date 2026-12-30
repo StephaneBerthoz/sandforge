@@ -91,7 +91,7 @@ import {
   notReachedOf,
   setSinceLines,
   stoppedByJournal,
-  stoppedOnAnErrorLine,
+  stoppedOnAnErrorLines,
   targetLostLine,
   uncertainRetryAt,
 } from './cloneTakeUp.js';
@@ -8472,9 +8472,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...notReachedOf(graph, reached),
     };
     const byTheUser = cancelled;
-    // Its target gone part way, or its journal full, the run says what it wrote
-    // as a cancelled one does, and how it is taken up: a stack trace said neither.
-    if (partial && (byTheUser || unkept || err instanceof ForgeTargetLostError)) {
+    // Its target gone part way, its journal full, or failed once it had
+    // written, the run says what it wrote as a cancelled one does, and how it
+    // is taken up: a stack trace said neither. One that failed having written
+    // nothing leaves nothing to delete, and is said as the fault it is.
+    const aFault = !byTheUser && !unkept && !(err instanceof ForgeTargetLostError);
+    if (partial && (!aFault || (wrote && !args.dryRun))) {
       const said = byTheUser
         ? { interrupted: true as const }
         : unkept
@@ -8486,39 +8489,33 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         unkept,
       );
       keepSummary(document);
-      if (args.json) {
-        process.stdout.write(JSON.stringify(document, null, 2) + '\n');
-      } else {
-        console.log(`\nstatus:  ${status}`);
-        for (const line of summaryLines(partial, args.dryRun, args.readCeiling))
-          console.log(saidLine(line));
-        for (const line of historyLeftLines(partial.historyLeft, args.target))
-          console.log(saidLine(line));
+      // The answer of a fault gives why under `refused`, then this summary: it is
+      // written as the clone exits, and read before then on stderr.
+      if (aFault) noteDoneBefore(document);
+      else if (args.json) process.stdout.write(JSON.stringify(document, null, 2) + '\n');
+      if (aFault || !args.json) {
+        say(`\nstatus:  ${status}`);
+        for (const line of summaryLines(partial, args.dryRun, args.readCeiling)) say(line);
+        for (const line of historyLeftLines(partial.historyLeft, args.target)) say(line);
       }
       if (unkept) process.stderr.write(`${refusedLine(unkept)}\n`);
       for (const line of leftAtTheStop(partial, args.target)) say(line);
-      say(
-        byTheUser
-          ? interruptedLine(args.summary, keptJournal())
-          : unkept
-            ? journalStoppedLine(args.target, keptJournal(), unkeptSaid())
-            : targetLostLine(err, args.target, keptJournal()),
-      );
+      const last = byTheUser
+        ? [interruptedLine(args.summary, keptJournal())]
+        : unkept
+          ? [journalStoppedLine(args.target, keptJournal(), unkeptSaid())]
+          : err instanceof ForgeTargetLostError
+            ? [targetLostLine(err, args.target, keptJournal())]
+            : stoppedOnAnErrorLines(err, args.summary, keptJournal());
+      for (const line of last) say(line);
       if (unkept) process.exit(runExitCode(unkept.status, args.failOnPartial || wholeOrg));
       process.exit(byTheUser ? stopExitCode(interrupted ?? 'SIGINT') : FAILED_EXIT);
     }
-    // A failure past the first objects: what the run had created by then is
-    // kept for --remove before the failure is said.
+    // Its summary keeps why, though it holds nothing to delete.
     if (partial) {
       const said = { error: extractErrorMessage(err) };
       const document = runDocument(withRecordTypeCalls(partial), new Date(), said, 'failure');
       keepSummary(document);
-      if (wrote && !args.dryRun) {
-        noteDoneBefore(document);
-        for (const line of summaryLines(partial, false, args.readCeiling)) say(line);
-        for (const line of leftAtTheStop(partial, args.target)) say(line);
-        say(stoppedOnAnErrorLine(args.summary, keptJournal()));
-      }
     }
     throw err;
   }

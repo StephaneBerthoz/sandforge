@@ -5711,7 +5711,7 @@ test('the Forge reference says how a clone its target left part way ends, and a 
   const clone = read(...EXT, 'cli', 'sandforge-clone.ts');
   assert.match(
     clone,
-    /partial && \(byTheUser \|\| unkept \|\| err instanceof ForgeTargetLostError\)[^]*?process\.exit\(byTheUser \? [^:]*: FAILED_EXIT\);/,
+    /const aFault = !byTheUser && !unkept && !\(err instanceof ForgeTargetLostError\);\s+if \(partial && \(!aFault \|\| \(wrote && !args\.dryRun\)\)\)[^]*?process\.exit\(byTheUser \? [^:]*: FAILED_EXIT\);/,
     'the exit code of a clone its target left part way moved: re-point this gate',
   );
   assert.match(clone, /runExitCode\(status, args\.failOnPartial \|\| wholeOrg\)/);
@@ -5727,7 +5727,7 @@ test('the Forge reference says how a clone its target left part way ends, and a 
   const one = exitCodes.slice(0, exitCodes.indexOf('It is `0` otherwise'));
   assert.match(
     one,
-    /stopped part way because its target had no API requests left, no longer answered or its session ended[^;]*`--resume` writes the rest/,
+    /stopped part way because its target had no API requests left, no longer answered or its session ended, or on any other failure once it had written[^;]*`--resume` writes the rest/,
   );
   assert.match(
     exitCodes,

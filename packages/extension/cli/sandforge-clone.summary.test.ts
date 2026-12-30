@@ -513,7 +513,8 @@ describe('sandforge-clone --summary', () => {
 
   it('says what a clone an error ended had written, object by object, and what deletes it, on stderr and in its answer', async () => {
     // Its journal was named as the run began, then the error under its stack:
-    // neither how much was in the target, nor what deleted it.
+    // neither how much was in the target, nor what deleted it. Why is said
+    // last, on one line, where the answer reads it.
     withOrgs();
     const execute = ForgeExecutor.prototype.execute;
     vi.spyOn(ForgeExecutor.prototype, 'execute').mockImplementation(async function (
@@ -527,9 +528,11 @@ describe('sandforge-clone --summary', () => {
     });
     const path = join(dir, 'clone-summary.json');
 
-    await expect(main(argv('--json', '--summary', path))).rejects.toThrow('SRC stopped answering');
+    expect(await run(argv('--json', '--summary', path))).toBe(1);
 
     const said = printed.join('\n');
+    expect(printed.at(-1)).toBe('failed: SRC stopped answering');
+    expect(said).not.toMatch(/FATAL|\n\s+at /);
     expect(said).toMatch(/Account.*\n(?:.*\n)*.*the clone stopped on an error; what it created/);
     expect(said).toContain(`--remove ${typedWord(path)} deletes it; the same line with --resume `);
     const answer = failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: said });
