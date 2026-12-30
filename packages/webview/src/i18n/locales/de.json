@@ -11596,6 +11596,13 @@
       "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet.",
       "updateUnread": "Die Antwort der Org auf eine Aktualisierung konnte nicht gelesen werden."
     },
+    "describe": {
+      "sourceNoField": "Die Beschreibung, die die Quell-Org von {{object}} liefert, nennt kein Feld. Was seine Datensätze enthalten, ist daher nicht zu erkennen, und keiner wird gelesen. Geben Sie dem Benutzer, als der die Quelle gelesen wird, Lesezugriff auf seine Felder, oder lassen Sie das Objekt weg.",
+      "targetNoField": "Die Beschreibung, die die Ziel-Org von {{object}} liefert, nennt kein Feld. Welche Felder sie annimmt, ist daher nicht zu erkennen. Geben Sie dem Benutzer, als der der Lauf schreibt, Bearbeitungszugriff auf seine Felder.",
+      "nothingToSet": "Die Beschreibung, die die Ziel-Org von {{object}} liefert, nennt kein Feld, das der Benutzer, als der der Lauf schreibt, setzen darf. Welche Felder eine E-Mail-Adresse, eine Telefonnummer oder einen persönlichen Wert enthalten, ist daher nicht zu erkennen: Keiner seiner Datensätze wird gesendet. Geben Sie diesem Benutzer dort das Recht, das Objekt zu erstellen, und Bearbeitungszugriff auf seine Felder, oder lassen Sie das Objekt aus dem Lauf heraus.",
+      "targetUnread": "Die Ziel-Org hat {{object}} nicht beschrieben{{why}}: Was sie annimmt, ist nicht zu erkennen, und keiner seiner Datensätze wird gesendet.",
+      "notInTarget": "{{object}} gibt es in der Ziel-Org nicht, oder der Benutzer, als der der Lauf schreibt, sieht es nicht: Keiner seiner Datensätze wird gesendet."
+    },
     "connection": {
       "named": {
         "setting": "der VS Code-Einstellung „http.proxy“",

@@ -11596,6 +11596,13 @@
       "notProcessed": "The Bulk API job did not process this record.",
       "updateUnread": "The answer of the org to an update could not be read."
     },
+    "describe": {
+      "sourceNoField": "The source org's describe of {{object}} names no field, so what its records hold cannot be told and none of them is read. Give the user it is read as Read access to its fields, or leave it out.",
+      "targetNoField": "The target org's describe of {{object}} names no field, so which of them it takes cannot be told. Give the user the target is written as Edit access to its fields.",
+      "nothingToSet": "The target org's describe of {{object}} names no field the user the run writes as may set, so which of its fields hold an email address, a phone number or a personal value cannot be told: none of its records is sent. Give that user the right to create the object there and Edit access to its fields, or leave it out of the run.",
+      "targetUnread": "The target org did not describe {{object}}{{why}}: what it takes cannot be told, and none of its records is sent.",
+      "notInTarget": "{{object}} is not in the target org, or the user the run writes as cannot see it: none of its records is sent."
+    },
     "connection": {
       "named": {
         "setting": "the \"http.proxy\" setting of VS Code",

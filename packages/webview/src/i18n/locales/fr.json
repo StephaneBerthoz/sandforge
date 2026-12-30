@@ -11596,6 +11596,13 @@
       "notProcessed": "Le job Bulk API n'a pas traité cet enregistrement.",
       "updateUnread": "La réponse de l'org à une mise à jour n'a pas pu être lue."
     },
+    "describe": {
+      "sourceNoField": "La description que l'org source donne de {{object}} ne nomme aucun champ ; on ne peut donc pas savoir ce que contiennent ses enregistrements, et aucun n'est lu. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ses champs, ou laissez l'objet de côté.",
+      "targetNoField": "La description que l'org cible donne de {{object}} ne nomme aucun champ ; on ne peut donc pas savoir lesquels elle accepte. Donnez à l'utilisateur sous lequel l'exécution écrit l'accès en modification à ses champs.",
+      "nothingToSet": "La description que l'org cible donne de {{object}} ne nomme aucun champ que l'utilisateur sous lequel l'exécution écrit peut renseigner ; on ne peut donc pas savoir lesquels contiennent une adresse e-mail, un numéro de téléphone ou une valeur personnelle : aucun de ses enregistrements n'est envoyé. Donnez à cet utilisateur, dans cette org, le droit de créer cet objet et l'accès en modification à ses champs, ou laissez l'objet hors de l'exécution.",
+      "targetUnread": "L'org cible n'a pas décrit {{object}}{{why}} : on ne peut pas savoir ce qu'elle accepte, et aucun de ses enregistrements n'est envoyé.",
+      "notInTarget": "{{object}} n'est pas dans l'org cible, ou l'utilisateur sous lequel l'exécution écrit ne le voit pas : aucun de ses enregistrements n'est envoyé."
+    },
     "connection": {
       "named": {
         "setting": "le réglage « http.proxy » de VS Code",

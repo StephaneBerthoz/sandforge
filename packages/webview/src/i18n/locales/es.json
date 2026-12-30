@@ -11596,6 +11596,13 @@
       "notProcessed": "El trabajo de Bulk API no procesó este registro.",
       "updateUnread": "No se pudo leer la respuesta de la org a una actualización."
     },
+    "describe": {
+      "sourceNoField": "La descripción que da la org de origen de {{object}} no nombra ningún campo, así que no se puede saber qué contienen sus registros y no se lee ninguno. Dé al usuario con el que se lee el origen acceso de lectura a sus campos, o deje el objeto fuera.",
+      "targetNoField": "La descripción que da la org de destino de {{object}} no nombra ningún campo, así que no se puede saber cuáles acepta. Dé al usuario con el que escribe la ejecución acceso de edición a sus campos.",
+      "nothingToSet": "La descripción que da la org de destino de {{object}} no nombra ningún campo que el usuario con el que escribe la ejecución pueda rellenar, así que no se puede saber cuáles contienen una dirección de correo, un número de teléfono o un valor personal: no se envía ninguno de sus registros. Dé a ese usuario, en esa org, permiso para crear el objeto y acceso de edición a sus campos, o deje el objeto fuera de la ejecución.",
+      "targetUnread": "La org de destino no describió {{object}}{{why}}: no se puede saber qué acepta, y no se envía ninguno de sus registros.",
+      "notInTarget": "{{object}} no está en la org de destino, o el usuario con el que escribe la ejecución no lo ve: no se envía ninguno de sus registros."
+    },
     "connection": {
       "named": {
         "setting": "el ajuste «http.proxy» de VS Code",

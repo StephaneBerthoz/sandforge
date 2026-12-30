@@ -319,7 +319,7 @@ const RELATION_SENTENCES: readonly Wording[] = [
   ),
 ];
 
-/** What an org did not answer of a record. */
+/** What an org did not answer of a record, or did not say of an object. */
 const ANSWER_SENTENCES: readonly Wording[] = [
   wording('runNotes.answer.none', 'The org gave no answer for it.'),
   wording('runNotes.answer.none', 'No result returned for the relation update'),
@@ -329,6 +329,36 @@ const ANSWER_SENTENCES: readonly Wording[] = [
   wording('runNotes.answer.noneOfTheJob', 'No result returned by Bulk API job'),
   wording('runNotes.answer.notProcessed', 'Record not processed by Bulk API job'),
   wording('runNotes.answer.updateUnread', 'The answer of the org to an update could not be read.'),
+  wording(
+    'runNotes.describe.sourceNoField',
+    "The source org's describe of {{object}} names no field, so what its records hold cannot be " +
+      'told and none of them is read. Give the user it is read as Read access to its fields, or ' +
+      'leave it out.',
+  ),
+  wording(
+    'runNotes.describe.targetNoField',
+    "The target org's describe of {{object}} names no field, so which of them it takes cannot " +
+      'be told. Give the user the target is written as Edit access to its fields.',
+  ),
+  // Of an object an Autopilot run leaves out, in the words of a Sync, whose own page reads
+  // them from `sync-notes.ts`.
+  wording(
+    'runNotes.describe.nothingToSet',
+    "The target org's describe of {{object}} names no field the user the run writes as may set " +
+      'on a record it creates, so which of its fields hold an email address, a phone number or ' +
+      'a personal value could not be told. Give that user the right to create the object there ' +
+      'and Edit access to its fields, or leave it out of the run. None of its records were sent.',
+  ),
+  wording(
+    'runNotes.describe.targetUnread',
+    'The target org did not describe {{object}}{{why?}}, so what it takes could not be told ' +
+      'and none of its records were sent.',
+  ),
+  wording(
+    'runNotes.describe.notInTarget',
+    'Object is not in the target org, or the user the run writes as cannot see it: {{object}}. ' +
+      'None of its records were sent.',
+  ),
 ];
 
 /** What a Frozen load did not write, and what its purge left. */

@@ -16,7 +16,9 @@ import { keyForKind, keylessKindReason } from '../../modules/sync/accountKindKey
 import { withDirectRelations } from '../../modules/sync/directRelations.js';
 import { parentNotHeldMessage } from '../../modules/sync/matchKeyParents.js';
 import { matchKeyNotFoundMessage, resolveMatchKeys } from '../../modules/sync/syncMatchKeys.js';
+import { targetRefusalMessage } from '../../modules/sync/targetWriteFields.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { describesNoField, targetDescribesNoField } from '../metadata/describesNoField.js';
 import { savedOf } from '../connection/updateWithoutPost.js';
 
 /** The keys the panel says a line by. */
@@ -239,6 +241,27 @@ describe('what a result says of the records it did not send, as the panel is tol
       ['person.accountFilteredOut'],
       ['person.accountNotWritten'],
       ['person.contactNotLookedUp'],
+    ]);
+  });
+
+  it('words an object either org describes without a field', () => {
+    // What a clone and a frozen dataset say of the source, and a clone of the target.
+    expect(runNoteWords(describesNoField('Contact', 'source org'))).toEqual({
+      before: '',
+      words: [{ key: 'runNotes.describe.sourceNoField', params: { object: 'Contact' } }],
+      after: '',
+    });
+    expect(said(targetDescribesNoField('Contact'))).toEqual(['describe.targetNoField']);
+    // An Autopilot run leaves the object out, in the words of a Sync.
+    const leftOut = [
+      targetRefusalMessage('Contact', 'noFieldToSet'),
+      targetRefusalMessage('Contact', 'notInTarget'),
+      targetRefusalMessage('Contact', 'unread', 'INSUFFICIENT_ACCESS: no access'),
+    ];
+    expect(leftOut.map(said)).toEqual([
+      ['describe.nothingToSet'],
+      ['describe.notInTarget'],
+      ['describe.targetUnread'],
     ]);
   });
 
