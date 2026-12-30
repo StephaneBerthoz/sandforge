@@ -121,10 +121,14 @@ function partsOf(err: unknown): {
  * no count of the run's, nor in what its removal takes back.
  */
 export function whatTheWriteLeft(err: unknown): ThrownWrite {
-  // What `err` is, not what it was made of: one made of a call that never
-  // left, sent again after an answer was lost, says so by its own code.
   if (err instanceof OrgNotReachedError) return 'not-received';
   if (sentNothing(err)) return 'not-written';
+  // An answer was lost first: whatever the call sent again came to, the org
+  // may have carried it out.
+  if (extractErrorMessage(err).includes(SENT_AGAIN_WORDS)) return 'may-have-written';
+  // Before its code: what is made of a refusal may have one of its own, as a
+  // session the proxy kept from being checked has (`OrgConnectionError`).
+  if (proxyRefusalOf(err) !== undefined) return 'not-received';
   const { errorCode, code, name, cause } = partsOf(err);
   if (errorCode !== undefined) {
     if (errorCode === REQUEST_LIMIT) return 'request-limit';
@@ -143,8 +147,6 @@ export function whatTheWriteLeft(err: unknown): ThrownWrite {
   }
   if (name !== undefined && CUT_ONCE_OUT.has(name)) return 'may-have-written';
   const message = extractErrorMessage(err);
-  if (message.includes(SENT_AGAIN_WORDS)) return 'may-have-written';
-  if (proxyRefusalOf(message) !== undefined) return 'not-received';
   if (message.startsWith(REQUEST_LIMIT)) return 'request-limit';
   if (NEVER_CONNECTED_RE.test(message) || message.includes(NEVER_LEFT_WORDS)) return 'not-received';
   if (BROKEN_ONCE_OUT_RE.test(message)) return 'may-have-written';

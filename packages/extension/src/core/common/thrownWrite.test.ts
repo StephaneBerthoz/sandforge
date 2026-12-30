@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { neverLeft } from './orgNotReached.js';
-import { whatTheWriteLeft } from './thrownWrite.js';
+import { OrgConnectionError } from '../connection/OrgConnectionError.js';
+import { neverLeft, refusedByProxy } from './orgNotReached.js';
+import { SENT_AGAIN_WORDS, whatTheWriteLeft } from './thrownWrite.js';
 
 /** An error as jsforce's `HttpApiError` carries one: the code on `errorCode` and on `name`. */
 function httpApiError(errorCode: string, message: string): Error {
@@ -120,6 +121,28 @@ describe('whatTheWriteLeft', () => {
     expect(whatTheWriteLeft(new Error('The run was aborted.', { cause: aborted }))).toBe(
       'not-written',
     );
+  });
+
+  it('reads an error made of a proxy refusal as a call the org never had, whatever code it is given', () => {
+    const refused = refusedByProxy(502, 'acme.my.salesforce.com', undefined);
+    const said = `"DEV" was not reached. ${refused.said} ${refused.fix}`;
+    for (const err of [
+      refused,
+      new Error(refused.message),
+      // As the panel gives it, the session checked before the write.
+      new OrgConnectionError('PROXY_REFUSED', 'org-1', said, { cause: refused }),
+      new OrgConnectionError('PROXY_REFUSED', 'org-1', said),
+      Object.assign(new Error('Not created.', { cause: refused }), { code: 'WRITE_FAILED' }),
+    ]) {
+      expect(whatTheWriteLeft(err), String(err)).toBe('not-received');
+    }
+  });
+
+  it('reads an answer lost, then a send a proxy refused, as a call that may have written', () => {
+    const refused = refusedByProxy(502, 'acme.my.salesforce.com', undefined);
+    const both = `socket hang up${SENT_AGAIN_WORDS}${refused.message}`;
+    expect(whatTheWriteLeft(new Error(both))).toBe('may-have-written');
+    expect(whatTheWriteLeft(new Error(both, { cause: refused }))).toBe('may-have-written');
   });
 
   it('reads an error thrown before any request went out as nothing written', () => {

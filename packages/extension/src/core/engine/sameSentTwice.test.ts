@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { neverLeft, refusedByProxy } from '../common/orgNotReached.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { OrgConnectionError } from '../connection/OrgConnectionError.js';
 import {
   goesAgainByItsSender,
   sendUntilAnswered,
@@ -101,9 +102,11 @@ describe('a call the network broke', () => {
     const untrusted = Object.assign(new Error('self-signed certificate'), {
       code: 'DEPTH_ZERO_SELF_SIGNED_CERT',
     });
+    const refused = refusedByProxy(502, 'acme.my.salesforce.com', undefined);
     for (const after of [
       neverLeft(cut, url, undefined),
-      refusedByProxy(502, 'acme.my.salesforce.com', undefined),
+      refused,
+      new OrgConnectionError('PROXY_REFUSED', 'org-1', refused.said, { cause: refused }),
       neverLeft(untrusted, url, undefined),
     ]) {
       const { send, wait } = aCall([lost, () => after as Error]);

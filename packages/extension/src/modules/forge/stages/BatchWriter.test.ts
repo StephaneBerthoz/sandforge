@@ -14,6 +14,8 @@ import { IdRemapper } from '../IdRemapper.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { logger } from '../../../logger.js';
 import { goesAgainByItsSender } from '../../../core/engine/sameSentTwice.js';
+import { refusedByProxy } from '../../../core/common/orgNotReached.js';
+import { OrgConnectionError } from '../../../core/connection/OrgConnectionError.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
 import { flagsNotKeptNote } from '../../../core/common/platformRecords.js';
 import { KeysAsRead, notLinkedNote } from '../uniquePersonalFields.js';
@@ -313,6 +315,32 @@ describe('BatchWriter', () => {
       expect(input.waitIfPaused).toHaveBeenCalledTimes(3);
       expect(input.remapper.get('001OLD1')).toBe('001NEW1');
       expect(result).toMatchObject({ successCount: 2, failureCount: 0, errorSamples: [] });
+    });
+
+    it('sends again a call whose session a proxy kept from being checked, and writes it', async () => {
+      const refused = refusedByProxy(502, 'acme.my.salesforce.com', undefined);
+      const insertRecords = vi
+        .fn<InsertImpl>()
+        .mockRejectedValueOnce(
+          new OrgConnectionError(
+            'PROXY_REFUSED',
+            'org-1',
+            `"DEV" was not reached. ${refused.said} ${refused.fix}`,
+            { cause: refused },
+          ),
+        )
+        .mockResolvedValueOnce([
+          { id: '001NEW0', success: true, errors: [] },
+          { id: '001NEW1', success: true, errors: [] },
+        ]);
+
+      const result = await new BatchWriter({ insertRecords }, undefined, noWait()).writeNode(
+        makeInput(accounts(2)),
+      );
+
+      expect(insertRecords).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({ successCount: 2, failureCount: 0, errorSamples: [] });
+      expect(result.mayHaveBeenWritten).toBeUndefined();
     });
 
     it('stops sending a call that never reached the target after three more tries, nothing of it written', async () => {
