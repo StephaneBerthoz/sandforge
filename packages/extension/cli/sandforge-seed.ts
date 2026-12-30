@@ -130,6 +130,7 @@ import { removalRefusal, removalSummaryLines } from './syncRemovalLines.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { seedStoppedLines } from './seedDoneBefore.js';
 import { leftOfCreated, seedInterruptedLine, seedLeftLines } from './seedStop.js';
+import { rowsUnansweredIn, rowsUnansweredOf } from './unansweredRows.js';
 import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRules.js';
 export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
@@ -3058,7 +3059,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
       .catch(keepFailed);
     // And is noted for the next storage gate of the target, as its file
     // keeps it: noted at the end alone, it was in the org and noted nowhere.
-    const created = (await runs?.get(runId).catch(() => undefined))?.created ?? [];
+    const keptRun = await runs?.get(runId).catch(() => undefined);
+    const created = keptRun?.created ?? [];
     if (!args.dryRun && storageOrgId !== undefined) {
       const ended: WriteRun = {
         action: 'seed_execute',
@@ -3090,8 +3092,10 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
       for (const line of seedStoppedLines(runId, stopped, created)) {
         process.stderr.write(`${saidLine(line)}\n`);
       }
-      const left = seedLeftLines(leftOfCreated(template.objects, created));
-      process.stderr.write(left.map((line) => `${saidLine(line)}\n`).join(''));
+      const unanswered = rowsUnansweredOf(keptRun);
+      const left = leftOfCreated(template.objects, created, unanswered);
+      const said = seedLeftLines(left, { unanswered, runFile: runFilePath });
+      process.stderr.write(said.map((line) => `${saidLine(line)}\n`).join(''));
     }
     throw err;
   }
@@ -3207,6 +3211,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   /** What a stop, or its file, kept it from writing. */
   const left =
     interrupted || fileStop ? seedLeftToWrite(template.objects, result.objectResults) : [];
+  /** What it sent that no answer came for: the org may hold it. */
+  const unanswered = interrupted || fileStop ? await rowsUnansweredIn(runs, runId) : [];
 
   /** The checkpoint as the summary gives it: the dry run's estimate, the run's checkpoint. */
   const checkpointSaid = args.dryRun ? checkpointPlanned?.estimate : checkpointInfo;
@@ -3237,13 +3243,13 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   const sayTheStop = (): void => {
     if (fileStop)
       process.stderr.write(
-        seedLeftLines(left)
+        seedLeftLines(left, { unanswered, runFile: keptInFile })
           .map((line) => `${saidLine(line)}\n`)
           .join(''),
       );
     if (stoppedBy === undefined) return;
     const line = interrupted
-      ? seedInterruptedLine({ runFile: keptInFile, created: args.dryRun ? 0 : created, left })
+      ? seedInterruptedLine({ runFile: keptInFile, created, left, unanswered })
       : stopCutNothingLine('the seed');
     process.stderr.write(`${saidLine(line)}\n`);
   };

@@ -522,6 +522,68 @@ describe('a seed from the command line', () => {
     expect(process.listenerCount('SIGINT')).toBe(0);
   });
 
+  it('says of a seed stopped as its first call broke that the org may hold those records, and its removal finds the call', async () => {
+    // It said "it created nothing, and the same seed made again writes all":
+    // up to 50 records stayed in the org, a second set of them beside.
+    const org = fakeOrg(() => {
+      process.emit('SIGINT');
+      throw Object.assign(new Error('request to the org failed, reason: ECONNRESET'), {
+        code: 'ECONNRESET',
+        errno: 'ECONNRESET',
+      });
+    });
+    Object.assign(org.conn, { identity: async () => ({ user_id: '005000000000007AAA' }) });
+
+    await main(argv(150, '--batch-size', '50', '--json'));
+
+    expect(org.restCalls).toEqual([]);
+    const { runFile: file = '', leftToWrite } = JSON.parse(stdout.join('')) as {
+      runFile?: string;
+      leftToWrite?: unknown;
+    };
+    expect(leftToWrite).toEqual([{ objectApiName: 'Asset', recordCount: 100 }]);
+    const typed = typedWord(file);
+    expect(stderr.join('')).toContain(
+      'interrupted: the seed stopped before it was through, with 100 Asset still to write; no ' +
+        'answer came for 50 Asset it sent, and the org may hold them: ' +
+        `--remove ${typed} --sweep-list lists them, deleting nothing, and --remove ${typed} ` +
+        '--sweep deletes them; the same seed made again takes nothing up: it writes every ' +
+        'record anew, so settle that first\n',
+    );
+    expect(stderr.join('')).not.toContain('created nothing');
+    expect(process.exitCode).toBe(130);
+
+    // That line, played once the ten minutes a call may last are over: the
+    // org holds none of them, the call is settled, and nothing is deleted.
+    const target = new MemoryRemovalOrg();
+    target.add('Asset', { Id: '02i000000000901AAA' }, '2026-01-05T09:00:00.000Z');
+    const fields = ['Id', 'Name', 'CreatedById', 'CreatedDate'].map((name) => ({
+      name,
+      label: name,
+      type: 'string',
+    }));
+    target.describe = async (name) => ({ name, label: name, deletable: true, fields });
+    // What it counts goes through the connection, as composites.
+    Object.assign(org.conn, {
+      version: target.version,
+      request: async (sent: unknown) => target.request(sent as never),
+    });
+    vi.mocked(removalOrg).mockReturnValue(target);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 });
+    try {
+      stdout.length = 0;
+      const line = ['--remove', file, '--target', 'TGT', '--sweep-list', '--json'];
+      await main(['node', 'sandforge-seed.ts', ...line]);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(JSON.parse(stdout.join(''))).toMatchObject({
+      action: 'sweep-list',
+      inFlightCall: { objectApiName: 'Asset', rows: 50, broke: true, settled: true },
+    });
+    expect(target.deletes).toEqual([]);
+  });
+
   it('records a seed stopped before its first write as stopped, under the code of a cancel: it read as cancelled, which says it wrote', async () => {
     const org = fakeOrg();
     const execute = SeedOrchestrator.prototype.execute;

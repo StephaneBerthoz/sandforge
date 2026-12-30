@@ -2358,6 +2358,7 @@
       "stoppedByFile": "O seed parou sozinho: não foi possível gravar o arquivo desta máquina que lista o que ele cria, e nada foi enviado depois disso. Libere espaço em disco ou restaure a permissão de gravação.",
       "stoppedByFileNext": "Os últimos registros que ele gravou podem estar faltando nesse arquivo. Se o Histórico da página Seed listar este seed, exclua os registros dele por lá com “Varrer primeiro” marcado: a varredura conta os que encontra desses registros, e você exclui manualmente os que ela não excluir. Depois execute o seed de novo.",
       "leftToWrite": "Faltava gravar: {{objects}}. O mesmo seed, executado de novo, não retoma nada: grava todos os registros outra vez. Exclua primeiro os deste.",
+      "leftUnanswered": "Uma chamada que ele enviou ficou sem resposta: a org pode conter os registros dela, que nenhuma contagem aqui inclui. Marque “Varrer primeiro” ao excluir: a varredura os procura e resolve a chamada.",
       "theTemplate": "O modelo"
     },
     "sampleRecordCount_one": "{{count}} registro de amostra",

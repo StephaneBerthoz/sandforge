@@ -2358,6 +2358,7 @@
       "stoppedByFile": "Der Seed hat von selbst angehalten: Die Datei auf diesem Rechner, die auflistet, was er erstellt, konnte nicht geschrieben werden, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei oder stellen Sie das Schreibrecht wieder her.",
       "stoppedByFileNext": "Die zuletzt geschriebenen Datensätze fehlen möglicherweise in dieser Datei. Wenn der Verlauf auf der Seed-Seite diesen Seed auflistet, löschen Sie dort seine Datensätze mit aktiviertem „Zuerst aufräumen“: Das Aufräumen zählt, was es von diesen Datensätzen findet, und was es nicht löscht, löschen Sie von Hand. Starten Sie den Seed dann erneut.",
       "leftToWrite": "Noch zu schreiben waren: {{objects}}. Derselbe Seed setzt nichts fort, wenn er erneut gestartet wird: Er schreibt alle Datensätze neu. Löschen Sie zuerst die Datensätze dieses Seeds.",
+      "leftUnanswered": "Ein gesendeter Aufruf blieb ohne Antwort: Seine Datensätze sind möglicherweise in der Org, und keine Zählung hier enthält sie. Aktivieren Sie beim Löschen „Zuerst aufräumen“: Das Aufräumen sucht sie und klärt den Aufruf.",
       "theTemplate": "Die Vorlage"
     },
     "sampleRecordCount_one": "{{count}} Beispieldatensatz",

@@ -2358,6 +2358,7 @@
       "stoppedByFile": "El seed se detuvo por sí solo: no se pudo escribir el archivo de este equipo que enumera lo que crea, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura.",
       "stoppedByFileNext": "Es posible que falten en ese archivo los últimos registros que escribió. Si el Historial de la página Seed muestra este seed, elimine sus registros desde allí con «Barrer primero» marcado: el barrido cuenta los que encuentra de esos registros, y los que no elimine debe eliminarlos usted a mano. Después vuelva a ejecutar el seed.",
       "leftToWrite": "Quedaba por escribir: {{objects}}. El mismo seed, ejecutado de nuevo, no retoma nada: escribe todos los registros otra vez. Elimine primero los de este.",
+      "leftUnanswered": "Una llamada que envió quedó sin respuesta: la org puede tener sus registros, que ningún recuento de aquí incluye. Marque «Barrer primero» al eliminar: el barrido los busca y resuelve la llamada.",
       "theTemplate": "La plantilla"
     },
     "sampleRecordCount_one": "{{count}} registro de muestra",

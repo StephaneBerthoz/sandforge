@@ -2358,6 +2358,7 @@
       "stoppedByFile": "The seed stopped by itself: the file on this machine that lists what it creates could not be written, so nothing was sent after that. Free some disk space, or restore the right to write there.",
       "stoppedByFileNext": "The last records it wrote may be missing from that file. If History on the Seed page lists this seed, delete its records there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not delete, you delete by hand. Then run the seed again.",
       "leftToWrite": "Still to write: {{objects}}. The same seed, run again, takes nothing up: it writes every record anew. Delete the records of this one first.",
+      "leftUnanswered": "A call it sent was never answered: the org may hold its records, which no count here includes. Tick “Sweep first” as you delete: the sweep looks for them and settles the call.",
       "theTemplate": "The template"
     },
     "sampleRecordCount_one": "{{count}} sample record",

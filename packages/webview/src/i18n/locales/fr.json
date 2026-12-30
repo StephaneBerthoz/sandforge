@@ -2358,6 +2358,7 @@
       "stoppedByFile": "Le seed s'est arrêté de lui-même : le fichier de cette machine qui liste ce qu'il crée n'a pas pu être écrit, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire.",
       "stoppedByFileNext": "Les derniers enregistrements qu'il a écrits manquent peut-être à ce fichier. Si l'Historique de la page Seed liste ce seed, supprimez-y ce qu'il a créé en cochant « Balayer d'abord » : le balayage compte ceux de ces enregistrements qu'il trouve, et vous supprimez à la main ceux qu'il ne supprime pas. Relancez ensuite le seed.",
       "leftToWrite": "Il restait à écrire : {{objects}}. Le même seed, relancé, ne reprend rien : il écrit de nouveaux enregistrements. Supprimez d'abord ceux de celui-ci.",
+      "leftUnanswered": "Un appel qu'il a envoyé est resté sans réponse : l'org détient peut-être ses enregistrements, qu'aucun total affiché ici n'inclut. Cochez « Balayer d'abord » en supprimant : le balayage les cherche et règle l'appel.",
       "theTemplate": "Le modèle"
     },
     "sampleRecordCount_one": "{{count}} enregistrement d'exemple",

@@ -49,25 +49,32 @@ export const SeedStoppedByFile: React.FC<{
 
 /**
  * What a seed stopped before its end still had to write, by object, and that
- * the same seed run again takes nothing up. Nothing of a seed that went to its
- * end, had written nothing, or had nothing left.
+ * the same seed run again takes nothing up; and, of a call no answer came for,
+ * that the org may hold its records, and what finds them. Nothing of a seed
+ * that went to its end, had nothing left, or wrote nothing for certain.
  */
 export const SeedLeftToWrite: React.FC<{
   objects: ReadonlyArray<Pick<SeedObjectConfig, 'objectApiName' | 'recordCount'>>;
-  result: Pick<SeedExecutionResult, 'cancelled' | 'objectResults' | 'totalRecordsCreated'>;
+  result: Pick<
+    SeedExecutionResult,
+    'cancelled' | 'objectResults' | 'totalRecordsCreated' | 'mayHaveWritten'
+  >;
   testId: string;
 }> = ({ objects, result, testId }) => {
   const { t } = useTranslation();
-  if (result.cancelled !== true || result.totalRecordsCreated === 0) return null;
-  const left = seedLeftToWrite(objects, result.objectResults);
-  if (left.length === 0) return null;
+  const mayHold = result.mayHaveWritten === true;
+  if (result.cancelled !== true || (result.totalRecordsCreated === 0 && !mayHold)) return null;
+  const left = seedLeftToWrite(objects, result.objectResults)
+    .map(({ objectApiName, recordCount }) => `${formatNumber(recordCount)} ${objectApiName}`)
+    .join(', ');
+  const said = [
+    ...(left === '' ? [] : [t('seed.results.leftToWrite', { objects: left })]),
+    ...(mayHold ? [t('seed.results.leftUnanswered')] : []),
+  ];
+  if (said.length === 0) return null;
   return (
     <p className="text-xs text-(--sf-text-secondary)" data-testid={testId}>
-      {t('seed.results.leftToWrite', {
-        objects: left
-          .map(({ objectApiName, recordCount }) => `${formatNumber(recordCount)} ${objectApiName}`)
-          .join(', '),
-      })}
+      {said.join(' ')}
     </p>
   );
 };

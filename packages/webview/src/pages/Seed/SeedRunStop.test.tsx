@@ -88,6 +88,43 @@ describe('SeedLeftToWrite', () => {
     );
   });
 
+  it('says that the org may hold the records of a call no answer came for, and what finds them', () => {
+    const mayHold =
+      'A call it sent was never answered: the org may hold its records, which no count here ' +
+      'includes. Tick “Sweep first” as you delete: the sweep looks for them and settles the call.';
+    const { rerender } = render(
+      <SeedLeftToWrite
+        objects={[{ objectApiName: 'Contact', recordCount: 150 }]}
+        result={{
+          cancelled: true,
+          mayHaveWritten: true,
+          totalRecordsCreated: 0,
+          objectResults: [
+            {
+              objectApiName: 'Contact',
+              recordsCreated: 0,
+              recordsFailed: 50,
+              createdIds: [],
+              errors: [],
+            },
+          ],
+        }}
+        testId="left"
+      />,
+    );
+    expect(screen.getByTestId('left').textContent).toMatch(/^Still to write: 100 Contact\. /);
+    expect(screen.getByTestId('left').textContent?.endsWith(mayHold)).toBe(true);
+
+    rerender(
+      <SeedLeftToWrite
+        objects={[]}
+        result={{ ...stopped, objectResults: [], mayHaveWritten: true }}
+        testId="left"
+      />,
+    );
+    expect(screen.getByTestId('left').textContent).toBe(mayHold);
+  });
+
   it.each([
     ['went to its end', { ...stopped, cancelled: false }],
     ['had created nothing', { ...stopped, totalRecordsCreated: 0 }],
