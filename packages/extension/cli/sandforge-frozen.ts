@@ -4895,13 +4895,16 @@ export async function runFrozen(
           ?.result as FrozenRemovalResult | undefined;
         // Partial for a call of the load alone, it says so: every record it
         // named went. One its sweep settled once the removal had answered
-        // gives the success back.
+        // gives the success back; the call of another load, whose rows the org
+        // may write after this, takes it away: the JSON said success beside
+        // the line and the exit code that said partial.
         if (removed && partialForItsCallsAlone(removed)) {
           const own = loadCalls?.calls.own ?? [];
           if (own.length > 0 && own.every((call) => call.settled)) removed.status = 'success';
           else log(callsLeftOpenLine());
-        } else if (removed?.status === 'success' && callRunning) {
-          // The call of another load, whose rows the org may write after this.
+        }
+        if (removed?.status === 'success' && callRunning) {
+          removed.status = 'partial';
           callsLeftOpen = true;
           log(callsLeftOpenLine());
         }

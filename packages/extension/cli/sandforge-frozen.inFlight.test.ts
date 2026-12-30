@@ -412,6 +412,14 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     expect(JSON.parse(stdout)).not.toHaveProperty('unrecordedCalls');
   });
 
+  /** The status of the removal, as the JSON of the command gives its answer. */
+  const removalStatus = (): string | undefined =>
+    (
+      JSON.parse(stdout) as {
+        posted: Array<{ type: string; payload: { result?: { status?: string } } }>;
+      }
+    ).posted.find((m) => m.type === 'frozen:remove:response')?.payload.result?.status;
+
   describe('while the org may still be running the call', () => {
     const SENT = new Date(Date.now() - 6_000).toISOString();
     const RETRY = new Date(Math.ceil((Date.parse(SENT) + 600_000) / 1000) * 1000)
@@ -451,8 +459,12 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         expect(JSON.parse(stdout)).toMatchObject({
           unrecordedCalls: [{ objectApiName: 'Contact', rows: 3, at: SENT, retryAt: RETRY }],
         });
-        // What the removal was asked to take, it took.
-        if (option === '--yes') expect(org.deletes.length).toBeGreaterThan(0);
+        // What the removal was asked to take, it took; its result says partial
+        // in the JSON too, as the line and the exit code do.
+        if (option === '--yes') {
+          expect(org.deletes.length).toBeGreaterThan(0);
+          expect(removalStatus()).toBe('partial');
+        }
       },
     );
   });
@@ -621,6 +633,22 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(stderr).not.toContain('what it deleted of them is not recorded');
       expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
       await expect(openCalls()).resolves.toEqual([]);
+    });
+
+    it('ends partial, in the JSON too, once its sweep settled the call of the load and another load’s call still runs', async () => {
+      const sent = new Date(Date.now() - 6_000).toISOString();
+      killedJournal(dir, QUICK_LINES);
+      killedJournal(dir, [{ at: sent, object: 'Contact', sending: 2 }], sent);
+
+      expect(await remove('--sweep', '--yes', '--json')).toBe(3);
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        status: 'partial',
+        inFlightCall: { ...QUICK, settled: true, by: 'sweep' },
+        unrecordedCalls: [{ objectApiName: 'Contact', rows: 2, at: sent }],
+      });
+      expect(removalStatus()).toBe('partial');
+      expect(stderr).toContain('partial, exit 3: a call or a Bulk API job named above');
     });
 
     it('settles nothing by a listing once the load was taken back, nothing of it left to set the call in its window by, and names the word', async () => {
