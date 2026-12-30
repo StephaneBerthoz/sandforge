@@ -328,6 +328,22 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('left');
   });
 
+  it('names a number of a copy typed in the digits of another script, which reaches someone too', async () => {
+    const rows = targetRows();
+    rows[TARGET_2]!.Phone = '٠٥٠ ١٢٣ ٤٥٦٧';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.reachable).toEqual([
+      { fieldApiName: 'Phone', as: 'phone', records: 1, ids: [TARGET_2] },
+    ]);
+    expect(verified.verdict).toBe('left');
+  });
+
   it('counts no contact point nobody holds, however it is written, nor a phone field with no number', async () => {
     const rows = targetRows();
     rows[TARGET_1]!.Email = 'avery.lane@example.com';

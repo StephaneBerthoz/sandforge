@@ -100,6 +100,21 @@ describe('a masked record the org refuses for its phone or its email', () => {
     });
   });
 
+  it('goes again with a number kept for fiction where the one it replaces is typed in the digits of another script', async () => {
+    const originals = [
+      { Id: contact(1), Phone: '٠٥٠ ١٢٣ ٤٥٦٧' },
+      { Id: contact(2), Phone: '٠٥٥ ٧٦٥ ٤٣٢١' },
+    ];
+
+    const { rows, answers } = await mask(originals, stars, ({ Phone }) =>
+      /^\+?[\d ()]+$/.test(String(Phone)) ? undefined : refusal('Digits alone', 'Phone'),
+    );
+
+    expect(answers.every(({ success }) => success)).toBe(true);
+    for (const row of rows) expect(row.Phone).toMatch(/^\+3363998\d{4}$/);
+    expect(rows[1].Phone).not.toBe(rows[0].Phone);
+  });
+
   it('goes again with the phone empty once every form is refused, its other fields masked all the same', async () => {
     const { rows, answers, tally } = await mask(
       [{ Id: contact(1), Phone: '01 23 45 67 89', LastName: 'Doe' }],

@@ -31,6 +31,7 @@
 
 import { createHmac } from 'node:crypto';
 import type { ForgeContactPointKind } from '@sandforge/shared';
+import { digitsOf } from '../../core/common/contactPointLists.js';
 import {
   codeAndMessage,
   saveErrorDetail,
@@ -483,7 +484,7 @@ export class MaskedContactPoints {
     original: string,
     { maxLength }: Pick<MaskedPoint, 'maxLength'>,
   ): string | undefined {
-    if (!/\d/.test(original)) return undefined;
+    if (digitsOf(original) === '') return undefined;
     return this.numbers.numberFor(original, maxLength);
   }
 

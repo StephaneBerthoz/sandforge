@@ -10,6 +10,7 @@ import {
   NOWHERE,
   addressesOf,
   eachAddress,
+  digitsOf,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
@@ -650,7 +651,7 @@ export class AnonymizationEngine {
 
   /** A number of the range kept for fiction, the same for the same digits. */
   private numberOver(number: string, rule: DataOpsAnonymizationRule): string {
-    const drawn = this.keyedDigest(`phone:${number.replace(/\D/g, '')}`, rule).slice(0, 8);
+    const drawn = this.keyedDigest(`phone:${digitsOf(number)}`, rule).slice(0, 8);
     return `+3363998${String(parseInt(drawn, 16) % 10_000).padStart(4, '0')}`;
   }
 

@@ -619,16 +619,21 @@ describe('SmartAnonymizer', () => {
       });
 
       it('writes one number for each a text named for a phone holds, and a token for one alone', () => {
-        const rules = ['Phones__c', 'SMS_Number__c'].map((fieldApiName) =>
+        const rules = ['Phones__c', 'SMS_Number__c', 'Night_Phones__c'].map((fieldApiName) =>
           recipients({ fieldApiName, fieldType: 'string', fieldLength: 255 }),
         );
         const written = over(rules, {
           Phones__c: '06 12 34 56 78 / 07 11 22 33 44',
           SMS_Number__c: '06 12 34 56 78',
+          Night_Phones__c: '٠٥٠ ١٢٣ ٤٥٦٧ / ٠٥٥ ٧٦٥ ٤٣٢١',
         });
 
         expect(written['Phones__c']).toMatch(/^\+3363998\d{4}; \+3363998\d{4}$/);
         expect(written['SMS_Number__c']).toMatch(/^fake_[0-9a-f]{8}$/);
+        // Typed in the digits of another script: two numbers, never one for both.
+        const [one, other] = String(written['Night_Phones__c']).split('; ');
+        for (const drawn of [one, other]) expect(drawn).toMatch(/^\+3363998\d{4}$/);
+        expect(other).not.toBe(one);
       });
     });
 

@@ -157,14 +157,22 @@ export function asAddress(value: string): string {
  * A phone number within a text: seven digits or more, `+` before them or not,
  * with up to two separators between two digits — `+33 (0)6 12 34 56 78`,
  * `06.12.34.56.78`, `555-0100 1234`. A run that starts in the middle of a
- * longer one of digits is no number of its own.
+ * longer one of digits is no number of its own. The digits of any script
+ * count, `٠٥٠ ١٢٣ ٤٥٦٧`: the number they write is dialled all the same.
  */
-export const PHONE_IN_TEXT = /\+?(?<!\d)\d(?:[\s.()/-]{0,2}\d){6,}/g;
+export const PHONE_IN_TEXT = /\+?(?<!\p{Nd})\p{Nd}(?:[\s.()/-]{0,2}\p{Nd}){6,}/gu;
 
 /** The most digits a phone number has, and the fewest one typed in a list has. */
 const PHONE_DIGITS = { most: 15, least: 7 } as const;
 
-const digitsIn = (text: string): number => text.replace(/\D/g, '').length;
+/**
+ * The digits of a value, of whatever script: what two writings of one number
+ * share. Those of ASCII alone made one number of all the ones typed in
+ * Arabic digits, which have none.
+ */
+export const digitsOf = (text: string): string => text.replace(/\P{Nd}/gu, '');
+
+const digitsIn = (text: string): number => [...digitsOf(text)].length;
 
 /** The numbers of a value, in its order: two run together by a slash or a line's end are two. */
 export function numbersOf(value: string): string[] {

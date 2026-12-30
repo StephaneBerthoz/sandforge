@@ -25,6 +25,7 @@ import {
   addressesOf,
   asAddress,
   eachAddress,
+  digitsOf,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
 import {
@@ -789,7 +790,7 @@ export class ForgeAnonymizer {
     // The words typed in a phone field, "Bureau", are any words in a text.
     const worded = request.fields.filter(({ name, type }) => {
       const held = original[name];
-      return type.toLowerCase() === 'phone' && typeof held === 'string' && !/\d/.test(held);
+      return type.toLowerCase() === 'phone' && typeof held === 'string' && digitsOf(held) === '';
     });
     const values = valuesOfTheRow({
       original,
@@ -1032,7 +1033,7 @@ export class ForgeAnonymizer {
     everything: boolean,
   ): unknown {
     if (typeof held !== 'string') return anonymized;
-    if (!everything && !/\d/.test(held)) return held;
+    if (!everything && digitsOf(held) === '') return held;
     const maxLength = field.length !== undefined && field.length > 0 ? field.length : undefined;
     const unique = field.unique === true;
     // A text holds as many numbers as were typed in it: one for each.

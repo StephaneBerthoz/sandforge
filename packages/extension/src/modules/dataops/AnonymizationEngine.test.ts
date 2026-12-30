@@ -451,6 +451,10 @@ describe('AnonymizationEngine', () => {
           /^\+3363998\d{4}; \+3363998\d{4}$/,
         );
         expect(by.applyRule('0612345678', rule)).toMatch(/^fake_[0-9a-f]{8}$/);
+        // Typed in the digits of another script: two numbers, never one for both.
+        const [one, other] = String(by.applyRule('٠٥٠ ١٢٣ ٤٥٦٧ / ٠٥٥ ٧٦٥ ٤٣٢١', rule)).split('; ');
+        for (const drawn of [one, other]) expect(drawn).toMatch(/^\+3363998\d{4}$/);
+        expect(other).not.toBe(one);
       });
 
       it('leaves a text that holds no address, or is named for none, its token', () => {

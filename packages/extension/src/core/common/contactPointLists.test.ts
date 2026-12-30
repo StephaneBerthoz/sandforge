@@ -121,6 +121,10 @@ describe('the numbers of a value', () => {
     ['Jane 0612345678; Bob 0711223344', ['0612345678', '0711223344']],
     ['06/12/34/56/78', ['06/12/34/56/78']],
     ['ext. 4512', []],
+    // Typed in the digits of another script, a number like any other.
+    ['Layla ٠٥٠ ١٢٣ ٤٥٦٧ / ٠٥٥ ٧٦٥ ٤٣٢١', ['٠٥٠ ١٢٣ ٤٥٦٧', '٠٥٥ ٧٦٥ ٤٣٢١']],
+    ['०९८७६ ५४३२१० / ०९८७६ ०१२३४५', ['०९८७६ ५४३२१०', '०९८७६ ०१२३४५']],
+    ['٤٥١٢', []],
   ])('reads those of %j', (value, expected) => {
     expect(numbersOf(value)).toEqual(expected);
   });

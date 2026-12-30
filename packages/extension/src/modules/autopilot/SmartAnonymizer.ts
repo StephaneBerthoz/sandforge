@@ -15,6 +15,7 @@ import {
   addressesOf,
   asAddress,
   eachAddress,
+  digitsOf,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
@@ -856,7 +857,7 @@ export class SmartAnonymizer {
 
   /** A number of the range kept for fiction, the same for the same digits. */
   private numberOver(number: string): string {
-    const seed = keyedSeed(this.hashSalt, `phone:${number.replace(/\D/g, '')}`);
+    const seed = keyedSeed(this.hashSalt, `phone:${digitsOf(number)}`);
     return `${FICTION_PHONE_PREFIX}${String(seed % 10_000).padStart(4, '0')}`;
   }
 

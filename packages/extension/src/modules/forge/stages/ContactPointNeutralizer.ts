@@ -54,7 +54,7 @@ import type {
   ForgeContactPointRefusal,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
-import { PHONE_IN_TEXT, numbersOf } from '../../../core/common/contactPointLists.js';
+import { PHONE_IN_TEXT, digitsOf, numbersOf } from '../../../core/common/contactPointLists.js';
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
@@ -101,20 +101,20 @@ const ADDRESS_IN_TEXT = /[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Z
  * form.
  */
 export function isFictionalNumber(value: string): boolean {
-  return /^(?:(?:00)?330?|0)63998\d{4}$/.test(value.replace(/\D/g, ''));
+  return /^(?:(?:00)?330?|0)63998\d{4}$/.test(digitsOf(value));
 }
 
 /**
  * Whether a phone field's value is written as it is
- * ({@link ContactPointNeutralizer.phone}): it holds no digit, so no number,
- * or it is already a number of the range kept for fiction, which reaches
- * nobody. A run that anonymized the field kept such a value of its source,
+ * ({@link ContactPointNeutralizer.phone}): it holds no digit of any script,
+ * so no number, or it is already a number of the range kept for fiction, which
+ * reaches nobody. A run that anonymized the field kept such a value of its source,
  * and the verification of its values reads it so (`forgeMaskingVerify`):
  * not a value left. A number of another range kept for fiction is replaced
  * all the same, and counts as left when a copy still holds it.
  */
 export function keepsItsNumber(value: string): boolean {
-  return !/\d/.test(value) || isFictionalNumber(value);
+  return digitsOf(value) === '' || isFictionalNumber(value);
 }
 
 /**
@@ -528,7 +528,8 @@ export class ContactPointNeutralizer {
     if (!unique && number !== undefined && another === undefined && isFictionalNumber(number)) {
       return this.phone(number, maxLength);
     }
-    return this.fictional(value, maxLength, !/\d/.test(value) || (unique && /\p{L}/u.test(value)));
+    const wordsAlone = digitsOf(value) === '';
+    return this.fictional(value, maxLength, wordsAlone || (unique && /\p{L}/u.test(value)));
   }
 
   /** {@link phone}, drawn from the number as written with `asWritten`: see {@link apart}. */
@@ -712,7 +713,7 @@ export class ContactPointNeutralizer {
    * @param asWritten - The same for the same writing alone: see {@link apart}.
    */
   private drawnNumber(value: string, asWritten: boolean): string | null {
-    const digits = asWritten ? `${value} as written` : value.replace(/[^\d+]/g, '');
+    const digits = asWritten ? `${value} as written` : value.replace(/[^\p{Nd}+]/gu, '');
     const known = this.drawnFor.get(digits);
     if (known !== undefined) return known;
     if (this.taken.size >= FICTIONAL_NUMBERS) {

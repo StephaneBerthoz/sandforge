@@ -420,6 +420,33 @@ describe('ContactPointNeutralizer', () => {
     expect(neutralizer.report().values).toBe(0);
   });
 
+  it('replaces a number typed in the digits of another script, each by its own', () => {
+    // Read as a value with no digit, the number went out whole, and could be dialled.
+    const neutralizer = new ContactPointNeutralizer('salt');
+    const typed = ['٠٥٠ ١٢٣ ٤٥٦٧', '+٩٦٦ ٥٠ ٧٦٥ ٤٣٢١', '०९८७६ ५४३२१०', '０３-１２３４-５６７８'];
+
+    const written = typed.map((value) => neutralizer.phone(value));
+
+    expect(written).toEqual(typed.map(() => expect.stringMatching(/^\+3363998\d{4}$/)));
+    expect(new Set(written).size).toBe(typed.length);
+    expect(neutralizer.phone('٠٥٠-١٢٣-٤٥٦٧')).toBe(written[0]);
+    expect(typed.filter(keepsItsNumber)).toEqual([]);
+    // Beside a number nobody holds, it is still one somebody answers.
+    expect(neutralizer.phone('0639981234 / ٠٥٠ ١٢٣ ٤٥٦٧')).not.toMatch(/\p{Nd}{3} ٤٥٦٧/u);
+  });
+
+  it('replaces a number typed in the digits of another script in a text named for a phone', () => {
+    const text = 'Layla ٠٥٠ ١٢٣ ٤٥٦٧, poste ١٢';
+    const [row] = neutralized(
+      new ContactPointNeutralizer('salt'),
+      [field('Notes_Phone__c', 'string', 255)],
+      [{ Notes_Phone__c: text }],
+    );
+
+    expect(contactPointsInText('phone', text)).toEqual(['٠٥٠ ١٢٣ ٤٥٦٧']);
+    expect(row['Notes_Phone__c']).toMatch(/^Layla \+3363998\d{4}, poste ١٢$/);
+  });
+
   it('says of a phone value it gives back as it is, and of no other, that it keeps it', () => {
     const values = [
       'N/A',

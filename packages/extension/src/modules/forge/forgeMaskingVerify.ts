@@ -97,6 +97,7 @@ import {
   isTypedByASender,
   namesSomeoneWhole,
 } from '../dataops/everyPersonalField.js';
+import { digitsOf } from '../../core/common/contactPointLists.js';
 import { holdsNobodysNumber, isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { numberRoomOf } from './describeBounds.js';
 import { nameFieldsOf } from './namesOfTheRun.js';
@@ -520,7 +521,7 @@ function reaches(as: MaskingReachableAs, value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const held = value.trim();
   const contactPoint =
-    as === 'email' ? ADDRESS_IN_TEXT.test(held) : held.replace(/\D/g, '').length >= DIALLED_DIGITS;
+    as === 'email' ? ADDRESS_IN_TEXT.test(held) : digitsOf(held).length >= DIALLED_DIGITS;
   return contactPoint && drawnContactPointOf(held) === undefined;
 }
 

@@ -529,6 +529,20 @@ describe('ForgeAnonymizer', () => {
           expect(row.Description).not.toContain('0612345678');
         });
 
+        it('replaces a number typed in the digits of another script, in both modes', () => {
+          for (const more of [{}, over]) {
+            const by = new ForgeAnonymizer(undefined, 'run-key');
+            const drawn = ['٠٥٠ ١٢٣ ٤٥٦٧', '٠٥٥ ٧٦٥ ٤٣٢١'].flatMap((Phone) =>
+              [PHONE, AS_TEXT].map(
+                (field) => write(by, 'Contact', { [field.name]: Phone }, [field], more)[field.name],
+              ),
+            );
+
+            for (const written of drawn) expect(written).toMatch(FICTION);
+            expect(new Set(drawn).size).toBe(2);
+          }
+        });
+
         it('keeps them in the mode standard, which replaces the digits alone', () => {
           const by = new ForgeAnonymizer();
           for (const field of [PHONE, AS_TEXT]) {
