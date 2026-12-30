@@ -46,8 +46,8 @@ const type = (recordTypeId: string): RecordTypeAvailability => ({
   defaultRecordTypeMapping: false,
 });
 
-/** An account of a record type, its 201 contacts that report to the last of them, and an activated order. */
-function orgs() {
+/** An account of a record type, its contacts, 201 of them, that report to the last one, and an activated order. */
+function orgs(contacts = CONTACTS) {
   const owned = lookupField('OwnerId', 'User');
   return keptTargetOrg(
     {
@@ -79,12 +79,12 @@ function orgs() {
     },
     {
       Account: [{ Id: ACCOUNT, Name: 'Acme', OwnerId: OWNER, RecordTypeId: TYPE, Rating: 'Hot' }],
-      Contact: Array.from({ length: CONTACTS }, (_, i) => ({
+      Contact: Array.from({ length: contacts }, (_, i) => ({
         Id: contact(i + 1),
         LastName: `Contact ${String(i + 1)}`,
         OwnerId: OWNER,
         AccountId: ACCOUNT,
-        ReportsToId: contact(CONTACTS),
+        ReportsToId: contact(contacts),
       })),
       Order: [
         {
@@ -232,6 +232,23 @@ describe('the requests a clone sends its target besides its rows', () => {
     // And, at most, the user by its username, which this source does not say.
     expect(boundary.writeReads).toBe(reads.length - looks + 2);
     expect(priced).toEqual({ run: sent.length + 2 });
+  });
+
+  it('are what they were for the managers of 2,000 contacts, and a read before each call of 200 that sets them', async () => {
+    const { summary, sent, priced } = await run(false, orgs(2_000));
+
+    expect(summary).toMatchObject({ successCount: 2_002, failedCount: 0, errors: [] });
+    expect(sent.filter((call) => call === 'updateRecords Contact')).toHaveLength(10);
+    // What tells the managers someone set since: ten reads, as many as the calls they go in,
+    // and one of the clock, which every update of the run is dated by.
+    const looks = sent.filter((call) =>
+      /^queryRecords SELECT .*\bReportsToId\b.* FROM Contact\b/.test(call),
+    );
+    expect(looks).toHaveLength(10);
+    // The price says them, but, at most, the user by its username, which this source does not say.
+    expect(priced).toEqual({ run: sent.length + 2 });
+    // And so do its dry run, and the panel, which asks the same.
+    expect((await run(true, orgs(2_000))).priced).toEqual(priced);
   });
 
   it.each([3, 6, 20])('are in it whatever the objects it writes: %i of them', async (objects) => {
