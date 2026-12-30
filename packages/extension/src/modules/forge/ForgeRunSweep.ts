@@ -1630,6 +1630,17 @@ function classify(
         ...(changedDuring > 0 ? { changedDuring } : {}),
         ...(Object.keys(redated).length > 0 ? { redatedByAutomation: redated } : {}),
       },
+      ...(ofCall > 0
+        ? {
+            callRecords: kept
+              .filter((row) => row.ofCall)
+              .map(({ id, name, created }) => ({
+                id,
+                ...(name !== undefined ? { name } : {}),
+                created: soqlDate(created),
+              })),
+          }
+        : {}),
     });
     if (classes.untied > 0) untied.push({ objectApiName, count: classes.untied });
     if (classes.late > 0) late.push({ objectApiName, count: classes.late });
@@ -1799,6 +1810,11 @@ async function findTied(
   const { looked, notLooked } = toCount;
   listing.looked = looked;
   if (notLooked.length > 0) listing.notLooked = notLooked;
+  const callWindows = looked.flatMap((objectApiName) => {
+    const end = callEnds.get(objectApiName.toLowerCase());
+    return end !== undefined && end > window.to ? [{ objectApiName, until: soqlDate(end) }] : [];
+  });
+  if (callWindows.length > 0) listing.callWindows = callWindows;
 
   // Counted first: only the objects that hold something are described and read.
   const counted = await countsOf(

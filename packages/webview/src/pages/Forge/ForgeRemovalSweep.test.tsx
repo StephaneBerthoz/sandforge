@@ -470,7 +470,7 @@ describe('ForgeSweepListingView', () => {
     expect(said).toContain('2 made for the run');
     expect(screen.getByTestId('forge-sweep-own-work')).toBeDefined();
     expect(screen.getByTestId('forge-sweep-own-work-of-call').textContent).toContain(
-      'the two could not be told apart: check the names before you confirm',
+      "the two could not be told apart: check the records listed as the call's before you confirm",
     );
   });
 
@@ -493,6 +493,56 @@ describe('ForgeSweepListingView', () => {
 
     expect(screen.queryByTestId('forge-sweep-own-work')).toBeNull();
     expect(screen.getByTestId('forge-sweep-own-work-of-call')).toBeDefined();
+  });
+
+  it('names each record of the call by its name, its Id and when it was created, two hundred at most, and says until when it looked for them', () => {
+    const records = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `001${String(i + 1).padStart(12, '0')}AAA`,
+        ...(i === 1 ? {} : { name: `Imported Account ${i + 1}` }),
+        created: '2026-09-20T10:05:45Z',
+      }));
+    const listed = (count: number) =>
+      render(
+        <ForgeSweepListingView
+          listing={{
+            ...LISTING,
+            found: [
+              {
+                objectApiName: 'Account',
+                count,
+                names: ['Imported Account 1', 'Imported Account 3', 'Imported Account 4'],
+                classes: { made: count, ofCall: count, madeOver: 0, late: 0, untied: 0 },
+                callRecords: records(count),
+              },
+            ],
+            callWindows: [{ objectApiName: 'Account', until: '2026-09-20T10:12:05Z' }],
+          }}
+        />,
+      );
+    const { unmount } = listed(30);
+
+    const list = screen.getByTestId('forge-sweep-call-records-Account');
+    expect(list.querySelector('summary')?.textContent).toBe(
+      "What the run's call wrote, by name, Id and time of creation",
+    );
+    const lines = [...list.querySelectorAll('li')].map((line) => line.textContent ?? '');
+    expect(lines).toHaveLength(30);
+    expect(lines[0]).toMatch(
+      /^Imported Account 1 \(001000000000001AAA\), created 2026-09-20 \d\d:05:45$/,
+    );
+    expect(lines[1]).toMatch(/^001000000000002AAA, created 2026-09-20 \d\d:05:45$/);
+    // Three of them by name under it said nothing more.
+    expect(screen.queryByText('A few of them by name')).toBeNull();
+    expect(screen.getByTestId('forge-sweep-call-window-Account').textContent).toMatch(
+      /^Account: looked for until 2026-09-20 \d\d:12:05, the end of the ten minutes the org lets a call last/,
+    );
+    unmount();
+
+    listed(230);
+    const more = screen.getByTestId('forge-sweep-call-records-Account');
+    expect(more.querySelectorAll('li')).toHaveLength(201);
+    expect(more.querySelector('li:last-child')?.textContent).toBe('and 30 more');
   });
 
   it('names the run of this machine that may have written the rows the call sent, and what to do', () => {

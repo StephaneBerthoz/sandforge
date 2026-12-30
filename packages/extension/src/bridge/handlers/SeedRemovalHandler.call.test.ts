@@ -526,7 +526,18 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
           objectApiName: 'Account',
           count: 30,
           classes: { made: 30, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+          // Each of them, to be looked at before the removal is confirmed.
+          callRecords: written().map((row) => ({
+            id: row.Id,
+            name: row.Name,
+            created: '2026-09-20T10:02:45Z',
+          })),
         }),
+      ]);
+      // The records are later than the run's own window, which its last answer closes.
+      expect(Date.parse(listing.window?.to ?? '')).toBeLessThan(Date.parse('2026-09-20T10:12:05Z'));
+      expect(listing.callWindows).toEqual([
+        { objectApiName: 'Account', until: '2026-09-20T10:12:05Z' },
       ]);
       expect(org.rows.get('Account')).toHaveLength(30);
 

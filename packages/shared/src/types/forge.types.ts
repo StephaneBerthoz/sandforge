@@ -2205,6 +2205,22 @@ export interface ForgeSweepFound {
    * bound, none of whose records is swept.
    */
   classes?: ForgeSweepClasses;
+  /**
+   * Each record of a call of the run no answer came for (`classes.ofCall`), for
+   * a person to look at before they confirm: known by its values alone, it
+   * may be one loaded again by another tool. In a list read of the org alone,
+   * never in what is kept.
+   */
+  callRecords?: ForgeSweepCallRecord[];
+}
+
+/** A record a sweep takes for one a call of the run wrote: see {@link ForgeSweepFound.callRecords}. */
+export interface ForgeSweepCallRecord {
+  id: string;
+  /** As the org names it, where the object has a name. */
+  name?: string;
+  /** When the org created it, ISO 8601. */
+  created: string;
 }
 
 /**
@@ -2400,6 +2416,12 @@ export interface ForgeSweepListing {
   refusalReasons?: ForgeSweepRefusalReason[];
   /** The span looked in; absent when the run's writes were not dated. */
   window?: ForgeSweepWindow;
+  /**
+   * Per object a call of the run wrote with no answer, until when its records
+   * are looked for, ISO 8601: ten minutes past the call, the most the org
+   * lets one last. Absent when that is within `window`.
+   */
+  callWindows?: Array<{ objectApiName: string; until: string }>;
   /**
    * Of a run with a call no answer came for, when the list began to be read,
    * ISO 8601 by the org's clock: the org may have been running that call

@@ -1115,9 +1115,46 @@ describe('sweepListingLines', () => {
     const late = lines.findIndex((line) => line.includes('--sweep-late is refused'));
     expect(lines[late + 1]).toBe('    Task: Follow-up 1 (00T000000000001AAA), 00T000000000002AAA');
     const untied = lines.findIndex((line) => line.includes('--sweep-untied is refused'));
-    expect(lines[untied + 1]).toMatch(
-      /^ {4}Event: 00U000000000010AAA, .*00U000000000019AAA and 2 more$/,
+    expect(lines.slice(untied + 1, untied + 14)).toEqual([
+      '    Event:',
+      ...Array.from({ length: 12 }, (_, n) => `      00U0000000000${10 + n}AAA`),
+    ]);
+  });
+
+  it('names each of the thirty records of a call by its Id and when it was created, and says until when it looked for them', () => {
+    const callRecords = Array.from({ length: 30 }, (_, n) => ({
+      id: `0010000000000${10 + n}AAA`,
+      name: `Imported ${n + 1}`,
+      created: '2026-09-20T10:05:45Z',
+    }));
+    const lines = sweepListingLines(
+      {
+        ...TIED,
+        window: { from: '2026-09-20T10:00:00Z', to: '2026-09-20T10:05:00Z' },
+        callWindows: [{ objectApiName: 'Account', until: '2026-09-20T10:12:05Z' }],
+        found: [
+          {
+            objectApiName: 'Account',
+            count: 30,
+            names: ['Imported 1', 'Imported 2', 'Imported 3'],
+            classes: { made: 30, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+            callRecords,
+          },
+        ],
+      },
+      'TGT',
     );
+
+    expect(lines[1]).toMatch(
+      /^it looks for Account until 2026-09-20T10:12:05Z, the end of the ten/,
+    );
+    const object = lines.findIndex((line) => line.startsWith('  Account: 30'));
+    expect(lines[object]).not.toContain('Imported 1');
+    expect(lines.slice(object + 1, object + 32)).toEqual([
+      '    written by that call:',
+      ...callRecords.map(({ id, name }) => `      ${name} (${id}), created 2026-09-20T10:05:45Z`),
+    ]);
+    expect(lines.join('\n')).toContain('check the records listed as written by that call');
   });
 
   it('has the names checked by whoever reads the list before a sweep, not once the sweep began', () => {

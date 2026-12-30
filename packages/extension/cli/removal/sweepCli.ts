@@ -52,6 +52,7 @@ import {
   type UnansweredWrite,
 } from '../../src/modules/forge/runsBesideCalls.js';
 import { runsBesideWords } from '../../src/modules/forge/runsBesideWords.js';
+import { callRecordLines, callWindowLines, recordLines, recordNamed } from './recordLines.js';
 import { actionOfRun, openWritesOf } from '../../src/modules/sync/openWrites.js';
 import {
   SWEEP_LEAD_MS,
@@ -808,8 +809,8 @@ const OBJECTS_NAMED = 10;
 
 /**
  * Which records the hand work a list names is, for a person to look at them
- * in the org before they say whose they are: the first of each object by name
- * and Id, and how many more, all of them under `--json`. Told to look at eight
+ * in the org before they say whose they are: each by name and Id, two hundred
+ * of an object at most, all of them under `--json`. Told to look at eight
  * cases, "--sweep-list lists them", the list named none. Which of what came
  * late, or is tied to nothing, is named the same way under the refusal that
  * says to delete there what is the run's.
@@ -818,18 +819,13 @@ function handWorkRecordLines(
   objects: ReadonlyArray<Pick<ForgeSweepHandWork, 'objectApiName' | 'records'>> = [],
 ): string[] {
   return objects.flatMap(({ objectApiName, records = [] }) =>
-    records.length > 0
-      ? [
-          `    ${objectApiName}: ` +
-            someOf(
-              records.map(
-                ({ id, name, alike }) =>
-                  (name === undefined ? id : `${name} (${id})`) +
-                  (alike ? ' with the values of a row the call sent' : ''),
-              ),
-            ),
-        ]
-      : [],
+    recordLines(
+      objectApiName,
+      records.map(
+        (record) =>
+          recordNamed(record) + (record.alike ? ' with the values of a row the call sent' : ''),
+      ),
+    ),
   );
 }
 
@@ -1093,7 +1089,7 @@ const LOADED_AGAIN =
   "a record is known as the call's by its values and by when it was created, once no other run " +
   'of SandForge on this machine may have written it: the same rows loaded again with another ' +
   "tool, from another machine or by a CI, as the run's user, within ten minutes of the call read " +
-  'the same: check the names before a --sweep';
+  'the same: check the records listed as written by that call before a --sweep';
 
 /** Where a sweep takes what the target's automation made for the run, asked nothing more. */
 const MADE_WHERE = "under the run's records within a minute of them";
@@ -1116,9 +1112,10 @@ function handWorkWords(where: string): string {
 /**
  * What a sweep would delete, said before anything is: the window and the
  * objects looked at, per object the records found with a few of their names
- * — names, never ids — and how many fall in each class; what it lists and
- * keeps, and why; what could not be looked at, and why the
- * sweep would be refused. Exported so it can be tested.
+ * and how many fall in each class; those of a call no answer came for each by
+ * name and Id, to be checked before a sweep; what it lists and keeps, and why;
+ * what could not be looked at, and why the sweep would be refused. Exported so
+ * it can be tested.
  *
  * @param take - What the removal asks the sweep to take beside what is made
  *   for the run (`--sweep-late`, `--sweep-untied`), said as the sweep begins;
@@ -1147,6 +1144,7 @@ export function sweepListingLines(
       ? `a sweep looks in ${target} for what the run's user created from ${listing.window.from} ` +
         `to ${listing.window.to} that the run's id map does not hold, in: ${someOf(listing.looked)}`
       : `a sweep of ${target} cannot tell the window the run wrote in`,
+    ...callWindowLines(listing),
     ...(listing.found.length > 0
       ? [
           `it found ${all}${atLeast} record(s) and would delete ` +
@@ -1156,9 +1154,11 @@ export function sweepListingLines(
             `  ${object.objectApiName}: ${object.count}` +
               (object.overBound ? ' or more (over the bound: none would be deleted)' : '') +
               (object.classes ? ` — ${classWords(object.classes, take ?? {})}` : '') +
-              (object.names.length > 0
+              // All of a call's are named below, each.
+              (object.names.length > 0 && object.count > (object.callRecords?.length ?? 0)
                 ? ` (${object.names.join(', ')}${object.count > object.names.length ? ', …' : ''})`
                 : ''),
+            ...callRecordLines(object),
             ...redatedByAutomationLines(automations(object), namedIn(listing.userNames)),
           ]),
           ...(before && listing.found.some(automations) ? [KEPT_ONCE_CHANGED_AGAIN] : []),

@@ -7,6 +7,7 @@ import type {
   ForgeRunBeside,
   ForgeSweepClasses,
   ForgeSweepLeftClass,
+  ForgeSweepFound,
   ForgeSweepHandWork,
   ForgeSweepListing,
   ForgeSweepMark,
@@ -501,11 +502,52 @@ function refusalWords(
 }
 
 /**
- * How many of an object's records of hand work the list names: as many as a
- * call writes at most, since each is looked up by what is said here. Ten were
- * named of the two hundred a call may have left, and the rest had no Id.
+ * How many of an object's records of hand work, or of a call, the list names:
+ * as many as a call writes at most, since each is looked up by what is said
+ * here. Ten were named of the two hundred a call may have left, and the rest
+ * had no Id.
  */
-const HAND_WORK_NAMED = 200;
+const RECORDS_NAMED = 200;
+
+/** A record by its name and its Id, or by its Id when it has no name. */
+const recordNamed = ({ id, name }: { id: string; name?: string }): string =>
+  name === undefined ? id : `${name} (${id})`;
+
+/**
+ * The records a sweep takes for those of the run's call, each with when it
+ * was created: known by their values alone, they are looked at before the
+ * removal is confirmed, and three names of thirty told nothing to look up.
+ */
+const CallRecords: React.FC<{ found: ForgeSweepFound }> = ({
+  found: { objectApiName, callRecords = [] },
+}) => {
+  const { t } = useTranslation();
+  if (callRecords.length === 0) return null;
+  return (
+    <details className="ml-3" data-testid={`forge-sweep-call-records-${objectApiName}`}>
+      <summary className="cursor-pointer text-text-secondary">
+        {t('runRemoval.sweep.callRecords')}
+      </summary>
+      <ul className="ml-3 flex flex-col">
+        {callRecords.slice(0, RECORDS_NAMED).map((record) => (
+          <li key={record.id} className="wrap-break-word">
+            {t('runRemoval.sweep.callRecord', {
+              record: recordNamed(record),
+              at: shownAt(t, record.created),
+            })}
+          </li>
+        ))}
+        {callRecords.length > RECORDS_NAMED && (
+          <li>
+            {t('runRemoval.sweep.recordsMore', {
+              formatted: formatNumber(callRecords.length - RECORDS_NAMED),
+            })}
+          </li>
+        )}
+      </ul>
+    </details>
+  );
+};
 
 /**
  * The records of the hand work found of an object, by name and Id, on
@@ -518,11 +560,12 @@ const HandWorkRecords: React.FC<{ records: ForgeSweepHandWork['records'] }> = ({
   const { t } = useTranslation();
   if (records.length === 0) return null;
   const named = records
-    .slice(0, HAND_WORK_NAMED)
-    .map(({ id, name, alike }) => {
-      const record = name === undefined ? id : `${name} (${id})`;
-      return alike ? t('runRemoval.sweep.handWorkAlike', { record }) : record;
-    })
+    .slice(0, RECORDS_NAMED)
+    .map((one) =>
+      one.alike
+        ? t('runRemoval.sweep.handWorkAlike', { record: recordNamed(one) })
+        : recordNamed(one),
+    )
     .join(records.some(({ alike }) => alike) ? '; ' : ', ');
   return (
     <details className="ml-3">
@@ -530,10 +573,10 @@ const HandWorkRecords: React.FC<{ records: ForgeSweepHandWork['records'] }> = ({
         {t('runRemoval.sweep.names')}
       </summary>
       <span className="wrap-break-word">
-        {records.length > HAND_WORK_NAMED
+        {records.length > RECORDS_NAMED
           ? t('runRemoval.sweep.objectsMore', {
               objects: named,
-              formatted: formatNumber(records.length - HAND_WORK_NAMED),
+              formatted: formatNumber(records.length - RECORDS_NAMED),
             })
           : named}
       </span>
@@ -827,6 +870,18 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
           })}
         </p>
       )}
+      {(listing.callWindows ?? []).map(({ objectApiName, until }) => (
+        <p
+          key={objectApiName}
+          data-testid={`forge-sweep-call-window-${objectApiName}`}
+          className="text-text-secondary wrap-break-word"
+        >
+          {t('runRemoval.sweep.callWindow', {
+            object: objectApiName,
+            until: shownAt(t, until),
+          })}
+        </p>
+      ))}
       {told && listing.refusal === undefined && listing.found.length > 0 && (
         <p data-testid="forge-sweep-takes">
           {taken > 0
@@ -860,7 +915,8 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
                 userNames={listing.userNames}
                 testId={`forge-sweep-redated-by-automation-${found.objectApiName}`}
               />
-              {found.names.length > 0 && (
+              <CallRecords found={found} />
+              {found.names.length > 0 && found.count > (found.callRecords?.length ?? 0) && (
                 <details className="ml-3">
                   <summary className="cursor-pointer text-text-secondary">
                     {t('runRemoval.sweep.names')}
