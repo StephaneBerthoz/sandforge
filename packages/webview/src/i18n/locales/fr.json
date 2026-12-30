@@ -8769,7 +8769,8 @@
       "verifiedLoadRemoved": "{{org}} : des enregistrements du chargement vérifié ont été retirés le {{date}}",
       "verifiedLoadedSince": "{{org}} : un autre chargement a commencé depuis, le {{date}}",
       "saltMismatch": "Le sel de cet éditeur ({{current}}) n'est pas celui avec lequel ce jeu de données a été construit ({{manifest}}). Une nouvelle extraction avec ce sel donnerait aux mêmes enregistrements d'autres pseudonymes que ceux de ce jeu de données. Redéfinissez d'abord ce sel, avec « SandForge : Utiliser un sel pour le Jeu de données figé » ou SANDFORGE_FROZEN_SALT.",
-      "contactPointsKept": "Ce jeu de données contient de vraies adresses e-mail ou de vrais numéros de téléphone, comme sa source : {{fields}}. La version qui l'a figé gardait ce que celle-ci ne garde plus. Extrayez-le à nouveau, et remplacez les copies déjà partagées."
+      "contactPointsKept": "Ce jeu de données contient de vraies adresses e-mail ou de vrais numéros de téléphone, comme sa source : {{fields}}. La version qui l'a figé gardait ce que celle-ci ne garde plus. Extrayez-le à nouveau, et remplacez les copies déjà partagées.",
+      "contactPointsUnread": "Les fichiers du jeu de données pour ces objets n'ont pas pu être lus : {{objects}}. La version qui l'a figé a pu y garder de vraies adresses e-mail ou de vrais numéros de téléphone. Donnez à votre utilisateur le droit de les lire, dans le dossier data du jeu de données, ou extrayez-le à nouveau, avant de le partager."
     },
     "loadCutShort": {
       "stopped": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin.",

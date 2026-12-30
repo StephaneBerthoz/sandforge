@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { contactPointsKeptLines, valuesNotKeptLines } from './frozenKeptValues.js';
+import {
+  contactPointsKeptLines,
+  contactPointsUnreadLines,
+  valuesNotKeptLines,
+} from './frozenKeptValues.js';
 
 describe('contactPointsKeptLines', () => {
   it('names each field with what it holds and how many, and the way out', () => {
@@ -20,6 +24,21 @@ describe('contactPointsKeptLines', () => {
   it('says nothing of a dataset that holds none', () => {
     expect(contactPointsKeptLines([])).toEqual([]);
     expect(contactPointsKeptLines(undefined)).toEqual([]);
+  });
+});
+
+describe('contactPointsUnreadLines', () => {
+  it('names the objects whose files could not be read, what they may hold, and the way out', () => {
+    expect(contactPointsUnreadLines(['Case', 'EmailMessage'])).toEqual([
+      "! the dataset's files of Case, EmailMessage could not be read. The version that froze it " +
+        'may have kept real email addresses or phone numbers there. Give your user the right to ' +
+        "read them, in the dataset's data folder, or extract it again, before you share it.",
+    ]);
+  });
+
+  it('says nothing when each was read', () => {
+    expect(contactPointsUnreadLines(undefined)).toEqual([]);
+    expect(contactPointsUnreadLines([])).toEqual([]);
   });
 });
 

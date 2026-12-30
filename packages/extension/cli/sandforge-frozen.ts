@@ -117,7 +117,11 @@ import {
 } from '@sandforge/shared';
 import { apiRequestsLine } from './clone/apiRequests.js';
 import { elapsedSince } from './elapsedSince.js';
-import { contactPointsKeptLines, valuesNotKeptLines } from './frozenKeptValues.js';
+import {
+  contactPointsKeptLines,
+  contactPointsUnreadLines,
+  valuesNotKeptLines,
+} from './frozenKeptValues.js';
 import { limitMet } from './graphCutShort.js';
 import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
 import { defaultsGivenLines, type DefaultGiven } from './defaultsGiven.js';
@@ -4947,6 +4951,7 @@ export async function runFrozen(
       | undefined;
     // What the dataset frozen by the rules holds of the source's, before them.
     for (const line of contactPointsKeptLines(status?.manifest?.contactPointsKept)) log(line);
+    for (const line of contactPointsUnreadLines(status?.manifest?.contactPointsUnread)) log(line);
     for (const line of rulesReviewLines(status?.rules)) log(line);
   }
 }

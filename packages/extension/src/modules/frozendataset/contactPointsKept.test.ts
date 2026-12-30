@@ -110,13 +110,29 @@ describe('contactPointsKeptAt', () => {
     ).toEqual({ contactPointsKept: [SENDERS] });
   });
 
-  it('goes without an object the dataset holds no file of, or whose file is cut short', async () => {
+  it('names an object whose file cannot be read, which may hold some, and says nothing of one without a file', async () => {
     fs.writeFileSync(path.join(dir, 'data', 'Case.json'), '{"objectApiName":"Case","rec');
+    // There, and no file the user may read.
+    fs.mkdirSync(path.join(dir, 'data', 'Contact.json'));
     const manifest = manifestWith({
-      keptWithoutARule: ['Account.Type', 'Case.Origin', 'EmailMessage.ValidatedFromAddress'],
+      keptWithoutARule: [
+        'Account.Type',
+        'Case.Origin',
+        'Contact.Level__c',
+        'EmailMessage.ValidatedFromAddress',
+      ],
     });
 
-    expect(await kept(manifest)).toEqual({ contactPointsKept: [SENDERS] });
+    expect(await kept(manifest)).toEqual({
+      contactPointsKept: [SENDERS],
+      contactPointsUnread: ['Case', 'Contact'],
+    });
+  });
+
+  it('names it where it is the only one looked at', async () => {
+    fs.writeFileSync(path.join(dir, 'data', 'EmailMessage.json'), '');
+
+    expect(await kept(manifestWith(undefined))).toEqual({ contactPointsUnread: ['EmailMessage'] });
   });
 
   it('opens no file of a dataset frozen since', async () => {

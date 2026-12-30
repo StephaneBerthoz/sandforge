@@ -678,6 +678,11 @@ export interface FrozenManifestInfo {
    * holds none.
    */
   contactPointsKept?: FrozenContactPointsKept[];
+  /**
+   * The objects of such a field whose file in the dataset could not be read:
+   * it may hold some, and nothing says it does not. Absent when each was read.
+   */
+  contactPointsUnread?: string[];
 }
 
 /**

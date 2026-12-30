@@ -8769,7 +8769,8 @@
       "verifiedLoadRemoved": "{{org}}: se retiraron registros de la carga verificada el {{date}}",
       "verifiedLoadedSince": "{{org}}: desde entonces empezó otra carga, el {{date}}",
       "saltMismatch": "La sal de este editor ({{current}}) no es aquella con la que se construyó este dataset ({{manifest}}). Una nueva extracción con ella daría a los mismos registros seudónimos distintos de los de este dataset. Vuelva a definir antes esa sal, con «SandForge: Usar una sal para el dataset congelado» o SANDFORGE_FROZEN_SALT.",
-      "contactPointsKept": "Este dataset contiene direcciones de correo o números de teléfono reales, como su origen: {{fields}}. La versión que lo congeló conservaba lo que esta ya no conserva. Extráigalo de nuevo y reemplace las copias ya compartidas."
+      "contactPointsKept": "Este dataset contiene direcciones de correo o números de teléfono reales, como su origen: {{fields}}. La versión que lo congeló conservaba lo que esta ya no conserva. Extráigalo de nuevo y reemplace las copias ya compartidas.",
+      "contactPointsUnread": "No se pudieron leer los archivos del dataset de estos objetos: {{objects}}. La versión que lo congeló pudo conservar en ellos direcciones de correo o números de teléfono reales. Dé a su usuario permiso para leerlos, en la carpeta data del dataset, o extráigalo de nuevo, antes de compartirlo."
     },
     "loadCutShort": {
       "stopped": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar.",

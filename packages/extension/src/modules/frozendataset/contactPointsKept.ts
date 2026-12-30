@@ -83,23 +83,26 @@ export function contactPointsKeptIn(
 /**
  * Those of the dataset frozen in `datasetDir`, for what reads its manifest
  * alone: the page, `frozen status` and `frozen rules`. It opens the files of
- * the objects concerned, and none for a dataset frozen since.
+ * the objects concerned, and none for a dataset frozen since; an object whose
+ * file cannot be read is named, never taken for one that holds none.
  */
 export async function contactPointsKeptAt(
   datasetDir: string,
   manifest: Pick<FrozenManifest, 'coverage'>,
   guard: SasPathGuard,
-): Promise<ContactPointsSaid> {
+): Promise<ContactPointsSaid & { contactPointsUnread?: string[] }> {
   const kept: FrozenContactPointsKept[] = [];
+  const unread: string[] = [];
   for (const [objectApiName, fields] of fieldsToLookAt(manifest)) {
     const file = guard.assertOutsideRepo(path.join(datasetDir, 'data', `${objectApiName}.json`));
     try {
       const object = JSON.parse(await fs.readFile(file, 'utf8')) as FrozenObjectData;
       kept.push(...keptIn({ ...object, objectApiName }, fields));
-    } catch {
-      // No file: the dataset holds no record of it. One cut short stops the
-      // load of the dataset, which says it.
+    } catch (err: unknown) {
+      // No file: the dataset holds no record of it. Of any other, nothing says
+      // that it holds none.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') unread.push(objectApiName);
     }
   }
-  return said(kept);
+  return { ...said(kept), ...(unread.length > 0 ? { contactPointsUnread: unread } : {}) };
 }

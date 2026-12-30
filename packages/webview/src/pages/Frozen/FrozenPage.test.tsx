@@ -2595,6 +2595,23 @@ describe('FrozenPage', () => {
       useFrozenStore.setState({ status: statusFixture() });
       render(<FrozenPage />);
       expect(screen.queryByTestId('frozen-contact-points-kept')).toBeNull();
+      expect(screen.queryByTestId('frozen-contact-points-unread')).toBeNull();
+    });
+
+    it('says which files of such a dataset could not be read, that they may hold some, and what to do', () => {
+      const { manifest } = statusFixture();
+      useFrozenStore.setState({
+        status: statusFixture({
+          manifest: { ...manifest!, contactPointsUnread: ['Case', 'EmailMessage'] },
+        }),
+      });
+      render(<FrozenPage />);
+
+      const note = screen.getByTestId('frozen-contact-points-unread').textContent;
+      expect(note).toContain('could not be read: Case, EmailMessage.');
+      expect(note).toContain('may have kept real email addresses or phone numbers there');
+      expect(note).toContain('or extract the dataset again, before you share it');
+      expect(screen.queryByTestId('frozen-contact-points-kept')).toBeNull();
     });
 
     it('says a salt is made on the first extraction, and where the one in use is kept', () => {

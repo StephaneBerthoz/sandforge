@@ -1,7 +1,7 @@
 /**
  * What the command line says of the values a frozen dataset kept without a
  * rule: the real addresses and numbers one frozen by an earlier version still
- * holds, and those an extraction emptied instead. Fields and counts: no value.
+ * holds, or may hold in a file that could not be read, and those an extraction emptied instead. Fields and counts: no value.
  */
 
 import type { FrozenContactPointsKept, FrozenValuesNotKept } from '@sandforge/shared';
@@ -22,6 +22,16 @@ export function contactPointsKeptLines(
   return [
     `! the dataset holds, as its source does: ${held}. The version that froze it kept what this ` +
       'one does not. Extract it again, and replace the copies already shared.',
+  ];
+}
+
+/** Of a dataset frozen by an earlier version: the objects whose files could not be read for them. */
+export function contactPointsUnreadLines(objects: readonly string[] | undefined): string[] {
+  if (objects === undefined || objects.length === 0) return [];
+  return [
+    `! the dataset's files of ${objects.join(', ')} could not be read. The version that froze it ` +
+      'may have kept real email addresses or phone numbers there. Give your user the right to ' +
+      "read them, in the dataset's data folder, or extract it again, before you share it.",
   ];
 }
 

@@ -280,7 +280,7 @@ describe('sandforge frozen rules --draft', () => {
 });
 
 describe('sandforge frozen rules', () => {
-  it('says first that the dataset an earlier version froze holds real addresses, and to extract it again', async () => {
+  it('says first that the dataset an earlier version froze holds real addresses, and to extract it again, and names the files it could not read', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-rules-'));
     const configPath = join(dir, 'frozen.json');
     writeFileSync(configPath, JSON.stringify({ rootObject: 'Case', axes: [], edgeCases: [] }));
@@ -289,6 +289,7 @@ describe('sandforge frozen rules', () => {
         contactPointsKept: [
           { field: 'EmailMessage.ValidatedFromAddress', kind: 'email', values: 12 },
         ],
+        contactPointsUnread: ['Case'],
       },
       rules: { path: '/sas/rules.json', found: true, rulesVersion: '1.0.0', ruleCount: 1 },
     };
@@ -306,7 +307,9 @@ describe('sandforge frozen rules', () => {
       );
       expect(said).toBeGreaterThan(-1);
       expect(stdout).toContain('Extract it again, and replace the copies already shared.');
-      expect(stdout.indexOf('rules file: /sas/rules.json')).toBeGreaterThan(said);
+      const unread = stdout.indexOf("! the dataset's files of Case could not be read.");
+      expect(unread).toBeGreaterThan(said);
+      expect(stdout.indexOf('rules file: /sas/rules.json')).toBeGreaterThan(unread);
     } finally {
       process.exitCode = undefined;
       rmSync(dir, { recursive: true, force: true });

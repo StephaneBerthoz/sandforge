@@ -298,6 +298,18 @@ export const FrozenPage: React.FC = () => {
         </div>
       )}
 
+      {(status?.manifest?.contactPointsUnread ?? []).length > 0 && (
+        <div
+          className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
+          role="alert"
+          data-testid="frozen-contact-points-unread"
+        >
+          {t('frozen.status.contactPointsUnread', {
+            objects: status?.manifest?.contactPointsUnread?.join(', '),
+          })}
+        </div>
+      )}
+
       <FrozenLoadsCutShort loads={status?.loadsCutShort} />
 
       {nothingYet && (

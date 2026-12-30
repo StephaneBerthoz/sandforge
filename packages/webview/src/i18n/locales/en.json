@@ -8769,7 +8769,8 @@
       "verifiedLoadRemoved": "{{org}}: records of the load verified were deleted on {{date}}",
       "verifiedLoadedSince": "{{org}}: another load began since, on {{date}}",
       "saltMismatch": "The salt in this editor ({{current}}) is not the one this dataset was built with ({{manifest}}). A new extraction with it would give the same records different pseudonyms than this dataset holds. Set that salt again first, with \"SandForge: Use a Frozen Dataset Salt\" or SANDFORGE_FROZEN_SALT.",
-      "contactPointsKept": "This dataset holds real email addresses or phone numbers, as its source does: {{fields}}. The version that froze it kept what this one does not. Extract it again, and replace the copies already shared."
+      "contactPointsKept": "This dataset holds real email addresses or phone numbers, as its source does: {{fields}}. The version that froze it kept what this one does not. Extract it again, and replace the copies already shared.",
+      "contactPointsUnread": "The dataset's files of these objects could not be read: {{objects}}. The version that froze it may have kept real email addresses or phone numbers there. Give your user the right to read them, in the dataset's data folder, or extract the dataset again, before you share it."
     },
     "loadCutShort": {
       "stopped": "The load into {{org}} begun on {{date}} stopped before its end.",
