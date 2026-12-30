@@ -176,22 +176,23 @@ const PART_AFTER = new RegExp(String.raw`^(?:[\p{L}\p{M}\p{N}]|${ENTITY})*`, 'u'
 const MOST_PARTS = 8;
 
 /**
- * Of the places of a line where a tag stands within what reads as a word,
- * those where it cuts one a name begins with, "Quill<b>feather</b>"; the
- * others part two words, "Contact</b>Quill".
+ * What the tags read as at the places of a line where they stand within what
+ * reads as a word: nothing where they cut one a name begins with,
+ * "Quill<b>feather</b>", a space between two such words, "Isaure</b><b>Quill",
+ * and {@link PARTED} beside any other, "Contact</b>Isaure".
  */
-function cutsOfNames(
+function readWithin(
   line: string,
   places: readonly number[],
   beginsAName: (word: string) => boolean,
-): Set<number> {
-  const cuts = new Set<number>();
+): Map<number, string> {
+  const reads = new Map<number, string>();
   const endOf = (place: number): number =>
     place + PART_AFTER.exec(line.slice(place, place + BESIDE_REACH))![0].length;
   for (let at = 0; at < places.length;) {
     const first = places[at];
     const before = PART_BEFORE.exec(line.slice(Math.max(0, first - BESIDE_REACH), first))![0];
-    // The parts of one word, each from a place to the next.
+    // The parts of what reads as a word, each from a place to the next.
     const bounds = [first - before.length, first];
     for (at++; at < places.length && endOf(bounds.at(-1)!) >= places[at]; at++) {
       bounds.push(places[at]);
@@ -201,22 +202,24 @@ function cutsOfNames(
       beginsAName(line.slice(bounds[from], bounds[to]));
     const areNames = (from: number, to: number): boolean =>
       bounds.slice(from, to).every((_, part) => isAName(from + part, from + part + 1));
-    // "Lindqvist</b>Astrid" is two names, each whole in its part.
-    const isCut = (from: number, to: number): boolean => isAName(from, to) && !areNames(from, to);
-    for (let from = 0; from < bounds.length - 2; from++) {
+    let wasAName = false;
+    for (let from = 0; from < bounds.length - 1;) {
+      // "Isaure</b>Quillfeather" is two names, each whole in its part.
       let to = Math.min(bounds.length - 1, from + MOST_PARTS);
-      while (to > from + 1 && !isCut(from, to)) to--;
-      if (to === from + 1) continue;
-      for (const cut of bounds.slice(from + 1, to)) cuts.add(cut);
-      from = to - 1;
+      while (to > from + 1 && (!isAName(from, to) || areNames(from, to))) to--;
+      for (const cut of bounds.slice(from + 1, to)) reads.set(cut, '');
+      const isOne = isAName(from, to);
+      if (from > 0) reads.set(bounds[from], wasAName && isOne ? ' ' : PARTED);
+      wasAName = isOne;
+      from = to;
     }
   }
-  return cuts;
+  return reads;
 }
 
 /**
- * The tags of a line, those that alone stand between two words read as
- * {@link PARTED}; undefined where none does.
+ * The tags of a line, each that alone stands between two words read as what
+ * parts them ({@link readWithin}); undefined where none does.
  */
 function partedWhereTogether(
   line: string,
@@ -232,11 +235,12 @@ function partedWhereTogether(
   });
   const within = [...new Set(places)].filter((place) => sidesOf(text, place) === 'within');
   if (within.length === 0) return undefined;
-  const cuts = cutsOfNames(text, within, beginsAName);
-  const apart = new Set(within.filter((place) => !cuts.has(place)));
-  if (apart.size === 0) return undefined;
+  const reads = readWithin(text, within, beginsAName);
+  if ([...reads.values()].every((read) => read === '')) return undefined;
   // Of several at one place, the first says it.
-  return tags.map((tag, at) => (apart.delete(places[at]) ? { ...tag, reads: PARTED } : tag));
+  return tags.map((tag, at) =>
+    places[at] === places[at - 1] ? tag : { ...tag, reads: reads.get(places[at]) ?? '' },
+  );
 }
 
 /**

@@ -194,7 +194,13 @@ describe('a name the tags of a rich text cut', () => {
       '<span>Ines</span> <span>Ashbury</span><span>+33639981234</span>',
     ],
     ['Lindqvist<b>Astrid</b> Lindqvist', 'Keller<b>Nora</b> Keller'],
-    ['Waters<b>Rose Waters</b>', 'Waters<b>Ines Ashbury</b>'],
+    ['Waters<b>Rose Waters</b>', 'Ashbury<b>Ines Ashbury</b>'],
+    // A tag alone between its two names too.
+    [
+      '<b>Contact</b><i>Astrid</i><i>Lindqvist</i><b>Tel</b>',
+      '<b>Contact</b><i>Nora</i><i>Keller</i><b>Tel</b>',
+    ],
+    ['<b>Astrid</b><b>Lindqvist</b>', '<b>Nora</b><b>Keller</b>'],
     // One a tag cuts, right beside it.
     ['<b>Contact</b><b>As</b>trid Lindqvist', '<b>Contact</b><b>Nora</b> Keller'],
     [
