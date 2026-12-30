@@ -17,9 +17,10 @@ export const SyncSchedulePanel = lazyPart(() =>
 
 /** The History tab. */
 export const SyncHistoryPanel = lazyPart(() =>
-  withEnglish(() => import('./SyncHistoryPanel'), ['readAs', 'runResults-written'])().then(
-    (module) => ({ default: module.SyncHistoryPanel }),
-  ),
+  withEnglish(
+    () => import('./SyncHistoryPanel'),
+    ['readAs', 'runResults-written', 'sync-results'],
+  )().then((module) => ({ default: module.SyncHistoryPanel })),
 );
 
 /** The Real-Time tab. */
@@ -34,9 +35,10 @@ export const ConflictListPanel = lazyPart(() =>
 
 /** Quick Sync's flow, loaded once for its `lazy` and its preload alike (`loadOnce`). */
 const loadQuickSyncFlow = loadOnce(() =>
-  withEnglish(() => import('./QuickSync/QuickSyncFlow'), ['runResults-written'])().then(
-    (module) => ({ default: module.QuickSyncFlow }),
-  ),
+  withEnglish(
+    () => import('./QuickSync/QuickSyncFlow'),
+    ['runResults-written', 'sync-results'],
+  )().then((module) => ({ default: module.QuickSyncFlow })),
 );
 
 /**
@@ -65,7 +67,7 @@ export function preloadQuickSyncFlow(): void {
 const loadSimulationResults = loadOnce(() =>
   withEnglish(
     () => import('./SyncSimulationResults'),
-    ['productionEndpoints', 'readAs', 'runResults-written', 'syncNotes'],
+    ['productionEndpoints', 'readAs', 'runResults-written', 'sync-results', 'syncNotes'],
   )().then((module) => ({ default: module.SyncSimulationResults })),
 );
 
@@ -88,9 +90,10 @@ export function preloadSimulationResults(): void {
 
 /** What a run did, loaded once for its `lazy` and its preload alike (`loadOnce`). */
 const loadRunResult = loadOnce(() =>
-  withEnglish(() => import('./SyncRunResult'), ['readAs', 'runResults-written'])().then(
-    (module) => ({ default: module.SyncRunResult }),
-  ),
+  withEnglish(
+    () => import('./SyncRunResult'),
+    ['readAs', 'runResults-written', 'sync-results'],
+  )().then((module) => ({ default: module.SyncRunResult })),
 );
 
 /**

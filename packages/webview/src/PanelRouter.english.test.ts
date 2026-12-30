@@ -532,7 +532,7 @@ describe('the English a panel loads', () => {
     const read = (text: string): string[] => sorted(englishIn(parse('probe.tsx', text)));
     expect(read("t('forgeRun.gaps.notRead')")).toEqual(['forgeRun']);
     expect(read("<Trans i18nKey='common.typeToConfirm' />")).toEqual(['common']);
-    expect(read('t(`sync.history.status_${status}`)')).toEqual(['sync']);
+    expect(read('t(`sync.history.status_${status}`)')).toEqual(['sync-results']);
     expect(read("formatRelativeTimeI18n(ts, t, 'home')")).toEqual(['home']);
     // A dotted string the catalogue does not hold is no key, nor a bare word.
     expect(read("t('forge.noSuchKeyAnywhere'); route === 'forge'")).toEqual([]);

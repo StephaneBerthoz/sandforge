@@ -77,6 +77,16 @@ export const ENGLISH_PIECES = {
     'smallerCalls',
     'writtenWithoutFields',
   ],
+  // What a run of Sync, or a simulation of one, wrote, matched and left out.
+  'sync-results': [
+    'earlierCopies',
+    'history',
+    'matchKey',
+    'matchedOnly',
+    'related',
+    'writeCheck',
+    'written',
+  ],
 } as const satisfies PieceList;
 
 /** A piece of a namespace, by its name. */

@@ -3,11 +3,12 @@ import { lazyOnce, loadOnce } from '../../utils/loadOnce';
 
 /** The notes of a run, loaded once for their `lazy` and their preload alike (`loadOnce`). */
 const loadNoteLines = loadOnce(() =>
-  withEnglish(() => import('./SyncNoteLines'), ['runResults-written', 'syncNotes'])().then(
-    (module) => ({
-      default: module.SyncNoteLines,
-    }),
-  ),
+  withEnglish(
+    () => import('./SyncNoteLines'),
+    ['runResults-written', 'sync-results', 'syncNotes'],
+  )().then((module) => ({
+    default: module.SyncNoteLines,
+  })),
 );
 
 /**
