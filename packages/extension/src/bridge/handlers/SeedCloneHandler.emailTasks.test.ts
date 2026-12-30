@@ -63,6 +63,8 @@ import { inboundRequest } from '../../test/mockFactories.js';
 
 /** The rows of the source, as a test leaves them. */
 let rows: Record<string, FakeRow[]>;
+/** The tasks the target has archived. */
+let archived: Set<unknown>;
 
 const field = (name: string, type = 'string') => ({
   name,
@@ -127,15 +129,16 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     vi.clearAllMocks();
     target = new EmailTarget();
     rows = tiedEmail();
-    const connection = (read: (soql: string) => FakeRow[]) => ({
+    archived = new Set();
+    const connection = (read: (soql: string, options?: { scanAll?: boolean }) => FakeRow[]) => ({
       describe: vi.fn(async (name: string) => ({
         keyPrefix: PREFIXES[name],
         createable: true,
         fields: FIELDS[name] ?? [],
         recordTypeInfos: [],
       })),
-      query: vi.fn(async (soql: string) => {
-        const records = read(soql);
+      query: vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+        const records = read(soql, options);
         return { records, totalSize: records.length, done: true };
       }),
       sobject: vi.fn((name: string) => ({
@@ -145,7 +148,10 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     });
     const orgs: Record<string, unknown> = {
       'src-org': connection((soql) => selectRows(rows, soql)),
-      'tgt-org': connection((soql) => target.query(soql)),
+      'tgt-org': connection((soql, options) =>
+        // An archived task answers `queryAll` alone.
+        target.query(soql).filter(({ Id: id }) => options?.scanAll || !archived.has(id)),
+      ),
     };
     vi.mocked(getJsforceConnection).mockImplementation(
       async (orgId) => orgs[String(orgId)] as Awaited<ReturnType<typeof getJsforceConnection>>,
@@ -244,6 +250,38 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     const tasks = kept?.created.find(({ objectApiName }) => objectApiName === 'Task');
     expect(new Set(tasks?.ids)).toEqual(new Set(target.tables['Task'].map(({ Id: id }) => id)));
     expect(tasks?.ids).toHaveLength(2);
+  });
+
+  it('leave what someone typed on one as it is, and name it, the target having archived it since', async () => {
+    const asked = target.query.bind(target);
+    let typed: FakeRow | undefined;
+    vi.spyOn(target, 'query').mockImplementation((soql) => {
+      const read = asked(soql).map((row) => ({ ...row }));
+      // Once the copy has looked at the tasks, and before it writes to them.
+      const task = target.tables['Task'].find(({ Id: id }) => read.some((row) => row['Id'] === id));
+      if (!typed && task && / FROM Task /.test(soql)) {
+        typed = Object.assign(task, {
+          Description: 'Handled by phone',
+          LastModifiedDate: '2099-01-01T00:00:00.000+0000',
+          LastModifiedById: '005TGT000000002AAA',
+        });
+        archived.add(task['Id']);
+      }
+      return read;
+    });
+
+    const result = await clone();
+
+    expect(typed).toMatchObject({ Description: 'Handled by phone' });
+    // Its status, which the platform gave it and the source's does not have, stays with it.
+    expect(result.valuesSetSince).toEqual(
+      ['Description', 'Status'].map((field) => ({
+        objectApiName: 'Task',
+        field,
+        count: 1,
+        recordIds: [typed?.['Id']],
+      })),
+    );
   });
 
   it('says the picklist values the target does not list, which the update that gives theirs leaves out', async () => {

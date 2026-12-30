@@ -6,7 +6,6 @@ import {
   graphNode,
   graphOf,
   idField,
-  keptTargetOrg,
   lookupField,
   textField,
 } from '../../test/keptTargetOrg.js';
@@ -53,10 +52,13 @@ const contacts = (mentors = false) =>
 
 const orgWith = (meanwhile: Meanwhile = {}, mentors = false) =>
   datedTargetOrg(
-    keptTargetOrg(FIELDS, {
-      Account: [{ Id: ACCOUNT, Name: 'Acme' }],
-      Contact: contacts(mentors),
-    }),
+    [
+      FIELDS,
+      {
+        Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+        Contact: contacts(mentors),
+      },
+    ],
     meanwhile,
   );
 

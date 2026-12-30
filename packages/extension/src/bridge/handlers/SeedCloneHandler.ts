@@ -1898,7 +1898,7 @@ export class SeedCloneHandler implements DomainHandler {
         serverTime: async () => (await targetConn.soap.getServerTimestamp()).timestamp,
       });
       /** What the clone writes to its records once they are in, but where someone has written since. */
-      const own = new OwnRecords(readTarget, targetClock);
+      const own = new OwnRecords(heldInTarget, targetClock);
       /** The currency each record goes in, and its amounts, when the target lacks the one read. */
       const currencies = new CloneCurrencies(
         currencyReadsOf(sourceConn),

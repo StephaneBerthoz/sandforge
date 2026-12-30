@@ -12,7 +12,13 @@ import {
 const owing = (...ids: number[]): RowToFill[] =>
   ids.map((n) => ({ Id: idOf(n), ReportsToId: manager(n) }));
 const fill = (org: SharedOrg, rows: RowToFill[], left: WhereLeft = {}) =>
-  fillWhereLeft({ objectApiName: 'Contact', rows, org: org.org, send: org.send, ...left });
+  fillWhereLeft({
+    objectApiName: org.objectApiName,
+    rows,
+    org: org.org,
+    send: org.send,
+    ...left,
+  });
 
 describe('the values a run gives the records it made', () => {
   it('go where the record still lacks them, in one read a call, held to that read', async () => {
@@ -120,7 +126,7 @@ describe('the values a run gives the records it made', () => {
   });
 
   it('go where the field still holds what the run left there, when that is not nothing', async () => {
-    const org = new SharedOrg(3);
+    const org = new SharedOrg(3, 'Order');
     org.edit(idOf(1), { Status: 'Draft' }, RUN);
     org.edit(idOf(2), { Status: 'Cancelled' });
     org.edit(idOf(3), { Status: null });

@@ -40,6 +40,7 @@ import {
 import { restAndSoapOrg } from './restAndSoapOrg.js';
 import { RuledContactsOrg } from './ruledContactsOrg.js';
 import { SampleSourceOrg } from './sampleSourceOrg.js';
+import { idOf as sharedId, SharedOrg } from './sharedOrg.js';
 import { SlicedOrg } from './slicedOrg.js';
 import { TeamSellingOrg } from './teamSellingOrg.js';
 import { tiedTargetOrg } from './tiedTargetOrg.js';
@@ -710,6 +711,8 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     return org.deps().queryRecords('src', READ_FEED_ITEM);
   },
   'ruledContactsOrg.ts': () => new RuledContactsOrg().connection.query(READ_FEED_ITEM),
+  'sharedOrg.ts': () =>
+    new SharedOrg(1).query(`SELECT Id, Nickname FROM Contact WHERE Id IN ('${sharedId(1)}')`),
   'sampleSourceOrg.ts': () => {
     const org = new SampleSourceOrg();
     org.add('FeedItem', { Id: FEED_ITEM, LastModifiedById: USER });
@@ -964,6 +967,13 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
     return {
       send: () => org.connection.sobject('Account').update([{ Id: ACCOUNT, ...DATED }]),
       kept: () => org.contacts,
+    };
+  },
+  'sharedOrg.ts: send': () => {
+    const org = new SharedOrg(1, 'Account');
+    return {
+      send: () => org.send([{ Id: sharedId(1), ...DATED }], undefined),
+      kept: () => [...org.records.values()],
     };
   },
   'slicedOrg.ts: update': () => {

@@ -6,7 +6,6 @@ import {
   graphNode,
   graphOf,
   idField,
-  keptTargetOrg,
   lookupField,
   textField,
 } from '../../test/keptTargetOrg.js';
@@ -34,15 +33,18 @@ const FIELDS = {
 
 const orgWith = (meanwhile: Meanwhile = {}) =>
   datedTargetOrg(
-    keptTargetOrg(FIELDS, {
-      Account: [{ Id: ACCOUNT, Name: 'Acme' }],
-      Order: [1, 2, 3].map((n) => ({
-        Id: order(n),
-        Name: `Order ${String(n)}`,
-        AccountId: ACCOUNT,
-        Status: 'Activated',
-      })),
-    }),
+    [
+      FIELDS,
+      {
+        Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+        Order: [1, 2, 3].map((n) => ({
+          Id: order(n),
+          Name: `Order ${String(n)}`,
+          AccountId: ACCOUNT,
+          Status: 'Activated',
+        })),
+      },
+    ],
     meanwhile,
   );
 type Org = ReturnType<typeof orgWith>;

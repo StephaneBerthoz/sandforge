@@ -2,7 +2,8 @@
  * An org whose records were made by a run at eight, and where a colleague
  * types while the run writes the rest. It dates each write to its second,
  * names who made it, and refuses alone the record modified after the date an
- * update is held to.
+ * update is held to. What it lets through it asks of the real org's describes
+ * (`realDescribes.ts`), and refuses as the org does unless told to survey.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
@@ -11,6 +12,11 @@ import { OrgToFill, type RowToFill } from '../core/common/fillWhereLeft.js';
 import { monotonicNow } from '../core/common/monotonic.js';
 import { OrgClock } from '../core/common/orgClock.js';
 import { CHANGED_SINCE_REFUSAL, type WriteCondition } from '../core/common/updateUnlessChanged.js';
+import { writeAsTheOrg } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'shared' };
 
 export const RUN = '005000000000001AAA';
 export const COLLEAGUE = '005000000000002AAA';
@@ -33,7 +39,11 @@ export class SharedOrg {
   refuses: unknown;
   private readonly began = monotonicNow();
 
-  constructor(count: number) {
+  /** @param objectApiName - What its records are of. */
+  constructor(
+    count: number,
+    readonly objectApiName = 'Contact',
+  ) {
     for (let n = 1; n <= count; n++) {
       this.records.set(idOf(n), {
         Id: idOf(n),
@@ -67,6 +77,8 @@ export class SharedOrg {
         errorCode: 'INVALID_FIELD',
       });
     }
+    const refused = readAsTheOrg(soql, {}, ASKED_BY);
+    if (refused) throw refused;
     const rows = [...this.records.values()]
       .filter(({ Id }) => soql.includes(`'${String(Id)}'`))
       .map((row) =>
@@ -82,6 +94,10 @@ export class SharedOrg {
   readonly send = async (rows: readonly RowToFill[], condition: WriteCondition | undefined) => {
     this.conditions.push(condition);
     return rows.map((row) => {
+      const refusal = writeAsTheOrg(this.objectApiName, 'update', row, {}, ASKED_BY);
+      if (refusal) {
+        return { success: false, errors: [`${refusal.statusCode}: ${refusal.message}`] };
+      }
       const record = this.records.get(String(row['Id']));
       const since = condition?.unmodifiedSince ?? Infinity;
       if (Date.parse(String(record?.['LastModifiedDate'])) > since) {

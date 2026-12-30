@@ -52,7 +52,7 @@ describe('the updates of a run to its own records', () => {
   });
 
   it('go over what the platform left in a record it made itself, and nothing else', async () => {
-    const org = new SharedOrg(2);
+    const org = new SharedOrg(2, 'OpportunityContactRole');
     org.edit(idOf(1), { IsPrimary: false });
     org.edit(idOf(2), { IsPrimary: true, Role: 'Buyer' });
     const own = ownOf(org);

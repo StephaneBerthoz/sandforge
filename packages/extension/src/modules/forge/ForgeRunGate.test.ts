@@ -2726,9 +2726,7 @@ describe('the named parts of a run’s API requests', () => {
     };
     expect(of(apart)).toBe(2 + 1 + 1);
     // A clone of the whole org counts its reads by the object, and those besides.
-    expect(of(apart, { bulk: {} })).toBe(
-      2 + 1 + 1 + WHOLE_ORG_TARGET_READS_PER_OBJECT + 3,
-    );
+    expect(of(apart, { bulk: {} })).toBe(2 + 1 + 1 + WHOLE_ORG_TARGET_READS_PER_OBJECT + 3);
   });
 
   it('names the rows sent again on their own among the parts, and never refuses a run for them alone', () => {

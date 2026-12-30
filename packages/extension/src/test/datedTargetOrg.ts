@@ -11,7 +11,7 @@
 import { monotonicNow } from '../core/common/monotonic.js';
 import { CHANGED_SINCE_REFUSAL, type WriteCondition } from '../core/common/updateUnlessChanged.js';
 import type { InsertResult, UpdateResult } from '../modules/forge/ForgeExecutor.js';
-import type { keptTargetOrg } from './keptTargetOrg.js';
+import { keptTargetOrg } from './keptTargetOrg.js';
 
 /** The user the run writes as, and the one who works in the target meanwhile. */
 export const RUN_USER = '005000000000001AAA';
@@ -42,7 +42,8 @@ const toTheSecond = (at: number): string =>
   new Date(Math.floor(at / 1000) * 1000).toISOString().replace('Z', '+0000');
 
 /** See the module's comment. */
-export function datedTargetOrg(org: ReturnType<typeof keptTargetOrg>, meanwhile: Meanwhile = {}) {
+export function datedTargetOrg(kept: Parameters<typeof keptTargetOrg>, meanwhile: Meanwhile = {}) {
+  const org = keptTargetOrg(...kept);
   const origin = monotonicNow();
   const now = (): number => BEGAN + (monotonicNow() - origin);
   const stamps = new Map<string, Stamps>();
