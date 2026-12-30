@@ -20,7 +20,7 @@ body:
     attributes:
       label: VS Code version
       description: Output of `code --version` (1.95+ required).
-      placeholder: '1.95.2'
+      placeholder: '1.95.1'
     validations:
       required: true
   - type: dropdown
