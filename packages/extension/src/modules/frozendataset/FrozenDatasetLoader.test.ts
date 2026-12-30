@@ -3939,7 +3939,9 @@ describe('FrozenDatasetLoader — reload without refresh', () => {
             { ApiName: 'ST002', StatusCode: 'Activated' },
           ];
         }
-        return soql.startsWith('SELECT Id, Status, LastModifiedDate FROM Order WHERE')
+        return soql.startsWith(
+          'SELECT Id, Status, LastModifiedDate, LastModifiedById FROM Order WHERE',
+        )
           ? [
               { Id: '801OLD-ORDER', Status: 'ST002', LastModifiedDate: '2026-09-23T10:00:05Z' },
               { Id: '801OLD-DRAFT', Status: 'ST001', LastModifiedDate: '2026-09-23T10:00:05Z' },
@@ -3999,10 +4001,16 @@ describe('FrozenDatasetLoader — reload without refresh', () => {
           throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
         }
         const pastDraft = { Status: 'Activated', LastModifiedDate: '2026-09-23T10:00:05Z' };
-        if (soql.startsWith('SELECT Id, Status, LastModifiedDate FROM Contract WHERE')) {
+        if (
+          soql.startsWith(
+            'SELECT Id, Status, LastModifiedDate, LastModifiedById FROM Contract WHERE',
+          )
+        ) {
           return [{ Id: '800OLD-CONTRACT', ...pastDraft }];
         }
-        return soql.startsWith('SELECT Id, Status, LastModifiedDate FROM Order WHERE')
+        return soql.startsWith(
+          'SELECT Id, Status, LastModifiedDate, LastModifiedById FROM Order WHERE',
+        )
           ? [{ Id: '801OLD-ORDER', ...pastDraft }]
           : [];
       },
@@ -7268,10 +7276,10 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
         await journal.updating?.('Order', [{ Id: ORDER, Status: 'ST002' }])?.line;
         await journal.close();
       }
-      /** The target ends that update well after the last line of the load. */
+      /** The target ends that update a quarter of a minute after the last line of the load. */
       const activatedAfter = (target: OrderTarget, by = USER): void => {
         Object.assign(target.row('Order', ORDER) ?? {}, {
-          LastModifiedDate: '2026-09-23T10:00:40.000+0000',
+          LastModifiedDate: '2026-09-23T10:00:20.000+0000',
           LastModifiedById: by,
         });
       };
