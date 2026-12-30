@@ -112,7 +112,14 @@ import {
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
 import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
-import { brokeOf, callOfRemoval, goneOf, listedCallOf, nothingLeftRefusal } from './removalCall.js';
+import {
+  brokeOf,
+  callOfRemoval,
+  goneOf,
+  idsGivenBy,
+  listedCallOf,
+  nothingLeftRefusal,
+} from './removalCall.js';
 import { withUpsertsLookedFor, withUpsertsNamed } from '../../modules/sync/upsertsMadeAnew.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
@@ -495,7 +502,7 @@ export class SyncRemovalHandler implements DomainHandler {
       return refusal ? { ...listed, refusal } : listed;
     }
     const refusal = this.refusalOf(run, offered, [...back, ...bringBack]);
-    if (refusal) return { ...listed, refusal };
+    if (refusal) return { ...listed, refusal, ...idsGivenBy(refusal, run, this.creations) };
     // A removal that only gives values back goes in a production org, where
     // the sweep of its call is a delete: offered ticked, the sweep was refused
     // there, and the call stayed named with no way out said.

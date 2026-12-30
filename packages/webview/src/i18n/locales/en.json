@@ -10386,6 +10386,8 @@
         "overBound": "The run's user created {{formatted}} {{object}} records or more in the window, past what a sweep deletes of one object: none was deleted. Look at them in {{org}}, and delete there the call's own.",
         "unread": "The sweep could not read {{object}} in {{org}} ({{said}}): what the call left there is not known. A removal with “Sweep first” ticked reads it again.",
         "unreadTie": "The run's user created {{object}} records in the window that are still in {{org}}, and {{tie}}, which may name some as the run's, could not be read ({{said}}). A removal with “Sweep first” ticked reads it again.",
+        "unreadAlways": "Should {{org}} refuse it each time, connect SandForge there as a user who may read {{what}}.",
+        "askAgain": "Ask for this removal again: it looks again, and says what settles the call. If it ends the same way, delete the run's records without “Sweep first” and empty them from the recycle bin of {{org}}: asked for once more, the removal gives what settles the call.",
         "tied_one": "{{formatted}} {{object}} record tied to the run is still in {{org}}: a removal with “Sweep first” ticked deletes it.",
         "tied_other": "{{formatted}} {{object}} records tied to the run are still in {{org}}: a removal with “Sweep first” ticked deletes them.",
         "late_one": "{{formatted}} {{object}} record that came late is still in {{org}}: the sweep deletes it with its box for what came late ticked.",
@@ -10399,9 +10401,9 @@
         "undated": "The dates of the run's records could not be read, and nothing else tells how the clock of {{org}} stood against this computer's: the call cannot be placed in the window.",
         "clockApart": "The clock of {{org}} stands {{formatted}} s from where it stood as the run wrote: the call cannot be placed in the window.",
         "unseen": "Nothing of it was found, but the user SandForge connects as may not see every record of {{org}}: a removal by a user who has View All Data settles it.",
-        "fileRefused": "Nothing of it was found, but the run's file could not be written: the next removal names the call again.",
-        "runGone": "Nothing the run created is left in {{org}} or its recycle bin to date the call by, and no sweep settles it. Once you are sure nothing it wrote is left, the command line settles it at your word.",
-        "userUnknown": "The run created nothing that tells the user it wrote as, and no sweep settles the call. Once you are sure nothing it wrote is left, the command line settles it at your word."
+        "fileRefused": "Nothing of it was found, but the run's file could not be written. Free disk space, or restore the right to write to that file, then ask for this removal again: it settles the call.",
+        "runGone": "Nothing the run created is left in {{org}} or its recycle bin to date the call by, and no sweep settles it. Once you are sure nothing it wrote is left, it is settled at your word.",
+        "userUnknown": "The run created nothing that tells the user it wrote as, and no sweep settles the call. Once you are sure nothing it wrote is left, it is settled at your word."
       }
     },
     "automation": {
@@ -10451,6 +10453,7 @@
       "cancelRefusedDetail": "The removal is no longer in progress, or it was not started from this window.",
       "notKept": "What this run created is no longer kept — it was dropped to make room for newer runs — and cannot be deleted from here.",
       "refusedGuard": "Production Guard allows no delete in {{org}}, a production org: what this run created stays there. Delete it in the org itself.",
+      "refusedGuardIds": "This file, on this computer, names the Id of every record the run created, object by object: open each by its Id in {{org}}, and delete it there.",
       "refusedNoGuard": "Production Guard is not running in this window, and nothing is deleted without it.",
       "refusedOrgGone": "The org this run wrote to is no longer connected: connect it again to delete what the run created.",
       "refusedRunning": "The run is still writing: what it created can be deleted once it has ended.",
@@ -10613,6 +10616,9 @@
     "resultNotJournaled_other": "{{formatted}} of them went in an upsert, whose calls the run's journal does not keep: they were not looked for in {{org}}.",
     "resultCallsNotLookedFor_one": "{{formatted}} insert call this run had under way when it stopped was not looked for in {{org}}: such calls are looked for before a run's first removal only, and whatever it may have written stays there.",
     "resultCallsNotLookedFor_other": "{{formatted}} insert calls this run had under way when it stopped were not looked for in {{org}}: such calls are looked for before a run's first removal only, and whatever they may have written stays there.",
+    "resultCallsListed": "The list of the sweep names, by Id and name, what this run's user created on those objects then and nothing ties to the run: delete in {{org}} those that are the run's.",
+    "resultCallsShowList": "Show that list",
+    "resultCallsByDate": "To find them in {{org}}, filter a list view or a report of each object the run wrote on the user it ran as and on the time it ran, and delete there those that are the run's.",
     "resultKept_one": "{{formatted}} kept",
     "resultKept_other": "{{formatted}} kept",
     "resultNotReached_one": "{{formatted}} not reached before the cancel",

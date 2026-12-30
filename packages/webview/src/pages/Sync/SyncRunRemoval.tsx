@@ -72,6 +72,7 @@ import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CallStaysReason } from '../../components/ui/CallStaysReason';
+import { RunIdsFile } from '../../components/ui/RunIdsFile';
 
 /**
  * How long a removal may keep the card waiting: Production Guard may wait on a
@@ -961,6 +962,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         {/* The reason Production Guard gave: the other refusals are said whole. */}
         {kept.refusal.code === 'GUARD_BLOCKED' && (
           <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        )}
+        {kept.refusal.code === 'GUARD_BLOCKED' && kept.left.length > 0 && (
+          <RunIdsFile runFile={kept.runFile} org={org} />
         )}
         {kept.refusal.code === 'GUARD_BLOCKED' && callProduction}
       </div>

@@ -8,7 +8,18 @@ import { formatNumber, formatStoredDate } from '../../utils/formatters';
 interface StayingCall {
   objectApiName: string;
   rows: number;
+  /** Set when what settles it at the person's word is given under the reason. */
+  unchecked?: unknown;
 }
+
+/** The reasons of a reading that failed, which may pass the next time the removal is asked for. */
+const MAY_PASS: ReadonlySet<CallStaysWhy['code']> = new Set([
+  'notRead',
+  'refused',
+  'notThrough',
+  'clockUnread',
+  'undated',
+]);
 
 /** The words of each reason that names nothing but the object and the org. */
 const PLAIN_REASONS: Record<
@@ -87,13 +98,19 @@ function staysLines(t: TFunction, why: CallStaysWhy, call: StayingCall, org: str
         why.tie === undefined
           ? t('runRemoval.sweep.callStays.unread', { ...said, said: why.said })
           : t('runRemoval.sweep.callStays.unreadTie', { ...said, said: why.said, tie: why.tie }),
+        t('runRemoval.sweep.callStays.unreadAlways', { org, what: why.tie ?? call.objectApiName }),
       ];
     case 'stillRunning':
       return [
         t('runRemoval.sweep.callStays.stillRunning', { ...said, at: shownAt(t, why.retryAt) }),
       ];
     default:
-      return [t(PLAIN_REASONS[why.code], said)];
+      return [
+        t(PLAIN_REASONS[why.code], said),
+        ...(MAY_PASS.has(why.code) && call.unchecked === undefined
+          ? [t('runRemoval.sweep.callStays.askAgain', said)]
+          : []),
+      ];
   }
 }
 
@@ -111,8 +128,8 @@ export interface CallStaysReasonProps {
 /**
  * Why a call no answer came for stays named after a removal, under the line
  * that names it: what is left of it, with what takes it, or why nothing could
- * be told. The log's own line stood here, in English on a page in any
- * language, and called the call's records hand work.
+ * be told, and what to do about it. The log's own line stood here, in English
+ * on a page in any language, and called the call's records hand work.
  */
 export const CallStaysReason: React.FC<CallStaysReasonProps> = ({ why, said, call, org }) => {
   const { t } = useTranslation();

@@ -139,7 +139,11 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
       });
       expect(settled).toEqual({
         settled: false,
-        line: '  the call of 2 Contact row(s) the run stopped during stays named: the sweep did not go through',
+        line:
+          '  the call of 2 Contact row(s) the run stopped during stays named: the sweep did not go ' +
+          'through: --sweep-list looks again, and says what settles the call; if it ends the same ' +
+          "way, delete the run's records without a sweep, empty them from the org's recycle bin, " +
+          'and --sweep-list then gives the word that settles it',
         why: { code: 'notThrough' },
       });
     }
@@ -402,7 +406,7 @@ describe('settleCoveredCall, of a run that created nothing', () => {
     expect(store.settleInFlight).toHaveBeenCalledTimes(1);
   });
 
-  it('settles no call the window does not reach by that clock, though it does by the one of the removal', async () => {
+  it('leaves to the person’s word a call the window does not reach by that clock, though it does by the one of the removal', async () => {
     // 10:02:05 by this machine's clock then is 10:07:05 by the org's.
     const { settled, store } = await settle({ clock }, AT);
 
@@ -410,8 +414,14 @@ describe('settleCoveredCall, of a run that created nothing', () => {
       settled: false,
       line:
         '  the call of 2 Contact row(s) the run stopped during stays named: ' +
-        "the sweep's window does not reach a minute past the call",
+        "the sweep's window does not reach a minute past the call: look in the org for what the " +
+        'call wrote, 2 Contact record(s) at most, created in the ten minutes after ' +
+        `2026-09-20 10:02 UTC; once you have, --accept-unread-call Contact@${AT} of the removal of ` +
+        "the run's file settles it at your word, deleting nothing of the call, as that removal " +
+        'undoes the rest of the run',
       why: { code: 'windowShort' },
+      // No list will ever reach it: asked again, each says the same.
+      unchecked: 'unplaced',
     });
     expect(store.settleInFlight).not.toHaveBeenCalled();
   });

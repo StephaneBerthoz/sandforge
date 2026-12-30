@@ -11,6 +11,7 @@ import type {
   ForgeSweepMark,
   ForgeSweepObjectResult,
   ForgeSweepRefusalReason,
+  ForgeSweepRefusedRecords,
   ForgeSweepResult,
   ForgeSweepUnread,
   ForgeSweepUnreadCode,
@@ -498,11 +499,15 @@ function refusalWords(
     .join(' ');
 }
 
-/** How many of an object's records of hand work the list names. */
-const HAND_WORK_NAMED = 10;
+/**
+ * How many of an object's records of hand work the list names: as many as a
+ * call writes at most, since each is looked up by what is said here. Ten were
+ * named of the two hundred a call may have left, and the rest had no Id.
+ */
+const HAND_WORK_NAMED = 200;
 
 /**
- * The first records of the hand work found of an object, by name and Id, on
+ * The records of the hand work found of an object, by name and Id, on
  * demand: the person is asked to look at them in the org, and told a count
  * alone had nothing to look them up by.
  */
@@ -534,6 +539,21 @@ const HandWorkRecords: React.FC<{ records: ForgeSweepHandWork['records'] }> = ({
     </details>
   );
 };
+
+/** What a refused box keeps, per object by name and Id: its reason says to delete there what is the run's. */
+const RefusedRecords: React.FC<{ objects?: ForgeSweepRefusedRecords[]; testId: string }> = ({
+  objects = [],
+  testId,
+}) => (
+  <>
+    {objects.map(({ objectApiName, records }) => (
+      <div key={objectApiName} data-testid={`${testId}-${objectApiName}`} className="ml-5">
+        <span className="font-mono">{objectApiName}</span>
+        <HandWorkRecords records={records} />
+      </div>
+    ))}
+  </>
+);
 
 /**
  * What a sweep could not look at, what of the target's automation it could
@@ -672,6 +692,10 @@ const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicks
           })}
         </p>
       )}
+      <RefusedRecords
+        objects={listing.refusedRecords?.late}
+        testId="forge-sweep-late-refused-records"
+      />
       {untied.length > 0 && (
         <label className={cn('flex items-start gap-2 mt-1', !refused && 'cursor-pointer')}>
           <input
@@ -705,6 +729,10 @@ const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicks
           })}
         </p>
       )}
+      <RefusedRecords
+        objects={listing.refusedRecords?.untied}
+        testId="forge-sweep-untied-refused-records"
+      />
     </>
   );
 };

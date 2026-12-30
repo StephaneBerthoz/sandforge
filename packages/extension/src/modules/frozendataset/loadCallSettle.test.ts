@@ -163,6 +163,38 @@ describe('settleLoadCall', () => {
     );
   });
 
+  it.each([
+    ['refused', { ...COVERING, refusal: 'The user the load wrote as could not be read.' }, orgOf()],
+    [
+      'read by no clock of the org',
+      COVERING,
+      { ...orgOf(), serverTime: vi.fn().mockRejectedValue(new Error('UNKNOWN_EXCEPTION')) },
+    ],
+  ])(
+    'gives the word of a load of which nothing is left whose sweep is %s, asked again for nothing',
+    async (_why, listing, removal) => {
+      const datedBy = {
+        window: { first: '2026-10-01T10:00:01.000Z', last: '2026-10-01T10:00:01.000Z' },
+      };
+      const { store, settled } = settling({
+        created: [],
+        listing,
+        removal,
+        sweep: undefined,
+        by: 'sweep-list',
+        stopped: { ...STOPPED, datedBy },
+      });
+
+      await expect(settled).resolves.toMatchObject({ settled: false, unchecked: 'runGone' });
+      expect(store.settleCall).not.toHaveBeenCalled();
+
+      // The same of a load whose records are still there: asked again, it may be told.
+      const left = settling({ listing, removal, sweep: undefined, by: 'sweep-list' });
+      expect(await left.settled).not.toHaveProperty('unchecked');
+      expect((await left.settled).line).toContain('--sweep-list looks again');
+    },
+  );
+
   it('settles nothing by dates kept that the org’s clock no longer agrees with', async () => {
     const window = { first: '2026-10-01T11:00:01.000Z', last: '2026-10-01T11:00:01.000Z' };
     const { store, settled } = settling({

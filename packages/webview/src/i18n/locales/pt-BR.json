@@ -10386,6 +10386,8 @@
         "overBound": "O usuário da execução criou na janela {{formatted}} registros de {{object}} ou mais, além do que uma varredura pega de um objeto: nenhum foi excluído. Veja-os em {{org}} e exclua lá os da chamada.",
         "unread": "A varredura não conseguiu ler {{object}} em {{org}} ({{said}}): não se sabe o que a chamada deixou lá. Uma remoção com “Varrer primeiro” marcado lê o objeto de novo.",
         "unreadTie": "O usuário da execução criou na janela registros de {{object}} que ainda estão em {{org}}, e não foi possível ler {{tie}}, que pode indicar alguns como da execução ({{said}}). Uma remoção com “Varrer primeiro” marcado lê o campo de novo.",
+        "unreadAlways": "Se {{org}} recusar todas as vezes, conecte o SandForge lá como um usuário que possa ler {{what}}.",
+        "askAgain": "Peça esta remoção de novo: ela olha outra vez e diz o que resolve a chamada. Se terminar do mesmo jeito, exclua os registros da execução sem “Varrer primeiro” e esvazie-os da lixeira de {{org}}: pedida mais uma vez, a remoção indica o que resolve a chamada.",
         "tied_one": "{{formatted}} registro de {{object}} vinculado à execução ainda está em {{org}}: uma remoção com “Varrer primeiro” marcado o exclui.",
         "tied_other": "{{formatted}} registros de {{object}} vinculados à execução ainda estão em {{org}}: uma remoção com “Varrer primeiro” marcado os exclui.",
         "late_one": "{{formatted}} registro de {{object}} que chegou tarde ainda está em {{org}}: a varredura o exclui com a caixa do que chegou tarde marcada.",
@@ -10399,9 +10401,9 @@
         "undated": "Não foi possível ler as datas dos registros da execução, e nada mais diz a diferença entre o relógio de {{org}} e o desta máquina: a chamada não pode ser situada na janela.",
         "clockApart": "O relógio de {{org}} está a {{formatted}} s de onde estava durante a execução: a chamada não pode ser situada na janela.",
         "unseen": "Nada dela foi encontrado, mas o usuário com que o SandForge se conecta talvez não veja todos os registros de {{org}}: uma remoção por um usuário que tenha a permissão Ver todos os dados a resolve.",
-        "fileRefused": "Nada dela foi encontrado, mas não foi possível gravar o arquivo da execução: a próxima remoção nomeará a chamada de novo.",
-        "runGone": "Nada do que a execução criou resta em {{org}} nem na lixeira para datar a chamada, e nenhuma varredura a resolve. Quando tiver certeza de que nada do que ela gravou resta, a linha de comando a resolve sob sua palavra.",
-        "userUnknown": "A execução não criou nada que diga com que usuário gravava, e nenhuma varredura resolve a chamada. Quando tiver certeza de que nada do que ela gravou resta, a linha de comando a resolve sob sua palavra."
+        "fileRefused": "Nada dela foi encontrado, mas não foi possível gravar o arquivo da execução. Libere espaço em disco, ou restabeleça a permissão de gravação nesse arquivo, e peça esta remoção de novo: ela resolve a chamada.",
+        "runGone": "Nada do que a execução criou resta em {{org}} nem na lixeira para datar a chamada, e nenhuma varredura a resolve. Quando tiver certeza de que nada do que ela gravou resta, ela é resolvida sob sua palavra.",
+        "userUnknown": "A execução não criou nada que diga com que usuário gravava, e nenhuma varredura resolve a chamada. Quando tiver certeza de que nada do que ela gravou resta, ela é resolvida sob sua palavra."
       }
     },
     "automation": {
@@ -10451,6 +10453,7 @@
       "cancelRefusedDetail": "A remoção não está mais em andamento, ou não foi iniciada nesta janela.",
       "notKept": "A lista do que esta execução criou não é mais guardada — foi descartada para dar lugar a execuções mais recentes — e esses registros não podem ser excluídos daqui.",
       "refusedGuard": "O Production Guard não permite nenhuma exclusão em {{org}}, uma org de produção: o que esta execução criou fica lá. Exclua-o na própria org.",
+      "refusedGuardIds": "Este arquivo, neste computador, indica o Id de cada registro que a execução criou, objeto por objeto: abra cada um pelo Id em {{org}} e exclua-o lá.",
       "refusedNoGuard": "O Production Guard não está em execução nesta janela, e nada é excluído sem ele.",
       "refusedOrgGone": "A org em que esta execução gravou não está mais conectada: conecte-a de novo para excluir o que a execução criou.",
       "refusedRunning": "A execução ainda está gravando: o que ela criou poderá ser excluído quando ela terminar.",
@@ -10613,6 +10616,9 @@
     "resultNotJournaled_other": "{{formatted}} deles foram enviados em um upsert, cujas chamadas o diário da execução não guarda: não foram procurados em {{org}}.",
     "resultCallsNotLookedFor_one": "{{formatted}} chamada de inserção em andamento quando esta execução parou não foi procurada em {{org}}: essas chamadas só são procuradas antes da primeira remoção de uma execução, e o que ela talvez tenha gravado continua lá.",
     "resultCallsNotLookedFor_other": "{{formatted}} chamadas de inserção em andamento quando esta execução parou não foram procuradas em {{org}}: essas chamadas só são procuradas antes da primeira remoção de uma execução, e o que elas talvez tenham gravado continua lá.",
+    "resultCallsListed": "A lista da varredura indica, por Id e nome, o que o usuário desta execução criou então nesses objetos e nada vincula a ela: exclua em {{org}} os que forem da execução.",
+    "resultCallsShowList": "Mostrar essa lista",
+    "resultCallsByDate": "Para encontrá-los em {{org}}, filtre um modo de exibição de lista ou um relatório de cada objeto que a execução gravou pelo usuário dela e pelo horário em que rodou, e exclua lá os que forem da execução.",
     "resultKept_one": "{{formatted}} mantido",
     "resultKept_other": "{{formatted}} mantidos",
     "resultNotReached_one": "{{formatted}} não alcançado antes do cancelamento",

@@ -10386,6 +10386,8 @@
         "overBound": "El usuario de la ejecución creó en la ventana {{formatted}} registros de {{object}} o más, por encima de lo que un barrido elimina de un objeto: no se eliminó ninguno. Mírelos en {{org}} y elimine allí los de la llamada.",
         "unread": "El barrido no pudo leer {{object}} en {{org}} ({{said}}): no se sabe lo que la llamada dejó allí. Una eliminación con «Barrer primero» marcado lo vuelve a leer.",
         "unreadTie": "El usuario de la ejecución creó en la ventana registros de {{object}} que siguen en {{org}}, y no se pudo leer {{tie}}, que puede señalar algunos como de la ejecución ({{said}}). Una eliminación con «Barrer primero» marcado lo vuelve a leer.",
+        "unreadAlways": "Si {{org}} lo rechaza cada vez, conecte SandForge allí con un usuario que pueda leer {{what}}.",
+        "askAgain": "Vuelva a pedir esta retirada: mira de nuevo y dice qué resuelve la llamada. Si termina igual, elimine los registros de la ejecución sin «Barrer primero» y vacíelos de la papelera de {{org}}: pedida otra vez, la retirada indica qué resuelve la llamada.",
         "tied_one": "Queda en {{org}} {{formatted}} registro de {{object}} vinculado a la ejecución: quite la ejecución con «Barrer primero» marcado para eliminarlo.",
         "tied_other": "Quedan en {{org}} {{formatted}} registros de {{object}} vinculados a la ejecución: quite la ejecución con «Barrer primero» marcado para eliminarlos.",
         "late_one": "Queda en {{org}} {{formatted}} registro de {{object}} que llegó tarde: el barrido lo elimina con la casilla de lo que llegó tarde marcada.",
@@ -10399,9 +10401,9 @@
         "undated": "No se pudieron leer las fechas de los registros de la ejecución, y nada más dice la diferencia entre el reloj de {{org}} y el de este equipo: la llamada no se puede situar en la ventana.",
         "clockApart": "El reloj de {{org}} está a {{formatted}} s de donde estaba durante la ejecución: la llamada no se puede situar en la ventana.",
         "unseen": "No se encontró nada de ella, pero el usuario con el que SandForge se conecta quizá no vea todos los registros de {{org}}: una eliminación hecha por un usuario con el permiso Ver todos los datos la resuelve.",
-        "fileRefused": "No se encontró nada de ella, pero no se pudo escribir el archivo de la ejecución: la próxima eliminación volverá a nombrar la llamada.",
-        "runGone": "No queda en {{org}} ni en su papelera nada de lo que creó la ejecución para fechar la llamada, y ningún barrido la resuelve. Una vez seguro de que no queda nada de lo que escribió, la línea de comandos la resuelve bajo su palabra.",
-        "userUnknown": "La ejecución no creó nada que diga con qué usuario escribía, y ningún barrido resuelve la llamada. Una vez seguro de que no queda nada de lo que escribió, la línea de comandos la resuelve bajo su palabra."
+        "fileRefused": "No se encontró nada de ella, pero no se pudo escribir el archivo de la ejecución. Libere espacio en disco, o restablezca el permiso de escritura en ese archivo, y vuelva a pedir esta retirada: resuelve la llamada.",
+        "runGone": "No queda en {{org}} ni en su papelera nada de lo que creó la ejecución para fechar la llamada, y ningún barrido la resuelve. Una vez seguro de que no queda nada de lo que escribió, se resuelve bajo su palabra.",
+        "userUnknown": "La ejecución no creó nada que diga con qué usuario escribía, y ningún barrido resuelve la llamada. Una vez seguro de que no queda nada de lo que escribió, se resuelve bajo su palabra."
       }
     },
     "automation": {
@@ -10451,6 +10453,7 @@
       "cancelRefusedDetail": "La eliminación ya no está en curso, o no se inició desde esta ventana.",
       "notKept": "SandForge ya no conserva la lista de lo que creó esta ejecución — se descartó para dejar sitio a ejecuciones más recientes —, así que no puede eliminarlo desde aquí.",
       "refusedGuard": "Production Guard no permite ninguna eliminación en {{org}}, una org de producción: lo que creó esta ejecución se queda allí. Elimínelo en la propia org.",
+      "refusedGuardIds": "Este archivo, en este equipo, indica el Id de cada registro que creó la ejecución, objeto por objeto: abra cada uno por su Id en {{org}} y elimínelo allí.",
       "refusedNoGuard": "Production Guard no se está ejecutando en esta ventana, y no se elimina nada sin él.",
       "refusedOrgGone": "La org en la que escribió esta ejecución ya no está conectada: vuelva a conectarla para eliminar lo que creó la ejecución.",
       "refusedRunning": "La ejecución todavía está escribiendo: lo que creó se podrá eliminar cuando haya terminado.",
@@ -10613,6 +10616,9 @@
     "resultNotJournaled_other": "{{formatted}} de ellos se enviaron en un upsert, cuyas llamadas el diario de la ejecución no guarda: no se buscaron en {{org}}.",
     "resultCallsNotLookedFor_one": "{{formatted}} llamada de inserción en curso cuando esta ejecución se detuvo no se buscó en {{org}}: esas llamadas solo se buscan antes de la primera eliminación de una ejecución, y lo que haya podido escribir sigue allí.",
     "resultCallsNotLookedFor_other": "{{formatted}} llamadas de inserción en curso cuando esta ejecución se detuvo no se buscaron en {{org}}: esas llamadas solo se buscan antes de la primera eliminación de una ejecución, y lo que hayan podido escribir sigue allí.",
+    "resultCallsListed": "La lista del barrido nombra, por Id y nombre, lo que el usuario de esta ejecución creó entonces en esos objetos y nada vincula a ella: elimine en {{org}} los que sean de la ejecución.",
+    "resultCallsShowList": "Mostrar esa lista",
+    "resultCallsByDate": "Para encontrarlos en {{org}}, filtre una vista de lista o un informe de cada objeto que escribió la ejecución por su usuario y por la hora en que se ejecutó, y elimine allí los que sean de la ejecución.",
     "resultKept_one": "{{formatted}} conservado",
     "resultKept_other": "{{formatted}} conservados",
     "resultNotReached_one": "{{formatted}} no alcanzado antes de la cancelación",

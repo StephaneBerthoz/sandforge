@@ -11,10 +11,13 @@ const WINDOW = { from: '2026-10-17T07:59:59.000Z', to: '2026-10-17T08:02:00.000Z
 /** The line of the run's log: English, whatever the page is in. */
 const SAID = 'the call of 25 Lead row(s) the run stopped during stays named: …';
 
-const said = (why: CallStaysWhy | undefined): string => {
+const said = (
+  why: CallStaysWhy | undefined,
+  call: React.ComponentProps<typeof CallStaysReason>['call'] = CALL,
+): string => {
   cleanup();
   const { container } = render(
-    <CallStaysReason why={why} said={SAID} call={CALL} org="DEV-SANDBOX" />,
+    <CallStaysReason why={why} said={SAID} call={call} org="DEV-SANDBOX" />,
   );
   return container.textContent ?? '';
 };
@@ -80,9 +83,9 @@ describe('CallStaysReason', () => {
       left({ handWork: 25 }),
       left({ kept: 2 }),
     ];
-    const english = reasons.map(said);
+    const english = reasons.map((why) => said(why));
     await i18n.changeLanguage('fr');
-    const french = reasons.map(said);
+    const french = reasons.map((why) => said(why));
 
     for (const [i, words] of [...english, ...french].entries()) {
       const why = JSON.stringify(reasons[i % reasons.length]);
@@ -111,12 +114,32 @@ describe('CallStaysReason', () => {
   it('says what could not be read, why, and what reads it again, never to look by hand', () => {
     expect(said({ code: 'unread', said: 'QUERY_TIMEOUT' })).toBe(
       'The sweep could not read Lead in DEV-SANDBOX (QUERY_TIMEOUT): what the call left there ' +
-        'is not known. A removal with “Sweep first” ticked reads it again.',
+        'is not known. A removal with “Sweep first” ticked reads it again.' +
+        'Should DEV-SANDBOX refuse it each time, connect SandForge there as a user who may read Lead.',
     );
     expect(said({ code: 'unread', said: 'QUERY_TIMEOUT', tie: 'Account.Main_Lead__c' })).toBe(
       "The run's user created Lead records in the window that are still in DEV-SANDBOX, and " +
         "Account.Main_Lead__c, which may name some as the run's, could not be read " +
-        '(QUERY_TIMEOUT). A removal with “Sweep first” ticked reads it again.',
+        '(QUERY_TIMEOUT). A removal with “Sweep first” ticked reads it again.' +
+        'Should DEV-SANDBOX refuse it each time, connect SandForge there as a user who may read ' +
+        'Account.Main_Lead__c.',
+    );
+  });
+
+  it('says what to do of every reason, unless the word that settles the call is given under it', () => {
+    const way =
+      "Ask for this removal again: it looks again, and says what settles the call. If it ends the same way, delete the run's records without “Sweep first” and empty them from the recycle bin of DEV-SANDBOX: asked for once more, the removal gives what settles the call.";
+    const reading = ['notRead', 'refused', 'notThrough', 'clockUnread', 'undated'] as const;
+    for (const code of reading) {
+      expect(said({ code }), code).toContain(way);
+      expect(said({ code }, { ...CALL, unchecked: { at: WINDOW.from } }), code).not.toContain(way);
+    }
+    // Its object left out by the sweep, or its window short of the call: asked again, the same.
+    for (const code of ['notLooked', 'windowShort'] as const) {
+      expect(said({ code }), code).not.toContain(way);
+    }
+    expect(said({ code: 'fileRefused' })).toContain(
+      'Free disk space, or restore the right to write to that file, then ask for this removal again',
     );
   });
 

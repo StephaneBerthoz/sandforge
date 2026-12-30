@@ -315,9 +315,9 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
     const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
     const stays =
       "  the call of 3 Contact row(s) the run stopped during stays named: the org's clock could " +
-      "not be read, and the call's date is this machine's\n  a window the org's clock could not " +
-      "be read for, or kept once the load's records went, stops a minute past the load's last " +
-      `record, and the call went later: delete all the load created — ${removal} --yes, with ` +
+      "not be read, and the call's date is this machine's: --sweep-list looks again, and says " +
+      'what settles the call; if it ends the same way, delete all the load created — ' +
+      `${removal} --yes, with ` +
       `--include-changed if it keeps records changed since —, then ${removal} ` +
       `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing\n`;
 

@@ -6,6 +6,7 @@ import {
   brokeOf,
   callNamedWords,
   callOfRemoval,
+  idsGivenBy,
   listedCallOf,
   nothingLeftRefusal,
   uncheckedOf,
@@ -77,6 +78,17 @@ describe('the call a page removal names', () => {
       broke: true,
       unchecked: { at: CALL.at, runFile: '/runs/run-1.ndjson', why: 'handWork' },
     });
+  });
+
+  it('gives the run’s file with a refusal of Production Guard alone, for the Ids its lines give', () => {
+    const store = { pathOf: (runId: string) => `/runs/${runId}.ndjson` };
+    const run = { runId: 'run-1' };
+
+    expect(idsGivenBy({ code: 'GUARD_BLOCKED' }, run, store)).toEqual({
+      runFile: '/runs/run-1.ndjson',
+    });
+    expect(idsGivenBy({ code: 'RUNNING' }, run, store)).toEqual({});
+    expect(idsGivenBy({ code: 'GUARD_BLOCKED' }, run, undefined)).toEqual({});
   });
 
   it('leaves the call named, unswept, when no sweep looked through its window, and says it in the log', async () => {

@@ -2448,6 +2448,17 @@ export interface ForgeSweepListing {
   /** The reasons `lateRefusal` gives, for a page to word them. */
   lateRefusalReasons?: ForgeSweepRefusalReason[];
   /**
+   * Of what came late and of what is tied to nothing, which records they are,
+   * per object, where asking for them is refused (`lateRefusal`,
+   * `untied.refusal`): the person is asked to delete there what is the run's,
+   * and looks them up by these. Absent when neither is refused with a record
+   * in it; never in what is kept.
+   */
+  refusedRecords?: {
+    late?: ForgeSweepRefusedRecords[];
+    untied?: ForgeSweepRefusedRecords[];
+  };
+  /**
    * Of a run cut and taken up, per other part, what the run's user created in
    * the window that points at one of that part's records, per object: that
    * part's — the lines the platform copies under the quote a later part
@@ -2773,6 +2784,13 @@ export interface ForgeSweepHandWork extends ForgeRemovalLeftCount {
    * the org alone (`ForgeSweepListing.handWork`), never in what is kept.
    */
   records?: ForgeSweepHandWorkRecord[];
+}
+
+/** The records of an object a sweep names and is refused to take: see `ForgeSweepListing.refusedRecords`. */
+export interface ForgeSweepRefusedRecords {
+  objectApiName: string;
+  /** By Id, with the name the org gives each where it has one. */
+  records: ForgeSweepHandWorkRecord[];
 }
 
 /** A record a sweep names hand work: see {@link ForgeSweepHandWork.records}. */

@@ -761,6 +761,37 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('opens the list that names what a call may have written, and says where to look when no list can', () => {
+    const onListCalls = vi.fn();
+    const lost = { ...result({ objects: [outcome({ deleted: 1 })] }), mayHaveBeenWritten: 3 };
+    const { rerender } = render(
+      <ForgeRunRemovalResult org="DEV-SANDBOX" result={lost} onListCalls={onListCalls} />,
+    );
+
+    expect(screen.getByTestId('forge-removal-calls-way').textContent).toContain(
+      "The list of the sweep names, by Id and name, what this run's user created on those objects " +
+        "then and nothing ties to the run: delete in DEV-SANDBOX those that are the run's.",
+    );
+    fireEvent.click(screen.getByTestId('forge-removal-list-calls'));
+    expect(onListCalls).toHaveBeenCalledTimes(1);
+
+    // The plan kept of an older run: no sweep lists for it.
+    rerender(<ForgeRunRemovalResult org="DEV-SANDBOX" result={lost} />);
+    expect(screen.queryByTestId('forge-removal-list-calls')).toBeNull();
+    expect(screen.getByTestId('forge-removal-calls-way').textContent).toContain(
+      'To find them in DEV-SANDBOX, filter a list view or a report',
+    );
+
+    rerender(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({ objects: [outcome({ deleted: 1 })] })}
+        onListCalls={onListCalls}
+      />,
+    );
+    expect(screen.queryByTestId('forge-removal-calls-way')).toBeNull();
+  });
+
   it('says nothing of checks when every relationship was read', () => {
     render(
       <ForgeRunRemovalResult

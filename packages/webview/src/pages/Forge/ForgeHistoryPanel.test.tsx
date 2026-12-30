@@ -748,6 +748,44 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     expect(sent('forge:undo-sweep:request')?.payload).toEqual({ forgeId: 'forge-removable' });
   });
 
+  it('opens the sweep’s list on what a call of the run may have written, once its records are gone too', () => {
+    const { rerender } = render(
+      <ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />,
+    );
+    confirmRemoval();
+    answerRemoval('forge:undo:response', {
+      result: {
+        forgeId: 'forge-removable',
+        status: 'success',
+        includeChanged: false,
+        finishedAt: '2026-09-02T08:00:00.000Z',
+        objects: [],
+        mayHaveBeenWritten: 2,
+      },
+      operationId: 'req',
+    });
+    // Its writes dated, as the target dates them: without, no sweep lists for it.
+    expect(screen.queryByTestId('forge-removal-list-calls')).toBeNull();
+    const writtenBetween = {
+      first: '2026-09-01T08:00:00.000Z',
+      last: '2026-09-01T08:01:00.000Z',
+    };
+    rerender(
+      <ForgeHistoryPanel
+        entries={[{ ...REMOVABLE_RUN, writtenBetween }]}
+        error={null}
+        onReuseConfig={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('forge-removal-list-calls'));
+
+    expect((screen.getByTestId('forge-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(sent('forge:undo-sweep:request')?.payload).toEqual({ forgeId: 'forge-removable' });
+  });
+
   it('names what held an older run back, but proposes no sweep: its id map is not kept', () => {
     render(
       <ForgeHistoryPanel

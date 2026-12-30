@@ -688,6 +688,16 @@ export function callUncovered(
 }
 
 /**
+ * Whether no sweep of the run will ever look through the call's window: it
+ * leaves the object out, or its window ends before the call, as the clocks
+ * stood when both went. Asked again, each says the same: the word alone
+ * settles the call.
+ */
+function neverCovered({ why }: CallStays): boolean {
+  return why.code === 'notLooked' || why.code === 'windowShort';
+}
+
+/**
  * How long the org could still be running the call as the listing began to
  * read, in milliseconds; 0 once it could not.
  *
@@ -929,6 +939,12 @@ export async function settleCoveredCall(input: {
    * removal given it settles the call and stops there, taking nothing back.
    */
   acceptWords?: (call: InFlightCall) => string;
+  /**
+   * What settles a call whose reading fails each time it is asked again, as
+   * the line says it: the run's records deleted, their recycle bin emptied,
+   * and the word the list then gives, unless given.
+   */
+  sameAgain?: (call: InFlightCall) => string;
   /** Set where the org takes no delete: what the word does there says so. */
   noDelete?: boolean;
   /**
@@ -970,6 +986,19 @@ export async function settleCoveredCall(input: {
         : `between ${minuteOf(call.firstAt)}, when it first went, and`) +
       ` ten minutes after ${minuteOf(call.at)}; once you have, ${accepting}`,
     unchecked: 'unplaced',
+  });
+  // A reading that failed may pass the next time; one that never does leaves
+  // the word, given once nothing of the run is left to date the call by.
+  const listAgain = (input.optionWords ?? asItIs)('--sweep-list');
+  const again = ({ why, words }: CallStays): CallStays => ({
+    why,
+    words:
+      `${words}: ${listAgain} looks again, and says what settles the call; if it ends the same ` +
+      'way, ' +
+      (input.sameAgain?.(call) ??
+        `delete the run's records ${input.noDelete ? 'in the org itself' : 'without a sweep'}, ` +
+          `empty them from the org's recycle bin, and ${listAgain} then gives the word that ` +
+          'settles it'),
   });
   // As the call went, by the run's file: the clock now may have been set since.
   const ahead = aheadAt(input.run.clock, call.at) ?? input.clock.ahead();
@@ -1031,10 +1060,12 @@ export async function settleCoveredCall(input: {
   }
   const uncovered = callUncovered(listing, call, ahead);
   if (uncovered !== undefined) {
-    return stays(uncovered.why.code === 'notLooked' ? unplaced(uncovered) : uncovered);
+    if (neverCovered(uncovered)) return stays(unplaced(uncovered));
+    // An object that could not be read says itself how it is read again.
+    return stays(uncovered.why.code === 'unread' ? uncovered : again(uncovered));
   }
   if (!listing?.window || ahead === undefined) {
-    return stays({ why: { code: 'notRead' }, words: 'the sweep read nothing' });
+    return stays(again({ why: { code: 'notRead' }, words: 'the sweep read nothing' }));
   }
   // A sweep that did not run through — refused, stopped, or a part that threw
   // after its listing was read, which ends it in failure with none of its
@@ -1046,7 +1077,7 @@ export async function settleCoveredCall(input: {
     sweep &&
     (sweep.refusal !== undefined || sweep.status === 'refused' || sweep.status === 'cancelled')
   ) {
-    return stays({ why: { code: 'notThrough' }, words: 'the sweep did not go through' });
+    return stays(again({ why: { code: 'notThrough' }, words: 'the sweep did not go through' }));
   }
   // An object past the bound a sweep takes of one object, or one the sweep
   // could not read, is no object read whole: once a sweep had run, nothing of
@@ -1086,7 +1117,9 @@ export async function settleCoveredCall(input: {
   );
   if (left !== undefined) return stays(left);
   const apart = await clockApart(input.run, input.clock, ahead);
-  if (apart !== undefined) return stays(apart.why.code === 'clockApart' ? unplaced(apart) : apart);
+  if (apart !== undefined) {
+    return stays(apart.why.code === 'clockApart' ? unplaced(apart) : again(apart));
+  }
   // Asked last, of a call nothing else keeps named: one read of the org.
   const unseen = await input.clock.unseen();
   if (unseen !== undefined) {
@@ -1121,8 +1154,8 @@ export async function settleCoveredCall(input: {
     : {
         settled: false,
         line:
-          `${named}: ${looked}, but the run's file could not take the mark: the next removal ` +
-          'names the call again',
+          `${named}: ${looked}, but the run's file could not take the mark: free disk space, or ` +
+          `restore the right to write to that file, and ${listAgain} settles the call`,
         why: { code: 'fileRefused' },
       };
 }

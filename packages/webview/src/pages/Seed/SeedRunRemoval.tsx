@@ -26,6 +26,7 @@ import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { RunIdsFile } from '../../components/ui/RunIdsFile';
 import {
   ForgeRunRemovalMark,
   ForgeRunRemovalPlan,
@@ -365,6 +366,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
         {/* The reason Production Guard gave: the other refusals are said whole. */}
         {kept.refusal.code === 'GUARD_BLOCKED' && (
           <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        )}
+        {kept.refusal.code === 'GUARD_BLOCKED' && kept.left.length > 0 && (
+          <RunIdsFile runFile={kept.runFile} org={org} />
         )}
         {/* No sweep goes there: said refused and no more, the call had no way
             out of the card, and the seed read as open for good. */}

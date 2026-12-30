@@ -419,7 +419,8 @@ describe('ForgeSweepListingView', () => {
 
   it('names the first records of the hand work it found, by name and Id, and how many more', () => {
     // Told to look at them, the person had a count and nothing to find them by.
-    const records = Array.from({ length: 12 }, (_, n) => ({
+    // As many as one call writes: past them, their count.
+    const records = Array.from({ length: 202 }, (_, n) => ({
       id: `500${String(n + 1).padStart(12, '0')}AAA`,
       ...(n === 1 ? {} : { name: `0000${n + 1}` }),
     }));
@@ -429,7 +430,7 @@ describe('ForgeSweepListingView', () => {
           ...LISTING,
           found: [],
           handWork: [
-            { objectApiName: 'Case', count: 12, ofCalls: 10, records },
+            { objectApiName: 'Case', count: 202, ofCalls: 200, records },
             { objectApiName: 'Asset', count: 1 },
           ],
         }}
@@ -438,8 +439,8 @@ describe('ForgeSweepListingView', () => {
 
     const said = screen.getByTestId('forge-sweep-hand-work-Case').textContent ?? '';
     expect(said).toContain('00001 (500000000000001AAA), 500000000000002AAA, 00003 (');
-    expect(said).toContain('(500000000000010AAA) and 2 more');
-    expect(said).not.toContain('500000000000011AAA');
+    expect(said).toContain('(500000000000200AAA) and 2 more');
+    expect(said).not.toContain('500000000000201AAA');
     expect(screen.getByTestId('forge-sweep-hand-work-Asset').querySelector('details')).toBeNull();
   });
 
@@ -1258,6 +1259,36 @@ describe('ForgeSweepListingView', () => {
     expect((screen.getByTestId('forge-sweep-untied-tick') as HTMLInputElement).disabled).toBe(
       false,
     );
+  });
+
+  it('names what each refused box keeps by name and Id, all the records a call can hold', () => {
+    const contacts = Array.from({ length: 200 }, (_, n) => ({
+      id: `003000000000${String(n).padStart(3, '0')}AAA`,
+      name: `Contact ${n}`,
+    }));
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...TOLD,
+          lateRefusal: 'a load wrote by then',
+          untied: { ...TOLD.untied!, refusal: 'another run wrote by then' },
+          refusedRecords: {
+            late: [{ objectApiName: 'Task', records: [{ id: '00T000000000001AAA' }] }],
+            untied: [{ objectApiName: 'Contact', records: contacts }],
+          },
+        }}
+        ticks={{}}
+        onTicksChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-sweep-late-refused-records-Task').textContent).toContain(
+      '00T000000000001AAA',
+    );
+    const untied = screen.getByTestId('forge-sweep-untied-refused-records-Contact').textContent;
+    expect(untied).toContain('Contact 0 (003000000000000AAA)');
+    expect(untied).toContain('Contact 199 (003000000000199AAA)');
+    expect(untied).not.toMatch(/ more$/);
   });
 
   it('offers no tick for what it does not keep, nor under a sweep refused whole', () => {

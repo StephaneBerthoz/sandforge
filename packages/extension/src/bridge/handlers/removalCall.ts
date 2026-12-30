@@ -169,6 +169,19 @@ export function listedCallOf(
 }
 
 /**
+ * The run's file, with a refusal of Production Guard: no removal deletes in
+ * that org, and its lines give the Ids of what the run created, to delete it
+ * in the org itself.
+ */
+export function idsGivenBy(
+  refusal: { code: string },
+  run: Pick<SyncRunKept, 'runId'>,
+  store: Pick<SyncRunCreations, 'pathOf'> | undefined,
+): { runFile?: string } {
+  return refusal.code === 'GUARD_BLOCKED' && store ? { runFile: store.pathOf(run.runId) } : {};
+}
+
+/**
  * What the removal made of the call the run stopped during: settled by its
  * sweep, or still named with the line that says why; `unswept` when no sweep
  * looked through its window. Undefined of a run that stopped during none.

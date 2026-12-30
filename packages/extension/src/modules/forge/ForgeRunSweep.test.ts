@@ -3,6 +3,7 @@ import { HAND_WORK_OBJECTS, sweepTakenObjects } from '@sandforge/shared';
 import type {
   ForgeLastModified,
   ForgeSweepListing,
+  ForgeSweepRefusedRecords,
   ForgeTargetAutomation,
   ForgeTargetFlow,
   ForgeWrittenBetween,
@@ -3652,6 +3653,16 @@ describe('what a sweep takes', () => {
         'extension; for one from the extension, any run of a terminal) wrote to the target',
     );
     expect(listing.late).toEqual([{ objectApiName: 'Task', count: 2 }]);
+    // Told to delete there what is the run's, a person looks each up by its Id.
+    const ids = (objects: ForgeSweepRefusedRecords[] = []) =>
+      objects.map(({ objectApiName, records }) => [
+        objectApiName,
+        records.map((record) => record.id),
+      ]);
+    expect(ids(listing.refusedRecords?.late)).toEqual([['Task', [id('00T', 4), id('00T', 5)]]]);
+    expect(ids(listing.refusedRecords?.untied)).toEqual([['Task', [id('00T', 3), id('00T', 7)]]]);
+    expect(listing.untied?.objects).toEqual([{ objectApiName: 'Task', count: 2 }]);
+    expect((await listSweep(tiedOrg(), tiedInput())).refusedRecords).toBeUndefined();
 
     const result = await sweepRunRecords(org, tiedInput(unnamed), { ...NO_SPANS, sweepLate: true });
     expect(deletedIds(org)).toContain(id('00T', 1));

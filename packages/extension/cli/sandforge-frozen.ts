@@ -183,7 +183,6 @@ import {
   loadCallLines,
   loadCallsOf,
   partialForItsCallsAlone,
-  pastTheWindowWords,
   removalLineOf,
   sasStoreOf,
   markCall,
@@ -212,7 +211,6 @@ import {
   type InFlightCall,
 } from './inFlightCall.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
-import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
 import type { OtherModuleRuns } from '../src/bridge/handlers/removalSweep.js';
 import { PRODUCTION_GUARD_MISSING } from '../src/bridge/handlers/HandlerTypes.js';
 import { recordTypeGivenOfObjectsLines } from './sandforge-sync.js';
@@ -4219,7 +4217,7 @@ export async function runFrozen(
           by: 'sweep-list',
           removalLine: removalLine(),
         });
-        said.push(settled.line, ...pastTheWindow(settled, own.stopped, listing));
+        said.push(settled.line);
         markCall(own, settled, 'sweep-list');
       }
     }
@@ -4243,27 +4241,6 @@ export async function runFrozen(
           },
       words.remove,
     );
-  }
-
-  /**
-   * What settles a call its sweep did not, when the sweep's window stopped
-   * short of a minute past it: no sweep goes further, and the line that says
-   * so named no way out. With the org's clock unread, the window stops short
-   * of it by this machine's, which dated the call.
-   */
-  function pastTheWindow(
-    settled: { settled: boolean; line: string },
-    stopped: StoppedCall,
-    listing: ForgeSweepListing | undefined,
-  ): string[] {
-    if (settled.settled) return [];
-    const to = Date.parse(listing?.window?.to ?? '');
-    const short =
-      settled.line.includes('does not reach a minute past the call') ||
-      (settled.line.includes("the org's clock could not be read") &&
-        // Said to the second, as the window is.
-        to + 1_000 < Date.parse(stopped.call.at) + SWEEP_TRAIL_MS);
-    return short ? [`  ${pastTheWindowWords(stopped.call, removalLine())}`] : [];
   }
 
   /** The store of the sas into the target, as the command reads it itself. */
@@ -4466,7 +4443,6 @@ export async function runFrozen(
         removalLine: removalLine(),
       });
       log(settled.line);
-      for (const line of pastTheWindow(settled, own.stopped, before.listing)) log(line);
       markCall(own, settled, 'sweep');
     }
   }

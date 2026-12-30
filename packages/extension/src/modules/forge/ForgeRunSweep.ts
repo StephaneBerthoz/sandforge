@@ -130,6 +130,7 @@ import {
 } from './duplicateRecordSets.js';
 import { rowsOfCalls, type PrintedCall } from './callRowsRecognized.js';
 import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
+import { refusedRecordsOf } from './refusedRecords.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
@@ -2012,6 +2013,7 @@ async function findTied(
       isRun: (key) => anchors.has(key) || input.remap.has(key),
     });
     listing.found.push(...overBound);
+    Object.assign(listing, refusedRecordsOf(listing, findings.rows));
     if (ties.muted) listing.muted = ties.muted;
     // The order of the deletes is read from the describes read already: once
     // the sweep was asked, it reads nothing more before its first delete.

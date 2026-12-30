@@ -292,7 +292,7 @@ import {
 } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
-import { unansweredOf } from '../../modules/forge/handWorkOfCalls.js';
+import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -8872,7 +8872,7 @@ export class ForgeHandler implements DomainHandler {
         remap,
         automation: sweepAutomationOf(automation),
         ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
-        ...unansweredOf(entry.mayHaveBeenWritten),
+        ...(await callsLeftOpen(withIds, this.runJournal)),
         readWhoChanged: true,
         ofPart: entry.forgeId,
         ties: await this.tiesOf(entry),

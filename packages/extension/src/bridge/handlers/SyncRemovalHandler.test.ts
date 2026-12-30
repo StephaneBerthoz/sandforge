@@ -253,6 +253,18 @@ describe('SyncRemovalHandler', () => {
         code: 'GUARD_BLOCKED',
         message: `Deleting records is not allowed in the production org ${TARGET}.`,
       });
+      // Nothing deletes there but the person: its file gives the Ids to do it by.
+      const file = info()?.runFile ?? '';
+      for (const { ids } of (await creations.get('run-1'))?.created ?? []) {
+        for (const id of ids) expect(fs.readFileSync(file, 'utf8')).toContain(id);
+      }
+    });
+
+    it('gives no file of a run whose removal is offered, nor waits on a call or a job', async () => {
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-1' }));
+
+      expect(info()?.refusal).toBeUndefined();
+      expect(info()).not.toHaveProperty('runFile');
     });
 
     it("offers the removal on a Developer Edition, as Forge's and Frozen's removals do", async () => {

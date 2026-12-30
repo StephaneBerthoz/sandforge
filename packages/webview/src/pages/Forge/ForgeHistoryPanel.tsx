@@ -292,6 +292,15 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
     setConfirming(null);
   };
 
+  /** The confirmation of a run's removal, its sweep ticked by this gesture and its list read. */
+  const askSweep = (entry: ForgeExecutionResult): void => {
+    setIncludeChanged(false);
+    setSweep(true);
+    setMuteAutomation(false);
+    setAgainAfter(null);
+    setConfirming(entry);
+  };
+
   /**
    * Under a run: what its removals did, the removal it offers — of what they
    * left, once one left records in the org — what became of it, or why it
@@ -495,15 +504,10 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
             org={org ?? ''}
             // The kept plan of an older run holds no id map: it is offered no sweep.
             {...(!keptPlan && removable.has(entry.forgeId) && org
-              ? {
-                  onTakeBackMade: () => {
-                    setIncludeChanged(false);
-                    setSweep(true);
-                    setMuteAutomation(false);
-                    setAgainAfter(null);
-                    setConfirming(entry);
-                  },
-                }
+              ? { onTakeBackMade: () => askSweep(entry) }
+              : {})}
+            {...(!keptPlan && entry.writtenBetween && !entry.journalGone && org
+              ? { onListCalls: () => askSweep(entry) }
               : {})}
           />
         )}

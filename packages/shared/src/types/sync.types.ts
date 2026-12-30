@@ -814,7 +814,8 @@ export interface SyncRunRemovalInfo {
   }>;
   /**
    * The run's file, given with `jobs` or `inFlight`: what the command line's
-   * removal is handed.
+   * removal is handed. With a refusal of Production Guard too: nothing deletes
+   * there but the person, whom its lines give the Ids.
    */
   runFile?: string;
   /**

@@ -10386,6 +10386,8 @@
         "overBound": "Der Benutzer des Laufs hat im Zeitfenster {{formatted}} oder mehr {{object}}-Datensätze erstellt, mehr, als ein Aufräumen von einem Objekt löscht: Keiner wurde gelöscht. Sehen Sie sie in {{org}} an und löschen Sie dort die des Aufrufs.",
         "unread": "Das Aufräumen konnte {{object}} in {{org}} nicht lesen ({{said}}): Was der Aufruf dort hinterlassen hat, ist nicht bekannt. Ein Entfernen mit aktiviertem „Zuerst aufräumen“ liest es erneut.",
         "unreadTie": "Der Benutzer des Laufs hat im Zeitfenster {{object}}-Datensätze angelegt, die noch in {{org}} sind, und {{tie}}, das einige davon dem Lauf zuordnen kann, konnte nicht gelesen werden ({{said}}). Ein Entfernen mit aktiviertem „Zuerst aufräumen“ liest es erneut.",
+        "unreadAlways": "Lehnt {{org}} es jedes Mal ab, verbinden Sie SandForge dort als Benutzer, der {{what}} lesen darf.",
+        "askAgain": "Starten Sie dieses Entfernen erneut: Es sieht noch einmal nach und sagt, was den Aufruf erledigt. Endet es wieder so, löschen Sie die Datensätze des Durchlaufs ohne „Zuerst aufräumen“ und leeren Sie sie aus dem Papierkorb von {{org}}: Noch einmal gestartet, nennt das Entfernen, was den Aufruf erledigt.",
         "tied_one": "{{formatted}} {{object}}-Datensatz mit Verbindung zum Lauf ist noch in {{org}}: Ein Entfernen mit aktiviertem „Zuerst aufräumen“ löscht ihn.",
         "tied_other": "{{formatted}} {{object}}-Datensätze mit Verbindung zum Lauf sind noch in {{org}}: Ein Entfernen mit aktiviertem „Zuerst aufräumen“ löscht sie.",
         "late_one": "{{formatted}} spät gekommener {{object}}-Datensatz ist noch in {{org}}: Das Aufräumen löscht ihn, wenn das Häkchen für spät Gekommenes gesetzt ist.",
@@ -10399,9 +10401,9 @@
         "undated": "Die Datumsangaben der Datensätze des Laufs konnten nicht gelesen werden, und nichts sonst zeigt, wie die Uhr von {{org}} zu der dieses Rechners stand: Der Aufruf lässt sich im Zeitfenster nicht einordnen.",
         "clockApart": "Die Uhr von {{org}} weicht um {{formatted}} s von ihrem Stand während des Laufs ab: Der Aufruf lässt sich im Zeitfenster nicht einordnen.",
         "unseen": "Nichts davon wurde gefunden, aber der Benutzer, mit dem SandForge sich verbindet, sieht womöglich nicht alle Datensätze von {{org}}: Ein Entfernen durch einen Benutzer mit „Alle Daten anzeigen“ klärt den Aufruf.",
-        "fileRefused": "Nichts davon wurde gefunden, aber die Datei des Laufs konnte nicht geschrieben werden: Das nächste Entfernen nennt den Aufruf erneut.",
-        "runGone": "Nichts, was der Lauf erstellt hat, ist in {{org}} oder ihrem Papierkorb übrig, um den Aufruf zu datieren, und kein Aufräumen klärt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, klärt ihn die Befehlszeile auf Ihr Wort.",
-        "userUnknown": "Der Lauf hat nichts erstellt, das zeigt, als welcher Benutzer er schrieb, und kein Aufräumen klärt den Aufruf. Sobald Sie sicher sind, dass nichts davon übrig ist, klärt ihn die Befehlszeile auf Ihr Wort."
+        "fileRefused": "Nichts davon wurde gefunden, aber die Datei des Durchlaufs konnte nicht geschrieben werden. Geben Sie Speicherplatz frei oder stellen Sie das Schreibrecht für diese Datei wieder her, und starten Sie dieses Entfernen erneut: Es erledigt den Aufruf.",
+        "runGone": "Nichts, was der Durchlauf erstellt hat, ist in {{org}} oder im Papierkorb übrig, um den Aufruf zu datieren, und kein Aufräumen erledigt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, wird er auf Ihr Wort erledigt.",
+        "userUnknown": "Der Durchlauf hat nichts erstellt, das zeigt, als welcher Benutzer er schrieb, und kein Aufräumen erledigt den Aufruf. Sobald Sie sicher sind, dass nichts davon übrig ist, wird er auf Ihr Wort erledigt."
       }
     },
     "automation": {
@@ -10451,6 +10453,7 @@
       "cancelRefusedDetail": "Das Entfernen läuft nicht mehr, oder es wurde nicht aus diesem Fenster gestartet.",
       "notKept": "Was dieser Lauf erstellt hat, wird nicht mehr aufbewahrt — es wurde für neuere Läufe verworfen — und kann von hier aus nicht gelöscht werden.",
       "refusedGuard": "Production Guard erlaubt in {{org}}, einer Produktions-Org, kein Löschen: Was dieser Lauf erstellt hat, bleibt dort. Löschen Sie es in der Org selbst.",
+      "refusedGuardIds": "Diese Datei auf diesem Rechner nennt die ID jedes vom Durchlauf erstellten Datensatzes, Objekt für Objekt: Öffnen Sie jeden über seine ID in {{org}} und löschen Sie ihn dort.",
       "refusedNoGuard": "Production Guard läuft in diesem Fenster nicht, und ohne ihn wird nichts gelöscht.",
       "refusedOrgGone": "Die Org, in die dieser Lauf geschrieben hat, ist nicht mehr verbunden: Verbinden Sie sie erneut, um zu löschen, was der Lauf erstellt hat.",
       "refusedRunning": "Der Lauf schreibt noch: Was er erstellt hat, kann gelöscht werden, sobald er beendet ist.",
@@ -10613,6 +10616,9 @@
     "resultNotJournaled_other": "{{formatted}} davon gingen in einem Upsert, dessen Aufrufe das Journal des Laufs nicht festhält: Sie wurden in {{org}} nicht gesucht.",
     "resultCallsNotLookedFor_one": "{{formatted}} Einfügeaufruf, der beim Anhalten dieses Laufs unterwegs war, wurde in {{org}} nicht gesucht: Solche Aufrufe werden nur vor dem ersten Entfernen eines Laufs gesucht, und was er geschrieben haben könnte, bleibt dort.",
     "resultCallsNotLookedFor_other": "{{formatted}} Einfügeaufrufe, die beim Anhalten dieses Laufs unterwegs waren, wurden in {{org}} nicht gesucht: Solche Aufrufe werden nur vor dem ersten Entfernen eines Laufs gesucht, und was sie geschrieben haben könnten, bleibt dort.",
+    "resultCallsListed": "Die Liste des Aufräumens nennt mit ID und Name, was der Benutzer dieses Durchlaufs damals in diesen Objekten erstellt hat und nichts mit dem Durchlauf verbindet: Löschen Sie in {{org}}, was vom Durchlauf stammt.",
+    "resultCallsShowList": "Diese Liste anzeigen",
+    "resultCallsByDate": "Um sie in {{org}} zu finden, filtern Sie eine Listenansicht oder einen Bericht jedes vom Durchlauf beschriebenen Objekts nach dem Benutzer und der Zeit des Durchlaufs, und löschen Sie dort, was vom Durchlauf stammt.",
     "resultKept_one": "{{formatted}} behalten",
     "resultKept_other": "{{formatted}} behalten",
     "resultNotReached_one": "{{formatted}} vor dem Abbruch nicht erreicht",

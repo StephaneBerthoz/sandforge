@@ -956,6 +956,29 @@ describe('ForgeResultsRemoval', () => {
       });
     });
 
+    it('opens the sweep’s list on what a call of the run may have written, once the history says the run’s dates', () => {
+      render(<ForgeResultsRemoval run={{ ...RUN, targetOrgId: DEV.id }} targetOrgId={DEV.id} />);
+      confirmRemoval();
+      answer('forge:undo', 'forge:undo:response', {
+        result: { ...PARTIAL_ANSWER, mayHaveBeenWritten: 2 },
+        operationId: 'forge-undo-9',
+      });
+      expect(screen.queryByTestId('forge-removal-list-calls')).toBeNull();
+      const writtenBetween = {
+        first: '2026-09-01T08:00:00.000Z',
+        last: '2026-09-01T08:01:00.000Z',
+      };
+      answer('forge:history:list', 'forge:history:list:response', {
+        history: [{ ...RUN_AFTER, writtenBetween }],
+      });
+
+      fireEvent.click(screen.getByTestId('forge-removal-list-calls'));
+
+      expect(sentAll('forge:undo-sweep:request').map((m) => m.payload)).toEqual([
+        { forgeId: 'forge-on-screen' },
+      ]);
+    });
+
     it('leaves the sweep unticked on the plain removal of what is left', () => {
       render(<ForgeResultsRemoval run={{ ...RUN, targetOrgId: DEV.id }} targetOrgId={DEV.id} />);
       keptForTheAutomation();

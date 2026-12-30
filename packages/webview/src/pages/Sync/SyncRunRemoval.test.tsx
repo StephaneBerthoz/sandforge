@@ -286,6 +286,23 @@ describe('SyncRunRemoval', () => {
     expect(screen.queryByTestId('sync-removal-created')).toBeNull();
   });
 
+  it('gives, where no delete goes, the file that names by their Ids the records to delete in the org', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+        refusal: { code: 'GUARD_BLOCKED', message: 'Deleting records is not allowed.' },
+      },
+    });
+
+    expect(screen.getByTestId('removal-run-ids-file').textContent).toContain(
+      'open each by its Id in DEV-SANDBOX, and delete it there.' +
+        '/home/someone/storage/sync-runs/run-1.ndjson',
+    );
+    expect(screen.queryByTestId('sync-removal-call-production')).toBeNull();
+  });
+
   it('gives back what a run wrote over in a production org without the sweep it refuses there, its call named with the command line that settles it', () => {
     // The removal goes, only giving values back: offered with its sweep
     // ticked, the sweep was refused and the call stayed named, no way out said.

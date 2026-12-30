@@ -668,7 +668,7 @@ export function removalLines(
     ...(mayHaveBeenWritten > 0
       ? [
           `not reachable: ${mayHaveBeenWritten} record(s) a call of the run may have written ` +
-            'before its answer was lost may be in the org, under ids the run never learned',
+            `before its answer was lost may be in the org, under ids the run never learned; ${listedWords()}`,
         ]
       : []),
   ];
@@ -971,6 +971,11 @@ export function otherPartsOf(
     ];
   });
 }
+
+/** Where the records no removal reaches are found: said out of reach and no more, nothing found them. */
+const listedWords = (): string =>
+  `${sweepOptionWords('--sweep-list')} names, by Id and name, what the run's user created on those ` +
+  "objects then and nothing ties to the run: delete in the org those that are the run's";
 
 /**
  * Of the records of the run a call may have written before its answer was
@@ -2833,7 +2838,7 @@ async function previewRemoval(
   if (unreachable > 0) {
     notes.push(
       `${unreachable} record(s) a call of the run may have written before its answer was lost ` +
-        'may be in the org, under ids the run never learned: no removal reaches them',
+        `may be in the org, under ids the run never learned: no removal reaches them; ${listedWords()}`,
     );
   }
   // What a job the org has not ended writes is there after a removal run now.

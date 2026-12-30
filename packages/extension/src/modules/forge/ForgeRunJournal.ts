@@ -989,10 +989,10 @@ export class ForgeRunJournal {
   }
 
   /** Those calls, each with the rows of it no record is named of: see {@link openCallsOf}. */
-  openCallsAt(filePath: string): OpenInsertCall[] {
+  openCallsAt(filePath: string, named?: ReadonlySet<string>): OpenInsertCall[] {
     const file = this.deps.openRunFile(filePath);
     try {
-      return openCallsOf(file);
+      return openCallsOf(file, named);
     } finally {
       file.close();
     }

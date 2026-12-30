@@ -777,9 +777,25 @@ describe('settling the call once a sweep looked through its window', () => {
       settled: false,
       line:
         '  the call of 3 Contact row(s) the run stopped during stays named: ' +
-        "the org's clock could not be read, and the call's date is this machine's",
+        "the org's clock could not be read, and the call's date is this machine's: " +
+        '--sweep-list looks again, and says what settles the call; if it ends the same way, ' +
+        "delete the run's records without a sweep, empty them from the org's recycle bin, and " +
+        '--sweep-list then gives the word that settles it',
       why: { code: 'clockUnread' },
     });
+  });
+
+  it('names no removal of SandForge as a way out where the org takes none', async () => {
+    const { line } = await settleCoveredCall({
+      ...base,
+      store: { settleInFlight: async () => true },
+      clock: clockAt(undefined),
+      noDelete: true,
+      by: 'sweep-list',
+    });
+
+    expect(line).toContain("delete the run's records in the org itself, empty them from");
+    expect(line).not.toContain('without a sweep');
   });
 
   it('keeps naming the call when the org’s clock stands apart from where it dated the run’s records', async () => {
@@ -860,7 +876,8 @@ describe('settling the call once a sweep looked through its window', () => {
       const settled = await settleCoveredCall({ ...base, store, by: 'sweep-list' });
       expect(settled.settled).toBe(false);
       expect(settled.line).toContain(
-        "the run's file could not take the mark: the next removal names the call again",
+        "the run's file could not take the mark: free disk space, or restore the right to " +
+          'write to that file, and --sweep-list settles the call',
       );
     }
   });

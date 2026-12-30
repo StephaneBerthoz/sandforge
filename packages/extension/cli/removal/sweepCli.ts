@@ -27,6 +27,7 @@ import type {
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeSweepClasses,
+  ForgeSweepHandWork,
   ForgeSweepLeftClass,
   ForgeSweepListing,
   ForgeSweepResult,
@@ -800,10 +801,14 @@ const OBJECTS_NAMED = 10;
  * Which records the hand work a list names is, for a person to look at them
  * in the org before they say whose they are: the first of each object by name
  * and Id, and how many more, all of them under `--json`. Told to look at eight
- * cases, "--sweep-list lists them", the list named none.
+ * cases, "--sweep-list lists them", the list named none. Which of what came
+ * late, or is tied to nothing, is named the same way under the refusal that
+ * says to delete there what is the run's.
  */
-function handWorkRecordLines(listing: Pick<ForgeSweepListing, 'handWork'>): string[] {
-  return listing.handWork.flatMap(({ objectApiName, records = [] }) =>
+function handWorkRecordLines(
+  objects: ReadonlyArray<Pick<ForgeSweepHandWork, 'objectApiName' | 'records'>> = [],
+): string[] {
+  return objects.flatMap(({ objectApiName, records = [] }) =>
     records.length > 0
       ? [
           `    ${objectApiName}: ` +
@@ -972,6 +977,7 @@ function sweepClassLines(
         (listing.lateRefusal !== undefined
           ? `— --sweep-late is refused: ${listing.lateRefusal}`
           : `(${takenByWords('--sweep-late')})`),
+      ...handWorkRecordLines(listing.refusedRecords?.late),
     );
   } else if (before && take.sweepLate === true) {
     const going = goingOfClass(listing, 'late', late, take);
@@ -986,6 +992,7 @@ function sweepClassLines(
       lines.push(
         `kept, tied to nothing of the run: ${countsOfObjects(untied.objects)} — ` +
           `--sweep-untied is refused: ${untied.refusal}`,
+        ...handWorkRecordLines(listing.refusedRecords?.untied),
       );
     } else if (take.sweepUntied !== true) {
       lines.push(
@@ -1152,7 +1159,7 @@ export function sweepListingLines(
     ...sweepClassLines(listing, take ?? {}, before),
     ...sweepGapLines(listing),
     ...sweepNoteLines(listing),
-    ...handWorkRecordLines(listing),
+    ...handWorkRecordLines(listing.handWork),
     ...(listing.refusal ? [`sweep refused: ${listing.refusal}`] : []),
   ];
 }

@@ -750,7 +750,10 @@ export interface SeedRunRemovalInfo {
     job: string;
     state?: 'running' | 'unread';
   }>;
-  /** The run's file, for the command line the card names: given with `jobs` or a call. */
+  /**
+   * The run's file, for the command line the card names: given with `jobs` or
+   * a call; and with a refusal of Production Guard, for the Ids its lines give.
+   */
   runFile?: string;
   /**
    * Set for a run still writing in this window: it has no end yet because it

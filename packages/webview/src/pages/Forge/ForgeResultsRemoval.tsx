@@ -261,6 +261,9 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
           {...(entry && !awaitingEntry && !entry.journalGone && left.length > 0 && org
             ? { onTakeBackMade: askSweep }
             : {})}
+          {...(entry && !awaitingEntry && !entry.journalGone && entry.writtenBetween && org
+            ? { onListCalls: askSweep }
+            : {})}
         />
       )}
       <ForgeRunRemovalConfirm

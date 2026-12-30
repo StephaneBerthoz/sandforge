@@ -1295,8 +1295,13 @@ export interface OpenInsertCall {
  * went, each with the rows of it no record is named of: what the target may
  * hold of the run that no list of its records counts. A call whose every row
  * is named, the run stopped before it closed it, leaves nothing unknown.
+ *
+ * @param named - Rows whose record is known from elsewhere, by source id.
  */
-export function openCallsOf(file: RunFile): OpenInsertCall[] {
+export function openCallsOf(
+  file: RunFile,
+  named: ReadonlySet<string> = new Set(),
+): OpenInsertCall[] {
   const open = unansweredCalls(file);
   if (open.size === 0) return [];
   const unnamed = new Set(
@@ -1306,6 +1311,7 @@ export function openCallsOf(file: RunFile): OpenInsertCall[] {
     const mapping = mappingOf(line.text);
     if (mapping) unnamed.delete(mapping.sourceId);
   }
+  for (const sourceId of named) unnamed.delete(sourceId);
   return [...open.values()].flatMap(({ call, job }) => {
     const rows = call.rows.filter((row) => unnamed.has(row.sourceId)).length;
     return rows > 0

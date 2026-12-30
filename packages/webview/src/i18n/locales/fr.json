@@ -10386,6 +10386,8 @@
         "overBound": "L'utilisateur de l'exécution a créé {{formatted}} enregistrements {{object}} ou plus dans la plage horaire de celle-ci, au-delà de ce qu'un balayage supprime d'un même objet : aucun n'a été supprimé. Regardez-les dans {{org}}, et supprimez-y ceux de l'appel.",
         "unread": "Le balayage n'a pas pu lire {{object}} dans {{org}} ({{said}}) : ce que l'appel y a laissé n'est pas connu. Une suppression avec « Balayer d'abord » coché relit cet objet.",
         "unreadTie": "L'utilisateur de l'exécution a créé dans la plage horaire de celle-ci des enregistrements {{object}} qui sont encore dans {{org}}, et {{tie}}, qui en désigne peut-être comme ceux de l'exécution, n'a pas pu être lu ({{said}}). Une suppression avec « Balayer d'abord » coché le relit.",
+        "unreadAlways": "Si {{org}} le refuse à chaque fois, connectez-y SandForge avec un utilisateur qui peut lire {{what}}.",
+        "askAgain": "Redemandez ce retrait : il regarde de nouveau, et dit ce qui règle l'appel. S'il se termine de la même façon, supprimez les enregistrements de l'exécution sans « Balayer d'abord » et videz-les de la corbeille de {{org}} : redemandé, le retrait donne ce qui règle l'appel.",
         "tied_one": "{{formatted}} enregistrement {{object}} lié à l'exécution est encore dans {{org}} : une suppression avec « Balayer d'abord » coché le supprime aussi.",
         "tied_other": "{{formatted}} enregistrements {{object}} liés à l'exécution sont encore dans {{org}} : une suppression avec « Balayer d'abord » coché les supprime aussi.",
         "late_one": "{{formatted}} enregistrement {{object}} arrivé tard est encore dans {{org}} : le balayage le supprime quand la case de ce qui est arrivé tard est cochée.",
@@ -10399,9 +10401,9 @@
         "undated": "Les dates des enregistrements de l'exécution n'ont pas pu être lues, et rien d'autre ne dit l'écart entre l'horloge de {{org}} et celle de cette machine : impossible de situer l'appel dans la plage horaire de l'exécution.",
         "clockApart": "L'horloge de {{org}} s'est décalée de {{formatted}} s depuis l'exécution : impossible de situer l'appel dans la plage horaire de celle-ci.",
         "unseen": "Rien n'en a été trouvé, mais l'utilisateur avec lequel SandForge se connecte ne voit peut-être pas tous les enregistrements de {{org}} : une suppression lancée par un utilisateur qui a l'autorisation « Afficher toutes les données » règle l'appel.",
-        "fileRefused": "Rien n'en a été trouvé, mais le fichier de l'exécution n'a pas pu être écrit : la prochaine suppression signalera de nouveau l'appel.",
-        "runGone": "Rien de ce que l'exécution a créé ne reste dans {{org}} ni dans sa corbeille pour dater l'appel, et aucun balayage ne le règle. Une fois que vous êtes sûr qu'il ne reste rien de ce qu'il a écrit, la ligne de commande le règle sur votre parole.",
-        "userUnknown": "L'exécution n'a rien créé qui dise avec quel utilisateur elle écrivait, et aucun balayage ne règle l'appel. Une fois que vous êtes sûr qu'il ne reste rien de ce qu'il a écrit, la ligne de commande le règle sur votre parole."
+        "fileRefused": "Rien n'en a été trouvé, mais le fichier de l'exécution n'a pas pu être écrit. Libérez de l'espace disque, ou rétablissez le droit d'écrire dans ce fichier, puis redemandez ce retrait : il règle l'appel.",
+        "runGone": "Plus rien de ce que l'exécution a créé ne reste dans {{org}} ni dans sa corbeille pour dater l'appel, et aucun balayage ne le tranche. Une fois sûr qu'il ne reste rien de ce qu'il a écrit, il se règle sur votre parole.",
+        "userUnknown": "L'exécution n'a rien créé qui dise avec quel utilisateur elle écrivait, et aucun balayage ne tranche l'appel. Une fois sûr qu'il ne reste rien de ce qu'il a écrit, il se règle sur votre parole."
       }
     },
     "automation": {
@@ -10451,6 +10453,7 @@
       "cancelRefusedDetail": "La suppression n'est plus en cours, ou elle n'a pas été lancée depuis cette fenêtre.",
       "notKept": "SandForge ne garde plus la liste de ce que cette exécution a créé — elle a été supprimée pour faire place à des exécutions plus récentes — et ne peut pas le supprimer d'ici.",
       "refusedGuard": "Production Guard n'autorise aucune suppression dans {{org}}, une org de production : ce que cette exécution a créé y reste. Supprimez-le depuis l'org elle-même.",
+      "refusedGuardIds": "Ce fichier, sur cet ordinateur, donne l'Id de chaque enregistrement créé par l'exécution, objet par objet : ouvrez chacun par son Id dans {{org}}, et supprimez-l'y.",
       "refusedNoGuard": "Production Guard ne tourne pas dans cette fenêtre, et rien n'est supprimé sans lui.",
       "refusedOrgGone": "L'org dans laquelle cette exécution a écrit n'est plus connectée : reconnectez-la pour supprimer ce que l'exécution a créé.",
       "refusedRunning": "L'exécution écrit encore : ce qu'elle a créé pourra être supprimé une fois qu'elle sera terminée.",
@@ -10613,6 +10616,9 @@
     "resultNotJournaled_other": "{{formatted}} d'entre eux sont partis dans un upsert, dont le journal du clonage ne garde pas les appels : ils n'ont pas été cherchés dans {{org}}.",
     "resultCallsNotLookedFor_one": "{{formatted}} appel d'insertion en cours quand ce clonage s'est arrêté n'a pas été cherché dans {{org}} : ces appels ne sont cherchés qu'avant la première suppression d'un clonage, et ce qu'il a peut-être écrit y reste.",
     "resultCallsNotLookedFor_other": "{{formatted}} appels d'insertion en cours quand ce clonage s'est arrêté n'ont pas été cherchés dans {{org}} : ces appels ne sont cherchés qu'avant la première suppression d'un clonage, et ce qu'ils ont peut-être écrit y reste.",
+    "resultCallsListed": "La liste du balayage nomme, par Id et par nom, ce que l'utilisateur de cette exécution a créé alors sur ces objets et que rien ne lie à l'exécution : supprimez dans {{org}} ceux qui en viennent.",
+    "resultCallsShowList": "Afficher cette liste",
+    "resultCallsByDate": "Pour les trouver dans {{org}}, filtrez une vue de liste ou un rapport de chaque objet écrit par l'exécution sur l'utilisateur avec lequel elle écrivait et sur l'heure où elle tournait, et supprimez-y ceux qui en viennent.",
     "resultKept_one": "{{formatted}} conservé",
     "resultKept_other": "{{formatted}} conservés",
     "resultNotReached_one": "{{formatted}} non atteint avant l'annulation",

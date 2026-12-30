@@ -761,6 +761,12 @@ export interface ForgeRunRemovalResultProps {
    */
   onTakeBackMade?: () => void;
   /**
+   * Opens the confirmation again with its sweep's list read, for what a call
+   * of the run may have written: given for a run a sweep can still list, its
+   * records all gone included. Absent, the org itself is where to look.
+   */
+  onListCalls?: () => void;
+  /**
    * The title of a removal its caller knows better than its status does: a
    * seed that took every record its file names, partial for a call or a job
    * of it still open, said "the others stay, as listed" with none listed.
@@ -793,6 +799,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
   subject = 'run',
   filesLeftKey = FILES_LEFT_KEYS[subject],
   onTakeBackMade,
+  onListCalls,
   titleKey: givenTitleKey,
 }) => {
   const { t } = useTranslation();
@@ -1042,6 +1049,28 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
             { org },
           )}
         </p>
+      )}
+      {/* What to do about them: said out of the removal's reach and no more,
+          they were left to be found in the org by nothing. */}
+      {(result.mayHaveBeenWritten ?? 0) + (result.notLookedFor?.callsAfterRemoval ?? 0) > 0 && (
+        <div data-testid="forge-removal-calls-way" className="flex flex-col gap-1">
+          <p className="text-text-secondary">
+            {t(onListCalls ? 'runRemoval.resultCallsListed' : 'runRemoval.resultCallsByDate', {
+              org,
+            })}
+          </p>
+          {onListCalls && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onListCalls}
+              data-testid="forge-removal-list-calls"
+              className="self-start text-[11px]"
+            >
+              {t('runRemoval.resultCallsShowList')}
+            </Button>
+          )}
+        </div>
       )}
       {result.sweep && (
         <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />

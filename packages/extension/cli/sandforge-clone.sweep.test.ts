@@ -1000,6 +1000,34 @@ describe('sweepListingLines', () => {
     expect(sweepListingLines(refused, 'TGT', {}, true)).toContain(kept);
   });
 
+  it('names under each refusal the records it says to delete there, by name and Id', () => {
+    const task = (n: number) => ({ id: `00T00000000000${n}AAA`, name: `Follow-up ${n}` });
+    const lines = sweepListingLines(
+      {
+        ...TIED,
+        lateRefusal: 'A load wrote by then.',
+        untied: { objects: [{ objectApiName: 'Task', count: 1 }], refusal: 'Another run wrote.' },
+        refusedRecords: {
+          late: [{ objectApiName: 'Task', records: [task(1), { id: '00T000000000002AAA' }] }],
+          untied: [
+            {
+              objectApiName: 'Event',
+              records: Array.from({ length: 12 }, (_, n) => ({ id: `00U0000000000${10 + n}AAA` })),
+            },
+          ],
+        },
+      },
+      'TGT',
+    );
+
+    const late = lines.findIndex((line) => line.includes('--sweep-late is refused'));
+    expect(lines[late + 1]).toBe('    Task: Follow-up 1 (00T000000000001AAA), 00T000000000002AAA');
+    const untied = lines.findIndex((line) => line.includes('--sweep-untied is refused'));
+    expect(lines[untied + 1]).toMatch(
+      /^ {4}Event: 00U000000000010AAA, .*00U000000000019AAA and 2 more$/,
+    );
+  });
+
   it('has the names checked by whoever reads the list before a sweep, not once the sweep began', () => {
     expect(sweepListingLines(TIED, 'TGT').join('\n')).toContain('check the names before a --sweep');
     expect(sweepListingLines(TIED, 'TGT', {}).join('\n')).not.toContain('check the names');

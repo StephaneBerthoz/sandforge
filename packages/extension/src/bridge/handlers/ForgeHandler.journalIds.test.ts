@@ -1793,6 +1793,26 @@ describe('a run whose ids are in its journal', () => {
 
         expect(contactsTold()).toHaveLength(contacts);
       });
+
+      it('has the sweep look at the object of the call, for the records it may have written', async () => {
+        const entry = await closedDuringTheCall(contacts);
+
+        await send('wv-sweep', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+
+        expect(sweepsTold[0]).toMatchObject({
+          calledObjects: ['Contact'],
+          unansweredRows: [{ objectApiName: 'Contact', rows: 1 }],
+        });
+      });
+
+      it('counts no row of the call its record was found of as still unknown', async () => {
+        const entry = await closedDuringTheCall(contacts);
+        held = [{ Id: FOUND, ...SENT }];
+
+        await send('wv-sweep', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+
+        expect(sweepsTold[0]?.unansweredRows).toEqual([]);
+      });
     });
 
     it('reads what the target runs on the object of the call, the first of it the run wrote', async () => {

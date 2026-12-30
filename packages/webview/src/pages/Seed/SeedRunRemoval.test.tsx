@@ -352,14 +352,16 @@ describe('SeedRunRemoval', () => {
     answer('seed:removal:info', 'seed:removal:info:response', {
       info: {
         ...KEPT,
+        runFile: '/home/someone/storage/seed-runs/op-1.ndjson',
         refusal: { code: 'GUARD_BLOCKED', message: 'delete is not allowed on production org' },
       },
     });
 
     expect(screen.queryByTestId('seed-removal-remove')).toBeNull();
-    expect(screen.getByTestId('seed-removal-refused').textContent).toContain(
-      'Production Guard allows no delete in DEV-SANDBOX',
-    );
+    const refused = screen.getByTestId('seed-removal-refused').textContent;
+    expect(refused).toContain('Production Guard allows no delete in DEV-SANDBOX');
+    expect(refused).toContain('names the Id of every record the run created');
+    expect(refused).toContain('/home/someone/storage/seed-runs/op-1.ndjson');
   });
 
   it('says a seed another window writes in one sentence, without the English of the log', () => {

@@ -4124,7 +4124,9 @@ describe('sandforge-clone removal of a run a call may have written to', () => {
       'removal: SUCCESS',
       '  Opportunity: 1 deleted of 1',
       'not reachable: 2 record(s) a call of the run may have written before its answer was lost ' +
-        'may be in the org, under ids the run never learned',
+        'may be in the org, under ids the run never learned; --sweep-list names, by Id and name, ' +
+        "what the run's user created on those objects then and nothing ties to the run: delete in " +
+        "the org those that are the run's",
     ]);
   });
 

@@ -81,7 +81,7 @@ import {
 } from '../../modules/sync/inFlightCall.js';
 import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
-import { callOfRemoval, listedCallOf, nothingLeftRefusal } from './removalCall.js';
+import { callOfRemoval, idsGivenBy, listedCallOf, nothingLeftRefusal } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
@@ -389,7 +389,7 @@ export class SeedRemovalHandler implements DomainHandler {
       return refusal ? { ...listed, refusal } : listed;
     }
     const refusal = this.refusalOf(run, offered);
-    return refusal ? { ...listed, refusal } : listed;
+    return refusal ? { ...listed, refusal, ...idsGivenBy(refusal, run, this.creations) } : listed;
   }
 
   /**

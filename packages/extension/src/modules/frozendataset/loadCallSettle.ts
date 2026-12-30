@@ -237,15 +237,29 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
     // A Frozen removal given the word settles the call and stops there: it
     // takes nothing of the load back, as a Seed or Sync removal does.
     acceptWords: accepting,
+    // Nothing of the load has to leave the recycle bin first: the mapping
+    // names no record of a load taken back whole.
+    sameAgain: (call) =>
+      `delete all the load created — ${removalLine} --yes, with --include-changed if it keeps ` +
+      `records changed since —, then ${accepting(call)}`,
     clock,
     by: input.by,
     ...(input.foreseen ? { foreseen: true as const } : {}),
     ...(input.now ? { now: input.now } : {}),
   });
   // Kept dates the org's clock no longer agrees with are no more moved to the
-  // call than none: no sweep reaches it, and only the word is left.
-  return gone && settled.why?.code === 'windowShort' ? undated : settled;
+  // call than none, and a sweep refused, or whose clock cannot be read, for a
+  // load of which nothing is left has nothing more to ask for: no sweep
+  // reaches it, and only the word is left.
+  return gone && OF_NO_SWEEP.has(settled.why?.code) ? undated : settled;
 }
+
+/** Why no sweep looked through a call's window that a load gone whole gives nothing more to read for. */
+const OF_NO_SWEEP: ReadonlySet<string | undefined> = new Set([
+  'windowShort',
+  'refused',
+  'clockUnread',
+]);
 
 /**
  * Why a call that may have been a Bulk API job is settled by no sweep, and
