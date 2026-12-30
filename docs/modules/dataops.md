@@ -1237,9 +1237,9 @@ mask:
     space
   - over the tags of a rich text that end no line, `Qu<b>orvath</b>`,
     `<b>Zelmirande</b> <i>Quorvath</i>` or a comment between the two: each word
-    is replaced where it stands, and every tag kept. A paragraph, a cell, a
-    list item, a `<br>` or an image ends a line, and a name in two cells is
-    read as two texts are
+    is replaced where it stands, and every tag kept, but for a `<wbr>` within
+    the name. A paragraph, a cell, a list item, a `<br>` or an image ends a
+    line, and a name in two cells is read as two texts are
   - run together, `ZelmirandeQuorvath`, but for a name of three letters or
     fewer and for two words of a sentence, "rosewater" where a contact is named
     Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`,

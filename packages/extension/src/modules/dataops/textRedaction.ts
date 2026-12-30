@@ -1835,9 +1835,10 @@ const DIGITS_BEFORE = /(?:\d[ .-]*){2,}$/;
 /** The code of a country right before a tag, which the record's field may write as a zero: "+33". */
 const CODE_BEFORE = /\+\d{1,3}[ .-]*$/;
 
-/** Some words beside a tag as they read, the entities among them. */
+/** Some words beside a tag as they read: the entities among them, and no sign nobody sees within one. */
 export function wordsAsRead(words: string): string {
-  return words.includes('&') ? readable(words, true).text : words;
+  const read = words.includes('&') ? readable(words, true).text : words;
+  return joinedRead(read)?.text ?? read;
 }
 
 /** Where a name of the run, a value or a phone of the record may begin in the words before a tag, and go on after it. */

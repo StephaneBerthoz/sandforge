@@ -12,6 +12,7 @@ import { maySpellASign } from './disguisedAddresses.js';
 import { isAParticle } from './commonLastNames.js';
 import { BESIDE_REACH, folded } from './firstNameAlone.js';
 import { PiecesRead, type Change, type Piece } from './textReading.js';
+import { UNSEEN_SIGN } from './wordsCut.js';
 
 /** What a line of a rich text reads without its tags, about those that may cut a name. */
 export interface LineOverTags {
@@ -55,13 +56,16 @@ const BLANK = String.raw`&(?:nbsp|#0*160|#x0*[aA]0);`;
 /** An entity that writes a letter. */
 const ENTITY = String.raw`(?!${BLANK})&(?!amp;|lt;|gt;|quot;)#?\w{2,10};`;
 
-/** What a name or an address holds right before a tag, or after one: a letter, a digit, or a sign between two. */
+/**
+ * What a name or an address holds right before a tag, or after one: a letter,
+ * a digit, or a sign between two; and past it what nobody sees.
+ */
 const WORD_BEFORE = new RegExp(
-  String.raw`(?:[\p{L}\p{M}\p{N}]|[\p{L}\p{N}][@._-]|${ENTITY})$`,
+  String.raw`(?:[\p{L}\p{M}\p{N}]|[\p{L}\p{N}][@._-]|${ENTITY})${UNSEEN_SIGN}*$`,
   'u',
 );
 const WORD_AFTER = new RegExp(
-  String.raw`^(?:[\p{L}\p{M}\p{N}]|[@._-](?=[\p{L}\p{N}])|${ENTITY})`,
+  String.raw`^${UNSEEN_SIGN}*(?:[\p{L}\p{M}\p{N}]|[@._-](?=[\p{L}\p{N}])|${ENTITY})`,
   'u',
 );
 
@@ -70,7 +74,7 @@ const NUMBER_BEFORE = /(?:^|[^\p{L}\p{N}@._;-])[\d.-]+$/u;
 const NUMBER_AFTER = /^[\d.-]+(?:$|[^\p{L}\p{N}@._&-])/u;
 
 /** What may stand between two words of a name, on either side of a tag. */
-const BETWEEN = String.raw`(?:\s|${BLANK}|[.,'\u2019-])`;
+const BETWEEN = String.raw`(?:\s|${BLANK}|[.,'\u2019-]|${UNSEEN_SIGN})`;
 const BETWEEN_BEFORE = new RegExp(`${BETWEEN}{0,8}$`);
 const BETWEEN_AFTER = new RegExp(`^${BETWEEN}{0,8}`);
 
@@ -170,8 +174,9 @@ function stretchesOf(
 }
 
 /** A part of a word, before a tag or after one. */
-const PART_BEFORE = new RegExp(String.raw`(?:[\p{L}\p{M}\p{N}]|${ENTITY})*$`, 'u');
-const PART_AFTER = new RegExp(String.raw`^(?:[\p{L}\p{M}\p{N}]|${ENTITY})*`, 'u');
+const PART = String.raw`(?:[\p{L}\p{M}\p{N}]|${UNSEEN_SIGN}|<wbr\s*\/?>|${ENTITY})*`;
+const PART_BEFORE = new RegExp(`${PART}$`, 'iu');
+const PART_AFTER = new RegExp(`^${PART}`, 'iu');
 
 /** How many parts of a word its tags may leave, to be read together. */
 const MOST_PARTS = 8;

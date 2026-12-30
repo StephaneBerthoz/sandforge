@@ -113,6 +113,8 @@ describe('isWithinAWord', () => {
     ['ab<wbr>cd', true],
     ['ab<wbr/>cd', true],
     ['ab <wbr>cd', false],
+    ['ab&nbsp;<wbr>cd', false],
+    ['z&eacute;<wbr>cd', true],
     ['ab<br>cd', false],
   ])('%s: %s', (text, expected) => {
     expect(isWithinAWord(text, text.indexOf('<'), text.indexOf('>') + 1)).toBe(expected);

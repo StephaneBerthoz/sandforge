@@ -14,7 +14,8 @@ import { PiecesRead, type Change } from './textReading.js';
  * Signs nobody sees: a soft hyphen, a zero-width space, the two joiners, the
  * word joiner, a byte order mark, and the place a rich text lets a word break.
  */
-const UNSEEN = String.raw`(?:[\u00ad\u200b-\u200d\u2060\ufeff]|<wbr\s*\/?>)+`;
+export const UNSEEN_SIGN = String.raw`[\u00ad\u200b-\u200d\u2060\ufeff]`;
+const UNSEEN = String.raw`(?:${UNSEEN_SIGN}|<wbr\s*\/?>)+`;
 
 /** A hyphen at the end of a line, the word going on at the start of the next, one a mail quotes too. */
 const LINE_HYPHEN = String.raw`(?<=\p{L})[-\u2010\u00ad][ \t]*\r?\n[ \t>]*(?=\p{L})`;
@@ -33,7 +34,7 @@ export const mayBeCut = (text: string): boolean => MAY_BE_CUT.test(text);
 /** A place a rich text lets a word break, within one: no tag its words are cut at. */
 export const isWithinAWord = (text: string, start: number, end: number): boolean =>
   /^<wbr\s*\/?>$/i.test(text.slice(start, end)) &&
-  /[^\s>]/.test(text.charAt(start - 1)) &&
+  !/(?:^|[\s>]|&nbsp;)$/i.test(text.slice(Math.max(0, start - 6), start)) &&
   /[^\s<]/.test(text.charAt(end));
 
 /** A text without the cuts of its words; undefined where it holds none. */

@@ -252,6 +252,18 @@ describe('a name the tags of a rich text cut', () => {
     expect(redacted(text)).toBe(expected);
   });
 
+  it.each([
+    ['As<wbr>trid <b>Lindqvist</b>', 'Nora <b>Keller</b>'],
+    ['As\u00adtrid <b>Lindqvist</b>', 'Nora <b>Keller</b>'],
+    ['As&shy;trid <b>Lindqvist</b>', 'Nora <b>Keller</b>'],
+    ['<b>Contact</b>Lind<wbr>qvist <i>Astrid</i>', '<b>Contact</b>Keller <i>Nora</i>'],
+    ['<b>Astrid</b>\u200b <i>Lindqvist</i>', '<b>Nora</b>\u200b <i>Keller</i>'],
+    ['<b>Astrid</b>&nbsp;<wbr>Lindqvist', '<b>Nora</b>&nbsp;<wbr>Keller'],
+    ['<b>Contact</b>As\u00adtrid<i>Lindqvist</i>', '<b>Contact</b>Nora<i>Keller</i>'],
+  ])('is found where a sign nobody sees stands beside a tag: %j', (text, expected) => {
+    expect(redacted(text)).toBe(expected);
+  });
+
   it('is whom the rest of the text names by their first name', () => {
     expect(redacted('<p>Bonjour <b>Astrid</b> Lindqvist,</p><p>Merci Astrid.</p>')).toBe(
       '<p>Bonjour <b>Nora</b> Keller,</p><p>Merci Nora.</p>',
