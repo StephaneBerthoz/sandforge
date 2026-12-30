@@ -50,6 +50,9 @@ const ALSO_A_VERB_AFTER = setOf(`
   waters banks marks parks brooks fields stokes rains flowers powers mills hands means wells
   burns combs hooks staples stocks speaks works walls grounds sails rides boots keys`);
 
+/** Of these, those that say nothing without what it is done to: "Rose waters, directrice" is no sentence. */
+const WANTS_A_THING = setOf('waters fields brooks stokes combs hooks staples mills wells');
+
 /** Those a call, a meeting or a parcel does itself: "The meeting with Marie works". */
 const DONE_BY_A_THING = setOf('works speaks rides sails');
 
@@ -351,12 +354,13 @@ export function sayTheWords(two: TwoWords): boolean {
 
 /**
  * Whether two words, the first alone with its capital and the last one a verb
- * as well, are someone's name, "Vu avec Rose waters", and
- * not what someone else does, "Rose waters the garden".
+ * as well, are someone's name, "Vu avec Rose waters", "Rose waters, directrice",
+ * and not what someone else does, "Rose waters the garden".
  *
  * A word before them that says someone says it of the first name alone as
  * often: "The call from Paul marks the start". They are the name where what
- * follows is nothing the verb takes or goes on with.
+ * follows is nothing the verb takes or goes on with; and where the verb wants
+ * a thing and none is said, before it nor after it, nothing else has to say so.
  */
 export function isNamedWithOneCapital(two: TwoWords): boolean {
   const [before, after] = beside(two);
@@ -369,7 +373,11 @@ export function isNamedWithOneCapital(two: TwoWords): boolean {
     return false;
   }
   if (IS_OR_HAS.test(after) || NO_VERB_BEFORE.test(after)) return true;
-  if (!ENDS_A_NAME.test(after) && !GOES_ON_AFTER_A_NAME.test(after)) return false;
+  const isEnded = ENDS_A_NAME.test(after);
+  // "Because Rose waters." may leave out what everyone knows she does.
+  const isWhole = !WHEN_OR_BEFORE.test(before) || /^\s+from\s/.test(after);
+  if (WANTS_A_THING.has(two.last) && isEnded && isWhole) return true;
+  if (!isEnded && !GOES_ON_AFTER_A_NAME.test(after)) return false;
   // "The meeting with Marie works", "The parcel for Marie sails on Monday".
   if (DONE_BY_A_THING.has(two.last)) {
     return LABEL.test(before) || (LINE_BEFORE.test(before) && LINE_AFTER.test(after));

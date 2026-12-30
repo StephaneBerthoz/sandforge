@@ -245,6 +245,8 @@ describe('RunNames, the people of a run in a text', () => {
     'New customer waters rose',
     'Meeting: Paul Roy and waters rose',
     'Saw waters rose today',
+    'Rose waters, directrice',
+    'Rose waters from Acme',
     'Vu avec Rose waters',
   ])('finds the same two words typed for their name, whoever the text is about: %s', (text) => {
     const names = naming('Rose', 'Waters');

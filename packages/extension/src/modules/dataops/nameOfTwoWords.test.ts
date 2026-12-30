@@ -170,6 +170,18 @@ describe('isNamedWithOneCapital', () => {
   });
 
   it.each([
+    '[Rose waters], directrice',
+    '[Rose waters] from Acme',
+    '[Rose waters] - Acme',
+    '[Rose waters] (Acme)',
+    'New lead [Rose waters]\nAcme',
+    'Seen at noon: [Paul fields].',
+    '[Heather brooks]: call back',
+  ])('is so where the verb wants a thing and none is said: %s', (marked) => {
+    expect(isNamed(marked)).toBe(true);
+  });
+
+  it.each([
     'The call from [Paul marks] the start',
     'Email from [Rose fields] the same question',
     'The email from [Paul marks] a change',

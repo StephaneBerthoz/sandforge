@@ -504,6 +504,8 @@ function written(text: string, contact?: string): { oneLine: string; long: strin
     ['003000000000006AAA', 'Max', 'Power'],
     ['003000000000007AAA', 'Tom', 'Long'],
     ['003000000000008AAA', 'Paul', 'Petit'],
+    ['003000000000011AAA', 'Paul', 'Marks'],
+    ['003000000000012AAA', 'Marie', 'Parks'],
   ]) {
     names.addPerson({ id, first, last }, () => ({ first: 'Alex', last: 'Ashbury' }));
   }
@@ -579,7 +581,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
       ['the rose waters smell nice', 'the Alex Ashbury smell nice'],
       ['New customer waters rose', 'New customer Ashbury Alex'],
       ['if rose waters the buyer calls', 'if Alex Ashbury the buyer calls'],
-      ['Rose waters from Acme', 'Rose waters from Acme'],
+      ['Rose waters, directrice', 'Alex Ashbury, directrice'],
       ['Vu avec Rose waters', 'Vu avec Alex Ashbury'],
       ['The call from Paul marks the start', 'The call from Paul marks the start'],
       ['Send Rose waters the quote', 'Send Rose waters the quote'],

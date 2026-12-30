@@ -1219,11 +1219,10 @@ mask:
   waters rose" on a case of Rose Waters. A sentence takes the name all the same
   with a capital to each word, "The Waters Rose", or where what follows does not
   tell, "the rose waters smell nice". With a capital to the first name alone, a
-  last name that is a verb as well is found beside a word that says someone,
-  where nothing the verb takes follows, "Vu avec Rose waters"; it stays where
+  last name that is a verb as well is found where nothing the verb takes
+  follows, "Rose waters, directrice" or "Vu avec Rose waters"; it stays where
   it may be what someone does, "The call from Paul marks the start", and so does
-  a real name typed so, "Rose waters from Acme", "Send Rose waters the quote" or
-  "Marie parks, directrice".
+  a real name typed so, "Send Rose waters the quote" or "Marie parks, directrice".
   A "will" or a "may" after its subject is the verb wherever it stands, "she
   will power on", "this may best suit you", and stays. What stays of the others is said by
   the verification, for someone to read ([Verifying a
