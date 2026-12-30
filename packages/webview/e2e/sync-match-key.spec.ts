@@ -92,7 +92,7 @@ test.describe('Sync — matched on fields of the target', () => {
       'Upsert, matched on ProductCode: the run reads the target by them before it writes',
     );
     await expect(page.getByTestId('sync-review-matched-as-read')).toContainText(
-      'a personal field among them is copied as read',
+      'a personal field among them, or the name of a person one holds, is copied as read',
     );
   });
 
