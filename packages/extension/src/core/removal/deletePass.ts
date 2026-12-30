@@ -18,7 +18,6 @@
  */
 
 import { limitSplitting, type LimitSplitting } from '../common/governorLimit.js';
-import type { TellsTime } from '../common/orgClock.js';
 import { ACCOUNT } from '../common/platformRecords.js';
 import { readRecordsById } from '../../modules/dataops/RecordRemoval.js';
 import {
@@ -36,6 +35,7 @@ import {
   type DeletesEnd,
   type DeletionOrg,
 } from './deleteRecords.js';
+import type { AskedBetweenJobs } from './changedBetweenJobs.js';
 import { KeptAbove, type AboveOrg } from './keptAbove.js';
 import { backToDraft, namedDraftNote, putBackStatuses, type Drafted } from './recordsToDraft.js';
 import { readyRelatedAccounts, type AccountHolder } from './relatedAccounts.js';
@@ -283,7 +283,7 @@ class PassLedger {
  */
 export async function deletePass(
   org: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'> &
-    TellsTime,
+    AskedBetweenJobs,
   records: PassRecords,
   options: DeletePassOptions,
 ): Promise<DeletePassOutcome> {

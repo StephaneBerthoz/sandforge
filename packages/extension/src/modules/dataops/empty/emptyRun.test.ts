@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MemoryEmptyOrg, SALES, emptySalesSpecs } from '../../../test/memoryEmptyOrg.js';
-import { orgStamp } from '../../../test/memoryRemovalOrg.js';
+import { MEMORY_ORG_USER, orgStamp } from '../../../test/memoryRemovalOrg.js';
 import { EmptyJournalStore, newEmptyRunId, type EmptyJournal } from './emptyJournal.js';
 import { emptyPasses, emptyStatusOf, madeBeforeCondition } from './emptyRun.js';
 
@@ -150,6 +150,40 @@ describe('emptyPasses', () => {
     expect(org.live('Contact')).toEqual([SALES.contact1]);
     expect(org.live('Account')).toContain(SALES.account1);
     expect(outcome.passes[0].reasons.join()).toContain('Contact records that stay hang from them');
+  });
+
+  it('leaves, of an emptying for good, the contact someone changed while a lock held it, and takes one its own user changed', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs(), { hardDelete: true });
+    const journal = await journalOf(org, [{ objectApiName: 'Contact', records: 3 }], 'hard');
+    const locked = 'UNABLE_TO_LOCK_ROW:unable to obtain exclusive access to this record:--';
+    vi.spyOn(org, 'bulkHardDestroy').mockImplementationOnce(async (_object, ids) => {
+      org.sent.push({ via: 'hardDelete', objectApiName: 'Contact', ids: [...ids] });
+      return { kind: 'answered', rows: ids.map(() => ({ success: false, error: locked })) };
+    });
+    const asTheOrg = org.query.bind(org);
+    org.query = async (soql, options) => {
+      const page = await asTheOrg(soql, options);
+      if (!soql.includes('LastModifiedById')) return page;
+      const at = new Date(org.nowMs + 5_000).toISOString();
+      const by = [SALES.contact1, SALES.contact2, SALES.contactAlone].map((id, index) => ({
+        Id: id,
+        LastModifiedDate: at,
+        LastModifiedById: index === 0 ? '005000000000002AAA' : MEMORY_ORG_USER,
+      }));
+      return { ...page, totalSize: by.length, records: by };
+    };
+
+    const outcome = await emptyPasses({
+      org: { deletion: org, ids: org },
+      journal,
+      resumed: false,
+      wait: async () => undefined,
+    });
+
+    expect(org.live('Contact')).toEqual([SALES.contact1]);
+    expect(outcome.passes[0]).toMatchObject({ deleted: 2, refused: 1 });
+    expect(outcome.passes[0].reasons.join()).toContain('CHANGED_SINCE_SENT');
+    expect(org.sent.map(({ via }) => via)).toEqual(['hardDelete', 'hardDelete']);
   });
 
   it('counts its progress against what each pass read, never past it, where the preview said a pass sent fewer', async () => {

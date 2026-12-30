@@ -4,7 +4,8 @@
  * a removal comes once the rest has gone. Someone may have worked on a record
  * by then, or the org may have deleted it all the same, its answer lost. What
  * is kept here tells the connection which (`sentSince`): it leaves the first,
- * and counts the second as the pass's own.
+ * and counts the second as the pass's own. So are kept those of a job the org
+ * never had, and those a lock held through every send: often someone's save.
  */
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import type { EarlierSends } from '../engine/sameSentTwice.js';
@@ -12,7 +13,7 @@ import type { EarlierSends } from '../engine/sameSentTwice.js';
 /** A record by the characters both lengths of its id share. */
 const keyOf = (id: string): string => id.slice(0, 15);
 
-/** What is known of the deletes of one org the network broke. */
+/** What is known of the deletes of one org that go again at a later try. */
 export class BrokenDeletes {
   /** The first send of each record no send of which was answered, by its key. */
   private readonly sent = new Map<string, EarlierSends>();
@@ -54,6 +55,21 @@ export class BrokenDeletes {
         firstSentAt: first?.firstSentAt ?? sentAt,
         answerLost: first?.answerLost === true || left === 'may-have-written',
         ...(going || first?.wentOnAt !== undefined ? { wentOnAt: first?.wentOnAt ?? sentAt } : {}),
+      });
+    }
+  }
+
+  /**
+   * Keep that the delete of `ids` that went at `sentAt` deleted none of them,
+   * and goes again later: the org never had their job, or could not lock them.
+   */
+  held(ids: readonly string[], sentAt: number): void {
+    for (const id of ids) {
+      const first = this.sent.get(keyOf(id));
+      this.sent.set(keyOf(id), {
+        firstSentAt: first?.firstSentAt ?? sentAt,
+        answerLost: first?.answerLost === true,
+        wentOnAt: first?.wentOnAt ?? sentAt,
       });
     }
   }

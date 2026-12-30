@@ -41,6 +41,18 @@ describe('the deletes of a pass the network broke', () => {
     expect(job.before([B])).toMatchObject({ firstSentAt: 7_000, wentOnAt: 7_000 });
   });
 
+  it('keeps from its first send one the org deleted nothing of, until it answers for it', () => {
+    const broken = new BrokenDeletes();
+    broken.held([A], 1_000);
+    expect(broken.before([A])).toEqual({ firstSentAt: 1_000, answerLost: false, wentOnAt: 1_000 });
+    broken.broke([B], 2_000, lost);
+    broken.held([A, B], 5_000);
+    expect(broken.before([A])).toMatchObject({ firstSentAt: 1_000, answerLost: false });
+    expect(broken.before([B])).toMatchObject({ firstSentAt: 2_000, answerLost: true });
+    broken.answered([A], 6_000);
+    expect(broken.has(A)).toBe(false);
+  });
+
   it('is of one org, whoever deletes through it', () => {
     const org = {};
     brokenDeletesOf(org).broke([A], 1_000, lost);

@@ -482,16 +482,27 @@ describe('a delete sent again, told of the sends before it', () => {
     ]);
   });
 
-  it('sends those of a job whose answer was lost over REST, a delete for good aside', async () => {
+  it('sends those of a job to the recycle bin over REST once its answer was lost', async () => {
     const org = new ToldOrg(ids);
     org.bulkDestroy = () => Promise.reject(lost());
-    org.bulkHardDestroy = () => Promise.reject(lost());
     await deleteByJob(org, 'Contact', [ids[0]]);
-    expect(await deleteRounds(org, 'Contact', [ids[0]], 'hard')).toEqual([
-      { ids: [ids[0]], byJob: true },
-    ]);
+    expect(await deleteRounds(org, 'Contact', [ids[0]])).toEqual([{ ids: [ids[0]], byJob: false }]);
     await deleteBatch(org, 'Contact', [ids[0]]);
     expect(org.told[0]).toMatchObject({ went: true, answerLost: true });
+  });
+
+  it('looks, at the next try, at those of a job the org never had, and at one a lock still held', async () => {
+    const org = new ToldOrg(ids);
+    org.jobAnswers.push({ kind: 'untouched', reason: 'job Failed' });
+    await deleteByJob(org, 'Contact', [ids[0]]);
+    await deleteBatch(org, 'Contact', [ids[0]]);
+    expect(org.told.at(-1)).toMatchObject({ went: true, answerLost: false });
+
+    org.locked.set(ids[1], LOCK_RESENDS + 1);
+    await deleteBatch(org, 'Contact', [ids[1]], noWait());
+    const [{ firstSentAt }] = org.told.slice(1);
+    await deleteBatch(org, 'Contact', [ids[1]], noWait());
+    expect(org.told.at(-1)).toMatchObject({ went: true, answerLost: false, firstSentAt });
   });
 
   it('says who changed the record that stays, and when', async () => {
@@ -579,6 +590,120 @@ describe('deleteByJob', () => {
       { operation: 'hardDelete', ids },
       { operation: 'hardDelete', ids: [ids[0]] },
     ]);
+  });
+
+  describe('for good, a second time', () => {
+    const RUN_USER = fakeId('005', 1);
+    const COLLEAGUE = fakeId('005', 2);
+    const lost = () => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+
+    /** An org whose clock is two minutes behind this machine's, and that dates the changes of its records. */
+    class DatingOrg extends DeletesOrg {
+      readonly dated = new Map<string, { at: number; by: string }>();
+      readonly asked: string[] = [];
+      readFails?: Error;
+      now = (): number => Date.now() - 120_000;
+      userId = async (): Promise<string> => RUN_USER;
+      serverTime = async (): Promise<string> => new Date(this.now()).toISOString();
+      /** Change the record `id` now, by the org's clock. */
+      change(id: string, by: string, ms = 0): void {
+        this.dated.set(id, { at: Math.floor((this.now() + ms) / 1_000) * 1_000, by });
+      }
+      override async query(soql?: string): Promise<{ totalSize: number; records: unknown[] }> {
+        this.asked.push(String(soql));
+        if (this.readFails) throw this.readFails;
+        const named = [...String(soql).matchAll(/'(\w+)'/g)].map(([, id]) => id);
+        const records = named
+          .filter((id) => this.live.has(id))
+          .map((Id) => {
+            const { at, by } = this.dated.get(Id) ?? { at: this.now() - 3_600_000, by: COLLEAGUE };
+            return { Id, LastModifiedDate: new Date(at).toISOString(), LastModifiedById: by };
+          });
+        return { totalSize: records.length, records };
+      }
+    }
+    const jobs = (org: DeletesOrg) => org.jobs.map(({ ids: held }) => held);
+    /** The refusal of a record a colleague changed. */
+    const changed = {
+      kind: 'refused',
+      reason: expect.stringMatching(/^CHANGED_SINCE_SENT: This record was changed in the org/),
+      dependency: false,
+      changed: { at: expect.any(Number) as number, by: COLLEAGUE },
+    };
+
+    it('leaves the record someone changed while it waited for a lock, and sends the others', async () => {
+      const org = new DatingOrg(ids);
+      for (const id of ids) org.locked.set(id, 1);
+      const wait = async (): Promise<void> => org.change(ids[0], COLLEAGUE);
+
+      const outcomes = await deleteByJob(org, 'Account', ids, 'hard', { wait });
+
+      expect(outcomes).toMatchObject([changed, { kind: 'deleted', lockResends: 1 }]);
+      expect(jobs(org)).toEqual([ids, [ids[1]]]);
+      expect([...org.live]).toEqual([ids[0]]);
+      expect(org.rest).toEqual([]);
+    });
+
+    it('sends one the run itself changed, as the deletes of the job before it do', async () => {
+      const org = new DatingOrg(ids);
+      org.locked.set(ids[0], 1);
+      const wait = async (): Promise<void> => org.change(ids[0], RUN_USER.slice(0, 15));
+
+      expect(await deleteByJob(org, 'Account', [ids[0]], 'hard', { wait })).toEqual([
+        { kind: 'deleted', lockResends: 1 },
+      ]);
+    });
+
+    it.each<[string, (org: DatingOrg) => void]>([
+      [
+        'whose answer was lost',
+        (org) => {
+          const job = org.bulkHardDestroy;
+          org.bulkHardDestroy = async () => {
+            org.bulkHardDestroy = job;
+            throw lost();
+          };
+        },
+      ],
+      [
+        'the org never had',
+        (org) => void org.jobAnswers.push({ kind: 'untouched', reason: 'job Failed' }),
+      ],
+      [
+        'that a lock held through every send',
+        (org) => ids.forEach((id) => org.locked.set(id, LOCK_RESENDS + 1)),
+      ],
+    ])('looks at the records of a job %s before the next try', async (_, breaks) => {
+      const org = new DatingOrg(ids);
+      breaks(org);
+      expect(await deleteByJob(org, 'Account', ids, 'hard', noWait())).toMatchObject(
+        ids.map(() => ({ kind: 'refused' })),
+      );
+      const before = org.jobs.length;
+      org.change(ids[1], COLLEAGUE, 60_000);
+
+      const outcomes = await deleteByJob(org, 'Account', ids, 'hard', noWait());
+
+      expect(outcomes).toMatchObject([{ kind: 'deleted' }, changed]);
+      expect(jobs(org).slice(before)).toEqual([[ids[0]]]);
+      expect(org.rest).toEqual([]);
+    });
+
+    it('sends none it cannot look at, and says why', async () => {
+      const org = new DatingOrg(ids);
+      org.locked.set(ids[0], 1);
+      org.readFails = new Error('SERVER_UNAVAILABLE');
+
+      const [outcome] = (await deleteByJob(org, 'Account', [ids[0]], 'hard', noWait())) as [
+        DeleteOutcome,
+      ];
+
+      expect(outcome).toMatchObject({
+        kind: 'refused',
+        reason: expect.stringMatching(/^Not deleted for good: .*SERVER_UNAVAILABLE$/),
+      });
+      expect(org.jobs).toHaveLength(1);
+    });
   });
 
   it("sends again over REST, which looks at it first, a record a job's trigger refused for the lock its update met", async () => {

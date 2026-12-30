@@ -332,7 +332,7 @@ When the answer to the first update was lost, Salesforce may have taken the valu
 That look has four limits:
 
 - An object whose records have no `LastModifiedDate`, the link of a file to a record for one, goes again without it.
-- Salesforce dates a change to the second: one made in the very second the update went, by the user the run is signed in as, reads as the run's own and is written over.
+- Salesforce dates a change to the second: one made in the very second the update went, by the user the run is signed in as, reads as the run's own and is written over. When a delete goes again after a record lock, or on a removal's second try, any change made by that user since the first send reads as the run's own, and the record is deleted.
 - A record a run has just created may still wait for a lookup, its parent written after it. Empty from the start, that lookup is set even when someone changed the record meanwhile. If they emptied it on purpose in those seconds, the run sees it only when another value of the same call shows that Salesforce had taken it: it then stays empty, and is named. Otherwise it is set again.
 - What someone adds under a record, a contact under an account, changes no date of that record: it goes with the account, when that one is deleted on the next send.
 

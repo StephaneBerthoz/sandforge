@@ -53,7 +53,9 @@ import {
   RECORDS_PER_CALL,
   type OrgSession,
 } from '../../modules/dataops/RecordRemoval.js';
+import { NOT_DELETED } from '../connection/changedSince.js';
 import { brokenDeletesOf } from './brokenDeletes.js';
+import { changedBetweenJobs, type AskedBetweenJobs } from './changedBetweenJobs.js';
 
 /**
  * Records of one object past which a removal deletes them through a Bulk API
@@ -501,13 +503,23 @@ export async function deleteBatch(
 ): Promise<DeleteOutcome[]> {
   if (objectApiName === FILE_VERSION) return deleteVersions(org, batch, hooks);
   const firstSentAt = Date.now();
-  return resendingLocked(
+  const outcomes = await resendingLocked(
     batch,
     // What the call deleted may have touched the others: its own user's doing.
     (ids) => deleteOnce(org, objectApiName, ids, { firstSentAt, wentOnAt: firstSentAt }),
     await deleteOnce(org, objectApiName, batch),
     hooks,
   );
+  brokenDeletesOf(org).held(stillLocked(batch, outcomes), firstSentAt);
+  return outcomes;
+}
+
+/** Of `ids`, those a lock held through every send. */
+function stillLocked(ids: readonly string[], outcomes: readonly DeleteOutcome[]): string[] {
+  return ids.filter((_, at) => {
+    const outcome = outcomes[at];
+    return outcome?.kind === 'refused' && outcome.locked === true;
+  });
 }
 
 /**
@@ -597,7 +609,9 @@ export type JobEnd =
  * refuses whole does: the org may have deleted any of them, and the second
  * try reads which. A record the org could not lock goes again up to
  * {@link LOCK_RESENDS} times: over REST, which leaves one someone changed
- * meanwhile ({@link deleteBatch}); for good, in a job of its own.
+ * meanwhile ({@link deleteBatch}); for good, in a job of its own, once the
+ * dates of its records were read here ({@link changedBetweenJobs}). So go those
+ * of a job for good an earlier try sent, its answer lost or never handed over.
  *
  * For good, nothing ever goes over REST, which would send to the recycle bin
  * what was asked to go for good: a job not handed over refuses its records
@@ -607,7 +621,7 @@ export type JobEnd =
  * @returns The outcomes, or how the job ended without them: see {@link JobEnd}.
  */
 export async function deleteByJob(
-  org: Pick<DeletionOrg, 'destroy' | 'bulkDestroy' | 'bulkHardDestroy'>,
+  org: Pick<DeletionOrg, 'destroy' | 'bulkDestroy' | 'bulkHardDestroy'> & AskedBetweenJobs,
   objectApiName: string,
   batch: readonly string[],
   mode: DeleteMode = 'recycle',
@@ -617,25 +631,36 @@ export async function deleteByJob(
   if (job === undefined) {
     return mode === 'hard' ? { hardRefused: HARD_DELETE_UNAVAILABLE } : 'untouched';
   }
+  const broken = brokenDeletesOf(org);
   const firstSentAt = Date.now();
+  const sentBefore = new Map(
+    batch.flatMap((id) => {
+      const before = broken.before([id]);
+      return before ? [[recordKey(id), before.firstSentAt] as const] : [];
+    }),
+  );
+  const firstSentOf = (id: string): number => sentBefore.get(recordKey(id)) ?? firstSentAt;
   const once = async (ids: readonly string[]): Promise<DeleteOutcome[] | JobEnd> => {
     let answer: BulkDeleteAnswer;
+    const sentAt = Date.now();
     try {
       answer = await job(objectApiName, ids, hooks.signal);
     } catch (err: unknown) {
-      brokenDeletesOf(org).broke(ids, firstSentAt, err, true);
+      broken.broke(ids, firstSentAt, err, true);
       const reason = extractErrorMessage(err);
       return ids.map(() => ({ kind: 'refused', reason, dependency: false }));
     }
     if (answer.kind === 'aborted') return 'aborted';
     if (answer.kind === 'untouched') {
-      if (mode !== 'hard') return 'untouched';
-      if (answer.code === HARD_DELETE_NOT_ENABLED) {
+      if (mode === 'hard' && answer.code === HARD_DELETE_NOT_ENABLED) {
         return { hardRefused: hardDeleteRefusedNote(answer.reason) };
       }
+      broken.held(ids, firstSentAt);
+      if (mode !== 'hard') return 'untouched';
       const reason = `Not deleted for good: the job was not handed over — ${answer.reason}`;
       return ids.map(() => ({ kind: 'refused', reason, dependency: false }));
     }
+    broken.answered(ids, sentAt);
     const { rows } = answer;
     return ids.map((_, at): DeleteOutcome => {
       const row = rows[at];
@@ -655,13 +680,50 @@ export async function deleteByJob(
       };
     });
   };
-  const first = await once(batch);
+  /** A job for good of `ids`, but for those of them sent before that someone changed since, or that could not be looked at. */
+  const forGood = async (
+    ids: readonly string[],
+    again: readonly string[],
+  ): Promise<DeleteOutcome[] | JobEnd> => {
+    const staying = new Map<string, DeleteOutcome>();
+    const leave = (id: string, reason: string, changed?: { at: number; by?: string }): void =>
+      void staying.set(id, {
+        kind: 'refused',
+        reason,
+        dependency: false,
+        ...(changed ? { changed } : {}),
+      });
+    if (again.length > 0) {
+      try {
+        const changes = await changedBetweenJobs(org, objectApiName, again, firstSentOf);
+        for (const id of again) {
+          const change = changes.get(recordKey(id));
+          if (change) leave(id, `${CHANGED_SINCE_SENT}: ${NOT_DELETED}`, change);
+        }
+      } catch (err: unknown) {
+        for (const id of again) leave(id, `${NOT_LOOKED_AT}${extractErrorMessage(err)}`);
+        broken.held(again, firstSentAt);
+      }
+    }
+    const going = ids.filter((id) => !staying.has(id));
+    const answered = going.length > 0 ? await once(going) : [];
+    if (!Array.isArray(answered)) return answered;
+    const gave = new Map(going.map((id, at) => [id, answered[at]]));
+    return ids.flatMap((id) => staying.get(id) ?? gave.get(id) ?? []);
+  };
+  const first =
+    mode === 'hard'
+      ? await forGood(
+          batch,
+          batch.filter((id) => sentBefore.has(recordKey(id))),
+        )
+      : await once(batch);
   if (!Array.isArray(first)) return first;
-  return resendingLocked(
+  const outcomes = await resendingLocked(
     batch,
     async (ids) => {
       if (mode === 'hard') {
-        const again = await once(ids);
+        const again = await forGood(ids, ids);
         return Array.isArray(again) ? again : undefined;
       }
       const outcomes: DeleteOutcome[] = [];
@@ -679,7 +741,14 @@ export async function deleteByJob(
     first,
     hooks,
   );
+  broken.held(stillLocked(batch, outcomes), firstSentAt);
+  return outcomes;
 }
+
+/** What is said, before why, of a record a job for good left as the org did not say whether someone changed it. */
+const NOT_LOOKED_AT =
+  'Not deleted for good: whether someone changed it since its delete first went could not be ' +
+  'read — ';
 
 /** Why nothing is deleted for good when the connection cannot send a `hardDelete` job at all. */
 export const HARD_DELETE_UNAVAILABLE =
@@ -796,7 +865,8 @@ export function goesByJob(
  * small. A file's version is deleted by its document, read first
  * (`deleteVersions`), and a file over REST: never by a job ({@link NEVER_BY_JOB}).
  * To the recycle bin, records of a job whose answer was lost go over REST too,
- * which looks first at what became of them.
+ * which looks first at what became of them; for good, in another job, which
+ * looks at them itself ({@link deleteByJob}).
  */
 export async function deleteRounds(
   org: Pick<DeletionOrg, 'bulkDestroy' | 'query'>,
@@ -1011,7 +1081,8 @@ export interface DeletesEnd {
  * it, unless the records were to go for good, which never go over REST.
  */
 export async function sendDeletes(
-  org: Pick<DeletionOrg, 'destroy' | 'query' | 'bulkDestroy' | 'bulkHardDestroy'>,
+  org: Pick<DeletionOrg, 'destroy' | 'query' | 'bulkDestroy' | 'bulkHardDestroy'> &
+    AskedBetweenJobs,
   objectApiName: string,
   ids: string[],
   hooks: SendHooks,

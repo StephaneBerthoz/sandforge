@@ -17,7 +17,7 @@
  */
 
 import type { DataOpsEmptyRefusal } from '@sandforge/shared';
-import type { TellsTime } from '../../../core/common/orgClock.js';
+import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import type { CallsOut } from '../../sync/callsOut.js';
@@ -112,7 +112,7 @@ type EmptyDeletes = Pick<
   DeletionOrg,
   'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'
 > &
-  TellsTime;
+  AskedBetweenJobs;
 
 /** What names the calls in the journal. */
 export interface CallNaming {
@@ -164,6 +164,7 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
   return {
     query: (soql, options) => org.query(soql, options),
     ...(org.serverTime ? { serverTime: () => org.serverTime!() } : {}),
+    ...(org.userId ? { userId: () => org.userId!() } : {}),
     // Those set back to Draft for the delete, and given their status back.
     update: (objectApiName, records, condition) => {
       const send = (): Promise<unknown> => org.update(objectApiName, records, condition);

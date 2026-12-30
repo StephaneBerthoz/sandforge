@@ -72,7 +72,7 @@ import type {
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import type { LimitSplitting } from '../../../core/common/governorLimit.js';
-import type { TellsTime } from '../../../core/common/orgClock.js';
+import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.js';
 import { deletePass, type PassObject, type PassRecords } from '../../../core/removal/deletePass.js';
 import type { DeleteOutcome, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import type { AboveOrg } from '../../../core/removal/keptAbove.js';
@@ -105,7 +105,7 @@ import { journalNotWritten, madeSinceUnread, refusedAgain, saidOfDrafts } from '
 export interface EmptyRunOrg {
   deletion: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'> &
     Pick<AboveOrg, 'describe' | 'describeGlobal'> &
-    TellsTime;
+    AskedBetweenJobs;
   ids: TableIdSource;
 }
 

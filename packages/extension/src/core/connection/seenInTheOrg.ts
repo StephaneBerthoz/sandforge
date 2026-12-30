@@ -94,7 +94,7 @@ function signedAs({ headers, body }: Request): Record<string, string> {
 }
 
 /** What a read is refused with when the org has no such column or object to read: asked again, it is refused again. */
-const NOTHING_TO_READ: ReadonlySet<unknown> = new Set([
+export const NOTHING_TO_READ: ReadonlySet<unknown> = new Set([
   'INVALID_FIELD',
   'INVALID_TYPE',
   'INVALID_TYPE_FOR_OPERATION',

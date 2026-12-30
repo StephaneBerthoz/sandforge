@@ -3007,9 +3007,12 @@ Asked to delete for good, nothing goes to the recycle bin and no undo brings any
 back: what is deleted along is deleted for good too. It needs the user's **Bulk
 API Hard Delete** permission, off by default, for administrators too: the dry run reads it, and without it the run is refused before
 anything is deleted. A delete for good always goes by Bulk API job, which the
-org refuses as it is opened without the permission. A job whose answer is lost
-is sent again as it was: every record it held was to go, one changed meanwhile
-included.
+org refuses as it is opened without the permission. The records of a job whose
+answer is lost, or that the org never had, go again once the rest has gone, and
+those the org could not lock within seconds, in another job: the run reads
+their dates first, and one another user changed meanwhile stays, counted refused
+(`CHANGED_SINCE_SENT`). When the org does not answer that read, none of them
+goes, and the run says why.
 
 #### Undo, and a run stopped part way
 
