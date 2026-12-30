@@ -798,6 +798,32 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(await masked()).toEqual([]);
     });
 
+    it('counts it on for a field closed to its user that a slice put back before lacks, when the last one lacks nothing', async () => {
+      const org = orgOf(contactsOf(150));
+      await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
+      // The phones of the second slice are back already, given by hand.
+      for (const row of contactsOf(150).slice(100)) {
+        Object.assign(org.row(row.Id) ?? {}, { Phone: row.Phone });
+      }
+      vi.mocked(getJsforceConnection).mockResolvedValue(phoneClosed(org) as never);
+      await restore('rb-1', { slices: [1] });
+
+      await restore('rb-2', { slices: [2] });
+
+      expect(answer()).toMatchObject({
+        status: 'success',
+        totalRestored: 50,
+        maskingLifted: false,
+        maskingCounts: { fields: ['Contact.Phone'], refused: ['Contact.Phone'] },
+      });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+      const said = String(answer()?.message);
+      expect(said).toContain('still counts, for Contact.Phone of those records alone');
+      expect(said).toContain(`the org does not hold every value kept: Contact.Phone: ${idOf(1)}`);
+      expect(said).not.toContain(idOf(101));
+      expect(await masked()).toEqual(['Contact.Phone']);
+    });
+
     it('counts it on for a field its user reads masked now, in the slices put back before or in its own, and lifts it once the user reads it', async () => {
       const options: NonNullable<ConstructorParameters<typeof SlicedOrg>[1]> = { fields: FIELDS };
       // The second slice holds no phone: nothing of it is read masked.
