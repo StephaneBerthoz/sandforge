@@ -674,8 +674,8 @@ describe('the relations of an email made again', () => {
 
   /** Refuses every relation of a call for one of an address it does not take, as the org does. */
   class EmailOrg extends RewindTestOrg {
-    /** Whether the user the rewind writes as is shown the addresses of the emails. */
-    readsAddresses = true;
+    /** The addresses of the emails the user the rewind writes as is not shown. */
+    hidden: readonly string[] = [];
     /** An address its email lists, a relation of which it refuses all the same. */
     refusedAddress?: string;
     /** Thrown by the second call that would write, when set. */
@@ -729,9 +729,9 @@ describe('the relations of an email made again', () => {
     }
 
     override async query(soql: string, options?: { scanAll?: boolean }) {
-      if (!this.readsAddresses && soql.startsWith('SELECT Id, FromAddress, ToAddress')) {
-        throw new Error("No such column 'ToAddress' on entity 'EmailMessage'");
-      }
+      const list = /^SELECT Id, ((?:\w+Address(?:, )?)+) FROM EmailMessage /.exec(soql)?.[1];
+      const hidden = this.hidden.find((field) => list?.split(', ').includes(field));
+      if (hidden) throw new Error(`No such column '${hidden}' on entity 'EmailMessage'`);
       return super.query(soql, options);
     }
   }
@@ -777,32 +777,41 @@ describe('the relations of an email made again', () => {
     return String(read?.checkpoint?.lastRewind?.rewindId);
   };
 
-  it('says of the one of an address the email is not shown to hold how to have it, and makes it once that is done', async () => {
-    const { t, org } = await untied([4]);
-    org.readsAddresses = false;
-    const relationsOf = async (): Promise<unknown> => {
+  describe('to an address its user is not shown', () => {
+    const relationsOf = async (t: Taken): Promise<unknown> => {
       const result = resultOf(await rewound(t, (await previewed(t)).previewId, RECREATE));
       return result.recreated?.find((object) => object.objectApiName === TIES);
     };
 
-    expect(await relationsOf()).toMatchObject({
-      planned: 1,
-      created: 0,
-      refused: 1,
-      reasons: [
-        expect.stringContaining(
-          'Let the user who rewinds read and write the addresses of emails (FromAddress, ToAddress, ' +
-            'CcAddress, BccAddress)',
-        ),
-      ],
+    it.each([[['BccAddress']], [['ToAddress']], [['FromAddress', 'ToAddress', 'CcAddress']]])(
+      'makes the one deleted since, which the email lists all the same: %s hidden',
+      async (hidden) => {
+        const { t, org } = await untied([4]);
+        org.hidden = hidden;
+
+        expect(await relationsOf(t)).toMatchObject({
+          planned: 1,
+          created: 1,
+          refused: 0,
+          reasons: [],
+        });
+        expect(tiedTo(t)).toEqual(people.map(contact));
+      },
+    );
+
+    it('says of the one the org refuses what the org says, and makes the others', async () => {
+      const { t, org } = await untied();
+      org.hidden = ['ToAddress'];
+      org.refusedAddress = 'person2@example.com';
+
+      expect(await relationsOf(t)).toMatchObject({
+        planned: 4,
+        created: 3,
+        refused: 1,
+        reasons: [expect.stringContaining('INVALID_EMAIL_ADDRESS')],
+      });
+      expect(tiedTo(t)).toEqual([1, 3, 4].map(contact));
     });
-    expect(tiedTo(t)).toEqual([1, 2, 3].map(contact));
-
-    clock.now += 60_000;
-    org.readsAddresses = true;
-
-    expect(await relationsOf()).toMatchObject({ planned: 1, created: 1, refused: 0, reasons: [] });
-    expect(tiedTo(t)).toEqual(people.map(contact));
   });
 
   it('undoes the relations made before a call that never reached the org', async () => {

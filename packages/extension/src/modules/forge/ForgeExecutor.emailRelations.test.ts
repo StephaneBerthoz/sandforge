@@ -158,8 +158,10 @@ async function run(
     drawn?: ForgeGraph;
     options?: Partial<ExecuteOptions>;
     target?: EmailTarget;
-    /** The fields the user of the run is not shown, by the org. */
-    hidden?: Record<string, string[]>;
+    /** The fields the user of the run is not shown in the source. */
+    hidden?: string[];
+    /** The fields that user may not write in the target. */
+    unwritable?: string[];
   } = {},
 ) {
   const { tables = source(), drawn = graph(), options = {}, target = new EmailTarget() } = over;
@@ -178,7 +180,10 @@ async function run(
   };
   const deps = {
     describeFields: vi.fn(async (org: string, object: string) =>
-      (FIELDS[object] ?? [idField]).filter(({ name }) => !over.hidden?.[org]?.includes(name)),
+      (FIELDS[object] ?? [idField]).flatMap((field) => {
+        if (org === 'src') return over.hidden?.includes(field.name) ? [] : [field];
+        return over.unwritable?.includes(field.name) ? [{ ...field, createable: false }] : [field];
+      }),
     ),
     queryRecords: vi.fn(async (org: string, soql: string) =>
       org === 'src' ? read(soql) : target.query(soql),
@@ -338,10 +343,10 @@ describe('the relations of an email a clone writes', () => {
     });
 
     it.each([
-      ['read in the source', 'src'],
-      ['written in the target', 'tgt'],
-    ])('are not sent where the user may not have the address %s', async (_, hiddenIn) => {
-      const { summary, target, line } = await run({ hidden: { [hiddenIn]: ['CcAddress'] } });
+      ['read in the source', { hidden: ['CcAddress'] }],
+      ['written in the target', { unwritable: ['CcAddress'] }],
+    ])('are not sent where the user may not have the address %s', async (_, kept) => {
+      const { summary, target, line } = await run(kept);
 
       const [kim] = target.tables['Contact'].map((row) => row['Id']);
       expect(target.tables['EmailMessage'][0]).not.toHaveProperty('CcAddress');
@@ -349,6 +354,20 @@ describe('the relations of an email a clone writes', () => {
       expect(summary.failedCount).toBe(0);
       expect(line).toContain('1 succeeded, 0 failed');
       expect(line).toContain('1 email relation not written: its email in the target');
+    });
+
+    it('are sent where the target does not show the address to the user, and refused alone', async () => {
+      const target = new EmailTarget();
+      target.hidden = ['CcAddress'];
+
+      const { target: after, line, summary } = await run({ target, unwritable: ['CcAddress'] });
+
+      const [kim] = after.tables['Contact'].map((row) => row['Id']);
+      expect(after.tied()).toEqual([`ToAddress ${kim}`]);
+      expect(line).toContain('1 succeeded, 1 failed');
+      // Nothing was read that says the email does not hold it: the org's own words are given.
+      expect(line).not.toContain('not written');
+      expect(JSON.stringify(summary.errors)).toContain('operation is not allowed');
     });
 
     const everything = { everything: true as const };

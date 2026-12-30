@@ -61,11 +61,16 @@ describe('settleEmailRelations', () => {
       RelationAddress: 'kim@example.com.invalid',
     });
     const reachable = relation({ RelationType: 'BccAddress', RelationAddress: 'kim@example.com' });
-    const query = target(
+    const held = [
       byAddress('ToAddress', 'Kim@example.com.test'),
       byAddress('CcAddress', 'kim@example.com.test'),
       byAddress('CcAddress', 'kim@example.com.invalid'),
       byAddress('BccAddress', 'kim@example.com.test'),
+    ];
+    const query = vi.fn<SoqlQuery>(async (soql) =>
+      soql.includes('FROM EmailMessage ')
+        ? [{ Id: EMAIL, BccAddress: 'kim@example.com.test' }]
+        : held,
     );
 
     const { untied } = await settleEmailRelations(query, [other, exact, reachable]);
@@ -143,7 +148,7 @@ describe('settleEmailRelations', () => {
       expect(held.size).toBe(0);
       // Whether whom it names has an email address of its own changes nothing: it is not asked.
       expect(query.mock.calls.slice(1).map(([soql]) => soql)).toEqual([
-        `SELECT Id, FromAddress, ToAddress, CcAddress, BccAddress FROM EmailMessage WHERE Id IN ('${EMAIL}')`,
+        `SELECT Id, ToAddress, CcAddress FROM EmailMessage WHERE Id IN ('${EMAIL}')`,
       ]);
     });
 
@@ -191,15 +196,65 @@ describe('settleEmailRelations', () => {
       expect(max['RelationAddress']).toBe('max@example.com.test');
     });
 
-    it('sends none where the target does not let its email be read', async () => {
-      const query = vi.fn<SoqlQuery>(async (soql) => {
-        if (soql.includes('FROM EmailMessage ')) throw new Error('No such column');
-        return [];
+    describe('and whose own list the target does not let be read', () => {
+      /** {@link holding}, the user of the run not being shown some of the lists. */
+      const hiding = (hidden: readonly string[], lists?: Record<string, unknown>) => {
+        const query = holding(lists);
+        return vi.fn<SoqlQuery>(async (soql) => {
+          const list = soql.includes('FROM EmailMessage ') && hidden.find((l) => soql.includes(l));
+          if (list) throw new Error(`No such column '${list}' on entity 'EmailMessage'`);
+          return query(soql);
+        });
+      };
+      const listsAsked = (query: ReturnType<typeof hiding>) =>
+        query.mock.calls.flatMap(
+          ([soql]) => /^SELECT Id, (.+) FROM EmailMessage /.exec(soql)?.[1] ?? [],
+        );
+
+      it('goes as read, for the target to answer', async () => {
+        const query = hiding(['ToAddress']);
+        const row = elsewhere();
+
+        expect((await settleEmailRelations(query, [row])).untied.size).toBe(0);
+        expect(row).toEqual(elsewhere());
+        expect(listsAsked(query)).toEqual(['ToAddress']);
       });
 
-      const { untied } = await settleEmailRelations(query, [elsewhere()]);
+      it('is told from those of a list that is read, which is asked for alone', async () => {
+        const query = hiding(['BccAddress'], { ToAddress: 'lee@example.com' });
+        const lee = relation({ RelationId: LEE, RelationAddress: 'lee@example.com' });
+        const blind = elsewhere({ RelationType: 'BccAddress' });
 
-      expect([...untied]).toEqual([[0, NOT_HELD]]);
+        const { untied } = await settleEmailRelations(query, [lee, elsewhere(), blind]);
+
+        expect([...untied]).toEqual([[1, NOT_HELD]]);
+        expect(listsAsked(query)).toEqual(['ToAddress, BccAddress', 'ToAddress', 'BccAddress']);
+      });
+
+      it('costs one more request a list, however many emails are asked about', async () => {
+        const query = hiding(['CcAddress']);
+        const rows = Array.from({ length: 402 }, (_, i) =>
+          elsewhere({
+            EmailMessageId: `02s${String(Math.floor(i / 2)).padStart(12, '0')}`,
+            RelationType: i % 2 === 0 ? 'ToAddress' : 'CcAddress',
+          }),
+        );
+
+        await settleEmailRelations(query, rows);
+
+        expect(listsAsked(query)).toEqual([
+          'ToAddress, CcAddress',
+          'ToAddress',
+          'CcAddress',
+          'ToAddress',
+        ]);
+      });
+
+      it('is one whose email the target does not answer for, too', async () => {
+        const query = vi.fn<SoqlQuery>(async () => []);
+
+        expect((await settleEmailRelations(query, [elsewhere()])).untied.size).toBe(0);
+      });
     });
 
     it('asks nothing more of an email whose relations tell of every address', async () => {

@@ -636,16 +636,19 @@ describe('person accounts', () => {
 
 describe('existingActivityRelations', () => {
   it("finds an email's relation the target ties to the same record, and settles the addresses of the others", async () => {
-    const query = vi.fn<SoqlQuery>(async () => [
-      { Id: '0CZT', EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
-      {
-        Id: '0CZC',
-        EmailMessageId: '02sT',
-        RelationId: null,
-        RelationType: 'CcAddress',
-        RelationAddress: 'kim@example.com.test',
-      },
-    ]);
+    const query = vi.fn<SoqlQuery>(async (soql) => {
+      if (soql.includes('FROM EmailMessage ')) return [{ Id: '02sT', BccAddress: null }];
+      return [
+        { Id: '0CZT', EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
+        {
+          Id: '0CZC',
+          EmailMessageId: '02sT',
+          RelationId: null,
+          RelationType: 'CcAddress',
+          RelationAddress: 'kim@example.com.test',
+        },
+      ];
+    });
     const cc = {
       EmailMessageId: '02sT',
       RelationId: '003T',

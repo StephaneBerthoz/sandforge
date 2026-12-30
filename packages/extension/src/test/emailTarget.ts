@@ -108,9 +108,14 @@ export class EmailTarget {
   rewritesForUsers = false;
   /** What it answers a call that would have a saved email take an address: a real org says either. */
   refusesWith: keyof typeof NO_NEW_ADDRESS = 'operation';
+  /** The addresses of an email its user is not shown: a read that asks for one is refused whole. */
+  hidden: readonly string[] = [];
   private issued = 0;
 
   query(soql: string): FakeRow[] {
+    const asked = /^SELECT (.+) FROM EmailMessage /.exec(soql)?.[1].split(', ') ?? [];
+    const hidden = asked.find((field) => this.hidden.includes(field));
+    if (hidden) throw new Error(`No such column '${hidden}' on entity 'EmailMessage'`);
     return selectRows(this.tables, soql);
   }
 

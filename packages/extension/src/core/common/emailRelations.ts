@@ -156,7 +156,9 @@ function readsByObject(records: number): number {
 
 /**
  * The most requests settling so many relations sends the target: the
- * relations it holds of their emails, and the addresses of those emails.
+ * relations it holds of their emails, and the addresses of those emails. A
+ * list of addresses hidden from the user of the run takes up to four more,
+ * once, which no estimate can foresee.
  */
 export function settlingReads(relations: number): number {
   return 2 * Math.ceil(relations / ID_CHUNK);
@@ -238,25 +240,44 @@ class AddressesHeld {
   }
 }
 
-/** The rows of `emails` with the addresses each lists: none of those the target does not let be read. */
+/** Of the emails asked about, by the key of each: the lists the target let be read, and their addresses. */
+type ListsRead = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+
+/**
+ * The addresses each of `emails` lists in `lists`. A list hidden from the user
+ * has the read of the others refused with it: each is then asked for alone,
+ * and one refused so is asked for no more. A list not read is in no answer.
+ */
 async function listsOf(
   query: SoqlQuery,
   emails: readonly string[],
-): Promise<Array<Record<string, unknown>>> {
-  const rows: Array<Record<string, unknown>> = [];
-  for (let i = 0; i < emails.length; i += ID_CHUNK) {
+  lists: readonly string[],
+): Promise<ListsRead> {
+  const read = new Map<string, Map<string, readonly string[]>>();
+  let open = lists;
+  for (let i = 0; i < emails.length && open.length > 0; i += ID_CHUNK) {
     const inList = inListOf(emails.slice(i, i + ID_CHUNK));
-    try {
-      rows.push(
-        ...(await query(
-          `SELECT Id, ${RECIPIENTS.join(', ')} FROM EmailMessage WHERE Id IN (${inList})`,
-        )),
-      );
-    } catch {
-      // Not read: what the relations of the emails tell stands, and they hold none of the address.
-    }
+    const ask = async (asked: readonly string[]): Promise<boolean> => {
+      try {
+        const rows = await query(
+          `SELECT Id, ${asked.join(', ')} FROM EmailMessage WHERE Id IN (${inList})`,
+        );
+        for (const row of rows) {
+          const of = read.get(idKey(row['Id'])) ?? new Map<string, readonly string[]>();
+          for (const list of asked) of.set(list, addressesOf(String(row[list] ?? '')));
+          read.set(idKey(row['Id']), of);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (await ask(open)) continue;
+    const alone: string[] = [];
+    if (open.length > 1) for (const list of open) if (await ask([list])) alone.push(list);
+    open = alone;
   }
-  return rows;
+  return read;
 }
 
 const inListOf = (ids: readonly string[]): string =>
@@ -302,9 +323,11 @@ export function hasTheListOf(
  * hidden from the user of the run, or written otherwise by an earlier one — is
  * not to be sent, as the platform would refuse it, and every other of its call
  * with it. The email's own list is read of those the relations it holds do not
- * tell of: one whose relation was deleted lists it all the same. One by
- * address alone, which a rewind makes again, is the one the email holds of
- * that address, and is not to be sent where it holds none.
+ * tell of: one whose relation was deleted lists it all the same. A list the
+ * target did not let be read tells nothing: the relation goes as read, and one
+ * refused is told from the others of its call. One by address alone, which a
+ * rewind makes again, is the one the email holds of that address, and is not
+ * to be sent where it holds none.
  *
  * @param simulated - Set when nothing is written: the emails the run would
  *   write are not in the target, nor their addresses, so no relation is said
@@ -380,16 +403,24 @@ export async function settleEmailRelations(
     else address(row, index);
   });
   if (lacking.size === 0 || simulated) return settled;
-  for (const email of await listsOf(query, [...new Set(lacking.values())])) {
-    for (const type of RECIPIENTS) {
-      for (const address of addressesOf(String(email[type] ?? ''))) {
-        const row = { [EMAIL]: email['Id'], RelationType: type, [RELATION_ADDRESS]: address };
+  const read = await listsOf(
+    query,
+    [...new Set(lacking.values())],
+    RECIPIENTS.filter((list) => [...lacking.keys()].some((at) => listOf(payloads[at]) === list)),
+  );
+  for (const [email, lists] of read) {
+    for (const [type, addresses] of lists) {
+      for (const address of addresses) {
+        const row = { [EMAIL]: email, RelationType: type, [RELATION_ADDRESS]: address };
         byAddress.hold({ address }, placesOf(row));
       }
     }
   }
-  for (const index of lacking.keys()) {
-    if (!addressed(payloads[index])) settled.untied.set(index, emailRelationUntied('address'));
+  for (const [index, email] of lacking) {
+    const isRead = read.get(idKey(email))?.has(listOf(payloads[index]) ?? '') === true;
+    if (isRead && !addressed(payloads[index])) {
+      settled.untied.set(index, emailRelationUntied('address'));
+    }
   }
   return settled;
 }

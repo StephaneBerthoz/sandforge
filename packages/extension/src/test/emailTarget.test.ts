@@ -32,6 +32,18 @@ describe('EmailTarget', () => {
     expect(target.tied()).toEqual([]);
   });
 
+  it('refuses a read that asks for an address its user is not shown, the others with it', () => {
+    const { target, email } = sent();
+    target.hidden = ['BccAddress'];
+    const read = (fields: string) =>
+      target.query(`SELECT ${fields} FROM EmailMessage WHERE Id IN ('${email}')`);
+
+    expect(() => read('Id, ToAddress, BccAddress')).toThrow(
+      "No such column 'BccAddress' on entity 'EmailMessage'",
+    );
+    expect(read('Id, ToAddress')).toHaveLength(1);
+  });
+
   describe('of a relation by an address the email does not hold', () => {
     /** The answers to such relations, each sent beside one the target takes sent on its own. */
     function answersTo(target: EmailTarget, sound: Row, others: readonly Row[]): string[][] {

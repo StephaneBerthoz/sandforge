@@ -8265,6 +8265,10 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
             const tied = insertedOf(calls, 'EmailMessageRelation').length > 0;
             return tied ? [{ Id: email, ActivityId: '00TPLATFORM' }] : [];
           }
+          if (soql.startsWith('SELECT Id, ToAddress FROM EmailMessage ')) {
+            const listed = held.map(({ RelationAddress }) => RelationAddress);
+            return [{ Id: email, ToAddress: listed.join('; ') }];
+          }
           if (!soql.includes(' FROM EmailMessageRelation ')) return [];
           return held.map((row) => ({ Id: '0CZPLATFORM', EmailMessageId: email, ...row }));
         },
