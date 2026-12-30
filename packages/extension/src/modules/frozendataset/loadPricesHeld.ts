@@ -16,7 +16,6 @@ import {
   PRICEBOOK_ENTRY_PRODUCT_FIELD,
   isPricebookEntry,
 } from '@sandforge/shared';
-import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   ORDER_LINE_OBJECT,
   keepsItsListPrice,
@@ -31,8 +30,6 @@ import {
   StandardAmounts,
   pricesAtStandardClauses,
   standardAmountsUnreadNotes,
-  usesTheStandardPrice,
-  type StandardAmountsTaken,
 } from '../../core/common/standardPriceAmounts.js';
 
 /** A record of the dataset, as the target takes it, its lookups by referenceId. */
@@ -102,28 +99,12 @@ export async function pricesHeldOfTheLoad(input: {
   );
 }
 
-/** {@link StandardAmounts.take} with the fields the target's prices have, where one names no currency. */
-async function taken(
-  amounts: StandardAmounts,
-  prices: Array<Record<string, unknown>>,
-  describe: PricedTarget['describe'],
-  named?: (rows: ReadonlyArray<Record<string, unknown>>) => Array<Record<string, unknown>>,
-): Promise<StandardAmountsTaken> {
-  const untold = prices.some(
-    (price) => usesTheStandardPrice(price) && !tellsItsCurrency(price, undefined),
-  );
-  try {
-    const fields = untold
-      ? { fields: new Set((await describe()).fields.map(({ name }) => name)) }
-      : {};
-    return await amounts.take(PRICEBOOK_ENTRY_OBJECT, prices, {
-      ...fields,
-      ...(named ? { named: async (rows) => named(rows) } : {}),
-    });
-  } catch (err: unknown) {
-    return { taken: new Set(), unread: extractErrorMessage(err) };
-  }
-}
+const standardAmountsOf = ({ query, describe, runningUser }: PricedTarget): StandardAmounts =>
+  new StandardAmounts({
+    query,
+    runningUser,
+    fields: async () => new Set((await describe()).fields.map(({ name }) => name)),
+  });
 
 /**
  * Give the prices an insert of the load is about to send that use the
@@ -141,7 +122,7 @@ export async function takeStandardAmounts(
   target: PricedTarget,
 ): Promise<Set<string>> {
   if (!isPricebookEntry(objectApiName)) return new Set();
-  const given = await taken(new StandardAmounts(target), payloads, target.describe);
+  const given = await standardAmountsOf(target).take(objectApiName, payloads);
   prices.standardUnread ??= given.unread;
   return new Set(
     records.flatMap(({ referenceId }, at) => (given.taken.has(payloads[at]) ? [referenceId] : [])),
@@ -184,12 +165,13 @@ export async function pricesAtStandardOfTheLoad(
       ]),
   );
   const written = [...rows.values()];
-  const amounts = new StandardAmounts(target);
+  const amounts = standardAmountsOf(target);
   amounts.plan(written);
   // The target holds no price of a product that goes in with the load.
-  const asked = (all: ReadonlyArray<Record<string, unknown>>) =>
-    all.map((row) => (refIndex.has(String(row[PRICEBOOK_ENTRY_PRODUCT_FIELD])) ? {} : row));
-  const given = await taken(amounts, written, target.describe, asked);
+  const given = await amounts.take(PRICEBOOK_ENTRY_OBJECT, written, {
+    named: async (all) =>
+      all.map((row) => (refIndex.has(String(row[PRICEBOOK_ENTRY_PRODUCT_FIELD])) ? {} : row)),
+  });
   if (given.unread !== undefined) throw new Error(given.unread);
   if (given.taken.size === 0) return 0;
   sent.set(

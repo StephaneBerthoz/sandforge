@@ -21,6 +21,11 @@ import type { SoqlQuery } from '../../core/common/platformRecords.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import type { RunCurrencies } from '../../core/common/recordCurrencies.js';
 import {
+  StandardAmounts,
+  standardAmountsUnreadNotes,
+  usesTheStandardPrice,
+} from '../../core/common/standardPriceAmounts.js';
+import {
   namesAPricebook,
   pricesHeldWithTheirs,
   pricesHeldWithTheirsNote,
@@ -59,11 +64,17 @@ export class ClonePrices {
   /** The prices the clone wrote, which its orders' lines take their list price by. */
   private readonly written = new PricesOfTheRun();
 
-  /** @param currencies - Both orgs' currencies, as the clone reads them. */
+  private standardAmounts?: StandardAmounts;
+
+  /**
+   * @param currencies - Both orgs' currencies, as the clone reads them.
+   * @param runningUser - The id of the user the clone writes as in the target.
+   */
   constructor(
     private readonly source: SoqlQuery,
     private readonly target: SoqlQuery,
     private readonly currencies: () => Promise<RunCurrencies | undefined>,
+    private readonly runningUser?: () => Promise<string | undefined>,
   ) {}
 
   private standard(): Promise<StandardPricebooks | undefined> {
@@ -95,26 +106,61 @@ export class ClonePrices {
 
   /**
    * Write rows of an object, an order's lines without the list price their
-   * price may not have in the target: see `orderLineListPrices.ts`.
+   * price may not have in the target (`orderLineListPrices.ts`), a price that
+   * uses the standard one at the amount the target holds that one at
+   * (`standardPriceAmounts.ts`). Where the target would not say it, the ones
+   * it refuses say so.
    *
    * @param rows - The rows as they go, changed in place.
+   * @param fields - The names of the fields the target's object has.
    * @param insert - The write, whose outcomes answer them in order.
    */
-  async wroteWith<T extends { outcomes: readonly OperationOutcome[] }>(
+  async wroteWith<T extends { outcomes: OperationOutcome[] }>(
     objectApiName: string,
     rows: readonly Row[],
+    fields: ReadonlySet<string>,
     insert: () => Promise<T>,
   ): Promise<T> {
     for (const row of rows) this.written.leaveListPrice(objectApiName, row);
+    const unread = await this.takeStandardAmounts(objectApiName, rows, fields);
     const answer = await insert();
     answer.outcomes.forEach(({ success, id }, at) => {
       if (success && id) this.written.noteWritten(objectApiName, id, rows[at]);
     });
-    return answer;
+    if (unread === undefined) return answer;
+    const outcomes = answer.outcomes.map((outcome, at) =>
+      outcome.success || !usesTheStandardPrice(rows[at])
+        ? outcome
+        : {
+            ...outcome,
+            errors: [[...outcome.errors, ...standardAmountsUnreadNotes(unread)].join(' ')],
+          },
+    );
+    return { ...answer, outcomes };
   }
 
-  /** What an object's result carries of the order lines written without their list price. */
-  listPricesOf(objectApiName: string): Pick<CloneObjectResult, 'listPricesLeftOut'> {
+  /** @returns Why the target would not say its standard prices, when it would not. */
+  private async takeStandardAmounts(
+    objectApiName: string,
+    rows: readonly Row[],
+    fields: ReadonlySet<string>,
+  ): Promise<string | undefined> {
+    if (objectApiName !== PRICEBOOK_ENTRY_OBJECT || !rows.some(usesTheStandardPrice)) {
+      return undefined;
+    }
+    const books = await this.standard();
+    this.standardAmounts ??= new StandardAmounts({
+      query: this.target,
+      ...(this.runningUser ? { runningUser: this.runningUser } : {}),
+      ...(books ? { standardBook: books.target } : {}),
+    });
+    const { taken, unread } = await this.standardAmounts.take(objectApiName, rows, { fields });
+    this.written.noteAtStandard(taken);
+    return unread;
+  }
+
+  /** What an object's result carries of the prices written at the target's standard one, and of the order lines without their list price. */
+  saidOf(objectApiName: string): Pick<CloneObjectResult, 'listPricesLeftOut' | 'pricesAtStandard'> {
     return this.written.saidOf(objectApiName);
   }
 

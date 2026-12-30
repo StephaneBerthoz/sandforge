@@ -31,7 +31,7 @@ import {
 } from '@sandforge/shared';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import type { SoqlQuery } from './platformRecords.js';
-import { pricesOfTheirKey } from './recordsHeldByKey.js';
+import { pricesOfTheirKey, tellsItsCurrency } from './recordsHeldByKey.js';
 import { currencyOfNewRelations } from './relationCurrency.js';
 import { sanitizeSoqlValue } from './soqlValidator.js';
 
@@ -87,6 +87,7 @@ const NONE: StandardAmountsTaken = { taken: new Set() };
 export class StandardAmounts {
   private readonly query: SoqlQuery | undefined;
   private readonly runningUser: (() => Promise<string | undefined>) | undefined;
+  private readonly fields: (() => Promise<ReadonlySet<string>>) | undefined;
   private book: string | undefined;
   private userCurrency?: Promise<string | undefined>;
   /** Of a simulation, the amount of each price it counts written, by its book and what follows it by. */
@@ -96,16 +97,20 @@ export class StandardAmounts {
    * @param target.query - Asks the target; absent, every price goes at the amount read.
    * @param target.runningUser - The id of the user the run writes as, in
    *   whose currency a price that names none goes in.
+   * @param target.fields - Reads the names of the fields its prices have, where
+   *   {@link take} is not given them: asked once a price names no currency.
    * @param target.standardBook - The id of its standard price book, where the
    *   run knows it; read otherwise.
    */
   constructor(target: {
     query: SoqlQuery | undefined;
     runningUser?: () => Promise<string | undefined>;
+    fields?: () => Promise<ReadonlySet<string>>;
     standardBook?: string;
   }) {
     this.query = target.query;
     this.runningUser = target.runningUser;
+    this.fields = target.fields;
     this.book = target.standardBook;
   }
 
@@ -150,8 +155,13 @@ export class StandardAmounts {
       book = await this.standardBook(this.query);
       if (book === undefined) return NONE;
       const named = asked.named ? await asked.named(following) : following;
-      const known = await this.withTheirProduct(this.query, named, asked.fields);
-      held = await this.heldAmounts(this.query, book, known, asked.fields);
+      const fields =
+        asked.fields ??
+        (following.every((price) => tellsItsCurrency(price, undefined))
+          ? undefined
+          : await this.fields?.());
+      const known = await this.withTheirProduct(this.query, named, fields);
+      held = await this.heldAmounts(this.query, book, known, fields);
     } catch (err: unknown) {
       return { ...NONE, unread: extractErrorMessage(err) };
     }

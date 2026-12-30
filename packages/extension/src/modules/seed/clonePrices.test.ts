@@ -43,6 +43,66 @@ const resultOf = (said: Partial<CloneObjectResult> = {}): CloneObjectResult => (
   ...said,
 });
 
+/** A target that holds the lamp's standard price at 77, or refuses to say. */
+const holding = (refused?: string) =>
+  vi.fn(async (soql: string): Promise<Row[]> => {
+    if (soql.includes('IsStandard = true')) return [{ Id: THEIRS }];
+    if (refused !== undefined) throw new Error(refused);
+    return [{ Id: 'held', Pricebook2Id: THEIRS, Product2Id: LAMP, UnitPrice: 77 }];
+  });
+const following = (): Row[] => [
+  { Pricebook2Id: RETAIL, Product2Id: LAMP, UnitPrice: 10, UseStandardPrice: true },
+  { Pricebook2Id: RETAIL, Product2Id: LAMP, UnitPrice: 11 },
+];
+const NAMES = new Set(['Pricebook2Id', 'Product2Id', 'UnitPrice', 'UseStandardPrice']);
+
+describe('ClonePrices, a price that uses the standard one', () => {
+  it('goes at the amount the target holds that one at, and is counted once written', async () => {
+    const target = holding();
+    const prices = new ClonePrices(book(STANDARD), target, async () => undefined);
+    const rows = following();
+    const refused = { success: false, errors: ['no'] };
+
+    await prices.wroteWith('PricebookEntry', rows, NAMES, async () => ({
+      outcomes: [refused, { success: true, id: '01uT00000000002AAA', errors: [] }],
+    }));
+    expect(prices.saidOf('PricebookEntry')).toEqual({});
+    await prices.wroteWith('PricebookEntry', rows, NAMES, async () => ({
+      outcomes: rows.map((_, n) => ({ success: true, id: `01uT0000000001${n}AAA`, errors: [] })),
+    }));
+
+    expect(rows.map((row) => row['UnitPrice'])).toEqual([77, 11]);
+    expect(prices.saidOf('OrderItem')).toEqual({});
+  });
+
+  it('is refused with why the target would not say its own, no other row with it', async () => {
+    const target = holding('INSUFFICIENT_ACCESS');
+    const prices = new ClonePrices(book(STANDARD), target, async () => undefined);
+    const rows = following();
+
+    const { outcomes } = await prices.wroteWith('PricebookEntry', rows, NAMES, async () => ({
+      outcomes: rows.map(() => ({ success: false, errors: ['field integrity exception'] })),
+    }));
+
+    expect(rows[0]['UnitPrice']).toBe(10);
+    expect(outcomes[0].errors).toEqual([
+      expect.stringMatching(/^field integrity exception .*INSUFFICIENT_ACCESS/),
+    ]);
+    expect(outcomes[1].errors).toEqual(['field integrity exception']);
+  });
+
+  it('asks nothing of rows that follow none', async () => {
+    const target = holding();
+    const prices = new ClonePrices(book(STANDARD), target, async () => undefined);
+
+    await prices.wroteWith('PricebookEntry', [following()[1]], NAMES, async () => ({
+      outcomes: [{ success: true, id: '01uT00000000001AAA', errors: [] }],
+    }));
+
+    expect(target).not.toHaveBeenCalled();
+  });
+});
+
 describe('ClonePrices', () => {
   it('points the rows that name the source’s standard price book at the target’s, asking each org once', async () => {
     const { source, target, prices } = clonePrices();

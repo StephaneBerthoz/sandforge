@@ -201,6 +201,7 @@ import { blankFieldLines } from '../src/modules/seed/blankFields.js';
 import { seedObjectAccess, templateTheOrgTakes } from '../src/modules/seed/seedObjectAccess.js';
 import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
 import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
+import { seedPricesOf } from '../src/modules/seed/seedPrices.js';
 import { sayPartialRun } from './partialRun.js';
 import {
   leftOutOfTheSeed,
@@ -1780,6 +1781,7 @@ export function seedOrchestrator(deps: {
   /** The target's read and update: the contact roles the platform wrote with the opportunities. */
   readTarget?: SeedOrchestratorDependencies['readTarget'];
   refusalReads?: SeedOrchestratorDependencies['refusalReads'];
+  standardPrices?: SeedOrchestratorDependencies['standardPrices'];
   update?: SeedOrchestratorDependencies['update'];
   seed: number;
   locale?: string;
@@ -1812,6 +1814,7 @@ export function seedOrchestrator(deps: {
     ...(deps.objectAccess ? { objectAccess: deps.objectAccess } : {}),
     ...(deps.readTarget ? { readTarget: deps.readTarget } : {}),
     ...(deps.refusalReads ? { refusalReads: deps.refusalReads } : {}),
+    ...(deps.standardPrices ? { standardPrices: deps.standardPrices } : {}),
     ...(deps.update ? { update: deps.update } : {}),
     planBuilder: new DataPlanBuilder(),
     // An AI generator that refuses. The faker answers every rule the templates
@@ -2897,6 +2900,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     ...(dryRoles
       ? {
           readTarget: dryRoles.readTarget,
+          standardPrices: seedPricesOf(conn, true),
           update: async (orgId, objectApiName, records) => {
             log(
               `  [dry-run] ${objectApiName}: ${records.length} record(s) the platform writes ` +

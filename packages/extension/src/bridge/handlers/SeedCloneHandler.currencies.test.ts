@@ -69,7 +69,13 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
   Contact: ['LastName', 'AccountId', 'CurrencyIsoCode'],
   Product2: ['Name', 'CurrencyIsoCode'],
   Pricebook2: ['Name', 'IsStandard', 'CurrencyIsoCode'],
-  PricebookEntry: ['Pricebook2Id', 'Product2Id', 'UnitPrice', 'CurrencyIsoCode'],
+  PricebookEntry: [
+    'Pricebook2Id',
+    'Product2Id',
+    'UnitPrice',
+    'UseStandardPrice',
+    'CurrencyIsoCode',
+  ],
   Opportunity: [
     'Name',
     'AccountId',
@@ -199,6 +205,15 @@ function connectionTo(org: Org) {
           'No standard price defined for this product, before creating a custom price.',
         );
       }
+      const standard = rowsOf('PricebookEntry').find(
+        (price) =>
+          price['Product2Id'] === row['Product2Id'] &&
+          price['CurrencyIsoCode'] === row['CurrencyIsoCode'] &&
+          heldAs('Pricebook2', price['Pricebook2Id'])?.['IsStandard'] === true,
+      );
+      if (row['UseStandardPrice'] === true && row['UnitPrice'] !== standard?.['UnitPrice']) {
+        return refusal('FIELD_INTEGRITY_EXCEPTION', 'field integrity exception');
+      }
     }
     if (name === 'OpportunityLineItem') {
       const sold = heldAs('Opportunity', row['OpportunityId']);
@@ -286,7 +301,7 @@ function connectionTo(org: Org) {
           const id = idOf(name);
           const sold = heldAs('Opportunity', row['OpportunityId']);
           rowsOf(name).push({
-            CurrencyIsoCode: 'USD',
+            ...(functions.multiCurrency ? { CurrencyIsoCode: 'USD' } : {}),
             ...row,
             ...MADE_BY_THE_RUN,
             Id: id,
@@ -780,5 +795,54 @@ describe('SeedCloneHandler, the order products of a price the target holds at an
     expect(lamp).toMatchObject({ PricebookEntryId: '01uT00000000091IAA', UnitPrice: 9 });
     expect(lamp).not.toHaveProperty('ListPrice');
     expect(desk).toMatchObject({ UnitPrice: 9, ListPrice: 30 });
+  });
+
+  /** The source with a book of partners, whose prices use the standard one, the order sold at them. */
+  const partnersOf = (): Org => {
+    const org = source();
+    const PARTNERS = '01sS00000000002AAA';
+    org.rows['Pricebook2'].push({ Id: PARTNERS, Name: 'Partners', IsStandard: false });
+    org.rows['PricebookEntry'].push(
+      { ...price(3, LAMP, 10), Pricebook2Id: PARTNERS, UseStandardPrice: true },
+      { ...price(4, DESK, 30), Pricebook2Id: PARTNERS, UseStandardPrice: true },
+    );
+    org.rows['Order'][0]['Pricebook2Id'] = PARTNERS;
+    org.rows['OrderItem'] = [line(3, 10), line(4, 30)];
+    return org;
+  };
+  const targetHoldingTheLamp = (): Org => ({
+    uniqueProducts: true,
+    rows: {
+      Product2: [{ Id: '01tT00000000091IAA', Name: 'Lamp' }],
+      Pricebook2: [{ Id: '01sT00000000091IAA', Name: 'Standard', IsStandard: true }],
+      PricebookEntry: [
+        {
+          Id: '01uT00000000091IAA',
+          Pricebook2Id: '01sT00000000091IAA',
+          Product2Id: '01tT00000000091IAA',
+          UnitPrice: 12,
+        },
+      ],
+    },
+  });
+
+  it('writes a price that uses the standard one at the amount the target holds that one at', async () => {
+    const target = targetHoldingTheLamp();
+
+    const run = await clone(partnersOf(), target, OBJECTS);
+
+    expect(run.of('PricebookEntry')).toMatchObject({
+      insertedCount: 3,
+      linkedCount: 1,
+      failedCount: 0,
+      pricesAtStandard: 1,
+    });
+    expect(
+      target.rows['PricebookEntry']
+        .filter((held) => held['UseStandardPrice'] === true)
+        .map((held) => held['UnitPrice']),
+    ).toEqual([12, 30]);
+    // Each line at the price it was sold at.
+    expect(target.rows['OrderItem'].map((sold) => sold['UnitPrice'])).toEqual([9, 9]);
   });
 });

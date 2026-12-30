@@ -39,6 +39,7 @@ import {
 import { refusalReadsOf, type RefusalReads } from '../forge/stages/refusalReads.js';
 import { sendNoted, type CallsOut } from '../sync/callsOut.js';
 import { relationsOfADryRun } from './seedDirectRelations.js';
+import { seedPricesOf, type SeedPrices } from './seedPrices.js';
 import type { Connection } from 'jsforce';
 import type { InsertResult } from './SeedOrchestrator';
 
@@ -398,10 +399,12 @@ export function seedTargetOf(
 ): {
   readTarget: SoqlQuery;
   refusalReads: RefusalReads;
+  standardPrices: SeedPrices;
   update: UpdateFn;
 } {
   return {
     readTarget: (soql) => queryAll(conn, soql),
+    standardPrices: seedPricesOf(conn),
     refusalReads: refusalReadsOf(conn),
     update: async (_orgId, objectApiName, records) => {
       // With the headers of every write of a seed: duplicate rules waived,

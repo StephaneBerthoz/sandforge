@@ -1839,6 +1839,7 @@ export class SeedCloneHandler implements DomainHandler {
         currencyReadsOf(sourceConn).query,
         currencyReadsOf(targetConn).query,
         () => currencies.both(),
+        async () => (await targetConn.identity()).user_id,
       );
 
       /** Per id a row names that the clone does not write, whether the target holds it: asked once a run. */
@@ -2023,6 +2024,7 @@ export class SeedCloneHandler implements DomainHandler {
         const { outcomes, stoppedBy, writtenWithoutFields } = await prices.wroteWith(
           objectApiName,
           writeRecords,
+          new Set((targetFields.get(objectApiName) ?? []).map(({ name }) => name)),
           () =>
             insertCopies({
               objectApiName,
@@ -3005,8 +3007,8 @@ export class SeedCloneHandler implements DomainHandler {
         // And in another currency, the target not holding theirs active.
         const replaced = currencies.replacedOf(objectResult.objectApiName);
         if (replaced.length > 0) objectResult.currenciesReplaced = replaced;
-        // And the order products that take the list price of the target's price.
-        Object.assign(objectResult, prices.listPricesOf(objectResult.objectApiName));
+        // And the order products and prices that take an amount of the target's.
+        Object.assign(objectResult, prices.saidOf(objectResult.objectApiName));
         // And without the picklist values the target's lists do not hold.
         const changed = picklists.changedOf(objectResult.objectApiName);
         if (changed.length > 0) {

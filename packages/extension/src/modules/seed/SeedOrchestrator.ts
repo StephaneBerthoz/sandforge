@@ -47,6 +47,12 @@ import {
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import {
+  pricesWritten,
+  seedPricesNotes,
+  type SeedPrices,
+  type SeedPricesWritten,
+} from './seedPrices.js';
+import {
   leftUnwritten,
   seedObjectResultOf,
   withAiFallback,
@@ -368,6 +374,11 @@ export interface SeedOrchestratorDependencies {
    * is not sent again for them.
    */
   refusalReads?: RefusalReads;
+  /**
+   * The amounts a template's prices that use the standard price take of the
+   * target (`seedPrices.ts`). Without it they go at the amount generated.
+   */
+  standardPrices?: SeedPrices;
   /**
    * Updates records of the target, each by its id: what gives a role or a
    * relation linked to the platform's the fields the run generated for it.
@@ -924,6 +935,7 @@ export class SeedOrchestrator {
           ? await run.directRelations.link(records, run.existingIds.get('Contact') ?? [])
           : new Map<number, Readonly<Record<string, unknown>>>();
     const toSend = linked.size > 0 ? records.filter((_, i) => !linked.has(i)) : records;
+    const priced = await this.deps.standardPrices?.take(obj.objectApiName, toSend);
     const first =
       toSend.length === 0 && records.length > 0
         ? { successIds: [], errors: [], rows: [] }
@@ -940,6 +952,7 @@ export class SeedOrchestrator {
         required: () => this.requiredOf(obj),
       },
     );
+    if (priced) ready.prices = pricesWritten(ready.prices, priced, toSend, sent.result);
     if (obj.objectApiName === OPPORTUNITY) {
       run.platformRoles.opportunitiesWritten(toSend, sent.result);
     }
@@ -1498,11 +1511,13 @@ interface ReadyObject {
   fieldTypes: ReadonlyMap<string, DescribedPointField>;
   /** The template's own addresses and numbers its records did not get, slice by slice. */
   replaced: TemplateContactPoint[];
+  /** What was written of its prices that use the standard one, slice by slice. */
+  prices?: SeedPricesWritten;
 }
 
-/** What an object's result says besides the insert's own errors, its addresses' fitting with it. */
+/** What an object's result says besides the insert's own errors, its addresses' fitting and its prices with it. */
 function readyNotes(ready: ReadyObject): string[] {
-  return [...ready.notes, ...(ready.addresses?.notes() ?? [])];
+  return [...ready.notes, ...(ready.addresses?.notes() ?? []), ...seedPricesNotes(ready.prices)];
 }
 
 /**
