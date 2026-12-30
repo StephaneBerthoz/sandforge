@@ -163,10 +163,19 @@ const globalSchema = z
  * sharing rows, its feed — and what no run may update.
  *
  * @param global - The org's answer to its global describe.
+ * @param besides - Objects taken without a page layout too, in lower case.
  */
-export function writableObjectsOf(global: unknown): string[] {
+export function writableObjectsOf(
+  global: unknown,
+  besides: ReadonlySet<string> = new Set(),
+): string[] {
   return globalSchema
     .parse(global)
-    .sobjects.filter((o) => o.queryable === true && o.updateable === true && o.layoutable === true)
+    .sobjects.filter(
+      (o) =>
+        o.queryable === true &&
+        o.updateable === true &&
+        (o.layoutable === true || besides.has(o.name.toLowerCase())),
+    )
     .map((o) => o.name);
 }

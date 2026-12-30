@@ -59,7 +59,8 @@ is often shared:
 - The objects follow the templates: a backup reads the objects the template
   picked on the Masking tab masks or, with none picked, every object a
   listed template masks -- Contact, Lead, Account, Opportunity and Case for
-  the templates that ship -- as a masking run of them plans them in the org:
+  the templates that ship, Task and Event too since 1.96.0 for the automatic
+  one -- as a masking run of them plans them in the org:
   Account too for a template that masks contacts, in an org with person
   accounts. Create backup names them before the click. Each is
   read whole, every field, page after page -- 2,000 records a page on a
@@ -1333,7 +1334,8 @@ mask:
   company), an assistant's name, a suffix, the name an email was sent from,
   every part of
   an address (street, city, state, postal code, country, its coordinates),
-  a birthdate under another name and the long texts. Each field gets the method the product
+  a birthdate under another name, the long texts and, since 1.96.0, the subject
+  of a task, an event or a case. Each field gets the method the product
   gives a personal field, the one a template drawn from the org gives it: a
   name, an email or an address made up, a postal code kept to its first two
   characters, a state, a country, a date or a number emptied, an identifier
@@ -1355,7 +1357,9 @@ mask:
   access to give (Read and Edit) —, a personal
   field no run may write is named, and so is an object the org would not
   read. In the panel it masks the objects the other templates mask (Contact,
-  Lead, Account, Opportunity, Case), and the objects of the org a run may
+  Lead, Account, Opportunity, Case), since 1.96.0 the tasks and the events,
+  whose subjects and texts are written about these very people, and the
+  objects of the org a run may
   write where the org classifies at least one field, each said "classified
   by the org": they are found by a read of `FieldDefinition` by `IN` lists of
   objects, two statements (compliance groups, sensitivity levels) for up to
@@ -1365,14 +1369,32 @@ mask:
   "classified by the org, nothing it can mask", with the access to give
   (Read and Edit on those fields, in a permission set), and so is one whose
   personal fields no run may write, or that the org would not read. The
-  Backups tab backs up those objects too. The command line's
-  `--object` names another. The rules Preview showed are those Apply masks with; a run that
+  Backups tab backs up those objects too. The tasks and the events go with the
+  others: counted before the run, the archived and the recurring ones among
+  them, kept in the backup or in its slices, held to its bounds; one the org
+  refuses to change is named by its Id and stops nothing, and a user who may not edit
+  them masks the other objects, theirs named as fields no run may write.
+  The command line's `--object` names another object. **The org's other objects
+  are named, not masked**: those that hold records and a personal field this
+  masking covers, an invoice with an address, the comments of a case, the
+  largest first with the org's own figures of their records, before the run and
+  as it ends (`otherObjects`, `otherObjectsNotRead` and `otherObjectsUnread` of
+  `automatic` under `--json`), with the line that masks one,
+  `sandforge dataops anonymize --org <alias> --object <ApiName>
+  --anonymize-everything`. None is masked unasked: a package may keep its
+  settings in a long text, so read first the fields its dry run lists. The
+  figures of every object take one request; the 25 that hold the most records
+  are then described, a request each, and the others are counted, their fields
+  not looked at. A command given `--max-requests` keeps its requests for the
+  masking and does not look for them, which it says. The rules Preview showed are those Apply masks with; a run that
   ends forgets them, and the next one reads the org again; so does an Apply
   more than an hour after they were read, and a pipeline's step always. An
   Apply whose rules are then others than those shown last masks nothing,
   `MASKING_RULES_CHANGED`, exit code 1 on the command line, and names what
   differs: the card lists the new ones, and Apply again masks with them. A run
-  that stops keeps its rules with where it stopped, for its resume alone:
+  that stops keeps its rules with where it stopped, for its resume alone, which
+  masks the objects it began with -- not the tasks and the events, of a run of
+  1.95.0 or before, which it names --:
   every other run masks with the rules of the day. The Masking tab lists the
   kept ones beside **Resume where it stopped**, under those of the day, and each
   confirmation names the fields its own act overwrites. A resume says, before you

@@ -75,6 +75,7 @@ import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
+import { otherObjectsWords } from '../src/modules/dataops/otherObjectsWords.js';
 import { tiedLines } from '../src/modules/dataops/tiedWords.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
@@ -232,10 +233,12 @@ Required:
                          org at the run: names of people and companies, every
                          part of an address, emails, phones, birthdates,
                          websites, the fields the org classifies, long texts
-                         (redact). A one-line text and a field it does not
-                         recognize keep their values. Without --object, the
-                         objects the other templates mask and those the org
-                         classifies a field of
+                         and the subjects of tasks, events and cases (redact).
+                         Another one-line text and a field it does not recognize
+                         keep their values. Without --object, the objects the
+                         other templates mask, Task, Event and those the org
+                         classifies a field of; the org's other objects that
+                         hold personal fields are named, and left
   --anonymize-everything the same as --template tpl-auto-personal: what the
                          sandforge.anonymization.mode setting calls everything.
                          ${ANONYMIZATION_ENV}=everything does the same when
@@ -477,7 +480,11 @@ A run masks the objects it names, and no other. The records of other objects tie
 to them — the tasks and the events of the people and of the records masked, their
 cases, their emails — keep what they hold, a name or an address of these people
 among it: a dry run and the end of a run count them (tied under --json), with the
-line that masks those Salesforce lets anyone change.
+line that masks those Salesforce lets anyone change. A masking of everything
+recognized that names no object takes the tasks and the events, and names the
+org's other objects that hold records and a personal field, the largest first
+(otherObjects of automatic under --json), which it leaves: 25 describes and one read
+of the org's figures, sent by no command given --max-requests.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -1538,19 +1545,24 @@ function rulesByObject(plan: AutomaticMaskingPlan): string[] {
  * What a run of the automatic template masks with, as it drew it from the
  * org: the objects (the default ones, said so), each rule, the fields
  * the org classifies that the user cannot see, the personal fields no run
- * may write, the objects not read and the classification refused. No value.
+ * may write, the objects not read, the classification refused and the other
+ * objects of the org that hold personal fields. No value.
  *
  * @param plan - The coverage's plan; none for a template of its own rules.
+ * @param tied - The records tied to those it masks, where they were said before it.
  */
-export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): string[] {
+export function automaticPlanLines(
+  plan: AutomaticMaskingPlan | undefined,
+  tied?: readonly MaskingTiedObject[],
+): string[] {
   if (plan === undefined) return [];
   const lines = [
     `  anonymize everything: ${plan.rules.length} rule(s) drawn from the org` +
       (plan.frozen ? ', those of the run that stopped, kept with where it stopped' : '') +
       ` on ${plan.objects.join(', ') || 'no object'}` +
       (plan.defaultObjects
-        ? ' (the objects the other templates mask, and those the org classifies a field ' +
-          'of: name another with --object)'
+        ? ' (the objects the other templates mask, the tasks and the events, and those the ' +
+          'org classifies a field of: name another with --object)'
         : ''),
     ...rulesByObject(plan),
     '    fields field-level security hides from this user are not read, so not masked',
@@ -1579,7 +1591,8 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
   if (plan.classifiedObjectsUnread !== undefined) {
     lines.push(
       `    the objects the org classifies a field of could not be searched ` +
-        `(${plan.classifiedObjectsUnread}): only the objects the other templates mask are masked`,
+        `(${plan.classifiedObjectsUnread}): only the objects the other templates mask, the tasks ` +
+        'and the events are masked',
     );
   }
   const byObject = (fields: ReadonlyArray<{ objectApiName: string; fieldApiName: string }>) =>
@@ -1611,6 +1624,7 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
         'the detector alone named them',
     );
   }
+  for (const line of otherObjectsWords(plan, { onPage: false, tied })) lines.push(`    ${line}`);
   return lines;
 }
 
@@ -2548,7 +2562,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       (object !== undefined
         ? `object: ${object}`
         : automaticRun
-          ? 'objects: those the other templates mask'
+          ? 'objects: those the other templates mask, Task, Event and those the org classifies'
           : 'objects: every object the template masks') +
       (args.where !== undefined ? `  where: ${args.where}` : '') +
       (args.slices ? '  in slices' : ''),
@@ -2717,6 +2731,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     for (const line of historyLines(history, args.purgeHistory)) log(line);
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
+      coverage.payload?.tied as MaskingTiedObject[] | undefined,
     )) {
       log(line);
     }

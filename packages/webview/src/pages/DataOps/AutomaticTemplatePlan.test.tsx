@@ -42,6 +42,18 @@ describe('AutomaticTemplatePlan', () => {
     expect(screen.queryByTestId('automatic-plan-classified-objects')).toBeNull();
   });
 
+  it('names the other objects of the org that hold personal fields, which it leaves', () => {
+    render(
+      <AutomaticTemplatePlan
+        plan={{ ...PLAN, otherObjects: [{ objectApiName: 'Invoice__c', records: 1204 }] }}
+      />,
+    );
+    expect(screen.getByTestId('automatic-plan-other-objects').textContent).toContain(
+      'Invoice__c (1,204)',
+    );
+    expect(screen.getByText(/the tasks and the events\. Another object/)).toBeTruthy();
+  });
+
   it('lists each rule drawn from the org, and what it cannot mask', () => {
     render(<AutomaticTemplatePlan plan={PLAN} />);
 

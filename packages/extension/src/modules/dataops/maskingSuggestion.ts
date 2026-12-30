@@ -26,7 +26,8 @@
  *   character, where the digest does not fit the field;
  * - a long text: Redact, the emails, phone numbers, identifiers and the
  *   record's own masked names it holds replaced where they stand, the rest of
- *   the text kept;
+ *   the text kept; so is the one line that says what a task, an event or a
+ *   case is about;
  * - a checkbox that says something of a person: Nullify, which unticks it, as
  *   it is never empty;
  * - a date, a picked value, a number, a special category (a gender, a
@@ -177,6 +178,10 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
       : hashOrFake(length);
   }
 
+  // What an activity or a case is about, typed in one line, over a list or not.
+  if (pattern === 'free_text' && (type === 'combobox' || type === 'string')) {
+    return { ruleType: 'redact' };
+  }
   if (DATE_TYPES.has(type) || PICKED_TYPES.has(type) || NUMBER_TYPES.has(type)) return emptied;
   if (type === 'boolean') return { ruleType: 'nullify' };
   if (!TEXT_TYPES.has(type)) return undefined;

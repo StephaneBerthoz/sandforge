@@ -444,11 +444,29 @@ const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
   checkbox: CHECKBOX_PATTERN,
 };
 
+/** The objects whose `Subject` is a line typed about whoever the record is with. */
+const ABOUT_SOMEONE: ReadonlySet<string> = new Set(['task', 'event', 'case']);
+
+/**
+ * Whether a field says in one line what a task, an event or a case is about,
+ * "Call Rémi Roy back": as personal as the text below it. A masking in place
+ * passes over no other text of one line, as a copy does ({@link shortTextsOf}).
+ */
+function saysWhatItIsAbout(objectApiName: string, field: EverythingCandidate): boolean {
+  return (
+    field.name === 'Subject' &&
+    ABOUT_SOMEONE.has(objectApiName.toLowerCase()) &&
+    SHORT_TEXT_TYPES.has(field.type.toLowerCase()) &&
+    writtenByPeople(field)
+  );
+}
+
 /**
  * Every personal field of an object in the mode `everything`: what the
  * detector or the org's classification named (`named`, as the inventory
- * lists it), then each field {@link everythingKindOf} adds, in the order of
- * the describe. A field named already keeps what was said of it.
+ * lists it), then each field {@link everythingKindOf} adds, and the subject
+ * of an activity or a case, in the order of the describe. A field named
+ * already keeps what was said of it.
  *
  * @param objectApiName - The object.
  * @param fields - Its described fields.
@@ -470,7 +488,11 @@ export function everyPersonalField(
   for (const field of fields) {
     if (listed.has(field.name.toLowerCase())) continue;
     const checkbox = unticked.get(field.name);
-    const kind = checkbox ? 'checkbox' : everythingKindOf(objectApiName, field);
+    const kind = checkbox
+      ? 'checkbox'
+      : saysWhatItIsAbout(objectApiName, field)
+        ? 'free_text'
+        : everythingKindOf(objectApiName, field);
     if (kind === undefined) continue;
     listed.add(field.name.toLowerCase());
     all.push(

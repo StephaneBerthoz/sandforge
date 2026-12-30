@@ -4596,14 +4596,14 @@
       }
     },
     "automatic": {
-      "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: os campos pessoais encontrados nos objetos que os outros modelos mascaram, e naqueles onde a org classifica um campo.",
+      "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: os campos pessoais encontrados nos objetos que os outros modelos mascaram, nas tarefas e nos eventos, e nos objetos onde a org classifica um campo.",
       "name": "Campos pessoais reconhecidos (automático)",
-      "description": "Mascara o que o SandForge reconhece como pessoal nos objetos da execução, lido da org na pré-visualização e ao aplicar: nomes de pessoas e de empresas, e-mails, telefones, endereços, datas de nascimento, sites, os campos que a org classifica e os textos longos (Censurar). Um texto de uma linha e um campo que ele não reconhece mantêm seu valor.",
+      "description": "Mascara o que o SandForge reconhece como pessoal nos objetos da execução, lido da org na pré-visualização e ao aplicar: nomes de pessoas e de empresas, e-mails, telefones, endereços, datas de nascimento, sites, os campos que a org classifica, os textos longos e os assuntos de tarefas, eventos e casos (Censurar). Outro texto de uma linha e um campo que ele não reconhece mantêm seu valor.",
       "rules_one": "{{count}} regra lida desta org, em {{objects}}",
       "rules_other": "{{count}} regras lidas desta org, em {{objects}}",
       "rulesKept_one": "{{count}} regra da execução interrompida, guardada com o ponto onde parou, em {{objects}}: só a sua retomada mascara com ela",
       "rulesKept_other": "{{count}} regras da execução interrompida, guardadas com o ponto onde parou, em {{objects}}: só a sua retomada mascara com elas",
-      "defaultObjects": "Os objetos que os outros modelos mascaram. Outro objeto é mascarado pela linha de comando, com --object.",
+      "defaultObjects": "Os objetos que os outros modelos mascaram, as tarefas e os eventos. Outro objeto é mascarado pela linha de comando, com --object.",
       "unseen": "Um campo que a segurança em nível de campo oculta de você não é lido, portanto não é mascarado.",
       "hidden": "Classificados pela org, ocultos para você, não mascarados: {{fields}}.",
       "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), deixadas como estão: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
@@ -4612,10 +4612,15 @@
       "objectUnread": "{{object}} não lido: {{message}}",
       "classificationRefused": "{{object}}: não foi lido como a org classifica seus campos ({{message}}); só o detector os apontou.",
       "classifiedObjects": "Classificados pela org: {{objects}}, mascarados também, pois a org classifica ao menos um de seus campos.",
-      "classifiedObjectsUnread": "Não foi possível buscar os objetos onde a org classifica um campo ({{message}}): só os objetos que os outros modelos mascaram são mascarados.",
+      "classifiedObjectsUnread": "Não foi possível buscar os objetos onde a org classifica um campo ({{message}}): só os objetos que os outros modelos mascaram, as tarefas e os eventos são mascarados.",
       "classifiedHidden": "Classificados pela org, nada que possa mascarar: {{objects}}. Seus campos classificados estão ocultos para você: dê ao usuário conectado acesso de leitura e edição a eles (segurança em nível de campo, em um conjunto de permissões) para que sejam mascarados.",
       "classifiedUnwritable": "Classificados pela org, nada que possa mascarar: {{objects}}. Nenhuma execução pode escrever seus campos pessoais.",
-      "classifiedNotRead": "Classificados pela org, nada que possa mascarar: {{objects}}. A org não deixou lê-los."
+      "classifiedNotRead": "Classificados pela org, nada que possa mascarar: {{objects}}. A org não deixou lê-los.",
+      "otherObjects": "Não mascarados: outros objetos desta org contêm registros e campos pessoais, segundo os próprios números dela: {{objects}}.",
+      "otherObjectsNotRead_one": "{{count}} outro objeto contém registros: seus campos não foram olhados.",
+      "otherObjectsNotRead_other": "{{count}} outros objetos contêm registros: seus campos não foram olhados.",
+      "otherObjectsLine": "Pela linha de comando, {{line}} mascara um deles. Leia antes os campos que a simulação lista: um pacote pode guardar suas configurações em um texto longo.",
+      "otherObjectsUnread": "Os outros objetos desta org que contêm campos pessoais não foram procurados ({{message}}): nenhum deles é mascarado."
     },
     "asCode": {
       "rulesFileNote": "A linha lê as regras do modelo em {{file}}: grave-o com Exportar… ao lado do modelo. O recurso leva as regras como um conjunto do masking do arquivo, sem nenhum sal.",

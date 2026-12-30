@@ -1,13 +1,18 @@
-import type { AnonymizationTemplateRule } from '@sandforge/shared';
+import type { Connection } from 'jsforce';
+import { TIED_PAST_BOUND, type AnonymizationTemplateRule } from '@sandforge/shared';
 
 import type { PlannedAutomaticTemplate } from '../../modules/dataops/automaticTemplate.js';
 import {
   frozenAutomaticTemplate,
   planAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
+import { tallyInForce } from '../../core/connection/requestTally.js';
+import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import { orgFigures } from '../../modules/dataops/orgFigures.js';
+import type { OtherObjectsRead } from '../../modules/dataops/otherPersonalObjects.js';
 import type { InventoryDetector } from '../../modules/dataops/PersonalDataInventory.js';
-import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
+import { orgSession, type OrgSession } from '../../modules/dataops/RecordRemoval.js';
 import type { RecognizedSince } from '../../modules/dataops/recognizedSince.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
@@ -21,16 +26,37 @@ const PLAN_KEPT_MS = 60 * 60_000;
 /** The code of a masking refused because its rules are no longer those shown before it. */
 export const MASKING_RULES_CHANGED = 'MASKING_RULES_CHANGED';
 
+/** What one plan reads an org through. */
+export interface ReadsOfAPlan {
+  session: Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>;
+  tooling?: ToolingRead;
+  /** How the objects no run masks unasked are looked for; not at all when absent. */
+  others?: OtherObjectsRead;
+}
+
+/**
+ * The reads of a plan over a connection. Of a command held to a number of
+ * requests, those that look for the other objects of the org are not sent:
+ * the masking takes them, and what was not looked for is said.
+ */
+export function readsOfPlan(conn: Connection): ReadsOfAPlan {
+  return {
+    session: orgSession(conn, 'dataops:anonymize'),
+    tooling: toolingReadOf(conn),
+    others:
+      tallyInForce()?.left() === undefined
+        ? { figures: () => orgFigures(conn) }
+        : { unread: TIED_PAST_BOUND },
+  };
+}
+
 /** What the plans read an org through. */
 export interface AutomaticPlanReads {
-  /** The org's session and Tooling reads. */
-  reads: (orgId: string) => Promise<{
-    session: Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>;
-    tooling?: ToolingRead;
-  }>;
+  /** The org's session, its Tooling reads and its figures. */
+  reads: (orgId: string) => Promise<ReadsOfAPlan>;
   /** The pre-flight detector. */
   detector: () => InventoryDetector;
-  /** The objects the templates that ship mask: the automatic template's when a run names none. */
+  /** The objects the automatic template masks when a run names none (`defaultAutomaticObjects`). */
   shippedObjects: readonly string[];
   /** The rules kept of the org's run of the automatic template that stopped, given what is asked. */
   keptRules: (orgId: string, asked: ResumeAskedOf) => AnonymizationTemplateRule[] | undefined;
@@ -175,13 +201,14 @@ export class AutomaticMaskingPlans {
     const key = this.key(orgId, objects);
     const known = this.kept.get(key);
     if (read === 'kept' && known && Date.now() - known.at < PLAN_KEPT_MS) return known.planned;
-    const { session, tooling } = await this.reads.reads(orgId);
+    const { session, tooling, others } = await this.reads.reads(orgId);
     const planned = await planAutomaticTemplate(
       session,
       this.reads.detector(),
       { orgId, ...(objects ? { objects } : {}) },
       this.reads.shippedObjects,
       tooling,
+      others,
     );
     const at = Date.now();
     planned.plan.readAt = new Date(at).toISOString();

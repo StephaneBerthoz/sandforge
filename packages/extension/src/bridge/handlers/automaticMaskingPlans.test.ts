@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Connection } from 'jsforce';
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
 
+import { RequestTally, tallied } from '../../core/connection/requestTally.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
-import { AutomaticMaskingPlans } from './automaticMaskingPlans.js';
+import { AutomaticMaskingPlans, readsOfPlan } from './automaticMaskingPlans.js';
 
 /** An org whose contacts hold a first name, a last name and an email. */
 function contactOrg() {
@@ -78,6 +80,39 @@ describe('AutomaticMaskingPlans', () => {
     expect(plans.frozen('org-1', {})?.plan).toMatchObject({ frozen: true, objects: ['Contact'] });
     expect(plans.frozen('org-2', {})).toBeUndefined();
     expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('leaves a resume the objects its run began with, and names what a run masks today beside them', async () => {
+    const people = contactOrg();
+    const about = (name: string) => ({
+      name,
+      label: name,
+      queryable: true,
+      fields: [
+        { name: 'Id', label: 'Id', type: 'id' },
+        { name: 'Subject', label: 'Subject', type: 'combobox', updateable: true, nillable: true },
+      ],
+    });
+    const contact = await people.describe();
+    const describe = vi.fn(async (name: string) => (name === 'Contact' ? contact : about(name)));
+    const session = { ...people, describe } as unknown as ReturnType<typeof contactOrg>;
+    const plans = new AutomaticMaskingPlans({
+      reads: async () => ({ session }),
+      detector: () => new PIIDetector(),
+      shippedObjects: ['Contact', 'Task', 'Event'],
+      keptRules: () => [
+        { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },
+        { fieldPattern: 'Contact.FirstName', ruleType: 'fake', description: '' },
+        { fieldPattern: 'Contact.LastName', ruleType: 'fake', description: '' },
+      ],
+    });
+
+    const resumed = await plans.of('org-1', undefined, 'kept', { resumeFrom: 'run-1' });
+    expect(resumed.plan).toMatchObject({ frozen: true, objects: ['Contact'] });
+    expect(resumed.plan).not.toHaveProperty('otherObjects');
+    expect(await plans.since('org-1', undefined, resumed)).toEqual({
+      recognizedSince: ['Task.Subject', 'Event.Subject'],
+    });
   });
 
   /** The rules a run that stopped on `org-1` kept: the email alone. */
@@ -217,5 +252,26 @@ describe('AutomaticMaskingPlans', () => {
       );
       expect((await plans.of('org-1', undefined, 'kept', {})).plan).not.toHaveProperty('readAt');
     });
+  });
+});
+
+describe('readsOfPlan', () => {
+  const conn = {
+    version: '64.0',
+    request: vi.fn(async () => ({ sObjects: [{ name: 'Asset', count: 40 }] })),
+  } as unknown as Connection;
+
+  it('reads the org’s figures of all its objects in one request', async () => {
+    const { others } = readsOfPlan(conn);
+    if (others === undefined || !('figures' in others)) throw new Error('no figure is read');
+    expect((await others.figures())?.get('Asset')).toBe(40);
+  });
+
+  it('looks for no other object in a command held to a number of requests', async () => {
+    const held = new RequestTally();
+    held.holdTo(40);
+    expect(tallied(held, () => readsOfPlan(conn)).others).toEqual({ unread: 'MAX_REQUESTS' });
+    const free = tallied(new RequestTally(), () => readsOfPlan(conn));
+    expect(free.others).toHaveProperty('figures');
   });
 });

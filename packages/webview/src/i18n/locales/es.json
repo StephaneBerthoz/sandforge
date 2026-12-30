@@ -4596,14 +4596,14 @@
       }
     },
     "automatic": {
-      "unread": "Sus reglas se leen de esta org en la vista previa y en la confirmación de Aplicar: los campos personales encontrados en los objetos que enmascaran las otras plantillas, y en aquellos donde la org clasifica un campo.",
+      "unread": "Sus reglas se leen de esta org en la vista previa y en la confirmación de Aplicar: los campos personales encontrados en los objetos que enmascaran las otras plantillas, en las tareas y los eventos, y en los objetos donde la org clasifica un campo.",
       "name": "Campos personales reconocidos (automático)",
-      "description": "Enmascara lo que SandForge reconoce como personal en los objetos de la ejecución, leído de la org en la vista previa y al aplicar: nombres de personas y de empresas, correos, teléfonos, direcciones, fechas de nacimiento, sitios web, los campos que la org clasifica y los textos largos (Censurar). Un texto de una línea y un campo que no reconoce conservan su valor.",
+      "description": "Enmascara lo que SandForge reconoce como personal en los objetos de la ejecución, leído de la org en la vista previa y al aplicar: nombres de personas y de empresas, correos, teléfonos, direcciones, fechas de nacimiento, sitios web, los campos que la org clasifica, los textos largos y los asuntos de tareas, eventos y casos (Censurar). Otro texto de una línea y un campo que no reconoce conservan su valor.",
       "rules_one": "{{count}} regla leída de esta org, en {{objects}}",
       "rules_other": "{{count}} reglas leídas de esta org, en {{objects}}",
       "rulesKept_one": "{{count}} regla de la ejecución detenida, guardada con el punto donde se detuvo, en {{objects}}: solo su reanudación enmascara con ella",
       "rulesKept_other": "{{count}} reglas de la ejecución detenida, guardadas con el punto donde se detuvo, en {{objects}}: solo su reanudación enmascara con ellas",
-      "defaultObjects": "Los objetos que enmascaran las otras plantillas. Otro objeto se enmascara desde la línea de comandos, con --object.",
+      "defaultObjects": "Los objetos que enmascaran las otras plantillas, las tareas y los eventos. Otro objeto se enmascara desde la línea de comandos, con --object.",
       "unseen": "Un campo que la seguridad a nivel de campo le oculta no se lee, así que no se enmascara.",
       "hidden": "Clasificados por la org, ocultos para usted, no enmascarados: {{fields}}.",
       "optOuts": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), dejadas como están: {{fields}}. Desmarcadas, el registro diría que eligió otra cosa.",
@@ -4612,10 +4612,15 @@
       "objectUnread": "{{object}} no leído: {{message}}",
       "classificationRefused": "{{object}}: no se leyó cómo la org clasifica sus campos ({{message}}); solo el detector los nombró.",
       "classifiedObjects": "Clasificados por la org: {{objects}}, enmascarados también, porque la org clasifica al menos uno de sus campos.",
-      "classifiedObjectsUnread": "No se pudieron buscar los objetos donde la org clasifica un campo ({{message}}): solo se enmascaran los objetos que enmascaran las otras plantillas.",
+      "classifiedObjectsUnread": "No se pudieron buscar los objetos donde la org clasifica un campo ({{message}}): solo se enmascaran los objetos que enmascaran las otras plantillas, las tareas y los eventos.",
       "classifiedHidden": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. Sus campos clasificados le están ocultos: dé al usuario conectado acceso de lectura y edición a ellos (seguridad a nivel de campo, en un conjunto de permisos) para que se enmascaren.",
       "classifiedUnwritable": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. Ninguna ejecución puede escribir sus campos personales.",
-      "classifiedNotRead": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. La org no dejó leerlos."
+      "classifiedNotRead": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. La org no dejó leerlos.",
+      "otherObjects": "No enmascarados: otros objetos de esta org contienen registros y campos personales, según sus propias cifras: {{objects}}.",
+      "otherObjectsNotRead_one": "{{count}} objeto más contiene registros: no se miraron sus campos.",
+      "otherObjectsNotRead_other": "{{count}} objetos más contienen registros: no se miraron sus campos.",
+      "otherObjectsLine": "Desde la línea de comandos, {{line}} enmascara uno de ellos. Lea primero los campos que lista su simulación: un paquete puede guardar su configuración en un texto largo.",
+      "otherObjectsUnread": "No se buscaron los otros objetos de esta org que contienen campos personales ({{message}}): ninguno de ellos se enmascara."
     },
     "asCode": {
       "rulesFileNote": "La línea lee las reglas de la plantilla en {{file}}: escríbalo con Exportar… junto a la plantilla. El recurso lleva las reglas como un conjunto del masking del archivo, sin ninguna sal.",

@@ -998,6 +998,8 @@ describe('DataOps masking asked for no object, on an org with person accounts or
       'Account',
       'Opportunity',
       'Case',
+      'Task',
+      'Event',
       'Patient__c',
     ]);
   });

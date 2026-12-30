@@ -77,7 +77,11 @@ import {
 } from '../../core/connection/requestTally.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
-import { AutomaticMaskingPlans, MASKING_RULES_CHANGED } from './automaticMaskingPlans.js';
+import {
+  AutomaticMaskingPlans,
+  MASKING_RULES_CHANGED,
+  readsOfPlan,
+} from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
@@ -295,6 +299,7 @@ import {
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
 import { approximateCount } from '../../modules/dataops/orgFigures.js';
 import { tiedSentence } from '../../modules/dataops/tiedWords.js';
+import { otherObjectsSentence } from '../../modules/dataops/otherObjectsWords.js';
 import { TiedCounts } from './tiedCounts.js';
 import {
   COUNT_FAILED,
@@ -1339,8 +1344,8 @@ export class DataOpsHandler implements DomainHandler {
   private get automaticPlans(): AutomaticMaskingPlans {
     this.automaticPlansKept ??= new AutomaticMaskingPlans({
       reads: async (orgId) => {
-        const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-        return { session: orgSession(conn, 'dataops:anonymize'), tooling: toolingReadOf(conn) };
+        const { orgRegistry, orgManager } = this.deps;
+        return readsOfPlan(await getJsforceConnection(orgId, orgRegistry, orgManager));
       },
       detector: () => this.deps.infraServices?.piiDetector ?? new PIIDetector(),
       shippedObjects: defaultAutomaticObjects(ANONYMIZATION_TEMPLATES),
@@ -7839,6 +7844,7 @@ export class DataOpsHandler implements DomainHandler {
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '') +
         tiedSentence(tied, { onPage: replies.voice === 'page' }) +
+        otherObjectsSentence(automatic, { onPage: replies.voice === 'page', tied }) +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
       const result: MaskingResult = {
         templateId: payload.templateId,

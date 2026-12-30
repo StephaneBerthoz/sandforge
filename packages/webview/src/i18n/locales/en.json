@@ -4596,14 +4596,14 @@
       }
     },
     "automatic": {
-      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: the personal fields found on the objects the other templates mask, and on those where the org classifies a field.",
+      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: the personal fields found on the objects the other templates mask, on the tasks and the events, and on the objects where the org classifies a field.",
       "name": "Recognized personal fields (automatic)",
-      "description": "Masks what SandForge recognizes as personal on the objects of the run, read from the org at Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, websites, the fields the org classifies, and long texts (Redact). A one-line text and a field it does not recognize keep their values.",
+      "description": "Masks what SandForge recognizes as personal on the objects of the run, read from the org at Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, websites, the fields the org classifies, long texts and the subjects of tasks, events and cases (Redact). Another one-line text and a field it does not recognize keep their values.",
       "rules_one": "{{count}} rule read from this org, on {{objects}}",
       "rules_other": "{{count}} rules read from this org, on {{objects}}",
       "rulesKept_one": "{{count}} rule of the run that stopped, kept with where it stopped, on {{objects}}: only its resume masks with it",
       "rulesKept_other": "{{count}} rules of the run that stopped, kept with where it stopped, on {{objects}}: only its resume masks with them",
-      "defaultObjects": "The objects the other templates mask. Another object is masked from the command line, with --object.",
+      "defaultObjects": "The objects the other templates mask, the tasks and the events. Another object is masked from the command line, with --object.",
       "unseen": "A field that field-level security hides from you is not read, so not masked.",
       "hidden": "Classified by the org, hidden from you, not masked: {{fields}}.",
       "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), left as they are: {{fields}}. Unticked, the record would say they chose otherwise.",
@@ -4612,10 +4612,15 @@
       "objectUnread": "{{object}} not read: {{message}}",
       "classificationRefused": "{{object}}: how the org classifies its fields was not read ({{message}}); the detector alone named them.",
       "classifiedObjects": "Classified by the org: {{objects}}, masked too, as the org classifies at least one of their fields.",
-      "classifiedObjectsUnread": "The objects where the org classifies a field could not be searched ({{message}}): only the objects the other templates mask are masked.",
+      "classifiedObjectsUnread": "The objects where the org classifies a field could not be searched ({{message}}): only the objects the other templates mask, the tasks and the events are masked.",
       "classifiedHidden": "Classified by the org, nothing it can mask: {{objects}}. Their classified fields are hidden from you: give the connected user Read and Edit access to them (field-level security, in a permission set) to have them masked.",
       "classifiedUnwritable": "Classified by the org, nothing it can mask: {{objects}}. No run may write their personal fields.",
-      "classifiedNotRead": "Classified by the org, nothing it can mask: {{objects}}. The org would not read them."
+      "classifiedNotRead": "Classified by the org, nothing it can mask: {{objects}}. The org would not read them.",
+      "otherObjects": "Not masked: other objects of this org hold records and personal fields, by its own figures: {{objects}}.",
+      "otherObjectsNotRead_one": "{{count}} other object holds records: its fields were not looked at.",
+      "otherObjectsNotRead_other": "{{count}} other objects hold records: their fields were not looked at.",
+      "otherObjectsLine": "From the command line, one of them is masked by {{line}}. Read first the fields its dry run lists: a package may keep its settings in a long text.",
+      "otherObjectsUnread": "The other objects of this org that hold personal fields were not looked for ({{message}}): none of them is masked."
     },
     "asCode": {
       "rulesFileNote": "The line reads the template's rules from {{file}}: write it with Export… beside the template. The resource carries the rules as a set of the file's masking, without any salt.",

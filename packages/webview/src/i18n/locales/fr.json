@@ -4596,14 +4596,14 @@
       }
     },
     "automatic": {
-      "unread": "Ses règles sont lues dans cette org à l’aperçu et dans la confirmation d’Appliquer : les champs personnels trouvés sur les objets que masquent les autres modèles, et sur ceux où l’org classe un champ.",
+      "unread": "Ses règles sont lues dans cette org à l’aperçu et dans la confirmation d’Appliquer : les champs personnels trouvés sur les objets que masquent les autres modèles, sur les tâches et les événements, et sur les objets où l’org classe un champ.",
       "name": "Champs personnels reconnus (automatique)",
-      "description": "Masque ce que SandForge reconnaît comme personnel sur les objets du run, lu dans l’org à l’aperçu et à l’application : noms de personnes et de sociétés, e-mails, téléphones, adresses, dates de naissance, sites web, champs que l’org classe, et textes longs (Caviarder). Un texte d’une ligne et un champ qu’il ne reconnaît pas gardent leur valeur.",
+      "description": "Masque ce que SandForge reconnaît comme personnel sur les objets du run, lu dans l’org à l’aperçu et à l’application : noms de personnes et de sociétés, e-mails, téléphones, adresses, dates de naissance, sites web, champs que l’org classe, textes longs et objets des tâches, des événements et des requêtes (Caviarder). Un autre texte d’une ligne et un champ qu’il ne reconnaît pas gardent leur valeur.",
       "rules_one": "{{count}} règle lue dans cette org, sur {{objects}}",
       "rules_other": "{{count}} règles lues dans cette org, sur {{objects}}",
       "rulesKept_one": "{{count}} règle du run arrêté, gardée avec l’endroit où il s’est arrêté, sur {{objects}} : seule sa reprise masque avec elle",
       "rulesKept_other": "{{count}} règles du run arrêté, gardées avec l’endroit où il s’est arrêté, sur {{objects}} : seule sa reprise masque avec elles",
-      "defaultObjects": "Les objets que masquent les autres modèles. Un autre objet se masque en ligne de commande, avec --object.",
+      "defaultObjects": "Les objets que masquent les autres modèles, les tâches et les événements. Un autre objet se masque en ligne de commande, avec --object.",
       "unseen": "Un champ que la sécurité au niveau du champ vous cache n’est pas lu, donc pas masqué.",
       "hidden": "Classés par l’org, cachés pour vous, non masqués : {{fields}}.",
       "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), laissées telles quelles : {{fields}}. Décochées, l'enregistrement dirait qu'elle a choisi autre chose.",
@@ -4612,10 +4612,15 @@
       "objectUnread": "{{object}} non lu : {{message}}",
       "classificationRefused": "{{object}} : la classification de ses champs par l’org n’a pas été lue ({{message}}) ; le détecteur seul les a nommés.",
       "classifiedObjects": "Classés par l’org : {{objects}}, masqués aussi, car l’org classe au moins un de leurs champs.",
-      "classifiedObjectsUnread": "Les objets où l’org classe un champ n’ont pas pu être cherchés ({{message}}) : seuls les objets que masquent les autres modèles sont masqués.",
+      "classifiedObjectsUnread": "Les objets où l’org classe un champ n’ont pas pu être cherchés ({{message}}) : seuls les objets que masquent les autres modèles, les tâches et les événements sont masqués.",
       "classifiedHidden": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. Leurs champs classés vous sont cachés : donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient masqués.",
       "classifiedUnwritable": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. Aucun run ne peut écrire leurs champs personnels.",
-      "classifiedNotRead": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. L'org ne les a pas laissés lire."
+      "classifiedNotRead": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. L'org ne les a pas laissés lire.",
+      "otherObjects": "Non masqués : d’autres objets de cette org contiennent des enregistrements et des champs personnels, d’après ses propres chiffres : {{objects}}.",
+      "otherObjectsNotRead_one": "{{count}} autre objet contient des enregistrements : ses champs n’ont pas été regardés.",
+      "otherObjectsNotRead_other": "{{count}} autres objets contiennent des enregistrements : leurs champs n’ont pas été regardés.",
+      "otherObjectsLine": "En ligne de commande, {{line}} masque l’un d’eux. Lisez d’abord les champs que sa simulation liste : un package peut garder ses réglages dans un texte long.",
+      "otherObjectsUnread": "Les autres objets de cette org qui contiennent des champs personnels n’ont pas été cherchés ({{message}}) : aucun n’est masqué."
     },
     "asCode": {
       "rulesFileNote": "La ligne lit les règles du modèle dans {{file}} : écrivez-le avec Exporter… à côté du modèle. La ressource porte les règles comme un jeu du masking du fichier, sans aucun sel.",

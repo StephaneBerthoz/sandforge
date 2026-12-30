@@ -10,7 +10,8 @@ export interface AutomaticMaskingPlan {
   objects: string[];
   /**
    * The run named no object: those are the objects the templates that ship
-   * mask. An object the org classifies elsewhere is masked once named.
+   * mask, the tasks and events of these people, and the objects of which the
+   * org classifies a field.
    */
   defaultObjects: boolean;
   /** Each rule: the field, as `Object.Field`, and its method. */
@@ -59,6 +60,16 @@ export interface AutomaticMaskingPlan {
    * not be searched; the run masks the shipped objects alone.
    */
   classifiedObjectsUnread?: string;
+  /**
+   * With no object named: the other objects of the org that hold records and a
+   * personal field this masking covers, which it leaves as they are, the
+   * largest first. Absent when there is none.
+   */
+  otherObjects?: OtherPersonalObject[];
+  /** How many more objects of the org hold records, their fields not looked at. */
+  otherObjectsNotRead?: number;
+  /** Why they were not looked for: the org's words, or the bound of requests (`MAX_REQUESTS`). */
+  otherObjectsUnread?: string;
   /** The Tooling requests the classification took. */
   toolingRequests: number;
   /** When the org gave them, an ISO date; absent of those a run kept (`frozen`). */
@@ -68,4 +79,13 @@ export interface AutomaticMaskingPlan {
    * stopped: a resume masks with the rules it started with.
    */
   frozen?: true;
+}
+
+/** An object of the org a masking of everything recognized leaves as it is, though it holds personal fields. */
+export interface OtherPersonalObject {
+  objectApiName: string;
+  /** The org's own figure of its records, approximate. */
+  records: number;
+  /** Salesforce lets no one change its records, whatever its describe says. */
+  neverChanged?: true;
 }

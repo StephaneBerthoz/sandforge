@@ -6,8 +6,8 @@
  * (`everyPersonalField`), each with the method the product gives a personal
  * field (`suggestMaskingRule`): the fields the detector names by name, type
  * or the values of a sample, the fields the org classifies, the names of
- * people and companies, every part of an address, the birthdates and the
- * long texts.
+ * people and companies, every part of an address, the birthdates, the long
+ * texts and what a task, an event or a case is about.
  *
  * A field field-level security hides from the connected user is not in the
  * describe, so not found, and not masked: a field the org classifies that way
@@ -28,6 +28,7 @@ import { readClassifiedObjects, writableObjectsOf } from '../../core/precheck/cl
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { InventoryDetector } from './PersonalDataInventory.js';
 import { inventoryPersonalData } from './PersonalDataInventory.js';
+import { otherPersonalObjects, type OtherObjectsRead } from './otherPersonalObjects.js';
 import type { OrgSession } from './RecordRemoval.js';
 
 /** The automatic template as the list of templates gives it: no rule until a run plans them. */
@@ -37,8 +38,8 @@ export const AUTO_PERSONAL_TEMPLATE: ListedAnonymizationTemplate = {
   description:
     'Masks what SandForge recognizes as personal on the objects of the run, read from the org at ' +
     'Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, ' +
-    'websites, the fields the org classifies, and long texts (Redact). A one-line text and a ' +
-    'field it does not recognize keep their values.',
+    'websites, the fields the org classifies, long texts and the subjects of tasks, events and ' +
+    'cases (Redact). Another one-line text and a field it does not recognize keep their values.',
   complianceFramework: 'custom',
   rules: [],
   automatic: true,
@@ -50,22 +51,30 @@ export function isAutomaticTemplate(template: Pick<ListedAnonymizationTemplate, 
 }
 
 /**
+ * The activities of the people the templates that ship mask: their subjects
+ * and their texts are written about them, and kept their names, their
+ * addresses and their numbers under a masking of everything.
+ */
+const ACTIVITIES = ['Task', 'Event'] as const;
+
+/**
  * The objects the automatic template masks when a run names none: those the
- * templates that ship mask, each once, in the order they first name it.
+ * templates that ship mask, each once, in the order they first name it, then
+ * the tasks and the events, which no template that ships has a rule for.
  *
  * @param shipped - The templates that ship.
  */
 export function defaultAutomaticObjects(
   shipped: ReadonlyArray<Pick<ListedAnonymizationTemplate, 'rules'>>,
 ): string[] {
-  const objects: string[] = [];
-  for (const template of shipped) {
-    for (const rule of template.rules) {
-      const object = rule.fieldPattern.split('.')[0];
-      if (!objects.some((o) => o.toLowerCase() === object.toLowerCase())) objects.push(object);
-    }
+  const named = shipped.flatMap(({ rules }) =>
+    rules.map((rule) => rule.fieldPattern.split('.')[0] ?? ''),
+  );
+  const objects = new Map<string, string>();
+  for (const object of [...named, ...ACTIVITIES]) {
+    if (!objects.has(object.toLowerCase())) objects.set(object.toLowerCase(), object);
   }
-  return objects;
+  return [...objects.values()];
 }
 
 /** The automatic template with the rules of one plan, as a run masks with it. */
@@ -86,24 +95,29 @@ export interface PlannedAutomaticTemplate {
  * objects, every field the mode `everything` covers listed, a rule for each
  * one a run can write.
  *
- * With no object named, the run masks the objects the templates that ship
- * mask, and those of the org that it may write where the org classifies at
- * least one field (`readClassifiedObjects`), each said to come from it.
+ * With no object named, the run masks the objects of `shippedObjects`
+ * ({@link defaultAutomaticObjects}), and those of the org that it may write
+ * where the org classifies at least one field (`readClassifiedObjects`), each
+ * said to come from it. The others that hold personal fields are named, and
+ * left (`otherPersonalObjects`).
  *
- * @param conn - The org; its global describe lists what the run may write.
+ * @param org - The org; its global describe lists what the run may write.
  * @param detector - The pre-flight detector.
  * @param request - The org, and the objects the run names; none, the
  *   objects of `shippedObjects` and those the org classifies.
  * @param shippedObjects - The objects the templates that ship mask.
  * @param tooling - The org's Tooling reads, for its classification.
+ * @param others - How the org's other objects are looked for; not at all when absent.
  */
 export async function planAutomaticTemplate(
-  conn: Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>,
+  org: Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>,
   detector: InventoryDetector,
   request: { orgId: string; objects?: readonly string[] },
   shippedObjects: readonly string[],
   tooling?: ToolingRead,
+  others?: OtherObjectsRead,
 ): Promise<PlannedAutomaticTemplate> {
+  const conn = globalReadOnce(org);
   const defaultObjects = request.objects === undefined || request.objects.length === 0;
   const classified =
     defaultObjects && tooling ? await automaticObjectsOf(conn, tooling, shippedObjects) : undefined;
@@ -179,7 +193,24 @@ export async function planAutomaticTemplate(
   }
   plan.rules = rules.map((r) => ({ fieldPattern: r.fieldPattern, ruleType: r.ruleType }));
   sortClassifiedObjects(plan);
+  const { describeGlobal } = conn;
+  if (defaultObjects && others !== undefined && describeGlobal !== undefined) {
+    const reads = { describe: conn.describe, describeGlobal };
+    Object.assign(plan, await otherPersonalObjects(reads, detector, objects, others));
+  }
   return { template: withAutomaticRules(rules), plan };
+}
+
+/** `org`, its global describe asked once however often it is read. */
+function globalReadOnce<
+  T extends Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>,
+>(org: T): Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>> {
+  let global: Promise<unknown> | undefined;
+  return {
+    describe: (objectApiName) => org.describe(objectApiName),
+    query: (soql) => org.query(soql),
+    ...(org.describeGlobal ? { describeGlobal: () => (global ??= org.describeGlobal!()) } : {}),
+  };
 }
 
 /**

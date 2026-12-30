@@ -17,7 +17,36 @@ function field(name: string, type: string, extra: Record<string, unknown> = {}) 
   return { name, label: name, type, createable: true, updateable: true, nillable: true, ...extra };
 }
 
+/** An object as the org describes it, its Id beside the fields given. */
+function described(name: string, fields: unknown[]) {
+  const id = field('Id', 'id', { createable: false, updateable: false });
+  return { name, label: name, queryable: true, fields: [id, ...fields] };
+}
+
+/** A rule of a template on one field. */
+function rule(fieldPattern: string) {
+  return { fieldPattern, ruleType: 'redact' as const, description: '' };
+}
+
+/** What an activity holds: its subject, typed over a list, its text, and what it is picked from. */
+const ACTIVITY = [
+  field('Subject', 'combobox', { length: 255 }),
+  field('Description', 'textarea'),
+  field('Status', 'picklist'),
+  field('WhoId', 'reference'),
+];
+
 const DESCRIBES: Record<string, unknown> = {
+  Task: described('Task', ACTIVITY),
+  Event: described('Event', ACTIVITY),
+  Case: described('Case', [
+    field('Subject', 'string'),
+    field('Description', 'textarea'),
+    field('SuppliedName', 'string'),
+    field('SuppliedEmail', 'email'),
+    field('Reason', 'picklist'),
+  ]),
+  Course__c: described('Course__c', [field('Subject__c', 'string'), field('Subject', 'string')]),
   Contact: {
     name: 'Contact',
     label: 'Contact',
@@ -107,14 +136,166 @@ describe('the automatic template', () => {
     expect(isAutomaticTemplate({ id: 'tpl-gdpr-standard' })).toBe(false);
   });
 
-  it('masks, with no object named, the objects of the templates that ship', () => {
+  it('masks, with no object named, the objects of the templates that ship, and the tasks and events of these people', () => {
     expect(defaultAutomaticObjects(ANONYMIZATION_TEMPLATES)).toEqual([
       'Contact',
       'Lead',
       'Account',
       'Opportunity',
       'Case',
+      'Task',
+      'Event',
     ]);
+    // Each once, were a template to name one of them.
+    expect(defaultAutomaticObjects([{ rules: [rule('task.Description')] }])).toEqual([
+      'task',
+      'Event',
+    ]);
+  });
+
+  it('redacts the subject and the description of a task, of an event and of a case, and leaves the lists beside them', async () => {
+    const { template, plan } = await planAutomaticTemplate(
+      org(),
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Task', 'Event', 'Case'] },
+      [],
+    );
+    expect(template.rules.map((r) => [r.fieldPattern, r.ruleType])).toEqual([
+      ['Task.Description', 'redact'],
+      ['Task.Subject', 'redact'],
+      ['Event.Description', 'redact'],
+      ['Event.Subject', 'redact'],
+      ['Case.Description', 'redact'],
+      ['Case.Subject', 'redact'],
+      ['Case.SuppliedEmail', 'fake'],
+      ['Case.SuppliedName', 'fake'],
+    ]);
+    expect(plan.unwritable).toEqual([]);
+  });
+
+  it('leaves a one-line text named so on another object, which is about no one', async () => {
+    const { template } = await planAutomaticTemplate(
+      org(),
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Course__c'] },
+      [],
+    );
+    expect(template.rules).toEqual([]);
+  });
+
+  it('gives no rule to an object the user may not edit, and names its personal fields', async () => {
+    const readOnly = org();
+    const task = DESCRIBES['Task'] as object;
+    readOnly.describe.mockImplementation(async (name: string) =>
+      name === 'Task' ? { ...task, updateable: false } : (DESCRIBES[name] as object),
+    );
+    const { template, plan } = await planAutomaticTemplate(
+      readOnly,
+      new PIIDetector(),
+      { orgId: 'org-1' },
+      ['Account', 'Task'],
+    );
+    expect(template.rules.map((r) => r.fieldPattern)).toEqual([
+      'Account.BillingCity',
+      'Account.Name',
+    ]);
+    expect(plan.unwritable).toEqual([
+      { objectApiName: 'Task', fieldApiName: 'Description' },
+      { objectApiName: 'Task', fieldApiName: 'Subject' },
+    ]);
+  });
+
+  describe('the other objects of the org', () => {
+    /** An org with invoices, notes on its cases, a log of no one, emails and an empty object. */
+    const HOLDS = {
+      ...DESCRIBES,
+      Invoice__c: described('Invoice__c', [field('Billed_To_Email__c', 'email')]),
+      CaseComment: described('CaseComment', [field('CommentBody', 'textarea')]),
+      EmailMessage: described('EmailMessage', [field('TextBody', 'textarea')]),
+      Rate__c: described('Rate__c', [field('Value__c', 'double')]),
+      Empty__c: described('Empty__c', [field('Notes__c', 'textarea')]),
+      ApexClass: described('ApexClass', [field('Body', 'textarea')]),
+    } as Record<string, unknown>;
+
+    function orgOf(names: readonly string[]) {
+      return {
+        ...org(),
+        describe: vi.fn(async (name: string) => HOLDS[name]),
+        describeGlobal: vi.fn(async () => ({
+          sobjects: names.map((name) => ({
+            name,
+            queryable: true,
+            updateable: true,
+            layoutable: !['CaseComment', 'ApexClass'].includes(name),
+          })),
+        })),
+      };
+    }
+
+    const FIGURES = new Map([
+      ['Contact', 40],
+      ['CaseComment', 310],
+      ['EmailMessage', 2140],
+      ['Invoice__c', 1204],
+      ['Rate__c', 9000],
+      ['Empty__c', 0],
+      ['ApexClass', 800],
+    ]);
+
+    it('are named with their records, the largest first, where they hold some and a personal field, and masked by none of its rules', async () => {
+      const conn = orgOf([...FIGURES.keys()]);
+      const figures = vi.fn(async () => FIGURES);
+      const { template, plan } = await planAutomaticTemplate(
+        conn,
+        new PIIDetector(),
+        { orgId: 'org-1' },
+        ['Contact'],
+        undefined,
+        { figures },
+      );
+      expect(plan.otherObjects).toEqual([
+        { objectApiName: 'EmailMessage', records: 2140, neverChanged: true },
+        { objectApiName: 'Invoice__c', records: 1204 },
+        { objectApiName: 'CaseComment', records: 310 },
+      ]);
+      expect(plan.otherObjectsNotRead).toBeUndefined();
+      expect(plan.objects).toEqual(['Contact']);
+      expect(new Set(template.rules.map((r) => r.fieldPattern.split('.')[0]))).toEqual(
+        new Set(['Contact']),
+      );
+      // Every count in one request, and no describe of an object that holds nothing.
+      expect(figures).toHaveBeenCalledTimes(1);
+      expect(conn.describeGlobal).toHaveBeenCalledTimes(1);
+      expect(conn.describe.mock.calls.flat()).not.toContain('Empty__c');
+      expect(conn.describe.mock.calls.flat()).not.toContain('ApexClass');
+    });
+
+    it('are not looked for by a run that names its objects', async () => {
+      const figures = vi.fn(async () => FIGURES);
+      const { plan } = await planAutomaticTemplate(
+        orgOf([...FIGURES.keys()]),
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        ['Contact'],
+        undefined,
+        { figures },
+      );
+      expect(figures).not.toHaveBeenCalled();
+      expect(plan).not.toHaveProperty('otherObjects');
+    });
+
+    it('are said not looked for, and why', async () => {
+      const { plan } = await planAutomaticTemplate(
+        orgOf([...FIGURES.keys()]),
+        new PIIDetector(),
+        { orgId: 'org-1' },
+        ['Contact'],
+        undefined,
+        { unread: 'MAX_REQUESTS' },
+      );
+      expect(plan.otherObjectsUnread).toBe('MAX_REQUESTS');
+      expect(plan).not.toHaveProperty('otherObjects');
+    });
   });
 
   it('plans a rule for every personal field of a contact: names, contact points, address, birthdate, the classified field and the long text', async () => {

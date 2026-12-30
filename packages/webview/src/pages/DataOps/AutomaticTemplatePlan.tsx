@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { Badge } from '../../components/ui/Badge';
+import { OtherObjects } from './OtherObjects';
 import { ruleTypeLabel } from './ruleTypeLabel';
 import { objectReasonWords } from './dataOpsRefusal';
 
@@ -29,7 +30,8 @@ function fieldsOf(fields: ReadonlyArray<{ objectApiName: string; fieldApiName: s
  * it has no rule of its own, and a run reads them from the org — the
  * confirmation and Preview say them, each field with its method. What it
  * cannot mask is said with them: the fields field-level security hides, the
- * personal fields no run may write, the objects the org would not read.
+ * personal fields no run may write, the objects the org would not read; and
+ * what it leaves unasked, the org's other objects that hold personal fields.
  */
 export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ plan }) => {
   const { t } = useTranslation();
@@ -129,6 +131,7 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
           })}
         </span>
       ))}
+      <OtherObjects plan={plan} />
     </div>
   );
 };

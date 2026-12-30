@@ -4596,14 +4596,14 @@
       }
     },
     "automatic": {
-      "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: die personenbezogenen Felder, die auf den Objekten, die die anderen Vorlagen maskieren, und auf den Objekten, in denen die Org ein Feld klassifiziert, gefunden werden.",
+      "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: die personenbezogenen Felder, die auf den Objekten, die die anderen Vorlagen maskieren, auf den Aufgaben und Ereignissen und auf den Objekten, in denen die Org ein Feld klassifiziert, gefunden werden.",
       "name": "Erkannte personenbezogene Felder (automatisch)",
-      "description": "Maskiert, was SandForge auf den Objekten des Laufs als personenbezogen erkennt, bei Vorschau und Anwenden aus der Org gelesen: Namen von Personen und Firmen, E-Mails, Telefonnummern, Adressen, Geburtsdaten, Websites, die von der Org klassifizierten Felder und lange Texte (Schwärzen). Ein einzeiliger Text und ein nicht erkanntes Feld behalten ihren Wert.",
+      "description": "Maskiert, was SandForge auf den Objekten des Laufs als personenbezogen erkennt, bei Vorschau und Anwenden aus der Org gelesen: Namen von Personen und Firmen, E-Mails, Telefonnummern, Adressen, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und die Betreffzeilen von Aufgaben, Ereignissen und Kundenvorgängen (Schwärzen). Ein anderer einzeiliger Text und ein nicht erkanntes Feld behalten ihren Wert.",
       "rules_one": "{{count}} Regel aus dieser Org gelesen, auf {{objects}}",
       "rules_other": "{{count}} Regeln aus dieser Org gelesen, auf {{objects}}",
       "rulesKept_one": "{{count}} Regel des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Nur seine Fortsetzung maskiert damit",
       "rulesKept_other": "{{count}} Regeln des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Nur seine Fortsetzung maskiert damit",
-      "defaultObjects": "Die Objekte, die die anderen Vorlagen maskieren. Ein anderes Objekt wird über die Befehlszeile maskiert, mit --object.",
+      "defaultObjects": "Die Objekte, die die anderen Vorlagen maskieren, die Aufgaben und die Ereignisse. Ein anderes Objekt wird über die Befehlszeile maskiert, mit --object.",
       "unseen": "Ein Feld, das die Sicherheit auf Feldebene vor Ihnen verbirgt, wird nicht gelesen und daher nicht maskiert.",
       "hidden": "Von der Org klassifiziert, für Sie verborgen, nicht maskiert: {{fields}}.",
       "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), unverändert gelassen: {{fields}}. Deaktiviert würde der Datensatz eine andere Entscheidung angeben.",
@@ -4612,10 +4612,15 @@
       "objectUnread": "{{object}} nicht gelesen: {{message}}",
       "classificationRefused": "{{object}}: Wie die Org seine Felder klassifiziert, wurde nicht gelesen ({{message}}); nur der Detektor hat sie benannt.",
       "classifiedObjects": "Von der Org klassifiziert: {{objects}}, ebenfalls maskiert, da die Org mindestens eines ihrer Felder klassifiziert.",
-      "classifiedObjectsUnread": "Die Objekte, in denen die Org ein Feld klassifiziert, konnten nicht gesucht werden ({{message}}): Nur die Objekte, die die anderen Vorlagen maskieren, werden maskiert.",
+      "classifiedObjectsUnread": "Die Objekte, in denen die Org ein Feld klassifiziert, konnten nicht gesucht werden ({{message}}): Nur die Objekte, die die anderen Vorlagen maskieren, die Aufgaben und die Ereignisse werden maskiert.",
       "classifiedHidden": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Ihre klassifizierten Felder sind für Sie verborgen: Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff darauf (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie maskiert werden.",
       "classifiedUnwritable": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Kein Lauf darf ihre personenbezogenen Felder schreiben.",
-      "classifiedNotRead": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Die Org ließ sie nicht lesen."
+      "classifiedNotRead": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Die Org ließ sie nicht lesen.",
+      "otherObjects": "Nicht maskiert: Andere Objekte dieser Org enthalten nach deren eigenen Zahlen Datensätze und personenbezogene Felder: {{objects}}.",
+      "otherObjectsNotRead_one": "{{count}} weiteres Objekt enthält Datensätze: Seine Felder wurden nicht angesehen.",
+      "otherObjectsNotRead_other": "{{count}} weitere Objekte enthalten Datensätze: Ihre Felder wurden nicht angesehen.",
+      "otherObjectsLine": "Über die Befehlszeile maskiert {{line}} eines davon. Lesen Sie zuerst die Felder, die der Testlauf auflistet: Ein Paket kann seine Einstellungen in einem langen Text aufbewahren.",
+      "otherObjectsUnread": "Die anderen Objekte dieser Org mit personenbezogenen Feldern wurden nicht gesucht ({{message}}): Keines davon wird maskiert."
     },
     "asCode": {
       "rulesFileNote": "Die Zeile liest die Regeln der Vorlage aus {{file}}: Schreiben Sie sie mit Exportieren… neben der Vorlage. Die Ressource trägt die Regeln als Satz des masking der Datei, ohne jedes Salt.",

@@ -3347,4 +3347,34 @@ describe('automaticPlanLines', () => {
       'the objects the org classifies a field of could not be searched (INVALID_FIELD)',
     );
   });
+
+  it('names the other objects of the org that hold personal fields, and the line that masks one', () => {
+    const plan = {
+      objects: ['Contact', 'Task', 'Event'],
+      defaultObjects: true,
+      rules: [],
+      hidden: [],
+      unwritable: [],
+      unread: [],
+      classificationRefused: [],
+      toolingRequests: 0,
+      otherObjects: [
+        { objectApiName: 'EmailMessage', records: 2140, neverChanged: true as const },
+        { objectApiName: 'Invoice__c', records: 1204 },
+      ],
+      otherObjectsNotRead: 7,
+    };
+    const lines = automaticPlanLines(plan);
+    expect(lines[0]).toContain('the tasks and the events');
+    const said = lines.join('\n');
+    expect(said).toContain('EmailMessage (2140), Invoice__c (1204), and 7 other(s)');
+    expect(said).toContain('--object <ApiName> --anonymize-everything');
+    expect(said).toContain('sandforge empty --target <alias> --objects EmailMessage');
+    // The emails tied to those masked are said beside it: once.
+    const beside = automaticPlanLines(plan, [
+      { objectApiName: 'EmailMessage', records: 2000, neverChanged: true },
+    ]).join('\n');
+    expect(beside).toContain('Invoice__c (1204)');
+    expect(beside).not.toContain('EmailMessage');
+  });
 });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BaseMessage } from '@sandforge/shared';
 
 import { DataOpsHandler } from './DataOpsHandler.js';
@@ -337,6 +337,8 @@ function refusal(objectApiName: string, payload: Record<string, unknown>): strin
 function fakeOrg() {
   const records = seedRecords();
   const sent: Array<{ objectApiName: string; payload: Record<string, unknown> }> = [];
+  /** The records it lets no one change, by their Id, each with its refusal. */
+  const locked = new Map<unknown, string>();
   const connection = {
     describe: vi.fn(async (objectApiName: string) => ({
       name: objectApiName,
@@ -370,7 +372,7 @@ function fakeOrg() {
       update: vi.fn(async (batch: Array<Record<string, unknown>>) =>
         batch.map((payload) => {
           sent.push({ objectApiName, payload });
-          const refused = refusal(objectApiName, payload);
+          const refused = locked.get(payload.Id) ?? refusal(objectApiName, payload);
           if (refused) return { success: false, errors: [{ message: refused }] };
           const record = records[objectApiName].find((r) => r.Id === payload.Id);
           if (!record) return { success: false, errors: [{ message: 'ENTITY_IS_DELETED' }] };
@@ -382,7 +384,7 @@ function fakeOrg() {
       ),
     })),
   };
-  return { records, sent, connection };
+  return { records, sent, locked, connection };
 }
 
 function createDeps(): HandlerDeps {
@@ -801,6 +803,101 @@ describe('DataOps masking with the templates that ship', () => {
       expect(org.records.Opportunity[0]).toMatchObject({
         Name: 'Birchwood Dental renewal',
         StageName: 'Prospecting',
+      });
+    });
+
+    describe('on the tasks and the events of these people', () => {
+      const WHO = { name: 'WhoId', type: 'reference', updateable: true, nillable: true };
+      const ACTIVITY: FakeField[] = [
+        ...SYSTEM_FIELDS,
+        Object.assign({ ...WHO }, { referenceTo: ['Contact', 'Lead'] }),
+        { name: 'Subject', type: 'combobox', length: 255, updateable: true, nillable: true },
+        { name: 'Description', type: 'textarea', length: 32000, updateable: true, nillable: true },
+        { name: 'Status', type: 'picklist', length: 255, updateable: true, nillable: false },
+        { name: 'IsArchived', type: 'boolean', updateable: false, nillable: false },
+      ];
+      const about = {
+        WhoId: '003000000000001AAA',
+        Subject: 'Call Ottoline Quenneville back',
+        Description: 'Ottoline Quenneville, ottoline.q@mail.test, wants the premium plan.',
+        Status: 'Completed',
+        IsArchived: false,
+      };
+      const FIRST = '00T000000000001AAA';
+      const LOCKED = '00T000000000002AAA';
+
+      beforeEach(() => {
+        DESCRIBED.Task = ACTIVITY;
+        DESCRIBED.Event = ACTIVITY.filter((field) => field.name !== 'Status');
+        org.records.Task = [
+          { ...system('Task', FIRST), ...about },
+          { ...system('Task', LOCKED), ...about },
+        ];
+        const event = { ...system('Event', '00U000000000001AAA'), ...about, Subject: 'Lunch' };
+        org.records.Event = [Object.assign(event, { Status: undefined })];
+      });
+
+      afterEach(() => {
+        delete DESCRIBED.Task;
+        delete DESCRIBED.Event;
+      });
+
+      it('finds in their subjects and their texts the names it gives, and leaves the rest', async () => {
+        const handler = new DataOpsHandler(deps);
+        const shown = await preview('tpl-auto-personal', handler);
+        await handler.handle(
+          inboundRequest({
+            id: 'coverage-activities',
+            type: 'dataops:anonymize:coverage',
+            timestamp: Date.now(),
+            payload: { orgId: 'org-1', templateId: 'tpl-auto-personal' },
+          } as BaseMessage),
+        );
+        const counted = posted().find((m) => m.type === 'dataops:anonymize:coverage:response');
+        expect(counted?.payload.objects).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ objectApiName: 'Task', count: 2 }),
+            expect.objectContaining({ objectApiName: 'Event', count: 1 }),
+          ]),
+        );
+        const response = await apply('tpl-auto-personal', handler);
+
+        expect(errors()).toEqual([]);
+        expect(response).toMatchObject({ status: 'success', recordsFailed: 0 });
+        const { FirstName, LastName, Email } = org.records.Contact[0];
+        const name = `${String(FirstName)} ${String(LastName)}`;
+        const [task] = org.records.Task;
+        expect(task).toMatchObject({
+          Subject: `Call ${name} back`,
+          Description: `${name}, ${String(Email)}, wants the premium plan.`,
+          Status: 'Completed',
+        });
+        expect(org.records.Event[0]).toMatchObject({
+          Subject: 'Lunch',
+          Description: `${name}, ${String(Email)}, wants the premium plan.`,
+        });
+        // Shown before it as the others, and counted by the run beside them.
+        const row = shown.find((o) => o.objectApiName === 'Task')?.rows[0];
+        expect(row?.after.Subject).toBe(task.Subject);
+        expect(response?.objects).toContainEqual(
+          expect.objectContaining({ objectApiName: 'Task', total: 2, processed: 2 }),
+        );
+      });
+
+      it('names the task the org lets no one change, and masks every other record', async () => {
+        org.locked.set(LOCKED, 'INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights');
+        const response = await apply('tpl-auto-personal');
+
+        expect(errors()).toEqual([]);
+        expect(response).toMatchObject({ status: 'partial', recordsFailed: 1 });
+        expect(response?.objects).toContainEqual(
+          expect.objectContaining({ objectApiName: 'Task', failed: 1, failedIds: [LOCKED] }),
+        );
+        expect(org.records.Task.map((task) => task.Subject)).toEqual([
+          expect.not.stringContaining('Quenneville'),
+          'Call Ottoline Quenneville back',
+        ]);
+        expect(org.records.Contact[0].LastName).not.toBe('Quenneville');
       });
     });
 

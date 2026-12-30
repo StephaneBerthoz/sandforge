@@ -1,0 +1,104 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { DESCRIBED_AT_MOST, otherPersonalObjects } from './otherPersonalObjects.js';
+
+/** An org of `names`, each with one field of `type`. */
+function org(names: readonly string[], type: (name: string) => string = () => 'textarea') {
+  let atOnce = 0;
+  let most = 0;
+  return {
+    mostAtOnce: () => most,
+    describeGlobal: vi.fn(async () => ({
+      sobjects: names.map((name) => ({
+        name,
+        queryable: true,
+        updateable: true,
+        layoutable: name !== 'FeedItem' && name !== 'ApexClass',
+      })),
+    })),
+    describe: vi.fn(async (name: string) => {
+      most = Math.max(most, ++atOnce);
+      await Promise.resolve();
+      atOnce--;
+      return {
+        name,
+        label: name,
+        fields: [
+          { name: 'Notes__c', label: 'Notes', type: type(name), updateable: true, nillable: true },
+        ],
+      };
+    }),
+  };
+}
+
+const figuresOf = (counts: Record<string, number>) => ({
+  figures: async () => new Map(Object.entries(counts)),
+});
+
+describe('otherPersonalObjects', () => {
+  it('describes the largest alone, a few at once, and counts the others', async () => {
+    const names = Array.from({ length: DESCRIBED_AT_MOST + 4 }, (_, index) => `Obj${index}__c`);
+    const conn = org(names);
+    const found = await otherPersonalObjects(
+      conn,
+      new PIIDetector(),
+      [],
+      figuresOf(Object.fromEntries(names.map((name, index) => [name, 1000 - index]))),
+    );
+    expect(found.otherObjects?.[0]).toEqual({ objectApiName: 'Obj0__c', records: 1000 });
+    expect(found.otherObjects).toHaveLength(DESCRIBED_AT_MOST);
+    expect(found.otherObjectsNotRead).toBe(4);
+    expect(conn.describe).toHaveBeenCalledTimes(DESCRIBED_AT_MOST);
+    expect(conn.mostAtOnce()).toBeLessThanOrEqual(5);
+  });
+
+  it('leaves out what the run masks, whatever the case, what holds nothing and what no masking covers', async () => {
+    const conn = org(['Task', 'Rate__c', 'Empty__c', 'FeedItem', 'ApexClass'], (name) =>
+      name === 'Rate__c' ? 'double' : 'textarea',
+    );
+    expect(
+      await otherPersonalObjects(
+        conn,
+        new PIIDetector(),
+        ['task'],
+        figuresOf({ Task: 9, Rate__c: 8, FeedItem: 7, ApexClass: 6 }),
+      ),
+    ).toEqual({ otherObjects: [{ objectApiName: 'FeedItem', records: 7 }] });
+  });
+
+  it('counts one the org would not describe among those not looked at', async () => {
+    const conn = org(['Invoice__c', 'Secret__c']);
+    const answer = conn.describe.getMockImplementation()!;
+    conn.describe.mockImplementation(async (name) => {
+      if (name === 'Secret__c') throw new Error('INVALID_TYPE');
+      return answer(name);
+    });
+    expect(
+      await otherPersonalObjects(
+        conn,
+        new PIIDetector(),
+        [],
+        figuresOf({ Invoice__c: 2, Secret__c: 1 }),
+      ),
+    ).toEqual({
+      otherObjects: [{ objectApiName: 'Invoice__c', records: 2 }],
+      otherObjectsNotRead: 1,
+    });
+  });
+
+  it('says a refusal of the org, and looks no further', async () => {
+    const conn = org(['Invoice__c']);
+    expect(
+      await otherPersonalObjects(conn, new PIIDetector(), [], {
+        figures: async () => {
+          throw new Error('REQUEST_LIMIT_EXCEEDED');
+        },
+      }),
+    ).toEqual({ otherObjectsUnread: 'REQUEST_LIMIT_EXCEEDED' });
+    expect(
+      await otherPersonalObjects(conn, new PIIDetector(), [], { figures: async () => undefined }),
+    ).toEqual({ otherObjectsUnread: 'the org gave no figure of its records' });
+    expect(conn.describe).not.toHaveBeenCalled();
+  });
+});

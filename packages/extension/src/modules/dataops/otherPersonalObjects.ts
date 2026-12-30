@@ -1,0 +1,129 @@
+/**
+ * The objects of an org a masking of everything recognized leaves as they are
+ * when it names none, though they hold records and a personal field it covers.
+ *
+ * It masks the objects the templates that ship mask, the tasks and the events
+ * of these people, and those the org classifies a field of. An invoice with an
+ * address, a comment on a case kept theirs, and nothing said so. They are
+ * named, never taken in unasked: a package keeps its settings in a long text
+ * of an object of its own, which a masking would rewrite.
+ *
+ * The org gives the figures of all its objects in one request. Whether an
+ * object has such a field takes its describe, a request each: the
+ * {@link DESCRIBED_AT_MOST} that hold the most records are read, and the
+ * others are counted, said not looked at.
+ */
+
+import type { AutomaticMaskingPlan, OtherPersonalObject } from '@sandforge/shared';
+
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
+import { describedObjectSchema } from './DataQualityScanner.js';
+import { everyPersonalField } from './everyPersonalField.js';
+import { suggestMaskingRule } from './maskingSuggestion.js';
+import { isNeverChanged } from './neverChanged.js';
+import { detectPersonalData } from './personalDataFields.js';
+import type { InventoryDetector } from './PersonalDataInventory.js';
+import type { OrgSession } from './RecordRemoval.js';
+
+/** The most objects described to be told apart, a request each. */
+export const DESCRIBED_AT_MOST = 25;
+
+/** Describes asked at once. */
+const AT_ONCE = 5;
+
+/**
+ * Objects with no page layout of their own that people write in all the same:
+ * the comments and the posts of a record, a note, a file and its description.
+ */
+const WRITTEN_WITHOUT_LAYOUT: ReadonlySet<string> = new Set([
+  'attachment',
+  'casecomment',
+  'contentnote',
+  'contentversion',
+  'feedcomment',
+  'feeditem',
+  'note',
+]);
+
+/** How the org's figures of its records are read; or why they are not. */
+export type OtherObjectsRead =
+  | { figures: () => Promise<ReadonlyMap<string, number> | undefined> }
+  | { unread: string };
+
+/** What a plan says of them. */
+export type OtherObjectsSaid = Pick<
+  AutomaticMaskingPlan,
+  'otherObjects' | 'otherObjectsNotRead' | 'otherObjectsUnread'
+>;
+
+/**
+ * Look for them: one request for the figures, and a describe for each of the
+ * largest. A refusal is said, and stops nothing.
+ *
+ * @param conn - The org's describes; its global one is the plan's, read once.
+ * @param taken - The objects the run masks, or found it could not read.
+ */
+export async function otherPersonalObjects(
+  conn: Pick<OrgSession, 'describe' | 'describeGlobal'>,
+  detector: Pick<InventoryDetector, 'detectPII'>,
+  taken: readonly string[],
+  read: OtherObjectsRead,
+): Promise<OtherObjectsSaid> {
+  if ('unread' in read) return { otherObjectsUnread: read.unread };
+  let holding: OtherPersonalObject[];
+  try {
+    const global = await conn.describeGlobal();
+    const figures = await read.figures();
+    if (figures === undefined) throw new Error('the org gave no figure of its records');
+    const known = new Set(taken.map((name) => name.toLowerCase()));
+    holding = writableObjectsOf(global, WRITTEN_WITHOUT_LAYOUT)
+      .filter((name) => !known.has(name.toLowerCase()))
+      .map((objectApiName) => ({ objectApiName, records: figures.get(objectApiName) ?? 0 }))
+      .filter(({ records }) => records > 0)
+      .sort((a, b) => b.records - a.records || a.objectApiName.localeCompare(b.objectApiName));
+  } catch (err: unknown) {
+    return { otherObjectsUnread: extractErrorMessage(err) };
+  }
+  const looked = holding.slice(0, DESCRIBED_AT_MOST);
+  let notRead = holding.length - looked.length;
+  const objects: OtherPersonalObject[] = [];
+  for (let at = 0; at < looked.length; at += AT_ONCE) {
+    const some = looked.slice(at, at + AT_ONCE);
+    const personal = await Promise.all(
+      some.map(({ objectApiName }) => holdsAPersonalField(conn, detector, objectApiName)),
+    );
+    some.forEach((object, index) => {
+      if (personal[index] === undefined) notRead += 1;
+      if (personal[index] !== true) return;
+      objects.push(
+        isNeverChanged(object.objectApiName) ? { ...object, neverChanged: true } : object,
+      );
+    });
+  }
+  return {
+    ...(objects.length > 0 ? { otherObjects: objects } : {}),
+    ...(notRead > 0 ? { otherObjectsNotRead: notRead } : {}),
+  };
+}
+
+/**
+ * Whether an object has a field a masking of everything recognized would give
+ * a rule, by its describe alone: no record of it is read. Undefined when the
+ * org would not describe it.
+ */
+async function holdsAPersonalField(
+  conn: Pick<OrgSession, 'describe'>,
+  detector: Pick<InventoryDetector, 'detectPII'>,
+  objectApiName: string,
+): Promise<boolean | undefined> {
+  try {
+    const { name, fields } = describedObjectSchema.parse(await conn.describe(objectApiName));
+    const named = detectPersonalData(detector, name, fields);
+    return everyPersonalField(name, fields, named).some(
+      (found) => suggestMaskingRule(found) !== undefined,
+    );
+  } catch {
+    return undefined;
+  }
+}
