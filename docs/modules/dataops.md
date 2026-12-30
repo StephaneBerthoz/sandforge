@@ -1128,8 +1128,9 @@ mask:
     `mailto:jane%40acme.example`, `?name=Zelmirande%20Quorvath`,
     `/in/zelmirande-quorvath`, `?first=Zelmirande&last=Quorvath`; the record's
     own phone goes too where the link says it is one,
-    `https://wa.me/33612345678` or `?tel=0612345678`, and the other digits of a
-    link stay
+    `https://wa.me/33612345678` or `?tel=0612345678`, and a login where it says
+    a user, `/users/zquorvath` or `?user=zquorvath`; the other digits and words
+    of a link stay
   - with an entity, `Z&eacute;lie`, `jane&#64;acme.example`
   - in the encoded words of an email's headers, `=?UTF-8?B?…?=` or
     `=?iso-8859-1?Q?…?=`; one in a charset SandForge cannot read, or broken,
@@ -1140,7 +1141,9 @@ mask:
     space or a tag within a line, `Qu<b>orvath</b>`, every tag kept
   - run together, `ZelmirandeQuorvath`, but for a name of three letters or
     fewer and for two words of a sentence, "rosewater" where a contact is named
-    Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`
+    Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`,
+    with the initial of a first name of its person, but for a word of a
+    sentence, "user brand guidelines" where a contact is named Bruno Rand
   - spelled out, `jane (at) acme.example`, "jane [at] acme [dot] example" or
     `jane @ acme.example`; "arrive (at) noon", "3 @ 5 EUR" and "meet at
     acme.example" stay

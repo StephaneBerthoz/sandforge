@@ -231,8 +231,11 @@ export interface NamesAround {
   /**
    * What a login becomes where it is made of the names of someone the run
    * copies, "zquorvath"; undefined for any other.
+   *
+   * @param isSaid - Whether the text says it is one; of what it does not, the
+   *   two names of someone run together alone are theirs. It does where nothing says so.
    */
-  loginOf?: (login: string) => LoginHeld | undefined;
+  loginOf?: (login: string, isSaid?: boolean) => LoginHeld | undefined;
 }
 
 /** A login made of the names of someone: what it becomes, and whose it is. */
@@ -1578,8 +1581,10 @@ function changesIn(
     }
   }
   if (known.forms.login || (known.encoded && links.length > 0)) {
-    for (const { start, end, login } of loginsIn(text, links)) {
-      const written = ownLogin(login, known.together) ?? known.names?.loginOf?.(login)?.replacement;
+    for (const { start, end, login, isAPage } of loginsIn(text, links)) {
+      const written =
+        (isAPage ? undefined : ownLogin(login, known.together)) ??
+        known.names?.loginOf?.(login, !isAPage)?.replacement;
       if (written !== undefined) add(start, end - start, 1, written);
     }
   }

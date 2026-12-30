@@ -21,6 +21,7 @@ import { CAPITAL } from './firstNameAlone.js';
 import { isAFirstName } from './firstNamesKnown.js';
 import { initialBeside } from './lastNameParts.js';
 import { saysAfterACivility, saysInTheirText, type LastNameThere } from './lastNameAlone.js';
+import { isLookedForInALogin, type NameOfALogin } from './namesRunTogether.js';
 import type { NamedInText } from './textRedaction.js';
 
 /** The most words of a last name. */
@@ -126,6 +127,9 @@ export class LastNamesOfTheRun {
   private readonly byName = new Map<string, LastName>();
   private readonly byPart = new Map<string, LastName>();
 
+  /** One person of each initial and last name, run together: whose a login made of the two is. */
+  private readonly byLogin = new Map<string, LastName>();
+
   /** Whether it holds the last name of a record. */
   has(id: string): boolean {
     return this.byId.has(id);
@@ -153,8 +157,25 @@ export class LastNamesOfTheRun {
       ...(initials === '' ? {} : { initials }),
     };
     if (id !== undefined) this.addTo(id, one);
+    this.takeLogin(one);
     if (!this.byName.has(last)) this.byName.set(last, one);
     for (const part of partsOf(words)) if (!this.byPart.has(part)) this.byPart.set(part, one);
+  }
+
+  /** Take someone as a login may name them, by the initial of a first name of theirs and their last name. */
+  takeLogin(one: LastName): void {
+    const { last, initials = '', titled } = one;
+    const letters = last.replaceAll(' ', '');
+    if (initials === '' || titled || !isLookedForInALogin(letters)) return;
+    for (let at = 0; at < initials.length; at += 2) {
+      const login = initials[at] + letters;
+      if (!this.byLogin.has(login)) this.byLogin.set(login, one);
+    }
+  }
+
+  /** Whose last name and initial a login is made of. */
+  ofALogin({ last, initial }: NameOfALogin): LastName | undefined {
+    return this.byLogin.get(initial + last);
   }
 
   /** Take it for the person of a record; of one it holds already, the initial of another first name of theirs. */
@@ -168,6 +189,7 @@ export class LastNamesOfTheRun {
 
   /** Take the last name of someone a field of a record names whole: its texts are about them as well. */
   addByField(id: string, one: LastName): void {
+    this.takeLogin(one);
     const held = this.byField.get(id);
     if (!held) this.byField.set(id, [one]);
     else if (!held.some(({ last }) => last === one.last)) held.push(one);

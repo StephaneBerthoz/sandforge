@@ -5,6 +5,7 @@ import {
   loginsIn,
   writtenTogether,
 } from './namesRunTogether.js';
+import { lastKeyOf, PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
@@ -73,6 +74,8 @@ describe('the two names of a record run together', () => {
 
 describe('the two names of someone else of the run, run together', () => {
   it.each([
+    ['https://x.example/astridlindqvist/2', 'https://x.example/roryohale/2'],
+    ['https://x.example/?q=lindqvistastrid', 'https://x.example/?q=ohalerory'],
     ['AstridLindqvist', 'RoryOHale'],
     ['lindqvistastrid', 'ohalerory'],
     ['astrid_lindqvist', "Rory_O'Hale"],
@@ -137,6 +140,19 @@ describe('a login made of a last name and an initial', () => {
     ['vu par @zquorvath hier', 'vu par @gashfield hier'],
     ['https://x.example/users/zquorvath', 'https://x.example/users/gashfield'],
     ['https://x.example/?by=zquorvath&n=2', 'https://x.example/?by=gashfield&n=2'],
+    ['https://x.example/u/zquorvath2/repos', 'https://x.example/u/gashfield2/repos'],
+    ['https://net.example/in/zquorvath/', 'https://net.example/in/gashfield/'],
+    ['https://x.example/~zquorvath', 'https://x.example/~gashfield'],
+    ['https://x.example/@zquorvath', 'https://x.example/@gashfield'],
+    ['https://x.example/?os_username=zquorvath', 'https://x.example/?os_username=gashfield'],
+    [
+      'https://x.example/?q=author%3Azquorvath+open',
+      'https://x.example/?q=author%3Agashfield+open',
+    ],
+    ['https://git.example/zquorvath/app', 'https://git.example/gashfield/app'],
+    ['www.github.com/zquorvath', 'www.github.com/gashfield'],
+    ['voir https://x.example/users/zquorvath.', 'voir https://x.example/users/gashfield.'],
+    ['(https://x.example/users/zquorvath)', '(https://x.example/users/gashfield)'],
   ])('is theirs where the text says it is one: %s', (text, expected) => {
     expect(ofTheRecord(text)).toBe(expected);
   });
@@ -150,6 +166,8 @@ describe('a login made of a last name and an initial', () => {
     'login: service, user: martin.batch',
     'login requis, utilisateur inconnu',
     'https://zquorvath.example/page',
+    'https://x.example/zquorvath/2026',
+    'https://x.example/?q=zquorvath',
     '@zquorvath.example',
   ])('is nothing where no login is said: %s', (text) => {
     expect(ofTheRecord(text)).toBe(text);
@@ -161,6 +179,94 @@ describe('a login made of a last name and an initial', () => {
   it('is no word: a last name that is one makes another with an initial', () => {
     expect(ofTheRecord('login: sprice', person('Sam', 'Price'))).toBe('login: sprice');
     expect(ofTheRecord('login: srose', person('Sam', 'Rose'))).toBe('login: srose');
+  });
+
+  it('is whoever a link asks a page as', () => {
+    const known = person('Zelmirande', 'Quorvath');
+    const link = (asked: string): string => `https://${asked}@git.example/app.git`;
+    expect(redactShortText(link('zquorvath'), { known, digest })).toBe(link('gashfield'));
+    expect(redactShortText(link('zquorvath:x1'), { known, digest })).toBe(link('gashfield:x1'));
+    expect(redactShortText(link('build'), { known, digest })).toBe(link('build'));
+  });
+
+  it.each(['login: bquorvath', 'user quorvatha', 'https://x.example/users/bquorvath'])(
+    'is someone else with an initial of none of their first names: %s',
+    (text) => {
+      expect(ofTheRecord(text)).toBe(text);
+      const other = text.replace('quorvath', 'lindqvist');
+      expect(ofAnother(other)).toBe(other === 'user lindqvista' ? 'user ohaler' : other);
+    },
+  );
+
+  /** A text about no one, where the run copies people of these names, each with the first letter a word needs. */
+  function ofMany(text: string, record: Record<string, string> = {}): [string, string[]] {
+    const names = new RunNames();
+    const people = new PeopleOfTheRun(true);
+    const those = [
+      ['Ian', 'Martin'],
+      ['Carl', 'Ross'],
+      ['Bruno', 'Rand'],
+      ['Omar', 'Rand'],
+      ['Sam', 'Tran'],
+      ['Nora', 'Vega'],
+      ['Nils', 'Cano'],
+      ['Tess', 'Rans'],
+    ];
+    those.forEach(([first, last], at) => {
+      const id = `00300000000001${at}AAA`;
+      names.addPerson({ id, first, last }, () => ({ first: 'Rory', last: `Hale${at}` }));
+      people.addPerson(id, first, last);
+    });
+    const own = { Id: '500000000000001AAA', ...record };
+    const written = redactText(text, { names: names.around(own), digest, machines: true });
+    expect(redactShortText(text, { names: names.around(own), digest })).toBe(written);
+    return [written, [...people.foundIn(text, own)]];
+  }
+
+  it.each([
+    'https://bar.example/cocktails/martini',
+    'https://shop.example/brand/12',
+    '<img src="https://cdn.example/brand/logo.png">',
+    'https://health.example/cross/2026',
+    'https://food.example/menu/vegan',
+    'https://x.example/?lang=trans',
+    'https://x.example/users/brand',
+    'https://x.example/?user=vegan',
+    'user brand guidelines',
+    'login: canon, @martini',
+    'src\\brand\\logo.png',
+    // The letter of no one of that name.
+    'login: jmartin, login: prand, @jross',
+  ])('leaves a word that is a last name with a letter, and counts none: %s', (text) => {
+    expect(ofMany(text)).toEqual([text, []]);
+  });
+
+  it('is the one with that initial, of several people of one last name', () => {
+    expect(ofMany('login: orand, login: imartin')).toEqual([
+      'login: rhale3, login: rhale0',
+      [lastKeyOf('Rand'), lastKeyOf('Martin')],
+    ]);
+  });
+
+  it('is anyone of that last name the text is about, where no first name of theirs is held', () => {
+    const names = new RunNames();
+    const id = '003000000000009AAA';
+    names.addPerson({ id, first: null, last: 'Quorvath' }, () => ({ first: null, last: 'Hale' }));
+    const written = (record: Record<string, string>): string =>
+      redactText('login: zquorvath', { names: names.around(record), digest, machines: true });
+    expect(written({ Id: '500000000000001AAA', ContactId: id })).toBe('login: zhale');
+    expect(written({ Id: '500000000000001AAA' })).toBe('login: zquorvath');
+  });
+
+  it('is whoever a field names whole too', () => {
+    const names = new RunNames();
+    names.addWhole('500000000000009AAA', 'Astrid Lindqvist', () => 'Rory Hale');
+    const read = redactText('login: alindqvist, login: blindqvist', {
+      names: names.around({ Id: '500000000000001AAA' }),
+      digest,
+      machines: true,
+    });
+    expect(read).toBe('login: rhale, login: blindqvist');
   });
 
   it('is what a field of that name holds alone', () => {

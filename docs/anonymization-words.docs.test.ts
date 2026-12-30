@@ -586,6 +586,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['/in/marie-dupont', /^\/in\/Alex-Ashbury$/],
     ['?name=Marie%20Dupont', /^\?name=Alex%20Ashbury$/],
     ['?first=Marie&last=Dupont', /^\?first=Alex&last=Ashbury$/],
+    ['/users/mdupont', /^\/users\/aashbury$/],
+    ['?user=mdupont', /^\?user=aashbury$/],
   ])(
     'replaces what a link holds of someone, in a text of either length: %s',
     (example, becomes) => {

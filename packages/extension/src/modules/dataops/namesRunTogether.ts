@@ -6,9 +6,11 @@
  * - Both names run together, in either order, are theirs wherever they stand.
  *   A name of three letters or fewer is not looked for so, nor two that are
  *   words of a sentence, which make another: "rosewater" is no Rose Water.
- * - The last name with an initial is theirs only in what is a login: after an
- *   `@` or a domain's `\`, after a word that says one, "login: zquorvath", or
- *   where a link names its page by it.
+ * - The last name with an initial of theirs is them only in what is a login:
+ *   after an `@` or a domain's `\`, after a word that says one, "login:
+ *   zquorvath", or where a link says a user, "/users/zquorvath", "?by=zquorvath".
+ *   A word of a sentence stays, "user brand guidelines" where someone is B.
+ *   Rand (`wordsLikeALogin.ts`), and so does what names any other page of a link.
  *
  * Pure: names and a text in, what stands there out.
  */
@@ -17,6 +19,7 @@ import { readsAs } from './commonLastNames.js';
 import { initialsOf } from './lastNameParts.js';
 import { REDACTED_VALUE_TOKEN, type KnownValue } from './textRedaction.js';
 import { withoutAccents } from './wordsAsWritten.js';
+import { isAWordBeforeALogin } from './wordsLikeALogin.js';
 
 /** The fewest letters of each of the two. */
 const FEWEST = 4;
@@ -65,16 +68,21 @@ export interface NameOfALogin {
 }
 
 /**
- * What a login may be made of, "zquorvath": each way of it.
+ * What a login may be made of, "zquorvath": each way of it; none for a word of a sentence.
  *
  * @param login - Its letters, folded.
  */
 export function namesOfALogin(login: string): NameOfALogin[] {
+  if (isAWordBeforeALogin(login)) return [];
   return [
     { last: login.slice(1), initial: login.charAt(0), isBefore: true },
     { last: login.slice(0, -1), initial: login.slice(-1), isBefore: false },
   ].filter(({ last }) => isLookedForInALogin(last));
 }
+
+/** Whether a letter is the initial of one of someone's first names, as `initialsOf` gives them. */
+export const isAnInitialOf = (letter: string, initials: string): boolean =>
+  Array.from(initials).some((initial, at) => at % 2 === 0 && initial === letter);
 
 /**
  * What a login becomes: the made-up last name and the initial of the made-up
@@ -152,10 +160,12 @@ export function ownTogetherIn(
   });
 }
 
-/** What a login made of the last name of its record and an initial becomes; undefined for any other. */
+/** What a login made of the last name of its record and the initial of a first one becomes; undefined for any other. */
 export function ownLogin(login: string, own: readonly OwnTogether[]): string | undefined {
   for (const name of namesOfALogin(lettersOf(login))) {
-    const held = own.find(({ last }) => last === name.last);
+    const held = own.find(
+      ({ last, initials }) => last === name.last && isAnInitialOf(name.initial, initials),
+    );
     if (held) return loginWritten(login, name, held.lastWritten, held.initials);
   }
   return undefined;
@@ -177,10 +187,14 @@ const LETTERS = String.raw`\p{L}[\p{L}\p{M}]{3,}`;
 /** Where a login ends, its number after it now and then: never at the `@` of an address nor within another name. */
 const ENDS = String.raw`(?=\d{0,4}(?![\p{L}\p{M}\p{N}@]|[._-][\p{L}\p{N}]))`;
 
+/** The words that say one. */
+const SAYS_ONE =
+  String.raw`log-?in|logon|user[ _-]?(?:name|id)?|uid|alias|samaccountname|identifiant|` +
+  String.raw`(?:nom d['\u2019])?utilisateur|benutzer(?:name|kennung)?|kennung|anmeldename|usu[a\u00e1]rio|utente`;
+
 /** One after the word that says it: "login: zquorvath", "user name = zquorvath". */
 const NAMED_ONE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:log-?in|logon|user[ _-]?(?:name|id)?|uid|alias|samaccountname|identifiant|` +
-    String.raw`(?:nom d['\u2019])?utilisateur|benutzer(?:name|kennung)?|kennung|anmeldename|usu[a\u00e1]rio|utente)` +
+  String.raw`(?<![\p{L}\p{N}])(?:${SAYS_ONE})` +
     String.raw`["'\u201d\u00bb]?(?:\s*(?:[:=\u2013-]|\b(?:is|est|ist|es)\b)\s*|[ \t]{1,2})["'\u201c\u00ab(]?\s?(${LETTERS})${ENDS}`,
   'giu',
 );
@@ -191,11 +205,33 @@ const SIGNED_ONE = new RegExp(
   'gu',
 );
 
-/** The part of a link that names its page or answers its question: "/users/zquorvath", "?u=zquorvath". */
+/** The part of a link that names its page or answers its question, the end of the sentence left out. */
 const PART_OF_A_LINK = new RegExp(
-  String.raw`(?<=[/=@~:])(${LETTERS})(?=\d{0,4}(?:$|[/?&#]))`,
+  String.raw`(?<=[/=@~:])(${LETTERS})(?=\d{0,4}(?:$|[/?&#+\u0001]|[.,;:!)\]}]+$))`,
   'gu',
 );
+
+/** Whom a link is asked as, before its host: "https://zquorvath@git.example/app". */
+const ASKED_AS = new RegExp(String.raw`^(\w+:\/\/)(${LETTERS})(?=\d{0,4}(?::[^@/?#]*)?@)`, 'u');
+
+/** The folders whose pages are of someone, and the hosts whose first one is: "/in/zquorvath", "github.com/zquorvath". */
+const FOLDERS =
+  'users?|u|in|by|profiles?|profils?|perfil|people|persons?|members?|membres?|authors?|owners?|' +
+  'accounts?|staff|employees?|team|utilisateurs?|benutzer|usuarios?|utenti';
+const HOSTS =
+  String.raw`(?:git|gitlab|github|gitea|bitbucket)\.[\w.-]+|(?:twitter|x|instagram|facebook|calendly|` +
+  String.raw`meetings\.hubspot|cal)\.com|paypal\.me|t\.me|linktr\.ee`;
+
+/** What a link says before a user, right before the part that names them: a folder, the name of an answer, `~`, `@`. */
+const SAYS_A_USER = new RegExp(
+  String.raw`(?:[~@]|\/(?:${FOLDERS})\/|(?:\/\/|\bwww\.)(?:[\w-]+\.)*(?:${HOSTS})(?::\d+)?\/|` +
+    String.raw`(?<![\p{L}\p{N}])(?:${SAYS_ONE}|u|(?:created|updated|modified|assigned|owned|sent|posted)?by|` +
+    String.raw`author|owner|assignee|reviewer|reporter|account|member|profile|nick(?:name)?|handle|screen_name)[=:])$`,
+  'iu',
+);
+
+/** How far before a part of a link what says a user is looked for. */
+const SAYS_REACH = 80;
 
 /** A field that holds one: `Login__c`, `User_Name__c`. */
 const LOGIN_FIELD =
@@ -207,6 +243,11 @@ export interface LoginFound {
   start: number;
   end: number;
   login: string;
+  /**
+   * Of a part of a link nothing says a user by: it is someone's only where it
+   * runs their two names together, "/zelmirandequorvath".
+   */
+  isAPage?: true;
 }
 
 /**
@@ -221,18 +262,27 @@ export function loginsIn(
   field = '',
 ): LoginFound[] {
   const found: LoginFound[] = [];
-  const takeEach = (pattern: RegExp, from = 0, to = text.length, past = 0): void => {
-    const part = from === 0 && to === text.length ? text : text.slice(from, to);
-    for (const { 0: all, 1: login, index } of part.matchAll(pattern)) {
-      if (index < past) continue;
-      const end = from + index + all.length;
+  const takeEach = (pattern: RegExp): void => {
+    for (const { 0: all, 1: login, index } of text.matchAll(pattern)) {
+      const end = index + all.length;
       found.push({ start: end - login.length, end, login });
     }
   };
   for (const [from, to] of links) {
+    const link = text.slice(from, to);
+    const asked = ASKED_AS.exec(link);
+    if (asked) {
+      const start = from + asked[1].length;
+      found.push({ start, end: start + asked[2].length, login: asked[2] });
+    }
     // Past its host: "https://acme" names no one.
-    const page = text.slice(from, to).search(/(?<=[^/:])[/?]/);
-    if (page !== -1) takeEach(PART_OF_A_LINK, from, to, page);
+    const page = link.search(/(?<=[^/:])[/?]/);
+    for (const { 1: login, index } of page === -1 ? [] : link.matchAll(PART_OF_A_LINK)) {
+      if (index < page) continue;
+      const isSaid = SAYS_A_USER.test(link.slice(Math.max(0, index - SAYS_REACH), index));
+      const start = from + index;
+      found.push({ start, end: start + login.length, login, ...(isSaid ? {} : { isAPage: true }) });
+    }
   }
   if (mayHoldALogin(text)) {
     takeEach(NAMED_ONE);

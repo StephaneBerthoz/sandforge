@@ -93,6 +93,7 @@ import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { saysAPerson } from './nameOfAPerson.js';
 import {
   areLookedForTogether,
+  isAnInitialOf,
   loginWritten,
   namesOfALogin,
   writtenTogether,
@@ -780,6 +781,7 @@ export class RunNames {
     this.everywhere.people.set(key, { ...sender.kept });
     beginWith(this.everywhere, sender);
     this.lasts.add(undefined, sender.lasts, lastOfWhole(sender.kept.whole));
+    this.lasts.takeLogin(aloneOf(sender, sender.kept, true).last);
   }
 
   /** How many names senders gave are looked for in the texts about their own message alone. */
@@ -960,13 +962,16 @@ export class RunNames {
     // Worked out at the first text, and again once it holds other people.
     let looked: LookedAround | undefined;
     let takenThen = -1;
+    const lookedNow = (): LookedAround => {
+      if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
+      takenThen = this.taken;
+      return looked;
+    };
     return {
       companies: [...new Set([...direct, ...through])],
       foundIn: (text, apart, named, ahead, behind, everyForm) => {
         if (this.kept === 0) return [];
-        if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
-        takenThen = this.taken;
-        return this.read(text, apart, looked, named, ahead, behind, everyForm);
+        return this.read(text, apart, lookedNow(), named, ahead, behind, everyForm);
       },
       lastBeginning: (words) => {
         if (this.kept === 0) return -1;
@@ -984,7 +989,7 @@ export class RunNames {
         }
         return last;
       },
-      loginOf: (login) => this.loginOf(login, about),
+      loginOf: (login, isSaid) => this.loginOf(login, lookedNow(), isSaid),
     };
   }
 
@@ -993,20 +998,26 @@ export class RunNames {
    * or "zelmirandequorvath", and whose it is; undefined for any other.
    *
    * @param login - Its letters, as the text writes them.
-   * @param about - As {@link foundIn} takes it.
+   * @param isSaid - As {@link NamesAround.loginOf} takes it.
    */
-  loginOf(login: string, about: ReadonlySet<string> = new Set()): LoginHeld | undefined {
+  private loginOf(
+    login: string,
+    { about, lasts }: LookedAround,
+    isSaid = true,
+  ): LoginHeld | undefined {
     const word = folded(login);
     if (((this.everywhere.begins.get(word) ?? 0) & TOGETHER) !== 0) {
       const both = togetherIn(this.everywhere, word, login, about);
       if (both) return both;
     }
-    const theirs = [...about].flatMap((id) => this.lasts.of(id));
-    for (const name of namesOfALogin(word)) {
-      const held =
-        theirs.find(({ last }) => last.replaceAll(' ', '') === name.last) ??
-        this.lasts.named(name.last);
-      if (!held || held.titled) continue;
+    for (const name of isSaid ? namesOfALogin(word) : []) {
+      // Of someone the text is about and no first name is held of, any initial may be theirs.
+      const isTheirs = ({ last, initials = '', titled }: LastName): boolean =>
+        !titled &&
+        last.replaceAll(' ', '') === name.last &&
+        (initials === '' || isAnInitialOf(name.initial, initials));
+      const held = lasts.find(isTheirs) ?? this.lasts.ofALogin(name);
+      if (!held) continue;
       const replacement = loginWritten(login, name, held.written, held.initials);
       return { replacement, last: held.last };
     }

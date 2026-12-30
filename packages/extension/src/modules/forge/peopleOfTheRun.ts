@@ -285,8 +285,8 @@ export class PeopleOfTheRun {
         takeInOrder(words);
         takeBoth(words);
       }
-      for (const { login } of loginsIn(lines, linksOf(lines))) {
-        const { together, last } = around.loginOf?.(login) ?? {};
+      for (const { login, isAPage } of loginsIn(lines, linksOf(lines))) {
+        const { together, last } = around.loginOf?.(login, !isAPage) ?? {};
         if (together !== undefined) takeBoth(together);
         else if (last !== undefined) found.add(LAST + last);
       }

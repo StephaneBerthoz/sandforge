@@ -533,8 +533,9 @@ function namesJoinedIn(
     end,
     token: replacement,
   }));
-  for (const { start, end, login } of loginsIn(text, links, field)) {
-    const token = ownLogin(login, own) ?? run?.loginOf?.(login)?.replacement;
+  for (const { start, end, login, isAPage } of loginsIn(text, links, field)) {
+    const token =
+      (isAPage ? undefined : ownLogin(login, own)) ?? run?.loginOf?.(login, !isAPage)?.replacement;
     if (token !== undefined) spans.push({ start, end, token });
   }
   const underscored = underscoredIn(text).filter(

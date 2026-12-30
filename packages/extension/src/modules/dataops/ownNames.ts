@@ -68,7 +68,7 @@ export function withOwnNames(
         (a, b) => a.start - b.start,
       );
     },
-    loginOf: (login) => own.loginOf?.(login) ?? around.loginOf?.(login),
+    loginOf: (...read) => own.loginOf?.(...read) ?? around.loginOf?.(...read),
   };
 }
 
