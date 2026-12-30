@@ -36,9 +36,23 @@ export interface OwnRecordUpdated {
   errors: string[];
   /** Set on the answer of a record nothing was sent of: each of its fields holds a value by now. */
   nothingLeft?: true;
-  /** How many of its fields someone set since, which were left as they are. */
-  kept?: number;
+  /** Those of its fields someone set since, which were left as they are. */
+  kept?: readonly string[];
 }
+
+/** What the org took of `row`, an update answered `answer`; nothing when none of it went. */
+export function takenOf<R extends RowToFill>(
+  row: R,
+  answer: Pick<OwnRecordUpdated, 'success' | 'nothingLeft' | 'kept'> | undefined,
+): R | undefined {
+  if (!answer?.success || answer.nothingLeft) return undefined;
+  const { kept } = answer;
+  if (!kept) return row;
+  return Object.fromEntries(Object.entries(row).filter(([field]) => !kept.includes(field))) as R;
+}
+
+/** An answer as a writer gives it: what it says of a refusal stays as it is. */
+export type UpdateAnswered = Omit<OwnRecordUpdated, 'errors'> & { errors: readonly string[] };
 
 /** Sends one update of a run, held to `condition` where it can be, answered row by row. */
 export type SendUpdate<A> = (
@@ -75,12 +89,12 @@ export class OwnRecords {
   async update(
     objectApiName: string,
     rows: readonly RowToFill[],
-    send: SendUpdate<OwnRecordUpdated>,
+    send: SendUpdate<UpdateAnswered>,
     left: Pick<WhereLeft, 'asLeft' | 'matched'> = {},
   ): Promise<OwnRecordUpdated[]> {
     const copies = rows.map((row) => ({ ...row }));
-    const answers = new Map<RowToFill, OwnRecordUpdated>();
-    const keptOf = new Map<RowToFill, number>();
+    const answers = new Map<RowToFill, UpdateAnswered>();
+    const keptOf = new Map<RowToFill, string[]>();
     const not = (row: RowToFill, why: string): void => {
       answers.set(row, { id: String(row['Id']), success: false, errors: [why] });
     };
@@ -92,7 +106,7 @@ export class OwnRecords {
       org: this.org,
       kept: (row: RowToFill, field: string) => {
         this.keep(objectApiName, { Id: row['Id'], [field]: true });
-        keptOf.set(row, (keptOf.get(row) ?? 0) + 1);
+        keptOf.set(row, [...(keptOf.get(row) ?? []), field]);
       },
       ...left,
     };
@@ -129,7 +143,7 @@ export class OwnRecords {
     return copies.slice(0, answered).map((row) => {
       const kept = keptOf.get(row);
       const answer = answers.get(row) ?? { success: false, errors: ['The org gave no answer.'] };
-      return kept === undefined ? answer : { ...answer, kept };
+      return { ...answer, errors: [...answer.errors], ...(kept ? { kept } : {}) };
     });
   }
 

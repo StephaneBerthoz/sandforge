@@ -85,12 +85,16 @@ export function notSaidWhy(why: string): string {
 
 const isEmpty = (value: unknown): boolean => value === null || value === undefined || value === '';
 
+/** The answer the platform gives an invitee, who has given none. */
+const NOT_ANSWERED = 'New';
+
 /**
  * Whether a field holds what the platform leaves in a record it makes itself —
  * the role of an opportunity's contact, the relation of an event's invitee —:
- * nothing, or a box not ticked.
+ * nothing, a box not ticked, or an invitee's answer that has not come.
  */
-export const asThePlatformLeft = (held: unknown): boolean => isEmpty(held) || held === false;
+export const asThePlatformLeft = (held: unknown, field?: string): boolean =>
+  isEmpty(held) || held === false || (field === 'Status' && held === NOT_ANSWERED);
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
@@ -103,6 +107,21 @@ function same(a: unknown, b: unknown): boolean {
 
 /** The fields a row has left to give. */
 const fieldsOf = (row: RowToFill): string[] => Object.keys(row).filter((field) => field !== 'Id');
+
+/**
+ * {@link asThePlatformLeft} of records the run read before it writes to them,
+ * `readOf` each: what one nobody had written to held then is the platform's
+ * too, whatever the run's own calls have dated since.
+ */
+export function asThePlatformMade(
+  readOf: (id: unknown) => Readonly<Record<string, unknown>> | undefined,
+): NonNullable<WhereLeft['asLeft']> {
+  return (held, field, row) => {
+    if (asThePlatformLeft(held, field)) return true;
+    const read = readOf(row['Id']);
+    return read !== undefined && asMade(read) && same(held, read[field]);
+  };
+}
 
 /** Whether nobody wrote to a record since it was made, as its org says. */
 function asMade(record: Readonly<Record<string, unknown>>): boolean {

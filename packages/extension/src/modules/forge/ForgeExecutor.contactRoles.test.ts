@@ -21,6 +21,7 @@ import {
   answerContactRoles,
   secondsAfterItWentIn,
 } from '../../test/contactRoleReads.js';
+import { workedIn } from '../../test/datedTargetOrg.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -408,6 +409,41 @@ function pagedOrgs(tables: Record<string, FakeRow[]> = sourceRows()) {
 const copyOf = (target: ContactRoleOrg): string => String(target.tables['Opportunity'][0]['Id']);
 
 describe('ForgeExecutor, an opportunity sent with its primary contact', () => {
+  it('leaves the role someone gave its contact since the opportunity went in, and names it', async () => {
+    const { deps, target } = orgs();
+    const given = vi.fn();
+    const org = workedIn({ deps, rowsOf: (object) => target.tables[object] });
+    org.meanwhile.read = (soql) => {
+      // Once the run has looked for the roles of its opportunity, before it writes to one.
+      const [role] = target.tables['OpportunityContactRole'];
+      if (!role || given.mock.calls.length > 0 || !/ FROM OpportunityContactRole /.test(soql))
+        return;
+      given(role['Id']);
+      org.edit('OpportunityContactRole', String(role['Id']), { Role: 'Influencer' });
+    };
+
+    const summary = await new ForgeExecutor(org.deps).execute(
+      dealGraph(),
+      'src',
+      'tgt',
+      vi.fn(),
+      ROOTED_AT_THE_DEAL,
+    );
+
+    expect(target.tables['OpportunityContactRole']).toMatchObject([
+      { Role: 'Influencer', IsPrimary: true },
+    ]);
+    expect(summary.errors.flatMap((error) => error.valuesSetSince ?? [])).toEqual([
+      {
+        objectApiName: 'OpportunityContactRole',
+        field: 'Role',
+        count: 1,
+        recordIds: [given.mock.calls[0]?.[0]],
+      },
+    ]);
+    expect(finishedRunStatus(summary)).toBe('success');
+  });
+
   it("links the primary contact role to the one the platform writes with the opportunity, and gives it the source's role", async () => {
     const { deps, target } = orgs();
     const said: ForgeProgressEvent[] = [];

@@ -18,6 +18,8 @@ import { goesAgainByItsSender, tellOneMoreSend } from '../../../core/engine/same
 import { refusedByProxy } from '../../../core/common/orgNotReached.js';
 import { OrgConnectionError } from '../../../core/connection/OrgConnectionError.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
+import { OwnRecords } from '../../../core/common/ownRecords.js';
+import { SharedOrg } from '../../../test/sharedOrg.js';
 import { flagsNotKeptNote } from '../../../core/common/platformRecords.js';
 import { KeysAsRead, notLinkedNote } from '../uniquePersonalFields.js';
 import type { CleanedRecord } from './RecordCleaner.js';
@@ -1928,6 +1930,41 @@ describe('BatchWriter — relations the platform creates', () => {
       ]);
       expect(input.remapper.get('0RESRC1')).toBe('0REPLATFORM');
       expect(result).toMatchObject({ successCount: 0, linkedExistingCount: 1, failureCount: 0 });
+      expect(result.flagsNotKept).toBeUndefined();
+    });
+
+    it('leaves the answer someone gave for it since, and gives it the flag', async () => {
+      const org = new SharedOrg(1, 'EventRelation');
+      const [relation] = org.records.keys();
+      const own = new OwnRecords(org.query, org.clock);
+      const payload = {
+        EventId: '00UE',
+        RelationId: '003WHO',
+        IsInvitee: true,
+        Status: 'Accepted',
+      };
+      org.edit(relation, { IsInvitee: false, Status: 'Declined' });
+      const input = makeInput([], {
+        node: makeNode('EventRelation', 1),
+        records: [payload],
+        cleanedRecords: [
+          { source: { Id: '0RESRC1', ...payload }, cleaned: payload, nullifiedFks: [] },
+        ],
+        own,
+      });
+
+      const result = await new BatchWriter({
+        insertRecords: makeDeps().insertRecords,
+        queryRecords: async () => [{ Id: relation, EventId: '00UE', RelationId: '003WHO' }],
+        updateRecords: async (_org, _object, rows, held) =>
+          (await org.send(rows, held)).map((answer) => ({ id: relation, ...answer })),
+      }).writeNode(input);
+
+      expect(org.sent).toEqual([{ Id: relation, IsInvitee: true }]);
+      expect(org.records.get(relation)).toMatchObject({ IsInvitee: true, Status: 'Declined' });
+      expect(own.said().valuesSetSince).toEqual([
+        { objectApiName: 'EventRelation', field: 'Status', count: 1, recordIds: [relation] },
+      ]);
       expect(result.flagsNotKept).toBeUndefined();
     });
 

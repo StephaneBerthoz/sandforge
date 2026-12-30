@@ -36,7 +36,13 @@ import { ownersNamed } from './ownersInTarget.js';
 import { readsToTellOf } from './stages/contactsLeftOut.js';
 import { targetFieldSetsOf } from './stages/RecordCleaner.js';
 import type { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
-import { QUOTE_LINE_OBJECT } from './stages/SyncedQuoteLines.js';
+import {
+  OPPORTUNITY_OBJECT,
+  PAIRED_PRODUCT_FIELD,
+  QUOTE_FIELD,
+  QUOTE_LINE_OBJECT,
+  SYNCED_QUOTE_FIELD,
+} from './stages/SyncedQuoteLines.js';
 import { idsTheTargetLacks } from './stages/TargetHolds.js';
 
 /** The objects of the run, as its gate is told them. */
@@ -103,11 +109,30 @@ const READS_OF_THE_PLATFORMS_OWN: Readonly<Record<string, number>> = {
   ...Object.fromEntries(Object.keys(ACTIVITY_OF_RELATION).map((name) => [name, 1])),
 };
 
-/** The objects whose records the platform wrote take, in an update, what the source holds and they lack. */
-const GIVEN_THEIR_FIELDS: ReadonlySet<string> = new Set([
-  OPPORTUNITY_CONTACT_ROLE,
-  ACCOUNT_CONTACT_RELATION,
-]);
+/**
+ * What updates so many records the platform wrote: a call per list of them,
+ * what they hold read right before it, and the target's clock.
+ */
+function requestsToGive(records: number): number {
+  return records > 0 ? 2 * listsOf(records) + 1 : 0;
+}
+
+/**
+ * The quote lines the platform may have copied from the products of their
+ * opportunity, which are then given the fields it left out: those paired with
+ * one, under the quote an opportunity of the run syncs with. None of a run
+ * whose rows are counted: it sets the quote an opportunity syncs with last.
+ */
+function copiedLinesOf({ rows }: ObjectAtTheGate, objects: ObjectsAtTheGate): number {
+  const synced = new Set(
+    objects.flatMap((object) =>
+      object.objectApiName === OPPORTUNITY_OBJECT
+        ? object.rows.map((row) => row[SYNCED_QUOTE_FIELD]).filter(Boolean)
+        : [],
+    ),
+  );
+  return rows.filter((row) => row[PAIRED_PRODUCT_FIELD] && synced.has(row[QUOTE_FIELD])).length;
+}
 
 /** The statements that ask for so many ids. */
 function listsOf(ids: number): number {
@@ -162,8 +187,11 @@ function platformReadsOf(
     (READS_OF_THE_PLATFORMS_OWN[objectApiName] ?? 0) * lists +
     // The split types of the target.
     (objectApiName === OPPORTUNITY_SPLIT ? 1 : 0) +
-    // A role or a relation the platform wrote is given the fields it left out.
-    (GIVEN_THEIR_FIELDS.has(objectApiName) ? listsOf(byThePlatform) : 0)
+    // A role or a relation the platform wrote is given the fields it left out,
+    // the relation dated by the read that found it.
+    (objectApiName === ACCOUNT_CONTACT_RELATION ? listsOf(byThePlatform) : 0) +
+    (objectApiName === OPPORTUNITY_CONTACT_ROLE ? requestsToGive(byThePlatform) : 0) +
+    (objectApiName === QUOTE_LINE_OBJECT ? requestsToGive(copiedLinesOf(object, objects)) : 0)
   );
 }
 

@@ -6172,7 +6172,7 @@ export class FrozenDatasetLoader {
       outcomes.forEach((outcome, i) => {
         if (outcome.success) {
           // Minus its Id, and what someone set since, said apart.
-          pass.report.resolved += Object.keys(records[i]).length - 1 - (outcome.kept ?? 0);
+          pass.report.resolved += Object.keys(records[i]).length - 1 - (outcome.kept?.length ?? 0);
         } else {
           unresolved.push({
             objectApiName,

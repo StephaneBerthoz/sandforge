@@ -1,6 +1,7 @@
 /**
- * The target of `keptTargetOrg`, which dates what is written to it as an org
- * does, and lets a colleague work in it while a run writes.
+ * A target which dates what is written to it as an org does, and lets a
+ * colleague work in it while a run writes: that of `keptTargetOrg`, or any
+ * fake one of a clone (`workedIn`).
  *
  * It dates each write to its second and names who made it, answers those
  * columns with every row, and refuses alone, of an update held to a date, the
@@ -10,7 +11,11 @@
  */
 import { monotonicNow } from '../core/common/monotonic.js';
 import { CHANGED_SINCE_REFUSAL, type WriteCondition } from '../core/common/updateUnlessChanged.js';
-import type { InsertResult, UpdateResult } from '../modules/forge/ForgeExecutor.js';
+import type {
+  ForgeExecutorDeps,
+  InsertResult,
+  UpdateResult,
+} from '../modules/forge/ForgeExecutor.js';
 import { keptTargetOrg } from './keptTargetOrg.js';
 
 /** The user the run writes as, and the one who works in the target meanwhile. */
@@ -41,9 +46,23 @@ const BEGAN = Date.parse('2026-12-30T10:00:00.000Z');
 const toTheSecond = (at: number): string =>
   new Date(Math.floor(at / 1000) * 1000).toISOString().replace('Z', '+0000');
 
-/** See the module's comment. */
+/** A fake target of a clone, whose source is `src`. */
+export interface WorkedInOrg {
+  readonly deps: ForgeExecutorDeps;
+  /** Its records of an object, as it holds them. */
+  readonly rowsOf: (objectApiName: string) => Row[];
+}
+
+/** `keptTargetOrg`, a colleague working in it: see the module's comment. */
 export function datedTargetOrg(kept: Parameters<typeof keptTargetOrg>, meanwhile: Meanwhile = {}) {
-  const org = keptTargetOrg(...kept);
+  return workedIn(keptTargetOrg(...kept), meanwhile);
+}
+
+/**
+ * `org`, a colleague working in it. A record it made without being asked, as a
+ * platform does, is the run's, made when the org says or as the run began.
+ */
+export function workedIn<O extends WorkedInOrg>(org: O, meanwhile: Meanwhile = {}) {
   const origin = monotonicNow();
   const now = (): number => BEGAN + (monotonicNow() - origin);
   const stamps = new Map<string, Stamps>();
@@ -59,16 +78,34 @@ export function datedTargetOrg(kept: Parameters<typeof keptTargetOrg>, meanwhile
       LastModifiedById: by,
     });
   };
-  const modified = (id: string, by: string): void => {
-    const of = stamps.get(id);
-    if (!of) return made(id, by);
-    stamps.set(id, { ...of, LastModifiedDate: toTheSecond(now()), LastModifiedById: by });
+  /** Who wrote a record, and when: as `row` says, of one the org made itself. */
+  const stampsOf = (id: string, row: Readonly<Row> = {}): Stamps => {
+    const { CreatedDate: at = toTheSecond(BEGAN), CreatedById: by = RUN_USER } =
+      row as Partial<Stamps>;
+    return (
+      stamps.get(id) ?? {
+        CreatedDate: at,
+        CreatedById: by,
+        LastModifiedDate: at,
+        LastModifiedById: by,
+      }
+    );
   };
   const rowOf = (objectApiName: string, id: string): Row => {
     const row = org.rowsOf(objectApiName).find((one) => one['Id'] === id);
     if (!row) throw new Error(`No ${objectApiName} ${id} in the target`);
     return row;
   };
+  const modified = (objectApiName: string, id: string, by: string): void => {
+    stamps.set(id, {
+      ...stampsOf(id, rowOf(objectApiName, id)),
+      LastModifiedDate: toTheSecond(now()),
+      LastModifiedById: by,
+    });
+  };
+  const { queryRecords, queryPages, insertRecords, updateRecords } = org.deps;
+  const datedRows = (rows: readonly Row[]): Row[] =>
+    rows.map((row) => ({ ...row, ...stampsOf(String(row['Id']), row) }));
 
   return {
     ...org,
@@ -79,25 +116,36 @@ export function datedTargetOrg(kept: Parameters<typeof keptTargetOrg>, meanwhile
     /** Someone writes `values` to a record of the target: the colleague, unless said. */
     edit(objectApiName: string, id: string, values: Row, by = COLLEAGUE): void {
       Object.assign(rowOf(objectApiName, id), values);
-      modified(id, by);
+      modified(objectApiName, id, by);
     },
     deps: {
       ...org.deps,
       orgTime: async (): Promise<string> => new Date(now()).toISOString(),
       runningUser: async (): Promise<string> => RUN_USER,
       queryRecords: async (at: string, soql: string): Promise<Row[]> => {
-        const rows = await org.deps.queryRecords(at, soql);
+        const rows = await queryRecords(at, soql);
         if (at === 'src') return rows;
-        const dated = rows.map((row) => ({ ...row, ...stamps.get(String(row['Id'])) }));
+        const dated = datedRows(rows);
         meanwhile.read?.(soql);
         return dated;
       },
+      ...(queryPages
+        ? {
+            queryPages: async function* (at: string, soql: string) {
+              for await (const rows of queryPages(at, soql)) {
+                const dated = at === 'src' ? [...rows] : datedRows(rows);
+                if (at !== 'src') meanwhile.read?.(soql);
+                yield dated;
+              }
+            },
+          }
+        : {}),
       insertRecords: async (
         at: string,
         objectApiName: string,
         rows: Row[],
       ): Promise<InsertResult[]> => {
-        const answers = await org.deps.insertRecords(at, objectApiName, rows);
+        const answers = await insertRecords(at, objectApiName, rows);
         const ids = answers.filter(({ success }) => success).map(({ id }) => id);
         for (const id of ids) made(id, RUN_USER);
         meanwhile.inserted?.(objectApiName, ids);
@@ -111,17 +159,21 @@ export function datedTargetOrg(kept: Parameters<typeof keptTargetOrg>, meanwhile
       ): Promise<UpdateResult[]> => {
         meanwhile.updating?.(objectApiName, rows);
         heldTo.push({ objectApiName, since: condition?.unmodifiedSince });
-        const tooLate = (row: Row): boolean =>
-          condition !== undefined &&
-          Date.parse(stamps.get(String(row['Id']))?.LastModifiedDate ?? '') >
-            condition.unmodifiedSince;
+        const tooLate = (row: Row): boolean => {
+          const id = String(row['Id']);
+          const held = org.rowsOf(objectApiName).find((one) => one['Id'] === id);
+          return (
+            condition !== undefined &&
+            Date.parse(stampsOf(id, held).LastModifiedDate) > condition.unmodifiedSince
+          );
+        };
         const taken = rows.filter((row) => !tooLate(row));
         const answers =
-          taken.length > 0 ? await org.deps.updateRecords(at, objectApiName, taken) : [];
+          taken.length > 0 ? ((await updateRecords?.(at, objectApiName, taken)) ?? []) : [];
         const byRow = new Map(taken.map((row, i) => [row, answers[i]] as const));
         return rows.map((row) => {
           const answer = byRow.get(row);
-          if (answer?.success) modified(answer.id, RUN_USER);
+          if (answer?.success) modified(objectApiName, answer.id, RUN_USER);
           const { statusCode, message } = CHANGED_SINCE_REFUSAL;
           return (
             answer ?? {

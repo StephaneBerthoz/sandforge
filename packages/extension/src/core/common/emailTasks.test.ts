@@ -369,7 +369,8 @@ describe('giveTasksTheirFields', () => {
     expect(given).toEqual({ given: 201, without: [] });
     expect(send.mock.calls.map(([rows]) => rows.length)).toEqual([200, 1]);
     expect(told).toHaveBeenCalledTimes(201);
-    expect(emailTaskUpdates(201)).toBe(2);
+    // Each held to a read of its own, and all to the clock of the target.
+    expect([0, 1, 201].map(emailTaskUpdates)).toEqual([0, 3, 5]);
   });
 
   it('sends a task again without the fields refused, and names them', async () => {

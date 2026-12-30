@@ -139,7 +139,7 @@ export class RelationUpdates {
     update: NonNullable<ForgeExecutorDeps['updateRecords']>,
     targetOrgId: string,
     records: readonly Sent[],
-    run: { stopped: () => boolean },
+    run: { stopped: () => boolean; condition?: WriteCondition },
   ): Promise<RelationAnswer[]> {
     const { answers, stoppedBy } = await this.send(update, targetOrgId, records, run);
     return answers.map(

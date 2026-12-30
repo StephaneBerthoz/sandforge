@@ -46,6 +46,7 @@ import { asThePlatformLeft } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import {
   OwnRecords,
+  takenOf,
   type OwnRecordUpdated,
   type SendUpdate,
 } from '../../core/common/ownRecords.js';
@@ -2481,10 +2482,9 @@ export class SeedCloneHandler implements DomainHandler {
           linkedTo(OPPORTUNITY_CONTACT_ROLE),
           { asLeft: asThePlatformLeft },
         );
-        updates.forEach((sent, i) => {
-          if (answers[i]?.success && !answers[i].nothingLeft) {
-            contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[i], { sent });
-          }
+        updates.forEach((update, i) => {
+          const sent = takenOf(update, answers[i]);
+          if (sent) contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[i], { sent });
         });
         const refused = updates.flatMap((update, i) =>
           answers[i]?.success ? [] : [`${update.Id}: ${answers[i]?.errors[0] ?? 'not updated'}`],

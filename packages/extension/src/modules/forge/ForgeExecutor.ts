@@ -287,7 +287,7 @@ import {
   type StatusOwed,
 } from './stages/DraftStatuses.js';
 import { owedAsRead } from './stages/LookupsAsRead.js';
-import { leftAsSetIn } from './stages/LookupsLeftOwed.js';
+import { leftAsSetIn, valueSetByOthersNote } from './stages/LookupsLeftOwed.js';
 import type { LookedAtIn } from './stages/RetriedRows.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore, owedToThePass } from './stages/LookupsOwedAgain.js';
@@ -330,8 +330,9 @@ import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { rowsSent, type CalendarRowsNotSent } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { OrgToFill } from '../../core/common/fillWhereLeft.js';
+import { asThePlatformMade } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
+import { OwnRecords, takenOf } from '../../core/common/ownRecords.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import {
@@ -3166,8 +3167,8 @@ interface ExecutionState {
    * `ForgeExecutorDeps.runningUser`: see `writesAs`. Unset until asked.
    */
   writesAs?: Promise<string | undefined>;
-  /** See `ForgeExecutor.targetToFill`. */
-  targetToFill?: OrgToFill;
+  /** See `ForgeExecutor.ownRecords`. */
+  own?: OwnRecords;
   /**
    * The target's person account record types, read once a run: see
    * `personRecordTypesInTarget`. Unset until asked.
@@ -11405,7 +11406,7 @@ export class ForgeExecutor {
         state.shortOfRows.gaveStatus(object, id, status);
       },
       whereLeft: {
-        org: this.targetToFill(state),
+        org: this.ownRecords(state).org,
         leftAs: async (object) => (await this.lifecycleOf(state, object))?.draft,
       },
       ...(store
@@ -12208,6 +12209,7 @@ export class ForgeExecutor {
         ...lookupsHeldBackReports(state),
         ...inactiveOwnersReports(state),
         ...smallerCallsReports(state.splitting),
+        ...(state.own?.said().valuesSetSince ?? []).map(valueSetByOthersNote),
       ],
       truncatedObjects: [...state.truncatedObjects],
       ...cappedObjectsOf(state),
@@ -15257,6 +15259,7 @@ export class ForgeExecutor {
       rowOf.set(update, cleaned[index].cleaned);
     }
     if (updates.length === 0) return 0;
+    const copyOf = new Map([...copies.values()].map((copy) => [copy['Id'], copy]));
     const update = this.deps.updateRecords;
     const refused: string[] = [];
     let given = 0;
@@ -15269,13 +15272,21 @@ export class ForgeExecutor {
         continue;
       }
       try {
-        const answers = await update(state.targetOrgId, copied.objectApiName, call);
+        const answers = await this.ownRecords(state).update(
+          copied.objectApiName,
+          call,
+          (rows, held) => update(state.targetOrgId, copied.objectApiName, rows, held),
+          { asLeft: asThePlatformMade((id) => copyOf.get(id)) },
+        );
         call.forEach((row, i) => {
           const answer = answers[i];
-          if (answer?.success) {
+          const sent = takenOf(row, answer);
+          if (sent) {
             given++;
-            state.contactPoints?.wrote(copied.objectApiName, rowOf.get(row) ?? row, { sent: row });
-          } else refused.push(`${String(row['Id'])}: ${answer?.errors.join('; ') ?? 'no answer'}`);
+            state.contactPoints?.wrote(copied.objectApiName, rowOf.get(row) ?? row, { sent });
+          } else if (!answer?.success) {
+            refused.push(`${String(row['Id'])}: ${answer?.errors.join('; ') ?? 'no answer'}`);
+          }
         });
       } catch (err) {
         refused.push(`${call.length} not updated: ${extractErrorMessage(err)}`);
@@ -15312,9 +15323,12 @@ export class ForgeExecutor {
         ? {
             // The run undoes here what its own relations did: a stop waits for it.
             update: (records) =>
-              batchWriter.taskUpdates.sendAll(update, targetOrgId, records, {
-                stopped: () => false,
-              }),
+              this.ownRecords(state).update(TASK, records, (rows, condition) =>
+                batchWriter.taskUpdates.sendAll(update, targetOrgId, rows, {
+                  stopped: () => false,
+                  condition,
+                }),
+              ),
           }
         : {}),
       ...(deleteRecords ? { remove: (ids) => deleteRecords(targetOrgId, TASK, ids) } : {}),
@@ -15346,7 +15360,12 @@ export class ForgeExecutor {
         ...(update
           ? {
               update: (records) =>
-                batchWriter.taskUpdates.sendAll(update, targetOrgId, records, { stopped }),
+                this.ownRecords(state).update(TASK, records, (rows, condition) =>
+                  batchWriter.taskUpdates.sendAll(update, targetOrgId, rows, {
+                    stopped,
+                    condition,
+                  }),
+                ),
             }
           : {}),
         gave: (row, sent) =>
@@ -17985,19 +18004,19 @@ export class ForgeExecutor {
     return marksIn(store);
   }
 
-  /** The target, as the writes of the run that fill its own records in read them first; one a run. */
-  private targetToFill(state: ExecutionState): OrgToFill {
+  /** What updates the run's own records, each read first where it needs to be; one a run. */
+  private ownRecords(state: ExecutionState): OwnRecords {
     const { deps } = this;
     const { targetOrgId } = state;
     const { orgTime } = deps;
-    state.targetToFill ??= new OrgToFill(
+    state.own ??= new OwnRecords(
       // The tasks and events it archived among them. Named by its call: what
       // waits for a silent target hears it answer (`UnreachedCalls`).
       rowsHeldBy(deps, targetOrgId),
       new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {}),
       () => this.writesAs(state),
     );
-    return state.targetToFill;
+    return state.own;
   }
 
   /** The target, as what looks at the statuses of its records asks it. */
@@ -18009,7 +18028,7 @@ export class ForgeExecutor {
       oweStatus: (owed) => this.oweStatus(state, owed.objectApiName, owed.id, owed.status),
       stopped: () => this.isAborted,
       targetGone: () => this.target.gone,
-      toFill: this.targetToFill(state),
+      toFill: this.ownRecords(state).org,
     };
   }
 
@@ -18122,7 +18141,7 @@ export class ForgeExecutor {
   > {
     return {
       ...leftAsSetIn(state.store),
-      target: this.targetToFill(state),
+      target: this.ownRecords(state).org,
       onSetSince: (note) => void state.errors.push(note),
       onRefusedByFilter: (...lookup) => this.noteLeftEmptyByFilter(state, ...lookup),
       onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
@@ -20167,6 +20186,7 @@ export class ForgeExecutor {
               fieldInfos,
               creatableFields: effectiveCreatableSet,
               upsertMode: config.upsertMode,
+              own: this.ownRecords(state),
               writtenByTheRun: written,
               renamed: config.fieldMappings[node.objectApiName],
               // One key for every page of an object read page by page.

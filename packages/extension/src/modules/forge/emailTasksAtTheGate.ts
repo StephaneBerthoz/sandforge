@@ -44,8 +44,8 @@ function peopleOf(relations: readonly Row[]): Map<unknown, Set<unknown>> {
  * What it sends the target of rows in hand: whether the target holds the
  * people an email on a case is told of, when the run copies none of them; then,
  * of the tasks, the emails tied to their people, the task each email went in
- * with, the tasks of those people, which of them an email names, and the calls
- * that give them the source's fields.
+ * with, the tasks of those people, which of them an email names, and what
+ * gives them the source's fields (`emailTaskUpdates`).
  */
 export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
   const rowsOf = (name: string): readonly Row[] =>
@@ -100,16 +100,18 @@ export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
  * (`core/common/lateEmailTies.ts`). Of the emails: the task each names before
  * and what it holds, the one each names after, which of the first still stand,
  * whom each is tied to, the tasks Salesforce wrote and what those given hold,
- * the update and the insert that put them right. Of their people: the tasks
+ * the same right before the update, that update and the insert that put them
+ * right. Of their people: the tasks
  * written since, which email names each, those that stood already, which of
  * these another email names, who changed the second ones, their delete, and
- * which tasks the run is to write again; and who the run writes as, once.
+ * which tasks the run is to write again; and who the run writes as and the
+ * target's clock, once each.
  *
  * @param emails - The emails tied late.
  * @param ties - Their relations that name somebody.
  */
 export const lateTieRequests = (emails: number, ties: number): number =>
-  emails === 0 ? 0 : 9 * listsOf(emails) + 7 * listsOf(ties) + 1;
+  emails === 0 ? 0 : 10 * listsOf(emails) + 7 * listsOf(ties) + 2;
 
 /** The same, of rows in hand: the emails its relations tie that the run does not write itself. */
 export function lateTieRequestsOf(objects: ObjectsAtTheGate): number {

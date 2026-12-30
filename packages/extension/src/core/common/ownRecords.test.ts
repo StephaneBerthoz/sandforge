@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { idOf, manager, SharedOrg } from '../../test/sharedOrg.js';
 import { asThePlatformLeft, notSaidWhy, type RowToFill } from './fillWhereLeft.js';
-import { HELD_AT_MOST, OwnRecords } from './ownRecords.js';
+import { HELD_AT_MOST, OwnRecords, takenOf } from './ownRecords.js';
 import type { WriteCondition } from './updateUnlessChanged.js';
 
 const owing = (count: number): RowToFill[] =>
@@ -29,7 +29,7 @@ describe('the updates of a run to its own records', () => {
       ],
     });
     expect(answers.filter((answer) => answer.nothingLeft || answer.kept)).toEqual([
-      { id: idOf(2), success: true, errors: [], nothingLeft: true, kept: 1 },
+      { id: idOf(2), success: true, errors: [], nothingLeft: true, kept: ['ReportsToId'] },
     ]);
     expect(rows).toEqual(owing(450));
     expect(org.asked).toHaveLength(3);
@@ -63,7 +63,7 @@ describe('the updates of a run to its own records', () => {
     });
 
     expect(org.sent).toEqual([roles[0]]);
-    expect(answers.map(({ kept }) => kept)).toEqual([undefined, 1]);
+    expect(answers.map(({ kept }) => kept)).toEqual([undefined, ['Role']]);
     expect(own.said().valuesSetSince).toEqual([
       { objectApiName: 'OpportunityContactRole', field: 'Role', count: 1, recordIds: [idOf(2)] },
     ]);
@@ -100,4 +100,17 @@ describe('the updates of a run to its own records', () => {
     expect(await ownOf(org).update('Contact', [], sendTo(org))).toEqual([]);
     expect(org.asked).toEqual([]);
   });
+});
+
+it('says what the org took of a row: all of it, what nobody had set, or nothing', () => {
+  const row = { Id: idOf(1), Role: 'Buyer', IsPrimary: true };
+  expect(takenOf(row, { success: true })).toBe(row);
+  expect(takenOf(row, { success: true, kept: ['Role'] })).toEqual({ Id: idOf(1), IsPrimary: true });
+  expect(takenOf(row, { success: true, nothingLeft: true, kept: ['Role', 'IsPrimary'] })).toBe(
+    undefined,
+  );
+  expect([takenOf(row, { success: false }), takenOf(row, undefined)]).toEqual([
+    undefined,
+    undefined,
+  ]);
 });

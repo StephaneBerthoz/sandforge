@@ -24,6 +24,7 @@
 import type { LinkedWithoutField } from '@sandforge/shared';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
 import { EMAIL_RELATION, TIED_TO, hasTheListOf, untiedRelations } from './emailRelations.js';
+import { takenOf } from './ownRecords.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from './platformRecords.js';
 import { sameValue } from './sameValue.js';
 import { assertSoqlIdentifier, assertSoqlWhere, sanitizeSoqlValue } from './soqlValidator.js';
@@ -322,9 +323,13 @@ export async function emailTasksOfTheTarget(
   return [...ofThePeople, ...others];
 }
 
-/** The requests that give so many linked tasks their fields. */
+/**
+ * The requests that give so many linked tasks their fields: an update a call,
+ * what the tasks of the call hold right before it (`OwnRecords.update`), and
+ * once the target's clock.
+ */
 export function emailTaskUpdates(tasks: number): number {
-  return Math.ceil(tasks / TASKS_PER_UPDATE);
+  return tasks > 0 ? 2 * Math.ceil(tasks / TASKS_PER_UPDATE) + 1 : 0;
 }
 
 /**
@@ -443,6 +448,10 @@ export interface TaskAnswer {
   success: boolean;
   errors: readonly string[];
   errorDetails?: readonly SaveErrorDetail[];
+  /** Set where nothing was sent of it: someone gave each of its fields a value since. */
+  nothingLeft?: true;
+  /** Those of its fields someone set since, left as they are. */
+  kept?: readonly string[];
 }
 
 /** What giving the linked tasks the source's fields came to. */
@@ -521,8 +530,10 @@ export async function giveTasksTheirFields(
       call.forEach((record, i) => {
         const answer = answers[i];
         if (answer?.success) {
+          const sent = takenOf(record, answer);
+          if (!sent) return;
           given++;
-          told(record.Id, record);
+          told(record.Id, sent);
           return;
         }
         // A call cut short by a stop answers for the tasks it reached alone.

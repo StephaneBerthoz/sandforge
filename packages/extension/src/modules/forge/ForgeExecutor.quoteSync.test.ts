@@ -13,6 +13,7 @@ import type {
   UpdateResult,
 } from './ForgeExecutor.js';
 import { finishedRunStatus } from './runResult.js';
+import { workedIn } from '../../test/datedTargetOrg.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import { writePathOrderDefects, type WritePathStep } from '../checkpoint/beforeRunCheckpoint.js';
@@ -362,6 +363,40 @@ describe('ForgeExecutor, the lines of a quote that syncs with its opportunity', 
     expect(summary.errors).toEqual([]);
     expect(finishedRunStatus(summary)).toBe('success');
   });
+
+  it.each([
+    ['before the run looked at it', ' FROM QuoteLineItem WHERE Id IN '],
+    ['after it did', 'OpportunityLineItemId IN'],
+  ])(
+    'leaves what someone wrote on a copy of the platform’s %s, and names it',
+    async (when, statement) => {
+      const { deps, target } = orgs();
+      const org = workedIn({ deps, rowsOf: (object) => (target[object] ??= []) });
+      const edited: string[] = [];
+      const edit = (): void => {
+        const line = target.QuoteLineItem?.find(({ Description }) => Description === 'Desk');
+        if (!line || edited.length > 0) return;
+        edited.push(String(line.Id));
+        org.edit('QuoteLineItem', edited[0], { Engraving__c: 'Walnut' });
+      };
+      if (when === 'after it did') {
+        org.meanwhile.read = (soql) => (soql.includes(statement) ? edit() : undefined);
+      } else
+        org.meanwhile.inserted = (object) =>
+          object === 'OpportunityLineItem' ? edit() : undefined;
+
+      const { summary } = await run(org.deps);
+
+      expect(linesOfTheQuote(target)).toEqual([
+        { product: 'Desk', engraving: 'Walnut' },
+        { product: 'Chair', engraving: null },
+      ]);
+      expect(summary.errors.flatMap((error) => error.valuesSetSince ?? [])).toEqual([
+        { objectApiName: 'QuoteLineItem', field: 'Engraving__c', count: 1, recordIds: edited },
+      ]);
+      expect(finishedRunStatus(summary)).toBe('success');
+    },
+  );
 
   it('maps each source line onto its copy, as a line the run created: what points at it points at the copy, and a removal takes it back', async () => {
     const { deps, target } = orgs();

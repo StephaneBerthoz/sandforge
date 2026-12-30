@@ -112,6 +112,8 @@ import {
   type FlagsNotKept,
   type LeftToThePlatform,
 } from '../../../core/common/platformRecords.js';
+import { asThePlatformLeft } from '../../../core/common/fillWhereLeft.js';
+import type { OwnRecords } from '../../../core/common/ownRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../../core/common/recordsHeldByKey.js';
 import { logger } from '../../../logger.js';
 import {
@@ -344,6 +346,12 @@ export interface WriteNodeInput {
   creatableFields: ReadonlySet<string>;
   /** Insert vs upsert behaviour for this execution. */
   upsertMode: 'auto' | 'off';
+  /**
+   * What updates the records of the run once they are in, each value only where
+   * its record still holds what was left there: the flags of the relations the
+   * platform made. Absent, those updates go as they are.
+   */
+  own?: OwnRecords;
   /**
    * The fields, under the names the rows go under, whose value the run writes
    * itself on this node: those a method anonymizes, the personal key of an
@@ -3485,7 +3493,15 @@ export class BatchWriter {
       objectApiName,
       rows,
       (field) => described?.find((f) => f.name === field)?.updateable !== false,
-      (records) => update(targetOrgId, objectApiName, records),
+      (records) =>
+        input.own
+          ? input.own.update(
+              objectApiName,
+              records,
+              (rows, held) => update(targetOrgId, objectApiName, rows, held),
+              { asLeft: asThePlatformLeft },
+            )
+          : update(targetOrgId, objectApiName, records),
       input.stopped,
     );
   }

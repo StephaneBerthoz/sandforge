@@ -106,7 +106,19 @@ describe('what a clone reads of its target as it writes', () => {
 
   it('counts the roles the platform writes itself: found, then given their fields', async () => {
     const role: AtTheGate = { ...rows('OpportunityContactRole', 0), leftOut: { byThePlatform: 1 } };
-    expect(await readsOf([role])).toBe(2);
+    // One read finds them, one says what they hold right before the update, which the target's clock dates.
+    expect(await readsOf([role])).toBe(1 + 3);
+  });
+
+  it('counts the quote lines the platform copies as a quote syncs, given their fields', async () => {
+    const synced: AtTheGate = rows('Opportunity', 1, { SyncedQuoteId: 'its quote' });
+    const paired = { OpportunityLineItemId: 'a product', QuoteId: 'its quote' };
+    const lines = rows('QuoteLineItem', 201, paired);
+    const others = rows('QuoteLineItem', 201, { ...paired, QuoteId: 'another' });
+
+    expect(await readsOf([synced, lines])).toBe(1 + 2 + 2 + 5);
+    expect(await readsOf([synced, others])).toBe(1 + 2 + 2);
+    expect(await readsOf([rows('Opportunity', 1), lines])).toBe(1 + 2 + 2);
   });
 
   it('counts the relations the platform writes with the contacts: found, then given their fields', async () => {
@@ -159,8 +171,9 @@ describe('what a clone reads of its target as it writes', () => {
     const task = rows('Task', 1, { Id: '00T1' });
     const onACase = rows('EmailMessage', 1, { ...email, ParentId: '500A' });
     expect(await readsOf([task, onACase])).toBe(2);
-    // Else Salesforce writes one: named by its email, read, and given its fields.
-    expect(await readsOf([task, rows('EmailMessage', 1, email)])).toBe(2 + 3);
+    // Else Salesforce writes one: named by its email, read, and given its fields
+    // once it is read again, by the target's clock.
+    expect(await readsOf([task, rows('EmailMessage', 1, email)])).toBe(2 + 5);
   });
 
   it('counts whom the relations of its emails name beside its rows, by object, and what the target holds of the emails', async () => {

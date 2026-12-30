@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { COLLEAGUE, dated, idOf, manager, NINE, RUN, SharedOrg } from '../../test/sharedOrg.js';
 import {
   asThePlatformLeft,
+  asThePlatformMade,
   FILLED_PER_CALL,
   fillWhereLeft,
   whatIsLeftToFill,
@@ -211,12 +212,27 @@ it('waits for the second under way to be over, once a run is about to read what 
 });
 
 it('takes what the platform leaves in a record of its own for nothing: no value, or a box not ticked', () => {
-  expect([null, undefined, '', false, true, 'Buyer'].map(asThePlatformLeft)).toEqual([
+  expect(
+    [null, undefined, '', false, true, 'Buyer'].map((held) => asThePlatformLeft(held)),
+  ).toEqual([true, true, true, true, false, false]);
+});
+
+it('takes for the platform’s what a record nobody had written to held when the run read it, and no more', () => {
+  const made = { CreatedDate: dated(NINE), LastModifiedDate: dated(NINE), Quantity: 2 };
+  const reads: Record<string, Record<string, unknown>> = {
+    [idOf(1)]: made,
+    [idOf(2)]: { ...made, LastModifiedDate: dated(NINE + 60_000) },
+  };
+  const asLeft = asThePlatformMade((id) => reads[String(id)]);
+  const left = (n: number, held: unknown): boolean => asLeft(held, 'Quantity', { Id: idOf(n) });
+
+  expect([left(1, 2), left(1, 3), left(1, null)]).toEqual([true, false, true]);
+  expect([left(2, 2), left(3, 2), left(3, false)]).toEqual([false, false, true]);
+});
+
+it('takes for the platform’s the answer of an invitee that has not come', () => {
+  expect([asThePlatformLeft('New', 'Status'), asThePlatformLeft('New', 'Name')]).toEqual([
     true,
-    true,
-    true,
-    true,
-    false,
     false,
   ]);
 });

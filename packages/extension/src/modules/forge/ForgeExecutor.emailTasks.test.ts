@@ -14,6 +14,7 @@ import type {
   ForgeProgressEvent,
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
+import { workedIn } from '../../test/datedTargetOrg.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
@@ -170,6 +171,8 @@ interface Over {
   stopsAfter?: string;
   /** Whether the run is given nothing to delete with. */
   keeps?: boolean;
+  /** What someone types on a task of the target once the run has looked at it. */
+  typed?: Record<string, unknown>;
 }
 
 /** The run of `graph` from a source of `tables`: what the target holds, and what was said. */
@@ -198,8 +201,9 @@ async function run(over: Over = {}) {
       if (asked.told) asked.after++;
       return target.query(soql);
     }),
-    queryPages: async function* (_org: string, soql: string) {
-      yield read(soql);
+    queryPages: async function* (org: string, soql: string) {
+      if (org !== 'src' && asked.told) asked.after++;
+      yield org === 'src' ? read(soql) : target.query(soql);
     },
     countRecords: vi.fn(async (_org: string, soql: string) => read(soql).length),
     insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) => {
@@ -220,7 +224,16 @@ async function run(over: Over = {}) {
       ? {}
       : { deleteRecords: vi.fn(async (_org, _object, ids) => target.remove(ids)) }),
   } satisfies ForgeExecutorDeps;
-  const executor = new ForgeExecutor(deps);
+  const org = workedIn({ deps, rowsOf: (object) => target.tables[object] ?? [] });
+  const { typed } = over;
+  const typedOn: string[] = [];
+  org.meanwhile.read = (soql) => {
+    const task = target.tables['Task'].find((row) => / FROM Task /.test(soql) && row['Id']);
+    if (!typed || !task || typedOn.length > 0) return;
+    typedOn.push(String(task['Id']));
+    org.edit('Task', typedOn[0], typed);
+  };
+  const executor = new ForgeExecutor(typed ? org.deps : deps);
   const summary = await executor.execute(drawn, 'src', 'tgt', (event) => events.push(event), {
     ...(options.stream ? {} : { rootRecordId: CASE, rootObjectApiName: 'Case' }),
     ...options,
@@ -231,7 +244,7 @@ async function run(over: Over = {}) {
   });
   const line = (object: string): string =>
     events.filter((e) => e.objectName === object).at(-1)?.message ?? '';
-  return { summary, target, line, asked };
+  return { summary, target, line, asked, typedOn };
 }
 
 const saidOf = ({ errors }: Awaited<ReturnType<typeof run>>['summary']): string =>
@@ -257,6 +270,20 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     expect(line('Task')).toContain(
       "2 written by the platform with their email, 2 given the source's fields they lacked",
     );
+  });
+
+  it('keep what someone typed on one since the platform wrote it, and the run names it', async () => {
+    const { summary, target, typedOn } = await run({ typed: { Description: 'Handled by phone' } });
+
+    const task = target.tables['Task'].find(({ Id: id }) => id === typedOn[0]);
+    expect(task).toMatchObject({ Description: 'Handled by phone' });
+    expect(summary.errors.flatMap(({ valuesSetSince }) => valuesSetSince ?? [])).toContainEqual({
+      objectApiName: 'Task',
+      field: 'Description',
+      count: 1,
+      recordIds: typedOn,
+    });
+    expect(summary.failedCount).toBe(0);
   });
 
   it('are the two of the source in a clone of whole tables, read page by page', async () => {
@@ -323,8 +350,8 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     // One call gives the two their fields.
     expect(target.updated['Task']).toHaveLength(2);
     // At most: it counts the addresses of whom the relations name, which these
-    // hold already.
-    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1);
+    // hold already, and the clock of a target which tells none here.
+    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1 + 1);
   });
 
   it.each(['EmailMessage', 'EmailMessageRelation'])(
@@ -597,11 +624,12 @@ describe('the tasks of an email a clone ties to its contacts', () => {
         `${twice} deleted: the run retried had written them already.`,
       );
       // The gate announced the most it could ask: nothing was given nor made again here,
-      // and who changed the tasks it deletes is asked where the org is reached.
+      // nor read before it was, and who changed the tasks it deletes is asked where the
+      // org is reached.
       if (source['Case'].length > 0) {
         const more = (asked.told?.writeReads ?? 0) - asked.after;
         expect(more).toBeGreaterThanOrEqual(0);
-        expect(more).toBeLessThanOrEqual(14);
+        expect(more).toBeLessThanOrEqual(16);
       }
     },
   );

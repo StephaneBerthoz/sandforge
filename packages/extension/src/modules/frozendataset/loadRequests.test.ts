@@ -52,7 +52,7 @@ describe('the API requests of a Frozen load', () => {
     // names and what it holds, three reads each, the emails tied to the people
     // of the tasks and the tasks of these people, three each, the task each of
     // those emails names and which email names the others, five each, and
-    // three updates.
+    // three updates, each after a read of what it updates, and the clock.
     const inserts = [
       { objectApiName: 'Task', rows: 450 },
       { objectApiName: 'EmailMessageRelation', rows: 900 },
@@ -62,7 +62,7 @@ describe('the API requests of a Frozen load', () => {
 
     expect(
       loadRequestsEstimate({ inserts: [...inserts, emails], threshold: 10_000 }) - without,
-    ).toBe(3 + 1 + 3 + (3 + 3) + (3 + 3) + (5 + 5) + 3);
+    ).toBe(3 + 1 + 3 + (3 + 3) + (3 + 3) + (5 + 5) + (3 + 3 + 1));
   });
 
   it('counts, of emails it looks for by a key, what puts their tasks right once it ties them', () => {
@@ -72,9 +72,10 @@ describe('the API requests of a Frozen load', () => {
     ];
     const without = loadRequestsEstimate({ inserts, threshold: 10_000 });
 
-    // Nine calls per 200 emails, seven per 200 of those they are tied to, and who the load is.
+    // Ten calls per 200 emails, seven per 200 of those they are tied to, who the load is and
+    // the target's clock.
     expect(loadRequestsEstimate({ inserts, threshold: 10_000, emailsKeyed: true }) - without).toBe(
-      9 * 2 + 7 * 3 + 1,
+      10 * 2 + 7 * 3 + 2,
     );
   });
 

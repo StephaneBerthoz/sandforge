@@ -25,7 +25,7 @@ const KIM = id('003', 1);
 const LEE = id('003', 2);
 
 describe('emailTaskRequestsOf', () => {
-  it('counts the emails tied to its people, what each names, their tasks, whose each is, and one update', () => {
+  it('counts the emails tied to its people, what each names, their tasks, whose each is, and one update, each held to a read right before it', () => {
     const { email: one, relations, tasks } = email(1, [KIM, LEE]);
 
     expect(
@@ -37,19 +37,19 @@ describe('emailTaskRequestsOf', () => {
           Task: tasks,
         }),
       ),
-    ).toBe(5);
+    ).toBe(4 + 3);
   });
 
   it('counts whether the target holds the people the run copies none of', () => {
     const { email: one, relations, tasks } = email(1, [KIM]);
     const objects = { EmailMessage: [one], EmailMessageRelation: relations };
 
-    expect(emailTaskRequestsOf(holding({ ...objects, Task: tasks }))).toBe(1 + 5);
+    expect(emailTaskRequestsOf(holding({ ...objects, Task: tasks }))).toBe(1 + 7);
     // Of a user alone: the task its email names, of somebody else, is read by itself.
     const ofAUser = [{ EmailMessageId: one.Id, RelationId: id('005', 1) }];
     expect(
       emailTaskRequestsOf(holding({ ...objects, EmailMessageRelation: ofAUser, Task: tasks })),
-    ).toBe(1 + 5);
+    ).toBe(1 + 7);
   });
 
   it('counts the read of a task its email names, of nobody the email is told of', () => {
@@ -65,7 +65,7 @@ describe('emailTaskRequestsOf', () => {
           Task: [task],
         }),
       ),
-    ).toBe(1 + 1 + 1);
+    ).toBe(1 + 1 + 3);
   });
 
   it('counts two hundred to a request, and nothing of a run that writes no email', () => {
@@ -80,7 +80,7 @@ describe('emailTaskRequestsOf', () => {
           Task: many.flatMap((one) => one.tasks),
         }),
       ),
-    ).toBe(5 * 2);
+    ).toBe(4 * 2 + 2 * 2 + 1);
     expect(emailTaskRequestsOf(holding({ Task: email(1, [KIM]).tasks }))).toBe(0);
   });
 });
@@ -90,12 +90,14 @@ describe('emailTaskRequestsOfThePlan', () => {
     Object.entries(rows).map(([objectApiName, of]) => ({ objectApiName, rows: of }));
 
   it('counts, of tasks counted, no more than Salesforce writes with the emails and their relations', () => {
-    expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000, EmailMessage: 1_200 }))).toBe(2 * 6 + 6);
+    expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000, EmailMessage: 1_200 }))).toBe(
+      2 * 6 + 2 * 6 + 1,
+    );
     expect(
       emailTaskRequestsOfThePlan(
         plan({ Task: 3_000, EmailMessage: 1_200, EmailMessageRelation: 2_000 }),
       ),
-    ).toBe(2 * 6 + 2 * 15 + 2 * 10 + 15);
+    ).toBe(2 * 6 + 2 * 15 + 2 * 10 + 2 * 15 + 1);
     expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000 }))).toBe(0);
     expect(emailTaskRequestsOfThePlan(plan({ EmailMessage: 1_200 }))).toBe(0);
   });
@@ -109,7 +111,7 @@ describe('the emails a Retry ties that the run it retries wrote', () => {
   ];
 
   it('count what tells the tasks of the emails tied from those that stood, and what puts them right', () => {
-    expect(lateTieRequestsOf(retrying(1))).toBe(9 + 7 + 1);
+    expect(lateTieRequestsOf(retrying(1))).toBe(10 + 7 + 2);
     // Written by this run, or by none before it.
     expect(lateTieRequestsOf(retrying(1, [one]))).toBe(0);
     expect(lateTieRequestsOf(retrying(0))).toBe(0);
@@ -120,7 +122,7 @@ describe('the emails a Retry ties that the run it retries wrote', () => {
       { objectApiName: 'EmailMessage', rows: 0, leftOut: { writtenBefore: 1_000 } },
       { objectApiName: 'EmailMessageRelation', rows: 201 },
     ];
-    expect(emailTaskRequestsOfThePlan(plan)).toBe(9 * 2 + 7 * 2 + 1);
+    expect(emailTaskRequestsOfThePlan(plan)).toBe(10 * 2 + 7 * 2 + 2);
     expect(emailTaskRequestsOfThePlan([{ objectApiName: 'EmailMessage', rows: 0 }, plan[1]])).toBe(
       0,
     );
