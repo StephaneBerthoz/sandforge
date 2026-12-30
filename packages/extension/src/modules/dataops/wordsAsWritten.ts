@@ -127,10 +127,23 @@ export class WordsAsWritten {
    * @param text - Its spaces and hyphens written as such (`withPlainSeparators`).
    */
   *in(text: string): Generator<{ index: number; found: string }> {
+    for (const { index, found, isWritten } of this.anyIn(text)) {
+      if (isWritten) yield { index, found };
+    }
+  }
+
+  /**
+   * Where a text holds it, or, for a value of a single word, the same letters
+   * with other accents: another word of the language as often, "la cote" for
+   * Côté, and the value beside another name of its record, "rene cote".
+   *
+   * @param text - As {@link in} takes it.
+   */
+  *anyIn(text: string): Generator<{ index: number; found: string; isWritten: boolean }> {
     if (this.value === '') return;
     this.pattern ??= patternOf(this.value);
     for (const { index, 0: found } of text.matchAll(this.pattern)) {
-      if (this.several || this.isWritten(found)) yield { index, found };
+      yield { index, found, isWritten: this.several || this.isWritten(found) };
     }
   }
 

@@ -62,11 +62,13 @@
 
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
-import { encodedRead } from './encodedText.js';
+import { encodedRead, inALink } from './encodedText.js';
 import { namesThemAgain } from './firstNameAgain.js';
 import { namesThemAlone } from './firstNameAlone.js';
-import { isFirstNameField, isMiddleNameField } from './firstNameFields.js';
-import { isFullName, wordsInLinks } from './namesInLinks.js';
+import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
+import { disguisedAddressesIn } from './disguisedAddresses.js';
+import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import { wordsOfAFirstName } from './runNames.js';
 import {
@@ -95,6 +97,7 @@ import {
 import { changed, type Change } from './textReading.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
+import { joinedRead, withWordsCut } from './wordsCut.js';
 
 /**
  * A French social security number of fifteen characters, its key included,
@@ -126,6 +129,8 @@ interface Span {
    * and gives the same number to every layout of those it reads.
    */
   digits?: string;
+  /** For an address written so that no machine reads it, "zq (at) acme.example": the address. */
+  address?: string;
 }
 
 /** Whether a French social security number's key is the one its first thirteen characters give. */
@@ -190,6 +195,10 @@ const wordsIn = once(({ original }) => wordsOf(original));
 /** Whether a value is of several words, "Marie Dupont": what a link that holds it is about. */
 const isOfSeveralWords = once(({ original }) => /\S\s+\S/.test(original.trim()));
 
+/** Whether a value is an email address. */
+const isAnAddress = ({ original }: KnownValue): boolean =>
+  original.includes('@') && /^\s*[^\s@]+@[^\s@]+\s*$/.test(original);
+
 /** Whether a value holds the digits of a phone, eight or more. */
 const holdsANumber = once(({ original }) => original.replace(/\D/g, '').length >= 8);
 
@@ -248,6 +257,9 @@ function besideName(text: string, start: number, end: number, from: number, to: 
     !(/\S/.test(between) && TITLE_AFTER.test(text.slice(end, end + BESIDE_REACH)))
   );
 }
+
+/** Where a name stands, start and end, and whether with the accents of its field, or with none and a capital. */
+type Stretch = [start: number, end: number, isWritten: boolean];
 
 /** A name of the record a first or a middle name is looked for beside. */
 interface NameBeside {
@@ -316,13 +328,21 @@ function provenSpans(
 ): Span[] {
   const spans: Span[] = [];
   const links = linksOf(text);
+  const plain = withoutAccents(text);
   const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
   for (const { 0: address, index } of text.matchAll(EMAIL_IN_TEXT)) {
-    if (!isPartOfAHost(text, links, index))
+    if (!isPartOfAHost(text, links, index)) {
       spans.push({ start: index, end: index + address.length });
+    }
+  }
+  const ownAddresses = new Map(
+    known.filter(isAnAddress).map(({ original }) => [original.trim().toLowerCase(), true]),
+  );
+  for (const { start, end, address } of disguisedAddressesIn(text, ownAddresses, plain)) {
+    if (!inLink(start)) spans.push({ start, end, address });
   }
   for (const value of addresses) {
     for (const [start, end] of addressesIn(text, value.original)) {
@@ -332,24 +352,17 @@ function provenSpans(
   // A last name alone, and the first name beside it, after what the record
   // itself holds there: its middle name, the company of that name.
   const alone: Span[] = [];
+  const joined = namesJoinedIn(text, plain, links, known, field, run);
   if (run) {
     const apart = [...spans.map(({ start, end }) => [start, end] as const), ...links];
+    // Nor where an underscore joins two of them: read on, the second would
+    // begin another, "astrid_lindqvist, astrid".
+    apart.push(...joined.map(({ start, end }) => [start, end] as const));
     for (const { start, end, replacement, last, beside } of run.foundIn(text, apart)) {
       (last === undefined && !beside ? spans : alone).push({ start, end, token: replacement });
     }
   }
-  for (const { start, end, replacement } of wordsInLinks(text, links, (words) => [
-    ...known.filter(isOfSeveralWords).flatMap((value) =>
-      Array.from(wordsIn(value).in(words), ({ index, found }) => ({
-        start: index,
-        end: index + found.length,
-        replacement: replacementOf(value),
-      })),
-    ),
-    ...(run?.foundIn(words, []).filter(isFullName) ?? []),
-  ])) {
-    spans.push({ start, end, token: replacement });
-  }
+  spans.push(...joined);
   const ibans = ibansOf(text);
   for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
   const nirs = [...text.matchAll(NIR_WITH_KEY)]
@@ -380,21 +393,30 @@ function provenSpans(
   }
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
-  const plain = withoutAccents(text);
+  // A name with other accents than its field's, "rene cote" of René Côté, is
+  // another word of the language alone, and the name beside another of them.
+  const stretchesOf = (name: WordsAsWritten): Stretch[] =>
+    name.mayStandIn(plain)
+      ? [...name.anyIn(text)].map(({ index, found, isWritten }) => [
+          index,
+          index + found.length,
+          isWritten,
+        ])
+      : [];
+  const given = givenNames.flatMap((value) => stretchesOf(wordsIn(value)));
   for (const value of words) {
-    if (!wordsIn(value).mayStandIn(plain)) continue;
     const saysAWord = saysAWordOf(value);
-    for (const { index, found } of wordsIn(value).in(text)) {
-      if (!saysAWord?.(text, index, index + found.length)) add(index, found.length);
+    for (const [start, end, isWritten] of stretchesOf(wordsIn(value))) {
+      const isTheirs = isWritten
+        ? !saysAWord?.(text, start, end)
+        : saysAWord !== undefined &&
+          given.some(([from, to]) => besideName(text, start, end, from, to));
+      if (isTheirs) add(start, end - start, isWritten ? undefined : replacementOf(value));
     }
   }
   // A first or a middle name beside another of the record's names, each the
   // other's among them, or where it names the person alone: a common word —
   // "Dean" — took "Dean of Students" for the record's.
-  const stretchesOf = (name: WordsAsWritten): Array<[number, number]> =>
-    name.mayStandIn(plain)
-      ? [...name.in(text)].map(({ index, found }) => [index, index + found.length])
-      : [];
   const others = (givenNames.length > 0 ? names : []).map((other) => ({
     ...other,
     found: stretchesOf(wordsOf(other.name)),
@@ -409,19 +431,21 @@ function provenSpans(
     );
     const stretches = stretchesOf(wordsIn(value));
     const theirs = stretches.filter(
-      ([start, end]) =>
+      ([start, end, isWritten]) =>
         // A field that holds the name alone, a nickname or a name in use: the
         // person's, whatever the word.
         (isBare(text.slice(0, start)) && isBare(text.slice(end))) ||
         beside.some(([from, to]) => besideName(text, start, end, from, to)) ||
-        (readAlone && namesThemAlone(text, start, end)),
+        (isWritten && readAlone && namesThemAlone(text, start, end)),
     );
     // Named once, they are named again in lower case: "Rémi: the rémi file".
     const again = theirs.length > 0 && readAlone ? stretches : [];
-    for (const [start, end] of again) {
-      if (namesThemAgain(text, start, end)) add(start, end - start);
+    for (const [start, end, isWritten] of again) {
+      if (isWritten && namesThemAgain(text, start, end)) add(start, end - start);
     }
-    for (const [start, end] of theirs) add(start, end - start);
+    for (const [start, end, isWritten] of theirs) {
+      add(start, end - start, isWritten ? undefined : replacementOf(value));
+    }
   }
   for (const company of known) {
     for (const [start, end] of company.short ? shortNamesIn(text, company.short) : []) {
@@ -439,6 +463,75 @@ function provenSpans(
     at = span.end;
   }
   return kept;
+}
+
+/**
+ * The names of someone written in one word or joined by a sign: run together,
+ * "ZelmirandeQuorvath"; with an initial in a login; and side by side in a link
+ * or on both sides of an underscore (`namesRunTogether.ts`, `namesInLinks.ts`).
+ */
+function namesJoinedIn(
+  text: string,
+  plain: string,
+  links: ReadonlyArray<readonly [number, number]>,
+  known: readonly KnownValue[],
+  field: string | undefined,
+  run: NamesAround | undefined,
+): Span[] {
+  const isOf = (isIts: (name: string) => boolean) => (value: KnownValue) =>
+    value.field !== undefined && isIts(value.field);
+  const lasts = known
+    .filter(isOf(isLastNameField))
+    .filter((last) => wordsIn(last).mayStandIn(plain));
+  const firsts = lasts.length === 0 ? [] : known.filter(isOf(isFirstNameField));
+  const own = ownTogether(firsts, lasts);
+  const spans: Span[] = ownTogetherIn(text, plain, own).map(({ start, end, replacement }) => ({
+    start,
+    end,
+    token: replacement,
+  }));
+  for (const { start, end, login } of loginsIn(text, links, field)) {
+    const token = ownLogin(login, own) ?? run?.loginOf?.(login);
+    if (token !== undefined) spans.push({ start, end, token });
+  }
+  const underscored = underscoredIn(text).filter(
+    ([start]) => !links.some(([from, to]) => start >= from && start < to),
+  );
+  if (links.length === 0 && underscored.length === 0) return spans;
+  const several = known.filter(isOfSeveralWords).map((value) => ({
+    words: wordsIn(value),
+    replacement: replacementOf(value),
+  }));
+  for (const first of firsts) {
+    for (const last of lasts) {
+      for (const [one, other] of [
+        [first, last],
+        [last, first],
+      ]) {
+        several.push({
+          words: wordsOf(`${one.original.trim()} ${other.original.trim()}`),
+          replacement: `${replacementOf(one)} ${replacementOf(other)}`,
+        });
+      }
+    }
+  }
+  const foundIn = (said: string): Array<{ start: number; end: number; replacement: string }> => [
+    ...several.flatMap(({ words, replacement }) =>
+      Array.from(words.in(said), ({ index, found }) => ({
+        start: index,
+        end: index + found.length,
+        replacement,
+      })),
+    ),
+    ...(run?.foundIn(said, []).filter(isFullName) ?? []),
+  ];
+  for (const { start, end, replacement } of wordsJoinedIn(text, links, foundIn)) {
+    spans.push({ start, end, token: inALink(replacement) });
+  }
+  for (const { start, end, replacement } of wordsJoinedIn(text, underscored, foundIn)) {
+    spans.push({ start, end, token: replacement });
+  }
+  return spans;
 }
 
 /** Whether an address found in a link is its host with whom it is asked as, "https://build@git.example/app". */
@@ -467,33 +560,37 @@ export interface ShortTextOptions extends RedactionOptions {
  */
 export function redactShortText(text: string, options: ShortTextOptions): string {
   if (text.trim() === '') return text;
-  const { names, encoded = true } = options;
-  const reading = encoded ? encodedRead(text) : undefined;
+  const { names } = options;
+  const reading = encodedRead(text);
   const decoded = reading?.text ?? text;
   const known = lookedFor([...(options.known ?? []), ...(names?.companies ?? [])]);
-  // Read with its spaces and hyphens written as such, one character for one:
-  // a card or an IBAN pasted with no-break spaces stayed in clear.
-  const spans = provenSpans(
-    withPlainSeparators(decoded),
-    known,
-    namesBeside(options.known ?? []),
-    options.field,
-    names,
-    options.addresses ?? [],
-  );
-  if (spans.length === 0 && !reading) return text;
+  const beside = namesBeside(options.known ?? []);
   const { digest, addressOf } = options;
   let numbers: KnownValue[] | undefined;
-  const changes = spans.map(({ start, end, token, digits }): Change => {
-    const read = digits === undefined ? decoded.slice(start, end) : `+${digits}`;
-    // The token of what proved it; or what a long text takes there: an
-    // address or a number of the run's own, or what the run wrote over the
-    // record's value. A number is given the values that hold one alone: every
-    // name of the record was looked for in the digits of each phone.
-    const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
-    const replacement = token ?? redactText(read, { known: values, digest, addressOf });
-    return { start, end, replacement };
-  });
+  const changesIn = (said: string): Change[] =>
+    // Read with its spaces and hyphens written as such, one character for one:
+    // a card or an IBAN pasted with no-break spaces stayed in clear.
+    provenSpans(
+      withPlainSeparators(said),
+      known,
+      beside,
+      options.field,
+      names,
+      options.addresses ?? [],
+    ).map(({ start, end, token, digits, address }): Change => {
+      const read = digits === undefined ? (address ?? said.slice(start, end)) : `+${digits}`;
+      // The token of what proved it; or what a long text takes there: an
+      // address or a number of the run's own, or what the run wrote over the
+      // record's value. A number is given the values that hold one alone: every
+      // name of the record was looked for in the digits of each phone.
+      const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
+      const replacement = token ?? redactText(read, { known: values, digest, addressOf });
+      return { start, end, replacement };
+    });
+  let changes: readonly Change[] = changesIn(decoded);
+  // What it holds once the words it cuts in two are read whole.
+  const joined = joinedRead(decoded);
+  if (joined) changes = withWordsCut(decoded, changes, joined, changesIn(joined.text));
   const redacted = changed(text, reading?.back(changes) ?? changes);
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;

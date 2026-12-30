@@ -64,6 +64,7 @@ import {
 } from './cardNumbersInText.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
+import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
@@ -71,7 +72,15 @@ import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
-import { isFullName, wordsInLinks } from './namesInLinks.js';
+import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import {
+  loginsIn,
+  mayHoldALogin,
+  ownLogin,
+  ownTogether,
+  ownTogetherIn,
+  type OwnTogether,
+} from './namesRunTogether.js';
 import {
   changed,
   PiecesRead,
@@ -82,6 +91,7 @@ import {
 } from './textReading.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
+import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -162,6 +172,8 @@ export interface NameFound {
   last?: string;
   /** Of the first name of someone else beside a last name found alone, "Tor Lindqvist". */
   beside?: true;
+  /** Of two names run together, "ZelmirandeQuorvath", the words of the two, folded: one read for its letters alone keeps them. */
+  together?: string;
 }
 
 /** Someone a text has named, by the first name it gives them: its words, folded, and what is written for it. */
@@ -199,10 +211,15 @@ export interface NamesAround {
     behind?: string,
   ) => NameFound[];
   /**
-   * The full names a link holds, its words given with a space between two;
-   * absent, those {@link foundIn} finds there with both of their names.
+   * The full names a link holds, or words an underscore joins, given with a
+   * space between two; absent, those {@link foundIn} finds there with both of their names.
    */
   inALink?: (words: string) => NameFound[];
+  /**
+   * What a login becomes where it is made of the names of someone the run
+   * copies, "zquorvath"; undefined for any other.
+   */
+  loginOf?: (login: string) => string | undefined;
 }
 
 /** What redact needs besides the text. */
@@ -520,6 +537,35 @@ interface Known {
   machines: boolean;
   /** Whether what is written in another form is read ({@link RedactionOptions.encoded}). */
   encoded: boolean;
+  /** The first and the last name of the record, looked for run together. */
+  together: readonly OwnTogether[];
+  /** What the text read may hold, told once for all its parts. */
+  forms: OtherForms;
+}
+
+/** What a text may write a name or an address by, besides its letters: what it cannot is not looked for in it. */
+interface OtherForms {
+  /** A word it cuts in two (`wordsCut.ts`). */
+  cut: boolean;
+  /** An address no machine reads (`disguisedAddresses.ts`). */
+  disguised: boolean;
+  /** A login (`namesRunTogether.ts`). */
+  login: boolean;
+}
+
+/** Escapes and entities that may write any of them: not the ones each rich text has. */
+const HIDES_A_SIGN =
+  /&(?!(?:nbsp|amp|lt|gt|quot|apos|#39|[a-z](?:acute|grave|circ|uml|cedil|tilde));)[#a-z]|%[\da-f]{2}|=(?:[\da-f]{2}|\?)/i;
+
+/** What a text may hold, by a look at it. */
+function formsOf(text: string, emails: Known['emails'], encoded: boolean): OtherForms {
+  if (!encoded) return { cut: false, disguised: false, login: false };
+  const isHidden = /[&%=]/.test(text) && HIDES_A_SIGN.test(text);
+  return {
+    cut: isHidden || mayBeCut(text),
+    disguised: isHidden || mayHoldADisguised(text, emails),
+    login: isHidden || mayHoldALogin(text),
+  };
 }
 
 /** What replaces a value of the record: what the run writes, or the token where it writes nothing. */
@@ -808,6 +854,12 @@ export function saysAWordOf({ field }: KnownValue): SaysAWord | undefined {
   return isLastNameField(field) ? saysTheirWord : undefined;
 }
 
+/** Whether a value names someone in a field of a kind, and is no placeholder. */
+const isOfAField =
+  (isIts: (field: string) => boolean) =>
+  ({ field, original }: KnownValue): boolean =>
+    field !== undefined && isIts(field) && !isPlaceholder(original);
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf({
   known: own = [],
@@ -821,6 +873,13 @@ function knownOf({
     addressOf,
     machines,
     encoded,
+    together: encoded
+      ? ownTogether(
+          own.filter(isOfAField(isFirstNameField)),
+          own.filter(isOfAField(isLastNameField)),
+        )
+      : [],
+    forms: formsOf('', new Map(), false),
     emails: new Map(),
     phones: new Map(),
     words: [],
@@ -1011,8 +1070,10 @@ function isItsPrefix(written: string, prefix: string, plus: boolean): boolean {
  */
 export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>): HeldPhone[] {
   if (phones.size === 0) return [];
-  const links = linksOf(text);
-  const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
+  // Read once a phone is found: most texts hold none.
+  let links: ReturnType<typeof linksOf> | undefined;
+  const inLink = (at: number): boolean =>
+    (links ??= linksOf(text)).some(([start, end]) => at >= start && at < end);
   const held: HeldPhone[] = [];
   for (const run of text.matchAll(DIGITS_AND_SIGNS)) {
     const groups = [...run[0].matchAll(/\d+/g)].map((group): [number, number] => [
@@ -1224,7 +1285,7 @@ function withoutPseudonyms(text: string, values: readonly KnownValue[], encoded:
   for (const { masked } of values) {
     if (typeof masked !== 'string' || masked === '') continue;
     rest = rest.split(masked).join(' ');
-    // As a link holds it, its words joined by a sign ({@link wordsInLinks}).
+    // As a link holds it, its words joined by a sign ({@link wordsJoinedIn}).
     if (encoded && /[\s']/.test(masked)) rest = rest.replace(asALinkJoins(masked), ' ');
   }
   return readable(rest, encoded).text;
@@ -1290,31 +1351,60 @@ export function startPast(
  * will call", "le marchand de fleurs" ({@link saysAWordOf}). Beside another of
  * the record's values it is the name whatever it says: "rose garden", of Rose
  * Garden.
+ *
+ * @param isJoined - Whether a dot, an underscore or a hyphen may stand between
+ *   two of them, "rose.garden", and whether each is then the name whatever its
+ *   accents, "rene cote" of René Côté: a run that anonymizes everything reads
+ *   them so.
  */
 function ownWordsIn(
   text: string,
   plain: string,
   values: Known['words'],
+  isJoined = false,
 ): Array<{ start: number; end: number; replacement: string }> {
   const found = values.flatMap(({ words, replacement, saysAWord }) =>
     words.mayStandIn(plain)
-      ? [...words.in(text)].map(({ index, found: value }) => ({
-          start: index,
-          end: index + value.length,
-          replacement,
-          saysAWord,
-        }))
+      ? [...words.anyIn(text)]
+          .filter(({ isWritten }) => isWritten || (isJoined && saysAWord !== undefined))
+          .map(({ index, found: value, isWritten }) => ({
+            start: index,
+            end: index + value.length,
+            replacement,
+            isSure: isWritten && !saysAWord?.(text, index, index + value.length),
+          }))
       : [],
   );
-  const starts = new Set(found.map(({ start }) => start));
-  const ends = new Set(found.map(({ end }) => end));
-  return found.filter(({ start, end, saysAWord }) => {
-    if (!saysAWord?.(text, start, end)) return true;
-    const gap = (part: string | undefined): number => part?.length ?? 0;
-    const next = end + gap(/^\s+/.exec(text.slice(end, end + 4))?.[0]);
-    const last = start - gap(/\s+$/.exec(text.slice(Math.max(0, start - 4), start))?.[0]);
-    return starts.has(next) || ends.has(last);
-  });
+  if (found.every(({ isSure }) => isSure)) return found;
+  const beside = isJoined ? BESIDE_OR_JOINED : BESIDE;
+  const isBesideAny = besideOneOf(found);
+  const isBesideASure = besideOneOf(found.filter(({ isSure }) => isSure));
+  return found.filter(
+    ({ start, end, isSure }) =>
+      isSure ||
+      isBesideAny(text, start, end, beside) ||
+      // "Quorvath, zelmirande"; "a rose, garden tools" is no Rose Garden.
+      (isJoined && isBesideASure(text, start, end, AFTER_A_COMMA)),
+  );
+}
+
+/** What stands between two names side by side, read at the start of what follows one and at the end of what comes before. */
+type Between = readonly [after: RegExp, before: RegExp];
+const BESIDE: Between = [/^\s+/, /\s+$/];
+const BESIDE_OR_JOINED: Between = [/^(?:\s+|[._-])/, /(?:\s+|[._-])$/];
+const AFTER_A_COMMA: Between = [/^,\s+/, /,\s+$/];
+
+/** Whether one of some stretches of a text stands beside another. */
+function besideOneOf(
+  stretches: ReadonlyArray<{ start: number; end: number }>,
+): (text: string, start: number, end: number, between: Between) => boolean {
+  const starts = new Set(stretches.map(({ start }) => start));
+  const ends = new Set(stretches.map(({ end }) => end));
+  return (text, start, end, [after, before]) => {
+    const next = after.exec(text.slice(end, end + 4))?.[0].length ?? 0;
+    const last = before.exec(text.slice(Math.max(0, start - 4), start))?.[0].length ?? 0;
+    return starts.has(end + next) || ends.has(start - last);
+  };
 }
 
 /** What a text with no markup in it, or the value of an attribute, becomes where it is written. */
@@ -1325,7 +1415,12 @@ function changesInPlain(
 ): readonly Change[] {
   if (written.trim() === '') return [];
   const { decoded, text, back } = readable(written, known.encoded);
-  return back(changesIn(text, decoded, known, digest));
+  const changes = changesIn(text, decoded, known, digest);
+  const joined = known.forms.cut ? joinedRead(decoded) : undefined;
+  if (!joined) return back(changes);
+  // What it holds once the words it cuts in two are read whole.
+  const all = changesIn(withPlainSeparators(joined.text), joined.text, known, digest);
+  return back(withWordsCut(text, changes, joined, all));
 }
 
 /**
@@ -1355,14 +1450,22 @@ function changesIn(
     });
   };
 
-  for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
+  const plain = known.encoded || known.words.length > 0 ? withoutAccents(text) : '';
+  const addAddress = (index: number, length: number, address: string): void => {
     const lower = address.toLowerCase();
     const drawn = (): string =>
       `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`;
-    add(index, address.length, 0, known.emails.get(lower) ?? known.addressOf(lower, drawn()));
+    add(index, length, 0, known.emails.get(lower) ?? known.addressOf(lower, drawn()));
+  };
+  for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
+    addAddress(index, address.length, address);
   }
-  const plain = known.words.length > 0 ? withoutAccents(text) : '';
-  for (const { start, end, replacement } of ownWordsIn(text, plain, known.words)) {
+  if (known.forms.disguised) {
+    for (const { start, end, address } of disguisedAddressesIn(text, known.emails, plain)) {
+      if (!inLink(start)) addAddress(start, end - start, address);
+    }
+  }
+  for (const { start, end, replacement } of ownWordsIn(text, plain, known.words, known.encoded)) {
     add(start, end - start, 1, replacement);
   }
   for (const { short, replacement } of known.shorts) {
@@ -1375,6 +1478,24 @@ function changesIn(
       add(start, end - start, 1, replacementOf(value));
     }
   }
+  // By itself, for the two names of someone side by side, whatever joins them there.
+  const joined = known.encoded
+    ? [...links, ...underscoredIn(text).filter(([start]) => !inLink(start))]
+    : [];
+  /** Where an underscore joins two names: read on, the second would begin another, "astrid_lindqvist, astrid". */
+  const underscored: Array<[number, number]> = [];
+  if (joined.length > 0) {
+    const { names } = known;
+    const inThem =
+      names?.inALink ?? ((words: string) => names?.foundIn(words, []).filter(isFullName) ?? []);
+    for (const { start, end, replacement } of wordsJoinedIn(text, joined, (words) => [
+      ...ownWordsIn(words, withoutAccents(words), known.words, true),
+      ...inThem(words),
+    ])) {
+      add(start, end - start, 1, replacement);
+      if (!inLink(start)) underscored.push([start, end]);
+    }
+  }
   if (known.names) {
     // No name is looked for in an address or a link: each is replaced or kept whole.
     const addresses = found
@@ -1382,25 +1503,24 @@ function changesIn(
       .map(({ start, end }): [number, number] => [start, end]);
     const names = known.names.foundIn(
       text,
-      [...addresses, ...links],
+      [...addresses, ...links, ...underscored],
       known.named,
       known.ahead,
       known.behind,
     );
-    for (const { start, end, replacement } of names) {
+    for (const { start, end, replacement, together } of names) {
+      if (together === undefined || known.encoded) add(start, end - start, 1, replacement);
+    }
+  }
+  if (known.encoded) {
+    for (const { start, end, replacement } of ownTogetherIn(text, plain, known.together)) {
       add(start, end - start, 1, replacement);
     }
   }
-  if (known.encoded && links.length > 0) {
-    // By itself, for the two names of someone side by side, whatever joins them there.
-    const { names } = known;
-    const inTheirLinks =
-      names?.inALink ?? ((words: string) => names?.foundIn(words, []).filter(isFullName) ?? []);
-    for (const { start, end, replacement } of wordsInLinks(text, links, (words) => [
-      ...ownWordsIn(words, withoutAccents(words), known.words),
-      ...inTheirLinks(words),
-    ])) {
-      found.push({ start, end, rank: 1, replacement });
+  if (known.forms.login || (known.encoded && links.length > 0)) {
+    for (const { start, end, login } of loginsIn(text, links)) {
+      const written = ownLogin(login, known.together) ?? known.names?.loginOf?.(login);
+      if (written !== undefined) add(start, end - start, 1, written);
     }
   }
   const ibans = ibansOf(text).filter(([start]) => !inLink(start));
@@ -1586,22 +1706,31 @@ interface CutAtItsTags {
   text: string;
   tags: ReadonlyArray<{ index: number; found: string }>;
   behinds: readonly string[];
+  forms: OtherForms;
 }
 
 function cutAtItsTags(text: string, known: Known): CutAtItsTags {
-  const tags = [...matchesOf(MARKUP, text)];
-  return { text, tags, behinds: known.names ? behindEach(text, tags, known.encoded) : [] };
+  const tags = [...matchesOf(MARKUP, text)].filter(
+    ({ index, found }) => !known.encoded || !isWithinAWord(text, index, index + found.length),
+  );
+  return {
+    text,
+    tags,
+    behinds: known.names ? behindEach(text, tags, known.encoded) : [],
+    forms: formsOf(text, known.emails, known.encoded),
+  };
 }
 
 /** What a rich text becomes, each part between two tags by itself, and what its tags say. */
 function changesInRich(
-  { text, tags, behinds }: CutAtItsTags,
+  { text, tags, behinds, forms }: CutAtItsTags,
   known: Known,
   digest: (input: string) => string,
 ): Change[] {
   const changes: Change[] = [];
   let at = 0;
   let ahead = '';
+  known.forms = forms;
   for (const [place, { index, found: tag }] of tags.entries()) {
     const part = text.slice(at, index);
     known.ahead = ahead;

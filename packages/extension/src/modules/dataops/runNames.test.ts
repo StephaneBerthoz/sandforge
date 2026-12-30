@@ -22,12 +22,15 @@ function naming(
   return names;
 }
 
-/** A text of a record that points at no one, as a long text and as a short one. */
+/**
+ * A text of a record that points at no one, as the rules someone wrote write
+ * it; and, in a run that anonymizes everything, a long one as a short one.
+ */
 function read(names: RunNames, text: string, record: Record<string, unknown> = {}): string {
   const around = names.around(record);
-  const long = redactText(text, { names: around, digest });
-  expect(redactShortText(text, { names: around, digest })).toBe(long);
-  return long;
+  const everything = redactText(text, { names: around, digest, machines: true });
+  expect(redactShortText(text, { names: around, digest })).toBe(everything);
+  return redactText(text, { names: around, digest });
 }
 
 describe('RunNames, the people of a run in a text', () => {

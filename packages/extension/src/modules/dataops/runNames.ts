@@ -31,6 +31,9 @@
  *   Lindqvist", and so does the other half of a name a hyphen joins
  *   (`lastNameParts`). The first name of someone it does not hold beside it,
  *   "Tor Lindqvist", becomes the token (`firstNamesBeside`).
+ * - Their two names run together, "ZelmirandeQuorvath", but for two words of a
+ *   sentence and a name of three letters, and in a login their last name with
+ *   an initial, "zquorvath" (`namesRunTogether.ts`).
  * - A name whoever wrote in gave, on a web form or as an email's sender, is
  *   someone's where the address they gave bears it out, and is looked for as
  *   any person's (`isNamedByTheirAddress`). Any other is looked for in the
@@ -89,6 +92,12 @@ import {
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { saysAPerson } from './nameOfAPerson.js';
 import {
+  areLookedForTogether,
+  loginWritten,
+  namesOfALogin,
+  writtenTogether,
+} from './namesRunTogether.js';
+import {
   isAVerbAfter,
   isNamedWithOneCapital,
   sayTheWords,
@@ -125,6 +134,9 @@ const pieceOf = (text: string): RegExp => (isInJapanese(text) ? PIECE_IN_JAPANES
 /** The most words a first name, and a last name, is looked for in: past it, a value is no name. */
 const FIRST_WORDS = 4;
 const LAST_WORDS = 6;
+
+/** The bit of a word that is the two names of someone run together, past those of the lengths. */
+const TOGETHER = 1 << (FIRST_WORDS + LAST_WORDS);
 
 /** The most words of a middle name between the two. */
 const MIDDLE_WORDS = 2;
@@ -228,8 +240,12 @@ interface Looked {
   /**
    * The words a first or a last name begins with, and of how many words the
    * names that begin so are: a bit per length, those of a first name first.
+   * And the two names of each run together, "zelmirandequorvath", by a bit of
+   * their own.
    */
   readonly begins: Map<string, number>;
+  /** Those of them with a name of several words, by the words of the two names: the others are told by their letters. */
+  readonly together: Map<string, Whole>;
 }
 
 /** A name one field holds whole, as its two names are looked for. */
@@ -277,6 +293,8 @@ interface Match {
   last?: LastName;
   /** Of a last name alone, where it ends in the text: the "s" of a possession stays after it. */
   until?: number;
+  /** Of two names run together, the words of the two ({@link NameFound.together}). */
+  together?: string;
 }
 
 /** Whether no name was found yet between two places of a text. */
@@ -464,20 +482,33 @@ function isTheirs(sender: Whole, name: string, address: unknown): boolean {
   return read !== undefined && isNamedByTheirAddress(read.firsts, read.lasts, address);
 }
 
+const lookedForNoOne = (): Looked => ({
+  people: new Map(),
+  begins: new Map(),
+  together: new Map(),
+});
+
 /** Have a text read for the names that begin with the first word of each of the two. */
-function beginWith({ begins }: Looked, { firsts, lasts }: Whole): void {
+function beginWith({ begins, together }: Looked, { firsts, lasts }: Whole): void {
   const add = (word: string, bit: number): void => {
     const bits = begins.get(word) ?? 0;
     if ((bits & bit) === 0) begins.set(word, bits | bit);
   };
   add(firsts[0], 1 << (firsts.length - 1));
   add(lasts[0], 1 << (FIRST_WORDS + lasts.length - 1));
+  const two = { first: firsts.join(''), last: lasts.join('') };
+  if (!areLookedForTogether(two)) return;
+  const isOfTwoWords = firsts.length === 1 && lasts.length === 1;
+  for (const word of [two.first + two.last, two.last + two.first]) {
+    add(word, TOGETHER);
+    if (!isOfTwoWords) together.set(word, { firsts, lasts });
+  }
 }
 
 /** The names of a run: see the module's comment. */
 export class RunNames {
   /** The people looked for in every text. */
-  private readonly everywhere: Looked = { people: new Map(), begins: new Map() };
+  private readonly everywhere: Looked = lookedForNoOne();
 
   /** The first name of each person, by the id of their record. */
   private readonly called = new Map<string, Called>();
@@ -772,7 +803,7 @@ export class RunNames {
     if (this.wroteIn.size === 0) return looked;
     for (const id of about) {
       for (const sender of this.wroteIn.get(id) ?? []) {
-        looked ??= { people: new Map(), begins: new Map() };
+        looked ??= lookedForNoOne();
         const key = keyOf(sender.firsts, sender.lasts);
         if (looked.people.has(key)) continue;
         looked.people.set(key, sender.kept);
@@ -930,7 +961,31 @@ export class RunNames {
         takenThen = this.taken;
         return this.read(text, apart, looked, named, ahead, behind);
       },
+      loginOf: (login) => this.loginOf(login, about),
     };
+  }
+
+  /**
+   * What a login made of the names of someone it holds becomes, "zquorvath"
+   * or "zelmirande.quorvath" run together; undefined for any other.
+   *
+   * @param login - Its letters, as the text writes them.
+   * @param about - As {@link foundIn} takes it.
+   */
+  loginOf(login: string, about: ReadonlySet<string> = new Set()): string | undefined {
+    const word = folded(login);
+    if (((this.everywhere.begins.get(word) ?? 0) & TOGETHER) !== 0) {
+      const both = togetherIn(this.everywhere, word, login, about);
+      if (both) return both.replacement;
+    }
+    const theirs = [...about].flatMap((id) => this.lasts.of(id));
+    for (const name of namesOfALogin(word)) {
+      const held =
+        theirs.find(({ last }) => last.replaceAll(' ', '') === name.last) ??
+        this.lasts.named(name.last);
+      if (held && !held.titled) return loginWritten(login, name, held.written, held.initials);
+    }
+    return undefined;
   }
 
   /**
@@ -987,7 +1042,13 @@ export class RunNames {
       }
       if (match.called) soFar.add(match.called);
       if (until === undefined) {
-        found.push({ start, end, replacement: match.replacement, ...(alone ? { alone } : {}) });
+        found.push({
+          start,
+          end,
+          replacement: match.replacement,
+          ...(alone ? { alone } : {}),
+          ...(match.together ? { together: match.together } : {}),
+        });
         const joined = alone ? undefined : read.joinedTo(at, match.end);
         if (!joined || apart.some(([from, to]) => from < joined.end && joined.start < to)) {
           return match.end - 1;
@@ -1057,7 +1118,7 @@ export class RunNames {
         read.calledAt(at, called, mayNameThem) ??
         matchOf(lastNameAloneAt(read, at, lasts, MAYBE));
       if (!match) continue;
-      const { end, replacement, alone, last, until } = match;
+      const { end, replacement, alone, last, until, together } = match;
       const start = read.starts[at];
       wide.push({
         start,
@@ -1065,6 +1126,7 @@ export class RunNames {
         replacement,
         ...(alone ? { alone } : {}),
         ...(until !== undefined && last ? { last: last.last } : {}),
+        ...(together ? { together } : {}),
       });
       at = end - 1;
     }
@@ -1278,8 +1340,57 @@ export class RunNames {
         );
       }
     });
-    return best;
+    return best ?? ((bits & TOGETHER) === 0 ? undefined : togetherAt(looked, read, at, about));
   }
+}
+
+/** The two names of someone run together in a word, "ZelmirandeQuorvath", and what takes its place. */
+function togetherAt(
+  looked: Looked,
+  read: WordsOfText,
+  at: number,
+  about: ReadonlySet<string>,
+): Match | undefined {
+  const token = read.plain.slice(read.starts[at], read.ends[at]);
+  const found = togetherIn(looked, read.words[at], token, about);
+  return found && { end: at + 1, ...found };
+}
+
+/** What a word that runs together the two names of someone becomes, and whose they are. */
+function togetherIn(
+  looked: Looked,
+  word: string,
+  token: string,
+  about: ReadonlySet<string>,
+): Pick<NameFound, 'replacement' | 'together'> | undefined {
+  const { people, together } = looked;
+  const own = together.get(word);
+  const splits = own
+    ? [[own.firsts, own.lasts] as const]
+    : Array.from({ length: Math.max(0, word.length - 1) }, (_, before) => before + 1).flatMap(
+        (split) => {
+          const [one, other] = [[word.slice(0, split)], [word.slice(split)]] as const;
+          return [[one, other] as const, [other, one] as const];
+        },
+      );
+  for (const [firsts, lasts] of splits) {
+    const key = keyOf(firsts, lasts);
+    const two = { first: firsts.join(''), last: lasts.join('') };
+    const kept =
+      people.has(key) && areLookedForTogether(two) ? person(looked, key, about) : undefined;
+    if (!kept) continue;
+    const { whole } = kept;
+    const names = [
+      whole === undefined ? kept.first : firstOfWhole(whole),
+      whole === undefined ? kept.last : lastOfWhole(whole),
+    ];
+    if (word !== two.first + two.last) names.reverse();
+    return {
+      replacement: writtenTogether(token, names[0], names[1]),
+      together: `${firsts.join(' ')} ${lasts.join(' ')}`,
+    };
+  }
+  return undefined;
 }
 
 /** The records a record points at, and itself, by the first fifteen characters of their ids. */
@@ -1294,7 +1405,7 @@ function eachLast(
   at: number,
   each: (last: string, end: number) => void,
 ): void {
-  const bits = (begins.get(read.words[at]) ?? 0) >> FIRST_WORDS;
+  const bits = ((begins.get(read.words[at]) ?? 0) & (TOGETHER - 1)) >> FIRST_WORDS;
   for (let length = 1; bits >> (length - 1) !== 0; length++) {
     if ((bits & (1 << (length - 1))) === 0) continue;
     const last = read.name(at, length);
