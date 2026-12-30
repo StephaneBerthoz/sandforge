@@ -2913,6 +2913,7 @@ export class SyncOpsHandler implements DomainHandler {
       // The key each object matched on, written as read: its verification
       // reads it once the configuration is neither saved nor in the history.
       matchFields: syncMatchFieldsOf(config.objects),
+      ...(config.keepContactPoints === true ? { keepContactPoints: true as const } : {}),
     });
     // What it writes over, its values kept first in the DataOps store, as a
     // backup of the target: what its removal gives back.

@@ -10558,8 +10558,8 @@
       "action": "En el Historial de la página Sync, quite la ejecución que nombra el mensaje en «Ejecuciones que no están en el historial», con «Barrer primero» marcado, y vuelva a ejecutar esta: una llamada durante la que se detuvo queda resuelta en cuanto ese barrido no encuentra nada de ella en la ventana de la llamada. Cuando no queda nada de lo que creó la ejecución para fechar la ventana de la llamada, o no se puede decir el usuario con el que escribió, ningún barrido puede comprobarla: la tarjeta de la ejecución nombra la línea de comandos que la cierra bajo su palabra, que es la eliminación de la ejecución."
     },
     "syncKeyAnonymized": {
-      "explanation": "La sincronización se rechazó antes de escribir nada: encuentra los registros del destino por un campo que una ejecución anterior anonimizó. Las copias que hizo esa ejecución ya no tienen ahí el valor del origen: esta no encontraría ninguna y escribiría cada una por segunda vez.",
-      "action": "Empareje el objeto por un campo que ninguna ejecución anonimice, como un ID externo. O bien, en el Historial de la página Sync, elimine los registros de la ejecución que nombra el mensaje y vuelva a ejecutar esta."
+      "explanation": "La sincronización se rechazó antes de escribir nada: encuentra los registros del destino por un campo que una ejecución anterior anonimizó, o cuyos correos o números de teléfono hizo inalcanzables. Las copias que hizo esa ejecución ya no tienen ahí el valor del origen: esta no encontraría ninguna y escribiría cada una por segunda vez.",
+      "action": "Empareje el objeto por un campo que ninguna ejecución cambie, como un ID externo. O bien, en el Historial de la página Sync, elimine los registros de la ejecución que nombra el mensaje y vuelva a ejecutar esta."
     },
     "syncAlreadyRunning": {
       "explanation": "La sincronización no se inició: otra ejecución de esta configuración en esta org no ha terminado — desde la página, una programación, un pipeline u otra ventana — y ambas crearían los mismos registros. No se escribió nada.",

@@ -373,6 +373,24 @@ describe('the file a run of sandforge-sync keeps', () => {
     ).toEqual({ Contact: ['Email', 'LastName'] });
   });
 
+  it('says in its file when it was told to keep the emails and phone numbers, and nothing otherwise', async () => {
+    // An upsert may still find the copies by them, and by none a run made unreachable.
+    engine.run = async (deps, config) => {
+      deps.creations?.note('Contact', [C1]);
+      return answered(config);
+    };
+    const line = ['--source', 'SRC', '--target', 'TGT', '--object', 'Contact'];
+
+    await main(argv(...line));
+    const [first] = runFiles();
+    await main(argv(...line, '--keep-contact-points'));
+    const [second] = runFiles().filter((name) => name !== first);
+
+    const kept = (name: string) => readRunFile(readFileSync(join(runsDir(), name), 'utf8'));
+    expect(kept(first)).not.toHaveProperty('keepContactPoints');
+    expect(kept(second)?.keepContactPoints).toBe(true);
+  });
+
   it('keeps it once its target says, past the run’s first line', async () => {
     let say: (who: { user_id: string }) => void = () => undefined;
     identity = () => new Promise((resolve) => (say = resolve));

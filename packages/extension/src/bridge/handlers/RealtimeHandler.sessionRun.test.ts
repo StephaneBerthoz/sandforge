@@ -461,6 +461,42 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     ]);
   });
 
+  it('writes no second record of one a run that anonymizes nothing copied, its email made unreachable', async () => {
+    const byEmail = LEAD_FIELDS.map((each) =>
+      each.name === 'Ext__c' ? { ...each, type: 'email', length: 80 } : each,
+    );
+    const { handler, transport, runs, sent, ofType } = setup({
+      targetRows: [{ Id: TARGET_LEAD, Ext__c: 'marie@acme.example.invalid', Title: 'Old' }],
+      object: { name: 'Lead', fields: byEmail },
+    });
+    // Inserted by a run in the default mode: nothing anonymized, nothing matched on.
+    const earlier = runs.recorder({
+      runId: 'sync-1',
+      configId: 'config-1',
+      configName: 'Leads',
+      sourceOrgId: 'org-source',
+      targetOrgId: 'org-target',
+    });
+    earlier.note('Lead', [TARGET_LEAD]);
+    earlier.copies?.('Lead', [[SOURCE_LEAD, TARGET_LEAD]]);
+    await earlier.end({ status: 'success' });
+    await handler.handle(start());
+
+    transport.send(
+      '/data/LeadChangeEvent',
+      leadChange(8, 'CREATE', { Ext__c: 'marie@acme.example', Title: 'New' }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(sent).toEqual([]);
+    expect(ofType('realtime:events-batch')[0].payload.events).toMatchObject([
+      {
+        outcome: 'failed',
+        error: expect.stringContaining('made the email or phone number it holds unreachable'),
+      },
+    ]);
+  });
+
   it('keeps the record a session deletes as the source deleted it, for its removal to bring back', async () => {
     const { handler, transport, runs, sent, ofType } = setup();
     await handler.handle(start());

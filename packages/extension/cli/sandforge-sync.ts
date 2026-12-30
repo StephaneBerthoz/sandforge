@@ -890,7 +890,8 @@ are still in the target, and inserts the others; one that inserts what an
 earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN), and one
 started while another run of it goes on, sharing its --store, is too
 (SYNC_ALREADY_RUNNING). So is an upsert on a field an earlier run into the
-org anonymized, whose copies it would write again (SYNC_KEY_ANONYMIZED).
+org anonymized, or an email or phone it made unreachable, whose copies it
+would write again (SYNC_KEY_ANONYMIZED).
 
 ${orgReactionHelp()}
 
@@ -2446,6 +2447,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // The key each object matched on, which the run writes as read: a run of
     // the line keeps no configuration that would say it to --verify.
     matchFields: syncMatchFieldsOf(config.objects),
+    ...(config.keepContactPoints === true ? { keepContactPoints: true as const } : {}),
   });
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the target says, and only an object settled by date waits for it,

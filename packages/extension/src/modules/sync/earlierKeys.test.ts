@@ -185,11 +185,11 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
       [[kept({ copies: undefined })], opportunity()],
     ] as const) {
       const { keys, query, refusal } = keysOf(runs);
-      expect(await keys.rewroteKeyOf(object)).toBe(false);
+      expect(await keys.rewroteKeyOf(object, async () => OPPORTUNITY)).toBe(false);
       expect(await refusal(object)).toBeUndefined();
       expect(query).not.toHaveBeenCalled();
     }
-    expect(await keysOf([kept()]).keys.rewroteKeyOf(opportunity())).toBe(true);
+    expect(await keysOf([kept()]).keys.rewroteKeyOf(opportunity(), async () => null)).toBe(true);
   });
 
   it('is not refused for runs whose folder cannot be read', async () => {
@@ -205,8 +205,128 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
         query: async () => [],
       },
     );
-    expect(await keys.rewroteKeyOf(opportunity())).toBe(false);
+    expect(await keys.rewroteKeyOf(opportunity(), async () => OPPORTUNITY)).toBe(false);
     expect(await keys.matchedBefore([opportunity()])).toEqual(new Map());
+  });
+});
+
+describe('EarlierKeys, an upsert on an email or a phone number a run made unreachable', () => {
+  const CONTACT = targetWriteFieldsOf({
+    name: 'Contact',
+    fields: [
+      field('LastName'),
+      field('Email', 'email', { length: 80, idLookup: true }),
+      field('Phone', 'phone', { length: 40 }),
+      field('Email_Notes__c'),
+      field('Ext_Id__c', 'string', { externalId: true, idLookup: true }),
+    ],
+  });
+  const person = fakeId('003', 1);
+  const copy = fakeId('0tc', 1);
+  const contact = (over: Partial<SyncObjectConfig> = {}): SyncObjectConfig =>
+    opportunity({ objectApiName: 'Contact', externalIdField: 'Email', ...over });
+  /** A run that anonymized nothing and inserted the contact. */
+  const plain = (over: Partial<SyncRunKept> = {}): SyncRunKept =>
+    kept({
+      created: [{ objectApiName: 'Contact', ids: [copy] }],
+      copies: { [person]: copy },
+      copiedOf: ['Contact'],
+      notAsRead: undefined,
+      ...over,
+    });
+  const ROW = {
+    LastName: 'Dupont',
+    Email: 'marie@acme.example',
+    Phone: '+33612345678',
+    Email_Notes__c: 'Marie : marie@acme.example',
+  };
+  const refusal = (
+    run: SyncRunKept,
+    held: Record<string, unknown>,
+    object = contact(),
+    row: Record<string, unknown> = ROW,
+  ) =>
+    keysOf([run], [{ Id: copy, ...ROW, ...held }]).keys.refusalOf(
+      object,
+      [row],
+      [{ ...row, Id: person }],
+      async () => CONTACT,
+    );
+
+  it('is refused, with what the run did of it and the field to match on instead', async () => {
+    expect(await refusal(plain(), { Email: 'marie@acme.example.invalid' })).toBe(
+      '1 Contact record an earlier run copied with its emails and phone numbers made ' +
+        "unreachable (run-1.ndjson) no longer holds the source's value in Email: matched on " +
+        'it, it would be written a second time. Match Contact on a field no run makes ' +
+        'unreachable, such as an External ID; or take back run-1.ndjson, then run again.',
+    );
+    const phone = contact({ externalIdField: undefined, matchKey: ['LastName', 'phone'] });
+    expect(await refusal(plain(), { Phone: '+33639981234' }, phone)).toContain('in Phone: ');
+    // A text its name gives to emails, among other words; and one the target refused every form of.
+    const notes = contact({ externalIdField: 'Email_Notes__c' });
+    const Email_Notes__c = 'Marie : marie@acme.example.invalid';
+    expect(await refusal(plain(), { Email_Notes__c }, notes)).toContain('in Email_Notes__c: ');
+    expect(await refusal(plain(), { Email: null })).toContain('in Email: ');
+  });
+
+  it('says both of a key a run anonymized a field of and made another unreachable', async () => {
+    const run = plain({ notAsRead: { Contact: { anonymized: ['LastName'] } } });
+    const both = contact({ externalIdField: undefined, matchKey: ['LastName', 'Email'] });
+    const said = await refusal(run, { LastName: 'Vega', Email: 'marie@acme.example.test' }, both);
+    expect(said).toContain('copied, anonymized or with its emails and phone numbers made');
+    expect(said).toContain('in LastName, Email: ');
+    expect(said).toContain('a field no run anonymizes or makes unreachable');
+  });
+
+  it('is refused still once a later run told to keep them wrote the copy without its email', async () => {
+    const later = plain({
+      runId: 'run-2',
+      startedAt: '2026-12-02T10:00:00.000Z',
+      keepContactPoints: true,
+    });
+    const held = { Id: copy, ...ROW, Email: 'marie@acme.example.invalid' };
+    const { keys } = keysOf([later, plain()], [held]);
+    const said = await keys.refusalOf(
+      contact(),
+      [ROW],
+      [{ ...ROW, Id: person }],
+      async () => CONTACT,
+    );
+    // The run that made it so: taking the other back gives nothing back.
+    expect(said).toContain('(run-1.ndjson)');
+    // Written by it as the source holds it, or made again since: found, or not the first run's.
+    const same = keysOf([later, plain()], [{ ...held, Email: ROW.Email }]);
+    expect(
+      await same.keys.refusalOf(contact(), [ROW], [{ ...ROW, Id: person }], async () => CONTACT),
+    ).toBeUndefined();
+  });
+
+  it('is not, where the copy holds an address of its own: the run left it, or it changed since', async () => {
+    expect(await refusal(plain(), {})).toBeUndefined();
+    expect(await refusal(plain(), { Email: 'm.dupont@acme.com' })).toBeUndefined();
+  });
+
+  it('reads nothing where no run made it unreachable', async () => {
+    const describeIt = vi.fn(async () => CONTACT);
+    for (const [run, object] of [
+      [plain({ matchFields: { Contact: 'Email' } }), contact()],
+      [plain({ matchFields: { Contact: ['LastName', 'email'] } }), contact()],
+      [plain({ keepContactPoints: true }), contact()],
+      [plain({ copiedOf: ['Account'] }), contact()],
+      [plain({ copies: undefined, copiedOf: undefined }), contact()],
+      [plain(), contact({ operation: 'insert' })],
+    ] as const) {
+      expect(await keysOf([run]).keys.rewroteKeyOf(object, describeIt)).toBe(false);
+      expect(describeIt).not.toHaveBeenCalled();
+    }
+    const { keys } = keysOf([plain()]);
+    expect(await keys.rewroteKeyOf(contact({ externalIdField: 'Ext_Id__c' }), describeIt)).toBe(
+      false,
+    );
+    expect(await keys.rewroteKeyOf(contact(), describeIt)).toBe(true);
+    // A target that does not describe the object refuses it by itself.
+    const silent = async () => Promise.reject(new Error('NOT_FOUND'));
+    expect(await keys.rewroteKeyOf(contact(), silent)).toBe(false);
   });
 });
 

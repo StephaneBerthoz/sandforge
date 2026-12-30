@@ -368,9 +368,11 @@ const headSchema = z.object({
       .optional()
       .catch(undefined),
     /**
-     * Set for a Seed import or clone told to keep the emails and phone numbers
-     * as read (`SeedRunStart.keepContactPoints`): what its verification
-     * expects of them. Absent otherwise.
+     * Set for a run told to keep the emails and phone numbers as read: a Seed
+     * import or clone (`SeedRunStart.keepContactPoints`), what its verification
+     * expects of them; a Sync run (`SyncConfig.keepContactPoints`), whose
+     * copies an upsert may still be matched on by them (`earlierKeys`). Absent
+     * otherwise, and from a Sync run's file written before 1.96.0.
      */
     keepContactPoints: z.literal(true).optional().catch(undefined),
   }),
@@ -1097,6 +1099,8 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    * them, or of a run that inserted and upserted nothing.
    */
   copies?: Record<string, string>;
+  /** The objects of {@link copies}, each once. Absent with them. */
+  copiedOf?: string[];
   /**
    * The records of the target it wrote over, per object in the order it
    * first wrote over each, with the backup of the DataOps store their values
@@ -1326,6 +1330,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   };
   /** Each source record's copy in the target, by the source record's id. */
   const copies = new Map<string, string>();
+  const copiedOf = new Set<string>();
   /** How far the target's clock stood from this machine's, as it was read. */
   const clock: ClockReading[] = [];
   for (const line of text.split('\n')) {
@@ -1560,6 +1565,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
         // Taken out and put back: a source record written twice is its last copy's.
         copies.delete(source);
         copies.set(source, target);
+        copiedOf.add(copied.data.copies.object);
       }
       continue;
     }
@@ -1592,7 +1598,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     created: [...byObject].flatMap(([objectApiName, ids]) =>
       ids.length > 0 ? [{ objectApiName, ids }] : [],
     ),
-    ...(copies.size > 0 ? { copies: Object.fromEntries(copies) } : {}),
+    ...(copies.size > 0 ? { copies: Object.fromEntries(copies), copiedOf: [...copiedOf] } : {}),
     ...(overwritten.length > 0 ? { overwritten } : {}),
     ...(overwritesOpen.length > 0 ? { overwritesOpen } : {}),
     ...(updatesOpen.length > 0 ? { updatesOpen } : {}),

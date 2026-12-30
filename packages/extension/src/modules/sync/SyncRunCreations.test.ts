@@ -245,6 +245,7 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
       [fakeId('001', 91)]: fakeId('001', 1),
       [fakeId('001', 92)]: fakeId('001', 4),
     });
+    expect(run?.copiedOf).toEqual(['Account']);
     // What it created is as the run noted it: the copies name no creation.
     expect(run?.created).toEqual([
       { objectApiName: 'Account', ids: [fakeId('001', 1), fakeId('001', 2)] },

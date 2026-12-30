@@ -260,9 +260,10 @@ describe('RealtimeApplier — writing a change', () => {
       {
         outcome: 'failed',
         error:
-          'A Sync run copied this record and anonymized its Ext__c, which the session finds it ' +
-          'by: written, the change would make a second Lead record. Match Lead by an external id ' +
-          'no run anonymizes, or, in History on the Sync page, delete what that run created.',
+          'A Sync run copied this record and anonymized its Ext__c, or made the email or phone ' +
+          'number it holds unreachable, and the session finds the record by it: written, the ' +
+          'change would make a second Lead record. Match Lead by an external id no run changes, ' +
+          'or, in History on the Sync page, delete what that run created.',
       },
       { outcome: 'applied' },
     ]);
