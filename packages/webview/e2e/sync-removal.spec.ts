@@ -5,6 +5,7 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
 } from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
@@ -155,6 +156,7 @@ for (const theme of THEMES) {
       await confirmByKeyboard(page, QA_SANDBOX.alias);
       const removal = await bridge.waitForMessage('sync:remove', { timeout: 10_000 });
       expect(removal.payload).toEqual({ runId: 'run-over' });
+      await expectWorkFocused(card.getByTestId('sync-removal-removing'));
       for (const request of await bridge.getMessages('sync:remove')) {
         await bridge.respond(
           'sync:remove:response',

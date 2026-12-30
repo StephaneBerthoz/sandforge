@@ -30,6 +30,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const DEV = {
   id: 'org-dev',
@@ -1525,6 +1526,21 @@ describe('FrozenLoadRemoval', () => {
       );
       expect(screen.queryByTestId('frozen-removal-cancel')).toBeNull();
       expect(onAnswered).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the keyboard to the line of the removal while it runs, then to its report', async () => {
+      render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
+      pressFromTheKeyboard(screen.getByTestId('frozen-removal-remove'));
+      await confirmFromTheKeyboard(DEV.alias);
+      expect(keyboardOn()).toBe('frozen-removal-removing');
+
+      answer('frozen:remove', 'frozen:remove:response', {
+        result: CANCELLED,
+        operationId: sent('frozen:remove')?.id,
+      });
+      expect(document.activeElement).toBe(
+        within(screen.getByTestId('forge-removal-result')).getAllByRole('heading')[0],
+      );
     });
 
     it('says so when the extension refuses the cancel, and offers it again', () => {

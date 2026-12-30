@@ -28,6 +28,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { SyncRunRemoval } from './SyncRunRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const DEV = {
   id: 'org-dev',
@@ -1559,6 +1560,19 @@ describe('SyncRunRemoval', () => {
       'Accounts no longer counts 1 file as copied: its next full read copies it again.',
     );
     expect(sentAll('sync:removal:info').length).toBe(asked + 1);
+  });
+
+  it('hands the keyboard to the line of the removal while it runs, then to its report', async () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    pressFromTheKeyboard(screen.getByTestId('sync-removal-remove'));
+    await confirmFromTheKeyboard(DEV.alias);
+    expect(keyboardOn()).toBe('sync-removal-removing');
+
+    answer('sync:remove', 'sync:remove:response', { result: DONE, operationId: 'req-1' });
+    expect(document.activeElement).toBe(
+      within(screen.getByTestId('forge-removal-result')).getAllByRole('heading')[0],
+    );
   });
 
   it('offers a Cancel while the removal runs, sent to the registry under the request id', () => {

@@ -22,6 +22,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -262,6 +263,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       message: t('runRemoval.sync.cancelRefusedDetail'),
     },
   );
+  const removingLine = useWorkFocus<HTMLParagraphElement>(
+    removal.loading ? (cancelRequested ? 'stopping' : 'removing') : null,
+  );
 
   // Read again once per answer, a refusal included: what is left, and the mark.
   const { refetch } = info;
@@ -500,8 +504,10 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       {removal.loading && (
         <div className="flex flex-wrap items-center gap-2">
           <p
+            ref={removingLine}
             role="status"
-            className="text-[11px] text-text-secondary"
+            tabIndex={-1}
+            className="text-[11px] text-text-secondary focus:outline-hidden"
             data-testid="seed-removal-removing"
           >
             {cancelRequested ? t('runRemoval.sync.stopping') : t('runRemoval.sync.removing')}

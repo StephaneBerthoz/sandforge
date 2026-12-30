@@ -69,6 +69,7 @@ import {
   type RemovalAutomationShown,
 } from '../Forge/ForgeRemovalAutomation';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CallStaysReason } from '../../components/ui/CallStaysReason';
 
@@ -875,6 +876,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       message: t('runRemoval.sync.cancelRefusedDetail'),
     },
   );
+  const removingLine = useWorkFocus<HTMLParagraphElement>(
+    removal.loading ? (cancelRequested ? 'stopping' : 'removing') : null,
+  );
 
   // Read again once per answer, a refusal included: what is left, and the mark.
   const { refetch } = info;
@@ -1150,8 +1154,10 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       {removal.loading && (
         <div className="flex flex-wrap items-center gap-2">
           <p
+            ref={removingLine}
             role="status"
-            className="text-[11px] text-text-secondary"
+            tabIndex={-1}
+            className="text-[11px] text-text-secondary focus:outline-hidden"
             data-testid="sync-removal-removing"
           >
             {cancelRequested ? t('runRemoval.sync.stopping') : t('runRemoval.sync.removing')}

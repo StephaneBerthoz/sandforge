@@ -5,6 +5,7 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
 } from './helpers/confirmByKeyboard';
 import { HOST_THEMES, paintHostTheme } from './helpers/hostTheme';
 import { MOCK_ORGS } from './fixtures';
@@ -809,7 +810,7 @@ test.describe('Seed — a run taken back from its results', () => {
 
     const remove = await bridge.waitForMessage('seed:remove', { timeout: 10_000 });
     expect(remove.payload).toEqual({ runId: 'op-seed-1' });
-    await expect(page.getByTestId('seed-removal-removing')).toBeVisible();
+    await expectWorkFocused(page.getByTestId('seed-removal-removing'));
     await respondToAll(page, 'seed:remove', 'seed:remove:response', {
       result: {
         runId: 'op-seed-1',

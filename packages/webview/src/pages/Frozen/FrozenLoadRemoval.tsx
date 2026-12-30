@@ -46,6 +46,7 @@ import {
   tookAllItsRecords,
 } from '../Forge/ForgeRunRemovalView';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import {
   ForgeRunSweepResult,
   ForgeSweepListingView,
@@ -896,6 +897,9 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
       message: t('frozen.removal.cancelRefusedDetail'),
     },
   );
+  const removingLine = useWorkFocus<HTMLParagraphElement>(
+    removal.loading ? (cancelRequested ? 'stopping' : 'removing') : null,
+  );
 
   // Once per answer, whatever the caller hands in: a callback made anew on
   // every render of the page asked for the status again on every render the
@@ -1125,8 +1129,10 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
           {removal.loading && (
             <div className="flex flex-wrap items-center gap-2">
               <p
+                ref={removingLine}
                 role="status"
-                className="text-[11px] text-text-secondary"
+                tabIndex={-1}
+                className="text-[11px] text-text-secondary focus:outline-hidden"
                 data-testid="frozen-removal-removing"
               >
                 {cancelRequested ? t('frozen.removal.stopping') : t(words.removing)}

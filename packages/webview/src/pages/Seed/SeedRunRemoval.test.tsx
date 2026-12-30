@@ -27,6 +27,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { SeedRunRemoval } from './SeedRunRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const DEV = {
   id: 'org-dev',
@@ -305,6 +306,19 @@ describe('SeedRunRemoval', () => {
 
     expect(screen.getByTestId('seed-removal-error').textContent).toContain(
       "The target's automation is never muted on a production org",
+    );
+  });
+
+  it('hands the keyboard to the line of the removal while it runs, then to its report', async () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    pressFromTheKeyboard(screen.getByTestId('seed-removal-remove'));
+    await confirmFromTheKeyboard(DEV.alias);
+    expect(keyboardOn()).toBe('seed-removal-removing');
+
+    answer('seed:remove', 'seed:remove:response', { result: DONE, operationId: 'req' });
+    expect(document.activeElement).toBe(
+      within(screen.getByTestId('forge-removal-result')).getAllByRole('heading')[0],
     );
   });
 
