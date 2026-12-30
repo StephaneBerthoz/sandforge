@@ -73,8 +73,11 @@ export const CloneRowsHeldBack: React.FC<CloneRowsHeldBackProps> = ({ result, ob
     // A record held back belongs to one of an object written before its own.
     for (let up = 0; up <= result.objectResults.length; up++) {
       const ofObject = errorsOf.get(at.objectApiName);
-      // An object refused whole says so once, not of each record.
-      const error = ofObject?.get(at.sourceId) ?? ofObject?.values().next().value;
+      // An object refused or not read whole says so once, not of each record;
+      // of a record left out for another reason, that one is another's.
+      const saidOnce = at.why === 'refused' || at.why === 'unread';
+      const error =
+        ofObject?.get(at.sourceId) ?? (saidOnce ? ofObject?.values().next().value : undefined);
       if (!error) return undefined;
       if (!error.parent) return { objectApiName: at.objectApiName, message: error.message };
       if (error.parent.why === 'outside') {

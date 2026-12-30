@@ -127,6 +127,20 @@ describe('CloneRowsHeldBack', () => {
     );
   });
 
+  it.each(['waiting', 'leftToThePlatform'] as const)(
+    'shows the refusal of no other record of its object for one not written: %s',
+    (why) => {
+      shown(
+        ACCOUNTS,
+        objectOf('Contact', [heldRow('c1', underAccount(why, '001Fk00000OtHeRIAV'))]),
+      );
+
+      const held = screen.getByTestId('clone-result-held-Contact');
+      expect(held.textContent).toContain('1 record not sent');
+      expect(held.querySelector('details')).toBeNull();
+    },
+  );
+
   it('shows nothing for an object no record of which was held back', () => {
     shown(ACCOUNTS);
     expect(screen.queryByTestId('clone-result-held-Account')).toBeNull();
