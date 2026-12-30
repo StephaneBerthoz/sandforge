@@ -69,6 +69,32 @@ describe('partsOfAMessage, a base64 body', () => {
     expect(readIn(`token: ${base64(LETTER)}`)).toEqual([`token: ${base64(LETTER)}`]);
   });
 
+  it.each([
+    ['', 'Quorvath'],
+    ['', 'Quorvath\nZelmirande a rappelé'],
+    ['', 'BONJOUR\r\nQUORVATH\r\n'],
+    ['', 'Dossier45\nQuorvath\n'],
+    ['', 'Ref/2026'],
+    ['Content-Type: text/plain; charset=iso-8859-1\n', 'Quorvath'],
+    ['Content-Type: text/plain\n', 'Bonjour\nQuorvath\n'],
+    ['Content-Type: image/png\n', 'quorvath'],
+  ])('reads as it is written a body pasted once decoded: %j %j', (type, body) => {
+    const text = `From: x\n${type}Content-Transfer-Encoding: base64\n\n${body}`;
+    expect(readIn(text).join('')).toBe(text);
+  });
+
+  it('takes the words after a file for none of its own', () => {
+    const file = lines(Buffer.from(Array.from({ length: 200 }, (_, at) => at)).toString('base64'));
+    const headers = 'Content-Type: image/png\nContent-Transfer-Encoding: base64\n\n';
+    expect(readIn(`${headers}${file}\nQuorvath\n`)).toEqual([headers, '(file)', '\nQuorvath\n']);
+  });
+
+  it('reads a text of a few letters all the same', () => {
+    const headers = 'Content-Transfer-Encoding: base64\n\n';
+    expect(readIn(`${headers}${base64('Astrid')}`)[1]).toBe('Astrid');
+    expect(readIn(`${headers}${base64('Zoé')}\n`)[1]).toBe('Zoé');
+  });
+
   it('leaves a text in a charset nothing reads', () => {
     expect(readIn(message.replace('utf-8', 'x-unknown'))[1]).toBe('(file)');
   });

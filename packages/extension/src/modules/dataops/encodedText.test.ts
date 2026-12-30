@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
+import { readingsOf } from './textAsRead.js';
 import { redactText, type KnownValue, type NamesAround } from './textRedaction.js';
 
 const digest = (input: string): string => createHmac('sha256', 'key').update(input).digest('hex');
@@ -138,6 +139,16 @@ describe('redactText, the bodies of a raw message kept in a text', () => {
       ),
     );
   });
+
+  it.each(['Quorvath', 'Quorvath\nZélmirande a rappelé', 'BONJOUR\nQUORVATH'])(
+    'replaces what one pasted with its headers says once decoded: %j',
+    (body) => {
+      const headers = 'From: x\nContent-Transfer-Encoding: base64\n\n';
+      const written = body.replace(/Quorvath/i, 'Ashfield').replace('Zélmirande', 'Grace');
+      expect(redacted(headers + body)).toBe(headers + written);
+      expect(readingsOf(headers + body).join('\n')).toContain(body.split('\n').at(-1));
+    },
+  );
 
   it('leaves to the byte a message nobody is in', () => {
     const written = message(

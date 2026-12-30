@@ -8,7 +8,8 @@
  *
  * A base64 body that is no text, an image or a PDF, is left as it is, and so
  * is base64 that no such header announces, and a body in a charset that is
- * not read. Outside a message, what quoted-printable writes of an accented
+ * not read. A body pasted once it was decoded, its headers with it, is read as
+ * it is written: "Quorvath" alone on its line is a name, and no file. Outside a message, what quoted-printable writes of an accented
  * letter, "Z=C3=A9lie", and of an address, "zq=40acme.example", is read where
  * it stands ({@link quotedLettersRead}).
  *
@@ -44,6 +45,12 @@ const TYPE = /^content-type:\s*([\w-]+)\//im;
 
 /** A line of base64. */
 const BASE_64_LINE = /^[A-Za-z0-9+/]+={0,2}[ \t]*$/;
+
+/** A line that is one word as people write it, though base64 has all its letters. */
+const A_WORD = /^(?:[A-Za-z]?[a-z]+|[A-Z]+)[ \t]*$/;
+
+/** The start of a body whose lines are full, as no word is long: a file's, or a long text's. */
+const A_FULL_LINE = /^\S{40}/;
 
 /** The most bytes of a character that a text cut at its field's length ends within. */
 const CUT_BYTES = 3;
@@ -171,13 +178,16 @@ interface Base64Body {
 /** A base64 body as it reads; undefined for a file. */
 function base64Read({ body, charset, isText, isCut, named }: Base64Body): Reading | undefined {
   const plain = body.replace(/\s+/g, '');
+  const isFull = A_FULL_LINE.test(body);
+  // A few letters on lines of their own are words, "Dossier45" then "Quorvath".
+  if (!isFull && body.split('\n').some((line) => A_WORD.test(line.trimEnd()))) return undefined;
   if (!isCut && plain.replace(/=+$/, '').length % 4 === 1) return undefined;
   const bytes = Buffer.from(plain, 'base64');
   let text = charset.text(bytes);
   for (let cut = 1; isCut && text === undefined && cut <= CUT_BYTES; cut++) {
     text = charset.text(bytes.subarray(0, bytes.length - cut));
   }
-  if (text === undefined && isText) text = LETTERS.text(bytes);
+  if (text === undefined && isText && (isFull || plain.endsWith('='))) text = LETTERS.text(bytes);
   if (text === undefined || text === '' || NO_TEXT.test(text)) return undefined;
   const read = text;
   const line = /\s/.exec(body)?.index ?? body.length;
@@ -202,13 +212,16 @@ function base64Read({ body, charset, isText, isCut, named }: Base64Body): Readin
   };
 }
 
-/** Where the lines of base64 that start a part end. */
+/** Where the lines of base64 that start a part end: before a word, where the last of them may be. */
 function endOfBase64(text: string, body: number, end: number): number {
   let past = body;
+  const full = lineAt(text, body).end - body;
+  let isLast = true;
   for (let line = lineAt(text, body); line.start < end; line = lineAt(text, line.next)) {
     const written = text.slice(line.start, line.end);
-    if (!BASE_64_LINE.test(written)) break;
+    if (!BASE_64_LINE.test(written) || (isLast && A_WORD.test(written))) break;
     past = line.end;
+    isLast = written.length < full;
     if (written.includes('=')) break;
   }
   return past;
@@ -230,20 +243,26 @@ function bodyAfter(text: string, at: number, isBase64: boolean): PartOfAMessage 
   const charset = charsetOf(label ?? 'utf-8');
   if (!isBase64)
     return { start, written, reading: quotedPrintableRead(written, charset ?? LETTERS) };
+  const type = TYPE.exec(headers)?.[1].toLowerCase();
   const labelled = said && label ? from + said.index + said[0].length - start : undefined;
   const reading =
     charset &&
     base64Read({
       body: written,
       charset,
-      isText: TYPE.exec(headers)?.[1].toLowerCase() === 'text',
+      isText: type === 'text',
       isCut: end >= text.trimEnd().length,
       named:
         labelled === undefined || label === undefined
           ? undefined
           : { start: labelled - label.length, end: labelled },
     });
-  return reading ? { start, written, reading } : { start, written, isAFile: true };
+  if (reading) return { start, written, reading };
+  const isAFile =
+    A_FULL_LINE.test(written) ||
+    written.trimEnd().endsWith('=') ||
+    (type !== undefined && type !== 'text');
+  return isAFile ? { start, written, isAFile } : undefined;
 }
 
 /**

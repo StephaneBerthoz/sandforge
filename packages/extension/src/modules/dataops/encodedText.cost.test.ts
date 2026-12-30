@@ -114,6 +114,8 @@ describe('redactText, the forms a name is written in', () => {
       'QuorvathZelmirande',
       'zelmirande.quorvath ',
       'Content-Transfer-Encoding: base64\n\n',
+      'Content-Transfer-Encoding: base64\n\nQuorvath\n',
+      'Content-Transfer-Encoding: base64\n\neg==\n',
       'eg==\n',
       '--b\n',
     ]) {
