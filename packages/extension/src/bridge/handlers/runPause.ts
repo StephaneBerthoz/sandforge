@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { RunPauseAnswer, RunPauseAsked } from '@sandforge/shared';
 import { opaqueIdSchema } from '../validatePayload.js';
 import { buildResponse, type HandlerDeps, type InboundRequest } from './HandlerTypes.js';
