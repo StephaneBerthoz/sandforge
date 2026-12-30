@@ -318,7 +318,8 @@ export type ObjectReadPlan =
  * the first name or the last name alone of whoever a record is about,
  * "Rappeler Marie demain" or "Mme Dupont rappelle", and a card run into
  * letters, and whose runs copied as read any name an upsert may match on, an
- * opportunity's, whatever they matched on. The records
+ * opportunity's, whatever they matched on, and the letters outside A to Z of
+ * a field whose shape is kept. The records
  * a delta read would pass over keep in the target what that run wrote: the
  * object is read whole once. Letters only, as a watermark reads it back.
  */

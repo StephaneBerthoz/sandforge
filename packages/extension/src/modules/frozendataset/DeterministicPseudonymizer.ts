@@ -21,6 +21,7 @@ import { createHash, createHmac } from 'node:crypto';
 
 import { withOwnNames } from '../dataops/ownNames.js';
 import { addressesOf, eachAddress, eachNumber } from '../../core/common/contactPointLists.js';
+import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
 import type { GeneralizingGenerator } from './generalForm.js';
@@ -286,10 +287,16 @@ function pickedUnlike(value: string, list: readonly string[], digest: number): s
 /**
  * What `draw` gives, drawn again while it is the value itself: a code of two
  * digits is drawn for itself once in a hundred.
+ *
+ * @param same - Whether what was drawn is the value: the very text, by default.
  */
-function drawnUnlike(value: string, draw: () => string): string {
+function drawnUnlike(
+  value: string,
+  draw: () => string,
+  same: (drawn: string, value: string) => boolean = (drawn) => drawn === value,
+): string {
   let drawn = draw();
-  while (drawn === value) drawn = draw();
+  while (same(drawn, value)) drawn = draw();
   return drawn;
 }
 
@@ -489,26 +496,16 @@ export class DeterministicPseudonymizer {
     return `${letter()}${letter()}-${digit()}${digit()}${digit()}-${letter()}${letter()}`;
   }
 
-  /** Shape-preserving: digit→digit, letter→letter (case kept), rest kept. */
+  /**
+   * Shape-preserving: digit→digit, letter→letter (case kept), rest kept, in
+   * any script (`redrawn`). What was typed in A to Z and 0 to 9 is given what
+   * it always was, so a dataset or a Sync done again matches the last one.
+   */
   private contractNumber(value: string): string {
-    const stream = this.bytes('contractNumber', value);
-    const draw = (): string => {
-      let out = '';
-      for (const ch of value) {
-        if (ch >= '0' && ch <= '9') {
-          out += String(stream.next().value % 10);
-        } else if (ch >= 'A' && ch <= 'Z') {
-          out += String.fromCharCode(65 + (stream.next().value % 26));
-        } else if (ch >= 'a' && ch <= 'z') {
-          out += String.fromCharCode(97 + (stream.next().value % 26));
-        } else {
-          out += ch;
-        }
-      }
-      return out;
-    };
     // A value with nothing to redraw stays as it is, and the control says so.
-    return /[0-9A-Za-z]/.test(value) ? drawnUnlike(value, draw) : value;
+    if (!holdsLetterOrDigit(value)) return value;
+    const stream = this.bytes('contractNumber', value);
+    return drawnUnlike(value, () => redrawn(value, () => stream.next().value), readsAs);
   }
 
   /**

@@ -155,6 +155,47 @@ describe('DeterministicPseudonymizer — formats', () => {
     expect(out).not.toBe('CTR-2024-AB123');
   });
 
+  it('contractNumber gives what is typed in A to Z and 0 to 9 the value it always gave', () => {
+    // A dataset, or a Sync done again on the same salt, matches what the last one wrote.
+    const p = new DeterministicPseudonymizer('unit-test-salt-A');
+    for (const [value, given] of [
+      ['CTR-2024-AB123', 'NZN-2159-IM070'],
+      ['Quorvath', 'Jethwjdc'],
+      ['7', '8'],
+      ['42', '48'],
+      ['a.b_c/9 Z — 10 €', 'g.v_x/1 T — 25 €'],
+      ['x'.repeat(40), 'iagpkwnarfhgyvbgjopjsqrmmcgbrtafamvhaebz'],
+    ]) {
+      expect(p.pseudonymize('contractNumber', value)).toBe(given);
+    }
+  });
+
+  it.each([
+    'Юлия',
+    '山田太郎',
+    '\u0639\u0644\u064a',
+    'Zoé Güneş',
+    'クヴォルヴァス',
+    'Νίκος',
+    '김철수',
+    'राम',
+    'é',
+    '李',
+    '\u0663',
+  ])('contractNumber leaves no letter and no digit of %s where it stood, for any salt', (value) => {
+    for (let i = 0; i < 200; i++) {
+      const p = new DeterministicPseudonymizer(`salt-${i}`);
+      const drawn = String(p.pseudonymize('contractNumber', value));
+      expect(drawn).not.toBe(value);
+      expect(drawn.normalize('NFD').replace(/\p{M}/gu, '')).not.toBe(
+        value.normalize('NFD').replace(/\p{M}/gu, ''),
+      );
+      expect(drawn).not.toMatch(/[éüş]/);
+      expect(drawn.length).toBeLessThanOrEqual(value.length);
+      expect(p.pseudonymize('contractNumber', value)).toBe(drawn);
+    }
+  });
+
   it('postalCodeGeneralize zeroes at length — 5 AND 4 digits', () => {
     expect(pA.pseudonymize('postalCodeGeneralize', '75012')).toBe('75000');
     expect(pA.pseudonymize('postalCodeGeneralize', '8011')).toBe('8000');

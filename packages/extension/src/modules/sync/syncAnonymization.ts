@@ -651,12 +651,12 @@ const SHORT_TEXT_KNOWN: ReadonlySet<PseudonymGenerator> = new Set([
 ]);
 
 /**
- * A pseudonym within the field's length. A long text is held to it by its
- * redaction, at a word (`redactText`).
+ * A pseudonym within the field's length, no character of two halves cut. A
+ * long text is held to it by its redaction, at a word (`redactText`).
  */
 function fit(value: unknown, length: number | undefined): unknown {
   return typeof value === 'string' && length !== undefined && length > 0 && value.length > length
-    ? value.slice(0, length)
+    ? value.slice(0, length).replace(/[\uD800-\uDBFF]$/, '')
     : value;
 }
 

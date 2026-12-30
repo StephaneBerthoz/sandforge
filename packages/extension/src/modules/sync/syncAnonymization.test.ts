@@ -742,6 +742,38 @@ describe('anonymizeSyncRow', () => {
     expect(two).toEqual({ LastName: one.LastName, Email: one.Email, Phone: null });
   });
 
+  it('writes no letter of a name the org classifies, in whatever script it is typed', () => {
+    const badge = syncAnonymizedFieldsOf(
+      contactConfig(),
+      CONTACT,
+      new Map([['badge__c', 'PII' as const]]),
+      'Ext_Email__c',
+    ).fields;
+    for (const [held, shape] of [
+      ['Юлия', /^[А-Я][а-я]{3}$/],
+      ['山田太郎', /^\p{Script=Han}{4}$/u],
+      ['\u0639\u0644\u064a', /^\p{Script=Arabic}{3}$/u],
+      ['Zoé Güneş', /^[A-Z][a-z]{2} [A-Z][a-z]{4}$/],
+      ['李', /^\p{Script=Han}$/u],
+    ] as const) {
+      const row: Record<string, unknown> = { Badge__c: held };
+      expect(anonymizeSyncRow(row, badge, pseudonyms, digest), held).toBe(1);
+      expect(row.Badge__c).toMatch(shape);
+      expect(row.Badge__c).not.toBe(held);
+    }
+  });
+
+  it('holds a value to its field without cutting a character in two', () => {
+    const row: Record<string, unknown> = { Code__c: 'ab🎉' };
+    anonymizeSyncRow(
+      row,
+      [{ name: 'Code__c', treatment: { generator: 'contractNumber' }, length: 3 }],
+      pseudonyms,
+      digest,
+    );
+    expect(row.Code__c).toMatch(/^[a-z]{2}$/);
+  });
+
   it('redacts a long text where it stands, the row’s own values replaced by what it now holds', () => {
     const row: Record<string, unknown> = {
       LastName: 'Doe',
