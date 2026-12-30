@@ -649,7 +649,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     // at a word, the next run wrote it a second time.
     const query = org.conn.query.getMockImplementation();
     org.conn.query.mockImplementation(async (soql: string, options?: { scanAll?: boolean }) => {
-      if (soql.startsWith('SELECT COUNT() FROM Contact'))
+      if (/^SELECT (COUNT\(\)|Id,.*) FROM Contact WHERE .*Created/.test(soql))
         throw new Error('QUERY_TIMEOUT: too long');
       if (!query) throw new Error('no answer');
       return query(soql, options);

@@ -256,13 +256,13 @@ describe('removing accounts whose contacts are related to other accounts', () =>
     const query = unread.query.bind(unread);
     vi.spyOn(unread, 'query').mockImplementation((soql: string) =>
       soql.includes(`FROM ${RELATION}`) && soql.includes('IsDirect')
-        ? Promise.reject(new Error('REQUEST_TIMEOUT: Your request timed out.'))
+        ? Promise.reject(new Error('INVALID_FIELD: No such column IsDirect.'))
         : query(soql),
     );
 
     for (const [org, said] of [
       [undeleted, 'could not be deleted: DELETE_FAILED: No.'],
-      [unread, 'could not be read: REQUEST_TIMEOUT: Your request timed out.'],
+      [unread, 'could not be read: INVALID_FIELD: No such column IsDirect.'],
     ] as const) {
       const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
 
@@ -274,6 +274,22 @@ describe('removing accounts whose contacts are related to other accounts', () =>
       ]);
       expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));
     }
+  });
+
+  it('keeps the account while the org does not answer for the relations of its contacts, sending nothing', async () => {
+    const org = related();
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation((soql: string) =>
+      soql.includes(`FROM ${RELATION}`)
+        ? Promise.reject(new Error('REQUEST_TIMEOUT: Your request timed out.'))
+        : query(soql),
+    );
+
+    const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
+
+    expect(outcome.objects[1]).toMatchObject({ deleted: 0, refused: 0, heldUnread: 1 });
+    expect(org.all('Account')).toHaveLength(2);
+    expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));
   });
 
   it('says in its preview the relations it may delete for good, those of contacts that go along to accounts that stay alone', async () => {

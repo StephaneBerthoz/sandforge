@@ -1141,10 +1141,10 @@ describe('removeRunRecords', () => {
   it('keeps the records whose relationship the network cut the read of: what hangs from them is not known', async () => {
     const { org, plan } = accountWithContacts();
     const query = org.query.bind(org);
-    let asked = 0;
+    const asked: string[] = [];
     org.query = async (soql) => {
       if (soql.includes('FROM Task WHERE')) {
-        asked++;
+        asked.push(soql);
         throw new Error('request to https://org.invalid/ failed, reason: socket hang up');
       }
       return query(soql);
@@ -1160,8 +1160,10 @@ describe('removeRunRecords', () => {
       reasons: [expect.stringMatching(/^Kept: the org did not give all the Task records/)],
     });
     expect(org.has('Account', id('001', 1))).toBe(true);
-    // The network lost, the read is not sent again with fewer columns.
-    expect(asked).toBe(1);
+    // Asked once more after the rest, as it was: the network lost, fewer
+    // columns would tell nothing.
+    expect(asked).toHaveLength(2);
+    expect(new Set(asked).size).toBe(1);
   });
 
   it('reads a relationship without the usual dates by its system stamp', async () => {

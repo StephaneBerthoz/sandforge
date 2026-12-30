@@ -630,7 +630,7 @@ describe('the dependents check past one read of records', () => {
     expect(inFlight.most.get('dependents')).toBe(4);
   });
 
-  it('asks a date again after a read that failed by chance', async () => {
+  it('asks a read the network cut again, with every column it asked', async () => {
     const { org, plan } = contactsUnderAnAccount(400);
     org.children.set('Contact', [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }]);
     org.add('Task', { Id: fakeId('00T', 1), WhoId: plan[0].ids[0], SystemModstamp: DURING_RUN });
@@ -645,10 +645,11 @@ describe('the dependents check past one read of records', () => {
 
     await removeRunRecords(org, plan, OPTIONS);
 
-    // Two reads of 200, each asking the dates first; the one that failed went on
-    // with the dates, without who last modified the record.
+    // Two reads of 200, and the one the network cut once more, with all it asked:
+    // cut, it says nothing of the columns the org lets be read.
+    expect(reads).toHaveLength(3);
     expect(reads.filter((soql) => soql.includes('CreatedDate'))).toHaveLength(3);
-    expect(reads.filter((soql) => soql.includes('LastModifiedById'))).toHaveLength(2);
+    expect(reads.filter((soql) => soql.includes('LastModifiedById'))).toHaveLength(3);
     expect(reads.filter((soql) => soql.includes('SystemModstamp'))).toHaveLength(0);
   });
 });

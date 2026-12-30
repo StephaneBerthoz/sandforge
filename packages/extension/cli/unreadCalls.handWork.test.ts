@@ -263,7 +263,11 @@ for (const [command, main, folder, configId, source] of [
     });
 
     it.each([
-      ['its object cannot be counted', /^SELECT COUNT\(\) FROM Contact\b/, { AccountId: A1 }],
+      [
+        'its object can be neither counted nor read',
+        /^SELECT (COUNT\(\)|Id,.*) FROM Contact WHERE Created/,
+        { AccountId: A1 },
+      ],
       ['its records cannot be read', /^SELECT Id,.* FROM Contact WHERE Created/, { AccountId: A1 }],
       ['a lookup of the run’s own records to them cannot be read', /\bMain_Contact__c IN\b/, {}],
     ])(
@@ -305,6 +309,21 @@ for (const [command, main, folder, configId, source] of [
         expect(org.deletes).toEqual([]);
       },
     );
+
+    it('is refused where the count of its object alone is cut: the records are read, and one is the run’s', async () => {
+      org.edit('Contact', CONTACTS[0], { AccountId: A1 });
+      const before = readFileSync(runFile, 'utf8');
+      org.timesOut = /^SELECT COUNT\(\) FROM Contact\b/;
+
+      expect(await remove('--accept-unread-call', word, '--json')).toBe(1);
+
+      expect(JSON.parse(stdout).refused).toMatchObject({ code: 'UNREAD_CALL_READABLE' });
+      expect(JSON.parse(stdout).refused.message).toContain(
+        '1 tied to the run, which --sweep deletes',
+      );
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+      expect(org.deletes).toEqual([]);
+    });
 
     it('is refused for a call the org may still be running, with its time, whatever its window holds', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
