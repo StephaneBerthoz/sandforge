@@ -535,15 +535,17 @@ describe('docs/modules/sync.md', () => {
   it('says what a verification of a run reads, on how many records, and how it ends', () => {
     // Positive control: the sample is the links' sample, twenty records, read
     // until two readings agree, three at most; a reachable contact point the
-    // run should have made unreachable lowers the verdict, a rewritten field
-    // does not; the command exits as the clone's verification does.
+    // run should have made unreachable lowers the verdict, and so does a name
+    // of the source left in a text, a rewritten field does not; the command
+    // exits as the clone's verification does.
     expect(RUN_VERIFIER).toContain('export const DEFAULT_LINK_SAMPLE = 20;');
     expect(RUN_VERIFIER).toContain('export const DEFAULT_VERIFY_ATTEMPTS = 3;');
     expect(SYNC_RUN_VERIFIER).toContain(
       'export const DEFAULT_COMPARE_SAMPLE = DEFAULT_LINK_SAMPLE;',
     );
-    expect(SYNC_RUN_VERIFIER).toContain(
-      '(kept !== true && contactPoints.reachable > 0) || contactPoints.unchecked !== undefined',
+    expect(SYNC_RUN_VERIFIER.replace(/\s+/g, ' ')).toContain(
+      '(kept !== true && contactPoints.reachable > 0) || contactPoints.unchecked !== undefined || ' +
+        'rewritten.some(({ namesLeft }) => namesLeft !== undefined)',
     );
     expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
     expect(SYNC_VERIFY_CLI).toContain('unstable: UNSTABLE_EXIT,');
@@ -555,6 +557,7 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain('again until two readings agree (three at most)');
     expect(DOC).toContain('A rewritten field does not lower the verdict');
     expect(DOC).toContain('makes the verification partial');
+    expect(DOC).toContain('A name still there, whole or half of it');
     expect(DOC).toContain('audit trail (`sync_verify`), counts only');
     expect(DOC).toContain('It exits 0 when verified, 3 when partial, 4 when unstable');
   });

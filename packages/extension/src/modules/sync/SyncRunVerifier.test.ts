@@ -427,7 +427,10 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       const { describe: describedAs } = source;
       const withFirstName = async (name: string) => {
         const described = (await describedAs(name)) as { fields: unknown[] };
-        const fields = [...described.fields, { label: 'First Name', ...writable('FirstName', 'string') }];
+        const fields = [
+          ...described.fields,
+          { label: 'First Name', ...writable('FirstName', 'string') },
+        ];
         return name === 'Contact' ? { ...described, fields } : described;
       };
       const of = {
@@ -448,7 +451,10 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
         },
       };
       expect(targetRows.Contact!.get(C1.t)?.Title).toBe(now);
-      return new SyncRunVerifier({ target: { ...target, describe: withFirstName }, source: of }).verify(
+      return new SyncRunVerifier({
+        target: { ...target, describe: withFirstName },
+        source: of,
+      }).verify(
         { run: runKept(), anonymized: { Contact: ['FirstName', 'LastName', 'Title'] } },
         NO_WAIT,
       );
