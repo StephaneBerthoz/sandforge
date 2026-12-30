@@ -24,9 +24,12 @@ const picklist = (
 });
 
 const sourceOf = (...names: string[]) => ({
-  objectDescribes: new Map([
-    ['Case', { fields: names.map((name) => ({ name })) } as unknown as ObjectDescribeResult],
-  ]),
+  objectDescribes: new Map(
+    ['Case', 'EmailMessage'].map((object) => [
+      object,
+      { fields: names.map((name) => ({ name })) } as unknown as ObjectDescribeResult,
+    ]),
+  ),
 });
 
 const CASES = [
@@ -149,6 +152,18 @@ describe('readPlanPicklists', () => {
     expect(rowsOf).not.toHaveBeenCalled();
     expect(list).toEqual({ changes: [] });
     expect(planPicklistLines(list, 'TGT')).toEqual([]);
+  });
+
+  it('reads and says nothing of the second sender of an email, which Salesforce writes itself', async () => {
+    const { list, refused, rowsOf } = await read(
+      [picklist('ValidatedFromAddress', ['hello@new.example.com'])],
+      [{ Id: '02s000000000001AAA', ValidatedFromAddress: 'help@example.com' }],
+      { objects: ['EmailMessage'], scan: sourceOf('ValidatedFromAddress') },
+    );
+
+    expect(rowsOf).not.toHaveBeenCalled();
+    expect(list).toEqual({ changes: [] });
+    expect(refused.size).toBe(0);
   });
 
   it('says a value the record type of the target does not take, and its default', async () => {

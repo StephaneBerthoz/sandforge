@@ -6,7 +6,7 @@
  * sent from is a value of a restricted picklist (`ValidatedFromAddress`) that
  * holds the addresses of the org it is in, and the target refused every email,
  * INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, their relations held back with
- * them. A clone of the same emails had left the value out and written them.
+ * them. That one is Salesforce's to write ({@link isWrittenByThePlatform}).
  *
  * A value a list of the target does not take is left out, or replaced by the
  * default of the record type the record goes in with, and counted per object
@@ -50,6 +50,18 @@ const RECORD_TYPE = 'RecordTypeId';
 
 /** The currency of a record is settled by the currencies of the two orgs, not as a picklist. */
 const NOT_CHECKED: ReadonlySet<string> = new Set([CURRENCY_FIELD]);
+
+/**
+ * Whether Salesforce writes a picklist itself from another field of its
+ * record: the second sender of an email, copied from its `FromAddress` as the
+ * email is taken. Never sent, and nothing is lost for it: the address read,
+ * beside a `FromAddress` made up, had the email refused, "An email can't have
+ * more than 1 sender", where the target lists it, and by the list where it
+ * does not.
+ */
+export function isWrittenByThePlatform(objectApiName: string, field: string): boolean {
+  return objectApiName === 'EmailMessage' && field === 'ValidatedFromAddress';
+}
 
 /** A field of the target's describe, with what it says of the values it takes. */
 export interface DescribedTargetField extends DescribedContactPoint {
@@ -155,13 +167,19 @@ export class AutopilotPicklists {
   /**
    * Check the picklist values of records about to go, and leave out or replace
    * those the target would refuse. Changes `records` in place, and remembers
-   * what it changed of each until {@link wrote} counts it.
+   * what it changed of each until {@link wrote} counts it. What Salesforce
+   * writes itself is taken out, and is no change.
    */
   async settle(
     objectApiName: string,
     records: readonly Record<string, unknown>[],
     { recordTypeIdOf, writable, recordTypeMappings }: PicklistRows,
   ): Promise<void> {
+    for (const record of records) {
+      for (const field of Object.keys(record)) {
+        if (isWrittenByThePlatform(objectApiName, field)) delete record[field];
+      }
+    }
     const sets = await this.setsOf(objectApiName);
     if (!sets || (sets.picklistFields.size === 0 && !sets.picklistValuesByField)) return;
     for (const { targetId, developerName } of recordTypeMappings ?? []) {

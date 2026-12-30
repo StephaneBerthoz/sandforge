@@ -20,6 +20,7 @@ import { describePicklistChange, picklistFieldsOf } from '../forge/stages/Record
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
 import {
   AutopilotPicklists,
+  isWrittenByThePlatform,
   targetFieldInfosOf,
   type DescribedTargetField,
   type PicklistReads,
@@ -66,7 +67,11 @@ function picklistReadsAtMost(
   const infos = targetFieldInfosOf(fields);
   const written = new Set(infos.filter(({ createable }) => createable).map(({ name }) => name));
   const restricted = [...picklistFieldsOf(infos, objectApiName)].filter(
-    ([name, field]) => field.restricted && written.has(name) && name !== CURRENCY_FIELD,
+    ([name, field]) =>
+      field.restricted &&
+      written.has(name) &&
+      name !== CURRENCY_FIELD &&
+      !isWrittenByThePlatform(objectApiName, name),
   );
   if (written.has(RECORD_TYPE)) return restricted.length > 0 ? recordTypes : 0;
   return restricted.some(([, field]) => field.controllerName !== undefined) ? 1 : 0;
@@ -111,7 +116,11 @@ function fieldsToRead(
   const checked = [...picklists]
     .filter(
       ([name, field]) =>
-        field.anyValue !== true && name !== CURRENCY_FIELD && read.has(name) && !ruled.has(name),
+        field.anyValue !== true &&
+        name !== CURRENCY_FIELD &&
+        !isWrittenByThePlatform(objectApiName, name) &&
+        read.has(name) &&
+        !ruled.has(name),
     )
     .map(([name]) => name);
   const controllers = checked.flatMap((name) => picklists.get(name)?.controllerName ?? []);
@@ -231,7 +240,7 @@ export function planPicklistLines(list: AutopilotPlanPicklists, target: string):
   return lines;
 }
 
-/** One entry with its object: `EmailMessage.ValidatedFromAddress on 2 rows: …`. */
+/** One entry with its object: `Case.Level__c on 2 rows: …`. */
 export function picklistChangeLine(change: ForgePicklistValuesChanged): string {
   return `${change.objectApiName}.${describePicklistChange(change)}`;
 }

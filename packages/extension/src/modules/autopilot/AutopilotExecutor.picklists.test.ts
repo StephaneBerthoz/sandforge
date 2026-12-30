@@ -171,47 +171,36 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
   it.each([
     ['holds other addresses', ['hello@new.example.com']],
     ['holds none', []],
-  ])('writes an email sent and one received into an org that %s', async (_, senders) => {
-    const { result, target } = await copy(
-      EVERYTHING,
-      new RestrictedLists({ 'EmailMessage.ValidatedFromAddress': senders }),
-      describes(senders),
-    );
+    // Beside a `FromAddress` made up, the address read is a second sender: the org refuses the email.
+    ['holds the address of the sender too', [SENDER]],
+  ])(
+    'writes an email sent and one received into an org whose list of senders %s',
+    async (_, senders) => {
+      const { result, target } = await copy(
+        EVERYTHING,
+        new RestrictedLists({ 'EmailMessage.ValidatedFromAddress': senders }),
+        describes(senders),
+      );
 
-    expect(autopilotRunStatus(result)).toBe('success');
-    expect(result.objectOutcomes?.['EmailMessage']).toMatchObject({ written: 2, failed: 0 });
-    // Never sent, not refused first: each email went once, the sent one without its sender.
-    expect(target.sent['EmailMessage']).toHaveLength(2);
-    expect(target.sent['EmailMessage'][0]).not.toHaveProperty('ValidatedFromAddress');
-    // Their relations and the task follow.
-    const [kim, lee] = target.tables['Contact'].map(({ Id }) => String(Id));
-    expect(target.tied()).toEqual([`FromAddress ${lee}`, `ToAddress ${kim}`]);
-    expect(target.tables['Task']).toContainEqual(
-      expect.objectContaining({ Subject: 'Call back', WhoId: kim }),
-    );
-    // Said with its count, and never the address.
-    expect(result.objectOutcomes?.['EmailMessage']?.picklistValuesChanged).toEqual([
-      {
-        objectApiName: 'EmailMessage',
-        field: 'ValidatedFromAddress',
-        reason: 'not-in-target',
-        values: [],
-        rows: 1,
-      },
-    ]);
-    expect(JSON.stringify(result.objectOutcomes)).not.toContain(SENDER);
-  });
-
-  it('keeps the address the target sends from too', async () => {
-    const { target, result } = await copy(
-      EVERYTHING,
-      new RestrictedLists({ 'EmailMessage.ValidatedFromAddress': [SENDER] }),
-      describes([SENDER]),
-    );
-
-    expect(target.sent['EmailMessage'][0]).toMatchObject({ ValidatedFromAddress: SENDER });
-    expect(result.objectOutcomes?.['EmailMessage']).not.toHaveProperty('picklistValuesChanged');
-  });
+      expect(autopilotRunStatus(result)).toBe('success');
+      expect(result.objectOutcomes?.['EmailMessage']).toMatchObject({ written: 2, failed: 0 });
+      // Never sent, not refused first: each email went once, and Salesforce copies its sender itself.
+      expect(target.sent['EmailMessage']).toHaveLength(2);
+      for (const email of target.sent['EmailMessage']) {
+        expect(email).not.toHaveProperty('ValidatedFromAddress');
+      }
+      expect(target.sent['EmailMessage'][0]).toMatchObject({ FromAddress: SENDER });
+      // Their relations and the task follow.
+      const [kim, lee] = target.tables['Contact'].map(({ Id }) => String(Id));
+      expect(target.tied()).toEqual([`FromAddress ${lee}`, `ToAddress ${kim}`]);
+      expect(target.tables['Task']).toContainEqual(
+        expect.objectContaining({ Subject: 'Call back', WhoId: kim }),
+      );
+      // Nothing is lost for it, and nothing is said to be.
+      expect(result.objectOutcomes?.['EmailMessage']).not.toHaveProperty('picklistValuesChanged');
+      expect(JSON.stringify(result.objectOutcomes)).not.toContain(SENDER);
+    },
+  );
 
   it('sends again without it a value the describe lists and the target refuses', async () => {
     const { target, result } = await copy(
