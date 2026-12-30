@@ -405,6 +405,7 @@ describe('the file a run of sandforge-sync keeps', () => {
     session.mockImplementation(async (alias) => ({
       alias,
       username: '',
+      accessToken: '',
       instanceUrl: '',
       ...(alias === 'TGT' ? {} : { orgId: SOURCE_ID }),
     }));
