@@ -826,6 +826,7 @@ const PARTS_APART: Readonly<Record<string, z.ZodType>> = {
   madeEarlier: z.array(recordIdSchema),
   lateEarlier: z.array(recordIdSchema),
   countedEarlier: lastModifiedSchema,
+  clock: z.array(clockReadingSchema).nonempty(),
 };
 
 /** The parts of the loads of a file their schemas do not read, each by where it is and why. */

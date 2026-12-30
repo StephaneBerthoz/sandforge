@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
@@ -79,6 +87,54 @@ describe('runsBesideClone', () => {
     expect(runs).toEqual([
       expect.objectContaining({ ids: [], idsUntold: true, notRead: cloned }),
       expect.objectContaining({ ids: [], idsUntold: true, notRead: synced }),
+    ]);
+  });
+
+  it('tells of a run with a line that does not read what it names, and that it names not all it wrote', async () => {
+    const journal = await cloneRan('own', 0, '003000000000001AAA');
+    const cloned = await cloneRan('again', 4, '003000000000002AAA');
+    // Named by what is no record Id; and a line no reader knows.
+    appendFileSync(cloned, `${JSON.stringify(['c', '003000000000098AAA', 'none', 'Contact'])}\n`);
+    const at = new Date(SENT + 5 * MINUTE).toISOString();
+    const run = {
+      runId: 'sync-1',
+      configId: 'cfg-1',
+      configName: 'Contacts',
+      startedAt: at,
+      sourceOrgId: 'SRC',
+      targetOrgId: 'TGT',
+      targetOrganizationId: ORG,
+    };
+    mkdirSync(join(dir, 'sync-runs'));
+    writeFileSync(
+      join(dir, 'sync-runs', 'sync-1.ndjson'),
+      [
+        { run },
+        { object: 'Contact', created: ['003000000000003AAA'], at },
+        { madeSince: { ids: [] } },
+      ]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(''),
+    );
+
+    const told = await runsBesideClone({
+      organizationId: ORG,
+      alias: 'TGT',
+      journal,
+      journalDir: dir,
+    })(CALLS);
+
+    expect(told).toEqual([
+      expect.objectContaining({
+        ids: ['003000000000002AAA'],
+        idsUntold: true,
+        action: 'forge_execute',
+      }),
+      expect.objectContaining({
+        ids: ['003000000000003AAA'],
+        idsUntold: true,
+        action: 'sync_execute',
+      }),
     ]);
   });
 });

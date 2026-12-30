@@ -421,6 +421,25 @@ describe('ForgeRemovalPlanStore', () => {
     expect(await store.readsWhole()).toBe(true);
   });
 
+  it('tells what it holds and does not read: each plan by what its entry says of its run, and a file that is none by its name', async () => {
+    const disk = memoryDisk();
+    const store = new ForgeRemovalPlanStore(disk.deps);
+    const later = { ...plan('forge-0'), objects: 'elsewhere' };
+    disk.files.set(FILE, JSON.stringify({ version: 1, plans: [plan('forge-1'), later, 7] }));
+    const { forgeId, targetOrgId, timestamp } = plan('forge-0');
+    expect(await store.unreadPlans()).toEqual([
+      { file: FILE, forgeId, targetOrgId, timestamp },
+      { file: FILE },
+    ]);
+
+    disk.files.set(FILE, 'not JSON');
+    expect(await store.unreadPlans()).toEqual([{ file: FILE }]);
+    await store.put(plan('forge-2'));
+    expect(await store.unreadPlans()).toEqual([
+      { file: expect.stringContaining(`${FILE}.unread-`) },
+    ]);
+  });
+
   it('reads whole where its folder was never made, and does not say so of a folder it cannot list', async () => {
     const { deps } = memoryDisk();
     const listing = (code: string) =>

@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ForgeRemovalPlan } from '@sandforge/shared';
 import type { SyncRunKept } from '../sync/SyncRunCreations.js';
 import { mayHaveWritten } from './runsBesideCalls.js';
-import { filesNotRead, keptRunsRead, runNotRead } from './runsNotRead.js';
+import { filesNotRead, keptRunsRead, plansRead, runNotRead } from './runsNotRead.js';
 
 const MINUTE = 60_000;
 const SENT = Date.parse('2026-09-20T10:00:00.000Z');
@@ -59,6 +60,33 @@ describe('the runs whose file does not read', () => {
     expect(filesNotRead([undefined, fileOf(2), join(dir, 'gone.ndjson'), dir])).toEqual([
       runNotRead(dir),
     ]);
+  });
+
+  it('gives the plans kept, and apart the clones of the org whose plan does not read, up to when each was recorded', async () => {
+    const plan = { forgeId: 'f-1', targetOrgId: 'org-1' } as ForgeRemovalPlan;
+    const file = fileOf(2);
+    const recorded = new Date(SENT - 45 * MINUTE).toISOString();
+    const store = {
+      list: async () => [plan],
+      unreadPlans: async () => [
+        { file, forgeId: 'f-2', targetOrgId: 'org-1', timestamp: recorded },
+        { file, forgeId: 'f-3', targetOrgId: 'org-2', timestamp: recorded },
+        { file, forgeId: 'f-told', targetOrgId: 'org-1' },
+        { file },
+      ],
+    };
+
+    const { plans, notRead } = await plansRead(store, 'org-1', 'f-told');
+
+    expect(plans).toEqual([plan]);
+    expect(notRead).toEqual([{ ...runNotRead(file), to: Date.parse(recorded) }, runNotRead(file)]);
+    expect(notRead.map((run) => mayHaveWritten(run, 'Lead', CALL) !== undefined)).toEqual([
+      false,
+      true,
+    ]);
+    expect(await plansRead(undefined, 'org-1')).toEqual({ plans: [], notRead: [] });
+    const refused = { ...store, list: () => Promise.reject(new Error('EACCES')) };
+    expect(await plansRead(refused, 'org-1')).toEqual({ plans: [], notRead: [runNotRead()] });
   });
 
   it('gives the runs a store keeps, and apart those it cannot read, the whole store among them', async () => {

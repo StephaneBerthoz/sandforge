@@ -1892,6 +1892,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
           // Those of a Bulk API job no row was matched to are its own too.
           created: [...read.created, ...(read.unattributed ?? [])].flatMap(({ ids }) => ids),
           over: over.flatMap((id) => read.remap.table[id] ?? []),
+          ...(read.linesUnread ? { action: 'forge_execute', idsUntold: true } : {}),
           ...openWritesOfClone(journals, path),
         },
         from,
@@ -1940,6 +1941,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
           over: idsOf(run.overwritten),
           action: actionOfRun(run),
           unanswered,
+          ...(run.linesUnread ? { idsUntold: true } : {}),
         },
         from,
         to,

@@ -577,7 +577,9 @@ export function keptRunOf(run: SyncRunKept): LocalRun {
     ...(wroteOver.length > 0 ? { wroteOver } : {}),
     from,
     to: Number.isFinite(to) ? to : from,
-    ...(unanswered.length > 0 ? { action: actionOfRun(run), unanswered } : {}),
+    ...(run.linesUnread ? { idsUntold: true } : {}),
+    ...(unanswered.length > 0 || run.linesUnread ? { action: actionOfRun(run) } : {}),
+    ...(unanswered.length > 0 ? { unanswered } : {}),
   };
 }
 

@@ -293,9 +293,8 @@ import {
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
-import { clonesBeside } from '../../modules/forge/clonesBeside.js';
 import type { RunsDuring } from '../../modules/forge/runsBesideCalls.js';
-import { runNotRead } from '../../modules/forge/runsNotRead.js';
+import { clonesOn } from './clonesOn.js';
 import { runsDuringCalls } from './runsDuringCalls.js';
 import {
   listSweep,
@@ -311,7 +310,6 @@ import { readRunUser } from '../../modules/sync/runUser.js';
 import { settleUnreadJobs } from '../../modules/sync/settledJobs.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
-  inSweepWindow,
   otherRunsInSweep,
   removalBeganOf,
   removalSweepOf,
@@ -1382,21 +1380,6 @@ const AUTOMATION_TIMEOUT_MS = 60_000;
 
 /** Timeout for listing what a sweep would take, in milliseconds: the automation read, then one read per object. */
 const SWEEP_LIST_TIMEOUT_MS = 120_000;
-
-/**
- * When a run wrote, in epoch milliseconds: the target's dates where the run
- * kept them, from when it was recorded back by how long it took otherwise.
- */
-function spanOf(run: Pick<ForgeRemovalPlan, 'writtenBetween' | 'timestamp' | 'duration'>): {
-  from: number;
-  to: number;
-} {
-  const first = Date.parse(run.writtenBetween?.first ?? '');
-  const last = Date.parse(run.writtenBetween?.last ?? '');
-  if (Number.isFinite(first) && Number.isFinite(last)) return { from: first, to: last };
-  const recorded = Date.parse(run.timestamp);
-  return { from: recorded - Math.max(0, run.duration), to: recorded };
-}
 
 /** Why a sweep is refused for a run the history dropped. */
 const SWEEP_NEEDS_HISTORY =
@@ -8968,69 +8951,14 @@ export class ForgeHandler implements DomainHandler {
     };
   }
 
-  /**
-   * The runs kept here that wrote to an org, from the history and the plans
-   * kept of the runs it dropped, for the sweep of another run: each with what
-   * it created, read from its journal for a run past the bound that wrote in
-   * the window `written` says. A journal gone leaves such a run to count by
-   * when it wrote, its records unnamed: while the entry held no ids it counted
-   * for nothing, and what it wrote read as tied to nothing. With the calls each
-   * left open, and the clones no history holds yet (`clonesBeside.ts`).
-   */
+  /** The clones kept here that wrote to an org, for the sweep of another run (`clonesOn.ts`). */
   async localRunsOn(
     targetOrgId: string | undefined,
     written: ForgeWrittenBetween | undefined,
     except?: string,
   ): Promise<LocalRun[]> {
-    const notRead: LocalRun[] = [];
-    const plans = await this.removalPlans?.list().catch(() => {
-      notRead.push(runNotRead());
-      return [];
-    });
-    const history = this.loadHistory();
-    const beside = clonesBeside([...history, ...(plans ?? [])], except, this.runJournal, (span) =>
-      inSweepWindow(written, span),
-    );
-    const listed = new Set<string>();
-    const runs: LocalRun[] = [];
-    const inJournal = async (
-      span: Pick<LocalRun, 'from' | 'to'>,
-      read: () => Promise<ForgeRunObjectRecords[] | undefined>,
-    ): Promise<LocalRun> => {
-      if (!inSweepWindow(written, span)) return { ids: [], ...span };
-      const records = await read();
-      return records
-        ? { ids: records.flatMap(({ ids }) => ids), ...span }
-        : { ids: [], idsUntold: true, action: 'forge_execute', ...span };
-    };
-    for (const other of history) {
-      listed.add(other.forgeId);
-      if (other.forgeId === except || other.targetOrgId !== targetOrgId) continue;
-      const span = beside.spanOf(other, spanOf(other));
-      runs.push(
-        other.remapInJournal
-          ? await inJournal(span, async () => {
-              const read = await this.withIdsOf(other);
-              return 'gone' in read ? undefined : forgeRunCreatedRecords(read.entry);
-            })
-          : { ids: forgeRunCreatedRecords(other).flatMap(({ ids }) => ids), ...span },
-      );
-    }
-    for (const plan of plans ?? []) {
-      if (listed.has(plan.forgeId) || plan.forgeId === except) continue;
-      if (plan.targetOrgId !== targetOrgId) continue;
-      const span = beside.spanOf(plan, spanOf(plan));
-      const kept = plan.inJournal;
-      runs.push(
-        kept
-          ? await inJournal(span, async () => {
-              const read = await this.planRecordsOf({ ...plan, inJournal: kept }, true);
-              return 'gone' in read ? undefined : read.records;
-            })
-          : { ids: plan.objects.flatMap(({ ids }) => ids), ...span },
-      );
-    }
-    return [...runs, ...notRead, ...beside.notListed(targetOrgId)];
+    const { removalPlans: plans, runJournal: journals } = this;
+    return clonesOn(targetOrgId, written, { history: this.loadHistory(), plans, journals }, except);
   }
 
   private connectTo(orgId: string): ReturnType<typeof getJsforceConnection> {

@@ -202,11 +202,32 @@ interface PlansKept {
   broken?: true;
 }
 
-/** The run an entry says it is of, whatever else of it does not read. */
-function forgeIdOf(entry: unknown): string | undefined {
-  const forgeId = (entry as { forgeId?: unknown } | null)?.forgeId;
-  return typeof forgeId === 'string' && forgeId !== '' ? forgeId : undefined;
+/** A plan kept that does not read: the file it is in, and what its entry says of its run. */
+export interface UnreadPlan {
+  file: string;
+  forgeId?: string;
+  targetOrgId?: string;
+  /** When the run was recorded. */
+  timestamp?: string;
 }
+
+/** What an entry says of its run, whatever else of it does not read. */
+function saidOf(entry: unknown): Omit<UnreadPlan, 'file'> {
+  const said = (entry ?? {}) as Record<string, unknown>;
+  const held = (key: string): string | undefined => {
+    const value = said[key];
+    return typeof value === 'string' && value !== '' ? value : undefined;
+  };
+  const [forgeId, targetOrgId, timestamp] = ['forgeId', 'targetOrgId', 'timestamp'].map(held);
+  return {
+    ...(forgeId !== undefined ? { forgeId } : {}),
+    ...(targetOrgId !== undefined ? { targetOrgId } : {}),
+    ...(timestamp !== undefined ? { timestamp } : {}),
+  };
+}
+
+/** The run an entry says it is of. */
+const forgeIdOf = (entry: unknown): string | undefined => saidOf(entry).forgeId;
 
 /**
  * The removal plans of past runs, kept in a file of the extension's own
@@ -254,10 +275,25 @@ export class ForgeRemovalPlanStore {
    * does not read names is not known, and is not once a new file stands in
    * its place either.
    */
-  readsWhole(): Promise<boolean> {
+  async readsWhole(): Promise<boolean> {
+    return (await this.unreadPlans()).length === 0;
+  }
+
+  /**
+   * What the store holds and does not read, for whoever is told of the runs
+   * kept here: each plan by what its entry says of its run, and a file that is
+   * none, set aside or not, which may hold the plan of any.
+   *
+   * @throws When the file is there and cannot be read.
+   */
+  unreadPlans(): Promise<UnreadPlan[]> {
     return this.enqueue(async () => {
       const { unread, broken } = await this.read(() => undefined);
-      return unread.length === 0 && broken !== true && !(await this.hasOneAside());
+      const files = [...(broken ? [this.file] : []), ...(await this.filesAside())];
+      return [
+        ...unread.map((entry) => ({ file: this.file, ...saidOf(entry) })),
+        ...files.map((file) => ({ file })),
+      ];
     });
   }
 
@@ -438,13 +474,15 @@ export class ForgeRemovalPlanStore {
     sayAside(file, aside, file === this.file ? held : '');
   }
 
-  /** Whether a file of plans that did not read stands aside. */
-  private async hasOneAside(): Promise<boolean> {
+  /** The files of plans that did not read and stand aside. */
+  private async filesAside(): Promise<string[]> {
     try {
       const names = await this.deps.listFiles(this.deps.storagePath);
-      return names.some((name) => name.startsWith(`${REMOVAL_PLANS_FILE}${ASIDE}`));
+      return names
+        .filter((name) => name.startsWith(`${REMOVAL_PLANS_FILE}${ASIDE}`))
+        .map((name) => path.join(this.deps.storagePath, name));
     } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return false;
+      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return [];
       throw err;
     }
   }

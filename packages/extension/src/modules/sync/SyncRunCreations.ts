@@ -61,7 +61,13 @@ import {
 } from '../../core/storage/ownerOnlyFiles.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
-import { CALL_PRINTS, CALL_PRINTS_SUFFIX, CallPrintsOfRun, readCallPrints, type WithCallPrints } from '../../core/common/callPrints.js';
+import {
+  CALL_PRINTS,
+  CALL_PRINTS_SUFFIX,
+  CallPrintsOfRun,
+  readCallPrints,
+  type WithCallPrints,
+} from '../../core/common/callPrints.js';
 import type { PrintedRow } from '../../core/common/rowPrints.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
@@ -1106,6 +1112,8 @@ export interface SyncRunKept
   extends Omit<SyncRunHead, 'answersNameJobs' | 'namesNotAsRead'>, WithCallPrints {
   /** How the run ended; absent from one a closed window stopped part way. */
   end?: z.infer<typeof endSchema>['end'];
+  /** Whether its file holds a line this version reads none like: the records it may name are not here. */
+  linesUnread?: true;
   /** When the run last wrote something it created, on this machine's clock. */
   lastWrittenAt?: string;
   /**
@@ -1370,6 +1378,7 @@ export function readRunFile(
   now: number = Date.now(),
 ): Omit<SyncRunKept, 'removal'> | undefined {
   let head: SyncRunHead | undefined;
+  let linesUnread = false;
   let end: SyncRunKept['end'];
   let checkpoint: RunCheckpointTaken | undefined;
   let runUser: string | undefined;
@@ -1711,8 +1720,13 @@ export function readRunFile(
       continue;
     }
     const ended = endSchema.safeParse(value);
-    if (ended.success) end = ended.data.end;
-    else sayUnknownLine(`the file of the run ${head.runId}`, value);
+    if (ended.success) {
+      end = ended.data.end;
+      continue;
+    }
+    // One cut short as it was written is no line: the call it answers stays open.
+    linesUnread ||= value !== undefined;
+    sayUnknownLine(`the file of the run ${head.runId}`, value);
   }
   if (!head) return undefined;
   // How the file's lines read is no part of the run.
@@ -1741,6 +1755,7 @@ export function readRunFile(
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
     ...(end ? { end } : {}),
+    ...(linesUnread ? { linesUnread } : {}),
     ...(lastWrittenAt !== undefined ? { lastWrittenAt } : {}),
     ...(firstWrittenAt !== undefined ? { firstWrittenAt } : {}),
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),

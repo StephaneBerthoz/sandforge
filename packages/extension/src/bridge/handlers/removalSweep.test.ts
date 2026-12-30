@@ -505,6 +505,12 @@ describe('keptRunOf', () => {
     });
   });
 
+  it('names not all of what a run wrote whose file holds a line that does not read', () => {
+    expect(
+      keptRunOf(kept({ created: [{ objectApiName: 'Contact', ids: ['a'] }], linesUnread: true })),
+    ).toMatchObject({ ids: ['a'], idsUntold: true, action: 'sync_execute' });
+  });
+
   it('falls back on when the run began and ended, and on its start for a run that never ended', () => {
     expect(keptRunOf(kept({ end: { at: LAST_WRITE, status: 'success' } }))).toMatchObject({
       from: Date.parse(FIRST_WRITE),

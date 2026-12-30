@@ -1635,6 +1635,24 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
+    it('keeps beside the file the one whose clock of the target does not read, which dates the calls of the load', async () => {
+      const dir = makeTmpDir();
+      const store = storeOf(dir);
+      await firstLoad(dir);
+      const kept = JSON.parse(fs.readFileSync(store.filePath, 'utf8')) as Record<string, unknown>;
+      const whole = JSON.stringify({ ...kept, clock: [{ at: FIRST.toISOString() }] });
+      fs.writeFileSync(store.filePath, whole);
+      const [load] = await storeOf(dir).recordedLoads();
+      expect(load).not.toHaveProperty('clock');
+
+      await storeOf(dir).recordRemoval(load?.endedAt ?? '', { gone: [], stamps: {} });
+
+      const [aside = ''] = fs
+        .readdirSync(dir)
+        .filter((name) => name.startsWith(`${path.basename(store.filePath)}.unread-`));
+      expect(fs.readFileSync(path.join(dir, aside), 'utf8')).toBe(whole);
+    });
+
     it('keeps beside the file the journal of the killed load when a line of it is none this version knows', async () => {
       const dir = makeTmpDir();
       const store = storeOf(dir);

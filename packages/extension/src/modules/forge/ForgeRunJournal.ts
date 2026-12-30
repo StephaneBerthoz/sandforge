@@ -430,6 +430,8 @@ export interface ForgeRunJournalIds {
    * part was matched to since. Absent when there were none.
    */
   unattributed?: ForgeRemovalPlan['objects'];
+  /** Whether a line that says what the run did does not read: the records it names are in none of these. */
+  linesUnread?: true;
 }
 
 /** How a part of a run ended; `interrupted` for one a closed window stopped, recorded once found. */
@@ -1201,6 +1203,7 @@ export class ForgeRunJournal {
       existing: Object.keys(all.remap.table).filter((sourceId) => !created.has(sourceId)),
       ...(mine.remap.withTheirRecord ? { withTheirRecord: mine.remap.withTheirRecord } : {}),
       ...(unattributed.length > 0 ? { unattributed } : {}),
+      ...(all.linesUnread ? { linesUnread: true } : {}),
     };
   }
 

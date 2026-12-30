@@ -10,7 +10,9 @@
 
 import { readFileSync, statSync } from 'node:fs';
 import type { LocalRun } from '../../bridge/handlers/removalSweep.js';
+import type { ForgeRemovalPlan } from '@sandforge/shared';
 import type { SyncRunCreations, SyncRunKept } from '../sync/SyncRunCreations.js';
+import type { ForgeRemovalPlanStore } from './ForgeRemovalPlanStore.js';
 
 /**
  * A run that does not read, as one that may have written at any time up to
@@ -73,5 +75,36 @@ export async function keptRunsRead(
     return { kept: await store.list((file) => notRead.push(runNotRead(file))), notRead };
   } catch {
     return { kept: [], notRead: [runNotRead()] };
+  }
+}
+
+/**
+ * The plans kept of the clones a history dropped, and the clones of an org
+ * whose plan does not read: each up to when its entry says it was recorded, or
+ * its file was last written.
+ *
+ * @param except - The run they are told to, whose own plan is no run beside it.
+ */
+export async function plansRead(
+  store: Pick<ForgeRemovalPlanStore, 'list' | 'unreadPlans'> | undefined,
+  targetOrgId: string | undefined,
+  except?: string,
+): Promise<{ plans: ForgeRemovalPlan[]; notRead: LocalRun[] }> {
+  if (!store) return { plans: [], notRead: [] };
+  try {
+    const plans = await store.list();
+    const unread = (await store.unreadPlans()).filter(
+      (plan) =>
+        (plan.targetOrgId === undefined || plan.targetOrgId === targetOrgId) &&
+        (plan.forgeId === undefined || plan.forgeId !== except),
+    );
+    const notRead = unread.map(({ file, timestamp }) => {
+      const run = runNotRead(file);
+      const recorded = Date.parse(timestamp ?? '');
+      return Number.isFinite(recorded) ? { ...run, to: recorded } : run;
+    });
+    return { plans, notRead };
+  } catch {
+    return { plans: [], notRead: [runNotRead()] };
   }
 }

@@ -42,6 +42,17 @@ describe('the answer of a job the person settled', () => {
   });
 
   it('answers nothing under another word for who settled it', () => {
-    expect(readRunFile(fileWith({ ...settled, settledBy: 'sweep' }))?.jobs).toHaveLength(1);
+    const run = readRunFile(fileWith({ ...settled, settledBy: 'sweep' }));
+    expect(run?.jobs).toHaveLength(1);
+    // What that line names is not known: the run says so to those beside it.
+    expect(run?.linesUnread).toBe(true);
+  });
+
+  it('is no line left unread when it was cut short as it was written', () => {
+    const text = fileWith({ ...settled, settledBy: 'accepted' });
+    expect(readRunFile(text)).not.toHaveProperty('linesUnread');
+    const cut = readRunFile(text.slice(0, -5));
+    expect(cut?.jobs).toHaveLength(1);
+    expect(cut).not.toHaveProperty('linesUnread');
   });
 });

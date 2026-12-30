@@ -47,6 +47,9 @@ const start = () =>
   }) as Required<ReturnType<SyncRunCreations['recorder']>>;
 const printsKept = async () => (await store.get(RUN))?.[CALL_PRINTS] ?? [];
 
+/** What a removal that found nothing to delete did. */
+const TOOK_NOTHING = { deleted: 0, alreadyGone: 0, kept: 0, refused: 0 };
+
 describe('SyncRunCreations — what tells the records of a call no answer came for', () => {
   it('has the prints of a call’s rows on the disk by the time its line is, holding no value of them', async () => {
     const recorder = start();
@@ -161,7 +164,7 @@ describe('SyncRunCreations — what tells the records of a call no answer came f
 
     await store.updateRemoval(RUN, (state) => ({
       ...state,
-      undo: { removedAt: '2026-10-14T09:00:00.000Z', status: 'success' } as never,
+      undo: { removedAt: '2026-10-14T09:00:00.000Z', ...TOOK_NOTHING },
     }));
 
     expect(files()).toEqual(['run-1.ndjson', ...kept]);
@@ -259,7 +262,7 @@ describe('SyncRunCreations — what tells the records of a call no answer came f
     await start().sending('Contact', 2, { sent: rows() });
     const run = await store.get(RUN);
     if (!run) throw new Error('the run is gone');
-    const removal = { undo: { removedAt: '2026-10-14T08:01:00.000Z' } };
+    const removal = { undo: { removedAt: '2026-10-14T08:01:00.000Z', ...TOOK_NOTHING } };
     expect(settled({ ...run, removal } as never)).toBe(false);
     await store.settleInFlight(
       RUN,
