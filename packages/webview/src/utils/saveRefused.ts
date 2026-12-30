@@ -8,6 +8,7 @@ const KEY: Readonly<Record<SaveRefusedWhy, string>> = {
   inUse: 'common.saveRefused.inUse',
   notOnDisk: 'common.saveRefused.notOnDisk',
   other: 'common.saveRefused.other',
+  tooLong: 'common.saveRefused.tooLong',
 };
 
 /**

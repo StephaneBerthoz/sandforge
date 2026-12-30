@@ -9,6 +9,7 @@ import {
   TRANSFORM_RULE_NO_FIELD,
   type BaseMessage,
   type RestoreBroken,
+  type SchemaIssue,
 } from '@sandforge/shared';
 import { saidByPage } from '../utils/channelWords';
 import { formatNumber } from '../utils/formatters';
@@ -418,6 +419,33 @@ export function handlerErrorWords(
   return { code, words };
 }
 
+/** Where a request the extension refused as it came breaks a rule, and which: absent of any other error. */
+function payloadIssuesOf(
+  code: string | null,
+  payload: { issues?: unknown } | undefined,
+): SchemaIssue[] | undefined {
+  const issues = code === 'INVALID_PAYLOAD' ? payload?.issues : undefined;
+  if (!Array.isArray(issues) || issues.length === 0) return undefined;
+  return (issues as unknown[]).every(
+    (issue) =>
+      typeof (issue as SchemaIssue | null)?.path === 'string' &&
+      typeof (issue as SchemaIssue).message === 'string',
+  )
+    ? (issues as SchemaIssue[])
+    : undefined;
+}
+
+/**
+ * What the extension refused of a request it did not start, in the interface
+ * language. The words of its rules come with the first refusal: they are of
+ * every module, and no page needs them to paint.
+ */
+async function refusedWords(issues: readonly SchemaIssue[]): Promise<string> {
+  const { loadSchemaIssues } = await import('../utils/schemaIssuesLoader');
+  const { refusedPayloadWords } = await loadSchemaIssues();
+  return refusedPayloadWords(i18n.t, issues);
+}
+
 /**
  * Return value of the useMessageResponse hook.
  */
@@ -614,11 +642,19 @@ export function useMessageResponse<T>(
           activeRequestId.current = null;
 
           const { code, words } = handlerErrorWords(requestType, errorType, eventData.payload);
-          setErrorCode(code);
-          setErrorPayload((eventData.payload as Record<string, unknown> | undefined) ?? null);
-          setError(words);
-          setLoading(false);
-          setTimedOut(false);
+          const payload = eventData.payload as Record<string, unknown> | undefined;
+          const say = (said: string): void => {
+            // A request sent while the words came is the one now waited on.
+            if (!mountedRef.current || activeRequestId.current !== null) return;
+            setErrorCode(code);
+            setErrorPayload(payload ?? null);
+            setError(said);
+            setLoading(false);
+            setTimedOut(false);
+          };
+          const issues = i18n.isInitialized ? payloadIssuesOf(code, payload) : undefined;
+          if (issues) void refusedWords(issues).then(say, () => say(words));
+          else say(words);
         };
         window.addEventListener('message', errorListener);
         removeErrorListener = () => window.removeEventListener('message', errorListener);

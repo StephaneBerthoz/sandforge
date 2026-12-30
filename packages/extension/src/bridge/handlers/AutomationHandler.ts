@@ -60,6 +60,7 @@ import {
   marketplaceListPayloadSchema,
   marketplaceInstallPayloadSchema,
   savedPipelineSchema,
+  payloadIssueList,
   payloadIssues,
   pipelineExportPayloadSchema,
   pipelineRunsOutsideSchema,
@@ -1844,7 +1845,16 @@ export class AutomationHandler implements DomainHandler {
             'pipeline:error',
             msg,
             new Error(`The pipeline was not saved: runsOutside.${payloadIssues(read.error)}`),
-            { code: 'INVALID_PAYLOAD', retryable: false },
+            {
+              code: 'INVALID_PAYLOAD',
+              retryable: false,
+              extraPayload: {
+                issues: payloadIssueList(read.error).map(({ path, message }) => ({
+                  path: path === '' ? 'runsOutside' : `runsOutside.${path}`,
+                  message,
+                })),
+              },
+            },
           );
           return;
         }

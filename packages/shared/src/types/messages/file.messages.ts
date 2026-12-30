@@ -46,9 +46,17 @@ export interface FileSaveRequest extends BaseMessage {
  * What a disk refuses a file for, which the page says with what to do about
  * it: a place the user may not write, a disk with no room left, a folder that
  * is not there, a file another program holds, a place that is on no disk, or
- * anything else, said in the disk's own words.
+ * anything else, said in the disk's own words. `tooLong` is SandForge's own:
+ * past the most an export writes, no disk was asked.
  */
-export type SaveRefusedWhy = 'denied' | 'full' | 'missing' | 'inUse' | 'notOnDisk' | 'other';
+export type SaveRefusedWhy =
+  | 'denied'
+  | 'full'
+  | 'missing'
+  | 'inUse'
+  | 'notOnDisk'
+  | 'other'
+  | 'tooLong';
 
 /** A file that was not written. */
 export interface SaveRefused {

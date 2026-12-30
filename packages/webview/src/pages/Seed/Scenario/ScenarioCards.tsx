@@ -8,6 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { builtInPackKeys, sourceOf, type ScenarioPicked } from './scenarioPacks';
 
@@ -71,7 +72,7 @@ export const ScenarioCards: React.FC<ScenarioCardsProps> = ({ onPick, onDraft })
                   <ul className="flex flex-col gap-1 text-xs text-(--sf-text-secondary)">
                     {entry.issues.map((issue) => (
                       <li key={issue} className="break-words">
-                        {issue}
+                        <SchemaIssueText line={issue} />
                       </li>
                     ))}
                   </ul>

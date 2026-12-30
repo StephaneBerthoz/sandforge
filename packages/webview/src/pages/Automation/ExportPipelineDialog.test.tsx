@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
+import { loadSchemaIssues } from '../../utils/schemaIssuesLoader';
 import type {
   PipelineDefinition,
   PipelineExport,
@@ -309,21 +311,42 @@ describe('ExportPipelineDialog', () => {
     expect(locks).toContain('A run on another machine');
   });
 
-  it('says why the export was refused, in the reader’s words and the extension’s, and offers no save', () => {
+  it('says why the export was refused, point by point in the reader’s language, and offers no save', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    await loadSchemaIssues();
     const { request } = open();
     answer('pipeline:export:response', request.id, {
       exported: false,
       pipelineId: 'pipe-1',
       code: 'FILE_INVALID',
       message: 'The pipeline file would not read: 1 issue.',
-      issues: [{ path: 'settings.sync.maxRecordsPerObject', message: 'Too big' }],
+      issues: [
+        {
+          path: 'settings.sync.maxRecordsPerObject',
+          message: 'Too big: expected number to be <=1000000',
+        },
+        {
+          path: 'pipeline.variables.0.name',
+          message: 'Variable "a=b" has "=" in its name, which --var <name>=<value> cannot give.',
+        },
+      ],
     });
 
-    const refused = screen.getByTestId('export-refused').textContent ?? '';
-    expect(refused).toContain('The file would not read: fix each point below');
-    expect(refused).toContain('The pipeline file would not read: 1 issue.');
-    expect(refused).toContain('settings.sync.maxRecordsPerObject: Too big');
-    expect(screen.queryByTestId('export-save')).toBeNull();
+    try {
+      const refused = screen.getByTestId('export-refused').textContent ?? '';
+      expect(refused).toContain('Le fichier ne se lirait pas : corrigez chaque point ci-dessous');
+      expect(refused).not.toContain('The pipeline file would not read');
+      expect(refused).toContain(
+        'settings.sync.maxRecordsPerObject : Trop grand : 1\u202f000\u202f000 au plus.',
+      );
+      expect(refused).toContain(
+        'pipeline.variables[0].name : La variable « a=b » a « = » dans son nom',
+      );
+      expect(screen.queryByTestId('export-save')).toBeNull();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('offers to hand the schedule over only for a launcher that starts on it, ticked as it is chosen', () => {

@@ -54,6 +54,7 @@ import {
   syncMatchKeyRefusal,
 } from '@sandforge/shared';
 import type {
+  SchemaIssue,
   CheckpointScopeMode,
   PipelineStepType,
   RetiredPipelineStepType,
@@ -2734,11 +2735,17 @@ export const marketplaceListPayloadSchema = z
   .optional();
 export const marketplaceInstallPayloadSchema = z.object({ templateId: opaqueIdSchema });
 
-/** The first issues a payload failed on, each with where: `steps.0.type: Not a pipeline step type`. */
-export function payloadIssues(error: z.ZodError): string {
+/** The first issues a payload failed on, each with where it is: the page words them. */
+export function payloadIssueList(error: z.ZodError): SchemaIssue[] {
   return error.issues
     .slice(0, 3)
-    .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+    .map((issue) => ({ path: issue.path.map(String).join('.'), message: issue.message }));
+}
+
+/** The same on one line, for the log: `steps.0.type: Not a pipeline step type`. */
+export function payloadIssues(error: z.ZodError): string {
+  return payloadIssueList(error)
+    .map(({ path, message }) => `${path || '(root)'}: ${message}`)
     .join('; ');
 }
 
@@ -2782,7 +2789,7 @@ export function validatePayload<T>(
       new Error(`Invalid payload — ${summary}`),
       rules
         ? { code: TRANSFORM_RULE_BAD_PATTERN, extraPayload: { rules } }
-        : { code: 'INVALID_PAYLOAD' },
+        : { code: 'INVALID_PAYLOAD', extraPayload: { issues: payloadIssueList(result.error) } },
     );
     return null;
   }

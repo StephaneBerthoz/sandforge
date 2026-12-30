@@ -23,11 +23,14 @@ describe('saveRefusedWords', () => {
     expect(said).not.toContain('EACCES');
   });
 
-  it.each(['full', 'missing', 'inUse', 'notOnDisk'])('has words of its own for %s', (why) => {
-    const said = saveRefusedWords({ message: MESSAGE, why, path: '/nightly.sh' }, t);
-    expect(said).toContain('/nightly.sh');
-    expect(said).not.toContain('EACCES');
-  });
+  it.each(['full', 'missing', 'inUse', 'notOnDisk', 'tooLong'])(
+    'has words of its own for %s',
+    (why) => {
+      const said = saveRefusedWords({ message: MESSAGE, why, path: '/nightly.sh' }, t);
+      expect(said).toContain('/nightly.sh');
+      expect(said).not.toContain('EACCES');
+    },
+  );
 
   it('keeps the disk’s words for a reason it has none for, and a failure that is not the disk’s as it came', () => {
     const odd = { message: 'EIO: i/o error', why: 'later', path: '/a.csv' };

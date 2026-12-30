@@ -5,6 +5,7 @@ import type { ScenarioPack } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
+import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { cn } from '../../../theme';
 import type { ScenarioSaveOutcome } from './useScenarioSeed';
 import type { ScenarioSource } from './scenarioPacks';
@@ -32,6 +33,9 @@ const FIELD_CLASSES = cn(
   'focus:outline-hidden focus:border-(--vscode-focusBorder,#007fd4)',
 );
 
+/** Nothing wrong with the text edited, or nothing applied yet. */
+const NO_PROBLEM = { notJson: false, lines: [] };
+
 /** A pack's text as the editor shows it, its file's own. */
 const textOf = (pack: ScenarioPack): string => JSON.stringify(pack, null, 2);
 
@@ -57,7 +61,7 @@ export const ScenarioReview: React.FC<ScenarioReviewProps> = ({
 }) => {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<string | null>(null);
-  const [problems, setProblems] = useState<string[]>([]);
+  const [problems, setProblems] = useState<{ notJson: boolean; lines: string[] }>(NO_PROBLEM);
 
   const apply = (): void => {
     if (editing === null) return;
@@ -65,20 +69,23 @@ export const ScenarioReview: React.FC<ScenarioReviewProps> = ({
     try {
       raw = JSON.parse(editing);
     } catch (err: unknown) {
-      setProblems([err instanceof Error ? err.message : String(err)]);
+      setProblems({
+        notJson: true,
+        lines: [err instanceof Error ? err.message : String(err)],
+      });
       return;
     }
     const parsed = scenarioPackSchema.safeParse(raw);
     if (!parsed.success) {
-      setProblems(
-        parsed.error.issues.map(
-          (issue) =>
-            `${issue.path.join('.') || t('seed.scenario.review.wholePack')}: ${issue.message}`,
+      setProblems({
+        notJson: false,
+        lines: parsed.error.issues.map(
+          (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
         ),
-      );
+      });
       return;
     }
-    setProblems([]);
+    setProblems(NO_PROBLEM);
     setEditing(null);
     onEdit(parsed.data);
   };
@@ -175,7 +182,7 @@ export const ScenarioReview: React.FC<ScenarioReviewProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setProblems([]);
+                    setProblems(NO_PROBLEM);
                     setEditing(textOf(pack));
                   }}
                   data-testid="btn-scenario-edit"
@@ -196,10 +203,12 @@ export const ScenarioReview: React.FC<ScenarioReviewProps> = ({
                 onChange={(e) => setEditing(e.target.value)}
                 rows={18}
                 spellCheck={false}
-                aria-describedby={problems.length > 0 ? 'scenario-review-problems' : undefined}
+                aria-describedby={
+                  problems.lines.length > 0 ? 'scenario-review-problems' : undefined
+                }
                 className={FIELD_CLASSES}
               />
-              {problems.length > 0 && (
+              {problems.lines.length > 0 && (
                 <div
                   id="scenario-review-problems"
                   role="alert"
@@ -208,9 +217,9 @@ export const ScenarioReview: React.FC<ScenarioReviewProps> = ({
                 >
                   <p>{t('seed.scenario.review.invalid')}</p>
                   <ul className="list-disc pl-4">
-                    {problems.map((problem) => (
+                    {problems.lines.map((problem) => (
                       <li key={problem} className="break-words">
-                        {problem}
+                        <SchemaIssueText line={problem} notJson={problems.notJson} />
                       </li>
                     ))}
                   </ul>
@@ -224,7 +233,7 @@ export const ScenarioReview: React.FC<ScenarioReviewProps> = ({
                   variant="secondary"
                   size="sm"
                   onClick={() => {
-                    setProblems([]);
+                    setProblems(NO_PROBLEM);
                     setEditing(null);
                   }}
                   data-testid="btn-scenario-cancel-edit"

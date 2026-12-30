@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
+import { loadSchemaIssues } from '../../utils/schemaIssuesLoader';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { MigrationPage } from './MigrationPage';
@@ -902,6 +904,31 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     expect(refusal({ code: 'NAME_REQUIRED' })).toContain(
       'Give the configuration a name, then save it.',
     );
+  });
+
+  it('says in the language of the page the rule of Sync the configuration breaks', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    await loadSchemaIssues();
+    try {
+      saveState = {
+        ...saveState,
+        data: {
+          success: false,
+          code: 'INVALID_CONFIG',
+          reason:
+            'objects.0.where: A WHERE clause may only filter: no LIMIT, OFFSET, ORDER BY, GROUP BY, ' +
+            'HAVING, FOR, WITH, ALL ROWS, subquery or DML keyword, no semicolon or comment, and ' +
+            'every parenthesis and quote closed.',
+        },
+      };
+      render(<MigrationPage />);
+      expect(screen.getByTestId('migration-save-sync-error').textContent).toContain(
+        'objects[0].where : Un filtre ne fait que choisir des enregistrements : ni LIMIT,',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('forgets the save with the import when a new import starts', () => {

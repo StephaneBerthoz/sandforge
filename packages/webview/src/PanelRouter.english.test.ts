@@ -646,9 +646,9 @@ describe('the English a panel loads', () => {
   it('loads each step a page loads on demand with the English it renders beyond its page’s', () => {
     const offenders = misnamed(nested);
     const forge = parts.find((part) => label(part.file) === 'pages/Forge/ForgePage.tsx');
-    // Positive control: the four steps, and the input's past runs, AI draft
-    // and the question asked before a template goes, are read as parts of
-    // their own.
+    // Positive control: the four steps, and the input's past runs, AI draft,
+    // the question asked before a template goes and the words of a request
+    // refused as it came, are read as parts of their own.
     expect(sorted(nestedParts(forge!).map((step) => label(step.file)))).toEqual([
       'components/ui/DangerConfirm.tsx',
       'pages/Forge/ForgeAIPanel.tsx',
@@ -658,6 +658,7 @@ describe('the English a panel loads', () => {
       'pages/Forge/ForgeRecordAsApex.tsx',
       'pages/Forge/ForgeResults.tsx',
       'pages/Forge/ForgeReview.tsx',
+      'utils/schemaIssueWords.ts',
     ]);
     expect(offenders).toEqual([]);
   });

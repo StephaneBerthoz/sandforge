@@ -17,6 +17,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
+import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import { StepText } from './StepText';
 import { stepTypeLabel } from './stepTypeLabel';
@@ -44,8 +45,13 @@ const LAUNCHER_CHOICES: readonly ExportLauncherChoice[] = [
   'githubActions',
 ];
 
-/** The refusals whose own sentence says all there is: the others name a step, an org or a setting besides. */
+/**
+ * The refusals whose own sentence says all there is, the points of a file
+ * that would not read listed under it: the others name a step, an org or a
+ * setting besides.
+ */
 const SAID_BY_ITS_CODE: ReadonlySet<PipelineExportRefusalCode> = new Set([
+  'FILE_INVALID',
   'NOT_SAVED',
   'VERSION_UNKNOWN',
 ]);
@@ -611,7 +617,7 @@ export const ExportPipelineDialog: React.FC<ExportPipelineDialogProps> = ({
           <ul className="flex flex-col gap-0.5 font-mono text-text-secondary">
             {outcome.issues.map((issue) => (
               <li key={`${issue.path}:${issue.message}`}>
-                {issue.path}: {issue.message}
+                <SchemaIssueText line={`${issue.path}: ${issue.message}`} />
               </li>
             ))}
           </ul>

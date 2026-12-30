@@ -13,6 +13,7 @@ import { ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
+import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { Select } from '../../../components/ui/Select';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
@@ -192,7 +193,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                   <ul className="list-disc pl-4">
                     {scenario.issues.map((issue) => (
                       <li key={issue} className="break-words">
-                        {issue}
+                        <SchemaIssueText line={issue} />
                       </li>
                     ))}
                   </ul>

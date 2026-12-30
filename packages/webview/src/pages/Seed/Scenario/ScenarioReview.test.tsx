@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
-import '../../../i18n';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
+import { loadSchemaIssues } from '../../../utils/schemaIssuesLoader';
 import { ScenarioReview, type ScenarioReviewProps } from './ScenarioReview';
 
 function renderReview(props: Partial<ScenarioReviewProps> = {}) {
@@ -51,6 +53,30 @@ describe('ScenarioReview', () => {
 
     expect(screen.getByTestId('scenario-review-problems').textContent).toMatch(/^.*id: /);
     expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('says what an edit breaks in the language of the page, a text that is no JSON among it', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      await loadSchemaIssues();
+      renderReview();
+      fireEvent.click(screen.getByTestId('btn-scenario-edit'));
+      const apply = (value: string): string | null => {
+        fireEvent.change(screen.getByTestId('scenario-review-text'), { target: { value } });
+        fireEvent.click(screen.getByTestId('btn-scenario-apply'));
+        return screen.getByTestId('scenario-review-problems').querySelector('li')!.textContent;
+      };
+
+      expect(apply(JSON.stringify({ ...RETAIL_ORDERS_PACK, id: 'Not A Key' }))).toBe(
+        "id : Ce n'est pas une clé : des mots en minuscules et chiffres, reliés par un seul " +
+          "trait d'union, en commençant par une lettre.",
+      );
+      expect(apply('[]')).toBe('On y attend un groupe de clés, et il contient une liste.');
+      expect(apply('{"id": }')).toMatch(/^Ce texte n'est pas du JSON/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('takes an edit that holds', () => {

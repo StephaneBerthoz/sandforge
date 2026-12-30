@@ -17,6 +17,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import { Button } from '../../components/ui/Button';
 import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
+import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
 
 /** The text of a file the user picked. */
 function fileText(file: File): Promise<string> {
@@ -162,7 +163,9 @@ export const SeedTemplateImport: React.FC<{ onImported: () => void }> = ({ onImp
           <p>{t('seed.gallery.importRefused')}</p>
           <ul className="list-disc pl-4">
             {refused.map((issue) => (
-              <li key={issue}>{issue}</li>
+              <li key={issue}>
+                <SchemaIssueText line={issue} />
+              </li>
             ))}
           </ul>
         </div>

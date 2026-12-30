@@ -19,6 +19,8 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { useLoaded } from '../../utils/loadOnce';
+import { loadSchemaIssues } from '../../utils/schemaIssuesLoader';
 import { JsonViewer } from '../../components/ui/JsonViewer';
 import { ObjectSetEditor } from '../Sync/ObjectSetEditor';
 import type { ObjectSetEntry } from '../Sync/ObjectSetEditor';
@@ -190,6 +192,7 @@ function saveRefusalMessage(
   answer: Extract<MigrationSaveSyncConfigResponse['payload'], { success: false }>,
   name: string,
   t: (key: string, options?: Record<string, unknown>) => string,
+  reasonWords: (reason: string) => string,
 ): string {
   switch (answer.code) {
     case 'NAME_REQUIRED':
@@ -199,7 +202,7 @@ function saveRefusalMessage(
     case 'SYNC_CANNOT_COPY':
       return t('migration.saveSync.cannotCopy', { objects: (answer.objects ?? []).join(', ') });
     case 'INVALID_CONFIG':
-      return t('migration.saveSync.invalid', { reason: answer.reason ?? '' });
+      return t('migration.saveSync.invalid', { reason: reasonWords(answer.reason ?? '') });
   }
 }
 
@@ -279,6 +282,10 @@ export const MigrationPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useAppStore((s) => s.navigate);
   const [filePath, setFilePath] = useState('');
+  // What a schema refuses, in the interface language: as it came until its words are in.
+  const issueWords = useLoaded(loadSchemaIssues);
+  const reasonWords = (reason: string): string =>
+    issueWords?.schemaIssueLineWords(t, reason) ?? reason;
 
   const orgs = useOrgStore((s) => s.orgs);
   const orgOptions = orgs.map((org) => ({ value: org.id, label: orgOptionLabel(org, t) }));
@@ -483,7 +490,7 @@ export const MigrationPage: React.FC = () => {
           ? t('migration.edit.upsertNeedsKey', { object: problem.objectApiName })
           : problem.kind === 'updateNeedsKey'
             ? t('migration.edit.updateNeedsKey', { object: problem.objectApiName })
-            : t('migration.edit.invalid', { reason: problem.reason });
+            : t('migration.edit.invalid', { reason: reasonWords(problem.reason) });
 
   /** A name, the orgs picked, and a config Sync accepts as edited. */
   const canSaveAsSync =
@@ -522,7 +529,9 @@ export const MigrationPage: React.FC = () => {
   const saveAnswer = saveSyncMutation.loading ? null : saveSyncMutation.data;
   const saveError =
     saveSyncMutation.error ??
-    (saveAnswer && !saveAnswer.success ? saveRefusalMessage(saveAnswer, savedUnder, t) : null);
+    (saveAnswer && !saveAnswer.success
+      ? saveRefusalMessage(saveAnswer, savedUnder, t, reasonWords)
+      : null);
   const saved = saveAnswer?.success ? saveAnswer : null;
   /**
    * Whether the configuration saved is the one on screen. Changed since, it

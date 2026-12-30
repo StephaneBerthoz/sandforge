@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 
 import type { BaseMessage } from '@sandforge/shared';
 
 import i18n from '../i18n';
 import fr from '../i18n/locales/fr.json';
 import { sayErrorsOf } from '../utils/channelWords';
+import { loadSchemaIssues } from '../utils/schemaIssuesLoader';
 
 import { handlerErrorWords, RUN_OUTLIVED_WAIT, useMessageResponse } from './useMessageResponse';
 import type { MessageResponseHandler, UseMessageResponseOptions } from './useMessageResponse';
@@ -611,6 +612,74 @@ describe('useMessageResponse', () => {
         await i18n.changeLanguage('en');
         vi.useFakeTimers();
       }
+    });
+
+    describe('of a request refused as it came', () => {
+      const refused = {
+        message: 'Invalid payload — config.objects.0.matchKey: Account is matched on Name twice…',
+        code: 'INVALID_PAYLOAD',
+        issues: [
+          {
+            path: 'config.objects.0.matchKey',
+            message:
+              'Account is matched on Name twice: name each field once. The sync was not started.',
+          },
+        ],
+      };
+
+      it('says in the interface language where it is wrong and why', async () => {
+        vi.useRealTimers();
+        i18n.addResourceBundle('fr', 'translation', fr);
+        await i18n.changeLanguage('fr');
+        try {
+          const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+          act(() => {
+            result.current.setLoading(true);
+            result.current.listen('req-1');
+          });
+          act(() => simulateResponse('org:error', refused, 'req-1'));
+          await waitFor(() => expect(result.current.loading).toBe(false));
+
+          expect(result.current.errorCode).toBe('INVALID_PAYLOAD');
+          expect(result.current.error).toBe(
+            'SandForge a refusé cette demande avant de commencer. objects[0].matchKey : ' +
+              'Account est apparié deux fois sur Name : nommez chaque champ une fois.',
+          );
+        } finally {
+          await i18n.changeLanguage('en');
+        }
+      });
+
+      it('leaves the next request alone when it was sent before the words came', async () => {
+        vi.useRealTimers();
+        const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+        act(() => {
+          result.current.setLoading(true);
+          result.current.listen('req-1');
+        });
+        act(() => simulateResponse('org:error', refused, 'req-1'));
+        act(() => {
+          result.current.listen('req-2');
+        });
+        await act(async () => {
+          await loadSchemaIssues();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+
+        expect(result.current.error).toBeNull();
+        expect(result.current.loading).toBe(true);
+      });
+
+      it('leaves the host its words when it says no issue apart', () => {
+        const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+        act(() => {
+          result.current.setLoading(true);
+          result.current.listen('req-1');
+        });
+        act(() => simulateResponse('org:error', { ...refused, issues: [null] }, 'req-1'));
+
+        expect(result.current.error).toBe(refused.message);
+      });
     });
 
     it('leaves the host its words when a rule refused for its pattern comes unnamed', () => {

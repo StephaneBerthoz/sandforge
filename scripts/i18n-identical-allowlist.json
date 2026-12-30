@@ -54,6 +54,7 @@
     "runNotes.and",
     "runNotes.autopilot.valueChanged",
     "runReaction.jobErrors_one",
+    "schemaIssues.at",
     "seed.automation.entry",
     "seed.csv.mapper.incompatible",
     "seed.scenario.review.topic",

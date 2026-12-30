@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
-import { fileSavePayloadSchema } from '../validatePayload.js';
+import { fileSavePayloadSchema, payloadIssues } from '../validatePayload.js';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse } from './HandlerTypes.js';
 
@@ -57,11 +57,19 @@ export class FileHandler implements DomainHandler {
     // other answer.
     const result = fileSavePayloadSchema.safeParse((msg as { payload?: unknown }).payload);
     if (!result.success) {
-      const summary = result.error.issues
-        .slice(0, 3)
-        .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-        .join('; ');
-      const refused = { status: 'error' as const, message: `Invalid payload — ${summary}` };
+      // The one of its rules an export a person asks for can break: the page
+      // says it, with what makes the file shorter.
+      const { suggestedName, content } =
+        (msg as { payload?: Partial<Record<string, unknown>> }).payload ?? {};
+      const tooLong =
+        typeof suggestedName === 'string' &&
+        typeof content === 'string' &&
+        result.error.issues.every(({ path }) => path[0] === 'content');
+      const refused = {
+        status: 'error' as const,
+        message: `Invalid payload — ${payloadIssues(result.error)}`,
+        ...(tooLong ? { why: 'tooLong' as const, path: suggestedName } : {}),
+      };
       this.deps.log(`[FileHandler] save ${refused.status}: ${refused.message}`);
       this.deps.broker.postToWebview(buildResponse(this.deps, msg, 'file:save:response', refused));
       return;

@@ -151,6 +151,8 @@ describe('FileHandler', () => {
       // Without this the webview cannot tell the rejection from a save.
       expect(response.payload.status).toBe('error');
       expect(response.payload.message).toEqual(expect.stringContaining('content'));
+      // The page says it in its language, with what makes the file shorter.
+      expect(response.payload).toMatchObject({ why: 'tooLong', path: 'dataops-backup.json' });
       // Uncorrelated, the answer settles whichever save happens to be in flight.
       expect(response.correlationId).toBe('req-big');
     });

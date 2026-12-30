@@ -13,6 +13,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { Select } from '../../../components/ui/Select';
 import { cn } from '../../../theme';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
@@ -194,7 +195,7 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
                 <ul className="list-disc pl-4">
                   {draft.failure.issues.map((issue) => (
                     <li key={issue} className="break-words">
-                      {issue}
+                      <SchemaIssueText line={issue} />
                     </li>
                   ))}
                 </ul>
