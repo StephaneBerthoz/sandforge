@@ -7,6 +7,7 @@ import { AuditTrailViewer } from './AuditTrailViewer';
 import type { AuditAction, AuditLogEntry } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
 import { atTheClock } from '../../test/atTheClock';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const entries: AuditLogEntry[] = [
   {
@@ -894,12 +895,18 @@ describe('AuditTrailViewer', () => {
   });
 
   it('holds its export buttons while an export is made, and offers none without a host', () => {
+    const onExport = vi.fn();
     const { rerender } = render(
-      <AuditTrailViewer entries={entries} onExport={vi.fn()} exporting />,
+      <AuditTrailViewer entries={entries} onExport={onExport} exporting />,
     );
 
-    expect((screen.getByTestId('audit-export-csv') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId('audit-export-json') as HTMLButtonElement).disabled).toBe(true);
+    for (const button of ['audit-export-csv', 'audit-export-json']) {
+      pressFromTheKeyboard(screen.getByTestId(button));
+      expect(screen.getByTestId(button).getAttribute('aria-disabled')).toBe('true');
+      // The Enter that started the export left the keyboard there.
+      expect(keyboardOn()).toBe(button);
+    }
+    expect(onExport).not.toHaveBeenCalled();
 
     rerender(<AuditTrailViewer entries={entries} />);
     expect(screen.queryByTestId('audit-export-csv')).toBeNull();

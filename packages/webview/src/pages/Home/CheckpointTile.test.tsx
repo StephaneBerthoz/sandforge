@@ -20,6 +20,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 import { CheckpointTile } from './CheckpointTile';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /** Answer the tile's `checkpoint:list` with `entries`. */
 function answerList(entries = [listEntry()]): void {
@@ -112,7 +113,8 @@ describe('CheckpointTile', () => {
     answerList([
       listEntry(readyCheckpoint({ expiresAt: '2026-10-24T14:06:03.000Z' }), { expiresSoon: true }),
     ]);
-    fireEvent.click(screen.getByTestId('checkpoint-tile-keep'));
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-tile-keep'));
+    expect(keyboardOn()).toBe('checkpoint-tile-keep');
     act(() =>
       host.current?.answer('checkpoint:keep', 'checkpoint:error', {
         message: 'This checkpoint is no longer on this machine.',

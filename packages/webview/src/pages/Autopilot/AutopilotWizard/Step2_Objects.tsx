@@ -208,6 +208,7 @@ export const Step2Objects: React.FC<Step2ObjectsProps> = ({
             variant="secondary"
             size="sm"
             disabled={counting || uncountedShown.length === 0}
+            focusableWhenDisabled
             onClick={() => onCountShown(uncountedShown)}
             data-testid="count-shown-button"
           >

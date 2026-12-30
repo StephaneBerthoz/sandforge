@@ -16,6 +16,7 @@ import type { ForgeTemplatesManager } from './useForgeTemplates';
 import { depthKeyOf } from './useForgeForm';
 import type { TemplateTargetOutcome } from './useForgeForm';
 import { configSubject, inputModeKeyOf } from './forgeRunConfig';
+import { heldButton } from '../../utils/heldButton';
 import { starterTemplateKeys } from './forgeUtils';
 import type { TemplateFileRefusal } from './forgeTemplateFile';
 import { readTemplateFile } from './forgeTemplateRead';
@@ -310,10 +311,12 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
                   <div className="flex gap-1">
                     <button
                       type="button"
-                      onClick={manager.handleSaveEdit}
-                      disabled={!manager.editName.trim() || manager.saving}
+                      {...heldButton(manager.handleSaveEdit, {
+                        busy: manager.saving,
+                        unavailable: !manager.editName.trim(),
+                      })}
                       data-testid="forge-template-edit-save"
-                      className="text-hue-forge text-xs hover:underline disabled:opacity-40"
+                      className="text-hue-forge text-xs hover:underline disabled:opacity-40 aria-disabled:opacity-40"
                     >
                       <Check size={12} className="inline" /> {t('common.save')}
                     </button>

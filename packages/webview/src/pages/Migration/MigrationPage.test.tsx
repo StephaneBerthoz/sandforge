@@ -615,6 +615,10 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
       target: { value: 'Nightly accounts' },
     });
     pressFromTheKeyboard(screen.getByTestId('migration-save-sync-btn'));
+    saveState = { ...saveState, loading: true };
+    rerender(<MigrationPage />);
+    expect(keyboardOn()).toBe('migration-save-sync-btn');
+    saveState = { ...saveState, loading: false };
     hostSaved(rerender);
     expect(keyboardOn()).toBe('migration-save-sync-saved');
   });

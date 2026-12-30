@@ -10,10 +10,12 @@ import {
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { ForgeResultAsCode } from './ForgeResultAsCode';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const save = vi.fn();
+let saving = false;
 vi.mock('../../hooks/useFileSave', () => ({
-  useFileSave: () => ({ save, saving: false }),
+  useFileSave: () => ({ save, saving }),
 }));
 
 /** A clone of one account and what hangs from it, as the results hold it. */
@@ -53,6 +55,7 @@ const GRAPH = {
 
 beforeEach(() => {
   save.mockReset();
+  saving = false;
   useOrgStore.setState({
     orgs: [
       { id: 'org-src', alias: 'uat', tags: [] },
@@ -275,6 +278,24 @@ describe('ForgeResultAsCode', () => {
     expect(hint).toContain("The line reads the run's choices from forge-choices-whole-org.json");
     expect(hint).toContain('so none is offered');
   });
+
+  it.each(['forge-export-run-template', 'forge-export-run-choices'])(
+    'keeps the keyboard on %s while VS Code asks where to save',
+    (button) => {
+      if (button === 'forge-export-run-choices') {
+        useForgeStore.setState({ config: config({ inputMode: 'org', excludedObjects: ['Task'] }) });
+      }
+      const { rerender } = render(<ForgeResultAsCode recordCount={1} />);
+      pressFromTheKeyboard(screen.getByTestId(button));
+      saving = true;
+      rerender(<ForgeResultAsCode recordCount={2} />);
+
+      fireEvent.click(screen.getByTestId(button));
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(keyboardOn()).toBe(button);
+    },
+  );
 
   it('exports the methods chosen on the whole org and the fields taken out, and says the line reads them', () => {
     const rules = { ...FORGE_DEFAULT_ANONYMIZATION_RULES, email: 'hash' } as const;

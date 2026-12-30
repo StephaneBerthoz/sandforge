@@ -14,6 +14,7 @@ import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import { AIChatPanel } from './AIChatPanel';
 import type { ChatMessageDisplay, ConversationSummary } from './AIChatPanel';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const conversations: ConversationSummary[] = [
   { id: 'conv-1', title: 'Seed Help', createdAt: '2025-01-01T00:00:00Z', messageCount: 3 },
@@ -307,12 +308,46 @@ describe('AIChatPanel', () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('should disable input and send button when loading', () => {
-    render(<AIChatPanel activeConversationId="conv-1" isLoading />);
-    const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
-    expect(input.disabled).toBe(true);
-    const sendBtn = screen.getByTestId('send-btn') as HTMLButtonElement;
-    expect(sendBtn.disabled).toBe(true);
+  it.each(['chat-input', 'send-btn'])(
+    'locks the composer while the answer is awaited, and keeps the keyboard of %s',
+    (sentFrom) => {
+      const onSend = vi.fn();
+      const panel = (isLoading: boolean) => (
+        <AIChatPanel activeConversationId="conv-1" onSendMessage={onSend} isLoading={isLoading} />
+      );
+      const { rerender } = render(panel(false));
+      const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
+      fireEvent.change(input, { target: { value: 'Hello' } });
+      act(() => screen.getByTestId(sentFrom).focus());
+      if (sentFrom === 'chat-input') fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+      else fireEvent.click(screen.getByTestId('send-btn'));
+      expect(onSend).toHaveBeenCalledTimes(1);
+
+      rerender(panel(true));
+
+      expect(input.readOnly).toBe(true);
+      expect(input.getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByTestId('send-btn').getAttribute('aria-disabled')).toBe('true');
+      expect(keyboardOn()).toBe(sentFrom);
+    },
+  );
+
+  it('keeps the keyboard on Stop, in the place of Send, then back on Send once the answer is there', () => {
+    const panel = (isLoading: boolean) => (
+      <AIChatPanel
+        activeConversationId="conv-1"
+        onSendMessage={vi.fn()}
+        onCancel={vi.fn()}
+        isLoading={isLoading}
+      />
+    );
+    const { rerender } = render(panel(false));
+    fireEvent.change(screen.getByTestId('chat-input'), { target: { value: 'Hello' } });
+    pressFromTheKeyboard(screen.getByTestId('send-btn'));
+    rerender(panel(true));
+    expect(keyboardOn()).toBe('stop-btn');
+    rerender(panel(false));
+    expect(keyboardOn()).toBe('send-btn');
   });
 
   it('offers Stop in place of Send while the question here waits, and stops it', () => {
@@ -356,8 +391,8 @@ describe('AIChatPanel', () => {
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
 
     expect(onSend).not.toHaveBeenCalled();
-    expect(input.disabled).toBe(true);
-    expect((screen.getByTestId('send-btn') as HTMLButtonElement).disabled).toBe(true);
+    expect(input.readOnly).toBe(true);
+    expect(screen.getByTestId('send-btn').getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByTestId('ai-waiting-elsewhere').textContent).toBe(
       'Waiting for the answer to your question in “Seed Help”.',
     );

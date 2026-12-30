@@ -4,6 +4,7 @@ import '../../i18n';
 import { SyncSchedulePanel, nextRefreshDelay } from './SyncSchedulePanel';
 import { useSyncScheduleStore } from '../../stores/useSyncScheduleStore';
 import type { SyncConfigListResponse, SyncScheduleEntry } from '@sandforge/shared';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /** Saved configurations `sync:config:list` answers with, per test. */
 const savedConfigs = vi.hoisted(() => ({
@@ -182,7 +183,10 @@ describe('SyncSchedulePanel', () => {
       render(<SyncSchedulePanel onOpenConfig={vi.fn()} runDisabled />);
 
       expect(screen.getByTestId('open-saved-config-cfg-1')).toHaveProperty('disabled', true);
-      expect(screen.getByTestId('delete-config-cfg-1')).toHaveProperty('disabled', true);
+      const remove = screen.getByTestId('delete-config-cfg-1');
+      expect(remove.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(remove);
+      expect(screen.queryByTestId('delete-config-confirm-cfg-1')).toBeNull();
     });
 
     it('lists nothing where no page opens them: the Automation calendar', () => {
@@ -268,11 +272,12 @@ describe('SyncSchedulePanel', () => {
       savedConfigs.value = [{ ...saved('cfg-3', 'Running delta'), mode: 'delta', watermarks: 2 }];
       render(<SyncSchedulePanel onOpenConfig={vi.fn()} />);
 
-      fireEvent.click(screen.getByTestId('reset-delta-cfg-3'));
+      pressFromTheKeyboard(screen.getByTestId('reset-delta-cfg-3'));
 
       const sent = sentResets()[0];
       expect(sent?.payload).toEqual({ id: 'cfg-3' });
       expect(screen.queryByTestId('reset-delta-done')).toBeNull();
+      expect(keyboardOn()).toBe('reset-delta-cfg-3');
 
       fromHost({
         id: 'reset-answer',
@@ -284,6 +289,8 @@ describe('SyncSchedulePanel', () => {
       expect(screen.getByTestId('reset-delta-done').textContent).toBe(
         'The next run of Running delta reads everything.',
       );
+      // The button goes with the watermarks as the list is read again.
+      expect(keyboardOn()).toBe('reset-delta-done');
       expect(savedConfigs.refetch).toHaveBeenCalled();
     });
 
@@ -291,7 +298,7 @@ describe('SyncSchedulePanel', () => {
       savedConfigs.value = [{ ...saved('cfg-3', 'Running delta'), mode: 'delta', watermarks: 2 }];
       render(<SyncSchedulePanel onOpenConfig={vi.fn()} />);
 
-      fireEvent.click(screen.getByTestId('reset-delta-cfg-3'));
+      pressFromTheKeyboard(screen.getByTestId('reset-delta-cfg-3'));
       const sent = sentResets()[0];
       fromHost({
         id: 'reset-refused',
@@ -305,6 +312,7 @@ describe('SyncSchedulePanel', () => {
       });
 
       expect(screen.getByTestId('reset-delta-error').textContent).toContain('no longer saved');
+      expect(keyboardOn()).toBe('reset-delta-error');
       expect(screen.queryByTestId('reset-delta-done')).toBeNull();
     });
 
@@ -339,8 +347,10 @@ describe('SyncSchedulePanel', () => {
       it('deletes it by its id once confirmed, says so once the host answers, and reads the list again', () => {
         render(<SyncSchedulePanel onOpenConfig={vi.fn()} />);
 
-        fireEvent.click(screen.getByTestId('delete-config-cfg-2'));
-        fireEvent.click(screen.getByTestId('confirm-delete-config-cfg-2'));
+        // The trash keeps the keyboard as its question opens: Tab reaches the answers.
+        pressFromTheKeyboard(screen.getByTestId('delete-config-cfg-2'));
+        expect(keyboardOn()).toBe('delete-config-cfg-2');
+        pressFromTheKeyboard(screen.getByTestId('confirm-delete-config-cfg-2'));
 
         const sent = sentDeletes()[0];
         expect(sent?.payload).toEqual({ id: 'cfg-2' });
@@ -356,6 +366,7 @@ describe('SyncSchedulePanel', () => {
         expect(screen.getByTestId('delete-config-done').textContent).toBe(
           'Nightly accounts was deleted.',
         );
+        expect(keyboardOn()).toBe('delete-config-done');
         expect(savedConfigs.refetch).toHaveBeenCalled();
       });
 

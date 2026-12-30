@@ -139,6 +139,7 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
             variant="secondary"
             size="md"
             disabled={saving}
+            focusableWhenDisabled
             onClick={() => save(fileName, templateFileContent(template), ['json'])}
             data-testid="forge-export-run-template"
           >
@@ -152,6 +153,7 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
             variant="secondary"
             size="md"
             disabled={saving}
+            focusableWhenDisabled
             onClick={() => save(choices.fileName, choices.content, ['json'])}
             data-testid="forge-export-run-choices"
           >

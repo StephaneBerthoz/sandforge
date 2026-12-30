@@ -26,6 +26,7 @@ import type {
 } from '@sandforge/shared';
 import { syncConfigNameTaken } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatStoredDate } from '../../utils/formatters';
 import { useRefusalText } from '../../hooks/useRefusalText';
 
@@ -210,6 +211,10 @@ const SavedConfigs: React.FC<{
   const { t } = useTranslation();
   const headingId = useId();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const resetDoneLine = useOutcomeFocus<HTMLParagraphElement>(resetDone);
+  const resetErrorLine = useOutcomeFocus<HTMLParagraphElement>(resetError);
+  const deleteDoneLine = useOutcomeFocus<HTMLParagraphElement>(deleteDone);
+  const deleteErrorLine = useOutcomeFocus<HTMLParagraphElement>(deleteError);
   return (
     <section
       aria-labelledby={headingId}
@@ -254,7 +259,11 @@ const SavedConfigs: React.FC<{
                       variant="ghost"
                       size="sm"
                       disabled={disabled}
-                      onClick={() => onResetDelta(config.id, config.name)}
+                      focusableWhenDisabled
+                      onClick={() => {
+                        actStarted();
+                        onResetDelta(config.id, config.name);
+                      }}
                       aria-label={t('syncParts.savedConfigs.resetDeltaNamed', {
                         name: config.name,
                       })}
@@ -277,6 +286,8 @@ const SavedConfigs: React.FC<{
                     variant="ghost"
                     size="sm"
                     disabled={disabled || confirmDeleteId === config.id}
+                    // Off while its question is up, right under it: Tab goes on to the answers.
+                    focusableWhenDisabled
                     onClick={() => setConfirmDeleteId(config.id)}
                     aria-label={t('syncParts.savedConfigs.deleteNamed', { name: config.name })}
                     data-testid={`delete-config-${config.id}`}
@@ -319,6 +330,7 @@ const SavedConfigs: React.FC<{
                     size="sm"
                     disabled={disabled}
                     onClick={() => {
+                      actStarted();
                       setConfirmDeleteId(null);
                       onDelete(config.id, config.name);
                     }}
@@ -341,22 +353,46 @@ const SavedConfigs: React.FC<{
         </ul>
       )}
       {resetDone !== null && (
-        <p className="text-xs text-text-secondary" role="status" data-testid="reset-delta-done">
+        <p
+          ref={resetDoneLine}
+          tabIndex={-1}
+          className="text-xs text-text-secondary focus:outline-hidden"
+          role="status"
+          data-testid="reset-delta-done"
+        >
           {t('syncParts.savedConfigs.resetDone', { name: resetDone })}
         </p>
       )}
       {resetError !== null && (
-        <p className="text-xs text-status-error" role="alert" data-testid="reset-delta-error">
+        <p
+          ref={resetErrorLine}
+          tabIndex={-1}
+          className="text-xs text-status-error focus:outline-hidden"
+          role="alert"
+          data-testid="reset-delta-error"
+        >
           {resetError}
         </p>
       )}
       {deleteDone !== null && (
-        <p className="text-xs text-text-secondary" role="status" data-testid="delete-config-done">
+        <p
+          ref={deleteDoneLine}
+          tabIndex={-1}
+          className="text-xs text-text-secondary focus:outline-hidden"
+          role="status"
+          data-testid="delete-config-done"
+        >
           {t('syncParts.savedConfigs.deleteDone', { name: deleteDone })}
         </p>
       )}
       {deleteError !== null && (
-        <p className="text-xs text-status-error" role="alert" data-testid="delete-config-error">
+        <p
+          ref={deleteErrorLine}
+          tabIndex={-1}
+          className="text-xs text-status-error focus:outline-hidden"
+          role="alert"
+          data-testid="delete-config-error"
+        >
           {deleteError}
         </p>
       )}

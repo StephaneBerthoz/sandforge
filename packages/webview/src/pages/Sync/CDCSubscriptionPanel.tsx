@@ -167,6 +167,8 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
               size="sm"
               onClick={stopStream}
               disabled={isStarting}
+              // It takes the place of Start, and its keyboard, before there is a session to stop.
+              focusableWhenDisabled
               data-testid="cdc-stop-btn"
             >
               {t('sync.realtime.stop')}

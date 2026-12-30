@@ -83,6 +83,7 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
         size="sm"
         onClick={() => onExport(recommendation)}
         disabled={busy}
+        focusableWhenDisabled
         aria-label={t('dataops.cleanupScan.exportWhat', { what })}
         data-testid={`${testId}-export`}
       >
@@ -93,6 +94,8 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
         size="sm"
         onClick={() => onReview(recommendation)}
         disabled={busy || !deletable}
+        // Pressed, it reads what goes along: the keyboard waits on it for the review.
+        focusableWhenDisabled={deletable}
         aria-label={t('dataops.cleanupScan.deleteWhat', { what })}
         // Greyed, it said nothing of why to a screen reader that landed on it.
         aria-describedby={deletable ? undefined : notDeletableId}

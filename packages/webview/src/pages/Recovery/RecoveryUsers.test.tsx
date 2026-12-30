@@ -761,6 +761,21 @@ describe('RecoveryUsers', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['save', 'recovery:users:config:save'],
+    ['export', 'recovery:users:config:export'],
+    ['import', 'recovery:users:config:import'],
+  ])('keeps the keyboard on %s while the list is kept, written or read', (button, asks) => {
+    open();
+    fireEvent.click(screen.getByTestId(`recovery-user-${BO}`));
+
+    pressFromTheKeyboard(screen.getByTestId(`recovery-users-${button}`));
+    fireEvent.click(screen.getByTestId(`recovery-users-${button}`));
+
+    expect(host.current?.sent(asks)).toHaveLength(1);
+    expect(keyboardOn()).toBe(`recovery-users-${button}`);
+  });
+
   it('says no user is to bring back when the sandbox lists none', () => {
     open({}, usersList({ users: [] }));
     expect(screen.getByTestId('recovery-users-none')).toHaveTextContent(

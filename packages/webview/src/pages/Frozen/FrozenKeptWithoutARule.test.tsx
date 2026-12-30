@@ -5,6 +5,7 @@ import fr from '../../i18n/locales/fr.json';
 import type { FrozenRulesClearResponse } from '@sandforge/shared';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { FrozenKeptWithoutARule } from './FrozenKeptWithoutARule';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /** What the mutation answers, set by each test; `mutate` records what it is sent. */
 const mutation = vi.hoisted(() => ({
@@ -76,6 +77,23 @@ describe('FrozenKeptWithoutARule', () => {
     });
   });
 
+  it('keeps the keyboard on Clear these once the rules are written, off since then', () => {
+    const { rerender } = render(<FrozenKeptWithoutARule fields={['Case.Status']} />);
+    pressFromTheKeyboard(screen.getByTestId('frozen-kept-without-rule-clear'));
+    answered({
+      rulesPath: '/home/me/.sandforge-sas/rules.json',
+      rulesVersion: '1.1.0',
+      cleared: ['Case.Status'],
+      alreadyRuled: [],
+    });
+    rerender(<FrozenKeptWithoutARule fields={['Case.Status']} />);
+
+    fireEvent.click(screen.getByTestId('frozen-kept-without-rule-clear'));
+
+    expect(mutation.mutate).toHaveBeenCalledTimes(1);
+    expect(keyboardOn()).toBe('frozen-kept-without-rule-clear');
+  });
+
   it('says where the rules went, under which version, and that the next extraction clears them', () => {
     answered({
       rulesPath: '/home/me/.sandforge-sas/rules.json',
@@ -94,9 +112,9 @@ describe('FrozenKeptWithoutARule', () => {
       'Already ruled in the file, left as declared: Case.Status.',
     );
     // Written once: a second click would only find them ruled.
-    expect(
-      (screen.getByTestId('frozen-kept-without-rule-clear') as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.getByTestId('frozen-kept-without-rule-clear').getAttribute('aria-disabled')).toBe(
+      'true',
+    );
   });
 
   it('says the rules file was not written, and why', () => {

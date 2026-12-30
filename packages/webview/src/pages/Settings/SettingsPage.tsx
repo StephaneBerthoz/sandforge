@@ -8,6 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
+import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import type { SupportedLanguage } from '../../i18n';
 import { changeLanguageLazy } from '../../i18n';
 import { ConfigProfilePanel } from './ConfigProfilePanel';
@@ -152,16 +153,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   /**
    * The removal's Cancel takes the focus from the button the question
-   * replaces, and gives it back to that button once the question is cancelled.
+   * replaces, and either answer gives it back to that button: it stays there
+   * while the key goes, then what says it went takes the focus.
    */
   const cancelKeyRemovalRef = useRef<HTMLButtonElement>(null);
   const removeKeyRef = useRef<HTMLButtonElement>(null);
-  const keyRemovalCancelled = useRef(false);
+  const keyRemovalAnswered = useRef(false);
   useEffect(() => {
     if (confirmingKeyRemoval) {
       cancelKeyRemovalRef.current?.focus();
-    } else if (keyRemovalCancelled.current) {
-      keyRemovalCancelled.current = false;
+    } else if (keyRemovalAnswered.current) {
+      keyRemovalAnswered.current = false;
       removeKeyRef.current?.focus();
     }
   }, [confirmingKeyRemoval]);
@@ -200,6 +202,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
    * has one.
    */
   const hasKey = aiStatus?.hasKey ?? aiStatus?.enabled === true;
+  const keyRemovedLine = useOutcomeFocus<HTMLSpanElement>(hasKey ? null : aiKeyRemoved);
 
   /**
    * Apply a language for real, and keep it. When its bundle cannot be loaded
@@ -420,6 +423,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           loading={aiKeyRemoving}
                           aria-describedby={keyRemovalId}
                           onClick={() => {
+                            actStarted();
+                            keyRemovalAnswered.current = true;
                             setConfirmingKeyRemoval(false);
                             removeAiKey();
                           }}
@@ -432,7 +437,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           variant="secondary"
                           size="sm"
                           onClick={() => {
-                            keyRemovalCancelled.current = true;
+                            keyRemovalAnswered.current = true;
                             setConfirmingKeyRemoval(false);
                           }}
                         >
@@ -446,7 +451,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       data-testid="ai-remove-key-btn"
                       variant="secondary"
                       size="sm"
-                      disabled={aiKeyRemoving || aiSettingsSaving}
+                      loading={aiKeyRemoving}
+                      disabled={aiSettingsSaving}
                       onClick={() => setConfirmingKeyRemoval(true)}
                     >
                       {t('settings.aiRemoveKey')}
@@ -457,7 +463,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             )}
             {aiKeyRemoved !== null && !hasKey && (
               <span
-                className="text-xs text-status-success"
+                ref={keyRemovedLine}
+                tabIndex={-1}
+                className="text-xs text-status-success focus:outline-hidden"
                 role="status"
                 data-testid="ai-key-removed"
               >

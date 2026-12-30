@@ -5,6 +5,7 @@ import type { ForgeTemplate } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { ForgeTemplatePanel } from './ForgeTemplatePanel';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import type { TemplateFileRefusal } from './forgeTemplateFile';
 import { readTemplateFile } from './forgeTemplateRead';
 import type { ForgeTemplatesManager } from './useForgeTemplates';
@@ -212,10 +213,16 @@ describe('ForgeTemplatePanel', () => {
     );
     unmount();
 
-    renderPanel(manager({ editingTemplateId: 'tpl-1', editName: 'Open cases', saving: true }));
-    expect((screen.getByTestId('forge-template-edit-save') as HTMLButtonElement).disabled).toBe(
-      true,
+    // The save that Enter started keeps the keyboard, and starts no other.
+    const handleSaveEdit = vi.fn();
+    renderPanel(
+      manager({ editingTemplateId: 'tpl-1', editName: 'Open cases', saving: true, handleSaveEdit }),
     );
+    const saving = screen.getByTestId('forge-template-edit-save');
+    pressFromTheKeyboard(saving);
+    expect(handleSaveEdit).not.toHaveBeenCalled();
+    expect(saving.getAttribute('aria-busy')).toBe('true');
+    expect(keyboardOn()).toBe('forge-template-edit-save');
   });
 
   it('says why a delete failed, and when the list could not be loaded', () => {

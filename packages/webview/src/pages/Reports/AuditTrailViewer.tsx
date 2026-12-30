@@ -399,6 +399,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                 variant="secondary"
                 size="sm"
                 disabled={exporting}
+                focusableWhenDisabled
                 onClick={() => onExport('csv', pickedAction)}
                 data-testid="audit-export-csv"
               >
@@ -408,6 +409,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                 variant="secondary"
                 size="sm"
                 disabled={exporting}
+                focusableWhenDisabled
                 onClick={() => onExport('json', pickedAction)}
                 data-testid="audit-export-json"
               >

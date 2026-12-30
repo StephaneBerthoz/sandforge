@@ -14,7 +14,11 @@ import type {
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
-import { nextScreenTakesTheKeyboard, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import {
+  keyboardOn,
+  nextScreenTakesTheKeyboard,
+  pressFromTheKeyboard,
+} from '../../test/keyboardFocus';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { ForgeResults, ID_REMAP_VIRTUALIZE_THRESHOLD } from './ForgeResults';
 import { FORGE_GUIDE_URL } from '@sandforge/shared';
@@ -2229,6 +2233,21 @@ describe('ForgeResults', () => {
         '"Case","5","skipped","0","0","0",""',
       ]);
     });
+
+    it.each(['forge-save-id-map', 'forge-save-results-csv', 'forge-save-result-json'])(
+      'keeps the keyboard on %s while VS Code asks where to save, and asks it once',
+      (button) => {
+        mappedRun();
+        render(<ForgeResults />);
+        fireEvent.click(screen.getByTestId('forge-results-export'));
+
+        pressFromTheKeyboard(screen.getByTestId(button));
+        fireEvent.click(screen.getByTestId(button));
+
+        saved();
+        expect(keyboardOn()).toBe(button);
+      },
+    );
 
     it('saves the whole result as a JSON file', () => {
       mappedRun();

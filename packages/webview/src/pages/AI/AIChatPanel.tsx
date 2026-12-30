@@ -560,7 +560,8 @@ export const AIChatPanel: React.FC<AIChatPanelProps> = ({
                     bg-(--sf-bg-input)
                     text-(--sf-text-input)
                     border-(--sf-border-input)
-                    focus:border-(--sf-accent) outline-hidden"
+                    focus:border-(--sf-accent) outline-hidden
+                    aria-disabled:cursor-not-allowed"
                   rows={2}
                   placeholder={t(
                     'ai.placeholder',
@@ -574,7 +575,10 @@ export const AIChatPanel: React.FC<AIChatPanelProps> = ({
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleKeyDown}
                   data-testid="chat-input"
-                  disabled={composerLocked}
+                  // Locked, and not `disabled`: the Enter that sent the question left the
+                  // keyboard in it, and the page took it for as long as the answer lasted.
+                  readOnly={composerLocked}
+                  aria-disabled={composerLocked || undefined}
                 />
                 {/* While its question waits, the conversation can stop it: the
                     composer was locked under a spinner until the model
@@ -589,6 +593,7 @@ export const AIChatPanel: React.FC<AIChatPanelProps> = ({
                     size="sm"
                     onClick={handleSend}
                     disabled={!inputValue.trim() || composerLocked}
+                    focusableWhenDisabled
                     data-testid="send-btn"
                   >
                     {t('ai.send', 'Send')}

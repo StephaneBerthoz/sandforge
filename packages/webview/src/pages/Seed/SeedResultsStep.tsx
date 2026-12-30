@@ -324,9 +324,10 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             <Button
               variant="secondary"
               size="sm"
-              // Disabled while a save is in flight, so a double click does not
+              disabled={!template}
+              // Held while a save is in flight, so a double click does not
               // store the run twice.
-              disabled={!template || saveTemplate.loading}
+              loading={saveTemplate.loading}
               onClick={handleSaveTemplate}
               data-testid="btn-save-template"
             >
@@ -336,6 +337,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
               variant="secondary"
               size="sm"
               disabled={saving}
+              focusableWhenDisabled
               onClick={handleExportCsv}
               data-testid="btn-export-csv"
             >

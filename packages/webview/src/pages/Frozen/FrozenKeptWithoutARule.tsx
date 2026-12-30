@@ -43,6 +43,7 @@ export const FrozenKeptWithoutARule: React.FC<FrozenKeptWithoutARuleProps> = ({ 
           icon={<Eraser className="w-3 h-3" />}
           loading={clear.loading}
           disabled={written !== null}
+          focusableWhenDisabled
           aria-describedby={hintId}
           onClick={() => clear.mutate({ fields: [...fields] })}
           data-testid="frozen-kept-without-rule-clear"

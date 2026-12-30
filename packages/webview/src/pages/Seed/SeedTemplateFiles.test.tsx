@@ -5,6 +5,7 @@ import { PREBUILT_SEED_TEMPLATES, seedTemplateFileText } from '@sandforge/shared
 import type { SalesforceOrg, SeedTemplate } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { SeedResultAsCode, SeedTemplateImport } from './SeedTemplateFiles';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 interface MutationState {
   mutate: ReturnType<typeof vi.fn>;
@@ -18,13 +19,14 @@ interface MutationState {
 
 let importing: MutationState;
 const save = vi.fn();
+let saving = false;
 
 vi.mock('../../hooks/useBridgeMutation', () => ({
   useBridgeMutation: () => importing,
 }));
 
 vi.mock('../../hooks/useFileSave', () => ({
-  useFileSave: () => ({ save, saving: false }),
+  useFileSave: () => ({ save, saving }),
 }));
 
 /** A template the Seed panel ran: accounts, and contacts under each. */
@@ -51,6 +53,7 @@ const TEMPLATE: SeedTemplate = {
 
 beforeEach(() => {
   save.mockReset();
+  saving = false;
   importing = {
     mutate: vi.fn(),
     data: null,
@@ -153,6 +156,18 @@ describe('SeedResultAsCode', () => {
     const [name, text] = save.mock.calls[0] as [string, string];
     expect(name).toBe('accounts-and-contacts.sandforge-seed.json');
     expect(JSON.parse(text)).toMatchObject({ id: 'run-1', objects: TEMPLATE.objects });
+  });
+
+  it('keeps the keyboard on the export while VS Code asks where to save', () => {
+    const { rerender } = render(<SeedResultAsCode template={TEMPLATE} orgId="org-dev" />);
+    pressFromTheKeyboard(screen.getByTestId('btn-export-run-template'));
+    saving = true;
+    rerender(<SeedResultAsCode template={TEMPLATE} orgId="org-dev" />);
+
+    fireEvent.click(screen.getByTestId('btn-export-run-template'));
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(keyboardOn()).toBe('btn-export-run-template');
   });
 
   it('shows the line that seeds the org again from the template’s file, a dry run first', () => {

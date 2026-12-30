@@ -473,7 +473,7 @@ describe('CleanupPanel', () => {
       'Saved 1,000 records to /home/me/stale.json. 1,000 of 2,500 exported so far: Export the ' +
         'next 1,000 carries on from there.',
     );
-    fireEvent.click(screen.getByTestId('cleanup-export-next'));
+    pressFromTheKeyboard(screen.getByTestId('cleanup-export-next'));
 
     expect(states['dataops:cleanup:export'].mutate).toHaveBeenLastCalledWith({
       orgId: 'org-1',
@@ -481,6 +481,13 @@ describe('CleanupPanel', () => {
       recommendation: { kind: 'stale', days: 365 },
       after: next,
     });
+
+    // Drawn while the next one is made, it keeps the keyboard and asks for no other.
+    states['dataops:cleanup:export'].loading = true;
+    rerender(<CleanupPanel orgId="org-1" orgName="dev1" />);
+    fireEvent.click(screen.getByTestId('cleanup-export-next'));
+    expect(states['dataops:cleanup:export'].mutate).toHaveBeenCalledTimes(2);
+    expect(keyboardOn()).toBe('cleanup-export-next');
   });
 
   it('exports the records of a recommendation, and says where they went', () => {

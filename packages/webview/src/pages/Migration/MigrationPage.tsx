@@ -830,6 +830,7 @@ export const MigrationPage: React.FC = () => {
                   // Saved as it is shown, a second save would only be refused
                   // its name: Open in Sync is what comes next.
                   disabled={!canSaveAsSync || savedIsOnScreen}
+                  loading={saveSyncMutation.loading}
                   onClick={handleSaveAsSync}
                 >
                   {saveSyncMutation.loading

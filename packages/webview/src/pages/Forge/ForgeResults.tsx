@@ -2228,6 +2228,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             icon={<FileDown size={14} />}
             onClick={handleSaveIdMap}
             disabled={saving}
+            focusableWhenDisabled
             data-testid="forge-save-id-map"
           >
             {t('forgeRun.saveIdMapCsv')}
@@ -2239,6 +2240,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           icon={<FileDown size={14} />}
           onClick={handleSaveResultsCsv}
           disabled={saving}
+          focusableWhenDisabled
           data-testid="forge-save-results-csv"
         >
           {t('forgeRun.saveResultsCsv')}
@@ -2249,6 +2251,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           icon={<FileDown size={14} />}
           onClick={handleSaveResultJson}
           disabled={saving || !result}
+          focusableWhenDisabled
           data-testid="forge-save-result-json"
         >
           {t('forgeRun.saveResultJson')}

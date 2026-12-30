@@ -71,7 +71,7 @@ export const SeedOpenRecord: React.FC<SeedOpenRecordProps> = ({
         variant="primary"
         size="sm"
         onClick={open}
-        disabled={opener.loading}
+        loading={opener.loading}
         data-testid="btn-seed-open-record"
       >
         {t('seed.results.openRecord', {

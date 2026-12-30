@@ -393,6 +393,7 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
                 })
               }
               disabled={busy}
+              focusableWhenDisabled
               data-testid="cleanup-export-next"
             >
               {t('dataops.cleanupScan.exportNext', { limit: number(CLEANUP_ACTION_LIMIT) })}

@@ -215,6 +215,7 @@ export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgId: string 
           variant="secondary"
           size="sm"
           disabled={saving}
+          focusableWhenDisabled
           onClick={() => exportTemplate(shown)}
           data-testid="btn-export-run-template"
         >

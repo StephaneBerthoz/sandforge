@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import i18n from '../../../i18n';
 import { Step2Objects } from './Step2_Objects';
 import type { AutopilotObjectInfo } from './AutopilotWizard';
+import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 
 const mockObjects: AutopilotObjectInfo[] = [
   { apiName: 'Account', label: 'Account', recordCount: 5200 },
@@ -264,31 +265,32 @@ describe('Step2_Objects', () => {
     expect(onCountShown).toHaveBeenLastCalledWith(['Invoice__c']);
   });
 
-  it('offers no count of the objects shown while one is in flight, or when every one is known', () => {
-    const { rerender } = render(
+  it('offers no count of the objects shown while one is in flight, or when every one is known, and keeps the keyboard', () => {
+    const onCountShown = vi.fn();
+    const step = (recordCount: number | undefined, counting: boolean) => (
       <Step2Objects
-        availableObjects={[{ apiName: 'Contact', label: 'Contact' }]}
+        availableObjects={[{ apiName: 'Contact', label: 'Contact', recordCount }]}
         selectedObjects={[]}
         selectAll={false}
         onToggleObject={vi.fn()}
         onToggleAll={vi.fn()}
-        onCountShown={vi.fn()}
-        counting
-      />,
+        onCountShown={onCountShown}
+        counting={counting}
+      />
     );
-    expect((screen.getByTestId('count-shown-button') as HTMLButtonElement).disabled).toBe(true);
+    const { rerender } = render(step(undefined, false));
+    pressFromTheKeyboard(screen.getByTestId('count-shown-button'));
 
-    rerender(
-      <Step2Objects
-        availableObjects={[{ apiName: 'Contact', label: 'Contact', recordCount: 3 }]}
-        selectedObjects={[]}
-        selectAll={false}
-        onToggleObject={vi.fn()}
-        onToggleAll={vi.fn()}
-        onCountShown={vi.fn()}
-      />,
-    );
-    expect((screen.getByTestId('count-shown-button') as HTMLButtonElement).disabled).toBe(true);
+    for (const [recordCount, counting] of [
+      [undefined, true],
+      [3, false],
+    ] as const) {
+      rerender(step(recordCount, counting));
+      fireEvent.click(screen.getByTestId('count-shown-button'));
+      expect(screen.getByTestId('count-shown-button').getAttribute('aria-disabled')).toBe('true');
+      expect(keyboardOn()).toBe('count-shown-button');
+    }
+    expect(onCountShown).toHaveBeenCalledTimes(1);
   });
 
   it('should filter objects by search input', () => {

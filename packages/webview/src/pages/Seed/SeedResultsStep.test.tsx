@@ -11,6 +11,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { buildSeedResultsCsv, SeedResultsStep } from './SeedResultsStep';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const saveTemplateMutate = vi.hoisted(() => vi.fn());
 const openRecordMutate = vi.hoisted(() => vi.fn());
@@ -680,18 +681,26 @@ describe('SeedResultsStep', () => {
     expect(content.split('\n')[1]).toBe('"Contact","","10","0","","10","0"');
   });
 
-  it('cannot export twice while the host’s save dialog is open', () => {
-    saveTemplateState.saving = true;
-    render(
+  it('cannot export twice while the host’s save dialog is open, and keeps the keyboard', () => {
+    const step = () => (
       <SeedResultsStep
         orgName="dev1"
         executionResult={executionResult([objectResult()])}
         onSeedAgain={vi.fn()}
         template={seedTemplate()}
-      />,
+      />
     );
+    const { rerender } = render(step());
+    pressFromTheKeyboard(screen.getByTestId('btn-export-csv'));
+    saveTemplateState.saving = true;
+    rerender(step());
+    fileSaveMutate.mockClear();
 
-    expect((screen.getByTestId('btn-export-csv') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('btn-export-csv'));
+
+    expect(fileSaveMutate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('btn-export-csv').getAttribute('aria-disabled')).toBe('true');
+    expect(keyboardOn()).toBe('btn-export-csv');
   });
 
   it('says a seed a cancel stopped stopped, not partially complete, with what it created', () => {
@@ -1033,17 +1042,21 @@ describe('SeedResultsStep', () => {
     );
   });
 
-  it('cannot save the same run twice while the first save is in flight', () => {
-    saveTemplateState.loading = true;
-    render(
+  it('cannot save the same run twice while the first save is in flight, and keeps the keyboard', () => {
+    const step = () => (
       <SeedResultsStep
         orgName="dev1"
         executionResult={executionResult([objectResult()])}
         onSeedAgain={vi.fn()}
         template={seedTemplate()}
-      />,
+      />
     );
+    const { rerender } = render(step());
+    pressFromTheKeyboard(screen.getByTestId('btn-save-template'));
+    saveTemplateState.loading = true;
+    rerender(step());
 
-    expect((screen.getByTestId('btn-save-template') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('btn-save-template').getAttribute('aria-busy')).toBe('true');
+    expect(keyboardOn()).toBe('btn-save-template');
   });
 });

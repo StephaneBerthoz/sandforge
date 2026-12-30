@@ -6,6 +6,7 @@ import en from '../../i18n/locales/en.json';
 import { CDCSubscriptionPanel, defaultMatch } from './CDCSubscriptionPanel';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const mockPostMessage = vi.fn();
 
@@ -252,10 +253,21 @@ describe('CDCSubscriptionPanel', () => {
     expect(lastSent().type).toBe('realtime:stop');
   });
 
+  it('keeps the keyboard of Start on Stop, which takes its place before it can stop anything', () => {
+    useCDCLiveStore.getState().setWatchedObjects(['Contact']);
+    render(<CDCSubscriptionPanel objects={OBJECTS} />);
+
+    pressFromTheKeyboard(screen.getByTestId('cdc-start-btn'));
+
+    expect(keyboardOn()).toBe('cdc-stop-btn');
+  });
+
   it('stops a session connecting again, once the host named it, and none on its way', () => {
     useCDCLiveStore.getState().setStatus('connecting');
     const { rerender } = render(<CDCSubscriptionPanel objects={OBJECTS} />);
-    expect((screen.getByTestId('cdc-stop-btn') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('cdc-stop-btn'));
+    expect(screen.getByTestId('cdc-stop-btn').getAttribute('aria-disabled')).toBe('true');
+    expect(mockPostMessage).not.toHaveBeenCalled();
 
     useCDCLiveStore.setState({ sessionId: 'session-1' });
     rerender(<CDCSubscriptionPanel objects={OBJECTS} />);

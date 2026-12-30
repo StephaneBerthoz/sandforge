@@ -482,7 +482,7 @@ describe('AIPage', () => {
       expect(bubbles('user')).toEqual(['where do leads go']);
       expect(bubbles('assistant')).toEqual(['Lead']);
       expect(screen.getByTestId('ai-answered-elsewhere').textContent).toContain('Cases');
-      expect(composer().disabled).toBe(false);
+      expect(composer().readOnly).toBe(false);
     });
 
     it('opens the conversation it names, and the notice goes', () => {
@@ -571,7 +571,7 @@ describe('AIPage', () => {
 
       expect(screen.queryByTestId('ai-answered-elsewhere')).toBeNull();
       expect(bubbles('assistant')).toEqual(['Lead']);
-      expect(composer().disabled).toBe(false);
+      expect(composer().readOnly).toBe(false);
     });
   });
 
@@ -593,12 +593,12 @@ describe('AIPage', () => {
 
       expect(screen.getByTestId('ai-error-banner').textContent).toContain('could not be read');
       expect(screen.getByTestId('loading-indicator')).toBeDefined();
-      expect(composer().disabled).toBe(true);
+      expect(composer().readOnly).toBe(true);
 
       emit('ai:chat:response', answer('conv-1', 'Case'), chat);
 
       expect(screen.queryByTestId('loading-indicator')).toBeNull();
-      expect(composer().disabled).toBe(false);
+      expect(composer().readOnly).toBe(false);
       expect(bubbles('assistant')).toEqual(['Case']);
     });
 
@@ -611,7 +611,7 @@ describe('AIPage', () => {
 
       expect(bubbles('assistant')).toEqual([]);
       expect(screen.getByTestId('loading-indicator')).toBeDefined();
-      expect(composer().disabled).toBe(true);
+      expect(composer().readOnly).toBe(true);
     });
 
     it('keeps the composer of another conversation locked, and says which one waits', () => {
@@ -623,8 +623,8 @@ describe('AIPage', () => {
 
       emit('ai:error', { message: 'Conversation conv-2 not found.' }, lastSentId());
 
-      expect(composer().disabled).toBe(true);
-      expect((screen.getByTestId('send-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(composer().readOnly).toBe(true);
+      expect(screen.getByTestId('send-btn').getAttribute('aria-disabled')).toBe('true');
       expect(screen.queryByTestId('loading-indicator')).toBeNull();
       expect(screen.getByTestId('ai-waiting-elsewhere').textContent).toContain('Cases');
     });
@@ -655,7 +655,7 @@ describe('AIPage', () => {
 
       expect(screen.queryByTestId('loading-indicator')).toBeNull();
       expect(screen.queryByTestId('stop-btn')).toBeNull();
-      expect(composer().disabled).toBe(false);
+      expect(composer().readOnly).toBe(false);
       expect(composer().value).toBe('which object holds cases');
       expect(bubbles('user')).toEqual([]);
       expect(bubbles('assistant')).toEqual([]);

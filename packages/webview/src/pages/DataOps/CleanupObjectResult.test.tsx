@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import type { CleanupObjectResult as CleanupResult } from '@sandforge/shared';
 import { CleanupObjectResult } from './CleanupObjectResult';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const contact: CleanupResult = {
   status: 'scanned',
@@ -210,10 +211,17 @@ describe('CleanupObjectResult', () => {
     expect(screen.getByTestId('cleanup-no-duplicates')).toBeDefined();
   });
 
-  it('starts nothing while a request is in flight', () => {
-    result({}, true);
+  it('starts nothing while a request is in flight, and keeps the keyboard of the button that made it', () => {
+    const { onExport, onReview } = result({}, true);
 
-    expect((screen.getByTestId('cleanup-stale-delete') as HTMLButtonElement).disabled).toBe(true);
+    for (const button of ['cleanup-stale-export', 'cleanup-stale-delete']) {
+      pressFromTheKeyboard(screen.getByTestId(button));
+      expect(screen.getByTestId(button).getAttribute('aria-disabled')).toBe('true');
+      expect(keyboardOn()).toBe(button);
+    }
+
+    expect(onExport).not.toHaveBeenCalled();
+    expect(onReview).not.toHaveBeenCalled();
   });
 
   it('shows an object the org refused, with what it said', () => {

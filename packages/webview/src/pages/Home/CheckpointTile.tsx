@@ -160,7 +160,7 @@ export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org, heroSays })
               variant="ghost"
               size="sm"
               onClick={() => keeping.mutate({ checkpointId: expiring.checkpointId, keep: true })}
-              disabled={keeping.loading}
+              loading={keeping.loading}
               data-testid="checkpoint-tile-keep"
             >
               {t('home.checkpoint.keep')}

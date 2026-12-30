@@ -5,6 +5,7 @@ import { SettingsPage } from './SettingsPage';
 import { useAppStore } from '../../stores/useAppStore';
 import en from '../../i18n/locales/en.json';
 import { dispatchLocaleResponse, stubLocaleBridge } from '../../i18n/testing/mockLocaleBridge';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /* The i18n module posts `i18n:locale` through this api for lazy locales. */
 const mockPostMessage = vi.fn();
@@ -59,6 +60,9 @@ const mockAiMutate: Record<string, ReturnType<typeof vi.fn>> = {
   'ai:remove-key': vi.fn(),
 };
 
+/** The AI requests under way, by request type. */
+const mockAiAtWork = new Set<string>();
+
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string) => {
     bridgeQueryTypes.push(type);
@@ -95,7 +99,8 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
     }
     const aiMutate = mockAiMutate[type];
     if (aiMutate) {
-      return { mutate: aiMutate, data: null, loading: false, error: null, reset: vi.fn() };
+      const loading = mockAiAtWork.has(type);
+      return { mutate: aiMutate, data: null, loading, error: null, reset: vi.fn() };
     }
     return {
       mutate: mockSettingsUpdateMutate,
@@ -125,7 +130,8 @@ describe('SettingsPage', () => {
     mockTelemetryRefetch.mockClear();
     bridgeQueryTypes.length = 0;
     mockAiStatus.data = null;
-    for (const mutate of Object.values(mockAiMutate)) mutate.mockClear();
+    for (const mutate of Object.values(mockAiMutate)) mutate.mockReset();
+    mockAiAtWork.clear();
     // Auto-answer lazy locale requests with the real bundles.
     stubLocaleBridge(mockPostMessage);
   });
@@ -491,6 +497,18 @@ describe('SettingsPage', () => {
       fireEvent.click(screen.getByTestId('ai-remove-key-btn'));
       fireEvent.click(screen.getByTestId('ai-remove-key-confirm-btn'));
       expect(mockAiMutate['ai:remove-key']).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the keyboard on the button that removes the key while it goes', () => {
+      mockAiStatus.data = { enabled: true, provider: 'anthropic', model: 'claude', hasKey: true };
+      mockAiMutate['ai:remove-key'].mockImplementation(() => mockAiAtWork.add('ai:remove-key'));
+      openAiTab();
+
+      pressFromTheKeyboard(screen.getByTestId('ai-remove-key-btn'));
+      pressFromTheKeyboard(screen.getByTestId('ai-remove-key-confirm-btn'));
+
+      expect(screen.getByTestId('ai-remove-key-btn').getAttribute('aria-busy')).toBe('true');
+      expect(keyboardOn()).toBe('ai-remove-key-btn');
     });
 
     it('asks the removal above its buttons, apart from Turn AI off', () => {

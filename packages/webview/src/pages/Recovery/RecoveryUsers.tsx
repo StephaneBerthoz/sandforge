@@ -740,7 +740,8 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
         <Button
           size="sm"
           variant="ghost"
-          disabled={!config || save.loading}
+          disabled={!config}
+          loading={save.loading}
           onClick={() => config && save.mutate({ orgId, config })}
           data-testid="recovery-users-save"
         >
@@ -749,7 +750,8 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
         <Button
           size="sm"
           variant="ghost"
-          disabled={!config || exportList.loading}
+          disabled={!config}
+          loading={exportList.loading}
           onClick={() => config && exportList.mutate({ orgId, config })}
           data-testid="recovery-users-export"
         >
@@ -758,7 +760,7 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
         <Button
           size="sm"
           variant="ghost"
-          disabled={importList.loading}
+          loading={importList.loading}
           onClick={() => importList.mutate({ orgId })}
           data-testid="recovery-users-import"
         >

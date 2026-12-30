@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import '../../i18n';
 import type { SeedExecutionResult } from '@sandforge/shared';
 import { SeedOpenRecord, recordToOpen } from './SeedOpenRecord';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const mockPostMessage = vi.fn();
 const vscodeApi = {
@@ -148,6 +149,17 @@ describe('SeedOpenRecord', () => {
     fireEvent.click(screen.getByTestId('btn-seed-open-record'));
     answer('seed:open-record:response', { status: 'opened' });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the keyboard while the record opens, and asks once', () => {
+    render(<SeedOpenRecord result={result([['Account', [fakeId('001', 1)]]])} orgName="dev1" />);
+    const button = screen.getByTestId('btn-seed-open-record');
+
+    pressFromTheKeyboard(button);
+    fireEvent.click(button);
+
+    expect(sent()).toHaveLength(1);
+    expect(keyboardOn()).toBe('btn-seed-open-record');
   });
 
   it('draws nothing for a run that created nothing', () => {
