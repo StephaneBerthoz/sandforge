@@ -26,7 +26,10 @@ import type { WholeOrgCarriedSample } from '../../core/precheck/ProductionGuard.
  * cloned, and took them out again: the clone's dry run counted the
  * opportunities' table holding rows, its real run three minutes later found
  * it empty. Taken for an object left in or out, a run stopped in between
- * could not have been taken up. Of the rest, what the caller hands over,
+ * could not have been taken up. A clone the command line takes up is held to
+ * the graph its journal keeps, not to the one discovery gives now: a table
+ * emptied since takes links and objects off that one. Of the rest, what the
+ * caller hands over,
  * keys in any order: a setup said in another order is the same setup.
  *
  * The roots of a clone from records in the setup (`setup.roots`) are taken
@@ -41,7 +44,7 @@ import type { WholeOrgCarriedSample } from '../../core/precheck/ProductionGuard.
  * folder is.
  */
 export function forgeRunFingerprint(graph: ForgeGraph, setup: unknown): string {
-  return fingerprintOf(graph, setup, (node) => node.included || leftOutAsEmptyTable(node));
+  return fingerprintOf(graph, setup, takenByARun);
 }
 
 /**
@@ -153,19 +156,36 @@ export function rootsFingerprintOf(roots: unknown): unknown {
  * written before an empty table counted as a table the run takes did, by
  * whether discovery included each object. A run stopped under the earlier
  * fingerprint is taken up all the same, from a graph discovery built alike.
+ *
+ * Or as a version before 1.96.0 took it, its names in the order of the
+ * machine's language: where that is Czech or Danish, another order than in
+ * English, and a run stopped in a terminal was refused to a scheduled job.
  */
 export function sameRunSetup(fingerprint: string, graph: ForgeGraph, setup: unknown): boolean {
+  const asCounted = (node: ForgeGraphNode): boolean => node.included;
   return (
     fingerprint === forgeRunFingerprint(graph, setup) ||
-    fingerprint === fingerprintOf(graph, setup, (node) => node.included)
+    fingerprint === fingerprintOf(graph, setup, asCounted) ||
+    [takenByARun, asCounted].some(
+      (taken) => fingerprint === fingerprintOf(graph, setup, taken, new Intl.Collator()),
+    )
   );
 }
+
+/** Whether a run takes an object, a table counted empty among them. */
+function takenByARun(node: ForgeGraphNode): boolean {
+  return node.included || leftOutAsEmptyTable(node);
+}
+
+/** The order of the names in a fingerprint: the same on every machine, whatever its language. */
+const NAMES_IN_ORDER = new Intl.Collator('en');
 
 /** The fingerprint of `graph` and `setup`, each object taken or left out as `taken` says. */
 function fingerprintOf(
   graph: ForgeGraph,
   setup: unknown,
   taken: (node: ForgeGraphNode) => boolean,
+  { compare } = NAMES_IN_ORDER,
 ): string {
   const nodes = graph.nodes
     .map((node) => ({
@@ -173,7 +193,7 @@ function fingerprintOf(
       included: taken(node),
       anonymizeFields: [...(node.anonymizeFields ?? [])].sort(),
     }))
-    .sort((a, b) => a.objectApiName.localeCompare(b.objectApiName));
+    .sort((a, b) => compare(a.objectApiName, b.objectApiName));
   const edges = graph.edges
     .map((edge) => ({
       sourceObject: edge.sourceObject,
@@ -182,7 +202,8 @@ function fingerprintOf(
       required: edge.required === true,
     }))
     .sort((a, b) =>
-      `${a.sourceObject}|${a.targetObject}|${a.relationshipName}`.localeCompare(
+      compare(
+        `${a.sourceObject}|${a.targetObject}|${a.relationshipName}`,
         `${b.sourceObject}|${b.targetObject}|${b.relationshipName}`,
       ),
     );

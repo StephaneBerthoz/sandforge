@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import {
+  canonicalJson,
   forgeRunFingerprint,
   rootsFingerprintOf,
   sameRunSetup,
@@ -199,6 +200,55 @@ describe('sameRunSetup', () => {
     // Of that kind, a table that holds rows now is a table left in: not alike.
     const holding = graph([node('Account'), node('Contact')]);
     expect(sameRunSetup(before, holding, setup)).toBe(false);
+  });
+
+  describe('on a machine whose language orders names otherwise', () => {
+    const taken = graph([node('Account'), node('Chat__c'), node('Contact'), node('Czar__c')]);
+    /** The fingerprint of an earlier version, its names in the order of `language`. */
+    const inTheOrderOf = (language: string): string =>
+      createHash('sha256')
+        .update(
+          canonicalJson({
+            nodes: taken.nodes
+              .map(({ objectApiName }) => ({ objectApiName, included: true, anonymizeFields: [] }))
+              .sort((a, b) => a.objectApiName.localeCompare(b.objectApiName, language)),
+            edges: taken.edges.map(({ sourceObject, targetObject, relationshipName }) => ({
+              sourceObject,
+              targetObject,
+              relationshipName,
+              required: false,
+            })),
+            setup,
+          }),
+        )
+        .digest('hex');
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** This machine, its language `language`. */
+    function speaking(language: string): void {
+      const { Collator } = Intl;
+      vi.spyOn(Intl, 'Collator').mockImplementation(function (locales, options) {
+        return new Collator(locales ?? language, options);
+      } as typeof Intl.Collator);
+    }
+
+    it('gives the fingerprint every other machine gives', () => {
+      const here = forgeRunFingerprint(taken, setup);
+      expect(inTheOrderOf('cs')).not.toBe(here);
+      expect(inTheOrderOf('en')).toBe(here);
+      speaking('cs');
+      expect(forgeRunFingerprint(taken, setup)).toBe(here);
+    });
+
+    it('takes the one an earlier version kept there', () => {
+      expect(sameRunSetup(inTheOrderOf('cs'), taken, setup)).toBe(false);
+      speaking('cs');
+      expect(sameRunSetup(inTheOrderOf('cs'), taken, setup)).toBe(true);
+      expect(sameRunSetup(inTheOrderOf('cs'), taken, { ...setup, x: 1 })).toBe(false);
+    });
   });
 });
 
