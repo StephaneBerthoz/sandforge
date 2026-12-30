@@ -588,11 +588,12 @@ A record someone changes while rewind or undo gives values back is left as they 
 before each update, of 200 records at most, the org is asked again who last changed them, and
 when, and the update carries that time: the org refuses, alone, a record changed since, which is
 read again and judged the same way. Right before each delete, the org is asked the same: a record
-someone changed since stays, named, with what it hangs from, exit 3. A delete takes no such time:
-what changes between that read and the delete, a second or two, or until a Bulk API job reaches
-the record, goes to the recycle bin with it. As a check, where the org keeps the field history of
-the field, rewind names a change the org let it write over, and exits 4, unless it is stopped part
-way: it then does not read that history, and says so, as does the rewind that takes it up.
+someone changed since stays, named, with what it hangs from: rewind then exits 4, undo 3. A delete
+takes no such time: what changes between that read and the delete, a second or two, or until a Bulk
+API job reaches the record, goes to the recycle bin with it. As a check, where the org keeps the
+field history of the field, rewind names a change the org let it write over, and exits 4, unless it
+is stopped part way: it then does not read that history, and says so, as does the rewind that takes
+it up.
 
 A record deleted since that the recycle bin no longer gives back is made again from the
 checkpoint, with a new Id, once --accept-recreate says so: the lookups the checkpoint holds that

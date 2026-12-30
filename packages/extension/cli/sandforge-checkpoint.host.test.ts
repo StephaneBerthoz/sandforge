@@ -2738,6 +2738,39 @@ describe('sandforge-checkpoint rewind', () => {
     );
   });
 
+  it('exits 4 when someone changes a record right before the rewind deletes it, and 3 when they do before the undo deletes one: it stays', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    demo(h);
+    h.org.add('Account', { Id: id('001', 9), Name: 'New', LastModifiedById: COLLEAGUE });
+    h.org.trash('Account', id('001', 2), COLLEAGUE);
+    /** Someone changes the case as the first delete, of an account, goes: before its own. */
+    const changedMeanwhile = (Id: string): void => {
+      h.org.beforeDelete = () => {
+        h.org.beforeDelete = undefined;
+        h.org.edit('Case', Id, { Subject: 'Theirs' }, COLLEAGUE);
+      };
+    };
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes', '--accept-automation'];
+
+    changedMeanwhile(id('500', 2));
+    const rewound = await h.run('rewind', ...line, '--json');
+
+    expect(rewound.code).toBe(4);
+    expect((JSON.parse(rewound.stdout) as RewindJson).residual).toContainEqual(
+      expect.objectContaining({ object: 'Case', reason: 'changedDuringRewind', by: COLLEAGUE }),
+    );
+
+    changedMeanwhile(id('500', 1));
+    const undone = await h.run('undo', ...line, '--json');
+
+    expect(undone.code).toBe(3);
+    expect(h.org.all('Case').map(({ Id, Subject }) => [Id, Subject])).toEqual([
+      [id('500', 2), 'Theirs'],
+      [id('500', 1), 'Theirs'],
+    ]);
+  });
+
   it('exits 3 when its own user changed records while it waited for the alias, one it was to give back and one it had not named: both left, and said', async () => {
     // As the alias is typed: between the preview it read and the rewind it asks.
     const h = harness({
