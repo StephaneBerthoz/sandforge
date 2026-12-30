@@ -79,10 +79,11 @@ export interface PeopleReads {
   conn: PagedReads;
   engine: Pick<AnonymizationEngine, 'anonymizeAhead'>;
   /**
-   * Whether the run replaces every personal field: the texts then keep the
-   * name of nobody their records point at, whether the run masks them or not.
+   * The rules drawn from the org, of a run that replaces every personal field:
+   * the texts then keep the name of nobody their records point at, whether the
+   * run masks them or not. Absent under any other template.
    */
-  everyone?: boolean;
+  automatic?: object;
   /** What the log names the run by. */
   about: string;
   log: (line: string) => void;
@@ -175,8 +176,8 @@ export class PeopleOfTheRows {
 
   /** How the people the run does not mask are read, into the names it holds now. */
   private others(): PeopleNotMasked | undefined {
-    const { everyone, describe, conn, engine, about, log, asked, halted } = this.reads;
-    if (!everyone) return undefined;
+    const { automatic, describe, conn, engine, about, log, asked, halted } = this.reads;
+    if (!automatic) return undefined;
     return new PeopleNotMasked({
       names: this.names,
       describe,

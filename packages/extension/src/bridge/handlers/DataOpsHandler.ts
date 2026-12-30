@@ -6568,7 +6568,7 @@ export class DataOpsHandler implements DomainHandler {
         const { people, inOrder } = await this.peopleOf(work, described, {
           conn,
           engine,
-          everyone: automatic !== undefined,
+          automatic,
           about: `dataops:anonymize ${operationId}`,
         });
         const ahead: SliceAhead[] = [];
@@ -7244,14 +7244,7 @@ export class DataOpsHandler implements DomainHandler {
       const { people, inOrder } = await this.peopleOf(
         work,
         described,
-        {
-          conn,
-          engine,
-          everyone: automatic !== undefined,
-          about,
-          asked: noteApiUsage,
-          halted: spent,
-        },
+        { conn, engine, automatic, about, asked: noteApiUsage, halted: spent },
         runKey,
       );
       for (const { objectName, where: objectWhere, tally, progress } of inOrder) {
@@ -8167,7 +8160,7 @@ export class DataOpsHandler implements DomainHandler {
           {
             conn,
             engine: { anonymizeAhead: (row) => row },
-            everyone: automatic !== undefined,
+            automatic,
             about: 'dataops:anonymize:coverage',
           },
         );
@@ -8531,12 +8524,7 @@ export class DataOpsHandler implements DomainHandler {
       const { people, inOrder } = await this.peopleOf(
         this.historyWork(parsed, template, planned),
         described,
-        {
-          conn,
-          engine,
-          everyone: automatic !== undefined,
-          about: 'dataops:anonymize:preview',
-        },
+        { conn, engine, automatic, about: 'dataops:anonymize:preview' },
       );
       for (const { objectName, objectRules, personRules } of inOrder) {
         const objectApiName = sanitizeSoqlObjectName(objectName);

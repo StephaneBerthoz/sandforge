@@ -105,7 +105,7 @@ function peopleOf(
     describe: async (name) => ({ ...DESCRIBED[name]!, keyPrefix: PREFIX[name] }),
     conn: org.conn as never,
     engine,
-    everyone,
+    ...(everyone ? { automatic: {} } : {}),
     about: 'run-1',
     log,
     asked,
