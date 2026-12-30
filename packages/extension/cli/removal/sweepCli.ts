@@ -1870,7 +1870,8 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       const over = (read.remap.updatedByObject ?? []).flatMap((object) => object.sourceIds);
       add(
         {
-          created: read.created.flatMap((object) => object.ids),
+          // Those of a Bulk API job no row was matched to are its own too.
+          created: [...read.created, ...(read.unattributed ?? [])].flatMap(({ ids }) => ids),
           over: over.flatMap((id) => read.remap.table[id] ?? []),
           ...openWritesOfClone(journals, path),
         },

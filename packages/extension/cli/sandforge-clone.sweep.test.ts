@@ -507,6 +507,26 @@ describe('otherRunsOf', () => {
     );
   });
 
+  it('names the records a Bulk API job of a clone wrote that no row was matched to', async () => {
+    const journals = nodeRunJournal(dir);
+    const from = new Date('2026-10-15T09:01:00.000Z');
+    await journals.begin('beside', ORG, from);
+    const store = journals.open('beside');
+    store.beginPart(from);
+    store.setMapping('created', fakeId('001', 90), fakeId('001', 7), 'Account');
+    store.createdUnattributed('Contact', [fakeId('003', 7)]);
+    store.close();
+
+    const others = await otherRunsOf({
+      organizationId: ORG,
+      span: undefined,
+      own: OWN,
+      journalDir: dir,
+    });
+
+    expect(others.flatMap(({ ids }) => ids).sort()).toEqual([fakeId('001', 7), fakeId('003', 7)]);
+  });
+
   it('counts a run in reach of a call the run removed was killed during, though it wrote past the run’s last write', async () => {
     await cloneRan('meanwhile', ORG, '2026-10-15T09:21:30Z', '2026-10-15T09:22:00Z', [
       ['Account', fakeId('001', 5)],
