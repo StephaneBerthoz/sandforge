@@ -178,6 +178,11 @@ const AUTOMATION_TIMEOUT_MS = 60_000;
 /** The code a take, a rewind or an undo stopped before it wrote answers with, as the page words it. */
 const CANCELLED = 'CANCELLED';
 
+/** An instant as a refusal says it, `2026-10-22 14:05 UTC`: the page gives its day at the reader's clock. */
+function minuteOf(at: string): string {
+  return `${at.slice(0, 16).replace('T', ' ')} UTC`;
+}
+
 /** How a rewind or an undo that ran is recorded in the audit trail: an unstable one did part of its work. */
 const AUDIT_OUTCOMES: Readonly<Record<RewindStatus, AuditOutcome>> = {
   success: 'success',
@@ -2189,7 +2194,7 @@ export class CheckpointHandler implements DomainHandler {
                 code: 'OTHER_ORG',
                 message:
                   `The sandbox this file's checkpoint was taken of was refreshed on ` +
-                  `${refreshed.slice(0, 10)}: ${nameOf(org)} is another org now, and the ` +
+                  `${minuteOf(refreshed)}: ${nameOf(org)} is another org now, and the ` +
                   `checkpoint can no longer be rewound to. ${CHECKPOINT_REPLAY_FOR_ANOTHER_ORG} ` +
                   'Nothing was imported.',
               }
@@ -2886,7 +2891,7 @@ export class CheckpointHandler implements DomainHandler {
     if (refreshed !== undefined) {
       throw new Refused(
         'OTHER_ORG',
-        `This sandbox was refreshed on ${refreshed.slice(0, 10)}: ${kept} is another org now, ` +
+        `This sandbox was refreshed on ${minuteOf(refreshed)}: ${kept} is another org now, ` +
           'and this checkpoint is of the org before it, which it no longer rewinds. ' +
           CHECKPOINT_REPLAY_FOR_ANOTHER_ORG,
       );
@@ -2936,9 +2941,9 @@ export class CheckpointHandler implements DomainHandler {
       last?.rewindId !== rewindId
         ? `the rewind ${rewindId} is not the last rewind to '${checkpoint.name}'`
         : last.undoneAt !== undefined
-          ? `it was undone on ${last.undoneAt.slice(0, 10)}, and what anyone changed since the rewind stays as it is`
+          ? `it was undone on ${minuteOf(last.undoneAt)}, and what anyone changed since the rewind stays as it is`
           : last.undoUntil !== undefined && Date.parse(last.undoUntil) <= Date.now()
-            ? `its 15 days ended on ${last.undoUntil.slice(0, 10)}, and what it deleted may have left the recycle bin`
+            ? `its 15 days ended on ${minuteOf(last.undoUntil)}, and what it deleted may have left the recycle bin`
             : 'Undo is offered for the last rewind of an org only, while its journal is kept on this machine';
     throw new Refused(
       'UNDO_CLOSED',

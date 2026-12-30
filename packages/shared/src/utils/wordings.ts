@@ -114,6 +114,8 @@ const SHAPED: Readonly<Record<string, string>> = {
   recordIds: `${AN_ID}(?:, ${AN_ID})*`,
   /** A whole address, which holds no space. */
   url: '[^\\s,]+',
+  /** An instant to the minute, as in `2026-12-14 22:15 UTC`. */
+  date: '\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC',
   /** The status of an HTTP answer, with its standard words. */
   httpStatus: 'HTTP \\d{3}(?: [a-z ]+)?',
 };

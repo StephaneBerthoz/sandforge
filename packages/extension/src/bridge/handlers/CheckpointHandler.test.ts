@@ -1434,7 +1434,9 @@ describe('CheckpointHandler — the preview', () => {
 
     expect(answerOf(h, 'wv-preview-1').payload).toMatchObject({
       code: 'OTHER_ORG',
-      message: expect.stringContaining('This sandbox was refreshed on 2026-10-22') as unknown,
+      message: expect.stringContaining(
+        'This sandbox was refreshed on 2026-10-22 14:05 UTC: ',
+      ) as unknown,
     });
     expect(vi.mocked(getJsforceConnection).mock.calls.length).toBe(connections);
   });
@@ -1966,7 +1968,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     expect(answerOf(h, 'wv-undo-2').payload).toMatchObject({
       code: 'UNDO_CLOSED',
       message: expect.stringMatching(
-        /^This rewind can no longer be undone: it was undone on 20\d\d-\d\d-\d\d, and what anyone changed since the rewind stays as it is\./,
+        /^This rewind can no longer be undone: it was undone on 20\d\d-\d\d-\d\d \d\d:\d\d UTC, and what anyone changed since the rewind stays as it is\./,
       ) as unknown,
     });
   });
@@ -3654,7 +3656,9 @@ describe('CheckpointHandler — a checkpoint to another machine, and from one', 
       allowed: false,
       refusal: {
         code: 'OTHER_ORG',
-        message: expect.stringContaining('was refreshed on 2026-10-22: DEV-SB is another org now'),
+        message: expect.stringContaining(
+          'was refreshed on 2026-10-22 14:05 UTC: DEV-SB is another org now',
+        ),
       },
     });
   });

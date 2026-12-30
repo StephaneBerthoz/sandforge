@@ -64,11 +64,9 @@ function written(
     } else if (name === 'asked') {
       said.asked = listWords(value.split(NAMES), t);
     } else if (name === 'date') {
-      said.date =
-        formatStoredDate(value, (day) =>
-          // The day alone, as the extension wrote it, whatever this machine's clock.
-          dateTimeFormat({ dateStyle: 'medium', timeZone: 'UTC' }).format(day),
-        ) ?? value;
+      // `2026-12-14 22:15 UTC`, as the extension writes it: its day, at this machine's clock.
+      const at = value.replace(' ', 'T').replace(' UTC', 'Z');
+      said.date = formatStoredDate(at, dateTimeFormat({ dateStyle: 'medium' }).format) ?? value;
     } else if (name === 'until') {
       // To the second: asked again within the minute it names, a wait is not over.
       said.until = localInstant(value, 'medium');

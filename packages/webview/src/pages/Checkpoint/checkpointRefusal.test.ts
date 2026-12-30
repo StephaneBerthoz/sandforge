@@ -180,16 +180,35 @@ describe('a refusal of a checkpoint, on a page in French', () => {
     );
   });
 
-  it('writes a day as the page does, whatever this machine’s clock', () => {
-    expect(
-      checkpointErrorText(
-        t,
-        'This rewind can no longer be undone: its 15 days ended on 2026-12-14, and what it ' +
-          'deleted may have left the recycle bin.',
-        'UNDO_CLOSED',
-        { orgName: ORG },
-      ),
-    ).toContain('terminés le 14 déc. 2026,');
+  // The tests run at Tokyo's clock, nine hours ahead: 22:15 UTC is the next day there.
+  it.each([
+    [
+      'the undo of a rewind over its 15 days',
+      'This rewind can no longer be undone: its 15 days ended on 2026-12-14 22:15 UTC, and what it ' +
+        'deleted may have left the recycle bin. No record was read or written.',
+      'terminés le 15 déc. 2026,',
+    ],
+    [
+      'the undo of a rewind undone already',
+      'This rewind can no longer be undone: it was undone on 2026-12-14 22:15 UTC, and what anyone ' +
+        'changed since the rewind stays as it is. No record was read or written.',
+      'annulé le 15 déc. 2026,',
+    ],
+    [
+      'the rewind of a sandbox refreshed since',
+      'This sandbox was refreshed on 2026-12-14 22:15 UTC: DEV-SB is another org now, and this ' +
+        'checkpoint is of the org before it, which it no longer rewinds.',
+      'rafraîchie le 15 déc. 2026 ',
+    ],
+    [
+      'the import of a file of the org before a refresh',
+      "The sandbox this file's checkpoint was taken of was refreshed on 2026-12-14 22:15 UTC: " +
+        'DEV-SB is another org now, and the checkpoint can no longer be rewound to.',
+      'rafraîchie le 15 déc. 2026 ',
+    ],
+  ])('gives the day at the clock of who reads it, for %s', (_what, message, said) => {
+    expect(new Date('2026-12-14T22:15:00Z').getDate()).toBe(15);
+    expect(checkpointErrorText(t, message, 'REFUSED', { orgName: ORG })).toContain(said);
   });
 
   it('keeps a reason it has no words for as it came, beside the ones it has', () => {
