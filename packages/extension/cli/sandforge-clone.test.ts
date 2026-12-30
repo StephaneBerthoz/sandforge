@@ -1207,6 +1207,20 @@ describe('sandforge-clone summary', () => {
     ]);
   });
 
+  it('gives a CI job a step of the run under its key, and its name in words', () => {
+    const step = {
+      objectApiName: '__expandOrphanParents__',
+      stage: 'insert' as const,
+      failedCount: 1,
+      attemptedCount: 1,
+      samples: [],
+      parentsNotCopied: [{ objectApiName: 'Contact', count: 1 }],
+    };
+    expect(jsonResult(summary({ errors: [step] })).errors).toEqual([
+      { ...step, name: 'Contact, brought along as a missing parent' },
+    ]);
+  });
+
   it('names the objects whose read failed on the failed line, and to a CI job', () => {
     const unread = summary({ failedCount: 1, failedReads: ['Contact', 'Case'] });
 

@@ -18,6 +18,7 @@ import type {
   ForgeGraphEdge,
   ForgeGraphNode,
   ForgeLookupsOwed,
+  ForgeParentsNotCopied,
   ForgeLookupsLeftEmpty,
   ForgeNodeStatus,
   ForgeOrphanParentsCapped,
@@ -1873,6 +1874,8 @@ export interface ExecutionObjectError {
   valuesSetSince?: ForgeLookupsOwed[];
   /** The rows the earlier parts of the run lost: see `ForgeExecutionError.refusedEarlier`. */
   refusedEarlier?: RowsLost;
+  /** The parents it could not bring along, by object: see `ForgeExecutionError.parentsNotCopied`. */
+  parentsNotCopied?: ForgeParentsNotCopied[];
 }
 
 /**

@@ -7,6 +7,7 @@
  * interrupted tallies are (`interruptedRun.ts`), so the handler builds the
  * result of a run that threw without loading the executor.
  */
+import { FORGE_STEP_REPORTS } from '@sandforge/shared';
 import type { ForgeExecutionResult, ForgeFieldsAnonymized, ForgeGraph } from '@sandforge/shared';
 
 import { directRelationsFell } from '../../core/common/directRelations.js';
@@ -15,7 +16,7 @@ import { directRelationsKept } from './stages/DirectRelations.js';
 import type { CloneToVerify } from './forgeMaskingVerify.js';
 
 /** The entry the second pass reports the lookups it left empty under. */
-export const SECOND_PASS = '__pass2__';
+export const SECOND_PASS = FORGE_STEP_REPORTS.secondPass;
 
 /** How a run ended, as its result says it. */
 export type ForgeRunStatus = ForgeExecutionResult['status'];

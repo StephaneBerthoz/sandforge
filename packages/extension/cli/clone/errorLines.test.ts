@@ -1,6 +1,8 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cloneErrorLines, leftOutOfTheClone, sayPartialClone } from './errorLines.js';
 
+const parent = (objectApiName: string, count: number) => ({ objectApiName, count });
+
 describe('cloneErrorLines', () => {
   it('says each object refused with every sample kept, and what to do once under them', () => {
     const refusal = 'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account: 001000000000001';
@@ -56,6 +58,24 @@ describe('cloneErrorLines', () => {
   it('says nothing of a run without a refusal', () => {
     expect(cloneErrorLines([])).toEqual([]);
   });
+
+  it('names a step of the run in words, no key of its own', () => {
+    const of = (objectApiName: string) => ({
+      stage: 'insert' as const,
+      objectApiName,
+      failedCount: 1,
+      attemptedCount: 2,
+      samples: [],
+    });
+    const lines = cloneErrorLines([
+      { ...of('__expandOrphanParents__'), parentsNotCopied: [parent('Contact', 1)] },
+      of('__pass2__'),
+      of('__files__'),
+    ]);
+    expect(lines).toContain('  [insert] Contact, brought along as a missing parent  1/2');
+    expect(lines).toContain('  [insert] Lookups set once every record is in  1/2');
+    expect(lines.join('\n')).not.toMatch(/__\w+__/);
+  });
 });
 
 describe('leftOutOfTheClone', () => {
@@ -87,6 +107,29 @@ describe('leftOutOfTheClone', () => {
     expect(lookups.lines[0]).toBe('  lookups set once every record is in: 3 left empty');
     expect(drafts).toMatchObject({ count: 0 });
     expect(drafts.lines[0]).toBe('  Order: 1 written, without their status');
+  });
+
+  it('counts the parents brought along and refused under their objects, each once', () => {
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    sayPartialClone(
+      [
+        { ...report, objectApiName: 'Contact', failedCount: 1 },
+        {
+          ...report,
+          objectApiName: '__expandOrphanParents__',
+          failedCount: 3,
+          parentsNotCopied: [parent('Contact', 1), parent('Account', 2)],
+        },
+      ],
+      'partial',
+      0,
+    );
+    const said = write.mock.calls.map(([line]) => String(line)).join('');
+    expect(said).toContain('4 records in 2 objects (Contact 2, Account 2) refused or held back:');
+    expect(said).toContain(
+      '  Contact and Account, brought along as missing parents: 3 not written\n',
+    );
+    expect(said).not.toMatch(/__\w+__/);
   });
 
   it('names an object skipped whole, and no reference data the clone only matches', () => {

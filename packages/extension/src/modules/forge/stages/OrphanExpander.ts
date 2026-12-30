@@ -44,7 +44,7 @@ import type {
   ForgeExecutorDeps,
   InsertResult,
 } from '../ForgeExecutor.js';
-import { exclusiveFieldsToDrop } from '@sandforge/shared';
+import { exclusiveFieldsToDrop, FORGE_STEP_REPORTS } from '@sandforge/shared';
 import type { ForgeGraphNode, ForgeOrphanParentsCapped } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
@@ -430,9 +430,10 @@ export class OrphanExpander {
    * Negative cache shared across nodes — once an orphan expansion fails
    * for a given (object, sourceId), don't retry it on every other child
    * that references the same parent. Prevents duplicate target rows when
-   * two siblings both reference the same uncloned Account.
+   * two siblings both reference the same uncloned Account. Each with its
+   * object, which the report counts it under.
    */
-  private readonly failedOrphans = new Set<string>();
+  private readonly failedOrphans = new Map<string, string>();
   private readonly expansionErrors: ExecutionErrorSample[] = [];
   /**
    * The parents met once the cap was spent, by (object, sourceId), with their
@@ -596,7 +597,7 @@ export class OrphanExpander {
                   personAccounts.push(parent.source);
                 }
               } else {
-                this.failedOrphans.add(entry.cacheKey);
+                this.failedOrphans.set(entry.cacheKey, entry.object);
                 input.onRefused?.(entry.sourceId, parent?.refused[0]);
                 if (this.expansionErrors.length < 3) {
                   this.expansionErrors.push({
@@ -616,7 +617,7 @@ export class OrphanExpander {
               // Not sent, its line refused by the run's journal: the run stops
               // before its next call, once the calls beside this one answered.
               if (err instanceof ForgeAbortedError) return;
-              this.failedOrphans.add(entry.cacheKey);
+              this.failedOrphans.set(entry.cacheKey, entry.object);
               input.onRefused?.(entry.sourceId);
               if (this.expansionErrors.length < 3) {
                 this.expansionErrors.push({
@@ -665,12 +666,17 @@ export class OrphanExpander {
    */
   buildErrorReport(): ExecutionObjectError | null {
     if (this.failedOrphans.size === 0) return null;
+    const byObject = new Map<string, number>();
+    for (const object of this.failedOrphans.values()) {
+      byObject.set(object, (byObject.get(object) ?? 0) + 1);
+    }
     return {
-      objectApiName: '__expandOrphanParents__',
+      objectApiName: FORGE_STEP_REPORTS.orphanParents,
       stage: 'insert',
       failedCount: this.failedOrphans.size,
       attemptedCount: this.expansionsUsed + this.failedOrphans.size,
       samples: this.expansionErrors,
+      parentsNotCopied: [...byObject].map(([objectApiName, count]) => ({ objectApiName, count })),
     };
   }
 

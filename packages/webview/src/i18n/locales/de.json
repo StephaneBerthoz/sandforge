@@ -7883,6 +7883,7 @@
       "lookupsLeftEmpty_other": "{{count}} Nachschlagefelder, die der zweite Durchlauf leer ließ",
       "secondPass": "Zweiter Durchlauf",
       "orphanParents": "Übergeordnete Datensätze automatisch abrufen",
+      "files": "Dateien der Datensätze",
       "parentsNotCopied_one": "{{count}} außerhalb des Klons abgerufener übergeordneter Datensatz wurde nicht kopiert",
       "parentsNotCopied_other": "{{count}} außerhalb des Klons abgerufene übergeordnete Datensätze wurden nicht kopiert",
       "leftDrafts_one": "{{count}} Datensatz als Entwurf geblieben",

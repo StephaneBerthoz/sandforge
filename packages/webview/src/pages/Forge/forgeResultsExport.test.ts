@@ -577,7 +577,7 @@ describe("the copied report's Run Errors section", () => {
       "| Account | insert | 2 | 2 | REQUIRED_FIELD_MISSING (2 of 2 samples) | REQUIRED_FIELD_MISSING: Des champs obligatoires n'ont pas été remplis : [Trap_Target_Only__c] |",
       '| Contact | insert | 1 | 1 | FIELD_CUSTOM_VALIDATION_EXCEPTION (1 of 1 sample) | FIELD_CUSTOM_VALIDATION_EXCEPTION: Email is required. [Email] |',
       '| Invoice__c | skipped whole | 0 | 0 | (no code) | Object is not in the target org, or the user the run writes as cannot see it: none of its records can be written there |',
-      "| __pass2__ | insert | 1 | 4 | (no code) | Cycle FK 'ReportsToId' could not be resolved — referenced parent (source 003000000000009AAA) was not cloned |",
+      "| Lookups set once every record is in | insert | 1 | 4 | (no code) | Cycle FK 'ReportsToId' could not be resolved — referenced parent (source 003000000000009AAA) was not cloned |",
     ]);
     const text = lines.join('\n');
     expect(text).not.toContain('BusinessHours');
@@ -611,7 +611,9 @@ describe("the copied report's Run Errors section", () => {
       '',
     ]);
     // Its row stays, as the errors panel lists it.
-    expect(lines.at(-1)).toMatch(/^\| __expandOrphanParents__ \| insert \| 2 \| 2 \| /);
+    expect(lines.at(-1)).toMatch(
+      /^\| Account, brought along as missing parents \| insert \| 2 \| 2 \| /,
+    );
   });
 
   it('says only the parents not copied of a run that failed nothing else', () => {

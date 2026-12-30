@@ -7883,6 +7883,7 @@
       "lookupsLeftEmpty_other": "{{count}} campos de pesquisa que a segunda passagem deixou vazios",
       "secondPass": "Segunda passagem",
       "orphanParents": "Buscar pais automaticamente",
+      "files": "Arquivos dos registros",
       "parentsNotCopied_one": "{{count}} pai buscado fora do clone não foi copiado",
       "parentsNotCopied_other": "{{count}} pais buscados fora do clone não foram copiados",
       "leftDrafts_one": "{{count}} registro permaneceu como rascunho",

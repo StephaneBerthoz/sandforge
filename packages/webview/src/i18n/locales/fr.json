@@ -7883,6 +7883,7 @@
       "lookupsLeftEmpty_other": "{{count}} champs de référence laissés vides par la seconde passe",
       "secondPass": "Seconde passe",
       "orphanParents": "Récupérer les parents automatiquement",
+      "files": "Fichiers des enregistrements",
       "parentsNotCopied_one": "{{count}} parent récupéré hors du clone n'a pas été copié",
       "parentsNotCopied_other": "{{count}} parents récupérés hors du clone n'ont pas été copiés",
       "leftDrafts_one": "{{count}} enregistrement resté en brouillon",

@@ -164,10 +164,12 @@ import {
   adminChangesOf,
   emailsPerInsertOf,
   forgeGapParts,
+  forgeReportName,
   forgeTemplateSelection,
   forgeWriteHeaders,
   formatFileSize,
   isFileBodiedObject,
+  isForgeStepReport,
   leftOutAsEmptyTable,
   mergeGaps,
   keepsOwnersByName,
@@ -2544,6 +2546,7 @@ export function jsonResult(
     existingRecords: summary.existingRecords,
     errors: summary.errors.map((e) => ({
       objectApiName: e.objectApiName,
+      ...(isForgeStepReport(e) ? { name: forgeReportName(e) } : {}),
       stage: e.stage,
       failedCount: e.failedCount,
       attemptedCount: e.attemptedCount,
@@ -2562,6 +2565,7 @@ export function jsonResult(
       ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
       ...(e.lookupsSetSince ? { lookupsSetSince: e.lookupsSetSince } : {}),
       ...(e.valuesSetSince ? { valuesSetSince: e.valuesSetSince } : {}),
+      ...(e.parentsNotCopied ? { parentsNotCopied: e.parentsNotCopied } : {}),
     })),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).

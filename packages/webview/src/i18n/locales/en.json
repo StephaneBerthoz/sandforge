@@ -7883,6 +7883,7 @@
       "lookupsLeftEmpty_other": "{{count}} lookups the second pass left empty",
       "secondPass": "Second pass",
       "orphanParents": "Auto-fetch parents",
+      "files": "Files of the records",
       "parentsNotCopied_one": "{{count}} parent fetched outside the clone was not copied",
       "parentsNotCopied_other": "{{count}} parents fetched outside the clone were not copied",
       "leftDrafts_one": "{{count}} record left a draft",

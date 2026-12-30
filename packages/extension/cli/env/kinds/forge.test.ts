@@ -1060,6 +1060,45 @@ describe('what a forge dry run counted, as the plan reads it', () => {
     });
   });
 
+  it('names a step of the run by its words, and says its lookups left empty', () => {
+    const { objects } = forgeRunCount({
+      tool: 'sandforge-clone',
+      version: 1,
+      dryRun: false,
+      result: {
+        successCount: 0,
+        failedCount: 0,
+        createdByObject: [],
+        errors: [
+          {
+            objectApiName: '__pass2__',
+            name: 'Lookups set once every record is in',
+            failedCount: 3,
+          },
+          {
+            objectApiName: '__expandOrphanParents__',
+            name: 'Contact, brought along as a missing parent',
+            failedCount: 1,
+          },
+        ],
+      },
+    });
+    expect(objects).toEqual([
+      {
+        object: 'Lookups set once every record is in',
+        created: 0,
+        refused: 3,
+        errors: ['3 left empty'],
+      },
+      {
+        object: 'Contact, brought along as a missing parent',
+        created: 0,
+        refused: 1,
+        errors: ['1 refused by the org'],
+      },
+    ]);
+  });
+
   it('says of the records a run left drafts that they are written, and apart those that may have their status', () => {
     const said = (failedCount: number, perhapsDraft?: number) =>
       forgeRunCount(

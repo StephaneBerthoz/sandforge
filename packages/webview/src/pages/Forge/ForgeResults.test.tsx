@@ -1056,7 +1056,7 @@ describe('ForgeResults', () => {
           "REQUIRED_FIELD_MISSING: Des champs obligatoires n'ont pas été remplis : [Trap_Target_Only__c] |\n" +
           '| Contact | insert | 1 | 1 | FIELD_CUSTOM_VALIDATION_EXCEPTION (1 of 1 sample) | ' +
           'FIELD_CUSTOM_VALIDATION_EXCEPTION: Email is required. [Email] |\n' +
-          '| __pass2__ | insert | 1 | 4 | (no code) | ' +
+          '| Lookups set once every record is in | insert | 1 | 4 | (no code) | ' +
           "Cycle FK 'ReportsToId' could not be resolved — referenced parent (source 003000000000009AAA) was not cloned |\n\n" +
           '## Run Notes\n\n' +
           '| Object | Note |\n' +
@@ -1185,6 +1185,23 @@ describe('ForgeResults', () => {
       } finally {
         await i18n.changeLanguage('en');
       }
+    });
+
+    it('names the files among the notes in words, not by the key of their report', () => {
+      cloneTheTrapRefused([
+        {
+          objectApiName: '__files__',
+          stage: 'scope',
+          failedCount: 0,
+          attemptedCount: 0,
+          samples: [{ recordSummary: '(files)', messages: ['The file storage was not read.'] }],
+        },
+      ]);
+      render(<ForgeResults />);
+
+      const note = screen.getByTestId('forge-notes-row').textContent;
+      expect(note).toContain('Files of the records');
+      expect(note).not.toContain('__files__');
     });
 
     it('counts no object nor record in the errors panel of a run whose second pass alone left something', () => {

@@ -28,6 +28,7 @@ import type {
   ForgeOpenRecordResponse,
 } from '@sandforge/shared';
 import {
+  FORGE_STEP_REPORTS,
   forgeRunCreatedRecords,
   idMapCsv,
   idMapRows,
@@ -2498,8 +2499,8 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
 };
 
 /**
- * What a row of the errors panel is named: an object by its API name, and a
- * pass in the panel's language. Named `__pass2__` and `__expandOrphanParents__`,
+ * What a row of the errors panel, or a note, is named: an object by its API
+ * name, and a pass in the panel's language. Named `__pass2__` and `__expandOrphanParents__`,
  * the passes read as two objects nobody had ever heard of.
  */
 const ErrorsPanelRowName: React.FC<{ report: ForgeExecutionError }> = ({ report }) => {
@@ -2508,7 +2509,9 @@ const ErrorsPanelRowName: React.FC<{ report: ForgeExecutionError }> = ({ report 
     ? t('forgeRun.errorsPanel.secondPass')
     : isOrphanParents(report)
       ? t('forgeRun.errorsPanel.orphanParents')
-      : undefined;
+      : report.objectApiName === FORGE_STEP_REPORTS.files
+        ? t('forgeRun.errorsPanel.files')
+        : undefined;
   return pass === undefined ? (
     <span className="font-mono text-text-primary truncate">{report.objectApiName}</span>
   ) : (
@@ -2580,7 +2583,9 @@ const ForgeNotesPanel: React.FC<{ notes: readonly ForgeExecutionError[] }> = ({ 
             data-testid="forge-notes-row"
             className="border-b border-subtle px-4 py-2 text-xs last:border-b-0"
           >
-            <span className="font-mono text-sm text-text-primary">{note.objectApiName}</span>
+            <span className="text-sm">
+              <ErrorsPanelRowName report={note} />
+            </span>
             <ul className="mt-1 space-y-2">
               {samplesWithHints(note).map(({ recordSummary, messages }, s) => (
                 <li key={s} className="space-y-1">

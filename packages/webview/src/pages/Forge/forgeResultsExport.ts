@@ -13,6 +13,8 @@ import type {
 import {
   csvCell,
   filtersInJson,
+  FORGE_STEP_REPORTS,
+  forgeReportName,
   forgeRunCreatedRecords,
   parseRecordError,
   peopleNotLookedForWords,
@@ -368,7 +370,7 @@ function passCell({ failed, attempted, codes }: PassCounts, what: string): strin
  * the lookups the first could not: what it counts are lookups left empty on
  * records the target holds, which the run counts in no object's failures.
  */
-const SECOND_PASS = '__pass2__';
+const SECOND_PASS = FORGE_STEP_REPORTS.secondPass;
 
 /** Whether a report of the run is the second pass's, which names no object. */
 export function isSecondPass(report: ForgeExecutionError): boolean {
@@ -382,7 +384,7 @@ export function isSecondPass(report: ForgeExecutionError): boolean {
  * object, which its samples name. The rows that needed them fail under their
  * own object, and the run counts the parents failed nowhere.
  */
-const ORPHAN_PARENTS = '__expandOrphanParents__';
+const ORPHAN_PARENTS = FORGE_STEP_REPORTS.orphanParents;
 
 /** Whether a report of the run is the fetched parents', which names no object. */
 export function isOrphanParents(report: ForgeExecutionError): boolean {
@@ -601,7 +603,7 @@ export function runFailureCell(
  * records are in the target, and the run counts them failed nowhere — and the
  * parents it fetched outside the clone and could not copy, which the rows that
  * needed them are already failed for. Then a row per report, as the errors
- * panel lists them, the passes' included: its stage, what it failed of what it
+ * panel lists them, the passes' included, each named in words: its stage, what it failed of what it
  * tried, the codes its samples open with and the first of their messages.
  * Nothing when the run failed nothing. Only the failed and attempted counts
  * are exact: the codes are read from three samples at most, which the
@@ -650,7 +652,7 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
       .join(', ');
     const message = report.samples.flatMap((sample) => sample.messages)[0];
     const cells = [
-      reportCell(report.objectApiName),
+      reportCell(forgeReportName(report)),
       report.skipped === true
         ? 'skipped whole'
         : isDraftsReport(report)
@@ -680,7 +682,7 @@ export function runNotesReportLines(notes: readonly ForgeExecutionError[]): stri
   if (notes.length === 0) return [];
   const lines = ['', '## Run Notes', '', '| Object | Note |', '|--------|------|'];
   for (const note of notes) {
-    const object = reportCell(note.objectApiName);
+    const object = reportCell(forgeReportName(note));
     if (note.samples.length === 0) lines.push(`| ${object} | - |`);
     for (const { recordSummary, messages } of note.samples) {
       const said = [recordSummary, messages.join('; ')].filter(Boolean).join(' — ');

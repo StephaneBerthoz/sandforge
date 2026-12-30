@@ -61,6 +61,7 @@ import { z } from 'zod';
 import {
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_TOTAL_DEFAULT,
+  FORGE_STEP_REPORTS,
   forgeTemplateKeyIssues,
   forgeTemplateNamesNone,
   forgeTemplateObjectsSetAside,
@@ -1170,6 +1171,8 @@ export const forgeRunAnswerSchema = z.object({
         objectApiName: z.string().min(1),
         failedCount: countSchema,
         samples: z.array(z.unknown()).optional(),
+        /** What a report of a step of the run is called, `objectApiName` being its key. */
+        name: z.string().min(1).optional(),
         leftDraft: z.literal(true).optional(),
         /** Of a `leftDraft` report, those that may have their status: the org did not say. */
         perhapsDraft: countSchema.optional(),
@@ -1435,15 +1438,20 @@ export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
     // A link left empty, a row left aside: said under the step, no failure
     // of it (`forgeFieldLines`).
     if (error.failedCount === 0) continue;
-    const at = objects.find((object) => object.object === error.objectApiName);
+    const named = error.name ?? error.objectApiName;
+    const at = objects.find((object) => object.object === named);
     const said =
-      error.leftDraft === true ? draftsSaid(error) : [`${error.failedCount} refused by the org`];
+      error.leftDraft === true
+        ? draftsSaid(error)
+        : error.objectApiName === FORGE_STEP_REPORTS.secondPass
+          ? [`${error.failedCount} left empty`]
+          : [`${error.failedCount} refused by the org`];
     if (at !== undefined) {
       at.refused += error.failedCount;
       at.errors.push(...said);
     } else {
       objects.push({
-        object: error.objectApiName,
+        object: named,
         created: 0,
         refused: error.failedCount,
         errors: said,

@@ -750,6 +750,8 @@ describe('OrphanExpander', () => {
     // tried nothing.
     expect(report?.attemptedCount).toBe(1);
     expect(report?.samples[0].messages).toEqual(['REQUIRED_FIELD_MISSING']);
+    // The object it is of, which the key of the report does not say.
+    expect(report?.parentsNotCopied).toEqual([{ objectApiName: 'Account', count: 1 }]);
   });
 
   it('counts every parent it could not copy, its samples three of them', async () => {
@@ -2578,6 +2580,7 @@ describe('OrphanExpander', () => {
           stage: 'insert',
           failedCount: 1,
           attemptedCount: 1,
+          parentsNotCopied: [{ objectApiName: 'Account', count: 1 }],
           samples: [
             {
               recordSummary: `Account/${ORPHAN_ID}`,

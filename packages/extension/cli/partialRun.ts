@@ -36,6 +36,15 @@ export interface RunEnd {
  */
 const OBJECTS_SAID = 10;
 
+/** What is counted per object, an object said several times — refused, and brought along — once. */
+function countedOnce(leftOut: readonly LeftOutOfTheRun[]): DryRunObjectCount[] {
+  const counts = new Map<string, number>();
+  for (const { objectApiName, count } of leftOut) {
+    counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + count);
+  }
+  return [...counts].map(([objectApiName, count]) => ({ objectApiName, count }));
+}
+
 /** What the code a run ends on means, and what makes a partial one stop a job. */
 function exitWords(exit: number): string {
   if (exit === FAILED_EXIT) return 'Exit 1: the run ended in failure.';
@@ -46,7 +55,7 @@ function exitWords(exit: number): string {
 /** The lines a partial or a failed run ends on; none for one that did all of its work. */
 export function partialRunLines({ status, exit, leftOut }: RunEnd): string[] {
   if (status === 'success') return [];
-  const counted = countsOf(leftOut);
+  const counted = countsOf(countedOnce(leftOut));
   const said = leftOut.filter(({ lines }) => lines.length > 0);
   const shown = said.filter(({ lostForGood }, at) => at < OBJECTS_SAID || lostForGood === true);
   const more = said.length - shown.length;

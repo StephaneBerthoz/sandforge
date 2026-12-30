@@ -7135,6 +7135,7 @@
       "lookupsLeftEmpty_other": "2 回目のパスで空のまま残った参照項目 {{count}} 件",
       "secondPass": "2 回目のパス",
       "orphanParents": "親を自動取得",
+      "files": "レコードのファイル",
       "parentsNotCopied_other": "クローン外から取得した親レコード {{count}} 件をコピーできませんでした",
       "leftDrafts_other": "ドラフトのまま残ったレコード {{count}} 件",
       "mayBeDrafts_other": "まだドラフトの可能性があるレコード {{count}} 件: ターゲット組織から回答がありませんでした"

@@ -1636,7 +1636,10 @@ export interface ForgeExecutionErrorSample {
 
 /** Aggregated error report for a single object during execution. */
 export interface ForgeExecutionError {
-  /** API name of the object. */
+  /**
+   * API name of the object, or the key of the step of the run the report is
+   * of, which `forgeReportName` says in words.
+   */
   objectApiName: string;
   /** Stage where the failure happened. */
   stage: 'query' | 'insert' | 'scope';
@@ -1717,6 +1720,12 @@ export interface ForgeExecutionError {
    * as {@link lookupsSetSince} is, and absent when there are none.
    */
   valuesSetSince?: ForgeLookupsOwed[];
+  /**
+   * Of the parents brought along for records that cannot be written without
+   * them, those that could not be copied, by object. Absent from every other
+   * report, and from those of a run of a version that did not count them.
+   */
+  parentsNotCopied?: Array<{ objectApiName: string; count: number }>;
 }
 
 /** The lookups of one field a run could not set, and the records they are of. */

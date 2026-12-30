@@ -804,7 +804,7 @@ breaking ties before the optional lookups do; it is no required edge, and a
 row still goes in without it. In a cycle of such lookups, or against a required
 one, one is written before its record whatever the order: the second pass
 sends no update for it, says it is left empty (`Lookup 'X' left empty: only an
-insert sets it, …` in `__pass2__`), and so does the plan's cycle. The target is
+insert sets it, …` among the lookups set once every record is in), and so does the plan's cycle. The target is
 asked first which are empty still: an opportunity's contact is that of its
 primary contact role, which the platform sets as the run writes the role. So is
 it asked of a row the run retried wrote, which no update can fill in either.
@@ -844,8 +844,8 @@ the InsurancePolicy record it points at is not in the clone.`, per lookup and
 object, with how many rows went so), so the results page, the audit trail and
 the clone command count no failed row for it, and the run's status does not
 change. A lookup at a record the run read and could not write — refused, held
-back, or of an object whose read failed — is reported in `__pass2__`, and
-counts as failed. Its report names that record and, when the run knows it, what
+back, or of an object whose read failed — is reported among the lookups set
+once every record is in (`__pass2__` under `--json`), and counts as failed. Its report names that record and, when the run knows it, what
 kept it out: `Lookup 'ContactId' left empty: the Contact it points at (source
 003…) was not written by this run.`, then `Contact 003…:` and what the target
 answered of it, as a row held back for that contact says it. Without a reason
@@ -1455,9 +1455,10 @@ without the fields a validation rule or a restricted picklist
 refused, or an owner the target holds inactive that you did not map, never
 without a lookup a filter refused — and counted under its object
 in `writtenWithoutFields`; it goes in an insert of its own, and neither reads
-nor adds to the values kept for the run. Refused, it is reported in the
-`__expandOrphanParents__` report with what the target answered, and with its
-first refusal when it was sent again.
+nor adds to the values kept for the run. Refused, it is reported by its object
+(`Contact, brought along as a missing parent`; `__expandOrphanParents__` under
+`--json`) with what the target answered, and with its first refusal when it was
+sent again.
 
 A row that needs a record the target refused is held back with it, whether the
 target refused every record of that object or one of them: a price under a

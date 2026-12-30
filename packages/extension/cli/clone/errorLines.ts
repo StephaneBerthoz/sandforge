@@ -2,7 +2,13 @@
  * What a clone's summary says of the objects it had records refused of.
  */
 
-import { refusalAdviceLines, type ForgeExecutionError } from '@sandforge/shared';
+import {
+  FORGE_STEP_REPORTS,
+  forgeReportName,
+  parentsNotCopiedBy,
+  refusalAdviceLines,
+  type ForgeExecutionError,
+} from '@sandforge/shared';
 import { SECOND_PASS } from '../../src/modules/forge/runResult.js';
 import type { RunStatus } from '../exitCodes.js';
 import { sayPartialRun, type LeftOutOfTheRun } from '../partialRun.js';
@@ -41,7 +47,7 @@ export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string
   if (errors.length === 0) return lines;
   lines.push('', `errors (${errors.length} object(s)):`);
   for (const e of errors) {
-    lines.push(`  [${e.stage}] ${e.objectApiName}  ${e.failedCount}/${e.attemptedCount}`);
+    lines.push(`  [${e.stage}] ${forgeReportName(e)}  ${e.failedCount}/${e.attemptedCount}`);
     // Every sample the run kept, as the results panel shows them: grouped
     // by reason, a product clone's held-back products came in three groups,
     // and the command printed two.
@@ -61,7 +67,8 @@ export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string
  * Records written whose lookup or status the target would not take are in the
  * org: said, and counted among no refused ones. Reference data matched by
  * name is nothing the clone was to write. The rows an earlier part of the run
- * lost are counted: they may be all that makes this part end partial.
+ * lost are counted: they may be all that makes this part end partial. The
+ * parents brought along for a record are counted under the objects they are of.
  */
 export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftOutOfTheRun[] {
   return errors
@@ -70,18 +77,20 @@ export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftO
         e.referenceData !== true &&
         (e.failedCount > 0 || e.skipped === true || e.refusedEarlier !== undefined),
     )
-    .map((e) => {
+    .flatMap((e): LeftOutOfTheRun[] => {
       if (e.refusedEarlier) {
         const { rows, codes } = e.refusedEarlier;
         const why = 'why is in the summary that part ended on';
-        return {
-          objectApiName: e.objectApiName,
-          count: rows,
-          lines: [
-            `  ${e.objectApiName}: ${rows} refused or held back by an earlier part of this run, not sent again`,
-            `      ${codes.length > 0 ? `${codes.join(', ')}: ` : ''}${why}`,
-          ],
-        };
+        return [
+          {
+            objectApiName: e.objectApiName,
+            count: rows,
+            lines: [
+              `  ${e.objectApiName}: ${rows} refused or held back by an earlier part of this run, not sent again`,
+              `      ${codes.length > 0 ? `${codes.join(', ')}: ` : ''}${why}`,
+            ],
+          },
+        ];
       }
       const secondPass = e.objectApiName === SECOND_PASS;
       const met = [...new Set(e.samples.flatMap((sample) => sample.messages))];
@@ -90,16 +99,24 @@ export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftO
         : e.leftDraft === true
           ? `${e.objectApiName}: ${e.failedCount} written, without their status`
           : e.failedCount === 0
-            ? `${e.objectApiName}: left out whole, its records not counted`
-            : `${e.objectApiName}: ${e.failedCount} not written`;
-      return {
-        objectApiName: e.objectApiName,
-        count: secondPass || e.leftDraft === true ? 0 : e.failedCount,
-        lines: [
-          `  ${what}`,
-          ...[...met, ...refusalAdviceLines(met)].map((line) => `      ${line}`),
-        ],
-      };
+            ? `${forgeReportName(e)}: left out whole, its records not counted`
+            : `${forgeReportName(e)}: ${e.failedCount} not written`;
+      const lines = [
+        `  ${what}`,
+        ...[...met, ...refusalAdviceLines(met)].map((line) => `      ${line}`),
+      ];
+      const parents =
+        e.objectApiName === FORGE_STEP_REPORTS.orphanParents ? parentsNotCopiedBy(e) : [];
+      if (parents.length > 0) {
+        // The lines once, on the first: each object only adds to the counts.
+        return parents.map(({ objectApiName, count }, at) => ({
+          objectApiName,
+          count,
+          lines: at === 0 ? lines : [],
+        }));
+      }
+      const count = secondPass || e.leftDraft === true ? 0 : e.failedCount;
+      return [{ objectApiName: forgeReportName(e), count, lines }];
     });
 }
 
