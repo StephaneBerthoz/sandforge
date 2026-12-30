@@ -299,6 +299,13 @@ import {
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
 import { approximateCount } from '../../modules/dataops/orgFigures.js';
 import { neverChangedSentence } from '../../modules/dataops/neverChangedWords.js';
+import {
+  countedOnce,
+  mayHoldSome,
+  onesToWrite,
+  sliceThoseThatChange,
+  toTryAgain,
+} from '../../modules/dataops/neverChangedOnResume.js';
 import { tiedSentence } from '../../modules/dataops/tiedWords.js';
 import { otherObjectsSentence } from '../../modules/dataops/otherObjectsWords.js';
 import { TiedCounts } from './tiedCounts.js';
@@ -6239,6 +6246,7 @@ export class DataOpsHandler implements DomainHandler {
         throw new Error(`the run had sent the ${payload.maxRequests} requests it was given`);
       };
       const lateReads = this.lateRowsReads(conn, noteApiUsage, halted, inBound, late);
+      if (sliceSet) sliceThoseThatChange(sliceSet, (name) => whereOfObject(payload, inForce, name));
       // What came during the runs before and was not counted is, and masked by this one.
       if (sliceSet) await countLateRows(lateToCount(sliceSet), lateReads);
       /** The objects of a run in slices counted by the org's approximate figure. */
@@ -6321,6 +6329,8 @@ export class DataOpsHandler implements DomainHandler {
           )),
         };
         takeUpKept({ tally, progress });
+        const byId = (soql: string) => rowsById(conn, safeObj, soql);
+        if (resumed) await countedOnce({ rules: objectRules }, { tally, progress }, byId);
         tallies.push(tally);
         work.push({
           objectName,
@@ -6892,6 +6902,7 @@ export class DataOpsHandler implements DomainHandler {
       const maskSlicesOf = async (object: {
         objectName: string;
         safeObj: string;
+        objectRules: AnonymizationTemplateRule[];
         fields: string;
         tally: MaskingTally;
         progress: MaskingProgress;
@@ -6908,6 +6919,7 @@ export class DataOpsHandler implements DomainHandler {
         const set = sliceSet;
         const store = this.backupRecords;
         const { safeObj, fields, tally, progress, texts, writeBack } = object;
+        const ruled = { objectApiName: safeObj, rules: object.objectRules };
         const entry = set?.objects.find((o) => o.objectApiName === safeObj);
         if (!set || !store || !entry) {
           throw new Error(`The set of slices holds no ${safeObj}: nothing more was masked.`);
@@ -6960,11 +6972,7 @@ export class DataOpsHandler implements DomainHandler {
             }
             const part = ids.slice(i, i + MASKING_BATCH_SIZE);
             texts.reading();
-            const rows = await rowsById(
-              conn,
-              safeObj,
-              `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${part.map((id) => `'${id}'`).join(', ')})`,
-            );
+            const rows = await rowsById(conn, safeObj, toTryAgain(ruled, fields, part));
             noteApiUsage(`dataops:anonymize query ${safeObj}`);
             const before = countsNow(tally);
             const refusedNow: string[] = [];
@@ -7000,6 +7008,8 @@ export class DataOpsHandler implements DomainHandler {
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
           let passed = position === undefined;
+          // Taken by the run it resumes: since, or by an earlier version, one no one may change.
+          const asks = slice === current && mayHoldSome(ruled) ? 1 : 0;
           texts.readAt(slice.readSince);
           for await (const batch of sliceRows.of(slice)) {
             let rows = batch;
@@ -7016,7 +7026,10 @@ export class DataOpsHandler implements DomainHandler {
               cancelled = true;
               return true;
             }
-            if (usageAtStop() || outOfRoom(batchRequests(safeObj, peopleReads))) return true;
+            if (usageAtStop() || outOfRoom(asks + batchRequests(safeObj, peopleReads))) return true;
+            const toWrite = asks
+              ? await onesToWrite(ruled, rows, (soql) => rowsById(conn, safeObj, soql))
+              : rows;
             const before = countsNow(tally);
             const refusedNow: string[] = [];
             const passBatch = (sent: ReadonlyArray<Record<string, unknown>>): void => {
@@ -7026,7 +7039,7 @@ export class DataOpsHandler implements DomainHandler {
             let stopped = true;
             try {
               stopped = await writeBack(
-                rows,
+                toWrite,
                 (sent, refused) => {
                   refusedNow.push(...refused);
                   passBatch(sent);
@@ -7037,7 +7050,10 @@ export class DataOpsHandler implements DomainHandler {
                 },
               );
               // Every row of the batch is done with, those with nothing to mask included.
-              if (!stopped) passBatch(rows);
+              if (!stopped) {
+                passBatch(rows);
+                tally.deletedSince = (tally.deletedSince ?? 0) + rows.length - toWrite.length;
+              }
             } finally {
               addTo(slice, before);
               await addRefused(slice, refusedNow);
@@ -7226,7 +7242,7 @@ export class DataOpsHandler implements DomainHandler {
         { conn, engine, automatic, about, asked: noteApiUsage, halted: spent },
         runKey,
       );
-      for (const { objectName, where: objectWhere, tally, progress } of inOrder) {
+      for (const { objectName, where: objectWhere, objectRules, tally, progress } of inOrder) {
         const safeObj = tally.objectApiName;
         const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         // Of a set, one stopped before the read that finds its end is read once more, which ends it.
@@ -7522,7 +7538,7 @@ export class DataOpsHandler implements DomainHandler {
           const rows = await rowsById(
             conn,
             safeObj,
-            `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${ids.map((id) => `'${id}'`).join(', ')})`,
+            toTryAgain({ objectApiName: safeObj, rules: objectRules }, fields, ids),
           );
           noteApiUsage(`dataops:anonymize query ${safeObj}`);
           // A row deleted since holds nothing left to mask.
@@ -7547,6 +7563,7 @@ export class DataOpsHandler implements DomainHandler {
           const ended = await maskSlicesOf({
             objectName,
             safeObj,
+            objectRules,
             fields,
             tally,
             progress,

@@ -18,6 +18,7 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { SlicedOrg, asOneOrg, type SlicedRow } from '../../test/slicedOrg.js';
@@ -69,13 +70,20 @@ describe('a masking of records Salesforce lets no one change', () => {
   /** What the org answers to the update of a post, or nothing where it takes it. */
   let ofAPost: { statusCode: string; message: string } | undefined;
   let templateId: string;
+  /** The rows of a slice, where not the setting's own. */
+  let rowsPerSlice: number | undefined;
+  /** Called after each update of the emails. */
+  let afterEmails: () => void;
 
   beforeEach(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'sandforge-locked-emails-'));
     ofAPost = undefined;
+    rowsPerSlice = undefined;
+    afterEmails = () => undefined;
     contacts = new SlicedOrg([contact(1)], { objectApiName: 'Contact' });
     emails = new SlicedOrg([email(1, SENT), email(2, RECEIVED), email(3, DRAFT)], {
       objectApiName: 'EmailMessage',
+      afterUpdate: () => afterEmails(),
     });
     posts = new SlicedOrg([post(1), post(2)], {
       objectApiName: 'FeedItem',
@@ -99,7 +107,10 @@ describe('a masking of records Salesforce lets no one change', () => {
       secretVault: {},
       authProvider: {},
       sfdxBridge: {},
-      services: { getSandforgeSetting: (_key: string, fallback: unknown) => fallback },
+      services: {
+        getSandforgeSetting: (key: string, fallback: unknown) =>
+          key === 'backup.maxRecordsPerObject' ? (rowsPerSlice ?? fallback) : fallback,
+      },
       infraServices: {
         productionGuard: new ProductionGuard({ requestConfirmation: vi.fn(async () => false) }),
         backgroundRegistry: new BackgroundOperationRegistry(),
@@ -274,6 +285,81 @@ describe('a masking of records Salesforce lets no one change', () => {
     emails.rows.pop();
     await expect(handler.previewMaskingForPipeline(request)).rejects.toMatchObject({
       code: 'RECORDS_NEVER_CHANGED',
+    });
+  });
+
+  describe('resumed from a run that knew none of them, refused all it sent', () => {
+    const HOW: Array<[string, Record<string, unknown>]> = [
+      ['of whole objects', {}],
+      ['in slices', { snapshot: undefined, slices: true }],
+    ];
+    /** Each of them still a draft as that run sent it, refused, and kept to try again. */
+    const sentAndRefused = async (count: number, how: Record<string, unknown>): Promise<string> => {
+      emails.rows.splice(
+        0,
+        Infinity,
+        ...Array.from({ length: count }, (_, i) => email(i + 1, DRAFT)),
+      );
+      for (const { Id } of emails.rows) emails.refuse.set(Id, 'Not now.');
+      await mask(['EmailMessage'], how);
+      const { checkpoint } = await covered(['EmailMessage']);
+      emails.refuse.clear();
+      emails.journal.length = 0;
+      return String(checkpoint?.id);
+    };
+    const resume = (how: Record<string, unknown>, resumeFrom: string): Promise<Result> =>
+      mask(['EmailMessage'], { ...how, snapshot: undefined, resumeFrom });
+    const nothingToResume = async (): Promise<void> => {
+      const after = await covered(['EmailMessage']);
+      expect(after).not.toHaveProperty('checkpoint');
+      expect(after).not.toHaveProperty('waiting');
+      expect(after).not.toHaveProperty('sliceSet');
+    };
+
+    it.each(HOW)('counts each once, sends none again, and ends, %s', async (_which, how) => {
+      const stopped = await sentAndRefused(3, how);
+      for (const row of emails.rows) row.Status = SENT;
+
+      const result = await resume(how, stopped);
+
+      expect(result).toMatchObject({ status: 'partial', recordsFailed: 0, recordsNotMasked: 3 });
+      expect(result.objects).toMatchObject([{ failed: 0, notMasked: 3, neverChanged: 3 }]);
+      expect(result.message).toContain('Not masked: 3 EmailMessage, which no one may change');
+      expect(updated(emails)).toEqual([]);
+      await nothingToResume();
+    });
+
+    it.each(HOW)('masks the drafts among them, %s', async (_which, how) => {
+      const stopped = await sentAndRefused(3, how);
+      for (const row of emails.rows.slice(1)) row.Status = SENT;
+
+      const result = await resume(how, stopped);
+
+      expect(result.objects).toMatchObject([{ processed: 1, notMasked: 2, neverChanged: 2 }]);
+      expect(updated(emails)).toEqual([email(1, DRAFT).Id]);
+      await nothingToResume();
+    });
+
+    it('in slices, sends none of the slice it stopped in, and takes no slice of the others', async () => {
+      const how = { snapshot: undefined, slices: true };
+      rowsPerSlice = 300;
+      // The org's day ends it after its first two hundred.
+      afterEmails = () => (contacts.limitInfo = { apiUsage: { used: 99, limit: 100 } });
+      const stopped = await sentAndRefused(400, how);
+      contacts.limitInfo = undefined;
+      for (const row of emails.rows) row.Status = SENT;
+      // The set of such a run is held to no filter: it took every email.
+      const sets = new BackupSetStore(deps.configStore);
+      const set = sets.openFor(ORG, templateId);
+      delete set?.objects[0].where;
+      if (set) sets.save(set);
+
+      const result = await resume(how, stopped);
+
+      expect(result.objects).toMatchObject([{ failed: 0, notMasked: 400, neverChanged: 400 }]);
+      expect(updated(emails)).toEqual([]);
+      expect(sets.list().map(({ objects }) => objects[0].slices.length)).toEqual([1]);
+      await nothingToResume();
     });
   });
 

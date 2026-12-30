@@ -49,7 +49,7 @@ export function masksDraftsAlone(objectApiName: string): boolean {
  * masking applies to it; undefined where all may be. Of the fields the org
  * added alone, nothing is known: they are sent, and what the org answers read.
  */
-function toldApart(
+export function toldApart(
   objectApiName: string,
   rules: readonly AnonymizationTemplateRule[],
 ): { never: string; others: string } | undefined {
