@@ -201,6 +201,12 @@ describe('the rules of the automatic template after a run that stopped', () => {
     return (plan as AutomaticMaskingPlan).rules.map((r) => r.fieldPattern.split('.')[1]);
   }
 
+  /** How the plan masks the job title: read for the people it names, or replaced whole once classified. */
+  function ofTheTitle(plan: unknown): string | undefined {
+    return (plan as AutomaticMaskingPlan).rules.find((r) => r.fieldPattern === 'Contact.Title')
+      ?.ruleType;
+  }
+
   it('masks with another filter a field the org classified since', async () => {
     await runThatStops();
     classified.add('Title');
@@ -208,7 +214,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     const { payload } = await send('dataops:anonymize', { ...ofZeller, snapshot: true }, 'run-2');
 
     expect(payload).toMatchObject({ status: 'success', recordsProcessed: 1 });
-    expect(masks(payload.automatic)).toContain('Title');
+    expect(ofTheTitle(payload.automatic)).toBe('fake');
     expect(payload.automatic).not.toHaveProperty('frozen');
     expect(org.row(contact(3, '').Id)?.Title).not.toBe('Head nurse, ward 3');
   });
@@ -219,7 +225,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     org.refuse.clear();
 
     const coverage = await send('dataops:anonymize:coverage', { objects: ['Contact'] }, 'cover');
-    expect(masks(coverage.payload.automatic)).toContain('Title');
+    expect(ofTheTitle(coverage.payload.automatic)).toBe('fake');
     const { payload } = await send(
       'dataops:anonymize',
       { objects: ['Contact'], snapshot: true },
@@ -240,14 +246,14 @@ describe('the rules of the automatic template after a run that stopped', () => {
 
     // What the page asks: what a run would mask, and beside it what a resume would.
     const page = (await send('dataops:anonymize:coverage', ofQuist, 'cover')).payload;
-    expect(masks(page.automatic)).toContain('Title');
+    expect(ofTheTitle(page.automatic)).toBe('fake');
     const checkpoint = page.checkpoint as Record<string, unknown>;
     expect(checkpoint).toMatchObject({
       id: 'run-1',
       automatic: { frozen: true },
       recognizedSince: ['Contact.Title'],
     });
-    expect(masks(checkpoint.automatic)).not.toContain('Title');
+    expect(ofTheTitle(checkpoint.automatic)).toBe('redact');
     // What a line with --resume asks: the rules of the resume itself.
     const line = (await send('dataops:anonymize:coverage', { ...ofQuist, resume: true }, 'cover-2'))
       .payload;
@@ -397,7 +403,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
   it('masks nothing with rules other than those shown an hour before, and masks once they are', async () => {
     handler = newHandler(false);
     const shown = await send('dataops:anonymize:coverage', ofZeller, 'cover-1');
-    expect(masks(shown.payload.automatic)).not.toContain('Title');
+    expect(ofTheTitle(shown.payload.automatic)).toBe('redact');
     classified.add('Title');
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61 * 60_000 });
     try {
@@ -412,7 +418,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
       expect(org.row(contact(3, '').Id)?.LastName).toBe('Zeller 3');
 
       const again = await send('dataops:anonymize:coverage', ofZeller, 'cover-2');
-      expect(masks(again.payload.automatic)).toContain('Title');
+      expect(ofTheTitle(again.payload.automatic)).toBe('fake');
       const { payload } = await send('dataops:anonymize', { ...ofZeller, snapshot: true }, 'run-2');
       expect(payload).toMatchObject({ status: 'success', recordsProcessed: 1 });
       expect(org.row(contact(3, '').Id)?.Title).not.toBe('Head nurse, ward 3');
@@ -436,7 +442,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
       answer: { approved: false },
     });
     expect(result.status).toBe('success');
-    expect(masks(result.automatic)).toContain('Title');
+    expect(ofTheTitle(result.automatic)).toBe('fake');
     expect(org.row(contact(3, '').Id)?.Title).not.toBe('Head nurse, ward 3');
   });
 });

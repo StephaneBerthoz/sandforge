@@ -180,6 +180,12 @@ export interface MaskingVerifiedObject {
    */
   fieldsUnseen?: string[];
   /**
+   * The text fields no rule of the masking names that the org shows masked,
+   * without View Encrypted Data: read for no value left, and never clean then.
+   * Absent when there is none.
+   */
+  textsNotRead?: string[];
+  /**
    * Of a clone, fields it was to anonymize that the target does not have, or
    * does not show the user: no copy was written with one, and there is
    * nothing of them to compare. Their values are looked for in the other

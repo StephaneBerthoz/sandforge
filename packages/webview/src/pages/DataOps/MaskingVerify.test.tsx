@@ -282,6 +282,21 @@ describe('MaskingVerify', () => {
     expect(screen.queryByTestId('masking-verify-feeds-not-followed')).toBeNull();
   });
 
+  it('names the texts the org shows masked, where no value was looked for', () => {
+    const base = found();
+    const objects = [{ ...base.objects[0]!, textsNotRead: ['Secret__c'] }];
+    verify.data = found({ verdict: 'incomplete', objects });
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-texts-not-read-Contact').textContent).toBe(
+      'Contact: Secret__c not read: the org shows them masked without View Encrypted Data. No ' +
+        'value was looked for there.',
+    );
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
+      'some records or fields were not read',
+    );
+  });
+
   it('says per object the records the run left with no copy in its backup, and that another run masks them', () => {
     const base = found();
     verify.data = found({

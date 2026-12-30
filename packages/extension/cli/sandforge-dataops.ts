@@ -251,9 +251,11 @@ Required:
                          org at the run: names of people and companies, every
                          part of an address, emails, phones, birthdates,
                          websites, the fields the org classifies, long texts
-                         and the subjects of tasks, events and cases (redact).
-                         Another one-line text and a field it does not recognize
-                         keep their values. Without --object, the objects the
+                         and the subjects of tasks, events, cases and emails
+                         (redact). Another text of one line, an opportunity's
+                         name, loses only what proves to be personal data; an
+                         External ID, a unique field and a field it does not
+                         recognize keep their values. Without --object, the objects the
                          other templates mask, Task, Event and those the org
                          classifies a field of; the org's other objects that
                          hold personal fields are named, and left
@@ -1644,6 +1646,18 @@ export function automaticPlanLines(
     (plan.optOuts ?? []).map((f) => `${f.objectApiName}.${f.fieldApiName}`),
   )) {
     lines.push(`    ${line}`);
+  }
+  if (plan.keysLeft && plan.keysLeft.length > 0) {
+    lines.push(
+      `    left as they are, whatever they hold: ${byObject(plan.keysLeft)}: a write finds records ` +
+        'by an External ID or a unique field. A verification looks there too',
+    );
+  }
+  if (plan.encryptedLeft && plan.encryptedLeft.length > 0) {
+    lines.push(
+      `    encrypted, shown masked to this user, left as they are: ${byObject(plan.encryptedLeft)}: ` +
+        'give the user View Encrypted Data to have them read',
+    );
   }
   if (plan.unwritable.length > 0) {
     lines.push(`    personal, but no run may write them: ${byObject(plan.unwritable)}`);

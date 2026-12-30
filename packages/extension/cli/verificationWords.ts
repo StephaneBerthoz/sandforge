@@ -131,6 +131,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
           `Encrypted Data: ${object.fieldsUnseen.join(', ')}`,
       );
     }
+    if (object.textsNotRead && object.textsNotRead.length > 0) {
+      lines.push(
+        '    not read, shown masked without View Encrypted Data: ' +
+          `${object.textsNotRead.join(', ')}. No value was looked for there`,
+      );
+    }
     if (object.fieldsNotWritten && object.fieldsNotWritten.length > 0) {
       lines.push(
         '    not shown by the target, so the run wrote none of them: ' +

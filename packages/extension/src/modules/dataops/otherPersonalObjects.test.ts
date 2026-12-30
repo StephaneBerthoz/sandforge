@@ -67,6 +67,29 @@ describe('otherPersonalObjects', () => {
     ).toEqual({ otherObjects: [{ objectApiName: 'FeedItem', records: 7 }] });
   });
 
+  it('names one whose text of one line may name the contact its record is tied to, and no other for such a text', async () => {
+    const conn = org(['Visit__c', 'Room__c']);
+    conn.describe.mockImplementation(async (name) => ({
+      name,
+      label: name,
+      fields: [
+        { name: 'Name', label: 'Name', type: 'string', updateable: true, nillable: true },
+        {
+          ...{ name: 'Of__c', label: 'Of', type: 'reference', updateable: true, nillable: true },
+          referenceTo: name === 'Visit__c' ? ['Contact'] : ['Building__c', 'User'],
+        },
+      ],
+    }));
+    expect(
+      await otherPersonalObjects(
+        conn,
+        new PIIDetector(),
+        [],
+        figuresOf({ Visit__c: 9, Room__c: 8 }),
+      ),
+    ).toEqual({ otherObjects: [{ objectApiName: 'Visit__c', records: 9 }] });
+  });
+
   it('counts one the org would not describe among those not looked at', async () => {
     const conn = org(['Invoice__c', 'Secret__c']);
     const answer = conn.describe.getMockImplementation()!;

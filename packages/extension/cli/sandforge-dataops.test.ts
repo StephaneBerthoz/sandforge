@@ -3432,6 +3432,26 @@ describe('automaticPlanLines', () => {
         'they chose otherwise',
     );
     expect(automaticPlanLines(base).join('\n')).not.toContain('left as');
+
+    // And the texts a write finds records by, whatever they hold.
+    expect(
+      automaticPlanLines({
+        ...base,
+        keysLeft: [{ objectApiName: 'Contact', fieldApiName: 'Legacy_Key__c' }],
+      }),
+    ).toContain(
+      '    left as they are, whatever they hold: Contact.Legacy_Key__c: a write finds records ' +
+        'by an External ID or a unique field. A verification looks there too',
+    );
+    expect(
+      automaticPlanLines({
+        ...base,
+        encryptedLeft: [{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }],
+      }),
+    ).toContain(
+      '    encrypted, shown masked to this user, left as they are: Contact.Secret__c: give the ' +
+        'user View Encrypted Data to have them read',
+    );
   });
 
   it('says an object the org classifies with no rule masked in nothing, and why, never masked beside the others', () => {

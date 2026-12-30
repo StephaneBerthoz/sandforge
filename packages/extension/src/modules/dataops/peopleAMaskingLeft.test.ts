@@ -59,6 +59,17 @@ describe('PeopleAMaskingLeft', () => {
     expect(people.notRead()).toEqual({});
   });
 
+  it('finds their name in a text the masking wrote nothing in, whatever it held before', async () => {
+    const { people, about } = reading();
+    expect(people.heldIn('Astrid Lindqvist', about(ASTRID))).toBeUndefined();
+    await people.readFor('Case', DESCRIBED.Case, [about(ASTRID), { ...about(MARK), Id: MARK }]);
+
+    expect(people.heldIn('Call Astrid Lindqvist back', about(ASTRID))).toBe('name');
+    expect(people.heldIn('Call Noor Vance back', about(ASTRID))).toBeUndefined();
+    // Words that say something else as well, on a record about someone else.
+    expect(people.heldIn('please mark stone as delivered', about(ASTRID))).toBe('words');
+  });
+
   it('counts those a text held and no longer holds, where a made-up name stands for each', async () => {
     const { people, about } = reading();
     const text = 'Mme Lindqvist, puis Mark Stone';

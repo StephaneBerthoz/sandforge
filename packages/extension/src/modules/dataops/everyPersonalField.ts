@@ -379,7 +379,7 @@ function isBirthdate(name: string, type: string): boolean {
  * too. A describe that does not say — a Forge graph's of an object read
  * whole — reads as written, as Forge reads it.
  */
-function writtenByPeople(field: EverythingCandidate): boolean {
+function writtenByPeople(field: Pick<EverythingCandidate, 'createable' | 'updateable'>): boolean {
   return field.createable !== false || field.updateable !== false;
 }
 
@@ -491,19 +491,32 @@ function contactPatternOf(field: EverythingCandidate): string | undefined {
 }
 
 /** The objects whose `Subject` is a line typed about whoever the record is with. */
-const ABOUT_SOMEONE: ReadonlySet<string> = new Set(['task', 'event', 'case']);
+const ABOUT_SOMEONE: ReadonlySet<string> = new Set(['task', 'event', 'case', 'emailmessage']);
 
 /**
- * Whether a field says in one line what a task, an event or a case is about,
- * "Call Rémi Roy back": as personal as the text below it. A masking in place
- * passes over no other text of one line, as a copy does ({@link shortTextsOf}).
+ * Whether a field says in one line what a task, an event, a case or an email
+ * is about, "Call Rémi Roy back": as personal as the text below it, and read
+ * as it is. A masking in place reads the other texts of one line as a copy
+ * does ({@link shortTextsOf}, `oneLineTextsInPlace.ts`).
  */
-function saysWhatItIsAbout(objectApiName: string, field: EverythingCandidate): boolean {
+export function saysWhatItIsAbout(
+  objectApiName: string,
+  field: Pick<EverythingCandidate, 'name' | 'type' | 'createable' | 'updateable'>,
+): boolean {
   return (
     field.name === 'Subject' &&
     ABOUT_SOMEONE.has(objectApiName.toLowerCase()) &&
     SHORT_TEXT_TYPES.has(field.type.toLowerCase()) &&
     writtenByPeople(field)
+  );
+}
+
+/** Whether the detector named a subject by the values of the last records alone, and the org says nothing of it. */
+function isSubjectNamedByItsValues(objectApiName: string, found: PersonalDataField): boolean {
+  return (
+    found.detectedBy === 'content' &&
+    found.orgClassification === undefined &&
+    saysWhatItIsAbout(objectApiName, found.field)
   );
 }
 
@@ -553,10 +566,12 @@ export function isOnlyACount(
  * Every personal field of an object in the mode `everything`: what the
  * detector or the org's classification named (`named`, as the inventory
  * lists it), then each field {@link everythingKindOf} adds, a text named for
- * a phone or an address, and the subject of an activity or a case, in the
- * order of the describe. A field named
- * already keeps what was said of it, a person's number held as a number said
- * so besides; a count the detector took for what it counts is none.
+ * a phone or an address, and the subject of an activity, a case or an email,
+ * in the order of the describe. A field named already keeps what was said of
+ * it, a person's number held as a number said so besides; a count the
+ * detector took for what it counts is none, and a subject it named by what
+ * the last records hold there, an address, is a text all the same: it was
+ * replaced whole one day and left the next.
  *
  * @param objectApiName - The object.
  * @param fields - Its described fields.
@@ -581,7 +596,9 @@ export function everyPersonalField(
     .map((found) =>
       isPersonalNumber(everythingKindOf(objectApiName, found.field))
         ? { ...found, personalNumber: true as const }
-        : found,
+        : isSubjectNamedByItsValues(objectApiName, found)
+          ? { ...found, detectedBy: 'name' as const, pattern: KIND_PATTERN.free_text }
+          : found,
     );
   const unticked = new Map(
     untickedFieldsOf(objectApiName, fields, classified).map((d) => [d.field.name, d]),
@@ -687,9 +704,8 @@ export interface ShortTextCandidate extends EverythingCandidate {
  * others: an External ID, a field the org holds unique, and the fields `keys`
  * names — those a Sync matches the target's records on. A picklist, a
  * lookup, a number or an email field is none of them, and a field the org
- * computes is written by none. DataOps masks in place and passes over none:
- * what a short text holds is found, for it, by the verification of the
- * masking.
+ * computes is written by none. A masking of everything recognized reads the
+ * same ones in place (`oneLineTextsInPlace.ts`).
  *
  * @param objectApiName - The object.
  * @param fields - Its described fields.

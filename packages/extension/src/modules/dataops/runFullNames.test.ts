@@ -67,4 +67,17 @@ describe('fieldsSomeoneWrites', () => {
     );
     expect(fieldsSomeoneWrites(null).size).toBe(0);
   });
+
+  it('names a field of an admin’s own the connected user may only read, and none the org computes or numbers', () => {
+    const readOnly = { type: 'string', createable: false, updateable: false };
+    const written = fieldsSomeoneWrites({
+      fields: [
+        { ...readOnly, name: 'Known_As__c' },
+        { ...readOnly, name: 'Known_As__pc' },
+        { ...readOnly, name: 'Label__c', calculated: true },
+        { ...readOnly, name: 'Number__c', autoNumber: true },
+      ],
+    });
+    expect([...written]).toEqual(['known_as__c', 'known_as__pc']);
+  });
 });

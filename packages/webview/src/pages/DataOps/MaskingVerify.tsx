@@ -390,6 +390,17 @@ export const VerificationResult: React.FC<{
               })}
             </p>
           )}
+          {object.textsNotRead && object.textsNotRead.length > 0 && (
+            <p
+              className="text-status-warning"
+              data-testid={`masking-verify-texts-not-read-${object.objectApiName}`}
+            >
+              {t('maskingVerify.textsNotRead', {
+                object: object.objectApiName,
+                fields: object.textsNotRead.join(', '),
+              })}
+            </p>
+          )}
           {object.fieldsNotWritten && object.fieldsNotWritten.length > 0 && (
             <p
               className="text-text-secondary"

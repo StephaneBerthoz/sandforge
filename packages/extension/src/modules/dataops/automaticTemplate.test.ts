@@ -154,11 +154,22 @@ describe('the automatic template', () => {
     ]);
   });
 
-  it('redacts the subject and the description of a task, of an event and of a case, and leaves the lists beside them', async () => {
+  it('redacts the subject and the text of a task, of an event, of a case and of an email, and leaves the lists beside them', async () => {
+    const conn = org();
+    const read = conn.describe.getMockImplementation()!;
+    conn.describe.mockImplementation(async (name) =>
+      name === 'EmailMessage'
+        ? described(name, [
+            field('Subject', 'string'),
+            field('TextBody', 'textarea'),
+            field('Status', 'picklist'),
+          ])
+        : read(name),
+    );
     const { template, plan } = await planAutomaticTemplate(
-      org(),
+      conn,
       new PIIDetector(),
-      { orgId: 'org-1', objects: ['Task', 'Event', 'Case'] },
+      { orgId: 'org-1', objects: ['Task', 'Event', 'Case', 'EmailMessage'] },
       [],
     );
     expect(template.rules.map((r) => [r.fieldPattern, r.ruleType])).toEqual([
@@ -170,18 +181,46 @@ describe('the automatic template', () => {
       ['Case.Subject', 'redact'],
       ['Case.SuppliedEmail', 'fake'],
       ['Case.SuppliedName', 'fake'],
+      ['EmailMessage.Subject', 'redact'],
+      ['EmailMessage.TextBody', 'redact'],
     ]);
     expect(plan.unwritable).toEqual([]);
   });
 
-  it('leaves a one-line text named so on another object, which is about no one', async () => {
-    const { template } = await planAutomaticTemplate(
-      org(),
+  it('reads the other texts of one line of an object for what they may say of a person, and names those a write finds records by, which it leaves', async () => {
+    const conn = org();
+    conn.describe.mockResolvedValue(
+      described('Course__c', [
+        field('Name', 'string'),
+        field('Subject', 'string'),
+        field('Legacy_Key__c', 'string', { externalId: true }),
+        field('Badge__c', 'string', { unique: true }),
+        field('Level__c', 'picklist'),
+        field('Code__c', 'string', { createable: false, updateable: false }),
+      ]),
+    );
+    const { template, plan } = await planAutomaticTemplate(
+      conn,
       new PIIDetector(),
       { orgId: 'org-1', objects: ['Course__c'] },
       [],
     );
-    expect(template.rules).toEqual([]);
+    expect(template.rules.map((r) => [r.fieldPattern, r.ruleType])).toEqual([
+      ['Course__c.Name', 'redact'],
+      ['Course__c.Subject', 'redact'],
+    ]);
+    expect(plan.keysLeft).toEqual([
+      { objectApiName: 'Course__c', fieldApiName: 'Legacy_Key__c' },
+      { objectApiName: 'Course__c', fieldApiName: 'Badge__c' },
+    ]);
+    // None is named where no text of one line is left so.
+    const task = await planAutomaticTemplate(
+      org(),
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Task'] },
+      [],
+    );
+    expect(task.plan).not.toHaveProperty('keysLeft');
   });
 
   it('gives no rule to an object the user may not edit, and names its personal fields', async () => {

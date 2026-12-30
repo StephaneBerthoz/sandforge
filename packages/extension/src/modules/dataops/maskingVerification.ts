@@ -26,11 +26,12 @@
  *   writes, and a contact's composed `Name` read as another record's. Of a
  *   masking that replaces the recognized personal fields, the people its
  *   records point at and that it did not mask are read in the org, and looked
- *   for in the texts it wrote (`PeopleAMaskingLeft`).
+ *   for in the same texts (`PeopleAMaskingLeft`).
  * The words that may be such a name or a sentence's, "please mark stone", are
  * said for someone to read, and the verdict does not count them.
  * A record the org no longer gives back by Id, and one not read, are counted
- * apart, never as verified.
+ * apart, never as verified. A text the org shows masked, an encrypted field
+ * read without View Encrypted Data, is read for none of them, and named.
  *
  * The rows are read as a restore reads them (`restoreDiff`): by Id, a few
  * columns at a time on a wide object, the values compared as a restore
@@ -818,11 +819,16 @@ export async function verifyMasking(
     if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
     const text = described.filter((f) => mayHoldAValueKept(f) && !readMasked.has(f.name));
     tally.out.textFields = text.length;
+    const notInClear = [...readMasked].filter(
+      (name) => written.has(name.toLowerCase()) && !unseen.includes(name),
+    );
+    if (notInClear.length > 0) tally.out.textsNotRead = notInClear;
     // Whom a record is about: their first name alone is looked for in its texts.
     const about = people?.lookupsOf(describe) ?? [];
-    // Whom the texts it wrote may name, though it did not mask them.
-    const wroteTexts = masked.some((f) => VERIFIED_TEXT_TYPES.has(f.type.toLowerCase()));
-    const pointed = (wroteTexts && others?.lookupsOf(describe)) || [];
+    // Whom its texts may name, though the masking did not mask them.
+    const mayNameOthers =
+      others !== undefined && text.some((f) => written.has(f.name.toLowerCase()));
+    const pointed = mayNameOthers ? others.lookupsOf(describe) : [];
     const columns = [
       ...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name), ...about, ...pointed]),
     ];
@@ -872,7 +878,7 @@ export async function verifyMasking(
           notRead(ids.length, unreadCodeOf(err));
           continue;
         }
-        if (wroteTexts && others) {
+        if (mayNameOthers) {
           const rows = ids.flatMap((id) => {
             const current = held.get(keyOf(id));
             return current ? [{ ...current, Id: id }] : [];
@@ -971,10 +977,13 @@ export async function verifyMasking(
                   }
                 : {}),
             };
-            const other =
-              tally.fields.has(field.name) && !found.includes('name')
+            const other = found.includes('name')
+              ? undefined
+              : tally.fields.has(field.name)
                 ? others?.leftIn(value, record, valueOf(row, field.name))
-                : undefined;
+                : written.has(field.name.toLowerCase())
+                  ? others?.heldIn(value, record)
+                  : undefined;
             if (other === 'name') found.push('name');
             const names = looked ? people.foundIn(value, record, beside) : undefined;
             const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
@@ -1064,7 +1073,7 @@ export async function verifyMasking(
       : {}),
     ...(toReadAgain > 0 ? { toReadAgain } : {}),
   };
-  const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
+  const unseen = said.some((o) => (o.fieldsUnseen ?? o.textsNotRead ?? []).length > 0);
   if (history.some((h) => h.unread === 'MAX_REQUESTS')) stoppedAtBound = true;
   const peopleNotRead = others?.notRead() ?? {};
   const verdict: MaskingVerdict =

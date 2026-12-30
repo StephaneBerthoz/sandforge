@@ -5,6 +5,7 @@ import {
   countFeedLeft,
   countHistoryLeft,
   countHistoryLines,
+  namesPerStatement,
   historyFieldNames,
   historyNotDeletableMessage,
   historyOf,
@@ -484,6 +485,35 @@ describe('countHistoryLeft', () => {
     expect(await countHistoryLeft(fakeOrg(), 'Widget__c', ['Email'], [C1])).toEqual({
       unread: 'INVALID_TYPE: Widget__c',
     });
+  });
+});
+
+describe('the lines of an object of hundreds of masked fields', () => {
+  const names = Array.from({ length: 700 }, (_, n) => `Reference_Of_The_Line_${n}__c`);
+  const of = { historyObject: 'ContactHistory', parentField: 'ContactId', names };
+  const parents = Array.from({ length: 200 }, (_, i) => idOf('003', i + 1));
+  const lines = [0, 350, 699].map((n, i) => ({
+    ...{ Id: idOf('017', i + 1), parent: parents[i]!, Field: names[n]! },
+  }));
+
+  it('are counted and deleted by statements the org takes, each once', async () => {
+    const org = fakeOrg({ lines });
+    expect(await countHistoryLines(org, 'Contact', of, { all: true })).toEqual({ rows: 3 });
+    expect(await countHistoryLines(org, 'Contact', of, { ids: parents })).toEqual({ rows: 3 });
+    expect(await purgeHistoryLines(org, of, parents)).toMatchObject({
+      ...{ deleted: 3, refused: 0, left: 0 },
+      mostPerCall: 2 * namesPerStatement(names).length + 1,
+    });
+    expect(org.statements.length).toBeGreaterThan(4);
+    for (const soql of org.statements) {
+      expect(encodeURIComponent(soql).length).toBeLessThan(14_000);
+    }
+  });
+
+  it('go in one statement where their names fit, and in none without a name', () => {
+    expect(namesPerStatement(['Email', 'Phone'])).toEqual([['Email', 'Phone']]);
+    expect(namesPerStatement([])).toEqual([]);
+    expect(namesPerStatement(names).flat()).toEqual(names);
   });
 });
 

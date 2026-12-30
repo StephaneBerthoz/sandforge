@@ -368,6 +368,18 @@ export interface PiiInventoryObjectScan {
    */
   optOuts?: string[];
   /**
+   * Read for a masking in the mode `everything`: the texts of one line a write
+   * finds records by, an External ID or a field the org holds unique, which it
+   * leaves as they are. Absent when there is none.
+   */
+  keysLeft?: string[];
+  /**
+   * Read for a masking in the mode `everything`: the encrypted texts of one
+   * line the org shows the user masked, which it leaves as they are. Absent
+   * when there is none.
+   */
+  encryptedLeft?: string[];
+  /**
    * Salesforce lets no one change the records of the object but its drafts,
    * whatever it says of its fields: the emails sent or received. A rule on
    * them masks the drafts alone.

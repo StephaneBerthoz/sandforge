@@ -7,10 +7,12 @@
  * names were kept found no value left where every text named them.
  *
  * They are read in the org as the verification of a clone reads those of its
- * source (`PeopleOfTheCopies`), and looked for in the texts the masking kept
- * and wrote alone: a text it did not mask is none of its writing, and nothing
- * says it was to change. A name such a text held before and still holds was
- * left there; one that came since was typed after, and is no value left.
+ * source (`PeopleOfTheCopies`), and looked for in every text someone writes.
+ * In one the masking kept and wrote, a name it held before and still holds was
+ * left there; one that came since was typed after, and is no value left. In
+ * one it wrote nothing in, nothing says what it held before: the name it holds
+ * is left. Read in the texts of its rules alone, an email whose subject no
+ * rule named kept a real name there, and was said to hold no value left.
  * Someone whose name could not be read is counted, and the verification is
  * never clean then.
  */
@@ -81,6 +83,13 @@ export class PeopleAMaskingLeft {
     if (typeof before !== 'string' || this.names.empty) return undefined;
     if (this.names.foundIn(text, record, { before })?.before.length) return 'name';
     return this.names.doubtsIn(text, record, { before })?.before.length ? 'words' : undefined;
+  }
+
+  /** What a text no rule of the masking names holds of them, as {@link leftIn} says it. */
+  heldIn(text: string, record: Row): 'name' | 'words' | undefined {
+    if (this.names.empty) return undefined;
+    if (this.names.heldIn(text, record)) return 'name';
+    return this.names.doubtsIn(text, record) ? 'words' : undefined;
   }
 
   /** How many of their names a text the masking wrote held and no longer holds: a made-up one stands for each. */

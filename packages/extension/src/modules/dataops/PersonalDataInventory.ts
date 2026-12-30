@@ -6,6 +6,7 @@ import type {
 import { PII_SAMPLE_SIZE } from '@sandforge/shared';
 
 import { articleReads } from '../../core/common/articleReads.js';
+import { CONTACT } from '../../core/common/platformRecords.js';
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
@@ -19,7 +20,14 @@ import { addressPartsOf, everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import { hiddenNamesOf } from './hiddenNames.js';
 import { masksDraftsAlone } from './neverChanged.js';
+import { textsOfOneLine } from './oneLineTextsInPlace.js';
 import type { OrgSession } from './RecordRemoval.js';
+import {
+  maskedEncryptedFields,
+  viewsEncryptedDataOnce,
+  type RowsQuery,
+  type ViewsEncrypted,
+} from '../sync/encryptedFields.js';
 import {
   choicesLeftOf,
   detectPersonalData,
@@ -43,8 +51,8 @@ export interface InventoryRequest {
   /**
    * List, besides the fields the detector and the org name, every field the
    * mode `everything` anonymizes (`everyPersonalField`): names, companies,
-   * addresses, birthdates, long texts. What the automatic masking template
-   * is drawn from.
+   * addresses, birthdates, long texts, and the texts of one line it reads
+   * (`textsOfOneLine`). What the automatic masking template is drawn from.
    */
   everything?: boolean;
   /**
@@ -102,6 +110,11 @@ export async function readSample(
   return order.map((id) => byId.get(id) as Record<string, unknown>);
 }
 
+/** Every row a short statement of the org returns. */
+function rowsOf(conn: Pick<OrgSession, 'query'>): RowsQuery {
+  return async (soql) => (await conn.query(soql)).records as Array<Record<string, unknown>>;
+}
+
 /**
  * Read one object. A describe the org refuses fails the object, not the
  * inventory; a classification it refused to read leaves the detector alone.
@@ -113,6 +126,7 @@ async function inventoryObject(
   orgClassification?: ObjectClassification,
   everything = false,
   addressParts = false,
+  viewsEncrypted: ViewsEncrypted = viewsEncryptedDataOnce(rowsOf(conn)),
 ): Promise<PiiInventoryObjectResult> {
   let described;
   let objectApiName: string;
@@ -165,7 +179,18 @@ async function inventoryObject(
     : addressParts
       ? [...nameOrOrg, ...addressPartsOf(objectApiName, described.fields, nameOrOrg)]
       : nameOrOrg;
-  const fields: PiiInventoryField[] = detected
+  // On an object the user may not edit, no text is read to be written back.
+  const oneLine =
+    everything && described.updateable !== false
+      ? textsOfOneLine(
+          objectApiName,
+          described.fields,
+          detected.map((d) => d.field.name),
+          (contactFields) => detectPersonalData(detector, CONTACT, contactFields),
+          await maskedEncryptedFields(viewsEncrypted, async () => described)(objectApiName),
+        )
+      : undefined;
+  const fields: PiiInventoryField[] = [...detected, ...(oneLine?.read ?? [])]
     .map((d) => {
       const kind = searchKindOf(d.field);
       const values = sample.map((record) => record[d.field.name]);
@@ -218,6 +243,8 @@ async function inventoryObject(
     ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
     ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
     ...(optOuts.length > 0 ? { optOuts } : {}),
+    ...(oneLine && oneLine.keys.length > 0 ? { keysLeft: oneLine.keys } : {}),
+    ...(oneLine && oneLine.readMasked.length > 0 ? { encryptedLeft: oneLine.readMasked } : {}),
     ...(masksDraftsAlone(objectApiName) ? { neverChanged: true as const } : {}),
   };
 }
@@ -255,6 +282,7 @@ export async function inventoryPersonalData(
     ? await readOrgClassification(tooling, request.objects)
     : undefined;
   const objects: PiiInventoryObjectResult[] = [];
+  const viewsEncrypted = viewsEncryptedDataOnce(rowsOf(conn));
   for (const objectApiName of request.objects) {
     objects.push(
       await inventoryObject(
@@ -264,6 +292,7 @@ export async function inventoryPersonalData(
         classification?.objects.get(objectApiName),
         request.everything === true,
         request.addressParts === true,
+        viewsEncrypted,
       ),
     );
   }

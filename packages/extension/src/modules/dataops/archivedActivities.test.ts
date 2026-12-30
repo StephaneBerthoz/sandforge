@@ -94,6 +94,43 @@ describe('archivedActivities', () => {
     ]);
   });
 
+  it('reads by Id a record of hundreds of texts in groups of columns, held to the write its stamp says', async () => {
+    const task = '00T000000000001AAA';
+    const fields = Array.from({ length: 400 }, (_, n) => `Reference_Of_The_Line_${n}__c`);
+    const asked: string[] = [];
+    let stamp = 1;
+    const conn = {
+      query: async (soql: string) => {
+        asked.push(soql);
+        const named = /^SELECT (.+?) FROM /.exec(soql)![1]!.split(', ');
+        // Someone writes it between the first group and the next, once.
+        if (asked.length === 2) stamp = 2;
+        const row = Object.fromEntries(
+          named.map((name) => [
+            name,
+            name === 'Id' ? task : name === 'LastModifiedDate' ? stamp : `${name} at ${stamp}`,
+          ]),
+        );
+        return { records: [row], done: true, totalSize: 1 };
+      },
+    } as never;
+
+    const [row] = await rowsById(
+      conn,
+      'Task',
+      `SELECT ${['Id', ...fields].join(', ')}, LastModifiedDate FROM Task WHERE Id IN ('${task}')`,
+    );
+
+    expect(row).toMatchObject({ Id: task, LastModifiedDate: 2 });
+    expect(new Set(fields.map((name) => row![name]))).toEqual(
+      new Set(fields.map((name) => `${name} at 2`)),
+    );
+    for (const soql of asked) {
+      expect(soql).toContain('IsDeleted = false');
+      expect(encodeURIComponent(soql).length).toBeLessThan(14_000);
+    }
+  });
+
   it('keeps a read of tasks out of the recycle bin, whatever its filter says', () => {
     expect(maskedRowsOf('Task')).toBe('IsDeleted = false');
     expect(maskedRowsOf('Task', "Status = 'a' OR Status = 'b'")).toBe(

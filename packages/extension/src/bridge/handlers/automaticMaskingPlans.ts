@@ -140,7 +140,12 @@ export class AutomaticMaskingPlans {
     const shown = this.shown.get(this.key(orgId, objects));
     if (!shown || read === 'again' || resume) return planned;
     const added = rulesOnlyIn(planned.plan.rules, shown);
-    const dropped = rulesOnlyIn(shown, planned.plan.rules);
+    // A field masked another way is said once, by the rule it has now.
+    const still = new Set(planned.plan.rules.map((rule) => rule.fieldPattern));
+    const dropped = rulesOnlyIn(
+      shown.filter((rule) => !still.has(rule.fieldPattern)),
+      planned.plan.rules,
+    );
     if (added.length === 0 && dropped.length === 0) return planned;
     const differs = [
       ...(added.length > 0 ? [`now masks ${added.join(', ')}`] : []),
@@ -155,7 +160,9 @@ export class AutomaticMaskingPlans {
 
   /**
    * What a resume leaves as it is, that a run of the same objects would mask
-   * today: the fields the org's plan names and the kept rules do not.
+   * today: the fields the org's plan names and the kept rules do not, and the
+   * texts the kept rules read for the people they name (`redact`) that the
+   * plan replaces whole, a job title the org classifies as personal since.
    *
    * @param kept - The rules the resume masks with.
    */
@@ -170,10 +177,15 @@ export class AutomaticMaskingPlans {
     } catch (err: unknown) {
       return { recognizedSinceUnread: extractErrorMessage(err) };
     }
-    const masked = new Set(kept.plan.rules.map((rule) => rule.fieldPattern.toLowerCase()));
+    const masked = new Map(
+      kept.plan.rules.map((rule) => [rule.fieldPattern.toLowerCase(), rule.ruleType]),
+    );
     const recognizedSince = today.plan.rules
-      .map((rule) => rule.fieldPattern)
-      .filter((field) => !masked.has(field.toLowerCase()));
+      .filter((rule) => {
+        const before = masked.get(rule.fieldPattern.toLowerCase());
+        return before === undefined || (before === 'redact' && rule.ruleType !== 'redact');
+      })
+      .map((rule) => rule.fieldPattern);
     // Of the objects the resume masks alone: another the org would not read is a run's to say.
     const unread = today.plan.unread.filter((o) =>
       kept.plan.objects.some((name) => name.toLowerCase() === o.objectApiName.toLowerCase()),

@@ -99,6 +99,31 @@ describe('AutomaticTemplatePlan', () => {
     );
   });
 
+  it('names the texts a write finds records by, which it leaves whatever they hold', () => {
+    const { rerender } = render(<AutomaticTemplatePlan plan={PLAN} />);
+    expect(screen.queryByTestId('automatic-plan-keys-left')).toBeNull();
+
+    const keysLeft = [{ objectApiName: 'Contact', fieldApiName: 'Legacy_Key__c' }];
+    rerender(<AutomaticTemplatePlan plan={{ ...PLAN, keysLeft }} />);
+    expect(screen.getByTestId('automatic-plan-keys-left').textContent).toBe(
+      'Texts of one line a write finds records by (an External ID, a unique field), left as they ' +
+        'are whatever they hold: Contact.Legacy_Key__c. Verifying the masking looks there for the ' +
+        'names and the contact points it replaced.',
+    );
+  });
+
+  it('names the encrypted texts the org shows masked, which it leaves, and the access to give', () => {
+    const { rerender } = render(<AutomaticTemplatePlan plan={PLAN} />);
+    expect(screen.queryByTestId('automatic-plan-encrypted-left')).toBeNull();
+
+    const encryptedLeft = [{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }];
+    rerender(<AutomaticTemplatePlan plan={{ ...PLAN, encryptedLeft }} />);
+    expect(screen.getByTestId('automatic-plan-encrypted-left').textContent).toBe(
+      'Encrypted texts the org shows you masked, left as they are: Contact.Secret__c. Give the ' +
+        'connected user View Encrypted Data to have them read.',
+    );
+  });
+
   it('says an object the org classifies with no rule masked in nothing, with the access to give', () => {
     render(
       <AutomaticTemplatePlan

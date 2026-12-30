@@ -110,6 +110,16 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
           {t('dataops.automatic.optOuts', { fields: fieldsOf(plan.optOuts) })}
         </span>
       )}
+      {plan.keysLeft && plan.keysLeft.length > 0 && (
+        <span data-testid="automatic-plan-keys-left">
+          {t('dataops.automatic.keysLeft', { fields: fieldsOf(plan.keysLeft) })}
+        </span>
+      )}
+      {plan.encryptedLeft && plan.encryptedLeft.length > 0 && (
+        <span data-testid="automatic-plan-encrypted-left">
+          {t('dataops.automatic.encryptedLeft', { fields: fieldsOf(plan.encryptedLeft) })}
+        </span>
+      )}
       {plan.unwritable.length > 0 && (
         <span data-testid="automatic-plan-unwritable">
           {t('dataops.automatic.unwritable', { fields: fieldsOf(plan.unwritable) })}

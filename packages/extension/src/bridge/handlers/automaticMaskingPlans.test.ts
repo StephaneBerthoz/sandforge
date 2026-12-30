@@ -154,6 +154,63 @@ describe('AutomaticMaskingPlans', () => {
     });
   });
 
+  it('names a text the kept rules read for names and the org classifies as personal since', async () => {
+    const people = contactOrg();
+    const contact = await people.describe();
+    const title = {
+      name: 'Title',
+      label: 'Title',
+      type: 'string',
+      updateable: true,
+      nillable: true,
+    };
+    people.describe.mockResolvedValue({ ...contact, fields: [...contact.fields, title] });
+    let classified = false;
+    const tooling = {
+      query: vi.fn(async () => {
+        const records = classified ? [{ QualifiedApiName: 'Title', ComplianceGroup: 'PII' }] : [];
+        return { totalSize: records.length, done: true, records };
+      }),
+    };
+    let began: AnonymizationTemplateRule[] | undefined;
+    const plans = new AutomaticMaskingPlans({
+      reads: async () => ({ session: people, tooling }),
+      detector: () => new PIIDetector(),
+      shippedObjects: ['Contact'],
+      keptRules: () => began,
+    });
+    const how = (planned: { plan: { rules: ReadonlyArray<{ fieldPattern: string }> } }): unknown =>
+      planned.plan.rules.find((rule) => rule.fieldPattern === 'Contact.Title');
+
+    const before = await plans.of('org-1', undefined, 'again');
+    expect(how(before)).toMatchObject({ ruleType: 'redact' });
+    // A resume leaves nothing of a text it reads as a run would today.
+    expect(await plans.since('org-1', undefined, before)).toEqual({});
+
+    classified = true;
+    began = before.plan.rules.map(({ fieldPattern, ruleType }) => ({
+      fieldPattern,
+      ruleType: ruleType as AnonymizationTemplateRule['ruleType'],
+      description: '',
+    }));
+    // Past the hour, the run is refused, and the field said once, by the rule it has now.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61 * 60_000 });
+    try {
+      expect(await plans.ofRun('org-1', undefined, 'kept')).toEqual({
+        changed: expect.stringMatching(
+          /it now masks Contact\.Title \(fake\)\. Nothing was masked\./,
+        ) as string,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    const resumed = await plans.of('org-1', undefined, 'again', {});
+    expect(how(resumed)).toMatchObject({ ruleType: 'redact' });
+    expect(await plans.since('org-1', undefined, resumed)).toEqual({
+      recognizedSince: ['Contact.Title'],
+    });
+  });
+
   it('reads the org again for a plan shown more than an hour before', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {

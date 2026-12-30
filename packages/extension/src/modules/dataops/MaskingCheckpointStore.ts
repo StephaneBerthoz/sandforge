@@ -245,7 +245,7 @@ const drawnRulesSchema = z
       config: z.record(z.string(), z.unknown()).optional(),
     }),
   )
-  .max(5_000);
+  .max(20_000);
 
 /**
  * What a run of whole objects is, kept with its note and with its snapshot:

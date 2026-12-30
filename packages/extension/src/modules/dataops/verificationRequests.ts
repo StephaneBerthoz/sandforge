@@ -9,9 +9,10 @@ import type { MaskingTiedObject } from '@sandforge/shared';
 
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { feedOf } from './maskingFeed.js';
-import { historyFieldNames, historyOf } from './maskingHistory.js';
+import { historyFieldNames, historyOf, namesPerStatement } from './maskingHistory.js';
 import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
 import { readsOfPeopleNotMasked } from './peopleNotMasked.js';
+import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
 import { RECORDS_PER_CALL } from './RecordRemoval.js';
 import { tiedRequests } from './tiedRecordsHeld.js';
@@ -60,8 +61,8 @@ export function slicesHeld(
  *
  * @param everyone - Whether the masking replaces the recognized personal
  *   fields: whom the records point at and it does not mask is read too, for
- *   the texts it wrote: whom a relation ties to them past its first page is
- *   not counted.
+ *   the texts someone writes: whom a relation ties to them past its first page
+ *   is not counted.
  * @param tied - The records of other objects tied to those, as the plan
  *   counted them: read for the values the masking takes away (`tiedRequests`).
  */
@@ -83,8 +84,9 @@ export function verificationRequests(
         (field.referenceTo ?? []).some((to) => names.has(to.toLowerCase())),
     );
     const written = masked.filter((name) => name !== 'Id');
-    const texts = new Set(fields.filter(isText).map(({ name }) => name));
-    const people = everyone && written.some((name) => texts.has(name));
+    const byPeople = fieldsSomeoneWrites(described);
+    const people =
+      everyone && fields.some((field) => isText(field) && byPeople.has(field.name.toLowerCase()));
     const pointed = people ? lookupsAtPeople(fields, true) : [];
     const columns = new Set([...written, ...[...read, ...pointed].map(({ name }) => name)]);
     const batches = slices.reduce((sum, rows) => sum + Math.ceil(rows / RECORDS_PER_CALL), 0);
@@ -92,8 +94,9 @@ export function verificationRequests(
     if (people) sent += batches * readsOfPeopleNotMasked(objectApiName, fields, whole);
     encrypted ||= batches > 0 && fields.some(({ type }) => type === ENCRYPTED_FIELD_TYPE);
     const rows = slices.reduce((sum, each) => sum + each, 0);
-    if (historyOf(described) && historyFieldNames(objectApiName, written, described).length > 0) {
-      sent += Math.ceil(rows / RECORDS_PER_CALL);
+    if (historyOf(described)) {
+      const read = namesPerStatement(historyFieldNames(objectApiName, written, described)).length;
+      sent += read * Math.ceil(rows / RECORDS_PER_CALL);
     }
     // A long text, which a history keeps no value of, is read there all the same.
     if (feedOf(described) !== undefined && written.length > 0) {

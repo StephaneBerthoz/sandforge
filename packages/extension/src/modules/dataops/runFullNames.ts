@@ -114,20 +114,27 @@ export class RunFullNames {
  * holds what the record's other fields hold — a contact's `Name`, which the
  * org composes of its first and last name — and is not read for a name of
  * the run: the copy's own name read there as another record's.
+ *
+ * A field of an admin's own that the org neither computes nor numbers is one
+ * someone else writes, where the connected user may only read it: taken for
+ * one nobody writes, the name it held was said not to be there.
  */
 export function fieldsSomeoneWrites(described: unknown): Set<string> {
   const written = new Set<string>();
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return written;
   for (const field of fields as unknown[]) {
-    const { name, createable, updateable } = (field ?? {}) as {
+    const { name, createable, updateable, calculated, autoNumber } = (field ?? {}) as {
       name?: unknown;
       createable?: unknown;
       updateable?: unknown;
+      calculated?: unknown;
+      autoNumber?: unknown;
     };
-    if (typeof name === 'string' && (createable !== false || updateable !== false)) {
-      written.add(name.toLowerCase());
-    }
+    if (typeof name !== 'string') continue;
+    const readOnly = createable === false && updateable === false;
+    const bySomeoneElse = /__p?c$/i.test(name) && calculated !== true && autoNumber !== true;
+    if (!readOnly || bySomeoneElse) written.add(name.toLowerCase());
   }
   return written;
 }

@@ -54,6 +54,8 @@ export interface AttestedObject {
   /** Of a snapshot: records the run left as they were, as it holds no copy of them. */
   notKept?: number;
   fieldsUnseen?: string[];
+  /** Texts no rule names that the org shows masked: read for no value left. */
+  textsNotRead?: string[];
   /** Of a clone: fields to anonymize the target did not have, which no copy was written with. */
   fieldsNotWritten?: string[];
   /** Of a clone: fields its mode covers that the run did not anonymize, whose values are left. */
@@ -187,6 +189,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
       ...(o.notReadCode !== undefined ? { notReadCode: o.notReadCode } : {}),
       ...(o.notKept !== undefined ? { notKept: o.notKept } : {}),
       ...(o.fieldsUnseen !== undefined ? { fieldsUnseen: [...o.fieldsUnseen] } : {}),
+      ...(o.textsNotRead !== undefined ? { textsNotRead: [...o.textsNotRead] } : {}),
       ...(o.fieldsNotWritten !== undefined ? { fieldsNotWritten: [...o.fieldsNotWritten] } : {}),
       ...(o.fieldsNotAnonymized !== undefined
         ? { fieldsNotAnonymized: [...o.fieldsNotAnonymized] }
@@ -256,8 +259,9 @@ const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'Values left: records still hold a value they held before the masking, in a field, in ' +
     'their field history or in their feed.',
   incomplete:
-    'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
-    'the name of someone they point at could not be read, or the run did not say all it left.',
+    'Incomplete: no value was found left, but records or fields were not read, no copy of them ' +
+    'was kept, the name of someone they point at could not be read, or the run did not say all ' +
+    'it left.',
 };
 
 /**
@@ -578,6 +582,13 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       lines.push(
         'Masked fields the org no longer shows, or shows masked without View Encrypted Data, not ' +
           `compared: ${object.fieldsUnseen.join(', ')}.`,
+        '',
+      );
+    }
+    if (object.textsNotRead && object.textsNotRead.length > 0) {
+      lines.push(
+        'Other text fields the org shows masked without View Encrypted Data, where no value was ' +
+          `looked for: ${object.textsNotRead.join(', ')}.`,
         '',
       );
     }

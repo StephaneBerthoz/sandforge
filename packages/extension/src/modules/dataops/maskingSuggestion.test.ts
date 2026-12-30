@@ -242,6 +242,19 @@ describe('suggestMaskingRule', () => {
     ).toEqual({ ruleType: 'redact' });
   });
 
+  it('redacts a text of one line a masking of everything reads, and what an email is about, encrypted or typed over a list', () => {
+    for (const type of ['string', 'combobox', 'encryptedstring']) {
+      for (const pattern of ['one_line_text', 'free_text']) {
+        expect(suggestMaskingRule(found(field('Subject', type), pattern)), type).toEqual({
+          ruleType: 'redact',
+        });
+      }
+    }
+    expect(
+      suggestMaskingRule(found(field('Name', 'string', { updateable: false }), 'one_line_text')),
+    ).toBeUndefined();
+  });
+
   it('empties a long text that is personal as a whole, which redact would leave', () => {
     expect(
       suggestMaskingRule(

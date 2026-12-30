@@ -46,17 +46,15 @@ describe('verificationRequests', () => {
     expect(asked('ValidatedFromAddress')).toBe(6);
   });
 
-  it('counts who the records point at besides, of a masking of the recognized personal fields that wrote a text', () => {
+  it('counts who the records point at besides, of a masking of the recognized personal fields, where someone writes a text', () => {
+    const description = { name: 'Description', type: 'textarea' };
+    const lookups = [
+      { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+      { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
+    ];
     const cases: ObjectToVerify = {
       objectApiName: 'Case',
-      described: {
-        fields: [
-          { name: 'Description', type: 'textarea' },
-          { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
-          { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
-        ],
-        childRelationships: [],
-      },
+      described: { fields: [description, ...lookups], childRelationships: [] },
       masked: ['Id', 'Description'],
       slices: [200, 200],
     };
@@ -65,7 +63,13 @@ describe('verificationRequests', () => {
       verificationRequests(objects, { everyone: true }) - verificationRequests(objects);
     // Of each two hundred, past the cases themselves: their roles, their contacts and their owners.
     expect(besides(cases)).toBe(2 * 3);
-    expect(besides({ ...cases, masked: ['Id', 'Rank__c'] })).toBe(0);
+    // Of a masking that wrote none of its texts too: they may name them.
+    expect(besides({ ...cases, masked: ['Id', 'Rank__c'] })).toBe(2 * 3);
+    // A text the org composes says nothing of its own.
+    const composed = { ...description, createable: false, updateable: false };
+    expect(
+      besides({ ...cases, described: { fields: [composed, ...lookups], childRelationships: [] } }),
+    ).toBe(0);
     // One a role ties to a case may be past the filter of the contacts masked.
     const people = invoices({
       objectApiName: 'Contact',

@@ -42,6 +42,7 @@ import { historyHoldsValues } from '@sandforge/shared';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { articleReads } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { MAX_SELECT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { readOnce } from '../../core/connection/readOnce.js';
 import {
   readFieldDefinitions,
@@ -321,9 +322,35 @@ function quoted(names: readonly string[]): string {
   return names.map((name) => `'${name}'`).join(', ');
 }
 
-/** The lines of `of` that hold a value of its fields: its statement from `FROM` on. */
-function linesOf(of: Pick<HistoryOfObject, 'historyObject' | 'parentField' | 'names'>): string {
-  return `FROM ${of.historyObject} WHERE Field IN (${quoted(of.names)})`;
+/**
+ * The names one statement reads the lines of: all of them, or as many as leave
+ * its URI room for two hundred ids. A masking of everything names each text of
+ * one line of its object, a few hundred on a wide one, and the org refuses a
+ * statement for its length.
+ */
+export function namesPerStatement(names: readonly string[]): string[][] {
+  const groups: string[][] = [];
+  let length = Infinity;
+  for (const name of names) {
+    const cost = uriLength(`'${name}', `);
+    if (length + cost > MAX_SELECT_URI_CHARS) {
+      groups.push([]);
+      length = 0;
+    }
+    groups.at(-1)!.push(name);
+    length += cost;
+  }
+  return groups;
+}
+
+/**
+ * The lines of `of` that hold a value of its fields: its statements from
+ * `FROM` on, one as a rule ({@link namesPerStatement}), no line in two.
+ */
+function linesOf(of: Pick<HistoryOfObject, 'historyObject' | 'parentField' | 'names'>): string[] {
+  return namesPerStatement(of.names).map(
+    (names) => `FROM ${of.historyObject} WHERE Field IN (${quoted(names)})`,
+  );
 }
 
 /**
@@ -361,10 +388,16 @@ export async function countHistoryLines(
 ): Promise<{ rows: number; atLeast?: true }> {
   if (of.names.length === 0) return { rows: 0 };
   const { ids, atLeast } = await idsToCount(org, objectApiName, records);
-  if (ids === undefined) return { rows: await org.count(`SELECT COUNT() ${linesOf(of)}`) };
+  const lines = linesOf(of);
   let rows = 0;
+  if (ids === undefined) {
+    for (const each of lines) rows += await org.count(`SELECT COUNT() ${each}`);
+    return { rows };
+  }
   for (const list of idLists(ids)) {
-    rows += await org.count(`SELECT COUNT() ${linesOf(of)} AND ${of.parentField} IN (${list})`);
+    for (const each of lines) {
+      rows += await org.count(`SELECT COUNT() ${each} AND ${of.parentField} IN (${list})`);
+    }
   }
   return atLeast ? { rows, atLeast: true } : { rows };
 }
@@ -649,10 +682,10 @@ export async function purgeHistoryLines(
     }
     const records = ids.slice(at, at + RECORDS_PER_CALL);
     const [list] = idLists(records);
-    const where = `${linesOf(of)} AND ${of.parentField} IN (${list})`;
-    let lines: string[];
+    const wheres = linesOf(of).map((each) => `${each} AND ${of.parentField} IN (${list})`);
+    let lines: string[] = [];
     try {
-      lines = await org.ids(`SELECT Id ${where}`);
+      for (const where of wheres) lines = lines.concat(await org.ids(`SELECT Id ${where}`));
     } catch (err: unknown) {
       if (stop()) {
         purged.notReached = ids.slice(at);
@@ -662,7 +695,7 @@ export async function purgeHistoryLines(
       continue;
     }
     // Their read, their deletes, and the count of what is left.
-    const calls = 2 + Math.ceil(lines.length / RECORDS_PER_CALL);
+    const calls = 2 * wheres.length + Math.ceil(lines.length / RECORDS_PER_CALL);
     purged.mostPerCall = Math.max(purged.mostPerCall, calls);
     // A record holds as many lines as its fields changed: a stop is heard
     // before each call, and the lines left are read again.
@@ -705,7 +738,9 @@ export async function purgeHistoryLines(
     // Once each delete was answered, no more is left than what none of them deleted.
     let left = lines.length - gone;
     try {
-      left = await org.count(`SELECT COUNT() ${where}`);
+      let counted = 0;
+      for (const where of wheres) counted += await org.count(`SELECT COUNT() ${where}`);
+      left = counted;
     } catch (err: unknown) {
       if (unanswered) {
         noteUnread(purged.unread, records, err);

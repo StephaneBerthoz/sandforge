@@ -4644,7 +4644,7 @@
     "automatic": {
       "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: the personal fields found on the objects the other templates mask, on the tasks and the events, and on the objects where the org classifies a field.",
       "name": "Recognized personal fields (automatic)",
-      "description": "Masks what SandForge recognizes as personal on the objects of the run, read from the org at Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, websites, the fields the org classifies, long texts and the subjects of tasks, events and cases (Redact). Another one-line text and a field it does not recognize keep their values.",
+      "description": "Masks what SandForge recognizes as personal on the objects of the run, read from the org at Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, websites, the fields the org classifies, long texts and the subjects of tasks, events, cases and emails (Redact). Another text of one line loses only what proves to be personal data; an External ID, a unique field and a field it does not recognize keep their values.",
       "rules_one": "{{count}} rule read from this org, on {{objects}}",
       "rules_other": "{{count}} rules read from this org, on {{objects}}",
       "rulesKept_one": "{{count}} rule of the run that stopped, kept with where it stopped, on {{objects}}: only its resume masks with it",
@@ -4653,6 +4653,8 @@
       "unseen": "A field that field-level security hides from you is not read, so not masked.",
       "hidden": "Classified by the org, hidden from you, not masked: {{fields}}.",
       "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), left as they are: {{fields}}. Unticked, the record would say they chose otherwise.",
+      "keysLeft": "Texts of one line a write finds records by (an External ID, a unique field), left as they are whatever they hold: {{fields}}. Verifying the masking looks there for the names and the contact points it replaced.",
+      "encryptedLeft": "Encrypted texts the org shows you masked, left as they are: {{fields}}. Give the connected user View Encrypted Data to have them read.",
       "hiddenNames": "Names of people hidden from you: {{fields}}. They are not masked, and a text may still say them. Give the connected user Read and Edit access to them (field-level security, in a permission set) to have them masked, and looked for in the texts.",
       "unwritable": "Personal, but no run may write them: {{fields}}.",
       "objectUnread": "{{object}} not read: {{message}}",
@@ -4907,7 +4909,7 @@
       "cleanMasked": "No value left in the fields the run masked: every record kept was read, and none holds in them a value it held before.",
       "cleanRecords": "No value left in the records masked: every one kept was read, and no value looked for was found in one.",
       "left": "Values left: records still hold a value they held before the masking, in a field or in their field history.",
-      "incomplete": "Incomplete: no value was found left, but some records were not read, no copy of them was kept, the name of someone they point at could not be read, or the run did not say all it left."
+      "incomplete": "Incomplete: no value was found left, but some records or fields were not read, no copy of them was kept, the name of someone they point at could not be read, or the run did not say all it left."
     },
     "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Not looked for: the name of {{formatted}} person of {{object}} that the {{from}} records point at, which could not be read ({{code}}).",
@@ -4933,6 +4935,7 @@
     "idsFirst": "First records:",
     "openRecord": "Open {{object}} {{id}} in {{org}}",
     "unseen": "{{object}}: not compared, the org no longer shows {{fields}} to the user SandForge connects as, or shows them masked without View Encrypted Data.",
+    "textsNotRead": "{{object}}: {{fields}} not read: the org shows them masked without View Encrypted Data. No value was looked for there.",
     "notRead": "{{object}}: records not read, the org refused the read ({{code}}).",
     "notHere": "{{object}}: the values this masking wrote over are not on this host, so there is nothing to compare its records with. Verify it from a window on the host where the masking ran.",
     "damaged": "{{object}}: the file of the values this masking wrote over no longer gives them all back, and those records were not compared ({{code}}).",

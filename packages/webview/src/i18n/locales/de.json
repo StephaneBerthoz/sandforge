@@ -4644,7 +4644,7 @@
     "automatic": {
       "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: die personenbezogenen Felder, die auf den Objekten, die die anderen Vorlagen maskieren, auf den Aufgaben und Ereignissen und auf den Objekten, in denen die Org ein Feld klassifiziert, gefunden werden.",
       "name": "Erkannte personenbezogene Felder (automatisch)",
-      "description": "Maskiert, was SandForge auf den Objekten des Laufs als personenbezogen erkennt, bei Vorschau und Anwenden aus der Org gelesen: Namen von Personen und Firmen, E-Mails, Telefonnummern, Adressen, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und die Betreffzeilen von Aufgaben, Ereignissen und Kundenvorgängen (Schwärzen). Ein anderer einzeiliger Text und ein nicht erkanntes Feld behalten ihren Wert.",
+      "description": "Maskiert, was SandForge auf den Objekten des Laufs als personenbezogen erkennt, bei Vorschau und Anwenden aus der Org gelesen: Namen von Personen und Firmen, E-Mails, Telefonnummern, Adressen, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und die Betreffzeilen von Aufgaben, Ereignissen, Kundenvorgängen und E-Mails (Schwärzen). Ein anderer einzeiliger Text verliert nur, was sich als personenbezogen erweist; eine externe ID, ein eindeutiges Feld und ein nicht erkanntes Feld behalten ihren Wert.",
       "rules_one": "{{count}} Regel aus dieser Org gelesen, auf {{objects}}",
       "rules_other": "{{count}} Regeln aus dieser Org gelesen, auf {{objects}}",
       "rulesKept_one": "{{count}} Regel des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Nur seine Fortsetzung maskiert damit",
@@ -4653,6 +4653,8 @@
       "unseen": "Ein Feld, das die Sicherheit auf Feldebene vor Ihnen verbirgt, wird nicht gelesen und daher nicht maskiert.",
       "hidden": "Von der Org klassifiziert, für Sie verborgen, nicht maskiert: {{fields}}.",
       "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), unverändert gelassen: {{fields}}. Wären sie deaktiviert, würde der Datensatz eine andere Entscheidung angeben.",
+      "keysLeft": "Einzeilige Texte, über die ein Schreibvorgang Datensätze findet (eine externe ID, ein eindeutiges Feld), unverändert gelassen, was immer sie enthalten: {{fields}}. Die Überprüfung der Maskierung sucht dort nach den Namen und Kontaktdaten, die sie ersetzt hat.",
+      "encryptedLeft": "Verschlüsselte Texte, die die Org Ihnen nur maskiert zeigt, unverändert gelassen: {{fields}}. Geben Sie dem verbundenen Benutzer „Verschlüsselte Daten anzeigen“ (View Encrypted Data), damit sie gelesen werden.",
       "hiddenNames": "Für Sie verborgene Namen von Personen: {{fields}}. Sie werden nicht maskiert, und ein Text kann sie noch enthalten. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff darauf (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie maskiert und in den Texten gesucht werden.",
       "unwritable": "Personenbezogen, aber kein Lauf darf sie schreiben: {{fields}}.",
       "objectUnread": "{{object}} nicht gelesen: {{message}}",
@@ -4907,7 +4909,7 @@
       "cleanMasked": "Kein Wert übrig in den Feldern, die der Lauf maskiert hat: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält darin einen Wert, den er vorher hatte.",
       "cleanRecords": "Kein Wert übrig in den maskierten Datensätzen: Jeder aufbewahrte wurde gelesen, und in keinem wurde ein gesuchter Wert gefunden.",
       "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
-      "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, der Name einer Person, auf die sie verweisen, konnte nicht gelesen werden, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
+      "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze oder Felder wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, der Name einer Person, auf die sie verweisen, konnte nicht gelesen werden, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
     },
     "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Nicht gesucht: der Name von {{formatted}} Person aus {{object}}, auf die Datensätze von {{from}} verweisen. Er konnte nicht gelesen werden ({{code}}).",
@@ -4933,6 +4935,7 @@
     "idsFirst": "Erste Datensätze:",
     "openRecord": "{{object}} {{id}} in {{org}} öffnen",
     "unseen": "{{object}}: nicht verglichen, die Org zeigt {{fields}} dem Benutzer, mit dem sich SandForge verbindet, nicht mehr, oder ohne „Verschlüsselte Daten anzeigen“ (View Encrypted Data) nur maskiert.",
+    "textsNotRead": "{{object}}: {{fields}} nicht gelesen: Die Org zeigt sie ohne „Verschlüsselte Daten anzeigen“ (View Encrypted Data) nur maskiert. Dort wurde kein Wert gesucht.",
     "notRead": "{{object}}: Datensätze nicht gelesen, die Org hat das Lesen verweigert ({{code}}).",
     "notHere": "{{object}}: Die Werte, die diese Maskierung überschrieben hat, liegen nicht auf diesem Host, es gibt also nichts, womit sich die Datensätze vergleichen lassen. Prüfen Sie sie in einem Fenster auf dem Host, auf dem die Maskierung lief.",
     "damaged": "{{object}}: Die Datei mit den Werten, die diese Maskierung überschrieben hat, gibt nicht mehr alle zurück, und diese Datensätze wurden nicht verglichen ({{code}}).",

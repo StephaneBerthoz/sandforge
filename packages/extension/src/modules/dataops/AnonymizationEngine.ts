@@ -23,10 +23,12 @@ import {
 } from '../autopilot/SmartAnonymizer.js';
 import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { addressOfASender, namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
+import { isLookedForInOneLine, readsAsOneLine } from './oneLineTextsInPlace.js';
 import { ownNamesOf } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
 import { numberAsTyped } from './madeUpNumbers.js';
 import { madeUpSender } from './senderNames.js';
+import { redactShortText } from './shortTextRedaction.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
 import type { RuleOnItsField } from './fieldTakes.js';
@@ -105,6 +107,20 @@ function knownValuesOf(
         field,
       },
     ];
+  });
+}
+
+/** The web addresses of a record that its rules empty, a website or a profile. */
+function emptiedLinksOf(
+  original: Readonly<Record<string, unknown>>,
+  masked: Readonly<Record<string, unknown>>,
+  rules: readonly RuleOnItsField[],
+): KnownValue[] {
+  return rules.flatMap(({ fieldApiName: field, takes }) => {
+    const value = original[field];
+    return takes?.type === 'url' && typeof value === 'string' && masked[field] === null
+      ? [{ original: value, masked: null, field }]
+      : [];
   });
 }
 
@@ -365,10 +381,11 @@ export class AnonymizationEngine {
       }
       if (redacted.length > 0) {
         const known = knownValuesOf(record, copy, rules, this.everything);
+        const emptied = emptiedLinksOf(record, copy, rules);
         for (const rule of redacted) {
           const read = record[rule.fieldApiName];
           const length = lengths?.get(rule.fieldApiName);
-          const written = this.applyRedact(read, rule, known, length, around);
+          const written = this.applyRedact(read, rule, known, length, around, emptied);
           // Two texts apart by a name or a number alone are one once it is redacted.
           copy[rule.fieldApiName] = rule.takes?.unique
             ? this.apartFor(rule).of(rule, read, written, this.everything, !this.ahead)
@@ -705,23 +722,36 @@ export class AnonymizationEngine {
    *   is never cut shorter than it was read.
    * @param names - The names of the people the record points at, its own
    *   among them; absent, its own is read from `known`.
+   * @param emptied - The web addresses the run empties on the record, looked
+   *   for in its texts of one line.
    */
   private applyRedact(
     value: unknown,
-    rule: DataOpsAnonymizationRule,
+    rule: RuleOnItsField,
     known: readonly KnownValue[],
     length?: number,
     names?: NamesAround,
+    emptied: readonly KnownValue[] = [],
   ): unknown {
     if (typeof value !== 'string') return value;
-    return redactText(value, {
+    const options = {
       known,
       names: names ?? ownNamesOf(known),
-      digest: (input) => this.keyedDigest(input, rule),
-      addressOf: (address, drawn) => this.registryFor(rule).addresses.of(address, drawn),
-      machines: this.everything,
+      digest: (input: string) => this.keyedDigest(input, rule),
+      addressOf: (address: string, drawn: string) =>
+        this.registryFor(rule).addresses.of(address, drawn),
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
-    });
+    };
+    // A text of one line holds codes more often than sentences: read by the
+    // shapes a long one is, an order number became a phone number.
+    return this.everything && readsAsOneLine(rule)
+      ? redactShortText(value, {
+          ...options,
+          known: known.filter(({ field }) => isLookedForInOneLine(field)),
+          addresses: emptied,
+          field: rule.fieldApiName,
+        })
+      : redactText(value, { ...options, machines: this.everything });
   }
 
   /** HMAC over `input`, keyed by the rule salt when set and the instance key otherwise. */

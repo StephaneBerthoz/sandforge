@@ -1358,10 +1358,12 @@ mask:
   in gave with their own address in any record's text. Under target wins, or
   newest wins where the target's change is the later, the run keeps the old
   text, and the simulation lists these texts in conflict at every run
-  ([Personal data anonymized](sync.md#what-a-run-writes)). DataOps masks in place and reads no
-  short text so: its verification looks for the full names a masking
-  anonymized in every record it reads (see [Verifying a
-  masking](#verifying-a-masking))
+  ([Personal data anonymized](sync.md#what-a-run-writes)). Since 1.96.0 a
+  masking in place by the recognized personal fields (automatic) reads the
+  same texts by the same rules, `Visit of Jane Doe` on a custom record among
+  them (see below). A template's own rules read the fields they name and no
+  other: the verification of such a masking looks in the other texts too (see
+  [Verifying a masking](#verifying-a-masking))
 - **Person accounts.** On the accounts of an org with person accounts, a
   template masks a person account's own fields as it masks a contact's: each
   of its Contact rules applies to the field the person account holds it in
@@ -1411,7 +1413,8 @@ mask:
   every part of
   an address (street, city, state, postal code, country, its coordinates),
   a birthdate under another name, the long texts and, since 1.96.0, the subject
-  of a task, an event or a case, a text its API name gives to a phone or an
+  of a task, an event, a case or an email, every other text of one line (see
+  below), a text its API name gives to a phone or an
   email address (`Tel__c`, `SMS_Number__c`), whatever the last records show in
   it, and a phone, a social security, a passport, a
   card or a bank account number held in a Number field ([which
@@ -1430,6 +1433,23 @@ mask:
   they chose otherwise: an opt-out or another refusal, in English or in French,
   and a checkbox the org alone classifies that speaks of a consent or an
   objection. The card and the command line name those.
+  **The texts of one line** no rule above names -- the name of an opportunity,
+  of a contract or of a custom record, a title, a reference, the place of an
+  event, an encrypted field the user reads in clear -- each take a Redact rule too,
+  listed with the others, which reads them as the short texts of a copy are
+  read (see above): the full names of the people the record points at, its own
+  names, an email address, a phone number, an IBAN or a card are replaced
+  where they stand, and an order number, a product's reference or a code
+  stays. A record where it finds nothing is not written. The subject of a
+  task, an event, a case or an email is read as the long text below it, one
+  that holds an address or a number in the last records among them: it is
+  no longer replaced whole. A text a write finds records by, an External ID or
+  a unique field, is left as it is whatever it holds, and named before the run
+  (`keysLeft` of `automatic` under `--json`), unless the org classifies it. So
+  is an encrypted one the org shows the connected user masked
+  (`encryptedLeft`): give that user View Encrypted Data to have it read. A
+  company is looked for in the texts of its own record alone: `Acme - 1200
+  lamps` stays on an opportunity whose account is renamed.
   The Id, the lookups, the other checkboxes, the
   dates the platform stamps, the amounts and what the org computes stay as
   they are. The card lists the rules once read, each `Object.Field` with its
@@ -1461,7 +1481,8 @@ mask:
   them masks the other objects, theirs named as fields no run may write.
   The command line's `--object` names another object. **The org's other objects
   are named, not masked**: those that hold records and a personal field this
-  masking covers, an invoice with an address, the comments of a case, the
+  masking covers, an invoice with an address, the comments of a case, or a text
+  of one line on records tied to a contact or a lead, the name of an asset, the
   largest first with the org's own figures of their records, before the run and
   as it ends (`otherObjects`, `otherObjectsNotRead` and `otherObjectsUnread` of
   `automatic` under `--json`), with the line that masks one,
@@ -1484,7 +1505,9 @@ mask:
   kept ones beside **Resume where it stopped**, under those of the day, and each
   confirmation names the fields its own act overwrites. A resume says, before you
   confirm it, the fields personal in the org since that run began, which it
-  leaves as they are and a new run masks; it says them again as it ends
+  leaves as they are and a new run masks, with the texts it reads for names and a
+  new run would replace whole, a job title classified as personal since; it says
+  them again as it ends
   (`recognizedSince` in `--json`), and so does the verification of that
   masking, whose verdict then speaks of the fields it masked alone. It is listed by
   `sandforge dataops templates`, run with `--template tpl-auto-personal` or
@@ -2327,8 +2350,10 @@ those values. It writes nothing.
   read from the values it kept, on this machine. Of a masking by the
   recognized personal fields (automatic), since 1.96.0, the verification also
   looks for the people its records point at and it did not mask, the contact
-  of a case masked without the contacts, the user who owns it, in the texts
-  the masking wrote alone: it reads their names in the org, in requests
+  of a case masked without the contacts, the user who owns it, in every text
+  field someone writes, the ones no rule of the masking names among them: a
+  name in one of those is counted, whenever it came there, and one typed since
+  in a text the masking wrote is not. It reads their names in the org, in requests
   counted with its others, and ends incomplete, saying how many and of which
   object, where the org does not give some. Of a masking by any other
   template, it reads nobody more. Since 1.96.0 a full name is found as a copy
@@ -2418,7 +2443,9 @@ those values. It writes nothing.
   past the bound or because the org refused the read, which is named by its
   code, or that the backup's file no longer gives back (`SNAPSHOT_DAMAGED`);
   the masked fields the org no longer shows the user, or shows masked, an
-  encrypted field read without View Encrypted Data; of a set, the slices
+  encrypted field read without View Encrypted Data; the encrypted fields no
+  rule names that the org shows masked, where no value could be looked for
+  (`textsNotRead`), which leave the verification incomplete; of a set, the slices
   restored since, whose values are back on purpose, the slices never backed up,
   and the records created during the run that no slice kept; of a set stopped
   before its end, open or given up, per object, the records no slice reached
@@ -2436,7 +2463,7 @@ those values. It writes nothing.
   for found in one; values left, in a
   field, elsewhere in the record, in the field history or in the feed; or
   incomplete,
-  nothing found left but records or the history not read, records no copy was
+  nothing found left but records, fields or the history not read, records no copy was
   kept of, a set of slices stopped before its end, or a run that did not say
   all it left. Every value compared still there says the run wrote nothing, or
   the backup was restored since. Whatever the verdict, a line beside it says

@@ -36,6 +36,36 @@ describe('maskingPage', () => {
     expect((await maskingPage(short.conn, 'Contact', 'Id', 2, undefined)).truncated).toBe(false);
   });
 
+  it('reads an object of eight hundred texts in groups of columns, none longer than the org takes, each row whole', async () => {
+    const fields = Array.from({ length: 800 }, (_, n) => `Reference_Of_The_Line_${n}__c`);
+    const rows = [1, 2, 3].map((n) => ({
+      Id: idOf(n),
+      ...Object.fromEntries(fields.map((field) => [field, `${field} of ${n}`])),
+    }));
+    const asked: string[] = [];
+    const conn = {
+      query: async (soql: string) => {
+        asked.push(soql);
+        const [, select] = /^SELECT (.+?) FROM /.exec(soql)!;
+        const named = select!.split(', ');
+        const some = / Id IN \(/.test(soql) ? rows.filter(({ Id }) => soql.includes(Id)) : rows;
+        const records = some
+          .slice(0, 2)
+          .map((row) =>
+            Object.fromEntries(named.map((n) => [n, (row as Record<string, unknown>)[n]])),
+          );
+        return { records, done: true, totalSize: records.length };
+      },
+      queryMore: vi.fn(),
+    } as unknown as PagedReads;
+
+    const page = await maskingPage(conn, 'Contact', ['Id', ...fields].join(', '), 2, undefined);
+
+    expect(page).toEqual({ records: rows.slice(0, 2), truncated: true });
+    expect(asked.length).toBeGreaterThan(1);
+    for (const soql of asked) expect(encodeURIComponent(soql).length).toBeLessThan(14_000);
+  });
+
   it('reads the archived tasks with the others, the deleted ones left out', async () => {
     const { conn, query } = orgOf([]);
 

@@ -4,7 +4,8 @@
  *
  * It masks the objects the templates that ship mask, the tasks and the events
  * of these people, and those the org classifies a field of. An invoice with an
- * address, a comment on a case kept theirs, and nothing said so. They are
+ * address, a comment on a case kept theirs, and nothing said so; nor of an
+ * asset or a visit named for the contact it is tied to. They are
  * named, never taken in unasked: a package keeps its settings in a long text
  * of an object of its own, which a masking would rewrite.
  *
@@ -18,11 +19,13 @@ import type { AutomaticMaskingPlan, OtherPersonalObject } from '@sandforge/share
 import { NO_FIGURES } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { CONTACT } from '../../core/common/platformRecords.js';
 import { writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import { everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import { isNeverChanged } from './neverChanged.js';
+import { textsOfOneLine } from './oneLineTextsInPlace.js';
 import { detectPersonalData } from './personalDataFields.js';
 import type { InventoryDetector } from './PersonalDataInventory.js';
 import type { OrgSession } from './RecordRemoval.js';
@@ -109,9 +112,10 @@ export async function otherPersonalObjects(
 }
 
 /**
- * Whether an object has a field a masking of everything recognized would give
- * a rule, by its describe alone: no record of it is read. Undefined when the
- * org would not describe it.
+ * Whether an object has a personal field a masking of everything recognized
+ * would give a rule, or a text of one line it would read beside a lookup at a
+ * contact or a lead, whom it may name. By its describe alone: no record of it
+ * is read. Undefined when the org would not describe it.
  */
 async function holdsAPersonalField(
   conn: Pick<OrgSession, 'describe'>,
@@ -122,9 +126,13 @@ async function holdsAPersonalField(
     const { name, fields } = describedObjectSchema.parse(await conn.describe(objectApiName));
     if (fields.length === 0) return undefined;
     const named = detectPersonalData(detector, name, fields);
-    return everyPersonalField(name, fields, named).some(
-      (found) => suggestMaskingRule(found) !== undefined,
+    const personal = everyPersonalField(name, fields, named);
+    if (personal.some((found) => suggestMaskingRule(found) !== undefined)) return true;
+    const tied = fields.some(({ referenceTo = [] }) =>
+      referenceTo.some((to) => to === CONTACT || to === 'Lead'),
     );
+    const already = personal.map(({ field }) => field.name);
+    return tied && textsOfOneLine(name, fields, already, () => []).read.length > 0;
   } catch {
     return undefined;
   }

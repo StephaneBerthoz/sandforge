@@ -4644,7 +4644,7 @@
     "automatic": {
       "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: os campos pessoais encontrados nos objetos que os outros modelos mascaram, nas tarefas e nos eventos, e nos objetos onde a org classifica um campo.",
       "name": "Campos pessoais reconhecidos (automático)",
-      "description": "Mascara o que o SandForge reconhece como pessoal nos objetos da execução, lido da org na pré-visualização e ao aplicar: nomes de pessoas e de empresas, e-mails, telefones, endereços, datas de nascimento, sites, os campos que a org classifica, os textos longos e os assuntos de tarefas, eventos e casos (Censurar). Outro texto de uma linha e um campo que ele não reconhece mantêm seu valor.",
+      "description": "Mascara o que o SandForge reconhece como pessoal nos objetos da execução, lido da org na pré-visualização e ao aplicar: nomes de pessoas e de empresas, e-mails, telefones, endereços, datas de nascimento, sites, os campos que a org classifica, os textos longos e os assuntos de tarefas, eventos, casos e e-mails (Censurar). Outro texto de uma linha perde só o que se mostra ser um dado pessoal; um ID externo, um campo único e um campo que ele não reconhece mantêm seu valor.",
       "rules_one": "{{count}} regra lida desta org, em {{objects}}",
       "rules_other": "{{count}} regras lidas desta org, em {{objects}}",
       "rulesKept_one": "{{count}} regra da execução interrompida, guardada com o ponto onde parou, em {{objects}}: só a sua retomada mascara com ela",
@@ -4653,6 +4653,8 @@
       "unseen": "Um campo que a segurança em nível de campo oculta de você não é lido, portanto não é mascarado.",
       "hidden": "Classificados pela org, ocultos para você, não mascarados: {{fields}}.",
       "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), deixadas como estão: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
+      "keysLeft": "Textos de uma linha pelos quais uma gravação encontra registros (um ID externo, um campo único), deixados como estão, contenham o que contiverem: {{fields}}. A verificação do mascaramento procura neles os nomes e os dados de contato que ele substituiu.",
+      "encryptedLeft": "Textos criptografados que a org mostra mascarados para você, deixados como estão: {{fields}}. Dê ao usuário conectado a permissão Ver dados criptografados para que sejam lidos.",
       "hiddenNames": "Nomes de pessoas ocultos para você: {{fields}}. Eles não são mascarados, e um texto ainda pode contê-los. Dê ao usuário conectado acesso de leitura e edição a eles (segurança em nível de campo, em um conjunto de permissões) para que sejam mascarados e procurados nos textos.",
       "unwritable": "Pessoais, mas nenhuma execução pode gravá-los: {{fields}}.",
       "objectUnread": "{{object}} não lido: {{message}}",
@@ -4907,7 +4909,7 @@
       "cleanMasked": "Nenhum valor restante nos campos que a execução mascarou: cada registro guardado foi lido, e nenhum contém neles um valor que tinha antes.",
       "cleanRecords": "Nenhum valor restante nos registros mascarados: cada um dos guardados foi lido, e em nenhum foi encontrado um valor procurado.",
       "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento, em um campo ou no seu histórico de campos.",
-      "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada, o nome de alguém para quem eles apontam não pôde ser lido, ou a execução não informou tudo o que deixou."
+      "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros ou campos que não foram lidos, ou registros dos quais nenhuma cópia foi guardada, o nome de alguém para quem eles apontam não pôde ser lido, ou a execução não informou tudo o que deixou."
     },
     "totals": "Guardados: {{kept}} · Verificados: {{verified}} · Sumidos desde então: {{gone}} · Não lidos: {{notRead}} · Solicitações: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Não procurado: o nome de {{formatted}} pessoa de {{object}} para a qual apontam os registros de {{from}}, que não pôde ser lido ({{code}}).",
@@ -4933,6 +4935,7 @@
     "idsFirst": "Primeiros registros:",
     "openRecord": "Abrir {{object}} {{id}} em {{org}}",
     "unseen": "{{object}}: não comparados, a org não mostra mais {{fields}} ao usuário com que o SandForge se conecta, ou os mostra mascarados, sem a permissão Ver dados criptografados.",
+    "textsNotRead": "{{object}}: {{fields}} não lidos: a org os mostra mascarados, sem a permissão Ver dados criptografados. Nenhum valor foi procurado neles.",
     "notRead": "{{object}}: registros não lidos, a org recusou a leitura ({{code}}).",
     "notHere": "{{object}}: os valores que este mascaramento sobrescreveu não estão neste host, então não há com que comparar os registros. Verifique-o em uma janela no host em que o mascaramento foi executado.",
     "damaged": "{{object}}: o arquivo dos valores que este mascaramento sobrescreveu não os devolve mais todos, e esses registros não foram comparados ({{code}}).",

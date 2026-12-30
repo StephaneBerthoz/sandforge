@@ -73,10 +73,22 @@ describe('the lines of a verification', () => {
         'another run of it masks them: verify the snapshot of that run, as this one stays incomplete',
     );
     expect(lines.at(-1)).toBe(
-      'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
-        'the name of someone they point at could not be read, or the run did not say all it left.',
+      'Incomplete: no value was found left, but records or fields were not read, no copy of them ' +
+        'was kept, the name of someone they point at could not be read, or the run did not say all it left.',
     );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not masked by this run');
+  });
+
+  it('name the texts the org shows masked, where no value was looked for', () => {
+    const [object] = VERIFICATION.objects;
+    const lines = verificationLines({
+      ...VERIFICATION,
+      objects: [{ ...object!, textsNotRead: ['Secret__c', 'Known_As__c'] }],
+    });
+    expect(lines).toContain(
+      '    not read, shown masked without View Encrypted Data: Secret__c, Known_As__c. No value was looked for there',
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('No value was looked for');
   });
 
   it('name the objects whose feed was not read, the org not following them now, and how to read it', () => {

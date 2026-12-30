@@ -26,8 +26,9 @@
  *   character, where the digest does not fit the field;
  * - a long text: Redact, the emails, phone numbers, identifiers and the
  *   record's own masked names it holds replaced where they stand, the rest of
- *   the text kept; so is the one line that says what a task, an event or a
- *   case is about;
+ *   the text kept; so is the one line that says what a task, an event, a case
+ *   or an email is about, and each other text of one line a masking of
+ *   everything recognized reads (`oneLineTextsInPlace.ts`);
  * - a person's number held as a number, in a template of everything
  *   recognized: Fake, which writes a made-up number of the field's own;
  * - a checkbox that says something of a person: Nullify, which unticks it, as
@@ -49,6 +50,7 @@ import type { SuggestedMaskingRule } from '@sandforge/shared';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
 import { HASH_LENGTH } from './methodsThatDo.js';
+import { ONE_LINE_PATTERN, isOneLine } from './oneLineTextsInPlace.js';
 import type { PersonalDataField } from './personalDataFields.js';
 
 /** Characters of a postal code a rule keeps: a French département, the region of a US ZIP code. */
@@ -181,8 +183,9 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
   }
   if (found.personalNumber === true) return { ruleType: 'fake' };
 
-  // What an activity or a case is about, typed in one line, over a list or not.
-  if (pattern === 'free_text' && (type === 'combobox' || type === 'string')) {
+  // What an activity, a case or an email is about, and any other text of one
+  // line a masking of everything reads, typed over a list or not.
+  if (pattern === ONE_LINE_PATTERN || (pattern === 'free_text' && isOneLine(type))) {
     return { ruleType: 'redact' };
   }
   if (DATE_TYPES.has(type) || PICKED_TYPES.has(type) || NUMBER_TYPES.has(type)) return emptied;

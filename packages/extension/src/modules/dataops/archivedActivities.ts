@@ -14,6 +14,7 @@ import { articleReads, isArticleVersionObject } from '../../core/common/articleR
 import { ARCHIVED_ACTIVITIES } from '../../core/common/archivedObjects.js';
 import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
+import { readColumnsApart } from '../../core/common/wideRead.js';
 
 /** What a read through the recycle bin keeps to: the live rows. */
 export const LIVE_ROWS = 'IsDeleted = false';
@@ -162,13 +163,35 @@ function liveById(objectApiName: string, soql: string): string {
   return archivesRows(objectApiName) ? `${soql} AND ${LIVE_ROWS}` : soql;
 }
 
-/** The rows a statement ending with its `Id IN` condition names, the archived ones among them. */
+/** The stamp a masking reads a record again with, to tell whether someone wrote it since. */
+const LAST_MODIFIED = 'LastModifiedDate';
+
+/** A statement whose select list names {@link LAST_MODIFIED}. */
+const NAMES_THE_STAMP = /^SELECT [\w., ]*\bLastModifiedDate\b[\w., ]* FROM /i;
+
+/**
+ * The rows a statement ending with its `Id IN` condition names, the archived
+ * ones among them. Its fields go in column groups where one statement takes
+ * too few of them (`wideRead`): a masking of everything names each text of
+ * one line of its object, a few hundred on a wide one. A row read with its
+ * stamp is held to one write.
+ */
 export function rowsById(
   conn: PagedReads,
   objectApiName: string,
   soql: string,
 ): Promise<Array<Record<string, unknown>>> {
-  return queryAll(throughArchive(conn, objectApiName), liveById(objectApiName, soql));
+  const reads = throughArchive(conn, objectApiName);
+  return readColumnsApart(
+    liveById(objectApiName, soql),
+    (statement) => queryAll<Record<string, unknown>>(reads, statement),
+    NAMES_THE_STAMP.test(soql)
+      ? {
+          stamp: LAST_MODIFIED,
+          ...(archivesRows(objectApiName) ? { idsWhere: LIVE_ROWS } : {}),
+        }
+      : undefined,
+  );
 }
 
 /** `query`, for the statements of a read by Id (`readRecordsById`): as {@link rowsById} reads. */

@@ -9,6 +9,7 @@ import {
   type PagedReads,
 } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import { readColumnsApart } from '../../core/common/wideRead.js';
 import { maskedRowsOf, throughArchive } from './archivedActivities.js';
 import { sliceStatement, type SliceBounds } from './slices/sliceStatement.js';
 
@@ -28,7 +29,10 @@ export const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
  * last row of the one before, whatever was written in between.
  * `queryAllBounded`, which the backup reads with, reads the page whole,
  * following the batches the org splits a wide one into, and says when it came
- * back full: only then can more rows follow.
+ * back full: only then can more rows follow. Fields past what one statement
+ * names are read in column groups (`wideRead`), those after the first by the
+ * ids of the page: a masking of everything names each text of one line, and an
+ * object of a few hundred made a statement the org refuses for its length.
  *
  * @param afterId - The last row of the page before, as {@link pageEnd} checked
  *   it: letters and digits only, so it goes into the statement as it is.
@@ -43,11 +47,17 @@ export async function maskingPage(
   where?: string,
 ): Promise<BoundedRecords<Record<string, unknown>>> {
   const rows = rowsOfTheRun(maskedRowsOf(objectApiName, where), afterId);
-  return queryAllBounded<Record<string, unknown>>(
-    throughArchive(conn, objectApiName),
+  const reads = throughArchive(conn, objectApiName);
+  let page: BoundedRecords<Record<string, unknown>> | undefined;
+  const records = await readColumnsApart(
     `SELECT ${fields} FROM ${objectApiName}${rows} ORDER BY Id LIMIT ${pageSize}`,
-    pageSize,
+    async (statement) => {
+      const read = await queryAllBounded<Record<string, unknown>>(reads, statement, pageSize);
+      page ??= read;
+      return read.records;
+    },
   );
+  return { records, truncated: page?.truncated ?? false };
 }
 
 /**

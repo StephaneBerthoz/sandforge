@@ -577,11 +577,32 @@ describe('verifyMasking', () => {
         { fieldApiName: 'Description', as: 'name', records: 1, ids: [CASE] },
       ]);
 
-      // Their name stays on their own record, and in the texts it does not mask.
-      const written = casesOf('Parcel of Noor Vance for the fair', { Subject: 'Jeanne Martinez' });
+      // Their name stays on their own record, which it did not mask.
+      const written = casesOf('Parcel of Noor Vance for the fair', { Subject: 'Noor Vance' });
       const clean = await verifyMasking(written, ofCases(), OPTIONS);
       expect(clean.verdict).toBe('clean');
       expect(clean).not.toHaveProperty('peopleNotRead');
+    });
+
+    it('counts their name in a text no rule of it names, beside one where it was replaced', async () => {
+      const beside = casesOf('Parcel of Noor Vance for the fair', { Subject: 'Jeanne Martinez' });
+      const left = await verifyMasking(beside, ofCases(), OPTIONS);
+      expect(left.verdict).toBe('left');
+      expect(left.objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE] },
+      ]);
+      // What the org composes changes with its parts: no one writes it.
+      const composed = casesOf('Parcel of Noor Vance for the fair', { Subject: 'Jeanne Martinez' });
+      const { describe } = composed;
+      composed.describe = async (name) => {
+        const described = (await describe(name)) as { fields: Array<{ name: string }> };
+        return {
+          fields: described.fields.map((f) =>
+            f.name === 'Subject' ? { ...f, createable: false, updateable: false } : f,
+          ),
+        };
+      };
+      expect((await verifyMasking(composed, ofCases(), OPTIONS)).verdict).toBe('clean');
     });
 
     it('takes a last name made up in place of theirs for no one’s, and counts one that came besides', async () => {
@@ -1135,6 +1156,21 @@ describe('verifyMasking', () => {
       expect(verified.objects[0]!.fieldsUnseen).toBeUndefined();
       expect(verified.verdict).toBe('left');
       expect(verified.totals.valuesLeft).toBe(1);
+    });
+
+    it('is named where no rule names it and the org shows it masked: no value was looked for there, and it is never clean', async () => {
+      const rows = maskedRows();
+      rows[ID_1]!.Secret__c = 'XXXXXtest';
+      const masked = orgOf(rows, { 'run-1-snapshot': KEPT }, { fields, viewsEncrypted: false });
+      const verified = await verifyMasking(masked, snapshotOf(KEPT), OPTIONS);
+      expect(verified.objects[0]!.textsNotRead).toEqual(['Secret__c']);
+      expect(verified.objects[0]!.fieldsUnseen).toBeUndefined();
+      expect(verified.verdict).toBe('incomplete');
+
+      const clear = orgOf(rows, { 'run-1-snapshot': KEPT }, { fields, viewsEncrypted: true });
+      const read = await verifyMasking(clear, snapshotOf(KEPT), OPTIONS);
+      expect(read.objects[0]!.textsNotRead).toBeUndefined();
+      expect(read.verdict).toBe('clean');
     });
   });
 

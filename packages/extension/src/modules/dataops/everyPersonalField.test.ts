@@ -510,6 +510,41 @@ describe('everyPersonalField', () => {
   });
 });
 
+describe('everyPersonalField on what an activity, a case or an email is about', () => {
+  const subject = field('Subject', 'string');
+  const readOf = (objectApiName: string, named: PersonalDataField[] = []) =>
+    everyPersonalField(objectApiName, [subject, field('Status', 'string')], named).map((d) => [
+      d.field.name,
+      d.pattern,
+      suggestMaskingRule(d)?.ruleType,
+    ]);
+
+  it('names the subject of an email as that of a task, an event and a case, as a text to read', () => {
+    for (const objectApiName of ['Task', 'Event', 'Case', 'EmailMessage', 'emailmessage']) {
+      expect(readOf(objectApiName), objectApiName).toEqual([['Subject', 'free_text', 'redact']]);
+    }
+    expect(readOf('Course__c')).toEqual([]);
+  });
+
+  it('reads it as a text where the last records hold an address or a number there, which replaced it whole that day alone', () => {
+    const byContent: PersonalDataField = {
+      field: subject,
+      classification: 'PII',
+      detectedBy: 'content',
+      pattern: 'email_content',
+    };
+    expect(readOf('EmailMessage', [byContent])).toEqual([['Subject', 'free_text', 'redact']]);
+    // On another object, what its values say of it stands.
+    expect(readOf('Course__c', [byContent])).toEqual([['Subject', 'email_content', 'fake']]);
+    // What the org says of it stands too.
+    const classified: PersonalDataField = {
+      ...byContent,
+      orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+    };
+    expect(readOf('EmailMessage', [classified])[0]![1]).toBe('email_content');
+  });
+});
+
 describe('everyPersonalField on a text named for a phone or an email address', () => {
   const texts = (...names: string[]) =>
     names.map((name): DescribedField => ({

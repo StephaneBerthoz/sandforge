@@ -4644,7 +4644,7 @@
     "automatic": {
       "unread": "Ses règles sont lues dans cette org à l’aperçu et dans la confirmation d’Appliquer : les champs personnels trouvés sur les objets que masquent les autres modèles, sur les tâches et les événements, et sur les objets où l’org classe un champ.",
       "name": "Champs personnels reconnus (automatique)",
-      "description": "Masque ce que SandForge reconnaît comme personnel sur les objets du run, lu dans l’org à l’aperçu et à l’application : noms de personnes et de sociétés, e-mails, téléphones, adresses, dates de naissance, sites web, champs que l’org classe, textes longs et objets des tâches, des événements et des requêtes (Caviarder). Un autre texte d’une ligne et un champ qu’il ne reconnaît pas gardent leur valeur.",
+      "description": "Masque ce que SandForge reconnaît comme personnel sur les objets du run, lu dans l’org à l’aperçu et à l’application : noms de personnes et de sociétés, e-mails, téléphones, adresses, dates de naissance, sites web, champs que l’org classe, textes longs et objets des tâches, des événements, des requêtes et des e-mails (Caviarder). Un autre texte d’une ligne ne perd que ce qui s’avère être une donnée personnelle ; un ID externe, un champ unique et un champ qu’il ne reconnaît pas gardent leur valeur.",
       "rules_one": "{{count}} règle lue dans cette org, sur {{objects}}",
       "rules_other": "{{count}} règles lues dans cette org, sur {{objects}}",
       "rulesKept_one": "{{count}} règle de l’exécution arrêtée, gardée avec l’endroit où elle s’est arrêtée, sur {{objects}} : seule sa reprise masque avec elle",
@@ -4653,6 +4653,8 @@
       "unseen": "Un champ que la sécurité au niveau du champ vous cache n’est pas lu, donc pas masqué.",
       "hidden": "Classés par l’org, cachés pour vous, non masqués : {{fields}}.",
       "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), laissées telles quelles : {{fields}}. Si elles étaient décochées, l'enregistrement dirait qu'elle a choisi autre chose.",
+      "keysLeft": "Textes d’une ligne par lesquels une écriture retrouve des enregistrements (un ID externe, un champ unique), laissés tels quels, quoi qu’ils contiennent : {{fields}}. La vérification du masquage y cherche les noms et les coordonnées qu’il a remplacés.",
+      "encryptedLeft": "Textes chiffrés que l’org vous montre masqués, laissés tels quels : {{fields}}. Donnez à l'utilisateur connecté « Afficher les données chiffrées » (View Encrypted Data) pour qu'ils soient lus.",
       "hiddenNames": "Noms de personnes qui vous sont cachés : {{fields}}. Ils ne sont pas masqués, et un texte peut encore les contenir. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient masqués, et recherchés dans les textes.",
       "unwritable": "Personnels, mais aucune exécution ne peut les écrire : {{fields}}.",
       "objectUnread": "{{object}} non lu : {{message}}",
@@ -4907,7 +4909,7 @@
       "cleanMasked": "Aucune valeur restante dans les champs que l'exécution a masqués : chaque enregistrement conservé a été relu, et aucun n'y contient une valeur qu'il avait avant.",
       "cleanRecords": "Aucune valeur restante dans les enregistrements masqués : chacun de ceux conservés a été relu, et aucune des valeurs cherchées n'y a été trouvée.",
       "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
-      "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, le nom d'une personne vers laquelle ils pointent n'a pas pu être lu, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
+      "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements ou des champs n'ont pas été relus, aucune copie n'en a été gardée, le nom d'une personne vers laquelle ils pointent n'a pas pu être lu, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
     },
     "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Non cherché : le nom de {{formatted}} personne de {{object}} vers laquelle pointent les enregistrements {{from}}, qui n'a pas pu être lu ({{code}}).",
@@ -4933,6 +4935,7 @@
     "idsFirst": "Premiers enregistrements :",
     "openRecord": "Ouvrir {{object}} {{id}} dans {{org}}",
     "unseen": "{{object}} : non comparés, l'org ne montre plus {{fields}} à l'utilisateur avec lequel SandForge se connecte, ou les lui montre masqués, sans « Afficher les données chiffrées » (View Encrypted Data).",
+    "textsNotRead": "{{object}} : {{fields}} non lus : l'org les montre masqués, sans « Afficher les données chiffrées » (View Encrypted Data). Aucune valeur n'y a été cherchée.",
     "notRead": "{{object}} : enregistrements non relus, l'org a refusé la lecture ({{code}}).",
     "notHere": "{{object}} : les valeurs que ce masquage a écrasées ne sont pas sur cet hôte, il n'y a donc rien à quoi comparer ses enregistrements. Vérifiez-le depuis une fenêtre ouverte sur l'hôte où le masquage a tourné.",
     "damaged": "{{object}} : le fichier des valeurs que ce masquage a écrasées ne les rend plus toutes, et ces enregistrements n'ont pas été comparés ({{code}}).",

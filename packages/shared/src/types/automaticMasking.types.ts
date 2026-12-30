@@ -33,6 +33,18 @@ export interface AutomaticMaskingPlan {
    * otherwise. Absent when there is none.
    */
   optOuts?: Array<{ objectApiName: string; fieldApiName: string }>;
+  /**
+   * The texts of one line a write finds records by, an External ID or a field
+   * the org holds unique: left as they are, whatever they hold, and read by
+   * the verification of the masking. Absent when there is none.
+   */
+  keysLeft?: Array<{ objectApiName: string; fieldApiName: string }>;
+  /**
+   * The encrypted texts of one line the org shows the user masked, without
+   * View Encrypted Data: left as they are, as nothing says what they hold.
+   * Absent when there is none.
+   */
+  encryptedLeft?: Array<{ objectApiName: string; fieldApiName: string }>;
   /** Personal fields found that no run may write: a formula, a field the user may not edit. */
   unwritable: Array<{ objectApiName: string; fieldApiName: string }>;
   /** The objects the org would not describe or read: nothing of them is masked. */

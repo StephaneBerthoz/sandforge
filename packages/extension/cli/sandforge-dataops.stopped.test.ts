@@ -279,14 +279,18 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(await run('--resume', '--dry-run')).toBeUndefined();
     const dry = rules();
     expect(dry).toContain(
-      '4 rule(s) drawn from the org, those of the run that stopped, kept with where it stopped',
+      '5 rule(s) drawn from the org, those of the run that stopped, kept with where it stopped',
     );
+    // The run that stopped read the job titles for the people they name.
+    expect(stdout).toMatch(/^ {4}Contact: .*\bTitle \(redact\)/m);
     expect(await run('--resume', '--yes')).toBeUndefined();
     expect(rules()).toBe(dry);
 
-    // The line without --resume draws them from the org.
+    // The line without --resume draws them from the org, and replaces them whole.
+    stdout = '';
     expect(await run('--dry-run')).toBeUndefined();
     expect(rules()).toContain('5 rule(s) drawn from the org on Contact');
+    expect(stdout).toMatch(/^ {4}Contact: .*\bTitle \(fake\)/m);
   });
 
   it('names at the end of a resume, in its answer and in its attestation, the fields personal since, which it left in clear', async () => {

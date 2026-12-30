@@ -259,8 +259,8 @@ describe('the attestation of a masking', () => {
       objects: [{ objectApiName: 'Contact', notKept: 3 }],
     });
     expect(markdown).toContain(
-      '- Verdict: Incomplete: no value was found left, but records were not read, no copy of ' +
-        'them was kept, the name of someone they point at could not be read, or the run did not say all it left.',
+      '- Verdict: Incomplete: no value was found left, but records or fields were not read, no copy ' +
+        'of them was kept, the name of someone they point at could not be read, or the run did not say all it left.',
     );
     expect(markdown).toContain(
       '3 record(s) of Contact are not in the snapshot: the run left them as they were, not ' +
@@ -271,6 +271,24 @@ describe('the attestation of a masking', () => {
       expect(said).not.toContain('No value left');
       expect(said).not.toContain(LEFT_OUT.slice(0, 15));
     }
+  });
+
+  it('names the texts the org shows masked, where no value was looked for', async () => {
+    const verification = await verifyMasking(READS, TO_VERIFY, {
+      verificationId: 'v-4',
+      org: { name: 'UAT', type: 'Sandbox' },
+    });
+    const shown = {
+      ...verification,
+      objects: verification.objects.map((o) => ({ ...o, textsNotRead: ['Secret__c'] })),
+    };
+    const attested = JSON.parse(attestationJson(shown).text) as MaskingAttestation;
+    expect(attested.objects[0]!.textsNotRead).toEqual(['Secret__c']);
+    expect(attestationMarkdown(shown)).toContain(
+      'Other text fields the org shows masked without View Encrypted Data, where no value was ' +
+        'looked for: Secret__c.',
+    );
+    expect(attestationMarkdown(verification)).not.toContain('Other text fields');
   });
 
   it('says that the run did not say every record it left, and never that no value is left', async () => {

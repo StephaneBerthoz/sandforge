@@ -7,7 +7,8 @@
  * field (`suggestMaskingRule`): the fields the detector names by name, type
  * or the values of a sample, the fields the org classifies, the names of
  * people and companies, every part of an address, the birthdates, the long
- * texts and what a task, an event or a case is about.
+ * texts, what a task, an event, a case or an email is about, and every other
+ * text of one line, read as a copy reads it (`oneLineTextsInPlace.ts`).
  *
  * A field field-level security hides from the connected user is not in the
  * describe, so not found, and not masked: a field the org classifies that way
@@ -28,6 +29,7 @@ import { readClassifiedObjects, writableObjectsOf } from '../../core/precheck/cl
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { InventoryDetector } from './PersonalDataInventory.js';
 import { inventoryPersonalData } from './PersonalDataInventory.js';
+import { ONE_LINE_PATTERN, withoutThoseOfAContact } from './oneLineTextsInPlace.js';
 import { otherPersonalObjects, type OtherObjectsRead } from './otherPersonalObjects.js';
 import type { OrgSession } from './RecordRemoval.js';
 
@@ -38,8 +40,9 @@ export const AUTO_PERSONAL_TEMPLATE: ListedAnonymizationTemplate = {
   description:
     'Masks what SandForge recognizes as personal on the objects of the run, read from the org at ' +
     'Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, ' +
-    'websites, the fields the org classifies, long texts and the subjects of tasks, events and ' +
-    'cases (Redact). Another one-line text and a field it does not recognize keep their values.',
+    'websites, the fields the org classifies, long texts and the subjects of tasks, events, ' +
+    'cases and emails (Redact). Another text of one line loses only what proves to be personal ' +
+    'data; an External ID, a unique field and a field it does not recognize keep their values.',
   complianceFramework: 'custom',
   rules: [],
   automatic: true,
@@ -131,7 +134,9 @@ export async function planAutomaticTemplate(
     undefined,
     tooling,
   );
-  const rules: AnonymizationTemplateRule[] = [];
+  const drawn: AnonymizationTemplateRule[] = [];
+  /** Of these, those on a text of one line, which holds personal data or does not. */
+  const ofOneLine = new Set<AnonymizationTemplateRule>();
   const plan: AutomaticMaskingPlan = {
     objects: [],
     defaultObjects,
@@ -172,6 +177,16 @@ export async function planAutomaticTemplate(
       fieldApiName,
     }));
     if (choices.length > 0) plan.optOuts = [...(plan.optOuts ?? []), ...choices];
+    const keys = (scan.keysLeft ?? []).map((fieldApiName) => ({
+      objectApiName: scan.objectApiName,
+      fieldApiName,
+    }));
+    if (keys.length > 0) plan.keysLeft = [...(plan.keysLeft ?? []), ...keys];
+    const encrypted = (scan.encryptedLeft ?? []).map((fieldApiName) => ({
+      objectApiName: scan.objectApiName,
+      fieldApiName,
+    }));
+    if (encrypted.length > 0) plan.encryptedLeft = [...(plan.encryptedLeft ?? []), ...encrypted];
     // The order of the describe, as a template's rules read: the inventory
     // sorts by how filled a field is, which a second plan could change.
     const fields = [...scan.fields].sort((a, b) => a.fieldApiName.localeCompare(b.fieldApiName));
@@ -183,16 +198,22 @@ export async function planAutomaticTemplate(
         });
         continue;
       }
-      rules.push({
+      const rule: AnonymizationTemplateRule = {
         fieldPattern: `${scan.objectApiName}.${field.fieldApiName}`,
         ruleType: field.suggestedRule.ruleType,
         description: '',
         ...(field.suggestedRule.config ? { config: { ...field.suggestedRule.config } } : {}),
-      });
+      };
+      drawn.push(rule);
+      if (field.pattern === ONE_LINE_PATTERN) ofOneLine.add(rule);
     }
   }
+  const rules = withoutThoseOfAContact(drawn, ofOneLine);
   plan.rules = rules.map((r) => ({ fieldPattern: r.fieldPattern, ruleType: r.ruleType }));
-  sortClassifiedObjects(plan);
+  sortClassifiedObjects(
+    plan,
+    rules.filter((rule) => !ofOneLine.has(rule)),
+  );
   const { describeGlobal } = conn;
   if (defaultObjects && others !== undefined && describeGlobal !== undefined) {
     const reads = { describe: conn.describe, describeGlobal };
@@ -218,11 +239,17 @@ function globalReadOnce<
  * rule masks a field of them. Read live, an object whose one classified field
  * field-level security hid was said "masked beside the others", no rule
  * touching it, the line after it naming that field hidden, not masked.
+ *
+ * @param recognized - The rules on personal fields: a text of one line read
+ *   for what it may hold says nothing of the field the org classifies.
  */
-function sortClassifiedObjects(plan: AutomaticMaskingPlan): void {
+function sortClassifiedObjects(
+  plan: AutomaticMaskingPlan,
+  recognized: ReadonlyArray<{ fieldPattern: string }>,
+): void {
   const added = plan.classifiedObjects ?? [];
   if (added.length === 0) return;
-  const ruled = new Set(plan.rules.map((r) => r.fieldPattern.split('.')[0]?.toLowerCase()));
+  const ruled = new Set(recognized.map((r) => r.fieldPattern.split('.')[0]?.toLowerCase()));
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
   const masked = added.filter((o) => ruled.has(o.toLowerCase()));
   const unmasked = added
