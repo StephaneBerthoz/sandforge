@@ -32,6 +32,7 @@ import {
 } from '../../core/common/standardPriceAmounts.js';
 import type { RecordsStoodFor } from './createOnlyKept.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
+import { pricesUpdatedBy } from './pricesUpdated.js';
 import { settleSyncPrices, type StandardPricebooks } from './syncPrices.js';
 import { targetKeyOf } from './SyncSimulation.js';
 import {
@@ -145,19 +146,31 @@ export class PricesHeld {
    * place as the run changes them; and why where the target would not say.
    *
    * @param payloads - The rows it counts written, the standard prices among them.
-   * @param named - A row with its product and its book as `stoodFor` knows them;
-   *   as it is, otherwise.
+   * @param told.named - A row with its product and its book as `stoodFor` knows
+   *   them; as it is, otherwise.
+   * @param told.updatedBy - What finds the record a row updates, and those a
+   *   match on fields `found` ({@link pricesUpdatedBy}); the one of its `Id`,
+   *   otherwise.
    */
   async atStandard(
     payloads: readonly Record<string, unknown>[],
     target: Pick<TargetWriteFields, 'fields'> | null | undefined,
     stoodFor?: RecordsStoodFor,
-    named: (payload: Record<string, unknown>) => Row = (payload) => payload,
+    {
+      named = (payload) => payload,
+      updatedBy,
+      found,
+    }: {
+      named?: (payload: Record<string, unknown>) => Row;
+      updatedBy?: Pick<SyncObjectConfig, 'operation' | 'externalIdField'>;
+      found?: ReadonlyMap<object, string>;
+    } = {},
   ): Promise<StandardAmountsTaken> {
     const fields = target?.fields && new Set(target.fields.map(({ name }) => name));
     this.standard.plan(payloads);
     return this.standard.take(PRICEBOOK_ENTRY_OBJECT, payloads, {
       ...(fields ? { fields } : {}),
+      ...(updatedBy ? { idsOf: pricesUpdatedBy(updatedBy, target, this.once, found) } : {}),
       named: async (prices) => {
         const asked = prices.map((price) => ({ key: undefined, values: named(price) }));
         const rows = stoodFor ? await stoodFor.settled(asked, LOOKUPS) : asked;

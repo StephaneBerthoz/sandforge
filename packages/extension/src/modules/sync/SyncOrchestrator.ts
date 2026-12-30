@@ -5867,6 +5867,14 @@ export class SyncOrchestrator {
             ),
             target,
             run.stoodFor,
+            {
+              updatedBy: objectConfig,
+              found: new Map(
+                keyRows?.flatMap((row, k) =>
+                  'found' in row ? [[rows.payloads[k], row.found]] : [],
+                ),
+              ),
+            },
           )
         : undefined;
     const outcome = simulateObjectOutcome({

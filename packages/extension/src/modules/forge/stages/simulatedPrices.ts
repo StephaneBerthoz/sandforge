@@ -111,7 +111,7 @@ export class SimulatedPrices {
       places.flatMap((at) => (linked?.has(at) ? [] : [rows.records[at]])),
       { fields: [...simulation.fields] },
       this.stoodFor,
-      (payload) => this.asTheTargetNamesIt(payload, read.get(payload)),
+      { named: (payload) => this.asTheTargetNamesIt(payload, read.get(payload)) },
     );
     this.prices.noteAtStandard(taken);
     sayStandardAmountsUnread(objectApiName, unread, onProgress, '[dry-run] ');

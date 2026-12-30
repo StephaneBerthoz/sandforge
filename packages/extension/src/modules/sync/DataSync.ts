@@ -82,6 +82,7 @@ import {
   standardAmountsUnreadNotes,
   withPricesAtStandard,
 } from '../../core/common/standardPriceAmounts.js';
+import { pricesUpdatedBy } from './pricesUpdated.js';
 import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
 import { CONTACT, CONTACT_FIELD } from '../../core/common/platformRecords.js';
@@ -808,11 +809,12 @@ export class DataSync {
     // are in by then, sent in calls of their own.
     const atStandard = new Set<object>();
     const priceFields = target?.fields && new Set(target.fields.map(({ name }) => name));
+    const idsOf = pricesUpdatedBy(config, target, this.deps.refusalReads?.records);
     const sendPriced: typeof send = async (payloads, places) => {
       const { taken, unread } = await this.standardAmounts.take(
         config.objectApiName,
         payloads.filter((payload) => !keyRefused.has(payload)),
-        priceFields ? { fields: priceFields } : {},
+        { ...(priceFields ? { fields: priceFields } : {}), idsOf },
       );
       for (const price of taken) atStandard.add(price);
       prepared.notes.push(...standardAmountsUnreadNotes(unread));

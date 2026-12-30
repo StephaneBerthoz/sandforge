@@ -10,36 +10,26 @@
  */
 
 import { isPricebookEntry } from '@sandforge/shared';
-import { usesTheStandardPrice } from '../../core/common/standardPriceAmounts.js';
-import type { TargetWrite } from './RealtimeApplier.js';
+import {
+  AT_THE_STANDARD_PRICE,
+  usesTheStandardPrice,
+} from '../../core/common/standardPriceAmounts.js';
 
-type Answer = Awaited<ReturnType<TargetWrite>>;
+type Row = Readonly<Record<string, unknown>>;
 
-/** `write`, the prices that use the standard one sent after the others; any other write as given. */
-export function pricesInTurn(write: TargetWrite): TargetWrite {
-  return async (config, records, ...rest) => {
-    const places = records.map((_, at) => at);
-    const follow = isPricebookEntry(config.objectApiName)
-      ? places.filter((at) => usesTheStandardPrice(records[at]))
-      : [];
-    if (config.operation === 'delete' || follow.length === 0 || follow.length === records.length) {
-      return write(config, records, ...rest);
-    }
-    const outcomes: Answer['outcomes'] = [];
-    const notes: string[] = [];
-    let pricesAtStandard = 0;
-    for (const turn of [places.filter((at) => !follow.includes(at)), follow]) {
-      const answer = await write(
-        config,
-        turn.map((at) => records[at]),
-        ...rest,
-      );
-      answer.outcomes.forEach((outcome, k) => {
-        outcomes[turn[k]] = outcome;
-      });
-      notes.push(...answer.notes);
-      pricesAtStandard += answer.pricesAtStandard ?? 0;
-    }
-    return { outcomes, notes, ...(pricesAtStandard > 0 ? { pricesAtStandard } : {}) };
-  };
+/**
+ * `writes` in the turns they go in: the prices that use the standard one after
+ * the others, and the writes of any other object at once. An update event
+ * names the fields that changed alone, the new amount without a word of the
+ * standard price: the target's record, as the write found it, says then.
+ */
+export function priceTurns<T extends { readonly record: Row; readonly before?: Row }>(
+  objectApiName: string,
+  writes: readonly T[],
+): T[][] {
+  const follows = ({ record, before = {} }: T): boolean =>
+    usesTheStandardPrice(record[AT_THE_STANDARD_PRICE] === undefined ? before : record);
+  const followers = isPricebookEntry(objectApiName) ? writes.filter(follows) : [];
+  const last = new Set(followers);
+  return [writes.filter((write) => !last.has(write)), followers].filter(({ length }) => length > 0);
 }

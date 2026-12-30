@@ -46,6 +46,7 @@ const DESCRIBES: Record<string, TargetWriteFields> = Object.fromEntries(
       money('UnitPrice'),
       field('UseStandardPrice', 'boolean'),
       field('IsActive', 'boolean'),
+      code,
     ],
     Pricebook2: [field('Name')],
     Order: [field('Name'), lookup('Pricebook2Id', 'Pricebook2')],
@@ -123,9 +124,13 @@ function orchestrator(
         records.map((record) => answer(object, record, target.update(object, record))),
       upsert: async (object, _key, records) =>
         records.map((record) => {
-          const held = target.held[object].find((row) => row['Code__c'] === record['Code__c']);
+          const { Code__c: key, ...fields } = record;
+          const held = target.held[object].find((row) => row['Code__c'] === key);
           return held
-            ? { success: true, errors: [], id: String(held['Id']), created: false }
+            ? {
+                ...answer(object, record, target.update(object, { ...fields, Id: held['Id'] })),
+                created: false,
+              }
             : answer(object, record);
         }),
       delete: unused,
@@ -245,6 +250,37 @@ describe('SyncOrchestrator — prices that use the standard price', () => {
     expect(result.objectResults[0]).toMatchObject({ success: 3, failed: 0, pricesAtStandard: 1 });
     expect(untouched.followed()).toEqual({ HELD: 77, SAME: 50 });
     expect(simulation.objects[0]).toMatchObject({ update: 3, refused: 0, pricesAtStandard: 1 });
+  });
+
+  it('finds by its key one whose rows do not say it uses the standard price, in a run and a simulation alike', async () => {
+    const run = (target: FollowingPricesTarget) => {
+      const [standard] = target.held.PricebookEntry;
+      Object.assign(standard, { Code__c: 'P-1' });
+      target.held.PricebookEntry.push({
+        ...standard,
+        Id: '01u000000000999AAA',
+        Code__c: 'P-2',
+        Pricebook2Id: PARTNERS,
+        UseStandardPrice: true,
+      });
+      return orchestrator(target, undefined, {
+        Pricebook2: target.held.Pricebook2.map((row) => ({ ...row })),
+        PricebookEntry: [{ Id: '01u000000000801AAA', Code__c: 'P-2', UnitPrice: 12 }],
+      });
+    };
+    const prices = objectConfig('PricebookEntry', 0);
+    const config: SyncConfig = {
+      ...CONFIG,
+      objects: [{ ...prices, operation: 'upsert', externalIdField: 'Code__c' }],
+    };
+    const [target, untouched] = [new FollowingPricesTarget(), new FollowingPricesTarget()];
+
+    const simulation = await run(untouched).simulate(config);
+    const result = await run(target).execute(config);
+
+    expect(target.followed()).toEqual({ HELD: 77 });
+    expect(result.objectResults[0]).toMatchObject({ success: 1, failed: 0, pricesAtStandard: 1 });
+    expect(simulation.objects[0]).toMatchObject({ update: 1, refused: 0, pricesAtStandard: 1 });
   });
 
   it('updates one by its id, whose product no update names, at the amount of the price it follows', async () => {

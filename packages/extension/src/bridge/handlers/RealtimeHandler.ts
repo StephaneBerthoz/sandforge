@@ -72,7 +72,6 @@ import {
   type SettledEvent,
 } from '../../modules/realtime/RealtimeSession.js';
 import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
-import { pricesInTurn } from '../../modules/realtime/priceTurns.js';
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
 import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionRun.js';
 import { SessionDeletions } from '../../modules/realtime/sessionDeletions.js';
@@ -805,13 +804,11 @@ export class RealtimeHandler implements DomainHandler {
               log: (message) => this.deps.log(message),
             })
           : undefined;
-      const inner = pricesInTurn(
-        this.access.writer(
-          parsed.targetOrgId,
-          run?.calls,
-          (notes) => session.sayLimits(notes),
-          this.say,
-        ),
+      const inner = this.access.writer(
+        parsed.targetOrgId,
+        run?.calls,
+        (notes) => session.sayLimits(notes),
+        this.say,
       );
       // Noted as it first writes, and as it goes on, until its entry ends it:
       // its file is in the editor's storage, which no removal from a terminal

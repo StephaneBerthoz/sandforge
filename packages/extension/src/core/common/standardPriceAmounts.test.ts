@@ -168,6 +168,44 @@ describe('the amount of a price that uses the standard one', () => {
     expect(price).toEqual({ Id: '01u000000000009AAA', UnitPrice: 77, UseStandardPrice: true });
   });
 
+  it('is told of an update that does not say whether it uses that price by the record it updates', async () => {
+    const [FOLLOWS, OWN] = ['01u000000000001AAA', '01u000000000002AAA'];
+    const query = vi.fn(async (soql: string): Promise<Row[]> => {
+      if (soql.includes('IsStandard = true')) return [{ Id: STANDARD }];
+      if (!soql.includes('WHERE Id IN')) return [held(77)];
+      return [FOLLOWS, OWN].map((Id) => ({
+        Id,
+        Pricebook2Id: PARTNERS,
+        Product2Id: WIDGET,
+        UseStandardPrice: Id === FOLLOWS,
+      }));
+    });
+    const update = (Id: string, more: Row = { UnitPrice: 12 }): Row => ({ Id, ...more });
+    const prices = [
+      update(FOLLOWS),
+      update(OWN),
+      update(FOLLOWS, { UnitPrice: 12, UseStandardPrice: false }),
+      update(FOLLOWS, { IsActive: false }),
+    ];
+
+    const { taken } = await new StandardAmounts({ query }).take('PricebookEntry', prices);
+
+    expect(prices.map((price) => price['UnitPrice'])).toEqual([77, 12, 12, undefined]);
+    expect([...taken]).toEqual([prices[0]]);
+  });
+
+  it('asks nothing of a price that does not say, where the user may not see the field or the price is new', async () => {
+    const org = target([held(77)]);
+    const amounts = new StandardAmounts(org);
+
+    await amounts.take('PricebookEntry', [{ Product2Id: WIDGET, UnitPrice: 12 }]);
+    await amounts.take('PricebookEntry', [{ Id: '01u000000000009AAA', UnitPrice: 12 }], {
+      fields: new Set(['Product2Id', 'UnitPrice']),
+    });
+
+    expect(org.query).not.toHaveBeenCalled();
+  });
+
   it('is left as read, and says why, where the target would not be asked', async () => {
     const refused = async (): Promise<never> => {
       throw new Error('INSUFFICIENT_ACCESS');

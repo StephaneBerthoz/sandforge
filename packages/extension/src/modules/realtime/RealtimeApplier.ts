@@ -7,7 +7,7 @@ import type {
   SyncObjectConfig,
   TransformRule,
 } from '@sandforge/shared';
-import { isCopiedByThePlatform, sanitizeSoqlObjectName } from '@sandforge/shared';
+import { isCopiedByThePlatform, isPricebookEntry, sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { CHANGED_EACH_TIME } from '../../core/common/updateUnlessChanged.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
@@ -27,6 +27,7 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
+import { AT_THE_STANDARD_PRICE } from '../../core/common/standardPriceAmounts.js';
 import type { DeleteOptions } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { LeavesToTarget } from '../sync/lateEdits.js';
@@ -46,6 +47,7 @@ import {
 } from './personContactChanges.js';
 import { LateChanges } from './lateChanges.js';
 import { pickWrites, type WrittenChange } from './laterWrites.js';
+import { priceTurns } from './priceTurns.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { SessionDeletions, type DeletionsSent } from './sessionDeletions.js';
 import { COPY_FLAG, isCopyForAnInvitee, withoutItsSeries } from '../../core/common/calendarRows.js';
@@ -963,6 +965,7 @@ export class RealtimeApplier {
     const targetRows = await this.readTarget([...new Set([...keys.values()])], fields, [
       ...this.writtenFieldsOf(pending, keys),
       ...(mayBePersonContacts(object, fields) ? [PERSON_ACCOUNT_FLAG] : []),
+      ...(isPricebookEntry(object) ? [AT_THE_STANDARD_PRICE] : []),
       COPY_FLAG,
     ]);
 
@@ -1153,27 +1156,31 @@ export class RealtimeApplier {
     // a date.
     const updated = (w: (typeof toWrite)[number]): boolean =>
       w.direct === true || (late !== undefined && w.targetId !== undefined);
-    const byKey = writing.filter((w) => !updated(w));
-    if (byKey.length > 0) {
-      const { outcomes } = await this.deps.write(
-        this.objectConfig,
-        byKey.map((w) => w.record),
-        this.contactPoints,
-        late?.leaves,
-      );
-      noteCopies(byKey, outcomes);
-      byKey.forEach((w, i) => settle(w, outcomes[i]));
-    }
-    const byId = writing.filter(updated);
-    if (byId.length > 0) {
-      const { outcomes } = await this.deps.write(
-        this.updateConfig,
-        byId.map((w) => this.byItsId(w, w.direct)),
-        this.contactPoints,
-        late?.leaves,
-      );
-      noteCopies(byId, outcomes);
-      byId.forEach((w, i) => settle(w, outcomes[i]));
+    for (const turn of priceTurns(object, writing)) {
+      const byKey = turn.filter((w) => !updated(w));
+      if (byKey.length > 0) {
+        const records = byKey.map((w) => w.record);
+        const { outcomes } = await this.deps.write(
+          this.objectConfig,
+          records,
+          this.contactPoints,
+          late?.leaves,
+        );
+        noteCopies(byKey, outcomes);
+        byKey.forEach((w, i) => settle(w, outcomes[i]));
+      }
+      const byId = turn.filter(updated);
+      if (byId.length > 0) {
+        const records = byId.map((w) => this.byItsId(w, w.direct));
+        const { outcomes } = await this.deps.write(
+          this.updateConfig,
+          records,
+          this.contactPoints,
+          late?.leaves,
+        );
+        noteCopies(byId, outcomes);
+        byId.forEach((w, i) => settle(w, outcomes[i]));
+      }
     }
     const theirs = new Map<string, number>();
     for (const [id, found] of writtenOver) {
