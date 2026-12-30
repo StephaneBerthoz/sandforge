@@ -8,18 +8,17 @@ const held = () => [
 ];
 
 describe('KeysAsHeld', () => {
-  it('gives what the checkpoint holds of a key the replay writes otherwise, whether masking changed it, and nothing of the other fields', () => {
+  it('gives what the checkpoint holds of a key the replay writes otherwise, and nothing of the other fields', () => {
     const keys = new KeysAsHeld({ Contact: ['Email', 'LastName'] });
     const records = held();
     keys.note('Contact', records);
-    keys.masks('Contact', [{ name: 'LastName' }]);
 
     records[0]!.fields = { Email: 'ada@x.test.invalid', LastName: 'Lovelace', Rank: 9 };
     records[1]!.fields = { LastName: 'Marsh', Rank: 2 };
 
-    expect([...keys.changedIn([{ objectApiName: 'Contact', records }])]).toEqual([
-      ['Contact-1', { fields: { Email: 'ada@x.test' }, masked: false }],
-      ['Contact-2', { fields: { LastName: 'Hopper' }, masked: true }],
+    expect([...keys.changedIn([{ records }])]).toEqual([
+      ['Contact-1', { fields: { Email: 'ada@x.test' } }],
+      ['Contact-2', { fields: { LastName: 'Hopper' } }],
     ]);
   });
 
@@ -29,14 +28,8 @@ describe('KeysAsHeld', () => {
     const contacts = held();
     keys.note('Account', accounts);
     keys.note('Contact', contacts);
-    keys.masks('Contact', [{ name: 'LastName' }]);
     contacts[0]!.fields = { ...contacts[0]!.fields, LastName: 'Marsh' };
 
-    expect(
-      keys.changedIn([
-        { objectApiName: 'Account', records: accounts },
-        { objectApiName: 'Contact', records: contacts },
-      ]).size,
-    ).toBe(0);
+    expect(keys.changedIn([{ records: accounts }, { records: contacts }]).size).toBe(0);
   });
 });

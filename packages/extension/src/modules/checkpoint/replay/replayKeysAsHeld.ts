@@ -21,7 +21,6 @@ interface Keyed {
 /** The identity keys of a replay's records, as the checkpoint holds them. */
 export class KeysAsHeld {
   private readonly held = new Map<string, Record<string, unknown>>();
-  private readonly masked = new Map<string, ReadonlySet<string>>();
 
   /** @param identityKeys - Per object, the fields its records are linked by. */
   constructor(private readonly identityKeys: Readonly<Record<string, readonly string[]>>) {}
@@ -35,28 +34,15 @@ export class KeysAsHeld {
     }
   }
 
-  /** The fields of an object the replay masks, or reads for the personal data they hold. */
-  masks(objectApiName: string, fields: ReadonlyArray<{ name: string }>): void {
-    if (this.identityKeys[objectApiName] === undefined) return;
-    this.masked.set(objectApiName, new Set(fields.map(({ name }) => name)));
-  }
-
   /** By key, what the checkpoint holds of each record whose key the replay changed. */
-  changedIn(
-    objects: ReadonlyArray<{ objectApiName: string; records: readonly Keyed[] }>,
-  ): Map<string, KeyAsHeld> {
+  changedIn(objects: ReadonlyArray<{ records: readonly Keyed[] }>): Map<string, KeyAsHeld> {
     const changed = new Map<string, KeyAsHeld>();
-    for (const { objectApiName, records } of objects) {
-      const masked = this.masked.get(objectApiName);
+    for (const { records } of objects) {
       for (const { referenceId, fields } of records) {
         const names = Object.entries(this.held.get(referenceId) ?? {}).filter(
           ([name, value]) => value !== undefined && value !== fields[name],
         );
-        if (names.length === 0) continue;
-        changed.set(referenceId, {
-          fields: Object.fromEntries(names),
-          masked: names.some(([name]) => masked?.has(name) === true),
-        });
+        if (names.length > 0) changed.set(referenceId, { fields: Object.fromEntries(names) });
       }
     }
     return changed;

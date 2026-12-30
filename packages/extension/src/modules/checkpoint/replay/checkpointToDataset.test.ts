@@ -1403,20 +1403,20 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     const masked = await converted(partialCopy(), targetWithContactFields(), { mask: true, link });
     expect(contactOf(masked.conversion).LastName).not.toBe('Quenneville');
     expect([...masked.conversion.linkedAsHeld]).toEqual([
-      [
-        `Contact-${C1}`,
-        { fields: { LastName: 'Quenneville', Email: 'ottoline.q@mail.test' }, masked: true },
-      ],
+      [`Contact-${C1}`, { fields: { LastName: 'Quenneville', Email: 'ottoline.q@mail.test' } }],
     ]);
     expect(JSON.stringify(masked.conversion.dataset)).not.toContain('Quenneville');
 
-    // Not masked, an address made unreachable is what the replays before wrote there too.
+    // Not masked, an address made unreachable is given as it was too.
     const spec = sandboxCheckpoint();
     const { conversion } = await converted(spec, scratchTarget(), {
       link: [{ objectApiName: 'Contact', fields: ['Email'] }],
     });
-    for (const [, held] of conversion.linkedAsHeld) expect(held.masked).toBe(false);
     expect(conversion.linkedAsHeld.size).toBeGreaterThan(0);
+    for (const [key, { fields }] of conversion.linkedAsHeld) {
+      const written = recordOf(conversion.dataset, 'Contact', key.replace('Contact-', ''));
+      expect(written!.fields.Email).toBe(`${String(fields.Email)}.invalid`);
+    }
 
     // Kept as they are, there is nothing to look up another way.
     const kept = await converted(spec, scratchTarget(), {

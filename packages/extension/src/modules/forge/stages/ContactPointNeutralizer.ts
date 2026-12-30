@@ -59,6 +59,7 @@ import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import {
+  INVALID_TLD,
   NEUTRALIZED_ADDRESS,
   keyShortAddressOf,
   requiredFieldsOf,
@@ -81,9 +82,6 @@ export const FICTIONAL_NUMBERS = 10_000;
 
 /** The draws tried for a number before the next free one is taken in order. */
 const REDRAWS = 64;
-
-/** The top-level domain no address under it is ever delivered to. */
-const INVALID_TLD = '.invalid';
 
 /**
  * An address that already ends under a domain kept from resolving: `.invalid`,
