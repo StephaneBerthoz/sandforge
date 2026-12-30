@@ -13,6 +13,7 @@ import type {
 import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import {
   developerOrg,
   fakeHost,
@@ -393,6 +394,53 @@ describe('ReplayCheckpoint', () => {
       replay: { organizationId: SOURCE, checkpointId: ID, confirmStaging: 'UAT' },
       maxRecords: 2412,
     });
+  });
+
+  it('keeps the keyboard on the replay under way and on its Stop, then puts it on its result', () => {
+    renderReplay();
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    expect(keyboardOn()).toBe('checkpoint-replay-simulate');
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-replay-run'));
+    expect(keyboardOn()).toBe('checkpoint-replay-running-line');
+    // Read object by object, it stays where it is.
+    act(() =>
+      host.current?.push('frozen:load:progress', {
+        phase: 'insert',
+        objectName: 'Account',
+        status: 'started',
+        progress: 40,
+        message: 'host words',
+      }),
+    );
+    expect(keyboardOn()).toBe('checkpoint-replay-running-line');
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-replay-stop'));
+    expect(keyboardOn()).toBe('checkpoint-replay-stop');
+    act(() => host.current?.answer('frozen:load', 'frozen:load:response', reportAnswer()));
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: 'Replayed into DEV-SB' }),
+    );
+  });
+
+  it('hands the keyboard of a name typed to the replay under way, then to why it was refused', async () => {
+    useOrgStore.setState({ orgs: [DEV, QA, UAT], selectedOrgId: 'org-dev' });
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-target'));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-target-option-org-uat'));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-replay-run'));
+    await confirmFromTheKeyboard('UAT');
+    expect(keyboardOn()).toBe('checkpoint-replay-running-line');
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:load:error', {
+        code: 'REPLAY_STAGING_UNCONFIRMED',
+        message: 'host words',
+        retryable: false,
+        params: { target: 'UAT' },
+      }),
+    );
+    expect(keyboardOn()).toBe('checkpoint-replay-error');
   });
 
   it('says a replay into a sandbox marked Staging refused for want of its name in its own words', () => {

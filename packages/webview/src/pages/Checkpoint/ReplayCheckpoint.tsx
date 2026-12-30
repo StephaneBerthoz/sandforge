@@ -24,7 +24,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import {
   formatDate,
   formatNumber,
@@ -285,6 +285,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
 
   const replay = (): void => {
     if (!current) return;
+    actStarted();
     verify.reset();
     // Into a sandbox marked Staging, the name typed goes with the replay:
     // the extension compares it with the org's, and refuses it otherwise.
@@ -339,6 +340,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
 
   const resultInfo = load.data?.replay;
   const report = load.data?.report;
+  const working = useWorkFocus<HTMLParagraphElement>(load.loading ? 'replaying' : null);
   const resultHeading = useOutcomeFocus<HTMLHeadingElement>(report);
   const verdict = bridge.verdict;
   const removalRecords = inPlace?.records;
@@ -770,7 +772,13 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
 
       {load.loading && (
         <div className="flex flex-col gap-1" data-testid="checkpoint-replay-running">
-          <p role="status" className="text-xs text-text-primary">
+          <p
+            ref={working}
+            role="status"
+            tabIndex={-1}
+            className="text-xs text-text-primary focus:outline-hidden"
+            data-testid="checkpoint-replay-running-line"
+          >
             {stopRequested
               ? t('checkpoint.replay.stopping')
               : bridge.progress?.objectName

@@ -14,6 +14,8 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
+  pressByKeyboard,
 } from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { MOCK_ORGS, createMockOrg, type MockOrg } from './fixtures';
@@ -467,7 +469,7 @@ for (const theme of THEMES) {
 
       // The box the plan names, then the replay, held to the count simulated.
       await page.getByTestId('checkpoint-replay-accept-automation').check();
-      await page.getByTestId('checkpoint-replay-run').click();
+      await pressByKeyboard(page, page.getByTestId('checkpoint-replay-run'));
       const replay = await host.asked('frozen:load');
       expect(replay.payload).toEqual({
         targetOrgId: CHECKPOINT_ORG.id,
@@ -495,6 +497,7 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('checkpoint-replay-running')).toContainText(
         `Replaying into ${ORG}: Contact…`,
       );
+      await expectWorkFocused(page.getByTestId('checkpoint-replay-running-line'));
       await expectReadable(page, theme, '[data-testid="checkpoint-replay-running"]');
 
       const loadedAt = daysFromNow(0);
@@ -502,6 +505,7 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('checkpoint-replay-result-status')).toHaveText(
         'The replay wrote what it was to.',
       );
+      await expectOutcomeFocused(page.getByRole('heading', { name: `Replayed into ${ORG}` }));
       // The list read again names the replay, and its removal.
       await host.answer('checkpoint:list', { checkpoints: [refreshedEntry(inPlace(loadedAt))] });
       await expect(page.getByTestId('checkpoint-replay-replays-00Dxx0000009999AAA')).toContainText(
