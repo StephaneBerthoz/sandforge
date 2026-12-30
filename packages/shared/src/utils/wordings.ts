@@ -82,7 +82,13 @@ export const countOf = (text: string): number => Number(text.replaceAll(',', '')
 /** What holds the API name of one object, and no other word. */
 const API_NAME = 'apiName';
 /** What holds the API names of objects, fields or rules, set apart by commas, and no other word. */
-const API_NAMES: ReadonlySet<string> = new Set(['apiNames', 'rules', 'formulas']);
+const API_NAMES: ReadonlySet<string> = new Set([
+  'apiNames',
+  'rules',
+  'formulas',
+  'lookups',
+  'declared',
+]);
 
 /**
  * What holds the name of one org or of one user. Neither runs past the end of
@@ -103,6 +109,9 @@ function several(one: string): string {
 
 const AN_ID = '(?:[a-z0-9]{15}|[a-z0-9]{18})';
 
+/** An instant as a file keeps it: read whole, it takes no full stop after it. */
+const AN_INSTANT = '\\d{4}-\\d\\d-\\d\\dT[\\d:.]+(?:Z|[+-]\\d{4})';
+
 /** What holds one thing of a shape of its own, and no other word, by its name. */
 const SHAPED: Readonly<Record<string, string>> = {
   /** Flags of the command line, given in brackets, which hold none. */
@@ -121,6 +130,10 @@ const SHAPED: Readonly<Record<string, string>> = {
   url: '[^\\s,]+',
   /** An instant to the minute, as in `2026-12-14 22:15 UTC`, or a day alone. */
   date: '\\d{4}-\\d\\d-\\d\\d(?: \\d\\d:\\d\\d UTC)?',
+  /** When a load, or a call of one, went: an instant, as its file keeps it. */
+  loadedAt: AN_INSTANT,
+  beganAt: AN_INSTANT,
+  sentAt: AN_INSTANT,
   /** The status of an HTTP answer, with its standard words. */
   httpStatus: 'HTTP \\d{3}(?: [a-z ]+)?',
   /** Objects with how many records of each, as in `Case (3), Task (1)`. */

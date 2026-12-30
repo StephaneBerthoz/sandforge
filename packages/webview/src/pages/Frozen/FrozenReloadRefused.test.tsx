@@ -79,7 +79,7 @@ describe('FrozenReloadRefused', () => {
     expect(screen.getByTestId('frozen-reload-cancel').textContent).toBe('Cancel');
   });
 
-  it('says it in the language the panel is set to, the extension’s words as they came', async () => {
+  it('says it in the language the panel is set to, why in the words it is given', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     refused();

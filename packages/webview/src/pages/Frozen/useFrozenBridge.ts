@@ -11,11 +11,13 @@ import type {
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { refusalSaid } from '../../hooks/useRefusalText';
 import type { BaseMessage } from '@sandforge/shared';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { muteRefusalWords } from '../../utils/muteRefusal';
 import { endedSessionWords } from '../../utils/connectionWords';
+import { notInEnglish } from '../../utils/interfaceLanguage';
 import { panelRefusalWords } from '../../utils/runCheckpoint';
 import { frozenErrorWords } from './frozenErrorWords';
 import type { FrozenErrorPayload } from './frozenErrorWords';
@@ -111,15 +113,23 @@ export function useFrozenMutation<T>(
     ).payload;
     // A load asked to mute that could not be, and the refusals a first run
     // meets — nothing saved, no rules file, the source as the target — are
-    // said in the interface language: the host words them in English.
+    // said in the interface language: the host words them in English. So are
+    // the rest, by the words of their sentences, once those are in; what an
+    // org answered stays as it came.
+    const message = payload?.message ?? 'Unknown error';
+    const say = (said: string): void => {
+      setLastError({
+        source: requestType,
+        message: said,
+        code: payload?.code ?? 'UNKNOWN',
+        retryable: payload?.retryable ?? false,
+      });
+      mutation.reset();
+    };
     const words = wordError(payload);
-    setLastError({
-      source: requestType,
-      message: words ?? payload?.message ?? 'Unknown error',
-      code: payload?.code ?? 'UNKNOWN',
-      retryable: payload?.retryable ?? false,
-    });
-    mutation.reset();
+    if (words === undefined && notInEnglish()) {
+      void refusalSaid(message).then(say, () => say(message));
+    } else say(words ?? message);
   });
 
   return mutation;

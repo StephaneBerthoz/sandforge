@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
 
 import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useFrozenMutation, useFrozenPushChannels } from './useFrozenBridge';
@@ -219,6 +220,36 @@ describe('useFrozenMutation, the refusals a first run meets', () => {
       code: 'GUARD_REFUSED',
       message:
         'UAT is the org this dataset was extracted from: a load never goes back into its source, and nothing was written. Pick another sandbox as the target.',
+    });
+  });
+
+  describe('of another language than the host’s', () => {
+    beforeEach(async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+    });
+    afterEach(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    it('says by its sentence a refusal no code has words for, and what the org answered as it came', async () => {
+      refused('frozen:load', {
+        message:
+          'UNABLE_TO_LOCK_ROW: try again\nThe load failed after it had created 2 record(s) (Account: 2). What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.',
+        code: 'LOAD_ERROR',
+        orgId: 'org-uat',
+      });
+
+      await waitFor(() =>
+        expect(useFrozenStore.getState().lastError).toEqual({
+          source: 'frozen:load',
+          message:
+            'UNABLE_TO_LOCK_ROW: try again\nLe chargement a échoué après avoir écrit — enregistrements créés : 2 (Account: 2). ' +
+            "Ce qu'il a créé est gardé dans le mapping : une suppression l'efface, et un rechargement le supprime ou le retrouve.",
+          code: 'LOAD_ERROR',
+          retryable: false,
+        }),
+      );
     });
   });
 

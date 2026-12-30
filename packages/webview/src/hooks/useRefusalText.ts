@@ -1,4 +1,6 @@
 import { useCallback } from 'react';
+// The i18next singleton, as useMessageResponse reads it: hook tests mock react-i18next.
+import i18n from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { withEnglish } from '../i18n/englishNamespaces';
 import { notInEnglish } from '../utils/interfaceLanguage';
@@ -13,6 +15,15 @@ type RefusalWords = typeof import('../utils/refusalWords');
 export const loadRefusalWords = loadOnce(
   withEnglish(() => import('../utils/refusalWords'), ['refusals', 'runNotes']),
 );
+
+/**
+ * A refusal no code and no page words, in the interface language when its
+ * sentence is known: for what keeps the words of a refusal rather than draws it.
+ */
+export async function refusalSaid(message: string): Promise<string> {
+  const { refusalText } = await loadRefusalWords();
+  return refusalText(i18n.t, message);
+}
 
 /** Nothing is refused, or in the words the page speaks: no other is fetched. */
 const asItCame = (): Thenable<RefusalWords> => ({ then: () => undefined });

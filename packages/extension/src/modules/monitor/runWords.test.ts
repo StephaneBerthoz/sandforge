@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 import { runLineKeys, runOperationKeys, runOperationWords } from '@sandforge/shared';
 import { keyOfPart, NOTES_WRITTEN } from '../../test/runLineNotes.js';
@@ -8,8 +9,10 @@ const SRC = path.join(__dirname, '..', '..');
 const HANDLERS = 'bridge/handlers';
 const FORGE = 'modules/forge';
 const STAGES = 'modules/forge/stages';
-const LOADER = 'modules/frozendataset/FrozenDatasetLoader.ts';
-const VERIFIER = 'modules/frozendataset/PostLoadVerifier.ts';
+const FROZEN = 'modules/frozendataset';
+const LOADER = `${FROZEN}/FrozenDatasetLoader.ts`;
+const VERIFIER = `${FROZEN}/PostLoadVerifier.ts`;
+const SINCE = `${FROZEN}/datasetSince.ts`;
 const TAKE = 'modules/checkpoint/takeCheckpoint.ts';
 const REWIND = 'modules/checkpoint/rewindOrg.ts';
 const UNDO = 'modules/checkpoint/undoCheckpoint.ts';
@@ -561,7 +564,7 @@ const STEPS: readonly Line[] = [
     `frozen.step.${key}`,
   ]),
   [
-    'modules/frozendataset/datasetSince.ts',
+    SINCE,
     "'The dataset was extracted again since this load: the load is verified by its counting ' +",
     'The dataset was extracted again since this load: the load is verified by its counting contract ' +
       "alone, its presence keys and person accounts are not checked, and the new dataset's manifest " +
@@ -569,7 +572,7 @@ const STEPS: readonly Line[] = [
     'frozen.step.extractedSince',
   ],
   [
-    'modules/frozendataset/datasetSince.ts',
+    SINCE,
     "'The dataset this load wrote is no longer in its folder — an extraction started there ' +",
     'The dataset this load wrote is no longer in its folder — an extraction started there since did ' +
       'not end, or the dataset was moved: the load is verified by its counting contract alone, and ' +
@@ -1706,6 +1709,55 @@ const PARTS: readonly Said[] = [
   ],
 ];
 
+/** Lines a load sends whose words are written elsewhere than where it sends them, and where. */
+const WRITTEN_ELSEWHERE: Readonly<Record<string, string>> = {
+  'since.said': 'datasetSince.ts, two lines above',
+  message: 'the second pass: links, then statuses',
+  '`${message}${leftOutNote}`': 'the second pass, of a dataset with fields left out',
+  '`${first.message}${keptBack}${first.notes}${why}`': 'the inserts of the object, told first',
+  '`${did}${keptBackByTheCancel(notDone, done)}${notes}`': 'the purge and the placeholders',
+  '`${did}${keptBackByTheFailure(notDone, done)}${notes}` + ` — ${extractErrorMessage(failedOn.cause)}`':
+    'the purge and the placeholders, stopped by a failure',
+  '`${notDone} — ${extractErrorMessage(cause)}`': 'the callers of endOfACheck, each read here',
+};
+
+/** Every line of a load or a verification the Frozen page is sent, as the source writes it. */
+function linesSent(): Array<[file: string, line: string]> {
+  const files = [
+    `${HANDLERS}/FrozenDatasetHandler.ts`,
+    ...readdirSync(path.join(SRC, FROZEN))
+      .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
+      .map((name) => `${FROZEN}/${name}`),
+  ];
+  return files.flatMap((file) => {
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(path.join(SRC, file), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const sent: Array<[string, string]> = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isObjectLiteralExpression(node)) {
+        const held = new Map(
+          node.properties.map((property) => [property.name?.getText(source), property]),
+        );
+        const message = held.get('message');
+        if (held.has('phase') && message) {
+          const line = ts.isPropertyAssignment(message) ? message.initializer : message;
+          sent.push([file, line.getText(source).replace(/\s+/g, ' ')]);
+        }
+      }
+      if (ts.isCallExpression(node) && node.expression.getText(source) === 'endOfACheck') {
+        sent.push([file, node.arguments[2].getText(source)]);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return sent;
+  });
+}
+
 const keysOf = (text: string): string[] | undefined =>
   runOperationWords(text)?.parts?.map(({ key }) => key);
 
@@ -1725,6 +1777,19 @@ describe('what the runs of the modules and their steps say', () => {
       expect(keysOf(text)).toEqual(parts.map((part) => `monitor.liveOps.part.${part}`));
     },
   );
+
+  it('leave no line of a Frozen load, or of its verification, without the panel’s words', () => {
+    const sent = linesSent();
+    expect(sent.length).toBeGreaterThan(40);
+    const unworded = sent.filter(
+      ([, line]) =>
+        !(line in WRITTEN_ELSEWHERE) && !LINES.some(([, source]) => line.includes(source)),
+    );
+    expect(unworded).toEqual([]);
+    expect(
+      Object.keys(WRITTEN_ELSEWHERE).filter((line) => !sent.some(([, each]) => each === line)),
+    ).toEqual([]);
+  });
 
   it('leave the panel no wording that nothing writes any more', () => {
     const said = new Set([

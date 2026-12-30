@@ -105,6 +105,20 @@ describe('refusalWords', () => {
       quoted: 'Any',
       _: 'Account',
       leftOut: 'The case a the test is about was not written by the run: the test is left out',
+      leaves: 'Contact (2: 1 changed since the load; 1 that could not be read)',
+      deactivated: 'Contract, by Status',
+      found: 'Contact (3, under Account)',
+      loadCall:
+        'the load of 2026-12-01T09:58:00.000Z stopped during a call of 3 Contact row(s), sent at ' +
+        '2026-12-01T10:00:00.000Z',
+      loadProcess:
+        'process 4242, its journal referenceid-mapping.json, begun at 2026-12-01T09:58:00.000Z',
+      loadWay:
+        'Bulk API job 750000000000001AAA has ended, but the sas could not take what it answered: ' +
+        'load again',
+      jobJoined:
+        'Bulk API job 750000000000001AAA ended in the org: the 3 Contact record(s) it created are ' +
+        'now named with the load of 2026-12-01T09:58:00.000Z',
     };
     for (const { keys, said } of REFUSAL_WORDINGS) {
       const text = said

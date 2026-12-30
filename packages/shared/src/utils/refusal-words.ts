@@ -646,6 +646,112 @@ const FROZEN: readonly Wording[] = [
   ),
 ];
 
+/**
+ * What a load of the Frozen page is refused for before it writes: the records
+ * of earlier loads a reload would delete or leave, the call one of them left
+ * open. And what one that failed part way left in the target, which follows
+ * why it failed.
+ */
+const FROZEN_LOAD: readonly Wording[] = [
+  wording(
+    ['refusals.leavesRecords', 'refusals.nothingWritten'],
+    'A removal of the loads this reload replaces would leave {{number}} of their records in the org — {{items:leaves}}: loaded again, the dataset would stand beside them, and the reload would delete what was changed since, and what stays under them along with them. Nothing was written.',
+  ),
+  wording(
+    'refusals.leaveThem',
+    "To delete nothing of anyone's, delete the records of the load with a removal that is not told to include these: it leaves them, with what was changed and added since. Then load the dataset without reloading: it stands beside them.",
+  ),
+  wording(
+    'refusals.deactivateThem',
+    'Or, for {{apiNames}}, deactivate what stays under them and is still active ({{items:deactivated}}): the reload then keeps each in place with what it hangs from, beside the one it writes.',
+  ),
+  wording(
+    'refusals.takeThem',
+    'Or delete the records of the load first with these — those changed since, and what was added under them since, are deleted too when the removal is told to include them, whoever changed or made them — then load the dataset again.',
+  ),
+  wording(
+    ['refusals.loadUnrecorded', 'refusals.nothingWritten'],
+    'A load recorded before loads kept what they created is in this sas: which of its records it created cannot be told, and a reload leaves in place those it may have linked, so it would not replace that load whole, and no removal deletes it. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself, then load without reloading. Nothing was written.',
+  ),
+  wording(
+    'refusals.takenAlong',
+    '[This reload finds in the target|It finds] {{number}} record(s) that its purge would delete along with what the loads before it created — {{items:found}}: the target deletes them with the record they hang from, which the reload does not find again, and the load would then write against records no longer there.',
+  ),
+  wording(
+    'refusals.cutLoose',
+    '[This reload finds in the target|It finds] {{number}} record(s) whose lookup names a record its purge deletes — {{items:found}}: the target empties such a lookup, or refuses the delete, and the reload does not find that record again, so they would stand without it.',
+  ),
+  wording(
+    'refusals.onDeactivated',
+    '[This reload finds in the target|It finds] {{number}} record(s) whose lookup names a record its purge deactivates — {{items:found}}: the reload does not find that record again and writes another in its place, so they would stay on the deactivated one.',
+  ),
+  wording(
+    ['refusals.giveThemKeys', 'refusals.giveAccountKeys'],
+    "Give the records they [hang from or name|hang from|name] identity keys too — for a person account's contact, give them to Account, with which the reload finds it —, so that the reload finds them again, or delete first, with a removal, what the load created, then load the dataset again.",
+  ),
+  wording(
+    'refusals.giveThemKeys',
+    'Give the records they [hang from or name|hang from|name] identity keys too, so that the reload finds them again, or delete first, with a removal, what the load created, then load the dataset again.',
+  ),
+  wording(
+    'refusals.loadCallOpen',
+    'An earlier load of this sas into {{org}} [stopped during a call|left a call no answer came back for]: {{items:loadCall}}. {{_}} may hold records of it whose ids never came back, in no file: this load would write them a second time.',
+  ),
+  wording(
+    'refusals.loadElsewhere',
+    'A load of this sas into {{org}} is under way elsewhere, or its process ended and another took its id: {{items:loadProcess}}. What it sends cannot be told while that process runs.',
+  ),
+  wording(
+    'refusals.loadElsewhereWay',
+    'Load again once that load has ended. If no window or command line of yours runs it, that process is another program that took its id: restart this machine, end that program, or wait: once its journal has had no new line for 24 hours, the load is read as one that stopped, and named, whatever runs under that id.',
+  ),
+  wording(
+    ['refusals.loadCallsUnread', 'refusals.nothingWritten'],
+    'The calls the earlier loads of this sas into {{org}} were under way when they stopped could not be read ({{why}}): one of them may have left records in {{_}} that no file names, which this load would write a second time. Nothing was written.',
+  ),
+  wording(
+    ['refusals.loadJobJoined', 'refusals.loadAgainToGoOn'],
+    '{{items:jobJoined}}, which this reload deletes with the rest. Nothing was written: load again to go on.',
+  ),
+  wording(
+    'refusals.loadTooMany',
+    'This load would insert {{number}} record(s), more than the {{max}} it may: nothing was written. Its dry run counts them per object: to load them all, give a bound that holds them (--max-total).',
+  ),
+  wording('refusals.guardStopped', 'Production guard refused {{_}} on {{object}}: {{why}}'),
+  wording('refusals.guardNotConfirmed', 'confirmation declined'),
+  wording('refusals.loadFailedEarly', 'The load failed before it had written the whole dataset.'),
+  wording(
+    'refusals.loadFailedBoth',
+    'The load failed after it had created {{number}} record(s) ({{text}}) and deleted {{over}} record(s) that earlier loads created.',
+  ),
+  wording(
+    'refusals.loadFailedCreated',
+    'The load failed after it had created {{number}} record(s) ({{text}}).',
+  ),
+  wording(
+    'refusals.loadFailedDeleted',
+    'The load failed after it had deleted {{number}} record(s) that earlier loads created.',
+  ),
+  wording('refusals.loadStillToWrite', 'Still to write ({{text}}).'),
+  wording('refusals.loadStillToSet', 'Lookups still to set ({{text}}).'),
+  wording(
+    'refusals.loadKept',
+    'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.',
+  ),
+  wording('refusals.reloadWritesAll', 'The reload then writes the whole dataset.'),
+  wording(
+    'refusals.earlierLoadsKept',
+    'What the earlier loads created and it did not delete is still named in the mapping, for a removal or the next reload.',
+  ),
+  wording(
+    'refusals.loadNotKept',
+    'The mapping could not be written, and nothing names what it created — no removal or reload will find it: {{why}}',
+  ),
+  wording('refusals.mappingNotWritten', 'The mapping could not be written: {{why}}'),
+  // How the calls of `refusals.loadCallOpen` are settled, by the card of their load.
+  wording('refusals.loadWays', '{{items:loadWay}}.'),
+];
+
 /** What a schedule or a step of a pipeline is refused for, or stopped at. */
 const STARTED: readonly Wording[] = [
   wording(
@@ -893,6 +999,7 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...ORG,
   ...CHECKPOINT,
   ...FROZEN,
+  ...FROZEN_LOAD,
   ...STARTED,
   ...SELECTION,
   ...RUNS,
@@ -903,6 +1010,77 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...NOT_READ,
 ];
 
+/** A call an earlier load of the Frozen page left open: its load, its rows, when it went. */
+const LOAD_CALLS: readonly Wording[] = [
+  wording(
+    'refusals.loadCallStopped',
+    'the load of {{loadedAt}} stopped during a call of {{number}} {{apiName}} row(s), sent at {{sentAt}}',
+  ),
+  wording(
+    'refusals.loadCallBroken',
+    'the load of {{loadedAt}} sent a call that broke once it was out, of {{number}} {{apiName}} row(s), sent at {{sentAt}}',
+  ),
+  wording(
+    'refusals.loadCallJob',
+    'the load of {{loadedAt}} sent Bulk API job {{job}} of {{number}} {{apiName}} row(s), sent at {{sentAt}}',
+  ),
+  wording(
+    'refusals.namelessCallStopped',
+    'a load begun at {{beganAt}}, before it named a record it created, stopped during a call of {{number}} {{apiName}} row(s), sent at {{sentAt}}',
+  ),
+  wording(
+    'refusals.namelessCallBroken',
+    'a load begun at {{beganAt}}, before it named a record it created, sent a call that broke once it was out, of {{number}} {{apiName}} row(s), sent at {{sentAt}}',
+  ),
+  wording(
+    'refusals.namelessCallJob',
+    'a load begun at {{beganAt}}, before it named a record it created, sent Bulk API job {{job}} of {{number}} {{apiName}} row(s), sent at {{sentAt}}',
+  ),
+];
+
+/**
+ * What settles such a call. The extension names the lines of the command
+ * line that do; a page has the card of the load, and says what it offers.
+ */
+const LOAD_WAYS: readonly Wording[] = [
+  wording(
+    'refusals.jobUnclosed',
+    "Bulk API job {{job}} is open, never closed: it writes nothing unless it is closed; from {{until}}, the org's clock, the next load ends it and goes on",
+  ),
+  wording(
+    'refusals.jobRunsOn',
+    'Bulk API job {{job}} is still running in the org: load again once it has ended, and what it created is named with its load',
+  ),
+  wording(
+    'refusals.jobNotRead',
+    'Bulk API job {{job}} could not be read back ({{why}}): load again later; an org keeps a job seven days, and past them, once you are sure nothing it wrote is left, {{_}} settles it at your word, deleting nothing',
+  ),
+  wording(
+    'refusals.jobNotTaken',
+    'Bulk API job {{job}} has ended, but the sas could not take what it answered: load again',
+  ),
+  wording(
+    'refusals.jobReadBack',
+    'Bulk API job {{job}} of {{number}} {{apiName}} row(s) runs on to its end in the org whatever became of the load: {{_}} reads it back by its id, and what it created is deleted with the load',
+  ),
+  wording(
+    'refusals.settleMaybeJob',
+    '{{number}} row(s) may have gone as a Bulk API job, which the org runs on to its end whatever stopped the load, and which nothing names by its id: no sweep can tell what it wrote, nor that it ended; once you have dealt with what it left, delete all the load created — {{_}} —, then {{_}} settles it at your word, deleting nothing',
+  ),
+  wording(
+    'refusals.settleBySweep',
+    "list what that load left with {{_}}, then delete it with `--sweep`: the call is settled once the sweep finds nothing of it left in the call's window, which reaches a minute past the call while the load's records date it; a window the org's clock could not be read for stops a minute past the load's last record: delete all the load created ({{_}}), then {{_}} settles it at your word, deleting nothing",
+  ),
+  wording(
+    'refusals.settleFromItsCard',
+    'delete what that call left from the page of the load, or with {{_}} (`--sweep-list` lists it first): the call is settled once the sweep finds nothing of it left in its window; or settle it at your word, deleting nothing, there or with {{_}}',
+  ),
+  wording(
+    'refusals.settleAtYourWord',
+    'nothing of the load that sent the call of {{_}} is left in the org to set the call in its window by, and no sweep settles it: {{_}} settles it at your word, deleting nothing',
+  ),
+];
+
 /**
  * The lists a refusal holds, each item said by a key of its own. One that
  * begins as another does stands before it.
@@ -910,6 +1088,65 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
 const LISTS: WordingLists = {
   /** Why the target cannot find a record by the field a configuration matches on. */
   notAKey: NOT_A_KEY,
+  /** What a removal of the loads a reload replaces would leave, an object after another. */
+  leaves: [wording('refusals.leavesOf', '{{apiName}} ({{number}}: {{items:stays}})')],
+  /** Why it would leave them. */
+  stays: [
+    wording('refusals.staysChanged', '{{number}} changed since the load'),
+    wording(
+      'refusals.staysChangedDuring',
+      '{{number}} changed by someone else while the load was still writing',
+    ),
+    wording(
+      ['refusals.staysHeld', 'refusals.staysSweptBut'],
+      "{{number}} kept for records that stay under them ({{apiNames}}), {{over}} of them for what the target's automation likely made for the load, which a sweep deletes first, but for {{declared}}, left in place with what it hangs from",
+    ),
+    wording(
+      ['refusals.staysHeld', 'refusals.staysSwept'],
+      "{{number}} kept for records that stay under them ({{apiNames}}), {{over}} of them for what the target's automation likely made for the load, which a sweep deletes first",
+    ),
+    wording(
+      ['refusals.staysHeld', 'refusals.staysUnswept'],
+      "{{number}} kept for records that stay under them ({{apiNames}}), {{over}} of them for what the target's automation likely made for the load, which a reload that sweeps leaves in place, and them with it",
+    ),
+    wording(
+      'refusals.staysHeld',
+      '{{number}} kept for records that stay under them ({{apiNames}})',
+    ),
+    wording(
+      'refusals.staysHeldUnread',
+      '{{number}} kept as what hangs from them could not be read',
+    ),
+    wording('refusals.staysUndeletable', '{{number}} the user may not delete'),
+    wording('refusals.staysUnseen', "{{number}} out of the user's sight"),
+    wording('refusals.staysUnread', '{{number}} that could not be read'),
+  ],
+  /** The records of an object to deactivate, and the field that says one is. */
+  deactivated: [wording('refusals.deactivatedBy', '{{apiName}}, by {{field}}')],
+  /** What a reload finds that hangs from, or names, a record its purge deletes. */
+  found: [
+    wording('refusals.foundUnder', '{{apiName}} ({{number}}, under {{apiNames}})'),
+    wording('refusals.foundBy', '{{apiName}} ({{number}}, {{lookups}} to {{apiNames}})'),
+  ],
+  /** The calls earlier loads left open. */
+  loadCall: LOAD_CALLS,
+  /** A load another process writes. */
+  loadProcess: [
+    wording('refusals.loadProcess', 'process {{pid}}, its journal {{file}}, begun at {{beganAt}}'),
+  ],
+  /** What settles each call. */
+  loadWay: LOAD_WAYS,
+  /** The jobs that ended since, their records now named. */
+  jobJoined: [
+    wording(
+      'refusals.jobJoined',
+      'Bulk API job {{job}} ended in the org: the {{number}} {{apiName}} record(s) it created are now named with the load of {{loadedAt}}',
+    ),
+    wording(
+      'refusals.jobJoinedUnnamed',
+      'Bulk API job {{job}} ended in the org: the {{number}} {{apiName}} record(s) it created are now named with the load begun at {{beganAt}}',
+    ),
+  ],
   /** The tests a scenario leaves out, when none is left to write. */
   leftOut: AGENT_TESTS.filter(({ said }) => said.endsWith(': the test is left out')),
   /** What an earlier run did of the field a run finds its records by. */

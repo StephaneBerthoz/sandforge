@@ -25,7 +25,7 @@ import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
 import { runWritingSentence } from '../utils/runWritingWords';
 import { storageCountedWords } from '../utils/storageCounted';
-import { loadRefusalWords } from './useRefusalText';
+import { refusalSaid } from './useRefusalText';
 
 /**
  * Options for the useMessageResponse hook.
@@ -457,12 +457,6 @@ async function refusedWords(issues: readonly SchemaIssue[]): Promise<string> {
   const { loadSchemaIssues } = await import('../utils/schemaIssuesLoader');
   const { refusedPayloadWords } = await loadSchemaIssues();
   return refusedPayloadWords(i18n.t, issues);
-}
-
-/** A refusal no code and no page words, in the interface language when its sentence is known. */
-async function refusalSaid(message: string): Promise<string> {
-  const { refusalText } = await loadRefusalWords();
-  return refusalText(i18n.t, message);
 }
 
 /**

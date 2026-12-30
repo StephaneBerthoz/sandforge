@@ -13,6 +13,8 @@ const FIGURES: ReadonlySet<string> = new Set([
   'left',
   'total',
 ]);
+/** What holds an instant, as a file keeps it: said at the reader's clock. */
+const INSTANTS: ReadonlySet<string> = new Set(['loadedAt', 'beganAt', 'sentAt']);
 /** A figure, and the unit of a size after it: `12.3 MB`. */
 const A_FIGURE = /^(\d+(?:,\d{3})*(?:\.\d+)?)( [KMGT]?B)?$/;
 
@@ -36,6 +38,7 @@ function paramWords(t: TFunction, name: string, value: SyncNoteValue): string | 
     const [, figure, unit = ''] = A_FIGURE.exec(value) ?? [];
     return figure === undefined ? value : formatNumber(Number(figure.replace(/,/g, ''))) + unit;
   }
+  if (INSTANTS.has(name)) return localInstant(value, 'medium');
   // A reason is the org's own words, or one of SandForge's.
   return name === 'why' ? refusalText(t, value) : value;
 }

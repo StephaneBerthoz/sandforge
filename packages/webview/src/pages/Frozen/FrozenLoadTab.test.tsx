@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -1880,7 +1880,12 @@ describe('FrozenLoadTab', () => {
       'is told to include them — then load the dataset again.';
 
     /** The extension's answer to the request `requestType` sent under `id`, on its error channel. */
-    function refuse(requestType: string, id: string, code = 'REPLACE_LEAVES_RECORDS'): void {
+    function refuse(
+      requestType: string,
+      id: string,
+      code = 'REPLACE_LEAVES_RECORDS',
+      message = REFUSAL,
+    ): void {
       act(() => {
         window.dispatchEvent(
           new MessageEvent('message', {
@@ -1889,12 +1894,108 @@ describe('FrozenLoadTab', () => {
               type: `${requestType}:error`,
               timestamp: Date.now(),
               correlationId: id,
-              payload: { message: REFUSAL, code, retryable: false },
+              payload: { message, code, retryable: false },
             },
           }),
         );
       });
     }
+
+    describe('in another language than the extension’s', () => {
+      beforeEach(async () => {
+        i18n.addResourceBundle('fr', 'translation', fr, true, true);
+        await i18n.changeLanguage('fr');
+      });
+      afterEach(async () => {
+        await i18n.changeLanguage('en');
+      });
+
+      it('says why on the card in the language of the page, the names and the counts as they are', async () => {
+        answers['frozen:load:preview'] = { requestId: 'req-preview-1' };
+        render(tab());
+        fireEvent.click(screen.getByTestId('frozen-load-reload'));
+        fireEvent.click(screen.getByTestId('frozen-load-preview'));
+        refuse(
+          'frozen:load:preview',
+          'req-preview-1',
+          'REPLACE_LEAVES_RECORDS',
+          'A removal of the loads this reload replaces would leave 3 of their records in the org — ' +
+            'Account (3: 1 changed since the load, 2 kept for records that stay under them (Contact)): ' +
+            'loaded again, the dataset would stand beside them, and the reload would delete what was ' +
+            'changed since, and what stays under them along with them. Nothing was written. To delete ' +
+            "nothing of anyone's, delete the records of the load with a removal that is not told to " +
+            'include these: it leaves them, with what was changed and added since. Then load the ' +
+            'dataset without reloading: it stands beside them.',
+        );
+
+        expect((await screen.findByTestId('frozen-reload-refused-why')).textContent).toBe(
+          "Une suppression des chargements que ce rechargement remplace laisserait dans l'org une " +
+            'partie de leurs enregistrements (3) : Account (3 : modifiés depuis le chargement : 1 ; ' +
+            'gardés pour des enregistrements qui restent sous eux (Contact) : 2). Chargés de ' +
+            "nouveau, les mêmes enregistrements s'y ajouteraient, et le rechargement supprimerait " +
+            "ceux modifiés depuis, avec ce qui reste sous eux. Rien n'a été écrit. Pour ne rien " +
+            "supprimer de ce qui est à d'autres, supprimez les enregistrements du chargement sans " +
+            'inclure ceux-ci : ils restent, avec ce qui a été modifié et ajouté depuis. Chargez ' +
+            "ensuite sans recharger : ce qui est écrit s'y ajoute.",
+        );
+      });
+
+      it('says a load refused for a call an earlier one left open, at the reader’s hour', async () => {
+        answers['frozen:load'] = { requestId: 'req-load-1' };
+        answers['frozen:load:preview'] = { data: { plan: PLAN }, requestId: 'req-preview-0' };
+        render(tab());
+        fireEvent.click(screen.getByTestId('frozen-load-run'));
+        refuse(
+          'frozen:load',
+          'req-load-1',
+          'FROZEN_EARLIER_LOAD_OPEN',
+          'An earlier load of this sas into DEV-SANDBOX stopped during a call: the load of ' +
+            '2026-11-10T09:00:00.000Z stopped during a call of 1,200 Contact row(s), sent at ' +
+            '2026-11-10T09:14:00.000Z. DEV-SANDBOX may hold records of it whose ids never came back, ' +
+            'in no file: this load would write them a second time.',
+        );
+
+        const said = (await screen.findByTestId('frozen-error')).textContent;
+        expect(said).toContain(
+          'Un chargement précédent de ce sas dans DEV-SANDBOX a laissé un appel en suspens',
+        );
+        // 09:14 UTC, in Tokyo, where these tests run.
+        expect(said).toMatch(/lignes Contact : 1\u202f200, envoyées le 10 nov\. 2026.* 18:14/);
+        expect(said).not.toMatch(/\b(load|call|records|sent)\b/);
+      });
+
+      it('leaves what the org answered as it came', async () => {
+        answers['frozen:load'] = { requestId: 'req-load-1' };
+        answers['frozen:load:preview'] = { data: { plan: PLAN }, requestId: 'req-preview-0' };
+        render(tab());
+        fireEvent.click(screen.getByTestId('frozen-load-run'));
+        refuse('frozen:load', 'req-load-1', 'LOAD_ERROR', 'UNABLE_TO_LOCK_ROW: try again');
+
+        expect((await screen.findByTestId('frozen-error')).textContent).toContain(
+          'UNABLE_TO_LOCK_ROW: try again',
+        );
+      });
+
+      it('says each line of a verification', () => {
+        useFrozenStore.setState({
+          progress: [
+            { phase: 'verify', status: 'started', progress: 0, message: 'Measuring org state' },
+            {
+              phase: 'verify',
+              status: 'done',
+              progress: 100,
+              message: 'Post-load verification: passed (2 measurement(s))',
+            },
+          ],
+        });
+        render(tab());
+
+        const said = screen.getByTestId('frozen-load-progress').textContent;
+        expect(said).toContain("Relevé de l'état de l'org");
+        expect(said).toContain('Chargement vérifié : réussi (relevés : 2)');
+        expect(said).not.toMatch(/Measuring|verification|measurement/);
+      });
+    });
 
     it('says on the last load’s card what the reload would leave and why, in the extension’s words, and takes the load back first, the records changed since included, once the org’s name is typed', () => {
       answers['frozen:load'] = { requestId: 'req-load-1' };

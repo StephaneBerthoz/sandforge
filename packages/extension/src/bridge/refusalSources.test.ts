@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,9 @@ import { neverClonedRootWords } from '../modules/forge/neverClonedRoot.js';
  */
 const SRC = join(__dirname, '..');
 const SOURCES: readonly string[] = [
+  ...readdirSync(join(SRC, 'modules/frozendataset'))
+    .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
+    .map((name) => `modules/frozendataset/${name}`),
   'bridge/handlers/AutopilotHandler.ts',
   'bridge/handlers/CompareHandler.ts',
   'bridge/handlers/ForgeAsApexHandler.ts',
@@ -73,19 +76,6 @@ const SOURCES: readonly string[] = [
   'modules/forge/rehearsal/rehearse.ts',
   'modules/forge/stages/FileCopier.ts',
   'modules/forge/stages/ScopeResolver.ts',
-  'modules/frozendataset/CountingContract.ts',
-  'modules/frozendataset/CoverageMatrixSelector.ts',
-  'modules/frozendataset/FrozenDatasetExtractor.ts',
-  'modules/frozendataset/FrozenDatasetLoader.ts',
-  'modules/frozendataset/FrozenDatasetReader.ts',
-  'modules/frozendataset/SasPathGuard.ts',
-  'modules/frozendataset/SasReferenceIdMappingStore.ts',
-  'modules/frozendataset/configFile.ts',
-  'modules/frozendataset/datasetDigest.ts',
-  'modules/frozendataset/manifest.ts',
-  'modules/frozendataset/queryTemplates.ts',
-  'modules/frozendataset/rulesFile.ts',
-  'modules/frozendataset/selectionStore.ts',
   'modules/seed/FakerFallback.ts',
   'modules/seed/SeedTemplateManager.ts',
   'modules/seed/scenario/scenarioRunSidecar.ts',
@@ -103,7 +93,8 @@ const NEVER_MET = 'the extension broke a rule of its own: no reader can do anyth
 const BY_PAGE_ONLY = 'the page builds the request, and never this one';
 const CAUGHT = 'caught where it is thrown: another sentence says what came of it';
 const OF_A_ROW = 'why a row was left, said beside the row (`rowNoteWords`)';
-const IN_PARTS = 'read whole below, or each of its forms has its wording';
+const IN_PARTS =
+  'read whole below, or in frozenRefusalSources.test.ts, or each of its forms has its wording';
 /** The errors a page is not to word, each with why. */
 const NOT_WORDED: Readonly<Record<string, string>> = {
   'A clone of the whole org is discovered without a walk (WholeOrgDiscovery)': NEVER_MET,
@@ -119,6 +110,8 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
     NEVER_MET,
   'A simulation needs to look records up in the target org.': NEVER_MET,
   'A simulation writes nothing: the write it reached was refused.': NEVER_MET,
+  'Refusing to write the frozen dataset: non-reidentification control FAILED [□]. A FAIL means nothing is written or versioned.':
+    NEVER_MET,
   'An update of □ names a record its call does not create': NEVER_MET,
   'An update of □ names a record the run creates that its call does not hold': NEVER_MET,
   'CompareHandler: composition-root services not injected. Wire ExtensionHandlersDeps.services in extension.ts.':
@@ -225,7 +218,44 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
     BY_ITS_CODE,
   '□ □ not in the target org, or the user SandForge connects as there may not see □ (□): untick □ to clone the others, or deploy □ to the target first (Compare, Deploy from Diff) and give that user access to □.':
     BY_ITS_CODE,
+  'Forge execution needed a confirmation before it wrote the records it had read, and there was no one to ask. Nothing was written.':
+    BY_ITS_CODE,
+  'Forge execution needed a confirmation of the tables it reads with no cap per object, and there was no one to ask. Nothing was read or written.':
+    BY_ITS_CODE,
+  'Forge execution needed a confirmation of what the target org runs as it inserts and updates the records, and there was no one to ask. □':
+    BY_ITS_CODE,
+  'Forge execution was cancelled at the confirmation of the tables it reads with no cap per object. Nothing was read or written.':
+    BY_ITS_CODE,
+  'Forge execution was cancelled before it wrote the records it had read. Nothing was written.':
+    BY_ITS_CODE,
+  'No checkpoint □ of org □ is kept on this machine: import its file first, or name one the checkpoint list shows. Nothing was read or written.':
+    BY_ITS_CODE,
+  'No pseudonymization salt. In VS Code, the first extraction makes one and keeps it in the editor\'s secret storage, which could not keep it here. On the command line, give it with --salt-file <file>, or set □ (bash or zsh: export □="<salt>"; PowerShell: $env:□ = "<salt>") and start VS Code from that shell. Use the salt the dataset was built with: another one gives the same records other pseudonyms.':
+    BY_ITS_CODE,
+  'No replay of checkpoint □ into □ is recorded on this machine: replay it there first, then verify. Nothing was read or written.':
+    BY_ITS_CODE,
+  'Refusing frozen-dataset load on protected environment □: it is listed in the protectedOrgIds configuration. Remediation: pick an unprotected sandbox, or review the protected-environment configuration if this org was retired.':
+    BY_ITS_CODE,
+  'Refusing frozen-dataset load on □ org □: loads go into sandboxes and Developer Edition orgs only. Remediation: target a Developer/Scratch sandbox or a Developer Edition org — deploy the required configuration THERE; never run DML against a shared or source org.':
+    BY_ITS_CODE,
+  'Refusing frozen-dataset load on □: it is a sandbox marked Staging, which holds real data, and a load never goes into one. Remediation: pick another sandbox, or, if this one holds no real data, untick Staging in its Edit dialog on the Organizations page.':
+    BY_ITS_CODE,
+  'Refusing frozen-dataset load on □: this org is the dataset SOURCE (manifest source.orgId). Loading would mix pseudonymized records with their origin. Remediation: target a fresh dev sandbox instead.':
+    BY_ITS_CODE,
+  'Refusing frozen-dataset load on □: unmocked callouts detected. Records under load would trigger real external calls. Remediation: deploy the mock configuration to the TARGET org (e.g. the custom metadata flag read by CustomMetadataCalloutMockDetector), then retry — never edit data on the source org.':
+    BY_ITS_CODE,
+  'Refusing frozen-dataset load: the dataset contains zero records. Remediation: re-run the selection/extraction with a coverage matrix that matches the source data, then freeze a new dataset version.':
+    BY_ITS_CODE,
+  'The checkpoint does not read.': BY_ITS_CODE,
+  '□ is a production org, or an org SandForge cannot tell is a sandbox, a scratch org or a Developer Edition org: Forge writes to those only. Nothing was read or written.':
+    BY_ITS_CODE,
+  '□ is a sandbox marked Staging, which may hold real data: a replay goes into it once its name is typed to confirm it. Nothing was read or written.':
+    BY_ITS_CODE,
+  "□: what checkpoint '□' says of its record types, users and catalogue cannot be told. Nothing was read or written.":
+    BY_ITS_CODE,
   'Cannot resolve root object for inputMode "□". Provide a valid recordId (for "record" mode) or soqlQuery (for "soql" mode).':
+    BY_PAGE_ONLY,
+  'A replay loads no pilot: simulate it, then replay it whole. Nothing was read or written.':
     BY_PAGE_ONLY,
   'Fields to clear must be named "ObjectApiName.FieldApiName"': BY_PAGE_ONLY,
   'Seed has no dry run: remove "dryRun" from this request to run the seed.': BY_PAGE_ONLY,
@@ -236,6 +266,7 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   'The extraction ran out of time and stopped.': CAUGHT,
   'The run was cancelled.': CAUGHT,
   'The source answered a time that is not a date.': CAUGHT,
+  'its list of objects was not read': CAUGHT,
   'the scan kept no connection to the target': CAUGHT,
   'the source gave no way to its next page': CAUGHT,
   '□ Nothing was saved.': BY_ITS_ISSUES,
@@ -243,6 +274,9 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   'Cannot open Apex Jobs for "□": □.': IN_PARTS,
   'Cannot open "□": □.': IN_PARTS,
   'Discovery starts from □, and □': IN_PARTS,
+  '□ Nothing was written.': IN_PARTS,
+  '□ Nothing was written. Give the records they □ identity keys too□, so that the reload finds them again, or delete first, with a removal, what the load created, then load the dataset again.':
+    IN_PARTS,
   'No frozen dataset at □: it holds no □.': IN_PARTS,
   'Placeholder insert failed for required lookup □ on □: □. □': IN_PARTS,
   '□ sync cancelled (confirmation declined).': IN_PARTS,
@@ -268,19 +302,21 @@ const answersNo = (object: ts.Node): boolean =>
       property.initializer.kind === ts.SyntaxKind.FalseKeyword,
   );
 
-/** What a node says when it throws or sends an error, or nothing: after its code, where it has one. */
+/** What a node says when it throws or sends an error, or nothing: after its code, when it gives one first. */
 function thrownBy(node: ts.Node): ts.Expression | undefined {
   if (ts.isPropertyAssignment(node) && node.name.getText() === 'message') {
     return answersNo(node.parent) ? node.initializer : undefined;
   }
   const thrown =
-    (ts.isNewExpression(node) && /(?:Error|^Refused)$/.test(node.expression.getText())) ||
+    (ts.isNewExpression(node) && /(?:Error|Refused)$/.test(node.expression.getText())) ||
     (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword);
   if (!thrown) return undefined;
+  const [first, second] = node.arguments ?? [];
   const coded =
-    ts.isNewExpression(node) &&
-    /^(?:CheckpointStoreError|Refused)$/.test(node.expression.getText());
-  return node.arguments?.[coded ? 1 : 0];
+    (ts.isNewExpression(node) &&
+      /^(?:CheckpointStoreError|Refused)$/.test(node.expression.getText())) ||
+    (first !== undefined && ts.isStringLiteral(first) && !first.text.includes(' '));
+  return coded && second ? second : first;
 }
 
 /** What a node of {@link MUTES} says when the mute is refused, or nothing. */

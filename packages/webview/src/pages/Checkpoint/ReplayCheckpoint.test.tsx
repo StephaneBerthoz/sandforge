@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type {
   CheckpointListEntry,
   CheckpointReplaySummary,
@@ -716,6 +717,34 @@ describe('ReplayCheckpoint', () => {
       'The checkpoint’s records take about 13 MB of data storage, and DEV-SB has 5 MB left of 5 MB: the replay would stop part way through, and nothing was written. Untick some objects, or free data storage in DEV-SB.',
       'The replay would be refused for a gate this page has no words of.',
     ]);
+  });
+
+  it('says a replay refused for a call an earlier one left open in the language of the page', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderReplay();
+      fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+      act(() =>
+        host.current?.answer('frozen:load:preview', 'frozen:load:preview:error', {
+          code: 'FROZEN_EARLIER_LOAD_OPEN',
+          message:
+            'The calls the earlier loads of this sas into DEV-SB were under way when they stopped ' +
+            'could not be read (EACCES: permission denied): one of them may have left records in ' +
+            'DEV-SB that no file names, which this load would write a second time. Nothing was ' +
+            'written.',
+          retryable: false,
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId('checkpoint-replay-refused').textContent).toContain(
+          'Les appels que les chargements précédents de ce sas dans DEV-SB faisaient à leur arrêt ' +
+            "n'ont pas pu être lus (EACCES: permission denied)",
+        ),
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('holds Replay until each box about what DataOps masked and erased since is ticked, sends them with the replay, and says in its result what went', () => {

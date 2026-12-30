@@ -154,9 +154,11 @@ function anotherSourceWords(
  * settled since (`CALL_SETTLED`): each showed the host's English in
  * every locale.
  *
- * What stays in the host's words is what is not SandForge's to say: a step
- * that failed (`LOAD_ERROR`, `EXTRACT_ERROR`, …) carries what the org or the
- * disk answered. A refusal that names too little to be said is left there too.
+ * What is left to the host's words is said by its sentence, when it is one of
+ * SandForge's (`refusalSaid`): a reload that would leave records, a call an
+ * earlier load left open. The rest is not SandForge's to say: a step that
+ * failed (`LOAD_ERROR`, `EXTRACT_ERROR`, …) carries what the org or the disk
+ * answered.
  *
  * A replay of a checkpoint (`run` `replay`) is said in its own words, every
  * refusal of its own (`REPLAY_*`) by what it names and the box that lifts
