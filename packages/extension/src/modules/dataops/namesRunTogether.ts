@@ -192,10 +192,10 @@ const SAYS_ONE =
   String.raw`log-?in|logon|user[ _-]?(?:name|id)?|uid|alias|samaccountname|identifiant|` +
   String.raw`(?:nom d['\u2019])?utilisateur|benutzer(?:name|kennung)?|kennung|anmeldename|usu[a\u00e1]rio|utente`;
 
-/** One after the word that says it: "login: zquorvath", "user name = zquorvath". */
+/** One after the word that says it: "login: zquorvath", "user name = zquorvath", "/users/zquorvath" out of any link. */
 const NAMED_ONE = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:${SAYS_ONE})` +
-    String.raw`["'\u201d\u00bb]?(?:\s*(?:[:=\u2013-]|\b(?:is|est|ist|es)\b)\s*|[ \t]{1,2})["'\u201c\u00ab(]?\s?(${LETTERS})${ENDS}`,
+    String.raw`["'\u201d\u00bb]?(?:\s*(?:[:=\u2013-]|\b(?:is|est|ist|es)\b)\s*|[ \t]{1,2}|s?\/)["'\u201c\u00ab(]?\s?(${LETTERS})${ENDS}`,
   'giu',
 );
 

@@ -334,6 +334,15 @@ describe('loginsIn', () => {
     expect(read(`${word}: zquorvath`)).toEqual(['zquorvath']);
   });
 
+  it('gives the one a path says a user by, out of any link', () => {
+    expect(read('voir /users/zquorvath, puis user/alindqvist')).toEqual([
+      'zquorvath',
+      'alindqvist',
+    ]);
+    expect(ofAnother('voir /users/alindqvist')).toBe('voir /users/rohale');
+    expect(ofAnother('/users/brand, /user/settings')).toBe('/users/brand, /user/settings');
+  });
+
   it('gives the letters of each, its number left out', () => {
     expect(read('Login: zquorvath12; ACME\\alindqvist')).toEqual(['zquorvath', 'alindqvist']);
     expect(read('zquorvath3', 'User_Name__c')).toEqual(['zquorvath']);
