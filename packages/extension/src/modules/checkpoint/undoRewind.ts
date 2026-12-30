@@ -147,6 +147,7 @@ import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { allKeepLastChange, readingByStamp } from '../../core/common/readByStamp.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
+import { typedGivenBack } from './typedSinceStop.js';
 import { landedLate } from './undoUnderway.js';
 import { KeptByAnUndo } from './undoKept.js';
 
@@ -1445,6 +1446,13 @@ async function undoFrom(
     });
   }
   const removed = [...wentAlong, ...outcome.objects];
+  const notGiven = new RecordKeySet();
+  for (const id of restored?.left ?? []) notGiven.add(id);
+  if (restored) {
+    const gave = (id: string): boolean =>
+      plans.giveBackKeys.has(recordKey(id)) && !notGiven.has(id);
+    notes.push(...(await typedGivenBack(journal, plans.giveBack.objects, gave)));
+  }
   const said = notes.length;
   const relationsGone = await relationsGoneOf(org, plans, carrierSent, undeleted, notes);
   const cameBackAlong = await cameBackWith(
@@ -1461,8 +1469,6 @@ async function undoFrom(
   );
   let residual: UndoResidual[] = [];
   if (restored && status !== 'cancelled') {
-    const notGiven = new RecordKeySet();
-    for (const id of restored.left) notGiven.add(id);
     residual = await stillDiffering(reads, plans, valuesBefore, notGiven, givenWithout, notes);
   }
   // The duplicate record sets it brought back, read again with their items:

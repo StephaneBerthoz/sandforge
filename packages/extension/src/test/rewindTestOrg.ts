@@ -831,10 +831,11 @@ export function automationOf(
     });
 }
 
-/** Undo the rewind `rewindId` of `t`, a minute on, under the org's lock. */
+/** Undo the rewind `rewindId` of `t`, a minute on, under the org's lock; stopped by `signal` when given. */
 export async function undone(
   t: Taken,
   rewindId: string,
+  signal?: AbortSignal,
 ): Promise<Awaited<ReturnType<typeof undoRewind>>> {
   const held = t.store.lock(ORG_ID, 'undo');
   if (!('lock' in held)) throw new Error('the org’s lock is held');
@@ -848,6 +849,7 @@ export async function undone(
       org: t.org,
       own: rewindWriters(t.checkpoint.takenBy, MEMORY_ORG_USER),
       undelete: (ids) => t.org.undelete(ids),
+      ...(signal ? { signal } : {}),
     });
   } finally {
     held.lock.release();

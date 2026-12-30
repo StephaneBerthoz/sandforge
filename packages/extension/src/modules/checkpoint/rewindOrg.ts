@@ -445,6 +445,7 @@ import {
   withDuplicateSets,
 } from './rewindDuplicateSets.js';
 import { takeOrgOf, type TakeOrg } from './takeCheckpoint.js';
+import { keepTypedSinceStop } from './typedSinceStop.js';
 import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
 import { neverBackSaidAs, notRemadeWordsOf } from './notRemade.js';
 import { settleNotInBin } from './undoRewind.js';
@@ -2551,6 +2552,7 @@ class Rewind {
     this.org = journal.namingCalls(this.org, () => this.clock.aheadMs());
     this.begun = Date.parse(prior.head.startedAt);
     this.twice.takesUp(prior.did);
+    this.notes.push(...(await keepTypedSinceStop(this.org, journal, prior, fresh.dir)));
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
     this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));

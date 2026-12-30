@@ -42,6 +42,7 @@ import { CheckpointStoreError, previewDirOf, type CheckpointFolder } from './Org
 import { classFileOf, type RewindClass } from './rewindDiff.js';
 import { readRewindJournal, takenUpNext } from './rewindJournal.js';
 import { RecordKeySet } from './spooledRunRecords.js';
+import { someonesSince } from './typedSinceStop.js';
 
 /** The second `at` falls in, among some eighteen hours: 16 bits, never none. */
 function secondOf(at: number): number {
@@ -264,13 +265,15 @@ async function readBefore(file: string, wanted: RecordKeySet): Promise<Map<strin
 /** Whose changes, and since when, are those of a rewind stopped part way. */
 interface StoppedRewind {
   since: number;
-  users: ReadonlySet<string>;
+  /** Whether a change made since then is someone's all the same ({@link someonesSince}). */
+  someones: (row: OrgRow) => boolean;
 }
 
 /**
  * The rewind of a checkpoint that stopped part way after the preview
  * `previewId` was made, and that this one takes up on that same preview: what
- * its users changed since it began is the rewind's own doing, to finish.
+ * its users changed since it began is the rewind's own doing, to finish, up to
+ * the last call it had sent.
  * Undefined when there is none: a preview made after the stop shows what it did.
  */
 async function stoppedAfterPreview(
@@ -280,15 +283,12 @@ async function stoppedAfterPreview(
 ): Promise<StoppedRewind | undefined> {
   if (last === undefined || !takenUpNext(last, undefined)) return undefined;
   try {
-    const { head, lastWriteAt } = await readRewindJournal(folder, last.rewindId);
+    const read = await readRewindJournal(folder, last.rewindId);
+    const { head, lastWriteAt } = read;
     // Both by this machine's clock, the preview's id to the second.
     const wrote = lastWriteAt?.replace(/[-:]/g, '').replace('T', '-') ?? '';
     if (wrote < previewId.slice('pv-'.length)) return undefined;
-    const users = [head.userId, head.automatedProcessUserId ?? head.userId];
-    return {
-      since: Date.parse(soqlInstant(head.startedAt)),
-      users: new Set(users.map((id) => id.slice(0, 15))),
-    };
+    return { since: Date.parse(soqlInstant(head.startedAt)), someones: someonesSince(read) };
   } catch (err: unknown) {
     // Lost or damaged, its journal is said as the rewind opens it.
     if (err instanceof CheckpointStoreError) return undefined;
@@ -340,10 +340,9 @@ export async function changedSinceShown(
       if (typeof row.Id !== 'string' || !confirmed.has(row.Id)) continue;
       const [before, now] = [shown.get(row.Id.slice(0, 15)), changedAt(row)];
       if (before !== undefined && now <= before) continue;
-      const by = typeof row.LastModifiedById === 'string' ? row.LastModifiedById : '';
       const itsOwn =
         stopped !== undefined &&
-        (now >= stopped.since ? stopped.users.has(by.slice(0, 15)) : before === undefined);
+        (now >= stopped.since ? !stopped.someones(row) : before === undefined);
       if (!itsOwn) changed.add(row.Id);
     }
   }
