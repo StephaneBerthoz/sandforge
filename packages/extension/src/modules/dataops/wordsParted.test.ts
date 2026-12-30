@@ -4,8 +4,10 @@ import {
   goesOnInLowerCase,
   isCutByOne,
   isATitleBefore,
+  isWithinANumber,
   PARTED,
   readWithin,
+  whichHolds,
 } from './wordsParted.js';
 
 const NAMES = /^(?:astrid|lindqvist|waters|rose|le|vorlatin|astridlindqvist|waters12)$/i;
@@ -116,6 +118,45 @@ describe('isCutByOne', () => {
     expect(isCut('07 11 22 33 44|2|')).toBe(false);
     expect(isCut('+33 7 11 22 33 44|2|')).toBe(false);
     expect(isCut('12 500 000|2| pièces')).toBe(false);
+  });
+});
+
+describe('isWithinANumber', () => {
+  it('tells what is raised in a number from the end of the word before one', () => {
+    const isWithin = (line: string): boolean =>
+      isWithinANumber(line.replaceAll('|', ''), line.indexOf('|'), line.lastIndexOf('|') - 1);
+    expect(isWithin('IBAN FR|76| 3000 6000 0112 3456 7890 189')).toBe(true);
+    expect(isWithin('CO|2| 612 345 678')).toBe(false);
+    expect(isWithin('12 m|2| 06 12 34 56 78')).toBe(false);
+  });
+});
+
+describe('whichHolds', () => {
+  it('gives the stretch a place stands within, none at a bound of one', () => {
+    const [one, two] = [
+      { start: 2, end: 5 },
+      { start: 5, end: 9 },
+    ];
+    const at = whichHolds([one, two]);
+    expect([1, 2, 3, 4, 5, 6, 9, 12].map(at)).toEqual([
+      undefined,
+      undefined,
+      one,
+      one,
+      undefined,
+      two,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('parts nothing within a phone of the record', () => {
+    const line = 'Tel 12 0171/1234567';
+    const places = [13, 15];
+    const none = (): boolean => false;
+    expect(readWithin(line, places, none, () => [{ start: 7, end: 19 }])).toEqual(
+      new Map(places.map((place) => [place, { reads: '', isSure: true }])),
+    );
   });
 });
 

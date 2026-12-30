@@ -20,9 +20,12 @@ import {
   isANumberAfterAWord,
   isBeforeANumberOfItsOwn,
   isCutByOne,
+  isWithinANumber,
   PARTED,
   readWithin,
   SIGN_BEFORE_ONE,
+  whichHolds,
+  type PhonesIn,
   type ReadsWithin,
 } from './wordsParted.js';
 
@@ -235,6 +238,7 @@ interface CutLine {
 function waysToRead(
   { written, tags, entities }: CutLine,
   isOfAName: (word: string) => boolean,
+  phonesIn?: PhonesIn,
 ): Array<readonly Piece[]> {
   const { read, places } = lineRead(written, tags, entities);
   const within = [...new Set(places)].filter(
@@ -244,7 +248,7 @@ function waysToRead(
       isBeforeANumberOfItsOwn(read.text, place),
   );
   if (within.length === 0) return [tags];
-  const reads = readWithin(read.text, within, isOfAName);
+  const reads = readWithin(read.text, within, isOfAName, phonesIn);
   const parting = [...reads.values()].filter((each) => each.reads !== '');
   if (parting.length === 0) return [tags];
   const as = (isRead: (each: ReadsWithin) => boolean): Piece[] =>
@@ -269,14 +273,17 @@ function withLinksGoingOn(line: CutLine): CutLine[] {
  * after, "07 11 22 33 44<sup>2</sup>", or before, "12 m<sup>2</sup> 612 345
  * 678". One raised in the middle of a number, or
  * the end of one that proves what it is, is no note: "07 1<sup>1</sup> 22 33 44".
+ *
+ * @param phonesIn - Where the phones of the record stand in a line.
  */
-function withNotesApart(line: CutLine): CutLine {
+function withNotesApart(line: CutLine, phonesIn: PhonesIn): CutLine {
   const { written, tags, entities } = line;
   const isOne = (tag: Piece | undefined, as: RegExp): boolean =>
     tag !== undefined && as.test(written.slice(tag.start, tag.start + 6));
   if (!tags.some((tag) => isOne(tag, RAISES))) return line;
   const { read, places } = lineRead(written, tags, entities);
   const { text } = read;
+  let phoneAt: ReturnType<typeof whichHolds> | undefined;
   /** The tags a note is parted at: where it begins after a number, and where it ends before one. */
   const apart = new Set<number>();
   for (const [at, place] of places.entries()) {
@@ -289,8 +296,15 @@ function withNotesApart(line: CutLine): CutLine {
     if (!A_NOTE.test(text.slice(place, Math.min(end, place + NEAR)))) continue;
     const goesOn = MORE_DIGITS.test(text.slice(end, end + NEAR));
     if (/\d/.test(text.charAt(place - 1))) {
-      if (!goesOn && !isCutByOne(text, place, end)) apart.add(at);
-    } else if (goesOn && /\p{L}/u.test(text.charAt(place - 1)) && !beginsANumber(text, place)) {
+      phoneAt ??= whichHolds(phonesIn(text));
+      const isOfAPhone = (phoneAt(place)?.end ?? 0) >= end;
+      if (!goesOn && !isOfAPhone && !isCutByOne(text, place, end)) apart.add(at);
+    } else if (
+      goesOn &&
+      /\p{L}/u.test(text.charAt(place - 1)) &&
+      !beginsANumber(text, place) &&
+      !isWithinANumber(text, place, end)
+    ) {
       // "CO<sub>2</sub> 612 345 678": the word goes on in what is lowered, and the number begins past it.
       apart.add(past);
     }
@@ -312,6 +326,7 @@ function cutLinesOf(
   text: string,
   tags: ReadonlyArray<{ index: number; found: string }>,
   endsNoLine: (tag: string) => boolean,
+  phonesIn: PhonesIn = () => [],
 ): CutLine[] {
   const lines: CutLine[] = [];
   const entities = entitiesOf(text);
@@ -326,7 +341,8 @@ function cutLinesOf(
     }
   };
   const endAt = (end: number): void => {
-    lines.push(withNotesApart({ from, written: text.slice(from, end), tags: cuts, entities: own }));
+    const line = { from, written: text.slice(from, end), tags: cuts, entities: own };
+    lines.push(withNotesApart(line, phonesIn));
   };
   for (const tag of tags) {
     const { index, found } = tag;
@@ -358,6 +374,7 @@ function cutLinesOf(
  * @param lastBeginning - Where a name may begin in the words before a tag, one
  *   that stands between two words.
  * @param isOfAName - Whether a word is one of a name, its first or another, of parts a tag cuts.
+ * @param phonesIn - Where the phones of the record stand in a line.
  */
 export function linesOverTags(
   text: string,
@@ -365,12 +382,13 @@ export function linesOverTags(
   endsNoLine: (tag: string) => boolean,
   lastBeginning: LastBeginning,
   isOfAName: (word: string) => boolean,
+  phonesIn?: PhonesIn,
 ): LineOverTags[] {
-  return cutLinesOf(text, tags, endsNoLine)
+  return cutLinesOf(text, tags, endsNoLine, phonesIn)
     .filter((line) => line.tags.length > 0)
     .flatMap((line) =>
       [line, ...withLinksGoingOn(line)]
-        .flatMap((each) => waysToRead(each, isOfAName))
+        .flatMap((each) => waysToRead(each, isOfAName, phonesIn))
         .flatMap((parted) => {
           const { read, places } = lineRead(line.written, parted, line.entities);
           return stretchesOf(read.text, [...new Set(places)], lastBeginning).map(

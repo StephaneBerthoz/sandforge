@@ -140,6 +140,14 @@ export const isANumberAfterAWord = (line: string, place: number): boolean =>
 export const beginsANumber = (line: string, place: number): boolean =>
   provenNumbersIn(line.slice(place, place + NUMBER_REACH)).some(({ start }) => start === 0);
 
+/** Whether a number that proves what it is begins before a stretch of a line and goes on past it: "FR<sup>76</sup> 3000 6000". */
+export function isWithinANumber(line: string, start: number, end: number): boolean {
+  const from = Math.max(0, start - NUMBER_REACH);
+  return provenNumbersIn(line.slice(from, end + NUMBER_REACH)).some(
+    (each) => each.start + from < start && each.end + from > end,
+  );
+}
+
 /** Digits right before a tag, or right after one, spaces between. */
 const DIGITS_BEFORE = /\d[^\S\r\n]{0,3}$/;
 const DIGITS_AFTER = /^[^\S\r\n]{0,3}(?=[+(\dA-Z])/;
@@ -166,6 +174,24 @@ export function isCutByOne(line: string, place: number, end: number): boolean {
     provenNumbersIn(line.slice(from, at)).some((each) => each.end === at - from);
   return endsAt(end) && !endsAt(place);
 }
+
+/** Where the phones of the record a text is of stand in a line, in order: one may prove nothing by itself, "0171/1234567". */
+export type PhonesIn = (line: string) => ReadonlyArray<{ start: number; end: number }>;
+
+/** Which of some stretches of a line, in order, a place stands within, asked from the first place to the last. */
+export function whichHolds(
+  stretches: ReturnType<PhonesIn>,
+): (place: number) => { start: number; end: number } | undefined {
+  let next = 0;
+  return (place) => {
+    while (next < stretches.length && stretches[next].end <= place) next++;
+    return next < stretches.length && stretches[next].start < place ? stretches[next] : undefined;
+  };
+}
+
+/** Whether a stretch of a line is a number by itself, whatever word stands before it. */
+const provesAlone = (number: string): boolean =>
+  provenNumbersIn(number).some(({ start, end }) => start === 0 && end === number.length);
 
 /**
  * The number that proves what it is about a place of a line: one that begins
@@ -195,7 +221,9 @@ function provenAbout(
         .find(
           (each) =>
             (start === place ? each.start === place : each.start < place && each.end >= place) &&
-            (end === last ? each.end < last || last === line.length : each.end === end),
+            (end === last ? each.end < last || last === line.length : each.end === end) &&
+            // "Tel 12 0171/1<b>23</b>4567": any digits are a phone after such a word, and more of them follow.
+            (!/\d/.test(line.charAt(each.end)) || provesAlone(line.slice(each.start, each.end))),
         );
       if (found) return found;
     }
@@ -343,15 +371,23 @@ function readInParts(
  * or after a title, "Mme</b><b>Quill", and {@link PARTED} beside any other,
  * "Contact</b>Isaure". That is sure where one of the two is a name:
  * "IsaureContact" was read as a first name nobody knows after her last one,
- * and the label went with it; and where a link begins or goes on.
+ * and the label went with it; and where a link begins or goes on. Nothing
+ * within a phone of the record.
  */
 export function readWithin(
   line: string,
   places: readonly number[],
   isOfAName: (word: string) => boolean,
+  phonesIn: PhonesIn = () => [],
 ): Map<number, ReadsWithin> {
   const reads = new Map<number, ReadsWithin>();
-  readBesideNumbers(line, places, reads);
+  const phoneAt = whichHolds(phonesIn(line));
+  const others = places.filter((place) => {
+    if (!phoneAt(place)) return true;
+    reads.set(place, AS_NOTHING);
+    return false;
+  });
+  readBesideNumbers(line, others, reads);
   const parted = [...reads].filter(([, { reads: as }]) => as !== '').map(([place]) => place);
   const reaches = reachesOf(
     line,

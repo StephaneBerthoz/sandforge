@@ -87,6 +87,7 @@ import {
   isSomeoneOf,
   numbersApartFrom,
   ownDigitsOf,
+  phonesInALineOf,
   phonesOf,
   phoneWrittenInALink,
   replacementOf,
@@ -106,6 +107,7 @@ import { changed, type Change } from './textReading.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 import { joinedRead, withWordsCut } from './wordsCut.js';
+import type { PhonesIn } from './wordsParted.js';
 
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
@@ -660,8 +662,18 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       isALoginOf(word)
     );
   };
+  let phonesInALine: PhonesIn | undefined;
   const changes = withTagsLeftOut(decoded, changesOf(decoded), changesOf, {
     isOfAName,
+    phonesIn: (line) => {
+      const phones = (): Map<string, string> =>
+        new Map(
+          known.flatMap(({ original }) =>
+            phonesOf(original).map(({ key, prefix }) => [key, prefix] as const),
+          ),
+        );
+      return (phonesInALine ??= phonesInALineOf(phones()))(line);
+    },
     howKnown: (address) => {
       if (addresses.has(address.toLowerCase())) return 'held';
       const local = address.slice(0, address.indexOf('@'));

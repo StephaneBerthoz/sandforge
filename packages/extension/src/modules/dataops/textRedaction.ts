@@ -116,7 +116,7 @@ import {
   type HowKnown,
   type LineOverTags,
 } from './wordsOverTags.js';
-import { isATitleBefore, PARTED } from './wordsParted.js';
+import { isATitleBefore, PARTED, type PhonesIn } from './wordsParted.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -1241,6 +1241,12 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
   return held;
 }
 
+/** Where the record's phones, each by {@link phonesOf}, stand in a line without its tags. */
+export const phonesInALineOf =
+  (phones: ReadonlyMap<string, string>): PhonesIn =>
+  (line) =>
+    phones.size === 0 ? [] : heldPhonesIn(withPlainSeparators(line), phones);
+
 /**
  * Where one of the record's phones stands without its country and area codes:
  * the digits it is known by, which a card beside it takes none of. Those
@@ -2124,6 +2130,8 @@ export interface KnownOverTags {
   /** Whether a word is one of a name the text is read for. */
   isOfAName: (word: string) => boolean;
   howKnown: HowKnown;
+  /** Where the phones of the record stand in a line ({@link phonesInALineOf}). */
+  phonesIn: PhonesIn;
 }
 
 /**
@@ -2155,6 +2163,7 @@ export function withTagsLeftOut(
     (tag) => isWithinALine(tag, true),
     (words) => words.length - 1,
     known.isOfAName,
+    known.phonesIn,
   );
   if (lines.length === 0) return all;
   const read = lines.map((line) => ({ line, found: changesOf(line.text) }));
@@ -2173,7 +2182,7 @@ function changesWithLines(
   tags: readonly PageTag[],
   changes: readonly Change[],
   read: readonly LineChanged[],
-  { isOfAName, howKnown }: KnownOverTags,
+  { isOfAName, howKnown }: Omit<KnownOverTags, 'phonesIn'>,
 ): readonly Change[] {
   const found = read.flatMap(foundInTheText);
   const own = withoutThoseCut(text, tags, changes, found, isOfAName);
@@ -2368,6 +2377,7 @@ function cutAtItsTags(text: string, known: Known): CutAtItsTags {
           (tag) => isWithinALine(tag, true),
           lastBeginningOf(known),
           (word) => isAWordOfAName(wordsAsRead(word), known),
+          phonesInALineOf(new Map([...known.phones].map(([key, { prefix }]) => [key, prefix]))),
         )
       : [],
   };

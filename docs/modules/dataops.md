@@ -1249,9 +1249,10 @@ mask:
     paragraph, a cell, a list item, a `<br>` or an image ends a line, and a name
     or a number in two cells is read as two texts are. Digits a tag cuts that
     prove nothing stay, `12 <b>500</b> 000`, and so do an IP address a tag cuts
-    and the last digits of a phone raised as a note, `0171/12345<sup>67</sup>`,
-    with the digits before them; a word in lower case a tag alone parts from an
-    address after it goes with it, `colis<b>jane@acme.example</b>`
+    and, of a phone the record does not hold, the last digits raised as a note
+    is, `0171/12345<sup>67</sup>`, with the digits before them; a word in lower
+    case a tag alone parts from an address after it goes with it,
+    `colis<b>jane@acme.example</b>`
   - run together, `ZelmirandeQuorvath`, but for a name of three letters or
     fewer and for two words of a sentence, "rosewater" where a contact is named
     Rose Water; and in what is a login, `login: zquorvath`, `ACME\zquorvath` or

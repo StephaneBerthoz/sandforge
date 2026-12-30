@@ -306,6 +306,10 @@ describe('a number a tag cuts', () => {
     ['tel 07 1<sup>1 22 33 44</sup>', 'tel +33639981530<sup></sup>'],
     ['tel 07 1<sup>1</sup> 22 33 44', 'tel +33639981530<sup></sup>'],
     ['carte 4111 1111 1<sup>111</sup> 1111', 'carte [CARD NUMBER]<sup></sup>'],
+    // Its letters are no word a note is raised after.
+    ['IBAN FR<sup>76</sup> 3000 6000 0112 3456 7890 189', 'IBAN [IBAN]<sup></sup>'],
+    ['IBAN FR<sup>7</sup>6 3000 6000 0112 3456 7890 189', 'IBAN [IBAN]<sup></sup>'],
+    ['IBAN DE<sub>89</sub>370400440532013000', 'IBAN [IBAN]<sub></sub>'],
     // One a tag alone parts from a word, or from another number.
     ['<b>Contact</b>07 1<i>1 22 33 44</i>', '<b>Contact</b>+33639981530<i></i>'],
     ['Mme Lind<b>qvist</b>07 11<i> 22 33 44</i>', 'Mme Keller<b></b>+33639981530<i></i>'],
@@ -333,6 +337,29 @@ describe('a number a tag cuts', () => {
       isReplaced(`07 11 22 33 44<sub>${note}</sub> le 12`, `+33639981530<sub>${note}</sub> le 12`);
     },
   );
+});
+
+describe('a phone of the record that proves nothing by itself, cut by a tag', () => {
+  const options = {
+    ...OPTIONS,
+    known: [{ original: '0171/1234567', masked: '+33639980001', field: 'Phone' }],
+  };
+
+  it.each([
+    ['0171/1234<sup>567</sup>', '+33639980001<sup></sup>'],
+    ['Tel 0171/12345<sup>67</sup> le 12', 'Tel +33639980001<sup></sup> le 12'],
+    ['Tel 0171/1234<b>5<sup>67</sup></b>', 'Tel +33639980001<b><sup></sup></b>'],
+    // Beside a count, after a word that says any digits are a phone.
+    ['Tel 12 0171/1<b>23</b>4567', 'Tel 12 +33639980001<b></b>'],
+    ['Tel 12 0171/1234<a>567</a>', 'Tel 12 +33639980001<a></a>'],
+    ['Tel <b>12</b> 0171/1<i>23</i>4567 le 12', 'Tel <b>12</b> +33639980001<i></i> le 12'],
+    // A note after it is none of it.
+    ['0171/1234567<sup>2</sup>', '+33639980001<sup>2</sup>'],
+    ['0171/1234567<sup>12</sup> le 12', '+33639980001<sup>12</sup> le 12'],
+  ])('goes whole, a note after it staying: %s', (text, expected) => {
+    expect(redactText(text, options)).toBe(expected);
+    expect(redactShortText(text, options)).toBe(expected);
+  });
 });
 
 describe('what a plain text is replaced for, whatever its tags', () => {
