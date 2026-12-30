@@ -148,15 +148,19 @@ export interface OrderingLookup {
 /** Each object's lookups as the target describes them; nothing for one it did not. */
 export type DescribedLookupsOf = (
   objectApiName: string,
-) => ReadonlyArray<{ name: string; createable: boolean; updateable: boolean }> | null | undefined;
+) =>
+  | ReadonlyArray<{ name: string; createable: boolean; updateable: boolean; required?: boolean }>
+  | null
+  | undefined;
 
 /**
  * Within one cycle, what each object cannot be written without: what its
- * required lookups point at, and what its lookups the second pass cannot set
- * — the target takes them on create and not on update — point at. A run
- * orders its cycles by this, and a fit of its plan reads the same order:
- * which of two objects of a cycle goes first decides which lookup holds a
- * record to its parent, and which is filled afterwards and may stay empty.
+ * required lookups point at, those the source requires and those the target
+ * alone does, and what its lookups the second pass cannot set — the target
+ * takes them on create and not on update — point at. A run orders its cycles
+ * by this, and its plan and a fit of it read the same order: which of two
+ * objects of a cycle goes first decides which lookup holds a record to its
+ * parent, and which is filled afterwards and may stay empty.
  *
  * @param group - The members of one cycle.
  * @param edges - The plan's lookups; those outside the cycle are not read.
@@ -173,9 +177,11 @@ export function atInsertDeps(
     if (!members.has(edge.to) || !members.has(edge.from)) continue;
     const lookup = lookupsOf(edge.to)?.find((l) => l.name === edge.fieldApiName);
     const insertOnly = lookup !== undefined && isInsertOnlyField(lookup);
-    if (!edge.required && !isPlatformRequiredField(edge.to, edge.fieldApiName) && !insertOnly) {
-      continue;
-    }
+    const required =
+      edge.required === true ||
+      lookup?.required === true ||
+      isPlatformRequiredField(edge.to, edge.fieldApiName);
+    if (!required && !insertOnly) continue;
     needs.set(edge.to, (needs.get(edge.to) ?? new Set()).add(edge.from));
   }
   return needs;
@@ -209,25 +215,34 @@ export function waveGroupsOf<E extends OrderingLookup>(
 }
 
 /**
- * The order a plan writes its objects in, wave by wave: each wave's groups in
- * the order they start, each cycle in the order what its objects cannot be
- * written without leaves it ({@link orderWithinGroup}). Two groups a run
- * writes side by side point at nothing of each other: either may come first
- * here.
+ * The waves of a plan, the objects of each in the order a run writes them:
+ * its groups in the order they start, each cycle in the order what its
+ * objects cannot be written without leaves it ({@link orderWithinGroup}). Two
+ * groups a run writes side by side point at nothing of each other: either may
+ * come first here.
  *
  * @param waves - The objects of each wave of the plan, in its order.
  * @param edges - The plan's lookups.
  * @param lookupsOf - Each object's lookups, as the target describes them.
  */
-export function writeOrderOf(
+export function wavesInWriteOrder(
   waves: ReadonlyArray<readonly string[]>,
   edges: readonly OrderingLookup[],
   lookupsOf: DescribedLookupsOf,
-): string[] {
-  return waves.flatMap((objects) => {
+): string[][] {
+  return waves.map((objects) => {
     const { groups, within } = waveGroupsOf(objects, edges);
     return groups.flatMap((group) =>
       group.length > 1 ? orderWithinGroup(group, atInsertDeps(group, within, lookupsOf)) : group,
     );
   });
+}
+
+/** The order a plan writes its objects in, wave after wave ({@link wavesInWriteOrder}). */
+export function writeOrderOf(
+  waves: ReadonlyArray<readonly string[]>,
+  edges: readonly OrderingLookup[],
+  lookupsOf: DescribedLookupsOf,
+): string[] {
+  return wavesInWriteOrder(waves, edges, lookupsOf).flat();
 }

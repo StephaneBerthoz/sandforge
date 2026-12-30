@@ -1,6 +1,7 @@
 /**
- * An object's lookups as a describe gives them: what each may point at, and
- * whether a create or an update may set it.
+ * An object's lookups as a describe gives them: what each may point at,
+ * whether a create or an update may set it, and whether the org takes a new
+ * record without it.
  *
  * A writer reads them from the describe it already holds for the fields it
  * may send, never from one more. The panel and the command line read the
@@ -21,6 +22,8 @@ export interface DescribedLookup {
   createable: boolean;
   /** Whether an update may set it. */
   updateable: boolean;
+  /** The org refuses a new record that leaves it empty; absent when it takes one. */
+  required?: true;
 }
 
 /** One entry of a describe's `fields`: external input, checked before it is read. */
@@ -30,6 +33,8 @@ const lookupFieldSchema = z
     referenceTo: z.array(z.string()).min(1),
     createable: z.boolean().optional(),
     updateable: z.boolean().optional(),
+    nillable: z.boolean().optional(),
+    defaultedOnCreate: z.boolean().optional(),
   })
   .loose();
 
@@ -37,7 +42,9 @@ const lookupFieldSchema = z
  * The lookups among a describe's fields. A field that points at nothing, or
  * that is not the shape a describe gives, is left out; anything that is not
  * a list reads as no lookup at all. A flag the describe leaves out reads as
- * `false`: a field it does not say may be set is not set.
+ * `false`: a field it does not say may be set is not set. One is required
+ * when a create may set it, it may not be empty and the org fills it in with
+ * nothing of its own.
  *
  * @param fields - `fields` of a describe, as the org returned it.
  */
@@ -47,11 +54,15 @@ export function describedLookups(fields: unknown): DescribedLookup[] {
   for (const field of fields) {
     const parsed = lookupFieldSchema.safeParse(field);
     if (!parsed.success) continue;
+    const { name, referenceTo, createable, updateable, nillable, defaultedOnCreate } = parsed.data;
     lookups.push({
-      name: parsed.data.name,
-      referenceTo: parsed.data.referenceTo,
-      createable: parsed.data.createable ?? false,
-      updateable: parsed.data.updateable ?? false,
+      name,
+      referenceTo,
+      createable: createable ?? false,
+      updateable: updateable ?? false,
+      ...(createable === true && nillable === false && defaultedOnCreate !== true
+        ? { required: true as const }
+        : {}),
     });
   }
   return lookups;

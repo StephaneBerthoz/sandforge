@@ -34,6 +34,23 @@ describe('describedLookups', () => {
     ]);
   });
 
+  it('says which one a new record may not leave empty, the org giving it nothing of its own', () => {
+    const lookup = { referenceTo: ['Contact'], createable: true, updateable: true };
+    const lookups = describedLookups([
+      { ...lookup, name: 'Required__c', nillable: false, defaultedOnCreate: false },
+      { ...lookup, name: 'Optional__c', nillable: true, defaultedOnCreate: false },
+      { ...lookup, name: 'OwnerId', nillable: false, defaultedOnCreate: true },
+      { ...lookup, name: 'CreatedById', nillable: false, createable: false },
+    ]);
+
+    expect(lookups.map(({ name, required }) => [name, required])).toEqual([
+      ['Required__c', true],
+      ['Optional__c', undefined],
+      ['OwnerId', undefined],
+      ['CreatedById', undefined],
+    ]);
+  });
+
   it('leaves out an entry of the wrong shape, and reads anything but a list as none', () => {
     expect(describedLookups([{ referenceTo: ['Account'] }, 'AccountId', null])).toEqual([]);
     expect(describedLookups(undefined)).toEqual([]);

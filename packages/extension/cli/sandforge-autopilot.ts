@@ -142,6 +142,7 @@ import { autopilotWrites } from '../src/modules/autopilot/autopilotWrites.js';
 import type { FieldInfo } from '../src/modules/forge/ForgeExecutor.js';
 import { targetFieldInfosOf } from '../src/modules/autopilot/autopilotPicklists.js';
 import { picklistReadsOf, planPicklistLines } from '../src/modules/autopilot/planPicklists.js';
+import { lookupsOfCycles, planInWriteOrder } from '../src/modules/autopilot/planOrder.js';
 import { describePicklistChange } from '../src/modules/forge/stages/RecordTypePicklists.js';
 import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
 import {
@@ -1025,9 +1026,19 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           classification?.objects,
           args.compliance === 'every_personal_field',
         );
+  // Each wave as the run writes it: the objects that point at each other by
+  // what the target requires of them too.
+  const cycleLookupsOf = await lookupsOfCycles(
+    graph,
+    async (objectApiName) => (await describeTarget(objectApiName)).lookups,
+  );
   let plan = withCopiedCheckboxes(
     withClassificationRefusals(
-      orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
+      planInWriteOrder(
+        orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
+        graph.edges,
+        cycleLookupsOf,
+      ),
       classification,
       scan.objectDescribes,
     ),

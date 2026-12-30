@@ -25,8 +25,7 @@ import type {
   ForgeTargetAutomation,
   MutePlan,
 } from '@sandforge/shared';
-import { waveGroupsOf, writeOrderOf } from '../../core/common/insertionOrder.js';
-import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
+import { writeOrderOf } from '../../core/common/insertionOrder.js';
 import type { FitBudget } from '../forge/fitBudget.js';
 import type {
   SchemaScanner,
@@ -50,6 +49,7 @@ import type {
   GraphObjectDescribe,
   GraphFieldDescribe,
 } from './DependencyGraphBuilder.js';
+import { lookupsOfCycles, planInWriteOrder, type DescribeLookups } from './planOrder.js';
 import type { ComplianceEngine } from './ComplianceEngine.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import type { ExecutionPlanGenerator } from './ExecutionPlanGenerator.js';
@@ -139,7 +139,7 @@ export interface AutopilotFitAsk {
   /** The sets the run's mute is to hold, nothing assigned; absent for a run that does not mute. */
   mutePlan?: Pick<MutePlan, 'assign'>;
   /** Each object's lookups in the target, which the run orders its cycles by. */
-  describeLookups?: (objectApiName: string) => Promise<readonly DescribedLookup[]>;
+  describeLookups?: DescribeLookups;
   /** The most records the run may write in all, beside what the org allows. */
   maxRecords?: number;
   /** Batch size for API call estimation of the plan fitted. */
@@ -400,15 +400,12 @@ export class AutopilotOrchestrator {
 
     // The order the run writes in: its cycles ordered as `writeWave` orders
     // them, from what the target describes of their lookups.
-    const waves = plan.waves.map((wave) => wave.objects);
-    const lookups = new Map<string, readonly DescribedLookup[] | null>();
-    const inCycles = waves.flatMap((objects) =>
-      waveGroupsOf(objects, graph.edges).groups.filter((group) => group.length > 1),
+    const lookupsOf = await lookupsOfCycles(graph, ask.describeLookups);
+    const order = writeOrderOf(
+      plan.waves.map((wave) => wave.objects),
+      graph.edges,
+      lookupsOf,
     );
-    for (const name of new Set(inCycles.flat())) {
-      lookups.set(name, (await ask.describeLookups?.(name).catch(() => null)) ?? null);
-    }
-    const order = writeOrderOf(waves, graph.edges, (name) => lookups.get(name));
 
     const { selected } = scan.scope;
     const fitLookups = fitLookupsOf(scan.objectDescribes, selected, order);
@@ -463,7 +460,11 @@ export class AutopilotOrchestrator {
         scan: fittedScan,
         graph: fittedGraph,
         plan: withWhatWasReadOf(
-          this.generatePlan(fittedGraph, plan.complianceFramework, rules, fittedScan.scope),
+          planInWriteOrder(
+            this.generatePlan(fittedGraph, plan.complianceFramework, rules, fittedScan.scope),
+            fittedGraph.edges,
+            lookupsOf,
+          ),
           plan,
         ),
         run: runFitOf(fitLookups, fittedScan.parentIds),

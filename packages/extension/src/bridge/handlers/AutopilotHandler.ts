@@ -61,6 +61,7 @@ import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { describedLookups } from '../../core/metadata/describedLookups.js';
 import { parseRecordTypeInfos } from '../../core/metadata/recordTypeAvailability.js';
 import type { PlanPicklistReads } from '../../modules/autopilot/planPicklists.js';
+import { lookupsOfCycles, planInWriteOrder } from '../../modules/autopilot/planOrder.js';
 import {
   DEFAULT_CONFIRM_ABOVE_RECORDS,
   checkpointPartOf,
@@ -731,6 +732,12 @@ export class AutopilotHandler implements DomainHandler {
               ...operation.scanResult.objectDescribes.keys(),
             ])
           : undefined;
+      // What the target requires of the objects that point at each other: the
+      // run writes them by it, so the plan lists them by it.
+      const targetFields = this.targetFieldsOf(operation, Date.now() + LIMITS_TIMEOUT_MS);
+      const cycleLookupsOf = await lookupsOfCycles(operation.graph, async (objectApiName) =>
+        describedLookups(await targetFields(objectApiName)),
+      );
       const detector = this.deps.infraServices?.piiDetector ?? new PIIDetector();
       const everything = payload.complianceFramework === 'every_personal_field';
       const describes = operation.scanResult?.objectDescribes;
@@ -751,14 +758,21 @@ export class AutopilotHandler implements DomainHandler {
       operation.profile = profile;
       operation.rules = rules;
       const orchestrator = this.orchestrator;
-      /** The plan of a graph under the framework, with what it says of the fields it copies. */
+      /**
+       * The plan of a graph under the framework, each wave in the order the
+       * run writes it, with what it says of the fields it copies.
+       */
       const planOf = (
         graph: AutopilotGraph,
         scope: AutopilotPlanScope | undefined,
       ): ExecutionPlan =>
         withCopiedCheckboxes(
           withClassificationRefusals(
-            orchestrator.generatePlan(graph, payload.complianceFramework, rules, scope),
+            planInWriteOrder(
+              orchestrator.generatePlan(graph, payload.complianceFramework, rules, scope),
+              graph.edges,
+              cycleLookupsOf,
+            ),
             classification,
             describes,
           ),
@@ -954,7 +968,8 @@ export class AutopilotHandler implements DomainHandler {
           described.delete(objectApiName);
           this.deps.log(
             `[WARN] the target would not describe ${objectApiName}: its one-line texts are ` +
-              `listed as the source holds them, and the fields it requires are not told ` +
+              `listed, and its cycle ordered, as the source describes them, and the fields it ` +
+              `requires are not told ` +
               `(${extractErrorMessage(err)})`,
           );
           throw err;

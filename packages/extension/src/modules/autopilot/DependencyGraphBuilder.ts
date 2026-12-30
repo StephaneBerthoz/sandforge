@@ -13,6 +13,7 @@ import type {
   RelationshipType,
 } from '@sandforge/shared';
 import { EMAIL_MESSAGE, emailWriteEdges } from '../../core/common/platformRecords.js';
+import { twoPassesOf } from './planOrder.js';
 
 /** Simplified describe field for graph building. */
 export interface GraphFieldDescribe {
@@ -286,7 +287,7 @@ export class DependencyGraphBuilder {
         const hasNullable = internalEdges.some((e) => !e.required);
         if (hasNullable) {
           strategy = 'nullable_lookup';
-          description = `Insert ${scc[0]} without ${scc[1]} lookup, insert ${scc[1]} with ${scc[0]} lookup, update ${scc[0]}`;
+          description = twoPassesOf(scc[0], scc[1]);
         } else {
           strategy = 'upsert_external_id';
           description = `Decompose cycle into waves with upsert + external ID`;

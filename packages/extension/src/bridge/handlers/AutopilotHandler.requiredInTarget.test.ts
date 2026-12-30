@@ -5,7 +5,7 @@ import type { HandlerDeps } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import type { LargeOrgField, LargeOrgRow } from '../../test/largeOrg.js';
-import { fitConnection, fitOrg } from '../../test/fitOrg.js';
+import { fitConnection, fitOrg, lookupField } from '../../test/fitOrg.js';
 import { AutopilotOrchestrator } from '../../modules/autopilot/AutopilotOrchestrator.js';
 import { SchemaScanner } from '../../modules/autopilot/SchemaScanner.js';
 import { DependencyGraphBuilder } from '../../modules/autopilot/DependencyGraphBuilder.js';
@@ -112,7 +112,12 @@ describe('autopilot:plan-ready, the fields only the target requires beside the p
         described.push(name);
         if (refuseDescribe) throw new Error('INSUFFICIENT_ACCESS');
         const answer = await target.describe(name);
-        return name === 'Account' ? { ...answer, fields: [...answer.fields, required] } : answer;
+        return name === 'Account'
+          ? {
+              ...answer,
+              fields: [...answer.fields.filter((f) => f.name !== required.name), required],
+            }
+          : answer;
       },
     };
     mockGetConn.mockImplementation(
@@ -220,6 +225,25 @@ describe('autopilot:plan-ready, the fields only the target requires beside the p
         { objectApiName: 'Account', records: 2 },
         { objectApiName: 'Contact', records: 1, under: ['Account'] },
       ],
+    });
+  });
+
+  it('lists the contacts before the accounts when the target alone requires their contact', async () => {
+    const waves = (msg: string) => readyOf(msg)?.plan.waves.map((wave) => wave.objects);
+    await scan();
+    await plan('none');
+    expect(waves('plan-none')).toEqual([['Account', 'Contact']]);
+
+    required = lookupField('Primary_Contact__c', ['Contact'], true);
+    await scan();
+    await plan('gdpr');
+    expect(waves('plan-gdpr')).toEqual([['Contact', 'Account']]);
+    expect(
+      readyOf('plan-gdpr')?.plan.cycleResolutions.find((cycle) => cycle.objects.length === 2),
+    ).toMatchObject({
+      objects: ['Contact', 'Account'],
+      description:
+        'Insert Contact without Account lookup, insert Account with Contact lookup, update Contact',
     });
   });
 

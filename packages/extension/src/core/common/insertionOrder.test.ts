@@ -4,6 +4,7 @@ import {
   insertionGroups,
   orderWithinGroup,
   waveGroupsOf,
+  wavesInWriteOrder,
   writeOrderOf,
 } from './insertionOrder.js';
 
@@ -126,6 +127,19 @@ describe('atInsertDeps', () => {
     expect(needs).toEqual(depsOf([['QuoteLineItem', ['PricebookEntry']]]));
   });
 
+  it('needs what the target alone requires, optional as the source describes it', () => {
+    const edges = [
+      { from: 'Beta', to: 'Alpha', fieldApiName: 'Beta__c', required: false },
+      { from: 'Alpha', to: 'Beta', fieldApiName: 'Alpha__c', required: false },
+    ];
+    const target = (name: string) =>
+      name === 'Alpha'
+        ? [{ name: 'Beta__c', createable: true, updateable: true, required: true }]
+        : [{ name: 'Alpha__c', createable: true, updateable: true }];
+
+    expect(atInsertDeps(group, edges, target)).toEqual(depsOf([['Alpha', ['Beta']]]));
+  });
+
   it('needs what only a create can set, as the target describes it', () => {
     const edges = [{ from: 'Beta', to: 'Alpha', fieldApiName: 'Beta__c' }];
     const lookup = (updateable: boolean) => () => [
@@ -152,6 +166,26 @@ describe('waveGroupsOf', () => {
     expect(within.map((edge) => edge.fieldApiName)).toEqual(['Primary__c', 'AccountId']);
     expect(deps.get('Contact')).toEqual(new Set(['Account']));
     expect(groups).toEqual([['Account', 'Contact'], ['Lead']]);
+  });
+});
+
+describe('wavesInWriteOrder', () => {
+  it('keeps each object in its wave, a cycle in the order the target can take it', () => {
+    const edges = [
+      { from: 'Zeta', to: 'Alpha', fieldApiName: 'Zeta__c' },
+      { from: 'Alpha', to: 'Zeta', fieldApiName: 'Alpha__c' },
+      { from: 'Root', to: 'Zeta', fieldApiName: 'Root__c' },
+    ];
+    const waves = [['Root'], ['Alpha', 'Zeta'], ['Leaf']];
+
+    expect(wavesInWriteOrder(waves, edges, () => null)).toEqual(waves);
+    expect(
+      wavesInWriteOrder(waves, edges, (name) =>
+        name === 'Alpha'
+          ? [{ name: 'Zeta__c', createable: true, updateable: true, required: true }]
+          : null,
+      ),
+    ).toEqual([['Root'], ['Zeta', 'Alpha'], ['Leaf']]);
   });
 });
 

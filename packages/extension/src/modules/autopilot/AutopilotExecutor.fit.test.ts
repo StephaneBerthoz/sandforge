@@ -11,6 +11,7 @@ import {
 } from './AutopilotExecutor.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
+import { planInWriteOrder } from './planOrder.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import type { AutopilotRunFit, FitLink } from './autopilotFit.js';
 
@@ -85,7 +86,7 @@ async function run(
   options: AutopilotRunOptions = {},
   extra: {
     refuse?: string;
-    describeLookups?: () => Promise<DescribedLookup[]>;
+    describeLookups?: (objectApiName: string) => Promise<DescribedLookup[]>;
     mapped?: Array<[string, string]>;
   } = {},
 ): Promise<{
@@ -410,6 +411,51 @@ describe('the order a fit reads the plan in', () => {
     const order = writeOrderOf([['Alpha__c', 'Zeta__c']], edges, () => null);
     expect(order).toEqual(['Zeta__c', 'Alpha__c']);
     expect(written.map((w) => w.object)).toEqual(order);
+  });
+
+  it('is the order the plan shows and the run writes when the target alone requires a lookup', async () => {
+    // The source requires neither lookup, and Account goes first by name: the
+    // target takes no account without its contact, so the contacts go first.
+    const edges = [
+      edge('Contact', 'Account', 'Primary_Contact__c'),
+      edge('Account', 'Contact', 'AccountId'),
+    ];
+    const plan = {
+      ...planOf(['Account', 'Contact']),
+      cycleResolutions: [],
+    };
+    const account = id('001', 1);
+    const contact = id('003', 1);
+    const lookupsOf = (objectApiName: string): DescribedLookup[] =>
+      objectApiName === 'Account'
+        ? [
+            {
+              name: 'Primary_Contact__c',
+              referenceTo: ['Contact'],
+              createable: true,
+              updateable: true,
+              required: true,
+            },
+          ]
+        : [{ name: 'AccountId', referenceTo: ['Account'], createable: true, updateable: true }];
+
+    const { written } = await run(
+      plan,
+      edges,
+      {
+        Account: [{ Id: account, Primary_Contact__c: contact }],
+        Contact: [{ Id: contact, AccountId: account }],
+      },
+      { Account: [account], Contact: [contact] },
+      {},
+      { describeLookups: async (objectApiName) => lookupsOf(objectApiName) },
+    );
+
+    const shown = planInWriteOrder(plan, edges, lookupsOf);
+    expect(shown.waves.map((wave) => wave.objects)).toEqual([['Contact', 'Account']]);
+    expect(written.map((w) => w.object)).toEqual(shown.waves.flatMap((wave) => wave.objects));
+    // The account names the contact the run created, and no account went in without one.
+    expect(written[1].record['Primary_Contact__c']).toBe(id('new', 1));
   });
 
   it('is the order the run takes from what the target says only a create can set', async () => {

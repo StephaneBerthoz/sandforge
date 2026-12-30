@@ -419,8 +419,11 @@ describe('fitting a plan to the target’s storage', () => {
     expect(connection.calls.queries.every((soql) => soql.startsWith('SELECT'))).toBe(true);
   });
 
-  it('orders a cycle by what the target says only a create can set', async () => {
-    // The target will not let an update set a contact's account key contact:
+  it.each([
+    ['only a create can set', { updateable: false }],
+    ['no record goes in without', { updateable: true, required: true as const }],
+  ])('orders a cycle by what the target says %s, in its plan too', async (_, lookup) => {
+    // The account's key contact goes in with the account or not at all:
     // Contact goes first in their cycle, and the account follows it.
     const { orchestrator, source, ask } = await planned(integrityRows(), ['Account', 'Contact']);
     const describeLookups = vi.fn(async (objectApiName: string) =>
@@ -430,7 +433,7 @@ describe('fitting a plan to the target’s storage', () => {
               name: 'Primary_Contact__c',
               referenceTo: ['Contact'],
               createable: true,
-              updateable: false,
+              ...lookup,
             },
           ]
         : [],
@@ -449,6 +452,11 @@ describe('fitting a plan to the target’s storage', () => {
     expect(fit.report.objects[1].cutWithParent).toContainEqual(
       expect.objectContaining({ field: 'Primary_Contact__c', parent: 'Contact' }),
     );
+    const inPlan = fit.fitted?.plan.waves.flatMap((wave) => wave.objects) ?? [];
+    expect(inPlan.filter((name) => name === 'Contact' || name === 'Account')).toEqual([
+      'Contact',
+      'Account',
+    ]);
   });
 
   it('asks the real budget as Seed does: 0.5 MB off, then 80 % of the rest', async () => {

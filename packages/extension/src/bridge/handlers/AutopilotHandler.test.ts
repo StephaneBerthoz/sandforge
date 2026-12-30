@@ -84,7 +84,7 @@ function createMockOrchestrator(
     }),
     buildGraph: vi.fn().mockReturnValue({ nodes: [], edges: [] }),
     buildCompliance: vi.fn().mockReturnValue({ profile: {}, rules: [] }),
-    generatePlan: vi.fn().mockReturnValue({ steps: [] }),
+    generatePlan: vi.fn().mockReturnValue({ waves: [], cycleResolutions: [] }),
     executePlan: vi.fn().mockResolvedValue({
       totalSuccess: 10,
       totalFailure: 0,
