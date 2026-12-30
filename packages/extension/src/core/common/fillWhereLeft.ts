@@ -75,8 +75,9 @@ export interface WhereLeft {
   /**
    * What `field` held as the run was through with the record of `row`, null
    * for nothing, where it was read then: another value was given since, or
-   * that one taken out, whatever the dates say. Undefined where it was not: a record of the run's
-   * is told by its dates, and of a matched one nothing tells.
+   * that one taken out, whatever the dates say. Undefined where it was not: a
+   * record of the run's is told by its dates, and of a matched one nothing
+   * tells.
    */
   heldThen?: (row: RowToFill, field: string) => unknown;
   /** Unless said otherwise, what the run left is nothing. */

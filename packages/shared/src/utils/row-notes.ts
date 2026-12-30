@@ -297,7 +297,7 @@ const NOTES: readonly Note[] = [
     key: 'common.rowNote.whoseNotKnown',
     said: ending(
       'It names another record, and nothing says whether it did before the run or someone set ' +
-        "it since: left as it is\\. Set it in the target, or empty it there and resume the run " +
+        'it since: left as it is\\. Set it in the target, or empty it there and resume the run ' +
         'or run it again\\.',
     ),
   },
