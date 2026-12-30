@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { apiNameWords } from './contact-points.js';
 import {
   countsOrMeasures,
   isNumberType,
+  namesAnIdentityNumber,
   personalNumberOf,
   wholeDigitsOf,
 } from './personal-numbers.js';
@@ -186,6 +188,43 @@ describe('personalNumberOf', () => {
     }
   });
 
+  const list = (names: string): string[] => names.trim().split(/\s+/);
+
+  it('tells a phone in the other languages, in Italian and in Dutch', () => {
+    const named = list(`
+      Telefono__c Telefono_Movil__c Numero_De_Telefono__c Telefono_Cliente__c Movil__c M_vil__c
+      Movil_Contacto__c Celular__c Celular_2__c Telefone__c Telefone_Residencial__c Fone__c
+      Telemovel__c Telefon__c Telefonnummer__c Handynummer__c Handy__c Kunden_Handy__c Diensthandy__c
+      Mobil__c Mobilnummer__c Rufnummer__c Telefon_Geschaeftlich__c Cellulare__c Telefono_Casa__c
+      Telefoon__c Telefoonnummer__c Mobiel__c Mobiel_Klant__c Denwa_Bango__c Keitai__c`);
+    expect(named.filter((name) => kindOf(name) !== 'phone')).toEqual([]);
+  });
+
+  it('tells a national number, a passport or a licence there', () => {
+    const named = list(`
+      DNI__c Numero_DNI__c DNI_Cliente__c NIE__c CPF__c CPF_Do_Titular__c Numero_CPF__c CNH__c
+      CURP__c Numero_Seguridad_Social__c Pasaporte__c Numero_Pasaporte__c Cedula_De_Identidad__c
+      Steuernummer__c Steuer_Id__c SteuerID__c Steueridentifikationsnummer__c
+      Sozialversicherungsnummer__c Personalausweisnummer__c Reisepassnummer__c Codice_Fiscale__c
+      Passaporto__c Carta_Identita__c BSN__c Burgerservicenummer__c Paspoortnummer__c
+      Carteira_De_Identidade__c Passaporte__c`);
+    expect(named.filter((name) => kindOf(name) !== 'identity')).toEqual([]);
+  });
+
+  it('leaves there what counts, costs or only looks like one', () => {
+    const named = list(`
+      Handy_Tip__c Handy_Score__c Consumo_Movil__c Coste_Telefono__c Cantidad_Telefonos__c
+      Numero_De_Celulares__c Telefonos__c Pedidos_Movil__c Lineas_Movil__c Contratos_Telefono__c
+      Gasto_Mensual_Movil__c Custo_Do_Celular__c Pedidos_Celular__c Quantidade_De_Telefones__c
+      Telefonkosten__c Kosten_Telefon__c Anzahl_Handys__c Anzahl_Telefon__c Anrufe_Handy__c
+      Verbrauch_Mobil__c Costo_Cellulare__c Ordini_Cellulare__c Kosten_Mobiel__c Aantal_Telefoon__c
+      Plan_Movil__c App_Movil__c Tipo_Telefono__c Prefijo_Telefono__c Vorwahl_Telefon__c
+      Montant_CPF__c Heures_CPF__c Dossiers_CPF__c Droits_CPF__c Nie_Kontaktiert__c Cantidad_DNI__c
+      Costo_Pasaporte__c Gebuehr_Reisepass__c Steuersatz__c Steuerklasse__c Codice_Cliente__c
+      Codice_Prodotto__c Codigo_Fiscal_Producto__c`);
+    expect(named.filter((name) => kindOf(name) !== undefined)).toEqual([]);
+  });
+
   it('asks for whole numbers of eight digits where the name leaves a doubt', () => {
     expect(kindOf('Mobile__c', { precision: 16, scale: 2 })).toBeUndefined();
     expect(kindOf('Mobile__c', { precision: 5, scale: 0 })).toBeUndefined();
@@ -216,6 +255,37 @@ describe('personalNumberOf', () => {
     for (const type of ['currency', 'percent', 'string', 'phone', 'picklist', 'boolean', 'date']) {
       expect(personalNumberOf('Mobile__c', type, WHOLE), type).toBeUndefined();
     }
+  });
+});
+
+describe('namesAnIdentityNumber', () => {
+  const read = (names: string): string[] =>
+    names
+      .trim()
+      .split(/\s+/)
+      .filter((name) => namesAnIdentityNumber(apiNameWords(name)));
+
+  it('tells a text for the number of a person or of their papers, in French and in the other languages', () => {
+    const names = `
+      Numero_Passeport__c Passeport__c Permis_De_Conduire__c Carte_Identite__c Carte_d_identit__c
+      CNI__c Numero_CNI__c Num_Secu__c DNI__c DNI_Conyuge__c Numero_DNI__c NIE__c Pasaporte__c
+      Seguridad_Social__c Cedula_Ciudadania__c Documento_De_Identidad__c Licencia_De_Conducir__c
+      CPF__c CPF_Do_Cliente__c Passaporte__c Carteira_De_Identidade__c Steuernummer__c SteuerID__c
+      Steuer_Identifikationsnummer__c Sozialversicherungsnummer__c SVNR__c Ausweisnummer__c
+      Personalausweis__c Reisepass__c Codice_Fiscale__c Passaporto__c Carta_D_Identita__c BSN__c
+      Rijksregisternummer__c Paspoort__c Rijbewijsnummer__c Kojin_Bango__c`;
+    expect(read(names)).toEqual(names.trim().split(/\s+/));
+  });
+
+  it('leaves the letters that say something else, and words that only look like them', () => {
+    expect(
+      read(`
+        Dossier_CPF__c Eligible_CPF__c Organisme_CPF__c Nie_Kontaktiert__c Noch_Nie__c DNI_Risk__c
+        BSN_Network__c Steuersatz__c Steuerklasse__c Steuerberater__c Codice_Cliente__c
+        Codice_Prodotto__c Codigo_Cliente__c Seguridad__c Carta__c Carteira__c Documento__c
+        Licencia__c Permis__c Permis_Construire__c Carte_Fidelite__c Personalnummer__c
+        Kundennummer__c Vertragsnummer__c Reference__c`),
+    ).toEqual([]);
   });
 });
 

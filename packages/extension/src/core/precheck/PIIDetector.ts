@@ -1,4 +1,10 @@
-import { apiNameWords, contactPointOf } from '@sandforge/shared';
+import {
+  apiNameWords,
+  contactPointOf,
+  namesAnIdentityNumber,
+  saysWhoseOrWhich,
+} from '@sandforge/shared';
+import { halvesOfNamesIn, numbersReadBeside } from './fieldsReadTogether.js';
 import { IBAN_PATTERN_SOURCE, ibanLengthAt, passesLuhn } from './paymentIdentifiers.js';
 import { saysAnOptOut } from './personChoices.js';
 import { wordsRegex } from './wordsRegex.js';
@@ -37,7 +43,7 @@ export interface PIIDetectionResult {
 }
 
 interface NamePattern {
-  regex: RegExp;
+  regex: Pick<RegExp, 'test'>;
   classification: PIIField['classification'];
   confidence: number;
   label: string;
@@ -287,15 +293,65 @@ const PERSON_NAME =
   /(?<![a-z])(?:(?:first|last|middle|maiden)[\s_]?name(?:local)?|surname|suppliedname)(?![a-z])/;
 
 /**
- * A person's name in French, German, Spanish, Portuguese and Dutch: a
+ * A person's name in French, German, Spanish, Portuguese, Italian and Dutch: a
  * "prénom", a "nom de famille" or "de naissance", a "Vorname" or "Nachname",
- * an "apellido", a "sobrenome", a "voornaam" or "achternaam". Not "nom",
- * "nome" or "nombre" alone, which are the record's own name as often, and a
- * count in French. And a "given name", which names no key either: a key named
- * so went as read before, and a write may match on it.
+ * an "apellido", a "sobrenome", a "cognome", a "voornaam" or "achternaam". Not
+ * "nom", "nome" or "nombre" alone, which are the record's own name as often,
+ * and a count in French: those are read beside the other half of the name
+ * (`halvesOfNamesIn`). And a "given name", which names no key either: a key
+ * named so went as read before, and a write may match on it.
  */
-const PERSON_NAME_OTHER_LANGUAGES =
-  /(?<![a-z])(?:pr[eé]noms?|nom[\s_]?de[\s_]?(?:famille|naissance)|vornamen?|nachnamen?|apellidos?|sobrenomes?|(?:voor|achter)na(?:am|men)|given[\s_]?names?)(?![a-z])/;
+const PERSON_NAME_OTHER_LANGUAGES = new RegExp(
+  '(?<![a-z])(?:' +
+    [
+      'pr[eé]noms?|nom[\\s_]?de[\\s_]?(?:famille|naissance)',
+      '(?:vor|nach|zu|familien|geburts)namen?',
+      'apellidos?|(?:primer|segundo)[\\s_]?nombre|nombre[\\s_]?de[\\s_]?pila',
+      'sobrenomes?|prenomes?|(?:primeiro|segundo|[uú]ltimo)[\\s_]?nome|nome[\\s_]?do[\\s_]?meio',
+      'nome[\\s_]?de[\\s_]?fam[ií]lia',
+      'cognom[ei]|(?:voor|achter|familie|geboorte|roep)na(?:am|men)',
+      'my[oō]u?ji',
+      'given[\\s_]?names?',
+    ].join('|') +
+    ')(?![a-z])',
+);
+
+/** The words of a label, without an accent, as {@link apiNameWords} gives those of an API name. */
+function plainWords(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== '');
+}
+
+/** A birthdate in the languages names are read in: "date de naissance", "Geburtsdatum", "seinengappi". */
+const BIRTHDATE_OTHER_LANGUAGES =
+  /\b(?:date (?:de )?naissance|geburts ?(?:datum|tag)|fecha (?:de )?(?:nacimiento|nac)|data (?:de )?(?:nascimento|nasc)|data (?:di )?nascita|geboorte ?(?:datum|dag)|seinengappi|tanjou?bi)\b/;
+
+/** What the text of a date says besides the date: `Fecha_Nacimiento_Texto__c`. */
+const AS_A_TEXT = /^(?:text|txt|texte|texto)$/;
+
+/**
+ * Whether words say someone's birthdate in one of those languages, and after
+ * it only whose it is: `Date_Naissance_Verifiee_Le__c` is the day it was
+ * checked. A short form alone, `DOB__c`, is read in the mode `everything`.
+ */
+function saysABirthdate(text: string): boolean {
+  const words = plainWords(text).join(' ');
+  const found = BIRTHDATE_OTHER_LANGUAGES.exec(words);
+  if (!found) return false;
+  return words
+    .slice(found.index + found[0].length)
+    .split(' ')
+    .every((word) => word === '' || AS_A_TEXT.test(word) || saysWhoseOrWhich(word));
+}
+
+/** Whether words say a number that identifies someone, in French or another language ({@link namesAnIdentityNumber}). */
+function saysAnIdentityNumber(text: string): boolean {
+  return namesAnIdentityNumber(plainWords(text));
+}
 
 /**
  * The types a value is written in as text, beside the email and phone types.
@@ -319,7 +375,8 @@ const CUSTOM_SUFFIX = /__p?c$/i;
 /**
  * Whether a field's API name says it holds a person's name, as the detector
  * reads it: run together, or by its words (`CustomerFirstName__c`,
- * `ContactPrenom__c`), in English, French, German, Spanish, Portuguese or Dutch.
+ * `ContactPrenom__c`), in English, French, German, Spanish, Portuguese, Italian
+ * or Dutch.
  * Exported for the anonymizers, which pick a method by what a field holds and
  * must not take a name for something else.
  *
@@ -460,6 +517,7 @@ export class PIIDetector {
       this.detectByName(field, detected);
       this.detectByType(field, detected);
     }
+    this.detectTogether(fields, detected);
 
     if (sampleData && sampleData.length > 0) {
       for (const field of fields) {
@@ -533,6 +591,34 @@ export class PIIDetector {
         });
         return;
       }
+    }
+  }
+
+  /**
+   * Name the texts only the fields beside them tell, which their own name
+   * leaves in doubt (`fieldsReadTogether.ts`). Never a key a write may match
+   * on, as the names in another language are none.
+   */
+  private detectTogether(fields: readonly FieldDescribe[], detected: Map<string, PIIField>): void {
+    const texts = fields.filter(
+      (field) =>
+        TEXT_TYPES.has(field.type.toLowerCase()) &&
+        field.externalId !== true &&
+        field.unique !== true,
+    );
+    const names = texts.map((field) => field.apiName);
+    const halves = halvesOfNamesIn(names);
+    const numbers = numbersReadBeside(names, isPersonNameField);
+    for (const field of texts) {
+      if (detected.has(field.apiName)) continue;
+      const isHalf = halves.has(field.apiName);
+      if (!isHalf && !numbers.has(field.apiName)) continue;
+      this.addDetection(detected, field, {
+        classification: 'PII',
+        detectionMethod: 'name_pattern',
+        confidence: isHalf ? 0.85 : 0.95,
+        pattern: isHalf ? 'person_name' : 'national_id',
+      });
     }
   }
 
@@ -689,12 +775,32 @@ function buildNamePatterns(): NamePattern[] {
       label: 'date_of_birth_underscore',
       wordTypes: BIRTH_DATE_TYPES,
     },
+    {
+      regex: { test: saysABirthdate },
+      classification: 'PII',
+      confidence: 0.9,
+      label: 'birthdate',
+      words: true,
+      types: BIRTH_DATE_TYPES,
+      notOnKeys: true,
+    },
     { regex: /\bnationalid\b/i, classification: 'PII', confidence: 0.95, label: 'national_id' },
     {
       regex: /\bnational_id\b/i,
       classification: 'PII',
       confidence: 0.95,
       label: 'national_id_underscore',
+    },
+    {
+      // A DNI, a CPF, a "Steuernummer", a "Codice fiscale", a passport in
+      // French: the words a field of numbers is read by, for a text.
+      regex: { test: saysAnIdentityNumber },
+      classification: 'PII',
+      confidence: 0.95,
+      label: 'national_id',
+      words: true,
+      types: TEXT_TYPES,
+      notOnKeys: true,
     },
     ...CARD_DATA,
     {

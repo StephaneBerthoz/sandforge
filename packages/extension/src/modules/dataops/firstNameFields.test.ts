@@ -23,6 +23,14 @@ describe('firstNameFields', () => {
     ['LastName', false, false, false, false],
     ['MailingCity', false, false, false, false],
     ['Company', false, false, false, false],
+    ['Primer_Nombre__c', true, false, false, true],
+    ['Roepnaam__c', true, false, false, true],
+    // A name alone is a first one in Spanish, Portuguese and Italian, a last one in Dutch.
+    ['Nombre__c', true, false, false, true],
+    ['Nome__c', true, false, false, true],
+    ['Naam__c', false, false, false, false],
+    ['Nombre_Producto__c', false, false, false, false],
+    ['Nome_Fantasia__c', false, false, false, false],
   ])('reads %s by its API name', (field, first, middle, other, says) => {
     expect(isFirstNameField(field)).toBe(first);
     expect(isMiddleNameField(field)).toBe(middle);
@@ -31,7 +39,17 @@ describe('firstNameFields', () => {
   });
 
   it('knows a field that holds a last name and nothing else', () => {
-    for (const field of ['LastName', 'Nachname__c', 'Nom__c', 'ns__Last_Name__c', 'LastName__pc']) {
+    for (const field of [
+      'LastName',
+      'Nachname__c',
+      'Nom__c',
+      'ns__Last_Name__c',
+      'LastName__pc',
+      'Familienname__c',
+      'Cognome__c',
+      'Sobrenome__c',
+      'Apellidos__c',
+    ]) {
       expect(isLastNameField(field), field).toBe(true);
     }
     for (const field of ['FirstName', 'Name', 'Nom_du_site__c', 'SuppliedName', 'Prenom_Nom__c']) {

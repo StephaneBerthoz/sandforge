@@ -47,7 +47,7 @@
 
 import type { SuggestedMaskingRule } from '@sandforge/shared';
 
-import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
 import { HASH_LENGTH } from './methodsThatDo.js';
 import { ONE_LINE_PATTERN, isOneLine } from './oneLineTextsInPlace.js';
@@ -97,12 +97,6 @@ const ADDRESS = new Set(['address', 'mailing_street', 'billing_street', 'street'
 
 /** What gives back a company whose name is replaced (`companyTraces`): a made-up one says nothing more. */
 const COMPANY_TRACES = new Set(['website', 'company_identifier']);
-
-/** Words of an API name that give a field to email addresses. */
-const EMAIL_WORDS = new Set(['email', 'emails', 'mail', 'courriel']);
-
-/** Words of an API name that give a field to phone numbers. */
-const PHONE_WORDS = new Set(['phone', 'telephone', 'mobile', 'fax', 'sms', 'whatsapp', 'portable']);
 
 /**
  * The words of an API name, lowercased: split at underscores and where a
@@ -212,21 +206,18 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
     return { ruleType: 'redact' };
   }
 
-  if (
-    type === 'email' ||
-    /^(?:email|person_email)/.test(pattern) ||
-    words.some((w) => EMAIL_WORDS.has(w))
-  ) {
+  // A text is a person's name before a contact point: `Phone_First_Name__c`
+  // holds no digit for Preserve format to replace.
+  if (type !== 'email' && type !== 'phone') {
+    if (pattern === 'person_name' || isPersonNameField(field.name)) return fakeOrMask(length);
+  }
+  const contactPoint = contactPointOf(field.name, field.type);
+  if (contactPoint === 'email' || /^(?:email|person_email)/.test(pattern)) {
     return { ruleType: 'fake' };
   }
-  if (
-    type === 'phone' ||
-    /^(?:phone|mobile_phone)/.test(pattern) ||
-    words.some((w) => PHONE_WORDS.has(w))
-  ) {
+  if (contactPoint === 'phone' || /^(?:phone|mobile_phone)/.test(pattern)) {
     return { ruleType: 'preserve_format' };
   }
-  if (pattern === 'person_name' || isPersonNameField(field.name)) return fakeOrMask(length);
   if (IDENTIFIER.test(pattern)) {
     return length !== undefined && length < HASH_LENGTH
       ? { ruleType: 'mask' }

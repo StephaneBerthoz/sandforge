@@ -23,6 +23,7 @@
 
 import type { NamesInTexts } from '@sandforge/shared';
 
+import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
   ABOUT_A_MESSAGE,
@@ -169,7 +170,7 @@ function partsOfNames(
       !all.includes(name) &&
       !namesSomeoneWhole(objectApiName, name) &&
       name !== 'Suffix' &&
-      isPersonNameField(name),
+      (isPersonNameField(name) || halfOfAName(name) === 'last'),
   );
   return { firsts, lasts };
 }

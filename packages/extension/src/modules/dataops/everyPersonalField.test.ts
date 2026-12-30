@@ -92,6 +92,8 @@ describe('everythingKindOf', () => {
       Data_Subject_SSN__c: 'identity_number',
       Plan_Holder_Passport__c: 'identity_number',
       Expense_Card_Number__c: 'account_number',
+      CPF__c: 'identity_number',
+      Steuernummer__c: 'identity_number',
     });
     for (const [name, kind] of Object.entries(kinds([...LOOK_ALIKES, ...COMPUTED_NUMBERS]))) {
       expect(kind, name).toBeUndefined();

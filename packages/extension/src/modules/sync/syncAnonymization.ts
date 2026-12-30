@@ -84,6 +84,7 @@ import type {
   SyncRewrittenObject,
   SyncSaltSource,
 } from '@sandforge/shared';
+import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import {
@@ -318,7 +319,8 @@ export function syncTreatmentOf(
     // A first name where the field's name says one, so that a value takes one
     // pseudonym whatever its field: "first" alone drew a first name for a
     // first applicant's last name, and a last name for a prénom.
-    const first = isFirstNameField(field.name, WHOSE_FIRST_NAME);
+    const first =
+      isFirstNameField(field.name, WHOSE_FIRST_NAME) || halfOfAName(field.name) === 'first';
     return { generator: first ? 'firstName' : 'lastName' };
   }
   if (category === 'email') return { generator: 'email' };

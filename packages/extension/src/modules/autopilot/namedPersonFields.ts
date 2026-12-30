@@ -7,6 +7,7 @@
  * Pure: names in, a part out.
  */
 
+import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { namesAParty, namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { WHICH_FIRST_NAME } from '../dataops/firstNameFields.js';
@@ -22,14 +23,17 @@ const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encrypte
  * detector reads a person's name in (`isPersonNameField`).
  */
 
-const FIRST_NAME = /(?:\b(?:first|given) ?names?|prenoms?|vornamen?|voorna(?:am|men))\b/;
+const FIRST_NAME =
+  /(?:\b(?:first|given) ?names?|prenoms?|prenomes?|vornamen?|(?:voor|roep)na(?:am|men)|\bprimer ?nombre|\bnombre ?de ?pila|\bprimeiro ?nome)\b/;
 
-/** A second first name is what French and German forms call a middle name. */
-const MIDDLE_NAME = /\bmiddle ?names?\b|\b(?:second|deuxieme) ?prenoms?\b|\bzweiter ?vornamen?\b/;
+/** A second first name is what French, German, Spanish and Portuguese forms call a middle name. */
+const MIDDLE_NAME =
+  /\bmiddle ?names?\b|\b(?:second|deuxieme) ?prenoms?\b|\bzweiter ?vornamen?\b|\bsegundo ?(?:nombre|nome)\b|\bnome ?do ?meio\b/;
 
 const LAST_NAME = new RegExp(
   '(?:\\b(?:last|maiden) ?names?|surnames?|nom ?de ?(?:famille|naissance)|nachnamen?|' +
-    'apellidos?|sobrenomes?|achterna(?:am|men))\\b',
+    'apellidos?|sobrenomes?|(?:ultimo ?|\\b)nome(?: ?de ?familia)|\\bultimo ?nome|cognom[ei]|' +
+    '(?:familien|geburts|zu)namen?|(?:achter|familie|geboorte)na(?:am|men))\\b',
 );
 
 /** "Name" alone beside a first or a last name says the other: "Nom Prénom", "Nombre y apellidos". */
@@ -55,7 +59,8 @@ const MAY_FOLLOW: ReadonlySet<string> = new Set([
   ...WHICH_FIRST_NAME,
   ...(
     'official old new text txt primary secondary ' +
-    'spouse conjoint conjointe customer client kunde klant contact applicant'
+    'spouse conjoint conjointe customer client kunde klant contact applicant ' +
+    'cliente contacto contato contatto conyuge conjuge coniuge paterno materno'
   ).split(' '),
 ]);
 
@@ -93,9 +98,10 @@ function holdsBoth(words: string): boolean {
  * A first name is read before a whole one, whoever it is of: an emergency
  * contact's first name took a first and a last one.
  *
- * "Nom" alone is a record's own name as often as a person's, and no detector
- * takes it for one by its API name. A rule on `Nom__c` says its label or the
- * org's classification did: it is read as a last name here, and nowhere else.
+ * "Nom" alone is a record's own name as often as a person's, and so are
+ * "Nombre", "Nome", "Name" and "Naam": a rule on `Nom__c` says its label, the
+ * org's classification or the `Prenom__c` beside it took it for one. It is
+ * read then as the half of a name its language gives it ({@link halfOfAName}).
  *
  * @param objectApiName - The object of the field: a full name is a person's
  *   on a contact, a thing's on a product.
@@ -114,10 +120,10 @@ export function namePartOf(
   if (holdsBoth(words)) return 'whole';
   if (endsOn(MIDDLE_NAME, words)) return 'middle';
   if (endsOn(FIRST_NAME, words)) return 'first';
-  if (endsOn(LAST_NAME, words) || words === 'nom') return 'last';
+  if (endsOn(LAST_NAME, words)) return 'last';
   // A first name with a word unknown after it may be a whole name, or none.
   if (FIRST_NAME.test(words)) return undefined;
   return namesSomeoneWhole(objectApiName, fieldApiName) || namesAParty(fieldApiName)
     ? 'whole'
-    : undefined;
+    : halfOfAName(fieldApiName);
 }

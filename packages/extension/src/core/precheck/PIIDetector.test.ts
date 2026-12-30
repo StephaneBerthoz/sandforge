@@ -425,6 +425,37 @@ describe('PIIDetector', () => {
       ['Voornaam_Achternaam__c', 'string'],
       ['NIR__c', 'string'],
       ['Numero_Securite_Sociale__c', 'string'],
+      // A last or a first name, in the words each language has for it alone.
+      ['Pr_nom__c', 'string'],
+      ['Cognome__c', 'string'],
+      ['Cognome_Cliente__c', 'string'],
+      ['Primer_Nombre__c', 'string'],
+      ['Nombre_De_Pila__c', 'string'],
+      ['Primeiro_Nome__c', 'string'],
+      ['Prenome__c', 'string'],
+      ['Familienname__c', 'string'],
+      ['Geburtsname__c', 'string'],
+      ['Familienaam__c', 'string'],
+      // A birth, whatever the type it is written in.
+      ['Date_Naissance__c', 'date'],
+      ['Date_De_Naissance_Du_Conjoint__c', 'date'],
+      ['Geburtsdatum__c', 'date'],
+      ['Geburtstag_Kind_1__c', 'date'],
+      ['Fecha_De_Nacimiento__c', 'string'],
+      ['Fecha_Nac__c', 'date'],
+      ['Data_De_Nascimento__c', 'date'],
+      ['Data_Di_Nascita__c', 'date'],
+      ['Geboortedatum__c', 'date'],
+      ['Seinengappi__c', 'date'],
+      // The number of a person or of their papers.
+      ['DNI__c', 'string'],
+      ['NIE_Conyuge__c', 'string'],
+      ['CPF__c', 'string'],
+      ['Steuernummer__c', 'string'],
+      ['Codice_Fiscale__c', 'encryptedstring'],
+      ['Numero_Passeport__c', 'string'],
+      ['Reisepassnummer__c', 'string'],
+      ['BSN__c', 'string'],
     ])('names %s, of type %s, by a word of its API name', (name, type) => {
       expect(namedByApiName([{ name, type }])).toEqual([name]);
     });
@@ -450,8 +481,64 @@ describe('PIIDetector', () => {
       ['ERP_Customer_Number__c', 'string'],
       ['Source_System_Key__c', 'string'],
       ['Product_Family_Name__c', 'string'],
+      // The same words in another language, or a thing of the same name.
+      ['Dossier_CPF__c', 'string'],
+      ['Nie_Kontaktiert__c', 'string'],
+      ['Steuersatz__c', 'string'],
+      ['Codice_Cliente__c', 'string'],
+      ['DNI_Verificado__c', 'boolean'],
+      ['CPF__c', 'double'],
+      ['Date_Naissance_Verifiee_Le__c', 'date'],
+      ['Fecha_Nacimiento_Validada__c', 'date'],
+      ['Geburtsort__c', 'string'],
+      ['Fecha_Nacional__c', 'date'],
+      ['Nombre_Producto__c', 'string'],
+      ['NIF__c', 'string'],
+      ['RG__c', 'string'],
     ])('leaves %s, of type %s', (name, type) => {
       expect(namedByApiName([{ name, type }])).toEqual([]);
+    });
+
+    it('takes a "name" for the half of someone\u2019s that the field beside it does not hold, in each language', () => {
+      const text = (name: string) => ({ name, type: 'string' });
+      const read = (...names: string[]) => namedByApiName(names.map(text));
+      for (const [half, other] of [
+        ['Nombre__c', 'Apellidos__c'],
+        ['Nombre__c', 'Apellido_Paterno__c'],
+        ['Nombre_Contacto__c', 'Primer_Apellido_Contacto__c'],
+        ['Nome__c', 'Sobrenome__c'],
+        ['Nome__c', 'Cognome__c'],
+        ['Nom__c', 'Prenom__c'],
+        ['Nom_Beneficiaire__c', 'Prenom_Beneficiaire__c'],
+        ['Name__c', 'Vorname__c'],
+        ['Naam__c', 'Voornaam__c'],
+        ['acme__Nom__c', 'acme__Prenom__c'],
+      ]) {
+        expect(read(half, other), half).toEqual([half, other]);
+      }
+      expect(read('Sei__c', 'Mei__c')).toEqual(['Sei__c', 'Mei__c']);
+      // Another thing's name, the record's own, and a name with no half beside it.
+      expect(read('Nombre_Producto__c', 'Apellido__c')).toEqual(['Apellido__c']);
+      expect(read('Name', 'Vorname__c')).toEqual(['Vorname__c']);
+      expect(read('Nom__c', 'Prenom_Contact__c')).toEqual(['Prenom_Contact__c']);
+      expect(read('Nom__c', 'Nombre__c', 'Mei__c')).toEqual([]);
+      // Nor a count, nor a key a write may match on.
+      expect(namedByApiName([{ name: 'Nombre__c', type: 'double' }, text('Apellido__c')])).toEqual([
+        'Apellido__c',
+      ]);
+      expect(namedByApiName([{ ...text('Nom__c'), unique: true }, text('Prenom__c')])).toEqual([
+        'Prenom__c',
+      ]);
+    });
+
+    it('takes for someone\u2019s a NIF beside their name and an RG beside their CPF, which are a company\u2019s or nothing alone', () => {
+      const text = (name: string) => ({ name, type: 'string' });
+      const read = (...names: string[]) => namedByApiName(names.map(text));
+      expect(read('LastName', 'NIF__c')).toEqual(['LastName', 'NIF__c']);
+      expect(read('NIF_Cliente__c', 'Apellidos_Cliente__c')).toHaveLength(2);
+      expect(read('Name', 'NIF__c', 'Website')).toEqual([]);
+      expect(read('CPF__c', 'RG__c')).toEqual(['CPF__c', 'RG__c']);
+      expect(read('CPF__c', 'RG_Region__c')).toEqual(['CPF__c']);
     });
 
     it('does not name an external id or a unique field by the words of its name, as a write may match on it', () => {
@@ -472,6 +559,9 @@ describe('PIIDetector', () => {
         { name: 'Contact_Prenom__c', type: 'string', externalId: true },
         { name: 'Contact_Prenom__c', type: 'string', unique: true },
         { name: 'Nom_de_famille__c', type: 'string', unique: true },
+        { name: 'DNI__c', type: 'string', externalId: true },
+        { name: 'Codice_Fiscale__c', type: 'string', unique: true },
+        { name: 'Cognome__c', type: 'string', externalId: true },
       ];
       for (const key of keys) expect(namedByApiName([key])).toEqual([]);
       expect(
@@ -528,6 +618,14 @@ describe('PIIDetector', () => {
         field('Field_12__c', 'Nombre'),
         field('Field_13__c', "Nombre d'enfants", 'double'),
         field('Field_14__c', 'Prénom du conseiller', 'picklist'),
+        field('Field_15__c', 'Cognome'),
+        field('Field_16__c', 'Número de DNI'),
+        field('Field_17__c', 'Cédula de ciudadanía'),
+        field('Field_18__c', 'Führerscheinnummer'),
+        field('Field_19__c', 'Carta d’identità'),
+        field('Field_20__c', 'Fecha de nacimiento', 'date'),
+        field('Field_21__c', 'Dossier CPF'),
+        field('Field_22__c', 'Noch nie kontaktiert'),
       ]);
 
       expect(result.piiFields.map((f) => [f.fieldApiName, f.pattern])).toEqual([
@@ -540,6 +638,12 @@ describe('PIIDetector', () => {
         ['Field_7__c', 'person_name'],
         ['Field_8__c', 'social_security_fr'],
         ['Field_9__c', 'social_security_fr'],
+        ['Field_15__c', 'person_name'],
+        ['Field_16__c', 'national_id'],
+        ['Field_17__c', 'national_id'],
+        ['Field_18__c', 'national_id'],
+        ['Field_19__c', 'national_id'],
+        ['Field_20__c', 'birthdate'],
       ]);
     });
   });

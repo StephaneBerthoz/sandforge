@@ -10,13 +10,15 @@
 /**
  * The words of a field's API name that say it holds a first name, as the
  * personal data detector reads a person's name: a first name, a given name, a
- * "prénom", a "Vorname", a "voornaam" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
+ * "prénom", a "Vorname", a "voornaam", a "nombre de pila" — `FirstName`,
+ * `First_Name__c`, `CustomerFirstName__c`. A "nombre" or a "nome" by itself is
+ * one of a field known for a person's, beside their last name.
  * Their plural's letter is taken with them only where it ends the word
  * ({@link pluralOf}): "Vornamen" took the N of `VornameName__c`, and the
  * field was read as a first name; what follows is read for a name.
  */
 const FIRST_NAME_WORDS =
-  /(first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname|voorna(?:am|men))([sn]?)/giu;
+  /(first[\s_]?name|given[\s_]?name|prenome(?!\p{Ll})|pr[eé_]nom|vorname|(?:voor|roep)na(?:am|men)|primer[\s_]?nombre|nombre[\s_]?de[\s_]?pila|primeiro[\s_]?nome|^(?:nombres?|nome|mei)$)([sn]?)/giu;
 
 /** The words of a field's API name that say it holds a middle name: `MiddleName`, `Middle_Name__c`. */
 const MIDDLE_NAME_WORDS = /(middle[\s_]?name)(s?)/giu;
@@ -115,7 +117,7 @@ export function isFirstNameField(apiName: string, alsoNoName?: ReadonlySet<strin
  * @param apiName - The field's API name.
  */
 export function saysFirstName(apiName: string): boolean {
-  return apiName.search(FIRST_NAME_WORDS) >= 0;
+  return bareOf(apiName).search(FIRST_NAME_WORDS) >= 0;
 }
 
 /** Whether a first name field holds another first name of its person than their plain one ({@link WHICH_FIRST_NAME}). */
@@ -141,9 +143,14 @@ function holdsOnly(apiName: string, words: RegExp, alsoNoName?: ReadonlySet<stri
   );
 }
 
+/** An API name without its namespace and its suffix. */
+function bareOf(apiName: string): string {
+  return apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
+}
+
 /** What a field's API name says beside one of `words`, word by word in lower case; undefined where it says none of them. */
 function wordsBeside(apiName: string, words: RegExp): string[] | undefined {
-  const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
+  const bare = bareOf(apiName);
   const rest = bare.replace(words, (all: string, word: string, letter: string, at: number) =>
     pluralOf(word, letter, bare.slice(at + all.length)) ? ' ' : ` ${letter}`,
   );
@@ -157,7 +164,7 @@ function wordsBeside(apiName: string, words: RegExp): string[] | undefined {
 
 /** The words of a field's API name that say it holds a last name: `LastName`, `Nachname__c`, `Nom_c`. */
 const LAST_NAME =
-  /^(?:\w+?__)?(?:last_?name|sur_?name|family_?name|nachname|nom|achternaam|apellidos?|sobrenome)(?:__p?c)?$/i;
+  /^(?:\w+?__)?(?:last_?name|sur_?name|family_?name|nachname|familienname|nom|achternaam|familienaam|naam|apellidos?|sobrenome|cognome|sei)(?:__p?c)?$/i;
 
 /** Whether a field holds a last name and nothing else, by its API name. */
 export function isLastNameField(apiName: string): boolean {

@@ -1187,7 +1187,8 @@ mask:
   the case, the accents and the signs around it,
   `(unknown)` and `NON RENSEIGNE` among them --: typed in its department
   too, it stays there. The record's first name -- a value of one word, of a
-  field whose name says a first name, a given name, a prénom, a Vorname or a voornaam,
+  field whose name says a first name, a given name, a prénom, a Vorname, a
+  voornaam, a primer nombre or a primeiro nome, or is a nombre or a nome alone,
   its plural's letter ending it, `Prenoms`, and, besides, only a role, an
   ordinal or a number, `Customer_First_Name__c`, or, since 1.96.0, which of
   the person's first names it is, `Preferred_First_Name__c`,
@@ -1415,8 +1416,8 @@ mask:
   a birthdate under another name, the long texts and, since 1.96.0, the subject
   of a task, an event, a case or an email, every other text of one line (see
   below), a text its API name gives to a phone or an
-  email address (`Tel__c`, `SMS_Number__c`), whatever the last records show in
-  it, and a phone, a social security, a passport, a
+  email address (`Tel__c`, `SMS_Number__c`, `Telefono__c`, `Correo__c`),
+  whatever the last records show in it, and a phone, a social security, a passport, a
   card or a bank account number held in a Number field ([which
   fields](../forge-reference.md#recognized-personal-fields)). Each field gets the
   method the product gives a personal field, the one a template drawn from the
@@ -1435,7 +1436,7 @@ mask:
   objection. The card and the command line name those.
   **The texts of one line** no rule above names -- the name of an opportunity,
   of a contract or of a custom record, a title, a reference, the place of an
-  event, an encrypted field the user reads in clear -- each take a Redact rule too,
+  event, an encrypted field the user reads unmasked -- each take a Redact rule too,
   listed with the others, which reads them as the short texts of a copy are
   read (see above): the full names of the people the record points at, its own
   names, an email address, a phone number, an IBAN or a card are replaced
@@ -2648,15 +2649,19 @@ one person's records, export them, and erase them.
   run, from their API names, labels and types (an `email` or `phone` type, a
   name like `Birthdate` or `MailingStreet`). It reads each word of an API
   name too, for a text field (and a date, for a birth date), in English,
-  French, German, Spanish, Portuguese and Dutch: `Customer_SSN__c`,
+  French, German, Spanish, Portuguese, Italian and Dutch: `Customer_SSN__c`,
   `Bank_Account_Number__c`, `Birth_Date__c`, `Given_Name__c`, `Prenom__c`,
-  `Nom_de_famille__c`, `Vorname__c`, `Apellido__c`, `Achternaam__c` and
-  `NIR__c` are named.
+  `Nom_de_famille__c`, `Vorname__c`, `Apellido__c`, `Achternaam__c`,
+  `Cognome__c`, `Fecha_Nacimiento__c`, `Date_Naissance__c`, `NIR__c`, `DNI__c`,
+  `CPF__c`, `Steuernummer__c` and `Codice_Fiscale__c` are named.
   The words alone name no picklist (`Address_Type__c`). In a Sync, a field
   the target marks unique, which a write may match on, is not anonymized for
-  its words, nor for a French social security number or a name in another
+  its words, nor for a national number, a name or a birthdate in another
   language than English: the run writes it as read and names it. `Nom`,
-  `Nome` and `Nombre` alone name nothing: `Nombre_Enfants__c` is a count
+  `Nome` and `Nombre` alone name nothing, `Nombre_Enfants__c` is a count, but
+  beside the other half of a name on the same object: `Nom__c` is named with
+  `Prenom__c`, `Nombre__c` with `Apellido__c`. So is `NIF__c`, a company's
+  number as often, beside a person's name
 - A sample then confirms them: the **last 200 records of each object by Id**,
   the newest ones. For each field the inventory says how many sampled records
   fill it, so a field the detector names but nobody fills shows as empty in

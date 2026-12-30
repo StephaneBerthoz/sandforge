@@ -2,7 +2,7 @@
  * Whether a field's API name says it holds the name of a person, whole:
  * a full name (`Full_Name__c`, `Nom_Complet__c`), or a name beside a word that
  * says whose (`Spouse_Name__c`, `Nom_du_client__c`, `Kundenname__c`), in
- * English, French, German, Spanish and Portuguese. Read by the mode
+ * English, French, German, Spanish, Portuguese, Italian and Dutch. Read by the mode
  * `everything` alone (`everythingKindOf`): the detector names first, middle
  * and last names, in both modes (`isPersonNameField`).
  *
@@ -134,6 +134,33 @@ const LANGUAGES: readonly NameLanguage[] = [
     link: words('de do da dos das'),
     which: words('emergencia principal legal secundario primeiro segundo'),
     after: words('comercial tecnico final direto faturamento entrega'),
+  },
+  {
+    name: words('nome nomi nominativo'),
+    // Singular where Portuguese has the same word, as Spanish and French above.
+    person: words(`
+      persona coniuge marito moglie madre padre figlio figlia figli fratello sorella tutore tutrice
+      beneficiario beneficiaria paziente medico infermiere dipendente impiegato impiegata collaboratore
+      collaboratrice responsabile direttore direttrice gestore rappresentante contatto contatti referente
+      cliente richiedente candidato candidata partecipante studente studentessa alunno alunna insegnante
+      assicurato assicurata titolare proprietario proprietaria inquilino inquilina firmatario testimone
+      erede destinatario destinataria mittente`),
+    full: words('completo completa intero'),
+    link: words('di del della dello dei degli delle da d'),
+    which: words('emergenza principale legale secondario primo secondo'),
+    after: words('commerciale tecnico finale diretto fatturazione consegna'),
+  },
+  {
+    name: words('naam namen'),
+    person: words(`
+      persoon partner echtgenoot echtgenote man vrouw moeder vader kind kinderen zoon dochter broer zus
+      voogd begunstigde patient arts dokter verpleegkundige medewerker werknemer collega leidinggevende
+      directeur vertegenwoordiger contact contactpersoon klant klanten kandidaat aanvrager deelnemer
+      student leerling docent verzekerde rekeninghouder kaarthouder eigenaar huurder verhuurder
+      ondertekenaar getuige erfgenaam ontvanger afzender`),
+    full: words('volledige volledig'),
+    link: words('van de het der een'),
+    which: words('nood wettelijke wettelijk eerste tweede hoofd'),
   },
 ];
 

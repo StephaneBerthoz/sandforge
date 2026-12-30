@@ -37,6 +37,21 @@ describe('namesAWholePerson', () => {
     expect(taken(names)).toEqual(list(names));
   });
 
+  it('reads them in Italian and in Dutch', () => {
+    const names = `
+      Nome_Completo__c Nome_Cliente__c Nome_Del_Cliente__c Nome_Contatto__c Nome_Referente__c
+      Nominativo_Cliente__c Nome_Della_Madre__c Nome_Coniuge__c Nome_Contatto_Emergenza__c
+      Volledige_Naam__c Naam_Klant__c Klantnaam__c Klant_Naam__c Naam_Van_De_Partner__c
+      Naam_Contactpersoon__c Contactpersoon_Naam__c Medewerkernaam__c`;
+    expect(taken(names)).toEqual(list(names));
+    expect(
+      taken(`
+        Nome_Prodotto__c Nome_Azienda__c Nome_File__c Nome_Utente__c Nome_Campagna__c Nome_Progetto__c
+        Nome_Commerciale__c Nominativo__c Naam__c Productnaam__c Bedrijfsnaam__c Gebruikersnaam__c
+        Bestandsnaam__c Naam_Bedrijf__c Naam_Project__c Handelsnaam__c`),
+    ).toEqual([]);
+  });
+
   it('leaves the name of a thing, of a company or of a login, and what is said of a name', () => {
     expect(
       taken(`

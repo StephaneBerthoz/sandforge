@@ -292,6 +292,23 @@ describe('ForgeNodeDetail', () => {
     expect(screen.queryByTestId('anonymization-preview-FirstName')).toBeNull();
   });
 
+  it('shows a phone and an email address named in another language as the run writes them', () => {
+    render(
+      <ForgeNodeDetail
+        node={makeNode({
+          piiFields: ['Telefono__c', 'Handynummer__c', 'Correo__c'],
+        })}
+        onToggleIncluded={vi.fn()}
+        onToggleAnonymize={vi.fn()}
+      />,
+    );
+
+    for (const name of ['Telefono__c', 'Handynummer__c']) {
+      expect(inLayoutOf(previewOf(name)[2], previewOf(name)[1]), name).toBe(true);
+    }
+    expect(previewOf('Correo__c')[2]).toBe('john.doe@acme.com.invalid');
+  });
+
   it('neutralizes a phone number an anonymizing run leaves unselected', () => {
     render(
       <ForgeNodeDetail

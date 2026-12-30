@@ -131,6 +131,35 @@ describe('draftRules', () => {
     ).toEqual(['firstName', 'lastName', 'phoneE164', 'phoneE164', 'email']);
   });
 
+  it('draws for a text named in Spanish, Portuguese, German, Italian or Dutch what it draws for one in English', () => {
+    const generators = {
+      Telefono__c: 'phoneE164',
+      Handynummer__c: 'phoneE164',
+      Correo__c: 'email',
+      Nombre__c: 'firstName',
+      Apellido__c: 'lastName',
+      Cognome__c: 'lastName',
+    };
+    const fields = [...Object.keys(generators), 'DNI__c', 'Codice_Fiscale__c', 'Handy_Tip__c'];
+    const named = draftRules(
+      [
+        {
+          objectApiName: 'Contact',
+          fields: fields.map((name) => field(name, 'string')),
+          classified: new Map(),
+        },
+      ],
+      detector,
+    );
+    for (const [name, generator] of Object.entries(generators)) {
+      expect(named.rules.get(`Contact.${name}`)?.generator, name).toBe(generator);
+    }
+    expect([...named.personal]).toEqual(
+      expect.arrayContaining(['Contact.DNI__c', 'Contact.Codice_Fiscale__c']),
+    );
+    expect([...named.personal]).not.toContain('Contact.Handy_Tip__c');
+  });
+
   it("takes a person's number held as a number for personal, and proposes keeping what only looks like it", () => {
     // Labelled as Setup labels a new field, which the detector reads too.
     const fields = [...PHONE_NUMBERS, ...IDENTITY_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS].map(

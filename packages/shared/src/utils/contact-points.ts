@@ -6,6 +6,7 @@
  */
 
 import type { ForgeContactPointKind } from '../types/forge.types.js';
+import { saysWhoseOrWhich, wordsOf } from './name-words.js';
 
 /**
  * The types a value is written in as text, beside the email and phone types:
@@ -32,15 +33,25 @@ export function takesText(type: string): boolean {
   return !TYPES_WITHOUT_TEXT.has(type.toLowerCase());
 }
 
-/** Words of an API name that give a field to email addresses. */
-const EMAIL_WORDS: ReadonlySet<string> = new Set([
-  'email',
-  'emails',
-  'mail',
-  'mails',
-  'courriel',
-  'courriels',
-]);
+/**
+ * Words of an API name that give a field to email addresses: in English and
+ * French, a "correo" in Spanish, and what German, Dutch and English write in
+ * one word.
+ */
+const EMAIL_WORDS: ReadonlySet<string> = wordsOf(
+  'email emails mail mails courriel courriels',
+  'correo emailadresse mailadresse emailadres mailadres emailaddress',
+);
+
+/**
+ * Words that say one thing together, read as one word: an electronic mail in
+ * Spanish, Portuguese and Italian, whose "correio" and "posta" alone are the
+ * post, and the post itself, which a "correo postal" is.
+ */
+const SAID_TOGETHER: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bcorreos? electronicos?\b|\bcorreio elec?tronico\b|\bposta elettronica\b/g, 'correo'],
+  [/\bcorreo (?:postal|certificado|ordinario|urgente|fisico)\b/g, 'post'],
+];
 
 /**
  * The recipients of an email, kept as text: an email message's `ToAddress`,
@@ -69,30 +80,130 @@ export function holdsRecipients(apiName: string): boolean {
  */
 export const VALIDATED_SENDER = 'ValidatedFromAddress';
 
+/** Words of an API name that give a field to phone numbers, in English and French. */
+const PHONE_WORDS: ReadonlySet<string> = wordsOf(
+  'phone phones telephone tel mobile cell fax sms gsm whatsapp portable',
+);
+
 /**
- * Words of an API name that give a field to phone numbers: a text's, and a
- * number's, where the rest of the name leaves no doubt (`personal-numbers.ts`).
+ * Those that say nothing else in Spanish, Portuguese, German, Italian, Dutch
+ * and Japanese written in Latin letters.
  */
-export const PHONE_WORDS: ReadonlySet<string> = new Set([
-  'phone',
-  'phones',
-  'telephone',
-  'tel',
-  'mobile',
-  'cell',
-  'fax',
-  'sms',
-  'gsm',
-  'whatsapp',
-  'portable',
+const PHONES_ELSEWHERE: ReadonlySet<string> = wordsOf(
+  'telefono telefonos telf tlf tlfn tfno telefone telefones telemovel telemoveis telefoni telefoons ' +
+    'telefax denwa denwabango keitaidenwa keitaibango',
+);
+
+/**
+ * What German and Dutch write in one word: "Telefon", "Kundentelefon",
+ * "Handynummer", "Diensthandy". Never "Telefonat", which is a call, nor
+ * "Telefonkosten", nor what only ends like one, "Hotelnummer".
+ */
+const PHONE_COMPOUND = new RegExp(
+  [
+    'telef(?:on|oon)$',
+    '(?:telefoon|telefon|handy|^(?:tel|fax|mobil|mobiel|mobilfunk|festnetz|ruf|gsm))(?:nummern?|nummers|nr)$',
+    '(?:dienst|firmen|privat|geschaefts|kunden|notfall|arbeits|zweit|haupt)handy$',
+  ].join('|'),
+);
+
+/**
+ * Words for a mobile in Spanish, Portuguese and Italian that follow what they
+ * describe, and then say something else: a plan, a bank, a therapy,
+ * `Plan_Movil__c`, `Terapia_Celular__c`. What comes after says whose it is.
+ */
+const MOBILES_AFTER_A_NOUN: ReadonlySet<string> = wordsOf(
+  'movil moviles celular celulares cellulare cellulari fone',
+);
+
+/**
+ * The same in German, Dutch and Japanese, which say something else before any
+ * noun: "handy" is an English adjective, `Handy_Tip__c`, "mobil" an app's.
+ */
+const MOBILES_BEFORE_A_NOUN: ReadonlySet<string> = wordsOf('handy mobil mobiel keitai');
+
+/**
+ * What is said of a phone in those languages, and is no number of one: its
+ * model, who sells the line, a dialling code, what was noted of a call.
+ */
+const OF_THE_PHONE: ReadonlySet<string> = wordsOf(
+  'tipo tipos type typ soort modelo modello modell model marca marke merk brand operador operadora ' +
+    'operatore anbieter aanbieder provider plan plano piano tarif tarifa tariffa contrato contratto ' +
+    'vertrag abonnement imei sistema system app apps aplicacion aplicativo applicazione anwendung ' +
+    'estado stato status horario nota notas note notiz notizen observaciones observacoes comentario ' +
+    'comentarios bemerkung bemerkungen opmerking opmerkingen motivo prefijo prefisso prefixo vorwahl ' +
+    'landesvorwahl codigo codice ouvido',
+);
+
+/** Whether a word says a phone and nothing else, in a language besides English and French. */
+function isPhoneElsewhere(word: string): boolean {
+  return PHONES_ELSEWHERE.has(word) || PHONE_COMPOUND.test(word);
+}
+
+/**
+ * Whether a word of an API name says the field holds a phone, by itself or by
+ * the words beside it. An English or a French one says it wherever it stands.
+ * In the other languages, what is said of the phone says none
+ * ({@link OF_THE_PHONE}), and a word for a mobile that is as often an
+ * adjective says one where the words it goes with only say whose it is, or
+ * which one: `Kunden_Handy__c`, `Movil_2__c`, `Numero_Celular__c`.
+ *
+ * @param words - The words of the name, as {@link apiNameWords} gives them.
+ * @param at - Which of them is asked about.
+ */
+export function saysAPhone(words: readonly string[], at: number): boolean {
+  const word = words[at];
+  if (word === undefined) return false;
+  if (PHONE_WORDS.has(word) || word.endsWith('phone')) return true;
+  const isSure = isPhoneElsewhere(word);
+  const followsANoun = MOBILES_AFTER_A_NOUN.has(word);
+  if (!isSure && !followsANoun && !MOBILES_BEFORE_A_NOUN.has(word)) return false;
+  const before = words.slice(0, at);
+  const after = words.slice(at + 1);
+  const leavesItOne = (beside: string): boolean =>
+    saysWhoseOrWhich(beside) || isPhoneElsewhere(beside);
+  const saysNothingOfIt = (beside: string): boolean => !OF_THE_PHONE.has(beside);
+  if (isSure) return before.every(saysNothingOfIt) && after.every(saysNothingOfIt);
+  return before.every(leavesItOne) && after.every(followsANoun ? saysNothingOfIt : leavesItOne);
+}
+
+/**
+ * Words an API name holds without their accents: Setup draws the name from
+ * the label and writes an underscore for a letter it does not take, so
+ * "Prénom" gives `Pr_nom__c` and "Móvil" `M_vil__c`. Of the words the names
+ * of people, phones and national numbers are read by, those that are cut in
+ * two and say nothing else so.
+ */
+const CUT_BY_AN_ACCENT: ReadonlyMap<string, string> = new Map([
+  ['pr_nom', 'prenom'],
+  ['t_l_phone', 'telephone'],
+  ['num_ro', 'numero'],
+  ['s_curit', 'securite'],
+  ['identit', 'identite'],
+  ['m_vil', 'movil'],
+  ['tel_fono', 'telefono'],
+  ['n_mero', 'numero'],
+  ['electr_nico', 'electronico'],
+  ['eletr_nico', 'eletronico'],
+  ['telem_vel', 'telemovel'],
+  ['c_njuge', 'conjuge'],
+  ['c_dula', 'cedula'],
+  ['cumplea_os', 'cumpleanos'],
+  ['f_hrerschein', 'fuehrerschein'],
+  ['gesch_ftlich', 'geschaeftlich'],
 ]);
+const CUT_WORD = new RegExp(
+  `(?<![a-z0-9])(?:${[...CUT_BY_AN_ACCENT.keys()].join('|')})(?=s?(?:_|\\d|$))`,
+  'gi',
+);
 
 /**
  * The words of an API name, lowercased: split at underscores, where a small
  * letter meets a capital and between letters and digits, with its suffix and
  * a namespace left out. `Notification_Email__c` reads "notification email",
  * `SuppliedPhone` "supplied phone", `ns__SMSNumber__c` "sms number", and
- * `WhatsApp__c` "whatsapp": its own capital split it into two words.
+ * `WhatsApp__c` "whatsapp": its own capital split it into two words. A word
+ * an accent cut in two is read whole ({@link CUT_BY_AN_ACCENT}).
  * Exported for the names of people the mode `everything` reads by their words
  * (`personNameWords`).
  */
@@ -100,6 +211,7 @@ export function apiNameWords(apiName: string): string[] {
   return apiName
     .replace(/__[a-z]+$/i, '')
     .replace(/^[a-z0-9]+__/i, '')
+    .replace(CUT_WORD, (cut) => CUT_BY_AN_ACCENT.get(cut.toLowerCase()) ?? cut)
     .replace(/WhatsApp/g, 'Whatsapp')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
@@ -130,10 +242,13 @@ export function contactPointOf(apiName: string, type: string): ForgeContactPoint
   if (apiName === VALIDATED_SENDER) return 'email';
   if (!TEXT_TYPES.has(lowerType)) return undefined;
   if (RECIPIENT_FIELDS.has(apiName)) return 'email';
+  let read = apiNameWords(apiName).join(' ');
+  for (const [together, word] of SAID_TOGETHER) read = read.replace(together, word);
+  const words = read.split(' ');
   let kind: ForgeContactPointKind | undefined;
-  for (const word of apiNameWords(apiName)) {
+  for (const [at, word] of words.entries()) {
     if (EMAIL_WORDS.has(word) || word.endsWith('email')) kind = 'email';
-    else if (PHONE_WORDS.has(word) || word.endsWith('phone')) kind = 'phone';
+    else if (saysAPhone(words, at)) kind = 'phone';
   }
   return kind;
 }
@@ -176,10 +291,13 @@ const PHONE_FIELD = /phone|mobile|fax|telef|^tel$/i;
 /**
  * Whether a record's value is read as a phone number by its field's name
  * alone, without its `__c` or `__pc` suffix: `Phone`, `MobilePhone`, `Fax`,
- * `Telefono__c`, `Tel__c`.
+ * `Telefono__c`, `Tel__c`, and what gives a text to one, `Celular__c`.
  */
 export function namesAPhone(apiName: string): boolean {
-  return PHONE_FIELD.test(apiName.replace(/__p?c$/i, ''));
+  return (
+    PHONE_FIELD.test(apiName.replace(/__p?c$/i, '')) ||
+    contactPointOf(apiName, 'string') === 'phone'
+  );
 }
 
 const PHONE_CHARACTERS = /^\+?[\d ()./-]+$/;

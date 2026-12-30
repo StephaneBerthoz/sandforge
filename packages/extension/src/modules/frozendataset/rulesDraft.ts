@@ -41,6 +41,7 @@
 import type { FrozenRulesReviewObject } from '@sandforge/shared';
 
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
+import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import {
   contactPointOf,
   isPersonNameField,
@@ -160,10 +161,12 @@ function checkboxBasisOf(field: RuleSchemaField, classified: boolean): RuleBasis
  * value of the same shape where one exists, and `clear` for the rest.
  *
  * @param kind - What the whole product takes the field for by its name.
+ * @param half - Which half of a name it holds, by the field beside it.
  */
 function personalGeneratorOf(
   field: RuleSchemaField,
   kind: EveryPersonalFieldKind | undefined,
+  half?: 'first' | 'last',
 ): PseudonymGenerator {
   const type = field.type.toLowerCase();
   const text = TEXT_TYPES.has(type);
@@ -173,6 +176,7 @@ function personalGeneratorOf(
   if (text && !typed && (kind === 'person_name' || isPersonNameField(field.name))) {
     return saysFirstName(field.name) ? 'firstName' : 'lastName';
   }
+  if (half) return half === 'first' ? 'firstName' : 'lastName';
   if (contactPoint === 'email') return 'email';
   if (contactPoint === 'phone' || kind === 'phone_number') return 'phoneE164';
   if (text && /postal_?code|code_?postal|zip/i.test(field.name)) return 'postalCodeGeneralize';
@@ -244,7 +248,11 @@ export function draftRules(
               ? 'detector'
               : undefined;
       if (basis !== undefined) {
-        draft.rules.set(key, { generator: personalGeneratorOf(field, kind), basis });
+        const half =
+          named.get(field.name) === 'person_name' && !isPersonNameField(field.name)
+            ? halfOfAName(field.name)
+            : undefined;
+        draft.rules.set(key, { generator: personalGeneratorOf(field, kind, half), basis });
         draft.personal.add(key);
         continue;
       }

@@ -19,7 +19,11 @@ import type {
   NumberRoom,
   RunAnonymizationMode,
 } from '@sandforge/shared';
-import { FORGE_DEFAULT_ANONYMIZATION_RULES, holdsRecipients } from '@sandforge/shared';
+import {
+  FORGE_DEFAULT_ANONYMIZATION_RULES,
+  holdsRecipients,
+  namesAnIdentityNumber,
+} from '@sandforge/shared';
 import {
   NOWHERE,
   addressesOf,
@@ -34,7 +38,12 @@ import {
   personaPartOf,
   takesNoText,
 } from '../autopilot/SmartAnonymizer.js';
-import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
+import {
+  apiNameWords,
+  contactPointOf,
+  isPersonNameField,
+} from '../../core/precheck/PIIDetector.js';
 import { namesPersonalFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
 import {
@@ -597,7 +606,8 @@ export class ForgeAnonymizer {
       lowerName.includes('firstname') ||
       lowerName.includes('lastname') ||
       lowerName === 'name' ||
-      namesAPerson(fieldName)
+      namesAPerson(fieldName) ||
+      halfOfAName(fieldName) !== undefined
     )
       return 'name';
     // A company's name is a name, made up as one: a lead's is required, and
@@ -619,7 +629,8 @@ export class ForgeAnonymizer {
       lowerName.includes('national_id') ||
       lowerName.includes('passport') ||
       lowerName.includes('driver') ||
-      lowerName.includes('license')
+      lowerName.includes('license') ||
+      namesAnIdentityNumber(apiNameWords(fieldName))
     )
       return 'ssn_id';
     if (

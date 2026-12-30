@@ -445,7 +445,9 @@ const BY_DEFAULT = {
     'OtherPhone',
     'Phone',
     'Salutation',
-  ],
+    // Read in the languages a name is.
+    ...Object.keys(BIRTHDATES).filter((name) => name !== 'DOB__c'),
+  ].sort(),
   EmailMessage: ['BccAddress', 'CcAddress', 'FromAddress', 'ToAddress'],
   Event: [],
   Lead: ['Email', 'Fax', 'FirstName', 'LastName', 'MobilePhone', 'Phone', 'Salutation', 'Street'],
@@ -473,7 +475,7 @@ const WITH_EVERYTHING = {
   Case: ['Comments', 'Description', 'SuppliedCompany'],
   Contact: [
     'AssistantName',
-    ...Object.keys(BIRTHDATES),
+    'DOB__c',
     'Description',
     ...Object.keys(CUSTOM_ADDRESS),
     ...Object.keys(NAMES_OF_THE_ADMIN),
@@ -543,8 +545,7 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
     'a name in a field such as Spouse_Name__c': /^Contact\.(?:Full|Spouse)_Name__c$/,
     'the rest of the addresses':
       /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
-    'a birthdate in a field such as DOB__c':
-      /^Contact\.(?:DOB|Date_de_naissance|Fecha_Nacimiento|Geburtsdatum)__c$/,
+    'a birthdate in a field such as DOB__c': /^Contact\.DOB__c$/,
     'a phone or an identity number in most Number fields, Mobile__c among them':
       /^Contact\.(?:Mobile|NIR)__c$/,
     'every text whatever it holds': /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Subject)$/,
@@ -671,8 +672,8 @@ describe('what a clone an agent starts from a production org sends the target, f
       personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies as SRC holds them 54 field(s) of 3 object(s) it recognizes as personal: ' +
-        'Contact 32, Account 19, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 51 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 29, Account 19, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });

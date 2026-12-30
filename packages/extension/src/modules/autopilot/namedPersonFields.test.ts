@@ -84,9 +84,31 @@ describe('namePartOf', () => {
     expect(namePartOf('Product2', 'Full_Name__c', 'string')).toBeUndefined();
   });
 
+  it('reads the names of Spanish, Portuguese, German, Italian and Dutch forms', () => {
+    const first = `Primer_Nombre__c Nombre_de_Pila__c Primeiro_Nome__c Vorname_des_Kunden__c
+      Roepnaam__c Voornaam_Contact__c`;
+    const middle = 'Segundo_Nombre__c Segundo_Nome__c Nome_do_Meio__c';
+    const last = `Apellido_Paterno__c Sobrenome__c Nome_de_Familia__c Cognome__c Cognome_Cliente__c
+      Familienname__c Geburtsname__c Familienaam__c Geboortenaam__c`;
+    expect(partsOf(first)).toEqual(all(first, 'first'));
+    expect(partsOf(middle)).toEqual(all(middle, 'middle'));
+    expect(partsOf(last)).toEqual(all(last, 'last'));
+  });
+
+  it('reads the half its language gives a name alone, which only a rule of another reading names', () => {
+    const first = 'Nombre__c Nome__c Mei__c';
+    const last = 'Name__c Naam__c Sei__c';
+    expect(partsOf(first)).toEqual(all(first, 'first'));
+    expect(partsOf(last)).toEqual(all(last, 'last'));
+    // Whole beside the word that says so, or in the English "Spouse Name".
+    const whole = 'Nombre_Completo__c Nombre_Paciente__c Spouse_Name__c Nom_Client__c';
+    expect(partsOf(whole)).toEqual(all(whole, 'whole'));
+  });
+
   it('reads none in the name of something else, nor in a field that says no name', () => {
     const fields = `CustomField__c Company_Website__c Product_Name__c Nom_du_produit__c
-      Nom_de_fichier__c Nombre__c Middle_Office__c Name__c National_Id__c Middleware_Name__c`;
+      Nom_de_fichier__c Nombre_Producto__c Nome_Fantasia__c Middle_Office__c
+      National_Id__c Middleware_Name__c Name_Tag__c`;
     expect(partsOf(fields)).toEqual(all(fields, undefined));
   });
 

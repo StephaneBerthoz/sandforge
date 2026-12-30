@@ -52,7 +52,7 @@ describe('previewPersonalFields', () => {
         { ...text, name: 'Room_Code__c' },
         { ...text, name: 'Geburtsdatum__c', type: 'date' },
       ]),
-    ).toEqual([{ name: 'Geburtsdatum__c', everythingOnly: true }]);
+    ).toEqual([{ name: 'Geburtsdatum__c' }]);
     expect(previewPersonalFields('Visit__c', [{ ...text, name: 'Room_Code__c' }])).toEqual([]);
   });
 });

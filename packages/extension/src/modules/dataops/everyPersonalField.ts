@@ -25,7 +25,7 @@
  *   code, country, and its coordinates), the way to it, or a field named as
  *   one;
  * - a date whose name says someone's birth, in the languages the detector reads
- *   a name in and in Italian, or a death; a text that is a birthdate by its name;
+ *   a name in, or a death; a text that is a birthdate by its name;
  * - the recipients of an email, a long text of addresses and nothing else;
  * - every other long text (text area, long text, rich text);
  * - a person's number held as a number: a mobile, a social security, passport
@@ -310,8 +310,8 @@ const STATE_OF_AN_ORDER = /(?:^|_)(?:delivery|shipping)_state(?:_?\d+)?$/i;
 const BIRTH = /birth|(?:^|_)(?:dob|born|nee?_le)(?:_|$)|naissance|date_naiss(?:_|$)/i;
 
 /**
- * The same in German, Spanish, Portuguese, Italian and Dutch, and the words
- * a birthday has there. A rebirth is none: "renacimiento", "rinascita".
+ * The same in German, Spanish, Portuguese, Italian, Dutch and Japanese written
+ * in Latin letters, and the words a birthday has there. A rebirth is none: "renacimiento", "rinascita".
  */
 const BIRTH_OTHER_LANGUAGES = new RegExp(
   [
@@ -321,7 +321,7 @@ const BIRTH_OTHER_LANGUAGES = new RegExp(
     '(?<!re)(?:nacimiento|nascimento)',
     '(?<!ri)nascita',
     '(?:^|_)(?:nacid[oa]|nascid[oa]|fec(?:ha)?_nac|data_nasc)(?:_|$)',
-    'cumpleanos|compleanno',
+    'cumpleanos|compleanno|seinengappi|tanjou?bi',
   ].join('|'),
 );
 
@@ -356,7 +356,7 @@ const DEATH = /death_?date|date_of_death/;
  */
 const BIRTHDATE_WHOLE = new RegExp(
   '(?:^|_)(?:dob|birth_?(?:date|day)|date_of_birth|date_(?:de_)?naissance|geburts?_?(?:datum|tag)|' +
-    'fecha_(?:de_)?nacimiento|data_(?:d[ei]_)?(?:nascimento|nascita)|geboorte_?datum)' +
+    'fecha_(?:de_)?nacimiento|data_(?:d[ei]_)?(?:nascimento|nascita)|geboorte_?datum|seinengappi)' +
     '(?:_(?:text|txt|\\d+))?$',
 );
 

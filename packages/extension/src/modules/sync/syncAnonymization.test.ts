@@ -174,6 +174,12 @@ describe('syncTreatmentOf', () => {
       // Named by no word the detector knew, each took a code's characters redrawn.
       'Given_Name__c',
       'Voornaam__c',
+      'Primer_Nombre__c',
+      'Primeiro_Nome__c',
+      // Read beside the last name they go with.
+      'Nombre__c',
+      'Nombre_Contacto__c',
+      'Nome__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'firstName',
@@ -189,11 +195,23 @@ describe('syncTreatmentOf', () => {
       'Spouse_Prenom_Nom__c',
       'Achternaam__c',
       'Voornaam_Achternaam__c',
+      'Apellido_Paterno__c',
+      'Cognome__c',
+      'Familienname__c',
+      'Nom__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'lastName',
       });
     }
+  });
+
+  it('draws an address and a number for a text named for one in another language than English and French', () => {
+    const drawn = (name: string) => syncTreatmentOf('Contact', { name, type: 'string' });
+    for (const name of ['Telefono__c', 'Handynummer__c', 'Celular__c', 'Cellulare__c']) {
+      expect(drawn(name), name).toEqual({ generator: 'phoneE164' });
+    }
+    expect(drawn('Correo_Electronico__c')).toEqual({ generator: 'email' });
   });
 
   it('generalizes a postal code, rounds coordinates, and empties the other parts of an address and a birthdate', () => {

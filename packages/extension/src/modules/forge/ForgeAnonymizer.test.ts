@@ -78,6 +78,49 @@ describe('ForgeAnonymizer', () => {
       expect(anonymizer.categorizeField('Email_Name__c', 'string')).toBe('email');
     });
 
+    it('reads a contact point, a name and a national number in the languages the product speaks, Italian and Dutch', () => {
+      const read = {
+        phone: 'Telefono__c Telefon__c Celular__c Movil__c Telefone__c Handynummer__c Cellulare__c',
+        email: 'Correo__c Correo_Electronico__c Posta_Elettronica__c Emailadres__c',
+        name: 'Apellido_Paterno__c Vorname__c Nachname__c Sobrenome__c Cognome__c Roepnaam__c',
+        ssn_id: 'DNI__c NIE__c CPF__c Steuernummer__c Codice_Fiscale__c BSN__c',
+      };
+      for (const [category, names] of Object.entries(read)) {
+        for (const name of names.split(' ')) {
+          expect(anonymizer.categorizeField(name, 'string'), name).toBe(category);
+        }
+      }
+      // An adjective, a make, a unit of postage and a count.
+      for (const name of ['Handy_Tip__c', 'Marca_Movil__c', 'Correo_Postal__c', 'Codice__c']) {
+        expect(['phone', 'email', 'name', 'ssn_id'], name).not.toContain(
+          anonymizer.categorizeField(name, 'string'),
+        );
+      }
+    });
+
+    it('writes made-up values over them in the mode standard, and a name read beside its other half', () => {
+      const held = {
+        Telefono__c: '+34 612 345 678',
+        Correo__c: 'ottoline.vasquez@acme.example',
+        Nombre__c: 'Ottoline',
+        Apellido__c: 'Vasquez',
+        DNI__c: '12345678Z',
+      };
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Solicitud__c',
+        records: [held],
+        sourceIds: ['a00000000000001AAA'],
+        fields: Object.keys(held).map((name) => ({ name, type: 'string', length: 60 })),
+        methods: {},
+      });
+      for (const [name, value] of Object.entries(held)) {
+        expect(JSON.stringify(row), name).not.toContain(value);
+      }
+      expect(String(row.Telefono__c)).toMatch(/^[+\d ().-]+$/);
+      expect(String(row.Correo__c)).toMatch(/\.invalid$/);
+      expect(String(row.Nombre__c)).toMatch(/^fake_[0-9a-f]{8}$/);
+    });
+
     it('writes a made-up name over the one such a field holds, in the mode standard too', () => {
       const held = { Phone_First_Name__c: 'Ottoline', Home_Phone__c: 'ask reception' };
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({

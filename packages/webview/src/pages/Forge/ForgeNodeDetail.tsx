@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import { Shield, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import {
-  apiNameWords,
+  contactPointOf,
   isNumberType,
   personalNumberOf,
   wholeDigitsOf,
@@ -100,47 +100,6 @@ const ANONYMIZED: Record<ContactPoint, PreviewSample> = {
 
 type ContactPoint = 'email' | 'phone';
 
-/** Words of an API name that give a field to an email address, as the run reads them. */
-const EMAIL_WORDS: ReadonlySet<string> = new Set([
-  'email',
-  'emails',
-  'mail',
-  'mails',
-  'courriel',
-  'courriels',
-]);
-
-/** Words of an API name that give a field to a phone number, as the run reads them. */
-const PHONE_WORDS: ReadonlySet<string> = new Set([
-  'phone',
-  'phones',
-  'telephone',
-  'tel',
-  'mobile',
-  'cell',
-  'fax',
-  'sms',
-  'gsm',
-  'whatsapp',
-  'portable',
-]);
-
-/**
- * Whether a personal field holds an email address or a phone number, read
- * from the words of its API name as the run reads a text field's — the last
- * word that names one. The node carries its personal fields by name alone:
- * the run itself goes by the field's type, which gives `Email` and
- * `MobilePhone` the same answer.
- */
-function contactPointByName(apiName: string): ContactPoint | undefined {
-  let kind: ContactPoint | undefined;
-  for (const word of apiNameWords(apiName)) {
-    if (EMAIL_WORDS.has(word) || word.endsWith('email')) kind = 'email';
-    else if (PHONE_WORDS.has(word) || word.endsWith('phone')) kind = 'phone';
-  }
-  return kind;
-}
-
 /** A phone as a field of numbers holds one, and a number identifying someone, long enough for any. */
 const SAMPLE_PHONE_NUMBER = '33612345678';
 const SAMPLE_NUMBER = '4821903765';
@@ -209,7 +168,9 @@ function previewRows(
       if (anonymized) rows.push({ field, ...numberSample(field, facts, everything), anonymized });
       continue;
     }
-    const kind = contactPointByName(field);
+    // By its name, as the run reads a text's: the node carries its personal
+    // fields so, and a type gives `Email` and `MobilePhone` the same answer.
+    const kind = contactPointOf(field, 'string');
     if (anonymized) {
       const sample = ANONYMIZATION_PREVIEW.get(field) ??
         (kind ? ANONYMIZED[kind] : undefined) ?? { before: 'value', after: '***' };

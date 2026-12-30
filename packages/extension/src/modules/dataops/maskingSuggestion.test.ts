@@ -53,6 +53,29 @@ describe('suggestMaskingRule', () => {
     });
   });
 
+  it('makes up a name that stands beside a contact point, which holds no digit to zero', () => {
+    for (const name of ['Tel_First_Name__c', 'Phone_First_Name__c', 'Telefono_Apellido__c']) {
+      expect(suggestMaskingRule(found(field(name, 'string'), 'person_name')), name).toEqual({
+        ruleType: 'fake',
+      });
+    }
+    // The type says it first.
+    expect(suggestMaskingRule(found(field('Mobile_Last_Name__c', 'phone'), 'phone'))).toEqual({
+      ruleType: 'preserve_format',
+    });
+  });
+
+  it('reads a text named for a phone or an email address in the languages the product speaks', () => {
+    for (const name of ['Telefono__c', 'Handynummer__c', 'Celular__c', 'Cellulare__c']) {
+      expect(suggestMaskingRule(found(field(name, 'string'), 'phone')), name).toEqual({
+        ruleType: 'preserve_format',
+      });
+    }
+    expect(suggestMaskingRule(found(field('Correo__c', 'string'), 'email'))).toEqual({
+      ruleType: 'fake',
+    });
+  });
+
   it("makes up a person's number held as a number, in a template of everything recognized alone", () => {
     const mobile = found(field('Mobile__c', 'double'), 'phone', { personalNumber: true });
     expect(suggestMaskingRule(mobile)).toEqual({ ruleType: 'fake' });

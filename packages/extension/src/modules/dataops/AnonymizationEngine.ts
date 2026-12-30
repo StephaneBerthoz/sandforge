@@ -13,6 +13,7 @@ import {
   digitsOf,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
+import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
   keyedShuffle,
@@ -91,6 +92,7 @@ function knownValuesOf(
     if (typeof value !== 'string') return [];
     if (
       !isPersonNameField(field) &&
+      halfOfAName(field) === undefined &&
       !namesSomeoneWhole(rule.objectApiName, field) &&
       !namesAParty(field) &&
       personaPartIn(rule, everything) === undefined &&

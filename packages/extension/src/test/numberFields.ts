@@ -58,6 +58,12 @@ export const PHONE_NUMBERS: readonly NumberField[] = [
   numberField('Users_Phone__c', 33_612_345_104),
   numberField('Brand_Manager_Phone__c', 33_612_345_105),
   numberField('Level_2_Phone__c', 33_612_345_106),
+  // Named in Spanish, Portuguese, German, Italian and Dutch.
+  numberField('Telefono__c', 34_612_345_107),
+  numberField('Celular_Cliente__c', 5_511_912_345_678),
+  numberField('Handynummer__c', 4_915_112_345_108),
+  numberField('Cellulare_Privato__c', 393_331_234_109),
+  numberField('Mobiel_Nummer__c', 31_612_345_110),
 ];
 
 /** The numbers that identify the person or their account, some under such a word too. */
@@ -72,6 +78,8 @@ export const IDENTITY_NUMBERS: readonly NumberField[] = [
   numberField('Data_Subject_SSN__c', 219_099_992),
   numberField('Plan_Holder_Passport__c', 219_099_993),
   numberField('Expense_Card_Number__c', 4_111_111_111_111_112, { precision: 16 }),
+  numberField('CPF__c', 52_998_224_725, { precision: 11 }),
+  numberField('Steuernummer__c', 21_815_081_508, { precision: 13 }),
 ];
 
 /** Every Number field that holds a person's number. */
@@ -103,6 +111,12 @@ export const LOOK_ALIKES: readonly NumberField[] = [
   numberField('Ventes_Portable__c', 123_456_717),
   numberField('Stock_Portable__c', 123_456_718),
   numberField('Battery_Cell__c', 123_456_719),
+  numberField('Pedidos_Movil__c', 123_456_720),
+  numberField('Bestellungen_Handy__c', 123_456_721),
+  numberField('Numero_De_Celulares__c', 123_456_722),
+  numberField('Consumo_Movil__c', 123_456_723),
+  numberField('Handy_Tip__c', 123_456_724),
+  numberField('Auftragsnummer__c', 123_456_725),
   // Two decimals say an amount.
   numberField('Securite_Sociale__c', 1234.56, { precision: 16, scale: 2 }),
   // An amount and a percentage hold nobody's number, whatever their name.
