@@ -1694,6 +1694,45 @@ describe('a run taken up where it stopped', () => {
       expect(refusal('wv-resume')).toMatchObject({ code: 'WRITE_DECLINED' });
     });
 
+    it('names in its question the run of a terminal that may have written the record the call sent', async () => {
+      const entry = await closedDuringTheCall();
+      targetHolding([{ Id: NEW_CONTACT, ...SENT }]);
+      const questions: unknown[] = [];
+      deps.infraServices = {
+        productionGuard: new ProductionGuard({
+          requestRunConfirmation: async (question) => {
+            questions.push(question);
+            return false;
+          },
+        }),
+      } as unknown as HandlerDeps['infraServices'];
+      const { handler } = windowRunning(throughTheGate);
+      const beside = { from: Date.now() - 12 * 60_000, to: Date.now() - 5 * 60_000 };
+      handler.setOtherModuleRuns(async () => [
+        { ids: [], idsUntold: true, action: 'forge_execute', ...beside },
+      ]);
+
+      await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          mayBeInTarget: [
+            {
+              objectApiName: 'Contact',
+              rows: 1,
+              runs: [
+                {
+                  action: 'forge_execute',
+                  from: new Date(beside.from).toISOString(),
+                  to: new Date(beside.to).toISOString(),
+                },
+              ],
+            },
+          ],
+        }),
+      ]);
+    });
+
     it('names in its question the Bulk API job the closed window left open, what it processed and the minutes left of its hour', async () => {
       // The first window opened a job for the contact and closed before it
       // closed the job: the org holds it `Open`, nothing processed.

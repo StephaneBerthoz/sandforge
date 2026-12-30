@@ -40,7 +40,7 @@ vi.mock('vscode', () => ({
 }));
 
 import * as vscode from 'vscode';
-import { DATA_STORAGE_NOT_TOLD } from '@sandforge/shared';
+import { DATA_STORAGE_NOT_TOLD, type ForgeRunBeside } from '@sandforge/shared';
 import {
   checkpointFileDialogs,
   confirmRemovalLeavingUndeletable,
@@ -1783,6 +1783,26 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Contact records (200) may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
+  });
+
+  it('says when another run of this machine may have written records with the values of those rows', () => {
+    const until = '2026-10-20T10:04:00.000Z';
+    const time = new Date(until).toLocaleString(vscode.env.language, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    const detail = (runs: ForgeRunBeside[]) =>
+      runQuestionDetail({
+        ...write,
+        mayBeInTarget: [{ objectApiName: 'Contact', rows: 30, runs }],
+      }).split('\n');
+    const said = detail([{ action: 'forge_execute', from: '2026-10-20T10:02:00.000Z', to: until }]);
+
+    expect(said.at(-3)).toContain('30 Contact records may already be in DEV');
+    expect(said.at(-2)).toBe(
+      `Another run of SandForge on this machine was writing in DEV while that call was out (until ${time}), and may have written the Contact records that hold the same values. If it did, the call wrote none of its own: Execute writes them.`,
+    );
+    expect(detail([]).join('\n')).not.toContain('Another run of SandForge');
   });
 
   it('names the Bulk API job a resumed run left open, what it processed and when to resume again, and says the other rows as before', () => {

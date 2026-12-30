@@ -10622,6 +10622,8 @@
     "resultUnchecked": "Não verificado: os registros de {{objects}} não podem ser lidos a partir do registro do qual dependem, e são excluídos com ele.",
     "resultMayHaveBeenWritten_one": "{{formatted}} registro que uma chamada da execução talvez tenha gravado antes de sua resposta se perder pode estar em {{org}}: nenhum identificador dele é conhecido, e a remoção não pode alcançá-lo.",
     "resultMayHaveBeenWritten_other": "{{formatted}} registros que uma chamada da execução talvez tenha gravado antes de sua resposta se perder podem estar em {{org}}: nenhum identificador deles é conhecido, e a remoção não pode alcançá-los.",
+    "resultCallsBeside_one": "{{object}}: {{formatted}} registro de {{org}} tem os valores de uma linha que a chamada perdida enviou, e outra execução desta máquina pode tê-lo gravado: {{runs}}. Ele fica, porque nada em {{org}} diz de qual delas ele é.",
+    "resultCallsBeside_other": "{{object}}: {{formatted}} registros de {{org}} têm os valores de linhas que a chamada perdida enviou, e outra execução desta máquina pode tê-los gravado: {{runs}}. Eles ficam, porque nada em {{org}} diz de qual delas eles são.",
     "resultNotJournaled_one": "{{formatted}} deles foi enviado em um upsert, cujas chamadas o diário da execução não guarda: não foi procurado em {{org}}.",
     "resultNotJournaled_other": "{{formatted}} deles foram enviados em um upsert, cujas chamadas o diário da execução não guarda: não foram procurados em {{org}}.",
     "resultCallsNotLookedFor_one": "{{formatted}} chamada de inserção em andamento quando esta execução parou não foi procurada em {{org}}: essas chamadas só são procuradas antes da primeira remoção de uma execução, e o que ela talvez tenha gravado continua lá.",

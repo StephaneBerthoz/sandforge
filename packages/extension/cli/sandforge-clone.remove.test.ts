@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  mkdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -1115,6 +1116,108 @@ describe('sandforge-clone --remove', () => {
         { objectApiName: 'Contact', ids: [TGT('003', 1)] },
         { objectApiName: 'Account', ids: [TGT('001', 1)] },
       ]);
+    });
+
+    describe('of a run killed during a call that wrote nothing, the clone having gone again meanwhile', () => {
+      const sent = { LastName: 'Key', AccountId: TGT('001', 1) };
+      const fields = fingerprintFields([sent]);
+      /** Its lines in either journal, the call sent at `at` and the contact it wrote, when it names it. */
+      const journalLines = (journalId: string, at: string, wrote?: string): string =>
+        [
+          { run: { journalId, targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } },
+          { part: { n: 0, startedAt: '2026-10-01T10:00:00.000Z' } },
+          ['q', '2026-10-01T10:00:00.000Z', 0],
+          ['c', ACCOUNT, TGT('001', journalId === 'j' ? 1 : 2), 'Account'],
+          ['x', '0.1', 'Contact', at, fields, [[CONTACTS[0], rowFingerprint(sent, fields)]]],
+          ...(wrote
+            ? [
+                ['c', CONTACTS[0], wrote, 'Contact'],
+                ['y', '0.1'],
+              ]
+            : []),
+        ]
+          .map((line) => `${JSON.stringify(line)}\n`)
+          .join('');
+      /** The second clone, two seconds after the first, in the folder the journals are kept in. */
+      const wentAgain = (wrote?: string): void => {
+        mkdirSync(join(dir, 'journal', 'forge-runs'), { recursive: true });
+        writeFileSync(
+          join(dir, 'journal', 'forge-runs', 'again.ndjson'),
+          journalLines('again', '2026-10-01T10:00:05.000Z', wrote),
+        );
+        createdByTheUser = [
+          { Id: TGT('003', 1), CreatedDate: '2026-10-01T10:00:06.000+0000', ...sent },
+        ];
+      };
+      const removedContacts = () =>
+        vi
+          .mocked(removeRunRecords)
+          .mock.calls.flatMap(([, plan]) => plan as unknown as Array<{ objectApiName: string }>)
+          .filter(({ objectApiName }) => objectApiName === 'Contact');
+
+      it('leaves the contact the other journal names: it is that clone’s', async () => {
+        const journal = file(journalLines('j', '2026-10-01T10:00:03.000Z'), 'killed.ndjson');
+        wentAgain(TGT('003', 1));
+
+        await run(['--remove', journal, '--target', 'TGT']);
+
+        expect(removedContacts()).toEqual([]);
+        expect(printed).toContain('  not in TGT, nothing of them to delete: 1 Contact');
+        expect(readFileSync(journal, 'utf8')).not.toContain(TGT('003', 1));
+      });
+
+      it('leaves it too when that clone was killed in its call, and names that clone', async () => {
+        const journal = file(journalLines('j', '2026-10-01T10:00:03.000Z'), 'killed.ndjson');
+        wentAgain();
+
+        await run(['--remove', journal, '--target', 'TGT']);
+
+        expect(removedContacts()).toEqual([]);
+        expect(printed).toContain(
+          '  Contact: 1 record(s) in TGT hold the values of a row of the call, and another run of ' +
+            'this machine may have written them: a clone, one of whose own calls, sent 2026-10-01 ' +
+            `10:00 UTC, got no answer: kept as no record of this run, ${TGT('003', 1)}`,
+        );
+      });
+
+      it('says it in its --json answer, by object, with that clone', async () => {
+        const journal = file(journalLines('j', '2026-10-01T10:00:03.000Z'), 'killed.ndjson');
+        wentAgain();
+
+        await run(['--remove', journal, '--target', 'TGT', '--json']);
+
+        const answer = JSON.parse(stdout.join('')) as { result: Record<string, unknown> };
+        expect(answer.result).toMatchObject({
+          mayHaveBeenWritten: 1,
+          callsBeside: [
+            {
+              objectApiName: 'Contact',
+              count: 1,
+              runs: [
+                {
+                  action: 'forge_execute',
+                  from: '2026-10-01T10:00:05.000Z',
+                  to: '2026-10-01T10:10:05.000Z',
+                  unanswered: true,
+                },
+              ],
+            },
+          ],
+        });
+      });
+
+      it('takes it when the other journal is a copy of its own', async () => {
+        const journal = file(journalLines('j', '2026-10-01T10:00:03.000Z'), 'killed.ndjson');
+        wentAgain();
+        writeFileSync(
+          join(dir, 'journal', 'forge-runs', 'again.ndjson'),
+          journalLines('j', '2026-10-01T10:00:03.000Z'),
+        );
+
+        await run(['--remove', journal, '--target', 'TGT']);
+
+        expect(removedContacts()).toEqual([{ objectApiName: 'Contact', ids: [TGT('003', 1)] }]);
+      });
     });
 
     it('reads back the Bulk API job a run killed once it was closed had under way, and dates the run to the end of the job', async () => {

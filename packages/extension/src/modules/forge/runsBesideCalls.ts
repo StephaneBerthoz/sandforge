@@ -44,8 +44,10 @@ export interface UnansweredWrite extends Span {
 
 /** Another run of this machine that wrote to the org. */
 export interface OtherRun {
-  /** The records it names: never this run's. */
+  /** The records it names: never this run's, but for those of {@link wroteOver}. */
   readonly ids: readonly string[];
+  /** Of those, the ones it only wrote over: another run made them, and this one may have. */
+  readonly wroteOver?: readonly string[];
   /** Set for a run whose records could not be named. */
   readonly idsUntold?: true;
   /** Set for a run that only changed records or deleted some: none it creates. */
@@ -68,6 +70,27 @@ export interface OtherRun {
   /** Of one that names its records, the calls and the jobs of it that name none. */
   readonly unanswered?: readonly UnansweredWrite[];
 }
+
+/**
+ * When the org may have run a call sent at `sent` by this machine's clock and
+ * at `went` by the org's: the other runs are dated by the one or by the other.
+ */
+export function callSpan(sent: number, went: number): Span {
+  return { from: Math.min(sent, went), to: Math.max(sent, went) + LONGEST_CALL_MS };
+}
+
+/** The records a run names as its own making, those it only wrote over left out. */
+export function createdBy({ ids, wroteOver = [] }: OtherRun): string[] {
+  const over = new Set(wroteOver.map((id) => id.slice(0, 15)));
+  return ids.filter((id) => !over.has(id.slice(0, 15)));
+}
+
+/**
+ * The other runs of this machine that wrote to an org in the time of the calls
+ * of a run, or that nothing says did not. Never throws: a run that cannot be
+ * read is left out, as a sweep leaves it out.
+ */
+export type RunsDuring = (calls: Span) => Promise<readonly OtherRun[]>;
 
 /** When the org may have run a call sent `at`, or the Bulk API job it went as: ten minutes, or a day. */
 export function unansweredWrite(call: {

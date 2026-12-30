@@ -129,6 +129,7 @@ import {
   type ForgeRunLockHolder,
 } from '../../src/modules/forge/ForgeRunLock.js';
 import {
+  callsBesideOf,
   inFlightLines,
   inFlightTargetOf,
   unnamedUncertainRows,
@@ -214,6 +215,7 @@ import { savedText, textNamedBy } from '../savedText.js';
 import { ACCEPT_NOT_VISIBLE, type RemoveArgs, parseRemoveArgs } from './args.js';
 import { saidLine, saidThrown } from '../saidLine.js';
 import { removalStop, removalUnconfirmed } from '../stagingGate.js';
+import { runsBesideClone } from './runsBesideClone.js';
 import { ownOptionWords } from '../relayWords.js';
 import { jsforceBulk } from '../../src/core/engine/jsforceBulk.js';
 import { settleUnreadJobs } from '../../src/modules/sync/settledJobs.js';
@@ -1597,7 +1599,14 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     await settleUnreadJobs(args.acceptUnreadJobs, jsforceBulk(conn));
     for (const journal of withCallsOpen) {
       const found = await journalsHere
-        .reconcileAt(journal, inFlightTargetOf(conn), heard)
+        .reconcileAt(
+          journal,
+          inFlightTargetOf(
+            conn,
+            runsBesideClone({ organizationId: org.id, alias: args.target, journal }),
+          ),
+          heard,
+        )
         .catch((err: unknown) => {
           if (!(err instanceof JournalUnwrittenError)) throw err;
           return refuseBeforeAnyRead(removalNotKept(journal, err));
@@ -1733,6 +1742,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
               planned: objects.reduce((sum, o) => sum + o.planned, 0),
               objects,
               ...(unreachable > 0 ? { mayHaveBeenWritten: unreachable } : {}),
+              ...callsBesideOf(reconciled),
               ...(removedEarlier > 0 ? { removedEarlier } : {}),
               ...(sweep ? { sweep } : {}),
               ...(sweepListing ? { sweepListing } : {}),
@@ -2805,14 +2815,18 @@ async function previewRemoval(
     existsSync(journalOfRun) &&
     journals.callsInFlightAt(journalOfRun) > 0
   ) {
-    const { conn } = await reach();
+    const { conn, org } = await reach();
     journals = journals.addingInMemory(journalOfRun);
     const recordsOf = (of: RunSummary) =>
       recordsByRemovalsFile(journals, [journalOfRun], args.summaryPath, of);
     const had = await recordsOf(summary);
     reconciled = await journals.reconcileAt(
       journalOfRun,
-      inFlightTargetOf(conn, { leaveOpen: true }),
+      inFlightTargetOf(
+        conn,
+        runsBesideClone({ organizationId: org.id, alias: args.target, journal: journalOfRun }),
+        { leaveOpen: true },
+      ),
       runOfSummary(args.summaryPath)?.heard,
     );
     notes.push(...inFlightLines(reconciled, args.target, 'preview'));

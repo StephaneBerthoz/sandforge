@@ -312,7 +312,10 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     const text = journalText();
     const file = memoryRunFile(text);
     if (callsInFlight(file) === 0) return;
-    await reconcileInFlight(file, inFlightTargetOf(targetConn));
+    await reconcileInFlight(
+      file,
+      inFlightTargetOf(targetConn, async () => []),
+    );
     const kept = file.text().slice(text.length).split('\n');
     lines.push(...kept.filter(Boolean).map((line): unknown => JSON.parse(line)));
   }

@@ -1194,6 +1194,7 @@ describe('a run whose ids are in its journal', () => {
 
     /** When the call the window closed during went. */
     let sentAt: Date;
+    const MINUTE = 60_000;
     /** Eleven minutes ago: no org is still running a call sent then. */
     const longAgo = (): Date => new Date(Date.now() - 11 * 60_000);
 
@@ -1308,6 +1309,64 @@ describe('a run whose ids are in its journal', () => {
       expect(result).not.toHaveProperty('notLookedFor');
       expect(stored()[0]?.idRemapTable?.[IN_FLIGHT]).toBe(FOUND);
       expect(stored()[0]?.idRemapTable?.[OVER]).toBeUndefined();
+    });
+
+    it('leaves the record another clone of the history created meanwhile, the call having written nothing', async () => {
+      const entry = await closedDuringTheCall(3);
+      held = [{ Id: FOUND, ...SENT }];
+      const other = {
+        ...entry,
+        forgeId: 'forge-again',
+        journalId: 'journal-again',
+        status: 'success',
+        idRemapTable: { [IN_FLIGHT]: FOUND },
+        idRemapExisting: [],
+        idRemapCreated: [{ objectApiName: 'Contact', sourceIds: [IN_FLIGHT] }],
+        writtenBetween: {
+          first: new Date(sentAt.getTime() + MINUTE).toISOString(),
+          last: new Date(sentAt.getTime() + 2 * MINUTE).toISOString(),
+        },
+      };
+      configStore.set('forge:history', [other, ...stored()], 'forge');
+
+      await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+      const contacts = removals[0]?.find((object) => object.objectApiName === 'Contact')?.ids;
+      expect(contacts).toHaveLength(3);
+      expect(contacts).not.toContain(FOUND);
+      expect(answerTo('wv-undo', 'forge:undo:response')?.result).not.toHaveProperty(
+        'mayHaveBeenWritten',
+      );
+    });
+
+    it('leaves the record a clone of a terminal may have written meanwhile, and names that run in its answer', async () => {
+      const entry = await closedDuringTheCall(3);
+      held = [{ Id: FOUND, ...SENT }];
+      const from = sentAt.getTime() + MINUTE;
+      handler.setOtherModuleRuns(async () => [
+        { ids: [], idsUntold: true, action: 'forge_execute', from, to: from + MINUTE },
+      ]);
+
+      await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+      const contacts = removals[0]?.find((object) => object.objectApiName === 'Contact')?.ids;
+      expect(contacts).toHaveLength(3);
+      expect(answerTo('wv-undo', 'forge:undo:response')?.result).toMatchObject({
+        mayHaveBeenWritten: 1,
+        callsBeside: [
+          {
+            objectApiName: 'Contact',
+            count: 1,
+            runs: [
+              {
+                action: 'forge_execute',
+                from: new Date(from).toISOString(),
+                to: new Date(from + MINUTE).toISOString(),
+              },
+            ],
+          },
+        ],
+      });
     });
 
     it('dates the removal by when the target created the first and the last record its journal names, the one found last', async () => {

@@ -713,7 +713,7 @@ export class ExtensionHandlers {
     module: 'forge' | 'sync' | 'seed' | 'frozen',
     writers: () => OrgWriter[],
   ): OtherModuleRuns {
-    return async (orgId, written) => {
+    return async (orgId, written, itself) => {
       const own =
         module === 'forge'
           ? this.forgeHandler
@@ -734,7 +734,7 @@ export class ExtensionHandlers {
         ...(module === 'sync' ? [] : await this.syncRemovalHandler.localRunsOn(orgId)),
         ...(module === 'seed' ? [] : await this.seedRemovalHandler.localRunsOn(orgId)),
         ...auditedRunsOf([...entries, ...unnoted], itsLoads),
-        ...notedRunsOn(orgId, { own: itsLoads }),
+        ...notedRunsOn(orgId, { own: itsLoads, ...(itself !== undefined ? { itself } : {}) }),
       ];
       if (writers().some((writer) => writer !== own && writer.isWritingTo(orgId))) {
         const now = Date.now();

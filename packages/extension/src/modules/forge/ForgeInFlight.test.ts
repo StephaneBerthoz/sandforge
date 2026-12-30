@@ -27,6 +27,7 @@ import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.
 import type { Connection } from 'jsforce';
 import { clockLine } from './journalClock.js';
 import { JournalPart } from './journalRecords.js';
+import type { OtherRun } from './runsBesideCalls.js';
 
 /** An id of `prefix`, the `n`-th, its checksum right. */
 function idOf(prefix: string, n: number): string {
@@ -544,6 +545,89 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       // All three of one save are the call's: nothing else writes three at once with its values.
       const three = await reconcileInFlight(memoryRunFile(disk.text()), cases(3));
       expect(three.found).toEqual([{ objectApiName: 'Case', rows: 3 }]);
+    });
+  });
+
+  describe('a record another run of this machine may have written', () => {
+    const MINUTE = 60_000;
+    const sent = Date.parse(SENT_AT);
+    /** The same two rows, written again in one save three minutes after a call that never reached the org. */
+    const again = [2, 3].map((n): Record<string, unknown> => ({
+      ...held(n, target(n + 20)),
+      CreatedDate: new Date(sent + 3 * MINUTE).toISOString(),
+    }));
+    const ids = again.map(({ Id }) => String(Id));
+    /** The target holding them, and `runs` beside the one read back, asked for by the time of its calls. */
+    const beside = (...runs: OtherRun[]) => ({
+      ...targetHolding(again),
+      otherRuns: vi.fn(async () => runs),
+    });
+
+    it('is that run’s when it names it: the call is over, and wrote none of its rows', async () => {
+      const text = journalOf([1], [2, 3]);
+      const file = memoryRunFile(text);
+      const org = beside({ ids });
+
+      const outcome = await reconcileInFlight(file, org);
+
+      expect(outcome).toMatchObject({
+        found: [],
+        uncertain: [],
+        notFound: [{ objectApiName: 'Contact', rows: 2 }],
+      });
+      expect(outcome.alike).toBeUndefined();
+      expect(callsInFlight(file)).toBe(0);
+      expect(file.text()).not.toContain(ids[0]);
+      expect(org.otherRuns).toHaveBeenCalledExactlyOnceWith({ from: sent, to: sent + 10 * MINUTE });
+    });
+
+    it('is the call’s still when that run only wrote over it', async () => {
+      const outcome = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2, 3])),
+        beside({ ids, wroteOver: ids }),
+      );
+
+      expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+    });
+
+    it('is nobody’s to say when that run names none: kept, said with the run, its row one the target may hold', async () => {
+      const text = journalOf([1], [2, 3]);
+      const file = memoryRunFile(text);
+      const from = sent + 2 * MINUTE;
+
+      const outcome = await reconcileInFlight(
+        file,
+        beside(
+          { ids: [], idsUntold: true, action: 'forge_execute', from, to: from + 2 * MINUTE },
+          // An hour before the call: not in its way.
+          { ids: [], idsUntold: true, from: sent - 70 * MINUTE, to: sent - 60 * MINUTE },
+        ),
+      );
+
+      expect(outcome.found).toEqual([]);
+      expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+      const runs = [
+        {
+          action: 'forge_execute',
+          from: new Date(from).toISOString(),
+          to: new Date(from + 2 * MINUTE).toISOString(),
+        },
+      ];
+      expect(outcome.alike).toEqual([{ objectApiName: 'Contact', ids, runs }]);
+      expect(file.text()).toBe(text);
+      expect(inFlightLines(outcome, 'TGT', 'removal')).toContain(
+        '  Contact: 2 record(s) in TGT hold the values of a row of the call, and another run of ' +
+          'this machine may have written them: a clone, from 2026-10-20 10:02 UTC to ' +
+          `2026-10-20 10:04 UTC: kept as no record of this run, ${ids.join(', ')}`,
+      );
+    });
+
+    it('asks for no run when no call is looked for by its records', async () => {
+      const org = beside({ ids });
+
+      await reconcileInFlight(memoryRunFile(journalOf([1, 2], [3], { answered: true })), org);
+
+      expect(org.otherRuns).not.toHaveBeenCalled();
     });
   });
 
@@ -1767,7 +1851,7 @@ describe('a job read back over the run’s connection', () => {
       failedResults: [],
       unprocessedRecords: [],
     };
-    const target = inFlightTargetOf(connection('JobComplete', results));
+    const target = inFlightTargetOf(connection('JobComplete', results), async () => []);
 
     expect(await target.readJob?.(JOB)).toEqual({
       state: 'ended',
@@ -1777,7 +1861,7 @@ describe('a job read back over the run’s connection', () => {
   });
 
   it('reads no state the Bulk API does not give an ingest job, and says so', async () => {
-    const target = inFlightTargetOf(connection('Closed'));
+    const target = inFlightTargetOf(connection('Closed'), async () => []);
 
     const read = await target.readJob?.(JOB);
 

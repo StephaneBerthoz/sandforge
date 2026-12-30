@@ -26,6 +26,11 @@
  * When two groups of records hold different rows of one call, one is not the
  * call's, and nothing says which. What is not proven stays in the target,
  * counted among the rows it may hold, and is named by its id.
+ *
+ * Another clone writes as a call does, in one save: nothing here tells its
+ * records from the call's. What the other runs of this machine name is set
+ * apart before, and nothing is asked here while one that names none may have
+ * written the object (`reconcileInFlight`).
  */
 
 import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';

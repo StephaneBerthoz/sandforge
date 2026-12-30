@@ -728,6 +728,27 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('says which records of the same values another run may have written, and which run', () => {
+    const removed = { ...result({ objects: [outcome({ deleted: 1 })] }), mayHaveBeenWritten: 30 };
+    const runs = [
+      { action: 'forge_execute', from: '2026-10-20T10:02:00.000Z', to: '2026-10-20T10:04:00.000Z' },
+    ];
+    const { rerender } = render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={{ ...removed, callsBeside: [{ objectApiName: 'Contact', count: 30, runs }] }}
+      />,
+    );
+
+    const said = screen.getByTestId('forge-removal-calls-beside-Contact').textContent;
+    expect(said).toMatch(
+      /^Contact: 30 records in DEV-SANDBOX hold the values of rows the lost call sent, and another run of this machine may have written them: .*, from .* to .*\. They are left, as nothing in DEV-SANDBOX tells whose they are\.$/,
+    );
+
+    rerender(<ForgeRunRemovalResult org="DEV-SANDBOX" result={removed} />);
+    expect(screen.queryByTestId('forge-removal-calls-beside-Contact')).toBeNull();
+  });
+
   it('says nothing of records out of reach when every call of the run was answered', () => {
     render(
       <ForgeRunRemovalResult

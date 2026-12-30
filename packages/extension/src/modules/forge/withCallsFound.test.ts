@@ -6,6 +6,7 @@ import type { ForgeExecutionResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { fingerprintFields, rowFingerprint } from './ForgeInFlight.js';
 import { nodeRunJournal, type ForgeRunJournal } from './ForgeRunJournal.js';
+import type { RunsDuring } from './runsBesideCalls.js';
 import { withCallsFound } from './withCallsFound.js';
 
 const JOURNAL_ID = 'forge-run';
@@ -13,6 +14,9 @@ const USER = '005000000000001AAA';
 const ACCOUNT = { source: '001000000000001AAA', target: '001000000000901AAA' };
 const CONTACT = { source: '003000000000001AAA', target: '003000000000901AAA' };
 const SENT = { LastName: 'Marked', Email: 'marked@example.com.invalid' };
+
+/** No other run of this machine beside the calls. */
+const alone: RunsDuring = async () => [];
 
 describe('withCallsFound', () => {
   let dir: string;
@@ -80,7 +84,7 @@ describe('withCallsFound', () => {
       keep();
       const text = readFileSync(path, 'utf8');
 
-      const run = await withCallsFound({ ...entry, ...more } as never, journal, connect);
+      const run = await withCallsFound({ ...entry, ...more } as never, journal, connect, alone);
 
       expect(run.idRemapTable).toEqual({
         [ACCOUNT.source]: ACCOUNT.target,
@@ -120,7 +124,7 @@ describe('withCallsFound', () => {
         ],
       } as ForgeExecutionResult;
 
-      const run = await withCallsFound(named, journal, connect);
+      const run = await withCallsFound(named, journal, connect, alone);
 
       expect(run.remapInJournal).toBeUndefined();
       expect(run.idRemapTable).toEqual({
@@ -140,7 +144,16 @@ describe('withCallsFound', () => {
     keep();
     held.push({ Id: '003000000000902AAA', ...SENT });
 
-    expect(await withCallsFound(entry, journal, connect)).toBe(entry);
+    expect(await withCallsFound(entry, journal, connect, alone)).toBe(entry);
+  });
+
+  it('gives the entry as it is while another run of this machine may have written the record', async () => {
+    keep();
+    const named: RunsDuring = async () => [{ ids: [CONTACT.target] }];
+    const untold: RunsDuring = async ({ from, to }) => [{ ids: [], idsUntold: true, from, to }];
+
+    expect(await withCallsFound(entry, journal, connect, named)).toBe(entry);
+    expect(await withCallsFound(entry, journal, connect, untold)).toBe(entry);
   });
 
   it.each<[string, Partial<ForgeExecutionResult>, () => void]>([
@@ -154,7 +167,7 @@ describe('withCallsFound', () => {
     kept();
     const run = { ...entry, ...more };
 
-    expect(await withCallsFound(run, journal, connect)).toBe(run);
+    expect(await withCallsFound(run, journal, connect, alone)).toBe(run);
     expect(connect).not.toHaveBeenCalled();
   });
 
@@ -164,8 +177,8 @@ describe('withCallsFound', () => {
       throw new Error('EACCES');
     });
 
-    expect(await withCallsFound(entry, undefined, connect)).toBe(entry);
-    expect(await withCallsFound(entry, journal, connect)).toBe(entry);
+    expect(await withCallsFound(entry, undefined, connect, alone)).toBe(entry);
+    expect(await withCallsFound(entry, journal, connect, alone)).toBe(entry);
     expect(connect).not.toHaveBeenCalled();
   });
 
@@ -173,6 +186,6 @@ describe('withCallsFound', () => {
     keep();
     connect.mockRejectedValueOnce(new Error('ECONNREFUSED'));
 
-    await expect(withCallsFound(entry, journal, connect)).rejects.toThrow('ECONNREFUSED');
+    await expect(withCallsFound(entry, journal, connect, alone)).rejects.toThrow('ECONNREFUSED');
   });
 });

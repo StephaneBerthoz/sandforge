@@ -13,6 +13,7 @@ import type { Connection } from 'jsforce';
 import { inFlightTargetOf, tookSome } from './ForgeInFlight.js';
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
 import { heardInEntry, idsOfBoth } from './journalEntry.js';
+import type { RunsDuring } from './runsBesideCalls.js';
 
 /**
  * `entry` with the ids of the records the target holds of the calls its run
@@ -23,11 +24,13 @@ import { heardInEntry, idsOfBoth } from './journalEntry.js';
  * removal is refused then.
  *
  * @param connect - The target, reached only when there is a call to look for.
+ * @param otherRuns - The other runs of this machine there (`InFlightTarget.otherRuns`).
  */
 export async function withCallsFound(
   entry: ForgeExecutionResult,
   journal: ForgeRunJournal | undefined,
   connect: () => Promise<Connection>,
+  otherRuns: RunsDuring,
 ): Promise<ForgeExecutionResult> {
   const { journalId, journalPart } = entry;
   if (!journal || !journalId || journalPart === undefined) return entry;
@@ -38,7 +41,7 @@ export async function withCallsFound(
   } catch {
     return entry;
   }
-  const target = inFlightTargetOf(await connect(), { leaveOpen: true });
+  const target = inFlightTargetOf(await connect(), otherRuns, { leaveOpen: true });
   const held = journal.addingInMemory(journal.pathOf(journalId));
   const reconciled = await held.reconcile(journalId, target, heardInEntry(entry));
   const more = tookSome(reconciled) || reconciled.heard !== undefined;

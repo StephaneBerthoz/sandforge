@@ -2130,7 +2130,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(said);
     ofJobs.set(job.objectApiName, (ofJobs.get(job.objectApiName) ?? 0) + job.rows);
   }
-  for (const { objectApiName, rows: all } of question.mayBeInTarget ?? []) {
+  for (const { objectApiName, rows: all, runs = [] } of question.mayBeInTarget ?? []) {
     const rows = all - (ofJobs.get(objectApiName) ?? 0);
     if (rows <= 0) continue;
     lines.push(
@@ -2139,6 +2139,16 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
         rows,
         objectApiName,
         question.org,
+      ),
+    );
+    const until = runs.flatMap(({ to }) => to ?? []).sort();
+    if (until.length === 0) continue;
+    lines.push(
+      vscode.l10n.t(
+        'Another run of SandForge on this machine was writing in {0} while that call was out (until {1}), and may have written the {2} records that hold the same values. If it did, the call wrote none of its own: Execute writes them.',
+        question.org,
+        dayAndTime(new Date(until[until.length - 1])),
+        objectApiName,
       ),
     );
   }

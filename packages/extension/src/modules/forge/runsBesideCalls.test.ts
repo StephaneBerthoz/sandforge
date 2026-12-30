@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   OTHER_RUN_LEEWAY_MS,
+  callSpan,
+  createdBy,
   mayHaveWritten,
   runsThatMayHaveWritten,
   spansMeet,
@@ -107,6 +109,24 @@ describe('unansweredWrite', () => {
     expect(unansweredWrite({ objectApiName: 'Account', at, job: '750' }).to).toBe(
       SENT + 24 * 60 * MINUTE,
     );
+  });
+});
+
+describe('callSpan', () => {
+  it('runs from the earlier of the two clocks to ten minutes past the later', () => {
+    const during = { from: SENT, to: SENT + 13 * MINUTE };
+
+    expect(callSpan(SENT, SENT + 3 * MINUTE)).toEqual(during);
+    expect(callSpan(SENT + 3 * MINUTE, SENT)).toEqual(during);
+  });
+});
+
+describe('createdBy', () => {
+  it('leaves out the records a run only wrote over, an id in 15 characters or 18', () => {
+    const [made, over] = ['003000000000001AAA', '003000000000002AAA'];
+
+    expect(createdBy({ ids: [made, over], wroteOver: [over.slice(0, 15)] })).toEqual([made]);
+    expect(createdBy({ ids: [made, over] })).toEqual([made, over]);
   });
 });
 

@@ -532,6 +532,25 @@ describe('ExtensionHandlers', () => {
         },
       );
 
+      it('leaves out the part of a clone a terminal took up, told by its journal, for that clone alone', async () => {
+        const org = '00D000000000072AAA';
+        const one = { action: 'forge_execute' as const, orgId: org, operationId: 'journal-of-it' };
+        noteRunBegun(one, 0, new Date(during));
+        noteRunWritten({ ...one, objects: [] }, new Date(during + 1000));
+        const beside = async (itself?: string) =>
+          (await parts().forgeHandler.otherModuleRuns(org, WRITTEN, itself)).filter(
+            ({ idsUntold }) => idsUntold,
+          );
+        noteRunsAs('extension');
+        try {
+          expect(await beside('journal-of-it')).toEqual([]);
+          expect(await beside('journal-of-another')).toHaveLength(1);
+          expect(await beside()).toHaveLength(1);
+        } finally {
+          noteRunsAs('terminal');
+        }
+      });
+
       it.each([
         ['forgeHandler', 1],
         ['syncRemovalHandler', 1],

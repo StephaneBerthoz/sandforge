@@ -547,7 +547,12 @@ creates: together, in one save, or, of a record alone, within ten seconds of
 the call. One created alone later may be a person's, who typed in again what a
 stopped clone seemed not to have written: it is named by its Id, is no record of
 the run, and its row is one the target may hold. So is one that holds no more of a
-row than a record type, a status or a tick. A row found is linked to,
+row than a record type, a status or a tick. A record another run of this machine
+names is that run's, never the call's; beside a run that names none and wrote in
+the call's ten minutes -- a clone killed in its turn, a run of the command line
+seen from VS Code, one of VS Code seen from the command line --, no record of
+that object is taken for the call's, and the run is named with when it wrote. A
+row found is linked to,
 given the lookups it went in without and nothing more — an account it went in
 with is not written to again — and deleted with the run's records; a row the target
 may hold already — more records like it than rows, one that may be a person's, or

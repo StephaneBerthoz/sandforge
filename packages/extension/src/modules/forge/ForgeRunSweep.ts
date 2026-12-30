@@ -132,7 +132,7 @@ import {
 import { rowsOfCalls, type PrintedCall } from './callRowsRecognized.js';
 import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { refusedRecordsOf } from './refusedRecords.js';
-import { mayHaveWritten, type OtherRun } from './runsBesideCalls.js';
+import { callSpan, mayHaveWritten, type OtherRun } from './runsBesideCalls.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
@@ -1024,7 +1024,7 @@ async function callEndsOf(
     if (!Number.isFinite(end)) continue;
     ends.set(key, Math.max(end, ends.get(key) ?? end));
     // By either clock: the other runs are dated by this machine's, or by the org's.
-    const during = { from: Math.min(sent, went), to: Math.max(sent, went) + LONGEST_CALL_MS };
+    const during = callSpan(sent, went);
     const beside = otherRuns.flatMap((run) => {
       const named = mayHaveWritten(run, objectApiName, during);
       if (named) besideCalls.add(run);

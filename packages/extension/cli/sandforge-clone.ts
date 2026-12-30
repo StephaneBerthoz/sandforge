@@ -472,7 +472,9 @@ import {
   openRootPlan,
   type RootPlan,
 } from '../src/modules/forge/roots/rootPlanStore.js';
+import { runsBesideNamed } from '../src/modules/forge/runsBesideWords.js';
 import {
+  callsBesideOf,
   inFlightLines,
   keptOutWords,
   uncertainRows,
@@ -1139,6 +1141,12 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
     said.push(
       `${rest} of them went in calls whose records ${target} holds and the resume cannot tell ` +
         'from them, or could not read.',
+    );
+  }
+  for (const { objectApiName, count, runs } of callsBesideOf(reconciled).callsBeside ?? []) {
+    said.push(
+      `Another run of this machine may have written ${count} ${objectApiName} record(s) of the ` +
+        `same values: ${runsBesideNamed(runs)}. If it did, the calls wrote none of those.`,
     );
   }
   said.push('Nothing was written.');
@@ -6230,6 +6238,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       journals,
       journal: journalPath,
       conn: conns.get(args.target)!,
+      organizationId: resumedOrg,
       heard: runOfSummary(args.resume)?.heard,
     };
     const reconciled = await callsLookedFor(lost, args, {

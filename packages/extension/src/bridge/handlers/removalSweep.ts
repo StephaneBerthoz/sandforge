@@ -320,6 +320,8 @@ export function sweepRefusalCode(guard: GuardDecision | undefined): string {
  */
 export interface LocalRun {
   ids: readonly string[];
+  /** Of those, the ones it only wrote over (`OtherRun.wroteOver`). */
+  wroteOver?: readonly string[];
   from: number;
   to: number;
   /**
@@ -349,11 +351,13 @@ export interface LocalRun {
  * (`ExtensionHandlers`), each module keeping its runs its own way. Those of a
  * module alone left two runs of one user, a Sync run and a clone, to sweep
  * each other's records. When the run a sweep follows wrote is handed over for
- * what is costly to read outside of it.
+ * what is costly to read outside of it; and `itself`, the journal of a clone,
+ * where a part of it a terminal took up is no run beside it.
  */
 export type OtherModuleRuns = (
   targetOrgId: string,
   written: ForgeWrittenBetween | undefined,
+  itself?: string,
 ) => Promise<LocalRun[]>;
 
 /**
@@ -387,6 +391,7 @@ export function otherRunsInSweep(
     return [
       {
         ids: [...run.ids],
+        ...(run.wroteOver ? { wroteOver: run.wroteOver } : {}),
         ...(run.idsUntold ? { idsUntold: true as const } : {}),
         ...(run.createsNone ? { createsNone: true as const } : {}),
         ...(run.outsideWindow || !within ? { outsideWindow: true as const } : {}),
@@ -546,8 +551,10 @@ export function keptRunOf(run: SyncRunKept): LocalRun {
   const from = Date.parse(run.firstWrittenAt ?? run.startedAt);
   const to = Date.parse(run.lastWriteAt ?? run.lastWrittenAt ?? run.end?.at ?? run.startedAt);
   const unanswered = openWritesOf(run);
+  const wroteOver = (run.overwritten ?? []).flatMap(({ ids }) => ids);
   return {
-    ids: [...run.created, ...(run.overwritten ?? [])].flatMap(({ ids }) => ids),
+    ids: [...run.created.flatMap(({ ids }) => ids), ...wroteOver],
+    ...(wroteOver.length > 0 ? { wroteOver } : {}),
     from,
     to: Number.isFinite(to) ? to : from,
     ...(unanswered.length > 0 ? { action: actionOfRun(run), unanswered } : {}),

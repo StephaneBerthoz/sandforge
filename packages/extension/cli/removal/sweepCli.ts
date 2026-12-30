@@ -1812,12 +1812,13 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     // What it wrote over counts: a run that only updated wrote in the window
     // as much as one that created. A record of the run it wrote over does not
     // make it the run itself.
-    const ids = [...wrote.created, ...(wrote.over ?? [])];
-    const { action, unanswered = [] } = wrote;
+    const { action, over: wroteOver = [], unanswered = [] } = wrote;
+    const ids = [...wrote.created, ...wroteOver];
     if (ids.length === 0 && unanswered.length === 0) return;
     if (wrote.created.some((id) => ownKeys.has(id.slice(0, 15)))) return;
     others.push({
       ids,
+      ...(wroteOver.length > 0 ? { wroteOver } : {}),
       ...([{ from, to }, ...unanswered].every((one) => outside(one.from, one.to))
         ? { outsideWindow: true }
         : {}),
@@ -1845,6 +1846,11 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       return [];
     }
   });
+  // A copy of the run's journal is the run: what it names is not another's.
+  const itsJournal =
+    input.own.journal !== undefined
+      ? (await journals.headAt(input.own.journal).catch(() => undefined))?.journalId
+      : undefined;
   for (const path of paths) {
     if (input.own.journal !== undefined && resolvePath(input.own.journal) === resolvePath(path)) {
       continue;
@@ -1852,6 +1858,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     try {
       const head = await headOrSaid(journals, path);
       if (!head || !sameOrgId(organizationIdOfJournal(head), input.organizationId)) continue;
+      if (itsJournal !== undefined && head.journalId === itsJournal) continue;
       const end = await journals.lastEndAt(path);
       const from = Date.parse(head.startedAt);
       const to = Date.parse(end?.at ?? '') || statSync(path).mtimeMs;
@@ -1933,11 +1940,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     input.alias,
   );
   // The run removed may be the extension's, given by its journal or its file.
-  const itself =
-    input.own.runId ??
-    (input.own.journal !== undefined
-      ? (await journals.headAt(input.own.journal).catch(() => undefined))?.journalId
-      : undefined);
+  const itself = input.own.runId ?? itsJournal;
   const unnamed = [
     ...auditedRunsOf(entries, input.own.actions),
     ...notedRunsOn(

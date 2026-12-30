@@ -593,7 +593,7 @@ describe('otherRunsOf', () => {
 
     expect(
       await otherRunsOf({ organizationId: ORG, span: SPAN, own: OWN, journalDir: dir }),
-    ).toEqual([{ ids: [fakeId('001', 4)] }]);
+    ).toEqual([{ ids: [fakeId('001', 4)], wroteOver: [fakeId('001', 4)] }]);
   });
 
   describe('beside a restore a terminal of an earlier version filed under the org’s alias', () => {

@@ -286,6 +286,8 @@ describe('sandforge-clone --summary', () => {
   beforeEach(() => {
     vi.mocked(writeFileSync).mockClear();
     dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-summary-'));
+    // A machine of its own: the clones of the other tests would be runs beside its calls.
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'kept'));
     printed = [];
     stdout = '';
     stderr = '';
@@ -309,6 +311,7 @@ describe('sandforge-clone --summary', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -1399,6 +1402,31 @@ describe('sandforge-clone --summary', () => {
             'writes them. Nothing was written. Run the same --resume again once job ' +
             '750000000000001AAA has ended: it reads what the job wrote, row by row.',
         );
+      });
+
+      it('names the run of this machine that may have written the records it cannot tell', () => {
+        const alike = [
+          {
+            objectApiName: 'Contact',
+            ids: ['003000000000007AAA', '003000000000008AAA'],
+            runs: [
+              {
+                action: 'forge_execute',
+                from: '2026-10-20T10:02:00.000Z',
+                to: '2026-10-20T10:04:00.000Z',
+              },
+            ],
+          },
+        ];
+        const uncertain = [{ objectApiName: 'Contact', rows: 2 }];
+        const found = { calls: 1, found: [], notFound: [], uncertain, unread: [] };
+
+        expect(uncertainRefusal({ ...found, alike }, 'TGT')).toContain(
+          'Another run of this machine may have written 2 Contact record(s) of the same values: ' +
+            'a clone, from 2026-10-20 10:02 UTC to 2026-10-20 10:04 UTC. If it did, the calls ' +
+            'wrote none of those. Nothing was written.',
+        );
+        expect(uncertainRefusal(found, 'TGT')).not.toContain('Another run');
       });
 
       it('says a job the org is still writing, and to take the run up once it has ended', () => {

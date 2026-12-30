@@ -614,20 +614,32 @@ function besideWords(t: TFunction, { action, from, to, unanswered }: ForgeRunBes
 
 /**
  * Per object, the records left that hold the values of rows a call sent while
- * another run of this machine may have written them: which runs, and what to
- * do of the records, which the list names.
+ * another run of this machine may have written them, and which runs: in a
+ * list, which names the records, with what to do of them; in the result of the
+ * removal of a clone, read before any list, with the org they are left in.
  */
-const CallsBeside: React.FC<{ objects: ForgeSweepListing['callsBeside'] }> = ({ objects = [] }) => {
+export const CallsBeside: React.FC<{
+  objects: ForgeSweepListing['callsBeside'];
+  words?: 'runRemoval.sweep.callsBeside' | 'runRemoval.resultCallsBeside';
+  testId?: string;
+  org?: string;
+}> = ({
+  objects = [],
+  words = 'runRemoval.sweep.callsBeside',
+  testId = 'forge-sweep-calls-beside',
+  org,
+}) => {
   const { t } = useTranslation();
   return (
     <>
       {objects.map(({ objectApiName, count, runs }) => (
         <p
           key={objectApiName}
-          data-testid={`forge-sweep-calls-beside-${objectApiName}`}
+          data-testid={`${testId}-${objectApiName}`}
           className="text-status-warning wrap-break-word"
         >
-          {counted(t, 'runRemoval.sweep.callsBeside', count, {
+          {counted(t, words, count, {
+            ...(org !== undefined ? { org } : {}),
             object: objectApiName,
             runs: runs.map((run) => besideWords(t, run)).join('; '),
           })}

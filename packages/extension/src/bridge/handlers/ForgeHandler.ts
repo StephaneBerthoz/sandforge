@@ -294,6 +294,8 @@ import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
 import { clonesBeside } from '../../modules/forge/clonesBeside.js';
+import type { RunsDuring } from '../../modules/forge/runsBesideCalls.js';
+import { runsDuringCalls } from './runsDuringCalls.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -441,13 +443,14 @@ import { laterPartsReader } from '../../modules/forge/laterPartsOfRun.js';
 import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunStore.js';
 import { CallsOut } from '../../modules/sync/callsOut.js';
 import {
+  callsBesideOf,
   inFlightLines,
   inFlightTargetOf,
   tookSome,
+  uncertainWithRuns,
   unnamedUncertainRows,
   unreachableAfter,
   type InFlightJobUnderway,
-  type InFlightObjectRows,
   type InFlightReconciliation,
   type InFlightTarget,
 } from '../../modules/forge/ForgeInFlight.js';
@@ -1471,6 +1474,8 @@ type RunToRemove = Pick<
   RunThatFilled & {
     /** Rows a call of the run may have written under ids it never learned. */
     unreachable: number;
+    /** Of what the target holds of them, what another run may have written: see `ForgeUndoResult`. */
+    callsBeside?: ForgeUndoResult['callsBeside'];
     /** Why some were never looked for in the target: see `ForgeUndoResult.notLookedFor`. */
     notLookedFor?: ForgeUndoResult['notLookedFor'];
     /**
@@ -3053,7 +3058,7 @@ export class ForgeHandler implements DomainHandler {
     /** The user the run writes as, read from the target before its journal begins; see `runUserOf`. */
     let runUserId: string | undefined;
     /** Of a resume or a retry, the rows of the calls never answered that the target may hold. */
-    let mayBeInTarget = perhapsWritten?.rows;
+    let mayBeInTarget: ReturnType<typeof uncertainWithRuns> | undefined = perhapsWritten?.rows;
     /** Of those, the rows of the Bulk API jobs the org has not ended, with each job: see `jobsUnderwayOf`. */
     let jobsUnderway = perhapsWritten?.jobsUnderway;
     /**
@@ -3599,8 +3604,9 @@ export class ForgeHandler implements DomainHandler {
               const said: { err?: unknown } = {};
               const resumed = this.loadHistory().find((e) => e.forgeId === resume.forgeId);
               const heard = heardInEntry(resumed);
+              const target = inFlightTargetOf(conn, this.runsBeside(config.targetOrgId, resume));
               const reconciled = await callsWaitedFor(
-                () => journal.reconcile(id, sayingWhatFailed(inFlightTargetOf(conn), said), heard),
+                () => journal.reconcile(id, sayingWhatFailed(target, said), heard),
                 { signal: runController.signal, deps: this.deps, msg },
               ).catch((err: unknown) => {
                 throw said.err !== undefined ? unread(said.err) : err;
@@ -3608,7 +3614,7 @@ export class ForgeHandler implements DomainHandler {
               for (const line of inFlightLines(reconciled, targetName)) {
                 logger.info(`Forge resume: ${line.trim()}`);
               }
-              mayBeInTarget = reconciled.uncertain;
+              mayBeInTarget = uncertainWithRuns(reconciled);
               jobsUnderway = reconciled.underway;
               // The rows found are the part's that sent them: its entry
               // takes them in, and a removal of it takes them back.
@@ -5458,7 +5464,7 @@ export class ForgeHandler implements DomainHandler {
      * target may hold already (`InFlightReconciliation.uncertain`): written
      * only once the user says so, each may then be there twice.
      */
-    mayBeInTarget?: readonly InFlightObjectRows[];
+    mayBeInTarget?: ReturnType<typeof uncertainWithRuns>;
     /**
      * Of those rows, the ones of a Bulk API job the org has not ended, with
      * the job as the org says it (`InFlightReconciliation.underway`): the
@@ -5952,9 +5958,7 @@ export class ForgeHandler implements DomainHandler {
         ...pricesForLinesOf(plan),
         ...missingParentsOf(plan),
         ...rolesMayBeOf(plan),
-        ...(uncertain.length > 0
-          ? { mayBeInTarget: uncertain.map(({ objectApiName, rows }) => ({ objectApiName, rows })) }
-          : {}),
+        ...(uncertain.length > 0 ? { mayBeInTarget: uncertain } : {}),
         ...(uncertain.length > 0 && run.jobsUnderway && run.jobsUnderway.length > 0
           ? { jobsUnderway: jobsUnderwayOf(run.jobsUnderway) }
           : {}),
@@ -6365,6 +6369,7 @@ export class ForgeHandler implements DomainHandler {
         targetOrgId: entry.targetOrgId,
         unreachable: unreachableAfter(entry.mayHaveBeenWritten, reconciled),
         created: forgeRunCountsCreated(entry),
+        ...callsBesideOf(reconciled),
         ...(notLookedFor ? { notLookedFor } : {}),
         ...(inJournal ? { inJournal } : {}),
       };
@@ -6399,6 +6404,7 @@ export class ForgeHandler implements DomainHandler {
           reconciled && reconciled.calls > 0
             ? unnamedUncertainRows(reconciled)
             : (kept.mayHaveBeenWritten ?? 0),
+        ...callsBesideOf(reconciled),
         ...(kept.inJournal ? {} : { created: forgeRemovalPlanCreated(kept) }),
         // A plan names no row a call may have written: what it can say is the calls.
         ...(lookedFor.callsNotLookedFor
@@ -6743,7 +6749,8 @@ export class ForgeHandler implements DomainHandler {
       );
       await settleUnreadJobs(run.acceptUnreadJobs, jsforceBulk(conn));
       const heard = heardInEntry(run.entry);
-      const reconciled = await journal.reconcile(journalId, inFlightTargetOf(conn), heard);
+      const target = inFlightTargetOf(conn, this.runsBeside(run.targetOrgId, run));
+      const reconciled = await journal.reconcile(journalId, target, heard);
       for (const line of inFlightLines(reconciled, org, 'removal')) {
         logger.info(`Forge removal: ${line.trim()}`);
       }
@@ -8241,6 +8248,7 @@ export class ForgeHandler implements DomainHandler {
         finishedAt: new Date().toISOString(),
         ...(leftBy ? { leftBy } : {}),
         ...(unreachable > 0 ? { mayHaveBeenWritten: unreachable } : {}),
+        ...(entry.callsBeside ? { callsBeside: entry.callsBeside } : {}),
         ...(entry.notLookedFor ? { notLookedFor: entry.notLookedFor } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(heldByOtherParts.length > 0 ? { heldByOtherParts } : {}),
@@ -9028,6 +9036,14 @@ export class ForgeHandler implements DomainHandler {
     return [...runs, ...beside.notListed(targetOrgId)];
   }
 
+  /** The runs beside the calls a clone left open, for what the target holds of them to be told. */
+  private runsBeside(orgId: string, run: { forgeId: string; journalId?: string }): RunsDuring {
+    return runsDuringCalls(
+      (written) => this.localRunsOn(orgId, written, run.forgeId),
+      (written) => this.otherModuleRuns(orgId, written, run.journalId),
+    );
+  }
+
   /** Where the runs of the other modules on an org are read from, for a sweep to be told of them. */
   setOtherModuleRuns(runs: OtherModuleRuns): void {
     this.otherModuleRuns = runs;
@@ -9145,7 +9161,8 @@ export class ForgeHandler implements DomainHandler {
             this.deps.orgRegistry,
             this.deps.orgManager,
           );
-          const run = await withCallsFound(entry, this.runJournal, async () => conn);
+          const beside = this.runsBeside(targetOrgId, entry);
+          const run = await withCallsFound(entry, this.runJournal, async () => conn, beside);
           const input = await this.sweepInputOf(run, conn);
           if ('gone' in input) return input;
           // What the run's earlier removals changed while they ran is no
@@ -9911,8 +9928,11 @@ export class ForgeHandler implements DomainHandler {
       const run = await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
         'forge:undo-automation calls',
         () =>
-          withCallsFound(entry, this.runJournal, () =>
-            getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+          withCallsFound(
+            entry,
+            this.runJournal,
+            () => getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+            this.runsBeside(targetOrgId, entry),
           ),
       );
       // Its objects, counted: a run past the bound counts them without its ids.

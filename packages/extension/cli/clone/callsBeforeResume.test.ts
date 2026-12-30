@@ -116,6 +116,7 @@ describe('callsLookedFor', () => {
         journals: { reconcileAt } as unknown as ForgeRunJournal,
         journal: '/runs/forge-1.ndjson',
         conn: {} as Connection,
+        organizationId: '00D000000000001AAA',
       },
       { target: 'DEV', json: false, writeUncertain: false, ...asked },
       { say: (line) => said.push(line), onStop },

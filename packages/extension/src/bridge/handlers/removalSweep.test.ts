@@ -482,7 +482,12 @@ describe('keptRunOf', () => {
           overwritten: [{ objectApiName: 'Account', ids: ['b'] }] as SyncRunKept['overwritten'],
         }),
       ),
-    ).toEqual({ ids: ['a', 'b'], from: Date.parse(FIRST_WRITE), to: Date.parse(LAST_WRITE) });
+    ).toEqual({
+      ids: ['a', 'b'],
+      wroteOver: ['b'],
+      from: Date.parse(FIRST_WRITE),
+      to: Date.parse(LAST_WRITE),
+    });
   });
 
   it('falls back on when the run began and ended, and on its start for a run that never ended', () => {

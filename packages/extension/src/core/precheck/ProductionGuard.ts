@@ -8,6 +8,7 @@ import type {
   EarlierCopies,
   EarlierRunsUnread,
   ForgeRemovalRisk,
+  ForgeRunBeside,
   ForgeSampleDraw,
   ForgeSampleParents,
   ForgeSampleWindow,
@@ -435,7 +436,7 @@ export interface WriteConfirmation {
    * says for certain that it does, or does not. Written once the user
    * confirms, each may then be there twice. Absent when none.
    */
-  mayBeInTarget?: Array<{ objectApiName: string; rows: number }>;
+  mayBeInTarget?: Array<{ objectApiName: string; rows: number; runs?: ForgeRunBeside[] }>;
   /**
    * Of a clone or an Autopilot run: what the last one between the same two
    * orgs created of these records that is still in the target, which this one

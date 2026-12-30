@@ -70,7 +70,7 @@
  * id and its fingerprints.
  */
 
-import type { ForgeExecutionResult } from '@sandforge/shared';
+import type { ForgeExecutionResult, ForgeRunBeside, ForgeUndoResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -111,6 +111,14 @@ import { platformPostAmong } from './sweepPlatformRows.js';
 import { clockOf } from './journalClock.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 import { tellsRecords, writtenByTheCall, type MatchedField } from './callRowsProven.js';
+import {
+  callSpan,
+  createdBy,
+  runsThatMayHaveWritten,
+  type OtherRun,
+  type RunsDuring,
+} from './runsBesideCalls.js';
+import { runsBesideNamed } from './runsBesideWords.js';
 import {
   LONGEST_CALL_MS,
   callEndsWords,
@@ -482,21 +490,30 @@ export interface InFlightTarget {
   readJob?(jobId: string): Promise<JobResultsRead>;
   /** The fields of an object: asked when what a call sent must tell its records from a person's. */
   fieldsOf?(objectApiName: string): Promise<readonly MatchedField[]>;
+  /**
+   * The other runs of this machine that wrote there in the time of the calls
+   * looked for by their records: what one of them names is none of the calls',
+   * and what one names none of is nobody's to say.
+   */
+  otherRuns?: RunsDuring;
 }
 
 /**
  * The org a run wrote to, over its connection, as a reconciliation reads it:
  * its records a page at a time, the user the connection is of, its clock.
  *
+ * @param otherRuns - The other runs of this machine there (`InFlightTarget.otherRuns`).
  * @param options.leaveOpen - For a read that writes nothing, a removal's
  *   preview: a job left open past its hour of grace is said open, and left
  *   so, where a read of it aborts it otherwise (`readJobResults`).
  */
 export function inFlightTargetOf(
   conn: Connection,
+  otherRuns: RunsDuring,
   options: { leaveOpen?: true } = {},
 ): InFlightTarget {
   return {
+    otherRuns,
     queryPages: (soql) =>
       cursorPages<Record<string, unknown>>(
         {
@@ -637,9 +654,10 @@ export interface InFlightReconciliation {
   /**
    * Per object, the records of the target that hold the values of a row of
    * those, and that nothing says the call wrote rather than a person
-   * (`callRowsProven.ts`): theirs until someone says so, they stay.
+   * (`callRowsProven.ts`), or than `runs`, the other runs of this machine
+   * that may have written them: theirs until someone says so, they stay.
    */
-  alike?: Array<{ objectApiName: string; ids: string[] }>;
+  alike?: Array<{ objectApiName: string; ids: string[]; runs?: ForgeRunBeside[] }>;
   /** Per object, why the target could not be read: its rows are among the uncertain. */
   unread: Array<{ objectApiName: string; reason: string }>;
   /**
@@ -1569,6 +1587,20 @@ export async function reconcileInFlight(
     }
   }
 
+  // The runs of this machine beside the calls looked for by their records.
+  // The same rows cloned again, the first call having written nothing, left
+  // records of the same values, in one save, that the first run took for its
+  // own: its resume linked to them and its removal deleted them. What a run
+  // names is none of the calls'.
+  const beside = await runsBesideThose(
+    calls
+      .filter(({ callId }) => !byJob.has(callId))
+      .filter(({ rows }) => rows.some(({ sourceId }) => !mapped.has(sourceId)))
+      .map(({ at }) => callSpan(at, at + ahead(at))),
+    target,
+  );
+  for (const run of beside) for (const id of createdBy(run)) named.add(id.slice(0, 15));
+
   for (const objectApiName of objects) {
     const ofObject = calls.filter(
       (call) => call.objectApiName === objectApiName && !byJob.has(call.callId),
@@ -1687,18 +1719,26 @@ export async function reconcileInFlight(
     /**
      * Keep each row of `call` matched to a record as that record, which the
      * call created: see `foundLines`. Returns how many it may not have: those
-     * records may be a person's, and stay where they are.
+     * records may be a person's, or another run's that names none, and stay
+     * where they are.
      */
     const found = async (
       call: SentCall,
       matched: ReadonlyArray<{ row: SentRow; candidate: Candidate }>,
     ): Promise<number> => {
       const rows = rowsLeft.find((one) => one.call === call)?.rows.length ?? 0;
+      const went = call.at + ahead(call.at);
+      const runs = runsThatMayHaveWritten(beside, objectApiName, callSpan(call.at, went));
       const written = await writtenByTheCall(
-        matched.map(({ row, candidate }) => ({ row, candidate, created: candidate.created })),
+        // While another run may have written them, nothing says the call did.
+        (runs.length > 0 ? [] : matched).map(({ row, candidate }) => ({
+          row,
+          candidate,
+          created: candidate.created,
+        })),
         {
           rows,
-          went: call.at + ahead(call.at),
+          went,
           clockKept: aheadAt(clock, call.at) !== undefined,
           tells: async () => {
             if (call.upsertField !== undefined) return true;
@@ -1714,11 +1754,7 @@ export async function reconcileInFlight(
       }
       const mine = new Set([...written].map(({ candidate }) => candidate));
       const ids = matched.flatMap(({ candidate }) => (mine.has(candidate) ? [] : [candidate.id]));
-      if (ids.length > 0) {
-        const kept = outcome.alike?.find((one) => one.objectApiName === objectApiName);
-        if (kept) kept.ids.push(...ids.filter((id) => !kept.ids.includes(id)));
-        else (outcome.alike ??= []).push({ objectApiName, ids });
-      }
+      if (ids.length > 0) addAlike((outcome.alike ??= []), objectApiName, ids, runs);
       return ids.length;
     };
 
@@ -1809,8 +1845,7 @@ export async function reconcileInFlight(
     const unexplained = candidates.some((candidate) => !candidate.taken);
     // One that may be a person's for a call may be written by another of the object.
     const taken = new Set(candidates.flatMap(({ id, taken }) => (taken ? [id] : [])));
-    const kept = outcome.alike?.find((one) => one.objectApiName === objectApiName);
-    if (kept) kept.ids = kept.ids.filter((id) => !taken.has(id));
+    for (const kept of outcome.alike ?? []) kept.ids = kept.ids.filter((id) => !taken.has(id));
     for (const call of unmatched) {
       if (mayStillRun(call) || unexplained || doubtful.has(call.callId)) {
         tally(outcome.uncertain, objectApiName);
@@ -1826,6 +1861,64 @@ export async function reconcileInFlight(
   if (running.size > 0) outcome.callsUnderway = [...running.values()];
   if (lines.length > 0) file.append(`${cutPartWay(file) ? '\n' : ''}${lines.join('\n')}\n`);
   return outcome;
+}
+
+/** The runs of this machine that wrote in the time of `calls`, which a target told of none has none of. */
+async function runsBesideThose(
+  calls: readonly { from: number; to: number }[],
+  { otherRuns }: InFlightTarget,
+): Promise<readonly OtherRun[]> {
+  const from = calls.reduce((first, call) => Math.min(first, call.from), Number.POSITIVE_INFINITY);
+  const to = calls.reduce((last, call) => Math.max(last, call.to), Number.NEGATIVE_INFINITY);
+  return otherRuns && calls.length > 0 ? otherRuns({ from, to }) : [];
+}
+
+/**
+ * Add to `alike` records of an object that hold the values of a row of a
+ * call: apart, those another run may have written, with the runs, each once.
+ */
+function addAlike(
+  alike: NonNullable<InFlightReconciliation['alike']>,
+  objectApiName: string,
+  ids: readonly string[],
+  runs: readonly ForgeRunBeside[],
+): void {
+  let kept = alike.find(
+    (one) => one.objectApiName === objectApiName && (one.runs !== undefined) === runs.length > 0,
+  );
+  if (!kept)
+    alike.push((kept = { objectApiName, ids: [], ...(runs.length > 0 ? { runs: [] } : {}) }));
+  for (const id of ids) if (!kept.ids.includes(id)) kept.ids.push(id);
+  for (const run of runs) {
+    const same = JSON.stringify(run);
+    if (!kept.runs?.some((one) => JSON.stringify(one) === same)) kept.runs?.push(run);
+  }
+}
+
+/** Per object, the records of `alike` another run of this machine may have written, with the runs. */
+function besideRuns({ alike = [] }: InFlightReconciliation) {
+  return alike.flatMap(({ objectApiName, ids, runs }) =>
+    runs && ids.length > 0 ? [{ objectApiName, count: ids.length, runs }] : [],
+  );
+}
+
+/** What a removal's answer says of them, when there are any: see `ForgeUndoResult.callsBeside`. */
+export function callsBesideOf(
+  reconciled: InFlightReconciliation | undefined,
+): Pick<ForgeUndoResult, 'callsBeside'> {
+  const callsBeside = reconciled ? besideRuns(reconciled) : [];
+  return callsBeside.length > 0 ? { callsBeside } : {};
+}
+
+/** The rows the target may hold already, each object with the runs that may have written its records. */
+export function uncertainWithRuns(
+  reconciled: InFlightReconciliation,
+): Array<InFlightObjectRows & { runs?: ForgeRunBeside[] }> {
+  const beside = new Map(besideRuns(reconciled).map((one) => [one.objectApiName, one.runs]));
+  return reconciled.uncertain.map((entry) => {
+    const runs = beside.get(entry.objectApiName);
+    return { ...entry, ...(runs ? { runs } : {}) };
+  });
 }
 
 /** The most records of an object a line names by their ids. */
@@ -1888,12 +1981,17 @@ export function inFlightLines(
   if (reconciled.uncertain.length > 0) {
     lines.push(`  may already be in ${org}: ${each(reconciled.uncertain)}`);
   }
-  for (const { objectApiName, ids } of reconciled.alike ?? []) {
+  for (const { objectApiName, ids, runs } of reconciled.alike ?? []) {
+    if (ids.length === 0) continue;
     const more = ids.length > IDS_NAMED ? ` and ${ids.length - IDS_NAMED} more` : '';
     lines.push(
       `  ${objectApiName}: ${ids.length} record(s) in ${org} hold the values of a row of the call, ` +
-        'and nothing says that the call wrote them and not someone, by hand or with another tool: ' +
-        `kept as no record of the run, ${ids.slice(0, IDS_NAMED).join(', ')}${more}`,
+        (runs
+          ? `and another run of this machine may have written them: ${runsBesideNamed(runs)}: ` +
+            'kept as no record of this run, '
+          : 'and nothing says that the call wrote them and not someone, by hand or with another ' +
+            'tool: kept as no record of the run, ') +
+        `${ids.slice(0, IDS_NAMED).join(', ')}${more}`,
     );
   }
   for (const job of reconciled.underway ?? []) {

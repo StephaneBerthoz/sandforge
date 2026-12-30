@@ -2061,6 +2061,13 @@ export interface ForgeUndoResult {
    */
   mayHaveBeenWritten?: number;
   /**
+   * Per object, how many records of the org hold the values of rows those
+   * calls sent, while another run of this machine whose records nothing names
+   * may have written them, and which: left, as nothing tells whose they are.
+   * Absent when there is none.
+   */
+  callsBeside?: Array<ForgeRemovalLeftCount & { runs: ForgeRunBeside[] }>;
+  /**
    * What the removal did not look for in the org before it planned, and why.
    * `callsAfterRemoval`: insert calls the run's journal still holds open, of
    * a run an earlier removal marked — the calls under way are looked for

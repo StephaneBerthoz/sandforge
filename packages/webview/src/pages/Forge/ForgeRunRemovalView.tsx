@@ -46,7 +46,12 @@ import {
 import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
 import { ForgeRemovalBeside } from './ForgeRemovalBeside';
-import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
+import {
+  CallsBeside,
+  ForgeRemovalSweep,
+  ForgeRunSweepResult,
+  type SweepTicks,
+} from './ForgeRemovalSweep';
 import { removalHeldParts } from './removalHeldParts';
 
 /**
@@ -734,6 +739,7 @@ export interface ForgeRunRemovalResultProps {
     | 'userNames'
     | 'leftBy'
     | 'mayHaveBeenWritten'
+    | 'callsBeside'
     | 'notLookedFor'
     | 'sweep'
     | 'mutedAutomation'
@@ -1031,6 +1037,14 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
           })}
         </p>
       )}
+      {/* Of those, what the org holds of the same values, and which other run
+          may have written it: said, for no one to delete another's by hand. */}
+      <CallsBeside
+        objects={result.callsBeside}
+        words="runRemoval.resultCallsBeside"
+        testId="forge-removal-calls-beside"
+        org={org}
+      />
       {/* Why some of them were never looked for in the org: counted with the
           rest, they read as rows the target was searched for. */}
       {(result.notLookedFor?.notJournaled ?? 0) > 0 && (
