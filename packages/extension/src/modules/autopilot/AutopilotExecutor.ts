@@ -3672,9 +3672,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    *
    * A record refused so was not written, the call committing each record on
    * its own: contacts written under an account other writes held were
-   * refused, and the lock's hint said to run again. An Autopilot run has no
-   * removal: run again whole, it wrote every other record a second time,
-   * with nothing to take the first ones back.
+   * refused, and the lock's hint said to run again. Run again whole, it
+   * writes every other record a second time, until the first run is deleted
+   * with `sandforge sync --remove`.
    */
   private async insertSendingLocksAgain(
     objectApiName: string,
