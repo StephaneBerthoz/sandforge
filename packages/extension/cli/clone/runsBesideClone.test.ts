@@ -63,32 +63,39 @@ describe('runsBesideClone', () => {
     expect(runs).toEqual([{ ids: ['003000000000002AAA'] }]);
   });
 
-  it('tells of a journal and of the file of a run that do not read, last written since the call went, which may name what it wrote', async () => {
-    const journal = await cloneRan('own', 0, '003000000000001AAA');
-    const unreadable = (folder: string, name: string, minutes: number): string => {
-      mkdirSync(join(dir, folder), { recursive: true });
-      const file = join(dir, folder, `${name}.ndjson`);
-      writeFileSync(file, 'not what a run writes\nnor this\n');
-      const at = new Date(SENT + minutes * MINUTE);
-      utimesSync(file, at, at);
-      return file;
-    };
-    const cloned = unreadable('forge-runs', 'unread', 4);
-    const synced = unreadable('sync-runs', 'unread', 5);
-    unreadable('sync-runs', 'before', -30);
+  it.each([
+    ['in the folder of the command line', (at: string) => at],
+    // A clone of the page, given its journal in the extension's storage.
+    ['beside the journal of the clone', (at: string) => join(at, 'none')],
+  ])(
+    'tells of a journal and of the file of a run %s that do not read, last written since the call went, which may name what it wrote',
+    async (_, journalDirIn) => {
+      const journal = await cloneRan('own', 0, '003000000000001AAA');
+      const unreadable = (folder: string, name: string, minutes: number): string => {
+        mkdirSync(join(dir, folder), { recursive: true });
+        const file = join(dir, folder, `${name}.ndjson`);
+        writeFileSync(file, 'not what a run writes\nnor this\n');
+        const at = new Date(SENT + minutes * MINUTE);
+        utimesSync(file, at, at);
+        return file;
+      };
+      const cloned = unreadable('forge-runs', 'unread', 4);
+      const synced = unreadable('sync-runs', 'unread', 5);
+      unreadable('sync-runs', 'before', -30);
 
-    const runs = await runsBesideClone({
-      organizationId: ORG,
-      alias: 'TGT',
-      journal,
-      journalDir: dir,
-    })(CALLS);
+      const runs = await runsBesideClone({
+        organizationId: ORG,
+        alias: 'TGT',
+        journal,
+        journalDir: journalDirIn(dir),
+      })(CALLS);
 
-    expect(runs).toEqual([
-      expect.objectContaining({ ids: [], idsUntold: true, notRead: cloned }),
-      expect.objectContaining({ ids: [], idsUntold: true, notRead: synced }),
-    ]);
-  });
+      expect(runs).toEqual([
+        expect.objectContaining({ ids: [], idsUntold: true, notRead: cloned }),
+        expect.objectContaining({ ids: [], idsUntold: true, notRead: synced }),
+      ]);
+    },
+  );
 
   it('tells of a run with a line that does not read what it names, and that it names not all it wrote', async () => {
     const journal = await cloneRan('own', 0, '003000000000001AAA');
