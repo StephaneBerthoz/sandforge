@@ -802,7 +802,9 @@ export function verificationReportLines(
         ? ' of someone the record is not about (but for a last name after a title)'
         : '') +
       ', nor the name of someone the run did not copy' +
-      (values.anonymizationMode === 'everything' ? ' and no record it copied points at' : ''),
+      (values.anonymizationMode === 'everything'
+        ? ' and no record it copied points at, nor that of a company the record is not tied to'
+        : ', nor that of a company, which this mode copies as it is'),
   );
   for (const object of values.objects) {
     const named = (field: string): string => `${object.objectApiName}.${field}`;

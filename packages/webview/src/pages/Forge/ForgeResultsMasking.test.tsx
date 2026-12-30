@@ -219,7 +219,7 @@ describe('ForgeResultsMasking', () => {
       'The names of users were not looked for: the run kept the same owners.',
     );
     expect(said('masking-verify-verdict')).toMatch(
-      /or the name of someone they point at could not be read\.$/,
+      /or the name of someone or of a company they point at could not be read\.$/,
     );
   });
 
@@ -474,6 +474,7 @@ describe('ForgeResultsMasking', () => {
       }
       expect(i18n.t(key)).toContain('the name of someone the run did not copy');
       expect(i18n.t(key)).toContain('a first or a last name alone');
+      expect(i18n.t(key)).toContain('nor that of a company');
     },
   );
 

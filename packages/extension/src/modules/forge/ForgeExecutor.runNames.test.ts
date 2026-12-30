@@ -360,11 +360,14 @@ async function verified(
     refuse,
     ownersKept = false,
     maxRequests,
+    graph = {},
   }: {
     /** Whether the source refuses a statement. */
     refuse?: (soql: string) => boolean;
     ownersKept?: boolean;
     maxRequests?: number;
+    /** The fields its graph selected, of the objects another part of the run wrote. */
+    graph?: Record<string, string[]>;
   } = {},
 ): Promise<MaskingVerification> {
   const org = (
@@ -409,7 +412,7 @@ async function verified(
         ids: sourceIds.map((sourceId) => summary.remapTable[sourceId]),
       })),
       remapTable: summary.remapTable,
-      anonymized: anonymizedOfRun({}, summary.anonymizedAsWritten),
+      anonymized: anonymizedOfRun(graph, summary.anonymizedAsWritten),
       shortTexts: Object.fromEntries(
         (summary.shortTexts ?? []).map(({ objectApiName, fields }) => [objectApiName, fields]),
       ),
@@ -960,6 +963,29 @@ describe('a clone in the mode everything, the names of its other records', () =>
       );
       expect(timeline.filter((soql) => soql === BY_ID)).toHaveLength(1);
       expect(finishedRunStatus(summary)).toBe('success');
+    });
+
+    it('verifies to none of its companies left, and finds one written back, whose account the part before wrote', async () => {
+      const ran = await resumed();
+      const everyField = { Account: ['Name', 'Description'], Case: ['SuppliedName'] };
+      const comment = id('00a', 1);
+      expect((await verified(ran, SOURCE, {}, { graph: everyField })).verdict).toBe('clean');
+
+      const again = await verified(
+        ran,
+        SOURCE,
+        { [comment]: { CommentBody: 'Called for Acme' } },
+        { graph: everyField },
+      );
+      expect(again.verdict).toBe('left');
+      expect(again.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([
+        {
+          fieldApiName: 'CommentBody',
+          as: 'company',
+          records: 1,
+          ids: [ran.summary.remapTable[comment]],
+        },
+      ]);
     });
 
     it('says the case the source refused, and ends partial', async () => {

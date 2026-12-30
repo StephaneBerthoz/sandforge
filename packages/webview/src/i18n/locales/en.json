@@ -5218,10 +5218,10 @@
         "clean": "No value left: every copy was read and set against its source record, and no value looked for was found in one, nor an address or a number that reaches someone.",
         "cleanOwnersKept": "No value left but the names of users: every copy was read and set against its source record, and none holds another personal value of it, nor an address or a number that reaches someone. The run kept the same owners: the texts keep the names of the users their records point at.",
         "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
-        "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, an anonymized field was not compared, or the name of someone they point at could not be read."
+        "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, an anonymized field was not compared, or the name of someone or of a company they point at could not be read."
       },
-      "cannotSee": "This verification cannot see, in a text, a first or a last name alone of someone the record is not about (but for a last name after a title), nor the name of someone the run did not copy and no record it copied points at.",
-      "cannotSeeStandard": "This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy.",
+      "cannotSee": "This verification cannot see, in a text, a first or a last name alone of someone the record is not about (but for a last name after a title), nor the name of someone the run did not copy and no record it copied points at, nor that of a company the record is not tied to.",
+      "cannotSeeStandard": "This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy, nor that of a company, which this mode copies as it is.",
       "totals": "Copied: {{kept}} · Verified: {{verified}} · Gone from the copy: {{gone}} · Not read: {{notRead}} · Requests to both orgs: {{requests}} · {{seconds}} s",
       "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",
       "reachable_one": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} record",

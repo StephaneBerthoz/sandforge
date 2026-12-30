@@ -449,7 +449,7 @@ describe('cannotSeeWords', () => {
       `This verification cannot see, in a text, ${alone}the name of someone this masking did not mask.`,
     );
     expect(cannotSeeWords({ from: 'slices' })).toBe(cannotSeeWords({ from: 'snapshot' }));
-    const copied = 'the name of someone the run did not copy.';
+    const copied = 'the name of someone the run did not copy';
     // Whom the records point at is looked for by the automatic template, and in the mode everything.
     const template = { id: 'tpl-auto-personal', name: 'Recognized personal fields (automatic)' };
     expect(cannotSeeWords({ from: 'snapshot', template })).toBe(
@@ -458,11 +458,12 @@ describe('cannotSeeWords', () => {
     );
     expect(cannotSeeWords({ from: 'clone', anonymizationMode: 'everything' })).toBe(
       `This verification cannot see, in a text, ${alone}the name of someone the run did not copy ` +
-        'and no record it copied points at.',
+        'and no record it copied points at, nor that of a company the record is not tied to.',
     );
     for (const anonymizationMode of ['standard', undefined] as const) {
       expect(cannotSeeWords({ from: 'clone', anonymizationMode })).toBe(
-        `This verification cannot see, in a text, a first or a last name alone, nor ${copied}`,
+        `This verification cannot see, in a text, a first or a last name alone, nor ${copied}, ` +
+          'nor that of a company, which this mode copies as it is.',
       );
     }
   });
@@ -728,7 +729,9 @@ describe('the attestation of a clone', () => {
     expect(markdown).toContain(
       '\nNot looked for: the names of users: the run kept the same owners.\n',
     );
-    expect(markdown).toContain('or the name of someone they point at could not be read.');
+    expect(markdown).toContain(
+      'or the name of someone or of a company they point at could not be read.',
+    );
   });
 
   it('says in Markdown what the copies were set against, and counts what a clone counts', async () => {

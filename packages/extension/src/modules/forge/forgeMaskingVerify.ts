@@ -433,6 +433,31 @@ interface ObjectPlan {
   toReadAgain: Map<string, { found: MaskingToReadAgain; ids: Set<string> }>;
 }
 
+/**
+ * Whether the run, which copied no account, was told to write the name of
+ * those it knows as read: a part taken up after the accounts went in, whose
+ * texts keep that name on purpose.
+ *
+ * @param describe - The source's describe of an object; undefined when it is not given.
+ */
+async function accountsWrittenAsRead(
+  clone: CloneToVerify,
+  describe: (objectApiName: string) => Promise<unknown>,
+): Promise<boolean> {
+  if (ofObject(Object.fromEntries(clone.records.map((r) => [r.objectApiName, r])), 'Account')) {
+    return false;
+  }
+  const chosen = ofObject(clone.anonymized, 'Account');
+  const notNamed = ofObject(clone.notNamed, 'Account');
+  const nameAmong = (selected: readonly string[]): boolean =>
+    nameFieldsOf({ objectApiName: 'Account', selected: [...selected], fields: [] }).company !==
+    undefined;
+  if ((!chosen && !notNamed) || nameAmong(chosen ?? [])) return false;
+  if (!notNamed) return true;
+  const described = await describe('Account');
+  return described !== undefined && !nameAmong(notNamed(described));
+}
+
 /** The text types a full name of the run is looked for in, as a masking's verification reads them. */
 const TEXT_TYPES: ReadonlySet<string> = new Set([
   'string',
@@ -814,6 +839,12 @@ async function verifyValues(
   const leadsToSomeone = ({ objectApiName, fields }: ObjectPlan): boolean =>
     people?.leadsToSomeone(objectApiName, fields) === true;
   const pointsAtPeople = [...plans.values()].some(leadsToSomeone);
+  /** One describe more of the source, none past the bound; one it refuses is said by who reads it. */
+  const describeInSource = async (objectApiName: string): Promise<unknown> => {
+    if (!shares.source.has(ofTheComparison + 1)) return undefined;
+    shares.source.ask();
+    return orgs.source.describe(objectApiName).catch(() => undefined);
+  };
   for (const plan of plans.values()) {
     const atPeople = new Set(people?.lookupsOf(plan.fields));
     plan.lookups = plan.lookups.filter(
@@ -914,6 +945,9 @@ async function verifyValues(
   const late = named.length > 1 || (named.length === 1 && !inOneBatch(named[0]));
   const sourceIdsOf = (plan: Pick<ObjectPlan, 'pairs'>): string[] =>
     plan.pairs.flatMap((p) => (p.source !== undefined && isRecordId(p.source) ? [p.source] : []));
+  if (people && pointsAtPeople && (await accountsWrittenAsRead(clone, describeInSource))) {
+    people.copied('Account', [], true, false);
+  }
   for (const { objectApiName, ids } of clone.records) {
     const plan = plans.get(objectApiName);
     if (!plan) people?.copied(objectApiName, ids, false);

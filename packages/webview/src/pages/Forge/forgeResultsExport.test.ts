@@ -853,7 +853,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
       '',
       '- Records: VERIFIED (2 readings, 2026-12-02T10:00:00.000Z)',
       '- Values: LEFT — copied 5, verified 5, values left 0, found elsewhere 5, reaching someone 0, gone from the source 0, changed in the source 0, not read 0',
-      '  - This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy',
+      '  - This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy, nor that of a company, which this mode copies as it is',
       '  - Contact.Description holds an email address of the source on 5 record(s)',
     ]);
     expect(lines.join('\n')).not.toContain('003000000000101AAA');
@@ -951,7 +951,8 @@ describe('what the run anonymized and its verifications, in the copied report', 
     expect(lines).toContain(
       '  - This verification cannot see, in a text, a first or a last name alone of someone the ' +
         'record is not about (but for a last name after a title), nor the name of someone the run ' +
-        'did not copy and no record it copied points at',
+        'did not copy and no record it copied points at, nor that of a company the record is not ' +
+        'tied to',
     );
     expect(lines).toContain(
       "  - Case.Subject, to read again: holds a name given on a web form or by an email's sender " +

@@ -216,7 +216,9 @@ describe('the people a clone’s verification could not look for', () => {
         'reads them access to these records and to the fields that hold their names, then verify again',
     );
     expect(lines).toContain('  not looked for: the names of users: the run kept the same owners');
-    expect(lines.at(-1)).toMatch(/^Incomplete: .* or the name of someone they point at could/);
+    expect(lines.at(-1)).toMatch(
+      /^Incomplete: .* or the name of someone or of a company they point at could/,
+    );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not looked for');
   });
 });
@@ -300,7 +302,8 @@ describe('a verification read back', () => {
         'for was found in one, nor an address or a number that reaches someone.',
     );
     // What no verification sees, right before it.
-    const unseen = 'the name of someone the run did not copy.';
+    const unseen =
+      'the name of someone the run did not copy, nor that of a company, which this mode copies as it is.';
     expect(verificationLines({ ...clone, anonymizationMode: 'standard' }).at(-2)).toBe(
       `  This verification cannot see, in a text, a first or a last name alone, nor ${unseen}`,
     );
@@ -309,7 +312,7 @@ describe('a verification read back', () => {
       'after a title), nor ';
     expect(verificationLines({ ...clone, anonymizationMode: 'everything' }).at(-2)).toBe(
       `  This verification cannot see, in a text, ${alone}the name of someone the run did not copy ` +
-        'and no record it copied points at.',
+        'and no record it copied points at, nor that of a company the record is not tied to.',
     );
     expect(verificationLines(VERIFICATION).at(-2)).toBe(
       `  This verification cannot see, in a text, ${alone}the name of someone this masking did not mask.`,

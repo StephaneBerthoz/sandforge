@@ -2029,6 +2029,66 @@ describe('verifyCloneMasking', () => {
       expect(elsewhere.Case).toEqual([]);
       expect(source.join(' ')).not.toContain('AccountId');
     });
+
+    /** A part that copied the cases alone: their account was written by the part before, or was there. */
+    const linked: Partial<CloneToVerify> = {
+      records: [{ objectApiName: 'Case', ids: [TIED.target, UNTIED.target] }],
+    };
+
+    it('counts that of an account the run linked and did not copy, whatever the target names it', async () => {
+      const { elsewhere, verdict, source } = await verify('Lumiere Fictive - renewal', linked);
+
+      expect(elsewhere).toEqual({
+        Case: [{ fieldApiName: 'Subject', as: 'company', records: 1, ids: [TIED.target] }],
+      });
+      expect(verdict).toBe('left');
+      expect(source).toContain(`SELECT Id, Name FROM Account WHERE Id IN ('${ACCOUNT.source}')`);
+    });
+
+    it('counts that of an account the run neither copied nor found, its object in no graph', async () => {
+      const { elsewhere, verdict } = await verify('Lumiere Fictive - renewal', {
+        ...linked,
+        remapTable: Object.fromEntries([TIED, UNTIED].map((of) => [of.source, of.target])),
+        anonymized: {},
+      });
+
+      expect(elsewhere.Case).toHaveLength(1);
+      expect(verdict).toBe('left');
+    });
+
+    it.each(['Summit Group - renewal', 'une lumiere fictive'])(
+      'counts no other name of a case whose account it only linked: %s',
+      async (text) => {
+        const { elsewhere, verdict } = await verify(text, linked, text, 'Lumiere Fictive SAS');
+        expect(elsewhere).toEqual({ Case: [] });
+        expect(verdict).toBe('clean');
+      },
+    );
+
+    it('looks for none of an account whose name the run was told to write as read', async () => {
+      const { elsewhere, verdict, source } = await verify('Lumiere Fictive - renewal', {
+        ...linked,
+        anonymized: { Account: ['Description'] },
+      });
+      expect(elsewhere).toEqual({ Case: [] });
+      expect(verdict).toBe('clean');
+      expect(source.join(' ')).not.toContain('FROM Account WHERE Id');
+    });
+
+    it.each([
+      ['someone chose to keep', [], 'clean'],
+      ['nobody was told of', ['Name'], 'left'],
+    ] as const)(
+      'reads in the describe whether the name its graph does not select is one %s',
+      async (_, notNamed, verdict) => {
+        const found = await verify('Lumiere Fictive - renewal', {
+          ...linked,
+          anonymized: {},
+          notNamed: { Account: () => [...notNamed] },
+        });
+        expect(found.verdict).toBe(verdict);
+      },
+    );
   });
 
   describe('the name whoever wrote in gave, in the texts about another message', () => {

@@ -278,7 +278,7 @@ const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   incomplete:
     'Incomplete: no value was found left, but copies were not read, their source record is ' +
     'gone or changed since the run, an anonymized field was not compared, or the name of someone ' +
-    'they point at could not be read.',
+    'or of a company they point at could not be read.',
 };
 
 /** The clean verdict of a clone that kept the owners by name: a user named in a text was looked for nowhere. */
@@ -327,7 +327,8 @@ export function verdictWordsOf(
  * name alone, which is looked for after a title and in the texts about them;
  * in the mode `standard`, anyone so. Of a run in the mode `everything` and of
  * a masking by the automatic template, the people the records point at are
- * looked for too, copied or masked or not.
+ * looked for too, copied or masked or not. So is the company a copy's record is
+ * tied to, by a clone in that mode; the mode `standard` replaces none.
  */
 export function cannotSeeWords({
   from,
@@ -346,9 +347,15 @@ export function cannotSeeWords({
     clone && anonymizationMode !== 'everything'
       ? ''
       : ' of someone the record is not about (but for a last name after a title)';
+  const company = !clone
+    ? ''
+    : anonymizationMode === 'everything'
+      ? ', nor that of a company the record is not tied to'
+      : ', nor that of a company, which this mode copies as it is';
   return (
     `This verification cannot see, in a text, a first or a last name alone${whose}, nor the name ` +
-    `of someone ${who}${readsWhomTheyPointAt ? ` and no record it ${itsRecords} points at` : ''}.`
+    `of someone ${who}${readsWhomTheyPointAt ? ` and no record it ${itsRecords} points at` : ''}` +
+    `${company}.`
   );
 }
 
