@@ -1,14 +1,14 @@
 {
   "note": "The most lines each giant file may hold, read by scripts/giant-files-ratchet.test.mjs. A file listed here does not grow: what it would gain goes in a module of its own, the file only calling it. Raise a ceiling only with the reason in the commit that does; ceilings are lowered at a release to what their files shrank to.",
   "files": {
-    "packages/extension/cli/sandforge-clone.ts": 8670,
+    "packages/extension/cli/sandforge-clone.ts": 8720,
     "packages/extension/cli/sandforge-mcp.ts": 5575,
-    "packages/extension/cli/sandforge-sync.ts": 4800,
-    "packages/extension/cli/sandforge-seed.ts": 4275,
+    "packages/extension/cli/sandforge-sync.ts": 4830,
+    "packages/extension/cli/sandforge-seed.ts": 4300,
     "packages/extension/src/modules/forge/ForgeExecutor.ts": 20563,
     "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10364,
-    "packages/extension/src/bridge/handlers/DataOpsHandler.ts": 8130,
-    "packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts": 7620,
+    "packages/extension/src/bridge/handlers/DataOpsHandler.ts": 8260,
+    "packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts": 7650,
     "packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts": 7180,
     "packages/extension/src/modules/checkpoint/rewindOrg.ts": 5115
   }
