@@ -98,7 +98,7 @@ describe('otherPersonalObjects', () => {
     ).toEqual({ otherObjectsUnread: 'REQUEST_LIMIT_EXCEEDED' });
     expect(
       await otherPersonalObjects(conn, new PIIDetector(), [], { figures: async () => undefined }),
-    ).toEqual({ otherObjectsUnread: 'the org gave no figure of its records' });
+    ).toEqual({ otherObjectsUnread: 'NO_FIGURES' });
     expect(conn.describe).not.toHaveBeenCalled();
   });
 });

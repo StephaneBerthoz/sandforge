@@ -58,6 +58,10 @@ describe('OtherObjects', () => {
     expect(saidOf({ otherObjectsUnread: 'API_DISABLED_FOR_ORG' })).toContain(
       '(API_DISABLED_FOR_ORG)',
     );
+    cleanup();
+    expect(saidOf({ otherObjectsUnread: 'NO_FIGURES' })).toContain(
+      '(the org gave no figure of its records)',
+    );
   });
 
   it('says nothing where there is none', () => {

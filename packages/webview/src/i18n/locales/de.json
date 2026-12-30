@@ -4631,7 +4631,8 @@
       "otherObjectsNotRead_one": "{{count}} weiteres Objekt enthält Datensätze: Seine Felder wurden nicht angesehen.",
       "otherObjectsNotRead_other": "{{count}} weitere Objekte enthalten Datensätze: Ihre Felder wurden nicht angesehen.",
       "otherObjectsLine": "Über die Befehlszeile maskiert {{line}} eines davon. Lesen Sie zuerst die Felder, die der Testlauf auflistet: Ein Paket kann seine Einstellungen in einem langen Text aufbewahren.",
-      "otherObjectsUnread": "Die anderen Objekte dieser Org mit personenbezogenen Feldern wurden nicht gesucht ({{message}}): Keines davon wird maskiert."
+      "otherObjectsUnread": "Die anderen Objekte dieser Org mit personenbezogenen Feldern wurden nicht gesucht ({{message}}): Keines davon wird maskiert.",
+      "noFigures": "die Org hat keine Zahlen zu ihren Datensätzen angegeben"
     },
     "asCode": {
       "rulesFileNote": "Die Zeile liest die Regeln der Vorlage aus {{file}}: Schreiben Sie sie mit Exportieren… neben der Vorlage. Die Ressource trägt die Regeln als Satz des masking der Datei, ohne jedes Salt.",

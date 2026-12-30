@@ -5,7 +5,7 @@
  */
 
 import type { AutomaticMaskingPlan, MaskingTiedObject } from '@sandforge/shared';
-import { TIED_PAST_BOUND } from '@sandforge/shared';
+import { NO_FIGURES, TIED_PAST_BOUND } from '@sandforge/shared';
 
 import { emailsWay, type SaidWhere } from './neverChangedWords.js';
 import { isThere } from './tiedWords.js';
@@ -13,6 +13,12 @@ import { isThere } from './tiedWords.js';
 /** What masks one of them, for whoever reads it: one object a run, on the command line alone. */
 const oneByOne = (alias = '<alias>'): string =>
   `sandforge dataops anonymize --org ${alias} --object <ApiName> --anonymize-everything`;
+
+/** Why they were not looked for, by the code the plan gives: what is not here is in the org's words. */
+const WHY_UNREAD: Readonly<Record<string, string>> = {
+  [TIED_PAST_BOUND]: 'the requests this run was given are kept for the masking',
+  [NO_FIGURES]: 'the org gave no figure of its records',
+};
 
 /** Where they are said, and the records tied to those masked that are said beside them. */
 type SaidBeside = SaidWhere & { tied?: readonly MaskingTiedObject[] | undefined };
@@ -59,7 +65,7 @@ export function otherObjectsWords(
   if (plan.otherObjectsUnread !== undefined) {
     words.push(
       'The other objects of this org that hold personal fields were not looked for ' +
-        `(${plan.otherObjectsUnread === TIED_PAST_BOUND ? 'the requests this run was given are kept for the masking' : plan.otherObjectsUnread}): ` +
+        `(${WHY_UNREAD[plan.otherObjectsUnread] ?? plan.otherObjectsUnread}): ` +
         'none of them is masked',
     );
   }

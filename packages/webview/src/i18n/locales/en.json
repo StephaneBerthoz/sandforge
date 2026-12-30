@@ -4631,7 +4631,8 @@
       "otherObjectsNotRead_one": "{{count}} other object holds records: its fields were not looked at.",
       "otherObjectsNotRead_other": "{{count}} other objects hold records: their fields were not looked at.",
       "otherObjectsLine": "From the command line, one of them is masked by {{line}}. Read first the fields its dry run lists: a package may keep its settings in a long text.",
-      "otherObjectsUnread": "The other objects of this org that hold personal fields were not looked for ({{message}}): none of them is masked."
+      "otherObjectsUnread": "The other objects of this org that hold personal fields were not looked for ({{message}}): none of them is masked.",
+      "noFigures": "the org gave no figure of its records"
     },
     "asCode": {
       "rulesFileNote": "The line reads the template's rules from {{file}}: write it with Export… beside the template. The resource carries the rules as a set of the file's masking, without any salt.",

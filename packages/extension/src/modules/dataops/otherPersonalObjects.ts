@@ -15,6 +15,7 @@
  */
 
 import type { AutomaticMaskingPlan, OtherPersonalObject } from '@sandforge/shared';
+import { NO_FIGURES } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
@@ -75,7 +76,7 @@ export async function otherPersonalObjects(
   try {
     const global = await conn.describeGlobal();
     const figures = await read.figures();
-    if (figures === undefined) throw new Error('the org gave no figure of its records');
+    if (figures === undefined) return { otherObjectsUnread: NO_FIGURES };
     const known = new Set(taken.map((name) => name.toLowerCase()));
     holding = writableObjectsOf(global, WRITTEN_WITHOUT_LAYOUT)
       .filter((name) => !known.has(name.toLowerCase()))

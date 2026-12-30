@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { TIED_PAST_BOUND, type AutomaticMaskingPlan } from '@sandforge/shared';
+import { NO_FIGURES, TIED_PAST_BOUND, type AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { formatNumber } from '../../utils/formatters';
 
@@ -40,7 +40,12 @@ export const OtherObjects: React.FC<OtherObjectsProps> = ({ plan }) => {
       t('dataops.tied.emails', { tab: t('dataops.emptying') }),
     unread !== undefined &&
       t('dataops.automatic.otherObjectsUnread', {
-        message: unread === TIED_PAST_BOUND ? t('dataops.tied.pastBound') : unread,
+        message:
+          unread === TIED_PAST_BOUND
+            ? t('dataops.tied.pastBound')
+            : unread === NO_FIGURES
+              ? t('dataops.automatic.noFigures')
+              : unread,
       }),
   ].filter((sentence): sentence is string => sentence !== false);
   return (

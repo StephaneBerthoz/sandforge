@@ -69,6 +69,9 @@ describe('otherObjectsWords', () => {
       'The other objects of this org that hold personal fields were not looked for (the requests ' +
         'this run was given are kept for the masking): none of them is masked',
     ]);
+    expect(
+      otherObjectsWords({ ...PLAN, otherObjectsUnread: 'NO_FIGURES' }, { onPage: false })[0],
+    ).toContain('(the org gave no figure of its records)');
     expect(otherObjectsWords({ ...PLAN, otherObjectsNotRead: 3 }, { onPage: false })[0]).toContain(
       '3 other object(s)',
     );

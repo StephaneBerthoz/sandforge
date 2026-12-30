@@ -4631,7 +4631,8 @@
       "otherObjectsNotRead_one": "{{count}} objeto más contiene registros: no se miraron sus campos.",
       "otherObjectsNotRead_other": "{{count}} objetos más contienen registros: no se miraron sus campos.",
       "otherObjectsLine": "Desde la línea de comandos, {{line}} enmascara uno de ellos. Lea primero los campos que lista su simulación: un paquete puede guardar su configuración en un texto largo.",
-      "otherObjectsUnread": "No se buscaron los otros objetos de esta org que contienen campos personales ({{message}}): ninguno de ellos se enmascara."
+      "otherObjectsUnread": "No se buscaron los otros objetos de esta org que contienen campos personales ({{message}}): ninguno de ellos se enmascara.",
+      "noFigures": "la org no dio ninguna cifra de sus registros"
     },
     "asCode": {
       "rulesFileNote": "La línea lee las reglas de la plantilla en {{file}}: escríbalo con Exportar… junto a la plantilla. El recurso lleva las reglas como un conjunto del masking del archivo, sin ninguna sal.",

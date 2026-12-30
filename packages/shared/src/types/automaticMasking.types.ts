@@ -68,7 +68,7 @@ export interface AutomaticMaskingPlan {
   otherObjects?: OtherPersonalObject[];
   /** How many more objects of the org hold records, their fields not looked at. */
   otherObjectsNotRead?: number;
-  /** Why they were not looked for: the org's words, or the bound of requests (`MAX_REQUESTS`). */
+  /** Why they were not looked for: the org's words, the bound of requests (`MAX_REQUESTS`), or {@link NO_FIGURES}. */
   otherObjectsUnread?: string;
   /** The Tooling requests the classification took. */
   toolingRequests: number;
@@ -89,3 +89,6 @@ export interface OtherPersonalObject {
   /** Salesforce lets no one change its records, whatever its describe says. */
   neverChanged?: true;
 }
+
+/** The code of an org that answers no figure of its records, by which its other objects are looked for. */
+export const NO_FIGURES = 'NO_FIGURES';
