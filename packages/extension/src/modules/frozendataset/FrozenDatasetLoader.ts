@@ -2533,6 +2533,8 @@ export class FrozenDatasetLoader {
     /** The objects as it writes them: those of a cycle in their own order once it comes to them. */
     let insertOrder = groupOrder;
     const pendingFk: PendingFk[] = [];
+    /** Those the pass after the inserts sets: all of them, until it leaves some empty by choice. */
+    let patches = pendingFk;
     /** The records whose lookups the pass after the inserts had an answer for. */
     const answeredFk = new Set<string>();
     /*
@@ -2553,7 +2555,7 @@ export class FrozenDatasetLoader {
               referenceIds: (alignedByObject.get(objectApiName) ?? []).map((r) => r.referenceId),
             })),
             perObject,
-            pending: pendingFk.filter(({ referenceId }) => !answeredFk.has(referenceId)),
+            pending: patches.filter(({ referenceId }) => !answeredFk.has(referenceId)),
             mapping,
           })
         : undefined;
@@ -3602,7 +3604,7 @@ export class FrozenDatasetLoader {
     // and said. See `syncedQuotes.ts`.
     const unsynced = quotesLeftUnsynced(alignedByObject, (referenceId) => mapping.has(referenceId));
     const leftUnset = new Set(unsynced.map((left) => left.opportunity));
-    const patches = pendingFk.filter(
+    patches = pendingFk.filter(
       (pending) =>
         pending.objectApiName !== OPPORTUNITY_OBJECT ||
         pending.field !== SYNCED_QUOTE_FIELD ||

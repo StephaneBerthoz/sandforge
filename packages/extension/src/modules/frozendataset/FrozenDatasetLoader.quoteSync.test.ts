@@ -7,6 +7,7 @@ import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 import {
   FrozenDatasetLoader,
+  FrozenLoadCancelledError,
   ReloadTakesAlongError,
   type FrozenDatasetLoaderDeps,
 } from './FrozenDatasetLoader.js';
@@ -326,6 +327,30 @@ describe('a Frozen load of an opportunity that syncs with its quote', () => {
     expect(report.pass2).toEqual({ resolved: 0, unresolved: [] });
     expect(report.status).toBe('completed');
     expect(pass2).toEqual(['Pass 2: 0 resolved, 0 unresolved, 1 synced quote left unset']);
+  });
+
+  it('names no lookup to set for the quote it leaves unsynced, once it is stopped after the second pass', async () => {
+    const org = quoteSyncOrg();
+    const deps = depsOf(org, linesLeftOut);
+    const stop = new AbortController();
+
+    const error: unknown = await new FrozenDatasetLoader(deps)
+      .load({
+        orgId: '00D-target',
+        orgTier: 'development',
+        dataset: dossier(false),
+        sasDir: deps.sasDir,
+        signal: stop.signal,
+        onProgress: (event) => {
+          if (event.phase === 'pass2' && event.status === 'done') stop.abort();
+        },
+      })
+      .catch((err: unknown) => err);
+
+    // No reload sets it either: it is empty by choice, as the pass said.
+    expect(error).toBeInstanceOf(FrozenLoadCancelledError);
+    expect((error as FrozenLoadCancelledError).written.left).toBeUndefined();
+    expect((error as Error).message).not.toContain('Lookups still to set');
   });
 
   it('syncs the quote whose lines it wrote, and keeps the products', async () => {
