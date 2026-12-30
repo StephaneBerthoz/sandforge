@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sparkles, Square } from 'lucide-react';
 import type {
@@ -18,6 +18,7 @@ import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { Select } from '../../../components/ui/Select';
 import { cn } from '../../../theme';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
+import { changeDraftForm, draftReviewed, useScenarioDraftKept } from './scenarioDraftKept';
 import { useScenarioDraft } from './useScenarioDraft';
 
 /** Props of a scenario's draft. */
@@ -45,16 +46,15 @@ const FIELD_CLASSES = cn(
  * A scenario pack drafted from the user's own text by the AI provider: the
  * page says what leaves and shows the text as it will be sent, its addresses
  * and numbers masked; the draft can be stopped, and goes on from the topics
- * written before; the pack it makes opens in its review, saved before it is
- * seeded. There is no stand-in for what the model did not write.
+ * written before, the page left meanwhile or not; the pack it makes opens in
+ * its review, saved before it is seeded. There is no stand-in for what the model did not write.
  */
 export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, onBack }) => {
   const { t } = useTranslation();
   const navigate = useAppStore((s) => s.navigate);
-  const [text, setText] = useState('');
-  const [language, setLanguage] = useState<string>('en_US');
-  const [orgId, setOrgId] = useState('');
-  const [agentName, setAgentName] = useState('');
+  const { text, language, orgId: orgPicked, agentName } = useScenarioDraftKept((s) => s.form);
+  // Kept while the page was left: the org may have been removed since.
+  const orgId = orgs.some((o) => o.id === orgPicked) ? orgPicked : '';
   const draft = useScenarioDraft();
   const org = useBridgeQuery<SeedScenarioAgentsResponse['payload']>(
     'seed:scenario:agents',
@@ -65,7 +65,9 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
   const agent = agents.find((a) => a.name === agentName);
 
   useEffect(() => {
-    if (draft.pack) onDrafted(draft.pack);
+    if (!draft.pack) return;
+    onDrafted(draft.pack);
+    draftReviewed();
   }, [draft.pack, onDrafted]);
 
   const told: ScenarioDraftAgent | undefined = agent
@@ -116,7 +118,7 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
             id="scenario-draft-text"
             data-testid="scenario-draft-text"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => changeDraftForm({ text: e.target.value })}
             placeholder={t('seed.scenario.describe.placeholder')}
             rows={6}
             maxLength={MAX_TEXT}
@@ -130,7 +132,7 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
             label={t('seed.scenario.describe.language')}
             options={LANGUAGES.map((code) => ({ value: code, label: code }))}
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
+            onChange={(e) => changeDraftForm({ language: e.target.value })}
             data-testid="scenario-draft-language"
           />
           <Select
@@ -140,10 +142,7 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
               ...orgs.map((o) => ({ value: o.id, label: orgOptionLabel(o, t) })),
             ]}
             value={orgId}
-            onChange={(e) => {
-              setOrgId(e.target.value);
-              setAgentName('');
-            }}
+            onChange={(e) => changeDraftForm({ orgId: e.target.value, agentName: '' })}
             data-testid="scenario-draft-org"
           />
           {agents.length > 0 && (
@@ -154,7 +153,7 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
                 ...agents.map((a) => ({ value: a.name, label: a.label ?? a.name })),
               ]}
               value={agentName}
-              onChange={(e) => setAgentName(e.target.value)}
+              onChange={(e) => changeDraftForm({ agentName: e.target.value })}
               data-testid="scenario-draft-agent"
             />
           )}

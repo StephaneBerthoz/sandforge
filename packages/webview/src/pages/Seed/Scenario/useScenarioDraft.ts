@@ -1,23 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import type {
-  AIScenarioDraftResponse,
   ScenarioCasePicklists,
   ScenarioDraftAgent,
   ScenarioPack,
   ScenarioPackDraft,
 } from '@sandforge/shared';
-import { buildMessage } from '../../../bridge/messageHelpers';
+import { useHoldsPage } from '../../../bridge/backToOwnPage';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
-import { useSendMessage } from '../../../hooks/useMessageBus';
-
-/**
- * How long a draft may take: a plan, then a call for each topic, up to nine
- * calls to the provider, each up to its 8,192 tokens of reply.
- */
-const DRAFT_TIMEOUT_MS = 15 * 60 * 1000;
-
-/** What a draft answered: the pack, or how far it went and why it stopped. */
-export type ScenarioDraftAnswer = AIScenarioDraftResponse['payload'];
+import {
+  askForDraft,
+  draftPageLeft,
+  stopDraft,
+  useScenarioDraftKept,
+  type ScenarioDraftAnswer,
+} from './scenarioDraftKept';
 
 /** State and actions of a scenario's draft. */
 export interface ScenarioDraftState {
@@ -58,25 +54,16 @@ export interface ScenarioDraftState {
  * the text as it leaves — its addresses and numbers rewritten to reach
  * nobody —, then a plan and a call per topic, which Stop interrupts. What was
  * written before a stop or a failure is kept, never as a pack: the draft goes
- * on from it, and nothing is compiled or written to an org from it.
+ * on from it, and nothing is compiled or written to an org from it. The draft
+ * goes on while its page is left, and is found again there.
  */
 export function useScenarioDraft(): ScenarioDraftState {
-  const mutation = useBridgeMutation<ScenarioDraftAnswer>('ai:scenario-draft', {
-    timeoutMs: DRAFT_TIMEOUT_MS,
-  });
   const masking = useBridgeMutation<ScenarioDraftAnswer>('ai:scenario-draft');
-  const { mutate, data, loading, requestId } = mutation;
-  const send = useSendMessage();
-  const sendRef = useRef(send);
-  sendRef.current = send;
-  const [partial, setPartial] = useState<ScenarioPackDraft | null>(null);
-  const [stopped, setStopped] = useState(false);
-
-  useEffect(() => {
-    if (!data) return;
-    setStopped(data.code === 'CANCELLED');
-    setPartial(data.success ? null : (data.draft ?? null));
-  }, [data]);
+  const { answer, error, pack, partial, request } = useScenarioDraftKept();
+  const busy = request !== null;
+  // The page that waits for a draft keeps its panel: its Stop is there.
+  useHoldsPage(busy);
+  useEffect(() => draftPageLeft, []);
 
   const preview = useCallback(
     (text: string) => masking.mutate({ text, language: 'en_US', maskOnly: true }),
@@ -84,40 +71,31 @@ export function useScenarioDraft(): ScenarioDraftState {
   );
 
   const draft = useCallback<ScenarioDraftState['draft']>(
-    (input) => {
-      setStopped(false);
-      mutate({
+    (input) =>
+      askForDraft({
         text: input.text,
         language: input.language,
         ...(input.casePicklists ? { casePicklists: input.casePicklists } : {}),
         ...(input.agent ? { agent: input.agent } : {}),
         ...(input.resume && partial ? { draft: partial } : {}),
-      });
-    },
-    [mutate, partial],
+      }),
+    [partial],
   );
 
-  // The answer to a stop carries the topics written before it: the request
-  // stays open for it, where a Forge draft's Stop drops what comes after.
-  const stop = useCallback(() => {
-    if (!loading || requestId === null) return;
-    sendRef.current(buildMessage<{ requestId: string }>('ai:tool:cancel', { requestId }));
-  }, [loading, requestId]);
-
   const failed =
-    data && !data.success && data.code !== 'CANCELLED' && data.code !== 'AI_NOT_CONFIGURED';
+    answer && !answer.success && answer.code !== 'CANCELLED' && answer.code !== 'AI_NOT_CONFIGURED';
 
   return {
     preview,
-    sentText: data?.sentText ?? masking.data?.sentText ?? null,
+    sentText: answer?.sentText ?? masking.data?.sentText ?? null,
     draft,
-    busy: loading,
-    stop,
-    pack: data?.success && data.pack ? data.pack : null,
+    busy,
+    stop: stopDraft,
+    pack,
     partial,
-    stopped,
-    failure: failed ? { error: data.error ?? '', issues: data.issues ?? [] } : null,
-    notConfigured: data?.code === 'AI_NOT_CONFIGURED',
-    error: mutation.error ?? masking.error,
+    stopped: answer?.code === 'CANCELLED',
+    failure: failed ? { error: answer.error ?? '', issues: answer.issues ?? [] } : null,
+    notConfigured: answer?.code === 'AI_NOT_CONFIGURED',
+    error: error ?? masking.error,
   };
 }

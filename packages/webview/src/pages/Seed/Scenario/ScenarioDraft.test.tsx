@@ -16,6 +16,7 @@ vi.mock('../../../hooks/useVSCodeApi', () => ({
 }));
 
 import { ScenarioDraft } from './ScenarioDraft';
+import { useScenarioDraftKept } from './scenarioDraftKept';
 import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 import { useAppStore } from '../../../stores/useAppStore';
 
@@ -54,7 +55,10 @@ const DEV = {
 } as unknown as SalesforceOrg;
 
 describe('ScenarioDraft', () => {
-  beforeEach(() => mockPostMessage.mockClear());
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useScenarioDraftKept.setState(useScenarioDraftKept.getInitialState());
+  });
 
   it('says what leaves, and shows the text as it will be sent, its address masked', () => {
     render(<ScenarioDraft orgs={[DEV]} onDrafted={vi.fn()} onBack={vi.fn()} />);
@@ -159,6 +163,79 @@ describe('ScenarioDraft', () => {
       pack: RETAIL_ORDERS_PACK,
     });
     expect(onDrafted).toHaveBeenCalledWith(RETAIL_ORDERS_PACK);
+  });
+
+  it('is found again as it was left, its key set meanwhile, and goes on from the topics written', () => {
+    const page = <ScenarioDraft orgs={[DEV]} onDrafted={vi.fn()} onBack={vi.fn()} />;
+    const { unmount } = render(page);
+    fireEvent.change(screen.getByTestId('scenario-draft-text'), { target: { value: 'A shop' } });
+    fireEvent.change(screen.getByTestId('scenario-draft-language'), { target: { value: 'fr' } });
+    fireEvent.change(screen.getByTestId('scenario-draft-org'), { target: { value: 'org-dev' } });
+    const { topics, ...rest } = RETAIL_ORDERS_PACK;
+    const written = { ...rest, topics };
+    fireEvent.click(screen.getByTestId('btn-scenario-draft-start'));
+    answer('ai:scenario-draft', 'ai:scenario-draft:response', {
+      success: false,
+      error: 'overloaded',
+      draft: written,
+    });
+    fireEvent.click(screen.getByTestId('btn-scenario-draft-resume'));
+    answer('ai:scenario-draft', 'ai:scenario-draft:response', {
+      success: false,
+      code: 'AI_NOT_CONFIGURED',
+    });
+    expect(screen.getByTestId('scenario-draft-not-configured')).toBeTruthy();
+    unmount();
+
+    render(page);
+    expect(screen.getByTestId<HTMLTextAreaElement>('scenario-draft-text').value).toBe('A shop');
+    expect(screen.getByTestId<HTMLSelectElement>('scenario-draft-language').value).toBe('fr');
+    expect(screen.getByTestId<HTMLSelectElement>('scenario-draft-org').value).toBe('org-dev');
+    expect(screen.queryByTestId('scenario-draft-not-configured')).toBeNull();
+    fireEvent.click(screen.getByTestId('btn-scenario-draft-resume'));
+    expect(sent('ai:scenario-draft').pop()?.payload).toMatchObject({
+      text: 'A shop',
+      language: 'fr',
+      draft: written,
+    });
+  });
+
+  it('goes on while its page is left: its Stop is there again, then the review of its pack', () => {
+    const onDrafted = vi.fn();
+    const page = <ScenarioDraft orgs={[DEV]} onDrafted={onDrafted} onBack={vi.fn()} />;
+    const first = render(page);
+    fireEvent.change(screen.getByTestId('scenario-draft-text'), { target: { value: 'A shop' } });
+    fireEvent.click(screen.getByTestId('btn-scenario-draft-start'));
+    first.unmount();
+
+    const second = render(page);
+    expect(screen.getByTestId('scenario-draft-busy')).toBeTruthy();
+    expect(screen.getByTestId('btn-scenario-draft-stop')).toBeTruthy();
+    second.unmount();
+    answer('ai:scenario-draft', 'ai:scenario-draft:response', {
+      success: true,
+      pack: RETAIL_ORDERS_PACK,
+    });
+    expect(onDrafted).not.toHaveBeenCalled();
+
+    const third = render(page);
+    expect(onDrafted).toHaveBeenCalledExactlyOnceWith(RETAIL_ORDERS_PACK);
+    third.unmount();
+    // Its review opened: the page starts another draft, from the description it holds.
+    render(page);
+    expect(onDrafted).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId<HTMLTextAreaElement>('scenario-draft-text').value).toBe('A shop');
+    expect(screen.queryByTestId('btn-scenario-draft-resume')).toBeNull();
+  });
+
+  it('keeps no org removed since it was picked', () => {
+    const { unmount } = render(<ScenarioDraft orgs={[DEV]} onDrafted={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('scenario-draft-org'), { target: { value: 'org-dev' } });
+    unmount();
+    mockPostMessage.mockClear();
+    render(<ScenarioDraft orgs={[]} onDrafted={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.getByTestId<HTMLSelectElement>('scenario-draft-org').value).toBe('');
+    expect(sent('seed:scenario:agents')).toEqual([]);
   });
 
   it('keeps the keyboard on what says it drafts, on Stop once pressed, then on what says it stopped, and the same resumed', () => {

@@ -41,7 +41,7 @@ The [MCP server](mcp.md)'s `seed_run` takes a pack as `scenario`, its id or its 
 
 ## Drafting a pack from your own text
 
-With AI on and an Anthropic key stored, **Draft from your own text** writes a pack from your description: a plan first, then one call per topic. What is sent: your text, its email addresses and phone numbers masked first -- **Show the text as it will be sent** shows it --, the language, and, for the org and the agent you pick, the Case picklist values and the agent's topic and action names. Never a record. **Stop** interrupts the call in flight; the topics already written are kept, and the draft goes on from them. A draft is seeded only once it is whole, reviewed and saved.
+With AI on and an Anthropic key stored, **Draft from your own text** writes a pack from your description: a plan first, then one call per topic. What is sent: your text, its email addresses and phone numbers masked first -- **Show the text as it will be sent** shows it --, the language, and, for the org and the agent you pick, the Case picklist values and the agent's topic and action names. Never a record. **Stop** interrupts the call in flight; the topics already written are kept, and **Go on with the draft** writes the others. A draft the provider refused, for want of a key or of a network, keeps them too. It goes on while you are on another page: come back to **Draft from your own text** for its topics, or for the review of its pack. Your description and the topics stay until you close the panel. A draft is seeded only once it is whole, reviewed and saved.
 
 ## Limits
 

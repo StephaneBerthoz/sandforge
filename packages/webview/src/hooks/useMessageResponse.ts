@@ -86,7 +86,7 @@ const FEEDBACK_TIMEOUT_MS = 10_000;
  * Before i18next is initialised — a hook mounted alone in a test — the key is
  * returned, as `t` does for a missing one.
  */
-function requestError(
+export function requestError(
   key: 'bridge.timedOut' | 'bridge.runOutlivedWait' | 'bridge.failed' | 'bridge.rejected',
   options: { request: string; seconds?: number; hours?: number },
 ): string {
@@ -466,6 +466,30 @@ async function refusalSaid(message: string): Promise<string> {
 }
 
 /**
+ * Say a handler's error in the interface language: at once, or as soon as the
+ * words of a refusal no page knows by its code have come.
+ *
+ * @param requestType - The request it answers.
+ * @param errorType - The channel it came on.
+ * @param payload - What it carries.
+ * @param say - Told the words, and the code of the error.
+ */
+export function sayHandlerError(
+  requestType: string,
+  errorType: string,
+  payload: { message?: unknown; code?: unknown; issues?: unknown } | undefined,
+  say: (words: string, code: string | null) => void,
+): void {
+  const { code, words } = handlerErrorWords(requestType, errorType, payload);
+  const asItCame = (): void => say(words, code);
+  const issues = i18n.isInitialized ? payloadIssuesOf(code, payload) : undefined;
+  if (issues) void refusedWords(issues).then((said) => say(said, code), asItCame);
+  else if (words === payload?.message && notInEnglish())
+    void refusalSaid(words).then((said) => say(said, code), asItCame);
+  else asItCame();
+}
+
+/**
  * Return value of the useMessageResponse hook.
  */
 export interface MessageResponseHandler<T> {
@@ -660,22 +684,15 @@ export function useMessageResponse<T>(
           }
           activeRequestId.current = null;
 
-          const { code, words } = handlerErrorWords(requestType, errorType, eventData.payload);
-          const payload = eventData.payload as Record<string, unknown> | undefined;
-          const say = (said: string): void => {
+          sayHandlerError(requestType, errorType, eventData.payload, (said, code) => {
             // A request sent while the words came is the one now waited on.
             if (!mountedRef.current || activeRequestId.current !== null) return;
             setErrorCode(code);
-            setErrorPayload(payload ?? null);
+            setErrorPayload(eventData.payload ?? null);
             setError(said);
             setLoading(false);
             setTimedOut(false);
-          };
-          const issues = i18n.isInitialized ? payloadIssuesOf(code, payload) : undefined;
-          if (issues) void refusedWords(issues).then(say, () => say(words));
-          else if (words === payload?.message && notInEnglish())
-            void refusalSaid(words).then(say, () => say(words));
-          else say(words);
+          });
         };
         window.addEventListener('message', errorListener);
         removeErrorListener = () => window.removeEventListener('message', errorListener);

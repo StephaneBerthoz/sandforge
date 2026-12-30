@@ -14,6 +14,7 @@ vi.mock('../../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
+import { useScenarioDraftKept } from './scenarioDraftKept';
 import { useScenarioDraft } from './useScenarioDraft';
 
 function sent(type: string): Array<BaseMessage & { payload: Record<string, unknown> }> {
@@ -53,7 +54,10 @@ function stoppedDraft(): ScenarioPackDraft {
 }
 
 describe('useScenarioDraft', () => {
-  beforeEach(() => mockPostMessage.mockClear());
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useScenarioDraftKept.setState(useScenarioDraftKept.getInitialState());
+  });
 
   it('asks for the text as it will leave without reaching a model', () => {
     const { result } = renderHook(() => useScenarioDraft());
@@ -88,6 +92,25 @@ describe('useScenarioDraft', () => {
     expect(result.current.partial?.topics[1]).not.toHaveProperty('article');
 
     act(() => result.current.draft({ text: 'An online shop', language: 'en_US', resume: true }));
+    expect(sent('ai:scenario-draft').pop()?.payload.draft).toEqual(stoppedDraft());
+  });
+
+  it.each([
+    ['the key gone', { success: false, code: 'AI_NOT_CONFIGURED', error: 'No key' }],
+    ['the network', { success: false, error: 'Connection error.' }],
+    ['a stop before its first call', { success: false, code: 'CANCELLED' }],
+  ])('still goes on from the topics written, once refused by %s', (_what, refused) => {
+    const { result } = renderHook(() => useScenarioDraft());
+    const goOn = (): void =>
+      act(() => result.current.draft({ text: 'A shop', language: 'en_US', resume: true }));
+    act(() => result.current.draft({ text: 'A shop', language: 'en_US' }));
+    answer({ success: false, code: 'CANCELLED', draft: stoppedDraft() });
+
+    goOn();
+    answer(refused);
+    expect(result.current.partial).toEqual(stoppedDraft());
+
+    goOn();
     expect(sent('ai:scenario-draft').pop()?.payload.draft).toEqual(stoppedDraft());
   });
 
