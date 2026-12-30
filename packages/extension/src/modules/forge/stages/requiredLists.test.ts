@@ -4,6 +4,7 @@ import type { RecordTypePicklists } from '../../../core/metadata/recordTypePickl
 import {
   RequiredLists,
   asLastLeft,
+  emptiedSince,
   givenIn,
   isGiven,
   wantedOfALeftOut,
@@ -161,7 +162,9 @@ describe('the value a record goes in with in place of the one its list refused',
       decide(takes, refused({ Family__c }), { fields: dependent });
     expect(await ofA('Boat')).toEqual(['High']);
     expect(await ofA('Car')).toBeUndefined();
-    expect(await ofA(undefined)).toBeUndefined();
+    // Of one the target does not name, or none, it says nothing: any of the type's may do.
+    expect(await ofA('Plane')).toEqual(['Low']);
+    expect(await ofA(undefined)).toEqual(['Low']);
   });
 
   it('is given in every field the record lacks, or in none', async () => {
@@ -307,5 +310,71 @@ describe('a record a check gave the first of a field’s list, before it is writ
       expect(records).toEqual([{ Kind__c: 'Low' }]);
       expect(changes).toEqual([[first()]]);
     }
+  });
+});
+
+describe('a picklist the target requires and a run emptied', () => {
+  const COUNTRY: ListedField = { name: 'Country__c', picklistValues: ['France', 'Spain'] };
+  const REGION: ListedField = {
+    name: 'Region__c',
+    picklistValues: ['Brittany', 'Galicia'],
+    controllerName: 'Country__c',
+  };
+  const taken = async (): Promise<RecordTypePicklists> =>
+    new Map([
+      ['Country__c', { values: ['Spain'], defaultValue: null }],
+      [
+        'Region__c',
+        {
+          values: ['Brittany', 'Galicia'],
+          defaultValue: null,
+          allowedByControllingValue: new Map([['Spain', new Set(['Galicia'])]]),
+        },
+      ],
+    ]);
+  /** Records whose fields a run emptied after `held`, given their values in a target that answers `reads`. */
+  const filled = async (
+    held: Record<string, unknown>[],
+    reads: ConstructorParameters<typeof RequiredLists>[0],
+    type?: { id: string; developerName: string },
+  ) => {
+    const records = held.map((record) => ({ ...record }));
+    const emptied = emptiedSince(records, ['Country__c', 'Region__c']);
+    for (const record of records) for (const key of Object.keys(record)) record[key] = null;
+    await new RequiredLists(reads).fillEmptied('Visit__c', records, emptied, () => type, [
+      REGION,
+      COUNTRY,
+    ]);
+    return records;
+  };
+
+  it('takes the first value the record type allows, one that goes with the list that controls it', async () => {
+    const recordTypePicklists = vi.fn(taken);
+    const retail = { id: RETAIL, developerName: 'Retail' };
+
+    expect(
+      await filled(
+        [{ Region__c: 'Brittany', country__c: 'France', Name: 'A' }],
+        { recordTypePicklists },
+        retail,
+      ),
+    ).toEqual([{ Region__c: 'Galicia', country__c: 'Spain', Name: null }]);
+    expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Visit__c', RETAIL);
+  });
+
+  it('takes the first of its list where the target does not say, whatever the value read', async () => {
+    expect(await filled([{ Country__c: 'France' }, { Country__c: 'Spain' }], {})).toEqual([
+      { Country__c: 'France' },
+      { Country__c: 'France' },
+    ]);
+  });
+
+  it('is left empty when it held nothing before, and asks the target nothing for it', async () => {
+    const recordTypePicklists = vi.fn(taken);
+
+    expect(
+      await filled([{ Country__c: null }, { Country__c: '' }, {}], { recordTypePicklists }),
+    ).toEqual([{ Country__c: null }, { Country__c: null }, {}]);
+    expect(recordTypePicklists).not.toHaveBeenCalled();
   });
 });

@@ -3120,7 +3120,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const redactTexts = await this.oneLineTexts?.take(objectApiName, rows);
     const { describeFields, anonymizer } = this.deps;
     const onTarget = await onTheTargetsUniqueFields(rules, objectApiName, describeFields);
-    anonymizer.anonymize(rows, onTarget, objectApiName);
+    await this.picklists.anonymizedWith(objectApiName, rows, this.recordTypeMappings, () => {
+      anonymizer.anonymize(rows, onTarget, objectApiName);
+    });
     await this.neutralizeContactPoints(objectApiName, rows);
     redactTexts?.();
     wroteOver();

@@ -161,6 +161,7 @@ describe('the lists the target requires a value of', () => {
     field: Partial<Omit<typeof list, 'picklistValues'>> & {
       picklistValues?: Array<string | { value: string; active: boolean }>;
       controllerName?: string;
+      type?: string;
     },
   ) => targetWriteFieldsOf({ name: 'Asset__c', fields: [{ ...list, ...field }] }).requiredLists;
   const kind = (picklistValues: string[], controllerName?: string) =>
@@ -175,6 +176,8 @@ describe('the lists the target requires a value of', () => {
     expect(requiredLists({})).toEqual(kind(['Low', 'High']));
     expect(requiredLists({ picklistValues: ['High', 'Low'] })).toEqual(kind(['High', 'Low']));
     expect(requiredLists({ controllerName: 'Tier__c' })).toEqual(kind(['Low', 'High'], 'Tier__c'));
+    // One that takes any other value has a list too, for a value the run empties.
+    expect(requiredLists({ restrictedPicklist: false })).toEqual(kind(['Low', 'High']));
   });
 
   it('come with the values in use of every restricted list the user may set, required or not', () => {
@@ -189,7 +192,7 @@ describe('the lists the target requires a value of', () => {
   it.each([
     ['may stay empty', { nillable: true }],
     ['the target fills by default', { defaultedOnCreate: true }],
-    ['takes any value', { restrictedPicklist: false }],
+    ['holds no list', { restrictedPicklist: false, type: 'string' }],
     ['the user may not set', { createable: false }],
     ['lists no value in use', { picklistValues: [{ value: 'Retired', active: false }] }],
   ])('are none for a field that %s', (_what, field) => {

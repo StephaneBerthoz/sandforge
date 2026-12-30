@@ -140,6 +140,52 @@ describe('readRequiredInTarget', () => {
     );
   });
 
+  it('names no picklist the framework empties, which takes a value of its list, unless the target lists none', async () => {
+    const lists = ['Gender__c', 'Country__c', 'Region__c'];
+    const org = planOf(
+      { Account: ACCOUNTS.map((row) => ({ ...row, Gender__c: 'F', Country__c: 'FR' })) },
+      [],
+      {
+        has: lists.map(
+          (name) =>
+            ({
+              name,
+              type: 'picklist',
+              nillable: true,
+              referenceTo: [],
+            }) as unknown as LargeOrgField,
+        ),
+        rules: lists.map((fieldApiName) => ({
+          objectApiName: 'Account',
+          fieldApiName,
+          method: 'nullify',
+        })),
+      },
+    );
+    const listed = (
+      name: string,
+      ...picklistValues: Array<{ value: string; active: boolean }>
+    ) => ({
+      ...ONLY,
+      name,
+      type: 'picklist',
+      picklistValues,
+    });
+
+    const { list } = await read(org, {
+      Account: [
+        listed('Gender__c', { value: 'X', active: true }),
+        listed('Country__c', { value: 'FR', active: false }),
+        listed('Region__c'),
+      ],
+    });
+
+    expect(list.fields.map(({ field, reason }) => [field, reason])).toEqual([
+      ['Country__c', 'emptied'],
+      ['Region__c', 'emptied'],
+    ]);
+  });
+
   it('names a lookup the target requires at an object written later, which requires its own record first', async () => {
     const lookup = (name: string): TargetField => ({ ...ONLY, name, type: 'reference' });
     const rows = {

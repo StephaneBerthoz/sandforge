@@ -255,7 +255,8 @@ import {
 } from './syncPrices.js';
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
-import { RequiredLists } from '../forge/stages/requiredLists.js';
+import { emptiedSince, RequiredLists } from '../forge/stages/requiredLists.js';
+import { fillEmptiedLists } from './emptiedLists.js';
 import { valuesNotListed } from './valuesNotListed.js';
 import {
   contactPointsOfResult,
@@ -5718,6 +5719,8 @@ export class SyncOrchestrator {
         run.gateReads,
         run.earlierLinked,
         run.anonymizer,
+        undefined,
+        run.recordTypes,
       ),
       run,
       true,
@@ -6596,6 +6599,7 @@ export class SyncOrchestrator {
         run.earlierLinked,
         run.anonymizer,
         run.emailTasks?.isTasks(objectConfig) ? run.emailTasks.writtenFirst : undefined,
+        run.recordTypes,
       ),
       run,
       false,
@@ -7638,6 +7642,8 @@ export class SyncOrchestrator {
    *   those they linked rather than copied ({@link RunContext.earlierLinked}).
    * @param writtenFirst - The records this run wrote already, out of the
    *   object's turn, by the first fifteen characters of their id: left out.
+   * @param recordTypes - The record types of both orgs matched, asked for a
+   *   record the anonymization leaves without a picklist the target requires.
    */
   private async prepare(
     config: SyncConfig,
@@ -7649,6 +7655,7 @@ export class SyncOrchestrator {
     linked?: EarlierCopies,
     anonymizer?: SyncRunAnonymizer,
     writtenFirst?: ReadonlySet<string>,
+    recordTypes?: RunContext['recordTypes'],
   ): Promise<PreparedObject> {
     // What the gate read of the object, taken once: see `GateReads`.
     const atTheGate = asked ? undefined : gateReads?.get(objectConfig.objectApiName);
@@ -7752,6 +7759,7 @@ export class SyncOrchestrator {
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
         : null;
       await anonymizer.namesFor(objectConfig, target, mapped, sourceRecords);
+      const emptied = emptiedSince(mapped, target?.requiredLists?.keys() ?? []);
       unsure = anonymizer.anonymize(
         objectConfig,
         target,
@@ -7759,6 +7767,14 @@ export class SyncOrchestrator {
         mapped,
         sourceRecords,
       );
+      await fillEmptiedLists({
+        objectApiName: objectConfig.objectApiName,
+        rows: mapped,
+        emptied,
+        target,
+        lists: new RequiredLists(this.deps.refusalReads),
+        recordTypes,
+      });
       anonymizer.noteLeftOut(objectConfig, encryptedLeftOut, mapped);
     }
     const mappedRecords = mapped.map((record) =>

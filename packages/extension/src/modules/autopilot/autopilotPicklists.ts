@@ -43,7 +43,12 @@ import {
   type PicklistChange,
 } from '../forge/stages/RecordTypePicklists.js';
 import { defaultTypeOf } from '../forge/stages/refusalReads.js';
-import { RequiredLists, type LeftOut, type TypeOfARecord } from '../forge/stages/requiredLists.js';
+import {
+  emptiedSince,
+  RequiredLists,
+  type LeftOut,
+  type TypeOfARecord,
+} from '../forge/stages/requiredLists.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
 import { logger } from '../../logger.js';
 
@@ -263,23 +268,59 @@ export class AutopilotPicklists {
       ),
     );
     if (sets.fields.some(({ name }) => name === RECORD_TYPE)) {
-      const written = new Map((recordTypeMappings ?? []).map((type) => [type.sourceId, type]));
       await this.lists.asTheirTypeTakes(
         objectApiName,
         records,
         changes,
-        async (index) => {
-          const type = written.get(String(read[index][RECORD_TYPE]));
-          return type
-            ? { id: type.targetId, developerName: type.developerName }
-            : this.givenTypeOf(objectApiName);
-        },
+        this.typesOf(objectApiName, recordTypeIdOf, recordTypeMappings),
         sets.fields,
       );
     }
     records.forEach((record, index) => {
       if (changes[index].length > 0) this.changes.set(record, changes[index]);
     });
+  }
+
+  /**
+   * Run the anonymization of a page of records, then give each a value in the
+   * picklists it emptied that the target requires: the first its record type
+   * takes, the same for every record of the type (`requiredLists.ts`). Left
+   * empty, a gender or a country cost the record, and what hangs from it.
+   */
+  async anonymizedWith(
+    objectApiName: string,
+    records: readonly Record<string, unknown>[],
+    recordTypeMappings: readonly RecordTypeMapping[] | undefined,
+    anonymize: () => void,
+  ): Promise<void> {
+    const sets = await this.setsOf(objectApiName);
+    const required = [...(sets?.picklistFields ?? [])].flatMap(([name, field]) =>
+      field.required && !NOT_CHECKED.has(name) ? [name] : [],
+    );
+    const emptied = emptiedSince(records, required);
+    anonymize();
+    await this.lists.fillEmptied(
+      objectApiName,
+      records,
+      emptied,
+      this.typesOf(objectApiName, (index) => records[index][RECORD_TYPE], recordTypeMappings),
+      sets?.fields ?? [],
+    );
+  }
+
+  /** The target's type each record goes in with, by its place: the source's mapped, or the one it is given. */
+  private typesOf(
+    objectApiName: string,
+    recordTypeIdOf: (index: number) => unknown,
+    recordTypeMappings: readonly RecordTypeMapping[] | undefined,
+  ): (index: number) => Promise<TypeOfARecord | undefined> {
+    const mapped = new Map((recordTypeMappings ?? []).map((type) => [type.sourceId, type]));
+    return async (index) => {
+      const type = mapped.get(String(recordTypeIdOf(index)));
+      return type
+        ? { id: type.targetId, developerName: type.developerName }
+        : this.givenTypeOf(objectApiName);
+    };
   }
 
   /** What {@link settle} changed of a record. */

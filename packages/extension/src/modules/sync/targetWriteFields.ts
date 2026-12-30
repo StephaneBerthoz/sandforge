@@ -21,6 +21,7 @@ import { checkboxLabelOf } from '../forge/describeBounds.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import type { ListedField } from '../forge/stages/requiredLists.js';
 import { isNotFound } from '../forge/ForgeMetadataDiff.js';
+import { takesOneOfItsList } from '../dataops/requiredValues.js';
 import { selectedFieldsOf } from '../migration/sfdmuQuery.js';
 import { MOVES_ITS_SOURCE } from './FieldMapping.js';
 
@@ -103,10 +104,10 @@ export interface TargetWriteFields {
    */
   undeletable?: false;
   /**
-   * Each restricted picklist the target requires of a record it creates and
-   * gives no value of itself, with the values its list takes: a record whose
-   * own the list refuses goes in with one of them (`requiredLists.ts`). Absent
-   * when there is none.
+   * Each picklist the target requires of a record it creates and gives no
+   * value of itself, with the values its list holds: a record whose own the
+   * list refuses, or the run's anonymization empties, goes in with one of them
+   * (`requiredLists.ts`). Absent when there is none.
    */
   requiredLists?: ReadonlyMap<string, ListedField>;
   /**
@@ -189,19 +190,20 @@ function fieldInfoOf(field: DescribedField, set: boolean): FieldInfo {
 }
 
 /** See {@link TargetWriteFields.listedValues} and {@link TargetWriteFields.requiredLists}. */
-function restrictedListsOf(
+function listsOf(
   fields: readonly DescribedField[],
 ): Pick<TargetWriteFields, 'requiredLists' | 'listedValues'> {
   const lists = new Map<string, ReadonlySet<string>>();
   const required = new Map<string, ListedField>();
   for (const field of fields) {
-    if (field.restrictedPicklist !== true) continue;
+    const restricted = field.restrictedPicklist === true;
+    if (!restricted && !takesOneOfItsList(field.type ?? '')) continue;
     if (field.createable !== true && field.updateable !== true) continue;
     const listed = (field.picklistValues ?? [])
       .filter((each) => typeof each === 'string' || each.active !== false)
       .map((each) => (typeof each === 'string' ? each : each.value));
     if (listed.length === 0) continue;
-    lists.set(field.name, new Set(listed));
+    if (restricted) lists.set(field.name, new Set(listed));
     if (field.createable !== true || field.nillable !== false) continue;
     if (field.defaultedOnCreate === true) continue;
     const { name, controllerName } = field;
@@ -293,7 +295,7 @@ export function targetWriteFieldsOf(
       ? { deletedWith: lookupsThat('cascadeDelete'), heldBy: lookupsThat('restrictedDelete') }
       : {}),
     ...(described.undeletable === false ? { undeletable: false as const } : {}),
-    ...restrictedListsOf(described.fields),
+    ...listsOf(described.fields),
     ...(keyPrefixes ? { keyPrefixes } : {}),
   };
 }

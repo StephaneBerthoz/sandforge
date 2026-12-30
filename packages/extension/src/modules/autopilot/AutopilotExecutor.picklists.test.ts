@@ -259,6 +259,32 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
     );
   });
 
+  it('gives a required picklist the framework empties the first value of its list, whatever it held, and counts it nowhere as a value refused', async () => {
+    const { target, result } = await copy(
+      ['Case'],
+      new RestrictedLists({ 'Case.Level__c': ['High', 'Low'] }, ['Case.Level__c']),
+      {
+        Case: [
+          field('Subject'),
+          field('Level__c', 'picklist', list(['High', 'Low'], { nillable: false })),
+        ],
+      },
+      { ...rows(), Case: [{ ...rows()['Case'][0], Level__c: 'Low' }] },
+      {
+        anonymizer: {
+          anonymize: (records: Record<string, unknown>[]) => {
+            for (const record of records) record['Level__c'] = null;
+            return records;
+          },
+        } as unknown as SmartAnonymizer,
+      },
+    );
+
+    expect(target.tables['Case']).toMatchObject([{ Subject: 'Broken', Level__c: 'High' }]);
+    expect(result.objectOutcomes?.['Case']).toMatchObject({ written: 1, failed: 0 });
+    expect(result.objectOutcomes?.['Case']).not.toHaveProperty('picklistValuesChanged');
+  });
+
   it('refuses a record for a required field whose list holds nothing in the target, and says which', async () => {
     const { result } = await copy(
       ['Case', 'EmailMessage'],

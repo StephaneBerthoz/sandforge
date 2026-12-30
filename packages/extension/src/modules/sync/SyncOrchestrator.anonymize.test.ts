@@ -414,31 +414,50 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     expect(written[0][0].Email).toBe('qa@example.com');
   });
 
-  it('empties a country picklist the org requires, and keeps the value of its list a constant writes there', async () => {
+  it('gives a country picklist the org requires the first value of its list, and keeps the one a constant writes there', async () => {
     const required = targetWriteFieldsOf({
       name: 'Contact',
       fields: [
         { name: 'LastName', type: 'string', createable: true, length: 80 },
-        { name: 'Home_Country__c', type: 'picklist', createable: true, nillable: false },
+        {
+          name: 'Home_Country__c',
+          type: 'picklist',
+          createable: true,
+          nillable: false,
+          picklistValues: ['Italy', 'Spain', 'France'],
+        },
         { name: 'Ext_Id__c', type: 'string', createable: true, length: 20 },
       ],
     });
-    const run = async (fieldMappings: SyncObjectConfig['fieldMappings']) => {
-      const { orchestratorDeps, written } = deps(inMode('everything'));
-      await new SyncOrchestrator({
+    const over = (held: Array<Record<string, unknown>> = []) => {
+      const { orchestratorDeps, written } = deps(inMode('everything'), held);
+      const orchestrator = new SyncOrchestrator({
         ...orchestratorDeps,
         querySource: vi.fn(async () => [
           { Id: fakeId('003', 1), LastName: 'Roe', Home_Country__c: 'France', Ext_Id__c: 'C-1' },
         ]),
         describeTargetFields: vi.fn(async () => required),
-      }).execute(config({ objects: [objectConfig({ fieldMappings })] }));
+      });
+      return { orchestrator, written };
+    };
+    const run = async (fieldMappings: SyncObjectConfig['fieldMappings']) => {
+      const { orchestrator, written } = over();
+      await orchestrator.execute(config({ objects: [objectConfig({ fieldMappings })] }));
       return written[0][0].Home_Country__c;
     };
 
-    expect(await run([])).toBeNull();
+    expect(await run([])).toBe('Italy');
     expect(
       await run([{ sourceField: 'Spain', targetField: 'Home_Country__c', type: 'constant' }]),
     ).toBe('Spain');
+
+    // The value an earlier run gave the target's copy is no conflict of a later one.
+    const { orchestrator, written } = over();
+    await orchestrator.execute(config());
+    const later = await over(written[0]).orchestrator.simulate(
+      config({ direction: 'bidirectional', conflictStrategy: 'target_wins' }),
+    );
+    expect(later.objects[0].conflicts).toBe(0);
   });
 
   it('finds no conflict in a bidirectional run whose target holds the pseudonyms of an earlier run', async () => {

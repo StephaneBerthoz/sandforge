@@ -112,6 +112,24 @@ export function isGiven(left: readonly LeftOut[], field: string): boolean {
   return left.some((each) => isSame(each.field, field) && each.replacedWith !== undefined);
 }
 
+const isHeld = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
+
+/**
+ * Of the picklists `lists` names, those each record holds a value in now and
+ * no longer does once asked, by its place: what a run emptied in between.
+ */
+export function emptiedSince(
+  records: readonly Readonly<Record<string, unknown>>[],
+  lists: Iterable<string>,
+): (index: number) => string[] {
+  const named = new Set([...lists].map((name) => name.toLowerCase()));
+  if (named.size === 0) return () => [];
+  const held = records.map((record) =>
+    Object.keys(record).filter((key) => named.has(key.toLowerCase()) && isHeld(record[key])),
+  );
+  return (index) => (held[index] ?? []).filter((key) => !isHeld(records[index][key]));
+}
+
 /** The value each of these fields went in with in place of its own; none went without. */
 export function givenIn(left: readonly LeftOut[]): Record<string, string> {
   return Object.fromEntries(
@@ -254,6 +272,56 @@ export class RequiredLists {
     }
   }
 
+  /**
+   * Give each record the first value its record type takes in each picklist the
+   * target requires and the run's anonymization emptied — a gender, a country:
+   * left empty, the target refused the record for it. No value can be made up,
+   * a list takes its own alone, and one drawn from the value read would say
+   * something of it: every record of a type takes the same. Changes `records`
+   * in place; a list with no value to give leaves its field empty, which the
+   * target names in refusing the record.
+   *
+   * @param emptied - The fields so emptied of each record, by its place ({@link emptiedSince}).
+   * @param typeOf - The type a record goes in with, by its place; none known,
+   *   the one the target gives a record that names none.
+   */
+  async fillEmptied(
+    objectApiName: string,
+    records: readonly Record<string, unknown>[],
+    emptied: (index: number) => readonly string[],
+    typeOf: (index: number) => TypeOfARecord | undefined | Promise<TypeOfARecord | undefined>,
+    fields: readonly ListedField[],
+  ): Promise<void> {
+    const sent = new Map<number, { fields: readonly string[]; as: Record<string, unknown> }>();
+    for (const [index, record] of records.entries()) {
+      const empty = emptied(index);
+      if (empty.length === 0) continue;
+      const id = (await typeOf(index))?.id;
+      sent.set(index, { fields: empty, as: { ...record, [RECORD_TYPE]: id } });
+    }
+    await this.readFor(
+      objectApiName,
+      [...sent.values()].map(({ as }) => as),
+      fields,
+    );
+    for (const [index, { fields: empty, as }] of sent) {
+      // The one that controls a list before it: which values go with its own.
+      const filled = new Set<string>();
+      const fill = (field: string): void => {
+        if (filled.has(field)) return;
+        filled.add(field);
+        const controller = this.describedOf(objectApiName, field)?.controllerName;
+        const above = controller && empty.find((name) => isSame(name, controller));
+        if (above) fill(above);
+        const value = this.valueFor(objectApiName, as, field, undefined);
+        if (value === undefined) return;
+        as[field] = value;
+        records[index][field] = value;
+      };
+      for (const field of empty) fill(field);
+    }
+  }
+
   /** Read what the record types of `payloads` take, each once. */
   async readFor(
     objectApiName: string,
@@ -360,6 +428,9 @@ function takenOf(
 ): readonly string[] {
   const controller = described?.controllerName;
   if (!allowedByControllingValue || !controller) return values;
-  const allowed = allowedByControllingValue.get(String(payload[controller] ?? ''));
-  return values.filter((value) => allowed?.has(value));
+  // A controlling value the target does not name, or none at all, says nothing
+  // of the others: the record type's values stand, as they are checked by.
+  const held = Object.keys(payload).find((name) => isSame(name, controller));
+  const allowed = allowedByControllingValue.get(String((held && payload[held]) ?? ''));
+  return allowed ? values.filter((value) => allowed.has(value)) : values;
 }

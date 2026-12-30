@@ -36,6 +36,7 @@ import type {
   ExecutionPlan,
 } from '@sandforge/shared';
 import { isPersonAccountField } from '../../core/common/platformRecords.js';
+import { takesOneOfItsList } from '../dataops/requiredValues.js';
 import { inFlight } from '../forge/TargetAutomationReader.js';
 import type { DescribedTargetField } from './autopilotPicklists.js';
 import { mayBeEmpty, readEmptyInSource, type FieldToCount } from './emptyInSource.js';
@@ -115,10 +116,11 @@ function namesRecordsWrittenLater(
  *
  * The run sends what the source answers under the target's own names, so a
  * field is written when the source describes one of that name; one the
- * framework empties goes in empty, and so does a lookup at records written
- * later. The run writes first what the target requires, so such a lookup is
- * left where a cycle requires one the other way too, which no order fills. A
- * person account's field (`…__pc`) is asked of person accounts alone.
+ * framework empties goes in empty, but for a picklist, which takes a value of
+ * its list, and so does a lookup at records written later. The run writes first
+ * what the target requires, so such a lookup is left where a cycle requires one
+ * the other way too, which no order fills. A person account's field (`…__pc`)
+ * is asked of person accounts alone.
  *
  * @param order - The objects of the plan that hold records, in the order the run writes them.
  */
@@ -143,7 +145,7 @@ function missingOf(
   );
   const missing: AutopilotRequiredField[] = [];
   const written: FieldToCount[] = [];
-  for (const { name, type, createable, nillable, defaultedOnCreate } of target) {
+  for (const { name, type, createable, nillable, defaultedOnCreate, picklistValues } of target) {
     if (createable !== true || nillable !== false || defaultedOnCreate === true) continue;
     const personAccountsOnly = objectApiName === ACCOUNT && isPersonAccountField(name);
     if (personAccountsOnly && persons === 0) continue;
@@ -153,9 +155,12 @@ function missingOf(
       ...(personAccountsOnly ? { personAccountsOnly: true as const } : {}),
     };
     const sourced = inSource.get(name);
+    // Emptied, a picklist takes the first value of its list the target allows.
+    const given =
+      takesOneOfItsList(field.type) && picklistValues?.some(({ active }) => active !== false);
     const reason = !sourced
       ? 'notInSource'
-      : emptied.has(name)
+      : emptied.has(name) && !given
         ? 'emptied'
         : namesRecordsWrittenLater(objectApiName, name, order, graph.edges)
           ? 'requiredCycle'
