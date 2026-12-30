@@ -180,6 +180,17 @@ describe('OthersMeanwhile: what others changed', () => {
     expect(names()).toEqual([['Account'], ['User'], ['Account']]);
   });
 
+  it('is none of a record stamped anew under the date of a change its first read had found, by the overlap of the reads', async () => {
+    const { others, rows, deleted } = watching();
+    rows.Account = [change(1, COLLEAGUE, -3 * 3_600), change(2, COLLEAGUE, -299)];
+
+    await deleted('Contact');
+
+    expect(others.changeOf(id('001', 1))).toBeUndefined();
+    // A transaction still open as that read went dates its changes before it.
+    expect(others.changeOf(id('001', 2))).toEqual({ at: BEGAN - 299_000, by: COLLEAGUE });
+  });
+
   it('is not asked while no user of the act is known: every change would read as someone else’s', async () => {
     const { deleted, asked } = watching({ own: async () => [] });
     await deleted('Contact');

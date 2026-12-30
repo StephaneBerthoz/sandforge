@@ -287,6 +287,58 @@ describe('a rewind that signs anew a record a colleague changes as it goes', () 
     ]);
   });
 
+  describe('stamped anew under the date of a change hours old, a roll-up recalculated say', () => {
+    const LOCKED = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'Name is locked' };
+
+    /** Its rewind, of an account a colleague renamed three hours before the preview, which the org locked. */
+    async function renamedHoursBefore(): Promise<{ t: Taken; previewId: string }> {
+      const t = await taken(accountsWithOpportunities);
+      clock.now = SINCE;
+      t.org.edit('Account', account(3), { Name: 'Renamed' }, COLLEAGUE);
+      t.org.trash('Opportunity', opportunity(1));
+      clock.now += 3 * 3_600_000;
+      const { previewId } = await previewed(t);
+      t.org.refuseUpdate.set(account(3), LOCKED);
+      beforeItReadsWhatOthersChanged(t, () => {
+        heldBy(t, 3).SystemModstamp = new Date(clock.now).toISOString();
+      });
+      return { t, previewId };
+    }
+
+    it('says why the org refused the account its values, and not that someone changed it as the rewind ran', async () => {
+      const { t, previewId } = await renamedHoursBefore();
+
+      const result = ranOf(await rewound(t, previewId));
+
+      expect(result.residual).toEqual([
+        {
+          objectApiName: 'Account',
+          reason: 'refused',
+          count: 1,
+          ids: [account(3)],
+          message: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Name is locked',
+        },
+      ]);
+      expect(result.status).toBe('partial');
+    });
+
+    it('gives it its values in the second pass, when the org takes them by then', async () => {
+      const { t, previewId } = await renamedHoursBefore();
+      const update = t.org.update.bind(t.org);
+      t.org.update = async (...sent) => {
+        const answer = await update(...sent);
+        t.org.refuseUpdate.delete(account(3));
+        return answer;
+      };
+
+      const result = ranOf(await rewound(t, previewId));
+
+      expect(heldBy(t, 3).Name).toBe('Account 3');
+      expect(result.residual).toEqual([]);
+      expect(result.status).toBe('success');
+    });
+  });
+
   it('leaves the accounts, with why, when the org will not say what others changed in them', async () => {
     const t = await taken(accountsWithOpportunities);
     clock.now = SINCE;

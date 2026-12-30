@@ -281,7 +281,7 @@ export class OthersMeanwhile implements OthersChanges {
       for (const [place, answer] of answers.entries()) {
         const name = asked[place];
         if ('rows' in answer) {
-          await this.take(answer.rows, own);
+          await this.take(answer.rows, own, since);
           this.from.set(name, at - ASKED_AGAIN_MS);
         } else {
           failed.push(name);
@@ -308,13 +308,18 @@ export class OthersMeanwhile implements OthersChanges {
     };
   }
 
-  /** Keep what `rows` say others changed, what the platform's own users did left out. */
-  private async take(rows: readonly Row[], own: ReadonlySet<string>): Promise<void> {
+  /**
+   * Keep what `rows` say others changed since the act first read the records,
+   * what the platform's own users did left out. One stamped anew under the
+   * date of a change from before that read, a roll-up recalculated say, holds
+   * no other: that read found it.
+   */
+  private async take(rows: readonly Row[], own: ReadonlySet<string>, since: number): Promise<void> {
     const theirs = rows.flatMap(({ Id: id, LastModifiedDate: date, LastModifiedById: by }) => {
       const at = Date.parse(String(date ?? ''));
       // The org names who last changed each record it dates.
       if (typeof id !== 'string' || typeof by !== 'string' || !Number.isFinite(at)) return [];
-      if (own.has(keyOf(by))) return [];
+      if (own.has(keyOf(by)) || at < since - ASKED_AGAIN_MS) return [];
       if (this.options.known?.(id, at) === true) return [];
       if (at <= (this.changes.get(keyOf(id))?.at ?? Number.NEGATIVE_INFINITY)) return [];
       return [{ id, change: { at, by } }];
