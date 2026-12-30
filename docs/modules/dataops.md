@@ -2850,8 +2850,8 @@ refused (`STAGING_UNCONFIRMED`, exit `1`, nothing deleted) unless the line gives
 `--accept-staging`, and its dry run says so.
 
 A contact someone changes while the cleanup's delete of it waits out a broken
-connection stays, counted refused. So does its account, which would take it
-along: the cleanup counts it `kept`, says why, and exits `3`. When Salesforce
+connection stays, counted refused. So does its account, whose delete would
+delete it too: the cleanup counts it `kept`, says why, and exits `3`. When Salesforce
 does not say what the contact hangs from, nothing more is deleted.
 
 A delete takes **at most 1,000 records at a time** (stale records the oldest

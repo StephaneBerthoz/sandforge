@@ -104,7 +104,7 @@ export class KeptAbove {
         } catch (err: unknown) {
           this.why =
             `Kept: the org did not say what the ${objectApiName} records that stay in it hang from ` +
-            `(${extractErrorMessage(err)}), and deleting these could take them along. Run the same ` +
+            `(${extractErrorMessage(err)}), and deleting these could delete them too. Run the same ` +
             'again to have it read again.';
           return;
         }

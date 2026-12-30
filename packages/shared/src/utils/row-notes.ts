@@ -55,6 +55,8 @@ const REFORMED = 'with another form of (?<fields>.+?) that reaches no one';
 const VALUES = 'with (?<values>.+? set to ".*")';
 const NOT_AGAIN_FORMED =
   'it was not sent again under another form, which would have got it past that check\\.';
+const CHANGED_MEANWHILE =
+  'This record was changed in the org before its call could go again: it was ';
 const UNANSWERED = 'The call was sent and its answer never came back: ';
 
 const NOTES: readonly Note[] = [
@@ -232,8 +234,29 @@ const NOTES: readonly Note[] = [
   {
     key: 'common.rowNote.changedMeanwhile',
     said: ending(
-      'This record was changed in the org while the connection was down: it was left as it is\\. ' +
-        'Set there what the run was to give it, if it still lacks it\\.',
+      `${CHANGED_MEANWHILE}left as it is\\. Set there what the run was to give it, if it still ` +
+        'lacks it\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.notDeletedMeanwhile',
+    said: ending(
+      `${CHANGED_MEANWHILE}not deleted\\. Look at what changed, and delete it if it is to go\\.`,
+    ),
+  },
+  {
+    key: 'common.rowNote.leftInBinMeanwhile',
+    said: ending(
+      'This record was deleted again in the org before its call could go again: it was left in ' +
+        'the recycle bin\\. Bring it back from there if it is to come back\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.mayHoldTheValues',
+    said: ending(
+      'The answer to the update of this record was lost, and the record was changed in the org ' +
+        'before the update could go again: the values of the run may have gone in before that ' +
+        'change\\. Look at the record, and set there what it still lacks\\.',
     ),
   },
   {

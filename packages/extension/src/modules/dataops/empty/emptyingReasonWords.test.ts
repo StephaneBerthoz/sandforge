@@ -17,6 +17,8 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
 ];
 
 const HANDED = 'Not deleted for good: the job was not handed over — ';
+const UNREAD =
+  'Not deleted for good: whether someone changed it since its delete first went could not be read — ';
 const FIRST =
   '2 relation(s) of contacts to other accounts were deleted first: Salesforce refuses an ' +
   'account while one of its contacts is related to another.';
@@ -28,6 +30,7 @@ const ANOTHER =
 const IN_PLACE: ReadonlyArray<
   readonly [said: string, key: string, file: string, pieces: readonly string[]]
 > = [
+  [`${UNREAD}reset`, 'changedUnread', 'core/removal/deleteRecords.ts', [UNREAD]],
   [`${HANDED}reset`, 'jobNotHandedOver', 'core/removal/deleteRecords.ts', [HANDED]],
   [
     `${FIRST} Undo does not bring them back.`,

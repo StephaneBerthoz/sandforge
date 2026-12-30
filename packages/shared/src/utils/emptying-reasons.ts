@@ -39,6 +39,11 @@ const REASONS: readonly SaidReason[] = [
     'Not deleted for good: the job was not handed over — {{why}}',
   ],
   [
+    'dataopsEmpty.said.changedUnread',
+    'Not deleted for good: whether someone changed it since its delete first went could not be ' +
+      'read — {{why}}',
+  ],
+  [
     'dataopsEmpty.said.hardUnavailable',
     'Records cannot be deleted for good through this connection: nothing was sent.',
   ],

@@ -111,6 +111,7 @@ const FORGE = 'modules/forge/ForgeRunRemoval.ts';
 const RESTORE = 'modules/sync/SyncRunRestore.ts';
 const DRAFTS = 'core/removal/recordsToDraft.ts';
 const PASS = 'core/removal/deletePass.ts';
+const ABOVE = 'core/removal/keptAbove.ts';
 /** Where a removal makes again the relations of contacts to other accounts. */
 const AGAIN_FILE = 'modules/sync/relationsMadeAgain.ts';
 const RELATIONS = 'relation(s) of contacts to other accounts were deleted first: ';
@@ -179,6 +180,23 @@ const IN_PLACE: ReadonlyArray<
     'changersUnread',
     FORGE,
     ['Who changed them since the run could not be read: '],
+  ],
+  [
+    'Kept: Case, Task records that stay hang from them, and the org deletes such records along.',
+    'heldByLeft',
+    ABOVE,
+    ['Kept: ', ' records that stay hang from them, and the org deletes such records along.'],
+  ],
+  [
+    'Kept: the org did not say what the Task records that stay in it hang from (reset), and ' +
+      'deleting these could delete them too. Run the same again to have it read again.',
+    'aboveUnread',
+    ABOVE,
+    [
+      'Kept: the org did not say what the ',
+      ' records that stay in it hang from (',
+      '), and deleting these could delete them too. Run the same again to have it read again.',
+    ],
   ],
   ['The org gave a record without its Id.', 'recordNoId', 'modules/forge/everyDependent.ts', []],
   [

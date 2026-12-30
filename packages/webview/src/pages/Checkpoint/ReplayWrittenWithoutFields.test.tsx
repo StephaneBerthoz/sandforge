@@ -46,7 +46,9 @@ describe('ReplayWrittenWithoutFields', () => {
     );
 
     expect(
-      screen.getByRole('region', { name: 'Refused by the target org on a field, then written again' }),
+      screen.getByRole('region', {
+        name: 'Refused by the target org on a field, then written again',
+      }),
     ).toBeDefined();
     expect(
       screen

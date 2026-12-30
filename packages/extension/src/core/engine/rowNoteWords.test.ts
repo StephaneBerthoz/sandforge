@@ -23,12 +23,19 @@ import {
   errorsOfTheRefused,
   recordsSentAgain,
 } from '../../modules/frozendataset/recordsSentAgain.js';
+import {
+  MAY_HOLD_THE_VALUES,
+  NOT_BROUGHT_BACK,
+  NOT_DELETED,
+  NOT_WRITTEN_OVER,
+} from '../connection/changedSince.js';
 import { MAY_HAVE_BEEN_DONE, MAY_HAVE_BEEN_WRITTEN } from './brokenCall.js';
 import { stillLockedNote, withStillLockedNote } from './lockedRows.js';
 
 const SRC = path.join(__dirname, '..', '..');
 const WRITER = 'modules/forge/stages/BatchWriter.ts';
-const SENT_AGAIN = 'core/connection/sentAgain.ts';
+/** What is said of a record left as someone made it while its call waited to go again. */
+const CHANGED = 'core/connection/changedSince.ts';
 const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
 const WHY = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A number starts with +33. [Phone]';
 
@@ -111,14 +118,16 @@ const LINES: readonly Line[] = [
     'unansweredJob',
   ],
   [
-    SENT_AGAIN,
-    "'Set there what the run was to give it, if it still lacks it.'",
-    'This record was changed in the org while the connection was down: it was left as it is. ' +
-      'Set there what the run was to give it, if it still lacks it.',
+    CHANGED,
+    'left as it is. Set there what the run was to give it',
+    NOT_WRITTEN_OVER,
     'changedMeanwhile',
   ],
+  [CHANGED, 'not deleted. Look at what changed', NOT_DELETED, 'notDeletedMeanwhile'],
+  [CHANGED, "'recycle bin. Bring it back from there", NOT_BROUGHT_BACK, 'leftInBinMeanwhile'],
+  [CHANGED, "'Look at the record, and set there what", MAY_HOLD_THE_VALUES, 'mayHoldTheValues'],
   [
-    SENT_AGAIN,
+    CHANGED,
     "'Not sent: another row of its call was not.'",
     'Not sent: another row of its call was not.',
     'notSentWithAnother',

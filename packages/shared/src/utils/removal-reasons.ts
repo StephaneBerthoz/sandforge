@@ -172,6 +172,15 @@ const REASONS: readonly SaidReason[] = [
     'Kept: the org did not say what hangs from {{object}} records ({{why}}), and one that must ' +
       'stay could go with them. Run the same again to have it read again.',
   ],
+  [
+    'removalReasons.heldByLeft',
+    'Kept: {{names}} records that stay hang from them, and the org deletes such records along.',
+  ],
+  [
+    'removalReasons.aboveUnread',
+    'Kept: the org did not say what the {{object}} records that stay in it hang from ({{why}}), ' +
+      'and deleting these could delete them too. Run the same again to have it read again.',
+  ],
   ['removalReasons.recordNoId', 'The org gave a record without its Id.'],
   [
     'removalReasons.hangsUnchecked',
