@@ -38,7 +38,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { REQUEST_TIMED_OUT } from '../../hooks/useMessageResponse';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -607,6 +607,8 @@ export const OrgManagerPage: React.FC = () => {
         jwtKeyFile: payload.jwtKeyFile,
         ...(payload.usernames !== undefined ? { usernames: payload.usernames } : {}),
       };
+      // Import turns off while the CLI answers, and a list's Import goes with it.
+      if (payload.authMethod === 'sfdx_import') actStarted();
       // A list to choose from is let go once anything else starts.
       setCliChoice(null);
       firstConnectRef.current = useOrgStore
@@ -958,6 +960,12 @@ export const OrgManagerPage: React.FC = () => {
   // page's title, over the orgs left.
   const [disconnected, setDisconnected] = useState<string | null>(null);
   const pageHeading = useOutcomeFocus<HTMLHeadingElement>(disconnected);
+  // An import holds the title too, until it says how it went.
+  useWorkFocus(connectMutation.loading ? 'connecting' : null, pageHeading);
+  useOutcomeFocus(connectMutation.data, pageHeading);
+  const noOrgSaid = useOutcomeFocus<HTMLDivElement>(noCliOrgs ? connectError : null);
+  const connectRefusal = connectError && !noCliOrgs && !cliLoginEnded ? connectError : null;
+  const refusalSaid = useOutcomeFocus<HTMLDivElement>(connectRefusal);
 
   const confirmDisconnect = useCallback(() => {
     if (!orgPendingDisconnect) return;
@@ -1163,7 +1171,9 @@ export const OrgManagerPage: React.FC = () => {
             "Connection error" with the browser sign-in opened under it. */}
         {(noCliOrgs || (cliHoldsNoOrg && orgs.length === 0)) && (
           <div
-            className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-text-secondary"
+            ref={noOrgSaid}
+            tabIndex={-1}
+            className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-text-secondary focus:outline-hidden"
             role="status"
             data-testid="org-cli-empty"
           >
@@ -1218,9 +1228,11 @@ export const OrgManagerPage: React.FC = () => {
 
         {/* Connect failure — surfaced in the banner so it is visible for the
             form-less methods (sfdx_import) too. `mutate` clears it on retry. */}
-        {connectError && !noCliOrgs && !cliLoginEnded && (
+        {connectRefusal !== null && (
           <div
-            className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-status-error"
+            ref={refusalSaid}
+            tabIndex={-1}
+            className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-status-error focus:outline-hidden"
             role="alert"
             data-testid="org-connect-error"
           >
@@ -1238,7 +1250,7 @@ export const OrgManagerPage: React.FC = () => {
               />
             )}
             <ConnectionHelp
-              message={connectError}
+              message={connectRefusal}
               code={connectErrorCode}
               method={triedMethod}
               testId="org-connect-help"

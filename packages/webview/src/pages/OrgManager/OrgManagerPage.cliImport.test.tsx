@@ -13,6 +13,7 @@ import type { BaseMessage, CliOrgChoice, SalesforceOrg } from '@sandforge/shared
 import { OrgSafetyTier } from '@sandforge/shared';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { fakeHost } from '../Checkpoint/testing/checkpointFixtures';
 import type { FakeHost } from '../Checkpoint/testing/checkpointFixtures';
 
@@ -111,6 +112,27 @@ describe('an import from a CLI that holds more than one org', () => {
       usernames: [SCRATCH.username],
     });
     expect(screen.queryByTestId('cli-org-picker')).toBeNull();
+  });
+
+  it('keeps the keyboard on the page’s title while the CLI answers, then puts it on its list, then on why an import failed', () => {
+    // Import took the disabled attribute as it was pressed, and the list went
+    // with its own Import: the focus fell to the page both times.
+    render(<OrgManagerPage />);
+    const title = screen.getByRole('heading', { level: 1 });
+    pressFromTheKeyboard(screen.getByTestId('org-auth-sfdx_import'));
+    expect(document.activeElement).toBe(title);
+    hostListsTheCli([SCRATCH, PRODUCTION]);
+    expect(keyboardOn()).toBe('cli-org-picker-title');
+    pressFromTheKeyboard(screen.getByTestId('cli-org-picker-import'));
+    expect(document.activeElement).toBe(title);
+    act(() =>
+      host.current?.answer('org:connect', 'org:error', {
+        message: 'the org did not answer',
+        code: 'CONNECT_FAILED',
+        retryable: false,
+      }),
+    );
+    expect(keyboardOn()).toBe('org-connect-error');
   });
 
   it('opens no list on an answer to another request', () => {
