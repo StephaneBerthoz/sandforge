@@ -105,39 +105,63 @@ function placesOf(word: Written, read: readonly CharacterRead[]): Array<[number,
   });
 }
 
+/** The most bytes of a character before the place it is cut at. */
+const CUT_BYTES = 3;
+
+/**
+ * How many bytes at the end of these begin a character they do not finish, 0
+ * where they finish each; undefined where they are no text of the charset.
+ */
+function cutAtTheEnd(charset: Charset, bytes: readonly number[]): number | undefined {
+  for (let cut = 0; cut <= Math.min(CUT_BYTES, bytes.length); cut++) {
+    if (charset.text(Uint8Array.from(bytes.slice(0, bytes.length - cut))) !== undefined) return cut;
+  }
+  return undefined;
+}
+
 /** The words of a text as they are read, those that share a character together. */
 function unitsOf(text: string, words: readonly Written[]): Unit[] {
+  /** Where a character was cut that the words after it do not finish: each is followed once. */
+  const lost = new Set<string>();
+  const follows = (at: number): boolean =>
+    words[at].charset.toLowerCase() === words[at - 1].charset.toLowerCase() &&
+    FOLDED.test(text.slice(words[at - 1].end, words[at].start));
+  /** The first word past those it takes to finish each character of one; undefined where none do. */
+  const pastOf = (at: number, charset: Charset): number | undefined => {
+    const cuts: string[] = [];
+    let begun: number[] = [];
+    for (let past = at; past < words.length && (past === at || follows(past)); past++) {
+      const { bytes: own } = words[past];
+      const bytes = own && [...begun, ...own];
+      const cut = bytes && cutAtTheEnd(charset, bytes);
+      if (cut === 0) return past + 1;
+      if (bytes === undefined || cut === undefined) break;
+      begun = bytes.slice(-cut);
+      const place = `${past} ${begun.join()}`;
+      if (lost.has(place)) break;
+      cuts.push(place);
+    }
+    for (const place of cuts) lost.add(place);
+    return undefined;
+  };
   const units: Unit[] = [];
   for (let at = 0; at < words.length;) {
     const charset = charsetOf(words[at].charset);
-    let bytes: number[] = [];
-    let read: string | undefined;
-    let past = at;
-    do {
-      const { bytes: own } = words[past];
-      if (own === undefined) break;
-      bytes = [...bytes, ...own];
-      read = charset?.text(Uint8Array.from(bytes));
-      past++;
-    } while (
-      read === undefined &&
-      charset !== undefined &&
-      past < words.length &&
-      words[past].charset.toLowerCase() === words[at].charset.toLowerCase() &&
-      FOLDED.test(text.slice(words[past - 1].end, words[past].start))
-    );
-    if (read === undefined) past = at + 1;
-    const own = words.slice(at, past);
+    const past = charset && pastOf(at, charset);
+    const own = words.slice(at, past ?? at + 1);
+    const bytes =
+      past === undefined ? undefined : Uint8Array.from(own.flatMap((word) => word.bytes ?? []));
+    const read = bytes && charset?.text(bytes);
     const characters =
-      read !== undefined && own.length === 1 && isQ(own[0].way)
-        ? charset?.characters(Uint8Array.from(bytes))
+      bytes && read !== undefined && own.length === 1 && isQ(own[0].way)
+        ? charset?.characters(bytes)
         : undefined;
     units.push({
-      words: own,
+      words: read === undefined ? own.slice(0, 1) : own,
       text: read,
       ...(characters ? { places: placesOf(own[0], characters) } : {}),
     });
-    at = past;
+    at += read === undefined ? 1 : own.length;
   }
   return units;
 }

@@ -59,6 +59,16 @@ describe('redactText, the encoded words of an email', () => {
     expect(redacted(text)).toBe('=?utf-8?Q?Pour_Ashfield_demain?=');
   });
 
+  it('replaces a name whose characters are cut between them, as many as follow each other', () => {
+    const cut = ['Pour_Z=C3', '=A9lmirande_l=27=C3', '=A9t=C3', '=A9'];
+    const text = cut.map((part) => `=?utf-8?Q?${part}?=`).join('\r\n ');
+    expect(redacted(text)).toBe('=?utf-8?Q?Pour_Grace_l=27=C3=A9t=C3=A9?=');
+    // The last one is never finished: what it holds is told by none.
+    expect(redacted(`${text.slice(0, text.lastIndexOf('=?'))}=?utf-8?Q?Quorvath?=`)).toBe(
+      '[REDACTED]\r\n [REDACTED]\r\n [REDACTED]\r\n =?utf-8?Q?Ashfield?=',
+    );
+  });
+
   it('copies nothing of one it cannot read, and goes on with the rest', () => {
     expect(redacted('From: =?x-unknown?Q?Z=E9lmirande?= (Quorvath)')).toBe(
       'From: [REDACTED] (Ashfield)',
