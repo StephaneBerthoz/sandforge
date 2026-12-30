@@ -6278,7 +6278,7 @@ export class DataOpsHandler implements DomainHandler {
       let fictionalNumbers: FictionalNumbers | undefined;
       const readsRules = (): void => noteApiUsage('dataops:anonymize validation rules');
       const refusingRules = rulesOfRefusals(conn, (name) => described.describe(name), readsRules);
-      /** Whether a cancel stopped the run before every record it was for was masked. */
+      /** Whether a cancel stopped the run before it was through with every record, its history included. */
       let cancelled = false;
 
       /**
@@ -7140,6 +7140,7 @@ export class DataOpsHandler implements DomainHandler {
       // What field history is still to delete — the resume's, of the run it
       // resumes — once every object was written, unless a stop came first.
       await purge?.flushAll(purgeStops);
+      cancelled ||= stop.signal.aborted && purge?.cutShort === true;
       const historyToDelete = purge?.leavesSome === true;
       if (unreadAgain !== undefined) {
         throw Object.assign(new Error(unreadAgain), { code: COUNT_FAILED });
@@ -7213,7 +7214,7 @@ export class DataOpsHandler implements DomainHandler {
       const keptIn = valuesKeptIn({ own: snapshot?.operationId, setId: sliceSet?.setId, heldTo });
       recordWriteRun(this.deps, {
         ...run,
-        ...maskingAuditOutcome(tallies, status, cancelled),
+        ...maskingAuditOutcome(tallies, status, cancelled, purge?.deletedSome),
         objects: maskingAuditCounts(tallies),
         details: {
           // Which org it ran on, and the run it carries on: Back into service

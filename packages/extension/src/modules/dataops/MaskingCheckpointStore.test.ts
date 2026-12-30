@@ -459,6 +459,20 @@ describe('resumeSaidOf', () => {
     ]);
   });
 
+  it('says of one stopped as it deleted the field history that it was, and of one the org would not read it for that it was not', async () => {
+    const history = {
+      purge: true as const,
+      pending: [{ objectApiName: 'Contact', ids: [recordId(1)] }],
+    };
+    const objects = [{ objectApiName: 'Contact', done: true, refused: [] }];
+    const said = (more: { wentThrough?: true }) =>
+      resumeSaidOf(checkpoint({ objects, history: { ...history, ...more } }), async () => 0);
+
+    expect(await said({})).toMatchObject({ historyStopped: true, objects: [{ historyOf: 1 }] });
+    expect(await said({ wentThrough: true })).not.toHaveProperty('historyStopped');
+    expect(await said({ wentThrough: true })).toMatchObject({ objects: [{ historyOf: 1 }] });
+  });
+
   it('says no count of rows that hold what the call sent when no one reads them', async () => {
     const said = await resumeSaidOf(
       checkpoint({

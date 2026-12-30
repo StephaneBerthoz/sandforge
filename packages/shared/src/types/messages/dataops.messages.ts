@@ -551,6 +551,11 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
        * records the run masked past there are masked again.
        */
       rebuilt?: true;
+      /**
+       * Set when it stopped as it deleted the field history of what it had
+       * masked: it did not reach its end, though it may have read every record.
+       */
+      historyStopped?: true;
       /** What a resume of it does, object by object. */
       objects?: MaskingResumeObject[];
       /** Of the automatic template, the rules a resume masks with: those the run started with. */

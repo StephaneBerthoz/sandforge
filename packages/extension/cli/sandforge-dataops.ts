@@ -191,6 +191,8 @@ import {
   historyRefusedLine,
   historyResultLines,
   historyToDelete,
+  POSTS_COUNT_CUT,
+  postsCountCut,
   PURGE_COMMENTED_POSTS,
 } from './maskingHistoryWords.js';
 import { refusalsAnswered } from './dataopsRefused.js';
@@ -470,8 +472,9 @@ That changes no exit code: the code says whether the masking did what it was
 asked, and those records are said beside it, with the line that masks them. An
 object it did not read to the end is named. After its verdict it lists the
 maskings of the org that stopped before their end, those that went to it and
-left what the org refused, and those another process still writes (waiting under
---json, wentToEnd and goesOn on the last two): what they left, or have not
+left what the org refused, or would not let them read of the field history, and
+those another process still writes (waiting under --json, wentToEnd and goesOn
+on the last two): what they left, or have not
 masked yet, keeps its values, whatever was found, and changes no exit code. Exit
 codes of verify, and of a --verify that ran: 0 no value left and every record
 read; 1 values left, records not read or not kept, a run that did not say all it
@@ -3132,9 +3135,15 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const set = answer.payload?.slices as SliceSetResult | undefined;
   // A stop that came once the masking had looked at every record, those
   // created while it went among them, cut none of it: the run ends as it is.
-  // Its verification, asked and not begun, is cut.
+  // Its verification, asked and not begun, is cut. Nor is it cut by one that
+  // came as it counted the posts left, every record masked.
+  const countCut =
+    answer.payload?.status === 'success' &&
+    postsCountCut(answer.payload.history as MaskingHistoryRun | undefined);
   const cut =
-    failed(answer) || answer.payload?.cancelled === true || answer.payload?.status !== 'success';
+    failed(answer) ||
+    (answer.payload?.cancelled === true && !countCut) ||
+    answer.payload?.status !== 'success';
   // The run says where its values are, a resume those of the run it carries on, if it kept any.
   const keptIn = answer.payload?.valuesKeptIn;
   const backupId = typeof keptIn === 'string' ? keptIn : undefined;
@@ -3150,7 +3159,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     process.exitCode = stopExitCode(interrupted);
     return;
   }
-  if (interrupted) process.stderr.write(`${saidLine(stopCutNothingLine('the masking'))}\n`);
+  if (interrupted) {
+    const line = countCut ? POSTS_COUNT_CUT : stopCutNothingLine('the masking');
+    process.stderr.write(`${saidLine(line)}\n`);
+  }
   if (failed(answer)) {
     if (args.verify) emit(args.mode, refusedJson(refusedAnswer));
     process.exitCode = FAILED_EXIT;

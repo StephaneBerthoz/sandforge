@@ -5099,7 +5099,7 @@
       "title": "Enmascaramientos que se detuvieron antes del final",
       "intro": "Los registros que dejó cada uno conservan sus valores hasta que se reanude. Enmascarar otra cosa no cambia nada en ellos.",
       "endedTitle": "Enmascaramientos que terminaron dejando algo",
-      "endedIntro": "Cada uno leyó todos los registros. Lo que dejó, porque la org lo rechazó o porque se añadió mientras tanto, queda como está hasta que se reanude. Enmascarar otra cosa no cambia nada en ello.",
+      "endedIntro": "Cada uno leyó todos los registros. Lo que dejó queda como está hasta que se reanude: registros que la org rechazó o que se añadieron mientras tanto, o historial de campos y publicaciones del feed que la org no dejó leer. Enmascarar otra cosa no cambia nada en ello.",
       "onTitle": "Enmascaramientos aún en curso",
       "onIntro": "Los registros que cada uno todavía no ha enmascarado conservan sus valores hasta entonces.",
       "unread": "No se pudo leer si algún enmascaramiento se detuvo antes del final y dejó registros con sus valores: {{error}}",

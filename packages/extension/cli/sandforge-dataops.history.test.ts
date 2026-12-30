@@ -34,7 +34,8 @@ const validateConnection = vi.hoisted(() => vi.fn());
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import { main, parseArgs, resultLines } from './sandforge-dataops';
+import { POSTS_COUNT_CUT } from './maskingHistoryWords.js';
+import { main, maskingInterruptedLine, parseArgs, resultLines } from './sandforge-dataops';
 
 /**
  * `sandforge dataops anonymize --purge-history`: what field history keeps of
@@ -374,6 +375,57 @@ describe('sandforge-dataops --purge-history', () => {
     ).toBeUndefined();
     expect(posts).toEqual([]);
     expect(stdout).toContain('deleted 1  refused 0  left 0  comments deleted 3');
+  });
+
+  it('exits on the signal of a stop heard as it deletes the history, and lists the run as stopped, not ended', async () => {
+    const { update, lines } = trackingOrg(true);
+    const answers = update.getMockImplementation()!;
+    update.mockImplementationOnce(async (batch) => {
+      process.emit('SIGTERM');
+      return answers(batch);
+    });
+
+    expect(await run(...line, '--purge-history', '--yes')).toBe(143);
+
+    expect(lines).toHaveLength(2);
+    expect(stdout).toContain('Anonymization cancelled: 2 masked before the cancel');
+    expect(stderr).toContain(maskingInterruptedLine());
+    stdout = '';
+    process.exitCode = undefined;
+    await run(...line, '--resume', '--dry-run');
+    expect(stdout).toMatch(/a resume carries on run \S+, which stopped at /);
+    // Another masking says it among those that stopped before their end.
+    stdout = '';
+    await run(...line, '--where', "LastName = 'Last1'", '--yes');
+    expect(stdout).toContain('Another masking of ORG stopped before its end');
+    expect(stdout).not.toContain('ended with something left');
+  });
+
+  it('says of a stop heard as it counts the posts left that it cut the count alone, and exits 0', async () => {
+    const { update } = trackingOrg(true, [post(1)]);
+    const answers = update.getMockImplementation()!;
+    let masked = false;
+    update.mockImplementation(async (batch) => {
+      masked = true;
+      return answers(batch);
+    });
+    const connect = getJsforceConnection as unknown as () => Promise<{
+      query: (soql: string) => Promise<unknown>;
+    }>;
+    const conn = await connect();
+    const reads = conn.query;
+    // Heard as those created meanwhile are looked for, the last read before the count.
+    conn.query = async (soql) => {
+      const answer = await reads(soql);
+      if (masked && soql.includes('CreatedDate >= ')) process.emit('SIGTERM');
+      return answer;
+    };
+
+    expect((await run(...line, '--yes')) ?? 0).toBe(0);
+
+    expect(stderr).toContain(POSTS_COUNT_CUT);
+    expect(stderr).not.toContain('the stop cut nothing');
+    expect(stderr).not.toContain(maskingInterruptedLine());
   });
 
   it('says of a run that deletes nothing how many posts of what it masked are left', async () => {

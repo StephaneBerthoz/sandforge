@@ -5099,7 +5099,7 @@
       "title": "Masquages arrêtés avant la fin",
       "intro": "Les enregistrements que chacun a laissés gardent leurs valeurs jusqu’à sa reprise. Masquer autre chose n’y change rien.",
       "endedTitle": "Masquages terminés en laissant quelque chose",
-      "endedIntro": "Chacun a lu tous les enregistrements. Ce qu’il a laissé, refusé par l’org ou ajouté pendant l’exécution, reste tel quel jusqu’à sa reprise. Masquer autre chose n’y change rien.",
+      "endedIntro": "Chacun a lu tous les enregistrements. Ce qu’il a laissé reste tel quel jusqu’à sa reprise : des enregistrements refusés par l’org ou ajoutés pendant l’exécution, ou un historique des champs et des publications du fil que l’org n’a pas laissé lire. Masquer autre chose n’y change rien.",
       "onTitle": "Masquages encore en cours",
       "onIntro": "Les enregistrements que chacun n’a pas encore masqués gardent leurs valeurs jusque-là.",
       "unread": "Impossible de lire si un masquage s’est arrêté avant la fin en laissant des enregistrements avec leurs valeurs : {{error}}",

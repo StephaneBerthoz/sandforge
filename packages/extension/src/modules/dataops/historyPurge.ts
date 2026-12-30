@@ -41,7 +41,10 @@ interface Work {
   why: string[];
   /** Whether the lines or posts of one record at least were read. */
   read: boolean;
-  /** Whether the run stopped before the posts of those waiting were counted. */
+  /**
+   * Whether the run stopped before the posts of those waiting were counted, or
+   * before those the org would not read were tried once more.
+   */
   stopped: boolean;
   /** Records past the bound of a count, not gone through. */
   past: boolean;
@@ -76,6 +79,8 @@ export interface HistoryKept {
   purge: true;
   pending: Array<{ objectApiName: string; ids: string[] }>;
   commentedPosts?: true;
+  /** Set when the run went through all it masked: what is left, the org would not read. */
+  wentThrough?: true;
 }
 
 /**
@@ -121,6 +126,8 @@ export function historyPurgeOf(
  */
 export class HistoryPurge {
   private readonly work: Work[];
+  /** Whether every object was flushed as the run ended, no stop coming before its end. */
+  private wentThrough = false;
 
   /**
    * @param org - The org.
@@ -197,8 +204,11 @@ export class HistoryPurge {
         if (work.counts) await this.countFor(work, stop);
         else await this.deleteFor(work, stop);
       }
-      if (!work.counts && !stop()) await this.readAgain(work, stop);
+      if (work.counts || work.unread.length === 0) continue;
+      if (stop()) work.stopped = true;
+      else await this.readAgain(work, stop);
     }
+    this.wentThrough = !this.cutShort;
   }
 
   /**
@@ -332,12 +342,27 @@ export class HistoryPurge {
     return this.work.some((w) => !w.counts && w.unread.length + w.waiting.length > 0);
   }
 
+  /** Whether a stop came before it had gone through what the run masked, to delete or to count. */
+  get cutShort(): boolean {
+    return this.work.some((w) => w.stopped || (!w.counts && w.waiting.length > 0));
+  }
+
+  /** Whether it deleted a line, a post or a comment: the org is not as it was. */
+  get deletedSome(): boolean {
+    return this.work.some(({ done }) => done.deleted + done.commentsDeleted > 0);
+  }
+
   /** What a checkpoint of the run keeps of it: nothing of a run that deletes none. */
   kept(): { history?: HistoryKept } {
     if (!this.deletes) return {};
     const { commentedPosts } = this.run();
-    const kept = { purge: true as const, pending: this.pending() };
-    return { history: { ...kept, ...(commentedPosts ? { commentedPosts } : {}) } };
+    return {
+      history: {
+        ...{ purge: true, pending: this.pending() },
+        ...(commentedPosts ? { commentedPosts } : {}),
+        ...(this.wentThrough && this.leavesSome ? { wentThrough: true } : {}),
+      },
+    };
   }
 
   /** What a run that deletes them is, as its note and its snapshot keep it. */

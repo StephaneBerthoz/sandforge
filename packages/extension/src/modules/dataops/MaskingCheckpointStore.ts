@@ -369,6 +369,12 @@ export const checkpointSchema = z.object({
         .max(200),
       /** Set when it deletes the feed posts people commented on too. */
       commentedPosts: z.literal(true).optional(),
+      /**
+       * Set when the run went through all of it before it ended: what is
+       * pending, the org would not read. Absent of one a stop came before, and
+       * of one a version up to 1.95 kept, which did not say.
+       */
+      wentThrough: z.literal(true).optional(),
     })
     .optional(),
 });
@@ -545,6 +551,14 @@ export function historyToDeleteOf(
 }
 
 /**
+ * Whether a run stopped as it deleted the field history of what it had
+ * masked, every record read or not: it did not reach its end.
+ */
+export function stoppedInHistory(checkpoint: Pick<MaskingCheckpoint, 'history'>): boolean {
+  return historyToDeleteOf(checkpoint) > 0 && checkpoint.history?.wentThrough !== true;
+}
+
+/**
  * A checkpoint as a coverage names it, with what a resume of it does, object
  * by object (`MaskingResumeObject`): the page offers the resume by its id, and
  * a dry run of it says what it reads back, tries again and masks.
@@ -564,7 +578,13 @@ export async function resumeSaidOf(
   countPast: (objectApiName: string, afterId: string | undefined) => Promise<number | null>,
   heldOf?: (objectApiName: string, rows: readonly UnconfirmedRow[]) => Promise<number | null>,
   set?: Pick<BackupSet, 'objects'>,
-): Promise<{ id: string; savedAt: string; rebuilt?: true; objects: MaskingResumeObject[] }> {
+): Promise<{
+  id: string;
+  savedAt: string;
+  rebuilt?: true;
+  historyStopped?: true;
+  objects: MaskingResumeObject[];
+}> {
   const objects: MaskingResumeObject[] = [];
   for (const o of checkpoint.objects) {
     // Of a run in slices, `afterId` is a row of a slice's file, not of the org.
@@ -599,6 +619,7 @@ export async function resumeSaidOf(
     id: checkpoint.id,
     savedAt: checkpoint.savedAt,
     ...(checkpoint.rebuilt ? { rebuilt: true as const } : {}),
+    ...(stoppedInHistory(checkpoint) ? { historyStopped: true as const } : {}),
     objects,
   };
 }

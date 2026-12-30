@@ -197,6 +197,18 @@ export function historyToDelete(
   );
 }
 
+/** What a run says last of a stop that cut the count of the posts its feeds still hold, and no more. */
+export const POSTS_COUNT_CUT =
+  'the stop cut the count of the posts the feed still holds, and nothing of the masking: every ' +
+  'record it was for was masked, and nothing is left to resume';
+
+/** Whether a stop came before a run had counted those posts. */
+export function postsCountCut(
+  history: { objects: ReadonlyArray<Pick<MaskingHistoryRunObject, 'stopped'>> } | undefined,
+): boolean {
+  return (history?.objects ?? []).some((o) => o.stopped === true);
+}
+
 /** What a run's end says of the field history and the feed, one line each. */
 export function historyResultLines(history: MaskingHistoryRun | undefined): string[] {
   const objects = history?.objects ?? [];

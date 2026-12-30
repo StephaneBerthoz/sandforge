@@ -297,6 +297,17 @@ describe('the maskings of an org that stopped before their end', () => {
     // The org never answered its last call: the run stopped on it.
     const unconfirmed = [{ id: idOf(2), fields: ['Email'], digest: 'a'.repeat(64) }];
     expect(wentToEnd({ objects: [{ ...whole, unconfirmed }] })).toBeUndefined();
+    // A stop came as it deleted the field history of what it masked, or the
+    // org would not let it read some.
+    const history = {
+      purge: true as const,
+      pending: [{ objectApiName: 'Contact', ids: [idOf(3)] }],
+    };
+    const masked = { ...whole, refused: [] };
+    expect(wentToEnd({ objects: [masked], history })).toBeUndefined();
+    expect(wentToEnd({ objects: [whole], history })).toBeUndefined();
+    expect(wentToEnd({ objects: [masked], history: { ...history, wentThrough: true } })).toBe(true);
+    expect(wentToEnd({ objects: [whole], history: { purge: true, pending: [] } })).toBe(true);
     // Its place made again from its journal does not say where it stood.
     expect(wentToEnd({ objects: [whole], rebuilt: true })).toBeUndefined();
     const [kept] = waiting.keptOn('org-1');

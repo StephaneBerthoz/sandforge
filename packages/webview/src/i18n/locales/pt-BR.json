@@ -5099,7 +5099,7 @@
       "title": "Mascaramentos que pararam antes do fim",
       "intro": "Os registros que cada um deixou mantêm seus valores até que ele seja retomado. Mascarar outra coisa não muda nada neles.",
       "endedTitle": "Mascaramentos que terminaram deixando algo",
-      "endedIntro": "Cada um leu todos os registros. O que ele deixou, porque a org recusou ou porque foi criado enquanto isso, fica como está até que ele seja retomado. Mascarar outra coisa não muda nada nisso.",
+      "endedIntro": "Cada um leu todos os registros. O que ele deixou fica como está até que ele seja retomado: registros que a org recusou ou que foram criados enquanto isso, ou histórico de campos e publicações do feed que a org não deixou ler. Mascarar outra coisa não muda nada nisso.",
       "onTitle": "Mascaramentos ainda em andamento",
       "onIntro": "Os registros que cada um ainda não mascarou mantêm seus valores até lá.",
       "unread": "Não foi possível ler se algum mascaramento parou antes do fim e deixou registros com seus valores: {{error}}",

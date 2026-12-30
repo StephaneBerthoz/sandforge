@@ -2150,7 +2150,11 @@ until it is resumed.
   until when; so do the question **Abandon** asks and what it ends on, with the
   way their values come back. One that read every record did not stop: it is
   listed apart, under **Maskings that ended with something left**, with the date
-  it ended, and its **Resume** takes up what the org refused. What one
+  it ended, and its **Resume** takes up what the org refused, or the field
+  history and the posts the org would not let it read. One stopped, by you or
+  by the org's daily API requests, while it deleted the field history of what
+  it had masked did stop, though every record is masked: its **Resume** deletes
+  the rest, and masks nothing again. What one
   killed before 1.96.0 left is counted in the org after the list is drawn, over
   the person accounts alone where it masks them alone, and not at all where its
   filter or its rules no longer say which records those are. A list that could
@@ -2804,7 +2808,8 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
 
 - **The maskings that wait.** After its verdict, `verify` lists the maskings of
   the org that stopped before their end (`waiting` in `--json`), those that read
-  every record and left what the org refused (`wentToEnd` there), then those
+  every record and left what the org refused, or would not let them read of the
+  field history (`wentToEnd` there), then those
   another process still writes (`goesOn`): what they left, or have not
   masked yet, keeps its values, whatever the verdict on this one. They change neither the
   verdict nor the exit code ([Several maskings may wait](#several-maskings-may-wait))

@@ -22,6 +22,7 @@ import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { isAutomaticTemplate } from './automaticTemplate.js';
 import {
   historyToDeleteOf,
+  stoppedInHistory,
   maskingFingerprint,
   rulesKeptWith,
   type MaskingCheckpoint,
@@ -138,12 +139,14 @@ export function byHowTheyEnded<T extends Pick<MaskingWaiting, 'goesOn' | 'wentTo
 }
 
 /**
- * Whether a masking read every record to its end, and each of its calls was
- * answered: as the page's hint of its resume says it (`resumeHint.ts`). One
- * whose place was made again from what is left of it does not say.
+ * Whether a masking read every record to its end, each of its calls was
+ * answered, and no stop came as it deleted the field history it was asked to:
+ * as the page's hint of its resume says it (`resumeHint.ts`). One whose place
+ * was made again from what is left of it does not say.
  */
 export function reachedItsEnd({ goesOn, at, checkpoint, set }: KeptMasking): boolean {
   if (goesOn !== undefined || at === undefined || checkpoint?.rebuilt) return false;
+  if (checkpoint && stoppedInHistory(checkpoint)) return false;
   if (checkpoint?.objects.some((o) => (o.unconfirmed ?? []).length > 0)) return false;
   if (set) {
     // Where a run stands in a set is said by its slices.

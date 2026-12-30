@@ -430,9 +430,25 @@ describe('the tally of a masking run', () => {
       code: RUN_CANCELLED,
     });
     expect(maskingAuditOutcome(some, 'partial', true)).toEqual({ outcome: 'cancelled' });
+    // A resume with field history alone to delete, which deleted some: it changed the org.
+    expect(maskingAuditOutcome([tallyOf('Contact')], 'partial', true, true)).toEqual({
+      outcome: 'cancelled',
+    });
     expect(maskingAuditCounts(some)).toEqual([
       expect.objectContaining({ objectApiName: 'Contact', updated: 1, failed: 0, notSent: 1 }),
     ]);
+  });
+
+  it('says of a run stopped with no record to mask that it had none, not that it masked none of them', () => {
+    const none = [tallyOf('Contact'), tallyOf('Lead')];
+    expect(ranSentence(none, { status: 'partial', cancelled: true })).toBe(
+      'Anonymization cancelled: it had no record left to mask.',
+    );
+    const limit = { apiUsage: 960, apiLimit: 1_000, usagePercent: 96 };
+    expect(ranSentence(none, { status: 'partial', limit, resumable: true })).toBe(
+      "Anonymization stopped at 96% of the org's daily API requests (960 of 1000): it had no " +
+        'record left to mask. Resume it once the org has requests to spare.',
+    );
   });
 
   it('counts as not masked, and not as rows a resume masks, those left for want of a copy', () => {

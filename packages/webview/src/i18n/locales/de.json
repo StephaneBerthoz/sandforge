@@ -5099,7 +5099,7 @@
       "title": "Maskierungen, die vor dem Ende angehalten wurden",
       "intro": "Die Datensätze, die jede übrig ließ, behalten ihre Werte, bis sie fortgesetzt wird. Etwas anderes zu maskieren ändert daran nichts.",
       "endedTitle": "Maskierungen, die am Ende etwas übrig ließen",
-      "endedIntro": "Jede hat alle Datensätze gelesen. Was sie übrig ließ, weil die Org es ablehnte oder weil es währenddessen hinzukam, bleibt unverändert, bis sie fortgesetzt wird. Etwas anderes zu maskieren ändert daran nichts.",
+      "endedIntro": "Jede hat alle Datensätze gelesen. Was sie übrig ließ, bleibt unverändert, bis sie fortgesetzt wird: Datensätze, die die Org ablehnte oder die währenddessen hinzukamen, oder Feldverlauf und Beiträge des Feeds, die die Org nicht lesen ließ. Etwas anderes zu maskieren ändert daran nichts.",
       "onTitle": "Maskierungen, die noch laufen",
       "onIntro": "Die Datensätze, die jede noch nicht maskiert hat, behalten bis dahin ihre Werte.",
       "unread": "Ob eine Maskierung vor dem Ende angehalten wurde und Datensätze mit ihren Werten übrig ließ, konnte nicht gelesen werden: {{error}}",

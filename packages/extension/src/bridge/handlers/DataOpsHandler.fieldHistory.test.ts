@@ -310,6 +310,14 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     where: WHERE,
   };
 
+  /** The maskings that wait, as a run of other records says them beside its own end. */
+  async function besideAnother(): Promise<Array<Record<string, unknown>>> {
+    const others = { ...scope, where: "LastName LIKE 'Other%'" };
+    await send('dataops:anonymize', others, `run-beside-${String(Math.random())}`);
+    const said = last('dataops:anonymize:response')?.payload.waiting;
+    return (said ?? []) as Array<Record<string, unknown>>;
+  }
+
   it('says before a run the fields it writes that the history tracks, the lines holding their values for its records, and whether they can be deleted', async () => {
     orgOf(contactsOf(5, 3), { deletable: false });
 
@@ -464,12 +472,15 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
 
     await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-4');
 
-    // Every record was masked before the cancel came: the run ends, and says
-    // the history it did not reach.
-    expect(last('dataops:anonymize:response')?.payload.history).toEqual({
-      purge: true,
-      objects: [expect.objectContaining({ deleted: 0, notReached: 3 })],
+    // Every record was masked before the cancel came: the run is said
+    // stopped, with the history it did not reach.
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      ...{ cancelled: true, status: 'partial', recordsProcessed: 3, recordsNotMasked: 0 },
+      message: expect.stringContaining('Anonymization cancelled: 3 masked before the cancel'),
+      history: { purge: true, objects: [{ deleted: 0, notReached: 3 }] },
     });
+    expect(last('operation:completed')?.payload).toMatchObject({ result: { aborted: true } });
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({ outcome: 'cancelled' });
     const checkpoint = stoppingPointOf<{ id: string; history?: unknown }>(
       store,
       'org-1',
@@ -485,6 +496,10 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
       0,
     );
 
+    // Said beside another masking, it stopped before its end.
+    expect(await besideAnother()).toMatchObject([{ id: 'run-4', historyOf: 3 }]);
+    expect((await besideAnother())[0]).not.toHaveProperty('wentToEnd');
+
     // The resume is not asked to delete the history: the run it resumes was.
     await send('dataops:anonymize', { ...scope, resumeFrom: 'run-4' }, 'run-5');
 
@@ -494,6 +509,90 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
       objects: [expect.objectContaining({ deleted: 9, left: 0 })],
     });
     // Nothing is left for another resume.
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
+  });
+
+  it('says stopped a resume cancelled as it deletes the history it was left, and that it changed the org', async () => {
+    const { lines, update, destroy } = orgOf(contactsOf(100, 100), { deletable: true });
+    const registry = deps.infraServices!.backgroundRegistry as BackgroundOperationRegistry;
+    const masks = update.getMockImplementation()!;
+    update.mockImplementationOnce(async (batch) => {
+      registry.abort('run-4');
+      return masks(batch);
+    });
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-4');
+    const left = lines.length;
+    // Three lines a contact: two calls delete them, and the cancel comes between.
+    const deletes = destroy.getMockImplementation()!;
+    destroy.mockImplementationOnce(async (type, ids) => {
+      registry.abort('run-5');
+      return deletes(type, ids);
+    });
+
+    await send('dataops:anonymize', { ...scope, resumeFrom: 'run-4' }, 'run-5');
+
+    expect(lines).toHaveLength(left - 200);
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      ...{ cancelled: true, status: 'partial', recordsNotMasked: 0 },
+      message: expect.stringContaining('Anonymization cancelled: it had no record left to mask.'),
+      history: { objects: [{ deleted: 200, notReached: 100 }] },
+    });
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({ outcome: 'cancelled' });
+    expect((await besideAnother())[0]).not.toHaveProperty('wentToEnd');
+  });
+
+  it('says stopped one the org’s day of requests stopped as it deletes the history, and ended one the org would not read it for', async () => {
+    const { conn, update } = orgOf(contactsOf(5, 3), { deletable: true });
+    const masks = update.getMockImplementation()!;
+    update.mockImplementationOnce(async (batch) => {
+      Object.assign(conn, { limitInfo: { apiUsage: { used: 96, limit: 100 } } });
+      return masks(batch);
+    });
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-4');
+
+    const stopped = last('dataops:anonymize:response')?.payload;
+    expect(stopped).toMatchObject({
+      stoppedAtApiLimit: true,
+      history: { objects: [{ notReached: 3 }] },
+    });
+    expect(stopped).not.toHaveProperty('cancelled');
+    Object.assign(conn, { limitInfo: undefined });
+    expect((await besideAnother())[0]).not.toHaveProperty('wentToEnd');
+
+    // The org will not read the lines, now or at the last try: no stop came.
+    const answers = conn.query.getMockImplementation()!;
+    conn.query.mockImplementation(async (soql) => {
+      if (soql.startsWith('SELECT Id FROM ContactHistory')) throw new Error('QUERY_TIMEOUT');
+      return answers(soql);
+    });
+    await send('dataops:anonymize', { ...scope, resumeFrom: 'run-4' }, 'run-5');
+
+    const ended = last('dataops:anonymize:response')?.payload;
+    expect(ended).toMatchObject({ history: { objects: [{ deleted: 0, notRead: 3 }] } });
+    expect(ended).not.toHaveProperty('cancelled');
+    expect(ended).not.toHaveProperty('stoppedAtApiLimit');
+    expect(await besideAnother()).toMatchObject([{ historyOf: 3, wentToEnd: true }]);
+  });
+
+  it('says stopped one cancelled before it counted the posts of all it masked, with nothing left to resume', async () => {
+    const rows = contactsOf(250, 250);
+    const { conn, feed } = followedOrgOf(rows);
+    feed.post(nameChanged(String(rows[0].Id), 'Scoped1'));
+    const registry = deps.infraServices!.backgroundRegistry as BackgroundOperationRegistry;
+    const answers = conn.query;
+    // Cancelled as the posts of the first two hundred are counted.
+    conn.query = vi.fn(async (soql: string) => {
+      if (/FROM (FeedItem|ContactFeed)/.test(soql)) registry.abort('run-1');
+      return answers(soql);
+    });
+
+    await send('dataops:anonymize', scope, 'run-1');
+
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      ...{ cancelled: true, status: 'success', recordsProcessed: 250, recordsNotMasked: 0 },
+      history: { purge: false, objects: [{ left: 1, atLeast: true, notRead: 50, stopped: true }] },
+    });
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({ outcome: 'success' });
     expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
   });
 

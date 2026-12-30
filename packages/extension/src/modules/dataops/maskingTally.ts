@@ -380,11 +380,17 @@ function whatItLeft(tallies: readonly MaskingTally[], run: RanAs): string {
       : unsure > 0
         ? 'every other record it had counted'
         : 'every record it had counted';
-  if (cancelled) return `Anonymization cancelled: ${masked} before the cancel — ${stillHeld}.`;
+  // A resume with field history alone to delete.
+  const none = tallies.every((t) => t.total + doneWith([t]) + notMasked(t) === 0);
+  const noneLeft = 'it had no record left to mask.';
+  if (cancelled) {
+    const did = none ? noneLeft : `${masked} before the cancel — ${stillHeld}.`;
+    return `Anonymization cancelled: ${did}`;
+  }
   if (limit) {
     return (
       `Anonymization stopped at ${limit.usagePercent}% of the org's daily API requests ` +
-      `(${limit.apiUsage} of ${limit.apiLimit}): ${masked} — ${stillHeld}. ` +
+      `(${limit.apiUsage} of ${limit.apiLimit}): ${none ? noneLeft : `${masked} — ${stillHeld}.`} ` +
       `${resumable ? 'Resume it' : 'Run it again'} once the org has requests to spare.`
     );
   }
@@ -493,14 +499,18 @@ export function maskingStatus(
  * was recorded as partial whether or not it had masked anything, as a run the
  * org refused part of is. One that stopped at the org's API limit keeps its
  * status: the limit stopped it, not the user.
+ *
+ * @param deleted - Whether it deleted field history or posts: a resume with
+ *   those alone to delete masks no row, and changes the org.
  */
 export function maskingAuditOutcome(
   tallies: readonly MaskingTally[],
   status: 'success' | 'partial' | 'failure',
   cancelled: boolean,
+  deleted = false,
 ): { outcome: AuditOutcome; code?: string } {
   if (!cancelled || status === 'success') return { outcome: status };
-  return doneWith(tallies) + maskingTotals(tallies).recordsFailed > 0
+  return deleted || doneWith(tallies) + maskingTotals(tallies).recordsFailed > 0
     ? { outcome: 'cancelled' }
     : { outcome: 'stopped', code: RUN_CANCELLED };
 }

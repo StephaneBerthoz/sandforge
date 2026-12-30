@@ -111,17 +111,22 @@ export function recognizedSinceLines(checkpoint: CoveredLastRun['checkpoint']): 
  * That the run a resume carries on stopped, or ended, and when. Killed, it
  * left no time but one it was seen at, the one it began at at worst: its
  * place, made again, is dated by it, and said as the time it stopped it was
- * wrong. One that read every record, and was refused some, ended.
+ * wrong. One that read every record, and was refused some, ended; one a stop
+ * came to as it deleted the field history of what it had masked did not.
  */
 export function resumedEndedWhen({
   savedAt,
   rebuilt,
+  historyStopped,
   objects,
-}: Pick<NonNullable<CoveredLastRun['checkpoint']>, 'savedAt' | 'rebuilt'> & {
+}: Pick<NonNullable<CoveredLastRun['checkpoint']>, 'savedAt' | 'rebuilt' | 'historyStopped'> & {
   objects?: ReadonlyArray<Partial<MaskingResumeObject>>;
 }): string {
   const ended =
-    !rebuilt && !!objects?.length && objects.every((o) => o.done && !o.toReadBack && !o.putBack);
+    !rebuilt &&
+    !historyStopped &&
+    !!objects?.length &&
+    objects.every((o) => o.done && !o.toReadBack && !o.putBack);
   return `${ended ? 'ended' : 'stopped'} ${rebuilt ? 'after' : 'at'} ${savedAt}`;
 }
 

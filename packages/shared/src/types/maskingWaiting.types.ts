@@ -69,8 +69,8 @@ export interface MaskingWaiting {
   goesOn?: true;
   /**
    * Set when it read every record to its end: it did not stop. What it left is
-   * what the org refused, what came while it ran, or the history it had still
-   * to delete; {@link stoppedAt} is when it ended.
+   * what the org refused, what came while it ran, or the history the org would
+   * not let it read; {@link stoppedAt} is when it ended.
    */
   wentToEnd?: true;
   /** What a run is asked for to carry it on: the objects named, none for its template's, and the filter. */

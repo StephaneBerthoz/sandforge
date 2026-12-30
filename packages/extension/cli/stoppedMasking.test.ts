@@ -89,6 +89,10 @@ describe('when a run a resume carries on stopped, or ended', () => {
     for (const over of [{ done: false }, { toReadBack: 2 }, { putBack: 1 }]) {
       expect(of(over)).toBe(`stopped at ${savedAt}`);
     }
+    // Stopped as it deleted the field history of what it masked.
+    expect(resumedEndedWhen({ savedAt, historyStopped: true, objects: [contact] })).toBe(
+      `stopped at ${savedAt}`,
+    );
   });
 });
 

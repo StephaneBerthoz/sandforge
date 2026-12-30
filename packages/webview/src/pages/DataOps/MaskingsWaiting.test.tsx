@@ -518,6 +518,14 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(screen.getByTestId('waiting-run-1')).toHaveTextContent('Ended ');
     expect(screen.getByTestId('waiting-resume-run-1')).toBeEnabled();
 
+    // Refused none, it left the history the org would not read: its title's words say it too.
+    list = state({ maskings: [{ ...CONTACTS, left: 0, historyOf: 3, wentToEnd: true as const }] });
+    rerender(panel());
+    expect(section).toHaveTextContent(
+      'or field history and posts of the feed the org would not let it read.',
+    );
+    expect(section).toHaveTextContent('3 records it masked are still to delete');
+
     // Beside one that stopped, each under its own title.
     list = state({ maskings: [ended, LEADS] });
     rerender(panel());

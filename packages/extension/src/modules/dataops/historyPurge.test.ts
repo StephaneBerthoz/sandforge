@@ -25,6 +25,9 @@ describe('HistoryPurge', () => {
     purge.add('Contact', [C2]);
     await purge.flush('Contact', () => true);
     expect(purge.pending()).toEqual([{ objectApiName: 'Contact', ids: [C2] }]);
+    expect(purge.cutShort).toBe(true);
+    expect(purge.kept().history).not.toHaveProperty('wentThrough');
+    expect(purge.deletedSome).toBe(true);
     expect(purge.result()).toEqual([
       {
         objectApiName: 'Contact',
@@ -38,6 +41,8 @@ describe('HistoryPurge', () => {
     ]);
     await purge.flushAll();
     expect(purge.pending()).toEqual([]);
+    expect(purge.cutShort).toBe(false);
+    expect(purge.kept().history).not.toHaveProperty('wentThrough');
     expect(purge.result()[0]).toMatchObject({ deleted: 3 });
   });
 
@@ -296,8 +301,28 @@ describe('HistoryPurge over a feed', () => {
         ...{ historyDeleted: 0, historyRefused: 0, historyNotRead: 2 },
         ...{ postsDeleted: 0, postsRefused: 0, postsNotRead: 2 },
       });
-      expect(purge.pending()).toEqual([{ objectApiName: 'Contact', ids: [C1, C2] }]);
+      // Each record was gone through: what is left, the org would not read.
+      expect(purge.cutShort).toBe(false);
+      expect(purge.kept().history).toEqual({
+        ...{ purge: true, commentedPosts: true, wentThrough: true },
+        pending: [{ objectApiName: 'Contact', ids: [C1, C2] }],
+      });
+    });
+
+    it('went through none of those a stop kept from the last try, nor says so before its end', async () => {
+      const refused = { feedRefused: TIMEOUT, linesRefused: () => TIMEOUT };
+      const { purge } = await purgeOver(refused);
+      expect(purge.kept().history).not.toHaveProperty('wentThrough');
+      await purge.flushAll(() => true);
+      expect(purge.cutShort).toBe(true);
       expect(purge.kept().history?.pending).toHaveLength(1);
+      expect(purge.kept().history).not.toHaveProperty('wentThrough');
+
+      // Heard between the two reads of the last try, it is a stop too.
+      const again = await purgeOver(refused);
+      let asked = 0;
+      await again.purge.flushAll(() => ++asked > 1);
+      expect(again.purge.cutShort).toBe(true);
     });
 
     it('says no more of them when the org answered at the end', async () => {
