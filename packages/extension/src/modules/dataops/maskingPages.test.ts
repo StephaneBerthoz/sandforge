@@ -38,9 +38,11 @@ describe('maskingPage', () => {
 
   it('reads an object of eight hundred texts in groups of columns, none longer than the org takes, each row whole', async () => {
     const fields = Array.from({ length: 800 }, (_, n) => `Reference_Of_The_Line_${n}__c`);
-    const rows = [1, 2, 3].map((n) => ({
+    // A page of more records than one read by Id names, and a record behind it.
+    const pageSize = 600;
+    const rows = Array.from({ length: pageSize + 1 }, (_, n) => ({
       Id: idOf(n),
-      ...Object.fromEntries(fields.map((field) => [field, `${field} of ${n}`])),
+      ...Object.fromEntries(fields.map((field, at) => [field, `${at} of ${n}`])),
     }));
     const asked: string[] = [];
     const conn = {
@@ -48,9 +50,11 @@ describe('maskingPage', () => {
         asked.push(soql);
         const [, select] = /^SELECT (.+?) FROM /.exec(soql)!;
         const named = select!.split(', ');
-        const some = / Id IN \(/.test(soql) ? rows.filter(({ Id }) => soql.includes(Id)) : rows;
+        const byId = / Id IN \(/.test(soql);
+        const ids = new Set(soql.match(/003\d{12}AAA/g));
+        const some = byId ? rows.filter(({ Id }) => ids.has(Id)) : rows;
         const records = some
-          .slice(0, 2)
+          .slice(0, pageSize)
           .map((row) =>
             Object.fromEntries(named.map((n) => [n, (row as Record<string, unknown>)[n]])),
           );
@@ -59,10 +63,14 @@ describe('maskingPage', () => {
       queryMore: vi.fn(),
     } as unknown as PagedReads;
 
-    const page = await maskingPage(conn, 'Contact', ['Id', ...fields].join(', '), 2, undefined);
+    const select = ['Id', ...fields].join(', ');
+    const page = await maskingPage(conn, 'Contact', select, pageSize, undefined);
 
-    expect(page).toEqual({ records: rows.slice(0, 2), truncated: true });
-    expect(asked.length).toBeGreaterThan(1);
+    // Its reads by Id are short of a page: the first one alone says more rows follow.
+    expect(page.truncated).toBe(true);
+    expect(page.records).toHaveLength(pageSize);
+    expect(page.records).toEqual(rows.slice(0, pageSize));
+    expect(asked.filter((soql) => / Id IN \(/.test(soql)).length).toBeGreaterThan(1);
     for (const soql of asked) expect(encodeURIComponent(soql).length).toBeLessThan(14_000);
   });
 
