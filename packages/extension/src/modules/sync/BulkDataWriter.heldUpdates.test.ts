@@ -9,7 +9,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
-import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
+import { BulkDataWriter, syncWriterCalls, type BulkDataWriterDeps } from './BulkDataWriter.js';
 import type { LeavesToTarget } from './lateEdits.js';
 import { syncOverwriteKeeper } from './syncOverwrites.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -44,6 +44,8 @@ function heldUpdate(
     reading?: (read: number, change: (id: string, fields: Row) => void) => void;
     retries?: number;
     signal?: AbortSignal;
+    /** What the updates of a run that leaves the feeds out go through. */
+    outOfFeed?: BulkDataWriterDeps['outOfFeed'];
   } = {},
 ) {
   const held = new Map<string, Row>(
@@ -133,6 +135,7 @@ function heldUpdate(
     splitOnLimits: true,
     wait: async () => undefined,
     ...(over.signal ? { signal: over.signal } : {}),
+    ...(over.outOfFeed ? { outOfFeed: over.outOfFeed } : {}),
   });
   /** Give each account a phone, one the target holds left as it is. */
   const left: string[] = [];
@@ -189,6 +192,21 @@ describe('BulkDataWriter.update, of what the target may keep', () => {
       // The second finds every phone filled: nothing goes.
     ]);
     expect(target.asked()).toEqual({ clock: 1, reads: 2 });
+  });
+
+  it('holds to that date an update of a run that leaves the feeds out, whole', async () => {
+    const update = vi.fn(async (_object: string, rows: readonly Row[]) =>
+      rows.map(({ Id }) => ({ id: String(Id), success: true, errors: [] })),
+    );
+    const target = heldUpdate({
+      outOfFeed: { takes: async () => true, update, upsert: vi.fn() },
+    });
+
+    await target.give();
+
+    expect(update.mock.calls).toEqual([
+      ['Account', expect.any(Array), { condition: { unmodifiedSince: Date.parse(LONG_AGO) } }],
+    ]);
   });
 
   it('writes a record whose other fields someone changed meanwhile, held to its new date', async () => {

@@ -243,6 +243,23 @@ describe('PeopleOfTheRows', () => {
     expect(org.soql).toEqual([]);
   });
 
+  it('counts the call the texts go in apart, of an object whose changes the org posts in the feed', async () => {
+    const followed = {
+      feedEnabled: true,
+      childRelationships: [{ relationshipName: 'Feeds', childSObject: 'CaseFeed' }],
+    };
+    Object.assign(DESCRIBED.Case!, followed);
+    try {
+      expect(await peopleOf(orgOf([]), CASES).people.readsPerBatch('Case')).toBe(1 + 3 + 1);
+      expect(await peopleOf(orgOf([]), [CASES[0]!]).people.readsPerBatch('Case')).toBe(1);
+      // Of an object no text of which is redacted, every value goes in one call.
+      const masked = [{ objectApiName: 'Case', rules: [rule('Case', 'Subject', 'mask')] }];
+      expect(await peopleOf(orgOf([]), masked).people.readsPerBatch('Case')).toBe(0);
+    } finally {
+      for (const key of Object.keys(followed)) delete (DESCRIBED.Case as Row)[key];
+    }
+  });
+
   it('asks for no one the run leaves as they are: by its filter, or a template that masks no name', async () => {
     const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
     const filtered = orgOf(cases);

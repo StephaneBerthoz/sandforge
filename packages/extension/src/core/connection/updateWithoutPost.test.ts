@@ -1,8 +1,10 @@
 import { PassThrough } from 'node:stream';
 import type { Connection } from 'jsforce';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { shortWaits } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { CHANGED_SINCE_REFUSAL } from '../common/updateUnlessChanged.js';
 import {
   ANSWER_NOT_READ,
   fitsSoap,
@@ -20,6 +22,13 @@ interface Sent {
   url: string;
   body: string;
   headers: Record<string, string>;
+}
+
+interface OrgSays {
+  /** The records someone changed since the date a REST update is held to. */
+  refuses?: string[];
+  /** The rows a query returns. */
+  reads?: (soql: string) => object[];
 }
 
 const xml = (statusCode: number, inside: string) => ({
@@ -40,8 +49,14 @@ const fault = (code: string, message: string) =>
     `<soapenv:Fault><faultcode>sf:${code}</faultcode><faultstring>${code}: ${message}</faultstring></soapenv:Fault>`,
   );
 
-/** A client of an org that answers a SOAP call with `soap`, and a REST update by saving each row. */
-function orgAnswering(soap: (sent: Sent) => ReturnType<typeof xml>): {
+/**
+ * A client of an org that answers a SOAP call with `soap`, a REST update by
+ * saving each row but those of `refuses`, and a read with `reads`.
+ */
+function orgAnswering(
+  soap: (sent: Sent) => ReturnType<typeof xml>,
+  { refuses = [], reads = () => [] }: OrgSays = {},
+): {
   conn: Connection;
   sent: Sent[];
 } {
@@ -54,13 +69,24 @@ function orgAnswering(soap: (sent: Sent) => ReturnType<typeof xml>): {
   });
   const answer = (request: Sent): unknown => {
     sent.push({ ...request, headers: { ...request.headers } });
-    if (request.url.includes('/services/Soap/')) return soap(request);
-    const { records } = JSON.parse(request.body) as { records: Array<{ id: string }> };
-    return {
+    const { url } = request;
+    if (url.includes('/services/Soap/')) return soap(request);
+    const json = (body: unknown) => ({
       statusCode: 200,
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(records.map(({ id }) => ({ id, success: true, errors: [] }))),
-    };
+      body: JSON.stringify(body),
+    });
+    if (url.includes('/query?q=')) {
+      return json({ records: reads(decodeURIComponent(url.split('?q=')[1])) });
+    }
+    const { records } = JSON.parse(request.body) as { records: Array<{ id: string }> };
+    return json(
+      records.map(({ id }) =>
+        refuses.includes(id)
+          ? { id, success: false, errors: [CHANGED_SINCE_REFUSAL] }
+          : { id, success: true, errors: [] },
+      ),
+    );
   };
   conn._transport = {
     httpRequest: (request: Sent) =>
@@ -251,17 +277,8 @@ describe('UpdatesWithoutPost', () => {
     expect(logged[0]).not.toContain('Hazelgate');
   });
 
-  it('gives a call that may have written, or the end of the day’s requests, back as REST gives it', async () => {
-    const dropped = orgAnswering(() => {
-      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
-    });
+  it('gives the end of the day’s requests back as REST gives it, and sends no more', async () => {
     const rows = [{ Id: ID, LastName: 'x' }];
-    const cut = await new UpdatesWithoutPost(dropped.conn, followed)
-      .update('Contact', rows)
-      .catch((err: unknown) => err);
-    expect(whatTheWriteLeft(cut)).toBe('may-have-written');
-    expect(dropped.sent).toHaveLength(1);
-
     const spent = orgAnswering(() => fault('REQUEST_LIMIT_EXCEEDED', 'TotalRequests exceeded'));
     const over = await new UpdatesWithoutPost(spent.conn, followed)
       .update('Contact', rows)
@@ -338,5 +355,144 @@ describe('UpdatesWithoutPost', () => {
       { success: true },
     ]);
     expect(sent.every(({ url }) => url.includes('/composite/sobjects'))).toBe(true);
+  });
+});
+
+describe('an update held to a date', () => {
+  const condition = { unmodifiedSince: Date.parse('2026-11-05T08:59:59.000Z') };
+  const heldTo = 'Thu, 05 Nov 2026 08:59:59 GMT';
+  const rowsOf = (body: string): unknown[] =>
+    (JSON.parse(body) as { records: object[] }).records.map((row) => {
+      const values: Record<string, unknown> = { ...row };
+      delete values.attributes;
+      return values;
+    });
+
+  it('goes through REST whole, which alone takes the date', async () => {
+    const { conn, sent } = orgAnswering(() => updated(saved(ID)));
+    const updates = new UpdatesWithoutPost(conn, followed);
+    await updates.update('Contact', [{ Id: ID, LastName: 'x' }], { condition });
+    expect(sent.map(({ url }) => url.includes('/Soap/'))).toEqual([false]);
+    expect(sent[0].headers).toMatchObject({ 'If-Unmodified-Since': heldTo });
+  });
+
+  it('sends the fields the date is for so, then the others with no post, of the records it was not refused for', async () => {
+    const third = '003000000000003AAA';
+    const { conn, sent } = orgAnswering(() => updated(saved(ID) + saved(third)), {
+      refuses: [OTHER],
+    });
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const answers = await updates.update(
+      'Contact',
+      [
+        { Id: ID, Description: 'a', LastName: 'x' },
+        { Id: OTHER, Description: 'b', LastName: 'y' },
+        // No text of it to hold to a date, and a text alone.
+        { Id: third, LastName: 'z' },
+        { Id: '003000000000004AAA', Description: 'd' },
+      ],
+      { condition, fields: new Set(['Description']) },
+    );
+    expect(answers).toMatchObject([
+      { id: ID, success: true },
+      { id: OTHER, success: false, errors: [CHANGED_SINCE_REFUSAL] },
+      { id: third, success: true },
+      { id: '003000000000004AAA', success: true },
+    ]);
+    const [texts, others] = sent;
+    expect(sent).toHaveLength(2);
+    expect(texts.headers).toMatchObject({ 'If-Unmodified-Since': heldTo });
+    expect(rowsOf(texts.body)).toEqual([
+      { id: ID, Description: 'a' },
+      { id: OTHER, Description: 'b' },
+      { id: '003000000000004AAA', Description: 'd' },
+    ]);
+    expect(others.url).toContain('/Soap/');
+    expect(others.body).toContain('<s:LastName>x</s:LastName>');
+    expect(others.body).toContain('<s:LastName>z</s:LastName>');
+    expect(others.body).not.toMatch(/<s:LastName>y|Description/);
+  });
+
+  it('is one call of an object the org does not follow', async () => {
+    const { conn, sent } = orgAnswering(() => updated(saved(ID)));
+    const updates = new UpdatesWithoutPost(conn, { ...followed, follows: async () => false });
+    await updates.update('Lead', [{ Id: ID, Description: 'a', LastName: 'x' }], {
+      condition,
+      fields: new Set(['Description']),
+    });
+    expect(sent.map(({ body }) => rowsOf(body))).toEqual([
+      [{ id: ID, Description: 'a', LastName: 'x' }],
+    ]);
+  });
+});
+
+describe('an update with no post the network breaks', () => {
+  const cut = (): never => {
+    throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+  };
+  const rows = [
+    { Id: ID, LastName: 'x' },
+    { Id: OTHER, LastName: 'y' },
+  ];
+  const at = new Date(Date.now() + 60_000).toISOString();
+
+  beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('goes again, with no post still, as one through REST does', async () => {
+    let calls = 0;
+    const { conn, sent } = orgAnswering(() =>
+      ++calls < 3 ? cut() : updated(saved(ID) + saved(OTHER)),
+    );
+    const updates = new UpdatesWithoutPost(conn, followed);
+    expect(await updates.update('Contact', rows)).toMatchObject([
+      { id: ID, success: true },
+      { id: OTHER, success: true },
+    ]);
+    expect(calls).toBe(3);
+    expect(sent.some(({ url }) => url.includes('/composite/sobjects'))).toBe(false);
+  });
+
+  it('writes no second time what the org took, and leaves what someone changed meanwhile', async () => {
+    let calls = 0;
+    const third = '003000000000003AAA';
+    const { conn, sent } = orgAnswering(() => (++calls < 2 ? cut() : updated(saved(third))), {
+      reads: (soql) =>
+        soql.includes('LastModifiedDate')
+          ? [ID, OTHER].map((Id) => ({ Id, LastModifiedDate: at, LastModifiedById: '005X' }))
+          : [
+              { Id: ID, LastName: 'x' },
+              { Id: OTHER, LastName: 'By hand' },
+            ],
+    });
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const answers = await updates.update('Contact', [...rows, { Id: third, LastName: 'z' }]);
+    expect(answers).toMatchObject([
+      { id: ID, success: true },
+      { id: OTHER, success: false, errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+      { id: third, success: true },
+    ]);
+    const last = sent.at(-1)!;
+    expect(last.body).toContain('<s:LastName>z</s:LastName>');
+    expect(last.body).not.toMatch(/<s:LastName>[xy]</);
+  });
+
+  it('gives up after the sends REST has, and once for the next calls until one is answered', async () => {
+    let calls = 0;
+    const { conn } = orgAnswering(() => (calls++, cut()));
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const thrown = await updates.update('Contact', rows).catch((err: unknown) => err);
+    expect(whatTheWriteLeft(thrown)).toBe('may-have-written');
+    expect(calls).toBe(4);
+    await expect(updates.update('Contact', rows)).rejects.toThrow('socket hang up');
+    expect(calls).toBe(5);
+  });
+
+  it('sends an upsert once: its second answer would say updated of a record the first one created', async () => {
+    let calls = 0;
+    const { conn } = orgAnswering(() => (calls++, cut()));
+    const updates = new UpdatesWithoutPost(conn, followed);
+    await expect(updates.upsert('Contact', 'Key__c', [{ Key__c: '1' }])).rejects.toThrow('socket');
+    expect(calls).toBe(1);
   });
 });

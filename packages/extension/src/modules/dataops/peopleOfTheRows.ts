@@ -38,6 +38,7 @@ import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlVal
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { rowsById } from './archivedActivities.js';
 import { isFilledValue } from './personalDataFields.js';
+import { feedOf } from './maskingFeed.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { PeopleNotMasked, readsOfPeopleNotMasked } from './peopleNotMasked.js';
@@ -286,34 +287,36 @@ export class PeopleOfTheRows {
   }
 
   /**
-   * About how many requests the reads of {@link of} send for the rows of one
-   * statement: their lookups, then the people each may point at, those a
-   * relation ties to them past its first page left out; and, of people whose
-   * first name the run leaves, that name.
+   * About how many requests the texts of the rows of one statement send beside
+   * their update: the reads of {@link of}, their lookups, then the people each
+   * may point at, those a relation ties to them past its first page left out;
+   * of people whose first name the run leaves, that name; and, of an object the
+   * org follows in the feed of its records, the call the texts go in apart
+   * (`UpdatesWithoutPost.update`).
    *
-   * @returns None for an object with no text to redact, or no lookup at a
-   *   person and no such name.
+   * @returns None for an object with no text to redact.
    */
   async readsPerBatch(objectApiName: string): Promise<number> {
     const entry = this.reads.objects.find((each) => sameName(each.objectApiName, objectApiName));
     const masked = entry && (await this.asked(objectApiName, entry.masked));
     if (!masked?.rules.some(({ method }) => method === 'redact')) return 0;
+    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+    const apart = feedOf(described) === undefined ? 0 : 1;
     const people = await this.peopleObjects();
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
     const ofTheirOwn = own?.keepsFirstName ? 1 : 0;
     const at = await this.lookupsAt(objectApiName, people);
-    const described =
-      this.notMasked && (await this.asked(objectApiName, () => this.reads.describe(objectApiName)));
     const whole = new Set(people.filter(({ where }) => !where?.trim()).map((o) => o.objectApiName));
-    const notMasked = described
-      ? readsOfPeopleNotMasked(objectApiName, described.fields, whole)
-      : 0;
-    if (at.length === 0) return ofTheirOwn + notMasked;
+    const notMasked =
+      this.notMasked && described
+        ? readsOfPeopleNotMasked(objectApiName, described.fields, whole)
+        : 0;
+    if (at.length === 0) return ofTheirOwn + notMasked + apart;
     // Every id goes to an object whose ids start as the org did not say.
     const reads = people.map(({ objectApiName: name, prefix }) =>
       prefix ? at.filter(({ to }) => to.some((each) => sameName(each, name))).length : at.length,
     );
-    return reads.reduce((sum, each) => sum + each, 1 + ofTheirOwn + notMasked);
+    return reads.reduce((sum, each) => sum + each, 1 + ofTheirOwn + notMasked + apart);
   }
 
   /** The objects of the run whose records are people. */

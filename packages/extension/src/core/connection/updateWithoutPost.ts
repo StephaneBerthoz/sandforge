@@ -37,6 +37,7 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../common/updateUnlessChanged.js';
 import { withZeroKeysTaken } from '../common/zeroKeys.js';
+import { answeredSince, resending } from './sentAgain.js';
 
 type Row = Record<string, unknown>;
 
@@ -247,6 +248,19 @@ async function updateBySoap(
   }
 }
 
+/**
+ * What an update is held to (`updateUnlessChanged`): a record someone changed
+ * since is refused. The REST API alone takes such a date.
+ */
+export interface HeldUpdate {
+  condition: WriteCondition;
+  /**
+   * The fields it is for, whose values come of what was read of them; the
+   * others hold values of the run's own, whatever is there. Absent, every one.
+   */
+  fields?: ReadonlySet<string>;
+}
+
 /** What an update asks to know, and where it says what it could not do. */
 export interface UpdatesOptions {
   /** Whether the org follows an object in the feed of its records: asked once per object. */
@@ -273,6 +287,7 @@ export class UpdatesWithoutPost {
   private readonly followed = new Map<string, Promise<boolean>>();
   /** The objects the SOAP API refused a call of. */
   private readonly byRest = new Set<string>();
+  private readonly resends = resending();
 
   constructor(
     private readonly conn: Connection,
@@ -305,21 +320,50 @@ export class UpdatesWithoutPost {
   /**
    * Update `rows` of an object: the org's answer, one entry per row, in their order.
    *
-   * @param condition - What the call is held to (`updateUnlessChanged`): the
-   *   REST API alone takes it, so a call held to one goes through it.
+   * Held to a date, a call goes through REST, posts and all. When the date is
+   * for some fields alone, those go so, and the others after them, with no
+   * post, on the records it was not refused for: two calls, so that what says
+   * who a person is stays out of the feed.
    */
   async update(
     objectApiName: string,
     rows: readonly Row[],
-    condition?: WriteCondition,
+    held?: HeldUpdate,
   ): Promise<UpdateSaved[]> {
     const rest = async (some: readonly Row[]): Promise<UpdateSaved[]> =>
       answersOf(
         await this.conn.sobject(objectApiName).update([...some] as Array<Row & { Id: string }>, {
-          headers: { ...this.headers(), ...conditionHeaders(condition) },
+          headers: { ...this.headers(), ...conditionHeaders(held?.condition) },
         }),
       );
-    return condition === undefined ? this.write(objectApiName, rows, {}, rest) : rest(rows);
+    if (held === undefined) return this.write(objectApiName, rows, {}, rest);
+    const { fields } = held;
+    if (fields === undefined || !(await this.takes(objectApiName, rows))) return rest(rows);
+    const part = (row: Row, of: (field: string) => boolean): Row =>
+      Object.fromEntries(Object.entries(row).filter(([field]) => field === 'Id' || of(field)));
+    const texts = rows.map((row) => part(row, (field) => fields.has(field)));
+    const others = rows.map((row) => part(row, (field) => !fields.has(field)));
+    const holding = (some: readonly Row[], at: number): boolean => Object.keys(some[at]).length > 1;
+    const places = rows.map((_, at) => at);
+    const answers = new Map<number, UpdateSaved>();
+    const send = async (at: number[], call: () => Promise<UpdateSaved[]>): Promise<void> => {
+      if (at.length === 0) return;
+      const answered = await call();
+      at.forEach((place, k) => answers.set(place, answered[k]));
+    };
+    const first = places.filter((at) => holding(texts, at));
+    await send(first, () => rest(first.map((at) => texts[at])));
+    const then = places.filter((at) => {
+      const answer = answers.get(at);
+      return answer === undefined || (answer.success && holding(others, at));
+    });
+    await send(then, () =>
+      this.update(
+        objectApiName,
+        then.map((at) => others[at]),
+      ),
+    );
+    return places.flatMap((at) => answers.get(at) ?? []);
   }
 
   /** Upsert `rows` of an object by `externalIdField`: the org's answer, one entry per row, in their order. */
@@ -343,6 +387,34 @@ export class UpdatesWithoutPost {
     return this.options.headers?.() ?? recordWriteHeaders();
   }
 
+  /**
+   * Send `rows` through the SOAP API: an update again while the network breaks
+   * it, as the connection does of one through REST (`sentAgain.ts`), and
+   * looking first at what became of its records since; an upsert once.
+   */
+  private async bySoap(
+    objectApiName: string,
+    rows: readonly Row[],
+    shape: CallShape,
+  ): Promise<UpdateSaved[]> {
+    const send = async (some: readonly Row[]): Promise<UpdateSaved[]> => {
+      const answers = await updateBySoap(this.conn, objectApiName, some, shape);
+      this.resends.answered();
+      return answers;
+    };
+    if (shape.externalIdField !== undefined) return send(rows);
+    return this.resends.through(async ({ went, firstSentAt }) => {
+      if (!went) return send(rows);
+      const said = (await answeredSince(this.conn, objectApiName, rows, firstSentAt)) as Array<
+        UpdateSaved | undefined
+      >;
+      const left = rows.filter((_, at) => said[at] === undefined);
+      const answers = left.length === 0 ? [] : await send(left);
+      let next = 0;
+      return said.map((answer) => answer ?? answers[next++]);
+    });
+  }
+
   /** Send `rows` with no post when they can go so, through `rest` otherwise. */
   private async write(
     objectApiName: string,
@@ -354,7 +426,7 @@ export class UpdatesWithoutPost {
     const dateTimes = await this.options.dateTimesOf?.(objectApiName).catch(() => undefined);
     let answers: UpdateSaved[];
     try {
-      answers = await updateBySoap(this.conn, objectApiName, rows, {
+      answers = await this.bySoap(objectApiName, rows, {
         ...shape,
         ...(dateTimes ? { dateTimes } : {}),
         // As the call through REST asks it.

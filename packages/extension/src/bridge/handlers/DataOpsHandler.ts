@@ -7379,7 +7379,7 @@ export class DataOpsHandler implements DomainHandler {
                 rows,
               };
               const answered = (await this.journals.calls.through(sent, () =>
-                updates.update(safeObj, rows, condition),
+                updates.update(safeObj, rows, texts.held(condition)),
               )) as UpdateAnswer[];
               noteApiUsage(`dataops:anonymize update ${safeObj}`);
               return answered;

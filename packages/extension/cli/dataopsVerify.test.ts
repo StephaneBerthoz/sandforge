@@ -401,8 +401,8 @@ describe('sandforge dataops verify', () => {
         '    found elsewhere: Description (email address) on 1 record(s) — 003000000000002AAA',
       );
       expect(lines.at(-1)).toBe(
-        'Values left: records still hold a value they held before the masking, in a field or in ' +
-          'their field history.',
+        'Values left: records still hold a value they held before the masking, in a field, in ' +
+          'their field history or in their feed.',
       );
     });
 

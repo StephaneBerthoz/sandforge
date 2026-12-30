@@ -19,6 +19,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { monotonicNow } from '../../core/common/monotonic.js';
 import { OrgClock, ORG_SECOND_MS, secondOf } from '../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import type { HeldUpdate } from '../../core/connection/updateWithoutPost.js';
 import {
   CHANGED_EACH_TIME,
   CHANGED_SINCE_REFUSAL,
@@ -86,6 +87,11 @@ export class MaskedTexts {
     this.texts = new Set(
       deps.rules.filter(({ method }) => method === 'redact').map((rule) => rule.fieldApiName),
     );
+  }
+
+  /** What an update held to `condition` is held for: its texts alone, every other value the run's own. */
+  held(condition: WriteCondition | undefined): HeldUpdate | undefined {
+    return condition && { condition, fields: this.texts };
   }
 
   /** A read of rows begins: those written from now on are its. */

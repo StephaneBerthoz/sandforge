@@ -19,6 +19,8 @@
  * someone changed is left as it is, and its row says it; the others go. What
  * the send whose answer was lost did of the other calls: `doneBefore.ts`.
  */
+import type { Connection } from 'jsforce';
+
 import { OrgNotReachedError, ProxyRefusedError } from '../common/orgNotReached.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { CHANGED_SINCE_SENT } from '../common/updateUnlessChanged.js';
@@ -253,6 +255,41 @@ async function settledSince(
   return settled;
 }
 
+/** What is answered of a row {@link settledSince} settles; nothing of one that goes again. */
+function saidOf(id: string, became: 'taken' | 'changed' | undefined): unknown {
+  if (became === 'taken') return taken(id);
+  return became && refused(id, CHANGED_SINCE_SENT, CHANGED_WORDS);
+}
+
+/**
+ * What to answer of each of `rows`, updates of an object first sent at
+ * `firstSentAt` in calls of another API than the one this module reads; nothing
+ * of a row that goes again.
+ */
+export async function answeredSince(
+  conn: Connection,
+  objectApiName: string,
+  rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  firstSentAt: number,
+): Promise<unknown[]> {
+  const { accessToken, instanceUrl, version, _transport: transport } = conn;
+  const api = `${instanceUrl}/services/data/v${version}/`;
+  const update: Update = {
+    api,
+    type: objectApiName,
+    rows: rows.map(({ Id: id, ...values }) => ({ id: String(id), values, sent: undefined })),
+    single: false,
+    allOrNone: false,
+  };
+  const settled = await settledSince(
+    async (request, options) => transport.httpRequest(request, options),
+    { method: 'GET', url: api, headers: { Authorization: `Bearer ${accessToken}` } },
+    update,
+    firstSentAt,
+  );
+  return update.rows.map(({ id }, at) => saidOf(id, settled.get(at)));
+}
+
 /** `request`, an update, sent again after the send of `before`: what changed since looked at first. */
 async function updatedAgain(
   carry: Carry,
@@ -273,16 +310,13 @@ async function updatedAgain(
   // Taken together or not at all, those left go with none that cannot.
   const together = allOrNone && [...settled.values()].includes('changed');
   const said = rows.map(({ id }, at) => {
-    const became = settled.get(at);
-    if (became === 'taken') return taken(id);
-    if (became === 'changed') return refused(id, CHANGED_SINCE_SENT, CHANGED_WORDS);
-    return together
-      ? refused(
-          id,
-          'ALL_OR_NONE_OPERATION_ROLLED_BACK',
-          'Not sent: another row of its call was not.',
-        )
-      : undefined;
+    const became = saidOf(id, settled.get(at));
+    if (became !== undefined || !together) return became;
+    return refused(
+      id,
+      'ALL_OR_NONE_OPERATION_ROLLED_BACK',
+      'Not sent: another row of its call was not.',
+    );
   });
   const sent = rows.map((row) => row.sent);
   return theOthersAgain(carry, request, options, { rows: sent, allOrNone }, said);
@@ -335,6 +369,65 @@ async function sentAgain(
     : undeletedBefore(carry, request, answer, before.firstSentAt);
 }
 
+/** What sends calls again: see {@link resending}. */
+export interface Resending {
+  /** Told of every answer of the org. */
+  readonly answered: () => void;
+  /** Sends a call that does no more sent twice than once. */
+  readonly through: <T>(send: (before: SentBefore) => Promise<T>) => Promise<T>;
+  /** Sends any other: it goes again only while its connection fails before it is sent. */
+  readonly untilItLeaves: <T>(send: () => Promise<T>) => Promise<T>;
+}
+
+/**
+ * Sends calls again while the network breaks them, each time after a wait. A
+ * call sent from within a send that goes again itself is left to it. Once a
+ * call went as often as it may in vain, the next ones go once, until any is
+ * answered: a network gone for good costs one wait. Nor does one go again once
+ * the run it is of was stopped (`runStop.ts`).
+ */
+export function resending(): Resending {
+  let goneForGood = false;
+  const through: Resending['through'] = async (send) => {
+    const around = sendUnderWay();
+    if (around) return send(around);
+    const stopped = stoppedFromNow();
+    try {
+      return await sendUntilAnswered(send, {
+        sameTwice: true,
+        most: goneForGood ? 0 : RESENDS_OF_A_BROKEN_CALL,
+        stopped,
+      });
+    } catch (err: unknown) {
+      // A stop ends the waits early: they say nothing of the network.
+      if (!stopped()) goneForGood = whatTheWriteLeft(err) !== 'not-written';
+      throw err;
+    }
+  };
+  const untilItLeaves: Resending['untilItLeaves'] = async <T>(send: () => Promise<T>) => {
+    /** The call sent once: its answer, or what it threw once it may have been sent. */
+    const once = async (): Promise<{ answer: T } | { thrown: unknown }> => {
+      try {
+        return { answer: await send() };
+      } catch (thrown: unknown) {
+        if (failedUnsent(thrown)) throw thrown;
+        return { thrown };
+      }
+    };
+    const stopped = stoppedFromNow();
+    const most = goneForGood || sendUnderWay() ? 0 : RESENDS_OF_A_BROKEN_CALL;
+    const given = await sendUntilAnswered(once, { sameTwice: false, most, stopped }).catch(
+      (err: unknown) => {
+        if (!stopped()) goneForGood = true;
+        throw err;
+      },
+    );
+    if ('thrown' in given) throw given.thrown;
+    return given.answer;
+  };
+  return { answered: () => void (goneForGood = false), through, untilItLeaves };
+}
+
 /** The calls of a connection that go again: see {@link sendingAgain}. */
 export interface SendingAgain {
   /** Sends a call {@link goesTwice} tells, again while the network breaks it. */
@@ -346,77 +439,41 @@ export interface SendingAgain {
 }
 
 /**
- * `carry`, for the calls {@link goesTwice} tells: they go again while the
- * network breaks them, each time after a wait. A call sent from within a
- * send that goes again itself is left to it, and looks at what it writes over
- * all the same. Once a call went as often as it may in vain, the next ones go
- * once, until any call of the connection is answered, a read or an insert as
- * well: a network gone for good costs one wait. Nor does one go again once the
- * run it is of was stopped (`runStop.ts`).
+ * `carry`, for the calls {@link goesTwice} tells, sent again as
+ * {@link resending} does until any call of the connection is answered, a read
+ * or an insert as well. One sent from within a send that goes again itself
+ * looks at what it writes over all the same.
  */
 export function sendingAgain(carry: Carry): SendingAgain {
-  let goneForGood = false;
+  const { answered, through, untilItLeaves: unsentAgain } = resending();
   const heard = (answer: Answer): void => {
-    if (!fromTheEdge(answer)) goneForGood = false;
+    if (!fromTheEdge(answer)) answered();
   };
   const again: Carry = async (request, options) => {
     const once: Options =
       request.method === 'DELETE'
         ? { ...options, retry: { ...options?.retry, methods: LEFT_TO_JSFORCE } }
         : options;
-    const send = async (before: SentBefore): Promise<Answer> => {
-      const given = await (before.went
-        ? sentAgain(carry, request, once, before)
-        : carry(request, once));
-      heard(given);
-      return given;
-    };
-    const around = sendUnderWay();
-    if (around) return send(around);
-    const stopped = stoppedFromNow();
     try {
-      return await sendUntilAnswered(
-        async (before) => {
-          const given = await send(before);
-          if (fromTheEdge(given)) throw new AnsweredByTheEdge(given);
-          return given;
-        },
-        {
-          sameTwice: true,
-          most: goneForGood ? 0 : RESENDS_OF_A_BROKEN_CALL,
-          stopped,
-        },
-      );
+      return await through(async (before) => {
+        const given = await (before.went
+          ? sentAgain(carry, request, once, before)
+          : carry(request, once));
+        heard(given);
+        if (fromTheEdge(given)) throw new AnsweredByTheEdge(given);
+        return given;
+      });
     } catch (err: unknown) {
-      // A stop ends the waits early: they say nothing of the network.
-      if (!stopped()) goneForGood = whatTheWriteLeft(err) !== 'not-written';
       // Its status says it to every reader, as when it came on the first send.
       if (err instanceof AnsweredByTheEdge) return err.answer;
       throw err;
     }
   };
-  const untilItLeaves: Carry = async (request, options) => {
-    /** The call sent once: its answer, or what it threw once it may have been sent. */
-    const send = async (): Promise<{ answer: Answer } | { thrown: unknown }> => {
-      try {
-        const answer = await carry(request, options);
-        heard(answer);
-        return { answer };
-      } catch (thrown: unknown) {
-        if (failedUnsent(thrown)) throw thrown;
-        return { thrown };
-      }
-    };
-    const stopped = stoppedFromNow();
-    const most = goneForGood || sendUnderWay() ? 0 : RESENDS_OF_A_BROKEN_CALL;
-    const given = await sendUntilAnswered(send, { sameTwice: false, most, stopped }).catch(
-      (err: unknown) => {
-        if (!stopped()) goneForGood = true;
-        throw err;
-      },
-    );
-    if ('thrown' in given) throw given.thrown;
-    return given.answer;
-  };
+  const untilItLeaves: Carry = (request, options) =>
+    unsentAgain(async () => {
+      const answer = await carry(request, options);
+      heard(answer);
+      return answer;
+    });
   return { again, untilItLeaves, heard };
 }

@@ -1135,7 +1135,7 @@ export class BulkDataWriter {
   ): Promise<OperationOutcome[]> {
     const calls = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
     const update = (batch: Record<string, unknown>[], condition?: WriteCondition) =>
-      (this.deps.outOfFeed?.update(objectName, batch, condition) ??
+      (this.deps.outOfFeed?.update(objectName, batch, condition && { condition }) ??
         this.deps.connection
           .sobject(objectName)
           .update(batch as Array<Record<string, unknown> & { Id: string }>, {

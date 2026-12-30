@@ -646,6 +646,42 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(last('dataops:anonymize:response')?.payload.history).toBeUndefined();
   });
 
+  it('makes none either of a record a text of which it redacts, whose update is held to the read of the text', async () => {
+    const rows = contactsOf(5, 3);
+    rows[0].Description = 'Write to person1@example.com first.';
+    const { conn, feed, update } = followedOrgOf(rows);
+    Object.assign(conn.soap, {
+      getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
+    });
+
+    await send(
+      'dataops:anonymization-template:save',
+      {
+        name: 'mine',
+        rules: [
+          { fieldPattern: 'Contact.Description', ruleType: 'redact', config: {} },
+          { fieldPattern: 'Contact.LastName', ruleType: 'fake', config: {} },
+        ],
+      },
+      'save',
+    );
+    const saved = last('dataops:anonymization-template:save:response')?.payload.template;
+    const templateId = (saved as { id: string }).id;
+
+    await send('dataops:anonymize', { ...scope, templateId }, 'run-text');
+
+    expect(last('dataops:anonymize:response')?.payload.recordsProcessed).toBe(3);
+    expect(rows[0].Description).not.toContain('person1@example.com');
+    expect(String(rows[0].LastName)).not.toContain('Scoped');
+    expect(feed.posts).toEqual([]);
+    // The text alone goes in the update held to its read, which only REST can hold.
+    const [[held, options]] = update.mock.calls as unknown as [
+      [Array<Record<string, unknown>>, { headers: Record<string, string> }],
+    ];
+    expect(held).toEqual([{ Id: contactId(1), Description: rows[0].Description }]);
+    expect(options.headers).toHaveProperty('If-Unmodified-Since');
+  });
+
   it('says before a run the posts that already hold a value of what it writes, and of whose comments', async () => {
     const { feed } = followedOrgOf(contactsOf(5, 3));
     feed.post(nameChanged(contactId(1), 'Real'));
