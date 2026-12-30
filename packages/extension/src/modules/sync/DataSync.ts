@@ -422,6 +422,7 @@ export class DataSync {
 
   /** The amounts the target holds its standard prices at, for the prices that use them. */
   private readonly standardAmounts: StandardAmounts;
+
   /** What the record types of the target take of the lists it requires a value of. */
   private readonly lists: RequiredLists;
 

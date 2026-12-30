@@ -472,7 +472,7 @@ describe('what a run writes under a row the target refused, as the panel is told
     const given = { ...left, field: 'Kind__c', replacedWith: 'Low' } as never;
     expect(rowNoteWords(sentAgainNotes([{ leftOut: [given], errors: [WHY] }])[0])).toEqual({
       key: 'common.rowNote.with',
-      params: { values: 'Kind__c set to "Low"', why: WHY },
+      params: { values: 'Kind__c = "Low"', why: WHY },
     });
     expect(rowNoteWords(withStillLockedNote(LOCKED, 3))).toEqual({
       key: 'common.rowNote.stillLocked',
