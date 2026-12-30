@@ -38,12 +38,15 @@ describe('cleanupOutcome', () => {
     expect(cleanupOutcome(cleanup().objects)).toBe('success');
   });
 
-  it('says one that left records, refused, past --max or of an object it could not read, partial when it deleted some', () => {
+  it('says one that left records, refused, kept, past --max or of an object it could not read, partial when it deleted some', () => {
     expect(cleanupOutcome([{ objectApiName: 'Case', found: 2, deleted: 1, failed: 1 }])).toBe(
       'partial',
     );
     expect(
       cleanupOutcome([{ objectApiName: 'Case', found: 2, deleted: 2, failed: 0, pastMax: true }]),
+    ).toBe('partial');
+    expect(
+      cleanupOutcome([{ objectApiName: 'Account', found: 2, deleted: 1, failed: 0, kept: 1 }]),
     ).toBe('partial');
     expect(
       cleanupOutcome([

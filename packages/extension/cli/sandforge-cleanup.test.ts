@@ -53,6 +53,7 @@ import {
 import { holdDataOpsMute } from '../src/modules/dataops/dataOpsAutomation.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { RULE_WORDS, RULE_WORDS_SAID } from '../src/test/refusalSaid.js';
+import { tiedTargetOrg, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { callsOutIn } from '../src/modules/sync/callsOut.js';
 
@@ -840,6 +841,128 @@ describe('sandforge-cleanup', () => {
       ).toEqual(['failure', 'success']);
     });
 
+    describe('a record someone changed as its delete waited to go again', () => {
+      const USER = '005000000000001AAA';
+      const ACCOUNT = '001000000000001AAA';
+      const OTHER_ACCOUNT = '001000000000002AAA';
+      const CONTACT = '003000000000001AAA';
+      const OTHER_CONTACT = '003000000000002AAA';
+      const CHANGED = 'This record was changed in the org before its call could go again';
+
+      /**
+       * An org that deletes an account with its contacts, the delete of the
+       * first contact answered as one that went again and found it changed.
+       */
+      function cascading(): TiedTargetOrg {
+        const target = tiedTargetOrg(USER);
+        const row = (Id: string, more: Record<string, unknown> = {}) => ({
+          Id,
+          CreatedById: USER,
+          CreatedDate: '2026-11-02T09:00:00.000+0000',
+          ...more,
+        });
+        target.shape('Organization', { fields: ['Id', 'IsSandbox', 'OrganizationType'] });
+        target.shape('User', { fields: ['Id', 'Username'] });
+        target.shape('Account', {
+          children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+        });
+        target.shape('Contact', { references: { AccountId: ['Account'] } });
+        target.add('Organization', { Id: '00D000000000001AAA', IsSandbox: true });
+        target.add('User', { Id: USER, Username: 'user@example.com' });
+        target.add('Account', row(ACCOUNT), row(OTHER_ACCOUNT));
+        target.add(
+          'Contact',
+          row(CONTACT, { AccountId: ACCOUNT }),
+          row(OTHER_CONTACT, { AccountId: OTHER_ACCOUNT }),
+        );
+        const { sobject } = target.conn;
+        vi.mocked(loadOrg).mockResolvedValue({
+          alias: 'TGT',
+          username: 'user@example.com',
+          instanceUrl: 'https://tgt.example.com',
+          accessToken: 'token',
+        });
+        vi.mocked(makeConn).mockReturnValue({
+          ...target.conn,
+          sobject: (object: string) => ({
+            destroy: async (ids: string[]) => {
+              const sent = ids.filter((id) => id !== CONTACT);
+              const answers = await sobject(object).destroy(sent);
+              const errors = [{ statusCode: 'CHANGED_SINCE_SENT', message: CHANGED }];
+              return ids.map((id) =>
+                id === CONTACT ? { id, success: false, errors } : answers[sent.indexOf(id)],
+              );
+            },
+          }),
+        } as unknown as Connection);
+        return target;
+      }
+
+      it('keeps the account the contact hangs from, which the next delete would take it with, and exits 3', async () => {
+        const target = cascading();
+        const before = trail().length;
+
+        await run(argv('--since', '2026-11-01', '--json'));
+
+        expect(process.exitCode).toBe(3);
+        process.exitCode = undefined;
+        expect(target.ids('Contact')).toEqual([CONTACT]);
+        expect(target.ids('Account')).toEqual([ACCOUNT]);
+        const answer = JSON.parse(stdout) as { objects: CleanupObject[]; kept?: number };
+        expect(answer).toMatchObject({ found: 4, deleted: 2, failed: 1, kept: 1 });
+        expect(answer.objects.filter((object) => object.found > 0)).toEqual([
+          { objectApiName: 'Contact', found: 2, deleted: 1, failed: 1, reasons: [CHANGED] },
+          {
+            objectApiName: 'Account',
+            found: 2,
+            deleted: 1,
+            failed: 0,
+            kept: 1,
+            reasons: [
+              'Kept: Contact records that stay hang from them, and the org deletes such records along.',
+            ],
+          },
+        ]);
+        expect(trail().slice(before)).toMatchObject([{ outcome: 'partial' }]);
+      });
+
+      it('says so per object and at the end', async () => {
+        cascading();
+
+        await run(argv('--since', '2026-11-01'));
+        process.exitCode = undefined;
+
+        expect(printed).toContain(`  ${'Account'.padEnd(40)} 2  deleted 1  (1 kept)`);
+        expect(printed.at(-1)).toMatch(/deleted 2 record\(s\), 1 refused, 1 kept in /);
+      });
+
+      it('deletes nothing more when the org would not say what the contact hangs from, and says why', async () => {
+        const target = cascading();
+        const { query } = target.conn;
+        const made = vi.mocked(makeConn).getMockImplementation()?.({} as never) as Connection;
+        vi.mocked(makeConn).mockReturnValue({
+          ...made,
+          query: (soql: string) =>
+            soql.includes(' FROM Contact WHERE Id IN ')
+              ? Promise.reject(new Error('QUERY_TIMEOUT'))
+              : query(soql),
+        } as unknown as Connection);
+
+        await run(argv('--since', '2026-11-01', '--json'));
+
+        expect(process.exitCode).toBe(3);
+        process.exitCode = undefined;
+        expect(target.ids('Account')).toEqual([ACCOUNT, OTHER_ACCOUNT]);
+        const answer = JSON.parse(stdout) as { objects: CleanupObject[] };
+        expect(answer.objects.at(-1)).toMatchObject({
+          objectApiName: 'Account',
+          deleted: 0,
+          kept: 2,
+          reasons: [expect.stringMatching(/^Kept: the org did not say .*QUERY_TIMEOUT/)],
+        });
+      });
+    });
+
     it('adds no entry for a cleanup that found nothing to delete', async () => {
       org({ IsSandbox: true }, undefined, []);
       const before = trail().length;
@@ -1007,6 +1130,11 @@ describe('what --since selects', () => {
     expect(cleanupSoql('Case', 'THIS_WEEK', '005000000000001AAA', 50)).toBe(
       "SELECT Id FROM Case WHERE CreatedDate >= THIS_WEEK AND CreatedById = '005000000000001AAA' LIMIT 50",
     );
+  });
+
+  it('exits 3 on a record kept for one that stays under it', () => {
+    const kept = { objectApiName: 'Account', found: 1, deleted: 0, failed: 0, kept: 1 };
+    expect(cleanupExitCode([kept])).toBe(3);
   });
 
   it('ends on the worst of its objects: one not read, then deletes refused', () => {

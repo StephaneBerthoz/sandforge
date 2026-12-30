@@ -79,6 +79,16 @@ export class KeptAbove {
     return this.why === undefined ? undefined : [];
   }
 
+  /** Why the record is kept, in words; undefined when it may go. */
+  reasonOf(id: string): string | undefined {
+    const holders = this.held.get(keyOf(id));
+    if (!holders) return this.why;
+    return (
+      `Kept: ${[...holders].join(', ')} records that stay hang from them, and the org deletes ` +
+      'such records along.'
+    );
+  }
+
   /** Told of the records of `objectApiName` left in the org: what they hang from stays with them. */
   async leave(objectApiName: string, ids: readonly string[]): Promise<void> {
     let above = new Map([[objectApiName, new Set(ids)]]);

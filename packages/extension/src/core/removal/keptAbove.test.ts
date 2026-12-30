@@ -52,6 +52,10 @@ describe('what a record left in the org hangs from', () => {
     // By its fifteen characters too.
     expect(kept.holdersOf(CONTACT.slice(0, 15))).toEqual(['Task']);
     expect(kept.unread).toBeUndefined();
+    expect(kept.reasonOf(ACCOUNT)).toBe(
+      'Kept: Contact, Task records that stay hang from them, and the org deletes such records along.',
+    );
+    expect(kept.reasonOf(CASE)).toBeUndefined();
   });
 
   it('may go where the org only clears the lookup, or where it holds nothing left', async () => {
@@ -111,6 +115,7 @@ describe('what a record left in the org hangs from', () => {
     );
     expect(kept.holdersOf(CONTACT)).toEqual([]);
     expect(kept.holdersOf(id('001', 77))).toEqual([]);
+    expect(kept.reasonOf(CONTACT)).toBe(kept.unread);
   });
 
   it('may be any other record when it hangs from one of an object the org does not list', async () => {

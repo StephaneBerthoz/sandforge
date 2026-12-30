@@ -66,7 +66,9 @@ import {
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
 import { isArticleVersionObject } from '../src/core/common/articleReads.js';
+import { CHANGED_SINCE_SENT } from '../src/core/common/changedSinceSent.js';
 import { refusalWords } from '../src/core/common/refusalWords.js';
+import { KeptAbove } from '../src/core/removal/keptAbove.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { auditCleanupRun } from './cleanupAudit.js';
@@ -160,8 +162,9 @@ ${dataOpsAutomationHelp('deleted', '--dry-run')}  --accept-staging      delete a
                         found, and is refused elsewhere, exit 1
                         (STAGING_UNCONFIRMED), nothing deleted; --dry-run
                         says so
-  --json                print per object the records found, deleted and
-                        refused as JSON on stdout, every other line on stderr
+  --json                print per object the records found, deleted,
+                        refused and kept as JSON on stdout, every other line
+                        on stderr
   -h, --help            Show this help.
 
 Before it deletes, the cleanup says what the target runs as it deletes:
@@ -172,6 +175,9 @@ What the target deletes along with the records (a contact's tasks, an
 account's contacts) goes too, uncounted, and runs none of its delete
 automation: Salesforce runs none on a record deleted with its parent, so it
 is not read.
+A record someone changes while its delete waits out a broken connection stays,
+counted refused, and what it hangs from stays with it, counted kept: deleted,
+its account would take the contact along.
 
 A cleanup that deleted, or was refused before it did, adds its entry to this
 machine's audit trail, which sandforge audit and Reports list: per object,
@@ -188,8 +194,9 @@ or the cleanup was refused for what the target runs as it deletes, without
 nobody answered for (STAGING_UNCONFIRMED, DECLINED) — a --dry-run that saw a real run would be
 refused among them —, or its session ended before it deleted anything
 (SESSION_REFUSED, said before the others); 2 a bad command line; 3 the target
-refused to delete some of the records found, or an object holds more than
---max of them, the rest left (with --dry-run too).
+refused to delete some of the records found, some were kept for a record that
+stays, or an object holds more than --max of them, the rest left (with
+--dry-run too).
 `;
 
 /** What the line reads. */
@@ -354,9 +361,14 @@ export interface CleanupObject {
   /** The records the query found. */
   found: number;
   deleted: number;
-  /** The records the target refused to delete. */
+  /** The records the target refused to delete, and those someone changed as their delete waited to go again. */
   failed: number;
-  /** The first reasons the target gave for them. */
+  /**
+   * The records left where they are for one that stays and hangs from them:
+   * their delete would take it along.
+   */
+  kept?: number;
+  /** The first reasons the target gave for them, and why the others were kept. */
   reasons?: string[];
   /** The target has no such object: passed over. */
   notPresent?: true;
@@ -392,7 +404,20 @@ function stoppedWords(err: unknown, outcome: CleanupObject): string {
 const MAX_REASONS = 3;
 
 /** One delete's answer, as jsforce gives it. */
-type DeleteAnswer = { success: boolean; errors?: Array<{ message?: string } | string> };
+type DeleteAnswer = {
+  success: boolean;
+  errors?: Array<{ message?: string; statusCode?: string } | string>;
+};
+
+/** Whether the record stays as someone changed it between two sends of its delete. */
+function leftAsChanged({ success, errors }: DeleteAnswer): boolean {
+  return (
+    !success &&
+    (errors ?? []).some(
+      (error) => typeof error !== 'string' && error.statusCode === CHANGED_SINCE_SENT,
+    )
+  );
+}
 
 /** The reasons the target gave for the deletes it refused, each once, the first few. */
 function reasonsOf(answers: readonly DeleteAnswer[]): string[] {
@@ -408,12 +433,15 @@ function reasonsOf(answers: readonly DeleteAnswer[]): string[] {
 
 /**
  * The exit code of a cleanup, from what became of its objects: an object that
- * could not be read or deleted is a failure, deletes the target refused leave
- * records behind. Exported so it can be tested.
+ * could not be read or deleted is a failure, deletes the target refused, and
+ * records kept for one that stays, leave records behind. Exported so it can be
+ * tested.
  */
 export function cleanupExitCode(objects: readonly CleanupObject[]): number {
   if (objects.some((o) => o.error !== undefined)) return FAILED_EXIT;
-  if (objects.some((o) => o.failed > 0 || o.pastMax === true)) return RECORDS_LEFT_EXIT;
+  if (objects.some((o) => o.failed + (o.kept ?? 0) > 0 || o.pastMax === true)) {
+    return RECORDS_LEFT_EXIT;
+  }
   return 0;
 }
 
@@ -611,6 +639,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     notedUnder !== undefined
       ? new CallsOut({ orgId: notedUnder, runId: `sandforge-cleanup-${t0}`, by: 'cleanup' })
       : undefined;
+  // What a record left as changed hangs from: deleted next, its account took
+  // along the contact the cleanup had just said it left.
+  const above = new KeptAbove({
+    query: (soql) => conn.query(soql),
+    describe: (objectName) => conn.describe(objectName),
+    describeGlobal: () => conn.describeGlobal(),
+  });
   try {
     for (const outcome of objects) {
       const objectName = outcome.objectApiName;
@@ -662,8 +697,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     outcome: CleanupObject,
   ): Promise<void> {
     const refused: DeleteAnswer[] = [];
+    const held = new Set<string>();
     for (let at = 0; at < ids.length && outcome.error === undefined; at += DELETES_PER_CALL) {
-      const part = ids.slice(at, at + DELETES_PER_CALL);
+      const next = ids.slice(at, at + DELETES_PER_CALL);
+      const part = next.filter((id) => above.reasonOf(id) === undefined);
+      if (part.length < next.length) {
+        outcome.kept = (outcome.kept ?? 0) + next.length - part.length;
+        for (const id of next) held.add(above.reasonOf(id) ?? '');
+        if (part.length === 0) continue;
+      }
       try {
         const send = (): Promise<unknown> => conn.sobject(objectName).destroy(part);
         const call = { doing: 'delete', objectApiName: objectName, rows: part.length } as const;
@@ -673,19 +715,26 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           if (each.success) outcome.deleted++;
           else refused.push(each);
         }
+        await above.leave(
+          objectName,
+          part.filter((_, index) => answers[index] && leftAsChanged(answers[index])),
+        );
       } catch (err: unknown) {
         // The object's delete ends there: the next call would most likely
         // meet the same end. What went before it stays counted.
         if (whatTheWriteLeft(err) === 'may-have-written') outcome.unconfirmed = part.length;
-        const left = ids.length - at - part.length;
+        const left = ids.length - at - next.length;
         if (left > 0) outcome.notSent = left;
         outcome.error = stoppedWords(err, outcome);
       }
     }
     outcome.failed = refused.length;
-    const reasons = reasonsOf(refused);
+    held.delete('');
+    const reasons = [...reasonsOf(refused), ...held];
     if (reasons.length > 0) outcome.reasons = reasons;
-    const failTag = outcome.failed > 0 ? `  (${outcome.failed} failed)` : '';
+    const failTag =
+      (outcome.failed > 0 ? `  (${outcome.failed} failed)` : '') +
+      (outcome.kept !== undefined ? `  (${outcome.kept} kept)` : '');
     say(`  ${objectName.padEnd(40)} ${ids.length}  deleted ${outcome.deleted}${failTag}`);
     for (const reason of reasons) say(`      ${reason.slice(0, 200)}`);
     // The run did not do what it was asked: the line names it, and it exits 1.
@@ -695,6 +744,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const foundTotal = objects.reduce((sum, o) => sum + o.found, 0);
   const deleted = objects.reduce((sum, o) => sum + o.deleted, 0);
   const failed = objects.reduce((sum, o) => sum + o.failed, 0);
+  const keptTotal = objects.reduce((sum, o) => sum + (o.kept ?? 0), 0);
   const elapsedMs = elapsedSince(t0);
   endWith(cleanupExitCode(objects));
   /** What a dry run ends on, last on stderr under --json. */
@@ -719,6 +769,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           found: foundTotal,
           deleted,
           failed,
+          ...(keptTotal > 0 ? { kept: keptTotal } : {}),
           ...(objects.some((o) => o.pastMax === true)
             ? { pastMax: objects.filter((o) => o.pastMax === true).map((o) => o.objectApiName) }
             : {}),
@@ -734,7 +785,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const pastMax = objects.filter((o) => o.pastMax === true).length;
   console.log(
     `\n${args.dryRun ? 'would delete' : 'deleted'} ${args.dryRun ? foundTotal : deleted} record(s)` +
-      `${failed > 0 ? `, ${failed} refused` : ''}` +
+      `${failed > 0 ? `, ${failed} refused` : ''}${keptTotal > 0 ? `, ${keptTotal} kept` : ''}` +
       `${pastMax > 0 ? `; ${pastMax} object(s) hold more past --max ${args.max}` : ''} in ${elapsedMs}ms`,
   );
   sayVerdict();

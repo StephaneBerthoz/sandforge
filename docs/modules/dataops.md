@@ -2849,6 +2849,11 @@ org's alias is typed once what it found is said; with nobody to answer it is
 refused (`STAGING_UNCONFIRMED`, exit `1`, nothing deleted) unless the line gives
 `--accept-staging`, and its dry run says so.
 
+A contact someone changes while the cleanup's delete of it waits out a broken
+connection stays, counted refused. So does its account, which would take it
+along: the cleanup counts it `kept`, says why, and exits `3`. When Salesforce
+does not say what the contact hangs from, nothing more is deleted.
+
 A delete takes **at most 1,000 records at a time** (stale records the oldest
 first); run it again for the rest. An export takes 1,000 at a time too, and
 **Export the next 1,000** carries on past the records the last one took, in the

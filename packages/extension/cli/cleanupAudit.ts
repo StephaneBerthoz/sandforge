@@ -25,6 +25,8 @@ export interface CleanupCounts {
   found: number;
   deleted: number;
   failed: number;
+  /** Left where they are for a record that stays and hangs from them. */
+  kept?: number;
   /** The object could not be read or deleted. */
   error?: string;
   /** It holds more than `--max` of them: the rest is left. */
@@ -48,11 +50,13 @@ export interface CleanupRun {
 /**
  * How a cleanup ended, from its counts: a success when it deleted every
  * record it found; partial when it deleted some and left others — refused by
- * the target, past `--max`, or of an object it could not read or delete —;
- * a failure when it deleted none of them.
+ * the target, kept for one that stays, past `--max`, or of an object it could
+ * not read or delete —; a failure when it deleted none of them.
  */
 export function cleanupOutcome(objects: readonly CleanupCounts[]): AuditOutcome {
-  const left = objects.some((o) => o.failed > 0 || o.error !== undefined || o.pastMax === true);
+  const left = objects.some(
+    (o) => o.failed + (o.kept ?? 0) > 0 || o.error !== undefined || o.pastMax === true,
+  );
   if (!left) return 'success';
   return objects.some((o) => o.deleted > 0) ? 'partial' : 'failure';
 }
