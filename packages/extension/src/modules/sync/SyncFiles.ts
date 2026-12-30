@@ -77,7 +77,9 @@ import {
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import { sendNoted, type CallsOut } from './callsOut.js';
 import { assertSoqlDateTime, orgDateTime, soqlDateTimeOf } from './SyncDelta.js';
+import { writesNotedIn } from './writesOfDeps.js';
 
 /**
  * Most copied files one configuration keeps a record of. Every file a run
@@ -1072,6 +1074,8 @@ export async function copyPlannedFiles(input: {
    * records: those were the target's before. What a removal of the run takes.
    */
   onCreated?: (objectApiName: 'ContentDocument' | 'Attachment', id: string) => void;
+  /** The run's calls while they are out: each write of the copy is noted, for a rewind of the org to wait for. */
+  callsOut?: CallsOut | undefined;
 }): Promise<CopiedObjectFiles> {
   const { config, option, objectApiName, planned, written, deps, signal } = input;
   const outcome: SyncFilesOutcome = {
@@ -1176,7 +1180,7 @@ export async function copyPlannedFiles(input: {
         // What the run copied is kept by `record`, from what each file became.
         add: () => undefined,
       },
-      deps: deps.copy,
+      deps: writesNotedIn(deps.copy, () => input.callsOut),
       refusedAccess: planned.refusedAccess,
       report,
       errors,
@@ -1202,7 +1206,7 @@ export async function copyPlannedFiles(input: {
     // The earlier copy of each attachment replaced goes once the new one is
     // kept, a cancel or a failure after it notwithstanding: deleted first, a
     // copy whose replacement the target then refused was lost.
-    if (replaced.length > 0) left = await deleteEarlierCopies(deps, replaced);
+    if (replaced.length > 0) left = await deleteEarlierCopies(deps, replaced, input.callsOut);
   }
 
   outcome.links = report.links;
@@ -1238,15 +1242,20 @@ interface EarlierCopiesLeft {
  * named: the record then holds the new copy and the old one.
  */
 async function deleteEarlierCopies(
-  deps: SyncFileDeps,
+  { deleteFromTarget }: SyncFileDeps,
   ids: readonly string[],
+  callsOut: CallsOut | undefined,
 ): Promise<EarlierCopiesLeft> {
   const left: string[] = [];
   const messages = new Set<string>();
   for (let at = 0; at < ids.length; at += DELETE_BATCH) {
     const batch = ids.slice(at, at + DELETE_BATCH);
     try {
-      const answers = (await deps.deleteFromTarget?.('Attachment', batch)) ?? [];
+      const answers = await sendNoted(
+        callsOut,
+        { doing: 'delete', objectApiName: 'Attachment', rows: batch.length },
+        async () => (await deleteFromTarget?.('Attachment', batch)) ?? [],
+      );
       batch.forEach((id, index) => {
         const answer = answers[index];
         if (answer?.success) return;

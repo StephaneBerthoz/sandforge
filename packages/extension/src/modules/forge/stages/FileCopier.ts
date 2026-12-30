@@ -886,25 +886,29 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     if (links.length === 0) return [];
     const linked: string[] = [];
     attempt('ContentDocumentLink', 'insert', links.length);
-    try {
-      const results = await deps.insertRecords(targetOrgId, 'ContentDocumentLink', links);
-      links.forEach((written, at) => {
-        const result = results[at];
-        if (result?.success) {
-          report.links++;
-          linked.push(written.LinkedEntityId);
-          return;
+    // A call of more is refused whole, by the target or before it is sent.
+    for (let from = 0; from < links.length; from += LINKS_PER_CALL) {
+      const call = links.slice(from, from + LINKS_PER_CALL);
+      try {
+        const results = await deps.insertRecords(targetOrgId, 'ContentDocumentLink', call);
+        call.forEach((written, at) => {
+          const result = results[at];
+          if (result?.success) {
+            report.links++;
+            linked.push(written.LinkedEntityId);
+            return;
+          }
+          noteError(
+            'ContentDocumentLink',
+            'insert',
+            file.name,
+            result?.errors.join('; ') || 'The target gave no reason.',
+          );
+        });
+      } catch (err) {
+        for (let at = 0; at < call.length; at++) {
+          noteError('ContentDocumentLink', 'insert', file.name, extractErrorMessage(err));
         }
-        noteError(
-          'ContentDocumentLink',
-          'insert',
-          file.name,
-          result?.errors.join('; ') || 'The target gave no reason.',
-        );
-      });
-    } catch (err) {
-      for (let at = 0; at < links.length; at++) {
-        noteError('ContentDocumentLink', 'insert', file.name, extractErrorMessage(err));
       }
     }
     return linked;

@@ -10,6 +10,7 @@ import { SyncOrchestrator, type SourceRead } from './SyncOrchestrator';
 import { DataSync, type OperationOutcome } from './DataSync';
 import { FieldMappingService } from './FieldMapping';
 import { TransformPipeline } from './TransformPipeline';
+import { CallsOut, callsOutIn } from './callsOut';
 import { ConflictResolver } from './ConflictResolver';
 import { SyncConfigStore } from './SyncConfigStore';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure';
@@ -614,6 +615,50 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
       failed: 0,
     });
     expect(result.files).toEqual({ remainingBytes: 20 * MB, plannedBytes: 52 });
+  });
+
+  it('notes each write of the files while it is out, for a rewind of the org to wait for', async () => {
+    const seen: string[] = [];
+    const noting =
+      <Args extends unknown[], Answer>(call: (...args: Args) => Promise<Answer>) =>
+      async (...args: Args): Promise<Answer> => {
+        for (const { by, doing, objectApiName } of callsOutIn(TARGET)) {
+          seen.push(`${by} ${doing} ${objectApiName}`);
+        }
+        return call(...args);
+      };
+    const recorder = {
+      runId: 'run-1',
+      note: () => undefined,
+      flush: async () => undefined,
+      callsOut: new CallsOut({ orgId: TARGET, runId: 'run-1', by: 'sync' }),
+    };
+    const deps = fileDeps();
+    const files: SyncFileDeps = {
+      ...deps,
+      copy: {
+        ...deps.copy,
+        insertFile: noting(orgs.copy.insertFile),
+        insertRecords: noting(orgs.copy.insertRecords),
+      },
+      deleteFromTarget: noting(orgs.deleteFromTarget),
+    };
+    store.save(config({ mode: 'delta' }));
+    const run = () =>
+      orchestrator({ files, creations: recorder }).execute(config({ mode: 'delta' }));
+
+    await run();
+    expect([...new Set(seen)].sort()).toEqual([
+      'sync insert Attachment',
+      'sync insert ContentDocumentLink',
+      'sync insert ContentVersion',
+    ]);
+
+    seen.length = 0;
+    orgs.changeAttachment(ATT_2, 30, '2026-10-13T10:00:00.000Z');
+    await run();
+    expect(seen).toEqual(['sync insert Attachment', 'sync delete Attachment']);
+    expect(callsOutIn(TARGET)).toEqual([]);
   });
 
   it('keeps the files it created for its removal, and not a version it added to an earlier copy', async () => {

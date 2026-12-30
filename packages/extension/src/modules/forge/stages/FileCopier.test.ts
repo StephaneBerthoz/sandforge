@@ -454,6 +454,32 @@ describe('copyFiles', () => {
     expect(report.links).toBe(1);
   });
 
+  it('links a file on more records than one call takes in as many calls as it needs, those of the others lost with one', async () => {
+    const remapper = new IdRemapper();
+    const hosts = Array.from({ length: 402 }, (_, i) => id('500', i + 1));
+    for (const host of hosts) remapper.add(host, `NEW${host}`, 'Case');
+    const sizes: number[] = [];
+    const deps = targetDeps({
+      insertRecords: vi.fn(async (_orgId: string, _object: string, links: unknown[]) => {
+        sizes.push(links.length);
+        // As the org answers a call of more, and as a call that failed throws.
+        if (links.length > 200 || sizes.length === 2) throw new Error('EXCEEDED_ID_LIMIT');
+        return links.map((_, i) => ({ id: `06ANEW${i}`, success: true, errors: [] }));
+      }),
+    });
+
+    const { report, errors } = await run(
+      [file({ hosts: hosts.map((host) => ({ id: host })) })],
+      deps,
+      remapper,
+    );
+
+    // Published on the first, linked to the 401 others.
+    expect(sizes).toEqual([200, 200, 1]);
+    expect(report.links).toBe(201);
+    expect(errors[0]).toMatchObject({ objectApiName: 'ContentDocumentLink', failedCount: 200 });
+  });
+
   describe('how a file is shared on the record it is published on', () => {
     /** The link the target made on its own, showing the file to `visibility`. */
     const publishedAs = (visibility: string, shareType: string) =>

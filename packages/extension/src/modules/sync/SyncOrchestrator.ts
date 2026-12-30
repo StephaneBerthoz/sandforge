@@ -3236,6 +3236,7 @@ export class SyncOrchestrator {
           waitIfPaused: () =>
             this.deps.pauseGate?.whilePaused(this.deps.signal) ?? Promise.resolve(),
           onCreated: noteFile,
+          callsOut: this.deps.creations?.callsOut,
         });
         result = { ...result, files: files.outcome, errors: [...result.errors, ...files.notes] };
         // A file not copied this time is copied by the next run only if that
