@@ -171,6 +171,51 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     expect(top.detail).not.toHaveProperty('readsUnreachable');
   });
 
+  it('block on a refusal whose words quote a duplicate, which the run sends no more, in another form or without the field', () => {
+    // A trigger relays under a rule's code what refused a record of its own.
+    const DUPLICATE =
+      'DUPLICATE_VALUE: duplicate value found: Phone duplicates value on record with id: 003000000000777';
+    const refusedOn = (fields: Record<string, unknown>, field: string[], message = DUPLICATE) =>
+      refused('Contact', fields, [
+        { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: field },
+      ]);
+
+    for (const row of [
+      refusedOn({ Phone: '+33639981234' }, ['Phone']),
+      refusedOn({ Email: 'jane@acme.com.test' }, ['Email']),
+      refusedOn({ Badge__c: 'B-7' }, ['Badge__c']),
+    ]) {
+      const [gap] = rehearsalGaps([row]);
+      expect(gap).toMatchObject({
+        kind: 'rehearsal_refusal',
+        severity: 'blocking',
+        value: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      });
+      expect(gap).not.toHaveProperty('defaultDecision');
+      expect(gap.detail).not.toHaveProperty('otherFormsFirst');
+      expect(gap.detail).not.toHaveProperty('writtenWithoutTheField');
+    }
+    // Nor on no field, whatever the rule of those words reads.
+    const [top] = rehearsalGaps(
+      [refusedOn({ Email: 'jane@acme.com.invalid' }, [])],
+      new Map(),
+      new Map(),
+      [{ objectApiName: 'Contact', name: 'Twice', message: DUPLICATE, reads: ['Email'] }],
+    );
+    expect(top.severity).toBe('blocking');
+    expect(top.detail).not.toHaveProperty('readsUnreachable');
+
+    // Beside a rule on the same field, which the run answers, each is said on its own.
+    const both = rehearsalGaps([
+      refusedOn({ Phone: '+33639981234' }, ['Phone'], 'Format attendu'),
+      refusedOn({ Phone: '+33639985678' }, ['Phone']),
+    ]);
+    expect(both).toMatchObject([
+      { severity: 'blocking', rows: 1 },
+      { severity: 'warning', rows: 1, detail: { otherFormsFirst: true } },
+    ]);
+  });
+
   it('say it of a gap one of whose rows the run writes in another form first', () => {
     const row = (email: string) =>
       refused('Contact', { Email: email }, [

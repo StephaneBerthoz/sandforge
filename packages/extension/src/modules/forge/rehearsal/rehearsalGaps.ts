@@ -11,7 +11,10 @@ import {
   forgeGapId,
   mergeGaps,
 } from '@sandforge/shared';
-import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
+import {
+  quotesADuplicate,
+  type SaveErrorDetail,
+} from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import {
@@ -227,6 +230,20 @@ function contactPointsOf(
 }
 
 /**
+ * Whether the run writes a row again without the field a refusal names. Not
+ * when the refusal's words quote a duplicate, as a trigger relays one under a
+ * rule's code: without the field, or with another form of it, the row would go
+ * past that check, and the run leaves it out (`refusedFields`).
+ */
+function goesWithoutTheField(error: SaveErrorDetail): boolean {
+  return (
+    WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(error.statusCode) &&
+    error.fields.length > 0 &&
+    !quotesADuplicate(error.message)
+  );
+}
+
+/**
  * Whether the run writes a row again with another form of the field a rule
  * refused it on, before it goes without the field: the field holds an address
  * or a number the run made unreachable, one of whose forms is left
@@ -252,7 +269,7 @@ function goesInAnotherForm(
  * (`refusingRules.ts`). None when no rule of the target says its words; nor
  * when the run has nothing to try, each of them already in the last of its
  * forms, as an address the source holds under `.test` is, and required by the
- * target: the row stays out.
+ * target; nor when its words quote a duplicate: the row stays out.
  */
 function writtenAgainFor(
   row: RehearsedRow,
@@ -260,7 +277,9 @@ function writtenAgainFor(
   rules: readonly TargetValidationRule[],
   contactPoints: ContactPointsOfTheRun,
 ): string[] {
-  if (contactPoints === null || error.fields.length > 0) return [];
+  if (contactPoints === null || error.fields.length > 0 || quotesADuplicate(error.message)) {
+    return [];
+  }
   const reads = new Set(
     rules.flatMap((rule) => (rule.reads ?? []).map((field) => field.toLowerCase())),
   );
@@ -493,7 +512,7 @@ function gapsOfError(
         : {}),
       // The run writes a row again without the field refused; an update
       // refused is counted, and sent no more.
-      ...(WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code) && field !== undefined && !refused.onUpdate
+      ...(goesWithoutTheField(error) && field !== undefined && !refused.onUpdate
         ? {
             ...(goesInAnotherForm(row, error, field, contactPoints)
               ? { otherFormsFirst: true }
@@ -557,12 +576,19 @@ function gapsOfError(
     });
   }
   const field = error.fields[0];
-  const writtenAgain = field !== undefined && WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code);
+  const writtenAgain = goesWithoutTheField(error);
+  // On a field all the same, one that quotes a duplicate leaves the row out: a
+  // gap of its own, beside the one of the rows written again without the field.
+  const leftOut = !writtenAgain && field !== undefined && WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code);
   // Read by its words, the rule says what the run tries another way: a gap of
   // its own, for another refusal on no field leaves the row out.
   const readsUnreachable = writtenAgainFor(row, error, ofRules, contactPoints);
   const anotherWay = readsUnreachable.length > 0;
-  const refusal = anotherWay ? `${code} ${rule ?? readsUnreachable.join(' ')}` : code;
+  const refusal = anotherWay
+    ? `${code} ${rule ?? readsUnreachable.join(' ')}`
+    : leftOut
+      ? `${code} ${ALREADY_EXISTS_ERROR}`
+      : code;
   const said = detail(field);
   return [
     {
