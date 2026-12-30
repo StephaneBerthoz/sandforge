@@ -102,6 +102,7 @@ import { OrgClock } from '../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
+import { sayNotSent } from './autopilotRunStatus.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 import { namesAUser } from '../forge/stages/usersInLookups.js';
 import { EVENT_RELATION } from '../../core/common/calendarRows.js';
@@ -637,6 +638,12 @@ export interface ExecutionResult {
    * ({@link fatalError}).
    */
   stoppedObjects?: string[];
+  /**
+   * The records of the plan a stop, or what the run died with, kept from the
+   * target, over every object: neither written, refused, skipped nor linked.
+   * Absent when there are none.
+   */
+  totalNotSent?: number;
   /**
    * First error per failed object, keyed by API name — `STATUS_CODE: message`
    * whenever the target gave a code. The aggregate counters cannot carry it,
@@ -2362,6 +2369,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       leaveUnreached();
       this.countEmailsTheStopHeld(result, stoppedObjects, objectOutcomes);
       this.countWhatTheStopLeft(stoppedObjects, objectOutcomes);
+      sayNotSent(result, objectOutcomes);
       if (stoppedObjects.length > 0) result.stoppedObjects = stoppedObjects;
       if (Object.keys(lookups).length > 0) result.lookups = lookups;
       await this.afterTheWrites(objectOutcomes);
@@ -4963,6 +4971,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (stoppedObjects.length === 0 && this.leftByStop.size === 0 && !lost) return;
     result.stopped = true;
     result.stoppedObjects = stoppedObjects;
+    sayNotSent(result, outcomes);
   }
 
   /**

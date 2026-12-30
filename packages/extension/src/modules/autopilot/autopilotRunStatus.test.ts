@@ -4,6 +4,7 @@ import {
   autopilotRunStatus,
   directRelationsOfRun,
   linkedWithoutOfRun,
+  recordsOfRun,
 } from './autopilotRunStatus.js';
 
 describe('autopilotRunStatus', () => {
@@ -123,5 +124,20 @@ describe('autopilotRunStatus', () => {
   it('never calls a stopped run a success, nothing refused or not', () => {
     expect(autopilotRunStatus({ ...run, stopped: true })).toBe('partial');
     expect(autopilotRunStatus({ ...run, totalSuccess: 0, stopped: true })).toBe('partial');
+  });
+});
+
+describe('recordsOfRun', () => {
+  const run = { totalSuccess: 26, totalFailure: 1, totalSkipped: 2, totalLinked: 3 };
+
+  it('counts what a run that went to its end went through', () => {
+    expect(recordsOfRun(run)).toBe(29);
+  });
+
+  it('counts the whole plan of a run stopped, or that died: what it linked to and what it never sent', () => {
+    expect(recordsOfRun({ ...run, stopped: true, totalNotSent: 9 })).toBe(41);
+    expect(recordsOfRun({ ...run, fatalError: 'LIMIT_EXCEEDED', totalNotSent: 9 })).toBe(41);
+    // Stopped as its last write went in: nothing was kept from the target.
+    expect(recordsOfRun({ ...run, stopped: true })).toBe(32);
   });
 });

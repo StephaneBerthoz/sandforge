@@ -90,6 +90,7 @@ import {
   autopilotRunStatus,
   directRelationsOfRun,
   linkedWithoutOfRun,
+  recordsOfRun,
 } from '../../modules/autopilot/autopilotRunStatus.js';
 import {
   autopilotApiCheck,
@@ -2340,7 +2341,7 @@ export class AutopilotHandler implements DomainHandler {
         // What a run that died was cut by: what it wrote is in the target.
         ...(result.fatalError !== undefined ? { diedWith: result.fatalError } : {}),
         ...(takeBack !== undefined ? { takeBack } : wrote ? { deleteInOrg: true } : {}),
-        totalRecords: result.totalSuccess + result.totalFailure + result.totalSkipped,
+        totalRecords: recordsOfRun(result),
         totalSuccessCount: result.totalSuccess,
         totalFailureCount: result.totalFailure,
         totalElapsedMs: result.elapsedMs,

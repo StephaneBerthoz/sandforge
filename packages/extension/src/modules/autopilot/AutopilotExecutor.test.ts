@@ -578,6 +578,7 @@ describe('AutopilotExecutor', () => {
     expect(result.stoppedObjects).toEqual(['Contact', 'Case']);
     expect(result.objectOutcomes?.['Contact']).toMatchObject({ written: 0, notSent: 4 });
     expect(result.objectOutcomes?.['Case']).toMatchObject({ written: 0, notSent: 7 });
+    expect(result.totalNotSent).toBe(11);
     // No one asked it to stop.
     expect(result.stopped).toBeUndefined();
     expect(autopilotRunStatus(result)).toBe('failure');
@@ -3905,6 +3906,7 @@ describe('AutopilotExecutor — a run stopped part way', () => {
     expect(result.stoppedObjects).toEqual(['Account', 'Contact']);
     expect(result.objectOutcomes?.Account).toMatchObject({ written: 2, failed: 0, notSent: 3 });
     expect(result.objectOutcomes?.Contact).toMatchObject({ written: 0, notSent: 3 });
+    expect(result.totalNotSent).toBe(6);
   });
 
   it('stops while paused instead of waiting for a resume', async () => {

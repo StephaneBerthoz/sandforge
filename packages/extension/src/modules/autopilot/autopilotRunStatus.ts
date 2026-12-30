@@ -4,7 +4,7 @@ import {
   type DirectRelationsSaid,
 } from '../../core/common/directRelations.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
-import type { ExecutionResult } from './AutopilotExecutor.js';
+import type { ExecutionResult, ObjectOutcome } from './AutopilotExecutor.js';
 
 /**
  * How a run ended: the one reading of its result that its exit code, `--json`,
@@ -61,6 +61,37 @@ export function autopilotRunStatus(
   return leftUnfinished || relationsFell || namesUnread || result.stopped === true
     ? 'partial'
     : 'success';
+}
+
+/** Say on the result of a run cut before its end how many records of its plan never left for the target. */
+export function sayNotSent(
+  result: ExecutionResult,
+  outcomes: Readonly<Record<string, Pick<ObjectOutcome, 'notSent'>>>,
+): void {
+  const notSent = Object.values(outcomes).reduce((sum, outcome) => sum + (outcome.notSent ?? 0), 0);
+  if (notSent > 0) result.totalNotSent = notSent;
+}
+
+/**
+ * The records its page counts what a run wrote out of. Those of a run
+ * stopped, or that died, are its plan's: counted out of what it went through,
+ * one stopped at 26 of its 35 records read "26 of 26", as one that wrote all.
+ */
+export function recordsOfRun(
+  result: Pick<
+    ExecutionResult,
+    | 'totalSuccess'
+    | 'totalFailure'
+    | 'totalSkipped'
+    | 'totalLinked'
+    | 'totalNotSent'
+    | 'stopped'
+    | 'fatalError'
+  >,
+): number {
+  const wentThrough = result.totalSuccess + result.totalFailure + result.totalSkipped;
+  if (result.stopped !== true && result.fatalError === undefined) return wentThrough;
+  return wentThrough + (result.totalLinked ?? 0) + (result.totalNotSent ?? 0);
 }
 
 /**

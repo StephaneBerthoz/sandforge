@@ -2055,7 +2055,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   log(`\nstatus:  ${status}`);
   log(
     `written: ${result.totalSuccess}   linked: ${result.totalLinked ?? 0}   ` +
-      `refused: ${result.totalFailure}   skipped: ${result.totalSkipped}`,
+      `refused: ${result.totalFailure}   skipped: ${result.totalSkipped}` +
+      (result.totalNotSent ? `   not sent: ${result.totalNotSent}` : ''),
   );
   if (result.skippedObjects.length > 0) log(`  skipped: ${result.skippedObjects.join(', ')}`);
   if (result.cutSinceFit !== undefined) {
@@ -2082,12 +2083,13 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
  * tested.
  */
 export function autopilotInterruptedLine(
-  result: Pick<ExecutionResult, 'stoppedObjects' | 'totalSuccess'>,
+  result: Pick<ExecutionResult, 'stoppedObjects' | 'totalSuccess' | 'totalNotSent'>,
 ): string {
   const cut = result.stoppedObjects ?? [];
   return (
     `interrupted: the run stopped before it was through, ${result.totalSuccess} record(s) ` +
-    `written${cut.length > 0 ? `, ${cut.join(', ')} cut short or not written` : ''}; ` +
+    `written${result.totalNotSent ? `, ${result.totalNotSent} never sent` : ''}` +
+    `${cut.length > 0 ? `, ${cut.join(', ')} cut short or not written` : ''}; ` +
     '--json names every record it created'
   );
 }

@@ -387,6 +387,7 @@ export interface AutopilotCompleted extends BaseMessage {
     takeBack?: string;
     /** Set when the run wrote and no line deletes it: it is deleted in the org itself. */
     deleteInOrg?: true;
+    /** The records the run went through; of one stopped or cut short, those of its plan. */
     totalRecords: number;
     totalSuccessCount: number;
     totalFailureCount: number;

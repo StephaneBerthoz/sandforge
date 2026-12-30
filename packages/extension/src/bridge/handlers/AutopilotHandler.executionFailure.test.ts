@@ -171,6 +171,7 @@ describe('AutopilotHandler — execution failures', () => {
         failedObjects: [],
         skippedObjects: [],
         stoppedObjects: ['Contact'],
+        totalNotSent: 9,
         objectOutcomes: {
           Account: { written: 4, linked: 0, failed: 0, refusals: [], statusesNotGivenBack: 1 },
           Contact: { written: 0, linked: 0, failed: 0, refusals: [], notSent: 9 },
@@ -190,6 +191,7 @@ describe('AutopilotHandler — execution failures', () => {
     expect(posted.filter((m) => m.type === 'autopilot:error')).toEqual([]);
     expect(posted.find((m) => m.type === 'autopilot:completed')?.payload).toMatchObject({
       status: 'failure',
+      totalRecords: 13,
       totalSuccessCount: 4,
       diedWith: 'LIMIT_EXCEEDED: too many requests',
       notWritten: ['Contact'],

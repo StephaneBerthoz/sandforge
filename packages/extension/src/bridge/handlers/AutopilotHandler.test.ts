@@ -1118,6 +1118,7 @@ describe('AutopilotHandler', () => {
       skippedObjects: [],
       stopped: true,
       stoppedObjects: ['Account', 'Contact'],
+      totalNotSent: 8,
       objectOutcomes: {
         Account: { written: 2, linked: 0, failed: 0, refusals: [], notSent: 3 },
         Contact: { written: 0, linked: 0, failed: 0, refusals: [], notSent: 5 },
@@ -1141,6 +1142,8 @@ describe('AutopilotHandler', () => {
       expect(postedMessages(deps).find((m) => m.type === 'autopilot:completed')).toMatchObject({
         correlationId: 'exec-stop',
         payload: {
+          // Of the plan's records, those never sent among them: 2 of 2 read as all of it.
+          totalRecords: 10,
           totalSuccessCount: 2,
           stopped: true,
           notWritten: ['Account', 'Contact'],

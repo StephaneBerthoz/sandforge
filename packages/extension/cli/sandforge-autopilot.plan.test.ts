@@ -691,7 +691,12 @@ describe('sandforge-autopilot — a run Ctrl-C stops', () => {
       .reduce((sum, rows) => sum + rows, 0);
     const printed = JSON.parse(out.join('')) as {
       interrupted?: boolean;
-      result: { stopped?: boolean; totalSuccess: number; stoppedObjects?: string[] };
+      result: {
+        stopped?: boolean;
+        totalSuccess: number;
+        totalNotSent?: number;
+        stoppedObjects?: string[];
+      };
       created: Record<string, string[]>;
     };
     expect(printed.interrupted).toBe(true);
@@ -707,8 +712,10 @@ describe('sandforge-autopilot — a run Ctrl-C stops', () => {
     expect(Object.values(printed.created).flat()).toHaveLength(sent);
     expect(err.join('')).toContain(autopilotInterruptedLine(printed.result));
     expect(err.join('')).toContain(
-      `interrupted: the run stopped before it was through, ${sent} record(s) written`,
+      `interrupted: the run stopped before it was through, ${sent} record(s) written, ` +
+        `${printed.result.totalNotSent} never sent, `,
     );
+    expect(printed.result.totalNotSent).toBeGreaterThan(0);
     expect(process.exitCode).toBe(130);
     expect(process.listenerCount('SIGINT')).toBe(0);
   });
