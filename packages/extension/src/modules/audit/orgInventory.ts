@@ -135,7 +135,7 @@ export interface InventoryOrg {
   names: readonly string[];
   /** What the lines to copy name the org by: its own alias, or `<alias>`, never a username. */
   lineAlias: string;
-  /** Whether it is a production org, where no command line deletes; absent where nobody asked. */
+  /** Whether the panel holds it for a production org, where no command line deletes; absent where nobody asked. */
   production?: boolean;
 }
 
@@ -536,8 +536,10 @@ function runFileRow(
           ? { none: 'beforeRefresh' }
           : panel && module !== 'autopilot'
             ? { page: module }
-            : context.org.production && !callAlone
-              ? // Its command refuses to delete there; a listing, which deletes nothing, runs.
+            : panel && context.org.production && !callAlone
+              ? // Its command refuses to delete there; a listing, which deletes
+                // nothing, runs. A run of the command line keeps its line: the
+                // command typed the org before it wrote there, and types it again.
                 { none: 'production' }
               : {
                   command: {

@@ -2135,6 +2135,30 @@ describe('readOrgInventory: the Autopilot copies', () => {
     );
   });
 
+  it('keeps the line of what a command line wrote in an org the panel takes for a production one: the command typed that org as it ran, and does so again', async () => {
+    const files = [
+      ['seed', runFile(journal, 'seed-runs', 'sandforge-seed-1', target, accounts)],
+      ['sync', runFile(journal, 'sync-runs', 'sandforge-sync-1', target, accounts)],
+      ['autopilot', runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, accounts)],
+    ] as const;
+
+    const { rows } = await read({}, { ...org(), production: true });
+
+    expect(new Map(rows.map((row) => [row.module, row.takeBack]))).toEqual(
+      new Map(
+        files.map(([module, file]) => [
+          module,
+          {
+            command: {
+              tool: module === 'seed' ? 'seed' : 'sync',
+              words: ['--remove', file, '--target', 'TGT', '--preview'],
+            },
+          },
+        ]),
+      ),
+    );
+  });
+
   it('offers one stopped during its first call the listing of what its user created then', async () => {
     const file = runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, [], {
       ended: false,
