@@ -205,21 +205,27 @@ export class OrgToFill {
   }
 }
 
-/** Take out of `row` what `record` holds that is not what the run left there; true when some is left to give. */
+/**
+ * Take out of `row` what `record` holds that is not what the run left there;
+ * true when some is left to give. Of one someone changed while its update
+ * waited for the connection to come back, as the connection `told` it, a value
+ * that differs is theirs, though the org may name the run's own user.
+ */
 async function leaveWhatWasSet(
   row: RowToFill,
   record: Readonly<Record<string, unknown>>,
   org: OrgToFill,
   { asLeft = isEmpty, matched, kept, already }: WhereLeft,
+  told = false,
 ): Promise<boolean> {
   const held = fieldsOf(row).filter((field) => !asLeft(record[field], field, row));
   const others = held.filter((field) => !same(record[field], row[field]));
   const wasThere = matched?.(row) === true;
   // Asked only where it settles something: most records are as the run made them.
-  const writer = wasThere && others.length > 0 ? await org.writesAs() : undefined;
+  const writer = wasThere && others.length > 0 && !told ? await org.writesAs() : undefined;
   const untouched = wasThere
     ? !isEmpty(writer) && same(record['LastModifiedById'], writer)
-    : asMade(record);
+    : asMade(record) && !told;
   for (const field of held) {
     if (!others.includes(field)) already?.(row, field);
     else if (untouched) continue;
@@ -295,7 +301,7 @@ export async function fillWhereLeft<A>({
     rows,
     clock: org.clock,
     ...(signal ? { signal } : {}),
-    readAgain: (these) =>
+    readAgain: (these, told) =>
       readFrom(async () => {
         const read = await org.read(
           objectApiName,
@@ -307,7 +313,7 @@ export async function fillWhereLeft<A>({
         for (const row of these) {
           const record = read.get(keyOf(row['Id']));
           if (!record) continue;
-          const some = await leaveWhatWasSet(row, record, org, left);
+          const some = await leaveWhatWasSet(row, record, org, left, told.has(row));
           if (some) sent.push(row);
           found.set(row, {
             at: Date.parse(String(record['LastModifiedDate'] ?? '')),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { COLLEAGUE, dated, idOf, manager, NINE, RUN, SharedOrg } from '../../test/sharedOrg.js';
+import { CHANGED_SINCE_SENT } from './changedSinceSent.js';
 import {
   asThePlatformLeft,
   asThePlatformMade,
@@ -123,6 +124,32 @@ describe('the values a run gives the records it made', () => {
     expect(org.sent).toEqual(owing(1));
     expect(kept).toHaveBeenCalledTimes(2);
     expect(org.user).toHaveBeenCalledTimes(1);
+  });
+
+  it('stay off a value given a matched record while its update waited for the connection, by the run’s own user', async () => {
+    const org = new SharedOrg(2);
+    for (const n of [1, 2]) org.edit(idOf(n), { ReportsToId: manager(8) }, RUN);
+    const kept = vi.fn();
+    let waited = false;
+    await fillWhereLeft({
+      objectApiName: 'Contact',
+      rows: owing(1, 2),
+      org: org.org,
+      matched: () => true,
+      kept,
+      send: async (rows, condition) => {
+        if (waited) return org.send(rows, condition);
+        waited = true;
+        org.edit(idOf(1), { ReportsToId: manager(9) }, RUN);
+        const [, second] = await org
+          .send([rows[1]], condition)
+          .then((came) => [undefined, ...came]);
+        return [{ success: false, errors: [{ statusCode: CHANGED_SINCE_SENT }] }, second];
+      },
+    });
+    expect(org.records.get(idOf(1))).toMatchObject({ ReportsToId: manager(9) });
+    expect(org.records.get(idOf(2))).toMatchObject({ ReportsToId: manager(2) });
+    expect(kept.mock.calls).toEqual([[{ Id: idOf(1) }, 'ReportsToId', manager(9)]]);
   });
 
   it('keep what a matched record holds when the org will not say who the run writes as', async () => {
