@@ -13,9 +13,10 @@
  * of any other file, or one that cannot be read, nothing.
  *
  * With them, how far the org's clock stood from this machine's as the run
- * wrote (`SyncRunKept.clock`), which the summary does not say either, and the
- * prints of the rows of those calls, kept beside the file, which tell their
- * records (`callPrints`).
+ * wrote (`SyncRunKept.clock`), which the summary does not say either, the
+ * updates and the deletes no line answers, whose records the org may have
+ * dated after the run ended, and the prints of the rows of those calls, kept
+ * beside the file, which tell their records (`callPrints`).
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -27,6 +28,21 @@ import {
   type SyncRunCreations,
   type SyncRunKept,
 } from '../src/modules/sync/SyncRunCreations.js';
+
+/** What the file of a run says of its writes that its summary does not, whether a call broke or not. */
+function saidByTheFile({
+  clock,
+  deletesOpen,
+  overwritesOpen,
+  updatesOpen,
+}: SyncRunKept): Partial<SyncRunKept> {
+  return {
+    ...(clock ? { clock } : {}),
+    ...(deletesOpen ? { deletesOpen } : {}),
+    ...(overwritesOpen ? { overwritesOpen } : {}),
+    ...(updatesOpen ? { updatesOpen } : {}),
+  };
+}
 
 /** The earlier, or the later, of two dates; the one there when the other is not. */
 function dateOf(a: string | undefined, b: string | undefined, later: boolean): string | undefined {
@@ -48,7 +64,8 @@ function printsKeptIn(file: string): CallPrints[] {
  * names, and dated by the file's writes too: such a call may have written
  * past the last record the summary names. The file's store comes with them,
  * which settles a call (`SyncRunCreations.settleInFlight`). And with the
- * readings of the org's clock its file keeps, whether a call broke or not.
+ * readings of the org's clock its file keeps and the updates and the deletes
+ * it had no answer of, whether an insert broke or not.
  *
  * @param file - The run's file, as the summary names it.
  */
@@ -67,7 +84,7 @@ export function withBrokenCallsOfRunFile(
     return { run: summary };
   }
   if (!read || read.runId !== summary.runId) return { run: summary };
-  const run: SyncRunKept = { ...summary, ...(read.clock ? { clock: read.clock } : {}) };
+  const run: SyncRunKept = { ...summary, ...saidByTheFile(read) };
   const { brokenCalls = [], upsertsNamed = [] } = read;
   if (brokenCalls.length + upsertsNamed.length === 0) return { run };
   const store = nodeSyncRunCreations(dirname(resolve(file)), '');

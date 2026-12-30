@@ -128,6 +128,43 @@ describe('withBrokenCallsOfRunFile', () => {
     });
   });
 
+  it('reads the update of its own records and the delete a run had no answer of, which the org may have dated after it ended', () => {
+    const [own, held] = ['003000000000001AAA', '003000000000002AAA'];
+    const file = join(dir, 'runs', 'run-1.ndjson');
+    writeFileSync(
+      file,
+      [
+        { run: { ...fromSummary('run-1'), created: undefined } },
+        { object: 'Contact', created: [own], at: AT },
+        {
+          overwritingAgain: {
+            object: 'Contact',
+            ids: [own],
+            at: AT,
+            sent: { fields: ['ReportsToId'], digests: ['0123456789abcdef'] },
+          },
+        },
+        { writing: { object: 'Contact', rows: 1, at: AT } },
+        { deleting: { object: 'Contact', ids: [held], at: AT } },
+        { end: { at: '2026-12-01T10:00:03.000Z', status: 'partial' } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+    const kept = readRunFile(readFileSync(file, 'utf8'));
+
+    const { run, callStore } = withBrokenCallsOfRunFile(fromSummary('run-1'), file);
+
+    expect(run.updatesOpen).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', ids: [own] }),
+    ]);
+    expect(run.deletesOpen).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', ids: [held] }),
+    ]);
+    expect(run).toMatchObject({ updatesOpen: kept?.updatesOpen, deletesOpen: kept?.deletesOpen });
+    expect(callStore).toBeUndefined();
+  });
+
   it('reads nothing, and gives no store to write with, of the run’s file under another name', () => {
     // Settled there, the mark would land in a copy the run's removals never read.
     const file = fileOf(join(dir, 'runs', 'copy.ndjson'), 'run-1');
