@@ -98,7 +98,8 @@ describe('a number before its noun, in the texts of the host', () => {
     /tokens (?:used|available)|\(\{1\} tokens\)|more than \{1\} records:|reads \{0\} records of one object at most|daily (?:requests|batches) left|\{0\} API requests, and|in the last \{2\} minutes/;
 
   /** A name before the noun, not a number: "Case records (12)", "DEV runs automation". */
-  const A_NAME = /^\{1\} records \(\{0\}\)|^Clone \{1\} records|names \{3\} records/;
+  const A_NAME =
+    /^\{1\} records \(\{0\}\)|^Clone \{1\} records|names \{3\} records|the \{2\} records that hold/;
 
   const COUNTED =
     /\{\d\}(?: [a-z]+| API)? (?:records|objects|minutes|days|hours|contacts|relations|prices|requests|emails|components|orgs|tokens|values|batches|jobs|rows|fields|files|copies|steps|users|roles)\b/;

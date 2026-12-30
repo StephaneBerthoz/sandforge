@@ -150,7 +150,8 @@ export const FrozenCalls: React.FC<FrozenCallsProps> = ({
           message={
             frozenErrorWords({ code: errorCode ?? undefined }, t, (id) => id, words.run) ?? error
           }
-          code={errorCode}
+          // Its hint speaks of a second removal, which nobody asked for here.
+          code={errorCode === 'REMOVAL_RUNNING' ? undefined : errorCode}
           data-testid="frozen-removal-call-word-error"
         />
       )}

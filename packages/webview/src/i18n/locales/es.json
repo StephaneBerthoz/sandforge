@@ -10070,6 +10070,10 @@
         "explanation": "Esta carga ya no mantiene abierta esa llamada: no queda nada por resolver.",
         "action": "La tarjeta muestra ahora la carga tal como la guarda el sas."
       },
+      "removalRunning": {
+        "explanation": "Los registros de esta carga se están eliminando ahora, desde esta página u otra: su llamada no se resolvió.",
+        "action": "Cuando termine la eliminación, resuelva la llamada si todavía aparece."
+      },
       "nothingToRemove": {
         "explanation": "Esta carga no creó ningún registro que se pueda eliminar, y no se eliminó nada.",
         "action": "La tarjeta muestra ahora la carga tal como la guarda el sas."
@@ -10181,6 +10185,7 @@
         "loadRemovedPart": "Se eliminó solo una parte de los registros que creó la última reproducción y quedan {{left}} en la org: una verificación daría por ausentes los eliminados. Elimine lo que queda y luego verifique.",
         "alreadyRemoved": "Los registros que creó esta reproducción ya se habían eliminado, y no se eliminó nada. La reproducción se muestra ahora tal como la guarda este equipo.",
         "callSettled": "Esta reproducción ya no mantiene abierta esa llamada: no queda nada por resolver. La reproducción se muestra ahora tal como la guarda este equipo.",
+        "removalRunning": "Los registros de esta reproducción se están eliminando ahora, desde esta página u otra: su llamada no se resolvió. Cuando termine la eliminación, resuelva la llamada si todavía aparece.",
         "nothingToRemove": "Esta reproducción no creó ningún registro que se pueda eliminar, y no se eliminó nada. La reproducción se muestra ahora tal como la guarda este equipo.",
         "cancelled": "Detuvo la reproducción antes de que escribiera nada, y no se escribió nada.",
         "cancelledUnanswered": "Detuvo la reproducción. No consta ningún registro creado, pero la org puede contener los de una llamada cuya respuesta nunca volvió: {{calls}}. La próxima reproducción de este punto de control en esta org se rechaza hasta que esa llamada quede resuelta, y dice cómo hacerlo.",

@@ -1798,7 +1798,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       }).split('\n');
     const said = detail([{ action: 'forge_execute', from: '2026-10-20T10:02:00.000Z', to: until }]);
 
-    expect(said.at(-3)).toContain('30 Contact records may already be in DEV');
+    expect(said.at(-3)).toContain('Contact records (30) may already be in DEV');
     expect(said.at(-2)).toBe(
       `Another run of SandForge on this machine was writing in DEV while that call was out (until ${time}), and may have written the Contact records that hold the same values. If it did, the call wrote none of its own: Execute writes them.`,
     );

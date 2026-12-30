@@ -46,9 +46,9 @@ export function isLoadCallAlone(row: {
  */
 const FOR_TEN_MINUTES = ` and in the ten minutes after, ${LONGEST_CALL_WORDS}`;
 
-/** A date to the minute, by this machine's clock, as the audit prints one. */
+/** A date to the minute, in UTC, as the audit prints one. */
 function minute(at: string): string {
-  return at.slice(0, 16).replace('T', ' ');
+  return `${at.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
 /** What the same line does with `--sweep` in place of `--sweep-list`. */

@@ -151,6 +151,7 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
     BY_ITS_CODE,
   'The last selection kept no root: every combination was uncovered, and the selection says why for each. Adjust the axes or the expected objects, then run the selection again.':
     BY_ITS_CODE,
+  'The records of this load are being deleted now.': BY_ITS_CODE,
   'The sas holds no mapping of the last load: nothing names the records to verify. Load the dataset again, then verify.':
     BY_ITS_CODE,
   'The scenario compiled to a template the seed refuses: □': BY_ITS_CODE,

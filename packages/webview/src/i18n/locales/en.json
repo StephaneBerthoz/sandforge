@@ -10070,6 +10070,10 @@
         "explanation": "This load holds that call open no more: there is nothing left to settle.",
         "action": "The card now shows the load as the sas holds it."
       },
+      "removalRunning": {
+        "explanation": "The records of this load are being deleted now, from this page or another: its call was not settled.",
+        "action": "Once the removal has ended, settle the call if it is still named."
+      },
       "nothingToRemove": {
         "explanation": "This load created no record a removal can delete, and nothing was deleted.",
         "action": "The card now shows the load as the sas holds it."
@@ -10181,6 +10185,7 @@
         "loadRemovedPart": "A removal deleted part of the records the last replay created and left {{left}} of them in the org: a verification would read the ones it deleted as missing. Delete what is left, then verify.",
         "alreadyRemoved": "The records this replay created were deleted already, and nothing was deleted. The replay is now shown as this machine holds it.",
         "callSettled": "This replay holds that call open no more: there is nothing left to settle. The replay is now shown as this machine keeps it.",
+        "removalRunning": "The records of this replay are being deleted now, from this page or another: its call was not settled. Once the removal has ended, settle the call if it is still named.",
         "nothingToRemove": "This replay created no record a removal can delete, and nothing was deleted. The replay is now shown as this machine holds it.",
         "cancelled": "You stopped the replay before it wrote anything, and nothing was written.",
         "cancelledUnanswered": "You stopped the replay. No record is known to have been created, but the org may hold those of a call no answer came back for: {{calls}}. The next replay of this checkpoint into this org is refused until that call is settled, and says how.",

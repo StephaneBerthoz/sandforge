@@ -10070,6 +10070,10 @@
         "explanation": "Ce chargement ne tient plus cet appel ouvert : il n’y a plus rien à régler.",
         "action": "La carte montre maintenant le chargement tel que le sas le garde."
       },
+      "removalRunning": {
+        "explanation": "Les enregistrements de ce chargement sont en cours de suppression, depuis cette page ou une autre : son appel n'a pas été réglé.",
+        "action": "Une fois la suppression terminée, réglez l'appel s'il est encore affiché."
+      },
       "nothingToRemove": {
         "explanation": "Ce chargement n'a créé aucun enregistrement à supprimer, et rien n'a été supprimé.",
         "action": "La carte montre maintenant le chargement tel que le sas le garde."
@@ -10181,6 +10185,7 @@
         "loadRemovedPart": "Une partie des enregistrements créés par le dernier rejeu a été supprimée, et il en reste {{left}} dans l'org : une vérification compterait les autres comme manquants. Supprimez ce qui reste, puis vérifiez.",
         "alreadyRemoved": "Les enregistrements créés par ce rejeu avaient déjà été supprimés, et rien de plus ne l'a été. Le rejeu est maintenant affiché tel que cette machine le garde.",
         "callSettled": "Ce rejeu ne tient plus cet appel ouvert : il n'y a plus rien à régler. Le rejeu est maintenant affiché tel que cette machine le garde.",
+        "removalRunning": "Les enregistrements de ce rejeu sont en cours de suppression, depuis cette page ou une autre : son appel n'a pas été réglé. Une fois la suppression terminée, réglez l'appel s'il est encore affiché.",
         "nothingToRemove": "Ce rejeu n'a créé aucun enregistrement à supprimer, et rien n'a été supprimé. Le rejeu est maintenant affiché tel que cette machine le garde.",
         "cancelled": "Vous avez arrêté le rejeu avant qu'il n'écrive quoi que ce soit, et rien n'a été écrit.",
         "cancelledUnanswered": "Vous avez arrêté le rejeu. Aucun enregistrement créé n'est connu, mais l'org peut détenir ceux d'un appel dont la réponse n'est jamais revenue : {{calls}}. Le prochain rejeu de ce point de contrôle dans cette org est refusé tant que cet appel n'est pas réglé, et dit comment faire.",

@@ -73,7 +73,7 @@ describe('the call that is all a Frozen load leaves', () => {
     const loadedAt = '2026-12-01T10:02:00.000Z';
     const words = loadCallAloneWords({ ...CALL, loadedAt }, false);
     expect(words).toBe(
-      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
+      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02 UTC, before it named a record ' +
         'it created: what the org took of it is in no file; its removal with --loaded-at ' +
         `${loadedAt} --sweep-list lists what the load's user created in the call's window, and ` +
         "with --sweep in its place deletes what is the call's and settles the call once nothing " +

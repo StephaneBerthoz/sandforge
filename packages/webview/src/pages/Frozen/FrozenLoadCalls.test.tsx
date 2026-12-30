@@ -169,6 +169,24 @@ describe('FrozenLoadRemoval, the call no sweep can check of a load that named no
     expect(onAnswered).toHaveBeenCalled();
   });
 
+  it.each([
+    ['load', {}],
+    ['replay', { replay: { organizationId: '00D000000000001AAA', checkpointId: 'ck-1' } }],
+  ])('says a %s being removed meanwhile as that, never as a run sent twice', (what, of) => {
+    render(<FrozenLoadRemoval records={callAlone(false)} onAnswered={vi.fn()} {...of} />);
+    giveTheWord();
+    answer(WORD, `${WORD}:error`, {
+      code: 'REMOVAL_RUNNING',
+      message: 'host words',
+      retryable: false,
+    });
+
+    expect(screen.getByTestId('frozen-removal-call-word-error').textContent).toBe(
+      `The records of this ${what} are being deleted now, from this page or another: its call ` +
+        'was not settled. Once the removal has ended, settle the call if it is still named.',
+    );
+  });
+
   it('names the replay of the call it settles', () => {
     const replay = { organizationId: '00D000000000001AAA', checkpointId: 'ck-1' };
     render(<FrozenLoadRemoval records={callAlone(false)} onAnswered={vi.fn()} replay={replay} />);

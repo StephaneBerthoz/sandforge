@@ -10070,6 +10070,10 @@
         "explanation": "Dieser Ladevorgang hält diesen Aufruf nicht mehr offen: Es gibt nichts mehr zu klären.",
         "action": "Die Karte zeigt den Ladevorgang jetzt so, wie der sas ihn festhält."
       },
+      "removalRunning": {
+        "explanation": "Die Datensätze dieses Ladevorgangs werden gerade gelöscht, von dieser Seite oder einer anderen: Der Aufruf wurde nicht geklärt.",
+        "action": "Klären Sie den Aufruf nach dem Ende des Entfernens, falls er dann noch angezeigt wird."
+      },
       "nothingToRemove": {
         "explanation": "Dieser Ladevorgang hat keinen Datensatz erstellt, den eine Entfernung löschen kann, und nichts wurde gelöscht.",
         "action": "Die Karte zeigt den Ladevorgang jetzt so, wie der sas-Ordner ihn festhält."
@@ -10181,6 +10185,7 @@
         "loadRemovedPart": "Ein Entfernen hat einen Teil der von der letzten Wiedergabe angelegten Datensätze gelöscht und {{left}} davon in der Org gelassen: Eine Prüfung würde die gelöschten als fehlend werten. Löschen Sie den Rest und prüfen Sie dann.",
         "alreadyRemoved": "Die von dieser Wiedergabe angelegten Datensätze waren bereits gelöscht, und es wurde nichts weiter gelöscht. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
         "callSettled": "Diese Wiedergabe hält diesen Aufruf nicht mehr offen: Es gibt nichts mehr zu klären. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
+        "removalRunning": "Die Datensätze dieser Wiedergabe werden gerade gelöscht, von dieser Seite oder einer anderen: Der Aufruf wurde nicht geklärt. Klären Sie den Aufruf nach dem Ende des Entfernens, falls er dann noch angezeigt wird.",
         "nothingToRemove": "Diese Wiedergabe hat keinen Datensatz angelegt, den ein Entfernen löschen kann, und nichts wurde gelöscht. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
         "cancelled": "Sie haben die Wiedergabe gestoppt, bevor sie etwas geschrieben hat, und nichts wurde geschrieben.",
         "cancelledUnanswered": "Sie haben die Wiedergabe gestoppt. Kein Datensatz ist als angelegt bekannt, aber die Org enthält möglicherweise die eines Aufrufs, dessen Antwort nie zurückkam: {{calls}}. Die nächste Wiedergabe dieses Prüfpunkts in diese Org wird abgelehnt, bis dieser Aufruf geklärt ist, und sagt, wie das geht.",

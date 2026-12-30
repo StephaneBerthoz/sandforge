@@ -435,6 +435,28 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
       await expect(store().stoppedCalls()).resolves.toHaveLength(1);
     });
 
+    it('is refused while the records of the load are being deleted, as that and not as sent twice', async () => {
+      await killedAsItBegan();
+      callLands(MINUTE);
+      at(12 * MINUTE);
+      const [load] = await loads();
+      const connected = await getJsforceConnection('', deps.orgRegistry, deps.orgManager);
+      vi.mocked(getJsforceConnection).mockClear();
+      let release: () => void = () => {};
+      vi.mocked(getJsforceConnection).mockImplementationOnce(
+        () => new Promise((resolve) => (release = () => resolve(connected))),
+      );
+      const removed = remove(load, { sweep: true });
+      await vi.waitFor(() => expect(getJsforceConnection).toHaveBeenCalledTimes(1));
+
+      expect(await word(load)).toBeUndefined();
+      expect(refusal('frozen:remove:accept-call')).toMatchObject({ code: 'REMOVAL_RUNNING' });
+      await expect(store().stoppedCalls()).resolves.toHaveLength(1);
+
+      release();
+      expect((await removed)?.inFlightCall).toMatchObject({ settled: true });
+    });
+
     it('says there is nothing left to settle of a call settled since', async () => {
       await killedAsItBegan({ clock: false });
       at(12 * MINUTE);

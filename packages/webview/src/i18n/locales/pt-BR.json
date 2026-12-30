@@ -10070,6 +10070,10 @@
         "explanation": "Esta carga não mantém mais essa chamada aberta: não resta nada a resolver.",
         "action": "O cartão mostra agora a carga como o sas a guarda."
       },
+      "removalRunning": {
+        "explanation": "Os registros desta carga estão sendo excluídos agora, desta página ou de outra: a chamada não foi resolvida.",
+        "action": "Quando a remoção terminar, resolva a chamada se ela ainda aparecer."
+      },
       "nothingToRemove": {
         "explanation": "Esta carga não criou nenhum registro que uma remoção possa excluir, e nada foi excluído.",
         "action": "O cartão mostra agora a carga como o sas a guarda."
@@ -10181,6 +10185,7 @@
         "loadRemovedPart": "Uma remoção excluiu parte dos registros que a última reprodução criou e deixou {{left}} deles na org: uma verificação leria os que ela excluiu como ausentes. Exclua o que resta e depois verifique.",
         "alreadyRemoved": "Os registros que esta reprodução criou já tinham sido excluídos, e nada mais foi excluído. A reprodução agora é mostrada como está guardada nesta máquina.",
         "callSettled": "Esta reprodução não mantém mais essa chamada aberta: não resta nada a resolver. A reprodução agora é mostrada como esta máquina a guarda.",
+        "removalRunning": "Os registros desta reprodução estão sendo excluídos agora, desta página ou de outra: a chamada não foi resolvida. Quando a remoção terminar, resolva a chamada se ela ainda aparecer.",
         "nothingToRemove": "Esta reprodução não criou nenhum registro que uma remoção possa excluir, e nada foi excluído. A reprodução agora é mostrada como está guardada nesta máquina.",
         "cancelled": "Você parou a reprodução antes que ela gravasse algo, e nada foi gravado.",
         "cancelledUnanswered": "Você parou a reprodução. Nenhum registro criado é conhecido, mas a org pode conter os de uma chamada cuja resposta nunca voltou: {{calls}}. A próxima reprodução deste ponto de verificação nesta org é recusada até que essa chamada seja resolvida, e diz como fazer.",

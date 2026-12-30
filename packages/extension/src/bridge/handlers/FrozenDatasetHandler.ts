@@ -7449,7 +7449,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       const store = source.mappingStore(new SasPathGuard());
       if (this.removing.has(store.filePath)) {
-        return refuse(new Error('The records of this load are being deleted now.'), 'DUPLICATE');
+        const said = new Error('The records of this load are being deleted now.');
+        return refuse(said, 'REMOVAL_RUNNING');
       }
       claim = store.filePath;
       this.removing.add(claim);

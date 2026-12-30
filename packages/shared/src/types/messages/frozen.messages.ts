@@ -844,7 +844,7 @@ export interface FrozenRemoveSweepErrorMessage extends BaseMessage {
 /**
  * `frozen:remove:accept-call:error`. Extension -> WebView. The word on a call
  * was not read against the org: the call is open no more (`CALL_SETTLED`), its
- * load is being removed (`DUPLICATE`), the target was refreshed since
+ * load is being removed (`REMOVAL_RUNNING`), the target was refreshed since
  * (`TARGET_REFRESHED`), or a read failed.
  */
 export interface FrozenRemoveAcceptCallErrorMessage extends BaseMessage {

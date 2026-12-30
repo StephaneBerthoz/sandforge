@@ -278,6 +278,9 @@ export function frozenErrorWords(
     // The word on a call another window, or the command line, settled first.
     case 'CALL_SETTLED':
       return `${t('frozen.refusal.callSettled.explanation')} ${t('frozen.refusal.callSettled.action')}`;
+    // That word, given while a removal of the load runs.
+    case 'REMOVAL_RUNNING':
+      return `${t('frozen.refusal.removalRunning.explanation')} ${t('frozen.refusal.removalRunning.action')}`;
     case 'EMAILS_NOT_ACCEPTED':
     case 'FROZEN_EMAILS_EXCEEDED':
       return emailsWords(payload, t, aliasOf);
@@ -715,6 +718,8 @@ function replayErrorWords(
       return t('frozen.replay.refusal.nothingToRemove');
     case 'CALL_SETTLED':
       return t('frozen.replay.refusal.callSettled');
+    case 'REMOVAL_RUNNING':
+      return t('frozen.replay.refusal.removalRunning');
     case 'LOAD_CANCELLED': {
       if (typeof payload.written !== 'number') return undefined;
       if (payload.written > 0) {
