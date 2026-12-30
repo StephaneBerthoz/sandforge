@@ -4871,8 +4871,8 @@ export class FrozenDatasetLoader {
    * keeps what it leaves on a run's records: a removal of that load reads the
    * date as the purge's doing, not as a change made since.
    *
-   * A record someone gave another status since is left as they left it, and
-   * one the purge deleted is gone. One whose status cannot be given back — an
+   * A record someone gave another status since is left as they left it, up to
+   * the update itself ({@link updateOwn}), and one the purge deleted is gone. One whose status cannot be given back — an
    * order whose products the purge deleted is not activated again — is listed
    * among the purge's failures, and stays at Draft. One someone else modified
    * last is not stamped ({@link stampsLeft}). A target that does not say which
@@ -4914,13 +4914,14 @@ export class FrozenDatasetLoader {
       if (inDraft.length > 0) await this.deps.look?.beforeWriting?.(objectApiName);
       for (let at = 0; at < inDraft.length; at += ID_IN_CHUNK) {
         const batch = inDraft.slice(at, at + ID_IN_CHUNK);
-        let outcomes: OperationOutcome[];
+        let outcomes: OwnRecordUpdated[];
         try {
           await this.checkGuard(options, 'update', objectApiName, batch.length);
-          outcomes = await this.updateRecords(
+          outcomes = await this.updateOwn(
             options.orgId,
             objectApiName,
             batch.map(({ id, status }) => ({ Id: id, Status: status })),
+            (status, _field, { Id: id }) => status === byKey.get(recordKey(String(id)))?.draft,
             writer,
           );
         } catch (err: unknown) {
@@ -4971,12 +4972,12 @@ export class FrozenDatasetLoader {
     objectApiName: string,
     records: Array<Record<string, unknown>>,
     asLeft?: AsLeft,
+    writer: FrozenDmlWriter = this.deps.writer,
   ): Promise<OwnRecordUpdated[]> {
     return this.ownRecords(orgId).update(
       objectApiName,
       records,
-      (rows, condition) =>
-        this.updateRecords(orgId, objectApiName, rows, this.deps.writer, condition),
+      (rows, condition) => this.updateRecords(orgId, objectApiName, rows, writer, condition),
       asLeft ? { asLeft } : {},
     );
   }

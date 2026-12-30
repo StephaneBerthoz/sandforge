@@ -10,12 +10,15 @@
  * REQUEST_LIMIT_EXCEEDED, with the purge of the loads before it already sent.
  */
 
-import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
-import { ACCOUNT_CONTACT_RELATION, EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
+import { EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
 import { LOOK_AT_JOBS_REQUESTS, readsBefore } from '../../core/removal/unlessChanged.js';
 import { emailTaskRequestsOfThePlan, lateTieRequests } from '../forge/emailTasksAtTheGate.js';
-import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
+import {
+  givenOnceInEstimate,
+  importRequestsEstimate,
+  importRunReads,
+} from '../seed/seedStorage.js';
 import { DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
 
 /**
@@ -56,10 +59,12 @@ export interface LoadRequestsInput {
  * asked once; each object's describe, its gate's read of the limits, who
  * it writes as, and the read of the target's automation it sent just before
  * (`importRunReads`); the counts of its verification, chained after it, one
- * per 200 records it wrote of each object; of the relations between contacts
- * and accounts, the read of those the target makes with a contact and the
- * update of them, any of the dataset's being one of those at most
- * (`loadDirectRelations.ts`); of those of emails, the reads that settle them
+ * per 200 records it wrote of each object; what it gives its own records once
+ * they are in — the status of an order or a contract, the source's fields of
+ * the role and the relation the platform makes with an opportunity and a
+ * contact —, any of the dataset's being one of those at most, each update
+ * after a read of what they hold by then (`givenOnceInEstimate`); of the
+ * relations of emails, the reads that settle them
  * with the target (`settleEmailRelations`); and, of the tasks of its emails,
  * their reads and their update (`loadEmailTasks.ts`), with what puts right
  * those of the emails it finds in the target, all of them at most
@@ -68,7 +73,8 @@ export interface LoadRequestsInput {
  * What the load cannot know before it writes is left out: an object still to
  * be purged read by the date of its changes before a delete that dates it anew
  * (`changesAhead`), seldom since the children go first; the second pass of
- * the lookups a cycle leaves empty, the rows a validation rule refused sent
+ * the lookups a cycle leaves empty, with the read it is held to, the answer of
+ * who an event invites, the rows a validation rule refused sent
  * again without its fields, the records a reload finds again by their keys,
  * the catalog and the record types it looks up, and what a sweep asked with
  * a reload deletes, whose removal no gate prices, as no removal's is.
@@ -82,13 +88,6 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
   const inserted = input.inserts.filter(({ rows }) => rows > 0);
   const verified = inserted.reduce(
     (sum, { rows }) => sum + Math.ceil(rows / VERIFY_IDS_PER_COUNT),
-    0,
-  );
-  const relations = inserted.filter(
-    ({ objectApiName }) => objectApiName === ACCOUNT_CONTACT_RELATION,
-  );
-  const relationReads = relations.reduce(
-    (sum, { rows }) => sum + Math.ceil(rows / RELATION_READS_PER_STATEMENT),
     0,
   );
   const rowsOf = (name: string): number =>
@@ -106,8 +105,7 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
   );
   return (
     importRequestsEstimate(inserted, path) +
-    importRequestsEstimate(relations, path) +
-    relationReads +
+    givenOnceInEstimate(inserted, path) +
     settlingReads(ties, input.relationsWithoutAddress) +
     emailTaskRequestsOfThePlan(inserted) +
     (input.emailsKeyed ? lateTieRequests(Math.min(rowsOf(EMAIL_MESSAGE), ties), ties) : 0) +

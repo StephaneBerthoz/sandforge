@@ -25,13 +25,32 @@ describe('the API requests of a Frozen load', () => {
 
   it('counts the read and the update of the relations the target makes with their contact', () => {
     // 450 of them: three calls to insert, a describe and three counts, then
-    // three reads of what the target holds and three updates of it.
+    // three reads of what the target holds and three updates of it, held to
+    // the target's clock.
     expect(
       loadRequestsEstimate({
         inserts: [{ objectApiName: 'AccountContactRelation', rows: 450 }],
         threshold: 10_000,
       }),
-    ).toBe(3 + 1 + 3 + (3 + 3) + RUN_READS);
+    ).toBe(3 + 1 + 3 + (3 + 3 + 1) + RUN_READS);
+  });
+
+  it('counts the status of the orders it writes as drafts, and the role made with an opportunity, each update after its read', () => {
+    const load = (...inserts: Array<{ objectApiName: string; rows: number }>): number =>
+      loadRequestsEstimate({ inserts, threshold: 10_000 });
+
+    // 450 orders: the statuses of the target, then three reads and three updates, and the clock.
+    expect(load({ objectApiName: 'Order', rows: 450 })).toBe(
+      3 + 1 + 3 + (1 + 3 + 3 + 1) + RUN_READS,
+    );
+    // The roles of 250 opportunities, 300 of them: two reads to find the platform's, two of what
+    // they hold by then, two updates, and the clock.
+    expect(
+      load(
+        { objectApiName: 'Opportunity', rows: 250 },
+        { objectApiName: 'OpportunityContactRole', rows: 300 },
+      ),
+    ).toBe((2 + 1 + 2) * 2 + (2 + 2 + 2 + 1) + RUN_READS);
   });
 
   it('counts, of the relations of emails, the reads that settle them with the target', () => {

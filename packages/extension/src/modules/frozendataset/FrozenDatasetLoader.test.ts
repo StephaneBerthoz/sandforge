@@ -7010,6 +7010,27 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
     ]);
   });
 
+  it('gives no status back to an order someone cancelled right after the reload read it at its draft', async () => {
+    const target = new OrderTarget();
+    const sasDir = makeTmpDir();
+    await orderLoaded(sasDir);
+    const select = target.select.bind(target);
+    target.select = (soql) => {
+      const rows = select(soql);
+      const order = target.row('Order', ORDER);
+      // The read that finds it at the draft the reload gave it, just before its status goes back.
+      if (soql.startsWith('SELECT Id, Status FROM Order ') && order?.Status === 'ST001') {
+        Object.assign(order, { Status: 'ST009', LastModifiedDate: target.now() });
+      }
+      return rows;
+    };
+
+    const error = await reloadCancelledAtTheDraft(target, sasDir);
+
+    expect(error).toBeInstanceOf(FrozenLoadCancelledError);
+    expect(target.row('Order', ORDER)?.Status).toBe('ST009');
+  });
+
   it('leaves the status of an order someone changed as the reload began: its delete is to find their change', async () => {
     const target = new OrderTarget();
     const sasDir = makeTmpDir();

@@ -412,6 +412,53 @@ export function importRunReads(describes = 0, automation = 0): number {
   return LIMITS_READS + IDENTITY_REQUESTS + Math.max(0, describes) + Math.max(0, automation);
 }
 
+/** The records of an object among `objects`, 0 where it is not one of them. */
+function rowsOf(
+  objects: ReadonlyArray<{ objectApiName: string; rows: number }>,
+  name: string,
+): number {
+  return objects.find((object) => object.objectApiName === name)?.rows ?? 0;
+}
+
+/**
+ * What a run asks its target and sends it for the records it writes to again
+ * once they are in: of orders and contracts, the statuses of the target and an
+ * update each; of the roles the platform writes with opportunities, and of the
+ * relations it makes with contacts, their read and an update, any of those
+ * the run holds being one at most; and what each update is held to, a read of
+ * its records and the target's clock once (`readsBeforeUpdates`).
+ *
+ * @param path - What {@link importRequestsEstimate} takes.
+ * @param others - The other updates of its records it makes, whose reads count here: a second pass.
+ */
+export function givenOnceInEstimate(
+  objects: ReadonlyArray<{ objectApiName: string; rows: number }>,
+  path: Parameters<typeof importRequestsEstimate>[1],
+  others: ReadonlyArray<{ rows: number }> = [],
+): number {
+  const roles = {
+    objectApiName: 'OpportunityContactRole',
+    rows: Math.min(rowsOf(objects, 'Opportunity'), rowsOf(objects, 'OpportunityContactRole')),
+  };
+  const relations = {
+    objectApiName: ACCOUNT_CONTACT_RELATION,
+    rows: rowsOf(objects, ACCOUNT_CONTACT_RELATION),
+  };
+  const drafts = objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName));
+  const heldFirst = readsBeforeUpdates([roles, ...drafts, ...others]);
+  return (
+    heldFirst +
+    (relations.rows > 0 && heldFirst === 0 ? 1 : 0) +
+    drafts.length +
+    Math.ceil(roles.rows / PLATFORM_ROLES_PER_READ) +
+    Math.ceil(relations.rows / RELATION_READS_PER_STATEMENT) +
+    importRequestsEstimate(
+      [...drafts, roles, relations].filter(({ rows }) => rows > 0),
+      path,
+    )
+  );
+}
+
 /**
  * The API requests a clone from an org makes of its target, as it sends
  * them: its records as an import's ({@link importRequestsEstimate}); the
@@ -453,34 +500,15 @@ export function cloneRequestsEstimate(
     automationRead?: number;
   },
 ): number {
-  const rows = (name: string): number =>
-    objects.find((object) => object.objectApiName === name)?.rows ?? 0;
-  const roles = Math.min(rows('Opportunity'), rows('OpportunityContactRole'));
-  const relations = {
-    objectApiName: ACCOUNT_CONTACT_RELATION,
-    rows: rows(ACCOUNT_CONTACT_RELATION),
-  };
+  const rows = (name: string): number => rowsOf(objects, name);
   const secondPass = objects
     .filter(({ objectApiName }) => path.secondPass?.has(objectApiName) === true)
     .map(({ rows: owing }) => ({ rows: owing }));
-  const drafts = objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName));
   const prices = rows(PRICEBOOK_ENTRY_OBJECT);
-  const heldFirst = readsBeforeUpdates([{ rows: roles }, ...drafts, ...secondPass]);
   return (
     importRequestsEstimate(objects, path) +
-    heldFirst +
-    (relations.rows > 0 && heldFirst === 0 ? 1 : 0) +
-    drafts.length +
-    importRequestsEstimate(drafts, path) +
-    (roles > 0
-      ? Math.ceil(roles / PLATFORM_ROLES_PER_READ) +
-        importRequestsEstimate([{ objectApiName: 'OpportunityContactRole', rows: roles }], path)
-      : 0) +
+    givenOnceInEstimate(objects, path, secondPass) +
     (path.personAccounts === true ? Math.ceil(rows('Contact') / PERSON_CONTACTS_PER_READ) : 0) +
-    (relations.rows > 0
-      ? Math.ceil(relations.rows / RELATION_READS_PER_STATEMENT) +
-        importRequestsEstimate([relations], path)
-      : 0) +
     // The tasks the target writes of its emails, read and given the source's fields.
     emailTaskRequestsOfThePlan(objects) +
     runRequestsEstimate(secondPass) +
