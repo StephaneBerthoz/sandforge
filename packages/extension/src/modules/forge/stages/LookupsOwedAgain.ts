@@ -3,17 +3,22 @@
  * left empty, naming a record it never wrote and that the retry writes.
  */
 import type { ForgeGraph } from '@sandforge/shared';
-import type { ExecutionObjectError, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
 import { ownValueReplaced } from './mappedNames.js';
 import { updatableInTarget, type CleanNodeRecordsInput } from './RecordCleaner.js';
-import { lookupsStillEmpty, lookupsToFillInNote, sayLookupsOfARunGone } from './RetriedRows.js';
+import {
+  lookupsStillEmpty,
+  lookupsToFillInNote,
+  sayLookupsOfARunGone,
+  type LookedAtIn,
+} from './RetriedRows.js';
 
 /** What {@link oweLookupsOfRowsWrittenBefore} reads of the run, and where it owes. */
 export interface LookupsOwedAgain {
-  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string };
+  org: LookedAtIn;
   config: Pick<ForgeStageConfig, 'fieldExclusions' | 'fieldMappings' | 'writtenBefore' | 'dryRun'>;
   graph: ForgeGraph;
   objectApiName: string;

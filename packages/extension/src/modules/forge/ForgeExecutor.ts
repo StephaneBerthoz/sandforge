@@ -291,6 +291,7 @@ import {
   lostUpdatesIn,
   sentNowOrLater,
 } from './stages/LookupsLeftOwed.js';
+import type { LookedAtIn } from './stages/RetriedRows.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore, owedToThePass } from './stages/LookupsOwedAgain.js';
 import {
@@ -18085,7 +18086,7 @@ export class ForgeExecutor {
     CycleFkPatchInput,
     'onRefusedByFilter' | 'onRefused' | 'onLeftOwed' | 'lookAt' | 'leftOut'
   > {
-    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
+    const org = this.targetLookedAt(state);
     return {
       onLeftOwed: leftOwedIn(state.store),
       lookAt: lostUpdatesIn(org, state.errors),
@@ -18315,20 +18316,31 @@ export class ForgeExecutor {
     owed: PendingFkUpdate[],
   ): Promise<PendingFkUpdate[]> {
     if (state.config.dryRun) return owed;
-    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
-    return withoutThoseFilledInSince(org, await this.notSetSince(state, owed), (id) =>
+    const looked = await this.notSetSince(state, owed);
+    return withoutThoseFilledInSince(this.targetLookedAt(state), looked, (id) =>
       Boolean(state.remapper.get(id)),
     );
   }
 
   /** Of the lookups owed, those to set, `later` taking those the target would not say of: see `lookupsNotSetSince`. */
   private notSetSince(
-    { store, remapper, errors, targetOrgId }: ExecutionState,
+    state: ExecutionState,
     owed: PendingFkUpdate[],
     later?: PendingFkUpdate[],
   ): Promise<PendingFkUpdate[]> {
-    const org = { queryRecords: this.deps.queryRecords, targetOrgId };
-    return lookupsNotSetSince(org, owed, { store, remapper, errors, ...(later ? { later } : {}) });
+    const { store, remapper, errors } = state;
+    return lookupsNotSetSince(this.targetLookedAt(state), owed, {
+      store,
+      remapper,
+      errors,
+      ...(later ? { later } : {}),
+    });
+  }
+
+  /** The target, as what looks at the lookups of its records asks it. */
+  private targetLookedAt({ targetOrgId }: ExecutionState): LookedAtIn {
+    const { queryRecords, queryPages } = this.deps;
+    return { queryRecords, ...(queryPages ? { queryPages } : {}), targetOrgId };
   }
 
   /**
@@ -19125,7 +19137,7 @@ export class ForgeExecutor {
         state.linkedCount += writtenBefore.length;
         if (page) page.writtenBefore += writtenBefore.length;
         await oweLookupsOfRowsWrittenBefore({
-          org: { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId },
+          org: this.targetLookedAt(state),
           config,
           graph: state.graph,
           objectApiName: node.objectApiName,

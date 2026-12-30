@@ -6,12 +6,12 @@
  * since: a part that takes the run up may come days later. Sent again unseen,
  * one would write over what someone set by hand meanwhile.
  */
-import type { ExecutionObjectError, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import type { CycleFkPatchInput } from './CycleFkPatcher.js';
 import { LookupsOwed, recordsOwing } from './lookupsOwed.js';
-import { heldInTheTarget } from './RetriedRows.js';
+import { heldInTheTarget, type LookedAtIn } from './RetriedRows.js';
 
 /** What a second pass tells `store` of the updates it leaves owed; nothing of a run that keeps no journal. */
 export function leftOwedIn(store: ForgeRunStore | undefined): CycleFkPatchInput['onLeftOwed'] {
@@ -31,12 +31,6 @@ export interface RunOwingLookups {
   readonly errors: ExecutionObjectError[];
   /** Takes those the target would not say of, for a pass to come; absent, they are reported. */
   readonly later?: PendingFkUpdate[];
-}
-
-/** The target the lookups are looked at in. */
-export interface LookedAtIn {
-  readonly queryRecords: ForgeExecutorDeps['queryRecords'];
-  readonly targetOrgId: string;
 }
 
 /** An update, by the names of its fields; `Id` names its record. */

@@ -50,6 +50,29 @@ describe('what the target holds of the rows of a run retried', () => {
     expect(unread.size).toBe(0);
   });
 
+  it('reads the task the target archived, which a plain query leaves out', async () => {
+    const task = '00T000000000001AAA';
+    const queryRecords = vi.fn(async () => []);
+    const queryPages = async function* (
+      _org: string,
+      soql: string,
+      how?: { all?: true },
+    ): AsyncGenerator<Record<string, unknown>[]> {
+      yield how?.all && soql.endsWith(' AND IsDeleted = false')
+        ? [{ Id: task, WhatId: '500000000000001AAA' }]
+        : [];
+    };
+
+    const { held } = await heldInTheTarget(
+      { queryRecords, queryPages, targetOrgId: 'tgt' },
+      'Task',
+      [task],
+      ['WhatId'],
+    );
+
+    expect([...held.values()]).toEqual([{ Id: task, WhatId: '500000000000001AAA' }]);
+  });
+
   it('says which records it was never answered for, and asks no more', async () => {
     const asked = org({ [target(0)]: { Status: 'Draft' } }, 2);
 

@@ -10,6 +10,12 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { readRecordsById, RECORDS_PER_CALL } from '../../dataops/RecordRemoval.js';
 import type { ExecutionObjectError, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
+import { rowsHeldBy } from './PagedRows.js';
+
+/** The target its records are looked at in: with its cursor, the tasks and events it archived too. */
+export type LookedAtIn = Pick<ForgeExecutorDeps, 'queryRecords' | 'queryPages'> & {
+  readonly targetOrgId: string;
+};
 
 /** What the target says of some of its records. */
 export interface HeldInTheTarget {
@@ -30,14 +36,15 @@ const keyOf = (id: string): string => id.slice(0, 15);
  * the records of the calls after it are unread too.
  */
 export async function heldInTheTarget(
-  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string },
+  org: LookedAtIn,
   objectApiName: string,
   ids: readonly string[],
   fields: readonly string[],
 ): Promise<HeldInTheTarget> {
+  const rowsOf = rowsHeldBy(org, org.targetOrgId);
   const conn = {
     query: async (soql: string) => {
-      const records = await org.queryRecords(org.targetOrgId, soql);
+      const records = await rowsOf(soql);
       return { totalSize: records.length, records };
     },
   };
@@ -76,7 +83,7 @@ export interface LookupsToFillIn {
  * the record of (`neverWritten`): the refusal of its update says why.
  */
 export async function lookupsStillEmpty(
-  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string },
+  org: LookedAtIn,
   objectApiName: string,
   lookups: readonly PendingFkUpdate[],
   neverWritten: (sourceId: string) => boolean,
@@ -148,7 +155,7 @@ const COUNTED = new WeakMap<ExecutionObjectError, number>();
  * owner left out — and a retry that left them so ended without a word.
  */
 export async function sayLookupsOfARunGone(
-  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string },
+  org: LookedAtIn,
   objectApiName: string,
   lookups: readonly PendingFkUpdate[],
   errors: ExecutionObjectError[],

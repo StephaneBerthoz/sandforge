@@ -5,9 +5,8 @@
  * which are empty still before any is said to be lost; and one it fills in so
  * is said with what does.
  */
-import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { heldInTheTarget } from './RetriedRows.js';
+import { heldInTheTarget, type LookedAtIn } from './RetriedRows.js';
 
 /**
  * Of the lookups owed as the last pass begins, all but those only an insert
@@ -19,7 +18,7 @@ import { heldInTheTarget } from './RetriedRows.js';
  *   that is not is the pass's to report, and is not asked about.
  */
 export async function withoutThoseFilledInSince(
-  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string },
+  org: LookedAtIn,
   updates: PendingFkUpdate[],
   written: (sourceId: string) => boolean,
 ): Promise<PendingFkUpdate[]> {
