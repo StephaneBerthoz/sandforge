@@ -5,6 +5,7 @@ import {
   isNeverChanged,
   neverChangedWhere,
   onesThatChange,
+  neverTakenCodes,
   salesforceNeverTakes,
 } from './neverChanged.js';
 
@@ -101,5 +102,13 @@ describe('salesforceNeverTakes', () => {
     }
     expect(salesforceNeverTakes([])).toBe(false);
     expect(salesforceNeverTakes(undefined)).toBe(false);
+  });
+
+  it('gives the code it came under, the one told by its words among them', () => {
+    const draft = refusal('INSUFFICIENT_ACCESS_OR_READONLY', 'Only be updated in the draft state');
+    const other = refusal('STRING_TOO_LONG', 'too long');
+    expect(neverTakenCodes([other, draft])).toEqual(['INSUFFICIENT_ACCESS_OR_READONLY']);
+    expect(neverTakenCodes([refusal('INVALID_OPERATION', 'no')])).toEqual(['INVALID_OPERATION']);
+    expect(neverTakenCodes([other])).toEqual([]);
   });
 });

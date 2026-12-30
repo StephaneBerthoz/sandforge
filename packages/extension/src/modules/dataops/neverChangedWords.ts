@@ -1,12 +1,14 @@
 /**
- * What is said of the records Salesforce lets no one change (`neverChanged.ts`)
+ * What is said of the emails Salesforce lets no one change (`neverChanged.ts`)
  * where a masking was asked for them: before it, as it is refused for having
- * nothing else to mask, and as it ends. The way out is never a resume, which
- * the org would refuse the same way for good. Counts and names of objects.
+ * nothing else to mask, and as it ends; and, as it ends, of the records of
+ * another object the org refused any change of. The way out is never a resume,
+ * which the org would refuse the same way. Counts, codes, Ids and names of
+ * objects.
  */
 
-import { isNeverChanged } from './neverChanged.js';
-import { neverChangedOf, type MaskingTally } from './maskingTally.js';
+import type { ChangeNotAllowed } from '@sandforge/shared';
+import { neverChangedOf, notAllowedOf, type MaskingTally } from './maskingTally.js';
 
 /** The code a masking is refused with when no one may change any record it was asked for. */
 export const RECORDS_NEVER_CHANGED = 'RECORDS_NEVER_CHANGED';
@@ -17,41 +19,60 @@ export interface SaidWhere {
   alias?: string | undefined;
 }
 
-/** What deletes the records of `objects`, every one of them, for whoever reads it. */
-function emptying(objects: readonly string[], { onPage, alias = '<alias>' }: SaidWhere): string {
-  const names = objects.join(',');
-  return onPage
-    ? `(${names}, on the Emptying tab)`
-    : `(sandforge empty --target ${alias} --objects ${names} --dry-run says what goes with them)`;
-}
-
 /** The way out of emails, which Salesforce lets no one change. */
-export function emailsWay(where: SaidWhere): string {
+export function emailsWay({ onPage, alias = '<alias>' }: SaidWhere): string {
+  const emptying = onPage
+    ? '(EmailMessage, on the Emptying tab)'
+    : `(sandforge empty --target ${alias} --objects EmailMessage --dry-run says what goes with them)`;
   return (
     'Salesforce lets no one change an email sent or received: delete the emails of the org, all ' +
-    `of them ${emptying(['EmailMessage'], where)}, or make the copy again, anonymized`
+    `of them ${emptying}, or make the copy again, anonymized`
   );
 }
 
-/** The records of objects no one may change, counted: `2 EmailMessage and 1 FeedItem`. */
+/** The records of objects no one may change, counted: `2 EmailMessage`. */
 interface NeverChanged {
   objectApiName: string;
   records: number;
 }
 
-/** What can be done of them, a sentence each: the emails apart, whose reason is known. */
-function ways(of: readonly NeverChanged[], where: SaidWhere): string[] {
-  const others = of.map((one) => one.objectApiName).filter((name) => !isNeverChanged(name));
-  return [
-    ...(of.some((one) => isNeverChanged(one.objectApiName)) ? [emailsWay(where)] : []),
-    ...(others.length > 0
-      ? [
-          `Of ${others.join(', ')}, the org answered that this is not allowed (INVALID_OPERATION), ` +
-            'whoever asks: delete the records of the object, all of them ' +
-            `${emptying(others, where)}, or make the copy again, anonymized`,
-        ]
-      : []),
-  ];
+/** The Ids a sentence names: a result carries the others. */
+const IDS_SAID = 5;
+
+/** Those of an object, by their Ids: `(00T…, 00T…)`. */
+function named({ ids, records }: ChangeNotAllowed): string {
+  return ids.length === 0
+    ? ''
+    : ` (${ids.slice(0, IDS_SAID).join(', ')}${records > IDS_SAID ? ', …' : ''})`;
+}
+
+/** What is left to do of records the org refused any change of, each by itself: not of their object. */
+const BY_THEMSELVES = 'edit or delete those records, or make the copy again, anonymized';
+
+/** What a run says, as it ends, of the records the org refused any change of; nothing where it met none. */
+export function notAllowedSentence(tallies: readonly MaskingTally[]): string {
+  return tallies
+    .flatMap((tally) => {
+      const of = notAllowedOf(tally);
+      return of
+        ? [
+            ` The org refused ${of.records} ${tally.objectApiName} under ${of.codes.join(', ')}` +
+              `${named(of)}: they keep what they hold, and a resume would be refused the same ` +
+              `way. To mask them, ${BY_THEMSELVES}.`,
+          ]
+        : [];
+    })
+    .join('');
+}
+
+/** Why a masking applied from a file left some of those, counted: its answer names no record. */
+export function notAllowedShort(
+  of: ReadonlyArray<{ objectApiName: string; records: number; codes: readonly string[] }>,
+): string {
+  const counts = of
+    .map(({ objectApiName, records, codes }) => `${records} ${objectApiName} (${codes.join(', ')})`)
+    .join(', ');
+  return `the org refused any change of ${counts}, which keep what they hold: ${BY_THEMSELVES}`;
 }
 
 const countsOf = (of: readonly NeverChanged[]): string =>
@@ -62,9 +83,7 @@ export function neverChangedRefusal(of: readonly NeverChanged[], where: SaidWher
   const some = of.filter(({ records }) => records > 0);
   return (
     `Nothing was masked: there is nothing to mask but ${countsOf(some)}, which no one may ` +
-    `change.${ways(some, where)
-      .map((way) => ` ${way}.`)
-      .join('')}`
+    `change. ${emailsWay(where)}.`
   );
 }
 
@@ -75,30 +94,23 @@ export function neverChangedSentence(tallies: readonly MaskingTally[], where: Sa
     .filter(({ records }) => records > 0);
   if (some.length === 0) return '';
   return (
-    ` Not masked: ${countsOf(some)}, which no one may change, and which keep what they hold.` +
-    ways(some, where)
-      .map((way) => ` ${way}.`)
-      .join('')
+    ` Not masked: ${countsOf(some)}, which no one may change, and which keep what they hold. ` +
+    `${emailsWay(where)}.`
   );
 }
 
 /** Why a masking applied from a file left some: applying it again masks none of them. */
 export function neverChangedShort(of: readonly NeverChanged[], where: SaidWhere): string {
   const some = of.filter(({ records }) => records > 0);
-  return `${countsOf(some)} keep what they hold, and no apply masks them. ${ways(some, where).join('. ')}`;
+  return `${countsOf(some)} keep what they hold, and no apply masks them. ${emailsWay(where)}`;
 }
 
 /** What a dry run says of them under their object; the way out follows once (`neverChangedWays`). */
-export function neverChangedLine(objectApiName: string, records: number): string {
-  return isNeverChanged(objectApiName)
-    ? `not masked: ${records} email record(s) sent or received, which Salesforce lets no one change`
-    : `not masked: ${records} record(s) which Salesforce lets no one change`;
+export function neverChangedLine(records: number): string {
+  return `not masked: ${records} email record(s) sent or received, which Salesforce lets no one change`;
 }
 
-/** What can be done of those a dry run counted, a line each; none where it counted none. */
+/** What can be done of those a dry run counted; none where it counted none. */
 export function neverChangedWays(of: readonly NeverChanged[], where: SaidWhere): string[] {
-  return ways(
-    of.filter(({ records }) => records > 0),
-    where,
-  );
+  return of.some(({ records }) => records > 0) ? [emailsWay(where)] : [];
 }

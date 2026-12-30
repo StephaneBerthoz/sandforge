@@ -12,9 +12,10 @@
  * `EmailMessageRelation` holds an address of each email beside it, and goes
  * with the email it is of.
  *
- * The others are known by that refusal, once a run meets it
- * ({@link salesforceNeverTakes}): it says nothing a user, a permission or a
- * rule of the org could change.
+ * A record of another object refused under the same code
+ * ({@link salesforceNeverTakes}) says nothing of the others of its object: a
+ * masking wrote some of them. It is not sent again, and it is said by itself,
+ * with the code and its Id (`notAllowedOf` in `maskingTally.ts`).
  */
 
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
@@ -84,14 +85,21 @@ export function onesThatChange(
   return told ? under(filter, told.others) : filter;
 }
 
+/** Whether an error refuses the change itself, whatever its values. */
+function refusesAnyChange({ statusCode, message }: SaveErrorDetail): boolean {
+  return statusCode === 'INVALID_OPERATION' || /only be updated in the draft state/i.test(message);
+}
+
 /**
- * Whether the org refused a record because no one may change it, and not for
- * what was sent, a right or a rule: a resume would be refused the same way for
- * good. Told by its code, for the org says the words in its user's language.
+ * Whether the org refused to have a record changed at all, and not for what
+ * was sent, a right or a rule: a resume would be refused the same way. Told by
+ * its code, for the org says the words in its user's language.
  */
 export function salesforceNeverTakes(errors: readonly SaveErrorDetail[] | undefined): boolean {
-  return (errors ?? []).some(
-    ({ statusCode, message }) =>
-      statusCode === 'INVALID_OPERATION' || /only be updated in the draft state/i.test(message),
-  );
+  return (errors ?? []).some(refusesAnyChange);
+}
+
+/** The codes it was refused under so, as the org gave them. */
+export function neverTakenCodes(errors: readonly SaveErrorDetail[]): string[] {
+  return errors.filter(refusesAnyChange).map(({ statusCode }) => statusCode);
 }

@@ -122,6 +122,17 @@ export interface MaskedValueInstead {
   methods: AnonymizationMethod[];
 }
 
+/**
+ * The records of an object the org refused any change of as a masking wrote
+ * them, whatever their values: how many, under which codes, and the first
+ * 2,000 of them by Id.
+ */
+export interface ChangeNotAllowed {
+  records: number;
+  codes: string[];
+  ids: string[];
+}
+
 /** A field whose rule the org does not take on every record, known before a run writes anything. */
 export interface MaskedValueAhead {
   field: ApiName;

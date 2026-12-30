@@ -338,7 +338,7 @@ function fakeOrg() {
   const records = seedRecords();
   const sent: Array<{ objectApiName: string; payload: Record<string, unknown> }> = [];
   /** The records it lets no one change, by their Id, each with its refusal. */
-  const locked = new Map<unknown, string>();
+  const locked = new Map<unknown, { statusCode: string; message: string }>();
   const connection = {
     describe: vi.fn(async (objectApiName: string) => ({
       name: objectApiName,
@@ -372,7 +372,9 @@ function fakeOrg() {
       update: vi.fn(async (batch: Array<Record<string, unknown>>) =>
         batch.map((payload) => {
           sent.push({ objectApiName, payload });
-          const refused = locked.get(payload.Id) ?? refusal(objectApiName, payload);
+          const held = locked.get(payload.Id);
+          if (held) return { success: false, errors: [held] };
+          const refused = refusal(objectApiName, payload);
           if (refused) return { success: false, errors: [{ message: refused }] };
           const record = records[objectApiName].find((r) => r.Id === payload.Id);
           if (!record) return { success: false, errors: [{ message: 'ENTITY_IS_DELETED' }] };
@@ -885,7 +887,10 @@ describe('DataOps masking with the templates that ship', () => {
       });
 
       it('names the task the org lets no one change, and masks every other record', async () => {
-        org.locked.set(LOCKED, 'INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights');
+        org.locked.set(LOCKED, {
+          statusCode: 'INSUFFICIENT_ACCESS_OR_READONLY',
+          message: 'insufficient access rights',
+        });
         const response = await apply('tpl-auto-personal');
 
         expect(errors()).toEqual([]);
@@ -898,6 +903,31 @@ describe('DataOps masking with the templates that ship', () => {
           'Call Ottoline Quenneville back',
         ]);
         expect(org.records.Contact[0].LastName).not.toBe('Quenneville');
+      });
+
+      it('says of the task the org refused any change of its Id and the code, and never to delete the tasks it masked', async () => {
+        org.locked.set(LOCKED, {
+          statusCode: 'INVALID_OPERATION',
+          message: 'operation is not allowed',
+        });
+        const response = await apply('tpl-auto-personal');
+
+        expect(errors()).toEqual([]);
+        expect(response).toMatchObject({ status: 'partial', recordsFailed: 1 });
+        const objects = response?.objects as Array<{ objectApiName: string }>;
+        const task = objects.find((of) => of.objectApiName === 'Task');
+        expect(task).toMatchObject({
+          processed: 1,
+          failed: 1,
+          failedIds: [LOCKED],
+          notAllowed: { records: 1, codes: ['INVALID_OPERATION'], ids: [LOCKED] },
+        });
+        expect(task).not.toHaveProperty('neverChanged');
+        const said = String(response?.message);
+        expect(said).toContain(`The org refused 1 Task under INVALID_OPERATION (${LOCKED})`);
+        expect(said).toContain('edit or delete those records');
+        expect(said.split(LOCKED)).toHaveLength(2);
+        expect(said).not.toMatch(/no one may change|whoever asks|all of them/);
       });
     });
 

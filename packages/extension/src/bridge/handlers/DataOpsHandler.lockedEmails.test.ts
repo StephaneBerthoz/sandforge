@@ -375,9 +375,12 @@ describe('a masking of records Salesforce lets no one change', () => {
       const result = await mask(['FeedItem'], how);
 
       expect(result).toMatchObject({ status: 'failure', recordsFailed: 2, recordsNotMasked: 2 });
-      expect(result.objects).toMatchObject([{ failed: 2, notMasked: 2, neverChanged: 2 }]);
-      expect(result.message).toContain('--objects FeedItem --dry-run');
-      expect(result.message).not.toMatch(/resume/i);
+      const notAllowed = { codes: ['INVALID_OPERATION'], ids: [post(1).Id, post(2).Id] };
+      expect(result.objects).toMatchObject([{ failed: 2, notMasked: 2, notAllowed }]);
+      expect(result.message).toContain(
+        `The org refused 2 FeedItem under INVALID_OPERATION (${notAllowed.ids.join(', ')})`,
+      );
+      expect(result.message).not.toMatch(/--objects|no one|--resume|Resume/);
       const after = await covered(['FeedItem']);
       expect(after).not.toHaveProperty('checkpoint');
       expect(after).not.toHaveProperty('waiting');
@@ -400,7 +403,7 @@ describe('a masking of records Salesforce lets no one change', () => {
         resumeFrom: checkpoint?.id,
       });
 
-      expect(again.objects).toMatchObject([{ failed: 2, neverChanged: 2 }]);
+      expect(again.objects).toMatchObject([{ failed: 2, notAllowed: { records: 2 } }]);
       const after = await covered(['FeedItem']);
       expect(after).not.toHaveProperty('checkpoint');
       expect(after).not.toHaveProperty('waiting');
@@ -413,7 +416,9 @@ describe('a masking of records Salesforce lets no one change', () => {
 
       const result = await mask(['FeedItem']);
 
-      expect(result.objects).toMatchObject([{ failed: 2, notMasked: 2, neverChanged: 1 }]);
+      expect(result.objects).toMatchObject([
+        { failed: 2, notMasked: 2, notAllowed: { records: 1 } },
+      ]);
       const { checkpoint } = await covered(['FeedItem']);
       expect(checkpoint?.objects).toMatchObject([{ objectApiName: 'FeedItem', toRetry: 1 }]);
     });

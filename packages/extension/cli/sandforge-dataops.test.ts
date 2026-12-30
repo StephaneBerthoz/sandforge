@@ -2868,6 +2868,11 @@ describe('sandforge-dataops', () => {
       expect(resumeOfferLines(3, [{ ...contact, failedToStay: 2, keepAValue: 1 }])).toEqual([
         `Once the org takes what it refused: ${again}`,
       ]);
+      const notAllowed = { records: 2, codes: ['INVALID_OPERATION'], ids: ['a', 'b'] };
+      expect(resumeOfferLines(2, [{ ...contact, notAllowed }])).toEqual([]);
+      expect(
+        resultLines({ message: 'said', objects: [{ ...contact, notAllowed }] }, (id) => id)[1],
+      ).toContain('still original 2, 2 of them refused under INVALID_OPERATION');
     });
 
     it('says per object how many records are masked but for a field', () => {

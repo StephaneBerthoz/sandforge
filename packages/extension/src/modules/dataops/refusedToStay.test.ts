@@ -66,16 +66,25 @@ describe('the records a resume would have refused again', () => {
     expect(refusedToStay([of, tally()])).toBe(1);
   });
 
-  it('are not those no one may change: a resume does not have them, and they are named all the same', () => {
+  it('are not those the org refused any change of: a resume does not have them, and they are named all the same', () => {
     const of = tally();
 
     expect(noteRefused(of, '0D5000000000001AAA', [refusal('INVALID_OPERATION')])).toBe(false);
     expect(noteRefused(of, '0D5000000000002AAA', [refusal('DUPLICATE_VALUE')])).toBe(true);
 
     expect(of).toMatchObject({
-      refusedForGood: 1,
+      refusedForGood: { records: 1, codes: ['INVALID_OPERATION'], ids: ['0D5000000000001AAA'] },
       refusedToStay: 1,
       refusedIds: ['0D5000000000001AAA', '0D5000000000002AAA'],
+    });
+
+    const draft = refusal('INSUFFICIENT_ACCESS_OR_READONLY', 'only be updated in the draft state');
+    noteRefused(of, '0D5000000000003AAA', [draft]);
+    noteRefused(of, undefined, [draft]);
+    expect(of.refusedForGood).toEqual({
+      records: 3,
+      codes: ['INVALID_OPERATION', 'INSUFFICIENT_ACCESS_OR_READONLY'],
+      ids: ['0D5000000000001AAA', '0D5000000000003AAA'],
     });
   });
 

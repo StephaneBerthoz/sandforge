@@ -103,7 +103,7 @@ import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, worstExit } from '
 import type { CommandRunner } from '../scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { keptForThoseThatStay } from '../removal/keptWords.js';
-import { neverChangedShort } from '../../src/modules/dataops/neverChangedWords.js';
+import { neverChangedShort, notAllowedShort } from '../../src/modules/dataops/neverChangedWords.js';
 import {
   deleteEnvCheckpoint,
   envCheckpointStoreOf,
@@ -1742,7 +1742,13 @@ function maskEnd(
   const own = objects.reduce((sum, object) => sum + (object.createdByRunUser ?? 0), 0);
   const never = objects.map((o) => ({ objectApiName: o.object, records: o.neverChanged ?? 0 }));
   const neverChanged = never.reduce((sum, { records }) => sum + records, 0);
-  const left = objects.reduce((sum, object) => sum + object.notMasked, 0) - noCopy - neverChanged;
+  const notAllowed = objects.flatMap(({ object, notAllowed: of }) =>
+    of ? [{ objectApiName: object, ...of }] : [],
+  );
+  const left =
+    objects.reduce((sum, o) => sum + o.notMasked - (o.notAllowed?.records ?? 0), 0) -
+    noCopy -
+    neverChanged;
   if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
     shorts.push(
       masking?.short ??
@@ -1760,6 +1766,7 @@ function maskEnd(
     );
   }
   if (neverChanged > 0) shorts.push(neverChangedShort(never, { onPage: false, alias }));
+  if (notAllowed.length > 0) shorts.push(notAllowedShort(notAllowed));
   if (masking?.leftNotKept) {
     shorts.push(
       'what it left could not be kept with its snapshot, whose verification says incomplete, as ' +

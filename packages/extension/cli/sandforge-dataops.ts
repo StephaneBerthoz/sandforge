@@ -100,6 +100,7 @@ import { ACCOUNT } from '../src/core/common/platformRecords.js';
 import type { ReplacedOrgRestoreQuestion } from '../src/bridge/handlers/HandlerTypes.js';
 import type {
   AnonymizationTemplateRule,
+  ChangeNotAllowed,
   AutomaticMaskingPlan,
   DataOpsAutomationAnswer,
   DataOpsAutomationObject,
@@ -1022,6 +1023,8 @@ interface ResultObject {
   failedToStay?: number;
   /** Of those not masked, the ones no one may change, which no resume masks. */
   neverChanged?: number;
+  /** Of those refused, the ones the org refused any change of, which no resume masks either. */
+  notAllowed?: ChangeNotAllowed;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -1087,6 +1090,9 @@ export function resultLines(
         `refused ${o.failed}  still original ${o.notMasked}` +
         (o.keepAValue ? `, ${o.keepAValue} of them masked but for a field` : '') +
         (o.neverChanged ? `, ${o.neverChanged} of them no one may change` : '') +
+        (o.notAllowed
+          ? `, ${o.notAllowed.records} of them refused under ${o.notAllowed.codes.join(', ')}`
+          : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
@@ -1129,7 +1135,7 @@ export function resultLines(
  * the org would refuse each of them again for the reason it gave, which the
  * message says with what lets it take them. Nothing where a resume masks
  * none: a record masked but for one field is not masked a second time, and one
- * no one may change is not masked at all.
+ * the org lets no one change is not masked at all.
  * Exported so it can be tested.
  *
  * @param left - The records the run left that its snapshot holds.
@@ -1137,7 +1143,12 @@ export function resultLines(
 export function resumeOfferLines(left: number, objects: readonly ResultObject[]): string[] {
   const sum = (of: (object: ResultObject) => number): number =>
     objects.reduce((total, object) => total + of(object), 0);
-  const toResume = left - sum(({ keepAValue = 0, neverChanged = 0 }) => keepAValue + neverChanged);
+  const toResume =
+    left -
+    sum(
+      ({ keepAValue = 0, neverChanged = 0, notAllowed }) =>
+        keepAValue + neverChanged + (notAllowed?.records ?? 0),
+    );
   if (toResume <= 0) return [];
   const again = 'the same line with --resume, in place of the snapshot it does not take again.';
   return toResume <= sum(({ failedToStay = 0 }) => failedToStay)
@@ -1684,7 +1695,7 @@ export function dryRunLines(
     const rows = o.count === null ? 'an unknown number of' : String(o.count);
     const archived = archivedWords(o.archived);
     lines.push(`  ${o.objectApiName}: ${rows} record(s) to mask${archived ? `, ${archived}` : ''}`);
-    if (o.neverChanged) lines.push(`    ${neverChangedLine(o.objectApiName, o.neverChanged)}`);
+    if (o.neverChanged) lines.push(`    ${neverChangedLine(o.neverChanged)}`);
     const sliced = inSlices !== undefined ? o.slicePlan : undefined;
     if (o.count === null) {
       lines.push(

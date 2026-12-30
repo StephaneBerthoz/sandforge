@@ -4341,7 +4341,7 @@
     },
     "neverChanged": {
       "counted": "No enmascarados: {{counts}}, que Salesforce no permite a nadie modificar y que conservan lo que contienen.",
-      "others": "De {{objects}}, la org respondió que nadie puede modificar estos registros: elimine los registros del objeto, todos, en la pestaña {{tab}}, o vuelva a hacer la copia, anonimizada.",
+      "notAllowed": "La org rechazó {{counted}} con {{codes}} ({{ids}}): conservan lo que contienen, y una reanudación se rechazaría igual. Para enmascararlos, edite o elimine esos registros, o vuelva a hacer la copia, anonimizada.",
       "nothing": "No hay nada más que enmascarar: Aplicar se rechazará y no enmascarará nada."
     },
     "history": {

@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
+import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 
-/** The object of the emails, of which Salesforce lets no one change those sent or received. */
-const EMAILS = 'EmailMessage';
+/** The Ids a line names. */
+const IDS_SAID = 5;
 
 /** An object of a masking, with those of its records no one may change. */
 export interface WithNeverChanged {
@@ -18,8 +19,6 @@ export interface WithNeverChanged {
 export function neverChangedLines(t: TFunction, objects: readonly WithNeverChanged[]): string[] {
   const some = objects.filter(({ neverChanged = 0 }) => neverChanged > 0);
   if (some.length === 0) return [];
-  const others = some.map((of) => of.objectApiName).filter((name) => name !== EMAILS);
-  const tab = t('dataops.emptying');
   return [
     t('dataops.neverChanged.counted', {
       counts: some
@@ -31,9 +30,35 @@ export function neverChangedLines(t: TFunction, objects: readonly WithNeverChang
         )
         .join(', '),
     }),
-    ...(others.length < some.length ? [t('dataops.tied.emails', { tab })] : []),
-    ...(others.length > 0
-      ? [t('dataops.neverChanged.others', { objects: others.join(', '), tab })]
-      : []),
+    t('dataops.tied.emails', { tab: t('dataops.emptying') }),
   ];
+}
+
+/**
+ * What a masking says, as it ends, of the records of another object the org
+ * refused any change of: the code it gave, the first of them by Id, and what
+ * can be done of those records, never of every record of their object.
+ */
+export function notAllowedLines(
+  t: TFunction,
+  objects: ReadonlyArray<
+    Pick<DataOpsAnonymizeResponse['payload']['objects'][number], 'objectApiName' | 'notAllowed'>
+  >,
+): string[] {
+  return objects.flatMap(({ objectApiName: object, notAllowed }) =>
+    notAllowed
+      ? [
+          t('dataops.neverChanged.notAllowed', {
+            counted: t('dataops.tied.counted', {
+              formatted: formatNumber(notAllowed.records),
+              object,
+            }),
+            codes: notAllowed.codes.join(', '),
+            ids:
+              notAllowed.ids.slice(0, IDS_SAID).join(', ') +
+              (notAllowed.records > IDS_SAID ? '…' : ''),
+          }),
+        ]
+      : [],
+  );
 }

@@ -398,8 +398,9 @@ describe('the tally of a masking run', () => {
   describe('of records no one may change', () => {
     // One draft masked; two emails counted apart, and sent to no one.
     const emails = tallyOf('EmailMessage', { total: 1, masked: 1, neverChanged: 2 });
-    // Two posts the org was sent, and refused for good; one it had no lock for.
-    const posts = tallyOf('FeedItem', { total: 3, refused: 3, refusedForGood: 2 });
+    // Two posts the org was sent, and refused any change of; one it had no lock for.
+    const notAllowed = { records: 2, codes: ['INVALID_OPERATION'], ids: ['a', 'b'] };
+    const posts = tallyOf('FeedItem', { total: 3, refused: 3, refusedForGood: notAllowed });
 
     it('counts them as not masked, and gives no resume what the org would refuse for good', () => {
       expect(maskingTotals([emails, posts])).toEqual({
@@ -413,15 +414,20 @@ describe('the tally of a masking run', () => {
       expect(leftByObject([emails, posts])).toBe('EmailMessage 2, FeedItem 3');
       expect(maskingResultObjects([emails, posts])).toMatchObject([
         { total: 1, failed: 0, notMasked: 2, neverChanged: 2 },
-        { total: 3, failed: 3, notMasked: 3, neverChanged: 2 },
+        { total: 3, failed: 3, notMasked: 3, notAllowed },
       ]);
+      // The others of their object may be changed: they are not among those no one may.
+      expect(maskingResultObjects([posts])[0]).not.toHaveProperty('neverChanged');
+      const email = tallyOf('EmailMessage', { total: 1, refused: 1, refusedForGood: notAllowed });
+      expect(maskingResultObjects([email])[0]).toMatchObject({ neverChanged: 2 });
+      expect(maskingResultObjects([email])[0]).not.toHaveProperty('notAllowed');
       expect(maskingResultObjects([tallyOf('Contact')])[0]).not.toHaveProperty('neverChanged');
     });
 
     it('ends partial when it masked the others, a failure when the org refused all it was sent', () => {
       expect(maskingStatus([emails], false)).toBe('partial');
       expect(maskingStatus([tallyOf('EmailMessage', { neverChanged: 2 })], false)).toBe('partial');
-      const all = { total: 2, refused: 2, refusedForGood: 2 };
+      const all = { total: 2, refused: 2, refusedForGood: notAllowed };
       expect(maskingStatus([tallyOf('FeedItem', all)], false)).toBe('failure');
     });
 

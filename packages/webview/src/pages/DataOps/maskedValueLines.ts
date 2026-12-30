@@ -60,10 +60,18 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
           ...counted('dataops.maskedValues.untried', untried),
         ].join(' '),
     );
+    // Those the org refused any change of are named apart, with what is left to do of them.
+    const apart = of.notAllowed?.ids ?? [];
+    const refused = (of.failedIds ?? []).filter((id) => !apart.includes(id));
     return [
       ...values,
-      ...(of.failedIds && of.failedIds.length > 0
-        ? [t('dataops.maskedValues.refusedIds', { object, ids: named(of.failedIds, of.failed) })]
+      ...(refused.length > 0
+        ? [
+            t('dataops.maskedValues.refusedIds', {
+              object,
+              ids: named(refused, of.failed - (of.notAllowed?.records ?? 0)),
+            }),
+          ]
         : []),
       ...(of.keepAValueIds && of.keepAValueIds.length > 0
         ? [

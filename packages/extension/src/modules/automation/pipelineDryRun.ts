@@ -525,7 +525,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
         (history ? ` ${history}` : '') +
         never
           .filter((o) => o.records > 0)
-          .map((o) => ` ${o.objectApiName}: ${neverChangedLine(o.objectApiName, o.records)}.`)
+          .map((o) => ` ${o.objectApiName}: ${neverChangedLine(o.records)}.`)
           .join('') +
         neverChangedWays(never, { onPage: false })
           .map((way) => ` ${way}.`)

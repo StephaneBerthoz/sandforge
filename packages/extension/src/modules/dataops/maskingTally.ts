@@ -3,13 +3,19 @@
  * its status, its result, its entry in the audit trail.
  */
 
-import type { AuditObjectCounts, AuditOutcome, MaskedValueInstead } from '@sandforge/shared';
+import type {
+  AuditObjectCounts,
+  AuditOutcome,
+  ChangeNotAllowed,
+  MaskedValueInstead,
+} from '@sandforge/shared';
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
 import type { ValueInstead } from './maskedValues.js';
 import type { ReadBackCount } from './maskingResume.js';
+import { isNeverChanged } from './neverChanged.js';
 
 /** What a masking run did to one object, counted against the rows it held, and read back. */
 export interface MaskingTally extends ReadBackCount {
@@ -102,15 +108,32 @@ export interface MaskingTally extends ReadBackCount {
   refusedIds?: string[];
   /** Of those rows, the ones a resume would have refused again (`refusedToStay.ts`). */
   refusedToStay?: number;
-  /** Of those rows, the ones no one may change (`neverChanged.ts`): no resume has them to try again. */
-  refusedForGood?: number;
+  /** Of those rows, the ones it refused any change of (`neverChanged.ts`): no resume has them to try again. */
+  refusedForGood?: ChangeNotAllowed;
   /** Rows no one may change that the run counted apart, and sent the org none of. */
   neverChanged?: number;
 }
 
-/** Rows a run was asked for that no one may change, told before it wrote or by the org's refusal. */
+/**
+ * Rows a run was asked for of an object whose records no one may change, told
+ * before it wrote or by the org's refusal.
+ */
 export function neverChangedOf(tally: MaskingTally): number {
-  return (tally.neverChanged ?? 0) + (tally.refusedForGood ?? 0);
+  const refused = isNeverChanged(tally.objectApiName) ? tally.refusedForGood?.records : 0;
+  return (tally.neverChanged ?? 0) + (refused ?? 0);
+}
+
+/**
+ * Rows the org refused any change of, of an object whose others it lets be
+ * changed: it says it of those records alone, by its code.
+ */
+export function notAllowedOf(tally: MaskingTally): ChangeNotAllowed | undefined {
+  return isNeverChanged(tally.objectApiName) ? undefined : tally.refusedForGood;
+}
+
+/** Both: the rows left that neither a resume nor a run after has to try again. */
+function leftForGood(tally: MaskingTally): number {
+  return (tally.neverChanged ?? 0) + (tally.refusedForGood?.records ?? 0);
 }
 
 /** Rows written back whose every value but one or more is masked: they still hold those. */
@@ -153,9 +176,7 @@ export function notReached(tally: MaskingTally): number {
  * may change.
  */
 export function notMasked(tally: MaskingTally): number {
-  return (
-    leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally) + neverChangedOf(tally)
-  );
+  return leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally) + leftForGood(tally);
 }
 
 /**
@@ -164,7 +185,7 @@ export function notMasked(tally: MaskingTally): number {
  * nor those the org would refuse for good.
  */
 function leftToResume(tally: MaskingTally): number {
-  const refused = tally.refused - (tally.refusedForGood ?? 0);
+  const refused = tally.refused - (tally.refusedForGood?.records ?? 0);
   return refused + tally.unanswered + notReached(tally) + cameSince(tally);
 }
 
@@ -266,9 +287,9 @@ export function ranSentence(
   );
 }
 
-/** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field, nor those no one may change. */
+/** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field, nor those the org lets no one change. */
 export function stillToMask(tallies: readonly MaskingTally[]): number {
-  return tallies.reduce((sum, t) => sum + notMasked(t) - keepAValue(t) - neverChangedOf(t), 0);
+  return tallies.reduce((sum, t) => sum + notMasked(t) - keepAValue(t) - leftForGood(t), 0);
 }
 
 /** How many rows of every object a resume of the run would mask. */
@@ -399,6 +420,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   failedIds?: string[];
   failedToStay?: number;
   neverChanged?: number;
+  notAllowed?: ChangeNotAllowed;
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -434,6 +456,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     ...(t.refused > 0 && t.refusedIds ? { failedIds: t.refusedIds } : {}),
     ...(t.refusedToStay ? { failedToStay: t.refusedToStay } : {}),
     ...(neverChangedOf(t) > 0 ? { neverChanged: neverChangedOf(t) } : {}),
+    ...(notAllowedOf(t) ? { notAllowed: notAllowedOf(t) } : {}),
   }));
 }
 

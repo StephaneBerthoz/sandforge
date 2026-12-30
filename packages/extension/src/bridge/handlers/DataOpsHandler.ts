@@ -298,7 +298,10 @@ import {
 } from '../../modules/dataops/heldBySnapshot.js';
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
 import { approximateCount } from '../../modules/dataops/orgFigures.js';
-import { neverChangedSentence } from '../../modules/dataops/neverChangedWords.js';
+import {
+  neverChangedSentence,
+  notAllowedSentence,
+} from '../../modules/dataops/neverChangedWords.js';
 import {
   countedOnce,
   mayHoldSome,
@@ -7855,6 +7858,7 @@ export class DataOpsHandler implements DomainHandler {
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '') +
         neverChangedSentence(tallies, saidWhere) +
+        notAllowedSentence(tallies) +
         tiedSentence(tied, saidWhere) +
         otherObjectsSentence(automatic, { ...saidWhere, tied }) +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));

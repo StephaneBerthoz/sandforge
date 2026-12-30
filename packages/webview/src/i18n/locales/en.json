@@ -4341,7 +4341,7 @@
     },
     "neverChanged": {
       "counted": "Not masked: {{counts}}, which Salesforce lets no one change, and which keep what they hold.",
-      "others": "Of {{objects}}, the org answered that no one may change these records: delete the records of the object, all of them, in the {{tab}} tab, or make the copy again, anonymized.",
+      "notAllowed": "The org refused {{counted}} under {{codes}} ({{ids}}): they keep what they hold, and a resume would be refused the same way. To mask them, edit or delete those records, or make the copy again, anonymized.",
       "nothing": "There is nothing else to mask: Apply will be refused, and will mask nothing."
     },
     "history": {

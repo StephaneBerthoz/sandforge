@@ -15,7 +15,7 @@ import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
-import { salesforceNeverTakes } from './neverChanged.js';
+import { neverTakenCodes } from './neverChanged.js';
 
 /** The codes of a refusal that says nothing of what was sent: the record was held, or the org was short. */
 const OF_THE_MOMENT: ReadonlySet<string> = new Set([
@@ -41,8 +41,8 @@ export function comesAgain(detail: SaveErrorDetail): boolean {
  * Note a record the org refused of an object, named by its Id, and whether it
  * would be again.
  *
- * @returns Whether a resume has it to try again: not one no one may change,
- *   which no change of the org's nor of the rules would let it mask.
+ * @returns Whether a resume has it to try again: not one the org refused any
+ *   change of, whatever the rules write.
  */
 export function noteRefused(
   tally: MaskingTally,
@@ -51,8 +51,14 @@ export function noteRefused(
 ): boolean {
   if (typeof id === 'string') tally.refusedIds = firstNamed([...(tally.refusedIds ?? []), id]);
   const details = (errors ?? []).map(saveErrorDetail);
-  if (salesforceNeverTakes(details)) {
-    tally.refusedForGood = (tally.refusedForGood ?? 0) + 1;
+  const codes = neverTakenCodes(details);
+  if (codes.length > 0) {
+    const { records = 0, codes: before = [], ids = [] } = tally.refusedForGood ?? {};
+    tally.refusedForGood = {
+      records: records + 1,
+      codes: [...new Set([...before, ...codes])],
+      ids: typeof id === 'string' ? firstNamed([...ids, id]) : ids,
+    };
     return false;
   }
   if (details.some(comesAgain)) tally.refusedToStay = (tally.refusedToStay ?? 0) + 1;

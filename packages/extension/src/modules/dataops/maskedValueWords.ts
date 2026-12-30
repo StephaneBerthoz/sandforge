@@ -10,7 +10,7 @@ import type { AnonymizationMethod, MaskedValueAhead, MaskedValueInstead } from '
 import { firstNamed } from './heldBySnapshot.js';
 import { refusedToStay } from './refusedToStay.js';
 import { addValue, type ValueInstead } from './maskedValues.js';
-import { rowsToResume, type MaskingTally } from './maskingTally.js';
+import { notAllowedOf, rowsToResume, type MaskingTally } from './maskingTally.js';
 import type { GivenApart } from './valuesApart.js';
 
 /** The Ids a sentence names: a result carries the others. */
@@ -164,19 +164,29 @@ export function maskedValuesSentence(tallies: readonly MaskingTally[]): string {
     .join('');
 }
 
-/** The records of a run that still hold a real value, named by their Ids: those the org refused, and those that keep one. */
+/**
+ * The records of a run that still hold a real value, named by their Ids: those
+ * the org refused, but for the ones it refused any change of, which another
+ * sentence names (`notAllowedSentence`), and those that keep one.
+ */
 export function stillHoldSentence(tallies: readonly MaskingTally[]): string {
   const named = (ids: readonly string[], records: number): string =>
     ids.slice(0, IDS_SAID).join(', ') + (records > IDS_SAID ? '…' : '');
   return tallies
-    .flatMap(({ objectApiName, refused, refusedIds = [], values }) => [
-      ...(refused > 0 && refusedIds.length > 0
-        ? [` Refused: ${objectApiName} ${named(refusedIds, refused)}.`]
-        : []),
-      ...(values && values.keep > 0
-        ? [` Still holding a value: ${objectApiName} ${named(values.keepIds, values.keep)}.`]
-        : []),
-    ])
+    .flatMap((tally) => {
+      const { objectApiName, values } = tally;
+      const apart = notAllowedOf(tally);
+      const refused = tally.refused - (apart?.records ?? 0);
+      const ids = (tally.refusedIds ?? []).filter((id) => !apart?.ids.includes(id));
+      return [
+        ...(refused > 0 && ids.length > 0
+          ? [` Refused: ${objectApiName} ${named(ids, refused)}.`]
+          : []),
+        ...(values && values.keep > 0
+          ? [` Still holding a value: ${objectApiName} ${named(values.keepIds, values.keep)}.`]
+          : []),
+      ];
+    })
     .join('');
 }
 

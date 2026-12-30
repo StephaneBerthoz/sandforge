@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { maskDryRunCount, maskRunCount, type MaskDryRunAnswer } from './mask.js';
+import {
+  maskDryRunCount,
+  maskRunCount,
+  shownMaskAnswer,
+  type MaskDryRunAnswer,
+  type MaskRunAnswer,
+} from './mask.js';
 
 /*
  * A mask resource over the emails of an org: Salesforce lets no one change one
@@ -84,5 +90,38 @@ describe('a mask resource over emails', () => {
     expect(counted.objects).toEqual([
       { object: 'EmailMessage', masked: 1, refused: 0, notMasked: 2, neverChanged: 2 },
     ]);
+  });
+
+  it('counts the records of another object the org refused any change of, under its code, and names none', () => {
+    const answer: MaskRunAnswer = {
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'TGT',
+      posted: [
+        {
+          type: 'dataops:anonymize:response',
+          payload: {
+            status: 'partial',
+            objects: [
+              {
+                objectApiName: 'Task',
+                total: 3,
+                processed: 2,
+                failed: 1,
+                notMasked: 1,
+                notAllowed: { records: 1, codes: ['INVALID_OPERATION'], ids: ['00T0'] },
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const notAllowed = { records: 1, codes: ['INVALID_OPERATION'] };
+    expect(maskRunCount(answer).objects).toEqual([
+      { object: 'Task', masked: 2, refused: 1, notMasked: 1, notAllowed },
+    ]);
+    const [shown] = shownMaskAnswer(answer).posted;
+    expect(shown?.payload?.['objects']).toMatchObject([{ notAllowed }]);
+    expect(JSON.stringify(shown)).not.toContain('00T0');
   });
 });

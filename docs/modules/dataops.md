@@ -659,9 +659,14 @@ mask:
   exit code 3, and says what is left to do: delete the emails of the org, all of
   them, on **Emptying** or with `sandforge empty`, or make the copy again,
   anonymized. A run with nothing else to mask is refused before it writes,
-  under `RECORDS_NEVER_CHANGED`, exit code 1. Records of another object the org
-  refuses the same way (`INVALID_OPERATION`) are counted so too. No resume is
-  kept for any of them, which would be refused for good
+  under `RECORDS_NEVER_CHANGED`, exit code 1. No resume is kept for them, which
+  would be refused for good
+- **A record of another object the org refuses any change of is named by its
+  Id.** An org may answer `INVALID_OPERATION` for a task among others it takes.
+  The run masks those, and says of the ones refused how many they are, the code
+  the org gave and their Ids (`notAllowed` under `--json`). A resume does not
+  send them again. To mask them, edit or delete those records, or make the copy
+  again, anonymized
 - **A run that stops before the end says what it left.** A cancel -- the
   Masking tab's **Stop the run** while the run masks, or Live Operations',
   where it is listed -- honoured between two batches, or before the first

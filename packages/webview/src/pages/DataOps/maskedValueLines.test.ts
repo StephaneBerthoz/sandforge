@@ -69,6 +69,14 @@ describe('maskedValueLines', () => {
     ]);
   });
 
+  it('leaves the records the org refused any change of to the line that says what is left to do of them', () => {
+    const notAllowed = { records: 1, codes: ['INVALID_OPERATION'], ids: ['a'] };
+    expect(lines(contact({ failed: 2, failedIds: ['a', 'b'], notAllowed }))).toEqual([
+      expect.stringMatching(/Contact: b\.$/),
+    ]);
+    expect(lines(contact({ failed: 1, failedIds: ['a'], notAllowed }))).toEqual([]);
+  });
+
   it('names the records the org refused whole, and says that a resume would have it refuse them again', () => {
     expect(lines(contact({ failed: 1, failedIds: ['a'], failedToStay: 1 }))).toEqual([
       'Refused in Contact: a.',

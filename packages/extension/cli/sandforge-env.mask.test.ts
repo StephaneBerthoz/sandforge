@@ -641,6 +641,37 @@ describe('a mask resource', () => {
     expect(step?.reason).not.toContain('the next apply');
   });
 
+  it('says of a record the org refused any change of the code it gave, and what is left to do of it alone', async () => {
+    const runner: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (script !== 'sandforge-dataops' || args.includes('--dry-run')) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        posted: Array<{ type: string; payload: { status: string; objects: unknown[] } }>;
+      };
+      const masked = answer.posted.find((m) => m.type === 'dataops:anonymize:response')!;
+      masked.payload.status = 'partial';
+      masked.payload.objects.push({
+        objectApiName: 'Task',
+        total: 3,
+        processed: 2,
+        failed: 1,
+        notMasked: 1,
+        notAllowed: { records: 1, codes: ['INVALID_OPERATION'], ids: ['00T000000000002AAA'] },
+      });
+      return { ...ran, code: 3, stdout: JSON.stringify(answer) };
+    };
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner });
+
+    expect(ran.code, ran.said).toBe(3);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step).toMatchObject({ status: 'partial', exitCode: 3 });
+    expect(step?.reason).toBe(
+      'the org refused any change of 1 Task (INVALID_OPERATION), which keep what they hold: edit ' +
+        'or delete those records, or make the copy again, anonymized',
+    );
+  });
+
   it('leaves partial a masking the org refused to say whom the texts are about, and says what takes their names out', async () => {
     const runner: CommandRunner = async (script, args, signal) => {
       const ran = await world.runner(script, args, signal);

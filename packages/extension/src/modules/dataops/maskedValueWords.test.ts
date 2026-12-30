@@ -203,6 +203,13 @@ describe('what a masking says of the values it could not write as its rules do',
         tally({ objectApiName: 'Case' }),
       ]),
     ).toBe(' Refused: Contact 0030, 0031, 0032, 0033, 0034…. Still holding a value: Lead 00Q1.');
+    // Those the org refused any change of are named by a sentence of their own.
+    const apart = { records: 1, codes: ['INVALID_OPERATION'], ids: ['00T1'] };
+    const tasks = { objectApiName: 'Task', refusedForGood: apart };
+    expect(stillHoldSentence([tally({ ...tasks, refused: 2, refusedIds: ['00T1', '00T2'] })])).toBe(
+      ' Refused: Task 00T2.',
+    );
+    expect(stillHoldSentence([tally({ ...tasks, refused: 1, refusedIds: ['00T1'] })])).toBe('');
   });
 
   it('offers a resume for what it can mask, and says of the rest what would let it', () => {

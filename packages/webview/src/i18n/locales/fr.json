@@ -4341,7 +4341,7 @@
     },
     "neverChanged": {
       "counted": "Non masqués : {{counts}}, que Salesforce ne laisse personne modifier et qui gardent ce qu'ils contiennent.",
-      "others": "Pour {{objects}}, l'org a répondu que personne ne peut modifier ces enregistrements : supprimez les enregistrements de l'objet, tous, dans l'onglet {{tab}}, ou refaites la copie, anonymisée.",
+      "notAllowed": "L'org a refusé {{counted}} avec {{codes}} ({{ids}}) : ils gardent ce qu'ils contiennent, et une reprise serait refusée de même. Pour les masquer, modifiez ou supprimez ces enregistrements, ou refaites la copie, anonymisée.",
       "nothing": "Il n'y a rien d'autre à masquer : Appliquer sera refusé et ne masquera rien."
     },
     "history": {

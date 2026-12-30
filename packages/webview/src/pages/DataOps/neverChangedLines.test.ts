@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
-import { neverChangedLines } from './neverChangedLines';
+import { neverChangedLines, notAllowedLines } from './neverChangedLines';
 
 describe('neverChangedLines', () => {
   const lines = (...objects: Parameters<typeof neverChangedLines>[1]) =>
@@ -14,15 +14,28 @@ describe('neverChangedLines', () => {
     expect(ways[0]).toContain('in the Emptying tab');
   });
 
-  it('names apart another object whose records the org said no one may change', () => {
+  it('gives the relations of the emails the way out of the emails, which they go with', () => {
     const [counted, ...ways] = lines(
-      { objectApiName: 'EmailMessage', neverChanged: 2 },
-      { objectApiName: 'FeedItem', neverChanged: 3 },
+      { objectApiName: 'EmailMessageRelation', neverChanged: 3 },
       { objectApiName: 'Contact' },
     );
-    expect(counted).toContain('2 EmailMessage, 3 FeedItem');
-    expect(ways).toHaveLength(2);
-    expect(ways[1]).toContain('Of FeedItem, the org answered that no one may change');
+    expect(counted).toContain('3 EmailMessageRelation');
+    expect(ways).toEqual([expect.stringContaining('(EmailMessage, in the Emptying tab)')]);
+  });
+
+  it('says of the records of another object the code the org gave and their Ids, never of its others', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const codes = ['INVALID_OPERATION'];
+    expect(
+      notAllowedLines(i18n.t, [
+        { objectApiName: 'Contact' },
+        { objectApiName: 'Task', notAllowed: { records: 1, codes, ids: ['a'] } },
+        { objectApiName: 'FeedItem', notAllowed: { records: 1200, codes, ids } },
+      ]),
+    ).toEqual([
+      'The org refused 1 Task under INVALID_OPERATION (a): they keep what they hold, and a resume would be refused the same way. To mask them, edit or delete those records, or make the copy again, anonymized.',
+      expect.stringContaining('1,200 FeedItem under INVALID_OPERATION (a, b, c, d, e…)'),
+    ]);
   });
 
   it('says nothing where every record may be changed', () => {

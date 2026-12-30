@@ -796,7 +796,7 @@ function neverChangedNotes(
     records > 0 ? [{ objectApiName, records }] : [],
   );
   return [
-    ...never.map((o) => `${o.objectApiName}: ${neverChangedLine(o.objectApiName, o.records)}`),
+    ...never.map((o) => `${o.objectApiName}: ${neverChangedLine(o.records)}`),
     ...neverChangedWays(never, { onPage: false, alias }),
   ];
 }
@@ -876,6 +876,10 @@ const resultSchema = z
             createdByRunUser: countSchema.optional(),
             // Among those not masked, those no one may change.
             neverChanged: countSchema.optional(),
+            // Among those refused, the ones the org refused any change of.
+            notAllowed: z
+              .object({ records: countSchema, codes: z.array(z.string().max(255)) })
+              .optional(),
           })
           .loose(),
       )
@@ -922,6 +926,8 @@ export interface MaskRunCount {
     createdByRunUser?: number;
     /** Among `notMasked`, those no one may change: no run after masks them. */
     neverChanged?: number;
+    /** Among `refused`, those the org refused any change of, under its codes. */
+    notAllowed?: { records: number; codes: string[] };
   }>;
   /**
    * The snapshot of their values before, taken before the first write; of a
@@ -1000,8 +1006,13 @@ function withoutLeftIds(payload: Record<string, unknown>): Record<string, unknow
     notInSnapshotIds: _ids,
     createdDuringIds: _late,
     contactPointIds: _points,
+    notAllowed,
     ...rest
-  }: Record<string, unknown>) => rest;
+  }: Record<string, unknown>) => {
+    if (typeof notAllowed !== 'object' || notAllowed === null) return rest;
+    const counted = Object.entries(notAllowed).filter(([key]) => key !== 'ids');
+    return { ...rest, notAllowed: Object.fromEntries(counted) };
+  };
   return {
     ...payload,
     objects: objects.map((object: unknown) =>
@@ -1031,6 +1042,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     ...(object.notInSnapshot ? { notInSnapshot: object.notInSnapshot } : {}),
     ...(object.createdByRunUser ? { createdByRunUser: object.createdByRunUser } : {}),
     ...(object.neverChanged ? { neverChanged: object.neverChanged } : {}),
+    ...(object.notAllowed ? { notAllowed: object.notAllowed } : {}),
   }));
   const error = postedError(answer.posted);
   const missing = (data.fieldsNotFound ?? []).map((m) =>

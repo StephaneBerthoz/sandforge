@@ -12,6 +12,7 @@ import type {
   AnonymizationTemplateRuleConfig,
   BackupObjectNotes,
   BackupStatus,
+  ChangeNotAllowed,
   CleanupRecommendation,
   CleanupScanResult,
   DataQualityScanTarget,
@@ -1255,10 +1256,16 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       failedToStay?: number;
       /**
        * Of `notMasked`, those Salesforce lets no one change: the emails sent or
-       * received, which were not sent, and the records refused for it, which are
-       * among `failed`. No resume masks them. Absent when there are none.
+       * received, which were not sent, and those refused for it, which are among
+       * `failed`. No resume masks them. Absent when there are none.
        */
       neverChanged?: number;
+      /**
+       * Of `failed`, the records of another object the org refused any change
+       * of, whatever the values: no resume tries them again. It says nothing of
+       * the others of their object. Absent when there are none.
+       */
+      notAllowed?: ChangeNotAllowed;
     }>;
     message: string;
     /** Why the org refused them, per object: the first ten, as it worded them. */

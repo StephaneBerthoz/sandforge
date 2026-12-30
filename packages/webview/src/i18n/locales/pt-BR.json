@@ -4341,7 +4341,7 @@
     },
     "neverChanged": {
       "counted": "Não mascarados: {{counts}}, que o Salesforce não deixa ninguém alterar e que mantêm o que contêm.",
-      "others": "De {{objects}}, a org respondeu que ninguém pode alterar estes registros: exclua os registros do objeto, todos, na aba {{tab}}, ou refaça a cópia, anonimizada.",
+      "notAllowed": "A org recusou {{counted}} com {{codes}} ({{ids}}): eles mantêm o que contêm, e uma retomada seria recusada da mesma forma. Para mascará-los, edite ou exclua esses registros, ou refaça a cópia, anonimizada.",
       "nothing": "Não há mais nada a mascarar: Aplicar será recusado e não mascarará nada."
     },
     "history": {

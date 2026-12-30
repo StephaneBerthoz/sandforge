@@ -4341,7 +4341,7 @@
     },
     "neverChanged": {
       "counted": "Nicht maskiert: {{counts}}, die Salesforce niemanden ändern lässt und die ihren Inhalt behalten.",
-      "others": "Bei {{objects}} hat die Org geantwortet, dass niemand diese Datensätze ändern darf: Löschen Sie die Datensätze des Objekts, alle, auf der Registerkarte „{{tab}}“, oder erstellen Sie die Kopie erneut, anonymisiert.",
+      "notAllowed": "Die Org hat {{counted}} mit {{codes}} abgelehnt ({{ids}}): Sie behalten ihren Inhalt, und eine Fortsetzung würde ebenso abgelehnt. Um sie zu maskieren, bearbeiten oder löschen Sie diese Datensätze, oder erstellen Sie die Kopie erneut, anonymisiert.",
       "nothing": "Es gibt nichts anderes zu maskieren: Anwenden wird abgelehnt und maskiert nichts."
     },
     "history": {
