@@ -1836,11 +1836,12 @@ describe('docs/environments.md', () => {
     );
     expect(DESTROY).not.toContain('--sweep-late');
     // Each removal tells its sweep the other runs of this machine, read from
-    // the journals and run files of the journal folder.
+    // the journals and run files of the journal folder, and of the run's own.
     const sweep = source(`${CLI_DIR}/removal/sweepCli.ts`);
-    expect(sweep).toContain("const forgeRuns = joinPath(dir, 'forge-runs');");
-    expect(sweep).toContain(
-      'for (const runs of [nodeSyncRunCreations(dir), nodeSyncRunCreations(dir, SEED_RUNS_DIR)])',
+    expect(sweep).toContain('const homes = [...new Set([resolvePath(dir), ');
+    expect(sweep).toContain("const forgeRuns = joinPath(home, 'forge-runs');");
+    expect(sweep).toMatch(
+      /homes\.flatMap\(\(home\) => \[\s*nodeSyncRunCreations\(home\),\s*nodeSyncRunCreations\(home, SEED_RUNS_DIR\),/,
     );
 
     expect(limits).toContain(
