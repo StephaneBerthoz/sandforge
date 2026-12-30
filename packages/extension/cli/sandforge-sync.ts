@@ -283,7 +283,7 @@ import {
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import { syncCreatedJson, syncStoppedLines } from './syncDoneBefore.js';
-import { syncEndLines, syncWayOnLine, syncWayOnLines } from './syncEndLines.js';
+import { syncEndLines, syncWayOnLines } from './syncEndLines.js';
 import { syncForGoodLines } from './syncForGoodLines.js';
 import {
   leftOutOfTheSync,

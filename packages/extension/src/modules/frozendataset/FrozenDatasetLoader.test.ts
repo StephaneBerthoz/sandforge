@@ -4722,10 +4722,15 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect(error).toBeInstanceOf(FrozenLoadCancelledError);
       expect(calls.map((c) => `${c.op}:${c.objectApiName}`)).toEqual(['delete:Contact']);
       expect((error as Error).message).toBe(
-        'The load was cancelled after it had deleted 1 record(s) that earlier loads created. What ' +
-          'the earlier loads created and it did not delete is still named in the mapping, for a ' +
-          'removal or the next reload.',
+        'The load was cancelled after it had deleted 1 record(s) that earlier loads created. Still ' +
+          'to write (Account: 1, Contact: 1). What the earlier loads created and it did not delete ' +
+          'is still named in the mapping, for a removal or the next reload. The reload then writes ' +
+          'the whole dataset.',
       );
+      expect((error as FrozenLoadCancelledError).written.left?.records).toEqual([
+        { objectApiName: 'Account', records: 1 },
+        { objectApiName: 'Contact', records: 1 },
+      ]);
       expect(await removalPlan(sasDir)).toEqual([
         { objectApiName: 'Account', ids: ['001000000000091'] },
       ]);
@@ -4776,6 +4781,10 @@ describe('FrozenDatasetLoader — a cancel', () => {
       ['started', 'Creating placeholders'],
       ['stopped', 'Placeholders: 1 created, 1 not created: the load was cancelled first'],
     ]);
+    // Nor had it written a record of the dataset: every object is said.
+    expect((error as Error).message).toContain(
+      'after it had created 1 record(s) (Account: 1). Still to write (Account: 1, Contact: 1).',
+    );
   });
 
   it('begins no line of placeholders when the cancel came before them, as for a pass after the inserts', async () => {

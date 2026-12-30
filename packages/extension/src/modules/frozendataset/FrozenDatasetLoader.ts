@@ -736,9 +736,9 @@ function whatTheLoadLeft(written: LoadWritten, notKept: string | undefined): str
   } else {
     named =
       created > 0
-        ? 'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.' +
-          (written.left ? ' The reload then writes the whole dataset.' : '')
+        ? 'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.'
         : 'What the earlier loads created and it did not delete is still named in the mapping, for a removal or the next reload.';
+    if (written.left) named += ' The reload then writes the whole dataset.';
   }
   const toDo = leftWords(written.left);
   return left === ''
@@ -2530,6 +2530,11 @@ export class FrozenDatasetLoader {
       throw new FrozenLoadCancelledError(writtenSoFar(), wrote);
     };
 
+    /** The objects as it writes them: those of a cycle in their own order once it comes to them. */
+    let insertOrder = groupOrder;
+    const pendingFk: PendingFk[] = [];
+    /** The records whose lookups the pass after the inserts had an answer for. */
+    const answeredFk = new Set<string>();
     /*
      * What the load wrote so far, as a cancel or a failure says it: with what
      * its writer sent again for a lock past its inserts, judged by what the
@@ -2537,10 +2542,21 @@ export class FrozenDatasetLoader {
      * purge alone, and what met the lock before it stopped was in the
      * writer's log alone: a load stopped part way has no report.
      */
-    let leftSoFar: () => LoadLeft | undefined = () => undefined;
     const writtenSoFar = (): LoadWritten => {
       const sentAgainForALock = lockResent.list(purgeCounts(purge));
-      const left = wroteSome() ? leftSoFar() : undefined;
+      // Told from the first delete of a reload's purge on: a load stopped
+      // there, or at its placeholders, has every record still to write.
+      const left = wroteSome()
+        ? leftOfTheLoad({
+            objects: insertOrder.map((objectApiName) => ({
+              objectApiName,
+              referenceIds: (alignedByObject.get(objectApiName) ?? []).map((r) => r.referenceId),
+            })),
+            perObject,
+            pending: pendingFk.filter(({ referenceId }) => !answeredFk.has(referenceId)),
+            mapping,
+          })
+        : undefined;
       return {
         perObject,
         placeholders,
@@ -2818,7 +2834,7 @@ export class FrozenDatasetLoader {
     // Inside a cycle, a lookup the target requires cannot wait for pass 2,
     // so the object it points at goes first — the accounts, for a lookup at a
     // person account's contact.
-    const insertOrder = groups.flatMap((group) =>
+    insertOrder = groups.flatMap((group) =>
       group.length > 1
         ? orderWithinGroup(
             group,
@@ -2826,19 +2842,6 @@ export class FrozenDatasetLoader {
           )
         : group,
     );
-    const pendingFk: PendingFk[] = [];
-    /** The records whose lookups the pass after the inserts had an answer for. */
-    const answeredFk = new Set<string>();
-    leftSoFar = () =>
-      leftOfTheLoad({
-        objects: insertOrder.map((objectApiName) => ({
-          objectApiName,
-          referenceIds: (alignedByObject.get(objectApiName) ?? []).map((r) => r.referenceId),
-        })),
-        perObject,
-        pending: pendingFk.filter(({ referenceId }) => !answeredFk.has(referenceId)),
-        mapping,
-      });
     const deferredStatuses: DeferredStatus[] = [];
     const duplicatePatterns =
       this.config.duplicateErrorPatterns ?? DEFAULT_DUPLICATE_ERROR_PATTERNS;
