@@ -13,7 +13,7 @@ export function moduleName(t: TFunction, module: string): string {
 
 /**
  * Whether a label already names the module, in the reader's language: the
- * action badge of an audit entry says "Forge clone", "Exécution seed" or
+ * action badge of an audit entry says "Forge clone", "Exécution de Seed" or
  * "Frozen Dataset load", and the module beside it then said it a second time.
  * Compared without case, since an action label may write it in lower case.
  */

@@ -4628,7 +4628,7 @@
       "acceptNoUndo": "この巻き戻しを元に戻す操作で復元できない削除を許可する",
       "acceptRecreate": "ごみ箱から既に削除されたレコードを新しい Id で再作成する",
       "acceptOutside": "チェックポイント外のオブジェクトの子レコードにも及ぶ削除を許可する",
-      "acceptUnseen": "接続ユーザーが参照できない可能性のあるレコードにも及ぶ削除を許可する (「すべてのデータの参照」権限も「すべてのデータの編集」権限もない場合)",
+      "acceptUnseen": "接続ユーザーが参照できない可能性のあるレコードにも及ぶ削除を許可する (「すべてのデータの参照」も「すべてのデータの編集」もない場合)",
       "acceptEmails": "書き込み時にフロー、プロセス、ワークフロールールが送信するメールを組織が配信する (すべてのメール)、または配信するかどうかがわからない場合でも実行する"
     },
     "maskingAccept": {
@@ -5223,7 +5223,7 @@
       "kinds": {
         "seed": "Seed の実行",
         "sync": "Sync の実行",
-        "realtime": "Real-Time セッション",
+        "realtime": "リアルタイムセッション",
         "forge": "Forge のクローン",
         "frozen": "凍結データセットのロード",
         "users": "sandforge users の実行",
@@ -5707,7 +5707,7 @@
       "replay": "リプレイ…"
     },
     "openOpModule": "{{module}} を開く",
-    "fillOrg": "{{alias}} にデモデータを投入",
+    "fillOrg": "デモデータを投入：{{alias}}",
     "fillOrgAction": "デモデータを投入",
     "fillOrgDesc": "まず組織独自の空のオブジェクト、なければ Seed テンプレート。AI キーは不要",
     "importFromCli": "Salesforce CLI からインポート",
@@ -8031,7 +8031,7 @@
     "openInBrowser": "ブラウザで開く",
     "noOrgHint": "組織がありません — 下から接続してください",
     "loadingOrgs": "組織を読み込み中…",
-    "fillOrg": "{{alias}} にデモデータを投入",
+    "fillOrg": "デモデータを投入：{{alias}}",
     "fillOrgAction": "デモデータを投入",
     "fillOrgDesc": "まず組織独自の空のオブジェクト、なければ Seed テンプレート。AI キーは不要",
     "firstOrg": {
@@ -9177,7 +9177,7 @@
     "resultLeftBy": "{{date}} の削除で残ったレコードを対象に再開しました。",
     "resultUnchecked": "未確認: {{objects}} のレコードは依存先のレコードから読み取れないため、そのレコードと一緒に削除されます。",
     "resultMayHaveBeenWritten_other": "実行の呼び出しが応答を失う前に書き込んだ可能性のある{{formatted}}件のレコードが{{org}}にある可能性があります。その ID は不明で、削除では到達できません。",
-    "resultNotJournaled_other": "そのうち{{formatted}}件はupsertで送信されました。実行のジャーナルはupsertの呼び出しを記録しないため、{{org}}では検索していません。",
+    "resultNotJournaled_other": "そのうち{{formatted}}件は upsert で送信されました。実行のジャーナルは upsert の呼び出しを記録しないため、{{org}}では検索していません。",
     "resultCallsNotLookedFor_other": "この実行が停止したときに進行中だった{{formatted}}件の挿入呼び出しは{{org}}で検索していません。こうした呼び出しは実行の最初の削除の前にだけ検索され、書き込まれた可能性のあるものはそのまま残ります。",
     "resultKept_other": "{{formatted}} 件を残しました",
     "resultNotReached_other": "{{formatted}} 件はキャンセルまでに処理されませんでした",
@@ -9929,7 +9929,7 @@
       "explanation": "組織のデータストレージに空きがありません。Developer Edition の容量は 5 MB です。",
       "action": "不要なレコードを削除してから (実行の結果画面から、その実行が書き込んだものを削除できます)、もう一度実行してください。",
       "seed": {
-        "action": "以前のシードのレコードを削除するか、レコード数を減らしてください。"
+        "action": "前に実行したシードのレコードを削除するか、レコード数を減らしてください。"
       }
     },
     "invalidType": {

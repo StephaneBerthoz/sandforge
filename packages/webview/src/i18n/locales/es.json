@@ -5759,7 +5759,7 @@
       "kinds": {
         "seed": "Ejecuciones de Seed",
         "sync": "Ejecuciones de Sync",
-        "realtime": "Sesiones de Real-Time",
+        "realtime": "Sesiones en tiempo real",
         "forge": "Clones de Forge",
         "frozen": "Cargas del Dataset congelado",
         "users": "Ejecuciones de sandforge users",

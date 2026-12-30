@@ -1,6 +1,6 @@
 {
   "displayName": "SandForge : données de test et seeding pour vos sandboxes Salesforce",
-  "description": "Remplissez une sandbox, une scratch org ou une Developer Edition Salesforce vide : générez des données synthétiques réalistes depuis des modèles, sans clé d'IA, ou clonez un enregistrement et son graphe depuis une autre org. Anonymisez, créez un point de contrôle, revenez-y plus tard. Garde-fous de production actifs par défaut.",
+  "description": "Remplissez une sandbox, scratch org ou Developer Edition Salesforce vide : générez des données synthétiques réalistes depuis des modèles, sans clé d'IA, ou clonez un enregistrement et son graphe d'une autre org. Anonymisez, créez un point de contrôle, revenez-y. Garde-fous de production par défaut.",
   "capabilities.untrustedWorkspaces.description": "SandForge lit des identifiants Salesforce et écrit des enregistrements dans vos orgs, à partir de la configuration du dossier ouvert. Approuvez le dossier pour l'activer.",
   "viewContainer.title": "SandForge",
   "view.launcher": "SandForge",

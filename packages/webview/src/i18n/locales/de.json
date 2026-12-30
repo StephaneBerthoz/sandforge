@@ -694,7 +694,7 @@
       "frozen": {
         "selection": "Auswahl der Datensätze eines eingefrorenen Datasets",
         "replay": "Wiedergabe des Prüfpunkts {{name}}",
-        "pilot": "Pilotladung eines einzigen Wurzelordners",
+        "pilot": "Pilotladung eines einzigen Stammordners",
         "load": "Ladevorgang eines eingefrorenen Datasets",
         "removal_one": "Löschen von {{count}} Datensatz, den ein Frozen-Ladevorgang erstellt hat",
         "removal_other": "Löschen von {{count}} Datensätzen, die ein Frozen-Ladevorgang erstellt hat",
@@ -702,7 +702,7 @@
         "phase": {
           "guards": "Sicherheitsprüfungen",
           "mapping": "Zuordnung früherer Ladevorgänge",
-          "pilot": "Wurzelordner der Pilotladung",
+          "pilot": "Stammordner der Pilotladung",
           "reload": "Löschen dessen, was frühere Ladevorgänge erstellt haben",
           "catalog": "Katalog, den das Ziel bereits enthält",
           "align": "Abgleich mit dem Schema des Ziels",
@@ -716,8 +716,8 @@
           "guardsNotPassed": "Sicherheitsprüfungen nicht bestanden",
           "mappingRead": "Zuordnung gelesen, frühere Ladevorgänge: {{done}}",
           "mappingNotRead": "Zuordnung früherer Ladevorgänge nicht gelesen, nichts geschrieben",
-          "rootSelected": "Wurzelordner ausgewählt, Datensätze: {{done}}",
-          "rootNotSelected": "Wurzelordner nicht ausgewählt",
+          "rootSelected": "Stammordner ausgewählt, Datensätze: {{done}}",
+          "rootNotSelected": "Stammordner nicht ausgewählt",
           "referenceReused": "Referenzdaten: {{done}} wiederverwendet",
           "referenceNotReused": "Referenzdaten nicht wiederverwendet",
           "purged": "Löschen früherer Ladevorgänge: {{done}} gelöscht, {{number}} deaktiviert, {{failed}} fehlgeschlagen",
@@ -5022,7 +5022,7 @@
       "anonymizeNeedsTemplate": "Wählen Sie die Maskierungsvorlage, mit der dieser Schritt maskiert.",
       "anonymizeTemplateMissing": "Die Maskierungsvorlage dieses Schritts ist nicht mehr gespeichert: Wählen Sie eine andere.",
       "anonymizeFilterNeedsObject": "Eine Bedingung filtert die Zeilen eines einzigen Objekts: Wählen Sie das Objekt, oder entfernen Sie die Bedingung.",
-      "checkpointRefusedOnProduction": "SandForge setzt keinen Prüfpunkt einer Produktions-Org: Wählen Sie eine Sandbox, eine Scratch-Org oder eine Developer Edition.",
+      "checkpointRefusedOnProduction": "SandForge erstellt keinen Prüfpunkt einer Produktions-Org: Wählen Sie eine Sandbox, eine Scratch-Org oder eine Developer Edition.",
       "checkpointNeedsObjects": "Geben Sie die API-Namen der zu sichernden Objekte an, oder sichern Sie alles, womit gearbeitet wird.",
       "checkpointConfigInvalid": "Dieser Prüfpunkt-Schritt ist nicht lesbar: Prüfen Sie seinen Namen, die Aufbewahrungstage (0 bis 3.650) und die Höchstzahl der Datensätze.",
       "rewindNeedsCheckpoint": "Wählen Sie den Prüfpunkt, auf den dieser Schritt zurücksetzt.",
@@ -5033,7 +5033,7 @@
       "rewindChangedSinceConfirmed": "Dieses Zurücksetzen wurde seit seiner Bestätigung geändert: Bestätigen Sie es erneut.",
       "rewindCheckpointMissing": "Der Prüfpunkt dieses Schritts wird auf diesem Rechner nicht aufbewahrt: Setzen Sie hier einen und wählen Sie ihn.",
       "rewindCheckpointOtherOrg": "Der Prüfpunkt dieses Schritts wurde von einer anderen Org gesetzt: Wählen Sie einen Prüfpunkt dieser Org.",
-      "rewindCheckpointRefreshed": "Diese Sandbox wurde aktualisiert: Der Prüfpunkt gehört zur Org davor. Setzen Sie erneut einen Prüfpunkt und wählen Sie ihn.",
+      "rewindCheckpointRefreshed": "Diese Sandbox wurde aktualisiert: Der Prüfpunkt gehört zur Org davor. Erstellen Sie erneut einen Prüfpunkt und wählen Sie ihn.",
       "rewindCheckpointUnusable": "Auf den Prüfpunkt dieses Schritts kann nicht mehr zurückgesetzt werden: Wählen Sie einen anderen.",
       "paletteListed": "Aufgeführt sind nur die Schritte, die eine Pipeline ausführt.",
       "paletteWhy": "Warum?"
@@ -5129,7 +5129,7 @@
     "rewindCheckpointSelect": "Prüfpunkt wählen",
     "rewindCheckpointOption": "{{name}} ({{date}})",
     "rewindCheckpointGone": "Ein hier nicht mehr aufbewahrter Prüfpunkt",
-    "rewindNoCheckpoint": "Auf diesem Rechner wird kein Prüfpunkt dieser Org aufbewahrt: Setzen Sie einen auf der Seite Prüfpunkte oder mit einem Prüfpunkt-Schritt.",
+    "rewindNoCheckpoint": "Auf diesem Rechner wird kein Prüfpunkt dieser Org aufbewahrt: Erstellen Sie einen auf der Seite Prüfpunkte oder mit einem Prüfpunkt-Schritt.",
     "stepConfigRewindObjects": "Nur diese Objekte (API-Namen; leer für alle)",
     "stepConfigRewindMaxRecords": "Höchstzahl zurückgesetzter Datensätze",
     "stepConfigRewindRefuseWhenActive": "Ablehnen, solange in der Org gearbeitet wird",
@@ -6004,7 +6004,7 @@
     "afterRefresh": "Nach einer Sandbox-Aktualisierung",
     "recoveryContent": "Eine aktualisierte Sandbox ist eine neue Org: Was vorher darin geschrieben wurde, ist weg. „Wieder in Betrieb“ listet die Schritte, die sie wieder nutzbar machen, jeder mit seinem Stand; eine Produktions-Org wird abgelehnt, bevor etwas von ihr gelesen wird.\n1. Aktualisierung bemerkt: wann, wie, und die Org davor und danach.\n2. Benutzer: die unter .invalid, eingefrorenen oder inaktiven, nach einer Simulation zurückgegeben; jede zurückverlangte Adresse wartet auf die Bestätigung ihres Inhabers.\n3. Aus der Produktion kopierte Daten maskieren: öffnet die Maskierung in DataOps mit den zuletzt maskierten Objekten.\n4. Prüfpunkt von vorher wiedergeben: der neueste vor der Aktualisierung erstellte, zuerst simuliert.\n5. Eingefrorenes Dataset neu laden: öffnet Eingefrorenes Dataset auf Laden, die Sandbox als Ziel.\n6. Prüfpunkt Start der Tester: öffnet eine Erstellung dieses Namens, unbegrenzt aufbewahrt.\n7. E-Mail-Zustellbarkeit: gelesen, dann im Setup geprüft und als erledigt markiert.\n8. Geplante Jobs: verglichen mit der vor der Aktualisierung gesicherten Bestandsaufnahme.\n9. Endpunkte, die noch auf die Produktion verweisen: aufgelistet, jeder mit seiner Setup-Seite.\n10. Übergabenotiz: was jeder Schritt getan hat und was bleibt, als Markdown geschrieben.\nVor der nächsten Aktualisierung: ein Prüfpunkt „Vor der Aktualisierung“, die Bestandsaufnahme der Jobs, die Liste der Tester und „Nach jeder Aktualisierung automatisieren…“\nAuf einer aktualisierten Sandbox noch nicht erprobt: Die Schritte sind nur auf Scratch-Orgs gelaufen.",
     "safety": "Sicherheit",
-    "safetyContent": "Forge, das Laden des eingefrorenen Datasets, Prüfpunkte und das Bereitstellen des Vergleichs lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\nBerichte → Audit-Protokoll hält jede Entscheidung von Production Guard mit ihrem Lauf fest.\n\nAutomatisierungen der Ziel-Org für diesen Lauf stummschalten: ein Kästchen neben den Automatisierungen, die ein Lauf von Seed, Forge, Sync, Autopilot oder dem eingefrorenen Dataset, ein Zurücksetzen oder ein Entfernen auslösen würde. Nur für diesen Lauf weist es dem Benutzer, als der der Lauf schreibt, die Berechtigungssätze mit den Bypässen zu, die die Flows, Prozesse und Workflow-Regeln der Ziel-Org prüfen, und entzieht sie wieder, wenn er endet, auch nach einem Fehler. Nichts wird deaktiviert; was trotzdem läuft, wird mit dem Grund genannt. Abgelehnt in einer Produktions-Org und für einen Benutzer, der keine Berechtigungssätze zuweisen darf: Der Lauf schreibt dann nichts.\n\nErstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt (Prüfpunkte → Prüfpunkt erstellen): „Zurücksetzen…“ bringt die Daten der Org dorthin zurück. Das Zurücksetzen macht die Arbeit aller seitdem ungeschehen, nicht nur die Läufe von SandForge.",
+    "safetyContent": "Forge, Ladevorgänge unter „Eingefrorenes Dataset“, Prüfpunkte und das Bereitstellen unter „Vergleich“ lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\nBerichte → Audit-Protokoll hält jede Entscheidung von Production Guard mit ihrem Lauf fest.\n\nAutomatisierungen der Ziel-Org für diesen Lauf stummschalten: ein Kästchen neben den Automatisierungen, die ein Lauf von Seed, Forge, Sync, Autopilot oder dem eingefrorenen Dataset, ein Zurücksetzen oder ein Entfernen auslösen würde. Nur für diesen Lauf weist es dem Benutzer, als der der Lauf schreibt, die Berechtigungssätze mit den Bypässen zu, die die Flows, Prozesse und Workflow-Regeln der Ziel-Org prüfen, und entzieht sie wieder, wenn er endet, auch nach einem Fehler. Nichts wird deaktiviert; was trotzdem läuft, wird mit dem Grund genannt. Abgelehnt in einer Produktions-Org und für einen Benutzer, der keine Berechtigungssätze zuweisen darf: Der Lauf schreibt dann nichts.\n\nErstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt (Prüfpunkte → Prüfpunkt erstellen): „Zurücksetzen…“ bringt die Daten der Org dorthin zurück. Das Zurücksetzen macht die Arbeit aller seitdem ungeschehen, nicht nur die Läufe von SandForge.",
     "monitorContent": "Das Monitor-Dashboard zeigt die Gesundheit der Org, gelesen beim Öffnen der Seite und bei jedem Klick auf Aktualisieren:\n- Gesundheitswert: der Wert der Org-Zustandsprüfung, der Mittelwert der vier Signale, die ihr Feld aufführt\n- Live-Operationen, solange ein Lauf aktiv ist: sein Modul, sein Fortschritt und sein aktueller Schritt\n- API-Limits mit Nutzungstrends und Vorhersagen\n- Aktive und aktuelle Apex-Jobs\n- Anomalien scannen, unter Governor-Limits: prüft bis zu 500 Datensätze des gewählten Objekts auf ungewöhnliche Werte\n- Warnmeldungen für kritische Schwellenwerte\n- Sandbox-Aktualisierungen: die einer Produktions-Org zu ihren Sandboxes und die von SandForge bemerkten, die neueste mit „Wieder in Betrieb nehmen…“ und „Nach jeder Aktualisierung automatisieren…“\n\nTipp: Automatisch aktualisieren, die Uhr-Schaltfläche, ist standardmäßig aus; klicken Sie darauf, damit die Org alle 30 Sekunden neu gelesen wird, solange das Panel sichtbar ist.",
     "seedContent": "Unter den Vorlagen stehen vier weitere Wege bereit:\n- Daten generieren: ein Assistent für die Objekte, die Datensatzanzahl und die Feldregeln Ihrer Wahl (KI, Faker, statisch, Sequenz...); ein Nachschlagefeld wird aus den Datensätzen befüllt, die derselbe Lauf zuvor eingefügt hat\n- CSV-Upload: Datensätze aus einer CSV-Datei, deren Spalten den Feldern zugeordnet werden\n- Datensätze aus einer anderen Org kopieren: echte Datensätze der gewählten Objekte, einmal kopiert; Forge und Autopilot kopieren mehr\n- Testdaten für einen Agentforce-Agenten: Wählen Sie ein Paket oder „Aus eigenem Text entwerfen“, prüfen Sie es, klicken Sie auf „Seed des Szenarios starten“ und dann auf „Testdatei schreiben“. Die Pakete brauchen keinen KI-Schlüssel; ein Entwurf nutzt Ihren Anthropic-Schlüssel. Seine Knowledge-Artikel werden veröffentlicht; SandForge führt die Tests nie aus.\n\nMit eingeschaltetem sandforge.grappe.enabled zeigt ein Lauf ab 10.000 Datensätzen seinen Fortschritt in einem Grappe-Panel seines Laufbildschirms; Grappe macht keinen Lauf schneller.",
     "checkpointContent": "Ein Prüfpunkt ist der Stand der Daten einer Org zu einem bestimmten Zeitpunkt. Das Zurücksetzen löscht dann, was seitdem hinzugefügt wurde, gibt Geändertem seine Werte zurück und holt Gelöschtes zurück, egal wer es getan hat. Seine Vorschau zählt Objekt für Objekt die Datensätze unter „Löschen“, „Werte zurückgeben“ und „Zurückholen“. Eine DataOps-Sicherung ist eine Kopie einiger Objekte: Ihre Wiederherstellung löscht nie, was hinzugefügt wurde.\n- Das Zurücksetzen macht die Arbeit aller seit dem Prüfpunkt ungeschehen, nicht nur die Läufe von SandForge: ob von Benutzern, Flows oder Integrationen. Die Vorschau zeigt, wer was zuletzt geändert hat, bevor etwas geschrieben wird.\n- Nie in einer Produktions-Org: Prüfpunkte sind für Sandboxes, Scratch-Orgs und Developer-Edition-Orgs gedacht, und keine Einstellung und keine Option hebt diese Ablehnung auf.\n- Nur Daten: Felder, Flows, Validierungsregeln, Layouts, Berechtigungen, Benutzer und Setup bleiben, wie sie sind, und was die Org schon verlassen hat (E-Mails, Callouts, Plattformereignisse), bleibt gesendet.\n- Dateien sind nur zum Teil abgedeckt: Das Zurücksetzen löscht die seitdem an seine Datensätze angehängten Dateien und holt die seitdem gelöschten zurück, doch eine Datei, die eine neue Version erhalten hat, behält ihren neuen Inhalt.\n- Ein Prüfpunkt enthält die Werte der Datensätze im Klartext, darunter personenbezogene Daten, auf diesem Rechner, nur für Sie lesbar, 30 Tage lang, sofern Sie ihn nicht aufbewahren.\n- „In eine Org wiedergeben…“ legt seine Datensätze nach einer Simulation in einer anderen Org mit neuen Ids erneut an; nie in einer Produktions-Org, in einer als Staging markierten Sandbox erst, wenn ihr Name eingegeben ist.",
@@ -6012,11 +6012,11 @@
     "compareContent": "Vergleichen Sie Metadaten zwischen zwei Orgs:\n- Unterschiede: was eine Org enthält und die andere nicht oder anders enthält, gruppiert nach Kategorie und Risikostufe\n- Aus Diff bereitstellen: Wählen Sie, was abweicht, validieren Sie es zuerst im Ziel und stellen Sie die Validierung dann in einer Sandbox, einer Scratch-Org oder einer Developer-Edition-Org bereit\n- Org-Übersicht, ohne dass ein Vergleich laufen muss, in vier Abschnitten:\n- Objekte: die Objekte beider Orgs, live gelesen beim Öffnen des Tabs\n- Daten: auf Anfrage die Datensätze jedes Objekts in beiden Orgs und die Funktionen, Datensatztypen und benutzerdefinierten Einstellungen, die dem Ziel fehlen, als Anzahlen und Namen\n- Berechtigungssätze und Profile: welche auf jeder Seite existieren, nach Namen\n- Organisationseinstellungen: fünf Einstellungen der Organisation nebeneinander (Name, Sprache, Gebietsschema, Zeitzone, Beginn des Geschäftsjahres)",
     "dataopsContent": "Datenoperationen in der oben auf der Seite gewählten Org:\n- Maskierung maskiert Felder direkt mit einer integrierten Vorlage wie DSGVO, CCPA oder HIPAA oder mit einer eigenen aus „Vorlage erstellen“; sofern Sie „Die Werte vorher aufbewahren“ nicht abwählen, sichert sie, was sie maskiert, damit „Wiederherstellen…“ es zurückschreiben kann. „Sicherung erstellen“ neben der Vorlage kopiert die Objekte, die sie maskiert, auf diesen Rechner.\n- Sicherungen listet jede Sicherung der Org, jede mit „Wiederherstellen…“, „Exportieren“ und „Löschen“. „Wiederherstellen…“ fragt zuerst, nennt die Org und jedes Objekt und fragt, ob jede Zeile zurückgeschrieben wird; nicht angehakt, schreibt es nur die seitdem geänderten Zeilen. Eine Sicherung ist kein Prüfpunkt: Erstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt.\n- Personenbezogene Daten findet die Felder mit personenbezogenen Daten, dann die Datensätze einer Person über E-Mail, Name oder Telefon, um sie nach einer Prüfung und einer eingetippten Bestätigung zu exportieren, zu anonymisieren oder zu löschen.\n- Bereinigung zählt veraltete Datensätze, leere Nachschlagefelder, wiederholte Werte und wie oft jedes Feld gefüllt ist, um sie nach einer Prüfung und einer eingetippten Bestätigung zu exportieren oder zu löschen, 1.000 auf einmal.\n- Leeren löscht alle Datensätze der gewählten Objekte oder der ganzen Org, sobald „Simulieren“ gezählt hat, was verschwindet, und Sie den Namen der Org eingetippt haben.",
     "automationContent": "Visueller Pipeline-Builder:\n- Unter „Schritt hinzufügen“ bietet die Seite die Schritttypen an, die eine Pipeline ausführt: Sync, Seed, Anonymisierung, Sicherung, Prüfpunkt, Zurücksetzen, Vergleich, Vorabprüfung, Bedingung, Verzögerung, Genehmigung und Benachrichtigung. Sync führt eine auf der Sync-Seite gespeicherte Konfiguration aus, und schreibt er in eine Org, bei der Production Guard nachfragt, braucht er einen Genehmigungsschritt davor. Seed und Anonymisierung führen eine Vorlage ihrer Seite aus, nie in einer Produktions-Org, in einer als Staging markierten Sandbox nach einem Genehmigungsschritt, und werden nie wiederholt. Ein Zurücksetzen-Schritt setzt eine Org auf einen auf diesem Rechner aufbewahrten Prüfpunkt zurück, höchstens so viele Datensätze wie eingestellt, sobald Sie ihn unter seiner Vorschau mit dem Alias der Org bestätigt haben, oder, wenn sie keinen hat, mit ihrem Namen oder ihrer Organisations-ID. Wiederherstellung und Löschung schreiben in eine Org und laufen nur auf ihrer eigenen Seite: Eine Pipeline mit einem dieser Schritte oder mit einem Skript-, Schleifen- oder Parallel-Schritt wird abgelehnt, bevor sie startet\n- Eine Pipeline startet über die Schaltfläche „Pipeline ausführen“, zu den Zeiten, die ein Cron-Ausdruck nennt, solange VS Code geöffnet ist, oder wenn SandForge die Aktualisierung einer gewählten Sandbox bemerkt\n- Verlauf der Läufe: Status, Gesamtdauer und Fehler jedes Laufs, was jeder seiner Schritte getan hat, und die Starts, die ein Auslöser verpasst hat\n- Pipeline-Vorlagen auf dem Tab Vorlagen",
-    "forgeContent": "Forge kopiert einen Datensatz und das, was mit ihm verbunden ist, aus der im Seitenpanel gewählten Org in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org; jede andere Org lehnt es ab. Die IDs werden beim Schreiben neu zugeordnet.\n- Vor „Forge ausführen“, in der Überprüfung: „Simulieren“ prüft jeden Datensatz hier und sendet nichts; „Testlauf im Ziel“: Das Ziel erprobt eine Stichprobe und macht sie wieder rückgängig; das kostet API-Aufrufe.\n- E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“. „Personenbezogene Daten anonymisieren“ maskiert die gefundenen Namen, E-Mails und Geburtsdaten.\n- „Als Vorlage speichern“, in den Ergebnissen eines Laufs, behält seinen Datensatz oder seine Abfrage, seine Tiefe, seine Optionen und seine Entscheidungen; der Tab Vorlage führt ihn erneut aus, und „Vorlage importieren“ liest eine aus einer Datei.\n- „Direkt klonen“, in „Weitere Startmöglichkeiten“, führt die Ermittlung und dann das Klonen aus, ohne beim Graphen oder bei der Überprüfung anzuhalten; Production Guard beurteilt diesen Lauf wie jeden anderen.\n- Graph oder Tabelle: Bis zu 25 Objekte werden als Graph gezeichnet, mehr als Tabelle, ebenso jeder Graph in einem Panel unter 560 Pixel Breite; Graph-Ansicht / Tabellenansicht oder die Einstellung sandforge.forge.graphView wählt die Ansicht.\n- Ein Datensatztyp ohne aktiven Datensatztyp mit demselben API-Namen im Ziel behält seine Quell-Id, und das SandForge-Protokoll nennt ihn.",
-    "frozenContent": "Das eingefrorene Dataset wird einmal aus einer Quell-Sandbox extrahiert und nach jeder Aktualisierung identisch erneut eingespielt:\n- Extraktion: Wurzeldatensätze nach Abdeckungsmatrix gewählt, innerhalb eines Volumenbudgets\n- Regeldatei: „Extraktion starten“ braucht eine, unter ~/.sandforge-sas/rules.json, sofern die Konfiguration sie nicht verlegt. „Regeldatei erstellen“ schreibt eine leere, die jedes Feld ohne Regel leert; eine Regel nennt ihr Feld als Objekt.Feld und einen Generator wie email, firstName, clear oder keep (freigegeben), und „Regelformat“ listet sie alle; „Regeln aus der Org entwerfen“ schlägt für jedes Feld eine vor, aus der Klassifizierung der Org und den Feldtypen: Freitext wird geschwärzt, und ein Wert wie ein Betrag oder ein Datum wird zum Behalten vorgeschlagen und bis zur Genehmigung geleert\n- Deterministische Pseudonymisierung mit SANDFORGE_FROZEN_SALT, wo es gesetzt ist, sonst mit dem Salt aus dem geheimen Speicher von VS Code, das die erste Extraktion erstellt, wenn dort noch keines liegt\n- Eine Vier-Punkte-Prüfung muss bestanden sein, bevor das Dataset geschrieben wird\n- Laden: in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org, nie in eine Produktions-Org oder eine als Staging markierte Sandbox, mit einem optionalen Pilot auf zunächst einem einzigen Wurzeldatensatz und einer Verifizierung nach dem Laden",
+    "forgeContent": "Forge kopiert einen Datensatz und das, was mit ihm verbunden ist, aus der im Seitenpanel gewählten Org in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org; jede andere Org lehnt es ab. Die IDs werden beim Schreiben neu zugeordnet.\n- Vor „Forge ausführen“, in der Überprüfung: „Simulieren“ prüft hier jeden Datensatz, sendet nichts; „Testlauf im Ziel“: Das Ziel erprobt eine Stichprobe und macht sie wieder rückgängig; das kostet API-Aufrufe.\n- E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“. „Personenbezogene Daten anonymisieren“ maskiert die gefundenen Namen, E-Mails und Geburtsdaten.\n- „Als Vorlage speichern“, in den Ergebnissen eines Laufs, behält seinen Datensatz oder seine Abfrage, seine Tiefe, seine Optionen und seine Entscheidungen; der Tab Vorlage führt ihn erneut aus, und „Vorlage importieren“ liest eine aus einer Datei.\n- „Direkt klonen“, in „Weitere Startmöglichkeiten“, führt die Ermittlung und dann das Klonen aus, ohne beim Graphen oder bei der Überprüfung anzuhalten; Production Guard beurteilt diesen Lauf wie jeden anderen.\n- Graph oder Tabelle: Bis zu 25 Objekte werden als Graph gezeichnet, mehr als Tabelle, ebenso jeder Graph in einem Panel unter 560 Pixel Breite; Graph-Ansicht / Tabellenansicht oder die Einstellung sandforge.forge.graphView wählt die Ansicht.\n- Ein Datensatztyp ohne aktiven Datensatztyp mit demselben API-Namen im Ziel behält seine Quell-Id, und das SandForge-Protokoll nennt ihn.",
+    "frozenContent": "Das eingefrorene Dataset wird einmal aus einer Quell-Sandbox extrahiert und nach jeder Aktualisierung identisch erneut eingespielt:\n- Extraktion: Stammdatensätze nach Abdeckungsmatrix gewählt, innerhalb eines Volumenbudgets\n- Regeldatei: „Extraktion starten“ braucht eine, unter ~/.sandforge-sas/rules.json, sofern die Konfiguration sie nicht verlegt. „Regeldatei erstellen“ schreibt eine leere, die jedes Feld ohne Regel leert; eine Regel nennt ihr Feld als Objekt.Feld und einen Generator wie email, firstName, clear oder keep (freigegeben), und „Regelformat“ listet sie alle; „Regeln aus der Org entwerfen“ schlägt für jedes Feld eine vor, aus der Klassifizierung der Org und den Feldtypen: Freitext wird geschwärzt, und ein Wert wie ein Betrag oder ein Datum wird zum Behalten vorgeschlagen und bis zur Genehmigung geleert\n- Deterministische Pseudonymisierung mit SANDFORGE_FROZEN_SALT, wo es gesetzt ist, sonst mit dem Salt aus dem geheimen Speicher von VS Code, das die erste Extraktion erstellt, wenn dort noch keines liegt\n- Eine Vier-Punkte-Prüfung muss bestanden sein, bevor das Dataset geschrieben wird\n- Laden: in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org, nie in eine Produktions-Org oder eine als Staging markierte Sandbox, mit einem optionalen Pilot auf zunächst einem einzigen Stammdatensatz und einer Verifizierung nach dem Laden",
     "aiContent": "Der KI-Assistent, mit Ihrem eigenen Anthropic-Schlüssel:\n- Chat; der KI-Tab von Forge, der aus Ihrer Frage eine SOQL-Abfrage entwirft; eigene Personas, KI-Feldregeln und „Aus eigenem Text entwerfen“ in Seed\n- Pipeline-Entwürfe in der Automatisierung\n- Eine eingebaute Tabelle von Salesforce-Fehlercodes beantwortet die ihr bekannten Codes zuerst, auf Ihrem Rechner, ob die KI ein- oder ausgeschaltet ist, und sendet nichts\n- Nichts gesendet wird für eine feste Liste eigener Meldungen von SandForge, etwa eine abgelehnte Produktionsbestätigung, einen doppelten Lauf oder eine CRUD-, FLS- oder Production-Guard-Ablehnung, und für keinen Fehler ohne geöffnete SandForge-Ansicht\n- Bei eingeschalteter KI sendet jeder andere fehlgeschlagene Seed-, Sync-, DataOps- oder Automatisierungslauf seine Fehlermeldung mit durch <id>, <email>, <token> und <phone> ersetzten Salesforce-IDs, E-Mail-Adressen, Tokens und Telefonnummern in üblicher Schreibweise (ein Name, ein anderer Wert oder eine Nummer in einem einzigen Ziffernblock kann bleiben), und der Vorschlag kommt als VS-Code-Benachrichtigung zurück\n- Dieses Senden schalten Sie mit sandforge.ai.errorResolution ab: Der übrige Assistent arbeitet weiter\n- Der Anomalie-Scan des Monitors ist regelbasiert: Er läuft mit ausgeschalteter KI und ohne Schlüssel\n- Konfigurieren Sie Ihren API-Schlüssel in Einstellungen > KI",
     "shortcutsContent": "Strg+K — Befehlspalette\nAlt+N — Zur letzten Benachrichtigung springen, die angezeigt bleibt\nEscape — Modale Fenster und Dialoge schließen\nTab — Zwischen Elementen navigieren\nPfeiltasten — Zwischen Tabs wechseln\nEnter/Leertaste — Schaltflächen und Links aktivieren\nG dann ein Buchstabe — Eine Seite öffnen:",
-    "faqContent": "F: Ich habe eine einzige, leere Org. Wo fange ich an?\nA: Seed, CRM-Starter: verknüpfte Accounts, Kontakte, Opportunities und Kundenvorgänge, ohne zweite Org und ohne KI-Schlüssel.\n\nF: Schreibt SandForge in eine Produktions-Org?\nA: Forge, Ladevorgänge eingefrorener Datasets, Prüfpunkte und das Bereitstellen des Vergleichs lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\n\nF: Kann ich eine Sync-Operation rückgängig machen?\nA: Weitgehend. Das Entfernen des Laufs, über seine Ergebnisse oder seinen Verlaufseintrag, löscht, was er erstellt hat, und gibt den Datensätzen, die er aktualisiert hat, ihre Werte von vorher zurück, auf diesem Rechner für sandforge.backup.maxAgeDays aufbewahrt. Für eine Sitzung des Tabs Echtzeit gibt es dasselbe Entfernen unter „Frühere Sitzungen“, sobald sie gestoppt ist. Erstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt (Prüfpunkte → Prüfpunkt erstellen): „Zurücksetzen…“ bringt die Daten der Org dorthin zurück.\n\nF: Wie behebe ich Timeout-Fehler?\nA: Verringern Sie sandforge.seed.defaultBatchSize oder sandforge.sync.defaultBatchSize und teilen Sie einen großen Lauf auf. Grappe macht einen Lauf nicht schneller.",
+    "faqContent": "F: Ich habe eine einzige, leere Org. Wo fange ich an?\nA: Seed, CRM-Starter: verknüpfte Accounts, Kontakte, Opportunities und Kundenvorgänge, ohne zweite Org und ohne KI-Schlüssel.\n\nF: Schreibt SandForge in eine Produktions-Org?\nA: Forge, Ladevorgänge unter „Eingefrorenes Dataset“, Prüfpunkte und das Bereitstellen unter „Vergleich“ lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\n\nF: Kann ich eine Sync-Operation rückgängig machen?\nA: Weitgehend. Das Entfernen des Laufs, über seine Ergebnisse oder seinen Verlaufseintrag, löscht, was er erstellt hat, und gibt den Datensätzen, die er aktualisiert hat, ihre Werte von vorher zurück, auf diesem Rechner für sandforge.backup.maxAgeDays aufbewahrt. Für eine Sitzung des Tabs Echtzeit gibt es dasselbe Entfernen unter „Frühere Sitzungen“, sobald sie gestoppt ist. Erstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt (Prüfpunkte → Prüfpunkt erstellen): „Zurücksetzen…“ bringt die Daten der Org dorthin zurück.\n\nF: Wie behebe ich Timeout-Fehler?\nA: Verringern Sie sandforge.seed.defaultBatchSize oder sandforge.sync.defaultBatchSize und teilen Sie einen großen Lauf auf. Grappe macht einen Lauf nicht schneller.",
     "faq": "FAQ",
     "shortcuts": "Tastenkürzel",
     "troubleshooting": "Fehlerbehebung",
@@ -6038,7 +6038,7 @@
     "autopilotContent": "In drei Schritten:\n1. Wählen Sie Quell- und Ziel-Org\n2. Wählen Sie die zu kopierenden Objekte\n3. Prüfen Sie den Plan (Wellen, Datensätze, API-Aufrufe, personenbezogene Felder) und starten Sie ihn. E-Mail-Adressen und Telefonnummern werden neutralisiert, sofern Sie das nicht abwählen — jede Adresse unter .invalid, jede Nummer fiktiv —, und unter Erweitert wählen Sie ein Compliance-Framework, das mehr anonymisiert (DSGVO, CCPA, HIPAA oder PCI-DSS)",
     "migrationContent": "SFDMU-Import wandelt eine SFDMU-export.json in eine Sync-Konfiguration um:\n- Der Import liest die Datei und ändert in keiner Org etwas\n- Als Sync-Konfiguration gespeichert, mit ihrer Quell- und Ziel-Org und einem Namen, öffnet sie sich mit „In Sync öffnen“: „Simulieren“ prüft sie dort, und „Synchronisierung starten“ schreibt sie\n- Eine CSV-Datei mit Datensätzen gehört in den CSV-Upload von Seed, der ihre Zeilen lädt",
     "reportsContent": "Berichte zeigt, was die Läufe von SandForge getan haben:\n- Über den Tabs: wie viele Läufe aufgeführt sind, ihre Erfolgsrate und durchschnittliche Dauer, und wie viele Einträge das Audit-Protokoll enthält\n- Ausführungen: jeder Forge- und Sync-Lauf mit Status, Dauer und Datensatzanzahl, als JSON exportierbar\n- Audit-Protokoll: jeder Lauf, der in eine Org schreibt — ein Forge-Klon, ein Sync, ein Seed, ein CSV-Import, ein Datensatz-Klon, ein Autopilot-Lauf, eine Wiederherstellung, eine Maskierung oder das Laden eines eingefrorenen Datasets — mit dem, was er in jedes Objekt geschrieben hat, und wie Production Guard entschieden hat\n- Datenherkunft: woher die Datensätze kamen, die ein Lauf geschrieben hat — aus einer anderen Org, aus generierten Daten, einer CSV-Datei, einer Sicherung oder einem eingefrorenen Dataset — und wie viele je Objekt",
-    "orgsContent": "Verbinden Sie eine Org auf einem von zwei Wegen, die beide über die Salesforce CLI (sf) laufen:\n- „Aus der Salesforce CLI importieren“ fügt jede Org hinzu, die die CLI schon kennt. Eine CLI, die noch keine Org enthält, wird als Hinweis gemeldet, nicht als Fehler: Melden Sie sich stattdessen im Browser an.\n- „Im Browser anmelden“ öffnet die Salesforce-Anmeldeseite; der Alias ist optional.\n- Anmelde-URL: Produktion / Entwickler oder Sandbox; für eine Org, die beide sperrt, nimmt „Eigene Domäne (Meine Domäne)…“ ihre Anmelde-URL, wie Setup → Meine Domäne sie zeigt.\n- Weitere Methoden enthält Benutzername / Passwort, das keine CLI braucht, JWT Bearer und OAuth (Gerät).\n\nForge, das Laden des eingefrorenen Datasets, Prüfpunkte und das Bereitstellen des Vergleichs lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\n\nEine Org, die sich nicht verbindet: siehe Fehlerbehebung.",
+    "orgsContent": "Verbinden Sie eine Org auf einem von zwei Wegen, die beide über die Salesforce CLI (sf) laufen:\n- „Aus der Salesforce CLI importieren“ fügt jede Org hinzu, die die CLI schon kennt. Eine CLI, die noch keine Org enthält, wird als Hinweis gemeldet, nicht als Fehler: Melden Sie sich stattdessen im Browser an.\n- „Im Browser anmelden“ öffnet die Salesforce-Anmeldeseite; der Alias ist optional.\n- Anmelde-URL: Produktion / Entwickler oder Sandbox; für eine Org, die beide sperrt, nimmt „Eigene Domäne (Meine Domäne)…“ ihre Anmelde-URL, wie Setup → Meine Domäne sie zeigt.\n- Weitere Methoden enthält Benutzername / Passwort, das keine CLI braucht, JWT Bearer und OAuth (Gerät).\n\nForge, Ladevorgänge unter „Eingefrorenes Dataset“, Prüfpunkte und das Bereitstellen unter „Vergleich“ lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\n\nEine Org, die sich nicht verbindet: siehe Fehlerbehebung.",
     "fullGuide": "Vollständige Anleitung: {{section}}",
     "openModule": "{{module}} öffnen",
     "openAiSettings": "KI-Einstellungen öffnen",
@@ -6110,8 +6110,8 @@
       "tip": "SandForge kann nicht entfernen, was ein Autopilot-Lauf schreibt: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
     },
     "frozen": {
-      "step1": "Geben Sie auf dem Tab Extrahieren das Wurzelobjekt ein und klicken Sie auf Konfiguration speichern.",
-      "step2": "Wählen Sie die Quell-Org und klicken Sie auf Auswahl starten: Die Wurzeldatensätze werden aus ihr gewählt.",
+      "step1": "Geben Sie auf dem Tab Extrahieren das Stammobjekt ein und klicken Sie auf Konfiguration speichern.",
+      "step2": "Wählen Sie die Quell-Org und klicken Sie auf Auswahl starten: Die Stammdatensätze werden aus ihr gewählt.",
       "step3": "Klicken Sie auf Regeln aus der Org entwerfen, prüfen Sie die vorgeschlagenen Regeln und genehmigen Sie die zu behaltenden Felder, dann klicken Sie auf Extraktion starten.",
       "step4": "Wählen Sie auf dem Tab Laden die zu befüllende Ziel-Org (Sandbox) und klicken Sie auf Ladevorgang starten.",
       "step5": "Lesen Sie die Prüfung nach dem Laden, die auf den Ladevorgang folgt; Prüfen führt sie noch einmal aus.",
@@ -6374,7 +6374,7 @@
       "busy": "Warten auf die Abfrage und ihre Prüfung…",
       "needSource": "Wählen Sie zuerst eine Quell-Org: Die Abfrage wird gegen sie geprüft.",
       "failed": "Es kam keine Abfrage zurück: {{message}}",
-      "rootObject": "Wurzelobjekt: {{label}} ({{object}})",
+      "rootObject": "Stammobjekt: {{label}} ({{object}})",
       "queryLabel": "Abfrage, von der die Ermittlung ausgeht (bearbeiten Sie sie vor dem Start)",
       "checked_one": "Gegen die Quell-Org geprüft: {{object}} existiert, ebenso das Feld, das die Abfrage nennt, und der Parser der Org akzeptiert die Abfrage.",
       "checked_other": "Gegen die Quell-Org geprüft: {{object}} existiert, ebenso die {{count}} Felder, die die Abfrage nennt, und der Parser der Org akzeptiert die Abfrage.",
@@ -6513,7 +6513,7 @@
     "otherWaysToStart": "Weitere Startmöglichkeiten",
     "emptyState": {
       "step1Select": "Quell-Org auswählen",
-      "step2": "ID eines Wurzeldatensatzes einfügen (z. B. ein Account aus UAT)",
+      "step2": "ID eines Stammdatensatzes einfügen (z. B. ein Account aus UAT)",
       "step3": "Beziehungsgraphen ermitteln",
       "step4": "Tiefe, Datensatzlimit und Anonymisierung anpassen",
       "step5": "Nach der Überprüfung in Ihre Sandbox ausführen, oder ohne sie mit „Direkt klonen“ — IDs werden neu vergeben"
@@ -6573,8 +6573,8 @@
       "results": "Ergebnisse"
     },
     "phaseSkipped": "übersprungen",
-    "rootRecordSummary_one": "Wurzeldatensatz · {{object}} · {{formatted}} Feld",
-    "rootRecordSummary_other": "Wurzeldatensatz · {{object}} · {{formatted}} Felder",
+    "rootRecordSummary_one": "Stammdatensatz · {{object}} · {{formatted}} Feld",
+    "rootRecordSummary_other": "Stammdatensatz · {{object}} · {{formatted}} Felder",
     "anonymizeHint": "„Personenbezogene Daten anonymisieren“ maskiert Namen, E-Mails, Telefonnummern und Geburtsdaten von Personen in den Feldern, die es erkennt. Accountnamen, der größte Teil jeder Adresse und Texte bleiben unverändert, sofern die Einstellung sandforge.anonymization.mode nicht auf everything steht.",
     "starterCap": "≤ {{max}} / Objekt",
     "starter": {
@@ -8868,7 +8868,7 @@
       "show": "„Laden“ mit {{org}} als Ziel öffnen"
     },
     "firstScreen": {
-      "nothingFrozen": "Auf diesem Rechner ist noch nichts eingefroren. Unter Extrahieren: Dataset-Einstellungen speichern, Wurzeldatensätze auswählen, dann extrahieren und pseudonymisieren.",
+      "nothingFrozen": "Auf diesem Rechner ist noch nichts eingefroren. Unter Extrahieren: Dataset-Einstellungen speichern, Stammdatensätze auswählen, dann extrahieren und pseudonymisieren.",
       "reading": "Lese, was auf diesem Rechner eingefroren ist…"
     },
     "tabs": {
@@ -8877,7 +8877,7 @@
     },
     "config": {
       "title": "Dataset-Einstellungen",
-      "rootObject": "Wurzelobjekt",
+      "rootObject": "Stammobjekt",
       "budget": "Volumenbudget (Datensätze)",
       "axes": "Abdeckungsachsen",
       "addAxis": "Achse hinzufügen",
@@ -8929,7 +8929,7 @@
       "noTarget": "Wählen Sie auf dem Tab Laden die Org, in die geladen wird, um die Zeile zu erhalten, die das Dataset im Terminal lädt."
     },
     "selection": {
-      "title": "Wurzeldatensätze auswählen",
+      "title": "Stammdatensätze auswählen",
       "run": "Auswahl starten",
       "combination": "Kombination",
       "axes": "Achsenwerte",
@@ -8994,7 +8994,7 @@
       "targetOrg": "Ziel-Org (Sandbox)",
       "runOptions": "Ausführungsoptionen",
       "consents": "Zustimmungen für dieses Ziel",
-      "pilot": "Pilot (zuerst ein Wurzeldatensatz)",
+      "pilot": "Pilot (zuerst ein Stammdatensatz)",
       "reload": "Neuladen ohne Aktualisierung der Sandbox",
       "writeEncrypted": "Verschlüsselte Felder so schreiben, wie das Dataset sie enthält",
       "writeEncryptedHint": "Dieses Dataset sagt nicht, ob seine Extraktion die verschlüsselten Felder weggelassen hat, die sie maskiert las: Sie können Masken wie ****1234 enthalten und werden weggelassen, sofern dies nicht angekreuzt ist.",
@@ -9009,7 +9009,7 @@
       "sweptBeforeEnd": "Bevor der Ladevorgang endete, hatte sein Aufräumen bereits Folgendes getan:",
       "sentAgainBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes wegen einer Datensatzsperre erneut gesendet:",
       "writtenBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes geschrieben:",
-      "pilotHint": "Lädt einen Wurzeldatensatz und was darunter hängt, um das Laden vor dem ganzen Dataset zu erproben.",
+      "pilotHint": "Lädt einen Stammdatensatz und was darunter hängt, um das Laden vor dem ganzen Dataset zu erproben.",
       "reloadHint": "Löscht aus dem Ziel, was frühere Ladevorgänge dieses Datasets erstellt haben und dieser nicht wiederfindet, und lädt dann.",
       "runReload": "Löschen und neu laden",
       "pickTarget": "Wählen Sie die zu befüllende Sandbox.",
@@ -9253,7 +9253,7 @@
       "truncated": "Die Ermittlung endete bei {{objects}} Objekten (Grenze {{maxNodes}}): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",
       "truncatedRaised": "Die Ermittlung endete bei {{objects}} Objekten mit einer Grenze von {{maxNodes}} (angehoben für die übergeordneten Objekte, ohne die ihre Datensätze nicht geschrieben werden können): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",
       "truncatedExamined": "Die Ermittlung endete, nachdem sie {{examined}} Objekte untersucht hatte, leere eingeschlossen, die Höchstzahl bei einer Grenze von {{maxNodes}}; {{objects}} davon hat sie behalten. Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration, was beide Grenzen anhebt, und starten Sie erneut.",
-      "rootsNotRead": "{{missing}} der {{of}} ausgewählten Wurzeldatensätze konnten nicht gelesen werden — seither gelöscht oder für diesen Benutzer nicht mehr sichtbar: Dieses Dataset enthält sie nicht. Starten Sie die Auswahl erneut, um sie zu ersetzen.",
+      "rootsNotRead": "{{missing}} der {{of}} ausgewählten Stammdatensätze konnten nicht gelesen werden — seither gelöscht oder für diesen Benutzer nicht mehr sichtbar: Dieses Dataset enthält sie nicht. Starten Sie die Auswahl erneut, um sie zu ersetzen.",
       "unbounded": "Ohne Datumsgrenze gelesen, da kein CreatedDate vorhanden: {{objects}}",
       "filesLeftOut": "Ausgelassen — diese Objekte enthalten Dateien, und eine Extraktion liest den Inhalt einer Datei nicht: {{objects}}",
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
@@ -9359,15 +9359,15 @@
         "action": "Passen Sie die Achsen oder die erwarteten Objekte an und klicken Sie dann erneut auf Auswahl starten."
       },
       "selectionOfAnotherOrg": {
-        "explanation": "Die Auswahl wurde in {{org}} getroffen, und ihre Wurzeldatensätze gehören zu dieser Org: Es wurde nichts geschrieben.",
+        "explanation": "Die Auswahl wurde in {{org}} getroffen, und ihre Stammdatensätze gehören zu dieser Org: Es wurde nichts geschrieben.",
         "action": "Klicken Sie erneut auf Auswahl starten, oder wählen Sie {{org}} als Quell-Org."
       },
       "selectionOfAnotherObject": {
-        "explanation": "Die Auswahl wurde für {{selected}} getroffen, und das Wurzelobjekt ist jetzt {{rootObject}}: Es wurde nichts geschrieben.",
+        "explanation": "Die Auswahl wurde für {{selected}} getroffen, und das Stammobjekt ist jetzt {{rootObject}}: Es wurde nichts geschrieben.",
         "action": "Klicken Sie erneut auf Auswahl starten."
       },
       "selectionRootsGone": {
-        "explanation": "Keiner der von der Auswahl behaltenen Wurzeldatensätze ({{roots}}) konnte gelesen werden: seither gelöscht, für diesen Benutzer nicht mehr sichtbar oder Datensätze einer anderen Org. Es wurde nichts geschrieben, und ein zuvor eingefrorenes Dataset bleibt erhalten.",
+        "explanation": "Keiner der von der Auswahl behaltenen Stammdatensätze ({{roots}}) konnte gelesen werden: seither gelöscht, für diesen Benutzer nicht mehr sichtbar oder Datensätze einer anderen Org. Es wurde nichts geschrieben, und ein zuvor eingefrorenes Dataset bleibt erhalten.",
         "action": "Klicken Sie erneut auf Auswahl starten."
       },
       "datasetIncomplete": {
@@ -9520,13 +9520,13 @@
       "storageExceeded": {
         "explanation": "Die Datensätze des Datasets brauchen rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei: Der Ladevorgang würde mittendrin abbrechen, und nichts wurde geschrieben.",
         "explanationReload": "Die Datensätze des Datasets brauchen rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei, dazu rund {{freed}} MB, die zuerst durch die Datensätze frei werden, die das Neuladen löscht: Der Ladevorgang würde mittendrin abbrechen, und nichts wurde geschrieben.",
-        "action": "Laden Sie zuerst einen Pilot, einen Wurzelordner davon; oder extrahieren Sie ein kleineres Dataset: Senken Sie das Budget in der Konfiguration und führen Sie Auswahl und Extraktion erneut aus; oder geben Sie Datenspeicher in {{org}} frei.",
-        "explanationPilot": "Der Wurzelordner des Pilots braucht rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei: Der Pilot würde mittendrin abbrechen, und nichts wurde geschrieben.",
+        "action": "Laden Sie zuerst einen Pilot, einen Stammordner davon; oder extrahieren Sie ein kleineres Dataset: Senken Sie das Budget in der Konfiguration und führen Sie Auswahl und Extraktion erneut aus; oder geben Sie Datenspeicher in {{org}} frei.",
+        "explanationPilot": "Der Stammordner des Pilots braucht rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei: Der Pilot würde mittendrin abbrechen, und nichts wurde geschrieben.",
         "actionPilot": "Extrahieren Sie ein kleineres Dataset: Senken Sie das Budget in der Konfiguration und führen Sie Auswahl und Extraktion erneut aus; oder geben Sie Datenspeicher in {{org}} frei."
       },
       "extractTimeout": {
-        "explanation": "Die Extraktion hat ihre {{minutes}} Minuten aufgebraucht und wurde beendet, und nichts wurde geschrieben: Sie liest jeden Datensatz der Wurzeln, die die Auswahl behalten hat, und würde erneut gestartet wieder abbrechen.",
-        "action": "Behalten Sie weniger Wurzeln: Senken Sie das Budget in der Konfiguration oder schränken Sie die Achsen ein, und führen Sie Auswahl und Extraktion erneut aus."
+        "explanation": "Die Extraktion hat ihre {{minutes}} Minuten aufgebraucht und wurde beendet, und nichts wurde geschrieben: Sie liest jeden Datensatz der Stammdatensätze, die die Auswahl behalten hat, und würde erneut gestartet wieder abbrechen.",
+        "action": "Behalten Sie weniger Stammdatensätze: Senken Sie das Budget in der Konfiguration oder schränken Sie die Achsen ein, und führen Sie Auswahl und Extraktion erneut aus."
       },
       "staging": {
         "explanation": "{{org}} ist eine als Staging markierte Sandbox: Sie enthält echte Daten, und ein Ladevorgang geht nie in eine solche. Nichts wurde geschrieben.",
@@ -11232,7 +11232,7 @@
       "action": "Beheben Sie, was diesen Datensatz ferngehalten hat — sein Fehler oder der seines Objekts steht in dieser Liste —, und wiederholen Sie dann die fehlgeschlagenen Objekte: Die Wiederholung schreibt ihn und füllt diese Verknüpfung. Andernfalls setzen Sie das Feld danach von Hand."
     },
     "outOfScope": {
-      "explanation": "Keiner der übergeordneten Datensätze dieses Objekts ist im Klon, und es ist nicht das Wurzelobjekt; daher wurde keiner seiner Datensätze geklont.",
+      "explanation": "Keiner der übergeordneten Datensätze dieses Objekts ist im Klon, und es ist nicht das Stammobjekt; daher wurde keiner seiner Datensätze geklont.",
       "action": "Erhöhen Sie die Tiefe, wenn Datensätze dieses Objekts mitgeklont werden sollen."
     },
     "lookupOutsideClone": {
@@ -11415,7 +11415,7 @@
         "disk": "Die Festplatte dieses Rechners hat nicht genug Platz dafür.",
         "runWriting": "Ein anderer SandForge-Lauf, ein Prüfpunkt, ein Zurücksetzen oder ein Rückgängigmachen schreibt in die Org: Starten Sie diesen Lauf, sobald er beendet ist.",
         "nothingHeld": "Er würde keines der Objekte halten, die der Lauf schreibt: Jedes ist ausgelassen oder von einer Art, die kein Prüfpunkt hält.",
-        "tooManyRecords": "Die Objekte, die er halten würde, haben mehr Datensätze, als ein Prüfpunkt aufnimmt: Starten Sie den Lauf ohne ihn, oder lassen Sie Objekte aus dem Lauf heraus.",
+        "tooManyRecords": "Die Objekte, die er enthalten würde, haben mehr Datensätze, als ein Prüfpunkt aufnimmt: Starten Sie den Lauf ohne ihn, oder lassen Sie Objekte aus dem Lauf heraus.",
         "apiBudget": "Seine API-Anfragen übersteigen, was die Org heute noch hat.",
         "permissions": "Es ist nicht belegt, dass der Benutzer, als der SandForge sich verbindet, die Objekte, die er halten würde, ganz liest: Er braucht „Alle Daten anzeigen“ und „Alle Daten modifizieren“, oder „Alle anzeigen“ und „Alle modifizieren“ auf jedem.",
         "production": "SandForge erstellt keinen Prüfpunkt einer Produktions-Org.",
@@ -11847,8 +11847,8 @@
         "carriers_other": "holt {{formatted}} Datensätze, die seitdem mit Datensätzen des Prüfpunkts gelöscht wurden, kurz zurück und löscht sie wieder",
         "links_one": "stellt {{formatted}} Verknüpfung zwischen einer Datei und einem Datensatz wieder so her, wie sie war",
         "links_other": "stellt {{formatted}} Verknüpfungen zwischen Dateien und Datensätzen wieder so her, wie sie waren",
-        "customSettings_one": "Davon ist {{formatted}} eine Zeile einer benutzerdefinierten Einstellung: Konfiguration, so zurückgesetzt, wie der Prüfpunkt sie hält.",
-        "customSettings_other": "Davon sind {{formatted}} Zeilen benutzerdefinierter Einstellungen: Konfiguration, so zurückgesetzt, wie der Prüfpunkt sie hält.",
+        "customSettings_one": "Davon ist {{formatted}} eine Zeile einer benutzerdefinierten Einstellung: Konfiguration, so zurückgesetzt, wie der Prüfpunkt sie enthält.",
+        "customSettings_other": "Davon sind {{formatted}} Zeilen benutzerdefinierter Einstellungen: Konfiguration, so zurückgesetzt, wie der Prüfpunkt sie enthält.",
         "unseen": "Es löscht auch, ungezählt, was {{user}} unter den Datensätzen, die es löscht, in {{children}} nicht sehen kann.",
         "duplicateSets_one": "Es löscht außerdem {{formatted}} Gruppe doppelter Datensätze, die die Duplikatsregeln daraus angelegt haben: Ein Rückgängigmachen holt sie ohne ihre Elemente zurück, die Salesforce nicht zurückgibt.",
         "duplicateSets_other": "Es löscht außerdem {{formatted}} Gruppen doppelter Datensätze, die die Duplikatsregeln daraus angelegt haben: Ein Rückgängigmachen holt sie ohne ihre Elemente zurück, die Salesforce nicht zurückgibt."

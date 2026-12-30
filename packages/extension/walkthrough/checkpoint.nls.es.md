@@ -1,6 +1,6 @@
 ## Conserve un camino de vuelta con un punto de control
 
-Un punto de control conserva los datos de una org tal como están ahora, en esta máquina. Cree uno justo después de rellenarla, antes de sus pruebas: quienquiera que cambie la org a continuación, retroceder devuelve sus datos a ese punto.
+Un punto de control conserva los datos de una org tal como están ahora, en este equipo. Cree uno justo después de rellenarla, antes de sus pruebas: quienquiera que cambie la org a continuación, retroceder devuelve sus datos a ese punto.
 
 1. En los resultados de Seed, haga clic en **Crear un punto de control ahora**; o abra **Puntos de control** y haga clic en **Crear un punto de control**.
 2. Lea **Antes de empezar** y haga clic en **Crear el punto de control**.
