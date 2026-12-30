@@ -88,6 +88,18 @@ describe('fieldsReadForTheClone', () => {
     ).toEqual(['CurrencyIsoCode']);
   });
 
+  it('reads what tells an event from its copies and from a series, of what the source lists', () => {
+    const field = (name: string) => ({ name, type: 'boolean', createable: false });
+
+    expect(
+      fieldsReadForTheClone('Event', { fields: ['Id', 'IsChild', 'IsRecurrence'].map(field) }),
+    ).toEqual(['IsChild', 'IsRecurrence']);
+    expect(fieldsReadForTheClone('Task', { fields: ['Id', 'IsRecurrence'].map(field) })).toEqual([
+      'IsRecurrence',
+    ]);
+    expect(fieldsReadForTheClone('Event', { fields: [field('Id')] })).toEqual([]);
+  });
+
   it('reads nothing more of an object neither concerns', () => {
     expect(fieldsReadForTheClone('Case', described('Subject', 'CurrencyIsoCode'))).toEqual([]);
   });

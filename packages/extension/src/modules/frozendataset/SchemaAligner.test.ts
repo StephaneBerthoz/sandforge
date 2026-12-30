@@ -56,6 +56,27 @@ describe('SchemaAligner — field alignment', () => {
     ]);
   });
 
+  it('lists no field lost for the flag that tells an event from its copies', async () => {
+    const aligner = new SchemaAligner({
+      query: vi.fn(),
+      describe: vi.fn(),
+      picklistValues: vi.fn(),
+    });
+    const result = await aligner.alignObject({
+      ...makeInput({
+        records: [{ referenceId: 'Event-000001', fields: { Subject: 'Visit', IsChild: false } }],
+        describe: makeDescribe([
+          field({ name: 'Subject' }),
+          field({ name: 'IsChild', type: 'boolean', createable: false }),
+        ]),
+      }),
+      objectApiName: 'Event',
+    });
+
+    expect(result.alignedRecords).toEqual([{ Subject: 'Visit' }]);
+    expect(result.removals).toEqual([]);
+  });
+
   it('removes non-createable fields and lists them', async () => {
     const aligner = new SchemaAligner({
       query: vi.fn(),

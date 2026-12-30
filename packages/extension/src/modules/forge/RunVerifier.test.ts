@@ -1151,6 +1151,48 @@ describe('RunVerifier — lookups the target explains', () => {
       });
     });
 
+    it('counts none of the copies the target makes of an event in the calendars of its invitees', async () => {
+      const event = tid('00U', 1);
+      const created = { CreatedById: RUN_USER, CreatedDate: '2026-10-01T09:30:00.000+0000' };
+      const target = fakeOrg({
+        Event: {
+          fields: [
+            { name: 'Id', type: 'id' },
+            { name: 'Subject', type: 'string', createable: true, updateable: true },
+          ],
+          rows: new Map([[event, targetRow(event, created)]]),
+        },
+      });
+      // One event, and its copy in the calendar of each of two users.
+      const counted = (soql: string) => ({
+        totalSize: soql.includes('IsChild != true') ? 1 : 3,
+        records: [],
+      });
+      const { query, queryAll } = target;
+      target.query = vi.fn(async (soql: string) =>
+        soql.startsWith('SELECT COUNT()') ? counted(soql) : query(soql),
+      );
+      target.queryAll = vi.fn(async (soql: string) =>
+        soql.startsWith('SELECT COUNT()') ? counted(soql) : queryAll(soql),
+      );
+
+      const verification = await new RunVerifier({
+        target,
+        source: { unavailable: 'not kept' },
+      }).verify(
+        {
+          records: [{ objectApiName: 'Event', ids: [event] }],
+          remapTable: {},
+          runStartedAt: new Date(RUN_START),
+          runEndedAt: new Date(RUN_END),
+        },
+        NO_WAIT,
+      );
+
+      expect(objectOf(verification, 'Event').present).toBe(1);
+      expect(objectOf(verification, 'Event').moreInTheWindow).toBeUndefined();
+    });
+
     it('counts nothing when the run’s first write is not known', async () => {
       const { target, source, run, counts } = withCopies(200);
 

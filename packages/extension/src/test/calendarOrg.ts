@@ -254,9 +254,32 @@ export function readCalendar(
 ): CalendarRow[] {
   const refused = readAsTheOrg(soql, {}, ASKED_BY);
   if (refused) throw refused;
-  const statement = parseSoql(soql);
-  return selectFrom(tables[statement.object] ?? [], statement).map((row) => ({ ...row }));
+  // A condition on the event or the task a relation is of: read as a field of
+  // the relation's own, which the statements parsed here hold alone.
+  const statement = parseSoql(soql.replaceAll(OF_ITS_ACTIVITY, OF_A_SERIES));
+  const rows = (tables[statement.object] ?? []).map((row) => ({
+    ...row,
+    ...(soql.search(OF_ITS_ACTIVITY) < 0
+      ? {}
+      : { [OF_A_SERIES]: isOfASeries(tables, statement.object, row) }),
+  }));
+  return selectFrom(rows, statement).map((row) => ({ ...row }));
 }
+
+/** Whether the event or the task a relation names is the row of a series. */
+function isOfASeries(
+  tables: Readonly<Record<string, CalendarRow[]>>,
+  relation: string,
+  row: CalendarRow,
+): boolean {
+  const activity = relation.replace(/Relation$/, '');
+  return (tables[activity] ?? []).some(
+    ({ Id, IsRecurrence }) => Id === row[`${activity}Id`] && IsRecurrence === true,
+  );
+}
+
+const OF_ITS_ACTIVITY = /\b(?:Event|Task)\.IsRecurrence\b/g;
+const OF_A_SERIES = 'OfASeries';
 
 const PREFIXES: Readonly<Record<string, string>> = {
   Account: '001',

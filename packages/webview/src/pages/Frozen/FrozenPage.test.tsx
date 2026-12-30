@@ -1117,6 +1117,7 @@ describe('FrozenPage', () => {
         purge: { deleted: {}, deactivated: {}, failures: [] },
         leftToThePlatform: [
           { objectApiName: 'FeedItem', count: 2, note: '2 tracked changes left out' },
+          { objectApiName: 'Event', count: 4, note: '4 left out' },
           { objectApiName: 'FeedComment', count: 1, note: '1 left out' },
           { objectApiName: 'EmailMessageRelation', count: 3, note: 'no type', untied: 'type' },
           { objectApiName: 'EmailMessageRelation', count: 1, note: 'none', untied: 'address' },
@@ -1133,6 +1134,9 @@ describe('FrozenPage', () => {
     expect(leftOut.textContent).toMatch(
       /FeedItem \(2\), FeedComment \(1\), EmailMessageRelation \(3\)$/,
     );
+    // A series is no record the platform writes: the calendar has a line of its own.
+    const calendar = screen.getByTestId('frozen-report-calendar-left-out');
+    expect(calendar.textContent).toMatch(/invitees.*series.*Event \(4\)/);
     const [untied, unwritten] = screen.getAllByTestId('frozen-report-email-relations-untied');
     expect(untied.textContent).toContain('the dataset not carrying their type: 3');
     expect(untied.textContent).toContain('EmailMessageRelation.RelationType');

@@ -48,6 +48,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { asListed } from '../../core/common/listedSpelling.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
+import { COPY_FLAG, EVENT } from '../../core/common/calendarRows.js';
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { leftEmpty } from './keyedLookup.js';
 import type { FrozenRecord } from './types.js';
@@ -156,6 +157,9 @@ export class SchemaAligner {
         // An email's second sender, whatever the dataset holds in it, is
         // written by the platform from its first: no value is lost.
         if (isCopiedByThePlatform(input.objectApiName, field)) continue;
+        // What tells the copy of an event from the event is no value a load
+        // loses: a copy is not loaded, and of an event it says so.
+        if (input.objectApiName === EVENT && field === COPY_FLAG) continue;
         const fd = fieldsByName.get(field);
         if (!fd) {
           this.countRemoval(removalCounts, field, 'not-in-target');
