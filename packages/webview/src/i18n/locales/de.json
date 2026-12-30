@@ -302,6 +302,8 @@
       "left_other": "{{formatted}} behalten ihre ursprünglichen Werte ({{objects}}).",
       "butForAField_one": "{{formatted}} davon ist bis auf ein Feld maskiert.",
       "butForAField_other": "{{formatted}} davon sind bis auf ein Feld maskiert.",
+      "textsAlone_one": "Bei {{formatted}} davon ist der Text bereits geschwärzt, die übrigen Werte sind unverändert.",
+      "textsAlone_other": "Bei {{formatted}} davon ist der Text bereits geschwärzt, die übrigen Werte sind unverändert.",
       "duplicatesUnread": "Was die Duplikatsregeln der Org währenddessen geschrieben haben, konnte nicht gelesen werden: Es bleibt dort.",
       "duplicateSets_one": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Gruppe doppelter Datensätze geschrieben: Sie bleibt dort.",
       "duplicateSets_other": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Gruppen doppelter Datensätze geschrieben: Sie bleiben dort.",
@@ -3774,6 +3776,7 @@
       "untried_other": "{{formatted}} Datensätze, die ihren Wert behalten, wurden nicht mit jedem anderen versucht: Ein Lauf versucht einen Wert nicht weiter, den die Org bei 200 ähnlichen Datensätzen abgelehnt hat. Maskieren Sie sie für sich, über ihre Ids: Der Lauf versucht dann alle.",
       "refusedIds": "Abgelehnt in {{object}}: {{ids}}.",
       "keptIds": "Behalten einen Wert in {{object}}: {{ids}}.",
+      "textsAlone": "Text bereits geschwärzt, übrige Werte unverändert, in {{object}}: {{ids}}.",
       "refusedAgain_one": "Die Org würde {{formatted}} {{object}}-Datensatz aus demselben Grund erneut ablehnen. Ändern Sie in der Org, was ihn ablehnt, und setzen Sie dann fort, oder maskieren Sie ihn mit einer Regel, die die Org annimmt.",
       "refusedAgain_other": "Die Org würde {{formatted}} {{object}}-Datensätze aus demselben Grund erneut ablehnen. Ändern Sie in der Org, was sie ablehnt, und setzen Sie dann fort, oder maskieren Sie sie mit einer Regel, die die Org annimmt."
     },

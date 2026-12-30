@@ -104,6 +104,12 @@ export interface MaskingTally extends ReadBackCount {
     /** Of `keep`, those this one read back, which held what the call before had sent. */
     keepReadBack?: number;
   };
+  /**
+   * Of the rows refused, or left without an answer, those a text of which was
+   * written before, in a call of its own (`MaskedTexts.holdsTextsAlone`): it is
+   * redacted, and the rest as it was. The Ids are those of the first.
+   */
+  textsAlone?: { records: number; ids: string[] };
   /** The Ids of the rows the org refused, the first of them. */
   refusedIds?: string[];
   /** Of those rows, the ones a resume would have refused again (`refusedToStay.ts`). */
@@ -194,6 +200,17 @@ function cameSince(tally: MaskingTally): number {
   return (tally.late ?? 0) + (tally.createdDuring ?? 0);
 }
 
+/** Of the rows a run left, those a text of which it wrote all the same. */
+export function holdingTextsAlone(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + (t.textsAlone?.records ?? 0), 0);
+}
+
+/** What is said after the rows that hold their original values, of those a text of which was written. */
+export function butForTheirTexts(tallies: readonly MaskingTally[]): string {
+  const records = holdingTextsAlone(tallies);
+  return records > 0 ? `, but for the texts of ${records} of them, redacted already` : '';
+}
+
 /** The rows the org took of a run, or that held nothing: those masked but for a field among them. */
 function doneWith(tallies: readonly MaskingTally[]): number {
   return tallies.reduce((sum, t) => sum + t.masked + t.nothingToMask, 0);
@@ -261,7 +278,8 @@ export function ranSentence(
   const masked = maskedWords(tallies);
   const stillHeld =
     recordsNotMasked > 0
-      ? `${recordsNotMasked} still hold their original values (${leftByObject(tallies)})`
+      ? `${recordsNotMasked} still hold their original values (${leftByObject(tallies)})` +
+        butForTheirTexts(tallies)
       : 'every record it had counted';
   if (cancelled) return `Anonymization cancelled: ${masked} before the cancel — ${stillHeld}.`;
   if (limit) {
@@ -283,7 +301,8 @@ export function ranSentence(
   }
   return (
     `Anonymization ${status}: ${masked}, ${recordsFailed} rejected by the org — those ` +
-    `${but > 0 ? 'rejected' : 'records'} still hold their original values.`
+    `${but > 0 ? 'rejected' : 'records'} still hold their original values` +
+    `${butForTheirTexts(tallies)}.`
   );
 }
 
@@ -336,8 +355,9 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
  * was: the run was stopped, not refused. So is one the org took records of,
  * each of them masked but for a field. So is a run that left rows for want
  * of a copy alone, one that left none but could not keep it with its
- * snapshot or tell whether any came, and one that left only those that came
- * while it went, or that no one may change and it did not send.
+ * snapshot or tell whether any came, one that left only those that came
+ * while it went, or that no one may change and it did not send, and one that
+ * wrote but a text of the records it left.
  *
  * @param unkept - What the run left could not be kept with its snapshot, or not told whole.
  */
@@ -348,7 +368,7 @@ export function maskingStatus(
 ): 'success' | 'partial' | 'failure' {
   const { recordsFailed, recordsNotMasked } = maskingTotals(tallies);
   if (recordsNotMasked === 0) return unkept ? 'partial' : 'success';
-  if (doneWith(tallies) > 0) return 'partial';
+  if (doneWith(tallies) + holdingTextsAlone(tallies) > 0) return 'partial';
   if (recordsFailed === 0 && tallies.every((t) => leftToResume(t) === cameSince(t))) {
     return 'partial';
   }
@@ -421,6 +441,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   failedToStay?: number;
   neverChanged?: number;
   notAllowed?: ChangeNotAllowed;
+  textsAlone?: { records: number; ids: string[] };
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -457,6 +478,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     ...(t.refusedToStay ? { failedToStay: t.refusedToStay } : {}),
     ...(neverChangedOf(t) > 0 ? { neverChanged: neverChangedOf(t) } : {}),
     ...(notAllowedOf(t) ? { notAllowed: notAllowedOf(t) } : {}),
+    ...(t.textsAlone ? { textsAlone: t.textsAlone } : {}),
   }));
 }
 

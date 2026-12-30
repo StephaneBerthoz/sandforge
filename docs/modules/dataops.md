@@ -2164,7 +2164,11 @@ the field history, with the same choice.
   call more for up to two hundred records: it is written only where the
   record has not changed since it was read, which REST alone can ask, and the
   post it makes says that a text changed, not its value, where the text is
-  longer than 255 characters. The rest is written after it, with no post
+  longer than 255 characters. The rest is written after it, with no post. Where
+  the org then refuses the rest, by a validation rule on another field for
+  one, or gives no answer to it, the run says how many of the records it left
+  have their text redacted already, and names them (`textsAlone` under each
+  object in `--json`); a resume writes the rest
 - **When a post is made all the same**: an org that refuses its SOAP API to
   the session, a value that XML cannot carry -- a control character --, whose
   record alone goes through REST, and a followed text of 255 characters or

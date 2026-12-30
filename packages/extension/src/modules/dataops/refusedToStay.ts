@@ -65,6 +65,13 @@ export function noteRefused(
   return true;
 }
 
+/** Note the records of `ids` a text of which the org took before it refused the rest, or gave no answer. */
+export function noteTextsAlone(tally: MaskingTally, ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  const { records = 0, ids: named = [] } = tally.textsAlone ?? {};
+  tally.textsAlone = { records: records + ids.length, ids: firstNamed([...named, ...ids]) };
+}
+
 /** How many records of a run a resume would have refused again, for what the org refused them for. */
 export function refusedToStay(tallies: readonly MaskingTally[]): number {
   return tallies.reduce((sum, { refusedToStay: records = 0 }) => sum + records, 0);

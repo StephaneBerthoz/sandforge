@@ -50,6 +50,17 @@ describe('maskingStoppedWords', () => {
     );
   });
 
+  it('says of the records left how many have their text redacted already', async () => {
+    const stopped = { ...STOPPED, textsAlone: 200 };
+    expect(maskingStoppedWords({ maskingStopped: stopped }, t)).toContain(
+      '(Lead 630). 200 of them have their text redacted already, their other values as they were.',
+    );
+    await i18n.changeLanguage('fr');
+    expect(maskingStoppedWords({ maskingStopped: { ...stopped, textsAlone: 1 } }, t)).toContain(
+      "(Lead 630). 1 d'entre eux a déjà son texte caviardé, ses autres valeurs telles qu'elles",
+    );
+  });
+
   it('quotes what the network or the org said, its full stop once, and offers no Resume of a run none was kept of', () => {
     const unkept = { ...STOPPED, resume: undefined };
     const refused = maskingStoppedWords(

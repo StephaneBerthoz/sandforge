@@ -31,6 +31,25 @@ function tallyOf(objectApiName: string, counts: Partial<MaskingTally> = {}): Mas
 }
 
 describe('the tally of a masking run', () => {
+  it('says which of the rows it left hold a text it redacted, and is no failure for it', () => {
+    const half = tallyOf('Contact', {
+      total: 2,
+      refused: 2,
+      textsAlone: { records: 1, ids: ['003000000000001AAA'] },
+    });
+
+    expect(maskingStatus([half], false)).toBe('partial');
+    expect(maskingStatus([tallyOf('Contact', { total: 2, refused: 2 })], false)).toBe('failure');
+    expect(ranSentence([half], { status: 'partial' })).toBe(
+      'Anonymization partial: 0 masked, 2 rejected by the org — those records still hold their ' +
+        'original values, but for the texts of 1 of them, redacted already.',
+    );
+    expect(maskingResultObjects([half])[0]).toMatchObject({
+      notMasked: 2,
+      textsAlone: { records: 1, ids: ['003000000000001AAA'] },
+    });
+  });
+
   it('counts as not masked the rows refused, those with no answer, and those it never reached', () => {
     const stopped = tallyOf('Contact', {
       total: 10,

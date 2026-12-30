@@ -266,6 +266,12 @@ export interface HeldUpdate {
    * others hold values of the run's own, whatever is there. Absent, every one.
    */
   fields?: ReadonlySet<string>;
+  /**
+   * Told of the records whose {@link fields} are written while their others are
+   * still to be sent, by a call of its own: refused there, or left without an
+   * answer, they hold the first alone.
+   */
+  written?: (ids: string[]) => void;
 }
 
 /** What an update asks to know, and where it says what it could not do. */
@@ -424,12 +430,13 @@ export class UpdatesWithoutPost {
       const answer = answers.get(at);
       return answer === undefined || (answer.success && holding(others, at));
     });
-    await send(then, () =>
-      this.update(
-        objectApiName,
-        then.map((at) => others[at]),
-      ),
-    );
+    const half = then.filter((at) => answers.has(at)).map((at) => String(rows[at].Id));
+    if (half.length > 0) held.written?.(half);
+    const left = then.map((at) => others[at]);
+    await send(then, () => {
+      const call = (): Promise<UpdateSaved[]> => this.update(objectApiName, left);
+      return half.length > 0 ? orRefused(left, call) : call();
+    });
     return places.flatMap((at) => answers.get(at) ?? []);
   }
 

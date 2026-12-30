@@ -302,6 +302,8 @@
       "left_other": "{{formatted}} mantêm seus valores originais ({{objects}}).",
       "butForAField_one": "{{formatted}} deles está mascarado, exceto em um campo.",
       "butForAField_other": "{{formatted}} deles estão mascarados, exceto em um campo.",
+      "textsAlone_one": "{{formatted}} deles já tem o texto censurado, e os outros valores como estavam.",
+      "textsAlone_other": "{{formatted}} deles já têm o texto censurado, e os outros valores como estavam.",
       "duplicatesUnread": "Não foi possível ler o que as regras de duplicidade da org gravaram nesse meio-tempo: isso permanece nela.",
       "duplicateSets_one": "As regras de duplicidade da org gravaram nesse meio-tempo {{formatted}} conjunto de registros duplicados: ele permanece nela.",
       "duplicateSets_other": "As regras de duplicidade da org gravaram nesse meio-tempo {{formatted}} conjuntos de registros duplicados: eles permanecem nela.",
@@ -3774,6 +3776,7 @@
       "untried_other": "{{formatted}} registros que mantêm seu valor não foram testados com todos os outros valores: uma execução para de tentar um valor que a org recusou em 200 registros parecidos. Mascare-os à parte, pelos Ids, e a execução tenta todos.",
       "refusedIds": "Recusados em {{object}}: {{ids}}.",
       "keptIds": "Mantêm um valor em {{object}}: {{ids}}.",
+      "textsAlone": "Com o texto já censurado e os outros valores como estavam, em {{object}}: {{ids}}.",
       "refusedAgain_one": "A org recusaria de novo {{formatted}} registro de {{object}} pelo mesmo motivo. Mude na org o que o recusa e depois retome, ou mascare-o com uma regra que a org aceite.",
       "refusedAgain_other": "A org recusaria de novo {{formatted}} registros de {{object}} pelo mesmo motivo. Mude na org o que os recusa e depois retome, ou mascare-os com uma regra que a org aceite."
     },

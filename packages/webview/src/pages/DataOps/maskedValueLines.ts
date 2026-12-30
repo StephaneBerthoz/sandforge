@@ -81,6 +81,14 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
             }),
           ]
         : []),
+      ...(of.textsAlone
+        ? [
+            t('dataops.maskedValues.textsAlone', {
+              object,
+              ids: named(of.textsAlone.ids, of.textsAlone.records),
+            }),
+          ]
+        : []),
       ...counted('dataops.maskedValues.refusedAgain', of.failedToStay ?? 0, { object }),
     ];
   });

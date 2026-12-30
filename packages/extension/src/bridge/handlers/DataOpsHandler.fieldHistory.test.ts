@@ -646,27 +646,58 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(last('dataops:anonymize:response')?.payload.history).toBeUndefined();
   });
 
-  it('makes none either of a record a text of which it redacts, whose update is held to the read of the text', async () => {
+  /** An org that follows a contact's name, one of whose descriptions names it, and a template that redacts it. */
+  async function redacting(text = 'Description', options: Partial<FollowedOptions> = {}) {
     const rows = contactsOf(5, 3);
-    rows[0].Description = 'Write to person1@example.com first.';
-    const { conn, feed, update } = followedOrgOf(rows);
-    Object.assign(conn.soap, {
+    rows[0][text] = 'Write to person1@example.com first.';
+    const org = followedOrgOf(rows, options);
+    Object.assign(org.conn.soap, {
       getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
     });
-
     await send(
       'dataops:anonymization-template:save',
       {
         name: 'mine',
         rules: [
-          { fieldPattern: 'Contact.Description', ruleType: 'redact', config: {} },
+          { fieldPattern: `Contact.${text}`, ruleType: 'redact', config: {} },
           { fieldPattern: 'Contact.LastName', ruleType: 'fake', config: {} },
         ],
       },
       'save',
     );
     const saved = last('dataops:anonymization-template:save:response')?.payload.template;
-    const templateId = (saved as { id: string }).id;
+    return { ...org, rows, templateId: (saved as { id: string }).id };
+  }
+
+  it.each([
+    [
+      'refused',
+      {
+        invalid: (row: Record<string, unknown>) =>
+          'LastName' in row && row.Id === contactId(1) ? 'A name of ours' : undefined,
+      },
+      'dataops:anonymize:response',
+      { failed: 1, notMasked: 1 },
+    ],
+    ['left without an answer', { soapSays: () => 'unread' }, 'dataops:error', { notMasked: 3 }],
+  ])('says the text it wrote of a record whose other values were %s', async (_, org, type, of) => {
+    const { rows, templateId } = await redacting('Description', org);
+
+    await send('dataops:anonymize', { ...scope, templateId }, 'run-half');
+
+    expect(rows[0].Description).not.toContain('person1@example.com');
+    expect(rows[0].LastName).toBe('Scoped1');
+    const { message, objects, wroteNothing } = last(type)?.payload ?? {};
+    expect(objects).toMatchObject([{ ...of, textsAlone: { records: 1, ids: [contactId(1)] } }]);
+    expect(message).toContain(
+      'still hold their original values' + (type === 'dataops:error' ? ' (Contact 3)' : ''),
+    );
+    expect(message).toContain(', but for the texts of 1 of them, redacted already.');
+    expect(wroteNothing).toBeUndefined();
+  });
+
+  it('makes none either of a record a text of which it redacts, whose update is held to the read of the text', async () => {
+    const { rows, feed, update, templateId } = await redacting();
 
     await send('dataops:anonymize', { ...scope, templateId }, 'run-text');
 

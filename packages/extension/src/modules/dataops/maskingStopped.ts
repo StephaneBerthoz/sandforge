@@ -16,6 +16,8 @@ import { whyCallFailed } from '../../core/common/whyCallFailed.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import { alreadyMaskedOf } from './maskingResume.js';
 import {
+  butForTheirTexts,
+  holdingTextsAlone,
   keptAValue,
   leftByObject,
   maskedNow,
@@ -59,6 +61,7 @@ function resumeOf(stoppedAt: MaskingCheckpoint): MaskingStopped['resume'] {
 /** What a masking of `org` did, however it ended: the records it masked whole apart from the others. */
 function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts {
   const butForAField = keptAValue(tallies);
+  const textsAlone = holdingTextsAlone(tallies);
   return {
     org,
     masked: maskedNow(tallies),
@@ -67,6 +70,7 @@ function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts 
       .filter((t) => notMasked(t) > 0)
       .map((t) => ({ objectApiName: t.objectApiName, records: notMasked(t) })),
     ...(butForAField > 0 ? { butForAField } : {}),
+    ...(textsAlone > 0 ? { textsAlone } : {}),
   };
 }
 
@@ -89,7 +93,7 @@ export function maskingStoppedSentence(reason: string, tallies: readonly Masking
   return (
     `${reason} — ${maskedWords(tallies)} before it stopped; ` +
     `${maskingTotals(tallies).recordsNotMasked} still hold their original values ` +
-    `(${leftByObject(tallies)}).`
+    `(${leftByObject(tallies)})${butForTheirTexts(tallies)}.`
   );
 }
 

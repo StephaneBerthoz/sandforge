@@ -87,6 +87,19 @@ describe('maskingStoppedOf', () => {
     expect(resumeOf({ rebuilt: true })).toEqual({ id, savedAt, rebuilt: true });
   });
 
+  it('says of the records it left those a text of which it had redacted', () => {
+    const half = { ...LEADS, textsAlone: { records: 200, ids: ['00Q000000000001AAA'] } };
+    const stopped = maskingStoppedOf(new Error('socket hang up'), [half], { org: 'DevSandbox' });
+    expect(stopped.textsAlone).toBe(200);
+    expect(maskingStoppedSentence('socket hang up', [half])).toContain(
+      '630 still hold their original values (Lead 630), but for the texts of 200 of them, ' +
+        'redacted already',
+    );
+    expect(
+      maskingStoppedOf(new Error('socket hang up'), [LEADS], { org: 'DevSandbox' }),
+    ).not.toHaveProperty('textsAlone');
+  });
+
   it('says with the resume the records the org would refuse again, and those it does not mask again', () => {
     const [lead] = STOPPED_AT.objects;
     const keepsAValue = { records: 3, fields: [] };

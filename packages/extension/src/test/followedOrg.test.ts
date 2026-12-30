@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { updateEnvelope } from '../core/connection/updateWithoutPost.js';
-import { followInFeed, rowsOfCall } from './followedOrg.js';
+import { followInFeed, rowsOfCall, type FollowedOptions } from './followedOrg.js';
 
 const ID = '003000000000001AAA';
 
 /** A contact, and a fake connection that holds it. */
-function org(options: { soap?: boolean } = {}) {
+function org(options: Partial<FollowedOptions> = {}) {
   const row: Record<string, unknown> = { Id: ID, FirstName: 'Ada', Phone: '1' };
   const conn: Record<string, unknown> = {
     describe: vi.fn(async (name: string) => ({ name, fields: [] })),
@@ -87,5 +87,23 @@ describe('followInFeed', () => {
     )._transport;
     expect(await transport.httpRequest({ body: '' })).toMatchObject({ statusCode: 500 });
     expect(followed.soapCalls).toHaveLength(1);
+  });
+
+  it('refuses one call, or cuts its answer, and a row its own rule does not take', async () => {
+    const says = ['SERVER_UNAVAILABLE', 'unread', undefined];
+    const { conn, row } = org({
+      soapSays: (call) => says[call - 1],
+      invalid: ({ FirstName }) => (FirstName === 'Lee' ? 'Not this one' : undefined),
+    });
+    const transport = (
+      conn as never as { _transport: { httpRequest: (r: object) => Promise<{ body: string }> } }
+    )._transport;
+    const body = updateEnvelope('Contact', [{ Id: ID, FirstName: 'Lee' }], { accessToken: 't' });
+    expect((await transport.httpRequest({ body })).body).toContain('sf:SERVER_UNAVAILABLE');
+    expect((await transport.httpRequest({ body })).body).toContain('<updateResponse/>');
+    expect((await transport.httpRequest({ body })).body).toContain(
+      '<message>Not this one</message><statusCode>FIELD_CUSTOM_VALIDATION_EXCEPTION',
+    );
+    expect(row.FirstName).toBe('Ada');
   });
 });

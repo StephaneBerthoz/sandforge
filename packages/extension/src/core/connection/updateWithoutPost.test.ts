@@ -533,6 +533,53 @@ describe('an update held to a date', () => {
     ]);
   });
 
+  describe('whose other fields did not follow', () => {
+    const rows = [
+      { Id: ID, Description: 'a', LastName: 'x' },
+      { Id: OTHER, Description: 'b', LastName: 'y' },
+    ];
+    /** The records whose text alone the update says it wrote, and what it answered or threw. */
+    const sending = async (soap: () => ReturnType<typeof xml>) => {
+      const { conn } = orgAnswering(soap, { refuses: [OTHER] });
+      const written: string[] = [];
+      const answer = await new UpdatesWithoutPost(conn, followed)
+        .update('Contact', rows, {
+          condition,
+          fields: new Set(['Description']),
+          written: (ids) => written.push(...ids),
+        })
+        .catch((err: unknown) => ({ err }));
+      return { written, answer };
+    };
+
+    it('says which records hold the first alone, before the others are sent', async () => {
+      const { written, answer } = await sending(() =>
+        updated(
+          '<result><errors><message>No digits</message><statusCode>' +
+            'FIELD_CUSTOM_VALIDATION_EXCEPTION</statusCode></errors><id xsi:nil="true"/>' +
+            '<success>false</success></result>',
+        ),
+      );
+      expect(answer).toMatchObject([
+        { success: false, errors: [{ message: 'No digits' }] },
+        { success: false, errors: [CHANGED_SINCE_REFUSAL] },
+      ]);
+      expect(written).toEqual([ID]);
+    });
+
+    it('refuses the records of a call that failed whole, and throws one that may have written', async () => {
+      const spent = await sending(() => fault('REQUEST_LIMIT_EXCEEDED', 'TotalRequests exceeded'));
+      expect(spent.answer).toMatchObject([
+        { success: false, errors: [{ statusCode: 'REQUEST_LIMIT_EXCEEDED' }] },
+        { success: false, errors: [CHANGED_SINCE_REFUSAL] },
+      ]);
+      expect(spent.written).toEqual([ID]);
+      const lost = await sending(() => xml(200, '<unread/>'));
+      expect(lost.answer).toMatchObject({ err: { code: ANSWER_NOT_READ } });
+      expect(lost.written).toEqual([ID]);
+    });
+  });
+
   it('is one call of an object the org does not follow', async () => {
     const { conn, sent } = orgAnswering(() => updated(saved(ID)));
     const updates = new UpdatesWithoutPost(conn, { ...followed, follows: async () => false });

@@ -82,6 +82,8 @@ export class MaskedTexts {
   private readonly texts: ReadonlySet<string>;
   /** When the rows about to be written were read: by this machine's measure of time, or on the org's clock. */
   private read: { began: number } | { from: string | undefined } = { from: undefined };
+  /** The records whose texts were written in a call of their own, and whose other values the org did not take since. */
+  private readonly textsAlone = new Set<string>();
 
   constructor(private readonly deps: MaskedTextsOf) {
     this.texts = new Set(
@@ -91,7 +93,24 @@ export class MaskedTexts {
 
   /** What an update held to `condition` is held for: its texts alone, every other value the run's own. */
   held(condition: WriteCondition | undefined): HeldUpdate | undefined {
-    return condition && { condition, fields: this.texts };
+    return (
+      condition && {
+        condition,
+        fields: this.texts,
+        written: (ids) => {
+          for (const id of ids) this.textsAlone.add(id);
+        },
+      }
+    );
+  }
+
+  /**
+   * Whether the record holds its texts as the run writes them, and its other
+   * values as they were: the org took the first in a call of their own, then
+   * refused the rest, or never answered.
+   */
+  holdsTextsAlone(id: unknown): boolean {
+    return this.textsAlone.has(String(id));
   }
 
   /** A read of rows begins: those written from now on are its. */
@@ -113,13 +132,20 @@ export class MaskedTexts {
    * redacted, and give the org's answer of each, in their order. A row masked
    * again holds, once this returns, what was last sent of it.
    *
-   * @param call - Sends one update, held to the condition it is given.
+   * @param sending - Sends one update, held to the condition it is given.
    * @throws What a call threw that may have written, or that answered none of the rows.
    */
   async send(
     rows: Row[],
-    call: (rows: Row[], condition?: WriteCondition) => Promise<UpdateAnswer[]>,
+    sending: (rows: Row[], condition?: WriteCondition) => Promise<UpdateAnswer[]>,
   ): Promise<UpdateAnswer[]> {
+    const call = async (some: Row[], condition?: WriteCondition): Promise<UpdateAnswer[]> => {
+      const answers = await sending(some, condition);
+      answers.forEach(({ success }, at) => {
+        if (success) this.textsAlone.delete(String(some[at]?.Id));
+      });
+      return answers;
+    };
     if (!rows.some((row) => Object.keys(row).some((field) => this.texts.has(field)))) {
       return call(rows);
     }

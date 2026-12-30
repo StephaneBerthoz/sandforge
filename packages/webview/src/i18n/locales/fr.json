@@ -302,6 +302,8 @@
       "left_other": "{{formatted}} gardent leurs valeurs d'origine ({{objects}}).",
       "butForAField_one": "{{formatted}} d'entre eux est masqué, à un champ près.",
       "butForAField_other": "{{formatted}} d'entre eux sont masqués, à un champ près.",
+      "textsAlone_one": "{{formatted}} d'entre eux a déjà son texte caviardé, ses autres valeurs telles qu'elles étaient.",
+      "textsAlone_other": "{{formatted}} d'entre eux ont déjà leur texte caviardé, leurs autres valeurs telles qu'elles étaient.",
       "duplicatesUnread": "Ce que les règles de duplication de l'org ont écrit pendant ce temps n'a pas pu être lu : cela y reste.",
       "duplicateSets_one": "Les règles de duplication de l'org ont écrit {{formatted}} ensemble d'enregistrements en double pendant ce temps : il y reste.",
       "duplicateSets_other": "Les règles de duplication de l'org ont écrit {{formatted}} ensembles d'enregistrements en double pendant ce temps : ils y restent.",
@@ -3774,6 +3776,7 @@
       "untried_other": "{{formatted}} enregistrements qui gardent leur valeur n'ont pas été essayés avec toutes les autres : une exécution cesse d'en essayer une que l'org a refusée à 200 enregistrements semblables. Masquez-les à part, par leurs Id : l'exécution les essaie toutes.",
       "refusedIds": "Refusés dans {{object}} : {{ids}}.",
       "keptIds": "Gardent une valeur dans {{object}} : {{ids}}.",
+      "textsAlone": "Leur texte déjà caviardé, leurs autres valeurs telles qu'elles étaient, dans {{object}} : {{ids}}.",
       "refusedAgain_one": "L'org refuserait encore {{formatted}} enregistrement {{object}} pour la même raison. Changez dans l'org ce qui le refuse puis reprenez, ou masquez-le avec une règle que l'org accepte.",
       "refusedAgain_other": "L'org refuserait encore {{formatted}} enregistrements {{object}} pour la même raison. Changez dans l'org ce qui les refuse puis reprenez, ou masquez-les avec une règle que l'org accepte."
     },

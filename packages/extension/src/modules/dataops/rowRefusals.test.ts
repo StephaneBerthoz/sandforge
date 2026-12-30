@@ -64,6 +64,9 @@ describe('wroteNothing', () => {
     expect(wroteNothing([{ masked: 1, unanswered: 0 }], undefined, undefined)).toEqual({});
     // A call whose answer never came may have written.
     expect(wroteNothing([{ masked: 0, unanswered: 200 }], undefined, undefined)).toEqual({});
+    // And a text it redacted of a record whose other values were refused is written.
+    const half = { ...refused[0], textsAlone: { records: 1, ids: ['a'] } };
+    expect(wroteNothing([half], undefined, undefined)).toEqual({});
   });
 
   it('says so of a resume only when the runs before it wrote nothing either', () => {

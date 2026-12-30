@@ -1286,6 +1286,13 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
        * the others of their object. Absent when there are none.
        */
       notAllowed?: ChangeNotAllowed;
+      /**
+       * Of `notMasked`, the records a text of which the run redacted, in a call
+       * of its own, before the org refused their other values or gave no
+       * answer: they hold that text masked, the rest as it was. The Ids are
+       * those of the first 2,000. Absent when there are none.
+       */
+      textsAlone?: { records: number; ids: string[] };
     }>;
     message: string;
     /** Why the org refused them, per object: the first ten, as it worded them. */

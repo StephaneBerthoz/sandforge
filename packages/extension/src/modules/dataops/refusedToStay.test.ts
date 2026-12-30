@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MaskingTally } from './maskingTally.js';
-import { comesAgain, noteRefused, refusedToStay, withRefusedToStay } from './refusedToStay.js';
+import {
+  comesAgain,
+  noteRefused,
+  noteTextsAlone,
+  refusedToStay,
+  withRefusedToStay,
+} from './refusedToStay.js';
 
 function tally(): MaskingTally {
   return {
@@ -85,6 +91,18 @@ describe('the records a resume would have refused again', () => {
       records: 3,
       codes: ['INVALID_OPERATION', 'INSUFFICIENT_ACCESS_OR_READONLY'],
       ids: ['0D5000000000001AAA', '0D5000000000003AAA'],
+    });
+  });
+
+  it('are told apart where a text of theirs was written, the first of them by their Ids', () => {
+    const of = tally();
+    noteTextsAlone(of, []);
+    expect(of.textsAlone).toBeUndefined();
+    noteTextsAlone(of, ['003000000000001AAA']);
+    noteTextsAlone(of, ['003000000000002AAA', '003000000000003AAA']);
+    expect(of.textsAlone).toEqual({
+      records: 3,
+      ids: ['003000000000001AAA', '003000000000002AAA', '003000000000003AAA'],
     });
   });
 

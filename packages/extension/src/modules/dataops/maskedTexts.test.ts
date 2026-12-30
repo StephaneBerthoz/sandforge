@@ -179,6 +179,27 @@ describe('MaskedTexts', () => {
     });
   });
 
+  it('knows the records whose texts alone the org took, until it takes the rest', async () => {
+    const { texts, rows } = run();
+    texts.reading();
+    let takes = false;
+    const apart = async (some: Row[], condition?: WriteCondition): Promise<UpdateAnswer[]> => {
+      texts.held(condition)?.written?.([caseId(1)]);
+      return some.map((row) => ({
+        id: String(row.Id),
+        success: takes || row.Id !== caseId(1),
+        errors: [],
+      }));
+    };
+
+    await texts.send(rows(), apart);
+    expect([1, 2].map((n) => texts.holdsTextsAlone(caseId(n)))).toEqual([true, false]);
+
+    takes = true;
+    await texts.send(rows(), apart);
+    expect(texts.holdsTextsAlone(caseId(1))).toBe(false);
+  });
+
   it('throws what a call threw that may have written, or answered nothing', async () => {
     const { texts, rows } = run();
     texts.reading();

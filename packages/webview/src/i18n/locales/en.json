@@ -302,6 +302,8 @@
       "left_other": "{{formatted}} keep their original values ({{objects}}).",
       "butForAField_one": "{{formatted}} of them is masked but for a field.",
       "butForAField_other": "{{formatted}} of them are masked but for a field.",
+      "textsAlone_one": "{{formatted}} of them has its text redacted already, its other values as they were.",
+      "textsAlone_other": "{{formatted}} of them have their text redacted already, their other values as they were.",
       "duplicatesUnread": "What the org's duplicate rules wrote meanwhile could not be read: it stays.",
       "duplicateSets_one": "The org's duplicate rules wrote {{formatted}} duplicate record set meanwhile: it stays.",
       "duplicateSets_other": "The org's duplicate rules wrote {{formatted}} duplicate record sets meanwhile: they stay.",
@@ -3774,6 +3776,7 @@
       "untried_other": "{{formatted}} records that keep their value were not tried with every other one: a run stops trying one that 200 records like them were refused. Mask these on their own, by their Ids, and the run tries them all.",
       "refusedIds": "Refused in {{object}}: {{ids}}.",
       "keptIds": "Still holding a value in {{object}}: {{ids}}.",
+      "textsAlone": "With their text redacted already, their other values as they were, in {{object}}: {{ids}}.",
       "refusedAgain_one": "The org would refuse {{formatted}} {{object}} record again for the same reason. Change in the org what refuses it, then resume, or mask it with a rule the org takes.",
       "refusedAgain_other": "The org would refuse {{formatted}} {{object}} records again for the same reason. Change in the org what refuses them, then resume, or mask them with a rule the org takes."
     },

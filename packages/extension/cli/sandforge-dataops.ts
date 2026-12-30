@@ -1050,6 +1050,8 @@ interface ResultObject {
   neverChanged?: number;
   /** Of those refused, the ones the org refused any change of, which no resume masks either. */
   notAllowed?: ChangeNotAllowed;
+  /** Of those still original, the ones whose texts alone the run redacted. */
+  textsAlone?: { records: number };
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -1118,6 +1120,7 @@ export function resultLines(
         (o.notAllowed
           ? `, ${o.notAllowed.records} of them refused under ${o.notAllowed.codes.join(', ')}`
           : '') +
+        (o.textsAlone ? `, ${o.textsAlone.records} of them with a text redacted` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +

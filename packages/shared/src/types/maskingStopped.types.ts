@@ -13,6 +13,8 @@ export interface MaskingCounts {
   left: Array<{ objectApiName: string; records: number }>;
   /** Of those, the records masked but for a field the org takes no other value in. Absent when none. */
   butForAField?: number;
+  /** Of those, the records a text of which was redacted, before the org refused the rest or gave no answer. */
+  textsAlone?: number;
   /** The org did not say what its duplicate rules wrote meanwhile, which stays. */
   duplicatesUnread?: true;
 }

@@ -84,6 +84,14 @@ describe('maskedValueLines', () => {
     ]);
   });
 
+  it('names the records the org refused whose text it had taken, redacted already', () => {
+    const half = { failed: 2, failedIds: ['a', 'b'], textsAlone: { records: 1, ids: ['a'] } };
+    expect(lines(contact(half))).toEqual([
+      'Refused in Contact: a, b.',
+      'With their text redacted already, their other values as they were, in Contact: a.',
+    ]);
+  });
+
   it('says nothing of an object the org took as its rules mask it', () => {
     expect(lines(contact({}))).toEqual([]);
   });
@@ -136,6 +144,7 @@ describe('maskedValueLines', () => {
       failedToStay: 2,
       keepAValue: 1,
       keepAValueIds: ['c'],
+      textsAlone: { records: 1, ids: ['a'] },
     });
     all.values?.push(value({ by: 'rule', kept: 3, untried: 1, methods: [] }));
     const told = (): string[] => [

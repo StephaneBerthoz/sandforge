@@ -2875,6 +2875,14 @@ describe('sandforge-dataops', () => {
       ).toContain('still original 2, 2 of them refused under INVALID_OPERATION');
     });
 
+    it('says per object how many of the records left have a text redacted', () => {
+      const contact = { objectApiName: 'Contact', total: 3, processed: 2, failed: 1, notMasked: 1 };
+      const half = { ...contact, textsAlone: { records: 1, ids: ['003000000000001AAA'] } };
+      expect(resultLines({ message: 'said', objects: [half] }, String)[1]).toMatch(
+        / refused 1 {2}still original 1, 1 of them with a text redacted$/,
+      );
+    });
+
     it('says per object how many records are masked but for a field', () => {
       const lines = resultLines(
         {

@@ -176,7 +176,12 @@ import {
   recognizedSinceSentence,
   type RecognizedSince,
 } from '../../modules/dataops/recognizedSince.js';
-import { fieldsToRestore, restoreDenied, rowToRestore, writesAField } from '../../modules/dataops/restoreFields.js';
+import {
+  fieldsToRestore,
+  restoreDenied,
+  rowToRestore,
+  writesAField,
+} from '../../modules/dataops/restoreFields.js';
 import { namesElsewhereOf } from '../../modules/dataops/namesElsewhere.js';
 import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
 import { LeftAsHeld } from '../../modules/dataops/leftAsHeld.js';
@@ -269,7 +274,11 @@ import {
   noteReadBack,
   takeUpKept,
 } from '../../modules/dataops/keptValues.js';
-import { noteRefused, withRefusedToStay } from '../../modules/dataops/refusedToStay.js';
+import {
+  noteRefused,
+  noteTextsAlone,
+  withRefusedToStay,
+} from '../../modules/dataops/refusedToStay.js';
 import {
   leftByObject,
   maskingAuditCounts,
@@ -7400,6 +7409,11 @@ export class DataOpsHandler implements DomainHandler {
               // may have reported the rows it saved: they are read for.
               if (whatTheWriteLeft(err) === 'may-have-written') {
                 tally.unanswered += batch.length;
+                const sent = batch.map((row) => String(row.Id));
+                noteTextsAlone(
+                  tally,
+                  sent.filter((id) => texts.holdsTextsAlone(id)),
+                );
                 onUnanswered(batch, kept.unanswered());
                 watch.wrote(
                   safeObj,
@@ -7434,11 +7448,15 @@ export class DataOpsHandler implements DomainHandler {
               if (again && typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
               refusals.add(safeObj, r.errors);
             });
-            // Its lines of field history are deleted once this write is over.
-            purge?.add(
-              safeObj,
-              answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
-            );
+            const halves = refusedIds.filter((id) => texts.holdsTextsAlone(id));
+            noteTextsAlone(tally, halves);
+            // Its lines of field history are deleted once this write is over;
+            // those of a record a text alone of which it wrote, by the resume
+            // that masks the rest: until then its posts are counted.
+            purge?.add(safeObj, [
+              ...answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
+              ...(purge.deletes ? [] : halves),
+            ]);
             keepWithProgress({ tally, progress });
             onAnswered(batch, refusedIds);
             journal?.answered(progress, batch, refusedIds);
