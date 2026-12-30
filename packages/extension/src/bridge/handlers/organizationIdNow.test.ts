@@ -3,6 +3,7 @@ import {
   organizationIdNowOf,
   organizationIdsNowOf,
   orgsNowOf,
+  refreshSeenAt,
   wroteToAnotherOrg,
   type OrgsAnswering,
 } from './organizationIdNow.js';
@@ -73,6 +74,20 @@ describe('orgsNowOf', () => {
   });
 });
 
+describe('refreshSeenAt', () => {
+  it('is when the sandbox was first seen as the org it answers as now, and nothing of one never refreshed', () => {
+    expect(refreshSeenAt(deps(NOW), 'tgt')).toBe(DETECTED);
+    expect(refreshSeenAt(deps(), 'tgt')).toBeUndefined();
+    expect(refreshSeenAt({ orgManager: deps().orgManager }, 'tgt')).toBeUndefined();
+    const twice = deps(NOW);
+    twice.sandboxRefreshes!.refreshesOf = () => [
+      { detectedAt: DETECTED, organizationId: NOW.slice(0, 15) },
+      { detectedAt: '2026-10-01T09:00:00.000Z', organizationId: SOURCE },
+    ];
+    expect(refreshSeenAt(twice, 'tgt')).toBe(DETECTED);
+  });
+});
+
 describe('wroteToAnotherOrg', () => {
   const BEFORE = '2026-11-01T09:00:00.000Z';
   const SINCE = '2026-11-12T09:00:00.000Z';
@@ -95,6 +110,24 @@ describe('wroteToAnotherOrg', () => {
     expect(wroteToAnotherOrg(deps(NOW), 'tgt', { keptId: REGISTERED, startedAt: SINCE })).toBe(
       false,
     );
+  });
+
+  it('goes by the id the panel knows it by too, once a new import gave its entry the Id it has now', () => {
+    const orgs = deps(NOW, NOW);
+    const of = (startedAt: string) =>
+      wroteToAnotherOrg(
+        {
+          orgManager: { getOrg: () => ({ orgId: NOW }) },
+          sandboxRefreshes: {
+            organizationIdOf: () => NOW,
+            refreshesOf: () => orgs.sandboxRefreshes!.refreshesOf!('tgt'),
+          },
+        },
+        REGISTERED,
+        { keptId: REGISTERED, startedAt },
+      );
+    expect(of(BEFORE)).toBe(true);
+    expect(of(SINCE)).toBe(false);
   });
 
   it('is not told when the run kept no Id, or the org says none', () => {

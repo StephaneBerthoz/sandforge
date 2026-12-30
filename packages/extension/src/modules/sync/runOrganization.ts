@@ -26,6 +26,34 @@ export function organizationIdOfRun(
 }
 
 /**
+ * Whether a run of the page wrote to the org its sandbox was before a refresh,
+ * whose records went with it: told by the Id the run kept (`keptId`).
+ *
+ * The registered Id says it alone of a run made since 1.96.0. An earlier
+ * version kept it, or none, of a run made once the sandbox had been seen
+ * refreshed too: such a file is told by when the run last wrote. Of a refresh
+ * no one dated, one that kept no Id is taken to have written to the org there
+ * is now: said gone, what it left there would go unsaid.
+ *
+ * @param writtenAt - When the run last wrote, on this machine's clock.
+ * @param org - The ids the panel registered the org under, the one it answers
+ *   as now, and when it was first seen to.
+ */
+export function wroteBeforeRefresh(
+  { keptId, writtenAt }: { keptId: string | undefined; writtenAt: string },
+  org: { registeredIds: readonly string[]; organizationId?: string; refreshedAt?: string },
+): boolean {
+  const { organizationId, refreshedAt } = org;
+  if (organizationId === undefined) return false;
+  const isKept = (id: string): boolean => keptId?.slice(0, 15) === id.slice(0, 15);
+  if (isKept(organizationId)) return false;
+  if (keptId !== undefined && !org.registeredIds.some(isKept)) return true;
+  return refreshedAt === undefined
+    ? keptId !== undefined
+    : Date.parse(writtenAt) < Date.parse(refreshedAt);
+}
+
+/**
  * An org as a run, or what is kept of one, names it: an alias, or the id the
  * page's registry knows it by, its Organization Id beside it where known. The
  * registry's id is the Organization Id the org was first registered with, and

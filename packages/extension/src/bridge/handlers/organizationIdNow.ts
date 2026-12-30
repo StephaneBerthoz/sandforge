@@ -10,6 +10,7 @@
 
 import { asId18 } from '../../core/common/salesforceId.js';
 import { ORGANIZATION_ID } from '../../modules/sync/replacedOrgs.js';
+import { wroteBeforeRefresh } from '../../modules/sync/runOrganization.js';
 
 /** Whether two Ids, of 15 or 18 characters, are one. */
 const sameId = (a: string, b: string): boolean => a.slice(0, 15) === b.slice(0, 15);
@@ -59,28 +60,41 @@ export function organizationIdsNowOf(
   };
 }
 
+/** When a sandbox was first seen as the org it answers as now; nothing of one never seen refreshed. */
+export function refreshSeenAt(deps: OrgsAnswering, orgId: string): string | undefined {
+  const now = organizationIdNowOf(deps, orgId);
+  return deps.sandboxRefreshes
+    ?.refreshesOf?.(orgId)
+    .find(
+      ({ organizationId }) =>
+        now !== undefined && organizationId !== undefined && sameId(organizationId, now),
+    )?.detectedAt;
+}
+
 /**
- * Whether a run begun at `startedAt`, which kept `keptId` as its org's, wrote
- * to another org than the one the registered entry answers with now: none of
- * what it wrote is there. Not told of an org whose Id is not known now.
- *
- * Before 1.96.0 a run kept the registry's Id, in a sandbox refreshed since it
- * was registered too: begun after the sandbox was seen to be another org, the
- * run that kept it is one of the org that answers now.
+ * Whether a run begun at `startedAt`, which kept `keptId` as the Id of one of
+ * its orgs, ran with another org than the one the registered entry answers
+ * with now (`wroteBeforeRefresh`): none of what it wrote is there, or it is
+ * not what it read. Not told of a run that kept no Id, nor of an org whose Id
+ * is not known now.
  */
 export function wroteToAnotherOrg(
   deps: OrgsAnswering,
   orgId: string,
   { keptId, startedAt }: { keptId: string | undefined; startedAt: string },
 ): boolean {
-  const now = organizationIdNowOf(deps, orgId);
-  if (keptId === undefined || now === undefined || sameId(keptId, now)) return false;
-  const registered = deps.orgManager.getOrg(orgId)?.orgId;
-  if (registered === undefined || !sameId(keptId, registered)) return true;
-  const answeredSince = deps.sandboxRefreshes
-    ?.refreshesOf?.(orgId)
-    .find(({ organizationId }) => organizationId !== undefined && sameId(organizationId, now));
-  return (
-    answeredSince === undefined || Date.parse(startedAt) < Date.parse(answeredSince.detectedAt)
+  if (keptId === undefined) return false;
+  const [organizationId, refreshedAt] = [
+    organizationIdNowOf(deps, orgId),
+    refreshSeenAt(deps, orgId),
+  ];
+  return wroteBeforeRefresh(
+    { keptId, writtenAt: startedAt },
+    {
+      // An org imported again once refreshed has its new Id under the id it was registered by.
+      registeredIds: [orgId, deps.orgManager.getOrg(orgId)?.orgId ?? orgId],
+      ...(organizationId !== undefined ? { organizationId } : {}),
+      ...(refreshedAt !== undefined ? { refreshedAt } : {}),
+    },
   );
 }

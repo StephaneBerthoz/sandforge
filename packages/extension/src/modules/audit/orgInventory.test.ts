@@ -18,7 +18,7 @@ import { A_THIRD_PID, ANOTHER_PID } from '../../test/otherProcesses.js';
 import { writtenBy1951 } from '../../test/writtenBy.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { REMOVAL_PLANS_FILE } from '../forge/ForgeRemovalPlanStore.js';
-import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
+import { nodeRunJournal, type ForgeRunResumeHead } from '../forge/ForgeRunJournal.js';
 import { lockForgeRun } from '../forge/ForgeRunLock.js';
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import { SasReferenceIdMappingStore } from '../frozendataset/SasReferenceIdMappingStore.js';
@@ -523,26 +523,180 @@ describe('readOrgInventory: a refreshed sandbox', () => {
     expect(leavesSome({ state: 'beforeRefresh' })).toBe(false);
   });
 
-  it('tells the panel’s runs apart by the Id their target answered with, and counts one that names the registered Id alone as left', async () => {
-    const created: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
-    const REGISTERED = '00D000000000007AAA';
-    const of = { targetOrgId: REGISTERED };
-    runFile(storage, 'seed-runs', 'now', { ...of, targetOrganizationId: ORG }, created);
-    runFile(storage, 'seed-runs', 'before', { ...of, targetOrganizationId: FORMER }, created);
-    runFile(storage, 'seed-runs', 'untold', of, created);
-    runFile(storage, 'sync-runs', 'twice', { ...of, targetOrganizationId: REGISTERED }, created);
-
-    const { rows } = await read(
-      { panelStorage: storage },
-      org({ panelIds: [REGISTERED], formerOrganizationIds: [REGISTERED, FORMER] }),
-    );
-
-    expect(Object.fromEntries(rows.map(({ runId, state }) => [runId, state]))).toEqual({
-      now: 'ended',
-      before: 'beforeRefresh',
-      untold: 'ended',
-      twice: 'ended',
+  /** The Id the sandbox was registered with, which names it in the panel after its refresh too. */
+  const REGISTERED = '00D000000000007AAA';
+  /** The sandbox as the panel knows it, refreshed twice since, the last time seen at `refreshedAt`. */
+  const refreshed = (refreshedAt?: string): InventoryOrg =>
+    org({
+      panelIds: [REGISTERED],
+      formerOrganizationIds: [REGISTERED, FORMER],
+      ...(refreshedAt !== undefined ? { refreshedAt } : {}),
     });
+  /** The fixtures' runs last wrote on 1 December at 10:00, their clones on the 2nd at 09:05. */
+  const REFRESHED_SINCE = '2026-12-03T08:00:00.000Z';
+  const REFRESHED_BEFORE = '2026-11-20T08:00:00.000Z';
+  const statesOf = ({ rows }: HeldInventory): Record<string, string> =>
+    Object.fromEntries(rows.map(({ runId, state }) => [runId, state]));
+
+  it.each(['seed-runs', 'sync-runs', 'autopilot-runs'] as const)(
+    'tells the panel’s runs of %s apart by the Id their target answered with, and by when they wrote where that is the registered one',
+    async (folder) => {
+      const created: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
+      const of = { targetOrgId: REGISTERED };
+      runFile(storage, folder, 'now', { ...of, targetOrganizationId: ORG }, created);
+      runFile(storage, folder, 'between', { ...of, targetOrganizationId: FORMER }, created);
+      runFile(storage, folder, 'first', { ...of, targetOrganizationId: REGISTERED }, created);
+      // A file of before 1.96.0, which names the registered Id alone.
+      runFile(storage, folder, 'untold', of, created);
+
+      // Made while the sandbox still answered with the Id it was registered
+      // with, the ordinary case, a run went with the first refresh.
+      const since = await read({ panelStorage: storage }, refreshed(REFRESHED_SINCE));
+      expect(statesOf(since)).toEqual({
+        now: 'ended',
+        between: 'beforeRefresh',
+        first: 'beforeRefresh',
+        untold: 'beforeRefresh',
+      });
+      expect(since.rows.find(({ runId }) => runId === 'first')?.takeBack).toEqual({
+        none: 'beforeRefresh',
+      });
+
+      // Before 1.96.0 a pipeline's run kept the registered Id after the refresh too.
+      expect(
+        statesOf(await read({ panelStorage: storage }, refreshed(REFRESHED_BEFORE))),
+      ).toMatchObject({ first: 'ended', untold: 'ended' });
+
+      // Of a refresh no one dated, the Id a file keeps is all there is to go by.
+      expect(statesOf(await read({ panelStorage: storage }, refreshed()))).toMatchObject({
+        now: 'ended',
+        first: 'beforeRefresh',
+        untold: 'ended',
+      });
+    },
+  );
+
+  it('dates a run by its last write, not by when it began or was stopped', async () => {
+    const of = { targetOrgId: REGISTERED };
+    const created: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
+    // A session the refresh cut off, stopped in the panel once the refresh had been seen.
+    runFile(storage, 'sync-runs', 'cut off', { ...of, realtime: true }, created);
+    // A run whose own connection showed the refresh, and which wrote after it.
+    runFile(storage, 'sync-runs', 'showed it', of, [], {
+      lines: [{ object: 'Account', created: [fakeId('001', 2)], at: '2026-12-01T10:04:00.000Z' }],
+    });
+
+    const seen = refreshed('2026-12-01T10:02:00.000Z');
+    expect(statesOf(await read({ panelStorage: storage }, seen))).toEqual({
+      'cut off': 'beforeRefresh',
+      'showed it': 'ended',
+    });
+  });
+
+  it('tells the panel’s clones apart by the Id their journal keeps, and by when they wrote', async () => {
+    const setUp = (targetSalesforceOrgId: string): ForgeRunResumeHead => ({
+      sourceOrgId: OTHER,
+      fingerprint: 'a'.repeat(64),
+      targetSalesforceOrgId,
+    });
+    const clone = async (id: string, wroteTo?: string, ended = true): Promise<void> => {
+      const setup = wroteTo !== undefined ? setUp(wroteTo) : undefined;
+      await cloneRan(storage, id, REGISTERED, [['Account', fakeId('001', 1)]], ended, setup);
+    };
+    const inHistory = (forgeId: string, over: object = {}): object => ({
+      forgeId,
+      targetOrgId: REGISTERED,
+      timestamp: '2026-12-02T09:05:00.000Z',
+      duration: 60_000,
+      status: 'success',
+      remapInJournal: true,
+      journalId: forgeId,
+      idRemapByObject: [{ objectApiName: 'Account', created: 1, linked: 0 }],
+      ...over,
+    });
+    for (const [id, wroteTo] of [
+      ['now', ORG],
+      ['between', FORMER],
+      ['first', REGISTERED],
+      ['plan of the first', REGISTERED],
+    ] as const) {
+      await clone(id, wroteTo);
+    }
+    await clone('closed first', REGISTERED, false);
+    await clone('closed now', ORG, false);
+    const history = [
+      inHistory('now'),
+      inHistory('between'),
+      inHistory('first'),
+      // One kept in the history alone, with no journal to say its org.
+      inHistory('no journal', {
+        journalId: undefined,
+        remapInJournal: undefined,
+        idRemapTable: { [fakeId('001', 901)]: fakeId('001', 3) },
+        idRemapCreated: [{ objectApiName: 'Account', sourceIds: [fakeId('001', 901)] }],
+        idRemapExisting: [],
+      }),
+    ] as unknown as ForgeExecutionResult[];
+    writeFileSync(
+      join(storage, 'forge-removal-plans.json'),
+      JSON.stringify({
+        version: 1,
+        plans: [
+          {
+            forgeId: 'plan of the first',
+            targetOrgId: REGISTERED,
+            timestamp: '2026-12-02T09:05:00.000Z',
+            duration: 1,
+            status: 'success',
+            objects: [],
+            linked: 0,
+            inJournal: {
+              journalId: 'plan of the first',
+              part: 0,
+              left: [{ objectApiName: 'Account', count: 1 }],
+            },
+          },
+        ],
+      }),
+    );
+    const listed = { panelStorage: storage, panelForgeHistory: history };
+
+    const since = await read(listed, refreshed(REFRESHED_SINCE));
+    expect(statesOf(since)).toEqual({
+      now: 'ended',
+      between: 'beforeRefresh',
+      first: 'beforeRefresh',
+      'no journal': 'beforeRefresh',
+      'plan of the first': 'beforeRefresh',
+      'closed first': 'beforeRefresh',
+      'closed now': 'unfinished',
+    });
+    for (const { state, takeBack } of since.rows) {
+      expect(takeBack).toEqual(
+        state === 'beforeRefresh' ? { none: 'beforeRefresh' } : { page: 'forge' },
+      );
+    }
+
+    // Begun since the refresh, by a version that kept the registered Id.
+    expect(statesOf(await read(listed, refreshed(REFRESHED_BEFORE)))).toEqual({
+      now: 'ended',
+      between: 'beforeRefresh',
+      first: 'ended',
+      'no journal': 'ended',
+      'plan of the first': 'ended',
+      'closed first': 'unfinished',
+      'closed now': 'unfinished',
+    });
+  });
+
+  it('names no Autopilot copy of before the refresh among those no store keeps', async () => {
+    const entry = autopilotEntry({ orgId: REGISTERED, orgAlias: 'TGT' });
+
+    const since = await read({ trail: [entry] }, refreshed('2026-12-04T08:00:00.000Z'));
+    const before = await read({ trail: [entry] }, refreshed(REFRESHED_BEFORE));
+
+    expect(since.notTracked).toEqual([]);
+    expect(before.notTracked).toHaveLength(1);
   });
 
   it('tells the Frozen loads of a sas by the org its files say they were into, whatever id names them', async () => {
@@ -557,6 +711,14 @@ describe('readOrgInventory: a refreshed sandbox', () => {
     frozenLoad(sas, FORMER, made, {}, FORMER);
     const panel = await read({}, org({ panelIds: [FORMER], formerOrganizationIds: [FORMER] }));
     expect(panel.rows).toMatchObject([{ kind: 'frozen', state: 'beforeRefresh' }]);
+  });
+
+  it('offers the page for a load of the command line into a refreshed sandbox, whose file the page finds', async () => {
+    frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 1) }, {}, ORG);
+
+    const { rows } = await read({}, org({ panelIds: [FORMER], formerOrganizationIds: [FORMER] }));
+
+    expect(rows).toMatchObject([{ kind: 'frozen', state: 'ended', takeBack: { page: 'frozen' } }]);
   });
 });
 

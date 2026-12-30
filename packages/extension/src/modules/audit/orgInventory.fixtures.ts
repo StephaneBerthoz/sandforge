@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { journalRemovalPlan, runKey } from '../forge/cloneRunRemovals.js';
-import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
+import { nodeRunJournal, type ForgeRunResumeHead } from '../forge/ForgeRunJournal.js';
 
 /** An id shaped as the org gives one, of a key prefix. */
 export const fakeId = (prefix: string, n: number): string =>
@@ -91,17 +91,18 @@ export function savedConfigFolder(dir: string, configIds: readonly string[]): vo
   writeFileSync(join(dir, 'configStore.json'), JSON.stringify(entries));
 }
 
-/** A clone's journal under `root`, the records it created, and its end. */
+/** A clone's journal under `root`, the records it created, its end, and what it was set up with. */
 export async function cloneRan(
   root: string,
   journalId: string,
   target: string,
   created: Array<[string, string]>,
   ended = true,
+  setup?: ForgeRunResumeHead,
 ): Promise<string> {
   const journals = nodeRunJournal(root);
   const from = new Date('2026-12-02T09:00:00.000Z');
-  await journals.begin(journalId, target, from);
+  await journals.begin(journalId, target, from, setup);
   const store = journals.open(journalId);
   store.beginPart(from);
   for (const [objectApiName, id] of created) {

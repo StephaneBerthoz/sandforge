@@ -8,6 +8,7 @@ import {
   sameOrg,
   sameSourceOrg,
   withSourcesBefore,
+  wroteBeforeRefresh,
 } from './runOrganization.js';
 
 const ORG = '00D000000000001AAA';
@@ -162,5 +163,42 @@ describe('whether two runs went between the same two orgs', () => {
       targetOrganizationId: target,
     });
     expect(idsBesideNames({ target: undefined })).toEqual({});
+  });
+});
+
+describe('whether a run of the page wrote to the org its sandbox was before a refresh', () => {
+  const REGISTERED = '00D000000000002AAA';
+  const BETWEEN = '00D000000000003AAA';
+  const [BEFORE, SEEN, SINCE] = [
+    '2026-11-01T09:00:00.000Z',
+    '2026-11-10T09:00:00.000Z',
+    '2026-11-12T09:00:00.000Z',
+  ];
+  const now = { registeredIds: [REGISTERED], organizationId: ORG, refreshedAt: SEEN };
+  const undated = { registeredIds: [REGISTERED], organizationId: ORG };
+
+  it('goes by the Id its file keeps, when that is not the registered one', () => {
+    expect(wroteBeforeRefresh({ keptId: BETWEEN, writtenAt: SINCE }, now)).toBe(true);
+    expect(wroteBeforeRefresh({ keptId: ORG.slice(0, 15), writtenAt: BEFORE }, now)).toBe(false);
+  });
+
+  it('goes by when it wrote, of a file that keeps the registered Id or none', () => {
+    for (const keptId of [REGISTERED, REGISTERED.slice(0, 15), undefined]) {
+      expect(wroteBeforeRefresh({ keptId, writtenAt: BEFORE }, now)).toBe(true);
+      expect(wroteBeforeRefresh({ keptId, writtenAt: SINCE }, now)).toBe(false);
+    }
+  });
+
+  it('goes by the registered Id alone of a refresh no one dated, and says no of a file that keeps none', () => {
+    expect(wroteBeforeRefresh({ keptId: REGISTERED, writtenAt: SINCE }, undated)).toBe(true);
+    expect(wroteBeforeRefresh({ keptId: undefined, writtenAt: BEFORE }, undated)).toBe(false);
+  });
+
+  it('is no of an org never seen to be another, or that does not say its Id', () => {
+    const same = { registeredIds: [ORG], organizationId: ORG };
+    expect(wroteBeforeRefresh({ keptId: ORG, writtenAt: BEFORE }, same)).toBe(false);
+    expect(
+      wroteBeforeRefresh({ keptId: REGISTERED, writtenAt: BEFORE }, { registeredIds: [] }),
+    ).toBe(false);
   });
 });

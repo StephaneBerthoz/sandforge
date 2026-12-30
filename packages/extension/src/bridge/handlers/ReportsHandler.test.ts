@@ -708,6 +708,8 @@ describe('ReportsHandler — in this org', () => {
     registryId: string,
     over: {
       refreshedTo?: string;
+      /** When the refresh was seen. */
+      refreshedAt?: string;
       connect?: () => Promise<{
         query: (
           soql: string,
@@ -736,8 +738,14 @@ describe('ReportsHandler — in this org', () => {
       ...(over.refreshedTo !== undefined
         ? {
             sandboxRefreshes: {
+              organizationIdOf: (id: string) =>
+                id === registryId ? (over.refreshedTo as string) : undefined,
               organizationIdsOf: (id: string) =>
                 id === registryId ? [over.refreshedTo as string, registryId] : [],
+              refreshesOf: () =>
+                over.refreshedAt !== undefined
+                  ? [{ detectedAt: over.refreshedAt, organizationId: over.refreshedTo }]
+                  : [],
             },
           }
         : {}),
@@ -859,6 +867,33 @@ describe('ReportsHandler — in this org', () => {
         ['after', 'ended'],
       ]),
     );
+  });
+
+  it('files the page’s own runs of before a refresh as gone with it, those of an earlier version too', async () => {
+    const panel = join(dir, 'storage');
+    const contact: Array<[string, string[]]> = [['Contact', [fakeId('003', 1)]]];
+    const of = { targetOrgId: BEFORE };
+    runFile(panel, 'seed-runs', 'before', { ...of, targetOrganizationId: BEFORE }, contact);
+    runFile(panel, 'sync-runs', 'older', of, contact);
+    runFile(panel, 'sync-runs', 'after', { ...of, targetOrganizationId: ORG }, contact);
+    // The runs last wrote on 1 December.
+    const states = async (refreshedAt: string): Promise<Record<string, string>> => {
+      const { handler, posted } = windowOf(BEFORE, { refreshedTo: ORG, refreshedAt });
+      await handler.handle(ask('reports:inventory', { orgId: BEFORE }));
+      const { inventory } = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
+      return Object.fromEntries(inventory.rows.map((row) => [row.runId, row.state]));
+    };
+
+    expect(await states('2026-12-02T08:00:00.000Z')).toEqual({
+      before: 'beforeRefresh',
+      older: 'beforeRefresh',
+      after: 'ended',
+    });
+    expect(await states('2026-11-02T08:00:00.000Z')).toEqual({
+      before: 'ended',
+      older: 'ended',
+      after: 'ended',
+    });
   });
 
   it('recounts on asking alone, within the budget asked', async () => {

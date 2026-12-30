@@ -11,6 +11,7 @@ import { aliasWordOf, leftOutAsEmptyTable, objectsBeyondTheGraph } from '@sandfo
 
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError } from './HandlerTypes.js';
+import { refreshSeenAt } from './organizationIdNow.js';
 import {
   reportsAuditPayloadSchema,
   reportsInventoryPayloadSchema,
@@ -263,12 +264,14 @@ export class ReportsHandler implements DomainHandler {
     };
     const refreshed = this.deps.sandboxRefreshes?.organizationIdsOf(orgId) ?? [];
     const current = refreshed[0] ?? org.orgId;
+    const refreshedAt = refreshSeenAt(sources, orgId);
     const inventoryOrg: InventoryOrg = {
       panelIds: [orgId],
       ...(ORGANIZATION_ID.test(current) ? { organizationId: current } : {}),
       formerOrganizationIds: auditOrgKeysOf(orgId, sources).filter(
         (key) => ORGANIZATION_ID.test(key) && !sameAuditOrg(key, current),
       ),
+      ...(refreshedAt !== undefined ? { refreshedAt } : {}),
       names: [org.alias, org.username].filter(
         (name): name is string => name !== undefined && name !== '',
       ),

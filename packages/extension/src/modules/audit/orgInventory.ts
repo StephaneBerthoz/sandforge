@@ -115,6 +115,7 @@ import {
 } from '../sync/runWriter.js';
 import { sasMarkOf } from '../frozendataset/otherSasLoads.js';
 import { organizationIdOfSasKey } from '../frozendataset/sasOrgKey.js';
+import { wroteBeforeRefresh } from '../sync/runOrganization.js';
 import { UsersRunStore, type UsersRunRecord } from '../users/usersRunStore.js';
 import { sameAuditOrg } from './auditOrgKeys.js';
 import { loadsElsewhere } from './loadsElsewhere.js';
@@ -127,6 +128,8 @@ export interface InventoryOrg {
   organizationId?: string;
   /** The Organization Ids it answered as before a refresh of the sandbox. */
   formerOrganizationIds: readonly string[];
+  /** When a refreshed sandbox was first seen to answer as it does now, where the panel saw it. */
+  refreshedAt?: string;
   /** The names a command line filed its runs under before files named the Organization Id: an alias, a username. */
   names: readonly string[];
   /** What the lines to copy name the org by: its own alias, or `<alias>`, never a username. */
@@ -204,16 +207,27 @@ function byPanelId(org: InventoryOrg, id: string): boolean {
 }
 
 /**
- * The org of a run file of the panel: the one registered under the id it was
- * given, as it is now, or as it was before a refresh, when the file names the
- * Organization Id it had. One that names the registered id alone may be of
- * either, and counts as the org's.
+ * The org of a run the panel filed under `targetOrgId`: the one registered
+ * under that id, as it is now, or as it was before a refresh
+ * (`wroteBeforeRefresh`).
+ *
+ * @param kept - The Organization Id the run kept of it, and when it last wrote.
  */
-function panelRunOf(org: InventoryOrg, run: SyncRunKept): Matched {
-  if (!byPanelId(org, run.targetOrgId)) return undefined;
-  const { targetOrganizationId: wroteTo } = run;
-  if (wroteTo === undefined || byPanelId(org, wroteTo)) return 'now';
-  return byOrganizationId(org, wroteTo) ?? 'now';
+function panelRunOf(
+  org: InventoryOrg,
+  targetOrgId: string,
+  kept: { keptId: string | undefined; writtenAt: string },
+): Matched {
+  if (!byPanelId(org, targetOrgId)) return undefined;
+  return wroteBeforeRefresh(kept, { ...org, registeredIds: org.panelIds }) ? 'before' : 'now';
+}
+
+/** The org of a run file of the panel: see {@link panelRunOf}. */
+function panelFileOf(org: InventoryOrg, run: SyncRunKept): Matched {
+  // Its last write, not its end: a session a refresh cut off ends once someone stops it.
+  const { targetOrganizationId: keptId, lastOwnWriteAt, lastWriteAt, lastWrittenAt } = run;
+  const writtenAt = lastOwnWriteAt ?? lastWriteAt ?? lastWrittenAt ?? run.startedAt;
+  return panelRunOf(org, run.targetOrgId, { keptId, writtenAt });
 }
 
 /**
@@ -617,7 +631,7 @@ async function runFileRows(
   ] as const) {
     for (const run of await runFilesIn(root, dir, dir, unread)) {
       if (module === 'autopilot') context.autopilotKept.add(run.runId);
-      const matched = panel ? panelRunOf(org, run) : cliRunOf(org, run);
+      const matched = panel ? panelFileOf(org, run) : cliRunOf(org, run);
       if (matched === undefined) continue;
       const file = join(root, dir, `${run.runId.replace(/[^A-Za-z0-9_-]/g, '_')}.ndjson`);
       const row = runFileRow(run, file, matched, panel, module, context);
@@ -809,24 +823,46 @@ async function panelForgeRows(
       return [];
     }
   };
-  const row = (
+  /** Whether a clone wrote to the org as it is now, or as it was before a refresh, its journal saying which. */
+  const wroteBefore = async (
+    targetOrgId: string,
+    journalId: string | undefined,
+    writtenAt: string,
+  ): Promise<boolean> => {
+    // The heads are read for a refreshed sandbox alone: any other has one org to have written to.
+    if (org.formerOrganizationIds.length === 0) return false;
+    const head =
+      journalId !== undefined && present.has(journalId)
+        ? await journals.head(journalId)
+        : undefined;
+    const keptId = head?.resume?.targetSalesforceOrgId;
+    return panelRunOf(org, targetOrgId, { keptId, writtenAt }) === 'before';
+  };
+  const row = async (
     of: Pick<
       ForgeExecutionResult,
       'forgeId' | 'timestamp' | 'duration' | 'writtenBetween' | 'status' | 'interrupted'
-    >,
+    > & { targetOrgId: string },
     counts: Array<{ objectApiName: string; count: number }>,
     records: ForgeRunObjectRecords[] | undefined,
     journalId: string | undefined,
     relationsLeft: number,
-  ): void => {
+  ): Promise<void> => {
+    // One a closed window left is dated in the history by when its part began.
+    const endedAt =
+      (of.interrupted && journalId !== undefined
+        ? lastWroteAt(journals.pathOf(journalId), journals)
+        : undefined) ?? of.timestamp;
+    const before = await wroteBefore(of.targetOrgId, journalId, endedAt);
     const objects = counts
       .filter(({ count }) => count > 0)
       .map(({ objectApiName, count }) => ({ objectApiName, left: count }));
-    const open = journalId !== undefined && of.status !== 'success' ? openOf(journalId) : [];
+    const open =
+      journalId !== undefined && of.status !== 'success' && !before ? openOf(journalId) : [];
     if (objects.length === 0 && open.length === 0 && relationsLeft === 0) return;
     const began = Date.parse(of.timestamp) - (of.duration || 0);
     // A run of the history taken up again writes on, in its journal.
-    const running = atWork(journalId);
+    const running = !before && atWork(journalId);
     rows.push({
       kind: 'forge',
       module: 'forge',
@@ -834,32 +870,36 @@ async function panelForgeRows(
       runId: of.forgeId,
       startedAt: Number.isFinite(began) ? new Date(began).toISOString() : of.timestamp,
       ...(running || of.interrupted ? {} : { endedAt: of.timestamp }),
-      state: running ? 'running' : of.interrupted ? 'unfinished' : 'ended',
+      state: before
+        ? 'beforeRefresh'
+        : running
+          ? 'running'
+          : of.interrupted
+            ? 'unfinished'
+            : 'ended',
       objects,
       ...(relationsLeft > 0 ? { relationsLeft } : {}),
       ...(running ? {} : openCallsOnRow(open)),
-      takeBack: running ? { none: 'running' } : { page: 'forge' },
+      takeBack: before
+        ? { none: 'beforeRefresh' }
+        : running
+          ? { none: 'running' }
+          : { page: 'forge' },
       ids: records ? objectsOf(records).ids : new Map(),
       until: of.writtenBetween
         ? { at: of.writtenBetween.last, clock: 'org' }
-        : {
-            // One a closed window left is dated in the history by when its part began.
-            at:
-              (of.interrupted && journalId !== undefined
-                ? lastWroteAt(journals.pathOf(journalId), journals)
-                : undefined) ?? of.timestamp,
-            clock: 'machine',
-          },
+        : { at: endedAt, clock: 'machine' },
     });
   };
   for (const entry of history) {
-    if (entry.targetOrgId === undefined || !byPanelId(org, entry.targetOrgId)) continue;
+    const { targetOrgId } = entry;
+    if (targetOrgId === undefined || !byPanelId(org, targetOrgId)) continue;
     listed.add(entry.forgeId);
     if (entry.journalId) listed.add(entry.journalId);
     const journalGone = entry.remapInJournal && !(entry.journalId && present.has(entry.journalId));
     const counted = { ...entry, ...(journalGone ? { journalGone: true as const } : {}) };
-    row(
-      entry,
+    await row(
+      { ...entry, targetOrgId },
       forgeRunCountsLeft(counted).map(({ objectApiName, count }) => ({ objectApiName, count })),
       entry.remapInJournal ? undefined : forgeRunRecordsLeft(entry),
       entry.journalId,
@@ -872,7 +912,7 @@ async function panelForgeRows(
     if (plan.inJournal) listed.add(plan.inJournal.journalId);
     const journalGone = plan.inJournal !== undefined && !present.has(plan.inJournal.journalId);
     const counted = { ...plan, ...(journalGone ? { journalGone: true as const } : {}) };
-    row(
+    await row(
       plan,
       forgeRemovalPlanCountsLeft(counted),
       plan.inJournal ? undefined : forgeRemovalPlanLeft(plan),
@@ -889,26 +929,30 @@ async function panelForgeRows(
     for (const read of left) {
       if (listed.has(read.journalId) || !byPanelId(org, read.targetOrgId)) continue;
       const { objects, ids } = objectsOf(withUnattributed(read.created, read.unattributed));
-      const open = cloneCallsOpen(journals.pathOf(read.journalId));
+      const wroteAt = lastWroteAt(journals.pathOf(read.journalId), journals) ?? read.partStartedAt;
+      const keptId = read.resume?.targetSalesforceOrgId;
+      const before = panelRunOf(org, read.targetOrgId, { keptId, writtenAt: wroteAt }) === 'before';
+      const open = before ? [] : cloneCallsOpen(journals.pathOf(read.journalId));
       const relationsLeft = relationsLeftOf(read);
       if (objects.length === 0 && open.length === 0 && relationsLeft === 0) continue;
-      const running = atWork(read.journalId);
+      const running = !before && atWork(read.journalId);
       rows.push({
         kind: 'forge',
         module: 'forge',
         surface: 'panel',
         runId: read.journalId,
         startedAt: read.startedAt,
-        state: running ? 'running' : 'unfinished',
+        state: before ? 'beforeRefresh' : running ? 'running' : 'unfinished',
         objects,
         ...(relationsLeft > 0 ? { relationsLeft } : {}),
         ...(running ? {} : openCallsOnRow(open)),
-        takeBack: running ? { none: 'running' } : { page: 'forge' },
+        takeBack: before
+          ? { none: 'beforeRefresh' }
+          : running
+            ? { none: 'running' }
+            : { page: 'forge' },
         ids,
-        until: {
-          at: lastWroteAt(journals.pathOf(read.journalId), journals) ?? read.partStartedAt,
-          clock: 'machine',
-        },
+        until: { at: wroteAt, clock: 'machine' },
       });
     }
   } catch (err: unknown) {
@@ -1008,7 +1052,8 @@ async function frozenRows(
         state === 'beforeRefresh'
           ? { none: 'beforeRefresh' }
           : {
-              ...(byPanelId(org, key) ? { page: 'frozen' as const } : {}),
+              // The page finds the loads of a command line by their org too (`sasFilesOf`).
+              ...(org.panelIds.length > 0 ? { page: 'frozen' as const } : {}),
               ...(command ? loadTakeBack(resolve(sasDir), org.lineAlias) : {}),
             };
       for (const load of loads) {
@@ -1588,12 +1633,12 @@ async function muteRows(
   return rows;
 }
 
-/** Whether an entry names the org as it is now by its id. */
+/** Whether an entry names the org as it is now by its id: the panel's names a refreshed sandbox by the same id since. */
 function ofTheOrg(entry: AuditLogEntry, org: InventoryOrg): boolean {
-  return (
-    entry.orgId !== undefined &&
-    (byPanelId(org, entry.orgId) || byOrganizationId(org, entry.orgId) === 'now')
-  );
+  const { orgId, timestamp: writtenAt } = entry;
+  if (orgId === undefined) return false;
+  if (byOrganizationId(org, orgId) === 'now') return true;
+  return panelRunOf(org, orgId, { keptId: undefined, writtenAt }) === 'now';
 }
 
 /**
@@ -1624,7 +1669,7 @@ function notTrackedOf(
     if (entry.action !== 'autopilot_execute' || entry.outcome === 'stopped') return [];
     if (entry.operationId !== undefined && autopilotKept.has(entry.operationId)) return [];
     const left = autopilotDropped.get(entry.operationId ?? '');
-    if (!ofTheOrg(entry, org) && !byName(org, entry.orgAlias)) return [];
+    if (!wroteTo(entry, org)) return [];
     const objects = (entry.objects ?? [])
       .filter(({ created = 0, objectApiName }) => created > 0 && left?.has(objectApiName) !== false)
       .map((object) => ({ objectApiName: object.objectApiName, created: object.created ?? 0 }));
