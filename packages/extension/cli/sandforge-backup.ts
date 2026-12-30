@@ -877,6 +877,8 @@ async function handlerOf(
     // with one, and a message with no id settles nothing on the other side.
     nextId: () => `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   } as never);
+  // What it says names this command's flags, not the page's boxes and buttons.
+  handler.setOnCommandLine(true);
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named: a nightly snapshot removed the values a run had written
   // over, which its removal then could not put back, with one log line.

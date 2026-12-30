@@ -270,7 +270,8 @@ describe('the mode everything asked of a pipeline by the variable', () => {
       'Sync "As held": personal data copied as the source holds it, but for emails and phone ' +
         'numbers unless kept: its configuration says anonymize: false, which ' +
         'SANDFORGE_ANONYMIZATION does not change. To have it anonymized, tick it under Options ' +
-        'on the Sync page, save, and export the pipeline again.',
+        'on the Sync page, save, and export the pipeline again, or set anonymize to true in its ' +
+        'configuration in this file.',
       'Anonymize "Mask": masked with the template the step names, which SANDFORGE_ANONYMIZATION ' +
         'does not change.',
     ]);
@@ -294,7 +295,8 @@ describe('the mode everything asked of a pipeline by the variable', () => {
           'file cannot be anonymized, its content and its name go as the source holds them.',
         wayOut:
           'Accept under Options on the Sync page that the files are copied as they are, or turn ' +
-          'the copy off, save, and export the pipeline again.',
+          'the copy off, save, and export the pipeline again; or in this file, set ' +
+          "files.acceptedAsIs to true in the Sync's configuration.",
       },
     ]);
     expect(world.env.records('Account')).toHaveLength(2);

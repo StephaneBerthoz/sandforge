@@ -774,7 +774,8 @@ const SENTENCES: readonly Wording[] = [
   wording(
     'syncNotes.filesUnhung',
     '{{count}} of them hang on records this run does not read: a run that reads their object ' +
-      'whole copies them again (Run full next time, on the Saved tab).',
+      'whole copies them again ([Run full next time, on the Saved tab|"Run full next time" ' +
+      'beside the configuration, or its mode set to full]).',
   ),
   wording(
     'syncNotes.filesPastRun',

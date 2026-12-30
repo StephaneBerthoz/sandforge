@@ -588,8 +588,9 @@ describe('unwritableRefusal', () => {
     );
 
     expect(said).toContain(
-      'Where TGT has not Invoice__c, Compare deploys it from the source: tick Data Model, ' +
-        'compare, then Deploy from Diff. Nothing was written.',
+      'Where TGT has not Invoice__c, Compare deploys it from the source: on its page, tick Data ' +
+        'Model, compare, then Deploy from Diff; on a command line, sandforge compare --source ' +
+        '<alias> --target <alias> --deploy CustomObject:Invoice__c. Nothing was written.',
     );
   });
 

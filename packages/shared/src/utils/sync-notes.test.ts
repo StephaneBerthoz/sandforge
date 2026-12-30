@@ -96,6 +96,18 @@ describe('syncNoteWords', () => {
     expect(syncNoteWords(notDescribed(''))?.[0].params).toEqual({ object: 'Case', why: '' });
   });
 
+  it.each([
+    '(Run full next time, on the Saved tab)',
+    '("Run full next time" beside the configuration, or its mode set to full)',
+  ])('tells a note of files a run kept in the history as one of today: %s', (how) => {
+    expect(
+      syncNoteWords(
+        '3 of them hang on records this run does not read: a run that reads their object whole ' +
+          `copies them again ${how}.`,
+      ),
+    ).toEqual([{ key: `${NOTES}.filesUnhung`, params: { count: 3 } }]);
+  });
+
   it('gives nothing for a note no wording recognizes, whole or in part', () => {
     expect(syncNoteWords('INVALID_FIELD: No such column')).toBeUndefined();
     expect(syncNoteWords('')).toBeUndefined();

@@ -34,7 +34,7 @@ describe('conflictsSettledLines', () => {
 
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('stays as it was, personal data perhaps included');
-    expect(lines[1]).toContain('Run full next time');
+    expect(lines[1]).toContain('its mode set to full');
     // Nor does a refresh of the target, which is why it was read whole first, silence it.
     expect(
       conflictsSettledLines({

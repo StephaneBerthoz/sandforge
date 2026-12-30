@@ -307,7 +307,10 @@ export function saidOfMasking(
   return `Every slice is back, but ${asks}: ${why.join('; ')}. ${again}.${unwritable}${before}`;
 }
 
-/** Which records of the slices put back before lack a value the org refused, and what says why. */
+/**
+ * Which records of the slices put back before lack a value, refused by the org
+ * or of a field this user may not write, and what says why.
+ */
 function saidOfRefusedBefore(
   { of }: MaskingLeft,
   parts: RestoredInParts | undefined,
@@ -318,8 +321,8 @@ function saidOfRefusedBefore(
   const named = lacking.map(([field, ids]) => `${field}: ${idsNamed(ids)}`).join('; ');
   const again = onCommandLine ? `--restore ${of}` : 'A restore of the whole set';
   return (
-    ` In the slices put back before, the org refused ${named}. ${again} tries them again, ` +
-    "and gives the org's reason."
+    ` Of the slices put back before, the org does not hold every value kept: ${named}. ` +
+    `${again} tries them again, and gives the reason.`
   );
 }
 

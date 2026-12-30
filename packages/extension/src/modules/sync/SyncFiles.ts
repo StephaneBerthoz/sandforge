@@ -669,7 +669,8 @@ export const FILE_NOTES = {
     'or by a sandbox refresh: they count as not copied yet.',
   unhung: (files: number): string =>
     `${files} of them hang on records this run does not read: a run that reads ` +
-    'their object whole copies them again (Run full next time, on the Saved tab).',
+    'their object whole copies them again ("Run full next time" beside the configuration, or ' +
+    'its mode set to full).',
   pastRun: (files: number, maxRunMB: number): string =>
     `${files} file(s) past the ${maxRunMB} MB a run copies were not copied: the next run ` +
     'copies them.',

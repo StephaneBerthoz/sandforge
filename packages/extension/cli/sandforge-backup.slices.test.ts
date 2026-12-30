@@ -41,6 +41,7 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { main, parseArgs, snapshotTaken, wheresOf } from './sandforge-backup.js';
+import { main as dataops } from './sandforge-dataops.js';
 import { typedWord } from './invocation.js';
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
@@ -437,6 +438,68 @@ describe('sandforge-backup in slices and filtered', () => {
       expect(await run(undefined, '--org', 'OTHER', '--delete', setId)).toBe(1);
       expect(stderr).toContain(`No snapshot or set ${setId} of OTHER in ${store}`);
       expect(sets()).toHaveLength(1);
+    });
+
+    describe('of a masking', () => {
+      const PANEL = /\b(?:tick(?:ed|ing)?|click|box|button|tab|panel)\b/i;
+      const MASK = [
+        ...['anonymize', '--org', 'ORG', '--object', 'Contact', '--template', 'tpl-gdpr-standard'],
+        '--yes',
+      ];
+      const people = (): SlicedOrg =>
+        new SlicedOrg(
+          contactsOf(5).map((row, i) => ({
+            ...row,
+            FirstName: `First${i + 1}`,
+            Email: `person${i + 1}@example.com`,
+            Phone: '+33 1 00 00 00',
+            MailingStreet: `${i + 1} rue Example`,
+            MailingCity: 'Example City',
+            MailingPostalCode: '75000',
+            Birthdate: '1980-01-01',
+          })),
+        );
+      /** A masking of the command that masks, in the same store: what it printed. */
+      const mask = async (org: SlicedOrg, ...more: string[]): Promise<string> => {
+        stdout = '';
+        stderr = '';
+        vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+        await dataops(argv(...MASK, '--store', store, ...more));
+        return stdout + stderr;
+      };
+      afterEach(() => rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true }));
+
+      it('names the flag that lets a rewind go on, not a box of the panel, once a value of it is left', async () => {
+        const org = people();
+        const taken = await mask(org);
+        const snapshotId = /--restore (\S+)/.exec(taken)?.[1] ?? '';
+        const message = 'Email: invalid email address: person3@example.com';
+        const refusal = { statusCode: 'INVALID_EMAIL_ADDRESS', message };
+        org.notTaken.set('Email', { value: 'person3@example.com', ...refusal });
+
+        expect(await run(org, '--org', 'ORG', '--restore', snapshotId, '--yes')).toBe(3);
+
+        expect(org.row(idOf(1))?.Email).toBe('person1@example.com');
+        expect(stdout + stderr).toContain(
+          '--accept-unmask lets a rewind, an undo or a replay go on',
+        );
+        expect(stdout + stderr).not.toMatch(PANEL);
+      });
+
+      it('names the lines that end a set still open, which its own line is not', async () => {
+        const org = people();
+        org.refuse.set(idOf(2), 'Ask the owner.');
+        await mask(org, '--slices', '--max-records', '100');
+        const setId = sets()[0]?.setId ?? '';
+
+        expect(await run(org, '--org', 'ORG', '--restore', setId, '--yes')).toBe(1);
+
+        expect(stdout + stderr).toContain(
+          `Give it up first (sandforge dataops anonymize --org <alias> --abandon ${setId}), ` +
+            'then restore it; or resume it to its end (the line of that masking, with --resume)',
+        );
+        expect(stdout + stderr).not.toMatch(PANEL);
+      });
     });
 
     it('refuses to restore a snapshot taken before a subject erasure, exit 1, nothing read or written, unless --accept-erased', async () => {

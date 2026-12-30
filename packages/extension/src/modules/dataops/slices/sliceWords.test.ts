@@ -61,6 +61,14 @@ describe('SliceWords', () => {
     );
   });
 
+  it('names how a set still open ends by the lines of its masking, not by the restore’s own', () => {
+    expect(commandLine.endsOf('set-1')).toEqual({
+      resume: 'the line of that masking, with --resume',
+      abandon: 'sandforge dataops anonymize --org <alias> --abandon set-1',
+    });
+    expect(panel.endsOf('set-1')).toMatchObject({ resume: 'Resume', abandon: 'Abandon' });
+  });
+
   it('refuses more slices than a set holds with what makes them fewer', () => {
     const planned = {
       objects: [

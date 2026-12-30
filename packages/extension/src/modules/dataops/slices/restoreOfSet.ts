@@ -48,7 +48,7 @@ export type RestoreOfSet =
 export interface RestoreOfSetDeps {
   sets: Pick<BackupSetStore, 'get'>;
   /** How the run of a set still open is resumed, and given up. */
-  ways: () => { resume: string; abandon: string };
+  ways: (setId: string) => { resume: string; abandon: string };
   /** What restores again the slices restored already. */
   rewriteAll: string;
 }
@@ -86,7 +86,7 @@ export function restoreOfSet(
   const set = deps.sets.get(setId);
   if (!set || set.orgId !== payload.orgId) return {};
   if (set.kind === 'masking' && set.state === 'open') {
-    const ways = deps.ways();
+    const ways = deps.ways(set.setId);
     return {
       refused: {
         code: SLICE_REFUSAL.runOpen,

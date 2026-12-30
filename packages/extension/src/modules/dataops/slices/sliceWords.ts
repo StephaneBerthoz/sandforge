@@ -70,6 +70,19 @@ export class SliceWords {
     };
   }
 
+  /**
+   * How the run of a set still open is brought to its end, as a restore says
+   * it: "the same line with --resume" named the line of the restore itself,
+   * which takes neither flag.
+   */
+  endsOf(setId: string): Pick<SliceWays, 'resume' | 'abandon'> {
+    if (!this.at.onCommandLine) return this.ways('page');
+    return {
+      resume: 'the line of that masking, with --resume',
+      abandon: `sandforge dataops anonymize --org <alias> --abandon ${setId}`,
+    };
+  }
+
   /** Why a run is refused for more slices than a set holds. */
   tooMany(planned: SlicesPlanned, size: number): string {
     const named = planned.objects

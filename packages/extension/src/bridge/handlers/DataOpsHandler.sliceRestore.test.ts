@@ -388,7 +388,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
 
     expect(last('dataops:error')?.payload).toMatchObject({ code: 'SLICE_RUN_OPEN' });
     expect(String(last('dataops:error')?.payload.message)).toContain(
-      'Give it up first (--abandon)',
+      'Give it up first (sandforge dataops anonymize --org <alias> --abandon run-1)',
     );
   });
 

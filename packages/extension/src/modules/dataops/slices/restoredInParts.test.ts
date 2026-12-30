@@ -337,8 +337,8 @@ describe('saidOfMasking', () => {
     const cli = saidOfMasking(short, { proven: true, refused }, true);
     expect(cli).toContain('still counts, for Contact.Email of those records alone');
     expect(cli).toContain(
-      `In the slices put back before, the org refused Contact.Email: ${contact(1).Id}, ` +
-        `${contact(2).Id}. --restore set-1 tries them again, and gives the org's reason.`,
+      'Of the slices put back before, the org does not hold every value kept: Contact.Email: ' +
+        `${contact(1).Id}, ${contact(2).Id}. --restore set-1 tries them again, and gives the reason.`,
     );
     expect(saidOfMasking(short, { proven: true, refused }, false)).toContain(
       'A restore of the whole set tries them again',
@@ -349,7 +349,7 @@ describe('saidOfMasking', () => {
       { proven: true as const, refused },
       { proven: false as const, otherwise, refused },
     ]) {
-      expect(saidOfMasking(both, parts, true)).toContain(`refused Contact.Email: ${contact(1).Id}`);
+      expect(saidOfMasking(both, parts, true)).toContain(`kept: Contact.Email: ${contact(1).Id}`);
     }
     expect(refusedBefore({ proven: true, refused })).toEqual(['Contact.Email']);
     expect(refusedBefore({ proven: true })).toEqual([]);

@@ -749,7 +749,8 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
       expect(orgs.targetDocuments()).toEqual([]);
       expect(result.objectResults[0].errors).toContain(
         '1 of them hang on records this run does not read: a run that reads their object whole ' +
-          'copies them again (Run full next time, on the Saved tab).',
+          'copies them again ("Run full next time" beside the configuration, or its mode set to ' +
+          'full).',
       );
     });
 

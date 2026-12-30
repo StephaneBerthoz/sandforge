@@ -3812,7 +3812,7 @@ export class DataOpsHandler implements DomainHandler {
       // as its set's slice.
       const asSet = restoreOfSet(payload, keptMeta, {
         sets: this.sliceSets,
-        ways: () => this.words.ways(this.onCommandLine ? undefined : 'page'),
+        ways: (setId) => this.words.endsOf(setId),
         rewriteAll: this.onCommandLine ? '--rewrite-all' : 'Write every row back',
       });
       if ('refused' in asSet) {

@@ -48,7 +48,7 @@ function restore(
 ): RestoreOfSet {
   return restoreOfSet({ orgId: 'org-1', operationId: 'set-1', ...asked }, kept, {
     sets: { get: (id) => (id === set?.setId ? set : undefined) },
-    ways: () => ({ resume: '--resume', abandon: '--abandon' }),
+    ways: (setId) => ({ resume: '--resume', abandon: `--abandon ${setId}` }),
     rewriteAll: '--rewrite-all',
   });
 }
@@ -110,7 +110,7 @@ describe('a restore that names a set of slices', () => {
   it('refuses a masking still open, naming how it is given up and resumed', () => {
     const { code, message } = refusal(restore(setOf({ state: 'open' })));
     expect(code).toBe(SLICE_REFUSAL.runOpen);
-    expect(message).toContain('(--abandon)');
+    expect(message).toContain('(--abandon set-1)');
     expect(message).toContain('(--resume)');
   });
 

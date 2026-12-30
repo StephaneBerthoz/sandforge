@@ -411,7 +411,8 @@ describe('applyDryRun', () => {
 
     expect(said(run)['Back']?.text).toContain(
       ', 3 to make again with new Ids — 2 of them Salesforce will refuse for a required field the ' +
-        'rewind leaves out, which its preview in the Checkpoint panel names, ',
+        'rewind leaves out, which its preview names, in the Checkpoint panel or by sandforge ' +
+        'checkpoint rewind --dry-run, ',
     );
   });
 

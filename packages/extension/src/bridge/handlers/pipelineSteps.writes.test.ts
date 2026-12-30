@@ -1056,6 +1056,7 @@ describe("the Anonymize step's field history and verification", () => {
         'ContactHistory still hold a value of a masked field.',
     );
     expect(result.error).toContain('Backups tab');
+    expect(result.error).toContain('sandforge dataops verify --org <alias> --backup snap-1');
     expect(JSON.stringify(result)).not.toContain(LEFT_ID);
   });
 

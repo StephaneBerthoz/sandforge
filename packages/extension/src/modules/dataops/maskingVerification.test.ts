@@ -1303,7 +1303,10 @@ describe('maskingToVerifyOf', () => {
     });
 
     expect(asked).toMatchObject({ refused: { code: MASKING_NOT_VERIFIABLE } });
-    expect('refused' in asked && asked.refused.message).toContain('Keep the values first');
+    const said = 'refused' in asked ? asked.refused.message : '';
+    expect(said).toContain('on the page, leave Keep the values first ticked');
+    // Printed by the command line too, whose masking has no box to tick.
+    expect(said).toContain('A masking typed on a command line always keeps them');
   });
 
   it('refuses a Sync run’s backup, even named like a snapshot', () => {

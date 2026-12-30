@@ -648,7 +648,8 @@ function dryRewind(runners: PipelineStepRunners) {
           (preview.toRecreate > 0 ? `, ${preview.toRecreate} to make again with new Ids` : '') +
           (refused > 0
             ? ` — ${refused} of them Salesforce will refuse for a required field the rewind ` +
-              'leaves out, which its preview in the Checkpoint panel names'
+              'leaves out, which its preview names, in the Checkpoint panel or by sandforge ' +
+              'checkpoint rewind --dry-run'
             : '') +
           `, ${costWords(preview.estimate)}. Nothing was written.`,
       );

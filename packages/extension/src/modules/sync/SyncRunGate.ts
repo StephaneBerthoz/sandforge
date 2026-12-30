@@ -1640,16 +1640,18 @@ export function unwritableRefusal(
   // An object the target has not is deployed from the source, which no
   // access gives it: the refusal named only the access and leaving it out.
   const absent = unwritable.filter(({ why }) => why === 'notInTarget');
+  const flags = absent.map(({ objectApiName }) => ` --deploy CustomObject:${objectApiName}`);
   const deploy =
     absent.length > 0
       ? ` Where ${org} has not ${namesOf(absent)}, Compare deploys ${absent.length === 1 ? 'it' : 'them'} ` +
-        'from the source: tick Data Model, compare, then Deploy from Diff.'
+        'from the source: on its page, tick Data Model, compare, then Deploy from Diff; on a ' +
+        `command line, sandforge compare --source <alias> --target <alias>${flags.join('')}`
       : '';
   return (
     `${org} would take no record of ${unwritable.length === 1 ? 'one object' : `${unwritable.length} objects`} ` +
     `the sync writes — ${named}.` +
     (held !== '' ? ` Left out, ${pronoun === 'it' ? 'it holds' : 'they hold'} back ${held}.` : '') +
-    ` Leave ${pronoun} out of the run, ${way}.${deploy} Nothing was written.`
+    ` Leave ${pronoun} out of the run, ${way}.${deploy}${deploy && '.'} Nothing was written.`
   );
 }
 

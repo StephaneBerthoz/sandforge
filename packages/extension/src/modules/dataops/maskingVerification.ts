@@ -1159,9 +1159,10 @@ export function maskingToVerifyOf(
     refused: {
       code: MASKING_NOT_VERIFIABLE,
       message:
-        `${what} keeps no masking: only the values a masking run kept before it wrote — Keep ` +
-        'the values first, ticked in its confirmation, or its slices — say what it masked. ' +
-        'Leave Keep the values first ticked on the next run, then verify the backup it takes.',
+        `${what} keeps no masking: only the values a masking run kept before it wrote, whole ` +
+        'or slice by slice, say what it masked. A masking typed on a command line always keeps ' +
+        'them; on the page, leave Keep the values first ticked in its confirmation. Then ' +
+        'verify the backup that run takes.',
     },
   });
   const notFound: { refused: VerifyRefused } = {

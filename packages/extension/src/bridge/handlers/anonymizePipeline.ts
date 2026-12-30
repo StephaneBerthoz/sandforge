@@ -380,7 +380,8 @@ export function verificationWords(verification: MaskingVerification): string {
     ];
     return (
       `${against}: values left — ${found.join('; ')}. The DataOps page's Backups tab verifies ` +
-      `${verification.backupId} again and opens those records.`
+      `${verification.backupId} again and opens those records; on a command line, sandforge ` +
+      `dataops verify --org <alias> --backup ${verification.backupId} reads them again.`
     );
   }
   const missed = [

@@ -27,8 +27,8 @@ const DECIDED: Readonly<Record<SyncConflictStrategy, string>> = {
 const AFTER_ANONYMIZATION =
   'read whole because the way it is anonymized changed: some of these records may differ for ' +
   'that alone, and a value the target keeps then stays as it was, personal data perhaps ' +
-  'included. To replace it, run the configuration once in full (Run full next ' +
-  "time, Saved tab) with its conflicts settled on the source's values";
+  'included. To replace it, run the configuration once in full, its mode set to full and its ' +
+  "conflicts settled on the source's values";
 
 /** The lines of an object a run wrote; none when no record held other values. */
 export function conflictsSettledLines(
