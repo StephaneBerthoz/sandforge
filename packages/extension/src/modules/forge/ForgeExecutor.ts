@@ -10371,10 +10371,10 @@ export class ForgeExecutor {
   }
 
   /**
-   * The rows of `node`'s count the run this one retries wrote: the ids it
-   * links to, told from the object's key prefix in the source. None for an
-   * object read after the checkpoint of a run it resumes, whose count leaves
-   * out what that run wrote before it.
+   * The rows of `node`'s count the runs this one takes up or retries wrote:
+   * those the journal it goes on in names of the object, and the ids the run
+   * retried handed over, told from the object's key prefix in the source. Of
+   * an object read after a checkpoint, those past it alone, as its count is.
    *
    * Of an object read through a filter, the ids handed over — the table of
    * the run retried, which the history keeps under the bound — are counted
@@ -10393,21 +10393,18 @@ export class ForgeExecutor {
   ): Promise<number> {
     const { writtenBefore } = state.config;
     const object = node.objectApiName;
-    // Resumed in the journal of the run it resumes: what that run wrote of the
-    // object is there, by object — after its checkpoint, of a count taken after it.
     const fromTheJournal = state.store?.earlierRecordsOf(object, resumed !== undefined) ?? 0;
-    if (state.store && fromTheJournal > 0) return fromTheJournal;
-    if (writtenBefore.size === 0 || resumed) return 0;
+    if (!writtenBefore.handsSomeOver) return fromTheJournal;
     const prefix =
       (await this.objectInfoOf(state.sourceOrgId, object))?.keyPrefix ??
       state.sourceKeyPrefixes.get(object);
-    if (!prefix) return 0;
-    const ids: string[] = [];
-    for (const sourceId of writtenBefore.keys())
-      if (sourceId.startsWith(prefix)) ids.push(sourceId);
+    if (!prefix) return fromTheJournal;
+    const after = resumed && SALESFORCE_ID.test(resumed.lastId) ? resumed.lastId : undefined;
+    const handed = writtenBefore.handedOver(prefix);
+    const ids = after === undefined ? handed : handed.filter((id) => compareIds(id, after) > 0);
     const filter = state.config.objectSoqlFilters?.[object];
     const countRecords = this.deps.countRecords;
-    if (!filter || ids.length === 0 || !countRecords) return ids.length;
+    if (!filter || ids.length === 0 || !countRecords) return fromTheJournal + ids.length;
     // Archived activities counted as they are read: see `readsArchived`.
     const options = this.readOptionsOf(state, object);
     const under = this.filterOf(state, object) ?? filter;
@@ -10419,9 +10416,9 @@ export class ForgeExecutor {
           ? countRecords(state.sourceOrgId, soql, options)
           : countRecords(state.sourceOrgId, soql));
       }
-      return underTheFilter;
+      return fromTheJournal + underTheFilter;
     } catch {
-      return ids.length;
+      return fromTheJournal + ids.length;
     }
   }
 

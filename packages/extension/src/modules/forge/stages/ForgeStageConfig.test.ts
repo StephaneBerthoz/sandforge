@@ -189,6 +189,24 @@ describe('resolveStageConfig', () => {
     expect([...config.writtenBefore]).toEqual([['001000000000001SRC', '001000000000001TGT']]);
   });
 
+  it('gives by object the ids handed over, to this run or to the retry whose journal it goes on in', () => {
+    const file = memoryRunFile();
+    const store = ForgeRunStore.open(file);
+    store.setMapping('existing', '001000000000001AAA', '001000000000091AAA');
+    store.setMapping('existing', '003000000000001AAA', '003000000000091AAA');
+    // Written by the retry itself, under the name of its object: counted there.
+    store.setMapping('created', '001000000000002AAA', '001000000000092AAA', 'Account');
+    store.flush();
+
+    const takenUp = new WrittenBefore(new Map(), ForgeRunStore.open(file));
+    expect(takenUp.handedOver('001')).toEqual(['001000000000001AAA']);
+    expect(takenUp.handedOver('003')).toEqual(['003000000000001AAA']);
+    expect(takenUp.handedOver('500')).toEqual([]);
+
+    const given = new WrittenBefore(new Map([['001000000000003AAA', '001000000000093AAA']]));
+    expect(given.handedOver('001')).toEqual(['001000000000003AAA']);
+  });
+
   it('knows whether a run retried wrote some of it, and whether one of its line is gone', () => {
     const none = new WrittenBefore(new Map());
     expect([none.ofARunRetried, none.someOfARunGone]).toEqual([false, false]);

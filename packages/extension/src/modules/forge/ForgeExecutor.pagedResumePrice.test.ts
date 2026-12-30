@@ -359,6 +359,37 @@ describe('the price of a retry stopped, then taken up', () => {
       expect(sent.length).toBeLessThanOrEqual(priced);
     }
   });
+
+  it.each<[string, Holds, Refuses, string, number]>([
+    ['at its accounts', { contacts: 450 }, anAccount, 'insertRecords Account', 1],
+    ['at its contacts', { contacts: 450 }, aContact, 'insertRecords Contact', 1],
+    ['part way through its orders', { orders: 450 }, halfTheItems, 'insertRecords OrderItem', 1],
+  ])('says to write the rows left alone, stopped %s', async (...args) => {
+    const [, holds, refuses, stopAt, nth] = args;
+    const both = orgs(holds);
+    both.org.rules.insert = (objectApiName, row) =>
+      refuses(objectApiName, row) ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not now' : undefined;
+    const first = await clone(both, pages(200)());
+    both.org.rules.insert = undefined;
+    const journal = memoryRunFile();
+    const part = (): Partial<ExecuteOptions> => ({
+      stream: { store: ForgeRunStore.open(journal), pageSize: 200 },
+    });
+    let seen = 0;
+    await clone(both, { ...part(), ...retriedOf(first.summary, true) }, (call, executor) => {
+      if (call === stopAt && ++seen === nth) executor.abort();
+    });
+    const written = ['Account', 'Contact', 'Order', 'OrderItem', 'Case'];
+    const held = () => written.map((name) => both.org.rowsOf(name).length);
+    const before = held();
+
+    const { objects } = await clone(both, part());
+
+    const after = held();
+    expect(
+      written.map((name) => objects.find((of) => of.objectApiName === name)?.counted?.rows),
+    ).toEqual(written.map((_, at) => after[at]! - before[at]!));
+  });
 });
 
 describe('the price of a clone read whole, retried', () => {

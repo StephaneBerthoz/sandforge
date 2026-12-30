@@ -28,6 +28,9 @@ import type { RunRetried } from '../runRetried.js';
 import { RunDecisions } from './RunDecisions.js';
 import { rootsCapOf, rootsReadTotalOf, type ForgeRootsOptions } from './QueryRoots.js';
 
+/** The characters of an id that say which object it is of. */
+const KEY_PREFIX_LENGTH = 3;
+
 /**
  * What the runs this one retries or resumes wrote: the mappings the run
  * retried handed over, and what an earlier part of the journal the run goes
@@ -37,6 +40,8 @@ import { rootsCapOf, rootsReadTotalOf, type ForgeRootsOptions } from './QueryRoo
  */
 export class WrittenBefore implements Iterable<[string, string]> {
   private readonly heldBefore: ReadonlySet<string>;
+  /** By key prefix, once asked: see {@link handedOver}. */
+  private handedByPrefix?: Map<string, string[]>;
 
   constructor(
     private readonly given: ReadonlyMap<string, string>,
@@ -94,7 +99,12 @@ export class WrittenBefore implements Iterable<[string, string]> {
 
   /** Whether some were written by a run this one retries: see {@link byTheRunRetried}. */
   get ofARunRetried(): boolean {
-    return this.given.size > 0 || this.left !== undefined || this.store?.handedRecordsOver === true;
+    return this.handsSomeOver || this.left !== undefined;
+  }
+
+  /** Whether the run retried handed some over: see {@link handedOver}. */
+  get handsSomeOver(): boolean {
+    return this.given.size > 0 || this.store?.handedRecordsOver === true;
   }
 
   /** Whether some may be of a run no longer in the history: see {@link perhapsOfARunGone}. */
@@ -131,9 +141,32 @@ export class WrittenBefore implements Iterable<[string, string]> {
     return this.given.size + (this.store?.earlierMapped ?? 0);
   }
 
-  /** The source ids handed over by the run retried. */
-  keys(): IterableIterator<string> {
-    return this.given.keys();
+  /**
+   * The source ids handed over by the run retried whose key starts with
+   * `prefix`: to this run, or to the retry it takes up, whose journal keeps
+   * them without their object. Counted from what was handed to this run alone,
+   * a retry taken up said it would write again all that the run retried had.
+   */
+  handedOver(prefix: string): readonly string[] {
+    if (!this.handedByPrefix) {
+      this.handedByPrefix = new Map();
+      for (const sourceId of this.given.keys()) this.keepHanded(sourceId);
+      if (this.store?.handedRecordsOver) {
+        for (const { sourceId, objectApiName, earlier } of this.store.mappings()) {
+          if (earlier && objectApiName === undefined && !this.given.has(sourceId)) {
+            this.keepHanded(sourceId);
+          }
+        }
+      }
+    }
+    return this.handedByPrefix.get(prefix) ?? [];
+  }
+
+  private keepHanded(sourceId: string): void {
+    const prefix = sourceId.slice(0, KEY_PREFIX_LENGTH);
+    const kept = this.handedByPrefix?.get(prefix);
+    if (kept) kept.push(sourceId);
+    else this.handedByPrefix?.set(prefix, [sourceId]);
   }
 
   [Symbol.iterator](): IterableIterator<[string, string]> {
