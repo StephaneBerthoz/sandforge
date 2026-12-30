@@ -24,6 +24,12 @@ export interface ContactPointsOfAWrite {
   readonly keep?: string;
   /** The fields the target requires of a new row, in lower case; absent, nothing said which. */
   readonly required?: ReadonlySet<string>;
+  /**
+   * Whether the write gives a list the target requires a value of its own in
+   * place of the one refused (`requiredLists.ts`): such a field is among those
+   * named, for the write to give it one.
+   */
+  readonly givesRequiredLists?: boolean;
 }
 
 /**
@@ -48,18 +54,19 @@ export function refusedForAValue(details: readonly SaveErrorDetail[] | undefined
  *
  * Nothing when the refusal is of anything else — a rule's on a field the write
  * sent as read says how the record must be written, not that a value is none —
- * or of a value the target requires: the row stays refused in the target's
- * words, which name the field.
+ * or of a value the target requires, but for a list the write gives another
+ * value of: the row stays refused in the target's words, which name the field.
  */
 export function valuesRefused(
   details: readonly SaveErrorDetail[] | undefined,
   payload: Record<string, unknown>,
-  { fieldOf, keep, required }: ContactPointsOfAWrite,
+  { fieldOf, keep, required, givesRequiredLists = false }: ContactPointsOfAWrite,
 ): FieldToLeaveOut[] | undefined {
   const fields = refusedFields(details, payload, keep);
   const ours = fields?.every(({ field, refusedBy }) =>
     refusedBy === 'invalid-email' || refusedBy === 'restricted-picklist'
-      ? required?.has(field.toLowerCase()) !== true
+      ? required?.has(field.toLowerCase()) !== true ||
+        (givesRequiredLists && refusedBy === 'restricted-picklist')
       : refusedBy === 'validation-rule' && fieldOf(field) !== undefined,
   );
   return ours ? fields : undefined;

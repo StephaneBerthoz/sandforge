@@ -2,7 +2,8 @@
  * The insert of one object's records in a copy from another org: written,
  * sent again in other forms where a rule of the target refused an email or a
  * phone number the copy made unreachable, or without the value a restricted
- * picklist of the target refused, and linked to the record the target holds
+ * picklist of the target refused, or with the first its record type takes in a
+ * field the target requires, and linked to the record the target holds
  * where it refused one as a duplicate.
  *
  * Many orgs have a validation rule that takes no address under `.invalid`, or
@@ -22,6 +23,7 @@ import {
 } from '../forge/stages/ContactPointNeutralizer.js';
 import { requiredFieldsOf } from '../forge/stages/contactPointForms.js';
 import type { RefusingRules } from '../forge/stages/refusingRules.js';
+import type { RequiredLists } from '../forge/stages/requiredLists.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
@@ -42,6 +44,8 @@ export interface CloneInsert {
   neutralizer: ContactPointNeutralizer | undefined;
   /** The validation rules of the target, read when one refuses a record without naming its field. */
   rules: RefusingRules;
+  /** What the target's lists take, read when one refuses a value in a field the target requires. */
+  lists: RequiredLists;
   /** The writer's insert of the object. */
   insert: (rows: Record<string, unknown>[], calls: WriterCalls) => Promise<OperationOutcome[]>;
   /** Whether the copy's cancel came: nothing is sent again after it. */
@@ -55,9 +59,10 @@ export interface CloneInserted {
   outcomes: OperationOutcome[];
   stoppedBy?: WriteCancelledError;
   /**
-   * The rows written without a value a restricted picklist refused, or without
-   * an address the target takes for none, kept as read: which fields, and of
-   * how many. Absent when none.
+   * The rows written without a value a restricted picklist refused, with the
+   * first its record type takes in a field the target requires, or without an
+   * address the target takes for none, kept as read: which fields, and of how
+   * many. Absent when none.
    */
   writtenWithoutFields?: WrittenWithoutFields;
 }
@@ -90,6 +95,7 @@ export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
     fieldOf: neutralizer ? unreachableFieldsOf(fields, {}, true) : () => undefined,
     rules: input.rules,
     required: async () => requiredFieldsOf(fields),
+    givenIn: { lists: input.lists, fields },
     request: 'seed:clone:execute',
   });
   return {

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_STATEMENT_URI_CHARS } from '../../core/common/wideRead.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import {
   ClonePicklists,
   clonePicklistsLine,
@@ -25,15 +27,49 @@ const list = (name: string, values: string[], said: Partial<Field> = {}): Field 
 const text = (name: string): Field => ({ name, type: 'string', createable: true });
 
 /** Rows of an object settled against its target, and what is said of them. */
-const settled = (objectApiName: string, fields: Field[], rows: Row[]) => {
-  const picklists = new ClonePicklists();
-  picklists.settle(objectApiName, { fields }, rows);
+const settled = async (
+  objectApiName: string,
+  fields: Field[],
+  rows: Row[],
+  { lists = new RequiredLists(), recordTypeInfos = [] as unknown } = {},
+) => {
+  const picklists = new ClonePicklists(lists);
+  await picklists.settle(objectApiName, { fields, recordTypeInfos }, rows);
   return { rows, said: picklists.changedOf(objectApiName) };
 };
 
+/** Record types as a describe lists them, by id and API name; the last is the user's default. */
+const types = (...ids: Array<[string, string]>) =>
+  ids.map(([recordTypeId, developerName], index) => ({
+    recordTypeId,
+    developerName,
+    name: developerName,
+    available: true,
+    active: true,
+    master: false,
+    defaultRecordTypeMapping: index === ids.length - 1,
+  }));
+const RECORD_TYPE: Field = { name: 'RecordTypeId', type: 'reference', createable: true };
+
+/** What the target's record types take, by id, and each it was asked of. */
+const takenBy = (types: Record<string, RecordTypePicklists | Error>) => {
+  const asked: Array<string | undefined> = [];
+  const lists = new RequiredLists({
+    recordTypePicklists: async (_objectApiName, recordTypeId) => {
+      asked.push(recordTypeId);
+      const taken = types[recordTypeId ?? ''];
+      if (taken instanceof Error) throw taken;
+      return taken;
+    },
+  });
+  return { lists, asked };
+};
+const takes = (field: string, ...values: string[]): RecordTypePicklists =>
+  new Map([[field, { values, defaultValue: null }]]);
+
 describe('ClonePicklists', () => {
-  it('leaves out a value the target’s list lacks, and says its field and how many records held one', () => {
-    const { rows, said } = settled(
+  it('leaves out a value the target’s list lacks, and says its field and how many records held one', async () => {
+    const { rows, said } = await settled(
       'Account',
       [text('Name'), list('Tier__c', ['Gold', 'Silver'])],
       [
@@ -61,8 +97,8 @@ describe('ClonePicklists', () => {
     ]);
   });
 
-  it('keeps of a multi-select picklist the values the target lists', () => {
-    const { rows, said } = settled(
+  it('keeps of a multi-select picklist the values the target lists', async () => {
+    const { rows, said } = await settled(
       'Account',
       [list('Tags__c', ['A', 'B'], { type: 'multipicklist' })],
       [{ Tags__c: 'A;Z' }, { Tags__c: 'Y' }, { Tags__c: 'A;B' }],
@@ -72,8 +108,8 @@ describe('ClonePicklists', () => {
     expect(said).toMatchObject([{ field: 'Tags__c', values: ['Y', 'Z'], rows: 2 }]);
   });
 
-  it('writes the first value of the list in a field the target requires, and none in one it fills itself', () => {
-    const { rows, said } = settled(
+  it('writes the first value of the list in a field the target requires, and none in one it fills itself', async () => {
+    const { rows, said } = await settled(
       'Account',
       [
         list('Zone__c', ['North', 'South'], { nillable: false }),
@@ -89,7 +125,7 @@ describe('ClonePicklists', () => {
     ]);
   });
 
-  it('leaves alone what the target takes any value of, what it settles or fills otherwise, and what it says no list of', () => {
+  it('leaves alone what the target takes any value of, what it settles or fills otherwise, and what it says no list of', async () => {
     const row = {
       Rating: 'Lukewarm',
       Subject: 'Anything',
@@ -98,7 +134,7 @@ describe('ClonePicklists', () => {
       Absent__c: 'y',
       Name: 'Gold',
     };
-    const { rows, said } = settled(
+    const { rows, said } = await settled(
       'Task',
       [
         list('Rating', ['Hot'], { restrictedPicklist: false }),
@@ -114,8 +150,8 @@ describe('ClonePicklists', () => {
     expect(said).toEqual([]);
   });
 
-  it('checks a status whose values are records of the target, though its describe calls it unrestricted', () => {
-    const { rows } = settled(
+  it('checks a status whose values are records of the target, though its describe calls it unrestricted', async () => {
+    const { rows } = await settled(
       'Case',
       [list('Status', ['New', 'Closed'], { restrictedPicklist: false })],
       [{ Status: 'Parked' }],
@@ -124,14 +160,14 @@ describe('ClonePicklists', () => {
     expect(rows).toEqual([{}]);
   });
 
-  it('takes no value of a restricted list the target left empty', () => {
-    const { rows } = settled('Account', [list('Tier__c', [])], [{ Tier__c: 'Gold' }]);
+  it('takes no value of a restricted list the target left empty', async () => {
+    const { rows } = await settled('Account', [list('Tier__c', [])], [{ Tier__c: 'Gold' }]);
 
     expect(rows).toEqual([{}]);
   });
 
-  it('never says a value that holds an address or a number to dial: the field and its records alone', () => {
-    const { said } = settled(
+  it('never says a value that holds an address or a number to dial: the field and its records alone', async () => {
+    const { said } = await settled(
       'Letter__c',
       [list('Sent_From__c', ['a@example.com'])],
       [
@@ -145,13 +181,77 @@ describe('ClonePicklists', () => {
     expect(clonePicklistsLine(said)).toBe('Sent_From__c on 3, left out');
   });
 
-  it('checks nothing of an object the target did not describe', () => {
-    const picklists = new ClonePicklists();
+  it('checks nothing of an object the target did not describe', async () => {
+    const picklists = new ClonePicklists(new RequiredLists());
     const rows = [{ Tier__c: 'Tin' }];
 
-    picklists.settle('Account', undefined, rows);
+    await picklists.settle('Account', undefined, rows);
 
     expect(rows).toEqual([{ Tier__c: 'Tin' }]);
+  });
+});
+
+describe('a value replaced in a field the target requires of a record of a type', () => {
+  const RETAIL = '012000000000101AAA';
+  const ENERGY = '012000000000102AAA';
+  const fields = [list('Zone__c', ['North', 'South', 'East'], { nillable: false }), RECORD_TYPE];
+  const recordTypeInfos = types([RETAIL, 'Retail'], [ENERGY, 'Energy']);
+
+  it('is the first its record type takes, asked once a type, and said with the type', async () => {
+    const { lists, asked } = takenBy({
+      [RETAIL]: takes('Zone__c', 'South', 'East'),
+      [ENERGY]: takes('Zone__c', 'East'),
+    });
+    const { rows, said } = await settled(
+      'Account',
+      fields,
+      [
+        { Zone__c: 'West', RecordTypeId: RETAIL },
+        { Zone__c: 'Far', RecordTypeId: RETAIL },
+        { Zone__c: 'West' },
+        { Zone__c: 'North', RecordTypeId: ENERGY },
+      ],
+      { lists, recordTypeInfos },
+    );
+
+    // The third goes in with the user's default type; the last holds a value of the list.
+    expect(rows.map((row) => row.Zone__c)).toEqual(['South', 'South', 'East', 'North']);
+    expect(asked).toEqual([RETAIL, ENERGY]);
+    expect(said).toEqual([
+      expect.objectContaining({ replacedBy: 'South', recordType: 'Retail', rows: 2 }),
+      expect.objectContaining({ replacedBy: 'East', recordType: 'Energy', rows: 1 }),
+    ]);
+    expect(clonePicklistsLine(said)).toBe(
+      'Zone__c on 2, the first record type Retail takes in its place; ' +
+        'Zone__c on 1, the first record type Energy takes in its place',
+    );
+  });
+
+  it('is the first of the field’s list where the target does not say what the type takes', async () => {
+    const { lists } = takenBy({ [RETAIL]: new Error('FUNCTIONALITY_NOT_ENABLED') });
+    const { rows, said } = await settled(
+      'Account',
+      fields,
+      [{ Zone__c: 'West', RecordTypeId: RETAIL }],
+      { lists, recordTypeInfos },
+    );
+
+    expect(rows).toMatchObject([{ Zone__c: 'North' }]);
+    expect(said).toEqual([expect.not.objectContaining({ recordType: expect.anything() })]);
+    expect(clonePicklistsLine(said)).toBe('Zone__c on 1, the first of the list in its place');
+  });
+
+  it('asks nothing of the target for a value left out, nor for an object without record types', async () => {
+    const { lists, asked } = takenBy({});
+    const optional = [list('Tier__c', ['Gold']), RECORD_TYPE];
+
+    await settled('Account', optional, [{ Tier__c: 'Tin', RecordTypeId: RETAIL }], {
+      lists,
+      recordTypeInfos,
+    });
+    await settled('Account', fields.slice(0, 1), [{ Zone__c: 'West' }], { lists });
+
+    expect(asked).toEqual([]);
   });
 });
 
@@ -196,6 +296,7 @@ describe('picklistsPreviewed', () => {
           Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
         );
       },
+      lists: new RequiredLists(),
       log,
       ...over,
     });
@@ -290,7 +391,10 @@ describe('picklistsPreviewed', () => {
 
     expect(asked[0]).toContain("NOT IN ('Gold', 'Silver')");
     expect(said).toBeUndefined();
-    expect(settled('Account', target, gold)).toEqual({ rows: [{ Tier__c: 'Gold' }], said: [] });
+    expect(await settled('Account', target, gold)).toEqual({
+      rows: [{ Tier__c: 'Gold' }],
+      said: [],
+    });
   });
 
   describe('of lists long enough to fill a query', () => {
@@ -358,19 +462,7 @@ describe('picklistsPreviewed', () => {
   it('leaves out the records the run holds back for their record type', async () => {
     const kept = '012S00000000001AAA';
     const held = '012S00000000002AAA';
-    const types = (...ids: Array<[string, string]>) =>
-      ids.map(([recordTypeId, developerName]) => ({
-        recordTypeId,
-        developerName,
-        name: developerName,
-        available: true,
-        active: true,
-        master: false,
-      }));
-    const fields = (values: string[]) => [
-      list('Tier__c', values),
-      { name: 'RecordTypeId', type: 'reference', createable: true },
-    ];
+    const fields = (values: string[]) => [list('Tier__c', values), RECORD_TYPE];
 
     const { said } = await previewOf(
       fields(['Tin']),
@@ -390,6 +482,68 @@ describe('picklistsPreviewed', () => {
     );
 
     expect(said).toMatchObject({ picklistValuesChanged: [{ rows: 2 }] });
+  });
+
+  it('says the value a record goes in with where the run replaces one, by its record type and its controlling value', async () => {
+    const [inSource, inTarget] = ['012S00000000001AAA', '012T00000000001AAA'];
+    const source = [
+      list('Zone__c', ['West', 'North']),
+      list('Region__c', ['EU', 'US']),
+      RECORD_TYPE,
+    ];
+    const target = [
+      list('Zone__c', ['North', 'South', 'East'], {
+        nillable: false,
+        controllerName: 'Region__c',
+      }),
+      list('Region__c', ['EU', 'US']),
+      RECORD_TYPE,
+    ];
+    const { lists, asked } = takenBy({
+      [inTarget]: new Map([
+        [
+          'Zone__c',
+          {
+            values: ['South', 'East'],
+            defaultValue: null,
+            allowedByControllingValue: new Map([
+              ['EU', new Set(['South'])],
+              ['US', new Set(['East'])],
+            ]),
+          },
+        ],
+      ]),
+    });
+
+    const preview = await previewOf(
+      source,
+      target,
+      [
+        { Zone__c: 'West', Region__c: 'US', RecordTypeId: inSource },
+        { Zone__c: 'North', Region__c: 'EU', RecordTypeId: inSource },
+      ],
+      {
+        lists,
+        recordTypeInfos: {
+          source: types([inSource, 'Retail']),
+          target: types([inTarget, 'Retail']),
+        },
+      },
+    );
+
+    expect(preview.said).toEqual({
+      picklistValuesChanged: [
+        expect.objectContaining({
+          field: 'Zone__c',
+          values: ['West'],
+          replacedBy: 'East',
+          recordType: 'Retail',
+          rows: 1,
+        }),
+      ],
+    });
+    expect(asked).toEqual([inTarget]);
+    expect(preview.asked[0]).toContain('SELECT Zone__c, Region__c, RecordTypeId FROM Account');
   });
 
   it('says what the source would not read, and stops for no object', async () => {

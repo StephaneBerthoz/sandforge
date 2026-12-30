@@ -9,6 +9,7 @@ import {
   answersInTurn,
   ordersOf,
 } from '../../test/refusesInTurn.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
@@ -71,6 +72,7 @@ async function insert(
     fields: FIELDS,
     neutralizer,
     rules: new RefusingRules(over.reads),
+    lists: new RequiredLists(),
     insert: async (sent) => {
       calls.push(sent.map((row) => ({ ...row })));
       return sent.map((row) => answer(row, calls.length));
@@ -207,6 +209,7 @@ describe('insertCopies', () => {
       fields: FIELDS,
       neutralizer: undefined,
       rules: new RefusingRules(),
+      lists: new RequiredLists(),
       insert: async (_rows: Row[], _calls: WriterCalls) => {
         throw stop;
       },
@@ -254,6 +257,7 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
     insertRows: (sent: Row[], call: number) => OperationOutcome[] = (sent) => sent.map(answered),
     stopped: () => boolean = () => false,
     keep = false,
+    { lists = new RequiredLists(), fields = LISTS } = {},
   ) {
     const neutralizer = keep ? undefined : new ContactPointNeutralizer();
     const read = rows.map((row) => ({ ...row }));
@@ -264,9 +268,10 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
       objectApiName: 'Contact',
       rows,
       read,
-      fields: LISTS,
+      fields,
       neutralizer,
       rules: new RefusingRules(),
+      lists,
       insert: async (sent) => {
         calls.push(sent.map((row) => ({ ...row })));
         return insertRows(sent, calls.length);
@@ -383,6 +388,86 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
     expect(run.calls).toHaveLength(1);
     expect(run.outcomes[0]?.success).toBe(false);
     expect(run.writtenWithoutFields).toBeUndefined();
+  });
+
+  describe('in a field the target requires', () => {
+    const RETAIL = '012000000000101AAA';
+    /** The list of the field, `Low` first; a retail record takes `Mid` or `High`. */
+    const fields = [
+      ...FIELDS,
+      field('LeadSource', 'picklist'),
+      { ...field('Level__c', 'picklist'), nillable: false, picklistValues: ['Low', 'Mid', 'High'] },
+    ];
+    const lists = (values = ['Mid', 'High']) =>
+      new RequiredLists({
+        recordTypePicklists: async () => new Map([['Level__c', { values, defaultValue: null }]]),
+      });
+    /** The target takes of a level what `takes` says, and no lead source. */
+    const taking =
+      (...takes: string[]) =>
+      (sent: Row[]) =>
+        sent.map((row) => (takes.includes(String(row['Level__c'])) ? TAKEN : answered(row)));
+
+    it('writes the record with the first value its record type takes, and says which', async () => {
+      const rows = [{ LastName: 'Doe', RecordTypeId: RETAIL, Level__c: 'Low' }];
+      const run = await copy(rows, taking('Mid', 'High'), undefined, false, {
+        lists: lists(),
+        fields,
+      });
+
+      expect(run.calls.slice(1)).toEqual([
+        [{ LastName: 'Doe', RecordTypeId: RETAIL, Level__c: 'Mid' }],
+      ]);
+      expect(run.outcomes[0]?.success).toBe(true);
+      expect(run.writtenWithoutFields).toEqual({
+        rows: 1,
+        fields: [
+          expect.objectContaining({
+            field: 'Level__c',
+            refusedBy: 'restricted-picklist',
+            replacedWith: 'Mid',
+            rows: 1,
+          }),
+        ],
+      });
+    });
+
+    it('gives it one whether the target refuses its list or its address first', async () => {
+      for (const addressFirst of [true, false]) {
+        const rows = [
+          { LastName: 'Doe', RecordTypeId: RETAIL, Email: 'jane@acme.com', Level__c: 'Low' },
+        ];
+        const answer = (row: Row): OperationOutcome => {
+          const byRule = String(row['Email']).endsWith('.invalid') && refusedOn('Email');
+          const byList = row['Level__c'] === 'Low' && answered({ Level__c: 'Low' });
+          return (addressFirst ? byRule || byList : byList || byRule) || TAKEN;
+        };
+        const run = await copy(rows, (sent) => sent.map(answer), undefined, false, {
+          lists: lists(),
+          fields,
+        });
+
+        expect(run.calls).toHaveLength(3);
+        expect(run.calls[2]).toEqual([
+          { LastName: 'Doe', RecordTypeId: RETAIL, Email: 'jane@acme.com.test', Level__c: 'Mid' },
+        ]);
+        expect(run.outcomes).toMatchObject([{ success: true }]);
+        expect(run.writtenWithoutFields).toMatchObject({
+          rows: 1,
+          fields: [{ field: 'Level__c', replacedWith: 'Mid', rows: 1 }],
+        });
+        expect(run.report?.refusedForms).toMatchObject([{ field: 'Email', otherForm: 1 }]);
+      }
+    });
+
+    it('gives it one alone: refused with that too, the record keeps its refusal', async () => {
+      const rows = [{ LastName: 'Doe', RecordTypeId: RETAIL, Level__c: 'Low' }];
+      const run = await copy(rows, taking('High'), undefined, false, { lists: lists(), fields });
+
+      expect(run.calls).toHaveLength(2);
+      expect(run.outcomes[0]?.success).toBe(false);
+      expect(run.writtenWithoutFields).toBeUndefined();
+    });
   });
 
   it('sends nothing again once the cancel came, and keeps what a stop left of the second call', async () => {

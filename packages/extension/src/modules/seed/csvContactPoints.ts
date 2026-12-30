@@ -53,6 +53,11 @@ import {
   type RefusedRow,
 } from '../forge/stages/refusingRules.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
+import {
+  givenIn as valuesGiven,
+  type ListedField,
+  type RequiredLists,
+} from '../forge/stages/requiredLists.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import {
@@ -226,6 +231,12 @@ export interface Unreachable {
   rules: RefusingRules;
   /** The fields the target requires of a new row, in lower case; asked once a row is refused for a value. */
   required: () => Promise<ReadonlySet<string>>;
+  /**
+   * What gives a list the target requires another value in place of the one it
+   * refused, and the object's fields. Without it, as in an import of a file,
+   * whose values are the user's to correct, the row stays refused.
+   */
+  givenIn?: { readonly lists: RequiredLists; readonly fields: readonly ListedField[] };
   matchField?: string;
   /** The request a line of the log names. */
   request: 'seed:csv:execute' | 'seed:clone:execute';
@@ -235,7 +246,8 @@ export interface Unreachable {
  * See {@link CsvContactPoints.sendAgain}: an import's rows, and those of a
  * copy of records from another org. A row goes again for each value the target
  * names, whatever came before: with another form of a field it made
- * unreachable, then without it; without the value of a list, or an address the
+ * unreachable, then without it; without the value of a list, or, in a field the
+ * target requires, with the first its record type takes; without an address the
  * target takes for none (`valuesInTurn.ts`). Sent for its lists first and for
  * its addresses after, one refused the other way round was left out. What each
  * row the target took went in with is counted on the neutralizer, field by
@@ -296,8 +308,8 @@ export async function sendInOtherForms(
     if (!required && merged.some((outcome) => refusedForAValue(outcome.errorDetails))) {
       required = await points.required().catch(() => new Set<string>());
     }
-    merged.forEach((outcome, index) => {
-      if (outcome.success || settled[index]) return;
+    for (const [index, outcome] of merged.entries()) {
+      if (outcome.success || settled[index]) continue;
       const record = current[index];
       const refused = asRefused(outcome, index);
       const tries = { tried: formsTried[index], rules: points.rules };
@@ -309,6 +321,7 @@ export async function sendInOtherForms(
             fieldOf: points.fieldOf,
             ...(points.matchField === undefined ? {} : { keep: points.matchField }),
             ...(required ? { required } : {}),
+            givesRequiredLists: points.givenIn !== undefined,
           }),
         ...tries,
       });
@@ -319,15 +332,32 @@ export async function sendInOtherForms(
           step.leftOut.filter(isOther),
           fieldsLeft[index].map((left) => left.filter(isOther)),
         ) !== undefined;
-      if (!step || settled[index]) return;
-      const leave = new Set(step.leftOut.map(({ field }) => field));
+      if (!step || settled[index]) continue;
+      const named = step.leftOut;
+      const inRequired = (left: FieldToLeaveOut): boolean =>
+        left.refusedBy === 'restricted-picklist' &&
+        required?.has(left.field.toLowerCase()) === true;
+      const given = named.some(inRequired)
+        ? await points.givenIn?.lists.withoutOrGiven(
+            points.objectApiName,
+            record,
+            named,
+            (field) => named.some((left) => left.field === field && inRequired(left)),
+            fieldsLeft[index].flat(),
+            points.givenIn.fields,
+          )
+        : named;
+      settled[index] = given === undefined;
+      if (!given) continue;
+      const leave = new Set(named.map(({ field }) => field));
       at.push(index);
       again.push({
         ...Object.fromEntries(Object.entries(record).filter(([field]) => !leave.has(field))),
+        ...valuesGiven(given),
         ...step.forms,
       });
-      without.push(step.leftOut);
-    });
+      without.push(given);
+    }
     if (at.length === 0) break;
 
     let answered: OperationOutcome[];

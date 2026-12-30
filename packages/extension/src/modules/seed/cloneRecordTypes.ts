@@ -120,26 +120,46 @@ export function recordTypesWritten(
   return recordTypeFieldOf(describe)?.createable === false ? [] : recordTypesRead(describe);
 }
 
+/** The target's id a record of the clone goes in with, and whether the run holds it back for it. */
+export interface TypeWritten {
+  /** None for a record the target gives its default type to. */
+  readonly id?: string;
+  readonly held: boolean;
+}
+
 /**
- * Whether the run holds back the records of a record type of the source, for
- * a preview that reads the type of some records: told as
- * {@link mapCloneRecordTypes} maps the types it writes.
+ * What a record of a record type of the source goes in with, for a preview
+ * that reads the type of some records: told as {@link mapCloneRecordTypes}
+ * maps the types it writes.
  */
+export function typeWrittenOf(
+  objectApiName: string,
+  source: RecordTypesDescribed | undefined,
+  target: RecordTypesDescribed | undefined,
+): (recordTypeId: string) => TypeWritten {
+  const [read, written] = [recordTypesRead(source), recordTypesWritten(target)];
+  const known = new Map<string, TypeWritten>();
+  return (RecordTypeId) => {
+    let type = known.get(RecordTypeId);
+    if (!type) {
+      const row: Record<string, unknown> = { RecordTypeId };
+      const held = mapCloneRecordTypes(objectApiName, [row], read, written)[0] !== undefined;
+      const id = row['RecordTypeId'];
+      type = { held, ...(typeof id === 'string' ? { id } : {}) };
+      known.set(RecordTypeId, type);
+    }
+    return type;
+  };
+}
+
+/** Whether the run holds back the records of a record type of the source: see {@link typeWrittenOf}. */
 export function typesHeldBack(
   objectApiName: string,
   source: RecordTypesDescribed | undefined,
   target: RecordTypesDescribed | undefined,
 ): (recordTypeId: string) => boolean {
-  const [read, written] = [recordTypesRead(source), recordTypesWritten(target)];
-  const known = new Map<string, boolean>();
-  return (RecordTypeId) => {
-    let held = known.get(RecordTypeId);
-    if (held === undefined) {
-      held = mapCloneRecordTypes(objectApiName, [{ RecordTypeId }], read, written)[0] !== undefined;
-      known.set(RecordTypeId, held);
-    }
-    return held;
-  };
+  const written = typeWrittenOf(objectApiName, source, target);
+  return (recordTypeId) => written(recordTypeId).held;
 }
 
 /** The records of an object a clone will not write, for the record types they carry. */

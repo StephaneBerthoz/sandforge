@@ -113,6 +113,7 @@ import {
   personContactsOfTheClone,
 } from '../../modules/seed/clonePersonAccounts.js';
 import { RefusingRules } from '../../modules/forge/stages/refusingRules.js';
+import { RequiredLists } from '../../modules/forge/stages/requiredLists.js';
 import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
@@ -1027,6 +1028,7 @@ export class SeedCloneHandler implements DomainHandler {
           fetcher.fetchColumns(conn, name, columns, copied.get(name), sentUnder(name, condition)),
         statementOf: (name, columns, condition) =>
           fetcher.columnsStatement(columns, name, copied.get(name), sentUnder(name, condition)),
+        lists: new RequiredLists(refusalReadsOf(targetConn)),
         log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
       });
       // And those that name a record the target will not hold: written
@@ -1397,7 +1399,10 @@ export class SeedCloneHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      const refusingRules = new RefusingRules(refusalReadsOf(targetConn));
+      const refusalReads = refusalReadsOf(targetConn);
+      const refusingRules = new RefusingRules(refusalReads);
+      /** What a record goes in with in a list the target requires, its own value not among it. */
+      const requiredLists = new RequiredLists(refusalReads);
 
       // The emails the records make the target send, against what it has left
       // today, read with what it runs as they are created, before anything is
@@ -1934,7 +1939,7 @@ export class SeedCloneHandler implements DomainHandler {
         currencyReadsOf(targetConn),
       );
       /** The picklist values the records go in without, the target's lists not holding them. */
-      const picklists = new ClonePicklists();
+      const picklists = new ClonePicklists(requiredLists);
       const prices = new ClonePrices(
         currencyReadsOf(sourceConn).query,
         currencyReadsOf(targetConn).query,
@@ -2069,7 +2074,7 @@ export class SeedCloneHandler implements DomainHandler {
       ): Promise<void> => {
         await withoutMaskedFields(objectApiName, rows);
         await withoutUsersTheTargetLacks(objectApiName, rows);
-        picklists.settle(objectApiName, describeMap.get(objectApiName), rows);
+        await picklists.settle(objectApiName, describeMap.get(objectApiName), rows);
         makeUnreachable(objectApiName, rows);
       };
 
@@ -2133,6 +2138,7 @@ export class SeedCloneHandler implements DomainHandler {
               fields: targetFields.get(objectApiName) ?? [],
               neutralizer: contactPoints,
               rules: refusingRules,
+              lists: requiredLists,
               insert: (rows, calls) => writer.insert(objectApiName, rows, defaultBatchSize, calls),
               stopped: () => abortController.signal.aborted,
               log: this.deps.log,

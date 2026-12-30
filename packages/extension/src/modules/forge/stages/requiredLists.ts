@@ -161,6 +161,43 @@ export class RequiredLists {
     return given.length > 0 ? given : undefined;
   }
 
+  /**
+   * What a record goes again with, once its lists refused the value of each
+   * field `named`: without it, or, in a field the target requires, with the
+   * value in the place of its own. Nothing when such a field has no other
+   * value to give, or was given one already: the record keeps its refusal.
+   *
+   * @param requires - Whether the target takes no record without a field.
+   * @param left - What the record went without, or was given, before.
+   */
+  async withoutOrGiven(
+    objectApiName: string,
+    record: Readonly<Record<string, unknown>>,
+    named: readonly LeftOut[],
+    requires: (field: string) => boolean,
+    left: readonly LeftOut[] = [],
+    fields?: readonly ListedField[],
+  ): Promise<LeftOut[] | undefined> {
+    if (named.some(({ field }) => isGiven(left, field))) return undefined;
+    if (named.some(({ field }) => requires(field))) {
+      await this.readFor(objectApiName, [record], fields);
+    }
+    const sent = { ...record };
+    for (const { field } of named) delete sent[field];
+    const settled: LeftOut[] = [];
+    for (const each of named) {
+      if (!requires(each.field)) {
+        settled.push(each);
+        continue;
+      }
+      const value = this.valueFor(objectApiName, sent, each.field, record[each.field]);
+      if (value === undefined) return undefined;
+      sent[each.field] = value;
+      settled.push({ ...each, replacedWith: value });
+    }
+    return settled;
+  }
+
   /** Read what the record types of `payloads` take, each once. */
   async readFor(
     objectApiName: string,
@@ -193,15 +230,53 @@ export class RequiredLists {
     field: string,
     refused: unknown,
   ): string | undefined {
-    const described = this.fields.get(objectApiName)?.find(({ name }) => isSame(name, field));
-    const listed = listedOf(described);
-    const typed = this.kept.get(this.keyOf(objectApiName, recordTypeOf(payload)));
-    const ofItsType = typed && [...typed].find(([name]) => isSame(name, field))?.[1];
-    const takes = ofItsType ? takenOf(ofItsType, described, payload) : listed;
+    const takes =
+      this.takenByItsType(objectApiName, payload, field) ??
+      listedOf(this.describedOf(objectApiName, field));
+    return this.firstBut(refused, takes, objectApiName, field);
+  }
+
+  /**
+   * The same, by what the record type takes alone: nothing where the target
+   * did not say, for a caller that has the first of the field's list already.
+   */
+  valueOfItsType(
+    objectApiName: string,
+    payload: Readonly<Record<string, unknown>>,
+    field: string,
+    refused: unknown,
+  ): string | undefined {
+    const takes = this.takenByItsType(objectApiName, payload, field);
+    return takes && this.firstBut(refused, takes, objectApiName, field);
+  }
+
+  /** The first of `takes` that is not the value refused, and that the field's list holds. */
+  private firstBut(
+    refused: unknown,
+    takes: readonly string[],
+    objectApiName: string,
+    field: string,
+  ): string | undefined {
+    const listed = listedOf(this.describedOf(objectApiName, field));
     const not = new Set(typeof refused === 'string' ? refused.split(';') : []);
     return takes.find(
       (value) => !not.has(value) && (listed.length === 0 || listed.includes(value)),
     );
+  }
+
+  /** What a record's type takes of a field; undefined where the target did not say. */
+  private takenByItsType(
+    objectApiName: string,
+    payload: Readonly<Record<string, unknown>>,
+    field: string,
+  ): readonly string[] | undefined {
+    const typed = this.kept.get(this.keyOf(objectApiName, recordTypeOf(payload)));
+    const ofItsType = typed && [...typed].find(([name]) => isSame(name, field))?.[1];
+    return ofItsType && takenOf(ofItsType, this.describedOf(objectApiName, field), payload);
+  }
+
+  private describedOf(objectApiName: string, field: string): ListedField | undefined {
+    return this.fields.get(objectApiName)?.find(({ name }) => isSame(name, field));
   }
 
   private keyOf(objectApiName: string, recordTypeId: string | undefined): string {

@@ -7,11 +7,13 @@
  * whole record refused, INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, and what
  * hangs from it held back, after a preview that said nothing of it. Such a
  * value is left out of the record, or, in a field the target requires and
- * gives no value of its own, replaced by the first its list holds; and it is
- * said with its field and how many records held one, before Execute as after.
+ * gives no value of its own, replaced by the first the record type it goes in
+ * with takes: the first of the field's list, which that type may not keep,
+ * had it refused as the value read. And it is said with its field and how
+ * many records held one, before Execute as after.
  *
- * What the record type of a record allows beside the field's own list is not
- * read: it is the target that says so of the record.
+ * A value the field's list holds and the record type does not take is not
+ * looked for: it is the target that says so of the record (`cloneInsert.ts`).
  */
 
 import {
@@ -30,12 +32,21 @@ import {
   checkRowPicklists,
   picklistFieldsOf,
   PicklistChangeTally,
+  type PicklistChange,
   type PicklistField,
 } from '../forge/stages/RecordTypePicklists.js';
+import type { RequiredLists } from '../forge/stages/requiredLists.js';
 import { fieldsACloneReads, type CloneField } from './cloneFields.js';
-import { typesHeldBack, type RecordTypesDescribed } from './cloneRecordTypes.js';
+import {
+  recordTypesRead,
+  recordTypesWritten,
+  typeWrittenOf,
+  type RecordTypesDescribed,
+} from './cloneRecordTypes.js';
 
 type Row = Record<string, unknown>;
+
+const RECORD_TYPE = 'RecordTypeId';
 
 /** A field of an object's describe, with what it says of the values the field takes. */
 interface DescribedField extends CloneField {
@@ -53,12 +64,19 @@ interface DescribedField extends CloneField {
 /** An object as an org describes it. */
 export interface PicklistsDescribed {
   readonly fields: readonly DescribedField[];
+  /** Its record types, as the describe gives them; none said, no value is one's. */
+  readonly recordTypeInfos?: unknown;
 }
 
 /** The picklists of an object whose values the target holds to its list, and what each lists. */
 interface CheckedPicklists {
+  readonly infos: readonly FieldInfo[];
   readonly fields: ReadonlyMap<string, PicklistField>;
   readonly values: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The names of the target's record types, by id; empty for an object that has none. */
+  readonly types: ReadonlyMap<string, string>;
+  /** The type the target gives a record that names none. */
+  readonly givenType: string | undefined;
 }
 
 /** The active values a field lists; undefined when the describe says nothing of them. */
@@ -106,7 +124,10 @@ function checkedPicklistsOf(
     if (picklistValues.length === 0 && restrictedPicklist !== true) continue;
     values.set(name, new Set(picklistValues));
   }
-  return { fields, values };
+  const listed = recordTypesRead(target);
+  const types = new Map(listed.map((type) => [type.recordTypeId, type.developerName]));
+  const givenType = listed.find((type) => type.defaultRecordTypeMapping)?.recordTypeId;
+  return { infos, fields, values, types, givenType };
 }
 
 /** The rule over the records of one copy, and what it changed. */
@@ -114,14 +135,23 @@ export class ClonePicklists {
   private readonly checked = new Map<string, CheckedPicklists>();
   private readonly tallies = new Map<string, PicklistChangeTally>();
 
+  /** @param lists - What the target's record types take, read for a value to replace alone. */
+  constructor(private readonly lists: RequiredLists) {}
+
   /**
    * Leave out of rows about to be written the values the target's lists do not
    * hold, or replace them where the target requires one. Changes them in place.
    *
    * @param target - The object as the target describes it; one it did not
    *   describe has nothing checked.
+   * @param counted - The fields whose changes are counted; absent, every one.
    */
-  settle(objectApiName: string, target: PicklistsDescribed | undefined, rows: Row[]): void {
+  async settle(
+    objectApiName: string,
+    target: PicklistsDescribed | undefined,
+    rows: Row[],
+    counted?: readonly string[],
+  ): Promise<void> {
     let checked = this.checked.get(objectApiName);
     if (!checked) {
       checked = checkedPicklistsOf(objectApiName, target);
@@ -131,9 +161,47 @@ export class ClonePicklists {
     if (values.size === 0) return;
     const tally = this.tallies.get(objectApiName) ?? new PicklistChangeTally();
     this.tallies.set(objectApiName, tally);
-    for (const row of rows) {
-      tally.add(objectApiName, checkRowPicklists(row, values, fields, undefined));
+    const changes = rows.map((row) => checkRowPicklists(row, values, fields, undefined));
+    await this.asTheirTypeTakes(objectApiName, checked, rows, changes);
+    for (const change of changes) {
+      tally.add(objectApiName, counted ? change.filter((c) => counted.includes(c.field)) : change);
     }
+  }
+
+  /**
+   * Put the first value its record type takes in each row given the first of a
+   * field's list. A type the target would not say, or that takes none, leaves
+   * the row as it is: the target answers for it.
+   */
+  private async asTheirTypeTakes(
+    objectApiName: string,
+    { infos, types, givenType }: CheckedPicklists,
+    rows: readonly Row[],
+    changes: PicklistChange[][],
+  ): Promise<void> {
+    if (types.size === 0) return;
+    const typeOf = (row: Row): string | undefined =>
+      typeof row[RECORD_TYPE] === 'string' ? row[RECORD_TYPE] : givenType;
+    const isGivenTheFirst = ({ replacement }: PicklistChange): boolean => replacement === 'first';
+    const given = rows.filter((_, index) => changes[index].some(isGivenTheFirst));
+    const asSent = (row: Row): Row => ({ ...row, [RECORD_TYPE]: typeOf(row) });
+    await this.lists.readFor(objectApiName, given.map(asSent), infos);
+    rows.forEach((row, index) => {
+      changes[index] = changes[index].map((change) => {
+        const recordType = types.get(String(typeOf(row)));
+        if (!isGivenTheFirst(change) || recordType === undefined) return change;
+        const { field, values } = change;
+        const replacedBy = this.lists.valueOfItsType(
+          objectApiName,
+          asSent(row),
+          field,
+          values.join(';'),
+        );
+        if (replacedBy === undefined) return change;
+        row[field] = replacedBy;
+        return { ...change, replacedBy, recordType };
+      });
+    });
   }
 
   /** The values of an object not written as read, per field, with their rows. */
@@ -146,8 +214,8 @@ export class ClonePicklists {
 export function clonePicklistsLine(changes: readonly ForgePicklistValuesChanged[]): string {
   return changes
     .map(
-      ({ field, rows, replacedBy }) =>
-        `${field} on ${rows}${replacedBy === undefined ? ', left out' : ', the first of the list in its place'}`,
+      ({ field, rows, replacedBy, recordType }) =>
+        `${field} on ${rows}${replacedBy === undefined ? ', left out' : `, the first ${recordType === undefined ? 'of the list' : `record type ${recordType} takes`} in its place`}`,
     )
     .join('; ');
 }
@@ -184,6 +252,8 @@ export interface ClonePicklistPreviewInput {
     columns: string[],
     condition: string | undefined,
   ) => string;
+  /** What the target's record types take, read for a value the run replaces alone. */
+  readonly lists: RequiredLists;
   /** Told what could not be read, which the preview says too. */
   readonly log: (line: string) => void;
 }
@@ -314,6 +384,32 @@ function queriesOf(
 }
 
 /**
+ * What else is read of the records some picklists are read of: where the run
+ * replaces a value, what its choice goes by, the record type of the record and
+ * the value of the field that controls the list.
+ */
+function besideThem(
+  objectApiName: string,
+  source: PicklistsDescribed,
+  target: PicklistsDescribed,
+): (columns: readonly string[]) => string[] {
+  const { fields } = checkedPicklistsOf(objectApiName, target);
+  const read = new Set(source.fields.map(({ name }) => name));
+  const typed = recordTypesRead(source).length > 0 && recordTypesWritten(target).length > 0;
+  return (columns) => {
+    if (!columns.some((name) => fields.get(name)?.required)) return [];
+    const beside = [...columns];
+    for (const name of beside) {
+      const controller = target.fields.find((field) => field.name === name)?.controllerName;
+      if (controller && read.has(controller) && !beside.includes(controller)) {
+        beside.push(controller);
+      }
+    }
+    return [...beside.slice(columns.length), ...(typed ? [RECORD_TYPE] : [])];
+  };
+}
+
+/**
  * Per object, the picklist values the clone will not write as read: the rule
  * of the run, on the records themselves. An org's refusal of a read leaves
  * the preview standing and is said on the object: the run checks each record
@@ -331,11 +427,13 @@ export async function picklistsPreviewed(
     const source = input.describes.source.get(objectApiName);
     const target = input.describes.target.get(objectApiName);
     if (recordCount === 0 || !source || !target) return;
-    const heldBackType = heldBack ? typesHeldBack(objectApiName, source, target) : undefined;
-    const picklists = new ClonePicklists();
+    const written = typeWrittenOf(objectApiName, source, target);
+    const picklists = new ClonePicklists(input.lists);
     try {
-      const asRead = (columns: string[]): string[] =>
-        heldBackType ? [...columns, 'RecordTypeId'] : columns;
+      const beside = besideThem(objectApiName, source, target);
+      const asRead = (columns: string[]): string[] => [
+        ...new Set([...columns, ...(heldBack ? [RECORD_TYPE] : []), ...beside(columns)]),
+      ];
       const queries = queriesOf(
         objectApiName,
         source,
@@ -344,12 +442,16 @@ export async function picklistsPreviewed(
           wireLength(input.statementOf(objectApiName, asRead(columns), condition)) <=
           MAX_STATEMENT_URI_CHARS,
       );
+      const givenATypeOfItsOwn = recordTypesWritten(target).length > 0;
       for (const { columns, condition } of queries) {
         const rows = await input.rowsOf(objectApiName, asRead(columns), condition);
-        const sent = rows.filter(
-          ({ RecordTypeId: type }) => typeof type !== 'string' || !heldBackType?.(type),
-        );
-        picklists.settle(objectApiName, target, sent);
+        const sent = rows.flatMap((row) => {
+          const type = row[RECORD_TYPE];
+          const goesWith = typeof type === 'string' ? written(type) : undefined;
+          if (heldBack && goesWith?.held) return [];
+          return [{ ...row, [RECORD_TYPE]: givenATypeOfItsOwn ? goesWith?.id : undefined }];
+        });
+        await picklists.settle(objectApiName, target, sent, columns);
       }
     } catch (err: unknown) {
       const picklistsUnread = extractErrorMessage(err);
