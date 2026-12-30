@@ -283,6 +283,80 @@ describe('redactText, what a rich text writes with an entity', () => {
   });
 });
 
+describe('a name beside a quote', () => {
+  /** A text about no one, long and of one line, where the run copies Astrid Lindqvist and Shane O'Brien. */
+  function ofAnother(text: string): string {
+    const names = new RunNames();
+    names.addPerson({ id: '003000000000009AAA', first: 'Astrid', last: 'Lindqvist' }, () => ({
+      first: 'Rory',
+      last: 'Hale',
+    }));
+    names.addPerson({ id: '003000000000008AAA', first: 'Shane', last: "O'Brien" }, () => ({
+      first: 'Nora',
+      last: 'Keller',
+    }));
+    const run = names.around({ Id: '500000000000001AAA' });
+    const long = redactText(text, { names: run, digest, machines: true });
+    expect(redactShortText(text, { names: run, digest })).toBe(long);
+    return long;
+  }
+
+  const SIGNS = [
+    "'",
+    '\u2019',
+    '\u2018',
+    '&#39;',
+    '&#x27;',
+    '&apos;',
+    '&#8217;',
+    '&rsquo;',
+    '&lsquo;',
+  ];
+
+  it.each(SIGNS)('is replaced after one that closes, however it is written: %s', (sign) => {
+    for (const before of [`${sign}Facture 45${sign}`, `the clients${sign}`, `call me${sign}`]) {
+      for (const [name, written] of [
+        ['Astrid Lindqvist', 'Rory Hale'],
+        ['LINDQVIST Astrid', 'Hale Rory'],
+        ['Mme Lindqvist', 'Mme Hale'],
+      ]) {
+        expect(ofAnother(`${before} ${name} a rappel\u00e9`)).toBe(
+          `${before} ${written} a rappel\u00e9`,
+        );
+      }
+    }
+  });
+
+  it.each(SIGNS)('is replaced within one: %s', (sign) => {
+    for (const [name, written] of [
+      ['Astrid Lindqvist', 'Rory Hale'],
+      ['M. Lindqvist', 'M. Hale'],
+    ]) {
+      expect(ofAnother(`${sign}${name}${sign} a dit`)).toBe(`${sign}${written}${sign} a dit`);
+      expect(ofAnother(`Objet : ${sign}${name}${sign}`)).toBe(`Objet : ${sign}${written}${sign}`);
+    }
+  });
+
+  it('is replaced after a word French shortens, and whole where the apostrophe is its own', () => {
+    expect(ofAnother("Appel d'Astrid Lindqvist")).toBe("Appel d'Rory Hale");
+    expect(ofAnother("Shane O'Brien, Shane O' Brien, Shane O&#39;Brien")).toBe(
+      'Nora Keller, Nora Keller, Nora Keller',
+    );
+  });
+
+  it.each(["O'Astrid Lindqvist", "O' Astrid Lindqvist", 'O&#39; Astrid Lindqvist'])(
+    'is another one after the first letter of a name: %s',
+    (text) => {
+      expect(ofAnother(text)).toBe(text);
+    },
+  );
+
+  it('is left by rules someone wrote where they left it', () => {
+    const text = "'Facture 45' Astrid Lindqvist, 'M. Lindqvist' a dit";
+    expect(redactText(text, { names: around(), digest })).toBe(text);
+  });
+});
+
 describe('what reads it', () => {
   const text = '=?utf-8?Q?Quorvath?= et =?x-unknown?Q?abc?=';
   const rule = (

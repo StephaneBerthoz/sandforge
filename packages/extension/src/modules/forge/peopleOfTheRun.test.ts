@@ -128,6 +128,24 @@ describe('PeopleOfTheRun', () => {
     }
   });
 
+  it('finds a name after a quote that closes, and within one', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Marie', 'Dupont');
+    for (const text of [
+      '<p>Objet : &#39;Facture 45&#39; Marie Dupont a rappel&eacute;</p>',
+      'the clients&#39; Marie Dupont',
+      '&lsquo;Urgent&rsquo; Marie Dupont',
+      "'Facture 45' Marie Dupont",
+      "'Marie Dupont' a dit",
+    ]) {
+      expect([...run.foundIn(text)], text).toEqual([key('Marie Dupont')]);
+    }
+    for (const text of ["<p>'M. Dupont' a dit</p>", '&#39;M. Dupont&#39; a dit']) {
+      expect([...run.foundIn(text)], text).toEqual([lastKeyOf('Dupont')]);
+    }
+    expect([...run.foundIn("O' Marie Dupont, O'Marie Dupont")]).toEqual([]);
+  });
+
   it('reads a link as any other words in a run of the mode standard', () => {
     const run = people(false);
     const link = 'https://social.example/?of=will müller';

@@ -168,6 +168,9 @@ type Join = 'space' | 'dot' | 'hyphen' | 'apostrophe' | 'sign' | 'comma' | undef
 /** A word shortened before an apostrophe, in French: "d'Anne Martin" names Anne Martin, "O'Brien" is one name. */
 const ELIDED = /^(?:[cdjlmnst]|(?:jus|lors|puis|quoi)?qu)$/;
 
+/** What a name begins with before an apostrophe and a space, "O' Brien": after any other word, the two close a quote. */
+const BEGINS_ONE = /^(?:o|dell|dall|sant)$/;
+
 /** Letters no decomposition takes apart. */
 const LETTERS: Readonly<Record<string, string>> = {
   ß: 'ss',
@@ -959,11 +962,11 @@ export class RunNames {
     let takenThen = -1;
     return {
       companies: [...new Set([...direct, ...through])],
-      foundIn: (text, apart, named, ahead, behind, areTogether) => {
+      foundIn: (text, apart, named, ahead, behind, everyForm) => {
         if (this.kept === 0) return [];
         if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
         takenThen = this.taken;
-        return this.read(text, apart, looked, named, ahead, behind, areTogether);
+        return this.read(text, apart, looked, named, ahead, behind, everyForm);
       },
       lastBeginning: (words) => {
         if (this.kept === 0) return -1;
@@ -1046,10 +1049,10 @@ export class RunNames {
     named: NamedInText[] = [],
     ahead = '',
     behind = '',
-    areTogether = true,
+    everyForm = true,
   ): NameFound[] {
     const found: NameFound[] = [];
-    const read = new WordsOfText(text, ahead, apart, behind);
+    const read = new WordsOfText(text, ahead, apart, behind, everyForm);
     const { about, wrote, called, looked: lasts } = around;
     const soFar = around.named.get(named) ?? new NamedSoFar(named, called);
     around.named.set(named, soFar);
@@ -1095,7 +1098,7 @@ export class RunNames {
       // civility a last name, before a first one: "M. Martin".
       at = take(
         at,
-        this.matchAt(this.everywhere, read, at, about, { areTogether }) ??
+        this.matchAt(this.everywhere, read, at, about, { everyForm }) ??
           (wrote && this.matchAt(wrote, read, at, about)) ??
           matchOf(this.lasts.afterACivility(read, at, lasts, SURELY)) ??
           read.calledAt(at, called, namesThemAlone) ??
@@ -1122,22 +1125,22 @@ export class RunNames {
    *
    * @param record - The record it is of, as {@link around} takes it.
    * @param apart - As {@link foundIn} takes it.
-   * @param areTogether - As {@link NamesAround.foundIn} takes it.
+   * @param everyForm - As {@link NamesAround.foundIn} takes it.
    */
   doubtsIn(
     text: string,
     record: Readonly<Record<string, unknown>> = {},
     apart: ReadonlyArray<readonly [number, number]> = [],
-    areTogether = true,
+    everyForm = true,
   ): NameFound[] {
     if (this.kept === 0) return [];
-    const read = new WordsOfText(text, '', apart);
+    const read = new WordsOfText(text, '', apart, '', everyForm);
     const around = this.lookedAround(pointedAtBy(record));
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
       const match =
-        this.matchAt(this.everywhere, read, at, about, { doubtful: true, areTogether }) ??
+        this.matchAt(this.everywhere, read, at, about, { doubtful: true, everyForm }) ??
         (wrote && this.matchAt(wrote, read, at, about, { doubtful: true })) ??
         matchOf(this.lasts.afterACivility(read, at, lasts, MAYBE)) ??
         read.calledAt(at, called, mayNameThem) ??
@@ -1157,7 +1160,7 @@ export class RunNames {
     }
     if (wide.length === 0) return wide;
     const sure: ReadonlyArray<readonly [number, number]> = [
-      ...this.read(text, apart, around, [], '', '', areTogether).map(
+      ...this.read(text, apart, around, [], '', '', everyForm).map(
         ({ start, end }) => [start, end] as const,
       ),
       ...apart,
@@ -1276,21 +1279,19 @@ export class RunNames {
    * The longest name that starts at the word `at`, the word past its end, and what replaces it.
    *
    * @param doubtful - Whether words that may be a name or not are taken for one.
-   * @param areTogether - Whether a word may be the two names of someone.
+   * @param everyForm - Whether a word may be the two names of someone.
    */
   private matchAt(
     looked: Looked,
     read: WordsOfText,
     at: number,
     about: ReadonlySet<string>,
-    { doubtful = false, areTogether = true }: { doubtful?: boolean; areTogether?: boolean } = {},
+    { doubtful = false, everyForm = true }: { doubtful?: boolean; everyForm?: boolean } = {},
   ): Match | undefined {
     const bits = looked.begins.get(read.words[at]) ?? 0;
     if (bits === 0) return undefined;
     // The end of a compound name is another name: "Anne-Marie Dupont" is no Marie Dupont.
-    const before = read.joinAfter(at - 1);
-    if (before === 'hyphen') return undefined;
-    if (before === 'apostrophe' && !ELIDED.test(read.words[at - 1])) return undefined;
+    if (read.joinAfter(at - 1) === 'hyphen' || read.isCutBefore(at)) return undefined;
     let best: Match | undefined;
     // Whoever wrote in is looked for apart in the texts about their message.
     const isAbout = ({ id }: Kept): boolean =>
@@ -1368,7 +1369,7 @@ export class RunNames {
         );
       }
     });
-    if (best || !areTogether || (bits & TOGETHER) === 0) return best;
+    if (best || !everyForm || (bits & TOGETHER) === 0) return best;
     return togetherAt(looked, read, at, about);
   }
 }
@@ -1571,12 +1572,15 @@ class WordsOfText {
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
    * @param apart - What no name is looked for in, start and end: an address, a link.
    * @param behind - What stands right after the text on its line, likewise.
+   * @param closesQuotes - Whether an apostrophe and a space close a quote or a
+   *   plural, "'Invoice 45' Marie Dupont": rules someone wrote read them as within a name.
    */
   constructor(
     private readonly text: string,
     readonly ahead = '',
     apart: ReadonlyArray<readonly [number, number]> = [],
     behind = '',
+    private readonly closesQuotes = true,
   ) {
     this.plain = withPlainSeparators(text);
     const upToItsEnd = joinedOnALine(ahead, this.plain);
@@ -1655,9 +1659,11 @@ class WordsOfText {
     return (this.honorific ??= this.words.some(mayBeAnHonorific));
   }
 
-  /** Whether a word is the end of one an apostrophe parts, "O'Brien", and not of "d'Anne". */
+  /** Whether a word is the end of one an apostrophe parts, "O'Brien", and not of "d'Anne" nor after "the clients' ". */
   isCutBefore(at: number): boolean {
-    return this.joinAfter(at - 1) === 'apostrophe' && !ELIDED.test(this.words[at - 1]);
+    if (this.joinAfter(at - 1) !== 'apostrophe' || ELIDED.test(this.words[at - 1])) return false;
+    const isApart = /\s/.test(this.plain.charAt(this.starts[at] - 1));
+    return !(this.closesQuotes && isApart) || BEGINS_ONE.test(this.words[at - 1]);
   }
 
   /** The name of `length` words that starts at a word, its words joined as a name's are. */

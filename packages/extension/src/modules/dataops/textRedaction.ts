@@ -209,8 +209,9 @@ export interface NamesAround {
    * @param ahead - What stands right before it on its line, of a part of a
    *   rich text: "Mme " before "<b>Lindqvist</b>".
    * @param behind - What stands right after it on its line, likewise.
-   * @param areTogether - Whether two names run together are looked for,
-   *   "ZelmirandeQuorvath" ({@link NameFound.together}); they are where nothing says so.
+   * @param everyForm - Whether two names run together are looked for,
+   *   "ZelmirandeQuorvath" ({@link NameFound.together}), and a name after a
+   *   quote that closes, "'Invoice 45' Marie Dupont"; they are where nothing says so.
    */
   foundIn: (
     text: string,
@@ -218,7 +219,7 @@ export interface NamesAround {
     named?: NamedInText[],
     ahead?: string,
     behind?: string,
-    areTogether?: boolean,
+    everyForm?: boolean,
   ) => NameFound[];
   /**
    * The full names a link holds, or words an underscore joins, given with a
@@ -357,6 +358,29 @@ export function withPlainSeparators(text: string): string {
   );
 }
 
+/** An apostrophe that opens a quote, before a letter: "'M. Dupont' a dit". */
+const OPENS_A_QUOTE = /(?<![\p{L}\p{M}\p{N}])['\u2019](?=\p{L})/gu;
+
+/** The end of a link, as far back as one is read: a straight apostrophe there ends it, and stays the one it is. */
+const ENDS_ON_A_LINK = /(?:https?:\/\/|www\.)[^\s<>"']*$/i;
+const LINK_REACH = 300;
+
+/**
+ * A text as a run that anonymizes everything looks it up: its spaces and
+ * hyphens written as such ({@link withPlainSeparators}), and an apostrophe that
+ * opens a quote as the sign that does. Read as the one of "d'Anne", it hid
+ * the civility after it, and the name with it.
+ */
+export function asLookedUp(text: string): string {
+  const plain = withPlainSeparators(text);
+  if (!/['\u2019]/.test(plain)) return plain;
+  return plain.replace(OPENS_A_QUOTE, (sign, at: number) =>
+    sign === "'" && ENDS_ON_A_LINK.test(plain.slice(Math.max(0, at - LINK_REACH), at))
+      ? sign
+      : '\u2018',
+  );
+}
+
 /**
  * A space a rich text writes as an entity: `&nbsp;`, another space by its
  * name, or a character by its code, read as that character where it is a
@@ -406,7 +430,7 @@ function spacesRead(written: string): Reading | undefined {
 interface Read {
   /** What is written in another form read as its letters; its spaces and hyphens as they are. */
   decoded: string;
-  /** The same, each space and hyphen written as such ({@link withPlainSeparators}): what a text is looked up in. */
+  /** The same, each space and hyphen written as such ({@link withPlainSeparators}, {@link asLookedUp}): what a text is looked up in. */
   text: string;
   /** The changes of what it reads, in order, as changes of what is written. */
   back: (changes: readonly Change[]) => readonly Change[];
@@ -425,7 +449,7 @@ function readable(written: string, encoded: boolean): Read {
   const decoded = reading?.text ?? written;
   return {
     decoded,
-    text: withPlainSeparators(decoded),
+    text: encoded ? asLookedUp(decoded) : withPlainSeparators(decoded),
     back: (changes) => reading?.back(changes) ?? changes,
   };
 }
@@ -1456,7 +1480,7 @@ function changesInPlain(
   const joined = known.forms.cut ? joinedRead(decoded) : undefined;
   if (!joined) return back(changes);
   // What it holds once the words it cuts in two are read whole.
-  const all = changesIn(withPlainSeparators(joined.text), joined.text, known, digest);
+  const all = changesIn(asLookedUp(joined.text), joined.text, known, digest);
   return back(withWordsCut(text, changes, joined, all));
 }
 
