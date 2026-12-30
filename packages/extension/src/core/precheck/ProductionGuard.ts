@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { BYTES_PER_MB } from '@sandforge/shared';
 import type {
+  EventCopiesLeftOut,
   ForgeClassificationRead,
   ForgeCopiedAsRead,
   EarlierCopies,
@@ -372,7 +373,7 @@ export interface WriteConfirmation {
     withoutAccount?: Array<{ objectApiName: string; rows: number }>;
     linkedToTarget?: Array<{ objectApiName: string; rows: number }>;
     currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
-    eventCopies?: Array<{ objectApiName: string; rows: number }>;
+    eventCopies?: EventCopiesLeftOut[];
     series?: Array<{ objectApiName: string; rows: number }>;
   };
   /**

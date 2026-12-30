@@ -27,7 +27,7 @@ import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShor
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/ui/RunOutcome';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
-import { isCalendarObject } from '../../../utils/calendarRows';
+import { invitesNoUser, isCalendarObject } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
@@ -216,7 +216,9 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           >
             {t(
               isCalendarObject(objResult.objectApiName)
-                ? 'seed.clone.results.calendarLeftOut'
+                ? invitesNoUser(objResult.objectApiName, result.objectResults)
+                  ? 'seed.clone.results.calendarLeftOutNoUser'
+                  : 'seed.clone.results.calendarLeftOut'
                 : 'seed.clone.results.leftToThePlatform',
             )}
             : {objResult.leftToThePlatform}
@@ -296,6 +298,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   const orgName = targetOrgId ? orgDisplayName(target, targetOrgId) : '';
   const stopped = result.cancelled === true;
   const secondPassShort = secondPass !== undefined && secondPass.filled < secondPass.owed;
+  const calendarLeftOut = result.objectResults
+    .filter((o) => isCalendarObject(o.objectApiName) && (o.leftToThePlatform ?? 0) > 0)
+    // The events first: what is said of the copies is said of theirs.
+    .sort((a, b) => a.objectApiName.localeCompare(b.objectApiName));
+  const calendarRows = calendarLeftOut.reduce((sum, o) => sum + (o.leftToThePlatform ?? 0), 0);
+  const leftToThePlatform = (result.totalLeftToThePlatform ?? 0) - calendarRows;
   const refused = result.objectResults.filter(({ errors }) => errors.length > 0);
 
   /*
@@ -665,12 +673,26 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             </span>
           )}
           {/* Records read and never sent: neither inserted nor failed. */}
-          {(result.totalLeftToThePlatform ?? 0) > 0 && (
+          {leftToThePlatform > 0 && (
             <span
               className="text-(--sf-text-secondary)"
               data-testid="clone-results-left-to-the-platform"
             >
-              {t('seed.clone.results.leftToThePlatform')}: {result.totalLeftToThePlatform}
+              {t('seed.clone.results.leftToThePlatform')}: {leftToThePlatform}
+            </span>
+          )}
+          {/* A calendar's apart: the platform may make none of them. */}
+          {calendarLeftOut.length > 0 && (
+            <span
+              className="text-(--sf-text-secondary)"
+              data-testid="clone-results-calendar-left-out"
+            >
+              {t(
+                invitesNoUser(calendarLeftOut[0].objectApiName, result.objectResults)
+                  ? 'seed.clone.results.calendarLeftOutNoUser'
+                  : 'seed.clone.results.calendarLeftOut',
+              )}
+              : {calendarRows}
             </span>
           )}
           {result.totalFailed > 0 && (

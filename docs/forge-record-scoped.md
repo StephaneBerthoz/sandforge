@@ -1113,17 +1113,29 @@ calendar of each user it invites (`IsChild`). It makes those copies itself, from
 the relations of the event (`EventRelation`), and no insert can. So whatever
 copies events — a clone, Autopilot, a Sync, Seed's copy from another org, the
 extraction of a frozen dataset and its load, a checkpoint's rewind — writes the
-event once, then its relations, and leaves its copies out. Sent, each went in as
-an event of its own: a meeting with two users invited made three events. How
-many were left out is said before the write and at the end (`left out: the
-platform writes them itself`).
+event once, and leaves its copies out. Sent, each went in as an event of its own:
+a meeting with two users invited made three events. How many were left out is
+said before the write and at the end.
 
-A clone of a record invites the users of the source under `--owners same` alone,
-as it brings the members of a case team who are users: each goes for the same
-user of the target, or for the one its user is mapped to
-([owners](forge-reference.md#whose-the-records-go-in-as)). The relation of a user
-the target has nobody for is held back, with why, and Salesforce makes no copy
-for that user.
+The target then holds a copy for each user the run invites there, and none for
+the others. The line says which: `the platform makes one for each user invited in
+the target`, or `the run invites no user in the target`, with why and what
+invites them:
+
+- **A clone of records** (`--record`, `--query`) invites the users of the source
+  under `--owners same` alone, as it brings the members of a case team who are
+  users: each goes for the same user of the target, or for the one its user is
+  mapped to ([owners](forge-reference.md#whose-the-records-go-in-as)). The
+  relation of a user the target has nobody for is held back, with why, and
+  Salesforce makes no copy for that user. By default the records go to the user
+  the run writes as, and nobody is invited.
+- **A clone of whole tables** carries the ids it reads, a user's among them. It
+  invites them when it takes `EventRelation`.
+- **A Sync, and Seed's copy from another org**, invite them when `EventRelation`
+  is one of their objects.
+- **Autopilot and a frozen dataset** copy no user, and invite none. Autopilot
+  leaves out the relation of an event to a user, and counts it. Invite them in
+  the target, or clone the events with `--owners same`.
 
 A series made in Salesforce Classic, of events or of tasks, is a row of its own
 (`IsRecurrence`) beside a row for each occurrence. The occurrences are written,

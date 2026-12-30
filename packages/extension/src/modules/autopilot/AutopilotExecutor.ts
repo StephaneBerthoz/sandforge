@@ -139,6 +139,7 @@ import {
   type RowsLeftOut,
   type SoqlQuery,
   type StatusCategories,
+  writtenBy,
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
@@ -1285,7 +1286,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   /** Source record types the target has no match for, reported once each. */
   private readonly unmappedRecordTypes = new Set<string>();
   /** The records read and left to the platform, kept for the run: what hangs from them goes too. */
-  private readonly leftToThePlatform = new RowsLeftToThePlatform();
+  private readonly leftToThePlatform = new RowsLeftToThePlatform(undefined, 'never');
   /** The run's emails and their tasks, which Salesforce writes itself: see `emailTaskLinks.ts`. */
   private readonly emailTasks = new EmailTaskLinks();
   /**
@@ -2624,7 +2625,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           statusCode: PARENT_NOT_WRITTEN,
           message:
             `the ${parent} record its ${fieldApiName} names was not written: it ${what}, which ` +
-            `the platform writes itself, and this record keeps its ${fieldApiName} empty.`,
+            `${writtenBy(why.rows)}, and this record keeps its ${fieldApiName} empty.`,
         };
       }
     }

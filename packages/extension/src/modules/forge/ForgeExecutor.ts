@@ -329,6 +329,7 @@ import {
   isHeldOnceRead,
   objectTheTargetLacks,
   rowsOfNobodyThere,
+  whyNotInvited,
   type HeldOnceRead,
 } from './stages/usersInLookups.js';
 import {
@@ -6140,7 +6141,7 @@ export class ForgeExecutor {
       writtenByThePlatform: new Map<string, number>(),
       personContactsOutsideTheSample: 0,
       contactSentWith: new Map<string, string>(),
-      leftToThePlatform: new RowsLeftToThePlatform(),
+      leftToThePlatform: new RowsLeftToThePlatform(undefined, whyNotInvited(config, runGraph)),
       emailsAfterTheirTask: [],
       emailTasks: new EmailTasks(
         {
@@ -9827,7 +9828,7 @@ export class ForgeExecutor {
         : 0;
     const { rows, leftOut } = await rowsSent(
       object,
-      { read, writtenBefore, linkedToTarget },
+      { read, writtenBefore, linkedToTarget, by: state.leftToThePlatform },
       count,
     );
     const takenUp = resumed ? { takenUp: true as const } : {};

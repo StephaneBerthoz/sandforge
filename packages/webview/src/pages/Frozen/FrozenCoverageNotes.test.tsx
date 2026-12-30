@@ -168,7 +168,7 @@ describe('FrozenCoverageNotes', () => {
     );
     expect(lines).toEqual([
       'Left out — the platform writes these records, or what they depend on, itself: FeedItem (2)',
-      'Left out — copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are kept one by one: Event (3), Task (1)',
+      'Left out — copies of events in invitees’ calendars, as a dataset invites no user in the target, and series, whose occurrences are kept one by one: Event (3), Task (1)',
     ]);
   });
 

@@ -371,7 +371,7 @@ export class FrozenDatasetExtractor {
      * TrackedChange". Nor does a comment on one go in without the feed item it
      * answers. Left out as they are read, they put nothing in scope.
      */
-    const leftToThePlatform = new RowsLeftToThePlatform();
+    const leftToThePlatform = new RowsLeftToThePlatform(undefined, 'never');
 
     /**
      * Objects read without the freeze, because they have no `CreatedDate`.

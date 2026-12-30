@@ -1897,7 +1897,7 @@ export class FrozenDatasetLoader {
     // it is told apart from a value; what cannot go in without it goes with
     // it once the target says which lookups a record may not leave empty. A
     // task relation whose `IsWhat` the rules cleared is told by what it names.
-    const leftToThePlatform = new RowsLeftToThePlatform();
+    const leftToThePlatform = new RowsLeftToThePlatform(undefined, 'never');
     // Nor is a feed item whose type the dataset does not carry: see
     // `UNTYPED_FEED_ITEMS`. What hangs from one goes with it, the same way.
     const untypedFeedItems = new RowsLeftToThePlatform(untypedFeedItem);

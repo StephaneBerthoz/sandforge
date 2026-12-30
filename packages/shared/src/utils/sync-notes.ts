@@ -413,7 +413,13 @@ const SENTENCES: readonly Wording[] = [
   wording(
     'syncNotes.eventCopies',
     "{{count}} [copy in an invitee's calendar|copies in invitees' calendars] left out: the " +
-      "platform writes them itself, from the event's invitees",
+      'platform makes one for each user invited in the target',
+  ),
+  wording(
+    'syncNotes.eventCopiesOfNobody',
+    "{{count}} [copy in an invitee's calendar|copies in invitees' calendars] left out, and the " +
+      'run invites no user in the target: it does not take EventRelation. To invite them, add ' +
+      'EventRelation to its objects',
   ),
   wording(
     'syncNotes.seriesOfEvents',

@@ -135,6 +135,22 @@ describe('SeedCloneHandler — a calendar', () => {
       failedCount: 0,
       leftToThePlatform: 2,
     });
+    // Without its relations, nobody is invited there: the panel says so.
+    expect(target.copies()).toEqual([]);
+  });
+
+  it('has the platform make the copies when the relations of the users invited go with the event', async () => {
+    const { target, resultOf } = await copy(anEventThatInvites(), [
+      'Account',
+      'Contact',
+      'Event',
+      'EventRelation',
+    ]);
+
+    expect(target.called('Event', 'Visit')).toHaveLength(1);
+    expect(target.copies()).toHaveLength(2);
+    expect(resultOf('Event')).toMatchObject({ insertedCount: 1, leftToThePlatform: 2 });
+    expect(resultOf('EventRelation')).toMatchObject({ insertedCount: 3, failedCount: 0 });
   });
 
   it('counts and copies each occurrence of a series once, with the relations of none but them', async () => {

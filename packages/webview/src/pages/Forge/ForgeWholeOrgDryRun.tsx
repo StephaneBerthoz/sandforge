@@ -286,12 +286,15 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
       'forgeRun.wholeOrgDryRun.outsideFilterRows',
       'forgeRun.wholeOrgDryRun.outsideFilter',
     ),
-    // Read and not written: Salesforce makes the copies of an event again, and
-    // would make the occurrences of a series beside those the run writes.
+    // Read and not written: Salesforce makes the copies of an event for the
+    // users the run invites, when it invites any, and would make the
+    // occurrences of a series beside those the run writes.
     ...rowsOf(
       'eventCopies',
       'event-copies',
-      'forgeRun.wholeOrgDryRun.eventCopiesRows',
+      (dry.leftOut.rows?.eventCopies ?? []).some(({ invitesNobody }) => invitesNobody)
+        ? 'forgeRun.wholeOrgDryRun.eventCopiesNoUserRows'
+        : 'forgeRun.wholeOrgDryRun.eventCopiesRows',
       'forgeRun.wholeOrgDryRun.eventCopies',
     ),
     ...rowsOf(

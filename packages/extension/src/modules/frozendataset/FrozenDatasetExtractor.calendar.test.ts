@@ -180,8 +180,8 @@ describe('a frozen dataset of an account whose event invites two users', () => {
     const { target, report } = await loaded(frozen(dataset));
 
     expect(saidOf(dataset)).toEqual([
-      "2 copies in invitees' calendars left out: the platform writes them itself, " +
-        "from the event's invitees",
+      "2 copies in invitees' calendars left out, and the run invites no user in the target: it " +
+        'copies none. Invite them there, or clone the events with --owners same',
     ]);
     expect(target.called('Event', 'Visit')).toHaveLength(1);
     expect(report.status).toBe('completed');
@@ -238,7 +238,11 @@ describe('a load of a dataset an earlier version extracted', () => {
 
     expect(invites.target.called('Event', 'Visit')).toHaveLength(1);
     expect(invites.report.leftToThePlatform).toEqual([
-      expect.objectContaining({ objectApiName: 'Event', count: 2 }),
+      expect.objectContaining({
+        objectApiName: 'Event',
+        count: 2,
+        note: expect.stringContaining('the run invites no user in the target: it copies none'),
+      }),
     ]);
     expect(repeats.target.called('Event', 'Classic')).toHaveLength(3);
     expect(repeats.target.called('Event', 'Lightning')).toHaveLength(3);

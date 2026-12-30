@@ -43,6 +43,7 @@ import type {
   CheckpointRefusalCode,
   EmailDeliverability,
   EmailSender,
+  EventCopiesLeftOut,
   ForgeAutomationWrite,
   ForgeCalledFlowUnread,
   ForgeConfig,
@@ -83,7 +84,7 @@ import {
   isPersonAccountRow,
   writtenWithWords,
 } from '../../core/common/platformRecords.js';
-import { seriesInWords } from '../../core/common/calendarRows.js';
+import { copiesInWords, seriesInWords } from '../../core/common/calendarRows.js';
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import type {
   AutomationConfirmation,
@@ -383,9 +384,10 @@ export interface WritePlanLeftOut {
   currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
   /**
    * The copies of events in the calendars of the users they invite, which the
-   * platform makes again from the invitees. Absent when none.
+   * platform makes for each user the run invites in the target, and why it
+   * invites none, when it does not. Absent when none.
    */
-  eventCopies?: Array<{ objectApiName: string; rows: number }>;
+  eventCopies?: EventCopiesLeftOut[];
   /**
    * Per object, the series of events or tasks, whose occurrences the run
    * writes on their own, and the relations of one. Absent when none.
@@ -539,7 +541,6 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
       | 'withoutAccount'
       | 'linkedToTarget'
       | 'currencyReplaced'
-      | 'eventCopies'
       | 'series',
   ) =>
     objects
@@ -552,7 +553,10 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
   const withoutAccount = rowsOf('withoutAccount');
   const linkedToTarget = rowsOf('linkedToTarget');
   const currencyReplaced = rowsOf('currencyReplaced');
-  const eventCopies = rowsOf('eventCopies');
+  const eventCopies = objects.flatMap(({ objectApiName, leftOut }): EventCopiesLeftOut[] => {
+    const { eventCopies: rows = 0, invitesNobody } = leftOut ?? {};
+    return rows > 0 ? [{ objectApiName, rows, ...(invitesNobody ? { invitesNobody } : {}) }] : [];
+  });
   const series = rowsOf('series');
   const leftEmpty = objects.flatMap(({ objectApiName, leftEmpty: empty = [] }) =>
     empty.filter(({ rows }) => rows > 0).map(({ field, rows }) => ({ objectApiName, field, rows })),
@@ -4590,10 +4594,10 @@ export function leftOutLines(leftOut: WritePlanLeftOut | undefined): string[] {
         'and price book',
     );
   }
-  for (const { objectApiName, rows } of leftOut.eventCopies ?? []) {
+  for (const { objectApiName, rows, invitesNobody } of leftOut.eventCopies ?? []) {
     lines.push(
       `  not counted: ${objectApiName}, ${rows} record(s), copies of an event in the calendars ` +
-        'of the users it invites, which the platform makes again from the invitees',
+        `of the users it invites${invitesNobody ? ', and' : ':'} ${copiesInWords(invitesNobody)}`,
     );
   }
   for (const { objectApiName, rows } of leftOut.series ?? []) {

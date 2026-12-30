@@ -126,8 +126,13 @@ function orgs(source: Record<string, CalendarRow[]>, target = new CalendarTarget
   return { deps, target, deleted, updated, held };
 }
 
+/** What a Sync that takes the relations of its events says of the copies it leaves. */
 const COPIES =
-  "2 copies in invitees' calendars left out: the platform writes them itself, from the event's invitees";
+  "2 copies in invitees' calendars left out: the platform makes one for each user invited in the target";
+/** And one that does not. */
+const COPIES_OF_NOBODY =
+  "2 copies in invitees' calendars left out, and the run invites no user in the target: it does " +
+  'not take EventRelation. To invite them, add EventRelation to its objects';
 
 describe('SyncOrchestrator, an event that invites users', () => {
   it.each(['insert', 'upsert'] as const)(
@@ -147,10 +152,24 @@ describe('SyncOrchestrator, an event that invites users', () => {
         success: 1,
         failed: 0,
         skipped: 2,
-        errors: [COPIES],
+        errors: [COPIES_OF_NOBODY],
       });
+      expect(target.copies()).toEqual([]);
     },
   );
+
+  it('says the platform makes the copies when it takes the relations of the users invited', async () => {
+    const both = config([synced('Event', 'insert', 0), synced('EventRelation', 'insert', 1)]);
+    const { deps, target } = orgs(anEventThatInvites());
+
+    const result = await new SyncOrchestrator(deps).execute(both);
+    const dry = await new SyncOrchestrator(orgs(anEventThatInvites()).deps).simulate(both);
+
+    expect(target.called('Event', 'Visit')).toHaveLength(1);
+    expect(target.copies()).toHaveLength(2);
+    expect(result.objectResults[0]).toMatchObject({ success: 1, skipped: 2, errors: [COPIES] });
+    expect(dry.objects[0].notes).toEqual([COPIES]);
+  });
 
   it('says so in the dry run, which would write the event alone', async () => {
     const { deps, target } = orgs(anEventThatInvites());
@@ -158,7 +177,7 @@ describe('SyncOrchestrator, an event that invites users', () => {
     const dry = await new SyncOrchestrator(deps).simulate(config([synced('Event', 'insert', 0)]));
 
     expect(target.sent).toEqual({});
-    expect(dry.objects[0]).toMatchObject({ insert: 1, skipped: 2, notes: [COPIES] });
+    expect(dry.objects[0]).toMatchObject({ insert: 1, skipped: 2, notes: [COPIES_OF_NOBODY] });
   });
 
   it('sends no copy with an update: Salesforce carries to them what changes in their event', async () => {
@@ -167,7 +186,11 @@ describe('SyncOrchestrator, an event that invites users', () => {
     const result = await new SyncOrchestrator(deps).execute(config([synced('Event', 'update', 0)]));
 
     expect(updated.map((row) => row['Id'])).toEqual([CALENDAR.event]);
-    expect(result.objectResults[0]).toMatchObject({ success: 1, failed: 0, errors: [COPIES] });
+    expect(result.objectResults[0]).toMatchObject({
+      success: 1,
+      failed: 0,
+      errors: [COPIES_OF_NOBODY],
+    });
   });
 
   it('deletes no copy an earlier run wrote as an event, now that it no longer sends one', async () => {

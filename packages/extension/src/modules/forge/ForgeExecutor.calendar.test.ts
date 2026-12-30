@@ -80,7 +80,11 @@ const GRAPH: ForgeGraph = {
 };
 
 /** The clone of `source`, its records given back to the users the target holds too. */
-async function clone(source: Record<string, CalendarRow[]>, options: ExecuteOptions) {
+async function clone(
+  source: Record<string, CalendarRow[]>,
+  options: ExecuteOptions,
+  graph: ForgeGraph = GRAPH,
+) {
   const target = new CalendarTarget();
   const tables = { ...source, User: target.tables['User'] };
   const events: ForgeProgressEvent[] = [];
@@ -97,7 +101,7 @@ async function clone(source: Record<string, CalendarRow[]>, options: ExecuteOpti
     runningUser: async () => CALENDAR.owner,
   };
   const summary = await new ForgeExecutor(deps).execute(
-    GRAPH,
+    graph,
     'src',
     'tgt',
     (event) => events.push(event),
@@ -108,6 +112,14 @@ async function clone(source: Record<string, CalendarRow[]>, options: ExecuteOpti
     events.filter((event) => event.objectName === object).at(-1)?.message ?? '';
   return { summary, target, events, lastOf };
 }
+
+/** The graph of a clone that does not take the relations of its events. */
+const WITHOUT_RELATIONS: ForgeGraph = {
+  ...GRAPH,
+  nodes: GRAPH.nodes.map((each) =>
+    each.objectApiName === 'EventRelation' ? { ...each, included: false } : each,
+  ),
+};
 
 /** The ways a clone goes: from a record, of whole tables, and page by page. */
 const WAYS: Array<[string, ExecuteOptions]> = [
@@ -121,7 +133,20 @@ const WAYS: Array<[string, ExecuteOptions]> = [
 ];
 
 const COPIES =
-  "2 copies in invitees' calendars left out: the platform writes them itself, from the event's invitees";
+  "2 copies in invitees' calendars left out: the platform makes one for each user invited in the target";
+const NOBODY_INVITED =
+  "2 copies in invitees' calendars left out, and the run invites no user in the target: it ";
+/** What the run says of the copies when it invites nobody, by why. */
+const BECAUSE = {
+  owners:
+    'gives its records to the user it writes as. To invite them, clone with --owners same, and ' +
+    '--owner-map for one the target lacks',
+  relations: 'does not take EventRelation. To invite them, add EventRelation to its objects',
+  ownersAndRelations:
+    'does not take EventRelation, and gives its records to the user it writes as. To invite ' +
+    'them, add EventRelation and clone with --owners same, and --owner-map for one the target ' +
+    'lacks',
+} as const;
 const ONE_SERIES =
   '1 series left out: the platform would make its occurrences a second time, and each one read is ' +
   'written as an event of its own';
@@ -152,6 +177,67 @@ describe('ForgeExecutor, an event that invites users', () => {
     expect(summary.wouldInsertCount).toBe(7);
   });
 
+  /** Under each choice of owners, with the relations and without: why nobody is invited, if so. */
+  const CHOICES: Array<[string, ExecuteOptions, ForgeGraph, ForgeGraph, boolean]> = WAYS.flatMap(
+    ([name, way], index) =>
+      // Of a record or of a query, the records go to the user it writes as
+      // unless asked otherwise. Whole tables carry ids as they are read.
+      ([undefined, 'me', 'same'] as const).flatMap(
+        (owners): Array<[string, ExecuteOptions, ForgeGraph, ForgeGraph, boolean]> => [
+          [
+            `${name}, owners ${owners ?? 'by default'}`,
+            { ...way, owners },
+            GRAPH,
+            WITHOUT_RELATIONS,
+            owners === 'same' || index === 1 || index === 2,
+          ],
+        ],
+      ),
+  );
+
+  it.each(CHOICES)(
+    'says the platform makes the copies when it does, and never otherwise: %s',
+    async (_, way, whole, without, namesUsers) => {
+      for (const graph of [whole, without]) {
+        const { target, lastOf } = await clone(anEventThatInvites(), way, graph);
+        const dry = await clone(anEventThatInvites(), { ...way, dryRun: true }, graph);
+
+        const relations = graph === whole;
+        const made = relations && namesUsers;
+        const why = relations ? 'owners' : namesUsers ? 'relations' : 'ownersAndRelations';
+        const said = made ? COPIES : NOBODY_INVITED + BECAUSE[why];
+        expect(target.copies()).toHaveLength(made ? 2 : 0);
+        expect(lastOf('Event')).toBe(`Completed Event: 1 succeeded, 0 failed, ${said}`);
+        expect(dry.events.map(({ message }) => message).join('\n')).toContain(said);
+      }
+    },
+  );
+
+  it('says at the gate that nobody is invited, of whole tables without the relations', async () => {
+    let shown: ForgeWriteBoundary | undefined;
+    await clone(
+      anEventThatInvites(),
+      {
+        stream: {},
+        dryRun: true,
+        beforeWrite: async (boundary) => {
+          shown = boundary;
+          return undefined;
+        },
+      },
+      WITHOUT_RELATIONS,
+    );
+
+    const { leftOut } = writePlanOf(shown?.objects ?? []);
+    expect(leftOut?.eventCopies).toEqual([
+      { objectApiName: 'Event', rows: 2, invitesNobody: 'relations' },
+    ]);
+    expect(leftOutLines(leftOut)).toContain(
+      '  not counted: Event, 2 record(s), copies of an event in the calendars of the users it ' +
+        `invites, and the run invites no user in the target: it ${BECAUSE.relations}`,
+    );
+  });
+
   it('writes it once when the clone leaves the flag that tells a copy out of the rows', async () => {
     const { target } = await clone(anEventThatInvites(), {
       ...WAYS[0][1],
@@ -177,7 +263,7 @@ describe('ForgeExecutor, an event that invites users', () => {
     expect(plan.leftOut?.eventCopies).toEqual([{ objectApiName: 'Event', rows: 2 }]);
     expect(leftOutLines(plan.leftOut)).toContain(
       '  not counted: Event, 2 record(s), copies of an event in the calendars of the users it ' +
-        'invites, which the platform makes again from the invitees',
+        'invites: the platform makes one for each user invited in the target',
     );
   });
 });

@@ -21,6 +21,7 @@ import {
 import type {
   AccountKind,
   EmailRelationMissing,
+  EventInvitesNobody,
   ForgeGraph,
   ForgeGraphEdge,
   LinkedWithoutField,
@@ -39,7 +40,11 @@ import {
 import {
   COPIES_FOR_INVITEES,
   EVENT,
+  EVENT_RELATION,
   SERIES,
+  COPY_FLAG,
+  copiesInWords,
+  invitesNobodyInWords,
   repeatedAs,
   withoutItsSeries,
 } from './calendarRows.js';
@@ -64,9 +69,6 @@ export const TASK = 'Task';
 
 /** A task's relation to its who and to its what. */
 export const TASK_RELATION = 'TaskRelation';
-
-/** An event's relation to its who, to its what, and to each of its invitees. */
-const EVENT_RELATION = 'EventRelation';
 
 /** Contacts per `IN` list when the direct relations are looked up. */
 const DIRECT_RELATION_CHUNK = 200;
@@ -185,6 +187,13 @@ export const PLATFORM_WRITTEN_ROWS: Readonly<Record<string, readonly PlatformWri
   [EVENT]: [COPIES_FOR_INVITEES],
 };
 
+/**
+ * A user, whom no copy writes and the platform makes of nothing a copy sends:
+ * what a row is left out for by a run that looks for no user in the target,
+ * through the lookup that names one and may not be left empty.
+ */
+export const A_USER: PlatformWrittenRows = { field: 'Id', noun: 'user' };
+
 /** Whether a row holds nothing in a field: empty, or not read. */
 const holdsNothing = (value: unknown): boolean =>
   value === undefined || value === null || value === '';
@@ -298,6 +307,12 @@ export interface LeftToThePlatform {
    * the email nor the relation, so what to do says to run it in full.
    */
   readonly again?: 'full';
+  /**
+   * Of the copies of events in invitees' calendars, why the run invites none
+   * of those users in the target, where the platform then makes no copy.
+   * None when it does.
+   */
+  readonly invitesNobody?: EventInvitesNobody;
 }
 
 /** How many rows of one object a copy left to the platform, for one reason. */
@@ -336,12 +351,15 @@ export class RowsLeftToThePlatform {
    *   hangs from them: by default, those no copy sends. A load
    *   of a frozen dataset also leaves out the feed items whose type the
    *   dataset does not carry, which it cannot tell from those.
+   * @param invitesNobody - Why the run invites no user in the target, when it
+   *   does not: the copies of an event it leaves out are made nowhere then.
    */
   constructor(
     private readonly rowsOf: (
       objectApiName: string,
       row: Record<string, unknown>,
     ) => PlatformWrittenRows | undefined = notSentByACopy,
+    readonly invitesNobody?: EventInvitesNobody,
   ) {}
 
   /**
@@ -437,7 +455,10 @@ export class RowsLeftToThePlatform {
     requiredLookups: readonly string[],
   ): LeftToThePlatform | undefined {
     const rows = this.rowsOf(objectApiName, row);
-    if (rows) return { rows };
+    if (rows) {
+      const { invitesNobody } = this;
+      return areCopies(rows) && invitesNobody ? { rows, invitesNobody } : { rows };
+    }
     // A relation is nothing without its activity, whatever a describe says.
     const activity = ACTIVITY_OF_RELATION[objectApiName];
     for (const through of activity ? [activity, ...requiredLookups] : requiredLookups) {
@@ -466,11 +487,18 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
   if (why.through && why.rows.repeats) {
     return `${count} left out: ${why.through} names a ${why.rows.noun}, which is not written, its occurrences are`;
   }
+  if (isAUser(why.rows)) {
+    return `${count} left out: ${why.through} names a user, and the run copies none`;
+  }
   if (why.through) {
-    return `${count} left out: ${why.through} names a ${why.rows.noun}, which the platform writes itself`;
+    return `${count} left out: ${why.through} names a ${why.rows.noun}, which ${writtenBy(why.rows)}`;
   }
   if (why.rows.repeats) {
     return `${count} ${several(count, why.rows)} left out: ${repeatedAs(count, why.rows.repeats)}`;
+  }
+  if (areCopies(why.rows)) {
+    const made = copiesInWords(why.invitesNobody);
+    return `${count} ${several(count, why.rows)} left out${why.invitesNobody ? ', and' : ':'} ${made}`;
   }
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
   const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
@@ -500,6 +528,24 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
     );
   }
   return `${count} ${several(count, why.rows)} left out: the platform writes them itself${from}`;
+}
+
+/** Whether rows are the copies of an event in its invitees' calendars. */
+function areCopies({ field }: PlatformWrittenRows): boolean {
+  return field === COPY_FLAG;
+}
+
+/** Whether a row is left out for the user it names. */
+function isAUser({ field, noun }: PlatformWrittenRows): boolean {
+  return field === A_USER.field && noun === A_USER.noun;
+}
+
+/**
+ * Whose the rows no copy sends are to write, after `which`: the platform's,
+ * but for a copy in a calendar, which it makes anew for a user invited there.
+ */
+export function writtenBy(rows: PlatformWrittenRows): string {
+  return areCopies(rows) ? 'no run writes' : 'the platform writes itself';
 }
 
 /** `count` rows, in words without the number. */
@@ -532,6 +578,21 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
           'is not written, its occurrences are.'
       : `Not written: Salesforce makes every occurrence of a ${why.rows.noun} as it takes it, and ` +
           `the run writes those it read already, each as ${why.rows.repeats}.`;
+  }
+  if (isAUser(why.rows)) {
+    return `Not written: ${why.through} may not be left empty, and names a user: the run copies none.`;
+  }
+  if (areCopies(why.rows)) {
+    if (why.through) {
+      return (
+        `Not written: ${why.through} may not be left empty, and the ${why.rows.noun} it names ` +
+        `is one ${writtenBy(why.rows)}.`
+      );
+    }
+    return why.invitesNobody
+      ? `Not written: no run sends a ${why.rows.noun}, and this one ` +
+          `${invitesNobodyInWords(why.invitesNobody)}.`
+      : `Not written: the platform makes a ${why.rows.noun} itself, for each user invited in the target.`;
   }
   if (why.through) {
     return (

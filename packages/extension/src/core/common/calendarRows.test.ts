@@ -4,6 +4,8 @@ import {
   calendarRowNotSent,
   calendarRowsNotSent,
   calendarRowsSent,
+  copiesInWords,
+  invitesNobody,
   isCopyForAnInvitee,
   relationsOfNoSeries,
   repeatedAs,
@@ -76,6 +78,17 @@ describe('rowsSent', () => {
     });
   });
 
+  it('says why no user is invited beside the copies it counts out, and beside nothing else', async () => {
+    const count = async (condition: string) => (condition.includes('IsChild') ? 4 : 0);
+    const of = { ...read, by: { invitesNobody: 'relations' as const } };
+
+    expect((await rowsSent('Event', of, count)).leftOut).toEqual({
+      eventCopies: 4,
+      invitesNobody: 'relations',
+    });
+    expect(await rowsSent('Event', of, async () => 0)).toEqual({ rows: 10 });
+  });
+
   it('says nothing left out of a table whose every row goes', async () => {
     expect(await rowsSent('Event', read, async () => 0)).toEqual({ rows: 10 });
     expect(await rowsSent('Account', read, async () => 5)).toEqual({ rows: 10 });
@@ -96,6 +109,23 @@ describe('calendarRowNotSent', () => {
     expect(calendarRowNotSent('Event', { Subject: 'Visit' })).toBeUndefined();
     expect(calendarRowNotSent('Account', { IsChild: true })).toBeUndefined();
     expect(isCopyForAnInvitee('Account', { IsChild: true })).toBe(false);
+  });
+});
+
+describe('what becomes of the copies left out', () => {
+  it('has them made when the run writes the relations of the users invited, and says why it does not', () => {
+    expect(invitesNobody({ relations: true, users: true })).toBeUndefined();
+    expect(invitesNobody({ relations: true, users: false })).toBe('owners');
+    expect(invitesNobody({ relations: false, users: true })).toBe('relations');
+    expect(invitesNobody({ relations: false, users: false })).toBe('ownersAndRelations');
+  });
+
+  it('names a way out for each reason, and none where the platform makes them', () => {
+    expect(copiesInWords()).toBe('the platform makes one for each user invited in the target');
+    expect(copiesInWords('owners')).toMatch(/writes as\. .*--owners same.*--owner-map/);
+    expect(copiesInWords('relations')).toMatch(/not take EventRelation\. .*add EventRelation/);
+    expect(copiesInWords('ownersAndRelations')).toMatch(/add EventRelation .*--owners same/);
+    expect(copiesInWords('never')).toMatch(/copies none\. Invite them there/);
   });
 });
 

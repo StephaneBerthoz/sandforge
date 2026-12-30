@@ -8,10 +8,18 @@
  * Read by the objects in the order they are written, a row that hangs from one
  * left out is left out with it: the relations of a series, whose event the
  * target never holds.
+ *
+ * Salesforce makes those copies as it takes the relations of the events to the
+ * users: a run that creates no `EventRelation` invites nobody there.
  */
 
 import type { SyncObjectConfig } from '@sandforge/shared';
-import { COPIES_FOR_INVITEES, EVENT } from '../../core/common/calendarRows.js';
+import {
+  COPIES_FOR_INVITEES,
+  EVENT,
+  EVENT_RELATION,
+  invitesNobody,
+} from '../../core/common/calendarRows.js';
 import { RowsLeftToThePlatform, notSentByACopy } from '../../core/common/platformRecords.js';
 
 /** What a run leaves out of its objects, noted as it reads them. */
@@ -21,10 +29,17 @@ export function rowsLeftOutOf(objects: readonly SyncObjectConfig[]): RowsLeftToT
       .filter(({ operation }) => operation === 'update')
       .map(({ objectApiName }) => objectApiName),
   );
-  return new RowsLeftToThePlatform((objectApiName, row) => {
-    if (!updated.has(objectApiName)) return notSentByACopy(objectApiName, row);
-    return objectApiName === EVENT && row['IsChild'] === true ? COPIES_FOR_INVITEES : undefined;
-  });
+  const relations = objects.some(
+    ({ objectApiName, operation }) =>
+      objectApiName === EVENT_RELATION && (operation === 'insert' || operation === 'upsert'),
+  );
+  return new RowsLeftToThePlatform(
+    (objectApiName, row) => {
+      if (!updated.has(objectApiName)) return notSentByACopy(objectApiName, row);
+      return objectApiName === EVENT && row['IsChild'] === true ? COPIES_FOR_INVITEES : undefined;
+    },
+    invitesNobody({ relations, users: true }),
+  );
 }
 
 /**

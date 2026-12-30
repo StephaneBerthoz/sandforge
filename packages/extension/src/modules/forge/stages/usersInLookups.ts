@@ -12,7 +12,13 @@
  * the row back with why, as an opportunity's team member is.
  */
 
-import { isRequiredLookup } from '@sandforge/shared';
+import {
+  isRequiredLookup,
+  type EventInvitesNobody,
+  type ForgeConfig,
+  type ForgeGraph,
+} from '@sandforge/shared';
+import { EVENT_RELATION, invitesNobody } from '../../../core/common/calendarRows.js';
 import { EMAIL_RELATION } from '../../../core/common/emailRelations.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { isNeverCopied } from '../excludedObjects.js';
@@ -51,6 +57,28 @@ export function objectTheTargetLacks(
   referenceTo: readonly string[] | undefined,
 ): string | undefined {
   return canNameAUserToo(referenceTo) ? USER : referenceTo?.[0];
+}
+
+/**
+ * Why a clone invites no user of the source in the target, when it does not:
+ * its graph leaves the relations of the events out, or it sends none that
+ * names a user — of records, under the choice of giving them to the user it
+ * writes as. One of whole tables carries the ids it reads, a user's among
+ * them, whoever its records go to.
+ */
+export function whyNotInvited(
+  config: {
+    readonly owners: ForgeConfig['owners'];
+    readonly referenceFallback: 'nullify' | 'keep';
+  },
+  graph: Pick<ForgeGraph, 'nodes'>,
+): EventInvitesNobody | undefined {
+  return invitesNobody({
+    relations: graph.nodes.some(
+      ({ objectApiName, included }) => included && objectApiName === EVENT_RELATION,
+    ),
+    users: config.owners === 'same' || config.referenceFallback === 'keep',
+  });
 }
 
 /** A lookup a read holds rows to once they came: the ids it may name, a user's beside them. */

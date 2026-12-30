@@ -294,10 +294,25 @@ describe('ClonePreviewPanel', () => {
         },
       ],
     };
-    render(<ClonePreviewPanel previewResult={events} onExecute={vi.fn()} onBack={vi.fn()} />);
-
+    const { unmount } = render(
+      <ClonePreviewPanel previewResult={events} onExecute={vi.fn()} onBack={vi.fn()} />,
+    );
     expect(screen.getByTestId('clone-preview-left-to-the-platform').textContent).toBe(
-      'Not sent (copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are sent one by one): 2',
+      'Not sent (copies of events in invitees’ calendars, as the clone invites no user in the target unless EventRelation is one of its objects, and series, whose occurrences are sent one by one): 2',
+    );
+    unmount();
+
+    const [event] = events.objects;
+    const relations = { ...event, objectApiName: 'EventRelation', leftToThePlatform: 0 };
+    render(
+      <ClonePreviewPanel
+        previewResult={{ ...events, objects: [event, relations] }}
+        onExecute={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('clone-preview-left-to-the-platform').textContent).toBe(
+      'Not sent (copies of events in invitees’ calendars, as Salesforce makes one for each user invited in the target, and series, whose occurrences are sent one by one): 2',
     );
   });
 

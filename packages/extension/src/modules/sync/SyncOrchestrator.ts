@@ -3029,7 +3029,9 @@ export class SyncOrchestrator {
     // The org's time before the first watermark is taken, recorded with each.
     const readAt = await this.timeBeforeTheMarks(deltaLoad);
     const anonymizedWith = deltaLoad?.anonymizedWith;
-    const rowsLeftOut = rowsLeftOutOf(sortedObjects);
+    const rowsLeftOut = rowsLeftOutOf(
+      sortedObjects.filter(({ objectApiName }) => !leftOutOfRun.has(objectApiName)),
+    );
     for (const [index, objectConfig] of sortedObjects.entries()) {
       // A pause holds the run here, between two objects; a cancel ends it.
       await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -5501,7 +5503,7 @@ export class SyncOrchestrator {
   ): Promise<SyncObjectSimulation> {
     const find = this.deps.findInTarget;
     if (!find) throw new Error('A simulation needs to look records up in the target org.');
-    const leftOut = run.leftOut ?? rowsLeftOutOf([objectConfig]);
+    const leftOut = run.leftOut ?? rowsLeftOutOf(config.objects);
     const { plan } = await this.readPlan(config, objectConfig, deltaLoad);
     const read: ObjectRead = {
       changedSince:

@@ -300,10 +300,28 @@ describe('ForgeWholeOrgDryRunResult', () => {
     });
 
     expect(screen.getByTestId('forge-whole-org-dry-run-event-copies').textContent).toBe(
-      '2 records of Event, copies of events in the calendars of the users they invite: Salesforce makes them again from the invitees',
+      '2 records of Event, copies of events in the calendars of the users they invite: Salesforce makes one for each user invited in the target',
     );
     expect(screen.getByTestId('forge-whole-org-dry-run-series').textContent).toBe(
       '4 records of Event, Task, of series: the run writes their occurrences on their own, and Salesforce would make them a second time',
+    );
+  });
+
+  it('says that nobody is invited, not that Salesforce makes the copies, when the relations stay out', () => {
+    const dry = wholeOrgDryRun();
+    renderDry({
+      leftOut: {
+        ...dry.leftOut,
+        rows: {
+          writtenBefore: 0,
+          heldBack: [],
+          eventCopies: [{ objectApiName: 'Event', rows: 1, invitesNobody: 'relations' }],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('forge-whole-org-dry-run-event-copies').textContent).toBe(
+      '1 record of Event, the copy of an event in the calendar of a user it invites. The clone invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners',
     );
   });
 

@@ -1883,13 +1883,19 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
-  for (const { objectApiName, rows } of leftOut?.eventCopies ?? []) {
+  for (const { objectApiName, rows, invitesNobody } of leftOut?.eventCopies ?? []) {
     lines.push(
-      vscode.l10n.t(
-        'Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites, which Salesforce makes again from the invitees.',
-        objectApiName,
-        rows,
-      ),
+      invitesNobody
+        ? vscode.l10n.t(
+            'Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
+            objectApiName,
+            rows,
+          )
+        : vscode.l10n.t(
+            'Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
+            objectApiName,
+            rows,
+          ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.series ?? []) {

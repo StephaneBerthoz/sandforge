@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  A_USER,
   DELETED_PAST_DRAFT,
   RowsLeftToThePlatform,
   STATUS_LIFECYCLES,
@@ -1389,15 +1390,51 @@ describe('the rows of a calendar', () => {
       [],
     );
     expect(left.counts().map(({ count, why }) => leftToThePlatformNote(count, why))).toEqual([
-      "1 copy in an invitee's calendar left out: the platform writes them itself, from the event's invitees",
+      "1 copy in an invitee's calendar left out: the platform makes one for each user invited in the target",
       '1 series left out: the platform would make its occurrences a second time, and each one read is written as an event of its own',
       '1 left out: EventId names a series, which is not written, its occurrences are',
     ]);
     expect(left.counts().map(({ why }) => leftToThePlatformReason(why))).toEqual([
-      "Not written: the platform writes each copy in an invitee's calendar itself, from the event's invitees.",
+      "Not written: the platform makes a copy in an invitee's calendar itself, for each user invited in the target.",
       'Not written: Salesforce makes every occurrence of a series as it takes it, and the run writes those it read already, each as an event of its own.',
       'Not written: EventId may not be left empty, and the series it names is not written, its occurrences are.',
     ]);
+  });
+
+  it('never says the platform makes the copies of a run that invites no user, and says the way out', () => {
+    const left = new RowsLeftToThePlatform(undefined, 'owners');
+
+    left.keep('Event', [COPY, SERIES_ROW, { ...COPY, Id: '4' }]);
+    left.keep('Attachment', [{ Id: '5', ParentId: COPY.Id }], ['ParentId']);
+
+    expect(left.counts().map(({ count, why }) => leftToThePlatformNote(count, why))).toEqual([
+      "2 copies in invitees' calendars left out, and the run invites no user in the target: it " +
+        'gives its records to the user it writes as. To invite them, clone with --owners same, ' +
+        'and --owner-map for one the target lacks',
+      expect.stringMatching(/^1 series left out: /),
+      "1 left out: ParentId names a copy in an invitee's calendar, which no run writes",
+    ]);
+    expect(leftToThePlatformReason(left.counts('Event')[0].why)).toBe(
+      "Not written: no run sends a copy in an invitee's calendar, and this one invites no user " +
+        'in the target: it gives its records to the user it writes as. To invite them, clone ' +
+        'with --owners same, and --owner-map for one the target lacks.',
+    );
+    expect(leftToThePlatformReason(left.counts('Attachment')[0].why)).toBe(
+      "Not written: ParentId may not be left empty, and the copy in an invitee's calendar it " +
+        'names is one no run writes.',
+    );
+  });
+
+  it('says a row left out for the user it names, whom the run copies none of', () => {
+    const why = { rows: A_USER, through: 'RelationId' };
+
+    expect(leftToThePlatformNote(2, why)).toBe(
+      '2 left out: RelationId names a user, and the run copies none',
+    );
+    expect(leftToThePlatformSummary(2, why)).toBe('RelationId → user (2 records)');
+    expect(leftToThePlatformReason(why)).toBe(
+      'Not written: RelationId may not be left empty, and names a user: the run copies none.',
+    );
   });
 
   it('writes an event of a series on its own, without the pattern an insert makes the series from', () => {

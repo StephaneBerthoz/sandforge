@@ -609,8 +609,32 @@ describe('CloneResultsPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: /Event/ }));
     }
 
-    expect(screen.getByTestId('clone-object-left-to-the-platform').textContent).toBe(
-      'Left out (copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are written one by one): 2',
+    // Its relations were not cloned: no user is invited, and no copy is made.
+    const said =
+      'Left out (copies of events in invitees’ calendars, as the clone invited no user in the target, EventRelation not being one of its objects, and series, whose occurrences are written one by one): 2';
+    expect(screen.getByTestId('clone-object-left-to-the-platform').textContent).toBe(said);
+    expect(screen.getByTestId('clone-results-calendar-left-out').textContent).toBe(said);
+    expect(screen.queryByTestId('clone-results-left-to-the-platform')).toBeNull();
+  });
+
+  it('counts the copies of events apart from what the platform writes, made when their relations went too', () => {
+    const [first] = mockSuccessResult.objectResults;
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      totalLeftToThePlatform: 6,
+      objectResults: [
+        { ...first, objectApiName: 'Task', leftToThePlatform: 1 },
+        { ...first, objectApiName: 'Event', leftToThePlatform: 2 },
+        { ...first, objectApiName: 'EventRelation', leftToThePlatform: 3 },
+      ],
+    };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-results-left-to-the-platform').textContent).toBe(
+      'Left out (the platform writes them, or what they depend on, itself): 3',
+    );
+    expect(screen.getByTestId('clone-results-calendar-left-out').textContent).toBe(
+      'Left out (copies of events in invitees’ calendars, as Salesforce makes one for each user invited in the target, and series, whose occurrences are written one by one): 3',
     );
   });
 

@@ -1091,6 +1091,23 @@ export type ForgeWholeOrgStorageCheck =
   | { verdict: 'unread'; estimateMB: number; unread: string; automationMB?: number };
 
 /**
+ * Why a run that writes the events of an org invites no user in the target,
+ * where Salesforce then makes no copy of them in an invitee's calendar: it
+ * gives its records to the user it writes as (`owners`), it does not take
+ * `EventRelation` (`relations`), both, or it copies no user in any case
+ * (`never`).
+ */
+export type EventInvitesNobody = 'owners' | 'relations' | 'ownersAndRelations' | 'never';
+
+/** The copies of events in the calendars of the users they invite, which no run writes. */
+export interface EventCopiesLeftOut {
+  objectApiName: string;
+  rows: number;
+  /** Why none of those users is invited in the target; absent when they are, and Salesforce makes the copies. */
+  invitesNobody?: EventInvitesNobody;
+}
+
+/**
  * A refusal the run of a clone of the whole org would meet at its write gate,
  * as its dry run names it: the code such a run is refused under, the host's
  * words, and what a stop of that code carries (`ForgeRunGateStop`). A code
@@ -1159,8 +1176,8 @@ export interface ForgeWholeOrgDryRun {
       linkedToTarget?: Array<{ objectApiName: string; rows: number }>;
       /** Prices in a currency the target lacks, left out for the source's own price in the currency written. */
       currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
-      /** Copies of events in the calendars of the users they invite: the platform makes them again. */
-      eventCopies?: Array<{ objectApiName: string; rows: number }>;
+      /** Copies of events in the calendars of the users they invite, and why it invites none there. */
+      eventCopies?: EventCopiesLeftOut[];
       /** Series of events or tasks, written as their occurrences, and what hangs from one. */
       series?: Array<{ objectApiName: string; rows: number }>;
     };

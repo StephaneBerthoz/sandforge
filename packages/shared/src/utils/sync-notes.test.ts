@@ -15,13 +15,19 @@ describe('syncNoteWords', () => {
 
   it('knows the notes of a calendar, one row or several', () => {
     const copies = (count: number, what: string): string =>
-      `${count} ${what} left out: the platform writes them itself, from the event's invitees`;
+      `${count} ${what} left out: the platform makes one for each user invited in the target`;
     expect(syncNoteWords(copies(1, "copy in an invitee's calendar"))).toEqual([
       { key: `${NOTES}.eventCopies`, params: { count: 1 } },
     ]);
     expect(syncNoteWords(copies(2, "copies in invitees' calendars"))).toEqual([
       { key: `${NOTES}.eventCopies`, params: { count: 2 } },
     ]);
+    expect(
+      syncNoteWords(
+        "2 copies in invitees' calendars left out, and the run invites no user in the target: it " +
+          'does not take EventRelation. To invite them, add EventRelation to its objects',
+      ),
+    ).toEqual([{ key: `${NOTES}.eventCopiesOfNobody`, params: { count: 2 } }]);
     const series = (count: number, its: string, own: string): string =>
       `${count} series left out: the platform would make ${its} occurrences a second time, and ` +
       `each one read is written as ${own}`;

@@ -13,7 +13,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { ClonePicklistValues } from './ClonePicklistValues';
-import { isCalendarObject } from '../../../utils/calendarRows';
+import { isCalendarObject, invitesNoUser } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { ArrowDown } from 'lucide-react';
 
@@ -236,7 +236,9 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                     >
                       {t(
                         isCalendarObject(obj.objectApiName)
-                          ? 'seed.clone.preview.calendarLeftOut'
+                          ? invitesNoUser(obj.objectApiName, previewResult.objects)
+                            ? 'seed.clone.preview.calendarLeftOutNoUser'
+                            : 'seed.clone.preview.calendarLeftOut'
                           : 'seed.clone.preview.leftToThePlatform',
                       )}
                       : {obj.leftToThePlatform}
