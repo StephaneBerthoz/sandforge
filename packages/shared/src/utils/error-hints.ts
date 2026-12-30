@@ -1190,8 +1190,9 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     keys: ['errors.callUnderway.explanation', 'errors.callUnderway.action'],
     severity: 'warning',
   },
-  // A restore while the org may still be running a call of the Sync run the
-  // backup is of, or of a masking of its records: it would write over what the
+  // A restore while the org may still be running a call it gave no answer to, of
+  // any run of this machine on an object the backup holds — a Sync, a Seed run, a
+  // clone, a masking, a rewind, another restore: it would write over what the
   // restore gives back.
   RESTORE_CALL_UNDERWAY: {
     keys: ['errors.restoreCallUnderway.explanation', 'errors.restoreCallUnderway.action'],

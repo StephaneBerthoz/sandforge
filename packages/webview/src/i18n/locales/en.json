@@ -10453,7 +10453,7 @@
       "action": "Start the removal again once the time the message gives has passed, ten minutes after the call at most: it deletes what the call wrote."
     },
     "restoreCallUnderway": {
-      "explanation": "A Sync run or a masking stopped as it was writing these records, and the org may still be writing them: what it writes after a restore would replace the restored values. Nothing was restored.",
+      "explanation": "A run of SandForge got no answer for a call on an object this backup holds, and the org may still be running it: what it writes after a restore would replace the restored values. Nothing was restored.",
       "action": "Restore again once the time the message gives has passed, or once the Bulk API job it names has ended."
     },
     "unreadJobs": {

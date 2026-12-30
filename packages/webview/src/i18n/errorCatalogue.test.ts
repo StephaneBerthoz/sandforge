@@ -240,6 +240,28 @@ describe('the error catalogue’s keys', () => {
   });
 
   /*
+   * A restore waits for the call any run of this machine left without an
+   * answer, a clone's, a rewind's or another restore's: the hint still said a
+   * Sync run or a masking had stopped, and that it was writing these records,
+   * where only the object is known.
+   */
+  it('says of a restore that waits for a call no more than what holds whatever run left it, in every locale', () => {
+    const NAMED: Record<string, RegExp> = {
+      en: /\bSync\b|masking|these records/,
+      fr: /\bSync\b|masquage|ces enregistrements/,
+      de: /\bSync\b|Maskierung|diese Datensätze/,
+      es: /\bSync\b|enmascaramiento|estos registros/,
+      'pt-BR': /\bSync\b|mascaramento|estes registros/,
+      ja: /Sync|マスキング|これらのレコード/,
+    };
+    for (const [locale, named] of Object.entries(NAMED)) {
+      const said = lookup(LOCALES[locale], 'errors.restoreCallUnderway.explanation');
+      expect(said).toMatch(/SandForge/);
+      expect(said).not.toMatch(named);
+    }
+  });
+
+  /*
    * The access codes come back from a refused read as from a refused write: a
    * Tooling query of the target's automation, the listing of the objects
    * Real-Time can follow. The explanation said "the access this write needs"

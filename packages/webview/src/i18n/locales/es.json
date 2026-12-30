@@ -10453,7 +10453,7 @@
       "action": "Elimine de nuevo la ejecución cuando pase la hora que indica el mensaje, diez minutos después de la llamada como máximo: la eliminación se lleva lo que escribió."
     },
     "restoreCallUnderway": {
-      "explanation": "Una ejecución de Sync o un enmascaramiento se detuvo mientras escribía estos registros, y puede que la org todavía los esté escribiendo: lo que escriba después de una restauración reemplazaría los valores restaurados. No se restauró nada.",
+      "explanation": "Una ejecución de SandForge no recibió respuesta a una llamada sobre un objeto que contiene este respaldo, y puede que la org todavía la esté ejecutando: lo que escriba después de una restauración reemplazaría los valores restaurados. No se restauró nada.",
       "action": "Restaure de nuevo cuando pase la hora que indica el mensaje, o cuando termine el trabajo de Bulk API que nombra."
     },
     "unreadJobs": {

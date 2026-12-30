@@ -10453,7 +10453,7 @@
       "action": "Supprimez de nouveau l'exécution une fois passée l'heure que donne le message, dix minutes au plus après l'appel : la suppression prend ce qu'il a écrit."
     },
     "restoreCallUnderway": {
-      "explanation": "Une exécution Sync ou un masquage s'est arrêté pendant qu'il écrivait ces enregistrements, et l'org les écrit peut-être encore : ce qu'elle écrirait après une restauration remplacerait les valeurs restaurées. Rien n'a été restauré.",
+      "explanation": "Une exécution de SandForge n'a pas eu de réponse à un appel sur un objet que contient cette sauvegarde, et l'org l'exécute peut-être encore : ce qu'elle écrirait après une restauration remplacerait les valeurs restaurées. Rien n'a été restauré.",
       "action": "Relancez la restauration une fois passée l'heure que donne le message, ou une fois terminé le job Bulk API qu'il nomme."
     },
     "unreadJobs": {
