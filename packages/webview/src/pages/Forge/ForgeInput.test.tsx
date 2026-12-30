@@ -6,6 +6,7 @@ import fr from '../../i18n/locales/fr.json';
 import { useAppStore } from '../../stores/useAppStore';
 import { ForgeInput } from './ForgeInput';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /* ---- Bridge double: what the form posts, and a way to answer it ---- */
 
@@ -1392,6 +1393,17 @@ describe('ForgeInput', () => {
     // Should NOT show SOQL/AI/Template hints when on the record tab
     expect(previewArea?.textContent).not.toContain('SOQL');
     expect(previewArea?.textContent).not.toContain('AI');
+  });
+
+  it('keeps the keyboard on the refresh button while the record is read', () => {
+    render(<ForgeInput />);
+    fireEvent.change(screen.getByTestId('forge-input-record'), {
+      target: { value: '003XXXXXXXXXXXXXXX' },
+    });
+    const refresh = screen.getByTestId('forge-preview-btn');
+    pressFromTheKeyboard(refresh);
+    expect(refresh.getAttribute('aria-busy')).toBe('true');
+    expect(keyboardOn()).toBe('forge-preview-btn');
   });
 
   /* ---- Refresh button exists ---- */

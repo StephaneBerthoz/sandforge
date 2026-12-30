@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { useOrgStore } from '../../stores/useOrgStore';
 
 /** The launcher's webview: what it posted, and the state it keeps. */
@@ -71,13 +72,15 @@ describe('NewCliOrgLine', () => {
     render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
 
-    fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
+    pressFromTheKeyboard(screen.getByTestId('sidepanel-new-cli-org-import'));
+    const button = screen.getByTestId('sidepanel-new-cli-org-import');
+    fireEvent.click(button);
 
     expect(webview.posted).toEqual([
       { type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } },
     ]);
-    const button = screen.getByTestId('sidepanel-new-cli-org-import');
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(keyboardOn()).toBe('sidepanel-new-cli-org-import');
     expect(button).toHaveTextContent('Importing feature-x…');
     expect(screen.queryByTestId('sidepanel-new-cli-org-not-now')).toBeNull();
   });

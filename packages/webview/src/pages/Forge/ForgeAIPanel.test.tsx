@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import i18n from '../../i18n';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { ForgeAIPanel } from './ForgeAIPanel';
 import type { ForgeAIPlanState, ForgeAIVerdict } from './useForgeAIPlan';
 
@@ -63,6 +64,12 @@ describe('ForgeAIPanel', () => {
     expect(ai.stop).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the keyboard back to Draft when Stop, which goes with the wait, is pressed', () => {
+    renderPanel(aiState({ prompt: 'energy accounts', busy: true }));
+    pressFromTheKeyboard(screen.getByTestId('forge-ai-stop'));
+    expect(keyboardOn()).toBe('forge-ai-draft-btn');
+  });
+
   it('offers no Stop while nothing waits', () => {
     renderPanel(aiState({ prompt: 'energy accounts' }));
 
@@ -112,10 +119,14 @@ describe('ForgeAIPanel', () => {
   });
 
   it('announces the wait, and holds the button while it lasts', () => {
-    renderPanel(aiState({ prompt: 'energy accounts', busy: true }));
+    const ai = aiState({ prompt: 'energy accounts', busy: true });
+    renderPanel(ai);
 
     expect(screen.getByTestId('forge-ai-busy').textContent).toBe(i18n.t('forge.ai.busy'));
-    expect((screen.getByTestId('forge-ai-draft-btn') as HTMLButtonElement).disabled).toBe(true);
+    pressFromTheKeyboard(screen.getByTestId('forge-ai-draft-btn'));
+    expect(ai.requestDraft).not.toHaveBeenCalled();
+    expect(screen.getByTestId('forge-ai-draft-btn').getAttribute('aria-disabled')).toBe('true');
+    expect(keyboardOn()).toBe('forge-ai-draft-btn');
   });
 
   it('shows a checked draft with its root object, in a labelled field the user can edit', () => {

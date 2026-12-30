@@ -7,6 +7,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const mockPostMessage = vi.fn();
 const stableApi = {
@@ -123,7 +124,7 @@ describe('ForgeRecordAsApex', () => {
   it('says where the class is, what it leaves, and the line that checks it', () => {
     render(draw());
     fireEvent.click(button());
-    expect(button().disabled).toBe(true);
+    expect(button().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByTestId('forge-as-apex-status').textContent).toContain('a dialog asks where');
     answer('forge:record-as-apex:response', SAVED);
 
@@ -192,6 +193,33 @@ describe('ForgeRecordAsApex', () => {
     rerender(draw({ recordId: '500000000000002AAA' }));
     expect(screen.queryByTestId('forge-as-apex-saved')).toBeNull();
   });
+
+  it.each([
+    ['where the class is', 'forge:record-as-apex:response', SAVED, 'forge-as-apex-saved-line'],
+    [
+      'that it was cancelled',
+      'forge:record-as-apex:response',
+      { status: 'cancelled' },
+      'forge-as-apex-status',
+    ],
+    [
+      'why it was refused',
+      'forge:record-as-apex:error',
+      { message: 'No class was written.', code: 'APEX_NOT_ANONYMIZED' },
+      'forge-as-apex-error',
+    ],
+  ])(
+    'keeps the keyboard on its button and on Cancel while it reads, then puts it on %s',
+    (_what, type, payload, said) => {
+      render(draw());
+      pressFromTheKeyboard(button());
+      expect(keyboardOn()).toBe('forge-as-apex-btn');
+      pressFromTheKeyboard(screen.getByTestId('forge-as-apex-cancel'));
+      expect(keyboardOn()).toBe('forge-as-apex-cancel');
+      answer(type, payload);
+      expect(keyboardOn()).toBe(said);
+    },
+  );
 
   it('cancels under the id of its request, and says no class was written', () => {
     render(draw());

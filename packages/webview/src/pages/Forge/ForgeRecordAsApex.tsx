@@ -13,7 +13,9 @@ import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
+import { heldButton } from '../../utils/heldButton';
 
 /** The save dialog waits on a person, and a deep clone is read after it. */
 const SAVE_THE_CLASS_MS = 1_800_000;
@@ -47,13 +49,19 @@ const SavedClass: React.FC<{
     moreValues > 0
       ? t('forgeAsApex.moreFields', { fields: firstValues, count: moreValues })
       : firstValues;
+  const savedSaid = useOutcomeFocus<HTMLParagraphElement>(saved);
   const unaliased = sourceOrg !== undefined && aliasWordOf(sourceOrg) === ALIAS_PLACEHOLDER;
   return (
     <div
       className="mt-1 flex flex-col gap-1 text-xs text-text-secondary"
       data-testid="forge-as-apex-saved"
     >
-      <p className="break-words text-text-primary">
+      <p
+        ref={savedSaid}
+        tabIndex={-1}
+        className="break-words text-text-primary focus:outline-hidden"
+        data-testid="forge-as-apex-saved-line"
+      >
         {t('forgeAsApex.saved', { path: saved.path, records, objects })}
       </p>
       {saved.leftOut > 0 && <p>{t('forgeAsApex.leftOut', { count: saved.leftOut })}</p>}
@@ -140,6 +148,7 @@ export const ForgeRecordAsApex: React.FC<ForgeRecordAsApexProps> = ({
 
   const save = useCallback(() => {
     if (!sourceOrg || recordId === null) return;
+    actStarted();
     setAskedFor(key);
     mutate({
       sourceOrgId: sourceOrg.id,
@@ -151,25 +160,23 @@ export const ForgeRecordAsApex: React.FC<ForgeRecordAsApexProps> = ({
   }, [mutate, key, sourceOrg, recordId, depth, customDepth, maxRecordsPerObject]);
 
   const missing = !sourceOrg || recordId === null ? t('forgeAsApex.needRecord') : blocked;
-  const status = loading
-    ? t('forgeAsApex.running')
-    : answered && data?.status === 'cancelled'
-      ? t('forgeAsApex.cancelled')
-      : null;
+  const cancelled = answered && data?.status === 'cancelled';
+  const cancelledSaid = useOutcomeFocus<HTMLParagraphElement>(cancelled ? data : null);
+  const refusalSaid = useOutcomeFocus<HTMLParagraphElement>(answered ? error : null);
+  const status = loading ? t('forgeAsApex.running') : cancelled ? t('forgeAsApex.cancelled') : null;
   return (
     <div className="mt-2 flex flex-col" data-testid="forge-as-apex">
       <button
         type="button"
         data-testid="forge-as-apex-btn"
-        disabled={loading || missing !== undefined}
-        aria-busy={loading}
+        {...heldButton(save, { busy: loading, unavailable: missing !== undefined })}
         aria-describedby="forge-as-apex-hint"
-        onClick={save}
         className={cn(
           'w-full py-2 rounded-lg text-xs font-medium',
           'border border-forge/30 bg-forge/5 text-hue-forge',
           'hover:bg-forge/10 hover:border-forge/50',
           'disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-forge/5',
+          'aria-disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-forge/5',
           'transition-all flex items-center justify-center gap-2',
         )}
       >
@@ -184,7 +191,13 @@ export const ForgeRecordAsApex: React.FC<ForgeRecordAsApexProps> = ({
         {t('forgeAsApex.hint')}
         {missing !== undefined ? ` ${missing}` : ''}
       </p>
-      <p role="status" data-testid="forge-as-apex-status" className="text-xs text-text-secondary">
+      <p
+        ref={cancelledSaid}
+        role="status"
+        tabIndex={-1}
+        data-testid="forge-as-apex-status"
+        className="text-xs text-text-secondary focus:outline-hidden"
+      >
         {status}
       </p>
       {loading && (
@@ -194,6 +207,7 @@ export const ForgeRecordAsApex: React.FC<ForgeRecordAsApexProps> = ({
           className="self-center"
           data-testid="forge-as-apex-cancel"
           disabled={requested}
+          focusableWhenDisabled
           onClick={cancel}
         >
           {t('common.cancel')}
@@ -201,9 +215,11 @@ export const ForgeRecordAsApex: React.FC<ForgeRecordAsApexProps> = ({
       )}
       {answered && error !== null && (
         <p
+          ref={refusalSaid}
           role="alert"
+          tabIndex={-1}
           data-testid="forge-as-apex-error"
-          className="break-words text-xs text-status-error"
+          className="break-words text-xs text-status-error focus:outline-hidden"
         >
           {error}
         </p>

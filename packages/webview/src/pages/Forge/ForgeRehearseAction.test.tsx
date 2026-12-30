@@ -4,6 +4,7 @@ import type { BaseMessage, ForgeConfig, ForgeGraph, ForgeRehearsal } from '@sand
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import de from '../../i18n/locales/de.json';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const mockPostMessage = vi.fn();
 const stableApi = {
@@ -85,14 +86,18 @@ describe('ForgeRehearseAction', () => {
     useForgeStore.setState({ graph: GRAPH, config: CONFIG });
   });
 
-  it('rehearses the run on a click, and waits for it with the button off', () => {
+  it('rehearses the run on a click, and waits for it with the button held, the keyboard still on it', () => {
     render(<ForgeRehearseAction />);
     const button = screen.getByTestId('rehearse-button');
     expect(button?.textContent).toContain('Rehearse');
-    fireEvent.click(button);
-    expect(requestId()).toBeTruthy();
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    pressFromTheKeyboard(button);
+    const asked = requestId();
+    expect(asked).toBeTruthy();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    expect(requestId()).toBe(asked);
+    expect(keyboardOn()).toBe('rehearse-button');
     expect(screen.getByTestId('forge-rehearse-status')?.textContent).toContain(
       'Rehearsal: reading the rows as the run would…',
     );

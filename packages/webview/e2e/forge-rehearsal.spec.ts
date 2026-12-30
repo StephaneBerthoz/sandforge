@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import { expectWorkFocused, pressByKeyboard } from './helpers/confirmByKeyboard';
 import { QA_SANDBOX } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
 import { sendExtensionMessage } from './mocks/vscode-api';
@@ -169,12 +170,14 @@ for (const theme of THEMES) {
     }) => {
       const bridge = await openReview(page, theme);
 
-      await page.getByTestId('rehearse-button').click();
+      await pressByKeyboard(page, page.getByTestId('rehearse-button'));
       const request = await bridge.waitForMessage('forge:rehearse:request', { timeout: 10_000 });
       const sent = (request.payload ?? request) as { graph?: unknown; config?: unknown };
       expect(sent.graph).toBeTruthy();
       expect(sent.config).toBeTruthy();
       await expect(page.getByTestId('rehearse-button')).toBeDisabled();
+      // Held, not off: the Enter that asked keeps the keyboard there.
+      await expectWorkFocused(page.getByTestId('rehearse-button'));
       const correlationId = String(request.id);
 
       await sendExtensionMessage(page, {

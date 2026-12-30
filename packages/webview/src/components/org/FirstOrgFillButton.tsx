@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sprout } from 'lucide-react';
 import { cn } from '../../theme';
+import { heldButton } from '../../utils/heldButton';
 import { orgFailureWords } from '../../utils/orgFailure';
 import { NEW_CLI_ORG_KIND_KEYS, type NewCliOrg, type NewCliOrgImport } from './useNewCliOrgImport';
 
@@ -35,12 +36,10 @@ export const FirstOrgFillButton: React.FC<FirstOrgFillButtonProps> = ({ org, cli
           'w-full flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium',
           'bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover)',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-accent)',
-          'transition-colors disabled:opacity-60 disabled:pointer-events-none',
+          'transition-colors aria-disabled:opacity-60 aria-disabled:cursor-not-allowed',
         )}
         title={t('sidePanel.newCliOrg.hint')}
-        disabled={busy}
-        aria-busy={busy || undefined}
-        onClick={() => start(org)}
+        {...heldButton(() => start(org), { busy })}
         data-testid="sidepanel-first-org-fill"
       >
         {busy ? (

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useForgeRehearsal, type ForgeRehearsalState } from './useForgeRehearsal';
+import { heldButton } from '../../utils/heldButton';
 
 /** Rows counted by object, as a line lists them: `Task (1), Contact (2)`. */
 const listed = (objects: ReadonlyArray<{ objectApiName: string; rows: number }>): string =>
@@ -124,16 +125,17 @@ export const ForgeRehearseAction: React.FC<ForgeRehearseActionProps> = ({ unavai
         <button
           type="button"
           data-testid="rehearse-button"
-          onClick={rehearsal.rehearse}
-          disabled={!graph || !config || running || unavailableHintId !== undefined}
-          aria-busy={running}
+          {...heldButton(rehearsal.rehearse, {
+            busy: running,
+            unavailable: !graph || !config || unavailableHintId !== undefined,
+          })}
           aria-describedby={
             unavailableHintId
               ? `forge-rehearse-hint forge-rehearse-status ${unavailableHintId}`
               : 'forge-rehearse-hint forge-rehearse-status'
           }
           title={t('forgeRun.rehearsal.hint')}
-          className="px-4 py-2 text-sm font-semibold rounded-lg border border-forge text-hue-forge transition-colors hover:bg-forge/10 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 text-sm font-semibold rounded-lg border border-forge text-hue-forge transition-colors hover:bg-forge/10 disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
         >
           {t('forgeRun.rehearsal.action')}
         </button>

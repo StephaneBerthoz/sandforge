@@ -483,7 +483,10 @@ describe('SidePanel', () => {
         type: 'sidebar:importCliOrg',
         payload: { username: 'scratch@acme.test' },
       });
-      expect(screen.getByTestId('sidepanel-first-org-fill')).toBeDisabled();
+      expect(screen.getByTestId('sidepanel-first-org-fill')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     });
 
     it('offers a scratch org before a Developer Edition written since', () => {

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sparkles, Settings } from 'lucide-react';
 import type { ForgePlanProblem } from '@sandforge/shared';
 import { cn } from '../../theme';
+import { heldButton } from '../../utils/heldButton';
 import type { ForgeAIPlanState } from './useForgeAIPlan';
 
 /** The sentence each kind of problem is said in. */
@@ -48,6 +49,7 @@ export const ForgeAIPanel: React.FC<ForgeAIPanelProps> = ({
   onOpenSettings,
 }) => {
   const { t } = useTranslation();
+  const draftButton = useRef<HTMLButtonElement>(null);
 
   if (!aiAvailable || ai.notConfigured) {
     return (
@@ -102,13 +104,14 @@ export const ForgeAIPanel: React.FC<ForgeAIPanelProps> = ({
       <div className="flex items-center gap-2">
         <button
           type="button"
+          ref={draftButton}
           data-testid="forge-ai-draft-btn"
-          disabled={!canDraft}
-          onClick={ai.requestDraft}
+          {...heldButton(ai.requestDraft, { busy: ai.busy, unavailable: !canDraft })}
           className={cn(
             'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium',
             'border border-forge/30 bg-forge/5 text-hue-forge hover:bg-forge/10',
             'disabled:opacity-40 disabled:cursor-not-allowed',
+            'aria-disabled:opacity-40 aria-disabled:cursor-not-allowed',
           )}
         >
           {ai.busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
@@ -121,7 +124,11 @@ export const ForgeAIPanel: React.FC<ForgeAIPanelProps> = ({
           <button
             type="button"
             data-testid="forge-ai-stop"
-            onClick={ai.stop}
+            onClick={() => {
+              // Stop goes with the wait: the keyboard goes back to Draft.
+              draftButton.current?.focus();
+              ai.stop();
+            }}
             className={cn(
               'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium',
               'border border-subtle bg-surface-2 text-text-primary hover:bg-surface-3',
@@ -212,12 +219,12 @@ export const ForgeAIPanel: React.FC<ForgeAIPanelProps> = ({
             <button
               type="button"
               data-testid="forge-ai-recheck"
-              disabled={ai.busy || !sourceOrgId}
-              onClick={ai.recheck}
+              {...heldButton(ai.recheck, { busy: ai.busy, unavailable: !sourceOrgId })}
               className={cn(
                 'self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium',
                 'border border-subtle text-text-primary hover:border-forge/50',
                 'disabled:opacity-40 disabled:cursor-not-allowed',
+                'aria-disabled:opacity-40 aria-disabled:cursor-not-allowed',
               )}
             >
               {t('forge.ai.recheck')}

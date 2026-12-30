@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sparkles, X } from 'lucide-react';
 import { cn } from '../../theme';
+import { heldButton } from '../../utils/heldButton';
 import { orgFailureWords } from '../../utils/orgFailure';
 import { getPersistedItem, setPersistedItem } from '../../utils/webviewStorage';
 import { NEW_CLI_ORG_KIND_KEYS, type NewCliOrgImport } from './useNewCliOrgImport';
@@ -149,12 +150,10 @@ export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown, cliImport }
             'w-full flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium',
             'bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover)',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-accent)',
-            'disabled:opacity-60 disabled:pointer-events-none',
+            'aria-disabled:opacity-60 aria-disabled:cursor-not-allowed',
           )}
           title={t('sidePanel.newCliOrg.hint')}
-          disabled={busy}
-          aria-busy={busy || undefined}
-          onClick={() => importOrg(org)}
+          {...heldButton(() => importOrg(org), { busy })}
           data-testid="sidepanel-new-cli-org-import"
         >
           {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}

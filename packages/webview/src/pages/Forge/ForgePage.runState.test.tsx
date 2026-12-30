@@ -398,7 +398,7 @@ describe('ForgePage — a run the user aborts', () => {
 
     const again = render(<ForgePage />);
     expect(screen.getByTestId('forge-execution-status').textContent).toBe('STOPPING...');
-    expect(screen.getByTestId('forge-abort-button').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('forge-abort-button').getAttribute('aria-disabled')).toBe('true');
     again.unmount();
 
     stopped(ABORTED, CANCELLED_RUN);

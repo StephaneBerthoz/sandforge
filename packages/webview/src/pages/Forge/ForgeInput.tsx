@@ -36,6 +36,7 @@ import { ForgeOptionToggles } from './ForgeOptionToggles';
 import { starterTemplateKeys } from './forgeUtils';
 import { TemplateChoiceNote } from './TemplateChoiceNote';
 import { CarriedChoicesNote } from './CarriedChoicesNote';
+import { heldButton } from '../../utils/heldButton';
 import { extractRecordId } from '../../utils/recordId';
 import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
@@ -334,12 +335,12 @@ export const ForgeInput: React.FC = () => {
                           type="button"
                           data-testid="forge-preview-btn"
                           aria-label={t('forge.refreshPreview')}
-                          disabled={
-                            extractRecordId(form.recordId) === null ||
-                            form.sourceOrgId.length === 0 ||
-                            form.previewLoading
-                          }
-                          onClick={form.handlePreview}
+                          {...heldButton(form.handlePreview, {
+                            busy: form.previewLoading,
+                            unavailable:
+                              extractRecordId(form.recordId) === null ||
+                              form.sourceOrgId.length === 0,
+                          })}
                           title={t('forge.refreshPreview')}
                           className={cn(
                             'shrink-0 px-2.5 py-2 rounded-md text-sm transition-colors',
@@ -347,6 +348,7 @@ export const ForgeInput: React.FC = () => {
                             'bg-(--sf-bg-input)',
                             'text-text-secondary hover:text-hue-forge hover:border-forge/50',
                             'disabled:opacity-40 disabled:cursor-not-allowed',
+                            'aria-disabled:opacity-40 aria-disabled:cursor-not-allowed',
                           )}
                         >
                           {form.previewLoading ? (

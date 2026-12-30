@@ -43,7 +43,9 @@ describe('FirstOrgFillButton', () => {
     });
 
     const button = screen.getByTestId('sidepanel-first-org-fill');
-    expect(button).toBeDisabled();
+    // Held, never disabled: the Enter that pressed it keeps the keyboard there.
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAttribute('aria-busy', 'true');
     expect(button).toHaveTextContent('Importing feature-x…');
     fireEvent.click(button);
