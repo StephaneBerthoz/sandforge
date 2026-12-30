@@ -137,10 +137,10 @@ describe('personContactsMet', () => {
 describe('changedBesideSoql', () => {
   it('reads the contact of the accounts written, and the account of the contacts', () => {
     expect(changedBesideSoql('Account', [ADA], 'LastModifiedDate')).toBe(
-      `SELECT Id, LastModifiedDate FROM Contact WHERE IsPersonAccount = true AND AccountId IN ('${ADA}')`,
+      `SELECT Id, LastModifiedDate, AccountId FROM Contact WHERE IsPersonAccount = true AND AccountId IN ('${ADA}')`,
     );
     expect(changedBesideSoql('Contact', [CONTACT], 'LastModifiedDate, LastModifiedById')).toBe(
-      `SELECT Id, LastModifiedDate, LastModifiedById FROM Account WHERE PersonContactId IN ('${CONTACT}')`,
+      `SELECT Id, LastModifiedDate, LastModifiedById, PersonContactId FROM Account WHERE PersonContactId IN ('${CONTACT}')`,
     );
     expect(changedBesideSoql('Case', [CONTACT], 'LastModifiedDate')).toBeUndefined();
   });

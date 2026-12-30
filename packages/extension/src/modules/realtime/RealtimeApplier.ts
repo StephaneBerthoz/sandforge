@@ -146,26 +146,43 @@ export type TargetWrite = (
  * each. An edit of the target newer than a change is a collision — unless it is
  * the session's own write of an earlier change to the same record, which is
  * what two quick edits of one source record look like from here.
+ *
+ * That write hides the date of the edit it went over, of a field it did not
+ * write at times, which a next change of the record may be older than: the
+ * edit is remembered with it.
  */
 export class OwnWriteLedger {
-  private readonly stamps = new Map<string, number>();
+  private readonly stamps = new Map<string, { at: number; theirs: number }>();
 
   /** @param capacity - Most records remembered; the oldest go first. */
   constructor(private readonly capacity = 10_000) {}
 
-  /** Remember that the session's write left `recordId` last modified at `lastModified`. */
-  record(recordId: string, lastModified: number): void {
+  /**
+   * Remember that the session's write left `recordId` last modified at
+   * `lastModified`, over a record someone else had last edited at `theirs`:
+   * 0 when nobody had; not given, as known before.
+   */
+  record(
+    recordId: string,
+    lastModified: number,
+    theirs = this.stamps.get(recordId)?.theirs ?? 0,
+  ): void {
     this.stamps.delete(recordId);
-    this.stamps.set(recordId, lastModified);
+    this.stamps.set(recordId, { at: lastModified, theirs });
     if (this.stamps.size > this.capacity) {
       const oldest = this.stamps.keys().next().value;
       if (oldest !== undefined) this.stamps.delete(oldest);
     }
   }
 
-  /** Whether the last modification of `recordId` at `lastModified` was the session's own. */
-  wrote(recordId: string, lastModified: number): boolean {
-    return this.stamps.get(recordId) === lastModified;
+  /**
+   * When someone else last edited `recordId`, which the target dates
+   * `lastModified`: then, unless the session's own write dated it so, and
+   * before that write otherwise. 0 when nobody is known to have.
+   */
+  editedAt(recordId: string, lastModified: number): number {
+    const own = this.stamps.get(recordId);
+    return own?.at === lastModified ? own.theirs : lastModified;
   }
 }
 
@@ -672,7 +689,9 @@ export class RealtimeApplier {
         };
       }
       this.noteCopied([[change.recordId, outcome.id ?? change.targetId]]);
-      await this.rememberWrites([outcome.id ?? change.targetId]);
+      const found = late.lastHeld(decided);
+      const theirs = found ? await this.editedByAnother(found) : 0;
+      await this.rememberWrites(new Map([[outcome.id ?? change.targetId, theirs]]));
       const written = this.writtenOf(record, outcome, false);
       if (written.outcome === 'failed') {
         return {
@@ -918,15 +937,8 @@ export class RealtimeApplier {
           continue;
         }
       }
-      const edited = parseSalesforceDate(row['LastModifiedDate']);
-      // The platform made such a relation as the target took the contact,
-      // after the change at times: no one's edit until someone changes it.
-      const asMade = relation !== undefined && edited === parseSalesforceDate(row['CreatedDate']);
-      const collides =
-        edited !== null &&
-        edited > change.commitTimestamp &&
-        !asMade &&
-        !(await this.leftSo(row, edited));
+      const asMade = relation !== undefined && asThePlatformMadeIt(row);
+      const collides = !asMade && (await this.editedByAnother(row)) > change.commitTimestamp;
       const byItsId = relation !== undefined ? { direct: true as const } : {};
       const found = { targetId, before: row, ...byItsId };
       if (!collides) {
@@ -973,7 +985,8 @@ export class RealtimeApplier {
       conflictStrategy === 'source_wins'
         ? undefined
         : new LateChanges(conflictStrategy, this.plan.keyField, toWrite);
-    const writtenIds: string[] = [];
+    /** The records written, each with what the write found there. */
+    const writtenOver = new Map<string, Readonly<Record<string, unknown>> | undefined>();
     const settle = (w: (typeof toWrite)[number], outcome: OperationOutcome | undefined): void => {
       const since = late?.of(w);
       if (since && !since.record) {
@@ -994,7 +1007,9 @@ export class RealtimeApplier {
           written.push({ recordId, replayId, fields });
         }
         const id = outcome.id ?? w.targetId;
-        if (id) writtenIds.push(id);
+        const over = late?.lastHeld(w) ?? w.before;
+        const asMade = w.direct && over && asThePlatformMadeIt({ ...w.before, ...over });
+        if (id) writtenOver.set(id, asMade ? undefined : over);
       } else {
         report(w.change, {
           outcome: 'failed',
@@ -1055,7 +1070,11 @@ export class RealtimeApplier {
       noteCopies(byId, outcomes);
       byId.forEach((w, i) => settle(w, outcomes[i]));
     }
-    await this.rememberWrites(writtenIds);
+    const theirs = new Map<string, number>();
+    for (const [id, found] of writtenOver) {
+      theirs.set(id, found ? await this.editedByAnother(found) : 0);
+    }
+    await this.rememberWrites(theirs);
   }
 
   /**
@@ -1198,8 +1217,7 @@ export class RealtimeApplier {
       }
       const targetId = String(row['Id']);
       const edited = parseSalesforceDate(row['LastModifiedDate']);
-      const collides =
-        edited !== null && edited > change.commitTimestamp && !(await this.leftSo(row, edited));
+      const collides = (await this.editedByAnother(row)) > change.commitTimestamp;
       if (this.deps.conflictStrategy === 'source_wins') {
         found.toDelete.push({ change, targetId });
         continue;
@@ -1561,11 +1579,15 @@ export class RealtimeApplier {
     return byKey;
   }
 
-  /** Whether the session's own write left `row` last modified at `edited`. */
-  private async leftSo(row: Readonly<Record<string, unknown>>, edited: number): Promise<boolean> {
-    return (
-      this.deps.ownWrites.wrote(String(row['Id']), edited) && !(await this.modifiedByAnother(row))
-    );
+  /**
+   * When someone else last edited `row`, the session's own writes set aside: 0
+   * when nobody is known to have, or the row says no date.
+   */
+  private async editedByAnother(row: Readonly<Record<string, unknown>>): Promise<number> {
+    const edited = parseSalesforceDate(row['LastModifiedDate']);
+    if (edited === null) return 0;
+    if (await this.modifiedByAnother(row)) return edited;
+    return this.deps.ownWrites.editedAt(String(row['Id']), edited);
   }
 
   /** Whether another user than the session's last modified `row`; false when either is not told. */
@@ -1576,8 +1598,14 @@ export class RealtimeApplier {
     return user !== undefined && user.slice(0, 15) !== by.slice(0, 15);
   }
 
-  /** Note the edit the session's writes left, so they never count as a collision. */
-  private async rememberWrites(ids: string[]): Promise<void> {
+  /**
+   * Note the edit the session's writes left, so they never count as a collision.
+   *
+   * @param written - The records written, by Id, each with when someone else
+   *   had last edited what the write found there: 0 when nobody had.
+   */
+  private async rememberWrites(written: ReadonlyMap<string, number>): Promise<void> {
+    const ids = [...written.keys()];
     if (ids.length === 0) return;
     const object = sanitizeSoqlObjectName(this.plan.objectApiName);
     try {
@@ -1590,9 +1618,9 @@ export class RealtimeApplier {
         const rows = await this.deps.target.query(
           `SELECT Id, ${stamps} FROM ${object} WHERE Id IN (${list})`,
         );
-        await this.noteOwn(rows);
+        await this.noteOwn(rows, ({ Id: id }) => written.get(String(id)));
       }
-      await this.rememberBeside(ids);
+      await this.rememberBeside(written);
     } catch {
       // Without the stamp a later change to the same record may be taken for
       // a collision with the session's own write; it is still written or held,
@@ -1605,27 +1633,47 @@ export class RealtimeApplier {
    * person account and its contact: the source publishes a change of each, and
    * the second one written met the first as someone's edit.
    */
-  private async rememberBeside(ids: readonly string[]): Promise<void> {
+  private async rememberBeside(written: ReadonlyMap<string, number>): Promise<void> {
     const object = this.plan.objectApiName;
     if (object !== ACCOUNT && object !== CONTACT) return;
+    const ids = [...written.keys()];
+    /** What names, on each, the record written: an edit of one is an edit of the other. */
+    const link = object === ACCOUNT ? ACCOUNT_FIELD : PERSON_CONTACT_FIELD;
     const described = await this.deps.target.describe(ACCOUNT);
     if (!described.fields.some(({ name }) => name === PERSON_CONTACT_FIELD)) return;
     const stamps = stampsAmong(described.fields);
     for (let i = 0; i < ids.length; i += READ_CHUNK) {
       const soql = changedBesideSoql(object, ids.slice(i, i + READ_CHUNK), stamps);
-      if (soql) await this.noteOwn(await this.deps.target.query(soql));
+      if (!soql) continue;
+      await this.noteOwn(await this.deps.target.query(soql), (row) =>
+        written.get(String(row[link])),
+      );
     }
   }
 
-  /** Note the date of each record, but of one someone else modified since the session wrote it. */
-  private async noteOwn(rows: ReadonlyArray<Record<string, unknown>>): Promise<void> {
+  /**
+   * Note the date of each record, but of one someone else modified since the
+   * session wrote it, with when someone had last edited what its write found.
+   */
+  private async noteOwn(
+    rows: ReadonlyArray<Record<string, unknown>>,
+    theirs: (row: Readonly<Record<string, unknown>>) => number | undefined,
+  ): Promise<void> {
     for (const row of rows) {
       const edited = parseSalesforceDate(row['LastModifiedDate']);
       if (edited !== null && !(await this.modifiedByAnother(row))) {
-        this.deps.ownWrites.record(String(row['Id']), edited);
+        this.deps.ownWrites.record(String(row['Id']), edited, theirs(row));
       }
     }
   }
+}
+
+/**
+ * Whether a relation the platform made as the target took its contact, after
+ * the change of it at times, is as it made it: no one's edit until then.
+ */
+function asThePlatformMadeIt(row: Readonly<Record<string, unknown>>): boolean {
+  return parseSalesforceDate(row['LastModifiedDate']) === parseSalesforceDate(row['CreatedDate']);
 }
 
 /** When the records to leave in the target if someone edits them meanwhile had last been edited, by Id. */

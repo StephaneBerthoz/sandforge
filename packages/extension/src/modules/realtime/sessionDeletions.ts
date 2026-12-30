@@ -49,7 +49,7 @@ export interface SessionDeletionsDeps {
   objects?: readonly string[];
   /** The user the session writes as, and its own writes: no change of theirs is someone's edit ({@link LateDeletions}). */
   user?: LateDeletionsDeps['user'];
-  ownWrites?: Pick<OwnWriteLedger, 'wrote'>;
+  ownWrites?: Pick<OwnWriteLedger, 'editedAt'>;
   /** Told what the session's deletions leave its removal unable to undo, each time in full. */
   note?: (notes: readonly string[]) => void;
   /** Says those notes in the editor's language; English unless given. */
@@ -93,7 +93,7 @@ export class SessionDeletions {
       query: (soql) => target.query(soql),
       readAt,
       ...(user ? { user } : {}),
-      ...(ownWrites ? { wrote: (id, at) => ownWrites.wrote(id, at) } : {}),
+      ...(ownWrites ? { editedByAnother: (id, at) => ownWrites.editedAt(id, at) } : {}),
       say,
     });
     const any = [...wanted.values()].some((ids) => ids.length > 0);

@@ -487,6 +487,45 @@ describe('RealtimeHandler: what someone types between the reading of a record an
     ]);
   });
 
+  it('stays from the next change, made before it, once the session wrote another field', async () => {
+    const session = await running('target_wins');
+    session.target.arriving = (call) => {
+      if (call === 1) session.target.edit(TARGET_LEAD, { Phone: '0999' });
+    };
+    await session.hears('UPDATE', { Company: 'Globex' });
+
+    // Made in the source two seconds before the phone was typed.
+    await session.hears('UPDATE', { Phone: '0100' });
+
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0999', Company: 'Globex' });
+    expect(session.outcomes()).toEqual(['applied', 'kept-target']);
+  });
+
+  it('stays under merge from the next change, made before it, that clears it too', async () => {
+    const session = await running('merge', {
+      held: [
+        {
+          Id: TARGET_LEAD,
+          Ext__c: 'K1',
+          Title: 'Old',
+          Phone: '0999',
+          Company: 'Acme',
+          LastModifiedDate: new Date(HEARD - 1_500).toISOString(),
+          LastModifiedById: COLLEAGUE,
+        },
+      ],
+    });
+    await session.hears('UPDATE', { Phone: null, Company: 'Globex' });
+    await session.hears('UPDATE', { Phone: null, Title: 'Chief' });
+
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({
+      Phone: '0999',
+      Company: 'Globex',
+      Title: 'Chief',
+    });
+    expect(session.outcomes()).toEqual(['applied', 'applied']);
+  });
+
   it('is held to the date of the reading, by an update of the record by its Id', async () => {
     const session = await running('target_wins');
 

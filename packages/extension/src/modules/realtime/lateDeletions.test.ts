@@ -93,15 +93,20 @@ describe('LateDeletions', () => {
     expect(sent()).toEqual([[A1]]);
   });
 
-  it('deletes a record the session itself wrote since, and none someone else edited in that second', async () => {
-    const { stamps, send, sent } = deleting({ wrote: (_id, date) => date === at(LATER) });
+  it('deletes a record the session itself wrote since, none someone else edited in that second or before that write', async () => {
+    const { stamps, late, send, sent } = deleting({
+      editedByAnother: (id) => (id === A3 ? at(READ) + 1_000 : 0),
+    });
     stamps.set(A1, { date: LATER, by: SESSION_USER });
     // Someone else, in the second of the session's write.
     stamps.set(A2, { date: LATER, by: COLLEAGUE });
+    // Edited a second after it was read, then written by the session.
+    stamps.set(A3, { date: LATER, by: SESSION_USER });
 
-    await send('Account', [A1, A2]);
+    await send('Account', [A1, A2, A3]);
 
     expect(sent()).toEqual([[A1]]);
+    expect([A2, A3].map((id) => late.editedAt(id))).toEqual([at(LATER), at(READ) + 1_000]);
   });
 
   it('sends the delete of one no longer in the target, for the org to answer of', async () => {

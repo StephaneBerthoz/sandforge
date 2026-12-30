@@ -56,6 +56,7 @@ export class LateChanges<T extends ChangeToWrite> {
   private readonly byId = new Map<string, T>();
   private readonly byKey = new Map<string, T>();
   private readonly found = new Map<T, LateChange>();
+  private readonly held = new Map<T, Row>();
 
   /**
    * @param strategy - What a change comes to when its record was edited.
@@ -80,6 +81,7 @@ export class LateChanges<T extends ChangeToWrite> {
       ? this.byId.get(idKey(row['Id']))
       : this.byKey.get(foldedKey(row[this.keyField]));
     if (!change) return [];
+    this.held.set(change, held);
     // An upsert without its key would create a record in place of finding one.
     const written = Object.keys(row).filter(
       (field) => field !== 'Id' && (updates || field !== this.keyField),
@@ -96,6 +98,11 @@ export class LateChanges<T extends ChangeToWrite> {
     });
     return left;
   };
+
+  /** The record a change was last about to write over; undefined when none was read. */
+  lastHeld(change: T): Row | undefined {
+    return this.held.get(change);
+  }
 
   /** What someone changed of a change's record since it was read; undefined when nobody did. */
   of(change: T): LateChange | undefined {

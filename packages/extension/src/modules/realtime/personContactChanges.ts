@@ -201,10 +201,10 @@ export function changedBesideSoql(
 ): string | undefined {
   const list = ids.map(literal).join(', ');
   if (objectApiName === ACCOUNT) {
-    return `SELECT Id, ${stamps} FROM ${CONTACT} WHERE ${PERSON_ACCOUNT_FLAG} = true AND ${ACCOUNT_FIELD} IN (${list})`;
+    return `SELECT Id, ${stamps}, ${ACCOUNT_FIELD} FROM ${CONTACT} WHERE ${PERSON_ACCOUNT_FLAG} = true AND ${ACCOUNT_FIELD} IN (${list})`;
   }
   if (objectApiName === CONTACT) {
-    return `SELECT Id, ${stamps} FROM ${ACCOUNT} WHERE ${PERSON_CONTACT_FIELD} IN (${list})`;
+    return `SELECT Id, ${stamps}, ${PERSON_CONTACT_FIELD} FROM ${ACCOUNT} WHERE ${PERSON_CONTACT_FIELD} IN (${list})`;
   }
   return undefined;
 }

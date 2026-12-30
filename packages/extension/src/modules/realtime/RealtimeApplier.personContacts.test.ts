@@ -241,6 +241,29 @@ describe('RealtimeApplier — the contact of a person account', () => {
     expect(target.held.get(account)).toMatchObject({ Phone: '02', Level__pc: 'Platinum' });
   });
 
+  it('keeps an edit of its account the session wrote another field of just before', async () => {
+    const target = new PersonAccountOrg();
+    // Edited in the target after both changes were made in the source.
+    target.now = AFTER;
+    const edited = { LastName: 'Lovelace', Key__pc: 'K-2', Level__pc: 'Edited here' };
+    const account = target.hold('Account', edited, ADA);
+    target.now = LATER;
+    const ownWrites = new OwnWriteLedger();
+    const byId = { plan: planOf('Account', 'Id'), ownWrites, strategy: 'merge' } as const;
+    const first = await applierOf(sourceOrg(), target, byId).apply([
+      change('UPDATE', { Phone: '01' }, { objectApiName: 'Account', recordIds: [ADA] }),
+    ]);
+    expect(first.results).toEqual([{ outcome: 'applied' }]);
+
+    const { results } = await applierOf(sourceOrg(), target, {
+      ownWrites,
+      strategy: 'target_wins',
+    }).apply([change('UPDATE', { Level__c: 'Platinum' })]);
+
+    expect(results).toEqual([{ outcome: 'kept-target' }]);
+    expect(target.held.get(account)).toMatchObject({ Phone: '01', Level__pc: 'Edited here' });
+  });
+
   it('found by its account, keeps what a colleague edited in the second of the session’s write', async () => {
     const target = new PersonAccountOrg().show('Contact', 'LastModifiedById');
     target.now = BEFORE;

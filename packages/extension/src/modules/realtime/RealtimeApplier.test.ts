@@ -1060,8 +1060,12 @@ describe('RealtimeApplier — a target edited after the change', () => {
 
   it('remembers the edit its own write left, so the next change to the record is no collision', async () => {
     const ledger = new OwnWriteLedger();
-    const target = new MemoryOrg([{ ...targetTwin, LastModifiedDate: AFTER }]);
-    const { write } = recordingWrite(undefined, () => '00QTARGET0000001AA');
+    const row = { ...targetTwin };
+    const target = new MemoryOrg([row]);
+    const { write } = recordingWrite(undefined, () => {
+      row.LastModifiedDate = AFTER;
+      return row.Id;
+    });
     const subject = applier(new MemoryOrg([sourceLead]), target, write, {
       strategy: 'source_wins',
       ledger,
@@ -1069,7 +1073,12 @@ describe('RealtimeApplier — a target edited after the change', () => {
 
     await subject.apply([event()]);
 
-    expect(ledger.wrote('00QTARGET0000001AA', Date.parse('2026-09-23T11:00:00.000Z'))).toBe(true);
+    const left = Date.parse('2026-09-23T11:00:00.000Z');
+    expect(ledger.editedAt('00QTARGET0000001AA', left)).toBe(
+      Date.parse('2026-09-23T09:00:00.000Z'),
+    );
+    // Dated otherwise since, it is someone's edit.
+    expect(ledger.editedAt('00QTARGET0000001AA', left + 1_000)).toBe(left + 1_000);
   });
 });
 

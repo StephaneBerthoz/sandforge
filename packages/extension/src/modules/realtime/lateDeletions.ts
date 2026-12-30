@@ -16,7 +16,8 @@
  * The date alone tells, no value of a record to delete being read. The
  * platform dates a record anew as the session deletes what hangs from it (a
  * roll-up), by the user the session writes as: from the first call that
- * deleted, a change by that user is taken for one of those.
+ * deleted, a change by that user is taken for one of those. A date the
+ * session's own write left hides the edit that write went over, which tells.
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -36,8 +37,8 @@ export interface LateDeletionsDeps {
   readAt: ReadonlyMap<string, number>;
   /** The user the session writes as; undefined when the target did not say. */
   user?: () => Promise<string | undefined>;
-  /** Whether the session's own write left a record so dated. */
-  wrote?: (id: string, at: number) => boolean;
+  /** When someone else last edited a record so dated, the session's own writes set aside (`OwnWriteLedger`). */
+  editedByAnother?: (id: string, at: number) => number;
   say: Say;
 }
 
@@ -97,7 +98,7 @@ export class LateDeletions {
     objectApiName: string,
     ids: readonly string[],
   ): Promise<Map<string, JsforceResult>> {
-    const { say, user, wrote } = this.deps;
+    const { say, user, editedByAnother } = this.deps;
     const asked = ids.filter((id) => this.readAt.has(idKey(id)) && !this.since.has(idKey(id)));
     let unread: string | undefined;
     try {
@@ -105,12 +106,14 @@ export class LateDeletions {
       for (const id of asked) {
         const key = idKey(id);
         const { at, by } = now.get(key) ?? { at: 0 };
-        if (at <= (this.readAt.get(key) ?? 0)) continue;
+        const readAt = this.readAt.get(key) ?? 0;
+        if (at <= readAt) continue;
         const session = by === undefined ? undefined : await user?.();
         const itsOwn = session !== undefined && by === idKey(session);
+        if (itsOwn && this.deleted) continue;
         const another = session !== undefined && by !== undefined && !itsOwn;
-        if ((itsOwn && this.deleted) || (!another && wrote?.(id, at))) continue;
-        this.since.set(key, at);
+        const edited = another ? at : (editedByAnother?.(id, at) ?? at);
+        if (edited > readAt) this.since.set(key, edited);
       }
     } catch (err: unknown) {
       unread = say(SESSION_TEXTS.unreadBeforeDeleted, { reason: extractErrorMessage(err) });

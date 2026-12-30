@@ -543,8 +543,10 @@ Before execution, the Review step shows:
   it does for a change heard of late, made before that edit. A session knows
   the record it wrote by the date its write left and by its user, so two quick
   edits of the source meet no collision, and a colleague's edit in the second of
-  that write does. What a session resumes with, after a cut or as the next one
-  of the same window, is told apart the same way. Once VS Code was closed, a
+  that write does. So does an edit made before that write, for a change of the
+  source older than it: the date the write left does not hide it. What a session
+  resumes with, after a cut or as the next one of the same window, is told apart
+  the same way. Once VS Code was closed, a
   change made before the last write of its record and not written by then is
   decided as if someone had edited the record. What is typed under the session's
   own login, in the instant between a write and the reading of its date, cannot
