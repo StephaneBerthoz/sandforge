@@ -2190,6 +2190,8 @@ const LEFT_OUT_BECAUSE: Readonly<Record<SyncLookupsLeftOut['reason'], string>> =
     'id from the source org that the target does not have.',
   parentRefused: ': the record it names, written after them, was refused in this run.',
   notSet: ': the target refused setting it once the record it names was written',
+  whoseNotKnown:
+    ': it names another record, and the target did not say if it did before the run. The next run sets it.',
   notReached: ': the run was stopped before it was set, once the record it names was written.',
 };
 

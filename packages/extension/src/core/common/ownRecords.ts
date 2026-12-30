@@ -39,17 +39,20 @@ export interface OwnRecordUpdated {
   nothingLeft?: true;
   /** Those of its fields someone set since, which were left as they are. */
   kept?: readonly string[];
+  /** Those left as they are though the run owes them: see `WHOSE_NOT_KNOWN`. */
+  unsure?: readonly string[];
 }
 
 /** What the org took of `row`, an update answered `answer`; nothing when none of it went. */
 export function takenOf<R extends RowToFill>(
   row: R,
-  answer: Pick<OwnRecordUpdated, 'success' | 'nothingLeft' | 'kept'> | undefined,
+  answer: Pick<OwnRecordUpdated, 'success' | 'nothingLeft' | 'kept' | 'unsure'> | undefined,
 ): R | undefined {
   if (!answer?.success || answer.nothingLeft) return undefined;
-  const { kept } = answer;
-  if (!kept) return row;
-  return Object.fromEntries(Object.entries(row).filter(([field]) => !kept.includes(field))) as R;
+  const { kept = [], unsure = [] } = answer;
+  if (kept.length + unsure.length === 0) return row;
+  const left = new Set([...kept, ...unsure]);
+  return Object.fromEntries(Object.entries(row).filter(([field]) => !left.has(field))) as R;
 }
 
 /** An answer as a writer gives it: what it says of a refusal stays as it is. */
@@ -70,8 +73,8 @@ export class OwnRecords {
   /**
    * @param query - Reads the org the run writes to.
    * @param clock - That org's: without its time, an update is held to its read alone.
-   * @param user - The Id of the user the run writes as, asked where an upsert
-   *   matched a record of the org's.
+   * @param user - The Id of the user the run writes as, asked once, for
+   *   `before` to tell whose the last change of a record of the org's own is.
    * @param before - Keeps, for a removal of the run, those someone else had
    *   changed before it writes to them again.
    */
@@ -81,9 +84,11 @@ export class OwnRecords {
     user?: () => Promise<string | undefined>,
     readonly before = new ChangedBefore(new Date()),
   ) {
-    this.org = new OrgToFill(query, clock, user, async (objectApiName, records, matched) => {
+    let asked: Promise<string | undefined> | undefined;
+    this.org = new OrgToFill(query, clock, async (objectApiName, records, matched) => {
       if (matched !== true) return before.found(objectApiName, records);
-      const writer = before.withMatched ? await this.org.writesAs() : undefined;
+      if (!before.withMatched) return;
+      const writer = await (asked ??= user?.().catch(() => undefined));
       if (writer !== undefined) before.foundMatched(objectApiName, records, writer);
     });
   }
@@ -95,18 +100,20 @@ export class OwnRecords {
    *
    * @returns An answer a row, in their order, none past the last one `send`
    *   answered. A record that holds a value of someone's is answered as taken,
-   *   and told by {@link said}; one the org would not say of, as refused.
+   *   and told by {@link said}; one the org would not say of, as refused; and
+   *   a field nobody can tell whose value it holds, beside the answer (`unsure`).
    * @throws What `send` threw.
    */
   async update(
     objectApiName: string,
     rows: readonly RowToFill[],
     send: SendUpdate<UpdateAnswered>,
-    left: Pick<WhereLeft, 'asLeft' | 'matched'> = {},
+    left: Pick<WhereLeft, 'asLeft' | 'matched' | 'heldThen'> = {},
   ): Promise<OwnRecordUpdated[]> {
     const copies = rows.map((row) => ({ ...row }));
     const answers = new Map<RowToFill, UpdateAnswered>();
     const keptOf = new Map<RowToFill, string[]>();
+    const unsureOf = new Map<RowToFill, string[]>();
     const not = (row: RowToFill, why: string): void => {
       answers.set(row, { id: String(row['Id']), success: false, errors: [why] });
     };
@@ -119,6 +126,9 @@ export class OwnRecords {
       kept: (row: RowToFill, field: string) => {
         this.keep(objectApiName, { Id: row['Id'], [field]: true });
         keptOf.set(row, [...(keptOf.get(row) ?? []), field]);
+      },
+      unsure: (row: RowToFill, field: string) => {
+        unsureOf.set(row, [...(unsureOf.get(row) ?? []), field]);
       },
       ...left,
     };
@@ -153,9 +163,14 @@ export class OwnRecords {
     let answered = copies.length;
     while (answered > 0 && !answers.has(copies[answered - 1])) answered--;
     return copies.slice(0, answered).map((row) => {
-      const kept = keptOf.get(row);
+      const [kept, unsure] = [keptOf.get(row), unsureOf.get(row)];
       const answer = answers.get(row) ?? { success: false, errors: ['The org gave no answer.'] };
-      return { ...answer, errors: [...answer.errors], ...(kept ? { kept } : {}) };
+      return {
+        ...answer,
+        errors: [...answer.errors],
+        ...(kept ? { kept } : {}),
+        ...(unsure ? { unsure } : {}),
+      };
     });
   }
 

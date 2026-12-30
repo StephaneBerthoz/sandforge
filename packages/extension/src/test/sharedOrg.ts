@@ -88,7 +88,7 @@ export class SharedOrg {
     return rows;
   };
   readonly clock = new OrgClock({ serverTime: async () => new Date(this.now()).toISOString() });
-  readonly org = new OrgToFill(this.query, this.clock, this.user);
+  readonly org = new OrgToFill(this.query, this.clock);
 
   /** The update of one call, which it takes but for the records changed since the date it is held to. */
   readonly send = async (rows: readonly RowToFill[], condition: WriteCondition | undefined) => {

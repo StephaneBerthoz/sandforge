@@ -18,8 +18,12 @@
  * A record nobody wrote to since the run did holds what the run's write left
  * there: a default of the org's own automation, or, in one the org held before
  * and an upsert matched, the value of then. The run's goes over that, as it is
- * what the source holds. A record made since tells it by its dates; one that
- * was matched, by the user who was the last to modify it.
+ * what the source holds. A record the run made tells it by its dates. In one
+ * that was matched, they tell that someone changed something, not what: the
+ * value of then is read as the upsert answers (`HeldThen`), and one that is no
+ * longer there was given since. Where nobody read it, the lookup stays as it
+ * is, owed: a parent of old kept because a colleague had corrected a phone
+ * was said to be their choice.
  */
 
 import { extractErrorMessage } from './extractErrorMessage.js';
@@ -68,16 +72,34 @@ export type AsLeft = (held: unknown, field: string, row: RowToFill) => boolean;
 export interface WhereLeft {
   /** Whether the org held the record of `row` before the run, which wrote over it: made by the run, unless said. */
   matched?: (row: RowToFill) => boolean;
+  /**
+   * What `field` held as the run was through with the record of `row`, null
+   * for nothing, where it was read then: another value was given since, or
+   * that one taken out, whatever the dates say. Undefined where it was not: a record of the run's
+   * is told by its dates, and of a matched one nothing tells.
+   */
+  heldThen?: (row: RowToFill, field: string) => unknown;
   /** Unless said otherwise, what the run left is nothing. */
   asLeft?: AsLeft;
   /** Told of each value someone gave a field since: it stays, taken out of its row. */
   kept?: (row: RowToFill, field: string, held: unknown) => void;
   /** Told of each field that holds the run's value already: taken out of its row, nothing left to send. */
   already?: (row: RowToFill, field: string) => void;
+  /**
+   * Told of each field of a matched record that holds another value, the org's
+   * of old or someone's since: nothing says which ({@link WHOSE_NOT_KNOWN}).
+   * Taken out of its row, it is not set, and not told by `kept`.
+   */
+  unsure?: (row: RowToFill, field: string) => void;
 }
 
 /** What a run says of a field someone gave a value since the run wrote its record: that value stays. */
 export const SET_SINCE = 'Set to another value since the run wrote the record: left as it is.';
+
+/** Why a lookup of a matched record was not set, when what it held as the run wrote the record was not read. */
+export const WHOSE_NOT_KNOWN =
+  'It names another record, and nothing says whether it did before the run or someone set it ' +
+  'since: left as it is. Set it in the target, or empty it there and resume the run or run it again.';
 
 /** Why a field the org would not say was still as the run left it was not set. */
 export function notSaidWhy(why: string): string {
@@ -147,10 +169,8 @@ function lacksADate(err: unknown): boolean {
 export class OrgToFill {
   /** By object, the place in {@link DATED_BY} of the columns it keeps. */
   private readonly datedBy = new Map<string, number>();
-  private userRead: Promise<string | undefined> | undefined;
 
   /**
-   * @param user - Reads the Id of the user the run writes as; absent, it is not known.
    * @param writesOver - Told of the records of a call, as read, with their
    *   dates, right before the run writes to them: the org then names the run
    *   as the last to have modified each. Those it made itself, and apart,
@@ -159,19 +179,12 @@ export class OrgToFill {
   constructor(
     private readonly query: SoqlQuery,
     readonly clock: OrgClock,
-    private readonly user?: () => Promise<string | undefined>,
     readonly writesOver?: (
       objectApiName: string,
       records: ReadonlyArray<Readonly<Record<string, unknown>>>,
       matched?: true,
     ) => void | Promise<void>,
   ) {}
-
-  /** The user the run writes as, asked once; undefined when the org does not say. */
-  writesAs(): Promise<string | undefined> {
-    this.userRead ??= this.user?.().catch(() => undefined) ?? Promise.resolve(undefined);
-    return this.userRead;
-  }
 
   /** Have the records written so far read once: see `OrgClock.pastNow`. */
   pastWhatWasJustWritten(): Promise<void> {
@@ -209,27 +222,24 @@ export class OrgToFill {
  * Take out of `row` what `record` holds that is not what the run left there;
  * true when some is left to give. Of one someone changed while its update
  * waited for the connection to come back, as the connection `told` it, a value
- * that differs is theirs, though the org may name the run's own user.
+ * its dates alone would tell is theirs, though the org may name the run's own
+ * user.
  */
-async function leaveWhatWasSet(
+function leaveWhatWasSet(
   row: RowToFill,
   record: Readonly<Record<string, unknown>>,
-  org: OrgToFill,
-  { asLeft = isEmpty, matched, kept, already }: WhereLeft,
+  { asLeft = isEmpty, matched, heldThen, kept, already, unsure }: WhereLeft,
   told = false,
-): Promise<boolean> {
-  const held = fieldsOf(row).filter((field) => !asLeft(record[field], field, row));
-  const others = held.filter((field) => !same(record[field], row[field]));
+): boolean {
   const wasThere = matched?.(row) === true;
-  // Asked only where it settles something: most records are as the run made them.
-  const writer = wasThere && others.length > 0 && !told ? await org.writesAs() : undefined;
-  const untouched = wasThere
-    ? !isEmpty(writer) && same(record['LastModifiedById'], writer)
-    : asMade(record) && !told;
-  for (const field of held) {
-    if (!others.includes(field)) already?.(row, field);
-    else if (untouched) continue;
-    else kept?.(row, field, record[field]);
+  for (const field of fieldsOf(row)) {
+    const held = record[field];
+    const then = heldThen?.(row, field);
+    if (asLeft(held, field, row) && isEmpty(then)) continue;
+    if (same(held, row[field])) already?.(row, field);
+    else if (then === undefined ? !wasThere && asMade(record) && !told : same(held, then)) continue;
+    else if (then === undefined && wasThere) unsure?.(row, field);
+    else kept?.(row, field, held);
     delete row[field];
   }
   return fieldsOf(row).length > 0;
@@ -313,7 +323,7 @@ export async function fillWhereLeft<A>({
         for (const row of these) {
           const record = read.get(keyOf(row['Id']));
           if (!record) continue;
-          const some = await leaveWhatWasSet(row, record, org, left, told.has(row));
+          const some = leaveWhatWasSet(row, record, left, told.has(row));
           if (some) sent.push(row);
           found.set(row, {
             at: Date.parse(String(record['LastModifiedDate'] ?? '')),
@@ -391,7 +401,7 @@ export async function whatIsLeftToFill({
         continue;
       }
       const record = read.get(keyOf(row['Id']));
-      const some = !record || (await leaveWhatWasSet(row, record, org, left));
+      const some = !record || leaveWhatWasSet(row, record, left);
       (some ? toSend : nothingLeft).push(row);
     }
     if (!(read instanceof Map)) continue;

@@ -61,6 +61,18 @@ describe('LookupPatchSet', () => {
     expect(['001A', '001B'].map(owed.created)).toEqual([true, false]);
   });
 
+  it('says what each lookup held as the run was through with its record, where that was read', () => {
+    const owed = new LookupPatchSet();
+    const patch = { objectApiName: 'Account', value: '001P', matched: true };
+    owed.add({ ...patch, recordId: '001A', fieldName: 'ParentId', found: '001OLD' });
+    owed.add({ ...patch, recordId: '001A', fieldName: 'Payer__c', found: null });
+    owed.add({ ...patch, recordId: '001B', fieldName: 'ParentId' });
+
+    expect(owed.foundIn('001A', 'ParentId')).toBe('001OLD');
+    expect(owed.foundIn('001A', 'Payer__c')).toBeNull();
+    expect(owed.foundIn('001B', 'ParentId')).toBeUndefined();
+  });
+
   it('takes the same value owed twice without calling it a conflict', () => {
     const owed = new LookupPatchSet();
     const patch = { objectApiName: 'Task', recordId: '00TA', fieldName: 'WhatId', value: '001A' };

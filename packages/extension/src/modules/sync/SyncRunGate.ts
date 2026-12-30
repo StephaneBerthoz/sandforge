@@ -583,6 +583,8 @@ function ownCallsOf(
  *   any update, and each two hundred once more, for what someone set since;
  *   those of a cycle at records the run has no copy of go as read, in a send
  *   of their own, counted at a call, which more exceed;
+ * - of the records an update or an upsert writes over whose lookups are set
+ *   later, what those held as each call was answered (`HeldThen`), at most;
  * - of the contact roles it creates with opportunities it creates with a
  *   contact, the roles the platform wrote with them, read 200 opportunities a
  *   statement, and updated with the fields the run's rows hold, calls of the
@@ -693,6 +695,11 @@ export function syncRequestsPastTheGate(
     }
     if (object.operation !== 'update' && object.operation !== 'upsert') continue;
     overwritten = true;
+    // What those lookups held in the records it writes over, as each call answers.
+    requests += Math.min(
+      within + cycle,
+      writeCallsOf(object, path).reduce((sum, rows) => sum + heldReadsOf(rows), 0),
+    );
     held ||= (path.compares ?? []).length > 0;
     requests += overwriteReadsOf(
       [...writeCallsOf(object, path), ...SENT_AGAIN_FLOOR],

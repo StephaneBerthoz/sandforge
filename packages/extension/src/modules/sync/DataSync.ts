@@ -18,6 +18,7 @@ import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import { fillingIn } from '../../core/engine/sameSentTwice.js';
 import type { WhereLeft } from '../../core/common/fillWhereLeft.js';
+import { HeldThen, type LookupLeft } from '../../core/common/heldThen.js';
 import { takenOf, type OwnRecords, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import {
   addWrittenWithoutFields,
@@ -238,6 +239,8 @@ export interface PendingLookup {
   parent: string;
   /** Set for a record the target held before the write, which updated it. */
   matched?: true;
+  /** What the lookup of such a record held as that write was answered, null for nothing; absent when it was not read. */
+  held?: unknown;
 }
 
 /** What setting lookups left out of a write came to (`DataSync.setLookups`). */
@@ -503,7 +506,7 @@ export class DataSync {
     objectApiName: string,
     records: Record<string, unknown>[],
     batchSize: number,
-    left?: Pick<WhereLeft, 'asLeft' | 'matched'>,
+    left?: Pick<WhereLeft, 'asLeft' | 'matched' | 'heldThen'>,
     options?: UpdateOptions,
   ): Promise<{ answers: OwnRecordUpdated[]; stopped?: WriteCancelledError }> {
     let stopped: WriteCancelledError | undefined;
@@ -790,15 +793,34 @@ export class DataSync {
      * second pass left accounts paired without their parent account, and the
      * next run left them so, saying `success`.
      */
-    const waiting = new Set(
-      [...prepared.deferred, ...prepared.deferredAcross].map(({ index }) => index),
-    );
+    const waiting = new Map<number, string[]>();
+    for (const { index, field } of [...prepared.deferred, ...prepared.deferredAcross]) {
+      waiting.set(index, [...(waiting.get(index) ?? []), field]);
+    }
+    /**
+     * What those lookups hold in the records the write goes over: read as each
+     * call of an upsert answers, and right before an update, which names them.
+     */
+    const heldThen =
+      run?.own && waiting.size > 0 && config.operation !== 'insert'
+        ? new HeldThen(run.own.org, config.objectApiName)
+        : undefined;
+    /** Of the row handed over at `index`, the lookups to read in the record it wrote over; none of one created. */
+    const leftForLater = (
+      index: number,
+      { success, id, created }: Pick<OperationOutcome, 'success' | 'id' | 'created'>,
+    ): LookupLeft[] =>
+      success && id && created !== true
+        ? (waiting.get(index) ?? []).map((field) => ({ id, field }))
+        : [];
     const toldOf = (places: readonly number[], creates: boolean): WriterCalls | undefined => {
       const answered = run?.answered;
-      if (!answered) return undefined;
+      if (!answered && !heldThen) return undefined;
       return callsAtPlaces(
         places.map((at) => prepared.sentAt[at]),
         (at, told) => {
+          if (!creates) heldThen?.note(at.flatMap((index, k) => leftForLater(index, told[k])));
+          if (!answered) return;
           const kept = at.flatMap((place, k) => (waiting.has(place) ? [] : [k]));
           if (kept.length === 0) return;
           answered(
@@ -848,11 +870,19 @@ export class DataSync {
         ...(config.operation === 'insert' ? ruled : {}),
       };
     };
-    const send = (
+    const send = async (
       payloads: Record<string, unknown>[],
       places: readonly number[],
-    ): Promise<OperationOutcome[]> =>
-      key
+    ): Promise<OperationOutcome[]> => {
+      heldThen?.note(
+        payloads.flatMap(({ Id: id }, k) =>
+          typeof id === 'string'
+            ? leftForLater(prepared.sentAt[places[k]], { success: true, id })
+            : [],
+        ),
+      );
+      await heldThen?.read();
+      return key
         ? this.sendKeyed(config, payloads, keyRefused, places, callsOf)
         : this.executeOperation(
             config.objectApiName,
@@ -862,6 +892,7 @@ export class DataSync {
             config.externalIdField,
             callsOf(payloads, places),
           );
+    };
     // The prices that use the standard one go at the amount the target holds
     // it at, asked as they are about to go: the standard prices of the run
     // are in by then, sent in calls of their own.
@@ -964,8 +995,16 @@ export class DataSync {
     const notes = [...prepared.notes, ...retried.notes];
     const lookupsLeftOut = [...(owners ? [owners] : []), ...retried.lookupsLeftOut];
     const { writtenWithoutFields } = retried;
+    // Of a writer that told no call, the records written over are read now.
+    heldThen?.note(all.flatMap((outcome, index) => leftForLater(index, outcome)));
+    await heldThen?.read();
+    /** The lookups `deferred` left out of the rows written, with what those of records written over held. */
+    const pendingIn = (deferred: readonly DeferredLookup[]): PendingLookup[] =>
+      pendingOf(deferred, all, config.operation).map((lookup) =>
+        lookup.matched ? { ...lookup, held: heldThen?.of(lookup.id, lookup.field) } : lookup,
+      );
     /** The lookups at an object written after this one, of the rows written. */
-    const across = pendingOf(prepared.deferredAcross, all, config.operation);
+    const across = pendingIn(prepared.deferredAcross);
     /** The records the second pass left without some of their lookups, and which. */
     let unset = 0;
     let owed: PendingLookup[] = [];
@@ -996,7 +1035,7 @@ export class DataSync {
       // The lookups at rows of this write, now that those rows have copies.
       const within = await this.setLookups(
         config,
-        pendingOf(prepared.deferred, all, config.operation),
+        pendingIn(prepared.deferred),
         run.links,
         false,
         run.own ? { own: run.own } : undefined,
@@ -1192,8 +1231,11 @@ export class DataSync {
     const parentRefused = new Tally();
     /** The records the target held before: an empty lookup of theirs may be one somebody emptied. */
     const matched = new Set<string>();
-    for (const { id, field, parent, matched: held } of pending) {
-      if (held) matched.add(id);
+    /** What their lookups held as the write was answered, by record and field. */
+    const heldThen = new Map<string, unknown>();
+    for (const { id, field, parent, matched: wasThere, held } of pending) {
+      if (wasThere) matched.add(id);
+      heldThen.set(`${id}|${field}`, held);
       const copy = links.targetOf(parent);
       const into =
         copy !== undefined
@@ -1221,6 +1263,8 @@ export class DataSync {
       if (limit !== undefined) limited.addRow(row, limit);
       else notSet.addRow(row, words[0]);
     };
+    /** Those of records written over that hold another, nobody knows whose. */
+    const whose = new Tally();
     const notReached = new Tally();
     let cancelled = false;
     /** What the writer said of a stop of the updates. */
@@ -1257,7 +1301,10 @@ export class DataSync {
               name,
               sent,
               config.batchSize,
-              { matched: ({ Id: id }) => matched.has(String(id)) },
+              {
+                matched: ({ Id: id }) => matched.has(String(id)),
+                heldThen: ({ Id: id }, field) => heldThen.get(`${String(id)}|${field}`),
+              },
               update,
             );
             if (stopped) stoppedBy(stopped);
@@ -1280,9 +1327,11 @@ export class DataSync {
         else if (outcome.success) {
           const taken = takenOf(row, outcome);
           if (taken) set.addRow(taken);
+          const unsure = ('unsure' in outcome && outcome.unsure) || [];
+          for (const field of unsure) whose.addRow({ Id: row.Id, [field]: null });
           // One someone set since stays: the record is owed it no more.
           for (const field of Object.keys(row)) {
-            if (field !== 'Id') given.add(`${String(row.Id)}|${field}`);
+            if (field !== 'Id' && !unsure.includes(field)) given.add(`${String(row.Id)}|${field}`);
           }
         } else if (
           outcome.errors.some((m) => isCrossReferenceFailure(m)) ||
@@ -1292,7 +1341,7 @@ export class DataSync {
         } else addRefused(row, outcome.errors);
       });
     }
-    const left = [parentRefused, notInTarget, limited, notSet, notReached];
+    const left = [parentRefused, notInTarget, limited, notSet, whose, notReached];
     return {
       ...(set.records > 0 ? { set: { records: set.records, fields: set.fields() } } : {}),
       unsetLookups: pending.filter(({ id, field }) => !given.has(`${id}|${field}`)),
@@ -1301,6 +1350,7 @@ export class DataSync {
         notInTarget.leftOut('notInTarget'),
         limited.leftOut('notSet'),
         notSet.leftOut('notSet'),
+        whose.leftOut('whoseNotKnown'),
         notReached.leftOut('notReached'),
       ].flatMap((entry) => (entry ? [entry] : [])),
       unset: new Set(left.flatMap((tally) => [...tally.recordIds])).size,

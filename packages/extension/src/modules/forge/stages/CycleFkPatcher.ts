@@ -67,6 +67,7 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import {
   fillWhereLeft,
   notSaidWhy,
+  WHOSE_NOT_KNOWN,
   whatIsLeftToFill,
   type OrgToFill,
   type WhereLeft,
@@ -116,7 +117,7 @@ export interface CycleFkPatchInput {
    * remapper, or the map a Seed clone keeps, which runs this pass too and
    * owes lookups on records it created alone.
    */
-  remapper: Pick<IdRemapper, 'get'> & Partial<Pick<IdRemapper, 'wasCreated'>>;
+  remapper: Pick<IdRemapper, 'get'> & Partial<Pick<IdRemapper, 'wasUpdated'>>;
   /** Update dep — when omitted, pass 2 is skipped entirely. */
   updateRecords: ForgeExecutorDeps['updateRecords'];
   /** ID of the target Salesforce org. */
@@ -622,7 +623,8 @@ export class CycleFkPass {
       recordId: upd.newId,
       fieldName: upd.fieldName,
       value: newRefId,
-      matched: upd.sourceId !== undefined && remapper.wasCreated?.(upd.sourceId) === false,
+      matched: upd.sourceId !== undefined && remapper.wasUpdated?.(upd.sourceId) === true,
+      found: upd.found,
     });
     if (!patched.taken) {
       this.unresolvedCount++;
@@ -797,6 +799,9 @@ export class CycleFkPass {
     const { input } = this;
     return {
       matched: ({ Id }) => !this.sending.created(String(Id)),
+      heldThen: ({ Id }, field) => this.sending.foundIn(String(Id), field),
+      unsure: ({ Id, ...values }, field) =>
+        this.countOwed(objectApiName, [{ Id, [field]: values[field] }], [WHOSE_NOT_KNOWN]),
       already: ({ Id, ...values }, field) =>
         input.onPatched?.(objectApiName, { Id, [field]: values[field] }),
       kept: ({ Id, ...values }, field) => {
@@ -1025,7 +1030,7 @@ export class CycleFkPass {
     why: string[],
   ): void {
     const { stillPending } = this.input;
-    const kept = new LookupsOwed();
+    const kept: Record<string, unknown>[] = [];
     for (const update of updates) {
       const pending = Object.keys(update).flatMap((field) => {
         const handed = this.handedOver.get(lookupKey(String(update['Id']), field));
@@ -1036,6 +1041,19 @@ export class CycleFkPass {
         this.resolvedCount -= pending.length;
         continue;
       }
+      kept.push(update);
+    }
+    this.countOwed(objectApiName, kept, why);
+  }
+
+  /** Count the lookups of `updates` as left as they are, owed, and name them with why. */
+  private countOwed(
+    objectApiName: string,
+    updates: readonly Record<string, unknown>[],
+    why: string[],
+  ): void {
+    const kept = new LookupsOwed();
+    for (const update of updates) {
       this.pass2Failed += lookupsIn(update);
       this.owed.add(objectApiName, update);
       kept.add(objectApiName, update);

@@ -23,6 +23,8 @@ export interface LookupPatch {
   value: string;
   /** Whether the target held the record before the run, which matched it by a key. */
   matched?: boolean;
+  /** What the lookup held as the run was through with that record, null for nothing, where it was read then. */
+  found?: string | null | undefined;
 }
 
 /** Whether a patch was taken, and what the record owes instead when it was not. */
@@ -35,6 +37,8 @@ export class LookupPatchSet {
   private readonly byObject = new Map<string, Map<string, Record<string, unknown>>>();
   /** The records the target held before the run: an empty lookup of theirs may be one somebody emptied. */
   private readonly matched = new Set<string>();
+  /** What the lookups held then, by record and field: see {@link LookupPatch.found}. */
+  private readonly found = new Map<string, string | null>();
 
   /**
    * Owe one more lookup. A record already owing the same field another value
@@ -43,6 +47,9 @@ export class LookupPatchSet {
    */
   add(patch: LookupPatch): PatchTaken {
     if (patch.matched) this.matched.add(patch.recordId);
+    if (patch.found !== undefined) {
+      this.found.set(`${patch.recordId}|${patch.fieldName}`, patch.found);
+    }
     let records = this.byObject.get(patch.objectApiName);
     if (!records) {
       records = new Map();
@@ -59,6 +66,10 @@ export class LookupPatchSet {
 
   /** Whether the run created the record `recordId`: see `fillingIn`. */
   readonly created = (recordId: string): boolean => !this.matched.has(recordId);
+
+  /** What `field` of the record `recordId` held as the run was through with it; undefined when nobody read it. */
+  readonly foundIn = (recordId: string, field: string): string | null | undefined =>
+    this.found.get(`${recordId}|${field}`);
 
   /** The updates to send, per object: `{ Id, field: value, … }` per record, in the order owed. */
   updates(): Array<[objectApiName: string, records: Array<Record<string, unknown>>]> {

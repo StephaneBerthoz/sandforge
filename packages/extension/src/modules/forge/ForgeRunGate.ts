@@ -98,7 +98,7 @@ import type { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassifica
 import { emailTaskRequestsOfThePlan } from './emailTasksAtTheGate.js';
 import type { ForgeMayBeByThePlatform, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { readsBeforeUpdates } from '../../core/common/fillWhereLeft.js';
+import { FILLED_PER_CALL, readsBeforeUpdates } from '../../core/common/fillWhereLeft.js';
 import {
   FORGE_BULK_POLL_SCHEDULE,
   bulkJobCost,
@@ -1459,6 +1459,12 @@ export function forgeRequestPartsOf(input: {
   mayBlock?: ReadonlySet<string>;
   /** The objects whose rows an upsert asks the target for before it writes them (`asksWhatIsHeld`). */
   readFirst?: ReadonlySet<string>;
+  /**
+   * The objects an upsert may match the target's records of: what the lookups
+   * its second pass sets held in those is read as each call answers
+   * (`HeldThen`), counted as if it matched every row.
+   */
+  writesOver?: ReadonlySet<string>;
   /** How the run sends its writes when it writes through the Bulk API; absent, every one by REST. */
   bulk?: ForgeBulkWrites;
   /** What copying the run's files sends, at most (`fileRequestsOf`, `countedFileRequests`). */
@@ -1538,6 +1544,9 @@ export function forgeRequestPartsOf(input: {
       readsBeforeUpdates(
         updates.filter(({ objectApiName }) => !ARTICLE_OBJECT.test(objectApiName)),
       ) +
+      updates
+        .filter(({ objectApiName }) => input.writesOver?.has(objectApiName))
+        .reduce((sum, { rows }) => sum + Math.ceil(rows / FILLED_PER_CALL), 0) +
       Math.max(0, input.fileRequests ?? 0) +
       publications +
       (input.plan.objects.some((object) => object.currencies) ? CURRENCY_REQUESTS_MOST : 0) +
@@ -1985,6 +1994,8 @@ export interface ForgeWriteBudgetInput {
   mayBlock?: ReadonlySet<string>;
   /** The objects an upsert asks the target the rows of first: see {@link forgeRequestPartsOf}. */
   readFirst?: ReadonlySet<string>;
+  /** Those it may match the target's records of: see {@link forgeRequestPartsOf}. */
+  writesOver?: ReadonlySet<string>;
   budget: ApiBudget | { unread: string } | undefined;
   target: string;
   wholeOrg?: WholeOrgBudgetInput;

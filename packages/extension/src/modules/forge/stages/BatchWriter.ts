@@ -113,6 +113,7 @@ import {
   type LeftToThePlatform,
 } from '../../../core/common/platformRecords.js';
 import { asThePlatformLeft } from '../../../core/common/fillWhereLeft.js';
+import { HeldThen } from '../../../core/common/heldThen.js';
 import type { OwnRecords } from '../../../core/common/ownRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../../core/common/recordsHeldByKey.js';
 import { logger } from '../../../logger.js';
@@ -307,6 +308,13 @@ export interface PendingFkUpdate {
    * is written. See `NullifiedFk.insertOnly`.
    */
   insertOnly?: true;
+  /**
+   * What the lookup held as the run was through with a record the target held
+   * before, null for nothing: its value of old, which the second pass writes
+   * over, where another one was given since. Absent of a record the run made,
+   * whose dates tell it, and of one the target did not say it of.
+   */
+  found?: string | null;
   /** Set once the target said it holds the record under the id the source gives it, which it then goes with. */
   asRead?: true;
 }
@@ -814,6 +822,10 @@ interface NodeWrite {
   readonly targetKeyPrefix: string | null | undefined;
   readonly remapper: IdRemapper;
   readonly tally: BatchWriteResult;
+  /** What reads the target, before a record it held already is written to again: see `WriteNodeInput.own`. */
+  readonly own: OwnRecords | undefined;
+  /** The lookups owed to the records an upsert wrote over, until what each holds is read: `oweOfOld`. */
+  readonly ofOld: PendingFkUpdate[];
   /** Where the lookups a written row owes go as its call is answered: see `WriteNodeInput.oweLookups`. */
   readonly oweLookups: ((updates: readonly PendingFkUpdate[]) => void) | undefined;
   /** Told of each row the target took: see `WriteNodeInput.onWritten`. */
@@ -1516,6 +1528,8 @@ export class BatchWriter {
       targetKeyPrefix: input.targetKeyPrefix,
       remapper,
       tally,
+      own: input.own,
+      ofOld: [],
       oweLookups: input.oweLookups,
       onWritten: input.onWritten,
       onCreatedWithoutRecordType: input.onCreatedWithoutRecordType,
@@ -2362,6 +2376,7 @@ export class BatchWriter {
       if (answer?.success && !again.has(i)) this.settle(write, answer, row);
     });
     write.remapper.persist();
+    await this.oweOfOld(write);
     const given = answers.filter((answer): answer is InsertResult => answer !== undefined);
     await this.readWhatMayBeEmpty(write, given);
     // A duplicate rule's refusal that names its matching rule and not the
@@ -2730,7 +2745,9 @@ export class BatchWriter {
       }
       // Record nullified FKs so pass 2 can patch them
       // once the parent target is in the IdRemapper.
-      if (built) this.owe(write, tally, owedLookupsOf(objectApiName, built, result.id));
+      const owed = built ? owedLookupsOf(objectApiName, built, result.id) : [];
+      if (updated && write.own) write.ofOld.push(...owed);
+      else this.owe(write, tally, owed);
       // Counted the same whether the target refused the value of this row or
       // of one before it: either way the row is in, short of the value.
       const leftOut = [...before, ...leftOutOf(row)];
@@ -3515,6 +3532,36 @@ export class BatchWriter {
     if (owed.length === 0) return;
     if (oweLookups) oweLookups(owed);
     else tally.pendingFkUpdates.push(...owed);
+  }
+
+  /**
+   * Owe the lookups of the records the call just answered wrote over, with
+   * what each held then: read before the run goes on, as someone may give one
+   * another record before its turn comes. A kill meanwhile leaves the row in
+   * the journal without what it owes, which a resume owes it again
+   * (`reconcileInFlight`), knowing nothing of that value.
+   */
+  private async oweOfOld(write: NodeWrite): Promise<void> {
+    const owed = write.ofOld.splice(0);
+    if (!write.own || owed.length === 0) return;
+    const then = new HeldThen(write.own.org, write.objectApiName);
+    then.note(
+      owed.flatMap(({ newId: id, fieldName: field, insertOnly }) =>
+        insertOnly ? [] : [{ id, field }],
+      ),
+    );
+    await then.read();
+    this.owe(
+      write,
+      write.tally,
+      owed.map((lookup) => {
+        const found = then.of(lookup.newId, lookup.fieldName);
+        return found === undefined
+          ? lookup
+          : { ...lookup, found: found === null ? null : String(found) };
+      }),
+    );
+    write.remapper.persist();
   }
 
   /**

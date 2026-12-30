@@ -46,6 +46,20 @@ describe('SyncWrittenLines', () => {
     expect(list.className).not.toContain('status-error');
   });
 
+  it('says the lookup left as it is, the target org not having said whose value it holds', () => {
+    render(
+      <SyncWrittenLines
+        result={{ lookupsLeftOut: [{ records: 2, fields: ['ParentId'], reason: 'whoseNotKnown' }] }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.getByTestId('lines-whoseNotKnown').textContent).toBe(
+      '2 records written without ParentId: it names another record, and the target org did not ' +
+        'say if it did before the run. Left as it is: the next run sets it.',
+    );
+  });
+
   it('says the records linked to the copy of an earlier run by the date of that run, whose removal deletes it', () => {
     const copies = [{ records: 2, runAt: '2026-10-14T08:05:00' }];
     const refusal = 'DUPLICATE_VALUE: duplicate value found';

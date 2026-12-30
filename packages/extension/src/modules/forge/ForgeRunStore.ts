@@ -455,7 +455,23 @@ export function owedLine(update: PendingFkUpdate, toRowWrittenBefore = false): s
     update.fieldName,
     update.sourceRefId,
     update.insertOnly ? 1 : 0,
+    ...(update.found === undefined ? [] : [update.found]),
   ]);
+}
+
+/** The lookup a line of {@link owedLine} owes, by its fields; undefined for one cut short. */
+function owedOf(value: readonly unknown[] | undefined): PendingFkUpdate | undefined {
+  if (!value || value.length < 7) return undefined;
+  const [, objectApiName, newId, sourceId, fieldName, sourceRefId, insertOnly, found] = value;
+  return {
+    objectApiName: String(objectApiName),
+    newId: String(newId),
+    sourceId: sourceId ? String(sourceId) : undefined,
+    fieldName: String(fieldName),
+    sourceRefId: String(sourceRefId),
+    ...(insertOnly === 1 ? { insertOnly: true as const } : {}),
+    ...(typeof found === 'string' || found === null ? { found } : {}),
+  };
 }
 
 /** Lines held before they are written, past which they are written at once. */
@@ -1274,20 +1290,9 @@ export class ForgeRunStore {
     let page: StoredOwedLookup[] = [];
     for (const line of this.lines()) {
       if (!line.text.startsWith('["o"') && !line.text.startsWith('["w"')) continue;
-      const value = parseLine(line.text);
-      if (!value || value.length < 7) continue;
-      const [tag, objectApiName, newId, sourceId, fieldName, sourceRefId, insertOnly] = value;
-      page.push({
-        update: {
-          objectApiName: String(objectApiName),
-          newId: String(newId),
-          sourceId: sourceId ? String(sourceId) : undefined,
-          fieldName: String(fieldName),
-          sourceRefId: String(sourceRefId),
-          ...(insertOnly === 1 ? { insertOnly: true as const } : {}),
-        },
-        toRowWrittenBefore: tag === 'w',
-      });
+      const update = owedOf(parseLine(line.text));
+      if (!update) continue;
+      page.push({ update, toRowWrittenBefore: line.text.startsWith('["w"') });
       if (page.length >= size) {
         yield page;
         page = [];
@@ -1355,18 +1360,8 @@ export class ForgeRunStore {
     for (const line of this.lines()) {
       if (line.offset >= this.partStart) break;
       if (!line.text.startsWith('["o"')) continue;
-      const value = parseLine(line.text);
-      if (!value || value.length < 7) continue;
-      const [, objectApiName, newId, sourceId, fieldName, sourceRefId, insertOnly] = value;
-      if (filled.has(`${String(newId)}\u0000${String(fieldName)}`)) continue;
-      left.push({
-        objectApiName: String(objectApiName),
-        newId: String(newId),
-        sourceId: sourceId ? String(sourceId) : undefined,
-        fieldName: String(fieldName),
-        sourceRefId: String(sourceRefId),
-        ...(insertOnly === 1 ? { insertOnly: true as const } : {}),
-      });
+      const owed = owedOf(parseLine(line.text));
+      if (owed && !filled.has(`${owed.newId}\u0000${owed.fieldName}`)) left.push(owed);
     }
     return left;
   }

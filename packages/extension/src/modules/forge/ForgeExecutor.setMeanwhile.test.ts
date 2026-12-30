@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { COLLEAGUE, datedTargetOrg, type Meanwhile } from '../../test/datedTargetOrg.js';
+import { WHOSE_NOT_KNOWN } from '../../core/common/fillWhereLeft.js';
+import { COLLEAGUE, datedTargetOrg, RUN_USER, type Meanwhile } from '../../test/datedTargetOrg.js';
 import {
   graphEdge,
   graphNode,
@@ -248,6 +249,144 @@ describe.each(READS)('ForgeExecutor, a clone %s whose contacts report to one ano
     expect(org.stampsOf(idOf(org, 1))?.LastModifiedById).not.toBe(COLLEAGUE);
   });
 });
+
+describe.each(READS)(
+  'ForgeExecutor, a clone %s over contacts the target held already',
+  (_, how) => {
+    const OF_OLD = '003000000000088AAA';
+    const upserting: ExecuteOptions = { ...how, upsertMode: 'auto' };
+    const byKey = {
+      ...FIELDS,
+      Contact: [...FIELDS.Contact, textField('Ext__c', { externalId: true })],
+    };
+
+    /** Such a pair of orgs: each contact by its key, which reports to someone else in the target. */
+    function holding(meanwhile: Meanwhile = {}): Org {
+      const org = datedTargetOrg(
+        [
+          byKey,
+          {
+            Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+            Contact: contacts().map((row, at) => ({ ...row, Ext__c: `C-${String(at + 1)}` })),
+          },
+        ],
+        meanwhile,
+      );
+      for (const n of [1, 2, 3]) {
+        org.rowsOf('Contact').push({
+          Id: `003TGT00000050${String(n)}AAA`,
+          LastName: `Contact ${String(n)}`,
+          Ext__c: `C-${String(n)}`,
+          ReportsToId: OF_OLD,
+        });
+      }
+      return org;
+    }
+    /** `does`, once the target has said whom its contacts reported to: the clone goes on for minutes. */
+    const onceTheyAreIn = (does: () => void): Meanwhile => {
+      let said = false;
+      return {
+        read: (soql) => {
+          if (said || !soql.includes('ReportsToId')) return;
+          said = true;
+          does();
+        },
+      };
+    };
+    const managers = (org: Org): unknown[] => [1, 2, 3].map((n) => named(org, n)['ReportsToId']);
+    const ofTheSource = (org: Org): string[] => [2, 3, 1].map((n) => idOf(org, n));
+
+    it('gives each its manager over the one of old, though a colleague changed the title of one', async () => {
+      const org: Org = holding(
+        onceTheyAreIn(() => org.edit('Contact', idOf(org, 2), { Title: 'Head of sales' })),
+      );
+
+      const { summary } = await clone(org, upserting);
+
+      expect(managers(org)).toEqual(ofTheSource(org));
+      expect(named(org, 2)['Title']).toBe('Head of sales');
+      expect(summary.errors).toEqual([]);
+      expect(finishedRunStatus(summary)).toBe('success');
+      // As the upsert answers, and right before the update.
+      expect(org.asked.filter((soql) => soql.includes('ReportsToId'))).toHaveLength(2);
+    });
+
+    it.each([
+      ['a colleague', COLLEAGUE],
+      ['the user the clone writes as', RUN_USER],
+    ])('leaves the manager %s gave one of them since, and says so', async (_who, by) => {
+      const org: Org = holding(
+        onceTheyAreIn(() =>
+          org.edit('Contact', idOf(org, 2), { ReportsToId: OF_THE_COLLEAGUE }, by),
+        ),
+      );
+
+      const { summary } = await clone(org, upserting);
+
+      const [first, , third] = ofTheSource(org);
+      expect(managers(org)).toEqual([first, OF_THE_COLLEAGUE, third]);
+      expect(summary.errors).toEqual([leftAsSet(org, 2)]);
+    });
+
+    it('gives it to them once taken up too, what each named of old being in the journal', async () => {
+      const org = holding();
+      const { queryRecords } = org.deps;
+      let reads = 0;
+      org.deps.queryRecords = async (at, soql) => {
+        if (at === 'tgt' && soql.includes('ReportsToId') && ++reads > 1) {
+          throw new Error('UNKNOWN_EXCEPTION: no');
+        }
+        return queryRecords(at, soql);
+      };
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      vi.setTimerTickMode('nextTimerAsync');
+      const { file, summary: stopped } = await clone(org, upserting);
+      expect(finishedRunStatus(stopped)).toBe('partial');
+      expect(managers(org)).toEqual([OF_OLD, OF_OLD, OF_OLD]);
+
+      org.edit('Contact', idOf(org, 1), { Title: 'Head of sales' });
+      org.edit('Contact', idOf(org, 2), { ReportsToId: OF_THE_COLLEAGUE });
+      org.deps.queryRecords = queryRecords;
+      const { summary } = await clone(org, upserting, { file, takesUp: true });
+
+      const [first, , third] = ofTheSource(org);
+      expect(managers(org)).toEqual([first, OF_THE_COLLEAGUE, third]);
+      expect(summary.errors).toEqual([leftAsSet(org, 2)]);
+    });
+
+    it('leaves them as they are, owed and never said set since, when the target did not say whom they named', async () => {
+      const org = holding();
+      const { queryRecords } = org.deps;
+      let reads = 0;
+      org.deps.queryRecords = async (at, soql) => {
+        if (at === 'tgt' && soql.includes('ReportsToId') && ++reads === 1) {
+          throw new Error('QUERY_TIMEOUT: no');
+        }
+        return queryRecords(at, soql);
+      };
+
+      const { file, summary } = await clone(org, upserting);
+
+      expect(managers(org)).toEqual([OF_OLD, OF_OLD, OF_OLD]);
+      expect(finishedRunStatus(summary)).toBe('partial');
+      expect(summary.errors).toEqual([
+        expect.objectContaining({
+          objectApiName: '__pass2__',
+          failedCount: 3,
+          samples: expect.arrayContaining([
+            expect.objectContaining({ messages: [WHOSE_NOT_KNOWN] }),
+          ]),
+          lookupsOwed: [expect.objectContaining({ field: 'ReportsToId', count: 3 })],
+        }),
+      ]);
+
+      // Emptied by someone, as the note says, one takes the source's from the part that takes it up.
+      org.edit('Contact', idOf(org, 2), { ReportsToId: null });
+      await clone(org, upserting, { file, takesUp: true });
+      expect(managers(org)).toEqual([OF_OLD, idOf(org, 3), OF_OLD]);
+    });
+  },
+);
 
 describe('ForgeExecutor, a clone whose tasks name one another, of a target that archives them at once', () => {
   it('leaves what a colleague set on an archived task, and gives the other its own', async () => {

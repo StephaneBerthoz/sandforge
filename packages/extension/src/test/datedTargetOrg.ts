@@ -103,7 +103,20 @@ export function workedIn<O extends WorkedInOrg>(org: O, meanwhile: Meanwhile = {
       LastModifiedById: by,
     });
   };
-  const { queryRecords, queryPages, insertRecords, updateRecords } = org.deps;
+  const { queryRecords, queryPages, insertRecords, updateRecords, upsertRecords } = org.deps;
+  /** An upsert: over the record that holds the key, or one more. */
+  const upsert: NonNullable<typeof upsertRecords> = async (at, objectApiName, key, rows) => {
+    const answers: InsertResult[] = [];
+    for (const row of rows) {
+      const held = org.rowsOf(objectApiName).find((one) => one[key] === row[key]);
+      if (held) Object.assign(held, row);
+      const [answer] = held
+        ? [{ id: String(held['Id']), success: true, errors: [] }]
+        : await insertRecords(at, objectApiName, [row]);
+      answers.push({ ...answer, created: held === undefined });
+    }
+    return answers;
+  };
   const datedRows = (rows: readonly Row[]): Row[] =>
     rows.map((row) => ({ ...row, ...stampsOf(String(row['Id']), row) }));
 
@@ -149,6 +162,17 @@ export function workedIn<O extends WorkedInOrg>(org: O, meanwhile: Meanwhile = {
         const ids = answers.filter(({ success }) => success).map(({ id }) => id);
         for (const id of ids) made(id, RUN_USER);
         meanwhile.inserted?.(objectApiName, ids);
+        return answers;
+      },
+      upsertRecords: async (
+        ...[at, objectApiName, key, rows]: Parameters<typeof upsert>
+      ): Promise<InsertResult[]> => {
+        const answers = await (upsertRecords ?? upsert)(at, objectApiName, key, rows);
+        for (const { id, success, created } of answers) {
+          if (!success) continue;
+          if (created === false) modified(objectApiName, id, RUN_USER);
+          else made(id, RUN_USER);
+        }
         return answers;
       },
       updateRecords: async (

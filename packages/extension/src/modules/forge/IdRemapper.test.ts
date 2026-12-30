@@ -184,6 +184,12 @@ describe('IdRemapper', () => {
         false,
         false,
       ]);
+      expect(['S1', 'S2', 'S3', 'S4'].map((id) => remapper.wasUpdated(id))).toEqual([
+        false,
+        true,
+        false,
+        false,
+      ]);
       expect(remapper.isOfAnEarlierPart('S1')).toBe(false);
     });
 
@@ -202,6 +208,7 @@ describe('IdRemapper', () => {
 
       const ids = ['S1', 'S2', 'S3', 'S4', 'S5'];
       expect(ids.map((id) => remapper.wasWritten(id))).toEqual([true, true, false, true, false]);
+      expect(ids.filter((id) => remapper.wasUpdated(id))).toEqual(['S2']);
       expect(ids.map((id) => remapper.isOfAnEarlierPart(id))).toEqual([
         true,
         true,

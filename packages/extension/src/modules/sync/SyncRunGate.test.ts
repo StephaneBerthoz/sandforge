@@ -1080,6 +1080,23 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     ).toBe(SENT_AGAIN + 16 + (17 + 15 * 2 + 1) + 1 + (15 + 1));
   });
 
+  it('prices what the lookups set later held in the records an upsert or an update writes over, a read a call at most', () => {
+    const passes = (operation: 'insert' | 'upsert' | 'update', within: number): number => {
+      const written = { objectApiName: 'Account', operation, rows: 150, batchSize: 50 };
+      return (
+        syncRequestsPastTheGate({ objects: [{ ...written, lookupPasses: { within } }] }, {}) -
+        syncRequestsPastTheGate({ objects: [written] }, {})
+      );
+    };
+    // Created, no record held anything before; the update that sets them is
+    // read the same, less what an insert alone counts once for the run.
+    const once = 1;
+    expect(passes('upsert', 150)).toBe(passes('insert', 150) - once + 3);
+    expect(passes('update', 150)).toBe(passes('insert', 150) - once + 3);
+    // Two rows wait for one, in two calls at most.
+    expect(passes('upsert', 2)).toBe(passes('insert', 2) - once + 2);
+  });
+
   it('prices the read of the target’s currencies, with its rates, of a run whose records carry one', () => {
     const { objects } = counted([{ objectApiName: 'Contact', operation: 'insert', rows: 150 }]);
 

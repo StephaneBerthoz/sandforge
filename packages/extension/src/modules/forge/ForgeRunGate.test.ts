@@ -2673,6 +2673,21 @@ describe('the named parts of a run’s API requests', () => {
     });
   });
 
+  it('counts among the run’s own requests what the lookups set after the write held in the rows an upsert may match', () => {
+    const plan = writePlanOf([
+      { objectApiName: 'Account', rows: rows(60) },
+      { objectApiName: 'Contact', rows: rows(401) },
+    ]);
+    const updatedAfterInsert = ['Contact'];
+    const { run } = forgeRequestPartsOf({ plan, updatedAfterInsert });
+
+    // Read two hundred records a statement: none of the accounts, no lookup of
+    // which waits for a second pass.
+    const writesOver = new Set(['Account', 'Contact']);
+    expect(forgeRequestPartsOf({ plan, updatedAfterInsert, writesOver })).toEqual({ run: run + 3 });
+    expect(forgeRequestPartsOf({ plan, writesOver })).toEqual(forgeRequestPartsOf({ plan }));
+  });
+
   it('counts among the run’s own requests what else its write reads of the target, which a clone of the whole org counts per object', () => {
     const plan = writePlanOf([{ objectApiName: 'Account', rows: rows(60) }]);
     const { run } = forgeRequestPartsOf({ plan });

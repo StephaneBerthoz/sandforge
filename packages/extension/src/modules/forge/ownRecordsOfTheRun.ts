@@ -21,14 +21,9 @@ export interface RunOfTheRecords {
   readonly config: { readonly stream?: { readonly summaryBound?: number } };
 }
 
-/**
- * @param user - The Id of the user the run writes as, asked where an upsert
- *   matched a record the target held.
- */
 export function ownRecordsOfTheRun(
   deps: Parameters<typeof rowsHeldBy>[0] & { orgTime?: (orgId: string) => Promise<string> },
   { targetOrgId, startedAt, store, config }: RunOfTheRecords,
-  user: () => Promise<string | undefined>,
 ): OwnRecords {
   const { orgTime } = deps;
   return new OwnRecords(
@@ -36,7 +31,7 @@ export function ownRecordsOfTheRun(
     // waits for a silent target hears it answer (`UnreachedCalls`).
     rowsHeldBy(deps, targetOrgId),
     new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {}),
-    user,
+    undefined,
     new ChangedBefore(startedAt, linesOf(store), config.stream?.summaryBound),
   );
 }

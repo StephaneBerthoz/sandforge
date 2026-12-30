@@ -435,6 +435,27 @@ describe('ForgeRunStore', () => {
       expect(pages[2][0].update.insertOnly).toBe(true);
     });
 
+    it('gives back, to every part, what a lookup held of old in a record the target held before', () => {
+      const file = memoryRunFile();
+      const store = ForgeRunStore.open(file);
+      store.beginPart(new Date());
+      const owed = [tgt('001', 9), null, undefined].map((found, n) => ({
+        objectApiName: 'Account',
+        newId: tgt('001', n),
+        sourceId: src('001', n),
+        fieldName: 'ParentId',
+        sourceRefId: src('001', n + 1),
+        ...(found === undefined ? {} : { found }),
+      }));
+      for (const update of owed) store.owe(update);
+
+      expect([...store.owedPages(5)].flat().map(({ update }) => update)).toStrictEqual(owed);
+      store.flush();
+      const next = ForgeRunStore.open(memoryRunFile(file.text()));
+      next.beginPart(new Date());
+      expect(next.owedLeftByEarlierParts()).toStrictEqual(owed);
+    });
+
     it('gives the statuses owed back in the order owed, and counts each object with a few samples', () => {
       const { store } = freshStore();
       for (let n = 0; n < 5; n++) store.oweStatus('Order', tgt('801', n), 'Activated');

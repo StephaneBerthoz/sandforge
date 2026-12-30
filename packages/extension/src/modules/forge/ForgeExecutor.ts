@@ -17986,7 +17986,7 @@ export class ForgeExecutor {
 
   /** What updates the run's own records, each read first where it needs to be; one a run. */
   private ownRecords(state: ExecutionState): OwnRecords {
-    return (state.own ??= ownRecordsOfTheRun(this.deps, state, () => this.writesAs(state)));
+    return (state.own ??= ownRecordsOfTheRun(this.deps, state));
   }
 
   /** The target, as what looks at the statuses of its records asks it. */

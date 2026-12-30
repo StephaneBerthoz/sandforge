@@ -71,7 +71,7 @@ describe('the values a run gives the records it made', () => {
     const org = new SharedOrg(2);
     org.edit(idOf(1), { Title: 'Head of sales' });
     const writesOver = vi.fn();
-    const told = new OrgToFill(org.query, org.clock, org.user, writesOver);
+    const told = new OrgToFill(org.query, org.clock, writesOver);
     const rows = owing(1, 2);
     await fill(org, rows, { matched: ({ Id }) => Id === idOf(2) }, told);
 
@@ -112,52 +112,88 @@ describe('the values a run gives the records it made', () => {
     expect(org.sent).toEqual(owing(1));
   });
 
-  it('go over the value a matched record held of old, and not over one given it since the run wrote it', async () => {
-    const org = new SharedOrg(3);
-    const matched = () => true;
-    // Written by the run, last; by someone since; and by nobody the org names.
-    org.edit(idOf(1), { ReportsToId: manager(9) }, RUN);
-    org.edit(idOf(2), { ReportsToId: manager(9) });
-    org.edit(idOf(3), { ReportsToId: manager(9), LastModifiedById: null });
-    const kept = vi.fn();
-    await fill(org, owing(1, 2, 3), { matched, kept });
-    expect(org.sent).toEqual(owing(1));
-    expect(kept).toHaveBeenCalledTimes(2);
-    expect(org.user).toHaveBeenCalledTimes(1);
-  });
+  describe('of a record the org held before the run, which wrote over it', () => {
+    const matched = (): boolean => true;
+    /** Each record's manager as the run wrote it, but for one nobody read. */
+    const heldThen =
+      (values: Readonly<Record<string, unknown>>) =>
+      ({ Id }: RowToFill): unknown =>
+        values[String(Id)];
 
-  it('stay off a value given a matched record while its update waited for the connection, by the run’s own user', async () => {
-    const org = new SharedOrg(2);
-    for (const n of [1, 2]) org.edit(idOf(n), { ReportsToId: manager(8) }, RUN);
-    const kept = vi.fn();
-    let waited = false;
-    await fillWhereLeft({
-      objectApiName: 'Contact',
-      rows: owing(1, 2),
-      org: org.org,
-      matched: () => true,
-      kept,
-      send: async (rows, condition) => {
-        if (waited) return org.send(rows, condition);
-        waited = true;
-        org.edit(idOf(1), { ReportsToId: manager(9) }, RUN);
-        const [, second] = await org
-          .send([rows[1]], condition)
-          .then((came) => [undefined, ...came]);
-        return [{ success: false, errors: [{ statusCode: CHANGED_SINCE_SENT }] }, second];
-      },
+    it('go over the value it held then, whoever changed another field since', async () => {
+      const org = new SharedOrg(3);
+      for (const n of [1, 2, 3]) org.edit(idOf(n), { ReportsToId: manager(8) }, RUN);
+      org.edit(idOf(2), { Phone: '0102030405' });
+      org.edit(idOf(3), { Phone: '0102030405', LastModifiedById: null });
+      const [kept, unsure] = [vi.fn(), vi.fn()];
+      const then = heldThen(Object.fromEntries([1, 2, 3].map((n) => [idOf(n), manager(8)])));
+      await fill(org, owing(1, 2, 3), { matched, heldThen: then, kept, unsure });
+      expect(org.sent).toEqual(owing(1, 2, 3));
+      expect(kept).not.toHaveBeenCalled();
+      expect(unsure).not.toHaveBeenCalled();
     });
-    expect(org.records.get(idOf(1))).toMatchObject({ ReportsToId: manager(9) });
-    expect(org.records.get(idOf(2))).toMatchObject({ ReportsToId: manager(2) });
-    expect(kept.mock.calls).toEqual([[{ Id: idOf(1) }, 'ReportsToId', manager(9)]]);
-  });
 
-  it('keep what a matched record holds when the org will not say who the run writes as', async () => {
-    const org = new SharedOrg(1);
-    org.user.mockRejectedValue(new Error('No'));
-    org.edit(idOf(1), { ReportsToId: manager(9) }, RUN);
-    await fill(org, owing(1), { matched: () => true });
-    expect(org.sent).toEqual([]);
+    it('stay off another one, given by a colleague or by the user the run writes as, and off one emptied', async () => {
+      const org = new SharedOrg(4);
+      org.edit(idOf(1), { ReportsToId: manager(9) });
+      org.edit(idOf(2), { ReportsToId: manager(9) }, RUN);
+      org.edit(idOf(3), { ReportsToId: manager(9) });
+      org.edit(idOf(4), { ReportsToId: null });
+      const kept = vi.fn();
+      // The third held nothing as the run wrote it.
+      const then = heldThen({
+        [idOf(1)]: manager(8),
+        [idOf(2)]: manager(8),
+        [idOf(3)]: null,
+        [idOf(4)]: manager(8),
+      });
+      await fill(org, owing(1, 2, 3, 4), { matched, heldThen: then, kept });
+      expect(org.sent).toEqual([]);
+      expect(kept.mock.calls.map(([{ Id }, field, held]) => [Id, field, held])).toEqual([
+        ...[1, 2, 3].map((n) => [idOf(n), 'ReportsToId', manager(9)]),
+        [idOf(4), 'ReportsToId', null],
+      ]);
+    });
+
+    it('stay off a value given while its update waited for the connection, by the run’s own user', async () => {
+      const org = new SharedOrg(2);
+      for (const n of [1, 2]) org.edit(idOf(n), { ReportsToId: manager(8) }, RUN);
+      const kept = vi.fn();
+      let waited = false;
+      await fillWhereLeft({
+        objectApiName: 'Contact',
+        rows: owing(1, 2),
+        org: org.org,
+        matched,
+        heldThen: () => manager(8),
+        kept,
+        send: async (rows, condition) => {
+          if (waited) return org.send(rows, condition);
+          waited = true;
+          org.edit(idOf(1), { ReportsToId: manager(9) }, RUN);
+          const [, second] = await org
+            .send([rows[1]], condition)
+            .then((came) => [undefined, ...came]);
+          return [{ success: false, errors: [{ statusCode: CHANGED_SINCE_SENT }] }, second];
+        },
+      });
+      expect(org.records.get(idOf(1))).toMatchObject({ ReportsToId: manager(9) });
+      expect(org.records.get(idOf(2))).toMatchObject({ ReportsToId: manager(2) });
+      expect(kept.mock.calls).toEqual([[{ Id: idOf(1) }, 'ReportsToId', manager(9)]]);
+    });
+
+    it('are not said set since where nobody read what it held then, unless it holds nothing or the run’s', async () => {
+      const org = new SharedOrg(3);
+      org.edit(idOf(1), { ReportsToId: manager(9) }, RUN);
+      org.edit(idOf(2), { ReportsToId: manager(2) });
+      org.edit(idOf(3), { Phone: '0102030405' });
+      const [kept, already, unsure] = [vi.fn(), vi.fn(), vi.fn()];
+      await fill(org, owing(1, 2, 3), { matched, kept, already, unsure });
+      expect(org.sent).toEqual(owing(3));
+      expect(kept).not.toHaveBeenCalled();
+      expect(already.mock.calls).toEqual([[{ Id: idOf(2) }, 'ReportsToId']]);
+      expect(unsure.mock.calls).toEqual([[{ Id: idOf(1) }, 'ReportsToId']]);
+    });
   });
 
   it('go where the field still holds what the run left there, when that is not nothing', async () => {

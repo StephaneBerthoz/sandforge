@@ -1718,6 +1718,9 @@ export interface SyncLinkedToCopies {
  *   the run set out to create and could not: they stay without it;
  * - `notSet`: written first without that lookup, the target refused the
  *   update that set it once the record it names was written (`refusal`);
+ * - `whoseNotKnown`: of a record the target held before, the lookup names
+ *   another record, and the target did not say what it named as the run wrote
+ *   it: its value of old, or one someone gave it since. It stays as it is;
  * - `notReached`: written first without that lookup, the run was cancelled,
  *   or stopped, before it was set.
  */
@@ -1726,7 +1729,13 @@ export interface SyncLookupsLeftOut {
   records: number;
   /** The lookups they went without, by API name, sorted. */
   fields: string[];
-  reason: 'notInTarget' | 'ownerRefusedEarlier' | 'parentRefused' | 'notSet' | 'notReached';
+  reason:
+    | 'notInTarget'
+    | 'ownerRefusedEarlier'
+    | 'parentRefused'
+    | 'notSet'
+    | 'whoseNotKnown'
+    | 'notReached';
   /** For `notSet`: the target's words on the first update it refused, or why the update failed. */
   refusal?: string;
 }

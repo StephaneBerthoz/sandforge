@@ -7566,6 +7566,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       sentBefore: sentBeforeTheGate().target,
       mayBlock,
       readFirst: await objectsReadFirst(keysOfUpsert, (name) => describe(args.target, name)),
+      writesOver: new Set(keyNamesOf(keysOfUpsert).keys()),
       budget,
       target: args.target,
     });

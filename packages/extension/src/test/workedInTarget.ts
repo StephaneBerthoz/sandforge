@@ -8,6 +8,7 @@
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
 import { CHANGED_SINCE_REFUSAL, type WriteCondition } from '../core/common/updateUnlessChanged.js';
+import type { WriterCalls } from '../modules/sync/BulkDataWriter.js';
 
 type Row = Record<string, unknown>;
 
@@ -34,7 +35,8 @@ export type WorkedInTarget = ReturnType<typeof workedInTarget>;
  *
  * @param given.prefixes - The key prefix of each object it is sent.
  * @param given.bornWith - What a record of an object holds beside what it is sent.
- * @param given.inserted - What the colleague does once an insert went in.
+ * @param given.inserted - What the colleague does once an insert, or an
+ *   upsert, went in and what the run asks at its answer was answered.
  */
 export function workedInTarget(given: {
   prefixes: Readonly<Record<string, string>>;
@@ -56,12 +58,9 @@ export function workedInTarget(given: {
     reads,
     /** The record of that name, or last name. */
     named,
-    /** What a colleague types in the record of that name, dated as it is saved. */
-    edit: (name: string, values: Row): void => {
-      Object.assign(named(name), values, {
-        LastModifiedDate: date(),
-        LastModifiedById: COLLEAGUE,
-      });
+    /** What a colleague, unless said, types in the record of that name, dated as it is saved. */
+    edit: (name: string, values: Row, by = COLLEAGUE): void => {
+      Object.assign(named(name), values, { LastModifiedDate: date(), LastModifiedById: by });
     },
     insert: async (objectApiName: string, records: readonly Row[]): Promise<Answer[]> => {
       const answers = records.map((record) => {
@@ -78,6 +77,36 @@ export function workedInTarget(given: {
         });
         return { id, success: true, errors: [], created: true };
       });
+      given.inserted?.(objectApiName, target);
+      return answers;
+    },
+    /** Writes over the record that holds the same `key`, creates the others, and tells the call as a writer does. */
+    upsert: async (
+      objectApiName: string,
+      key: string,
+      records: readonly Row[],
+      calls?: WriterCalls,
+    ): Promise<Answer[]> => {
+      await calls?.sending(objectApiName, 'upsert', records.length);
+      const answers = records.map((record): Answer => {
+        const known = [...held.values()].find((one) => one[key] === record[key]);
+        const id = String(known?.Id ?? fakeId(given.prefixes[objectApiName], next++));
+        const at = date();
+        held.set(id, {
+          ...(known ?? {
+            ...given.bornWith?.[objectApiName],
+            Id: id,
+            CreatedDate: at,
+            CreatedById: RUN,
+          }),
+          ...record,
+          LastModifiedDate: at,
+          LastModifiedById: RUN,
+        });
+        return { id, success: true, errors: [], created: known === undefined };
+      });
+      calls?.answered(objectApiName, 'upsert', answers);
+      await new Promise((resolve) => setImmediate(resolve));
       given.inserted?.(objectApiName, target);
       return answers;
     },

@@ -18,7 +18,7 @@ import {
   type RefusedRow,
   type RefusingRules,
 } from '../../modules/forge/stages/refusingRules.js';
-import { notSaidWhy } from '../common/fillWhereLeft.js';
+import { notSaidWhy, WHOSE_NOT_KNOWN } from '../common/fillWhereLeft.js';
 import { notLinkedNote } from '../../modules/forge/uniquePersonalFields.js';
 import {
   errorsOfTheRefused,
@@ -138,6 +138,12 @@ const LINES: readonly Line[] = [
     "'Set to another record since the run left it empty: left as it is.'",
     'Set to another record since the run left it empty: left as it is.',
     'setByOthers',
+  ],
+  [
+    'core/common/fillWhereLeft.ts',
+    "'since: left as it is. Set it in the target, or empty it there and resume the run or run it again.'",
+    WHOSE_NOT_KNOWN,
+    'whoseNotKnown',
   ],
   [
     'core/common/fillWhereLeft.ts',

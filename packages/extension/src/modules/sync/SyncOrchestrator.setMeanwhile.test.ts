@@ -45,6 +45,7 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
     name: 'Account',
     fields: [
       { name: 'Name', createable: true, updateable: true, type: 'string' },
+      { name: 'Ext__c', createable: true, updateable: true, type: 'string', externalId: true },
       lookup('ParentId', 'Account'),
       lookup('Primary_Contact__c', 'Contact'),
     ],
@@ -66,9 +67,14 @@ const target = (meanwhile: (object: string, org: WorkedInTarget) => void): Worke
     inserted: meanwhile,
   });
 
-const insertOf = (objectApiName: string, insertOrder: number): SyncObjectConfig => ({
+const writeOf = (
+  objectApiName: string,
+  insertOrder: number,
+  externalIdField?: string,
+): SyncObjectConfig => ({
   objectApiName,
-  operation: 'insert',
+  operation: externalIdField === undefined ? 'insert' : 'upsert',
+  ...(externalIdField === undefined ? {} : { externalIdField }),
   fieldMappings: [],
   transformRules: [],
   excludedFields: [],
@@ -77,7 +83,7 @@ const insertOf = (objectApiName: string, insertOrder: number): SyncObjectConfig 
   insertOrder,
 });
 
-const configOf = (...objects: string[]): SyncConfig => ({
+const configOf = (objects: readonly string[], externalIdField?: string): SyncConfig => ({
   id: 'cfg-meanwhile',
   name: 'Accounts',
   description: '',
@@ -85,7 +91,7 @@ const configOf = (...objects: string[]): SyncConfig => ({
   targetOrgId: 'tgt-org',
   direction: 'source_to_target',
   mode: 'full',
-  objects: objects.map(insertOf),
+  objects: objects.map((object, at) => writeOf(object, at, externalIdField)),
   conflictStrategy: 'source_wins',
   enableRollback: false,
   createdAt: '2026-10-01T00:00:00Z',
@@ -95,7 +101,16 @@ const configOf = (...objects: string[]): SyncConfig => ({
 function run(
   org: WorkedInTarget,
   source: Record<string, Record<string, unknown>[]>,
-  creations?: SyncCreationRecorder,
+  {
+    creations,
+    key,
+    runningUser = async () => RUN,
+  }: {
+    creations?: SyncCreationRecorder;
+    /** The External ID its objects are upserted by; inserted without. */
+    key?: string;
+    runningUser?: () => Promise<string>;
+  } = {},
 ): ReturnType<SyncOrchestrator['execute']> {
   const unused = async (): Promise<OperationOutcome[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
@@ -104,7 +119,7 @@ function run(
       insert: (object, records) => org.insert(object, records),
       update: (_object, records, _size, options?: UpdateOptions) =>
         org.update(records, options?.condition),
-      upsert: unused,
+      upsert: (object, field, records, _size, calls) => org.upsert(object, field, records, calls),
       delete: unused,
       describeTargetFields,
     }),
@@ -114,11 +129,11 @@ function run(
     querySource: async (_org, { objectApiName }) => source[objectApiName],
     queryTarget: async () => [],
     describeTargetFields,
-    queryTargetRows: org.query,
+    queryTargetRows: (soql) => org.query(soql),
     targetClock: new OrgClock(org),
-    runningUser: async () => RUN,
+    runningUser,
     ...(creations ? { creations } : {}),
-  }).execute(configOf(...Object.keys(source)));
+  }).execute(configOf(Object.keys(source), key));
 }
 
 describe('a Sync whose records someone opens before it is through with them', () => {
@@ -174,7 +189,9 @@ describe('a Sync whose records someone opens before it is through with them', ()
           { Id: fakeId('001', 3), Name: 'Acme Spain', ParentId: fakeId('001', 1) },
         ],
       },
-      { runId: 'run-1', note: vi.fn(), changedBefore, flush: async () => undefined },
+      {
+        creations: { runId: 'run-1', note: vi.fn(), changedBefore, flush: async () => undefined },
+      },
     );
 
     const { Id: id, ParentId, LastModifiedById } = org.named('Acme France');
@@ -230,5 +247,112 @@ describe('a Sync whose records someone opens before it is through with them', ()
 
     expect(org.named('Acme France').ParentId).toBe(org.named('Acme').Id);
     expect(result).not.toHaveProperty('valuesSetSince');
+  });
+});
+
+describe('a Sync that upserts records the target held, which someone opens before it is through with them', () => {
+  /** The parent the target held of the account, before the run. */
+  const OF_OLD = fakeId('001', 501);
+  const source = {
+    Account: [
+      { Id: fakeId('001', 1), Name: 'Acme', Ext__c: 'A-1', ParentId: null },
+      {
+        Id: fakeId('001', 2),
+        Name: 'Acme France',
+        Ext__c: 'A-2',
+        ParentId: fakeId('001', 1),
+      },
+    ],
+  };
+  /** Both accounts in the target already, one under another parent. */
+  const holding = (meanwhile: (org: WorkedInTarget) => void): WorkedInTarget => {
+    const org = target((_object, at) => meanwhile(at));
+    for (const [n, ParentId] of [
+      [1, null],
+      [2, OF_OLD],
+    ] as const) {
+      const id = fakeId('001', 600 + n);
+      org.held.set(id, {
+        Id: id,
+        Name: `Held ${String(n)}`,
+        Ext__c: `A-${String(n)}`,
+        ParentId,
+        CreatedDate: '2025-01-01T00:00:00.000+0000',
+        CreatedById: COLLEAGUE,
+        LastModifiedDate: '2025-01-01T00:00:00.000+0000',
+        LastModifiedById: COLLEAGUE,
+      });
+    }
+    return org;
+  };
+
+  it.each([
+    ['', undefined],
+    [
+      ', the org not saying who it writes as',
+      async (): Promise<string> => {
+        throw new Error('No');
+      },
+    ],
+  ])(
+    'gives the account its parent over the one of old, a colleague having changed its phone%s',
+    async (_, runningUser) => {
+      const org = holding(({ edit }) => edit('Acme France', { Phone: '0102030405' }));
+
+      const result = await run(org, source, {
+        key: 'Ext__c',
+        ...(runningUser ? { runningUser } : {}),
+      });
+
+      expect(org.named('Acme France')).toMatchObject({
+        Phone: '0102030405',
+        ParentId: org.named('Acme').Id,
+      });
+      expect(result.status).toBe('success');
+      expect(result).not.toHaveProperty('valuesSetSince');
+      expect(result.objectResults[0].lookupsLeftOut).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['a colleague', COLLEAGUE],
+    ['the user the run writes as', RUN],
+  ])('leaves the parent %s gave it since, and names it', async (_, by) => {
+    const org = holding(({ edit }) => edit('Acme France', { ParentId: PICKED }, by));
+
+    const result = await run(org, source, { key: 'Ext__c' });
+
+    expect(org.named('Acme France').ParentId).toBe(PICKED);
+    expect(result.status).toBe('success');
+    expect(result.valuesSetSince).toEqual([
+      {
+        objectApiName: 'Account',
+        field: 'ParentId',
+        count: 1,
+        recordIds: [org.named('Acme France').Id],
+      },
+    ]);
+  });
+
+  it('leaves the parent, owed and never said set since, when the target did not say what it was', async () => {
+    const org = holding(() => undefined);
+    const { query } = org;
+    let refused = false;
+    org.query = async (soql) => {
+      if (!refused && soql.includes('ParentId')) {
+        refused = true;
+        throw new Error('QUERY_TIMEOUT: no');
+      }
+      return query(soql);
+    };
+
+    const result = await run(org, source, { key: 'Ext__c' });
+
+    expect(org.named('Acme France').ParentId).toBe(OF_OLD);
+    expect(result).not.toHaveProperty('valuesSetSince');
+    expect(result.status).toBe('partial');
+    expect(result.objectResults[0].lookupsLeftOut).toEqual([
+      { records: 1, fields: ['ParentId'], reason: 'whoseNotKnown' },
+    ]);
   });
 });

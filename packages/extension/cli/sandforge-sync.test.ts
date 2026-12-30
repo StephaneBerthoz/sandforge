@@ -217,6 +217,7 @@ describe('what a run prints of an object', () => {
             reason: 'notSet',
             refusal: 'FIELD_INTEGRITY_EXCEPTION: parent loop',
           },
+          { records: 4, fields: ['ParentId'], reason: 'whoseNotKnown' },
           { records: 2, fields: ['ParentId'], reason: 'notReached' },
         ],
       }),
@@ -225,6 +226,8 @@ describe('what a run prints of an object', () => {
         'them, was refused in this run.',
       '1 record(s) written without ParentId: the target refused setting it once the record it ' +
         'names was written (FIELD_INTEGRITY_EXCEPTION: parent loop).',
+      '4 record(s) written without ParentId: it names another record, and the target did not say ' +
+        'if it did before the run. The next run sets it.',
       '2 record(s) written without ParentId: the run was stopped before it was set, once the ' +
         'record it names was written.',
       '3 record(s) given Primary_Contact__c by a second write once Contact was written: the ' +

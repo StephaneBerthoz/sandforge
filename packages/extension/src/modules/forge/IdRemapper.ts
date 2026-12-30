@@ -257,6 +257,12 @@ export class IdRemapper {
     return this.isCreated(oldId);
   }
 
+  /** Whether `oldId` maps onto a record an upsert of the run matched and wrote over, whichever part did. */
+  wasUpdated(oldId: string): boolean {
+    if (this.store) return this.store.mapping(oldId)?.kind === 'updated';
+    return this.updated.has(oldId);
+  }
+
   /**
    * Whether `oldId` maps onto a record the run wrote, in this part or in an
    * earlier one: created, or matched by its external id and written over.

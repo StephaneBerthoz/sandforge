@@ -1,7 +1,7 @@
 import type { ForgeLastModified } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ChangedBefore } from '../../modules/forge/changedBefore.js';
-import { COLLEAGUE, EIGHT, idOf, manager, SharedOrg } from '../../test/sharedOrg.js';
+import { COLLEAGUE, EIGHT, idOf, manager, RUN, SharedOrg } from '../../test/sharedOrg.js';
 import { asThePlatformLeft, notSaidWhy, type RowToFill } from './fillWhereLeft.js';
 import { HELD_AT_MOST, OwnRecords, takenOf } from './ownRecords.js';
 import type { WriteCondition } from './updateUnlessChanged.js';
@@ -96,6 +96,24 @@ describe('the updates of a run to its own records', () => {
     expect(await changed(false)).toEqual([idOf(1)]);
   });
 
+  it('are answered apart where nothing says whose value a record of the org’s own holds', async () => {
+    const org = new SharedOrg(2);
+    for (const n of [1, 2]) org.edit(idOf(n), { ReportsToId: manager(9) }, RUN);
+    const own = ownOf(org);
+
+    const answers = await own.update('Contact', owing(2), sendTo(org), {
+      matched: () => true,
+      heldThen: ({ Id }) => (Id === idOf(1) ? manager(9) : undefined),
+    });
+
+    expect(answers.map(({ success, kept, unsure }) => ({ success, kept, unsure }))).toEqual([
+      { success: true, kept: undefined, unsure: undefined },
+      { success: true, kept: undefined, unsure: ['ReportsToId'] },
+    ]);
+    expect(org.sent).toEqual([owing(2)[0]]);
+    expect(own.said()).toEqual({});
+  });
+
   it('say of a record the org would not say of that it was not set', async () => {
     const org = new SharedOrg(1);
     org.refuses = new Error('socket hang up');
@@ -136,6 +154,10 @@ it('says what the org took of a row: all of it, what nobody had set, or nothing'
   expect(takenOf(row, { success: true, nothingLeft: true, kept: ['Role', 'IsPrimary'] })).toBe(
     undefined,
   );
+  expect(takenOf(row, { success: true, unsure: ['Role'] })).toEqual({
+    Id: idOf(1),
+    IsPrimary: true,
+  });
   expect([takenOf(row, { success: false }), takenOf(row, undefined)]).toEqual([
     undefined,
     undefined,

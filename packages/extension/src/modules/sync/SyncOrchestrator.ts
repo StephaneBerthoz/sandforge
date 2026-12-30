@@ -8188,6 +8188,7 @@ function determineStatus(
   // an object the run did not finish, however its records were written.
   // So is one whose files were not all copied: the target lacks them.
   // So is one that could not read, or set, the lookups its records were owed,
+  // or that left one as the target holds it for want of knowing who put it there,
   // or whose records linked to one the platform made were refused the source's
   // fields: a role is not in the target.
   const hasFailed = results.some(
@@ -8196,6 +8197,7 @@ function determineStatus(
       deletionsFell(r.delta) ||
       (r.files?.failed ?? 0) > 0 ||
       owedFell(r.lookupsFromEarlierRuns) ||
+      (r.lookupsLeftOut ?? []).some(({ reason }) => reason === 'whoseNotKnown') ||
       directRelationsFell(r.directRelations) ||
       r.personContacts?.refusal !== undefined ||
       r.personContacts?.notReached !== undefined ||
