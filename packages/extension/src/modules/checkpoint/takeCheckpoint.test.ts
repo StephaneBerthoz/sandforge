@@ -1449,6 +1449,37 @@ describe('scopeCheckpoint', () => {
     expect(checkpointFolders(h.root)).toEqual([]);
   });
 
+  it('describes the objects and counts their recycle bins, what was stamped since and their records three calls at a time', async () => {
+    // What the page of Checkpoints waits for before it lists the objects to
+    // pick from: 55 s on an org of some 220 objects, most of them these
+    // calls sent one after the other.
+    const names = Array.from({ length: 90 }, (_, index) => `Obj${index}__c`);
+    const h = harness({}, Object.fromEntries(names.map((name) => [name, {}])));
+    for (const name of names) h.org.changeSchema(name, [...STAMP_FIELDS, writable('Name')]);
+    const answered = h.org.request.bind(h.org);
+    let out = 0;
+    const most = { describes: 0, records: 0, recounts: 0 };
+    h.org.request = async (asked) => {
+      const body = typeof asked.body === 'string' ? decodeURIComponent(asked.body) : '';
+      out++;
+      if (body.includes('/describe')) most.describes = Math.max(most.describes, out);
+      else if (body.includes('IsDeleted')) most.recounts = Math.max(most.recounts, out);
+      else if (body.includes('COUNT()')) most.records = Math.max(most.records, out);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return await answered(asked);
+      } finally {
+        out--;
+      }
+    };
+
+    const scope = await scopeCheckpoint(h.deps, request());
+
+    expect(scope.refusal).toBeUndefined();
+    expect(scope.objects).toHaveLength(names.length);
+    expect(most).toEqual({ describes: 3, records: 3, recounts: 3 });
+  });
+
   it('answers with the refusal a take would meet, and reads nothing of a production org', async () => {
     const production = harness({ sandbox: false, edition: 'Enterprise Edition' });
     const scope = await scopeCheckpoint(production.deps, request());

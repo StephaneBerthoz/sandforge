@@ -947,7 +947,9 @@ async function recountsOf(
     });
     if (readsLinksOf(object, linkable)) reads.push({ ...linksCountRead(object), counts: 'links' });
   }
-  const outcomes = await readStreams(reader, reads, () => undefined, signal);
+  // Each answers in one row, so three calls go at a time: one after the other,
+  // a wide org's page waited on these longest of all.
+  const outcomes = await readStreams(reader, reads, () => undefined, signal, { oneRow: true });
   const of = new Map<string, Recount>();
   outcomes.forEach((outcome, at) => {
     const { objectApiName, counts } = reads[at];

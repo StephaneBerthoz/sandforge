@@ -35,15 +35,17 @@
  * into a page: a cursor is followed by its `nextRecordsUrl` until the org says
  * it is done.
  *
- * Calls in flight. A composite that carries a cursor's page or a describe goes
- * alone, once the call before it answered. Composites of one-row reads — the
- * newest stamp of an object, its `COUNT()`, a first page that is its last —
- * go three at a time: three composites of five pre-checks sent at once raised
+ * Calls in flight. A composite that carries a cursor's page, or queries beside
+ * describes, goes alone, once the call before it answered. Composites of
+ * one-row reads — the newest stamp of an object, its `COUNT()`, a first page
+ * that is its last — go three at a time: three composites of five pre-checks sent at once raised
  * no concurrency error on a scratch org and a Developer Edition org, six at
  * once neither, and three took 0.32 to 0.65 s where three sent one after the
  * other took 0.84 to 1.31 s (P-D3). A cursor's pages never go so: a read
  * drains its cursors before it opens others, and three calls in flight would
- * open them three groups at a time.
+ * open them three groups at a time. Composites of describes alone go three at
+ * a time too: they open no cursor, each takes 2.1 to 2.9 s, and an org of 220
+ * objects takes nine, 22 s when they waited for one another.
  *
  * The one-call route. Each query can also go in a call of its own, through
  * the connection's `query` and `queryMore`. It is taken when the org will not
@@ -75,7 +77,8 @@ export const SUBREQUESTS_PER_COMPOSITE = 25;
 
 /**
  * Composites of one-row reads in flight at once, at most: three, as asked
- * live of two orgs (P-D3). Any other call goes alone.
+ * live of two orgs (P-D3); composites of describes alone, as many. Any other
+ * call goes alone.
  */
 export const ONE_ROW_CALLS_IN_FLIGHT = 3;
 
@@ -354,9 +357,9 @@ export function nextPagePath(nextRecordsUrl: string): string {
  * Reads of the org `conn` reaches, sent in composites: each call holds
  * {@link QUERIES_PER_COMPOSITE} queries at most, and as many describes as
  * leave {@link SUBREQUESTS_PER_COMPOSITE} subrequests in all. One call is in
- * flight at a time, but for composites of one-row first pages alone, which
- * go {@link ONE_ROW_CALLS_IN_FLIGHT} at a time; a call that must go alone
- * waits for those out to answer, and none goes beside it.
+ * flight at a time, but for composites of one-row first pages alone, or of
+ * describes alone, which go {@link ONE_ROW_CALLS_IN_FLIGHT} at a time; a call
+ * that must go alone waits for those out to answer, and none goes beside it.
  *
  * A query the org halts goes again, first, in the next call, and every call
  * after holds no more queries than the org ran of that one: an org that runs
@@ -563,14 +566,15 @@ export function compositeReader(
       if (!lanesReady && describes.length === 0) return;
       const queries = waiting.slice(0, queryRoom);
       const room = SUBREQUESTS_PER_COMPOSITE - queries.length;
-      // First pages of one-row reads, and nothing else, go beside others
-      // like them; a page of a cursor, a describe, a call of the one-call
-      // route go alone.
+      // First pages of one-row reads and nothing else, or describes and
+      // nothing else, go beside others like them; a page of a cursor,
+      // queries and describes together, a call of the one-call route go
+      // alone.
       const besideOthers =
         route === 'composite' &&
-        describes.length === 0 &&
-        queries.length > 0 &&
-        queries.every((lane) => lane.oneRow && lane.ask?.kind === 'first');
+        (queries.length === 0 ||
+          (describes.length === 0 &&
+            queries.every((lane) => lane.oneRow && lane.ask?.kind === 'first')));
       if (inFlight >= (besideOthers ? ONE_ROW_CALLS_IN_FLIGHT : 1)) return;
       const asks = describes.splice(0, room);
       if (queries.length === 0 && asks.length === 0) return;

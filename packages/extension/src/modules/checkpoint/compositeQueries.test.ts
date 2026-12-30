@@ -428,6 +428,74 @@ describe('compositeReader: one-row reads three calls at a time', () => {
   });
 });
 
+describe('compositeReader: calls of describes three at a time', () => {
+  /** The objects an org of a hundred holds. */
+  const HUNDRED = Array.from({ length: 100 }, (_, index) => `Obj${index}__c`);
+
+  it('sends calls that hold describes alone three at a time, never a fourth while three are out', async () => {
+    const org = compositeOrg({
+      tables: Object.fromEntries(HUNDRED.map((object) => [object, []])),
+    });
+    const later = answeringLater(org.conn);
+    const reader = compositeReader(later.conn);
+
+    const answers = await Promise.all(HUNDRED.map((object) => reader.describe(object)));
+
+    expect(answers).toEqual(HUNDRED.map((name) => ({ body: { name, fields: [] } })));
+    expect(later.sent.map(({ subrequests }) => subrequests.length)).toEqual([25, 25, 25, 25]);
+    expect(later.mostOut()).toBe(ONE_ROW_CALLS_IN_FLIGHT);
+  });
+
+  it('lets no page of a cursor go while calls of describes are out', async () => {
+    const org = compositeOrg({
+      tables: Object.fromEntries(HUNDRED.map((object) => [object, stampedRows('Obj', 9, T)])),
+      pageSize: () => 4,
+    });
+    const later = answeringLater(org.conn);
+    const reader = compositeReader(later.conn);
+    const lane = reader.lane();
+
+    const [read] = await Promise.all([
+      drain(lane, 'SELECT Id FROM Obj0__c'),
+      Promise.all(HUNDRED.map((object) => reader.describe(object))),
+    ]);
+
+    expect(rowsOf(read)).toBe(9);
+    const pages = later.sent.filter(({ subrequests }) =>
+      subrequests.some((url) => !url.endsWith('/describe')),
+    );
+    expect(pages.length).toBeGreaterThan(0);
+    expect(pages.every(({ out }) => out === 1)).toBe(true);
+  });
+
+  it('asks each again in a call of its own, one at a time, when the org takes none of the three', async () => {
+    const org = compositeOrg({
+      tables: Object.fromEntries(HUNDRED.map((object) => [object, []])),
+    });
+    const later = answeringLater({
+      ...org.conn,
+      request: async (request) => {
+        if (request.url === '/composite') {
+          throw Object.assign(new Error('The composite is not enabled'), {
+            errorCode: 'FUNCTIONALITY_NOT_ENABLED',
+          });
+        }
+        return org.conn.request(request);
+      },
+    });
+    const reader = compositeReader(later.conn);
+
+    const answers = await Promise.all(HUNDRED.map((object) => reader.describe(object)));
+
+    expect(answers).toEqual(HUNDRED.map((name) => ({ body: { name, fields: [] } })));
+    const composites = later.sent.filter(({ subrequests }) => subrequests.length > 1);
+    expect(composites).toHaveLength(ONE_ROW_CALLS_IN_FLIGHT);
+    const alone = later.sent.filter(({ subrequests }) => subrequests.length === 1);
+    expect(alone).toHaveLength(HUNDRED.length);
+    expect(alone.every(({ out }) => out === 1)).toBe(true);
+  });
+});
+
 describe('compositeReader: a query of the Tooling API', () => {
   /** A connection that answers the Tooling API's queries alone, with `answer`, keeping each URL. */
   function toolingConn(answer: (url: string) => unknown): {

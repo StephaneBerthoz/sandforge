@@ -172,6 +172,18 @@ describe('takeEstimate', () => {
     expect(snapshot(60_000, 500)).toBe(120 + 1);
   });
 
+  it('prices what it counts of each object beside its records three calls at a time, as they go', () => {
+    const take = (recounted: number): { apiRequests: number; seconds: number } =>
+      takeEstimate({ described: 1, objects: [], recounted, pageRows: 2_000 });
+
+    // Two hundred and seventy counts, five a call: 54 requests, three by three,
+    // and not 54 calls one after the other.
+    expect(take(270).apiRequests - take(0).apiRequests).toBe(54);
+    const alone = take(0).seconds;
+    expect(take(270).seconds).toBeGreaterThan(alone);
+    expect(take(270).seconds).toBeLessThanOrEqual(alone + Math.ceil(18 * 0.35));
+  });
+
   it('says what the take of 60,000 contacts sent, phase by phase, but for the one composite of counts it sends now to know it (P-D2)', () => {
     // A scratch org's take of Contact alone, 60,000 records loaded by Bulk
     // just before, 49 columns a row, 4,791 contacts in the recycle bin: it

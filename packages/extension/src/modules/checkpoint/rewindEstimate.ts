@@ -588,8 +588,8 @@ function snapshotCallsOf(object: TakenObject, pageRows: number): { pages: number
  * - `counts`: every object kept once described, five a call, three calls in
  *   flight, and again alone each count a call did not answer — an object
  *   then left out, as the org would not count it or as it holds more than
- *   one object may, was counted all the same — then, five a call, one call
- *   after the other, what the next phases' reads hold of each object: its
+ *   one object may, was counted all the same — then, five a call and three
+ *   calls in flight too, what the next phases' reads hold of each object: its
  *   recycle bin at T0, and of one holding records, its records stamped since
  *   the change reads' start, and its links to files;
  * - `bin`: the recycle bin at T0, five objects at a time, each page of ids a
@@ -631,11 +631,15 @@ export function takeEstimate(
   const kept = input.objects.length;
   const describeCalls = callsFor(input.described, SUBREQUESTS_PER_COMPOSITE);
   const describedAlone = input.describedAlone ?? 0;
-  // The counts of the objects kept and the newest stamps go three calls in
-  // flight; a count asked alone, and the recounts, one after the other.
-  const countedTogether = oneRowCalls(callsFor(input.counted ?? kept, QUERIES_PER_COMPOSITE));
-  const countedApart =
-    (input.countedAlone ?? 0) + callsFor(input.recounted ?? 0, QUERIES_PER_COMPOSITE);
+  // The counts of the objects kept, the recounts and the newest stamps go
+  // three calls in flight; a count asked alone, one after the other. The
+  // describes go three calls in flight too, and are priced one after the
+  // other: how much sooner three of them answer was not timed on an org.
+  const countedTogether = sum(
+    oneRowCalls(callsFor(input.counted ?? kept, QUERIES_PER_COMPOSITE)),
+    oneRowCalls(callsFor(input.recounted ?? 0, QUERIES_PER_COMPOSITE)),
+  );
+  const countedApart = input.countedAlone ?? 0;
   const counts = countedTogether.apiRequests + countedApart;
   const fiveAtATime = oneRowCalls(callsFor(kept, QUERIES_PER_COMPOSITE));
   const pageRows = Math.min(input.pageRows, SNAPSHOT_PAGE_ROWS);
