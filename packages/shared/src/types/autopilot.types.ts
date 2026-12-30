@@ -898,6 +898,13 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
    * the field's name alone says what it takes.
    */
   readonly addressPart?: 'address' | 'city' | 'postalCode';
+  /**
+   * The field of the address whoever wrote in gave beside the name this one
+   * holds, `FromAddress` of `FromName`: set in a run that anonymizes
+   * everything. `fake` then writes one name for each address, the same on
+   * every record that holds it, where each record had a name of its own.
+   */
+  readonly nameOfAddress?: string;
   /** The most characters the field takes, when the describe says: a written value is held to it. */
   readonly fieldLength?: number;
   /** Set when the org requires the field: it takes a made-up value where the method empties it. */

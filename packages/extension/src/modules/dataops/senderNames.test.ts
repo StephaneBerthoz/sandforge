@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isAWordOfNobody, isNamedByTheirAddress } from './senderNames.js';
+import {
+  isAWordOfNobody,
+  isNamedByTheirAddress,
+  madeUpSender,
+  nameOfAddressRule,
+} from './senderNames.js';
+import { AddressBook } from '../../core/common/contactPointLists.js';
 
 const named = (name: string, address: unknown): boolean => {
   const [first, last] = name.split(' / ').map((part) => part.split(' '));
@@ -64,5 +70,34 @@ describe('isAWordOfNobody', () => {
       expect(isAWordOfNobody(word), word).toBe(true);
     }
     for (const word of ['lindqvist', 'zoe', 'young']) expect(isAWordOfNobody(word)).toBe(false);
+  });
+});
+
+describe('madeUpSender', () => {
+  const book = new AddressBook('run-key');
+
+  it('is one name for an address, however it is written, whoever else the run met before', () => {
+    const name = madeUpSender('zoe.bell@mail.example', book);
+    expect(name).toMatch(/^fake_[0-9a-f]{8}$/);
+    book.own('zoe.bell@mail.example', '003000000000001AAA', 'casey.ashford.1a2b@example.invalid');
+    for (const written of ['Zoe.Bell@Mail.example', 'Zoe <zoe.bell@mail.example>']) {
+      expect(madeUpSender(written, book)).toBe(name);
+    }
+    expect(madeUpSender('zoe.bell@other.example', book)).not.toBe(name);
+    expect(madeUpSender('zoe.bell@mail.example', new AddressBook('next-key'))).not.toBe(name);
+  });
+
+  it.each([null, undefined, '', 'Zoe Bell', 12])('is none where no address was given: %s', (no) => {
+    expect(madeUpSender(no, book)).toBeUndefined();
+  });
+});
+
+describe('nameOfAddressRule', () => {
+  it('names the address beside the name of whoever wrote in, and of no one else', () => {
+    expect(nameOfAddressRule('FromName')).toEqual({ nameOfAddress: 'FromAddress' });
+    expect(nameOfAddressRule('SuppliedName')).toEqual({ nameOfAddress: 'SuppliedEmail' });
+    for (const name of ['LastName', 'AssistantName', 'FromAddress']) {
+      expect(nameOfAddressRule(name)).toEqual({});
+    }
   });
 });

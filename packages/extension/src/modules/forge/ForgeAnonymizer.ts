@@ -45,6 +45,7 @@ import {
   type EveryPersonalFieldKind,
 } from '../dataops/everyPersonalField.js';
 import { addressPartOfRule } from '../dataops/personAddress.js';
+import { nameOfAddressRule } from '../dataops/senderNames.js';
 import { takesOf } from '../dataops/fieldTakes.js';
 import { USERS_LEFT_NAMED } from '../dataops/namesInTexts.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
@@ -991,7 +992,9 @@ export class ForgeAnonymizer {
         // No method writes a value a picklist, a date, a number or a checkbox takes: a
         // digest in a card's expiry date cost the row.
         method: takesNoText(field.type) ? ('nullify' as const) : categoryRules[category],
-        ...(everything === true ? addressPartOfRule(objectApiName, field.name) : {}),
+        ...(everything === true
+          ? { ...addressPartOfRule(objectApiName, field.name), ...nameOfAddressRule(field.name) }
+          : {}),
         // Its type alone says a checkbox is unticked, not emptied.
         ...(field.type === 'boolean' ? { fieldType: field.type } : {}),
         piiCategory: 'PII' as const,

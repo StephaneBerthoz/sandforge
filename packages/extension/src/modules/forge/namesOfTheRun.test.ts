@@ -382,6 +382,33 @@ describe('the names read before the first write', () => {
     expect(await namesAheadRequests(rows, from)).toBe(3 + 101);
   });
 
+  it('gives whoever wrote in, in a text, the name their message is given, which their address says', () => {
+    const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
+    const as = of('EmailMessage', ['FromName', 'FromAddress']);
+    const message = {
+      Id: '02s000000000001AAA',
+      FromName: 'Zoe Bell',
+      FromAddress: 'zoe.bell@mail.example',
+    };
+    const names = new NamesOfTheRun((request) => anonymizer.anonymize(request));
+    names.take(as, [message]);
+
+    const [written] = anonymizer.anonymize({
+      objectApiName: 'EmailMessage',
+      records: [{ FromName: message.FromName, FromAddress: message.FromAddress }],
+      sourceIds: ['02s000000000002AAA'],
+      fields: as.fields,
+      methods: {},
+      everything: true,
+    });
+    expect(found(names, 'Zoe Bell called')).toEqual([written.FromName]);
+
+    // Their address left out of what is anonymized says who they are all the same.
+    const kept = new NamesOfTheRun((request) => anonymizer.anonymize(request));
+    kept.take(of('EmailMessage', ['FromName']), [message]);
+    expect(found(kept, 'Zoe Bell called')).toEqual([written.FromName]);
+  });
+
   it('says it met its bound where an object holds more messages than it reads, no name of them read or not', async () => {
     const names = new NamesOfTheRun(anonymize, 1);
     await names.readAhead(

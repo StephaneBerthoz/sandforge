@@ -544,11 +544,21 @@ export class NamesOfTheRun {
       ),
     );
     const asked = selected.flatMap((name, at) => (wanted.has(name) ? [{ name, at }] : []));
+    // Whoever wrote in is named by their address: a text holds the name their message does.
+    const beside = addressesBeside(whole).map((name) => ({
+      name,
+      key: fields[selected.indexOf(name)]?.name ?? name,
+    }));
     /** What the run writes for a field of a row, under the name it is written by: as read, unless anonymized. */
     const writtenOf = (source: SourceRow): ((name: string) => string | null) => {
       const [row] = this.anonymize({
         objectApiName,
-        records: [Object.fromEntries(asked.map(({ name, at }) => [fields[at].name, source[name]]))],
+        records: [
+          Object.fromEntries([
+            ...beside.map(({ name, key }) => [key, source[name]]),
+            ...asked.map(({ name, at }) => [fields[at].name, source[name]]),
+          ]),
+        ],
         sourceIds: [String(source['Id'] ?? '')],
         fields: asked.map(({ at }) => fields[at]),
         methods,

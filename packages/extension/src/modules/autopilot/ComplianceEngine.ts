@@ -24,6 +24,7 @@ import type {
   ComplianceObjectSummary,
 } from '@sandforge/shared';
 import { addressPartOfRule } from '../dataops/personAddress.js';
+import { nameOfAddressRule } from '../dataops/senderNames.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { takesNoText } from './SmartAnonymizer.js';
 
@@ -137,9 +138,12 @@ export class ComplianceEngine {
     for (const detection of profile.autoDetectedPII) {
       const key = `${detection.objectApiName}.${detection.fieldApiName}`;
       const override = overrideMap.get(key);
-      const addressPart =
+      const everything =
         profile.framework === 'every_personal_field'
-          ? addressPartOfRule(detection.objectApiName, detection.fieldApiName)
+          ? {
+              ...addressPartOfRule(detection.objectApiName, detection.fieldApiName),
+              ...nameOfAddressRule(detection.fieldApiName),
+            }
           : {};
 
       if (override) {
@@ -154,7 +158,7 @@ export class ComplianceEngine {
           aiConfidence: detection.confidence,
           userOverridden: true,
           fieldType: detection.fieldType,
-          ...addressPart,
+          ...everything,
           ...heldTo(detection),
         });
         continue;
@@ -182,7 +186,7 @@ export class ComplianceEngine {
         userOverridden: false,
         // What a value invented for the field has to be: see SmartAnonymizer.
         fieldType: detection.fieldType,
-        ...addressPart,
+        ...everything,
         ...heldTo(detection),
         ...(detection.detectionMethod === 'org_classification'
           ? { orgClassified: true as const }

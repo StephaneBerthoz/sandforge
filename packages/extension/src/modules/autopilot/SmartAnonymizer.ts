@@ -19,6 +19,7 @@ import {
 } from '../../core/common/contactPointLists.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import { madeUpSender } from '../dataops/senderNames.js';
 import type { RuleOnItsField } from '../dataops/fieldTakes.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
 import { namePartOf } from './namedPersonFields.js';
@@ -650,10 +651,12 @@ export class SmartAnonymizer {
       return records;
     }
 
+    const beside = objectRules.flatMap(({ nameOfAddress }) => nameOfAddress ?? []);
     for (const record of records) {
       const recordId = String(record['Id'] ?? record['id'] ?? '');
       // Read before a rule writes over one of them.
       const names = namesHeldBy(record);
+      const given = new Map(beside.map((field) => [field, record[field]]));
       for (const rule of objectRules) {
         const value = record[rule.fieldApiName];
         if (value === null || value === undefined) {
@@ -669,7 +672,12 @@ export class SmartAnonymizer {
           ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
             ? false
             : null
-          : this.fittedApart(rule, value, this.writtenOver(rule, String(value), recordId, names));
+          : this.fittedApart(
+              rule,
+              value,
+              this.senderOver(rule, String(value), given) ??
+                this.writtenOver(rule, String(value), recordId, names),
+            );
         // An empty text is no value either: `truncate` keeps nothing.
         const empty = written === null || written === '';
         record[rule.fieldApiName] =
@@ -678,6 +686,24 @@ export class SmartAnonymizer {
     }
 
     return records;
+  }
+
+  /**
+   * What `fake` writes over the name of whoever wrote in, where they gave
+   * their address: the name of that address (`madeUpSender`), a first and a
+   * last one for a rule that says its field's type, as any name of its run.
+   */
+  private senderOver(
+    { method, nameOfAddress, objectApiName, fieldApiName, fieldType }: AnonymizationRule,
+    value: string,
+    given: ReadonlyMap<string, unknown>,
+  ): string | undefined {
+    if (method !== 'fake' || nameOfAddress === undefined) return undefined;
+    const made = madeUpSender(given.get(nameOfAddress), this.personaRegistry.addresses);
+    if (made === undefined) return undefined;
+    return namePartOf(objectApiName, fieldApiName, fieldType) === 'whole'
+      ? wholeNameOf(this.personaRegistry.getPersona(made, { wholeName: value }), value)
+      : made;
   }
 
   /**

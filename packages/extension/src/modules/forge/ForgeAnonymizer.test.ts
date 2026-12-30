@@ -1777,6 +1777,53 @@ describe('ForgeAnonymizer', () => {
       }
     });
 
+    it('names the same sender the same on each email and case of theirs, whatever name each gave, and another another', () => {
+      const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
+      const written = (
+        objectApiName: string,
+        [name, address]: [string, string],
+        records: Record<string, unknown>[],
+      ): unknown[] =>
+        anonymizer
+          .anonymize({
+            objectApiName,
+            records,
+            sourceIds: records.map((_, n) => `02s00000000000${n}AAA`),
+            fields: [
+              { name: address, type: 'email', length: 255 },
+              { name, type: 'string', length: 80 },
+            ],
+            methods: {},
+            everything: true,
+          })
+          .map((row) => row[name]);
+
+      const [first, again, another, none, noneEither] = written(
+        'EmailMessage',
+        ['FromName', 'FromAddress'],
+        [
+          { FromName: 'Zoe Bell', FromAddress: 'zoe.bell@mail.example' },
+          // As the stage that makes the addresses unreachable leaves it.
+          { FromName: 'Bell, Zoe', FromAddress: 'Zoe.Bell@mail.example.invalid' },
+          { FromName: 'Zoe Bell', FromAddress: 'zoe@other.example' },
+          { FromName: 'Zoe Bell', FromAddress: null },
+          { FromName: 'Zoe Bell' },
+        ],
+      );
+      expect(first).toMatch(/^fake_[0-9a-f]{8}$/);
+      expect(again).toBe(first);
+      expect(another).not.toBe(first);
+      // With no address to say who wrote, each message keeps a name of its own.
+      expect(new Set([first, another, none, noneEither]).size).toBe(4);
+
+      const [onTheCase] = written(
+        'Case',
+        ['SuppliedName', 'SuppliedEmail'],
+        [{ SuppliedName: 'Zoe Bell', SuppliedEmail: 'zoe.bell@mail.example' }],
+      );
+      expect(onTheCase).toBe(first);
+    });
+
     it("writes a made-up name over a quote's names and an admin's, everything asked for, whatever else the field's name says", () => {
       const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
       const held = {

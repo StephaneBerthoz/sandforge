@@ -546,6 +546,45 @@ describe('every personal field, the mode everything', () => {
     expect(methods).not.toHaveProperty('ParentId');
   });
 
+  it('names the same sender the same on each of their emails, under every_personal_field alone', () => {
+    const EMAIL_MESSAGE: ObjectDescribeResult = {
+      ...ACCOUNT,
+      name: 'EmailMessage',
+      fields: [
+        field('Id', 'id', { createable: false, updateable: false }),
+        field('FromName', 'string'),
+        field('FromAddress', 'email'),
+      ],
+    };
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['EmailMessage', EMAIL_MESSAGE]]),
+      undefined,
+      true,
+    );
+    const engine = new ComplianceEngine();
+    const rulesOf = (framework: 'every_personal_field' | 'gdpr') =>
+      engine.generateRules(engine.buildProfile(framework, detected));
+    const records = ['zoe.bell@mail.example', 'ZOE.BELL@mail.example', 'zoe@other.example'].map(
+      (FromAddress, n): Record<string, unknown> => ({
+        Id: `02s00000000000${n}AAA`,
+        FromName: 'Zoe Bell',
+        FromAddress,
+      }),
+    );
+    new SmartAnonymizer(undefined, 'k').anonymize(
+      records,
+      rulesOf('every_personal_field'),
+      'EmailMessage',
+    );
+
+    const [first, again, another] = records.map((record) => String(record.FromName));
+    expect(first).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+    expect(again).toBe(first);
+    expect(another).not.toBe(first);
+    expect(rulesOf('gdpr').filter((rule) => rule.nameOfAddress !== undefined)).toEqual([]);
+  });
+
   it('gives every field a rule under the framework every_personal_field, and none under none', () => {
     const engine = new ComplianceEngine();
     const detected = detectPersonalFields(

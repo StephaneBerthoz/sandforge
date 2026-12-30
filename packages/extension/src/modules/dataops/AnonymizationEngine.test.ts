@@ -1004,3 +1004,42 @@ describe('AnonymizationEngine — a lead’s address', () => {
     expect(lead.PostalCode).toMatch(/^\d{5}$/);
   });
 });
+
+describe('AnonymizationEngine — whoever wrote in', () => {
+  const fake = (objectApiName: string, fieldApiName: string): DataOpsAnonymizationRule => ({
+    objectApiName,
+    fieldApiName,
+    method: 'fake',
+    config: {},
+  });
+  const cases = [1, 2].map((n) => ({
+    Id: `50000000000000${n}AAA`,
+    SuppliedName: n === 1 ? 'Zoe Bell' : 'Bell, Zoe',
+    SuppliedEmail: 'zoe.bell@mail.example',
+  }));
+  // The address first, as a template lists it: the name is drawn from the one read.
+  const rules = ['SuppliedEmail', 'SuppliedName'].map((field) => fake('Case', field));
+
+  it('is given one name on each of the cases and the emails they sent, everything asked for', () => {
+    const engine = new AnonymizationEngine(undefined, 'k'.repeat(64), true);
+    const [first, again] = engine.anonymize(cases, rules);
+    const [email] = engine.anonymize(
+      [{ Id: '02s000000000001AAA', FromName: 'Zoe', FromAddress: 'zoe.bell@mail.example' }],
+      [fake('EmailMessage', 'FromAddress'), fake('EmailMessage', 'FromName')],
+    );
+
+    expect(first.SuppliedName).toMatch(/^fake_[0-9a-f]{8}$/);
+    expect([again.SuppliedName, email.FromName]).toEqual([first.SuppliedName, first.SuppliedName]);
+    const [none] = engine.anonymize(
+      [{ ...cases[0], SuppliedName: 'Zoe', SuppliedEmail: null }],
+      [rules[1]],
+    );
+    expect(none.SuppliedName).not.toBe(first.SuppliedName);
+  });
+
+  it('is given one name a record by a template of rules, as before', () => {
+    const engine = new AnonymizationEngine(undefined, 'k'.repeat(64));
+    const [first, again] = engine.anonymize(cases, rules);
+    expect(again.SuppliedName).not.toBe(first.SuppliedName);
+  });
+});

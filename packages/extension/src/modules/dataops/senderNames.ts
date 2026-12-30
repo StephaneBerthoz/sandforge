@@ -12,8 +12,15 @@
  * `acme.example` is an office. In doubt, no: the name is then looked for in
  * the texts about its own message alone, and the run says how many are.
  *
- * Pure: folded words and an address in, a yes or a no out.
+ * And the made-up name they take, one for each address (`madeUpSender`).
+ *
+ * Pure: folded words and an address in, a yes, a no or a name out.
  */
+
+import type { AutopilotAnonymizationRule } from '@sandforge/shared';
+
+import { type AddressBook, addressesOf } from '../../core/common/contactPointLists.js';
+import { addressOfASender } from './everyPersonalField.js';
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 
@@ -112,4 +119,28 @@ export function isNamedByTheirAddress(
   return (
     joined.some((both) => words.includes(both)) || (holds(first, firsts) && holds(last, lasts))
   );
+}
+
+/**
+ * The made-up name of whoever wrote in from an address, `fake_` and eight hex
+ * digits drawn from it: the same on every message from it, whatever name each
+ * gave. Drawn for each record, one person who sent ten emails read as ten.
+ * Undefined where no address was given.
+ *
+ * @param book - The run's addresses, whose key it is drawn with.
+ */
+export function madeUpSender(
+  address: unknown,
+  book: Pick<AddressBook, 'drawn'>,
+): string | undefined {
+  const [from] = typeof address === 'string' ? addressesOf(address) : [];
+  return from === undefined ? undefined : book.drawn(from).split('@')[0];
+}
+
+/** The field of that address, as a rule of a run in the mode `everything` carries it: nothing for any other name. */
+export function nameOfAddressRule(
+  fieldName: string,
+): Pick<AutopilotAnonymizationRule, 'nameOfAddress'> {
+  const nameOfAddress = addressOfASender(fieldName);
+  return nameOfAddress === undefined ? {} : { nameOfAddress };
 }

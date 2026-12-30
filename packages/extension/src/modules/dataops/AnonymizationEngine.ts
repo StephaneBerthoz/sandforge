@@ -21,9 +21,10 @@ import {
   PersonaRegistry,
 } from '../autopilot/SmartAnonymizer.js';
 import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
-import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
+import { addressOfASender, namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
 import { ownNamesOf } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
+import { madeUpSender } from './senderNames.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
 import type { RuleOnItsField } from './fieldTakes.js';
@@ -329,13 +330,15 @@ export class AnonymizationEngine {
         // fields: it goes once they have, wherever the template lists it.
         if (rule.method === 'redact') redacted.push(rule);
         else {
-          const written = this.applyRule(
-            copy[rule.fieldApiName],
-            rule,
-            recordId,
-            lengths?.get(rule.fieldApiName),
-            names,
-          );
+          const written =
+            this.senderOver(rule, record) ??
+            this.applyRule(
+              copy[rule.fieldApiName],
+              rule,
+              recordId,
+              lengths?.get(rule.fieldApiName),
+              names,
+            );
           copy[rule.fieldApiName] = this.apartFor(rule).of(
             rule,
             record[rule.fieldApiName],
@@ -359,6 +362,22 @@ export class AnonymizationEngine {
       }
       return copy;
     });
+  }
+
+  /**
+   * What `fake` writes, in the mode `everything`, over the name of whoever
+   * wrote in from an address: the same on each record that holds it, a case's
+   * and an email's (`madeUpSender`).
+   */
+  private senderOver(
+    rule: DataOpsAnonymizationRule,
+    record: Readonly<Record<string, unknown>>,
+  ): string | undefined {
+    const beside = addressOfASender(rule.fieldApiName);
+    if (!this.everything || rule.method !== 'fake' || beside === undefined) return undefined;
+    const held = record[rule.fieldApiName];
+    if (held === null || held === undefined || held === '') return undefined;
+    return madeUpSender(record[beside], this.registryFor(rule).addresses);
   }
 
   /** Whether the record anonymized now is one whose own turn comes later: {@link anonymizeAhead}. */
