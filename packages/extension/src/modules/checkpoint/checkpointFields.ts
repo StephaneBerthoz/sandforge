@@ -577,9 +577,11 @@ function isSetByTheOrg(objectApiName: string, field: string): boolean {
 /**
  * The fields of a snapshot a comparison with the org reads: its values, less
  * the stamps, the person flag and a file's witnesses, less those another of
- * its fields speaks for or the org alone sets, and less the fields its owner
- * chose not to compare — those an automation sets again on every save would
- * otherwise keep every rewind partial.
+ * its fields speaks for, the org alone sets or it copies from another — the
+ * sender of an email, refused beside the one it is copied from, and sent back
+ * for one its owner set aside —, and less the fields its owner chose not to
+ * compare — those an automation sets again on every save would otherwise keep
+ * every rewind partial.
  */
 export function comparedFields(
   objectApiName: string,
@@ -592,6 +594,7 @@ export function comparedFields(
     (field) =>
       isValueColumn(objectApiName, field) &&
       !isSetByTheOrg(objectApiName, field) &&
+      !isCopiedByThePlatform(objectApiName, field) &&
       !spokenFor.has(field.toLowerCase()) &&
       !ignored.has(field.toLowerCase()),
   );
@@ -638,11 +641,7 @@ export function insertFieldsFrom(
   described: CheckpointDescribe,
 ): InsertFields {
   const byName = fieldsByName(described);
-  // One the platform copies from another of the record comes back with it: sent,
-  // the sender of an email received was refused, as no value of its field's list.
-  const settable = (field: string): boolean =>
-    byName.get(field.toLowerCase())?.createable === true &&
-    !isCopiedByThePlatform(objectApiName, field);
+  const settable = (field: string): boolean => byName.get(field.toLowerCase())?.createable === true;
   const standIns = new Map(
     [...standInFields(objectApiName, snapshotFields, ignoredFields)].filter(([, field]) =>
       settable(field),

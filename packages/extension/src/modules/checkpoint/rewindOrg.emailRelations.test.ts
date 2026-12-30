@@ -14,6 +14,7 @@ import {
   undone,
 } from '../../test/rewindTestOrg.js';
 import {
+  EMAIL,
   EMAIL_OBJECTS,
   RELATION,
   EmailOrg,
@@ -88,5 +89,35 @@ describe('the relations of an email, which say neither when they were last chang
     expect(resultOf(outcome).status).toBe('success');
     expect(JSON.stringify(outcome)).not.toContain('could not be read');
     expect(t.org.all(RELATION)).toHaveLength(3);
+  });
+});
+
+describe('the sender of an email, which Salesforce copies into a field of its own', () => {
+  it('is given back in FromAddress alone: sent beside it, the copy was refused and the rewind failed', async () => {
+    const sender = (address: string) => ({ FromAddress: address, ValidatedFromAddress: address });
+    const t = await taken(
+      (org) => {
+        anEmail(org);
+        org.edit(EMAIL, email(1), sender('desk@example.com'), COLLEAGUE);
+      },
+      new EmailOrg(),
+      EMAIL_OBJECTS,
+    );
+    clock.now = SINCE;
+    t.org.edit(EMAIL, email(1), sender('late@example.com'), COLLEAGUE);
+    t.org.refuseValue.set('ValidatedFromAddress', {
+      value: 'desk@example.com',
+      statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+      message: 'bad value for restricted picklist field: desk@example.com',
+    });
+
+    const result = resultOf(await rewound(t, (await previewed(t)).previewId));
+
+    expect(result.status).toBe('success');
+    const [held] = t.org.all(EMAIL);
+    expect(held.FromAddress).toBe('desk@example.com');
+    expect(t.org.updates.flatMap(({ records }) => records)).toEqual([
+      { Id: email(1), FromAddress: 'desk@example.com' },
+    ]);
   });
 });

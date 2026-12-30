@@ -512,6 +512,18 @@ describe('comparedFields', () => {
     expect(comparedFields('Line__c', snapshot, [])).toEqual(['Subject', 'ActivityId']);
   });
 
+  it('compares no copy of an email’s sender, which Salesforce writes itself from FromAddress', () => {
+    const snapshot = [...SNAPSHOT_STAMPS, 'FromAddress', 'ValidatedFromAddress'];
+
+    expect(comparedFields('EmailMessage', snapshot, [])).toEqual(['FromAddress']);
+    // Nor does it come back for a sender its owner stopped comparing.
+    expect(comparedFields('EmailMessage', snapshot, ['EmailMessage.FromAddress'])).toEqual([]);
+    expect(comparedFields('Line__c', snapshot, [])).toEqual([
+      'FromAddress',
+      'ValidatedFromAddress',
+    ]);
+  });
+
   it('compares the total price of a product whose snapshot holds no unit price', () => {
     expect(comparedFields('OpportunityLineItem', ['Id', 'TotalPrice'], [])).toEqual(['TotalPrice']);
   });

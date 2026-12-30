@@ -60,6 +60,9 @@ export class EmailOrg extends RewindTestOrg {
           ...STAMP_FIELDS,
           writable('Subject'),
           ...ADDRESSES.map((name) => writable(name)),
+          // The copy of the sender Salesforce writes itself, a restricted
+          // picklist by its describe, which says an update may set it.
+          writable('ValidatedFromAddress', 'picklist', { restrictedPicklist: true }),
           lookup('ParentId', ['Case'], { updateable: false }),
           lookup('RelatedToId', ['Case', 'Opportunity']),
           lookup('ActivityId', ['Task'], { updateable: false }),
