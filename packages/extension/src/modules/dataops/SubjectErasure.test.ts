@@ -494,7 +494,13 @@ describe('runErasure', () => {
     expect(result.counts).toEqual({
       done: 1,
       failed: 1,
-      errors: [{ objectApiName: 'Contact', message: 'DELETE_FAILED: associated with cases' }],
+      errors: [
+        {
+          objectApiName: 'Contact',
+          recordId: '003000000000002AAA',
+          message: 'DELETE_FAILED: associated with cases',
+        },
+      ],
     });
   });
 

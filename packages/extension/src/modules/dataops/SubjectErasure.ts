@@ -23,14 +23,10 @@ import { copiesErased } from './erasedCopies.js';
 import { erasingAnotherWay } from './erasureRefused.js';
 import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
+import { deleteMeets } from '../../core/removal/refusingCascades.js';
+import { deletePlanSaid, planDelete } from './deleteBlockers.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
-import {
-  countRelated,
-  deleteRecords,
-  readRecordsById,
-  updateRecords,
-  workedObjects,
-} from './RecordRemoval.js';
+import { deleteRecords, readRecordsById, updateRecords, workedObjects } from './RecordRemoval.js';
 import {
   choicesLeftOf,
   detectPersonalData,
@@ -139,12 +135,46 @@ async function prepareAnonymization(
   };
 }
 
+/** The records of one object an erasure is asked to act on, and the object's describe. */
+interface DescribedTarget {
+  target: ErasureTarget;
+  object: DescribedObject;
+}
+
+/**
+ * The objects a delete names, those whose records keep another's from being
+ * deleted before it: a case and its contact, both found, went contact first,
+ * which the org refused for the case the same erasure then deleted. Two that
+ * hold each other keep the order they were named in.
+ */
+function blockersFirst(targets: readonly DescribedTarget[]): DescribedTarget[] {
+  const ordered: DescribedTarget[] = [];
+  const reached = new Set<DescribedTarget>();
+  const place = (one: DescribedTarget): void => {
+    if (reached.has(one)) return;
+    reached.add(one);
+    for (const other of targets) {
+      const holds = (one.object.childRelationships ?? []).some(
+        (r) =>
+          r.childSObject === other.object.name &&
+          deleteMeets(r, one.object.name).refusal !== undefined,
+      );
+      if (holds) place(other);
+    }
+    ordered.push(one);
+  };
+  targets.forEach(place);
+  return ordered;
+}
+
 /**
  * Plan an erasure: per object, what an anonymizing run would overwrite and
  * how, or what a delete would take with it. Nothing is written.
  *
  * An object the connected user may not update — or delete — is planned as
- * refused, and the run leaves it alone.
+ * refused, and the run leaves it alone. A delete says which records keep some
+ * of those it names in the org (`planDelete`), and takes the ones it names
+ * itself first.
  *
  * In place, the fields the org classifies as personal in Setup are
  * overwritten as those the detector names (`readOrgClassification`, one
@@ -173,10 +203,18 @@ export async function prepareErasure(
           targets.map((t) => t.objectApiName),
         )
       : undefined;
+  const described: DescribedTarget[] = [];
   for (const target of targets) {
-    const object = describedObjectSchema.parse(
-      await conn.describe(assertSoqlIdentifier(target.objectApiName)),
-    );
+    described.push({
+      target,
+      object: describedObjectSchema.parse(
+        await conn.describe(assertSoqlIdentifier(target.objectApiName)),
+      ),
+    });
+  }
+  /** Per object, the records the delete takes before those it plans next. */
+  const before = new Map<string, readonly string[]>();
+  for (const { target, object } of mode === 'delete' ? blockersFirst(described) : described) {
     const refusedPlan = (refused: string): PreparedErasure => ({
       objectApiName: object.name,
       plan: { objectApiName: object.name, label: object.label, records: 0, refused },
@@ -220,7 +258,8 @@ export async function prepareErasure(
       continue;
     }
     worked ??= await workedObjects(conn);
-    const related = await countRelated(conn, object, target.ids, worked);
+    const planned = await planDelete(conn, object, target.ids, worked, before);
+    before.set(object.name, target.ids);
     prepared.push({
       objectApiName: object.name,
       ids: [...target.ids],
@@ -228,8 +267,7 @@ export async function prepareErasure(
         objectApiName: object.name,
         label: object.label,
         records: target.ids.length,
-        related: related.related,
-        uncounted: related.uncounted,
+        ...deletePlanSaid(planned),
       },
     });
   }

@@ -79,6 +79,7 @@ import {
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
+import { alwaysRefused } from '../../core/removal/refusingCascades.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
 import {
   QUOTE_OBJECT,
@@ -5512,7 +5513,9 @@ class DependentsCheck {
         .map((r) => ({
           childSObject: r.childSObject,
           field: r.field,
-          restricted: r.cascadeDelete !== true,
+          // Flagged both ways, an entitlement keeps its account all the same.
+          restricted:
+            r.cascadeDelete !== true || alwaysRefused(r.childSObject, r.field, objectApiName),
           ...(persons && r.childSObject === 'Contact' && r.field === 'AccountId'
             ? { personContacts: true as const }
             : {}),

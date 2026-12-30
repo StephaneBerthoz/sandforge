@@ -2796,7 +2796,16 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   have overwritten and how, or how many related records the org would delete
   along with them, counted over the first 30 relationships that cascade to an
   object people work with; past them, or where the org would not count, the
-  objects are named as not counted, and they are deleted all the same. What is deleted
+  objects are named as not counted, and they are deleted all the same. The
+  records the org will refuse to delete are counted apart, with what keeps them
+  and what to do: an entitlement under an account, a case under an account or a
+  contact, an activated order, the customer or partner user of a contact. Those
+  that only may keep a record there — a contract under its account, an
+  opportunity closed won — are said so. **Delete these records too, before them**
+  adds what keeps them to the erasure, which deletes it first, and reviews the
+  whole again. An erasure in place deletes nothing, so nothing holds it back.
+  A record the org refuses all the same is named by its Id, with what to do and
+  the org's own words. What is deleted
   along runs none of its delete automation, and the review says so: Salesforce runs
   no flow or trigger on a record deleted with its parent (on a scratch org, a
   task deleted with its contact and contacts deleted with their account ran
@@ -2922,7 +2931,8 @@ can be:
 - **Deleted**: a review first says how many records go and how many records of
   other objects the org deletes along with them (counted per object people
   work with, as an erasure counts them; the org's own history, sharing and
-  feed rows are not), and that what is deleted along runs none of its delete
+  feed rows are not), which of them the org will refuse to delete and for which
+  records, and that what is deleted along runs none of its delete
   automation, then a confirmation armed by typing the org's name, which lists
   what the org runs as the records themselves go, then **Production Guard**.
   Deleted records go to the recycle bin. A delete is listed in Live Operations
@@ -2934,6 +2944,13 @@ Knowledge articles are not cleaned up: Salesforce deletes a version only with
 its article, every version with it, which a cleanup does not. `sandforge cleanup
 --objects Knowledge__kav` says so and exits `1`, with none counted. Delete
 the records of the run that wrote them, or delete the articles in Knowledge.
+
+`sandforge cleanup --dry-run` says the same of each object: how many of its
+records the org will refuse while others depend on them, which others, and what to
+do first. What an object named before it in `--objects` holds back is not said:
+it goes first. The dry run then exits `3`, as the cleanup would, and `--json`
+gives `blocking` and `heldBack` per object. A cleanup names each record the org
+refused by its Id (`refusedRecords`).
 
 `sandforge cleanup` asks what the panel asks of a sandbox marked **Staging** in
 the extension on the same machine, before its first delete: at a terminal the

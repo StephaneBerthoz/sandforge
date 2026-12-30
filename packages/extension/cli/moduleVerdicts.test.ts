@@ -55,6 +55,14 @@ describe("what a cleanup's dry run ends on", () => {
     ]);
   });
 
+  it('says how many of the records the org would refuse while others depend on them, and that the run exits 3', () => {
+    const held = [found[0], { ...found[1], heldBack: 1 }];
+    expect(said(cleanupVerdict(words, 'DEV', held, []))).toContainEqual(
+      'DEV would refuse 1 of the Contact records while other records depend on them, as said ' +
+        'above: a real run deletes the others and exits 3.',
+    );
+  });
+
   it('gives the line of a cleanup that deletes what it could read, and says that it exits 1 for the rest', () => {
     const some = [{ objectApiName: 'Case', found: 0, error: 'timed out' }, found[1]];
     expect(said(cleanupVerdict(words, 'DEV', some, []))).toEqual([

@@ -1,18 +1,30 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { RemovalOutcome, RemovalPlanObject, SubjectEraseMode } from '@sandforge/shared';
+import type {
+  RemovalBlocker,
+  RemovalOutcome,
+  RemovalPlanObject,
+  SubjectEraseMode,
+} from '@sandforge/shared';
 import { orgClassificationLabel } from '@sandforge/shared';
+import { Button } from '../../components/ui/Button';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 import { removalReasonText } from '../../utils/removalReason';
 import { dataOpsReasonWords, objectReasonWords } from './dataOpsRefusal';
 import { readRefusedWords } from './readRefused';
+import type { Translate } from '../../utils/refusalSentences';
 
 /** Props for {@link RemovalPlanView}. */
 export interface RemovalPlanViewProps {
   /** Overwritten in place, or deleted. */
   mode: SubjectEraseMode;
   plan: RemovalPlanObject[];
+  /**
+   * Deletes the records that keep others in the org with them, before them:
+   * offered where the page can, on the review of a person's erasure.
+   */
+  onTakeHolders?: (holders: ReadonlyArray<{ objectApiName: string; ids: string[] }>) => void;
 }
 
 /** Total records a plan acts on, the objects it leaves alone aside. */
@@ -21,12 +33,81 @@ export function plannedRecords(plan: readonly RemovalPlanObject[]): number {
 }
 
 /**
+ * The records that keep, or may keep, some of an object's from being deleted,
+ * and how to have them deleted all the same.
+ */
+const Holders: React.FC<{
+  object: RemovalPlanObject;
+  onTake: RemovalPlanViewProps['onTakeHolders'];
+}> = ({ object, onTake }) => {
+  const { t } = useTranslation();
+  const blocking = object.blocking ?? [];
+  const named = (holders: readonly RemovalBlocker[]): string =>
+    holders
+      .map((r) =>
+        t('dataops.removal.relatedRecords', {
+          count: r.records,
+          formatted: formatNumber(r.records),
+          label: r.label,
+        }),
+      )
+      .join(', ');
+  const sure = blocking.filter(({ how }) => how !== 'maybe');
+  const maybe = blocking.filter(({ how }) => how === 'maybe');
+  const heldBack = object.heldBack ?? 0;
+  // Every record the org holds back is known where each of its holders was read.
+  const counted = heldBack > 0 && sure.every(({ holds }) => holds !== undefined);
+  const taken = blocking.flatMap(({ objectApiName, ids }) =>
+    ids && ids.length > 0 ? [{ objectApiName, ids }] : [],
+  );
+  const takes = taken.reduce((sum, { ids }) => sum + ids.length, 0);
+  const deletable = blocking.some(({ how }) => how === 'refused' || how === 'maybe');
+  return (
+    <div className="flex flex-col gap-1 text-status-warning" data-testid="removal-plan-holders">
+      {sure.length > 0 && (
+        <p>
+          {counted
+            ? t('dataops.removal.heldBack', {
+                count: heldBack,
+                formatted: formatNumber(heldBack),
+                holders: named(sure),
+              })
+            : t('dataops.removal.heldBackSome', { holders: named(sure) })}
+        </p>
+      )}
+      {maybe.length > 0 && <p>{t('dataops.removal.mayHoldBack', { holders: named(maybe) })}</p>}
+      {deletable && (
+        <p>{t(onTake ? 'dataops.removal.holdersFirstHere' : 'dataops.removal.holdersFirst')}</p>
+      )}
+      {blocking.some(({ how }) => how === 'activated') && (
+        <p>{t('dataops.removal.holdersActivated')}</p>
+      )}
+      {blocking.some(({ how }) => how === 'portalUser') && (
+        <p>{t('dataops.removal.holdersPortalUser')}</p>
+      )}
+      {onTake && takes > 0 && (
+        <div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onTake(taken)}
+            data-testid="removal-plan-take-holders"
+          >
+            {t('dataops.removal.takeHolders', { count: takes, formatted: formatNumber(takes) })}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
  * What an erasure or a delete will do, object by object, before it does it:
  * the fields it overwrites and how, the ones it cannot, or what the org
- * deletes along with the records. Read from the extension's dry run, which
- * wrote nothing.
+ * deletes along with the records and what keeps some of them there. Read from
+ * the extension's dry run, which wrote nothing.
  */
-export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) => {
+export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan, onTakeHolders }) => {
   const { t } = useTranslation();
   const number = (n: number): string => formatNumber(n);
 
@@ -117,6 +198,16 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
             </>
           ) : (
             <>
+              {object.blocking && object.blocking.length > 0 && (
+                <Holders object={object} onTake={onTakeHolders} />
+              )}
+              {object.blockingUncounted && object.blockingUncounted.length > 0 && (
+                <p className="text-status-warning" data-testid="removal-plan-holders-uncounted">
+                  {t('dataops.removal.holdersUncounted', {
+                    objects: object.blockingUncounted.join(', '),
+                  })}
+                </p>
+              )}
               {object.related && object.related.length > 0 ? (
                 <p className="text-status-warning" data-testid="removal-plan-related">
                   {t('dataops.removal.related')}{' '}
@@ -131,7 +222,10 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
                     .join(', ')}
                 </p>
               ) : (
-                <p className="text-text-secondary">{t('dataops.removal.noRelated')}</p>
+                // Of records the org keeps, nothing goes along: said by what keeps them.
+                object.records > (object.heldBack ?? 0) && (
+                  <p className="text-text-secondary">{t('dataops.removal.noRelated')}</p>
+                )
               )}
               {object.uncounted && object.uncounted.length > 0 && (
                 <p className="text-text-secondary" data-testid="removal-plan-uncounted">
@@ -169,6 +263,23 @@ export function classifiedLeft(plan: readonly RemovalPlanObject[] | undefined): 
   return (plan ?? []).reduce((sum, object) => sum + (object.hiddenClassified?.length ?? 0), 0);
 }
 
+/** The code of a delete the org refused for what depends on the record, or by its automation. */
+const ORG_KEPT = /^DELETE_FAILED\b/;
+
+/**
+ * One record left, named by its Id, and why: in the interface language where
+ * SandForge wrote it, or the org's own words, given as the org's.
+ */
+function refusedRecordText(error: RemovalOutcome['errors'][number], t: Translate): string {
+  const record = [error.objectApiName, error.recordId].filter(Boolean).join(' ');
+  const known = dataOpsReasonWords(error.message, t) ?? readRefusedWords(error.message, t);
+  if (known !== undefined) return `${record}: ${known}`;
+  const said = removalReasonText(error.message, t);
+  return said === error.message
+    ? t('dataops.removal.orgAnswered', { record, said })
+    : `${record}: ${said}`;
+}
+
 /** What an erasure or a delete did, and what the org said about the records it refused. */
 export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, outcome, plan }) => {
   const { t } = useTranslation();
@@ -177,6 +288,8 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
   const choices = (mode === 'anonymize' ? (plan ?? []) : []).flatMap((object) =>
     (object.optOuts ?? []).map((field) => `${object.label}: ${field.label}`),
   );
+  // The org kept a record it was asked to delete: for what depends on it, or by its automation.
+  const kept = mode === 'delete' && outcome.errors.some(({ message }) => ORG_KEPT.test(message));
   const card = useOutcomeFocus<HTMLDivElement>(outcome);
   return (
     <div
@@ -207,18 +320,18 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
           {t('dataops.removal.optOuts', { fields: choices.join(', ') })}
         </p>
       )}
+      {kept && (
+        <p className="text-text-primary" data-testid="removal-outcome-kept">
+          {t('dataops.removal.keptByOrg')}
+        </p>
+      )}
       {outcome.errors.length > 0 && (
         <ul
           className="flex flex-col gap-0.5 text-text-secondary"
           data-testid="removal-outcome-errors"
         >
           {outcome.errors.map((error, index) => (
-            <li key={`${error.objectApiName}-${index}`}>
-              {error.objectApiName}:{' '}
-              {dataOpsReasonWords(error.message, t) ??
-                readRefusedWords(error.message, t) ??
-                removalReasonText(error.message, t)}
-            </li>
+            <li key={`${error.objectApiName}-${index}`}>{refusedRecordText(error, t)}</li>
           ))}
         </ul>
       )}

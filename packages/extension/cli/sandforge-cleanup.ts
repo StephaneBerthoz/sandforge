@@ -34,6 +34,14 @@
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { queryAllPages } from '../src/modules/forge/queryAllPages.js';
+import {
+  heldLines,
+  heldRecords,
+  refusedLines,
+  type HeldRecords,
+  type RefusedRecord,
+} from './cleanupHolders.js';
+import { orgSession } from '../src/modules/dataops/RecordRemoval.js';
 import { elapsedSince } from './elapsedSince.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
@@ -153,8 +161,9 @@ Options:
   --max <n>             Max records to delete per object (default: 200).
                         Past it, the rest is left, named per object, and the
                         cleanup exits 3: run it again, or give a higher --max.
-  --dry-run             Print counts and what the target runs as they would
-                        go, don't delete.
+  --dry-run             Print counts, the records that would keep some of them
+                        from being deleted and what to do about those, and
+                        what the target runs as they would go, don't delete.
 ${dataOpsAutomationHelp('deleted', '--dry-run')}  --accept-staging      delete although the target is a sandbox marked
                         Staging in the extension on this machine, which may
                         hold real data. Without it the cleanup asks for the
@@ -196,7 +205,8 @@ refused among them —, or its session ended before it deleted anything
 (SESSION_REFUSED, said before the others); 2 a bad command line; 3 the target
 refused to delete some of the records found, some were kept for a record that
 stays, or an object holds more than --max of them, the rest left (with
---dry-run too).
+--dry-run too, which reads what the target is sure to refuse: an account with
+an entitlement, a contact with cases).
 `;
 
 /** What the line reads. */
@@ -356,7 +366,7 @@ export function cleanupSoql(
 }
 
 /** What became of one object, as `--json` says it. */
-export interface CleanupObject {
+export interface CleanupObject extends HeldRecords {
   objectApiName: string;
   /** The records the query found. */
   found: number;
@@ -370,6 +380,8 @@ export interface CleanupObject {
   kept?: number;
   /** The first reasons the target gave for them, and why the others were kept. */
   reasons?: string[];
+  /** Each of them, by its Id, with the reason the target gave. */
+  refusedRecords?: RefusedRecord[];
   /** The target has no such object: passed over. */
   notPresent?: true;
   /** It holds more than `--max` of them: the rest is left. */
@@ -406,7 +418,7 @@ const MAX_REASONS = 3;
 /** One delete's answer, as jsforce gives it. */
 type DeleteAnswer = {
   success: boolean;
-  errors?: Array<{ message?: string; statusCode?: string } | string>;
+  errors?: Array<{ statusCode?: string; message?: string } | string>;
 };
 
 /** Whether the record stays as someone changed it between two sends of its delete. */
@@ -419,27 +431,27 @@ function leftAsChanged({ success, errors }: DeleteAnswer): boolean {
   );
 }
 
-/** The reasons the target gave for the deletes it refused, each once, the first few. */
-function reasonsOf(answers: readonly DeleteAnswer[]): string[] {
-  const reasons = new Set<string>();
-  for (const answer of answers) {
-    if (answer.success) continue;
-    for (const error of answer.errors ?? []) {
-      reasons.add(typeof error === 'string' ? error : refusalWords(error.message ?? 'refused'));
-    }
-  }
-  return [...reasons].slice(0, MAX_REASONS);
+/** What the target said of a record it refused to delete: its answers come in the order sent. */
+function refusedRecord(id: string, answer: DeleteAnswer): RefusedRecord {
+  const error = answer.errors?.[0];
+  if (error === undefined || typeof error === 'string') return { id, reason: error ?? 'refused' };
+  return {
+    id,
+    ...(error.statusCode !== undefined ? { code: error.statusCode } : {}),
+    reason: refusalWords(error.message ?? 'refused'),
+  };
 }
 
 /**
  * The exit code of a cleanup, from what became of its objects: an object that
- * could not be read or deleted is a failure, deletes the target refused, and
- * records kept for one that stays, leave records behind. Exported so it can be
- * tested.
+ * could not be read or deleted is a failure, deletes the target refused — or,
+ * read by a dry run, is sure to refuse —, and records kept for one that stays,
+ * leave records behind. Exported so it can be tested.
  */
 export function cleanupExitCode(objects: readonly CleanupObject[]): number {
   if (objects.some((o) => o.error !== undefined)) return FAILED_EXIT;
-  if (objects.some((o) => o.failed + (o.kept ?? 0) > 0 || o.pastMax === true)) {
+  const left = ({ failed, kept = 0, heldBack = 0 }: CleanupObject) => failed + kept + heldBack;
+  if (objects.some((o) => left(o) > 0 || o.pastMax === true)) {
     return RECORDS_LEFT_EXIT;
   }
   return 0;
@@ -547,6 +559,20 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       }
       outcome.error = msg;
       say(`  ${objectName.padEnd(40)} ERROR: ${msg.slice(0, 200)}`);
+    }
+  }
+
+  // What keeps some of them there, on a dry run: a real one names the records
+  // the target refused, and asks nothing beforehand. A dry run counted an
+  // account the target refuses for its entitlement as one it would delete.
+  if (args.dryRun && found.size > 0) {
+    const held = await heldRecords(orgSession(conn, 'cleanup'), found);
+    for (const outcome of objects) {
+      const what = held.get(outcome.objectApiName);
+      if (what === undefined) continue;
+      Object.assign(outcome, what);
+      say(`  ${outcome.objectApiName.padEnd(40)} what depends on them:`);
+      for (const line of heldLines(outcome.objectApiName, what, args.target)) say(line);
     }
   }
 
@@ -696,7 +722,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     ids: string[],
     outcome: CleanupObject,
   ): Promise<void> {
-    const refused: DeleteAnswer[] = [];
+    const refused: RefusedRecord[] = [];
     const held = new Set<string>();
     for (let at = 0; at < ids.length && outcome.error === undefined; at += DELETES_PER_CALL) {
       const next = ids.slice(at, at + DELETES_PER_CALL);
@@ -711,10 +737,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         const call = { doing: 'delete', objectApiName: objectName, rows: part.length } as const;
         const answer = await (callsOut ? callsOut.through(call, send) : send());
         const answers = (Array.isArray(answer) ? answer : [answer]) as DeleteAnswer[];
-        for (const each of answers) {
+        answers.forEach((each, i) => {
           if (each.success) outcome.deleted++;
-          else refused.push(each);
-        }
+          else refused.push(refusedRecord(part[i], each));
+        });
         await above.leave(
           objectName,
           part.filter((_, index) => answers[index] && leftAsChanged(answers[index])),
@@ -730,13 +756,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     outcome.failed = refused.length;
     held.delete('');
-    const reasons = [...reasonsOf(refused), ...held];
-    if (reasons.length > 0) outcome.reasons = reasons;
+    const reasons = [...new Set(refused.map(({ reason }) => reason))].slice(0, MAX_REASONS);
+    if (refused.length > 0) outcome.refusedRecords = refused;
+    if (reasons.length + held.size > 0) outcome.reasons = [...reasons, ...held];
     const failTag =
       (outcome.failed > 0 ? `  (${outcome.failed} failed)` : '') +
       (outcome.kept !== undefined ? `  (${outcome.kept} kept)` : '');
     say(`  ${objectName.padEnd(40)} ${ids.length}  deleted ${outcome.deleted}${failTag}`);
-    for (const reason of reasons) say(`      ${reason.slice(0, 200)}`);
+    for (const line of refusedLines(refused, MAX_REASONS)) say(line);
+    for (const reason of held) say(`      ${reason.slice(0, 200)}`);
     // The run did not do what it was asked: the line names it, and it exits 1.
     if (outcome.error !== undefined) say(`      ERROR: ${outcome.error}`);
   }

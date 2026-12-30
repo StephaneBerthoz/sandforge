@@ -200,7 +200,15 @@ describe('record removal', () => {
     expect(destroy).toHaveBeenCalledTimes(2);
     expect(counts.done).toBe(RECORDS_PER_CALL);
     expect(counts.failed).toBe(2);
-    expect(counts.errors[0]).toEqual({ objectApiName: 'Contact', message: 'ENTITY_IS_DELETED' });
+    // The org's answer to a refused row names no record: the one sent in its place is named.
+    expect(counts.errors).toEqual([
+      { objectApiName: 'Contact', message: 'ENTITY_IS_DELETED', recordId: contactIds(1)[0] },
+      {
+        objectApiName: 'Contact',
+        message: 'ENTITY_IS_DELETED',
+        recordId: contactIds(RECORDS_PER_CALL + 1)[RECORDS_PER_CALL],
+      },
+    ]);
   });
 
   it('counts deleted a record the org says is gone, as a copy of an event goes with it', async () => {
@@ -298,6 +306,7 @@ describe('record removal', () => {
     expect(counts.errors).toEqual([
       {
         objectApiName: 'Contact',
+        recordId: '003000000000001AAA',
         message:
           'FIELD_CUSTOM_VALIDATION_EXCEPTION: The phone is not valid. Ask Mrs Quokka. [Phone]',
       },

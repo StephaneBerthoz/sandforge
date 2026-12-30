@@ -1090,6 +1090,14 @@ describe('sandforge-empty: what a count leaves out, said', () => {
           ],
           blocking: { records: 1 },
         },
+        {
+          objectApiName: 'Contract',
+          records: { records: 2 },
+          via: [
+            { field: 'AccountId', parent: 'Account', emptied: 'Account', records: { records: 2 } },
+          ],
+          mayRefuse: true,
+        },
       ],
       blockers: [
         {
@@ -1106,6 +1114,10 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     expect(said).toMatch(/ {2}Account {34}\d+, 2 kept by what blocks them, which stay/);
     expect(said).toContain(
       'Opportunity                              1  (AccountId → Account); 1 more block the delete and stay',
+    );
+    expect(said).toContain(
+      '2  (AccountId → Account); the org may refuse the delete of what they hang from instead: ' +
+        'name Contract too, and they go first',
     );
     expect(said).toContain('they stay, and so do the records they name');
     expect(said).toContain('  Opportunity.AccountId → Account: 1, keeping 1 Account');

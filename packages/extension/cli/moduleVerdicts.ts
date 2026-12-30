@@ -48,6 +48,8 @@ export interface CleanupFound {
   error?: string;
   /** The object holds more records than `--max` lets it delete. */
   pastMax?: true;
+  /** The records of it the org is sure to refuse, for others that depend on them. */
+  heldBack?: number;
 }
 
 /**
@@ -65,7 +67,16 @@ export function cleanupVerdict(
   const unread = objects.filter((object) => object.error !== undefined);
   const past = objects.filter((object) => object.pastMax === true);
   const none = objects.every((object) => object.found === 0);
+  const held = objects.filter((object) => (object.heldBack ?? 0) > 0);
   const notes = [
+    ...(held.length > 0
+      ? [
+          `${target} would refuse ${held
+            .map((each) => `${each.heldBack} of the ${each.objectApiName} records`)
+            .join(', ')} while other records depend on them, as said above: a real run deletes ` +
+            'the others and exits 3.',
+        ]
+      : []),
     // The cleanup goes on past an object it cannot read, and exits on it.
     ...(unread.length > 0
       ? [

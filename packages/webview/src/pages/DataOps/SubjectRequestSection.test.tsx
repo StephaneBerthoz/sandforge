@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import type { MutedAutomation, SubjectSearchResult } from '@sandforge/shared';
-import { SubjectRequestSection, erasedHolding, selectedRecords } from './SubjectRequestSection';
+import {
+  SubjectRequestSection,
+  erasedHolding,
+  selectedRecords,
+  withHolders,
+} from './SubjectRequestSection';
 
 /* ------------------------------------------------------------------ */
 /* Bridge hooks                                                        */
@@ -234,6 +239,75 @@ describe('SubjectRequestSection', () => {
       records: [{ objectApiName: 'Contact', ids: ['003000000000002AAA'] }],
       dryRun: true,
     });
+  });
+
+  it('takes what keeps a record there with it when asked, and reviews the whole again', () => {
+    states['dataops:dsr:search'].data = found;
+    states.review.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: true,
+      plan: [
+        {
+          objectApiName: 'Contact',
+          label: 'Contact',
+          records: 2,
+          related: [],
+          uncounted: [],
+          blocking: [
+            {
+              objectApiName: 'Case',
+              label: 'Case',
+              records: 1,
+              how: 'refused',
+              holds: 1,
+              ids: ['500000000000001AAA'],
+            },
+          ],
+          heldBack: 1,
+        },
+      ],
+    };
+    section();
+    fireEvent.click(screen.getByTestId('dsr-mode-delete'));
+    states.review.mutate.mockClear();
+    fireEvent.click(screen.getByTestId('removal-plan-take-holders'));
+
+    const contacts = {
+      objectApiName: 'Contact',
+      ids: ['003000000000001AAA', '003000000000002AAA'],
+    };
+    expect(states.review.mutate).toHaveBeenLastCalledWith({
+      orgId: 'org-1',
+      requestId: REQUEST,
+      mode: 'delete',
+      records: [contacts, { objectApiName: 'Case', ids: ['500000000000001AAA'] }],
+      dryRun: true,
+    });
+
+    // A record unticked since takes back what kept it: the next review asks for the ticked alone.
+    fireEvent.click(screen.getByTestId('dsr-select-003000000000002AAA'));
+    fireEvent.click(screen.getByTestId('dsr-review-btn'));
+    expect(states.review.mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+      }),
+    );
+  });
+
+  it('names each object of an erasure once, whatever it holds twice', () => {
+    expect(
+      withHolders(
+        [{ objectApiName: 'Case', ids: ['a'] }],
+        [
+          { objectApiName: 'Case', ids: ['a', 'b'] },
+          { objectApiName: 'Order', ids: ['c'] },
+        ],
+      ),
+    ).toEqual([
+      { objectApiName: 'Case', ids: ['a', 'b'] },
+      { objectApiName: 'Order', ids: ['c'] },
+    ]);
   });
 
   it('erases only once the plan is shown and the confirmation typed', () => {

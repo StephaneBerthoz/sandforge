@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -178,6 +178,122 @@ describe('RemovalPlanView', () => {
     expect(screen.queryByTestId('removal-plan-along-automation')).toBeNull();
   });
 
+  const entitlement = {
+    objectApiName: 'Entitlement',
+    label: 'Entitlement',
+    records: 1,
+    how: 'refused' as const,
+    holds: 1,
+    ids: ['550000000000001AAA'],
+  };
+
+  it('says which records the org refuses to delete, for what, and that nothing goes along with them', () => {
+    render(
+      <RemovalPlanView
+        mode="delete"
+        plan={[
+          {
+            objectApiName: 'Account',
+            label: 'Account',
+            records: 1,
+            related: [],
+            uncounted: [],
+            blocking: [entitlement],
+            heldBack: 1,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('removal-plan-holders').textContent).toBe(
+      'The org refuses to delete 1 of them while these records depend on it: Entitlement: ' +
+        '1 record.Delete these records first in Salesforce, then review again.',
+    );
+    expect(screen.queryByTestId('removal-plan-take-holders')).toBeNull();
+    expect(screen.getByTestId('removal-plan-Account').textContent).not.toContain(
+      'Nothing else is deleted',
+    );
+  });
+
+  it('offers, where the page can, to delete first the records that keep others there', () => {
+    const onTakeHolders = vi.fn();
+    render(
+      <RemovalPlanView
+        mode="delete"
+        plan={[
+          {
+            objectApiName: 'Account',
+            label: 'Account',
+            records: 3,
+            related: [{ objectApiName: 'Contact', label: 'Contact', records: 2 }],
+            uncounted: [],
+            blocking: [
+              entitlement,
+              {
+                objectApiName: 'Contract',
+                label: 'Contract',
+                records: 2,
+                how: 'maybe',
+                ids: ['800000000000001AAA', '800000000000002AAA'],
+              },
+            ],
+            heldBack: 1,
+          },
+        ]}
+        onTakeHolders={onTakeHolders}
+      />,
+    );
+
+    const said = screen.getByTestId('removal-plan-holders').textContent;
+    expect(said).toContain('may keep some of them from being deleted');
+    expect(said).toContain('Contract: 2 records');
+    expect(said).toContain('Delete them first, here or in Salesforce, then review again.');
+    expect(screen.getByTestId('removal-plan-related').textContent).toContain('Contact: 2 records');
+    const take = screen.getByTestId('removal-plan-take-holders');
+    expect(take.textContent).toBe('Delete these 3 records too, before them');
+    fireEvent.click(take);
+    expect(onTakeHolders).toHaveBeenCalledWith([
+      { objectApiName: 'Entitlement', ids: ['550000000000001AAA'] },
+      { objectApiName: 'Contract', ids: ['800000000000001AAA', '800000000000002AAA'] },
+    ]);
+  });
+
+  it('sends an activated order back to Draft and a portal user to Salesforce, neither offered for a delete', () => {
+    render(
+      <RemovalPlanView
+        mode="delete"
+        plan={[
+          {
+            objectApiName: 'Contact',
+            label: 'Contact',
+            records: 4,
+            related: [],
+            uncounted: [],
+            blocking: [
+              { objectApiName: 'Order', label: 'Order', records: 1, how: 'activated' },
+              { objectApiName: 'User', label: 'User', records: 1, how: 'portalUser' },
+            ],
+            blockingUncounted: ['Case'],
+          },
+        ]}
+        onTakeHolders={vi.fn()}
+      />,
+    );
+
+    const said = screen.getByTestId('removal-plan-holders').textContent ?? '';
+    // How many are held back is not known, so no number is given.
+    expect(said).toContain(
+      'The org refuses to delete those of them these records depend on: Order: 1 record, User: 1 record.',
+    );
+    expect(said).toContain('change its status in Salesforce first');
+    expect(said).toContain('disable the customer or partner user first');
+    expect(said).not.toContain('Delete them first');
+    expect(screen.queryByTestId('removal-plan-take-holders')).toBeNull();
+    expect(screen.getByTestId('removal-plan-holders-uncounted').textContent).toBe(
+      'Not counted, and may keep some of them from being deleted: Case.',
+    );
+  });
+
   it('says why an object is left alone', () => {
     render(
       <RemovalPlanView
@@ -218,7 +334,13 @@ describe('RemovalOutcomeView', () => {
           done: 3,
           failed: 1,
           objects: [{ objectApiName: 'Contact', done: 3, failed: 1 }],
-          errors: [{ objectApiName: 'Contact', message: 'DELETE_FAILED: associated with cases' }],
+          errors: [
+            {
+              objectApiName: 'Contact',
+              recordId: '003000000000001AAA',
+              message: 'DELETE_FAILED: associated with cases',
+            },
+          ],
         }}
       />,
     );
@@ -226,9 +348,63 @@ describe('RemovalOutcomeView', () => {
     expect(screen.getByRole('status').textContent).toContain(
       '3 records deleted. 1 refused by the org, and left as it was.',
     );
-    expect(screen.getByTestId('removal-outcome-errors').textContent).toBe(
-      'Contact: DELETE_FAILED: associated with cases',
+    expect(screen.getByTestId('removal-outcome-kept').textContent).toBe(
+      'Why the org keeps these: other records still depend on them, or one of its triggers or ' +
+        'Flows refused. Review again: the records that keep them are named there, to delete first.',
     );
+    expect(screen.getByTestId('removal-outcome-errors').textContent).toBe(
+      'Contact 003000000000001AAA: the org answered “DELETE_FAILED: associated with cases”',
+    );
+  });
+
+  it('says what to do about a refused record in the page’s language, before the org’s words', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <RemovalOutcomeView
+          mode="delete"
+          outcome={{
+            status: 'failure',
+            done: 0,
+            failed: 1,
+            objects: [{ objectApiName: 'Account', done: 0, failed: 1 }],
+            errors: [
+              {
+                objectApiName: 'Account',
+                recordId: '001000000000001AAA',
+                message: 'DELETE_FAILED: associated with the following entitlements',
+              },
+            ],
+          }}
+        />,
+      );
+      expect(screen.getByTestId('removal-outcome-kept').textContent).toContain(
+        "d'autres enregistrements en dépendent encore",
+      );
+      expect(screen.getByTestId('removal-outcome-errors').textContent).toBe(
+        "Account 001000000000001AAA : l'org a répondu « DELETE_FAILED: associated with the " +
+          'following entitlements »',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('gives no reason to delete anything first for a refusal of another kind', () => {
+    render(
+      <RemovalOutcomeView
+        mode="delete"
+        outcome={{
+          status: 'failure',
+          done: 0,
+          failed: 1,
+          objects: [{ objectApiName: 'Contact', done: 0, failed: 1 }],
+          errors: [{ objectApiName: 'Contact', message: 'UNABLE_TO_LOCK_ROW: try later' }],
+        }}
+      />,
+    );
+    expect(screen.queryByTestId('removal-outcome-kept')).toBeNull();
   });
 
   it('says in the interface language which field an erasure left a value in', async () => {

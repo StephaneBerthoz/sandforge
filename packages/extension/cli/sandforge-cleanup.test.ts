@@ -56,6 +56,7 @@ import { RULE_WORDS, RULE_WORDS_SAID } from '../src/test/refusalSaid.js';
 import { tiedTargetOrg, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { callsOutIn } from '../src/modules/sync/callsOut.js';
+import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 
 const mockAskSf = vi.mocked(askSf);
 
@@ -1001,6 +1002,96 @@ describe('sandforge-cleanup', () => {
         deleted: 1,
         failed: 1,
       });
+    });
+  });
+
+  describe('of accounts an entitlement keeps there', () => {
+    const ACCOUNTS = ['001000000000001AAA', '001000000000002AAA'];
+    const ENTITLEMENT = '550000000000001AAA';
+    let realLoadOrg: typeof loadOrg;
+    let realMakeConn: typeof makeConn;
+    let printed: string[];
+    let target: MemoryRemovalOrg;
+
+    beforeEach(async () => {
+      ({ loadOrg: realLoadOrg, makeConn: realMakeConn } =
+        await vi.importActual<typeof import('./sfSession.js')>('./sfSession.js'));
+      printed = [];
+      vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+        printed.push(...String(line).split('\n'));
+      });
+      target = new MemoryRemovalOrg({
+        Account: [
+          {
+            childSObject: 'Entitlement',
+            field: 'AccountId',
+            cascadeDelete: true,
+            restrictedDelete: true,
+          },
+        ],
+        Entitlement: [],
+      });
+      for (const Id of ACCOUNTS) target.add('Account', { Id });
+      target.add('Entitlement', { Id: ENTITLEMENT, AccountId: ACCOUNTS[0] });
+      const conn = {
+        query: async (soql: string) => {
+          if (soql.includes(' FROM User ')) return { records: [{ Id: '005000000000001AAA' }] };
+          if (soql.includes('FROM Organization')) {
+            return { records: [{ Id: '00D000000000001AAA', IsSandbox: true }] };
+          }
+          const found = /^SELECT Id FROM (\w+) WHERE CreatedDate /.exec(soql)?.[1];
+          return found !== undefined
+            ? { records: target.all(found).map(({ Id }) => ({ Id })), done: true }
+            : target.query(soql);
+        },
+        queryMore: vi.fn(),
+        describe: (name: string) => target.describe(name),
+        describeGlobal: () => target.describeGlobal(),
+        sobject: (name: string) => ({ destroy: (ids: string[]) => target.destroy(name, ids) }),
+      };
+      vi.mocked(loadOrg).mockResolvedValue({
+        alias: 'TGT',
+        username: 'user@example.com',
+        instanceUrl: 'https://tgt.example.com',
+        accessToken: 'token',
+      });
+      vi.mocked(makeConn).mockReturnValue(conn as unknown as Connection);
+    });
+
+    afterEach(() => {
+      vi.mocked(loadOrg).mockImplementation(realLoadOrg);
+      vi.mocked(makeConn).mockImplementation(realMakeConn);
+      process.exitCode = undefined;
+    });
+
+    it('says on a dry run which the target would refuse, for what and what to do, and exits 3 as the run does', async () => {
+      // It counted both accounts as records a real run would delete, exit 0.
+      await run(argv('--objects', 'Account', '--dry-run'));
+
+      expect(process.exitCode).toBe(3);
+      expect(printed).toContain(
+        '      1 of them TGT refuses to delete while other records depend on them: Entitlement (1 record)',
+      );
+      expect(printed.some((line) => line.includes('delete these first'))).toBe(true);
+    });
+
+    it('names the refused record by its Id, says what to do, and goes through once the entitlement goes first', async () => {
+      await run(argv('--objects', 'Account', '--json'));
+
+      expect(process.exitCode).toBe(3);
+      const [account] = (JSON.parse(stdout) as { objects: CleanupObject[] }).objects;
+      expect(account).toMatchObject({
+        deleted: 1,
+        failed: 1,
+        refusedRecords: [{ id: ACCOUNTS[0], code: 'DELETE_FAILED' }],
+      });
+      process.exitCode = undefined;
+
+      await run(argv('--objects', 'Entitlement,Account', '--dry-run'));
+      expect(process.exitCode).toBeUndefined();
+      await run(argv('--objects', 'Entitlement,Account'));
+      expect(process.exitCode).toBeUndefined();
+      expect(target.all('Account')).toEqual([]);
     });
   });
 

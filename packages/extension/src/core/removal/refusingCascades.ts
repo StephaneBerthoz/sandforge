@@ -78,3 +78,74 @@ export function alwaysRefused(child: string, field: string, parent?: string): bo
       (parent === undefined || entry.parent.toLowerCase() === p),
   );
 }
+
+/**
+ * Lookups flagged both ways — `cascadeDelete` and `restrictedDelete` — whose
+ * records the org was seen to take along all the same: a price's product.
+ */
+const TAKEN_ALONG: ReadonlyArray<{ child: string; field: string; parent: string }> = [
+  { child: 'PricebookEntry', field: 'Product2Id', parent: 'Product2' },
+];
+
+/** The records of a lookup that stand in the way of their parent's delete. */
+export interface DeleteRefusal {
+  /**
+   * `refused`: the org refuses the delete while one of them is there;
+   * `activated`: it refuses it until they are set back to Draft, and refuses
+   * theirs until then too; `maybe`: its describe says that it may refuse the
+   * delete and that it may take them along, and which was not seen.
+   */
+  how: 'refused' | 'activated' | 'maybe';
+  /** Which of the lookup's records, as a condition; every one when absent. */
+  rows?: string;
+  /** Those that stand in no one's way, as a condition; none when absent. */
+  others?: string;
+}
+
+/**
+ * What the org does of the delete of a record the lookup's records name, read
+ * on its describe and on what the org was seen to refuse: takes them along,
+ * refuses it for some of them, or neither (the lookup is emptied).
+ */
+export function deleteMeets(
+  relationship: {
+    childSObject: string;
+    field: string;
+    cascadeDelete?: boolean;
+    restrictedDelete?: boolean;
+  },
+  parent: string,
+): { along: boolean; refusal?: DeleteRefusal } {
+  const { childSObject: child, field } = relationship;
+  const same = (entry: { child: string; field: string; parent: string }): boolean =>
+    entry.child.toLowerCase() === child.toLowerCase() &&
+    entry.field.toLowerCase() === field.toLowerCase() &&
+    entry.parent.toLowerCase() === parent.toLowerCase();
+  const known = REFUSING_CASCADES.find(same);
+  if (known?.refused === 'always') return { along: false, refusal: { how: 'refused' } };
+  if (known?.refused === 'pastDraft') {
+    return {
+      along: true,
+      refusal: {
+        how: 'activated',
+        rows: "StatusCode != 'Draft'",
+        others: "StatusCode = 'Draft'",
+      },
+    };
+  }
+  if (known?.rows) {
+    const { field: flag, value } = known.rows;
+    return {
+      along: true,
+      refusal: {
+        how: 'maybe',
+        rows: `${flag} = ${String(value)}`,
+        others: `${flag} = ${String(!value)}`,
+      },
+    };
+  }
+  const along = relationship.cascadeDelete === true;
+  if (relationship.restrictedDelete !== true) return { along };
+  if (!along) return { along: false, refusal: { how: 'refused' } };
+  return TAKEN_ALONG.some(same) ? { along } : { along: false, refusal: { how: 'maybe' } };
+}

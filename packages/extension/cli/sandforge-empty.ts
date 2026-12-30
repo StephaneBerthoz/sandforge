@@ -774,13 +774,18 @@ export function previewLines(target: string, answer: EmptyPreviewAnswer): string
       const blocking = along.blocking
         ? `; ${countedWords(along.blocking)} more block the delete and stay`
         : '';
+      // Flagged both ways on the org's describe, and not seen to go along.
+      const mayRefuse = along.mayRefuse
+        ? '; the org may refuse the delete of what they hang from instead: name ' +
+          `${along.objectApiName} too, and they go first`
+        : '';
       // Said where it is cut: the routes left were not counted.
       const notRead = along.routesNotRead?.length
         ? `; routes through ${along.routesNotRead.join(', ')} not read, there may be more`
         : '';
       lines.push(
         `  ${along.objectApiName.padEnd(40)} ${countedWords(along.records)}${via ? `  (${via})` : ''}` +
-          `${blocking}${notRead}`,
+          `${blocking}${mayRefuse}${notRead}`,
       );
     }
   }

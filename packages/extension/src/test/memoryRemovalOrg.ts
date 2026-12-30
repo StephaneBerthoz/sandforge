@@ -896,7 +896,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     inners: Array<ReturnType<typeof parseSoql>>,
   ): string {
     return soql.replace(
-      /\bIN\s*\(\s*(SELECT\s+(\w+)\s+FROM\s+(\w+)(?:\s+WHERE\s+[^()]+)?)\s*\)/gi,
+      /\bIN\s*\(\s*(SELECT\s+(\w+)\s+FROM\s+(\w+)(?:\s+WHERE\s+(?:[^()]|\([^()]*\))+)?)\s*\)/gi,
       (_whole, inner: string, column: string, object: string) => {
         const statement = parseSoql(inner);
         inners.push(statement);

@@ -12,6 +12,7 @@ import {
   datedByTheOrgAs,
   type WriteCondition,
 } from '../../core/common/updateUnlessChanged.js';
+import { deleteMeets } from '../../core/removal/refusingCascades.js';
 import { askedWithArchived } from './archivedActivities.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 
@@ -91,7 +92,7 @@ export const RELATED_COUNT_LIMIT = 30;
 const WIDE_OBJECT_COLUMNS = 100;
 
 /** Queries sent at once while counting related records. */
-const RELATED_COUNT_CONCURRENCY = 4;
+export const RELATED_COUNT_CONCURRENCY = 4;
 
 /** How many rejected rows are echoed back: an org repeats a handful of reasons. */
 const ERROR_SAMPLE_LIMIT = 10;
@@ -103,6 +104,9 @@ const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 export function isRecordId(value: unknown): value is string {
   return typeof value === 'string' && RECORD_ID.test(value);
 }
+
+/** The key both lengths of a record's Id share. */
+export const recordKeyOf = (id: string): string => id.slice(0, 15);
 
 /** `ids` in lists of at most `size`, quoted for an `IN (…)`. */
 export function idLists(ids: readonly string[], size: number = RECORDS_PER_CALL): string[] {
@@ -177,28 +181,50 @@ export async function inPool<T>(tasks: Array<() => Promise<T>>, limit: number): 
   return results;
 }
 
+/** A count, or a read, of the rows a statement selects. */
+type Ask = (soql: string) => Promise<{ totalSize: number; records: unknown[] }>;
+
+/** How many rows of `child` a condition selects, those of `gone` left out. */
+export async function countExcept(
+  ask: Ask,
+  child: string,
+  where: string,
+  gone: readonly string[],
+): Promise<number> {
+  const count = async (condition: string): Promise<number> =>
+    (await ask(`SELECT COUNT() FROM ${child} WHERE ${condition}`)).totalSize;
+  let rows = await count(where);
+  for (const list of rows > 0 ? idLists(gone) : []) {
+    rows -= await count(`${where} AND Id IN (${list})`);
+  }
+  return rows;
+}
+
 /**
  * The records of other objects the org deletes along with `ids`: for every
  * relationship the describe marks `cascadeDelete` to an object people work
  * with, how many of its records point at one of `ids`. An account takes its
  * contacts and opportunities with it, a contact its tasks and campaign
  * memberships — none of which the delete itself names. The tasks and events
- * the org archived go with the others, and are counted with them.
+ * the org archived go with the others, and are counted with them. Those the
+ * org refuses the delete for instead are not: `planDelete` reads them.
  *
  * @param conn - The org.
  * @param object - The describe of the object whose records are deleted.
  * @param ids - The records to delete.
  * @param worked - {@link workedObjects} of the org.
+ * @param before - Per object, the records the same act deletes before these.
  */
 export async function countRelated(
   conn: Pick<OrgSession, 'query'>,
   object: DescribedObject,
   ids: readonly string[],
   worked: ReadonlyMap<string, string>,
+  before: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Promise<RelatedRecords> {
   if (ids.length === 0) return { related: [], uncounted: [] };
   const relationships = (object.childRelationships ?? []).filter(
-    (r) => r.cascadeDelete === true && worked.has(r.childSObject),
+    (r) => worked.has(r.childSObject) && deleteMeets(r, object.name).along,
   );
   const counted = relationships.slice(0, RELATED_COUNT_LIMIT);
   const uncounted = new Set(
@@ -214,10 +240,15 @@ export async function countRelated(
       try {
         const child = assertSoqlIdentifier(relationship.childSObject);
         const field = assertSoqlIdentifier(relationship.field);
+        const others = deleteMeets(relationship, object.name).refusal?.others;
         let records = 0;
         for (const list of lists) {
-          records += (await ask(`SELECT COUNT() FROM ${child} WHERE ${field} IN (${list})`))
-            .totalSize;
+          records += await countExcept(
+            ask,
+            child,
+            `${field} IN (${list})${others !== undefined ? ` AND ${others}` : ''}`,
+            before.get(relationship.childSObject) ?? [],
+          );
         }
         return { relationship, records };
       } catch {
@@ -299,18 +330,21 @@ export async function readRecordsById(
 export interface WriteCounts {
   done: number;
   failed: number;
-  errors: Array<{ objectApiName: string; message: string }>;
+  errors: Array<{ objectApiName: string; message: string; recordId?: string }>;
 }
 
 /**
  * What the org answers of a record that is gone already: deleted with another
  * of the same call, as the copies of an event in invitees' calendars go with
- * it, or by someone since. Of a delete, that record is done with.
+ * it, with its parent deleted by the same act, or by someone since. Of a
+ * delete, that record is done with.
  */
 const GONE = 'ENTITY_IS_DELETED';
 
 /**
- * Count the rows of a write's answer, keeping a sample of what the org refused.
+ * Count the rows of a write's answer, keeping a sample of what the org
+ * refused. A row refused names no record: `ids`, those sent, in the order the
+ * answer follows, say which.
  *
  * @param deleting - Whether the write deletes: see {@link GONE}.
  */
@@ -318,10 +352,11 @@ function countAnswer(
   answer: unknown,
   objectApiName: string,
   counts: WriteCounts,
+  ids: readonly unknown[],
   deleting = false,
 ): void {
   const rows = Array.isArray(answer) ? answer : [answer];
-  for (const row of rows) {
+  for (const [at, row] of rows.entries()) {
     const parsed = saveResultSchema.safeParse(row);
     const first = parsed.success ? parsed.data.errors?.[0] : undefined;
     if (
@@ -334,7 +369,12 @@ function countAnswer(
     counts.failed++;
     if (counts.errors.length < ERROR_SAMPLE_LIMIT) {
       const message = formatSaveError(first ?? 'The org gave no reason.');
-      counts.errors.push({ objectApiName, message });
+      const recordId = ids[at];
+      counts.errors.push({
+        objectApiName,
+        message,
+        ...(isRecordId(recordId) ? { recordId } : {}),
+      });
     }
   }
 }
@@ -358,7 +398,12 @@ export async function updateRecords(
     if (signal?.aborted) break;
     const batch = records.slice(at, at + RECORDS_PER_CALL);
     try {
-      countAnswer(await conn.update(objectApiName, [...batch]), objectApiName, counts);
+      countAnswer(
+        await conn.update(objectApiName, [...batch]),
+        objectApiName,
+        counts,
+        batch.map((record) => record.Id),
+      );
     } catch (err: unknown) {
       counts.failed += batch.length;
       if (counts.errors.length < ERROR_SAMPLE_LIMIT) {
@@ -390,7 +435,7 @@ export async function deleteRecords(
     const batch = ids.slice(at, at + RECORDS_PER_CALL);
     try {
       const answer = await conn.destroy(objectApiName, [...batch]);
-      countAnswer(answer, objectApiName, counts, true);
+      countAnswer(answer, objectApiName, counts, batch, true);
       onAnswer?.(batch, Array.isArray(answer) ? answer : [answer]);
     } catch (err: unknown) {
       counts.failed += batch.length;

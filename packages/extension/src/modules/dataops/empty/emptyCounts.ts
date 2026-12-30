@@ -66,6 +66,7 @@ import {
   deletedRowsOf,
   hangsFromCondition,
   keptRowsOf,
+  mayRefuseDelete,
   namesDeletedCondition,
   stepsCondition,
   type Affected,
@@ -171,6 +172,8 @@ export interface EmptyAlongCount {
    * stay: named among the blockers, left out of `records`.
    */
   blocking?: Counted;
+  /** Set where the org may refuse the delete of what they hang from instead (`mayRefuseDelete`). */
+  mayRefuse?: true;
   /**
    * The objects routes into it went through that were not read
    * (`Affected.routesCut`): `records` says there may be more.
@@ -1218,6 +1221,9 @@ export async function countEmpty(
           })
           .filter((route) => !none(route.records)),
         ...(stays && !none(stays) ? { blocking: stays } : {}),
+        ...(via.some(({ route }) => mayRefuseDelete(route.steps[0], describes))
+          ? { mayRefuse: true as const }
+          : {}),
         ...(notRead ? { routesNotRead: [...notRead] } : {}),
       };
     })

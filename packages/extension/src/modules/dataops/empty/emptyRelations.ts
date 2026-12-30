@@ -44,7 +44,7 @@
  */
 
 import * as z from 'zod';
-import { alwaysRefused } from '../../../core/removal/refusingCascades.js';
+import { alwaysRefused, deleteMeets } from '../../../core/removal/refusingCascades.js';
 import { ARCHIVED_ACTIVITIES } from '../../../core/removal/tableIds.js';
 import {
   checkpointDescribeSchema,
@@ -189,6 +189,27 @@ export interface RouteStep {
   object: string;
   field: string;
   parent: string;
+}
+
+/**
+ * Whether the org may refuse the delete of a step's parent for the records
+ * that hang from it instead of taking them along: its describe flags the
+ * lookup both ways, and what the org does of it was not seen.
+ */
+export function mayRefuseDelete(
+  step: RouteStep,
+  describes: ReadonlyMap<string, EmptyDescribe>,
+): boolean {
+  const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+  const relationship = describes
+    .get(step.parent)
+    ?.childRelationships?.find(
+      (each) => same(each.childSObject, step.object) && same(each.field, step.field),
+    );
+  if (relationship === undefined) return false;
+  const { refusal } = deleteMeets(relationship, step.parent);
+  // One whose rows tell which are refused is counted by them, among the blockers.
+  return refusal?.how === 'maybe' && refusal.rows === undefined;
 }
 
 /**

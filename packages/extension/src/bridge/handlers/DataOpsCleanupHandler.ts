@@ -17,12 +17,12 @@ import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { resolveRecommendation, scanCleanup } from '../../modules/dataops/CleanupScanner.js';
 import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
 import {
-  countRelated,
   deleteRecords,
   orgSession,
   readRecordsById,
   workedObjects,
 } from '../../modules/dataops/RecordRemoval.js';
+import { deletePlanSaid, planDelete } from '../../modules/dataops/deleteBlockers.js';
 import { erasureWrittenOf } from '../../modules/dataops/SubjectErasure.js';
 import {
   alsoRefusedPayload,
@@ -280,13 +280,12 @@ export class DataOpsCleanupHandler implements DomainHandler {
       }
 
       if (dryRun) {
-        const related = await countRelated(session, object, ids, await workedObjects(session));
+        const planned = await planDelete(session, object, ids, await workedObjects(session));
         const plan: RemovalPlanObject = {
           objectApiName: object.name,
           label: object.label,
           records: ids.length,
-          related: related.related,
-          uncounted: related.uncounted,
+          ...deletePlanSaid(planned),
         };
         const response = buildResponse(this.deps, msg, 'dataops:cleanup:delete:response', {
           objectApiName: parsed.objectApiName,

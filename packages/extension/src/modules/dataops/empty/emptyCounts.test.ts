@@ -654,6 +654,38 @@ describe('countEmpty, an account’s entitlements', () => {
   });
 });
 
+describe('countEmpty, a contract its account’s describe flags both ways', () => {
+  it('counts it along, and says that the org may refuse the account instead: which it does was not seen', async () => {
+    const org = new EmptyFixtureOrg([
+      {
+        name: 'Account',
+        children: [
+          {
+            childSObject: 'Contract',
+            field: 'AccountId',
+            cascadeDelete: true,
+            restrictedDelete: true,
+          },
+          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        ],
+        rows: [{ Id: 'A1' }],
+      },
+      ...['Contract', 'Contact'].map((name) => ({
+        name,
+        fields: [{ name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' }],
+        rows: [{ Id: `${name}-1`, AccountId: 'A1' }],
+      })),
+    ]);
+
+    const { along } = await countedIn(org, ['Account'], ['Account', 'Contact', 'Contract']);
+
+    expect(along.map((each) => [each.objectApiName, each.mayRefuse])).toEqual([
+      ['Contact', undefined],
+      ['Contract', true],
+    ]);
+  });
+});
+
 describe('countEmpty, an account’s closed won opportunities', () => {
   /** The sales org, the first account holding an opportunity closed won beside its open one. */
   const wonOrg = (): EmptyFixtureOrg =>

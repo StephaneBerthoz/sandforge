@@ -337,6 +337,45 @@ describe('a removal asked for a preview, with what hangs from the records', () =
     expect(writes.destroy).not.toHaveBeenCalled();
   });
 
+  it('counts as kept an account the org will refuse for an entitlement its automation made, and the removal keeps it too', async () => {
+    // The describe says that the entitlement goes along: the preview counted
+    // the account to delete, and the org then refused it.
+    const org = new MemoryRemovalOrg({
+      Account: [
+        { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        {
+          childSObject: 'Entitlement',
+          field: 'AccountId',
+          cascadeDelete: true,
+          restrictedDelete: true,
+        },
+      ],
+    });
+    const at = minutesAgo(10);
+    ACCOUNTS.forEach((id) => org.add('Account', { Id: id }, at));
+    CONTACTS.forEach((id, n) => org.add('Contact', { Id: id, AccountId: ACCOUNTS[n] }, at));
+    org.add('Entitlement', { Id: fakeId('550', 0), AccountId: ACCOUNTS[0] }, at);
+
+    const { preview } = await removeRunRecords(org, plan, {
+      ...SPAN,
+      includeChanged: false,
+      previewOnly: true,
+      previewHeld: true,
+    });
+    expect(byObject(preview?.objects ?? []).Account).toMatchObject({
+      planned: 2,
+      toDelete: 1,
+      keptDependents: 1,
+      heldBy: ['Entitlement'],
+    });
+
+    const removed = await removeRunRecords(org, plan, { ...SPAN, includeChanged: false });
+    expect(byObject(removed.objects).Account).toMatchObject({ deleted: 1, keptDependents: 1 });
+    const left = org.all('Account').map(({ Id }) => Id);
+    expect(left).toContain(ACCOUNTS[0]);
+    expect(left).not.toContain(ACCOUNTS[1]);
+  });
+
   describe('told of records kept in place', () => {
     const REGIONS = [fakeId('a02', 0), fakeId('a02', 1)];
     /** The two accounts under a region each, which goes with neither: the org refuses its delete. */

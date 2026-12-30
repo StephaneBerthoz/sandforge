@@ -500,6 +500,25 @@ export interface RelatedRecordCount {
   records: number;
 }
 
+/**
+ * Records of another object that stand in the way of a delete, counted before
+ * it is asked for.
+ */
+export interface RemovalBlocker extends RelatedRecordCount {
+  /**
+   * What the org does while one of them is there. `refused`: it refuses the
+   * delete. `activated`: it refuses it, and theirs, until they are back in
+   * Draft. `portalUser`: it refuses it for a user who signs in as the
+   * contact, whom Salesforce never deletes. `maybe`: its describe says that it
+   * may refuse the delete, and that it may take them along.
+   */
+  how: 'refused' | 'activated' | 'portalUser' | 'maybe';
+  /** The records of the delete they name. Absent when there were too many to read. */
+  holds?: number;
+  /** Their Ids, when each can be deleted first, by the same request. */
+  ids?: string[];
+}
+
 /** What an erasure or a delete will do to one object, before it does it. */
 export interface RemovalPlanObject {
   objectApiName: ApiName;
@@ -524,6 +543,12 @@ export interface RemovalPlanObject {
   related?: RelatedRecordCount[];
   /** Delete: related objects the org would not count. */
   uncounted?: string[];
+  /** Delete: the records that keep, or may keep, some of these from being deleted. Absent when none. */
+  blocking?: RemovalBlocker[];
+  /** Delete: how many of these records the org refuses while {@link blocking} stand. Absent when none is sure to be. */
+  heldBack?: number;
+  /** Delete: objects that may keep some from being deleted, which the org would not count. */
+  blockingUncounted?: string[];
   /** Why nothing can be done to this object: the connected user may not update or delete it. */
   refused?: string;
   /**
@@ -546,8 +571,8 @@ export interface RemovalOutcome {
   /** Records the org refused. */
   failed: number;
   objects: Array<{ objectApiName: ApiName; done: number; failed: number }>;
-  /** A bounded sample of what the org said about a refused record. */
-  errors: Array<{ objectApiName: ApiName; message: string }>;
+  /** A bounded sample of what the org said about a refused record, and which one it is. */
+  errors: Array<{ objectApiName: ApiName; message: string; recordId?: string }>;
 }
 
 /** One step of a subject request, as the local log keeps it: counts, never a value or an Id. */

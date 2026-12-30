@@ -130,6 +130,12 @@ export interface DataOpsEmptyAlong {
    * blockers, left out of `records`.
    */
   blocking?: DataOpsEmptyCounted;
+  /**
+   * Set where the org's describe says both that it takes them along and that
+   * it may refuse the delete of what they hang from, and which it does was not
+   * seen: a contract under its account.
+   */
+  mayRefuse?: true;
   /** The objects routes into it went through that were not read: `records` says there may be more. */
   routesNotRead?: string[];
 }

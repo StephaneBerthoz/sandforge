@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type {
+  RemovalPlanObject,
   BaseMessage,
   PiiInventoryResult,
   SubjectRequestLogEntry,
@@ -865,6 +866,57 @@ describe('DataOpsComplianceHandler', () => {
       type: 'dataops:error',
       payload: { message: expect.stringContaining('not found by this request') },
     });
+  });
+
+  it('erases with the person, once a review named them, the records that keep the person there, and exports none of them', async () => {
+    const CASE = '500000000000001AAA';
+    const { requestId } = await searchJane();
+    const worked = { queryable: true, createable: true, layoutable: true };
+    org.conn.describeGlobal.mockResolvedValue({
+      sobjects: [{ name: 'Case', label: 'Case', ...worked }] as never[],
+    });
+    org.conn.describe.mockImplementation((async (name: string) =>
+      name === 'Case'
+        ? { ...contactDescribe, name: 'Case', label: 'Case' }
+        : {
+            ...contactDescribe,
+            childRelationships: [
+              { childSObject: 'Case', field: 'ContactId', restrictedDelete: true },
+            ],
+          }) as never);
+    org.query.mockImplementation(async (soql: string) =>
+      soql.startsWith('SELECT Id, ContactId FROM Case')
+        ? { totalSize: 1, records: [{ Id: CASE, ContactId: janeRecord.Id }] }
+        : { totalSize: 1, records: [janeRecord] },
+    );
+    const contact = { objectApiName: 'Contact', ids: [janeRecord.Id] };
+    const both = [contact, { objectApiName: 'Case', ids: [CASE] }];
+    const erase = (records: unknown[], dryRun: boolean) =>
+      handler.handle(
+        request('dataops:dsr:erase', {
+          orgId: 'org-1',
+          requestId,
+          mode: 'delete',
+          records,
+          dryRun,
+        }),
+      );
+
+    // Not named by a review yet: a record this request knows nothing of.
+    await erase(both, true);
+    expect(posted().at(-1)).toMatchObject({ type: 'dataops:error' });
+
+    await erase([contact], true);
+    expect(
+      answer<{ plan: RemovalPlanObject[] }>('dataops:dsr:erase:response').plan[0],
+    ).toMatchObject({ heldBack: 1, blocking: [{ objectApiName: 'Case', ids: [CASE] }] });
+
+    await erase(both, false);
+    // The case first, which kept the contact.
+    expect(org.destroy.mock.calls.map(([ids]) => ids)).toEqual([[CASE], [janeRecord.Id]]);
+
+    await handler.handle(request('dataops:dsr:export', { orgId: 'org-1', requestId }));
+    expect(JSON.stringify(save.mock.calls)).not.toContain(CASE);
   });
 
   it('deletes nothing on production, and logs the request as stopped', async () => {

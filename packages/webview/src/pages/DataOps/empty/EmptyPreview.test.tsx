@@ -361,7 +361,11 @@ describe('EmptyPreview', () => {
           passes: answer.preview.passes.map((pass) =>
             pass.objectApiName === 'Account' ? { ...pass, blocked: { records: 2 } } : pass,
           ),
-          along: answer.preview.along.map((object) => ({ ...object, blocking: { records: 1 } })),
+          along: answer.preview.along.map((object) => ({
+            ...object,
+            blocking: { records: 1 },
+            mayRefuse: true as const,
+          })),
           blockers: [
             {
               objectApiName: 'Opportunity',
@@ -379,6 +383,10 @@ describe('EmptyPreview', () => {
     );
     expect(screen.getByTestId('empty-preview-along-Opportunity')).toHaveTextContent(
       '1 more of them block the delete and stay.',
+    );
+    expect(screen.getByTestId('empty-preview-along-may-refuse-Opportunity')).toHaveTextContent(
+      'The org may refuse to delete the records they hang from instead of taking them along: ' +
+        'empty Opportunity too, and they go first.',
     );
     expect(screen.getByTestId('empty-preview-blockers')).toHaveTextContent(
       'What blocks stays, and so do the records it names',

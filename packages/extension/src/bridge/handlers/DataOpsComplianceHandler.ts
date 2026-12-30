@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type {
   MaskingDuplicatesWritten,
   MutedAutomation,
+  RemovalPlanObject,
   SubjectIdentifierKind,
   SubjectIdentifiers,
   SubjectSearchResult,
@@ -115,6 +116,20 @@ const HELD_REQUESTS = 20;
 interface FoundRecords {
   orgId: string;
   objects: Map<string, Set<string>>;
+  /**
+   * The records its reviews named as keeping some of those in the org, which
+   * an erasure may delete first. Not found by the search: no export holds them.
+   */
+  blockers: Map<string, Set<string>>;
+}
+
+/** Add to what a request may erase the records a review said hold some of its own back. */
+function holdBlockers(held: FoundRecords, plan: readonly RemovalPlanObject[]): void {
+  for (const { objectApiName, ids } of plan.flatMap((object) => object.blocking ?? [])) {
+    const known = held.blockers.get(objectApiName) ?? new Set<string>();
+    ids?.forEach((id) => known.add(id));
+    held.blockers.set(objectApiName, known);
+  }
 }
 
 /** Whether an erasure's request asks for a simulation, which writes nothing. */
@@ -386,7 +401,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
           : crypto.randomUUID();
       const searchedAt = new Date().toISOString();
 
-      const held: FoundRecords = { orgId, objects: new Map() };
+      const held: FoundRecords = { orgId, objects: new Map(), blockers: new Map() };
       for (const object of searched) {
         if (object.status !== 'searched') continue;
         held.objects.set(object.objectApiName, new Set(object.records.map((r) => r.id)));
@@ -525,7 +540,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
       const held = this.heldFor(requestId, orgId);
       const strangers = parsed.records.reduce((sum, target) => {
         const found = held.objects.get(target.objectApiName);
-        return sum + target.ids.filter((id) => !found?.has(id)).length;
+        const blockers = held.blockers.get(target.objectApiName);
+        return sum + target.ids.filter((id) => !found?.has(id) && !blockers?.has(id)).length;
       }, 0);
       if (strangers > 0) {
         throw new Error(
@@ -557,6 +573,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // still knows their name.
       const elsewhere = await this.namedElsewhere(orgId, prepared);
       if (dryRun) {
+        holdBlockers(held, plan);
         const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
           requestId,
           mode,

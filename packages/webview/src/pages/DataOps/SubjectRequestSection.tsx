@@ -127,6 +127,23 @@ export function selectedRecords(
 }
 
 /**
+ * What an erasure names: the records ticked, and those a review said keep some
+ * of them in the org, once taken, each object once.
+ */
+export function withHolders(
+  targets: ReadonlyArray<{ objectApiName: string; ids: string[] }>,
+  holders: ReadonlyArray<{ objectApiName: string; ids: string[] }>,
+): Array<{ objectApiName: string; ids: string[] }> {
+  const named = new Map(targets.map(({ objectApiName, ids }) => [objectApiName, new Set(ids)]));
+  for (const { objectApiName, ids } of holders) {
+    const known = named.get(objectApiName) ?? new Set<string>();
+    ids.forEach((id) => known.add(id));
+    named.set(objectApiName, known);
+  }
+  return [...named].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }));
+}
+
+/**
  * What a copy of the org must hold to be named after an erasure: the records
  * it was sent of the objects it erased from, those the org deleted along with
  * them, and what the person was searched by, which a copy can hold on a
@@ -203,6 +220,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [selection, setSelection] = useState<Set<string>>(new Set());
+  /** The records a review said keep some of those ticked, taken with them. */
+  const [holders, setHolders] = useState<ReturnType<typeof selectedRecords>>([]);
   const [mode, setMode] = useState<SubjectEraseMode>('anonymize');
   const [confirmOpen, setConfirmOpen] = useState(false);
   /** What the confirmation's read of the org's automation lets through and mutes. */
@@ -232,6 +251,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       for (const record of object.records) all.add(recordKey(object.objectApiName, record.id));
     }
     setSelection(all);
+    setHolders([]);
     review.reset();
     erase.reset();
     exportRecords.reset();
@@ -301,14 +321,16 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     erase.reset();
     exportRecords.reset();
     setSelection(new Set());
+    setHolders([]);
     setSearchedBy({});
     setEmail('');
     setName('');
     setPhone('');
   };
 
-  const targets = selectedRecords(found, selection);
-  const selectedCount = targets.reduce((sum, target) => sum + target.ids.length, 0);
+  const ticked = selectedRecords(found, selection);
+  const selectedCount = ticked.reduce((sum, target) => sum + target.ids.length, 0);
+  const targets = withHolders(ticked, holders);
   const foundCount = found.reduce(
     (sum, object) => sum + (object.status === 'searched' ? object.records.length : 0),
     0,
@@ -342,19 +364,33 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       else next.add(key);
       return next;
     });
-    // A plan answers for the records it was asked about.
+    // A plan answers for the records it was asked about, and what kept them.
+    setHolders([]);
     review.reset();
   };
 
   const changeMode = (next: SubjectEraseMode): void => {
     setMode(next);
+    setHolders([]);
     review.reset();
   };
 
-  const requestReview = (): void => {
-    if (!result || targets.length === 0) return;
+  const askReview = (records: ReturnType<typeof selectedRecords>): void => {
+    if (!result || records.length === 0) return;
     erase.reset();
-    review.mutate({ orgId, requestId: result.requestId, mode, records: targets, dryRun: true });
+    review.mutate({ orgId, requestId: result.requestId, mode, records, dryRun: true });
+  };
+
+  const requestReview = (): void => {
+    setHolders([]);
+    askReview(ticked);
+  };
+
+  /** Take what keeps some of the records with them, and review the whole again. */
+  const takeHolders = (more: ReturnType<typeof selectedRecords>): void => {
+    const all = withHolders(holders, more);
+    setHolders(all);
+    askReview(withHolders(ticked, all));
   };
 
   const confirmErase = (): void => {
@@ -378,6 +414,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       ...accordPayloadOf(given),
     });
     review.reset();
+    setHolders([]);
   };
 
   const exportStatus = exportRecords.data?.saved;
@@ -581,7 +618,11 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
               <p className="text-xs font-medium text-text-primary">
                 {t(mode === 'delete' ? 'dataops.dsr.planDelete' : 'dataops.dsr.planAnonymize')}
               </p>
-              <RemovalPlanView mode={mode} plan={plan} />
+              <RemovalPlanView
+                mode={mode}
+                plan={plan}
+                onTakeHolders={(more) => takeHolders([...more])}
+              />
               <FieldHistoryNotice history={plannedHistory} act="erasure" testId="dsr-history" />
               <div>
                 <Button

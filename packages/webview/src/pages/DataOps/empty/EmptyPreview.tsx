@@ -524,6 +524,14 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
                     })}
                   </>
                 )}
+                {object.mayRefuse && (
+                  <span
+                    className="block text-status-warning"
+                    data-testid={`empty-preview-along-may-refuse-${object.objectApiName}`}
+                  >
+                    {t('dataopsEmpty.preview.alongMayRefuse', { object: object.objectApiName })}
+                  </span>
+                )}
                 {object.routesNotRead && object.routesNotRead.length > 0 && (
                   <span
                     className="block text-status-warning"
