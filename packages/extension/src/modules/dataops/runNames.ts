@@ -1149,7 +1149,7 @@ export class RunNames {
           ...(alone ? { alone } : {}),
           ...(match.together ? { together: match.together } : {}),
         });
-        const again = this.saidAgain(read, match, held, about);
+        const again = this.saidAgain(read, at, match, held, about);
         if (again && !apart.some(([from, to]) => from < again.end && again.start < to)) {
           found.push(again);
           return read.pastOf(match.end, again.end) - 1;
@@ -1225,11 +1225,16 @@ export class RunNames {
    * of someone who has it too: "Bonjour Waters\nPierre Waters", read
    * "WATERS Pierre", then "Waters", a word as often, which stayed beside a
    * made-up first name. None where another full name starts there, "Marie
-   * Dupont\nMarie Martin"; nor a first name a sentence goes on after, "Will
-   * Müller. Will you call".
+   * Dupont\nMarie Martin", or may, "Pierre Martin\nMartin Fourcade"; nor a
+   * first name a sentence goes on after, "Will Müller. Will you call"; nor a
+   * last name that is a word, "Grace May\nMay 12", but after a name that
+   * begins by it, where the line ends or another name goes on.
+   *
+   * @param from - Where the full name starts.
    */
   private saidAgain(
     read: WordsOfText,
+    from: number,
     { end: at, last, called, alone }: Match,
     held: readonly RunNames[],
     about: ReadonlySet<string>,
@@ -1242,10 +1247,20 @@ export class RunNames {
     const end = at + words.length;
     if (words.length === 0 || read.name(at, words.length) !== words.join(' ')) return undefined;
     if (read.joinAfter(end - 1) === 'hyphen') return undefined;
-    if (!isLast && !read.endsThere(end)) return undefined;
-    if (firstOf(held, (names) => names.matchAt(names.everywhere, read, at, about))) {
-      return undefined;
+    const isWhole = (from: number): boolean =>
+      firstOf(held, (names) => names.matchAt(names.everywhere, read, from, about)) !== undefined;
+    const beginsByIt = read.name(from, lasts.length) === last.last;
+    if (!read.endsThere(end)) {
+      const isAName = isLast && lasts.some((word) => readsAs(word) === 'name');
+      const isCapital = read.isCapital(end);
+      // "WATERS Rose Waters Astrid": on one line, it is no first name of the next.
+      const isTheirs = isLast && isCapital && beginsByIt && !read.endsThere(at);
+      if (!isTheirs && !(isAName && (!isCapital || isWhole(end)))) return undefined;
+    } else if (isLast && !beginsByIt) {
+      // "Rose Long\nLong", of a list as often.
+      if (lasts.every((word) => readsAs(word) !== 'name')) return undefined;
     }
+    if (isWhole(at)) return undefined;
     const written = isLast ? last.written : called?.written;
     return {
       start: read.starts[at],

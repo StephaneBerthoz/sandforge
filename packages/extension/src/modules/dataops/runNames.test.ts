@@ -785,8 +785,55 @@ describe('RunNames, two names in a row', () => {
     ['Waters\nMarie', 'Ashfield\nRobin'],
     ['Mme Waters Tor', 'Mme Ashfield [REDACTED]'],
     ['Mme Waters Paul', 'Mme Ashfield [REDACTED]'],
+    // The first name of someone else, whom nobody of the run is.
+    ['Pierre Waters\nWaters Fourcade called', 'Alex Ashfield\nWaters Fourcade called'],
+    ['Paul Martin\nMartin Fourcade called', 'Casey Hartley\nMartin Fourcade called'],
   ])('leaves a word that says something else after a name: %j', (text, out) => {
     expect(read(people(), text)).toBe(out);
+  });
+
+  /** People whose last name is a word a line begins by. */
+  function wordsToo(): RunNames {
+    const names = new RunNames();
+    for (const [n, [first, last]] of [
+      ['Anne', 'Petit'],
+      ['Grace', 'May'],
+      ['Will', 'Young'],
+      ['Rose', 'Long'],
+      ['Rose', 'Waters'],
+      ['Ana', 'Garcia Lopez'],
+    ].entries()) {
+      names.addPerson({ id: `00300000000002${n}AAA`, first, last }, () => ({
+        first: 'Robin',
+        last: 'Hale',
+      }));
+    }
+    return names;
+  }
+
+  it.each([
+    ['Cordialement,\nAnne Petit\nPetit rappel : demain', 'Petit rappel : demain'],
+    ['Anne Petit\nPetit déjeuner à 8 h', 'Petit déjeuner à 8 h'],
+    ['Grace May\nMay 12: call back', 'May 12: call back'],
+    ['Grace May\nMay I ask a question?', 'May I ask a question?'],
+    ['Will Young\nYoung people are invited', 'Young people are invited'],
+    ['Rose Long\nLong term plan', 'Long term plan'],
+    ['Client: PETIT Anne Petit colis à livrer', 'Petit colis à livrer'],
+  ])('leaves the word a line goes on with, which is a last name too: %j', (text, rest) => {
+    const said = read(wordsToo(), text);
+    expect(said).toMatch(/Robin|Hale/);
+    expect(said.endsWith(rest)).toBe(true);
+  });
+
+  it.each([
+    ['Bonjour Waters\nRose Waters', 'Bonjour Hale\nRobin Hale'],
+    ['WATERS Rose Waters', 'Hale Robin Hale'],
+    // Another name goes on after it.
+    ['Mme Waters Rose Waters Anne Petit', 'Mme Hale Robin Hale Robin Hale'],
+    ['Waters Rose Waters Fourcade', 'Hale Robin Hale Fourcade'],
+    ['Garcia Lopez\nGARCIA LOPEZ ANA', 'Hale\nHale Robin'],
+  ])('replaces a last name said on both sides of the first: %j', (text, out) => {
+    expect(read(wordsToo(), text)).toBe(out);
   });
 });
 
