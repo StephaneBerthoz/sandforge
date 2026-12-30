@@ -3348,6 +3348,10 @@
     "emailRelationsNoAddressDelta_other": "{{count}} relations d'e-mail non écrites : leur e-mail dans la cible ne porte pas leur adresse, et Salesforce n'en accepte pas de nouvelle sur un e-mail déjà enregistré. L'adresse a été écartée de l'exécution ou du jeu de données, l'utilisateur de l'exécution ne peut pas la lire ou l'écrire, ou la cible avait déjà ces e-mails. Corrigez cela, supprimez ces e-mails de la cible, puis relancez en entier : une exécution delta ne lit que ce qui a changé. Cliquez pour cela sur « Tout relire la prochaine fois », dans l'onglet Enregistrées.",
     "underTrackedChanges_one": "{{count}} enregistrement écarté : {{field}} désigne un changement suivi, que la plateforme écrit elle-même.",
     "underTrackedChanges_other": "{{count}} enregistrements écartés : {{field}} désigne un changement suivi, que la plateforme écrit elle-même.",
+    "underSeries_one": "{{count}} enregistrement écarté : {{field}} désigne une série, qui n'est pas écrite : ses occurrences le sont.",
+    "underSeries_other": "{{count}} enregistrements écartés : {{field}} désigne une série, qui n'est pas écrite : ses occurrences le sont.",
+    "underEventCopies_one": "{{count}} enregistrement écarté : {{field}} désigne une copie dans le calendrier d'un invité, qu'aucune exécution n'écrit.",
+    "underEventCopies_other": "{{count}} enregistrements écartés : {{field}} désigne une copie dans le calendrier d'un invité, qu'aucune exécution n'écrit.",
     "eventCopies_one": "{{count}} copie d'un événement dans le calendrier d'un utilisateur invité, écartée : Salesforce en fait une pour chaque utilisateur invité dans l'org cible.",
     "eventCopies_other": "{{count}} copies d'événements dans le calendrier des utilisateurs invités, écartées : Salesforce en fait une pour chaque utilisateur invité dans l'org cible.",
     "eventCopiesOfNobody_one": "{{count}} copie d'un événement dans le calendrier d'un utilisateur invité, écartée, et l'exécution n'invite aucun utilisateur dans l'org cible : elle n'inclut pas EventRelation. Pour les inviter, ajoutez EventRelation à ses objets.",
@@ -10945,6 +10949,7 @@
       "skipped": "{{object}} a été ignoré dans cette exécution",
       "writeFailed": "l'écriture de {{object}} par l'exécution a échoué",
       "platformWrites": "L'enregistrement {{parent}} que nomme son {{field}} n'a pas été écrit : il est de ceux que la plateforme écrit elle-même, ou en dépend ({{noun}}).",
+      "noRunWrites": "L'enregistrement {{parent}} que nomme son {{field}} n'a pas été écrit : il est de ceux qu'aucune exécution n'écrit, ou en dépend ({{noun}}).",
       "writtenAfter": "L'enregistrement {{parent}} que nomme son {{field}} n'avait pas encore de copie dans la cible quand celui-ci est entré, et {{why}}.",
       "newRecordOnly": "la cible ne laisse l'utilisateur de l'exécution remplir {{field}} que sur un nouvel enregistrement",
       "noLaterSet": "cette exécution ne remplit aucun champ de référence une fois l'enregistrement entré",
@@ -10964,7 +10969,10 @@
       "whatRelation": "relation « what »",
       "emailRelation": "relation d'e-mail",
       "directRelation": "relation directe",
-      "feedItemUnread": "publication dont le jeu de données n'indique pas le type"
+      "feedItemUnread": "publication dont le jeu de données n'indique pas le type",
+      "eventCopy": "copie dans le calendrier d'un invité",
+      "series": "série",
+      "user": "utilisateur"
     },
     "type": {
       "missing_one": "{{count}} enregistrement {{object}} utilise le type d'enregistrement {{type}}, qui n'a aucun type actif de ce nom d'API dans l'org cible : créez-le, ou activez-le.",
@@ -11092,8 +11100,11 @@
       "notWritten": "Pas écrit : {{field}} ne peut pas rester vide, et {{why}}.",
       "notWrittenNames": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un enregistrement {{parent}} {{why}}.",
       "noSuchUser": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un utilisateur qui n'a pas d'équivalent dans la cible.",
-      "giveTheUser": "Créez dans la cible un utilisateur actif du même nom d'utilisateur. Dans VS Code, « Relancer les échecs » l'écrit ensuite. En ligne de commande, supprimez ce que l'exécution a créé avec --remove, puis relancez-la.",
+      "giveTheUser": "Créez dans la cible un utilisateur actif du même nom d'utilisateur. Dans VS Code, « Relancer les échecs » l'écrit ensuite.",
+      "mapTheUser": "Ou faites correspondre cet utilisateur à un utilisateur de la cible, sous Propriétaires (Revue → Réglages, ou --owner-map en ligne de commande).",
+      "deleteThenRunAgain": "Pour une correspondance, ou en ligne de commande, supprimez ce que l'exécution a créé avec --remove, puis relancez-la.",
       "keepTheOwners": "Une exécution qui garde les propriétaires (--owners same) le retrouve par nom d'utilisateur, quand la cible a un utilisateur actif du même nom.",
+      "mappedInstead": "Un utilisateur mis en correspondance (--owner-map) est remplacé par celui qui lui est donné.",
       "waitsFor": {
         "refusedEarlier": "{{parent}} {{recordId}} : refusé ou retenu par une partie précédente de cette exécution",
         "personContact": "{{parent}} {{recordId}} : le contact d'un compte personnel entre avec son compte, {{why}}"
@@ -11125,6 +11136,17 @@
       "sellingModel": "Pas écrit : un prix vendu sous un modèle de vente a besoin de l'option de son produit pour ce modèle, et {{excluded}} est exclu de cette exécution.",
       "platformRefuses": "Pas écrit : la plateforme écrit elle-même ces enregistrements, et refuse ceux qu'une copie envoie ({{noun}}).",
       "platformWritesFrom": "Pas écrit : la plateforme écrit elle-même ces enregistrements, à partir de {{origin}} ({{noun}}).",
+      "eventCopy": "Pas écrit : une copie dans le calendrier d'un invité, que Salesforce crée pour chaque utilisateur invité dans la cible.",
+      "eventCopyOfNobody": "Pas écrit : une copie dans le calendrier d'un invité, qu'aucune exécution n'envoie. Celle-ci n'invite aucun utilisateur dans la cible : {{nobody}}.",
+      "underEventCopy": "Pas écrit : {{field}} ne peut pas rester vide, et nomme une copie dans le calendrier d'un invité, qu'aucune exécution n'écrit.",
+      "seriesOfEvents": "Pas écrit : une série, dont Salesforce crée toutes les occurrences en la recevant. L'exécution écrit celles qu'elle a lues, chacune comme un événement à part.",
+      "seriesOfTasks": "Pas écrit : une série, dont Salesforce crée toutes les occurrences en la recevant. L'exécution écrit celles qu'elle a lues, chacune comme une tâche à part.",
+      "underSeries": "Pas écrit : {{field}} ne peut pas rester vide, et nomme une série, qui n'est pas écrite : ses occurrences le sont.",
+      "invites": {
+        "owners": "elle donne ses enregistrements à l'utilisateur de l'exécution. Pour les inviter, clonez en gardant les propriétaires (--owners same), et faites correspondre ceux que la cible n'a pas (--owner-map)",
+        "relations": "elle n'inclut pas EventRelation. Pour les inviter, ajoutez EventRelation à ses objets",
+        "ownersAndRelations": "elle n'inclut pas EventRelation, et donne ses enregistrements à l'utilisateur de l'exécution. Pour les inviter, ajoutez EventRelation, clonez en gardant les propriétaires (--owners same), et faites correspondre ceux que la cible n'a pas (--owner-map)"
+      },
       "origin": {
         "task": "le WhatId de la tâche",
         "event": "le WhatId de l'événement",

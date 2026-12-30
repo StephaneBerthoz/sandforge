@@ -90,6 +90,9 @@ export const RUN_NOUNS: readonly Wording[] = [
   wording('runNotes.noun.emailRelation', 'email relation'),
   wording('runNotes.noun.directRelation', 'direct relation'),
   wording('runNotes.noun.feedItemUnread', 'feed item whose type the dataset does not carry'),
+  wording('runNotes.noun.eventCopy', "copy in an invitee's calendar"),
+  wording('runNotes.noun.series', 'series'),
+  wording('runNotes.noun.user', 'user'),
 ];
 
 /** The lists a sentence holds, each item said by a key of its own. */
@@ -346,6 +349,11 @@ const PARENT_SENTENCES: readonly Wording[] = [
     ['runNotes.parent.platformWrites', 'runNotes.parent.keptEmpty'],
     `${NAMED}was not written: it [is a|hangs from a] {{noun:nouns}}, which the platform writes ` +
       `itself, and ${KEEPS_EMPTY}.`,
+  ),
+  wording(
+    ['runNotes.parent.noRunWrites', 'runNotes.parent.keptEmpty'],
+    `${NAMED}was not written: it [is a|hangs from a] {{noun:nouns}}, which no run writes, and ` +
+      `${KEEPS_EMPTY}.`,
   ),
   wording(
     ['runNotes.parent.writtenAfter', 'runNotes.parent.keptEmpty', 'runNotes.parent.createAgain'],

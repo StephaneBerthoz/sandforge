@@ -3348,6 +3348,10 @@
     "emailRelationsNoAddressDelta_other": "{{count}} email relations not written: their email in the target does not hold their address, and Salesforce takes no new one on an email already saved. The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. Put that right, delete those emails from the target, then run again in full: a delta run reads only what changed. Run full next time, on the Saved tab, has a run read everything.",
     "underTrackedChanges_one": "{{count}} record left out: {{field}} names a tracked change, which the platform writes itself.",
     "underTrackedChanges_other": "{{count}} records left out: {{field}} names a tracked change, which the platform writes itself.",
+    "underSeries_one": "{{count}} record left out: {{field}} names a series, which is not written: its occurrences are.",
+    "underSeries_other": "{{count}} records left out: {{field}} names a series, which is not written: its occurrences are.",
+    "underEventCopies_one": "{{count}} record left out: {{field}} names a copy in an invitee's calendar, which no run writes.",
+    "underEventCopies_other": "{{count}} records left out: {{field}} names a copy in an invitee's calendar, which no run writes.",
     "eventCopies_one": "{{count}} copy of an event in the calendar of a user it invites left out: Salesforce makes one for each user invited in the target.",
     "eventCopies_other": "{{count}} copies of events in the calendars of the users they invite left out: Salesforce makes one for each user invited in the target.",
     "eventCopiesOfNobody_one": "{{count}} copy of an event in the calendar of a user it invites left out, and the run invites no user in the target: it does not take EventRelation. To invite them, add EventRelation to its objects.",
@@ -10945,6 +10949,7 @@
       "skipped": "{{object}} was skipped in this run",
       "writeFailed": "the run's write of {{object}} failed",
       "platformWrites": "The {{parent}} record its {{field}} names was not written: it is one the platform writes itself, or hangs from one ({{noun}}).",
+      "noRunWrites": "The {{parent}} record its {{field}} names was not written: it is one no run writes, or hangs from one ({{noun}}).",
       "writtenAfter": "The {{parent}} record its {{field}} names had no copy in the target yet when this record went in, and {{why}}.",
       "newRecordOnly": "the target lets the user the run writes as set {{field}} on a new record only",
       "noLaterSet": "this run sets no lookup once a record is in",
@@ -10964,7 +10969,10 @@
       "whatRelation": "what relation",
       "emailRelation": "email relation",
       "directRelation": "direct relation",
-      "feedItemUnread": "feed item whose type the dataset does not carry"
+      "feedItemUnread": "feed item whose type the dataset does not carry",
+      "eventCopy": "copy in an invitee's calendar",
+      "series": "series",
+      "user": "user"
     },
     "type": {
       "missing_one": "{{count}} {{object}} record uses record type {{type}}, which has no active record type of that API name in the target org: create it there, or activate it.",
@@ -11092,8 +11100,11 @@
       "notWritten": "Not written: {{field}} may not be left empty, and {{why}}.",
       "notWrittenNames": "Not written: {{field}} may not be left empty, and names a {{parent}} record {{why}}.",
       "noSuchUser": "Not written: {{field}} may not be left empty, and names a user the target has nobody for.",
-      "giveTheUser": "Give the target an active user of the same username. In VS Code, Retry failed then writes it. From the command line, delete what the run created with --remove, then run it again.",
+      "giveTheUser": "Give the target an active user of the same username. In VS Code, Retry failed then writes it.",
+      "mapTheUser": "Or map that user to one the target has, under Owners (Review → Controls, or --owner-map on the command line).",
+      "deleteThenRunAgain": "For a mapping, or from the command line, delete what the run created with --remove, then run it again.",
       "keepTheOwners": "A run that keeps the owners (--owners same) finds it by username, when the target has an active user of the same one.",
+      "mappedInstead": "A user mapped (--owner-map) goes for the one it is given.",
       "waitsFor": {
         "refusedEarlier": "{{parent}} {{recordId}}: refused or held back by an earlier part of this run",
         "personContact": "{{parent}} {{recordId}}: a person account's contact goes in with its account, {{why}}"
@@ -11125,6 +11136,17 @@
       "sellingModel": "Not written: a price sold under a selling model needs its product's option for that model, and {{excluded}} is excluded from this run.",
       "platformRefuses": "Not written: the platform writes these records itself, and refuses one a copy sends ({{noun}}).",
       "platformWritesFrom": "Not written: the platform writes these records itself, from {{origin}} ({{noun}}).",
+      "eventCopy": "Not written: a copy in an invitee's calendar, which Salesforce makes for each user invited in the target.",
+      "eventCopyOfNobody": "Not written: a copy in an invitee's calendar, which no run sends. This one invites no user in the target: {{nobody}}.",
+      "underEventCopy": "Not written: {{field}} may not be left empty, and names a copy in an invitee's calendar, which no run writes.",
+      "seriesOfEvents": "Not written: a series, whose every occurrence Salesforce makes as it takes it. The run writes the occurrences it read, each as an event of its own.",
+      "seriesOfTasks": "Not written: a series, whose every occurrence Salesforce makes as it takes it. The run writes the occurrences it read, each as a task of its own.",
+      "underSeries": "Not written: {{field}} may not be left empty, and names a series, which is not written: its occurrences are.",
+      "invites": {
+        "owners": "it gives its records to the user it writes as. To invite them, clone with the owners kept (--owners same), and map one the target lacks (--owner-map)",
+        "relations": "it does not take EventRelation. To invite them, add EventRelation to its objects",
+        "ownersAndRelations": "it does not take EventRelation, and gives its records to the user it writes as. To invite them, add EventRelation, clone with the owners kept (--owners same), and map one the target lacks (--owner-map)"
+      },
       "origin": {
         "task": "the task's WhatId",
         "event": "the event's WhatId",

@@ -121,6 +121,8 @@ describe('rowsOfNobodyThere', () => {
     expect(runNoteWords(`Not written: ${held.get(1)?.reason}`)?.words).toEqual([
       { key: 'runNotes.forge.noSuchUser', params: { field: 'MemberId' } },
       { key: 'runNotes.forge.giveTheUser', params: {} },
+      { key: 'runNotes.forge.mapTheUser', params: {} },
+      { key: 'runNotes.forge.deleteThenRunAgain', params: {} },
     ]);
     // Never the contact, whose copy the run knows of.
     expect(users.learn).toHaveBeenCalledWith([ADA, BEN, CY], { absentById: false });
@@ -149,6 +151,7 @@ describe('rowsOfNobodyThere', () => {
     expect(words?.map(({ key }) => key)).toEqual([
       'runNotes.forge.noSuchUser',
       'runNotes.forge.keepTheOwners',
+      'runNotes.forge.mappedInstead',
     ]);
   });
 

@@ -418,6 +418,14 @@ const SENTENCES: readonly Wording[] = [
     '{{count}} left out: {{field}} names a tracked change, which the platform writes itself',
   ),
   wording(
+    'syncNotes.underSeries',
+    '{{count}} left out: {{field}} names a series, which is not written, its occurrences are',
+  ),
+  wording(
+    'syncNotes.underEventCopies',
+    "{{count}} left out: {{field}} names a copy in an invitee's calendar, which no run writes",
+  ),
+  wording(
     'syncNotes.eventCopies',
     "{{count}} [copy in an invitee's calendar|copies in invitees' calendars] left out: the " +
       'platform makes one for each user invited in the target',

@@ -3348,6 +3348,10 @@
     "emailRelationsNoAddressDelta_other": "{{count}} relações de e-mail não gravadas: o e-mail delas no destino não contém o endereço delas, e o Salesforce não aceita um novo em um e-mail já salvo. O endereço ficou fora da execução ou do dataset, o usuário da execução não pode lê-lo ou gravá-lo, ou o destino já tinha esses e-mails. Corrija isso, exclua esses e-mails do destino e faça uma execução completa: uma execução delta lê apenas o que mudou. Para isso, use \"Executar completo na próxima vez\", na aba Salvas.",
     "underTrackedChanges_one": "{{count}} registro deixado de fora: {{field}} indica uma alteração rastreada, que a própria plataforma grava.",
     "underTrackedChanges_other": "{{count}} registros deixados de fora: {{field}} indica uma alteração rastreada, que a própria plataforma grava.",
+    "underSeries_one": "{{count}} registro deixado de fora: {{field}} indica uma série, que não é gravada: as ocorrências dela são.",
+    "underSeries_other": "{{count}} registros deixados de fora: {{field}} indica uma série, que não é gravada: as ocorrências dela são.",
+    "underEventCopies_one": "{{count}} registro deixado de fora: {{field}} indica uma cópia no calendário de um convidado, que nenhuma execução grava.",
+    "underEventCopies_other": "{{count}} registros deixados de fora: {{field}} indica uma cópia no calendário de um convidado, que nenhuma execução grava.",
     "eventCopies_one": "{{count}} cópia de um evento no calendário de um usuário convidado deixada de fora: o Salesforce cria uma para cada usuário convidado na org de destino.",
     "eventCopies_other": "{{count}} cópias de eventos nos calendários dos usuários convidados deixadas de fora: o Salesforce cria uma para cada usuário convidado na org de destino.",
     "eventCopiesOfNobody_one": "{{count}} cópia de um evento no calendário de um usuário convidado deixada de fora, e a execução não convida nenhum usuário na org de destino: ela não inclui EventRelation. Para convidá-los, adicione EventRelation aos seus objetos.",
@@ -10945,6 +10949,7 @@
       "skipped": "{{object}} foi ignorado nesta execução",
       "writeFailed": "a gravação de {{object}} pela execução falhou",
       "platformWrites": "O registro {{parent}} que seu {{field}} nomeia não foi gravado: é dos que a própria plataforma grava, ou depende de um ({{noun}}).",
+      "noRunWrites": "O registro {{parent}} que seu {{field}} nomeia não foi gravado: é dos que nenhuma execução grava, ou depende de um ({{noun}}).",
       "writtenAfter": "O registro {{parent}} que seu {{field}} nomeia ainda não tinha cópia no destino quando este entrou, e {{why}}.",
       "newRecordOnly": "o destino só deixa o usuário da execução preencher {{field}} em um registro novo",
       "noLaterSet": "esta execução não preenche nenhum campo de pesquisa depois que o registro entra",
@@ -10964,7 +10969,10 @@
       "whatRelation": "relação “what”",
       "emailRelation": "relação de e-mail",
       "directRelation": "relação direta",
-      "feedItemUnread": "item de feed cujo tipo o conjunto de dados não traz"
+      "feedItemUnread": "item de feed cujo tipo o conjunto de dados não traz",
+      "eventCopy": "cópia no calendário de um convidado",
+      "series": "série",
+      "user": "usuário"
     },
     "type": {
       "missing_one": "{{count}} registro {{object}} usa o tipo de registro {{type}}, que não tem nenhum tipo ativo com esse nome de API na org de destino: crie-o lá, ou ative-o.",
@@ -11092,8 +11100,11 @@
       "notWritten": "Não gravado: {{field}} não pode ficar vazio, e {{why}}.",
       "notWrittenNames": "Não gravado: {{field}} não pode ficar vazio, e nomeia um registro {{parent}} {{why}}.",
       "noSuchUser": "Não gravado: {{field}} não pode ficar vazio, e nomeia um usuário que não tem equivalente no destino.",
-      "giveTheUser": "Crie no destino um usuário ativo com o mesmo nome de usuário. No VS Code, “Repetir os que falharam” o grava depois. Na linha de comando, exclua o que a execução criou com --remove e execute-a de novo.",
+      "giveTheUser": "Crie no destino um usuário ativo com o mesmo nome de usuário. No VS Code, “Repetir os que falharam” o grava depois.",
+      "mapTheUser": "Ou mapeie esse usuário para um do destino, em Proprietários (Revisão → Ajustes, ou --owner-map na linha de comando).",
+      "deleteThenRunAgain": "Para um mapeamento, ou na linha de comando, exclua o que a execução criou com --remove e execute-a de novo.",
       "keepTheOwners": "Uma execução que mantém os proprietários (--owners same) o encontra pelo nome de usuário, quando o destino tem um usuário ativo com o mesmo.",
+      "mappedInstead": "Um usuário mapeado (--owner-map) é substituído pelo que lhe é dado.",
       "waitsFor": {
         "refusedEarlier": "{{parent}} {{recordId}}: recusado ou retido por uma parte anterior desta execução",
         "personContact": "{{parent}} {{recordId}}: o contato de uma conta pessoal entra com a conta dele, {{why}}"
@@ -11125,6 +11136,17 @@
       "sellingModel": "Não gravado: um preço vendido com um modelo de venda precisa da opção do produto para esse modelo, e {{excluded}} foi deixado de fora desta execução.",
       "platformRefuses": "Não gravado: a própria plataforma grava estes registros, e recusa os que uma cópia envia ({{noun}}).",
       "platformWritesFrom": "Não gravado: a própria plataforma grava estes registros, a partir de {{origin}} ({{noun}}).",
+      "eventCopy": "Não gravado: uma cópia no calendário de um convidado, que o Salesforce cria para cada usuário convidado no destino.",
+      "eventCopyOfNobody": "Não gravado: uma cópia no calendário de um convidado, que nenhuma execução envia. Esta não convida nenhum usuário no destino: {{nobody}}.",
+      "underEventCopy": "Não gravado: {{field}} não pode ficar vazio, e nomeia uma cópia no calendário de um convidado, que nenhuma execução grava.",
+      "seriesOfEvents": "Não gravado: uma série, cujas ocorrências o Salesforce cria todas ao recebê-la. A execução grava as que leu, cada uma como um evento próprio.",
+      "seriesOfTasks": "Não gravado: uma série, cujas ocorrências o Salesforce cria todas ao recebê-la. A execução grava as que leu, cada uma como uma tarefa própria.",
+      "underSeries": "Não gravado: {{field}} não pode ficar vazio, e nomeia uma série, que não é gravada: as ocorrências dela são.",
+      "invites": {
+        "owners": "ela dá os registros ao usuário da execução. Para convidá-los, clone mantendo os proprietários (--owners same), e mapeie os que faltam no destino (--owner-map)",
+        "relations": "ela não inclui EventRelation. Para convidá-los, adicione EventRelation aos objetos dela",
+        "ownersAndRelations": "ela não inclui EventRelation, e dá os registros ao usuário da execução. Para convidá-los, adicione EventRelation, clone mantendo os proprietários (--owners same), e mapeie os que faltam no destino (--owner-map)"
+      },
       "origin": {
         "task": "o WhatId da tarefa",
         "event": "o WhatId do evento",

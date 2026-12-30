@@ -99,6 +99,12 @@ const JOINED = [
   "; it replaced in the source's record what the target does not take: ",
   ' deep brings ',
   ' deep, with a higher cap on its objects, brings ',
+  // `calendarNoteWords.test.ts` has a clone say each of these, the noun of its own.
+  'Not written: Salesforce makes every occurrence of a series as it takes it, and the run writes ' +
+    'those it read already, each as an event of its own.',
+  'Not written: Salesforce makes every occurrence of a series as it takes it, and the run writes ' +
+    'those it read already, each as a task of its own.',
+  ' may not be left empty, and the series it names is not written, its occurrences are.',
   // `resultNoteWords.test.ts` has a Sync write each of these.
   'Match Account on an External ID field, which both kinds of account can hold, or give the ' +
     'person accounts a configuration of their own, filtered by IsPersonAccount = true and ' +

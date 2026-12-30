@@ -13,6 +13,8 @@ import { wording, wordsIn, type SyncNoteWords, type Wording } from './wordings.j
 
 const RECORDS = '({{count}} record[|s])';
 const FROM_THE_FIELDS = " — checked against each field's values)";
+/** A lookup at rows the platform writes, named by a noun: `RelationId → user`. */
+const LOOKUP_AT = 'runNotes.title.records.lookupAt';
 /** What a call of a node's write is named by: its place, or that it went again. */
 const CALL = '{{apiName}} batch {{at}}/{{of}}';
 const JOB = `${CALL} (Bulk API job)`;
@@ -170,7 +172,7 @@ const TITLES: readonly Wording[] = [
 
   // How many records hold a lookup, a record type or a value.
   wording('runNotes.title.records.every', `every {{noun:nouns}} ${RECORDS}`),
-  wording('runNotes.title.records.lookupAt', `{{field}} → {{noun:nouns}} ${RECORDS}`),
+  wording(LOOKUP_AT, `{{field}} → {{noun:nouns}} ${RECORDS}`),
   wording('runNotes.title.records.empty', `{{field}} empty ${RECORDS}`),
   wording('runNotes.title.records.noMatch', `{{field}} with no match in the target ${RECORDS}`),
   wording(
@@ -183,6 +185,10 @@ const TITLES: readonly Wording[] = [
 
 const LISTS = { nouns: RUN_NOUNS };
 
+/** A lookup at an object, by its name in the org: `OwnerId → User` is not at the noun `user`. */
+const AT_AN_OBJECT = / → [A-Z]\w* \([\d,]+ records?\)$/;
+const TITLES_OF_OBJECTS = TITLES.filter(({ keys }) => !keys.includes(LOOKUP_AT));
+
 /**
  * What the title of a line of a clone's results says, when the run gave it.
  *
@@ -190,7 +196,7 @@ const LISTS = { nouns: RUN_NOUNS };
  * @returns Its words, or nothing for the name of one record.
  */
 export function runTitleWords(text: string): SyncNoteWords | undefined {
-  const words = wordsIn(text, TITLES, LISTS);
+  const words = wordsIn(text, AT_AN_OBJECT.test(text) ? TITLES_OF_OBJECTS : TITLES, LISTS);
   // A title is one phrase: two in a row are values that happen to read alike.
   return words?.length === 1 ? words[0] : undefined;
 }

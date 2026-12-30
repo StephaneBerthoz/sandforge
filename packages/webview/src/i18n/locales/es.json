@@ -3348,6 +3348,10 @@
     "emailRelationsNoAddressDelta_other": "{{count}} relaciones de correo no escritas: su correo en el destino no contiene su dirección, y Salesforce no acepta una nueva en un correo ya guardado. La dirección se excluyó de la ejecución o del dataset, el usuario de la ejecución no puede leerla o escribirla, o el destino ya tenía esos correos. Corríjalo, elimine esos correos del destino y lance una ejecución completa: una ejecución delta solo lee lo que cambió. Use para ello «Ejecutar completo la próxima vez», en la pestaña Guardadas.",
     "underTrackedChanges_one": "{{count}} registro omitido: {{field}} indica un cambio con seguimiento, que la plataforma escribe ella misma.",
     "underTrackedChanges_other": "{{count}} registros omitidos: {{field}} indica un cambio con seguimiento, que la plataforma escribe ella misma.",
+    "underSeries_one": "{{count}} registro omitido: {{field}} indica una serie, que no se escribe: se escriben sus repeticiones.",
+    "underSeries_other": "{{count}} registros omitidos: {{field}} indica una serie, que no se escribe: se escriben sus repeticiones.",
+    "underEventCopies_one": "{{count}} registro omitido: {{field}} indica una copia en el calendario de un invitado, que ninguna ejecución escribe.",
+    "underEventCopies_other": "{{count}} registros omitidos: {{field}} indica una copia en el calendario de un invitado, que ninguna ejecución escribe.",
     "eventCopies_one": "{{count}} copia de un evento en el calendario de un usuario invitado omitida: Salesforce crea una por cada usuario invitado en la org de destino.",
     "eventCopies_other": "{{count}} copias de eventos en los calendarios de los usuarios invitados omitidas: Salesforce crea una por cada usuario invitado en la org de destino.",
     "eventCopiesOfNobody_one": "{{count}} copia de un evento en el calendario de un usuario invitado omitida, y la ejecución no invita a ningún usuario en la org de destino: no incluye EventRelation. Para invitarlos, añada EventRelation a sus objetos.",
@@ -10945,6 +10949,7 @@
       "skipped": "{{object}} se omitió en esta ejecución",
       "writeFailed": "la escritura de {{object}} por la ejecución falló",
       "platformWrites": "El registro {{parent}} que nombra su {{field}} no se escribió: es de los que la propia plataforma escribe, o depende de uno ({{noun}}).",
+      "noRunWrites": "El registro {{parent}} que nombra su {{field}} no se escribió: es de los que ninguna ejecución escribe, o depende de uno ({{noun}}).",
       "writtenAfter": "El registro {{parent}} que nombra su {{field}} aún no tenía copia en el destino cuando entró este, y {{why}}.",
       "newRecordOnly": "el destino solo deja que el usuario de la ejecución rellene {{field}} en un registro nuevo",
       "noLaterSet": "esta ejecución no rellena ningún campo de búsqueda una vez escrito el registro",
@@ -10964,7 +10969,10 @@
       "whatRelation": "relación «what»",
       "emailRelation": "relación de correo",
       "directRelation": "relación directa",
-      "feedItemUnread": "elemento de noticias cuyo tipo no indica el conjunto de datos"
+      "feedItemUnread": "elemento de noticias cuyo tipo no indica el conjunto de datos",
+      "eventCopy": "copia en el calendario de un invitado",
+      "series": "serie",
+      "user": "usuario"
     },
     "type": {
       "missing_one": "{{count}} registro {{object}} usa el tipo de registro {{type}}, que no tiene ningún tipo activo con ese nombre de API en la org de destino: créelo allí, o actívelo.",
@@ -11092,8 +11100,11 @@
       "notWritten": "No escrito: {{field}} no puede quedar vacío, y {{why}}.",
       "notWrittenNames": "No escrito: {{field}} no puede quedar vacío, y nombra un registro {{parent}} {{why}}.",
       "noSuchUser": "No escrito: {{field}} no puede quedar vacío, y nombra un usuario que no tiene equivalente en el destino.",
-      "giveTheUser": "Cree en el destino un usuario activo con el mismo nombre de usuario. En VS Code, «Reintentar fallidos» lo escribe después. En la línea de comandos, elimine lo que creó la ejecución con --remove y ejecútela de nuevo.",
+      "giveTheUser": "Cree en el destino un usuario activo con el mismo nombre de usuario. En VS Code, «Reintentar fallidos» lo escribe después.",
+      "mapTheUser": "O asigne ese usuario a uno del destino, en Propietarios (Revisión → Ajustes, o --owner-map en la línea de comandos).",
+      "deleteThenRunAgain": "Para una asignación, o en la línea de comandos, elimine lo que creó la ejecución con --remove y ejecútela de nuevo.",
       "keepTheOwners": "Una ejecución que conserva los propietarios (--owners same) lo encuentra por el nombre de usuario, cuando el destino tiene un usuario activo con el mismo.",
+      "mappedInstead": "Un usuario asignado (--owner-map) se sustituye por el que se le da.",
       "waitsFor": {
         "refusedEarlier": "{{parent}} {{recordId}}: rechazado o retenido por una parte anterior de esta ejecución",
         "personContact": "{{parent}} {{recordId}}: el contacto de una cuenta personal entra con su cuenta, {{why}}"
@@ -11125,6 +11136,17 @@
       "sellingModel": "No escrito: un precio vendido con un modelo de venta necesita la opción de su producto para ese modelo, y {{excluded}} está excluido de esta ejecución.",
       "platformRefuses": "No escrito: la propia plataforma escribe estos registros, y rechaza los que envía una copia ({{noun}}).",
       "platformWritesFrom": "No escrito: la propia plataforma escribe estos registros, a partir de {{origin}} ({{noun}}).",
+      "eventCopy": "No escrito: una copia en el calendario de un invitado, que Salesforce crea para cada usuario invitado en el destino.",
+      "eventCopyOfNobody": "No escrito: una copia en el calendario de un invitado, que ninguna ejecución envía. Esta no invita a ningún usuario en el destino: {{nobody}}.",
+      "underEventCopy": "No escrito: {{field}} no puede quedar vacío, y nombra una copia en el calendario de un invitado, que ninguna ejecución escribe.",
+      "seriesOfEvents": "No escrito: una serie, cuyas repeticiones Salesforce crea todas al recibirla. La ejecución escribe las que leyó, cada una como un evento propio.",
+      "seriesOfTasks": "No escrito: una serie, cuyas repeticiones Salesforce crea todas al recibirla. La ejecución escribe las que leyó, cada una como una tarea propia.",
+      "underSeries": "No escrito: {{field}} no puede quedar vacío, y nombra una serie, que no se escribe: se escriben sus repeticiones.",
+      "invites": {
+        "owners": "da sus registros al usuario de la ejecución. Para invitarlos, clone conservando los propietarios (--owners same), y asigne los que faltan en el destino (--owner-map)",
+        "relations": "no incluye EventRelation. Para invitarlos, añada EventRelation a sus objetos",
+        "ownersAndRelations": "no incluye EventRelation, y da sus registros al usuario de la ejecución. Para invitarlos, añada EventRelation, clone conservando los propietarios (--owners same), y asigne los que faltan en el destino (--owner-map)"
+      },
       "origin": {
         "task": "el WhatId de la tarea",
         "event": "el WhatId del evento",

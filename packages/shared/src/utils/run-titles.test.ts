@@ -27,6 +27,17 @@ describe('what a clone calls the records a line is about', () => {
     });
   });
 
+  it('tells a lookup at an object from one at what the platform calls the same', () => {
+    expect(runTitleWords('OwnerId → User (2 records)')).toEqual({
+      key: 'runNotes.title.records.of',
+      params: { field: 'OwnerId → User', count: 2 },
+    });
+    expect(runTitleWords('RelationId → user (2 records)')).toEqual({
+      key: 'runNotes.title.records.lookupAt',
+      params: { field: 'RelationId', noun: [{ key: 'runNotes.noun.user', params: {} }], count: 2 },
+    });
+  });
+
   it.each([
     ['Account batch 2/3: 200 records not written', 'notWritten.inCall'],
     ['Account batch 2/3 (Bulk API job): 1 record may have been written', 'mayBeWritten.inJob'],

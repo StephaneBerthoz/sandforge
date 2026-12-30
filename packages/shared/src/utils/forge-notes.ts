@@ -236,6 +236,24 @@ export const FORGE_LISTS: WordingLists = {
     wording('runNotes.forge.file.edit', 'view and edit it'),
     wording('runNotes.forge.file.asTheRecord', 'do with it what they may do with the record'),
   ],
+  /** Why a clone invites no user in the target, and what has them invited. */
+  invites: [
+    wording(
+      'runNotes.forge.invites.owners',
+      'it gives its records to the user it writes as. To invite them, clone with --owners same, ' +
+        'and --owner-map for one the target lacks',
+    ),
+    wording(
+      'runNotes.forge.invites.relations',
+      'it does not take EventRelation. To invite them, add EventRelation to its objects',
+    ),
+    wording(
+      'runNotes.forge.invites.ownersAndRelations',
+      'it does not take EventRelation, and gives its records to the user it writes as. To ' +
+        'invite them, add EventRelation and clone with --owners same, and --owner-map for one ' +
+        'the target lacks',
+    ),
+  ],
   /** Names given in quotes. */
   quotes: [
     wording('runNotes.forge.reference.noName', 'no name'),
@@ -253,13 +271,27 @@ const HELD_SENTENCES: readonly Wording[] = [
   ),
   wording(
     'runNotes.forge.giveTheUser',
-    'Give the target an active user of the same username. In VS Code, Retry failed then writes ' +
-      `it. ${FROM_THE_COMMAND_LINE}`,
+    'Give the target an active user of the same username: in VS Code, Retry failed then writes ' +
+      'it.',
+  ),
+  wording(
+    'runNotes.forge.mapTheUser',
+    'Or map that user to one the target has, under Owners (Review → Controls, or --owner-map on ' +
+      'the command line).',
+  ),
+  wording(
+    'runNotes.forge.deleteThenRunAgain',
+    'For a mapping, or from the command line, delete what the run created with --remove, then ' +
+      'run it again.',
   ),
   wording(
     'runNotes.forge.keepTheOwners',
     'A run that keeps the owners (--owners same) finds it by username, when the target has an ' +
       'active user of the same one.',
+  ),
+  wording(
+    'runNotes.forge.mappedInstead',
+    'A user mapped (--owner-map) goes for the one it is given.',
   ),
   // Under a row held back, the record it waits for and what kept that one out.
   wording(
@@ -281,6 +313,36 @@ const HELD_SENTENCES: readonly Wording[] = [
     'runNotes.forge.sellingModel',
     "Not written: a price sold under a selling model needs its product's option for that model, " +
       'and {{excluded}} is excluded from this run.',
+  ),
+  // The rows of a calendar no copy sends, and those that hang from one.
+  wording(
+    'runNotes.forge.eventCopy',
+    "Not written: the platform makes a copy in an invitee's calendar itself, for each user " +
+      'invited in the target.',
+  ),
+  wording(
+    'runNotes.forge.eventCopyOfNobody',
+    "Not written: no run sends a copy in an invitee's calendar, and this one invites no user in " +
+      'the target: {{nobody:invites}}.',
+  ),
+  wording(
+    'runNotes.forge.underEventCopy',
+    `Not written: ${MAY_NOT_BE_EMPTY}the copy in an invitee's calendar it names is one no run ` +
+      'writes.',
+  ),
+  wording(
+    'runNotes.forge.seriesOfEvents',
+    'Not written: Salesforce makes every occurrence of a series as it takes it, and the run ' +
+      'writes those it read already, each as an event of its own.',
+  ),
+  wording(
+    'runNotes.forge.seriesOfTasks',
+    'Not written: Salesforce makes every occurrence of a series as it takes it, and the run ' +
+      'writes those it read already, each as a task of its own.',
+  ),
+  wording(
+    'runNotes.forge.underSeries',
+    `Not written: ${MAY_NOT_BE_EMPTY}the series it names is not written, its occurrences are.`,
   ),
   wording(
     'runNotes.forge.platformRefuses',
