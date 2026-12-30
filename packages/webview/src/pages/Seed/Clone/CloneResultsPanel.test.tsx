@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
 import { useOrgStore } from '../../../stores/useOrgStore';
@@ -787,6 +787,36 @@ describe('CloneResultsPanel', () => {
     expect([...owners.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       'Contact — OwnerId on 3 records',
     ]);
+  });
+
+  it('says in the interface language, record by record, why a refused one is linked to none', async () => {
+    const refusal = 'DUPLICATES_DETECTED: Use one of these records?';
+    const note =
+      'Not linked to the record the target names: Phone holds a phone number of the range kept ' +
+      "for fiction, which two people may share, and that record does not carry this one's name.";
+    const [, contacts] = mockPartialResult.objectResults;
+    const result: CloneExecutionResult = {
+      ...mockPartialResult,
+      objectResults: [
+        {
+          ...contacts,
+          failedCount: 1,
+          errors: [{ sourceId: '003xx002', message: `${refusal} ${note}` }],
+        },
+      ],
+    };
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+      const cell = (await screen.findByRole('cell', { name: '003xx002' })).nextElementSibling;
+      await waitFor(() => expect(cell?.textContent).toContain("Pas lié à l'enregistrement"));
+      expect(cell?.textContent).toContain(refusal);
+      expect(cell?.textContent).not.toContain('Not linked');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   describe('the records whose parent did not go in', () => {

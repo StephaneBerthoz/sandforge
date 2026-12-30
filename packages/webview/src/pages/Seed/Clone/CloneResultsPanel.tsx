@@ -208,7 +208,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
     {
       key: 'message',
       header: t('common.error'),
-      render: ({ message, parent }) => (parent ? heldBackRowText(t, parent) : message),
+      render: ({ message, parent }) => (parent ? heldBackRowText(t, parent) : noteText(message)),
     },
   ];
 
