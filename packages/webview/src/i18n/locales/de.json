@@ -15463,7 +15463,7 @@
       "peopleUnnamed": "Die Simulation hat sie nicht genannt: Simulieren Sie erneut, um zu sehen, wer es ist.",
       "peopleLast": "Die letzte Änderung war am {{startedAt}}.",
       "peopleWay": "Leeren Sie, sobald sie aufgehört haben, oder haken Sie das Kästchen an, das den Verlust ihrer Arbeit akzeptiert, um trotzdem zu leeren.",
-      "sinceAtLeast": "Mindestens {{number}} Personen haben seit dem {{startedAt}} Datensätze dieser Objekte in {{name}} geändert.",
+      "sinceAtLeast": "Datensätze dieser Objekte wurden in {{name}} seit dem {{startedAt}} geändert, von mindestens so vielen Personen: {{number}}.",
       "since": "Datensätze dieser Objekte wurden in {{name}} seit dem {{startedAt}} geändert, von so vielen Personen: {{number}}.",
       "sinceLast": "Die letzte Änderung war am {{startedAt}}.",
       "sinceOwn": "Der Benutzer, als der SandForge löscht, hat einige dieser Änderungen vorgenommen.",

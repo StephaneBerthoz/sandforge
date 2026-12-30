@@ -15463,7 +15463,7 @@
       "peopleUnnamed": "La simulación no las nombró: vuelva a simular para ver quiénes son.",
       "peopleLast": "El último cambio fue el {{startedAt}}.",
       "peopleWay": "Vacíe cuando hayan parado, o marque la casilla que acepta que se pierda su trabajo, para vaciar de todos modos.",
-      "sinceAtLeast": "Al menos {{number}} personas cambiaron registros de estos objetos en {{name}} desde el {{startedAt}}.",
+      "sinceAtLeast": "Se cambiaron registros de estos objetos en {{name}} desde el {{startedAt}}, por al menos este número de personas: {{number}}.",
       "since": "Se cambiaron registros de estos objetos en {{name}} desde el {{startedAt}}, por este número de personas: {{number}}.",
       "sinceLast": "El último cambio fue el {{startedAt}}.",
       "sinceOwn": "El usuario con el que SandForge elimina hizo algunos de estos cambios.",

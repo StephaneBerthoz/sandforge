@@ -15463,7 +15463,7 @@
       "peopleUnnamed": "The simulation did not name them: simulate again to see who they are.",
       "peopleLast": "The last change was on {{startedAt}}.",
       "peopleWay": "Empty once they have stopped, or tick the box that lets their work be lost, to empty all the same.",
-      "sinceAtLeast": "At least {{number}} people changed records of these objects in {{name}} since {{startedAt}}.",
+      "sinceAtLeast": "Records of these objects were changed in {{name}} since {{startedAt}}, by at least this many people: {{number}}.",
       "since": "Records of these objects were changed in {{name}} since {{startedAt}}, by this many people: {{number}}.",
       "sinceLast": "The last change was on {{startedAt}}.",
       "sinceOwn": "The user SandForge deletes as made some of these changes.",
