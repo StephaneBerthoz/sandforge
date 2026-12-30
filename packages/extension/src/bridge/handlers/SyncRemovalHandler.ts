@@ -112,8 +112,8 @@ import {
   restCallsOpen,
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
-import { statusLeavingRunOpen, jobsNotReadWords, refusedWhileItsJobRuns } from '../../modules/sync/removalLeftOpen.js';
-import { brokeOf, callOfRemoval, uncheckedOf, nothingLeftRefusal, callNamedWords, listedCallOf, goneOf } from './removalCall.js';
+import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import { brokeOf, callOfRemoval, goneOf, listedCallOf, nothingLeftRefusal } from './removalCall.js';
 import { withUpsertsLookedFor, withUpsertsNamed } from '../../modules/sync/upsertsMadeAnew.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';

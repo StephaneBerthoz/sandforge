@@ -976,9 +976,11 @@ export interface RunRemovalRefusalFacts {
   removedAt?: ISODateString;
   /**
    * The REST call the run stopped during, or that broke once it was out,
-   * still named: a removal with its sweep settles it.
+   * still named: a removal with its sweep settles it. `gone` is how many of
+   * the records it wrote over are no longer in the org, which may have made
+   * them anew.
    */
-  call?: { objectApiName: string; rows: number; broke?: true };
+  call?: { objectApiName: string; rows: number; broke?: true; gone?: number };
   /** The jobs of the run that have not ended in the org, with `JOB_UNDERWAY`. */
   jobsRunning?: RunRemovalJob[];
   /** The jobs of the run the org did not answer for: what they wrote is in no file. */

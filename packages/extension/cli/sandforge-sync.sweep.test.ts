@@ -77,6 +77,7 @@ function partsAnswering(
     }),
     afterRemoval: vi.fn(async () => false),
     result: () => result,
+    foreseen: () => result,
   });
 }
 

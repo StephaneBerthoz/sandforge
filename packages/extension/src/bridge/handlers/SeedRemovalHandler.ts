@@ -81,7 +81,7 @@ import {
 } from '../../modules/sync/inFlightCall.js';
 import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
-import { brokeOf, callOfRemoval, nothingLeftRefusal, uncheckedOf, callNamedWords, listedCallOf } from './removalCall.js';
+import { callOfRemoval, listedCallOf, nothingLeftRefusal } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';

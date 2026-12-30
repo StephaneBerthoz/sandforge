@@ -258,6 +258,7 @@ function partsAnswering(
     first: vi.fn(async () => true),
     afterRemoval: vi.fn(async () => false),
     result: () => (typeof result === 'function' ? result() : result),
+    foreseen: () => (typeof result === 'function' ? result() : result),
   });
 }
 

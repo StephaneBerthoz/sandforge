@@ -87,7 +87,14 @@ export function nothingLeftRefusal(
       : '') + unread.words;
   const facts: RunRemovalRefusalFacts = {
     ...(call
-      ? { call: { objectApiName: call.objectApiName, rows: call.rows, ...brokeOf(call) } }
+      ? {
+          call: {
+            objectApiName: call.objectApiName,
+            rows: call.rows,
+            ...brokeOf(call),
+            ...goneOf(call),
+          },
+        }
       : {}),
     ...unread.facts,
   };

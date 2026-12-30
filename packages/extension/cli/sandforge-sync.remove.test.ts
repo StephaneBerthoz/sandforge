@@ -2298,6 +2298,7 @@ describe('sandforge-sync --remove', () => {
         first: vi.fn(async () => false),
         afterRemoval: vi.fn(async () => false),
         result: () => ({ status: 'success', objects: [], unread: [], handWork: [] }),
+        foreseen: () => ({ status: 'success', objects: [], unread: [], handWork: [] }),
       }));
       const exit = stubExit();
 
