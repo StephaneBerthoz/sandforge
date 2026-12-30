@@ -528,6 +528,34 @@ describe('the English a panel loads', () => {
       ),
     );
 
+  /** Every part a page loads on demand, with the English held where it is drawn. */
+  const nested = parts.flatMap((part) =>
+    nestedPartsDeep(part, new Set([...shellEnglish, ...(part.declared ?? [])])),
+  );
+  /** Those of `drawn` whose loader does not name what they render beyond what is held, said each. */
+  const misnamed = (drawn: readonly HeldPart[]): string[] => {
+    const read = drawn.map(({ part, held }) => ({
+      where: `${label(part.file)} (loaded by ${label(part.from)})`,
+      declared: sorted(part.declared ?? []),
+      renders: sorted([...englishOf(reach(part.file, true))].filter((n) => !held.has(n))),
+    }));
+    const lacked = new Map<string, Set<string>>();
+    for (const { where, renders } of read) {
+      lacked.set(where, new Set([...(lacked.get(where) ?? []), ...renders]));
+    }
+    return read
+      .filter(
+        ({ where, declared, renders }) =>
+          renders.some((name) => !declared.includes(name)) ||
+          declared.some((name) => !lacked.get(where)?.has(name)),
+      )
+      .map(
+        ({ where, declared, renders }) =>
+          `${where} renders ${renders.join(', ') || 'nothing'} beyond what its page and the ` +
+          `parts around it hold, and loads ${declared.join(', ') || 'nothing'}`,
+      );
+  };
+
   it('reads a key written whole, as the head of a family, and through the tail-first builder', () => {
     const read = (text: string): string[] => sorted(englishIn(parse('probe.tsx', text)));
     expect(read("t('forgeRun.gaps.notRead')")).toEqual(['forgeRun']);
@@ -615,35 +643,12 @@ describe('the English a panel loads', () => {
    * page, which does not. It names what one of them lacks.
    */
   it('loads each step a page loads on demand with the English it renders beyond its page’s', () => {
-    const drawn = parts
-      .flatMap((part) =>
-        nestedPartsDeep(part, new Set([...shellEnglish, ...(part.declared ?? [])])),
-      )
-      .map(({ part: nested, held }) => ({
-        where: `${label(nested.file)} (loaded by ${label(nested.from)})`,
-        declared: sorted(nested.declared ?? []),
-        renders: sorted([...englishOf(reach(nested.file, true))].filter((n) => !held.has(n))),
-      }));
-    const lacked = new Map<string, Set<string>>();
-    for (const { where, renders } of drawn) {
-      lacked.set(where, new Set([...(lacked.get(where) ?? []), ...renders]));
-    }
-    const offenders = drawn
-      .filter(
-        ({ where, declared, renders }) =>
-          renders.some((name) => !declared.includes(name)) ||
-          declared.some((name) => !lacked.get(where)?.has(name)),
-      )
-      .map(
-        ({ where, declared, renders }) =>
-          `${where} renders ${renders.join(', ') || 'nothing'} beyond what its page and the ` +
-          `parts around it hold, and loads ${declared.join(', ') || 'nothing'}`,
-      );
+    const offenders = misnamed(nested);
     const forge = parts.find((part) => label(part.file) === 'pages/Forge/ForgePage.tsx');
     // Positive control: the four steps, and the input's past runs, AI draft
     // and the question asked before a template goes, are read as parts of
     // their own.
-    expect(sorted(nestedParts(forge!).map((nested) => label(nested.file)))).toEqual([
+    expect(sorted(nestedParts(forge!).map((step) => label(step.file)))).toEqual([
       'components/ui/DangerConfirm.tsx',
       'pages/Forge/ForgeAIPanel.tsx',
       'pages/Forge/ForgeDiscovery.tsx',
@@ -654,6 +659,38 @@ describe('the English a panel loads', () => {
       'pages/Forge/ForgeReview.tsx',
     ]);
     expect(offenders).toEqual([]);
+  });
+
+  // Negative control: the page's namespace is in, and the section the part says
+  // is not in it. A loader that names the namespace again, or nothing, is told.
+  it('tells a part that says a section loaded apart and does not name its piece', () => {
+    const results = 'pages/Sync/SyncRunResult.tsx';
+    const said = nested.find(({ part }) => label(part.file) === results);
+    expect(said?.part.declared).toContain('sync-results');
+    for (const named of [[], ['sync']]) {
+      const without = nested.map((drawn) =>
+        drawn === said
+          ? {
+              ...drawn,
+              part: {
+                ...drawn.part,
+                declared: [
+                  ...(drawn.part.declared ?? []).filter((name) => name !== 'sync-results'),
+                  ...named,
+                ],
+              },
+            }
+          : drawn,
+      );
+      expect(misnamed(without)).toEqual([
+        expect.stringMatching(/^pages\/Sync\/SyncRunResult\.tsx .* renders .*sync-results/),
+      ]);
+    }
+    // And a page: what is left out of what it brings is what is written down.
+    const dataops = parts.find((part) => label(part.file) === 'pages/DataOps/DataOpsPage.tsx');
+    const spelled = englishOf(reach(dataops!.file, true));
+    expect(needed(dataops!)).not.toContain('dataops-acts');
+    expect(spelled.has('dataops-acts')).toBe(true);
   });
 
   it('leaves out of what a page brings only keys its files spell, each brought by a part it loads', () => {

@@ -39,6 +39,7 @@ import {
   preloadGaps,
   requestedAssets,
   routeFirstPaint,
+  sectionMarks,
   shellEnglishOutsideBase,
   staticBundleFiles,
   zodGaps,
@@ -48,8 +49,10 @@ import {
   packCatalogue,
   unpackCatalogue,
 } from '../packages/extension/src/core/i18n/packedCatalogue.ts';
+import { ENGLISH_PIECES } from '../packages/webview/src/i18n/englishPieces.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const WEBVIEW_I18N = join(repoRoot, 'packages', 'webview', 'src', 'i18n');
 const PROVIDERS = join(repoRoot, 'packages', 'extension', 'src', 'providers');
 
 test('it reads the shape the panel manager uses', () => {
@@ -368,6 +371,36 @@ test('it finds a section of a piece in a chunk other than its own, and one its o
   assert.match(
     gapsOf({ 'assets/chunks/sync.js': title }, { 'sync-other': ['written'] })[0],
     /no loader fetches "sync-other"/,
+  );
+});
+
+test('it tells each section of a piece by a stretch of its own, but those of single words', () => {
+  assert.deepEqual(
+    [
+      ...sectionMarks({
+        sync: {
+          title: 'Copy records from one org to another',
+          written: { line: '{{count}} records refused “for good” by the target org, one by one' },
+          status: { done: 'Done' },
+        },
+        // The same words in a sentence of another section tell neither apart.
+        seed: { refused: { line: 'Rows refused, one by one: by the target org, one by one' } },
+      }),
+    ],
+    [
+      ['sync.title', 'Copy records from one org to another'],
+      ['seed.refused', 'Rows refused, one by one'],
+    ],
+  );
+  const marks = sectionMarks(
+    JSON.parse(readFileSync(join(WEBVIEW_I18N, 'locales', 'en.json'), 'utf8')),
+  );
+  const listed = Object.entries(ENGLISH_PIECES).flatMap(([piece, sections]) =>
+    sections.map((section) => `${piece.split('-')[0]}.${section}`),
+  );
+  assert.deepEqual(
+    listed.filter((section) => !marks.has(section)),
+    ['dataops.backupStatus', 'dataops.frameworks', 'dataops.ruleTypes'],
   );
 });
 

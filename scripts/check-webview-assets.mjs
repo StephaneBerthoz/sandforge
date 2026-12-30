@@ -238,8 +238,34 @@ export function namespaceSentinels(catalogue) {
 }
 
 /**
+ * A run of plain characters found in one section of the catalogue and in no
+ * other, by section: a stretch of a sentence, between what fills it in and
+ * what a minifier may escape. A section of single words has none.
+ *
+ * @param catalogue - The English catalogue.
+ */
+export function sectionMarks(catalogue) {
+  const texts = (node) =>
+    typeof node === 'string' ? [node] : Object.values(node ?? {}).flatMap(texts);
+  const sections = Object.entries(catalogue).flatMap(([namespace, strings]) =>
+    Object.entries(strings).map(([section, node]) => [`${namespace}.${section}`, texts(node)]),
+  );
+  const whole = sections.map(([name, own]) => [name, own.join('\n')]);
+  const marks = new Map();
+  for (const [name, own] of sections) {
+    const mark = own
+      .flatMap((text) => text.match(/[A-Za-z0-9 ,.()-]{20,}/g) ?? [])
+      .sort((a, b) => b.length - a.length)
+      .find((run) => !whole.some(([other, text]) => other !== name && text.includes(run)));
+    if (mark !== undefined) marks.set(name, mark);
+  }
+  return marks;
+}
+
+/**
  * The sections of the pieces that a chunk other than their piece's holds, or
- * that their piece's does not.
+ * that their piece's does not. A section without a mark of its own
+ * ({@link sectionMarks}) is not told.
  *
  * @param paths - The built files.
  * @param read - Reads a path relative to `webview-dist`.
@@ -249,23 +275,15 @@ export function namespaceSentinels(catalogue) {
  * @returns One sentence per section out of its place.
  */
 export function pieceGaps(paths, read, pieces, catalogue, chunkOf) {
-  // By section, each told from every other: a piece's chunk holds them all.
-  const sections = Object.fromEntries(
-    Object.entries(catalogue).flatMap(([namespace, strings]) =>
-      Object.entries(strings).map(([section, words]) => [`${namespace}.${section}`, words]),
-    ),
-  );
-  const sentinels = namespaceSentinels(sections);
+  const marks = sectionMarks(catalogue);
   return Object.entries(pieces).flatMap(([piece, names]) => {
     const own = chunkOf(piece);
     if (own === undefined) return [`no loader fetches "${piece}", a piece of the English`];
     return names.flatMap((name) => {
       const section = `${piece.split('-')[0]}.${name}`;
-      const sentinel = sentinels.get(section);
-      if (sentinel === undefined) return [];
-      const holding = paths.filter(
-        (path) => namespacesHeld([read(path) ?? ''], new Map([[section, sentinel]])).length > 0,
-      );
+      const mark = marks.get(section);
+      if (mark === undefined) return [];
+      const holding = paths.filter((path) => (read(path) ?? '').includes(mark));
       return holding.length === 1 && holding[0] === own
         ? []
         : [
