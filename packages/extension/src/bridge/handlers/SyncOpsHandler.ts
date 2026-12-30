@@ -130,6 +130,7 @@ import {
 } from '../../modules/forge/targetDeliverability.js';
 import { runEmailsDetailsOf, type RunEmailsSaid } from '../../modules/forge/runEmailsSaid.js';
 import { BulkDataWriter, syncWriterCalls } from '../../modules/sync/BulkDataWriter.js';
+import { syncLeftReads, syncWrittenOver } from '../../modules/sync/syncWrittenOver.js';
 import { SyncRunProgress, type SyncObjectBegun } from '../../modules/sync/syncRunProgress.js';
 import {
   targetWriteFieldsOf,
@@ -669,7 +670,9 @@ export class SyncOpsHandler implements DomainHandler {
         confirmAboveRecords: this.confirmAboveRecords(),
         // The threshold the run's writer sends a job past, its requests priced by it.
         bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
-        datesRead: (objects) => datesIn(config.targetOrgId).readsAtMost(objects),
+        datesRead: (objects) =>
+          datesIn(config.targetOrgId).readsAtMost(objects) +
+          syncLeftReads(config, this.anonymizationMode(), objects),
         ...(checkpointFirst ? { checkpointFirst } : {}),
         ...(mutePlan ? { mutePlan } : {}),
         // The target's records a bidirectional run compares its rows with go
@@ -2997,7 +3000,12 @@ export class SyncOpsHandler implements DomainHandler {
       const bulkManager = bulkManagerOf(this.deps);
       // Build the record writer: mutualizes insert/upsert/update/delete across
       // the streaming, Bulk API, and REST batch paths (see BulkDataWriter).
-      const calls = creations ? progress.over(syncWriterCalls(creations, keeper)) : undefined;
+      const recorded = creations ? progress.over(syncWriterCalls(creations, keeper)) : undefined;
+      // Of a run that anonymizes, the real values it writes over: see `syncWrittenOver`.
+      const writtenOver = syncWrittenOver(targetConn, config, this.anonymizationMode(), (line) =>
+        this.deps.log(line),
+      );
+      const calls = writtenOver ? writtenOver.watching(recorded) : recorded;
       const recordWriter = new BulkDataWriter({
         connection: targetConn,
         bulkExecutor,
@@ -3029,6 +3037,7 @@ export class SyncOpsHandler implements DomainHandler {
         // A call a limit of the target's automation refuses goes again
         // smaller, within what the run's gate allows (`writerOfTheRun`).
         splitOnLimits: true,
+        ...(writtenOver ? { outOfFeed: writtenOver.outOfFeed } : {}),
       });
       // What it dates anew of the records of other runs, kept for their removals.
       const dated = {
@@ -3207,9 +3216,10 @@ export class SyncOpsHandler implements DomainHandler {
       );
 
       progress.step(10, 0, 1, 'Initializing sync');
-      const ran = await orchestrator.execute(config).finally(async () => {
+      const wentThroughIt = await orchestrator.execute(config).finally(async () => {
         mutedAutomation = await muting?.release();
       });
+      const ran = (await writtenOver?.said(wentThroughIt)) ?? wentThroughIt;
       // Its checkpoint kept once it wrote, deleted when it wrote nothing: a
       // run stopped before its first write, or with no row to write.
       const kept = await this.settleRunCheckpoint(checkpoint, wrote, operationId);

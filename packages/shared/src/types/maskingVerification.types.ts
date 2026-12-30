@@ -268,6 +268,16 @@ export interface MaskingHistoryLeft {
   unread?: string;
 }
 
+/**
+ * What the field history or the feed of the records of one object a run wrote
+ * made-up values over still hold of the fields it replaced, counted as the
+ * run ended.
+ */
+export interface WrittenOverHistoryLeft extends MaskingHistoryLeft {
+  /** The run wrote over more records than it counted for: there are at least `left`. */
+  atLeast?: true;
+}
+
 /** What a verification read of the org, and how long it took. */
 export interface MaskingVerifiedReads {
   /** Requests sent, as the org counts them: a describe of each object, the reads by Id, and what connected to it. */

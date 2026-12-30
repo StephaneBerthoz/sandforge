@@ -921,6 +921,30 @@ describe('BulkDataWriter', () => {
       expect(h.deps.onProgress).toHaveBeenCalledWith(1, 2, 'Bulk upsert Account');
     });
 
+    it('sends what a run writes over out of the feeds in calls rather than as a job, up to what a job costs', async () => {
+      const h = createHarness({ useBulkApi: true });
+      const takes = vi.fn(async (name: string) => name === 'Contact');
+      const answer = async (_name: string, ...rest: unknown[]) =>
+        (rest.at(-1) as unknown[]).map(() => ({ id: '003A', success: true, errors: [] }));
+      const outOfFeed = { takes, update: vi.fn(answer), upsert: vi.fn(answer) };
+      const writer = new BulkDataWriter({ ...h.deps, outOfFeed });
+      h.executeBulk.mockResolvedValue({ outcomes: [] });
+
+      const rows = (count: number) => makeRecords(count).map((row) => ({ ...row, Id: '003A' }));
+      expect(await writer.update('Contact', rows(2_000), 200)).toHaveLength(2_000);
+      expect(outOfFeed.update).toHaveBeenCalledTimes(10);
+      expect(await writer.upsert('Contact', 'Key__c', rows(201), 200)).toHaveLength(201);
+      expect(outOfFeed.upsert).toHaveBeenCalledTimes(2);
+      expect(h.executeBulk).not.toHaveBeenCalled();
+
+      // More rows, an object the org does not follow, and a create go as a job.
+      await writer.update('Contact', rows(2_001), 200);
+      await writer.update('Lead', rows(201), 200);
+      await writer.insert('Contact', makeRecords(201), 200);
+      expect(h.executeBulk).toHaveBeenCalledTimes(3);
+      expect(outOfFeed.update).toHaveBeenCalledTimes(10);
+    });
+
     it('opens no Bulk API job while the run is paused, and opens it once resumed', async () => {
       const h = createHarness({ useBulkApi: true });
       const gate = new PauseGate();

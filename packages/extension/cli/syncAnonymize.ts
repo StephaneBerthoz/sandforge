@@ -11,7 +11,12 @@
  */
 
 import type { Connection } from 'jsforce';
-import type { NamesInTexts, RunAnonymizationMode, SyncConfig } from '@sandforge/shared';
+import type {
+  NamesInTexts,
+  RunAnonymizationMode,
+  SyncConfig,
+  WrittenOverHistoryLeft,
+} from '@sandforge/shared';
 import { ANONYMIZATION_ENV, ANONYMIZE_EVERYTHING_FLAG } from '@sandforge/shared';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
@@ -276,6 +281,7 @@ export function syncAnonymizationJson(
   shortTexts?: Record<string, string[]>;
   keysAsRead?: Record<string, string[]>;
   namesInTexts?: NamesInTexts;
+  historyLeft?: WrittenOverHistoryLeft[];
   personalFieldsCopied?: Record<string, string[]>;
   classificationUnread?: string[];
   undescribed?: string[];
@@ -290,6 +296,7 @@ export function syncAnonymizationJson(
     ...(anonymized && shortTexts && Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
     ...(anonymized && keysAsRead ? { keysAsRead } : {}),
     ...(anonymized && namesInTexts ? { namesInTexts } : {}),
+    ...(anonymized && report?.historyLeft ? { historyLeft: report.historyLeft } : {}),
     ...(copied
       ? {
           personalFieldsCopied: copied.fields,

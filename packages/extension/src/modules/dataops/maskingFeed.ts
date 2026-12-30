@@ -85,6 +85,19 @@ export function feedOf(described: unknown): string | undefined {
   return found && API_NAME.test(found.childSObject) ? found.childSObject : undefined;
 }
 
+const typedFieldsSchema = z
+  .object({ fields: z.array(z.object({ name: z.string(), type: z.string() }).loose()) })
+  .loose();
+
+/** The date and time fields of an object, in lowercase, from its describe. */
+function dateTimesIn(described: unknown): ReadonlySet<string> {
+  const parsed = typedFieldsSchema.safeParse(described);
+  const fields = parsed.success ? parsed.data.fields : [];
+  return new Set(
+    fields.filter((field) => field.type === 'datetime').map((field) => field.name.toLowerCase()),
+  );
+}
+
 /**
  * The updates of a run that writes over personal values: of an object the org
  * follows, they ask Salesforce for no post (`updateWithoutPost.ts`).
@@ -93,10 +106,18 @@ export function updatesOutOfFeed(
   conn: Connection,
   describe: (objectApiName: string) => Promise<unknown>,
   log: (line: string) => void,
+  headers?: () => Record<string, string>,
 ): UpdatesWithoutPost {
   const follows = async (name: string): Promise<boolean> =>
     feedOf(await describe(name)) !== undefined;
-  return new UpdatesWithoutPost(conn, { follows, log });
+  const dateTimesOf = async (name: string): Promise<ReadonlySet<string>> =>
+    dateTimesIn(await describe(name));
+  return new UpdatesWithoutPost(conn, {
+    follows,
+    dateTimesOf,
+    log,
+    ...(headers ? { headers } : {}),
+  });
 }
 
 /**

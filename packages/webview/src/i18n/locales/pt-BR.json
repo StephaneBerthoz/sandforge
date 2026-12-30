@@ -13554,6 +13554,18 @@
       "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Campos pessoais reconhecidos (automático).",
       "seedCsv": "Anonimizar tudo está ativado, e o Upload CSV não anonimiza: ele grava os dados pessoais como o arquivo os mantém. Para anonimizá-los, mascare o destino depois no DataOps com Campos pessoais reconhecidos (automático).",
       "realtime": "Anonimizar tudo está ativado, e uma sessão em tempo real não anonimiza: cada alteração que ela grava leva os dados pessoais como a origem os mantém. Depois que a sessão parar, mascare o destino no DataOps com Campos pessoais reconhecidos (automático)."
+    },
+    "valuesLeft": {
+      "atLeast": "pelo menos {{formatted}}",
+      "history_one": "{{object}}: {{formatted}} linha do histórico de campos ({{history}}) dos registros sobrescritos contém um valor de um campo que esta execução substituiu: o anterior, quando a execução o mudou.",
+      "history_other": "{{object}}: {{formatted}} linhas do histórico de campos ({{history}}) dos registros sobrescritos contêm um valor de um campo que esta execução substituiu: o anterior, quando a execução o mudou.",
+      "feed_one": "{{object}}: {{formatted}} publicação do feed ({{feed}}) dos registros sobrescritos contém um valor de um campo que esta execução substituiu.",
+      "feed_other": "{{object}}: {{formatted}} publicações do feed ({{feed}}) dos registros sobrescritos contêm um valor de um campo que esta execução substituiu.",
+      "commented_one": "Alguém comentou {{formatted}} delas.",
+      "commented_other": "Alguém comentou {{formatted}} delas.",
+      "historyUnread": "{{object}}: o histórico de campos dos registros sobrescritos não foi lido ({{code}}); ele pode guardar o valor anterior.",
+      "feedUnread": "{{object}}: o feed dos registros sobrescritos não foi lido ({{code}}); ele pode guardar o valor anterior.",
+      "wayOut": "Para excluí-las em definitivo, mascare {{objects}} lá no DataOps com Campos pessoais reconhecidos (automático) e marque a caixa que exclui o histórico de campos e as publicações do feed."
     }
   },
   "readAs": {

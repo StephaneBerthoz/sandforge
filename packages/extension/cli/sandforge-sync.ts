@@ -327,6 +327,8 @@ import {
   syncExecutePayloadSchema,
 } from '../src/bridge/validatePayload.js';
 import { BulkDataWriter, syncWriterCalls } from '../src/modules/sync/BulkDataWriter.js';
+import { syncLeftReads, syncWrittenOver } from '../src/modules/sync/syncWrittenOver.js';
+import { historyLeftLines } from './historyLeftWords.js';
 import { BulkApiExecutor } from '../src/core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { LOCK_RESENDS_NOT_COUNTED_LINE, lockAgainLines } from '../src/core/engine/lockedRows.js';
@@ -2590,7 +2592,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   // dry run tells by it which records of an upsert go in one call.
   const bulkExecutor = new BulkApiExecutor();
   // The lines the writer awaits, each refusal noted: what says its file stopped the run.
-  const writerCalls = watchingCalls(syncWriterCalls(recorder, keeper));
+  // Of a run that anonymizes, the real values it writes over noted: see `syncWrittenOver`.
+  const writtenOver = syncWrittenOver(targetConn, config, args.anonymizationMode, log);
+  const recorded = syncWriterCalls(recorder, keeper);
+  const writerCalls = watchingCalls(writtenOver?.watching(recorded) ?? recorded);
   const sending = new BulkDataWriter({
     connection: targetConn,
     bulkExecutor,
@@ -2603,6 +2608,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // as the panel's run keeps them (`syncWriterCalls`), and what each call writes over kept first.
     calls: writerCalls,
     splitOnLimits: true,
+    ...(writtenOver ? { outOfFeed: writtenOver.outOfFeed } : {}),
   });
   // What it dates anew of the records of other runs, kept for their removals.
   const dates = datesIn(typed?.id ?? args.target, runId);
@@ -2722,7 +2728,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // checkpoint's scope and the limits it read, who the run writes as —
     // which a dry run, keeping no file, does not read, and says it would.
     sentBefore: () => requestsSent() + (args.dryRun ? IDENTITY_REQUESTS : 0),
-    datesRead: (objects) => dates.readsAtMost(objects),
+    datesRead: (objects) =>
+      dates.readsAtMost(objects) + syncLeftReads(config, args.anonymizationMode, objects),
     // Who the source is read as, once: its request is the source's, no part of these.
     readAs: readAsOnce(sourceConn),
     // And the read of what the target's automation did, as a run ends.
@@ -3331,6 +3338,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     result = await orchestrator.execute(config).finally(async () => {
       mutedAutomation = await muting?.release();
     });
+    if (writtenOver) result = await writtenOver.said(result);
     over = true;
     if (mutedAutomation) result = { ...result, mutedAutomation };
     fileStop = runFileStopOf(result, {
@@ -3619,6 +3627,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   }
   // And what it anonymized, by object, with the salt: names and counts.
   for (const line of result.anonymization ? syncAnonymizationLines(result.anonymization) : []) {
+    log(`  ${line}`);
+  }
+  for (const line of historyLeftLines(result.anonymization?.historyLeft, args.target)) {
     log(`  ${line}`);
   }
   const owed = textsOwedSaid(objects as Parameters<typeof textsOwedSaid>[0]);

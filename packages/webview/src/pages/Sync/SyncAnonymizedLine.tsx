@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SyncAnonymizationReport } from '@sandforge/shared';
 import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 import { formatNumber } from '../../utils/formatters';
+import { ValuesLeftLines } from '../../components/ui/ValuesLeftLines';
 
 /** Props for {@link SyncAnonymizedLine}. */
 export interface SyncAnonymizedLineProps {
@@ -24,8 +25,10 @@ export interface SyncAnonymizedLineProps {
  * anonymized, which a later write may match on, the opt-outs written as read,
  * how many people and companies
  * of the source its texts were read for, what a delta run's next one does of
- * the texts not written for a name that could not be read, and the objects
- * whose classification was not read. Names of fields and counts alone: no value.
+ * the texts not written for a name that could not be read, the objects whose
+ * classification was not read, and what the field history and the feed of the
+ * records it wrote over still hold of the fields it replaced. Names of fields
+ * and counts alone: no value.
  *
  * An object no row of which reached the anonymization — a delta read that
  * found nothing changed — had none of its fields looked at: said as such,
@@ -139,6 +142,7 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           })}
         </p>
       )}
+      <ValuesLeftLines left={report.historyLeft} testId={`${testId}-left`} />
     </div>
   );
 };

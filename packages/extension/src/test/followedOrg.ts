@@ -11,10 +11,20 @@
  * by one, those of `refuses` refused as the org refuses a post of someone
  * else.
  *
+ * What it lets through it asks of the real org's describes
+ * (`realDescribes.ts`), and refuses as the org does unless told to survey: a
+ * column a post does not have, a field no user may write.
+ *
  * Lives under `src/test/`: a helper, not a suite.
  */
 
 import { PassThrough } from 'node:stream';
+
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'followed' };
 
 type Row = Record<string, unknown>;
 // The fake connections of the tests are plain objects of functions, each typed its own way.
@@ -37,10 +47,14 @@ export interface FollowedOptions {
   fields: readonly string[];
   /** A record as it stands, by its Id: what an update changes. */
   recordOf: (id: string) => Row | undefined;
+  /** The Id of the record an upsert finds by its key; absent, an upsert makes no post. */
+  idByKey?: (row: Row) => string | undefined;
   /** Whether the SOAP API takes the calls; refused whole otherwise. */
   soap?: boolean;
   /** The posts it refuses to delete. */
   refuses?: (post: FollowedPost) => boolean;
+  /** What it does with a field the real org would refuse: refuses it when absent. */
+  describes?: RealDescribesOptions;
 }
 
 /** What an org followed through {@link followInFeed} holds, and what it was asked. */
@@ -76,7 +90,7 @@ const envelope = (statusCode: number, inside: string): Row => ({
     `${inside}</soapenv:Body></soapenv:Envelope>`,
 });
 
-/** The rows of an `update` call of the SOAP API: the emptied fields null, the others their text. */
+/** The rows of an `update` or an `upsert` call of the SOAP API: the emptied fields null, the others their text. */
 export function rowsOfCall(body: string): { type: string; rows: Row[] } {
   let type = '';
   const rows = [...body.matchAll(/<m:sObjects>(.*?)<\/m:sObjects>/gs)].map(([, inside]) => {
@@ -110,9 +124,12 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
     },
   };
   /** The posts an update of `rows` makes, looked at before it: said once the row is saved. */
+  const idIn = (row: Row): string =>
+    typeof row.Id === 'string' ? row.Id : (options.idByKey?.(row) ?? '');
   const changesOf = (rows: readonly Row[]): FollowedPost['changes'][] =>
     rows.map((row) => {
-      const before = recordOf(String(row.Id)) ?? {};
+      const before = recordOf(idIn(row));
+      if (before === undefined) return [];
       return Object.keys(row)
         .filter((field) => options.fields.includes(field) && before[field] !== row[field])
         .map((field) => ({
@@ -122,12 +139,27 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
         }));
     });
   const sobject = conn.sobject;
-  const write = async (rows: Row[], posts: boolean, more: unknown[]): Promise<Row[]> => {
+  const describes = options.describes ?? {};
+  const listOf = (rows: Row | Row[]): Row[] => (Array.isArray(rows) ? rows : [rows]);
+  /** Write the rows the org takes, `refused` what it says of the others, each in its place. */
+  const write = async (
+    call: 'update' | 'upsert',
+    rows: Row[],
+    refused: Array<ReturnType<typeof writeAsTheOrg>>,
+    posts: boolean,
+    more: unknown[],
+  ): Promise<Row[]> => {
     const changes = changesOf(rows);
-    const answer = (await sobject(objectApiName).update(rows, ...more)) as Row[];
-    rows.forEach((row, i) => {
-      if (posts && answer[i]?.success === true && changes[i].length > 0) {
-        held.post({ ParentId: String(row.Id), changes: changes[i] });
+    const parents = rows.map(idIn);
+    const taken = rows.filter((_, i) => refused[i] === undefined);
+    const saved: Row[] = taken.length > 0 ? await sobject(objectApiName)[call](taken, ...more) : [];
+    const answers = saved.values();
+    const answer = refused.map((error): Row =>
+      error ? { id: null, success: false, errors: [error] } : (answers.next().value ?? {}),
+    );
+    parents.forEach((ParentId, i) => {
+      if (posts && answer[i].success === true && changes[i].length > 0) {
+        held.post({ ParentId, changes: changes[i] });
       }
     });
     return answer;
@@ -147,6 +179,8 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
     },
     query: async (soql: string, ...more: unknown[]) => {
       if (!new RegExp(`\\) FROM (?:FeedItem|${feed}) `).test(soql)) return query(soql, ...more);
+      const refused = readAsTheOrg(soql, describes, ASKED_BY);
+      if (refused) throw refused;
       held.statements.push(soql);
       const parents = listIn(soql, 'ParentId');
       const after = /\bId > '(\w+)'/.exec(soql)?.[1] ?? '';
@@ -182,8 +216,20 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
       name === objectApiName
         ? {
             ...sobject(name),
-            update: (rows: Row | Row[], ...more: unknown[]) =>
-              write(Array.isArray(rows) ? rows : [rows], true, more),
+            update: (sent: Row | Row[], ...more: unknown[]) => {
+              const rows = listOf(sent);
+              const refused = rows.map((row) =>
+                writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+              );
+              return write('update', rows, refused, true, more);
+            },
+            upsert: (sent: Row | Row[], ...more: unknown[]) => {
+              const rows = listOf(sent);
+              const refused = rows.map((row) =>
+                writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+              );
+              return write('upsert', rows, refused, true, more);
+            },
           }
         : sobject(name),
     _transport: {
@@ -200,16 +246,23 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
           }
           const { rows } = rowsOfCall(body);
           const quiet = body.includes('<m:disableFeedTracking>true</m:disableFeedTracking>');
-          const saved = await write(rows, !quiet, []);
-          const results = saved.map(({ id, success, errors }) => {
+          const key = /<m:externalIDFieldName>(\w+)</.exec(body)?.[1];
+          const call = key === undefined ? 'update' : 'upsert';
+          const more = key === undefined ? [] : [key];
+          const refused = rows.map((row) =>
+            writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+          );
+          const saved = await write(call, rows, refused, !quiet, more);
+          const results = saved.map(({ id, success, created, errors }) => {
             const said = ((errors ?? []) as Row[]).map(
               (error) =>
                 `<errors><message>${String(error.message)}</message><statusCode>` +
                 `${String(error.statusCode)}</statusCode></errors>`,
             );
-            return `<result><id>${String(id)}</id><success>${String(success)}</success>${said.join('')}</result>`;
+            const made = created === undefined ? '' : `<created>${String(created)}</created>`;
+            return `<result>${made}<id>${String(id)}</id><success>${String(success)}</success>${said.join('')}</result>`;
           });
-          return envelope(200, `<updateResponse>${results.join('')}</updateResponse>`);
+          return envelope(200, `<${call}Response>${results.join('')}</${call}Response>`);
         };
         return Object.assign(answer(), { stream: () => new PassThrough() });
       },

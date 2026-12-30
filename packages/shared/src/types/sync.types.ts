@@ -27,6 +27,7 @@ import type {
 } from './forge.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { LinkedWithoutField } from './clone.types.js';
+import type { WrittenOverHistoryLeft } from './maskingVerification.types.js';
 import type { ProductionEndpoints } from './env.types.js';
 
 /** Sync direction */
@@ -250,6 +251,13 @@ export interface SyncAnonymizationReport {
    * at: an empty `fields` says nothing of whether they hold personal data.
    */
   noRows?: ApiName[];
+  /**
+   * What the field history and the feed of the records the run wrote over
+   * hold of `fields` once it ended: the values from before among them. Only
+   * those that hold one, or were not read; absent from a simulation, and for
+   * a run that wrote over none.
+   */
+  historyLeft?: WrittenOverHistoryLeft[];
 }
 
 /**

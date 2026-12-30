@@ -13554,6 +13554,18 @@
       "seedClone": "Anonimizar todo está activado, y un clon desde una org no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Campos personales reconocidos (automático).",
       "seedCsv": "Anonimizar todo está activado, y Subir CSV no anonimiza: escribe los datos personales tal como los tiene el archivo. Para anonimizarlos, enmascare el destino después en DataOps con Campos personales reconocidos (automático).",
       "realtime": "Anonimizar todo está activado, y una sesión en tiempo real no anonimiza: cada cambio que escribe lleva los datos personales tal como los tiene el origen. Una vez detenida la sesión, enmascare el destino en DataOps con Campos personales reconocidos (automático)."
+    },
+    "valuesLeft": {
+      "atLeast": "al menos {{formatted}}",
+      "history_one": "{{object}}: {{formatted}} línea del historial de campos ({{history}}) de los registros sobrescritos contiene un valor de un campo que esta ejecución reemplazó: el anterior, cuando la ejecución lo cambió.",
+      "history_other": "{{object}}: {{formatted}} líneas del historial de campos ({{history}}) de los registros sobrescritos contienen un valor de un campo que esta ejecución reemplazó: el anterior, cuando la ejecución lo cambió.",
+      "feed_one": "{{object}}: {{formatted}} publicación del feed ({{feed}}) de los registros sobrescritos contiene un valor de un campo que esta ejecución reemplazó.",
+      "feed_other": "{{object}}: {{formatted}} publicaciones del feed ({{feed}}) de los registros sobrescritos contienen un valor de un campo que esta ejecución reemplazó.",
+      "commented_one": "Alguien comentó {{formatted}} de ellas.",
+      "commented_other": "Alguien comentó {{formatted}} de ellas.",
+      "historyUnread": "{{object}}: no se leyó el historial de campos de los registros sobrescritos ({{code}}); puede guardar el valor anterior.",
+      "feedUnread": "{{object}}: no se leyó el feed de los registros sobrescritos ({{code}}); puede guardar el valor anterior.",
+      "wayOut": "Para eliminarlas de forma definitiva, enmascare allí {{objects}} en DataOps con Campos personales reconocidos (automático) y marque la casilla que elimina el historial de campos y las publicaciones del feed."
     }
   },
   "readAs": {

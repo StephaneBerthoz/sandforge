@@ -21,6 +21,11 @@
  * character XML does not carry or a record named by a key, and an object
  * whose first call the SOAP API refused whole — a session of a kind it does
  * not take, an org that closed it.
+ *
+ * An upsert goes the same way, by the field it finds its records by: those it
+ * updates make no post, those it creates none either. A row a duplicate rule
+ * refused is sent again through REST, whose answer alone names the record the
+ * rule matched.
  */
 
 import type { Connection, Schema } from 'jsforce';
@@ -30,6 +35,7 @@ import { recordWriteHeaders } from '@sandforge/shared';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../common/updateUnlessChanged.js';
+import { withZeroKeysTaken } from '../common/zeroKeys.js';
 
 type Row = Record<string, unknown>;
 
@@ -37,6 +43,8 @@ type Row = Record<string, unknown>;
 export interface UpdateSaved {
   id?: string | null;
   success: boolean;
+  /** Of an upsert: whether the org created the record rather than updated it. */
+  created?: boolean;
   errors: Array<{ statusCode: string; message: string; fields: string[] }>;
 }
 
@@ -65,28 +73,58 @@ function carried(value: unknown): boolean {
   return value === null || ['number', 'boolean', 'undefined'].includes(typeof value);
 }
 
+/** What a call names its records by, and how it writes a date with its time. */
+export interface CallShape {
+  /** The field an upsert finds its records by; absent, an update, by their Id. */
+  externalIdField?: string;
+  /** The date and time fields of the object, in lowercase: see {@link momentInXml}. */
+  dateTimes?: ReadonlySet<string>;
+}
+
+/** Whether a value names a record: a text or a number that says something. */
+const names = (value: unknown): boolean =>
+  typeof value === 'number' || (typeof value === 'string' && value !== '');
+
 /** Whether every row can go through the SOAP API: fields by name, values it carries. */
-export function fitsSoap(objectApiName: string, rows: readonly Row[]): boolean {
+export function fitsSoap(
+  objectApiName: string,
+  rows: readonly Row[],
+  externalIdField = 'Id',
+): boolean {
   return (
     API_NAME.test(objectApiName) &&
     rows.every(
       (row) =>
-        typeof row.Id === 'string' &&
+        names(row[externalIdField]) &&
         Object.entries(row).every(([field, value]) => API_NAME.test(field) && carried(value)),
     )
   );
 }
 
 /**
- * The call that updates `rows`, the feeds left out. A field emptied is named
- * apart (`fieldsToNull`), before the record's Id, as the API reads it: an empty
- * tag would leave the field as it was.
+ * A date and its time as XML writes them: REST gives, and takes, an offset
+ * without its colon (`2026-01-31T10:00:00.000+0000`), which the type of XML
+ * does not allow.
+ */
+function momentInXml(value: string): string {
+  return value.replace(/^(\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d)(\d\d)$/, '$1:$2');
+}
+
+/**
+ * The call that updates `rows`, or upserts them by `externalIdField`, the
+ * feeds left out. A field emptied is named apart (`fieldsToNull`), before the
+ * record's Id, as the API reads it: an empty tag would leave the field as it
+ * was.
  */
 export function updateEnvelope(
   objectApiName: string,
   rows: readonly Row[],
   session: { accessToken: string; client?: string },
+  { externalIdField, dateTimes }: CallShape = {},
 ): string {
+  const text = (field: string, value: unknown): string =>
+    escaped(dateTimes?.has(field.toLowerCase()) ? momentInXml(String(value)) : String(value));
+  const call = externalIdField === undefined ? 'update' : 'upsert';
   const records = rows.map((row) => {
     const given = Object.entries(row).filter(([f, value]) => f !== 'Id' && value !== undefined);
     const emptied = given.filter(([, value]) => value === null || value === '');
@@ -94,10 +132,8 @@ export function updateEnvelope(
     return (
       `<m:sObjects><s:type>${objectApiName}</s:type>` +
       emptied.map(([field]) => `<s:fieldsToNull>${field}</s:fieldsToNull>`).join('') +
-      `<s:Id>${escaped(String(row.Id))}</s:Id>` +
-      written
-        .map(([field, value]) => `<s:${field}>${escaped(String(value))}</s:${field}>`)
-        .join('') +
+      (names(row.Id) ? `<s:Id>${escaped(String(row.Id))}</s:Id>` : '') +
+      written.map(([field, value]) => `<s:${field}>${text(field, value)}</s:${field}>`).join('') +
       '</m:sObjects>'
     );
   });
@@ -115,7 +151,11 @@ export function updateEnvelope(
     '<m:DuplicateRuleHeader><m:allowSave>true</m:allowSave>' +
     '<m:includeRecordDetails>false</m:includeRecordDetails>' +
     '<m:runAsCurrentUser>false</m:runAsCurrentUser></m:DuplicateRuleHeader>' +
-    `</soapenv:Header><soapenv:Body><m:update>${records.join('')}</m:update></soapenv:Body>` +
+    `</soapenv:Header><soapenv:Body><m:${call}>` +
+    (externalIdField !== undefined
+      ? `<m:externalIDFieldName>${externalIdField}</m:externalIDFieldName>`
+      : '') +
+    `${records.join('')}</m:${call}></soapenv:Body>` +
     '</soapenv:Envelope>'
   );
 }
@@ -136,6 +176,7 @@ const answerSchema = z
         .object({
           id: z.unknown(),
           success: z.union([z.literal('true'), z.literal('false')]),
+          created: z.union([z.literal('true'), z.literal('false')]).optional(),
           errors: several(
             z.object({ statusCode: textOf, message: textOf, fields: several(z.string()) }).loose(),
           ),
@@ -154,9 +195,10 @@ export function savedOf(answer: unknown, sent: number): UpdateSaved[] {
       code: ANSWER_NOT_READ,
     });
   }
-  return parsed.data.result.map(({ id, success, errors }) => ({
+  return parsed.data.result.map(({ id, success, created, errors }) => ({
     id: typeof id === 'string' ? id : null,
     success: success === 'true',
+    ...(created !== undefined ? { created: created === 'true' } : {}),
     errors: errors.map(({ statusCode, message, fields }) => ({ statusCode, message, fields })),
   }));
 }
@@ -175,6 +217,7 @@ async function updateBySoap(
   conn: Connection,
   objectApiName: string,
   rows: readonly Row[],
+  shape: CallShape,
 ): Promise<UpdateSaved[]> {
   // The boundary the extension keeps jsforce behind, imported from this directory by that name.
   const { SOAP } = await import('./jsforceEntry.js');
@@ -183,14 +226,16 @@ async function updateBySoap(
   const endpoint = new (class extends SOAP<Schema> {
     /** Written as it is sent: the session refreshed since is the one named. */
     override _createEnvelope(): string {
-      return updateEnvelope(objectApiName, rows, {
+      const session = {
         accessToken: conn.accessToken ?? '',
         ...(typeof client === 'string' ? { client } : {}),
-      });
+      };
+      return updateEnvelope(objectApiName, rows, session, shape);
     }
   })(conn, { endpointUrl: `${conn.instanceUrl}/services/Soap/u/${conn.version}` });
   try {
-    return savedOf(await endpoint.invoke('update', {}), rows.length);
+    const call = shape.externalIdField === undefined ? 'update' : 'upsert';
+    return savedOf(await endpoint.invoke(call, {}), rows.length);
   } catch (err: unknown) {
     throw asRestSays(err);
   }
@@ -200,8 +245,19 @@ async function updateBySoap(
 export interface UpdatesOptions {
   /** Whether the org follows an object in the feed of its records: asked once per object. */
   follows: (objectApiName: string) => Promise<boolean>;
+  /** The date and time fields of an object the org follows, in lowercase; absent, none is told apart. */
+  dateTimesOf?: (objectApiName: string) => Promise<ReadonlySet<string>>;
+  /** The headers of a call through REST; absent, those of every module's writes. */
+  headers?: () => Record<string, string>;
   log: (line: string) => void;
 }
+
+/** The answers of a call through REST, a row each. */
+const answersOf = (answered: unknown): UpdateSaved[] =>
+  (Array.isArray(answered) ? answered : [answered]) as UpdateSaved[];
+
+/** The code of a row a duplicate rule refused. */
+const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
 /**
  * The updates of a run over one connection, the feeds left out wherever they
@@ -226,6 +282,20 @@ export class UpdatesWithoutPost {
     return answer;
   }
 
+  /** Whether `rows` would go with no post: of an object the org follows, all of them rows the SOAP API carries. */
+  async takes(
+    objectApiName: string,
+    rows: readonly Row[],
+    externalIdField?: string,
+  ): Promise<boolean> {
+    return (
+      rows.length > 0 &&
+      !this.byRest.has(objectApiName) &&
+      (await this.follows(objectApiName)) &&
+      fitsSoap(objectApiName, rows, externalIdField)
+    );
+  }
+
   /**
    * Update `rows` of an object: the org's answer, one entry per row, in their order.
    *
@@ -237,30 +307,71 @@ export class UpdatesWithoutPost {
     rows: readonly Row[],
     condition?: WriteCondition,
   ): Promise<UpdateSaved[]> {
-    if (
-      condition === undefined &&
-      rows.length > 0 &&
-      !this.byRest.has(objectApiName) &&
-      (await this.follows(objectApiName)) &&
-      fitsSoap(objectApiName, rows)
-    ) {
-      try {
-        return await updateBySoap(this.conn, objectApiName, rows);
-      } catch (err: unknown) {
-        // Anything but a call refused whole ends as it does through REST.
-        if (whatTheWriteLeft(err) !== 'not-written') throw err;
-        this.byRest.add(objectApiName);
-        this.options.log(
-          `[WARN] the updates of ${objectApiName} go through REST, and make posts in the feed of ` +
-            `its records: the SOAP API refused them (${extractErrorMessage(err)})`,
-        );
-      }
-    }
-    const answered: unknown = await this.conn
-      .sobject(objectApiName)
-      .update([...rows] as Array<Row & { Id: string }>, {
-        headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
+    const rest = async (some: readonly Row[]): Promise<UpdateSaved[]> =>
+      answersOf(
+        await this.conn.sobject(objectApiName).update([...some] as Array<Row & { Id: string }>, {
+          headers: { ...this.headers(), ...conditionHeaders(condition) },
+        }),
+      );
+    return condition === undefined ? this.write(objectApiName, rows, {}, rest) : rest(rows);
+  }
+
+  /** Upsert `rows` of an object by `externalIdField`: the org's answer, one entry per row, in their order. */
+  async upsert(
+    objectApiName: string,
+    externalIdField: string,
+    rows: readonly Row[],
+  ): Promise<UpdateSaved[]> {
+    return this.write(objectApiName, rows, { externalIdField }, async (some) =>
+      answersOf(
+        await this.conn
+          .sobject(objectApiName)
+          .upsert(withZeroKeysTaken([...some], externalIdField), externalIdField, {
+            headers: this.headers(),
+          }),
+      ),
+    );
+  }
+
+  private headers(): Record<string, string> {
+    return this.options.headers?.() ?? recordWriteHeaders();
+  }
+
+  /** Send `rows` with no post when they can go so, through `rest` otherwise. */
+  private async write(
+    objectApiName: string,
+    rows: readonly Row[],
+    shape: CallShape,
+    byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
+  ): Promise<UpdateSaved[]> {
+    if (!(await this.takes(objectApiName, rows, shape.externalIdField))) return byRest(rows);
+    const dateTimes = await this.options.dateTimesOf?.(objectApiName).catch(() => undefined);
+    let answers: UpdateSaved[];
+    try {
+      answers = await updateBySoap(this.conn, objectApiName, rows, {
+        ...shape,
+        ...(dateTimes ? { dateTimes } : {}),
       });
-    return (Array.isArray(answered) ? answered : [answered]) as UpdateSaved[];
+    } catch (err: unknown) {
+      // Anything but a call refused whole ends as it does through REST.
+      if (whatTheWriteLeft(err) !== 'not-written') throw err;
+      this.byRest.add(objectApiName);
+      this.options.log(
+        `[WARN] the updates of ${objectApiName} go through REST, and make posts in the feed of ` +
+          `its records: the SOAP API refused them (${extractErrorMessage(err)})`,
+      );
+      return byRest(rows);
+    }
+    const ruled = answers.flatMap((answer, at) =>
+      !answer.success && answer.errors.some((e) => e.statusCode === DUPLICATES_DETECTED)
+        ? [at]
+        : [],
+    );
+    if (ruled.length === 0) return answers;
+    // Nothing of these rows was written: refused again, they are answered with
+    // the record the rule matched. A call that fails leaves the first answer.
+    const again = await byRest(ruled.map((at) => rows[at])).catch((): UpdateSaved[] => []);
+    if (again.length === ruled.length) ruled.forEach((at, k) => (answers[at] = again[k]));
+    return answers;
   }
 }

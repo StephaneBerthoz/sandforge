@@ -17,6 +17,7 @@ import { limitTriggerOrg } from './limitTriggerOrg.js';
 import { lockedParentOrg } from './lockedParentOrg.js';
 import { connectionTo, DroppingOrg } from './droppingOrg.js';
 import { MemoryFileOrg } from './memoryFileOrg.js';
+import { followInFeed } from './followedOrg.js';
 import { MemoryKnowledgeOrg } from './memoryKnowledgeOrg.js';
 import { memoryPermissionOrg } from './memoryPermissionOrg.js';
 import { MemoryRemovalOrg } from './memoryRemovalOrg.js';
@@ -41,6 +42,7 @@ import { SlicedOrg } from './slicedOrg.js';
 import { TeamSellingOrg } from './teamSellingOrg.js';
 import { tiedTargetOrg } from './tiedTargetOrg.js';
 import { ValidationRulesOrg } from './validationRulesOrg.js';
+import { contactId, writtenOverOrgs } from './writtenOverOrgs.js';
 
 const FEED_ITEM = '0D5000000000001AAA';
 const LINK = '06A000000000001AAA';
@@ -661,6 +663,13 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     new EmptyFixtureOrg([{ name: 'FeedItem', fields: [{ name: 'LastModifiedById' }] }]).count(
       `SELECT COUNT() FROM FeedItem WHERE LastModifiedById = '${USER}'`,
     ),
+  'followedOrg.ts': () =>
+    contactsOf(writtenOverOrgs(1).target).query(
+      'SELECT Id, LastModifiedById, (SELECT FieldName FROM FeedTrackedChanges) FROM FeedItem ' +
+        "WHERE Type = 'TrackedChange'",
+    ),
+  'writtenOverOrgs.ts': () =>
+    contactsOf(writtenOverOrgs(1).target).query('SELECT Id, Nickname FROM Contact LIMIT 1'),
   'fakeSoql.ts': async () =>
     selectRows(
       { Case: [{ Id: CASE, Name: 'Late' }] },
@@ -741,6 +750,37 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
         .finally(close);
     };
     return { send, kept: () => [...org.records.values()] };
+  },
+  'followedOrg.ts: update': () => {
+    const kept: unknown[] = [];
+    const conn: Record<string, unknown> = {
+      sobject: () => ({
+        update: async (rows: Array<{ Id: string }>) => {
+          kept.push(...rows);
+          return rows.map(({ Id }) => ({ id: Id, success: true, errors: [] }));
+        },
+      }),
+    };
+    followInFeed(conn, { objectApiName: 'Contact', fields: [], recordOf: () => ({}) });
+    return {
+      send: () => contactsOf(conn).sobject('Contact').update([DATED_CONTACT]),
+      kept: () => kept,
+    };
+  },
+  'writtenOverOrgs.ts: update': () => {
+    const { target, held } = writtenOverOrgs(1);
+    return {
+      send: () => contactsOf(target).sobject('Contact').update([DATED_CONTACT]),
+      kept: () => [...held.values()],
+    };
+  },
+  'writtenOverOrgs.ts: upsert': () => {
+    const { target, held } = writtenOverOrgs(1);
+    const sent = [{ Key__c: 'K-1', CreatedDate: SENT }];
+    return {
+      send: () => contactsOf(target).sobject('Contact').upsert(sent, 'Key__c'),
+      kept: () => [...held.values()],
+    };
   },
   'duplicateRuleOrg.ts: create': () => {
     const { connection } = duplicateRuleOrg();
@@ -938,6 +978,18 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
 
 /** An account sent with the date it was created. */
 const DATED = { Name: 'Acme', CreatedDate: SENT };
+
+/** The same, of a contact the target of `writtenOverOrgs` holds. */
+const DATED_CONTACT = { Id: contactId(1), CreatedDate: SENT };
+
+/** What a fake connection made of plain objects answers, typed. */
+interface FakeContacts {
+  query(soql: string): Promise<unknown>;
+  sobject(
+    name: string,
+  ): Record<'update' | 'upsert', (rows: unknown[], key?: string) => Promise<unknown>>;
+}
+const contactsOf = (conn: Record<string, unknown>): FakeContacts => conn as never;
 
 /** An org whose record held is none a test sends. */
 const UNLOCKED = { parent: OTHER_ACCOUNT, heldFor: 0 };

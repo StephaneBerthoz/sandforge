@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import type { Connection } from 'jsforce';
+
+import { contactId, writtenOverOrgs } from '../../test/writtenOverOrgs.js';
+import { HISTORY_COUNT_RECORDS } from './maskingHistory.js';
+import { readsOfWhatIsLeft, ValuesWrittenOver } from './valuesWrittenOver.js';
+
+const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Lee' };
+const FIELDS = { Contact: ['LastName'] };
+
+describe('ValuesWrittenOver', () => {
+  it('counts the history and the feed of the records written over, those the run created aside', async () => {
+    const orgs = writtenOverOrgs(4);
+    const values = new ValuesWrittenOver(orgs.target as never as Connection, () => {});
+    const ids = [...orgs.held.keys()];
+    orgs.lines.push(...ids);
+    for (const ParentId of ids) orgs.followed.post({ ParentId, changes: [change] });
+
+    values.note('Contact', 'insert', [{ id: ids[0], success: true }]);
+    values.note('Contact', 'update', [
+      { id: ids[0], success: true },
+      { id: ids[1], success: true },
+      { id: ids[2], success: false },
+    ]);
+    // An upsert says which it created; one that says nothing may have written over it.
+    values.note('Contact', 'upsert', [
+      { id: ids[3], success: true, created: true },
+      { id: ids[1], success: true, created: false },
+    ]);
+    values.note('Contact', 'delete', [{ id: ids[2], success: true }]);
+
+    expect(await values.left(FIELDS)).toEqual([
+      { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 1 },
+      { objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true, left: 1 },
+    ]);
+    // No field replaced, no record written over: nothing asked.
+    orgs.asked.length = 0;
+    expect(await values.left({ Contact: [], Lead: ['LastName'] })).toEqual([]);
+    expect(orgs.asked).toEqual([]);
+  });
+
+  it('counts the first records past its bound, and says there are at least so many', async () => {
+    const orgs = writtenOverOrgs(1);
+    const values = new ValuesWrittenOver(orgs.target as never as Connection, () => {});
+    const many = Array.from({ length: HISTORY_COUNT_RECORDS + 1 }, (_, n) => contactId(n + 1));
+    orgs.lines.push(...many);
+    values.note(
+      'Contact',
+      'update',
+      many.map((id) => ({ id, success: true })),
+    );
+    expect(await values.left(FIELDS)).toEqual([
+      {
+        ...{ objectApiName: 'Contact', historyObject: 'ContactHistory' },
+        ...{ left: HISTORY_COUNT_RECORDS, atLeast: true },
+      },
+    ]);
+    expect(readsOfWhatIsLeft([{ rows: many.length, operation: 'update' }])).toBe(
+      1 + (2 * HISTORY_COUNT_RECORDS) / 200,
+    );
+    expect(readsOfWhatIsLeft([{ rows: 5, operation: 'insert' }])).toBe(0);
+  });
+
+  it('says a read the org refused by its code, and undoes nothing', async () => {
+    const orgs = writtenOverOrgs(1);
+    const target = {
+      ...orgs.target,
+      query: async () => {
+        throw new Error('INSUFFICIENT_ACCESS: no access to Hazelgate 1');
+      },
+    };
+    const values = new ValuesWrittenOver(target as never as Connection, () => {});
+    values.note('Contact', 'update', [{ id: contactId(1), success: true }]);
+    expect(await values.left(FIELDS)).toEqual([
+      { objectApiName: 'Contact', unread: 'INSUFFICIENT_ACCESS' },
+      { objectApiName: 'Contact', feed: true, unread: 'INSUFFICIENT_ACCESS' },
+    ]);
+  });
+});

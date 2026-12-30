@@ -26,6 +26,7 @@ import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiExecutorDeps, BulkOperation } from '../../core/engine/BulkApiExecutor.js';
+import type { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
@@ -89,6 +90,13 @@ import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 
 /** Record count threshold above which the streaming pipeline is used. */
 const STREAMING_THRESHOLD = 10_000;
+
+/**
+ * The most rows of an object an update or an upsert that leaves the feeds out
+ * takes in place of a Bulk API job ({@link BulkDataWriterDeps.outOfFeed}): ten
+ * calls, no more than such a job sends.
+ */
+const OUT_OF_FEED_MAX = 2_000;
 
 /** The most records one REST call takes: the rows a duplicate rule refused in a job go again so. */
 const REST_CALL_MAX = SF_LIMITS.REST_API_BATCH_SIZE;
@@ -322,6 +330,15 @@ export interface BulkDataWriterDeps {
    * many rows as the threshold is a job.
    */
   byRest?: true;
+  /**
+   * What the updates and the upserts of a run that writes made-up values over
+   * real ones go through (`ValuesWrittenOver.outOfFeed`): of an object the
+   * target follows in the feed of its records, Salesforce is asked for no
+   * post, which would say the value before beside the one after. Only a call
+   * can ask it: up to {@link OUT_OF_FEED_MAX} rows, such an object goes in
+   * calls where it went as a Bulk API job. Absent, every write goes as it did.
+   */
+  outOfFeed?: Pick<UpdatesWithoutPost, 'takes' | 'update' | 'upsert'>;
 }
 
 /** See {@link BulkDataWriterDeps.calls}. */
@@ -1030,11 +1047,12 @@ export class BulkDataWriter {
   ): Promise<OperationOutcome[]> {
     const told = bothCalls(this.deps.calls, calls);
     const upsert = (batch: Record<string, unknown>[]) =>
-      this.deps.connection
-        .sobject(objectName)
-        .upsert(withZeroKeysTaken(batch, externalIdField), externalIdField, {
-          headers: recordWriteHeaders(),
-        }) as unknown as Promise<JsforceResult[]>;
+      (this.deps.outOfFeed?.upsert(objectName, externalIdField, batch) ??
+        this.deps.connection
+          .sobject(objectName)
+          .upsert(withZeroKeysTaken(batch, externalIdField), externalIdField, {
+            headers: recordWriteHeaders(),
+          })) as unknown as Promise<JsforceResult[]>;
     const failure = 'Upsert failed after retries';
     const jobbed =
       (await this.tryStreaming('upsert', objectName, records, externalIdField, told)) ??
@@ -1117,11 +1135,12 @@ export class BulkDataWriter {
   ): Promise<OperationOutcome[]> {
     const calls = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
     const update = (batch: Record<string, unknown>[], condition?: WriteCondition) =>
-      this.deps.connection
-        .sobject(objectName)
-        .update(batch as Array<Record<string, unknown> & { Id: string }>, {
-          headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
-        }) as unknown as Promise<JsforceResult[]>;
+      (this.deps.outOfFeed?.update(objectName, batch, condition) ??
+        this.deps.connection
+          .sobject(objectName)
+          .update(batch as Array<Record<string, unknown> & { Id: string }>, {
+            headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
+          })) as unknown as Promise<JsforceResult[]>;
     const failure = 'Update failed after retries';
     if (once) {
       return this.executeRestBatches(
@@ -1242,6 +1261,18 @@ export class BulkDataWriter {
     );
   }
 
+  /** Whether the rows go in calls that leave the feeds out rather than as a job: see {@link BulkDataWriterDeps.outOfFeed}. */
+  private async goesOutOfFeed(
+    operation: BulkOperation,
+    objectName: string,
+    records: Record<string, unknown>[],
+    externalIdField?: string,
+  ): Promise<boolean> {
+    if (!this.deps.outOfFeed || records.length > OUT_OF_FEED_MAX) return false;
+    if (operation !== 'update' && operation !== 'upsert') return false;
+    return this.deps.outOfFeed.takes(objectName, records, externalIdField);
+  }
+
   /**
    * Run the streaming path, one job read in chunks, when the record set exceeds
    * STREAMING_THRESHOLD. Returns `undefined` when streaming does not apply,
@@ -1342,6 +1373,7 @@ export class BulkDataWriter {
   ): Promise<OperationOutcome[] | undefined> {
     if (!this.deps.bulkExecutor.shouldUseBulkApi(records.length)) return undefined;
     if (this.goesByRestInPlaceOfAJob(operation, objectName, records.length)) return undefined;
+    if (await this.goesOutOfFeed(operation, objectName, records, externalIdField)) return undefined;
     // A pause holds the write before its job is opened, never once it is.
     await this.deps.pauseGate?.whilePaused(this.deps.signal);
     // A cancel that came before the write opens no job. The job was created

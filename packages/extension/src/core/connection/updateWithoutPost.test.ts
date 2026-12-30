@@ -106,6 +106,39 @@ describe('updateEnvelope', () => {
   });
 });
 
+describe('an upsert, and a date with its time', () => {
+  it('names the field the records are found by, and no Id for a record that says none', () => {
+    const envelope = updateEnvelope(
+      'Contact',
+      [{ Key__c: 'K&1', LastName: 'x', Phone: null }],
+      { accessToken: 't' },
+      { externalIdField: 'Key__c' },
+    );
+    expect(envelope).toContain(
+      '<m:upsert><m:externalIDFieldName>Key__c</m:externalIDFieldName>' +
+        '<m:sObjects><s:type>Contact</s:type><s:fieldsToNull>Phone</s:fieldsToNull>' +
+        '<s:Key__c>K&amp;1</s:Key__c><s:LastName>x</s:LastName></m:sObjects></m:upsert>',
+    );
+    expect(fitsSoap('Contact', [{ Key__c: 'K' }], 'Key__c')).toBe(true);
+    expect(fitsSoap('Contact', [{ Key__c: 0 }], 'Key__c')).toBe(true);
+    // A row without its key is refused by REST in its own words.
+    expect(fitsSoap('Contact', [{ Key__c: '' }], 'Key__c')).toBe(false);
+  });
+
+  it('writes the offset of a date and time field as XML does, and no text that looks like one', () => {
+    const at = '2026-01-31T10:00:00.000+0000';
+    const envelope = updateEnvelope(
+      'Contact',
+      [{ Id: ID, LastSeen__c: at, Later__c: '2026-01-31T10:00:00.000Z', Note__c: at }],
+      { accessToken: 't' },
+      { dateTimes: new Set(['lastseen__c', 'later__c']) },
+    );
+    expect(envelope).toContain('<s:LastSeen__c>2026-01-31T10:00:00.000+00:00</s:LastSeen__c>');
+    expect(envelope).toContain('<s:Later__c>2026-01-31T10:00:00.000Z</s:Later__c>');
+    expect(envelope).toContain(`<s:Note__c>${at}</s:Note__c>`);
+  });
+});
+
 describe('fitsSoap', () => {
   it('leaves to REST what XML does not carry, a record named by a key, and a name that is none', () => {
     expect(fitsSoap('Contact', [{ Id: ID, LastName: 'Zoé 山田 🙂\t\n' }])).toBe(true);
@@ -236,6 +269,49 @@ describe('UpdatesWithoutPost', () => {
     expect(over).toMatchObject({ errorCode: 'REQUEST_LIMIT_EXCEEDED' });
     expect(whatTheWriteLeft(over)).toBe('request-limit');
     expect(spent.sent).toHaveLength(1);
+  });
+
+  it('upserts the same way, and says which records the org created', async () => {
+    const { conn, sent } = orgAnswering(() =>
+      xml(
+        200,
+        `<upsertResponse><result><created>false</created><id>${ID}</id><success>true</success></result>` +
+          `<result><created>true</created><id>${OTHER}</id><success>true</success></result></upsertResponse>`,
+      ),
+    );
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const rows = [{ Key__c: '1' }, { Key__c: '2' }];
+    expect(await updates.takes('Contact', rows, 'Key__c')).toBe(true);
+    expect(await updates.takes('Contact', rows)).toBe(false);
+    expect(await updates.upsert('Contact', 'Key__c', rows)).toEqual([
+      { id: ID, success: true, created: false, errors: [] },
+      { id: OTHER, success: true, created: true, errors: [] },
+    ]);
+    expect(sent.map(({ url }) => url)).toEqual([
+      'https://example.my.salesforce.com/services/Soap/u/66.0',
+    ]);
+  });
+
+  it('asks REST again of the rows a duplicate rule refused alone, for the record the rule matched', async () => {
+    const { conn, sent } = orgAnswering(() =>
+      updated(
+        saved(ID) +
+          '<result><errors><message>Use one of these records?</message>' +
+          '<statusCode>DUPLICATES_DETECTED</statusCode></errors><id xsi:nil="true"/>' +
+          '<success>false</success></result>',
+      ),
+    );
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const answer = await updates.update('Contact', [
+      { Id: ID, LastName: 'x' },
+      { Id: OTHER, LastName: 'y' },
+    ]);
+    expect(answer).toMatchObject([
+      { id: ID, success: true },
+      { id: OTHER, success: true },
+    ]);
+    expect(sent.map(({ url }) => url.includes('/Soap/'))).toEqual([true, false]);
+    expect(JSON.parse(sent[1].body)).toMatchObject({ records: [{ id: OTHER, LastName: 'y' }] });
   });
 
   it('goes through REST for a session the SOAP API does not take', async () => {
