@@ -7,8 +7,9 @@
  */
 
 import type { CallLine } from '../../core/engine/callLines.js';
-import type { UpdateKept } from '../forge/updatesSent.js';
+import { updateRowsOf, type UpdateKept } from '../forge/updatesSent.js';
 import type { WriterCalls } from './BulkDataWriter.js';
+import type { SyncRunCreations } from './SyncRunCreations.js';
 
 /** An update kept in the run's file while it is out. */
 export interface UpdateCallKept extends UpdateKept {
@@ -16,6 +17,32 @@ export interface UpdateCallKept extends UpdateKept {
   readonly line: CallLine;
   /** As `UpdateKept.opened`, settled once the file names the job. */
   opened(job: string): CallLine;
+}
+
+/**
+ * Keep in a run's file, through its `recorder`, that an update of `records`,
+ * all of them the run's own, is about to go. What was sent is said by no line
+ * where the file takes none: the update goes all the same, and its records
+ * read as changed.
+ */
+export function updateInRunFile(
+  recorder: Pick<
+    ReturnType<SyncRunCreations['recorder']>,
+    'rewriting' | 'writing' | 'overwriteOpened' | 'overwrote'
+  >,
+  objectApiName: string,
+  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): UpdateCallKept {
+  const said = (line: CallLine): Promise<void> => Promise.resolve(line).catch(() => undefined);
+  return {
+    line: said(recorder.rewriting?.(objectApiName, updateRowsOf(records))),
+    again: () => void said(recorder.writing?.(objectApiName, records.length)),
+    opened: (job) => said(recorder.overwriteOpened?.(objectApiName, job)),
+    answered: () => {
+      void said(recorder.writing?.(objectApiName, records.length, true));
+      recorder.overwrote?.(objectApiName, []);
+    },
+  };
 }
 
 /** Keeps that an update of `records` is about to go; nothing for one the run has none to keep of. */

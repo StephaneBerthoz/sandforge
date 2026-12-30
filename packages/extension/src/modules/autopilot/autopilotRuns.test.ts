@@ -1,11 +1,15 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { inItsOwnRun } from '../../core/engine/runStop.js';
+import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
+import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { readRunFile } from '../sync/SyncRunCreations.js';
+import { previewSyncRun, removeSyncRun } from '../sync/SyncRunRemoval.js';
+import { runCallsNow } from '../sync/unansweredCalls.js';
 import {
   AUTOPILOT_RUNS_DIR,
   AutopilotRunKeeper,
@@ -155,6 +159,122 @@ describe('AutopilotRunKeeper', () => {
 
     expect(outcomes).toEqual([written(fakeId('00Q', 1))]);
     expect(await keeper.end({ status: 'success' })).toEqual(expect.any(String));
+  });
+});
+
+describe('an Autopilot run killed during an update of the records it created, then removed', () => {
+  const COLLEAGUE = '005000000000077AAA';
+  const ACCOUNT = fakeId('001', 1);
+  const CONTACTS = [1, 2, 3, 4, 5].map((n) => fakeId('003', n));
+  const reports = CONTACTS.slice(1).map((Id) => ({ Id, ReportsToId: CONTACTS[0] }));
+  let org: MemoryRestoreOrg;
+
+  const wait = (seconds: number): void => void vi.setSystemTime(Date.now() + seconds * 1_000);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-03-02T09:00:00.000Z') });
+    org = new MemoryRestoreOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The org writes `rows`, as the run's user unless told. */
+  const saves = (rows: ReadonlyArray<Record<string, unknown>>, by = MEMORY_ORG_USER): void => {
+    for (const row of rows) {
+      const at = new Date().toISOString();
+      const held = org.all('Contact').find(({ Id }) => Id === row.Id);
+      Object.assign(held ?? {}, row, {
+        LastModifiedDate: at,
+        LastModifiedById: by,
+        SystemModstamp: at,
+      });
+    }
+  };
+
+  /** An account and its five contacts, then the call that fills in whom four report to, never answered. */
+  async function killed(): Promise<ReturnType<typeof store>['runs']> {
+    const { runs } = store();
+    const keeper = new AutopilotRunKeeper(runs, start());
+    const inserted = async (object: string, ids: readonly string[]): Promise<void> => {
+      await keeper.insert(
+        object,
+        ids.map((_, n) => ({ Name: `${object} ${n}` })),
+        async () => {
+          for (const Id of ids) {
+            org.add(object, {
+              Id,
+              CreatedById: MEMORY_ORG_USER,
+              LastModifiedById: MEMORY_ORG_USER,
+              ...(object === 'Contact' ? { AccountId: ACCOUNT, ReportsToId: null } : {}),
+            });
+          }
+          return ids.map(written);
+        },
+      );
+    };
+    await inserted('Account', [ACCOUNT]);
+    await inserted('Contact', CONTACTS);
+    wait(60);
+    await new Promise<void>((sent) => {
+      void keeper.update('Contact', reports, () => {
+        sent();
+        return new Promise(() => undefined);
+      });
+    });
+    wait(40);
+    saves(reports);
+    return runs;
+  }
+
+  /** The preview's count of what changed since, then what the removal leaves in the org. */
+  async function removed(runs: ReturnType<typeof store>['runs']) {
+    wait(30 * 60);
+    const kept = await runs.get('run-1');
+    if (!kept) throw new Error('no run kept');
+    const { run, landing } = await runCallsNow(kept, org, { leaveOpen: true });
+    const { outcome } = await previewSyncRun({ run, org, includeChanged: false, landing });
+    const { result } = await removeSyncRun({ run: kept, org, includeChanged: false, store: runs });
+    return {
+      changedSince: (outcome.preview?.objects ?? []).reduce((sum, o) => sum + o.changedSince, 0),
+      left: [...org.all('Account'), ...org.all('Contact')].map((row) => row.Id),
+      status: result.status,
+    };
+  }
+
+  it('deletes all it wrote, as the preview says', async () => {
+    expect(await removed(await killed())).toEqual({ changedSince: 0, left: [], status: 'success' });
+  });
+
+  it('keeps, with their account, the one given another value and the one someone else changed', async () => {
+    const runs = await killed();
+    const [another, someone] = CONTACTS.slice(1);
+    wait(2);
+    saves([{ Id: another, ReportsToId: null }]);
+    saves([{ Id: someone, Phone: '1' }], COLLEAGUE);
+    expect(await removed(runs)).toEqual({
+      changedSince: 2,
+      left: [ACCOUNT, another, someone],
+      status: 'partial',
+    });
+  });
+
+  it('keeps nothing open of an update the org answered, nor of records it did not create', async () => {
+    const { runs } = store();
+    const keeper = new AutopilotRunKeeper(runs, start());
+    await keeper.insert('Contact', [{ LastName: 'One' }], async () => [written(CONTACTS[0])]);
+    let open: unknown;
+    const relation = [{ Id: fakeId('07k', 1), IsActive: false }];
+    await keeper.update('AccountContactRelation', relation, async () => {
+      open = readRunFile(readFileSync(keeper.file, 'utf8'))?.updatesOpen;
+      return [];
+    });
+    await keeper.update('Contact', [{ Id: CONTACTS[0], Phone: '1' }], async () => []);
+    await keeper.end({ status: 'success' });
+    expect(open).toBeUndefined();
+    expect(readRunFile(readFileSync(keeper.file, 'utf8'))?.updatesOpen).toBeUndefined();
   });
 });
 

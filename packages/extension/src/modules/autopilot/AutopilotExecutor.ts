@@ -3681,7 +3681,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       send: (name, part) => {
         sent();
         const send = (): Promise<SaveOutcome[]> => update(name, part);
-        return this.kept?.update(name, part.length, send) ?? send();
+        return this.kept?.update(name, part, send) ?? send();
       },
       stopped: () => this.checkPause(),
     });

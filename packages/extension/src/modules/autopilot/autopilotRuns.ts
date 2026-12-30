@@ -28,6 +28,7 @@ import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import type { PrintedRow } from '../../core/common/rowPrints.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { sameAuditOrg } from '../audit/auditOrgKeys.js';
+import { sentWhileKept } from '../forge/updatesSent.js';
 import { leftOfRun } from '../sync/syncEarlierCopies.js';
 import {
   AUTOPILOT_RUN,
@@ -36,6 +37,7 @@ import {
   type SyncRunCreationsDeps,
   type SyncRunKept,
 } from '../sync/SyncRunCreations.js';
+import { updateInRunFile } from '../sync/updateCalls.js';
 import {
   autopilotRunDropped,
   autopilotRunsDropped,
@@ -92,6 +94,8 @@ async function taken(line: unknown): Promise<void> {
 /** Keeps what a run creates, told of each of its calls: see the module's comment. */
 export class AutopilotRunKeeper {
   private readonly recorder: ReturnType<SyncRunCreations['recorder']>;
+  /** The records the run created, by the id the org gave them. */
+  private readonly created = new Set<string>();
   /** The run's file, once it created something: what a removal is given. */
   readonly file: string;
 
@@ -140,22 +144,31 @@ export class AutopilotRunKeeper {
       else this.recorder.answered?.(objectApiName, []);
       throw err;
     }
-    this.recorder.answered?.(
-      objectApiName,
-      outcomes.flatMap(({ success, id }) => (success && id ? [id] : [])),
-    );
+    const ids = outcomes.flatMap(({ success, id }) => (success && id ? [id] : []));
+    for (const id of ids) this.created.add(id);
+    this.recorder.answered?.(objectApiName, ids);
     return outcomes;
   }
 
-  /** One update call: the dates it leaves on the run's records are the run's own. */
+  /**
+   * One update call: the dates it leaves on the run's records are the run's
+   * own. Those of `records` the run created are kept, by a digest of what they
+   * are sent, until it answers: killed during it, a removal knows them by it.
+   */
   async update(
     objectApiName: string,
-    rows: number,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
     send: () => Promise<SaveOutcome[]>,
   ): Promise<SaveOutcome[]> {
-    await taken(this.recorder.writing?.(objectApiName, rows));
+    const mine = records.filter(({ Id: id }) => typeof id === 'string' && this.created.has(id));
+    if (mine.length > 0) {
+      const kept = updateInRunFile(this.recorder, objectApiName, mine);
+      await kept.line;
+      return sentWhileKept(kept, send);
+    }
+    await taken(this.recorder.writing?.(objectApiName, records.length));
     const outcomes = await send();
-    void taken(this.recorder.writing?.(objectApiName, rows, true));
+    void taken(this.recorder.writing?.(objectApiName, records.length, true));
     return outcomes;
   }
 

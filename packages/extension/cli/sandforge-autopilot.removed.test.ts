@@ -99,7 +99,7 @@ describe('the file an Autopilot run keeps, given to sandforge sync --remove', ()
     };
     await keeper.insert('Account', [{ Name: 'One' }], created('Account', fakeId('001', 1)));
     await keeper.insert('Contact', [{ LastName: 'One' }], created('Contact', fakeId('003', 1)));
-    await keeper.update('Account', 1, async () => [
+    await keeper.update('Account', [{ Id: fakeId('001', 1), Phone: '1' }], async () => [
       { id: fakeId('001', 1), success: true, errors: [] },
     ]);
     expect(await keeper.end({ status: 'success' })).toBeUndefined();
