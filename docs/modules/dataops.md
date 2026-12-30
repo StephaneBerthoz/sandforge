@@ -1160,8 +1160,11 @@ mask:
   record's fields names, "Roy called" on the case whose web name is Jean Roy or
   Mrs Roy; a name written in one word in Japanese or Chinese, 佐藤健, is looked
   for by what it begins with, 佐藤様.
-  The initial of their first name goes with it, "J. Roy", and so does the other
-  half of a name a hyphen joins, "Dupont-Martin". A first name the run does not know
+  The initial of their first name goes with it, "J. Roy". The other half of a
+  name a hyphen joins becomes `[REDACTED]`, "Dupont-Martin", and goes without a
+  trace after a title or a first name, "Mrs Dupont-Martin". What a hyphen joins
+  and is no name stays, "Dupont-Renewal" or "SAV-Dupont", and so does any part of
+  a code, "SKU-DUPONT-4417". A first name the run does not know
   beside a last name replaced so, a relative's, becomes `[REDACTED]`: "Tor
   Dupont" on Marie Dupont's case. Someone else of that last name, after a
   title, takes the made-up one of the person the run holds. What stays as

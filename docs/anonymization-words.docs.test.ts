@@ -597,7 +597,9 @@ describe('what the pages say of a text, on examples the rule reads', () => {
       ['a long call', tom, 'a long call'],
       ['Petit colis perdu', paul, 'Petit colis perdu'],
       ['T. Long', tom, 'A. Ashbury'],
-      ['Dupont-Martin', marie, 'Ashbury'],
+      ['Dupont-Martin', marie, 'Ashbury-[REDACTED]'],
+      ['Mrs Dupont-Martin', marie, 'Mrs Ashbury'],
+      ['Dupont-Renewal', marie, 'Ashbury-Renewal'],
     ] as const) {
       expect(guide, example).toContain(`"${example}"`);
       expect(written(example, contact), example).toEqual({ oneLine: becomes, long: becomes });

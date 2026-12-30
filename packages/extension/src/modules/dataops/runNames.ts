@@ -1341,13 +1341,15 @@ function partsBeside(text: string, start: number, end: number, initials = ''): P
   const from = Math.min(start, ...joined.map((part) => part.start));
   const to = Math.max(end, ...joined.map((part) => part.end));
   const initial = initialBeside(text, from, to, initials);
-  if (initial) return [...joined, initial];
-  const firsts = firstNamesBeside(text, from, to).map(([first, past]) => ({
-    start: first,
-    end: past,
-    replacement: REDACTED_VALUE_TOKEN,
-  }));
-  return [...joined, ...firsts];
+  const others = initial
+    ? [initial]
+    : firstNamesBeside(text, from, to).map(([first, past]) => ({
+        start: first,
+        end: past,
+        replacement: REDACTED_VALUE_TOKEN,
+      }));
+  // With a first name or its initial, both halves are surely someone's.
+  return [...(others.length > 0 ? namesJoinedTo(text, start, end, true) : joined), ...others];
 }
 
 /** Whom a text named, told from the others: a first name is no last name, though of the same words. */
@@ -1448,7 +1450,9 @@ class WordsOfText {
   joinedTo(at: number, end: number): PartBeside | undefined {
     if (this.joinAfter(end - 1) !== 'hyphen') return undefined;
     const past = this.ends[end - 1];
-    return namesJoinedTo(this.plain, this.starts[at], past).find(({ start }) => start === past);
+    return namesJoinedTo(this.plain, this.starts[at], past, true).find(
+      ({ start }) => start === past,
+    );
   }
 
   /** Whether a hyphen joins another name to them, and not a thing: "Müller-Vertrag". */

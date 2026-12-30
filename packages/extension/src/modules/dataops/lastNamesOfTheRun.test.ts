@@ -537,7 +537,9 @@ describe('what goes with a last name found alone', () => {
     const names = naming('Will', 'Müller');
     for (const [text, expected] of [
       ['Le contrat will müller-dupont reste', 'Le contrat Grace Ashfield reste'],
-      ['vu Dupont-Müller hier', 'vu Ashfield hier'],
+      ['vu Dupont-Müller hier', 'vu [REDACTED]-Ashfield hier'],
+      ['vu W. Müller-Dupont hier', 'vu G. Ashfield hier'],
+      ['Tor Müller-Dupont', '[REDACTED] Ashfield'],
       ['Mme Müller-Le Goff', 'Mme Ashfield'],
       [
         'Müller-Vertrag, dossier-müller, Müller-led',
