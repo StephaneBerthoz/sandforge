@@ -543,6 +543,12 @@ const coverageSchema = z.object({
     })
     .loose()
     .optional(),
+  // Of a run of whole objects, the requests it sends in all, and those its verification sends more.
+  wholeRun: z
+    .object({ requests: countSchema, verify: countSchema.optional() })
+    .loose()
+    .optional()
+    .catch(undefined),
   // A set of slices of its rules left open in its store, which a new run is refused for.
   sliceSet: z
     .object({
@@ -863,11 +869,32 @@ export function maskBoundNote(
 }
 
 /**
+ * The API requests an apply of a mask resource sends, about: its run's, as its
+ * dry run said them, and its verification's where it asks one, within
+ * `maxRequests`, which holds both. Nothing where the dry run said none, as an
+ * object the org did not count, whose run is refused.
+ */
+export function maskRequestsOf(
+  run: Pick<EnvMaskRun, 'verify' | 'maxRequests'>,
+  answer: MaskDryRunAnswer,
+): Pick<EnvDryRunCount, 'apiRequests'> {
+  const coverage = coverageSchema.safeParse(
+    postedOf(answer.posted, 'dataops:anonymize:coverage:response'),
+  );
+  const { plan, wholeRun } = coverage.success ? coverage.data : {};
+  const { requests, verify = 0 } = plan ?? wholeRun ?? {};
+  if (requests === undefined) return {};
+  const sent = requests + (run.verify === true ? verify : 0);
+  return { apiRequests: Math.min(sent, run.maxRequests ?? sent) };
+}
+
+/**
  * What a mask dry run counted, read as every kind's is: per object the
  * records a run would write over, and in all, and the emails the org sends
  * as they are written over, which the day's email gate sums with the other
  * resources'. A masking creates no record: what a whole run creates is none,
- * and it takes no data storage. The script estimates no request.
+ * and it takes no data storage. The requests are the resource's to say, whose
+ * verification no dry run asks: {@link maskRequestsOf}.
  */
 export function maskDryRunCount(answer: MaskDryRunAnswer): EnvDryRunCount {
   const read = maskDryRead(answer);

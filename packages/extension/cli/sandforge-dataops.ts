@@ -112,6 +112,7 @@ import type {
   MaskingTemplateGaps,
   MaskingTiedObject,
   MaskingWaiting,
+  RunAndVerification,
   SlicePlan,
   SlicePlanObject,
   SliceSetOpen,
@@ -2596,6 +2597,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   }
   const counted = (coverage.payload?.objects as CoveredObject[] | undefined) ?? [];
   const plan = coverage.payload?.plan as SlicePlan | undefined;
+  /** What a run of whole objects sends, where the coverage says it. */
+  const wholeRun = coverage.payload?.wholeRun as RunAndVerification | undefined;
   /** Why the bound does not take the run to the end of its first slice, once its reads are made. */
   const boundTooLow = (): RunRefusal | undefined =>
     boundRefusal({ ...boundReads, objects: counted, pageSize, resumes, ...(plan ? { plan } : {}) });
@@ -2652,8 +2655,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     const sent = requests.sent();
     const answer = await readAutomation('masking', records);
     const { mutePlan } = answer.payload as Partial<DataOpsAutomationAnswer>;
-    if (plan && !failed(answer)) {
-      planWithTheRest(plan, {
+    const sends = plan ?? wholeRun;
+    if (sends && !failed(answer)) {
+      planWithTheRest(sends, {
         readSince: requests.sent() - sent,
         ...(mutePlan ? { mutePlan } : {}),
         history: { of: history ?? [], purge: args.purgeHistory, masked: records },

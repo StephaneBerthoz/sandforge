@@ -10,7 +10,12 @@
  * a bound that does not reach the end of the first slice before it writes.
  */
 
-import type { MaskingHistoryObject, MutePlan, SlicePlan } from '@sandforge/shared';
+import type {
+  MaskingHistoryObject,
+  MutePlan,
+  RunAndVerification,
+  SlicePlan,
+} from '@sandforge/shared';
 import { historyHoldsValues, SLICE_REFUSAL } from '@sandforge/shared';
 import type { RequestTally } from '../src/core/connection/requestTally.js';
 import { muteLeaseRequests } from '../src/modules/forge/AutomationMuteLease.js';
@@ -26,9 +31,6 @@ import type { RunRefusal } from './runRefused.js';
  * before the org is asked anything.
  */
 export const LEAST_REQUESTS = 8;
-
-/** What a plan says of a run and of its verification. */
-export type RunAndVerification = Pick<SlicePlan, 'requests' | 'verify'>;
 
 /**
  * Whether the bound of a run may not hold its verification too, with what each
@@ -158,10 +160,11 @@ export function boundRefusal(reads: ReadsMade): RunRefusal | undefined {
  * reads made since for its question, what a mute reads again, assigns and
  * gives back, and the field history deleted.
  *
- * @param plan - The coverage's plan, changed in place: the same is printed and given in `--json`.
+ * @param plan - The coverage's plan, or what it says of a run of whole objects, changed in place:
+ *   the same is printed and given in `--json`.
  */
 export function planWithTheRest(
-  plan: SlicePlan,
+  plan: Pick<SlicePlan, 'requests' | 'firstSlice'> & Partial<Pick<SlicePlan, 'parts'>>,
   rest: {
     /** What reading what the org runs sent, past what the coverage had read. */
     readSince: number;
@@ -188,8 +191,10 @@ export function planWithTheRest(
   // Not deleted, the posts of the feed are counted as the run ends.
   const counts = history && !history.purge ? sum(postsLeftRequests) : 0;
   plan.requests += before + deletes + counts;
-  plan.parts.reads += before + counts;
-  plan.parts.updates += deletes;
+  if (plan.parts) {
+    plan.parts.reads += before + counts;
+    plan.parts.updates += deletes;
+  }
   if (plan.firstSlice !== undefined) plan.firstSlice += before;
 }
 

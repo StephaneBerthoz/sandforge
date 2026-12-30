@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { Transport } from 'jsforce/lib/transport';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { MaskingVerification, SlicePlan, SliceSetResult } from '@sandforge/shared';
+import type {
+  MaskingVerification,
+  RunAndVerification,
+  SlicePlan,
+  SliceSetResult,
+} from '@sandforge/shared';
 
 const sf = vi.hoisted(() => ({ ran: [] as string[], module: {} as Record<string, unknown> }));
 vi.mock('child_process', async () => {
@@ -79,7 +84,9 @@ describe('what a masking in slices sends its org', () => {
   }
 
   /** What a line of the command came to: its exit code, its JSON, and what the org counted of it. */
-  async function run(org: WiredOrg, ...more: string[]) {
+  const run = (org: WiredOrg, ...more: string[]) =>
+    line(org, '--max-records', '100', '--slices', ...more);
+  async function line(org: WiredOrg, ...more: string[]) {
     stdout = '';
     stderr = '';
     process.exitCode = undefined;
@@ -88,8 +95,7 @@ describe('what a masking in slices sends its org', () => {
     const loaded = sf.ran.length;
     await main([
       ...['node', 'sandforge-dataops.ts', 'anonymize', '--org', 'ORG', '--object', 'Contact'],
-      ...['--template', 'tpl-gdpr-standard', '--max-records', '100', '--slices'],
-      ...['--store', store, '--json', ...more],
+      ...['--template', 'tpl-gdpr-standard', '--store', store, '--json', ...more],
     ]);
     const said = JSON.parse(stdout) as {
       posted: Array<{ type: string; payload: Record<string, unknown> }>;
@@ -104,6 +110,9 @@ describe('what a masking in slices sends its org', () => {
       refused: said.refused,
       set: payload('dataops:anonymize:response').slices as SliceSetResult | undefined,
       plan: payload('dataops:anonymize:coverage:response').plan as SlicePlan | undefined,
+      whole: payload('dataops:anonymize:coverage:response').wholeRun as
+        | RunAndVerification
+        | undefined,
       verification: said.verification,
     };
   }
@@ -204,6 +213,44 @@ describe('what a masking in slices sends its org', () => {
     expect(plan!.requests).toBeGreaterThanOrEqual(counted);
     expect(plan!.requests - counted).toBeLessThanOrEqual(4);
     expect(plan!.requests).toBe(plan!.parts.snapshots + plan!.parts.updates + plan!.parts.reads);
+  });
+
+  it.each([
+    ['150 records', 150, {}, []],
+    ['2,000 records, a page whose end takes another', 2000, {}, []],
+    ['2,300 records', 2300, {}, []],
+    ['an object with a duplicate rule', 450, { duplicateRules: ['Contact'] }, []],
+    ['the field history deleted', 382, TRACKED, ['--purge-history']],
+  ] as Array<[string, number, WiredOrgOptions, string[]]>)(
+    'says in a dry run what a run of whole objects then sends, within a few requests, its verification apart: %s',
+    async (_which, records, options, flags) => {
+      const { org, held } = orgOf(records, options);
+      const said = (await line(org, '--dry-run', ...flags)).whole!;
+
+      const { counted, code } = await line(org, '--yes', ...flags);
+
+      expect(code).toBeUndefined();
+      expect(inClear(held)).toBe(0);
+      expect(said.requests).toBeGreaterThanOrEqual(counted);
+      expect(said.requests - counted).toBeLessThanOrEqual(5);
+      const verified = await line(orgOf(records, options).org, '--yes', '--verify', ...flags);
+      expect(verified.verification).toBeDefined();
+      const verify = verified.counted - counted;
+      expect(said.verify! - verify).toBeGreaterThanOrEqual(0);
+      expect(said.verify! - verify).toBeLessThanOrEqual(2);
+    },
+  );
+
+  it('says of a run of whole objects what it takes where none holds a record, and nothing of one in slices or resumed', async () => {
+    const none = await line(orgOf(0).org, '--dry-run');
+    expect(none.whole).toEqual({ requests: expect.any(Number) as number, verify: 0 });
+    expect((await line(orgOf(0).org, '--yes')).counted).toBeLessThanOrEqual(none.whole!.requests);
+
+    expect(await run(orgOf(250).org, '--dry-run')).toMatchObject({ whole: undefined });
+    expect(await line(orgOf(250).org, '--dry-run', '--resume')).toMatchObject({
+      plan: undefined,
+      whole: undefined,
+    });
   });
 
   it('holds --max-requests over all it sends, whatever it is, and a resume to its own', async () => {

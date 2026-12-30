@@ -11,6 +11,7 @@ import {
   planSlices,
   sliceRequests,
   slicesFor,
+  wholeRunRequests,
   withReadsBefore,
 } from './slicePlan.js';
 
@@ -144,6 +145,21 @@ describe('slicePlan', () => {
       updates: plain.parts.updates + 2,
       reads: plain.parts.reads + 3,
     });
+  });
+
+  it('counts what a masking of whole objects sends after its reads, none where no record is held', () => {
+    // Its count, its look for what came meanwhile, a page of its snapshot and
+    // one it is masked from, two updates; the org's id and its clock.
+    expect(wholeRunRequests([{ rows: 250 }], 2000)).toBe(2 + 2 + 2 + 2);
+    // Of 4,000 records, a third page finds the end; in production, 500 a page.
+    expect(wholeRunRequests([{ rows: 4000 }], 2000)).toBe(2 + 2 + 3 + 20 + 2);
+    expect(wholeRunRequests([{ rows: 1200 }], 500)).toBe(2 + 1 + 3 + (3 + 3 + 1) + 2);
+    // Whom the texts are about is read before each update, the rules' writes once.
+    expect(wholeRunRequests([{ rows: 250, peopleReads: 3 }], 2000)).toBe(6 + 2 * 4);
+    expect(wholeRunRequests([{ rows: 250, duplicateRule: true }], 2000)).toBe(8 + 3);
+    // An object that holds none is counted, and looked at as the run ends.
+    expect(wholeRunRequests([{ rows: 250 }, { rows: 0, duplicateRule: true }], 2000)).toBe(8 + 2);
+    expect(wholeRunRequests([{ rows: 0 }], 2000)).toBe(0);
   });
 
   it('counts with a plan what is sent before it writes, and says the least a run takes', () => {

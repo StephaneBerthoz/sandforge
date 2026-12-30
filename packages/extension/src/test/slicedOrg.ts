@@ -165,6 +165,9 @@ interface SentCall {
 }
 
 /** An error as jsforce throws the org's refusal: its code, and its words. */
+/** What names a page of a read, whatever version of the API it is asked under. */
+const cursorOf = (url: string): string => url.slice(url.lastIndexOf('/') + 1);
+
 function refusal(code: string, message: string): Error & { errorCode: string } {
   return Object.assign(new Error(`${code}: ${message}`), { errorCode: code });
 }
@@ -493,7 +496,7 @@ export class SlicedOrg {
     if (!done) {
       const cursor = `cursor-${this.objectApiName}-${++this.cursors}`;
       const url = `/services/data/v62.0/query/${cursor}-${from + size}`;
-      this.pages.set(url, { rows, size, total });
+      this.pages.set(cursorOf(url), { rows, size, total });
       answer.nextRecordsUrl = url;
     }
     return answer;
@@ -501,7 +504,7 @@ export class SlicedOrg {
 
   private async queryMore(url: string): Promise<Record<string, unknown>> {
     this.journal.push({ kind: 'queryMore', soql: url });
-    const cursor = this.pages.get(url);
+    const cursor = this.pages.get(cursorOf(url));
     if (!cursor) throw refusal('INVALID_QUERY_LOCATOR', 'invalid query locator');
     const from = Number(/-(\d+)$/.exec(url)?.[1] ?? 0);
     return this.page(cursor.rows, cursor.size, cursor.total, from);

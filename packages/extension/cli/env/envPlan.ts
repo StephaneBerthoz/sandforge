@@ -108,6 +108,7 @@ import {
 import {
   drawnCountsOf,
   boundNoteOf,
+  requestsOf,
   dryRunCountOf,
   targetRefusalOf,
   notesOf,
@@ -1238,6 +1239,7 @@ function countOf(
   return {
     count: {
       ...count,
+      ...requestsOf(resource, answer),
       ...(target !== undefined && count.refusal === undefined ? { refusal: target } : {}),
       ...(bound !== undefined ? { notes: [...(count.notes ?? []), bound] } : {}),
     },
@@ -1340,6 +1342,7 @@ function summedRefusals(gates: EnvPlan['gates'], alias: string): RunRefusal[] {
  * left out, but for a reload's purge, which its dry run counts.
  */
 function sumGates(
+  resources: readonly EnvFileResource[],
   drafts: readonly EnvActionDraft[],
   dryRuns: EnvPlanInput['dryRuns'],
   budget: EnvBudget | undefined,
@@ -1378,18 +1381,22 @@ function sumGates(
       continue;
     }
     const deps = before.get(draft.resource);
-    if (deps !== undefined && draft.kind !== 'mask') {
+    if (deps !== undefined) {
       notCounted.push(
-        `what ${draft.resource} draws from the records ${deps.join(', ')} writes first`,
+        draft.kind === 'mask'
+          ? `what ${draft.resource} masks of the records ${deps.join(', ')} writes first`
+          : `what ${draft.resource} draws from the records ${deps.join(', ')} writes first`,
       );
     }
     const count = dryRunCountOf(dry.answer);
-    if (count.apiRequests === undefined) {
+    const resource = resources.find(({ name }) => name === draft.resource);
+    const { apiRequests } = requestsOf(resource, dry.answer);
+    if (apiRequests === undefined) {
       notCounted.push(
         `the requests of the run of ${draft.resource}, which its script does not estimate`,
       );
     } else {
-      estimate += count.apiRequests;
+      estimate += apiRequests;
     }
     bytes += count.storageBytes;
     for (const { limit, emails: n } of count.emails) {
@@ -1592,6 +1599,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
   );
   const gates = {
     ...sumGates(
+      input.resolved.resources,
       drafts,
       input.dryRuns,
       input.budget,

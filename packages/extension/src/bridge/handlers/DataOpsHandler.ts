@@ -516,6 +516,7 @@ import {
   planSlices,
   sliceRequests,
   slicesFor,
+  wholeRunRequests,
   withReadsBefore,
   type SliceAhead,
   type SlicesPlanned,
@@ -7475,11 +7476,15 @@ export class DataOpsHandler implements DomainHandler {
       // a snapshot does: what the run would cost, the org's day among it.
       let planOnce: (() => Promise<SlicePlan>) | undefined;
       const toVerify: ObjectToVerify[] = [];
-      if (
+      const sliced =
         parsed.slices === true ||
         openSet !== undefined ||
-        toPlan.some((o) => (o.rows ?? 0) > this.backupCap())
-      ) {
+        toPlan.some((o) => (o.rows ?? 0) > this.backupCap());
+      /** Asked by a command, what a run of whole objects sends past here, when its org counted them all. */
+      let wholeRun: number | undefined;
+      const whole =
+        command && parsed.resume !== true && toPlan.every(({ rows }) => rows !== undefined);
+      if (sliced || whole) {
         const { people } = await this.peopleOf(masked, described, {
           conn,
           engine: { anonymizeAhead: (row) => row },
@@ -7546,7 +7551,7 @@ export class DataOpsHandler implements DomainHandler {
           ahead.push(taken);
         }
         const cost = planSlices(inputs, size, this.pageSizeFor(parsed.orgId), 'masking');
-        for (const object of objects) {
+        for (const object of sliced ? objects : []) {
           const slicePlan = cost.objects.find((o) => o.objectApiName === object.objectApiName);
           if (slicePlan) object.slicePlan = slicePlan;
         }
@@ -7554,8 +7559,10 @@ export class DataOpsHandler implements DomainHandler {
         const toSend = openSet ? planSlices(left, size, pageSize, 'masking') : cost;
         const diskFree = await this.freeBytes();
         // Once the coverage read all it reads: a command's run sends it first.
-        planOnce = async () => {
-          const readsLimits = 1 + (template ? neverChangedCounts(parsed, template, planned) : 0);
+        const never = template ? neverChangedCounts(parsed, template, planned) : 0;
+        wholeRun = sliced ? undefined : wholeRunRequests(inputs, pageSize) + never;
+        const inSlices = async (): Promise<SlicePlan> => {
+          const readsLimits = 1 + never;
           const before =
             requests.sent() + readsLimits + (command ? 0 : AUTOMATION_READ_ABOUT - ahead.length);
           const run = { size, pageSize, resumes: openSet !== undefined, before };
@@ -7569,6 +7576,7 @@ export class DataOpsHandler implements DomainHandler {
             apiBudget: await this.apiBudgetFor(conn, sent.requests),
           };
         };
+        planOnce = sliced ? inSlices : undefined;
       }
       // What field history keeps of the fields the run writes, said before it writes them.
       const history = await this.maskingHistoryOf(conn, described, masked, {
@@ -7592,10 +7600,8 @@ export class DataOpsHandler implements DomainHandler {
         ...(command ? { requests: command } : { withinMs: PAGE_WAITS_MS }),
         ...(plan ? { plan } : {}),
       });
-      if (plan) {
-        const everyone = automatic !== undefined;
-        plan.verify = verificationRequests(toVerify, { everyone, tied });
-      }
+      const verify = verificationRequests(toVerify, { everyone: automatic !== undefined, tied });
+      if (plan) plan.verify = verify;
       const waiting = this.waiting.saidOn(parsed.orgId);
       const voice = this.onCommandLine ? undefined : 'page';
       const said = saidWhereOf(voice, this.onCommandLine, parsed.orgId);
@@ -7609,6 +7615,9 @@ export class DataOpsHandler implements DomainHandler {
         objects,
         ...offered,
         ...(plan ? { plan } : {}),
+        ...(wholeRun !== undefined
+          ? { wholeRun: { requests: requests.sent() + wholeRun, verify } }
+          : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
         ...(encrypted !== undefined ? { encryptedNotKept: encrypted } : {}),

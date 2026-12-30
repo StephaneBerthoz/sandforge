@@ -20,6 +20,7 @@ import {
   maskDeleteWhy,
   maskDryRead,
   maskDryRunCount,
+  maskRequestsOf,
   maskDryRunLine,
   maskForgottenLine,
   maskForgottenReason,
@@ -142,6 +143,8 @@ function dryAnswer(over: {
   fieldsNotFound?: Array<{ objectApiName: string; fieldApiName: string }>;
   error?: string;
   code?: string;
+  /** What the coverage says beside its objects. */
+  said?: Record<string, unknown>;
 }): MaskDryRunAnswer {
   return {
     tool: 'sandforge-dataops',
@@ -161,7 +164,10 @@ function dryAnswer(over: {
         : [
             {
               type: 'dataops:anonymize:coverage:response',
-              payload: { objects: over.objects ?? [{ objectApiName: 'Contact', count: 2 }] },
+              payload: {
+                objects: over.objects ?? [{ objectApiName: 'Contact', count: 2 }],
+                ...over.said,
+              },
             },
             {
               type: 'dataops:anonymize:preview:response',
@@ -374,6 +380,20 @@ describe('what the script answers', () => {
       storageBytes: 0,
       emails: [],
     });
+  });
+
+  it('counts the requests its dry run says of the run, and its verification’s where it asks one, within the bound that holds both', () => {
+    const [whole, sliced] = [
+      { wholeRun: { requests: 25, verify: 3 } },
+      { plan: { requests: 40, verify: 6, diskBytes: 0 } },
+    ].map((said) => dryAnswer({ said }));
+
+    expect(maskRequestsOf({}, whole!)).toEqual({ apiRequests: 25 });
+    expect(maskRequestsOf({ verify: true }, whole!)).toEqual({ apiRequests: 28 });
+    expect(maskRequestsOf({ verify: true }, sliced!)).toEqual({ apiRequests: 46 });
+    expect(maskRequestsOf({ verify: true, maxRequests: 42 }, sliced!)).toEqual({ apiRequests: 42 });
+    expect(maskRequestsOf({ verify: true }, dryAnswer({}))).toEqual({});
+    expect(maskRequestsOf({}, dryAnswer({ error: 'refused' }))).toEqual({});
   });
 
   it('says of the tasks it would mask how many the org archived, and blocks nothing for them', () => {

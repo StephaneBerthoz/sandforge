@@ -72,6 +72,7 @@ import {
   maskApplyLine,
   maskBoundNote,
   maskDryRunCount,
+  maskRequestsOf,
   maskDryRunLine,
   maskNotes,
   maskObjectsOf,
@@ -647,6 +648,21 @@ export function boundNoteOf(
   return resource.kind === 'mask' && answer.tool === DATAOPS_SCRIPT
     ? maskBoundNote(resource.run, answer)
     : undefined;
+}
+
+/**
+ * The API requests a resource's run sends, about, as its dry run counted
+ * them; of a masking, its verification's too, which a dry run is not asked.
+ */
+export function requestsOf(
+  resource: EnvFileResource | undefined,
+  answer: EnvDryRunAnswer,
+): Pick<EnvDryRunCount, 'apiRequests'> {
+  if (resource?.kind === 'mask' && answer.tool === DATAOPS_SCRIPT) {
+    return maskRequestsOf(resource.run, answer);
+  }
+  const { apiRequests } = dryRunCountOf(answer);
+  return apiRequests !== undefined ? { apiRequests } : {};
 }
 
 /** What a dry run counted, as every kind's is read. */

@@ -205,6 +205,38 @@ export function planSlices(
   };
 }
 
+/** The rows a page of a query read whole takes, as a snapshot reads an object. */
+const QUERY_PAGE = 2_000;
+
+/**
+ * What a masking of whole objects sends from its own counts to its end, about,
+ * its values kept first: per object its count, and the look, as the run ends,
+ * for the records created meanwhile; of one that holds rows, its snapshot's
+ * pages, those it is masked from up to the one that finds its end, and its
+ * updates, before each the reads of whom its texts are about; of the run, the
+ * org's id and clock, and that clock again with the two reads of what the
+ * duplicate rules wrote. Nothing where no object holds a row: it ends there.
+ *
+ * @param pageSize - Rows a page it masks from reads: 2,000 in a sandbox, 500 in production.
+ */
+export function wholeRunRequests(
+  objects: ReadonlyArray<Pick<SlicePlanInput, 'rows' | 'duplicateRule' | 'peopleReads'>>,
+  pageSize: number,
+): number {
+  const held = objects.filter(({ rows }) => rows > 0);
+  if (held.length === 0) return 0;
+  return held.reduce(
+    (sent, { rows, peopleReads = 0 }) => {
+      const full = Math.floor(rows / pageSize);
+      const updates =
+        full * Math.ceil(pageSize / SLICE_WRITE_BATCH) +
+        Math.ceil((rows - full * pageSize) / SLICE_WRITE_BATCH);
+      return sent + Math.ceil(rows / QUERY_PAGE) + full + 1 + updates * (1 + peopleReads);
+    },
+    2 * objects.length + 2 + (held.some(({ duplicateRule }) => duplicateRule === true) ? 3 : 0),
+  );
+}
+
 /**
  * What the read of what an org runs sends, about: a page of each of its seven
  * lists, three of them asked of the Tooling API, which costs two, and the

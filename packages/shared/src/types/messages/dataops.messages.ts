@@ -29,6 +29,7 @@ import type {
   SubjectSearchResult,
   SliceSetOpen,
   SliceSetResult,
+  RunAndVerification,
   SlicePlan,
   SlicePlanObject,
 } from '../dataops.types.js';
@@ -550,6 +551,12 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
     waiting?: MaskingWaiting[];
     /** What the run in slices would cost; present when it was planned in slices. */
     plan?: SlicePlan;
+    /**
+     * What a run of whole objects sends, what a command reads before its
+     * question among it. A command's alone, and not of a resume, nor where the
+     * org did not count an object: the run is refused.
+     */
+    wholeRun?: RunAndVerification;
     /**
      * The set of slices of this template left open on the org: a new run is
      * refused while it is, and the run resumed or the set given up.

@@ -41,7 +41,7 @@ import type { CommandRunner } from './scriptRunner.js';
 import { refusedLine } from './runRefused.js';
 import { missingFieldLine } from './sandforge-dataops.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
-import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
+import { DEVELOPER_LIMITS, EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import { MEMORY_ORG_USER } from '../src/test/memoryRemovalOrg.js';
 
 /*
@@ -753,6 +753,47 @@ describe('a mask resource', () => {
     });
     expect(step?.reason).toBe(
       'not verified: verify refused (BACKUP_NOT_FOUND): no snapshot of it here',
+    );
+  });
+
+  it('counts the requests of a masking and of its verification in the day’s sum, and is refused before its first write when the org has fewer left', async () => {
+    const alone = (await plan()).plan;
+    writeFile(file({ verify: true }));
+    const { plan: planned } = await plan();
+
+    const [requests, verified] = [alone, planned].map((of) => of.actions[0]!.gates!.apiRequests!);
+    expect(requests).toBeGreaterThan(2);
+    expect(verified).toBeGreaterThan(requests!);
+    expect(planned.gates.apiRequests).toEqual({
+      estimate: verified,
+      leftToday: expect.any(Number) as number,
+      partial: false,
+    });
+
+    worldOf({
+      sandbox: true,
+      scratch: true,
+      limits: { ...DEVELOPER_LIMITS, DailyApiRequests: { Max: 15_000, Remaining: verified! - 1 } },
+    });
+    const short = await apply('--accept-no-state');
+
+    expect(short.code).toBe(1);
+    expect(short.result.refusalCodes).toEqual(['ENV_API_REQUESTS_EXCEEDED']);
+    expect(world.records('Contact').map((contact) => contact['Email'])).toContain(
+      'ada@example.com',
+    );
+  });
+
+  it('says that what it masks of the records written first in the same apply is not among the requests counted', async () => {
+    const { customers, 'demo-contacts': seeded } = maskedThenSeeded();
+    const resources = {
+      'demo-contacts': { ...seeded, dependsOn: [] },
+      customers: { ...customers, dependsOn: ['demo-contacts'] },
+    };
+    writeFile(file({}, { resources }));
+
+    expect((await plan()).plan.gates.apiRequests.notCounted).toContain(
+      'what customers masks of the records demo-contacts writes first',
     );
   });
 

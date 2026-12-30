@@ -760,6 +760,9 @@ export interface SlicePlan {
   };
 }
 
+/** What a masking sends its org, about, from the connection on, and what its verification sends more. */
+export type RunAndVerification = Pick<SlicePlan, 'requests' | 'verify'>;
+
 /** A set of slices left open on an org, as a coverage names it: what a resume carries on. */
 export interface SliceSetOpen {
   setId: string;

@@ -1940,7 +1940,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   a masking by the recognized personal fields, a relation that ties people to
   the records, the contacts of an account or the members of a campaign, counts
   for one request for 200 records, and past 2,000 of them reading them takes
-  more, which `--max-requests` holds all the same. What a
+  more, which `--max-requests` holds all the same. Of a run of whole objects,
+  `--dry-run --json` gives both under `wholeRun`, `requests` and `verify`. What a
   run would be refused for -- more than 2,000 slices, the disk, a set left
   open, a `--max-requests` below that least -- ends it on exit `1`
 - **`--max-requests <n>`**, with `--slices`, holds every request the line

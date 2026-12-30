@@ -112,6 +112,16 @@ describe('planWithTheRest', () => {
   });
 });
 
+describe('planWithTheRest, of a run of whole objects', () => {
+  it('adds them all to what it sends, which has no part and no first slice, and nothing to its verification', () => {
+    const run = { requests: 25, verify: 2 };
+    const masked = [{ objectApiName: 'Contact', records: 250 }];
+    planWithTheRest(run, { readSince: 9, history: { of: [historyOf()], purge: true, masked } });
+
+    expect(run).toEqual({ requests: 34 + purgeRequests(historyOf(), 250), verify: 2 });
+  });
+});
+
 describe('purgeRequests', () => {
   it('counts of each two hundred records their lines read, those lines deleted, and what is left counted', () => {
     // A thousand lines the org keeps, and one each of the two fields masked adds.
