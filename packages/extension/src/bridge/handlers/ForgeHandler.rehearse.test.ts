@@ -17,6 +17,7 @@ import type {
 } from '../../modules/forge/rehearsal/ForgeRehearser.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { RunConfirmation } from '../../core/precheck/ProductionGuard.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
@@ -341,6 +342,18 @@ describe('forge:rehearse', () => {
     expect(posted('forge:rehearse:error')[0].payload).toMatchObject({
       code: 'REHEARSAL_ERROR',
       message: 'composite refused',
+    });
+  });
+
+  it('ends one whose session the org refused with the org its Reconnect is offered on', async () => {
+    rehearser.rehearse.mockRejectedValueOnce(
+      new OrgConnectionError('ORG_AUTH_EXPIRED', 'org-uat', 'expired', undefined, { org: 'UAT' }),
+    );
+    await rehearse();
+    expect(posted('operation:failed')[0].payload).toMatchObject({
+      code: 'ORG_AUTH_EXPIRED',
+      orgId: 'org-uat',
+      sessionEnded: true,
     });
   });
 

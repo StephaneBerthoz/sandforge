@@ -84,6 +84,7 @@ import * as z from 'zod';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import {
   buildResponse,
+  connectionToldOf,
   sendHandlerError,
   sendOperationStarted,
   sendOperationProgress,
@@ -2567,7 +2568,9 @@ export class ForgeHandler implements DomainHandler {
       sendHandlerError(this.deps, 'forge:discover', 'forge:discover:error', msg, error, {
         ...discoveryErrorAnswer(error),
       });
-      sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true);
+      sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true, {
+        extraPayload: { ...connectionToldOf(error) },
+      });
     } finally {
       releaseRun(runError);
       this.stops.endDiscovery(discovery);
@@ -4357,7 +4360,9 @@ export class ForgeHandler implements DomainHandler {
         this.deps.infraServices?.backgroundRegistry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true });
       } else {
-        sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true);
+        sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true, {
+          extraPayload: { ...connectionToldOf(error) },
+        });
       }
       // Listed stopped, the run is offered to be taken up where it stopped.
       const takeUp = journalAfter.keep ? journalAfter.forgeId : undefined;
@@ -9699,7 +9704,9 @@ export class ForgeHandler implements DomainHandler {
               }
             : {}),
         });
-        sendOperationFailed(this.deps, operationId, message, true);
+        sendOperationFailed(this.deps, operationId, message, true, {
+          extraPayload: { ...connectionToldOf(error) },
+        });
         this.liveTracker?.fail(operationId, message);
       }
     } finally {

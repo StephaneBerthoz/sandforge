@@ -28,6 +28,7 @@ import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js
 import type { DefinitionStatement } from '../../core/metadata/fieldDefinitions.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { DiscoveryOptions } from '../../modules/forge/GraphDiscoveryService.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -1544,6 +1545,38 @@ describe('ForgeHandler', () => {
       );
       expect(errCalls.length).toBeGreaterThanOrEqual(1);
     });
+
+    it.each([
+      ['a discovery', 'forge:discover', 'discover'],
+      ['a clone', 'forge:execute', 'execute'],
+    ] as const)(
+      'ends %s that lost its org with the code and the connection the panel words it by',
+      async (_what, type, step) => {
+        const refused = new OrgConnectionError(
+          'CERTIFICATE_NOT_TRUSTED',
+          'org-uat',
+          '"UAT" was not reached.',
+          undefined,
+          { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+        );
+        vi.mocked(orchestrator[step]).mockRejectedValue(refused);
+
+        await handler.handle(
+          buildMsg(type, { graph: createMockGraph(), config: createMockConfig() }),
+        );
+
+        const ended = vi
+          .mocked(deps.broker.postToWebview)
+          .mock.calls.map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
+          .filter((m) => m.type === 'operation:failed');
+        expect(ended).toHaveLength(1);
+        expect(ended[0].payload).toMatchObject({
+          code: 'CERTIFICATE_NOT_TRUSTED',
+          orgId: 'org-uat',
+          connection: { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+        });
+      },
+    );
 
     it('unsubscribes progress listener even when execute fails', async () => {
       const graph = createMockGraph();
