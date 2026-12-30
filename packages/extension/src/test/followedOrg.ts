@@ -55,6 +55,8 @@ export interface FollowedOptions {
   soapSays?: (call: number) => string | undefined;
   /** What it refuses of a row it is sent, a validation rule's message for one. */
   invalid?: (row: Row) => string | undefined;
+  /** Whether its describe of posts says the user may delete them; false for one with no access to Chatter. */
+  deletable?: boolean;
   /** The posts it refuses to delete. */
   refuses?: (post: FollowedPost) => boolean;
   /** What it does with a field the real org would refuse: refuses it when absent. */
@@ -145,12 +147,11 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
   const sobject = conn.sobject;
   const describes = options.describes ?? {};
   const listOf = (rows: Row | Row[]): Row[] => (Array.isArray(rows) ? rows : [rows]);
-  /** What the org refuses of a row: what the real one would, or a rule of the test's. */
-  const refusalOf = (row: Row): ReturnType<typeof writeAsTheOrg> => {
+  /** What a rule of the test's refuses of a row, said before what the real org would. */
+  const ruleOn = (row: Row): ReturnType<typeof writeAsTheOrg> => {
     const message = options.invalid?.(row);
-    return message === undefined
-      ? writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY)
-      : { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: [] };
+    if (message === undefined) return undefined;
+    return { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: [] };
   };
   /** Write the rows the org takes, `refused` what it says of the others, each in its place. */
   const write = async (
@@ -181,7 +182,9 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
     accessToken: conn.accessToken ?? 'token',
     version: conn.version ?? '66.0',
     describe: async (name: string) => {
-      if (name === 'FeedItem') return { name, deletable: true, fields: [] };
+      if (name === 'FeedItem') {
+        return { name, deletable: options.deletable !== false, fields: [] };
+      }
       const described = await describe(name);
       if (name !== objectApiName) return described;
       const children = described.childRelationships ?? [];
@@ -229,12 +232,18 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
             ...sobject(name),
             update: (sent: Row | Row[], ...more: unknown[]) => {
               const rows = listOf(sent);
-              const refused = rows.map(refusalOf);
+              const refused = rows.map(
+                (row) =>
+                  ruleOn(row) ?? writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+              );
               return write('update', rows, refused, true, more);
             },
             upsert: (sent: Row | Row[], ...more: unknown[]) => {
               const rows = listOf(sent);
-              const refused = rows.map(refusalOf);
+              const refused = rows.map(
+                (row) =>
+                  ruleOn(row) ?? writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+              );
               return write('upsert', rows, refused, true, more);
             },
           }
@@ -260,7 +269,10 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
           const key = /<m:externalIDFieldName>(\w+)</.exec(body)?.[1];
           const call = key === undefined ? 'update' : 'upsert';
           const more = key === undefined ? [] : [key];
-          const refused = rows.map(refusalOf);
+          const refused = rows.map(
+            (row) =>
+              ruleOn(row) ?? writeAsTheOrg(objectApiName, 'update', row, describes, ASKED_BY),
+          );
           const saved = await write(call, rows, refused, !quiet, more);
           const results = saved.map(({ id, success, created, errors }) => {
             const said = ((errors ?? []) as Row[]).map(

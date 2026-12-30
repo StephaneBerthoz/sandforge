@@ -76,9 +76,22 @@ describe('RecordFeedResult', () => {
     );
     expect(screen.getByRole('status').textContent).toBe(
       'Posts of the feed leftContactFeed: 3 posts still hold a value of a field just written ' +
-        'over. The box that deletes the field history deletes them too.3 of them say changes ' +
-        'made otherwise.',
+        'over.3 of them say changes made otherwise.The box that deletes the field history deletes ' +
+        'them too.',
     );
+  });
+
+  it('says of the posts the act made where the user may not delete one what it takes, and no box', () => {
+    const own = { ...run, left: 3, made: 3, madeBecause: ['refused' as const] };
+    render(
+      <FieldHistoryResult
+        run={{ purge: true, objects: [{ ...own, notDeletable: true }] }}
+        testId="r"
+      />,
+    );
+    expect(text('r-Contact-feed')).toContain('ContactFeed: 3 posts still hold a value');
+    expect(text('r-Contact-feed')).toContain('This user cannot delete these posts');
+    expect(text('r-Contact-feed')).not.toContain('The box');
   });
 
   it('says apart the posts the act made itself, and why each was', () => {

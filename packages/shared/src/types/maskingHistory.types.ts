@@ -107,6 +107,12 @@ export interface MaskingHistoryRunObject {
   left?: number;
   /** Counted on the first records it wrote alone: there are at least `left`. */
   atLeast?: true;
+  /**
+   * Set of a feed whose posts a run asked to delete the field history left
+   * because the user may not delete one: it held none of what the run writes
+   * before it, so those left are the ones the run made.
+   */
+  notDeletable?: true;
   /** Of the posts left, those kept because people commented on them. */
   commented?: number;
   /** Of the posts left, those the run itself made as it wrote. Absent when it made none. */

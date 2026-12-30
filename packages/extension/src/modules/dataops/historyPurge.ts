@@ -19,6 +19,7 @@ import {
 } from './maskingFeed.js';
 import {
   ARCHIVE_NOT_READ,
+  FEED_SETUP_WAY,
   HISTORY_COUNT_RECORDS,
   postNamesOf,
   purgeHistoryLines,
@@ -30,6 +31,8 @@ import { isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 /** One history object, or one feed, a run deletes from or counts. */
 interface Work {
   of: HistoryOfObject;
+  /** Whether its posts are counted alone: the run deletes none, or the user may not delete them. */
+  counts: boolean;
   /** The records handed over and not gone through yet. */
   waiting: string[];
   /** Records past the bound of a count, not gone through. */
@@ -83,8 +86,10 @@ export function historyPurgeOf(
 ): HistoryPurge | undefined {
   const { deletes, made, resumed } = asked;
   if (!deletes && of.length === 0) return undefined;
-  // A field tracked without its value leaves no line to delete.
-  const purge = new HistoryPurge(org, of.filter(historyHoldsValues), {
+  // A field tracked without its value leaves no line to delete. A feed that held
+  // no post before the run may hold those the run makes.
+  const holding = of.filter((o) => o.feed === true || historyHoldsValues(o));
+  const purge = new HistoryPurge(org, holding, {
     ...{ deletes, made },
     commentedPosts: deletes && (asked.commentedPosts === true || resumed?.commentedPosts === true),
   });
@@ -101,7 +106,9 @@ export function historyPurgeOf(
  * Of a run not asked to delete them, it counts at the end the posts of the
  * feed that hold a value of what the run masked, for the first records it
  * masked; and says which the run made, of the records it could not write with
- * no post (`HistoryAsked.made`).
+ * no post (`HistoryAsked.made`). So it does, in a run that deletes, of a feed
+ * whose posts the user may not delete: it held none before, or the run was
+ * refused.
  */
 export class HistoryPurge {
   private readonly work: Work[];
@@ -109,7 +116,7 @@ export class HistoryPurge {
   /**
    * @param org - The org.
    * @param of - The histories and feeds of the objects the run writes, as
-   *   `readMaskingHistory` found them: each deletable, when it deletes.
+   *   `readMaskingHistory` found them: each history deletable, when it deletes.
    */
   constructor(
     private readonly org: HistoryOrg,
@@ -120,6 +127,7 @@ export class HistoryPurge {
       .filter((o) => asked.deletes || o.feed === true)
       .map((o) => ({
         ...{ of: o, waiting: [], past: false, perCall: 0 },
+        counts: !asked.deletes || (o.feed === true && !o.deletable),
         done: {
           ...{ deleted: 0, refused: 0, left: 0, commented: 0, commentsDeleted: 0, made: 0 },
           ...{ madeBecause: [], fields: [], errors: [] },
@@ -148,7 +156,7 @@ export class HistoryPurge {
       const held = new Set(work.waiting);
       for (const id of ids) {
         if (!isRecordId(id) || held.has(id)) continue;
-        if (!this.deletes && held.size >= HISTORY_COUNT_RECORDS) {
+        if (work.counts && held.size >= HISTORY_COUNT_RECORDS) {
           work.past = true;
           break;
         }
@@ -161,21 +169,20 @@ export class HistoryPurge {
   /**
    * Delete what holds the values of the records of an object handed over so
    * far. A stop keeps the records it did not reach for the next flush, or for
-   * a resume. A run that only counts does it at its end.
+   * a resume. What is only counted is at the end of the run.
    */
   async flush(objectApiName: string, stop: () => boolean = () => false): Promise<void> {
-    if (!this.deletes) return;
     for (const work of this.workOf(objectApiName)) {
-      if (work.waiting.length > 0) await this.deleteFor(work, stop);
+      if (!work.counts && work.waiting.length > 0) await this.deleteFor(work, stop);
     }
   }
 
-  /** Flush every object; or, of a run that deletes nothing, count the posts left. */
+  /** Flush every object; and count the posts left of the feeds it deletes nothing from. */
   async flushAll(stop: () => boolean = () => false): Promise<void> {
     for (const work of this.work) {
       if (work.waiting.length === 0) continue;
-      if (this.deletes) await this.deleteFor(work, stop);
-      else await this.countFor(work, stop);
+      if (work.counts) await this.countFor(work, stop);
+      else await this.deleteFor(work, stop);
     }
   }
 
@@ -261,10 +268,9 @@ export class HistoryPurge {
 
   /** The records whose lines or posts were not deleted yet, per object: what a resume deletes. */
   pending(): Array<{ objectApiName: string; ids: string[] }> {
-    if (!this.deletes) return [];
     const pending = new Map<string, Set<string>>();
-    for (const { of, waiting } of this.work) {
-      if (waiting.length === 0) continue;
+    for (const { of, counts, waiting } of this.work) {
+      if (counts || waiting.length === 0) continue;
       const ids = pending.get(of.objectApiName) ?? new Set<string>();
       for (const id of waiting) ids.add(id);
       pending.set(of.objectApiName, ids);
@@ -296,16 +302,17 @@ export class HistoryPurge {
    * an object more sends, about: as many as the most it took so far.
    */
   requestsFor(objectApiName: string, calls: number): number {
-    if (!this.deletes) return 0;
-    return this.workOf(objectApiName).reduce((sum, w) => sum + calls * (w.perCall || 3), 0);
+    return this.workOf(objectApiName)
+      .filter((w) => !w.counts)
+      .reduce((sum, w) => sum + calls * (w.perCall || 3), 0);
   }
 
   /**
-   * What the run's end says of each history and feed it deletes from; or, of a
-   * run that deletes none, of each feed that still holds a value.
+   * What the run's end says of each history and feed it deletes from; and of
+   * each feed it only counts that still holds a value.
    */
   result(): MaskingHistoryRunObject[] {
-    return this.work.flatMap(({ of, waiting, past, done }): MaskingHistoryRunObject[] => {
+    return this.work.flatMap(({ of, counts, waiting, past, done }): MaskingHistoryRunObject[] => {
       const said = {
         objectApiName: of.objectApiName,
         historyObject: of.historyObject,
@@ -316,12 +323,13 @@ export class HistoryPurge {
       };
       const commented = done.commented > 0 ? { commented: done.commented } : {};
       const unread = done.errors.length > 0 ? { unread: done.errors.join(' ') } : {};
-      if (!this.deletes) {
+      if (counts) {
         if (done.left === 0 && done.errors.length === 0) return [];
+        const kept = this.deletes ? { notDeletable: true as const } : {};
         const atLeast = past || waiting.length > 0 ? { atLeast: true as const } : {};
         const { made, madeBecause } = done;
         const own = made > 0 ? { made, madeBecause: [...madeBecause] } : {};
-        return [{ ...said, left: done.left, ...atLeast, ...commented, ...own, ...unread }];
+        return [{ ...said, left: done.left, ...atLeast, ...kept, ...commented, ...own, ...unread }];
       }
       return [
         {
@@ -459,19 +467,21 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
     const left = sum(kept, 'left');
     const atLeast = kept.some((o) => o.atLeast) ? 'at least ' : '';
     const made = sum(kept, 'made');
+    const all = made === 0 ? ' too' : made < left ? ' all' : '';
+    const way = kept.some((o) => o.notDeletable)
+      ? ` This user may not delete them. ${FEED_SETUP_WAY}`
+      : ` A run asked to delete the field history deletes them${all}.`;
     const whose =
       made === 0
-        ? 'they say changes this run did not make. A run asked to delete the field history ' +
-          'deletes them too.'
+        ? 'they say changes this run did not make.'
         : `this run made ${made < left ? `${made} of them` : 'them'}, because ` +
           madeBecauseWords(kept) +
           (made < left ? '; the others say changes it did not make' : '') +
-          '. A run asked to delete the field history deletes them' +
-          `${made < left ? ' all' : ''}.`;
+          '.';
     said.push(
       left > 0
         ? `Feed: ${atLeast}${left} post(s) of the masked records still hold a value of a masked ` +
-            `field (${each(kept, (o) => o.left ?? 0)}): ${whose}` +
+            `field (${each(kept, (o) => o.left ?? 0)}): ${whose}${way}` +
             reason(kept)
         : `Feed: whether a post still holds a value of a masked field is not known.${reason(kept)}`,
     );

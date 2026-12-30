@@ -857,6 +857,59 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(String(answer?.message)).toContain('"Moderate Chatter"');
   });
 
+  describe('asked to delete the history by a user who may not delete a post', () => {
+    const asked = { ...scope, purgeHistory: true };
+    const step = {
+      ...{ orgId: 'org-1', templateId: 'tpl-gdpr-standard', object: 'Contact', where: WHERE },
+      ...{ purgeHistory: true, pipeline: { name: 'Nightly' }, answer: { approved: false } },
+    };
+
+    it('masks where the feed holds no post of what it writes, as its dry run says', async () => {
+      const { feed, update } = followedOrgOf(contactsOf(5, 3), { deletable: false });
+      // Of a contact the run does not mask.
+      feed.post(nameChanged(contactId(5), 'Real'));
+
+      await expect(handler.previewMaskingForPipeline(step)).resolves.toMatchObject({
+        history: [{ deletable: true }, { feed: true, rows: 0, deletable: false }],
+      });
+      await send('dataops:anonymize', asked, 'run-empty');
+
+      expect(last('dataops:error')).toBeUndefined();
+      expect(update).toHaveBeenCalled();
+      const answer = last('dataops:anonymize:response')?.payload;
+      expect(answer).toMatchObject({ status: 'success', recordsProcessed: 3 });
+      expect(answer?.history).toMatchObject({ purge: true, objects: [{ left: 0 }] });
+    });
+
+    it('is refused where the feed holds one, in its dry run and in its run, nothing written', async () => {
+      const { feed, update } = followedOrgOf(contactsOf(5, 3), { deletable: false });
+      feed.post(nameChanged(contactId(1), 'Real'));
+
+      await expect(handler.previewMaskingForPipeline(step)).rejects.toMatchObject({
+        code: 'HISTORY_NOT_DELETABLE',
+      });
+      await send('dataops:anonymize', asked, 'run-held');
+
+      const { code, message } = last('dataops:error')?.payload ?? {};
+      expect(code).toBe('HISTORY_NOT_DELETABLE');
+      expect(message).toContain('the posts of its feed (ContactFeed)');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('says the posts its updates made all the same, and who may delete them', async () => {
+      const { feed } = followedOrgOf(contactsOf(5, 3), { deletable: false, soap: false });
+
+      await send('dataops:anonymize', asked, 'run-own');
+
+      expect(feed.posts).toHaveLength(3);
+      const { entry, said } = feedLeft();
+      expect(entry).toMatchObject({ left: 3, made: 3, notDeletable: true });
+      expect(entry).not.toHaveProperty('deleted');
+      expect(said).toContain('refused its calls. This user may not delete them. The posts of a');
+      expect(said).not.toContain('A run asked to delete the field history deletes');
+    });
+  });
+
   it('refuses the comments’ choice without the history’s', async () => {
     const { update } = orgOf(contactsOf(5, 3), { deletable: true });
     await send('dataops:anonymize', { ...scope, purgeCommentedPosts: true }, 'run-alone');

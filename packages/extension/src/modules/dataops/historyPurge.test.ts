@@ -201,6 +201,29 @@ describe('HistoryPurge over a feed', () => {
     expect(stopped.result()[0]).toMatchObject({ left: 0, atLeast: true });
   });
 
+  it('counts, of a feed whose posts the user may not delete, those left, and keeps none for a resume', async () => {
+    const org = fakeOrg({
+      ...{ lines: LINES, tracked: ['Email'], deletable: true },
+      ...{ followed: true, posts: [POSTS[0]!], postsDeletable: false },
+    });
+    // The posts are counted before the run writes, though it asks for no count: some would refuse it.
+    const of = { ...target, records: { ids: [C2] } };
+    const read = await readMaskingHistory(org, [of], { count: false });
+    expect(read).toMatchObject([{ deletable: true }, { feed: true, deletable: false, rows: 0 }]);
+    expect(read[0]).not.toHaveProperty('rows');
+    const purge = historyPurgeOf(org, read, { deletes: true })!;
+    purge.add('Contact', [C1]);
+    await purge.flush('Contact');
+    expect(purge.pending()).toEqual([]);
+    await purge.flushAll();
+    expect(purge.result()).toMatchObject([
+      { deleted: 1, left: 0 },
+      { feed: true, left: 1, notDeletable: true },
+    ]);
+    expect(org.deletes.map(([object]) => object)).toEqual(['ContactHistory']);
+    expect(purge.requestsFor('Contact', 1)).toBe(3);
+  });
+
   it('is nothing for a run that deletes none and writes nothing the org follows', () => {
     expect(historyPurgeOf(fakeOrg(), [], { deletes: false })).toBeUndefined();
     expect(historyPurgeOf(fakeOrg(), [], { deletes: true })?.result()).toEqual([]);

@@ -94,7 +94,11 @@ const PostsDeleted: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) 
   );
 };
 
-/** What is said of the posts an act that deleted none left in one feed: those it made, and why, apart. */
+/**
+ * What is said of the posts an act that deleted none left in one feed: those
+ * it made, and why, apart; and the box that deletes them, or what it takes
+ * where the user may not.
+ */
 const PostsLeft: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => {
   const { t } = useTranslation();
   const { left = 0, made = 0, madeBecause = [] } = o;
@@ -122,6 +126,11 @@ const PostsLeft: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => 
           })}
         </span>
       )}
+      <span className="block">
+        {o.notDeletable
+          ? t('dataops.history.feed.notDeletable')
+          : t('dataops.history.feed.leftBox', { count: left })}
+      </span>
     </>
   );
 };

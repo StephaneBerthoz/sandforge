@@ -31,6 +31,8 @@ export interface FakeOrgOptions {
   followed?: boolean;
   /** Posts of the feeds, tracked or written by a person. */
   posts?: Post[];
+  /** Whether the user may delete posts: true unless said. */
+  postsDeletable?: boolean;
   /** What a read of posts is refused with. */
   feedRefused?: string;
 }
@@ -116,7 +118,9 @@ export function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
           ],
         };
       }
-      if (name === 'FeedItem' && options.followed) return { name, deletable: true };
+      if (name === 'FeedItem' && options.followed) {
+        return { name, deletable: options.postsDeletable !== false };
+      }
       if (name === 'ContactHistory') return { name, deletable: options.deletable === true };
       throw new Error(`INVALID_TYPE: ${name}`);
     },

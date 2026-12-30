@@ -2198,9 +2198,12 @@ the field history, with the same choice.
 - **Who may delete them.** A user deletes a post made under their own name;
   one made by someone else takes **Modify All Data** or **Moderate Chatter**.
   Salesforce says it post by post, as they are deleted: those it refuses are
-  counted, with that permission named. Where the user has no access to
-  Chatter, the box is not offered, and `--purge-history` is refused before
-  anything is written (`HISTORY_NOT_DELETABLE`)
+  counted, with that permission named. A user who has no access to Chatter
+  deletes none: where the feed already holds a post of what the run writes, the
+  box is not offered, and `--purge-history` is refused before anything is
+  written (`HISTORY_NOT_DELETABLE`), by its dry run as well. Where it holds
+  none, the run goes, deletes the field history, and says the posts it made
+  all the same, if any (`notDeletable` on their entry)
 - **Left, and said.** A run that deletes none counts at its end the posts left
   that hold a value of a masked field, over its first 2,000 masked records,
   those it made itself apart, and a verification counts them all

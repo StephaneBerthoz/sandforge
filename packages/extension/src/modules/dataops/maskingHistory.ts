@@ -369,7 +369,11 @@ export async function countHistoryLines(
 
 /** What of its history a run asks for. */
 export interface HistoryRead {
-  /** Whether to count the lines and the posts; a run that only deletes them, or counts what is left, does not. */
+  /**
+   * Whether to count the lines and the posts; a run that only deletes them, or
+   * counts what is left, does not. The posts a user may not delete are counted
+   * all the same: whether there are some says if a run that deletes is refused.
+   */
   count: boolean;
   /** Only the feeds, which the describes a run has read already say: nothing more is asked of the org. */
   feedsOnly?: boolean;
@@ -529,7 +533,9 @@ async function feedEntry(
     entry.unread = `${FEED_POSTS} was not read: ${extractErrorMessage(err)}`;
     return entry;
   }
-  if (!options.count) return entry;
+  // A run asks no count, but of posts the user may not delete: it is refused
+  // where there are some, as its dry run is, and only there.
+  if (!options.count && entry.deletable) return entry;
   try {
     const { ids, atLeast } = await idsToCount(org, target.objectApiName, target.records);
     const counted = await countTrackedPosts(org, entry, ids);
