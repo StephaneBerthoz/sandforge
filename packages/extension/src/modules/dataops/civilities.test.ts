@@ -44,6 +44,7 @@ describe('civilityBefore', () => {
       'Dr.',
     ],
     ...['MM. Weber et ', 'Mmes Weber, Klein et '],
+    ...['le 12 Mme ', '12/03 M. ', 'à 14h30 Mr ', 'on 5 Mrs. '],
   ])('is sure of "%s"', (before) => {
     expect(civilityBefore(before)).toBe('sure');
   });
@@ -60,7 +61,18 @@ describe('civilityBefore', () => {
   });
 
   it.each([
-    ...['', 'avec ', 'team ', 'Tim. ', '5 m. ', '24 hr ', 'taille M. ', 'Option D. ', "I'm "],
+    ...[
+      '',
+      'avec ',
+      'team ',
+      'Tim. ',
+      '5 m. ',
+      '24 hr ',
+      '3 pr ',
+      'taille M. ',
+      'Option D. ',
+      "I'm ",
+    ],
     ...['Madame, ', 'Bonjour Madame\n', 'J. ', 'Weber et '],
   ])('reads none in "%s"', (before) => {
     expect(civilityBefore(before)).toBeUndefined();

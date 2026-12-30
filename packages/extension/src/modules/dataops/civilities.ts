@@ -29,15 +29,18 @@ const SURE_WORDS =
 const WRITTEN_WORDS = 'M Miss Ms Pr Fr Hr Sr D Dª Don Dom Sir Lady Rev Mx';
 const WEAK_WORDS = 'Me ME PR pr MS ms MISS miss FR HR hr SR sr DON don';
 
-/** No word, no number and no apostrophe right before a civility: "24 hr long", "5 m. long". */
-const STARTS = String.raw`(?<![\p{L}\p{M}\p{N}'\u2019&-])(?<!\d[^\S\r\n]?)`;
+/** No word nor apostrophe right before a civility. */
+const APART_BEFORE = String.raw`(?<![\p{L}\p{M}\p{N}'\u2019&-])`;
+
+/** Nor a number before one that is a unit as well: "24 hr long", "5 m. long", and not "le 12 Mme Petit". */
+const STARTS = String.raw`${APART_BEFORE}(?<!\d[^\S\r\n]?)`;
 
 /** What stands between a civility and the name: spaces on one line, after a dot or not. */
 const APART = String.raw`(?:\.[ªa]?[^\S\r\n]*|[^\S\r\n]+)$`;
 
 const either = (list: string): string => `(?:${list.split(' ').join('|')})`;
 
-const SURE = new RegExp(`${STARTS}${either(SURE_WORDS)}${APART}`, 'iu');
+const SURE = new RegExp(`${APART_BEFORE}${either(SURE_WORDS)}${APART}`, 'iu');
 /** What a size or a choice is said with: the "M" and the "D" after it are no one's. */
 const NO_SIZE = String.raw`(?<!(?:[Tt]aille|TAILLE|[Ss]ize|SIZE|[Gg]r(?:ö|oe)(?:ß|ss)e|[Tt]alla|[Tt]amanho|[Oo]ption|[Pp]lan)[^\S\r\n]+)`;
 const WRITTEN = new RegExp(`${NO_SIZE}${STARTS}${either(WRITTEN_WORDS)}${APART}`, 'u');
@@ -47,7 +50,10 @@ const WEAK = new RegExp(`${STARTS}${either(WEAK_WORDS)}${APART}`, 'u');
 const FOURTH = /(?:^|[\r\n])[^\S\r\n]*D\.[^\S\r\n]*$/;
 
 /** "M." and "MM.", as sure as any with their dot. */
-const M_AND_ITS_DOT = new RegExp(String.raw`${NO_SIZE}${STARTS}(?:[Mm]|MM)\.[^\S\r\n]*$`, 'u');
+const M_AND_ITS_DOT = new RegExp(
+  String.raw`${NO_SIZE}(?:${APART_BEFORE}MM?|${STARTS}m)\.[^\S\r\n]*$`,
+  'u',
+);
 
 /** Several people named after one civility: "MM. Weber et Petit", "Mmes Weber, Klein et Petit". */
 const SEVERAL = new RegExp(
