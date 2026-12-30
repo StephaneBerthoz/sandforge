@@ -562,12 +562,13 @@ describe('ForgeSweepListingView', () => {
       { action: 'seed_csv_import', from, to },
       { action: 'sync_execute', from, to, unanswered: true },
       { to },
+      { to, notRead: '/runs/unread.ndjson' },
     ]);
 
     const said = screen.getByTestId('forge-sweep-calls-beside-Account').textContent ?? '';
     expect(said).toContain('Account: 30 records hold the values of rows the call sent');
     expect(said).toMatch(
-      /CSV import, from 2026-09-20 \d\d:04:30 to 2026-09-20 \d\d:05:30; Sync run, one of whose own calls, sent 2026-09-20 \d\d:04:30, got no answer; a run nothing here names, until 2026-09-20 \d\d:05:30\. They are left/,
+      /CSV import, from 2026-09-20 \d\d:04:30 to 2026-09-20 \d\d:05:30; Sync run, one of whose own calls, sent 2026-09-20 \d\d:04:30, got no answer; a run nothing here names, until 2026-09-20 \d\d:05:30; a run kept in \/runs\/unread\.ndjson, which cannot be read\. They are left/,
     );
     expect(said).toContain('delete in the org those this run wrote, then ask for the list again');
     unmount();

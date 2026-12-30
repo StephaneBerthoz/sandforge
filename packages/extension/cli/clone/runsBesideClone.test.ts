@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
@@ -53,5 +53,32 @@ describe('runsBesideClone', () => {
     })(CALLS);
 
     expect(runs).toEqual([{ ids: ['003000000000002AAA'] }]);
+  });
+
+  it('tells of a journal and of the file of a run that do not read, last written since the call went, which may name what it wrote', async () => {
+    const journal = await cloneRan('own', 0, '003000000000001AAA');
+    const unreadable = (folder: string, name: string, minutes: number): string => {
+      mkdirSync(join(dir, folder), { recursive: true });
+      const file = join(dir, folder, `${name}.ndjson`);
+      writeFileSync(file, 'not what a run writes\nnor this\n');
+      const at = new Date(SENT + minutes * MINUTE);
+      utimesSync(file, at, at);
+      return file;
+    };
+    const cloned = unreadable('forge-runs', 'unread', 4);
+    const synced = unreadable('sync-runs', 'unread', 5);
+    unreadable('sync-runs', 'before', -30);
+
+    const runs = await runsBesideClone({
+      organizationId: ORG,
+      alias: 'TGT',
+      journal,
+      journalDir: dir,
+    })(CALLS);
+
+    expect(runs).toEqual([
+      expect.objectContaining({ ids: [], idsUntold: true, notRead: cloned }),
+      expect.objectContaining({ ids: [], idsUntold: true, notRead: synced }),
+    ]);
   });
 });

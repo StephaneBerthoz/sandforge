@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -12,6 +12,8 @@ import type {
 
 import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { appendDiskAuditEntry } from '../src/modules/audit/diskAuditTrail.js';
+import { auditTrailFileOf } from '../src/modules/audit/diskAuditTrail.js';
+import { notesFileOf, storageWrittenDirIn } from '../src/modules/forge/storageWritten.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import { compositeOrg } from '../src/test/compositeOrg.js';
@@ -546,6 +548,54 @@ describe('otherRunsOf', () => {
 
     expect(await besides()).toEqual([]);
     expect(await besides([call])).toEqual([{ ids: [fakeId('001', 5)], outsideWindow: true }]);
+  });
+
+  it.each([
+    ['the audit trail', () => auditTrailFileOf(join(dir, 'audit'))],
+    ['what the runs of the org noted', () => notesFileOf(ORG, { dir: storageWrittenDirIn(dir) })],
+  ])(
+    'tells beside a call no answer came for, and there alone, that %s cannot be read',
+    async (_what, fileIn) => {
+      // A folder where the file goes does not read as one, on every system.
+      const there = String(fileIn());
+      mkdirSync(there, { recursive: true });
+      const besides = (calls: Array<{ from: number; to: number }>) =>
+        otherRunsOf({ organizationId: ORG, span: SPAN, own: OWN, journalDir: dir, calls });
+
+      expect(await besides([])).toEqual([]);
+      expect(await besides([SPAN])).toEqual([
+        expect.objectContaining({ ids: [], idsUntold: true, outsideWindow: true, notRead: there }),
+      ]);
+    },
+  );
+
+  it('leaves out the file of the run itself, one of another org, and one last written before the calls', async () => {
+    runFileOf(
+      'sync-runs',
+      'itself',
+      { organizationId: ORG, alias: 'TGT' },
+      '2026-10-15T09:00:00Z',
+      '2026-10-15T09:05:00Z',
+      [],
+    );
+    writeFileSync(join(dir, 'sync-runs', 'itself.ndjson'), 'not what a run writes\nnor this\n');
+    const old = join(dir, 'sync-runs', 'old.ndjson');
+    writeFileSync(old, 'not what a run writes\nnor this\n');
+    const before = new Date(SPAN.from - 30 * 60_000);
+    utimesSync(old, before, before);
+    await cloneRan('elsewhere', fakeId('00D', 9), '2026-10-15T09:01:00Z', '2026-10-15T09:02:00Z', [
+      ['Account', fakeId('001', 5)],
+    ]);
+
+    expect(
+      await otherRunsOf({
+        organizationId: ORG,
+        span: SPAN,
+        own: { ...OWN, runId: 'itself' },
+        journalDir: dir,
+        calls: [SPAN],
+      }),
+    ).toEqual([]);
   });
 
   it('names the records of a run that began in the quarter of an hour what comes late is read in, as outside the window', async () => {

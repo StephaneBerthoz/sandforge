@@ -12,11 +12,12 @@ describe('runsBesideNamed', () => {
         { action: 'sync_execute', from, to, unanswered: true },
         { action: 'autopilot_execute', to },
         {},
+        { to, notRead: '/runs/unread.ndjson' },
       ]),
     ).toBe(
       'a CSV import, from 2026-09-20 10:04 UTC to 2026-09-20 10:05 UTC; a Sync run, one of whose ' +
         'own calls, sent 2026-09-20 10:04 UTC, got no answer; an Autopilot copy, until ' +
-        '2026-09-20 10:05 UTC; a run',
+        '2026-09-20 10:05 UTC; a run; a run kept in /runs/unread.ndjson, which cannot be read',
     );
   });
 });

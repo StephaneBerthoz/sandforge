@@ -118,6 +118,7 @@ import {
   type RemovalSweep,
 } from './removalSweep.js';
 import { unansweredWrite } from '../../modules/forge/runsBesideCalls.js';
+import { runNotRead } from '../../modules/forge/runsNotRead.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import {
   isMuteRefusedError,
@@ -7317,7 +7318,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       call.job === undefined ? [unansweredWrite(call)] : [],
     );
     const reach = writtenWithCalls(writtenBetween, calls);
-    others.push(...(await this.otherModuleRuns(load.orgId, reach).catch(() => [])));
+    others.push(...(await this.otherModuleRuns(load.orgId, reach).catch(() => [runNotRead()])));
     // The loads another sas wrote into the org, which this sas's mapping
     // does not know: the audit trail records them with the sas they wrote to.
     others.push(

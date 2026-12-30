@@ -1369,6 +1369,23 @@ describe('a run whose ids are in its journal', () => {
       });
     });
 
+    it('leaves the record a run that cannot be read may have written meanwhile, the plans of the runs the history dropped among them', async () => {
+      const entry = await closedDuringTheCall(3);
+      held = [{ Id: FOUND, ...SENT }];
+      const plans = handler as unknown as { removalPlans: { list: () => Promise<unknown[]> } };
+      vi.spyOn(plans.removalPlans, 'list').mockRejectedValue(new Error('EACCES'));
+
+      await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+      const contacts = removals[0]?.find((object) => object.objectApiName === 'Contact')?.ids;
+      expect(contacts).toHaveLength(3);
+      expect(contacts).not.toContain(FOUND);
+      expect(answerTo('wv-undo', 'forge:undo:response')?.result).toMatchObject({
+        mayHaveBeenWritten: 1,
+        callsBeside: [{ objectApiName: 'Contact', count: 1, runs: [{}] }],
+      });
+    });
+
     it('dates the removal by when the target created the first and the last record its journal names, the one found last', async () => {
       const entry = await closedDuringTheCall(3);
       // Recorded as of when its part began, for no length of time: a record

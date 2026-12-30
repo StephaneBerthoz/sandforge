@@ -10344,6 +10344,7 @@
       "besideUntil": "{{run}}, until {{to}}",
       "besideCall": "{{run}}, one of whose own calls, sent {{from}}, got no answer",
       "besideAny": "a run nothing here names",
+      "besideNotRead": "a run kept in {{file}}, which cannot be read",
       "tickLate_one": "Also delete {{formatted}} record that came late ({{objects}}): tied to the run's records, but created more than a minute after them, or by the org's Automated Process user",
       "tickLate_other": "Also delete {{formatted}} records that came late ({{objects}}): tied to the run's records, but created more than a minute after them, or by the org's Automated Process user",
       "tickUntied_one": "Also delete {{formatted}} record tied to nothing of the run ({{objects}}): the run's user created it during the run, and nothing links it to the run's records",

@@ -10344,6 +10344,7 @@
       "besideUntil": "{{run}}, hasta el {{to}}",
       "besideCall": "{{run}}, una de cuyas llamadas, enviada el {{from}}, quedó sin respuesta",
       "besideAny": "una ejecución que nada nombra aquí",
+      "besideNotRead": "una ejecución guardada en {{file}}, que no se puede leer",
       "tickLate_one": "Eliminar también {{formatted}} registro que llegó tarde ({{objects}}): vinculado a los registros de la ejecución, pero creado más de un minuto después de ellos, o por el usuario Automated Process de la org",
       "tickLate_other": "Eliminar también {{formatted}} registros que llegaron tarde ({{objects}}): vinculados a los registros de la ejecución, pero creados más de un minuto después de ellos, o por el usuario Automated Process de la org",
       "tickUntied_one": "Eliminar también {{formatted}} registro sin vínculo con la ejecución ({{objects}}): su usuario lo creó durante la ejecución, y nada lo une a sus registros",

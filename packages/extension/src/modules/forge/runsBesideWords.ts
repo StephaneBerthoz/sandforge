@@ -10,7 +10,8 @@ import { minuteOf, runWords } from './sweepRefusals.js';
 /** What the runs that may have written rows of a call are, each with when: `a CSV import, from … to …`. */
 export function runsBesideNamed(runs: readonly ForgeRunBeside[]): string {
   return runs
-    .map(({ action, from, to, unanswered }) => {
+    .map(({ action, from, to, unanswered, notRead }) => {
+      if (notRead !== undefined) return `a run kept in ${notRead}, which cannot be read`;
       const run = runWords(action);
       if (unanswered) {
         return `${run}, one of whose own calls${from ? `, sent ${minuteOf(from)},` : ''} got no answer`;

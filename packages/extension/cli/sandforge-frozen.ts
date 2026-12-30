@@ -322,7 +322,9 @@ import {
   lastWriteOfLoad,
   otherSasRunsOf,
   sasMarkOf,
+  LOADS_INDEX_FILE,
 } from '../src/modules/frozendataset/otherSasLoads.js';
+import { filesNotRead } from '../src/modules/forge/runsNotRead.js';
 import { archivedActivityLines } from '../src/modules/frozendataset/archivedActivityReads.js';
 import { othersUnderKeptLines } from '../src/modules/frozendataset/othersUnderKept.js';
 import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
@@ -1737,6 +1739,8 @@ export function commandLineOtherRuns(
       alias: target,
       span: { from, to },
       own: { ids: [], actions: LOADS_OF_A_SAS },
+      // The span runs to the end of the load's calls no answer came for.
+      calls: [{ from, to }],
       ...(journalDir !== undefined ? { journalDir } : {}),
     });
     return [
@@ -1745,6 +1749,7 @@ export function commandLineOtherRuns(
         sasMark,
         own: [],
       }),
+      ...filesNotRead([join(journalDir ?? journalDirOf(), LOADS_INDEX_FILE)]),
     ];
   };
 }

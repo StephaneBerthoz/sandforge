@@ -19,25 +19,25 @@ type KeptClone = Pick<ForgeExecutionResult, 'forgeId' | 'status' | 'journalId'> 
 
 /**
  * The calls and the Bulk API jobs the journal of a clone names no answer of,
- * as a run beside it is told of them; nothing for a journal that has none, or
- * cannot be read.
+ * as a run beside it is told of them; nothing for a journal that has none. One
+ * that cannot be read may have some: what they wrote is named nowhere.
  */
 export function openWritesOfClone(
   journals: Pick<ForgeRunJournal, 'openCallsAt'>,
   file: string,
-): Pick<LocalRun, 'action' | 'unanswered'> {
+): Pick<LocalRun, 'action' | 'unanswered' | 'idsUntold' | 'lastCallUntold'> {
   try {
     const unanswered = journals.openCallsAt(file).map(unansweredWrite);
     return unanswered.length > 0 ? { action: CLONE, unanswered } : {};
   } catch {
-    return {};
+    return { action: CLONE, idsUntold: true, lastCallUntold: true };
   }
 }
 
 /** The clones of this side beside a run: see the module's comment. */
 export interface ClonesBeside {
   /** When a clone wrote, with the calls it left open: none of the run told, whose parts share one journal. */
-  spanOf(clone: KeptClone, span: Span): Pick<LocalRun, 'from' | 'to' | 'action' | 'unanswered'>;
+  spanOf(clone: KeptClone, span: Span): Omit<LocalRun, 'ids'>;
   /**
    * The clones noted as begun in an org that never said they ended and that
    * no history holds, each by its journal: a window lists what a closed one

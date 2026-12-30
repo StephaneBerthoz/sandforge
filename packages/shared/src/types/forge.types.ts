@@ -2388,6 +2388,8 @@ export interface ForgeRunBeside {
   to?: string;
   /** Set when a call or a Bulk API job of its own that got no answer may have written them. */
   unanswered?: true;
+  /** Of a run that cannot be read, so may have written them: its file, or the folder that keeps it. */
+  notRead?: string;
 }
 
 /**

@@ -58,6 +58,7 @@ import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
+import { keptRunsRead } from '../../modules/forge/runsNotRead.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -725,17 +726,13 @@ export class SeedRemovalHandler implements DomainHandler {
       { ...(run.runUserId ? { runUserId: run.runUserId } : {}), ties: {} },
       over?.datingStatements,
     );
+    const { kept, notRead } = await keptRunsRead(this.creations);
     return withoutPlatformCopies(
       {
         ...input,
         ties: {
           ...input.ties,
-          ...(await keptRunTies(
-            run,
-            input.writtenBetween,
-            (await this.creations?.list().catch(() => [])) ?? [],
-            this.otherModuleRuns,
-          )),
+          ...(await keptRunTies(run, input.writtenBetween, kept, this.otherModuleRuns, notRead)),
         },
       },
       org,
@@ -755,7 +752,8 @@ export class SeedRemovalHandler implements DomainHandler {
 
   /** The runs kept here that wrote to an org, for the sweep of another module's run. */
   async localRunsOn(targetOrgId: string): Promise<LocalRun[]> {
-    return keptRunsOn((await this.creations?.list().catch(() => [])) ?? [], targetOrgId);
+    const { kept, notRead } = await keptRunsRead(this.creations);
+    return [...keptRunsOn(kept, targetOrgId), ...notRead];
   }
 
   /** Where the runs of the other modules on an org are read from, for a sweep to be told of them. */

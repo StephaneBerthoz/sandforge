@@ -7,7 +7,15 @@
  * `success`, the page read as if the seed were taken back whole.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -718,6 +726,56 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
             ],
           },
         ]);
+      });
+
+      /** The file of a run that does not read, last written at `at`. */
+      const unreadable = (at: number): string => {
+        const file = join(storage, SEED_RUNS_DIR, 'seed-unread.ndjson');
+        writeFileSync(file, 'not what a run writes\nnor this\n');
+        utimesSync(file, new Date(at), new Date(at));
+        return file;
+      };
+
+      it('takes none beside a run whose file cannot be read, last written since the call went, and names that file', async () => {
+        await killedInItsCall();
+        const file = unreadable(TO);
+        org.rows.set('Account', ofTheOther());
+
+        const listing = await keepsThemAll();
+
+        expect(listing.found).toEqual([]);
+        expect(listing.callsBeside).toEqual([
+          {
+            objectApiName: 'Account',
+            count: 30,
+            runs: [{ notRead: file, to: new Date(TO).toISOString() }],
+          },
+        ]);
+      });
+
+      it('takes none when the runs of the other modules cannot be read', async () => {
+        await killedInItsCall();
+        org.rows.set('Account', ofTheOther());
+        handler.setOtherModuleRuns(() => Promise.reject(new Error('EACCES')));
+
+        const listing = await keepsThemAll();
+
+        expect(listing.found).toEqual([]);
+        expect(listing.callsBeside).toEqual([{ objectApiName: 'Account', count: 30, runs: [{}] }]);
+      });
+
+      it('takes the thirty the call wrote beside a file that does not read, last written before it could have a call out', async () => {
+        await killedInItsCall();
+        unreadable(Date.parse(CALL_AT) - 15 * 60_000);
+        org.rows.set('Account', written());
+        later();
+
+        const { listing } = await sweepListed();
+        expect(listing.found).toMatchObject([{ classes: { made: 30, ofCall: 30 } }]);
+        expect(listing).not.toHaveProperty('callsBeside');
+        await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+        expect(org.rows.get('Account')).toEqual([]);
       });
 
       it('leaves out by their Ids those of a second import that had its answer', async () => {

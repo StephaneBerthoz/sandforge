@@ -1,3 +1,4 @@
+import { runNotRead } from '../../modules/forge/runsNotRead.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -451,6 +452,20 @@ describe('otherRunsInSweep', () => {
 
     expect(otherRunsInSweep(written, [empty, undated])).toEqual([]);
     expect(otherRunsInSweep(undefined, [{ ids: ['a'], from: first, to: last }])).toEqual([]);
+  });
+
+  it('counts a run that cannot be read beside a call no answer came for alone, as one outside the window', () => {
+    const unread = { ...runNotRead(), notRead: '/runs/unread.ndjson' };
+
+    expect(otherRunsInSweep(written, [unread])).toEqual([]);
+    expect(otherRunsInSweep(written, [unread], [{ from: last, to: last + 600_000 }])).toEqual([
+      expect.objectContaining({
+        ids: [],
+        idsUntold: true,
+        outsideWindow: true,
+        notRead: '/runs/unread.ndjson',
+      }),
+    ]);
   });
 });
 

@@ -5,6 +5,7 @@
  * the calls', and what one names none of is nobody's to say.
  */
 import type { RunsDuring } from '../../src/modules/forge/runsBesideCalls.js';
+import { runNotRead } from '../../src/modules/forge/runsNotRead.js';
 import { otherRunsOf } from '../removal/sweepCli.js';
 
 export function runsBesideClone(clone: {
@@ -18,5 +19,7 @@ export function runsBesideClone(clone: {
 }): RunsDuring {
   const { journal, ...org } = clone;
   return (calls) =>
-    otherRunsOf({ ...org, span: calls, own: { journal, ids: [] }, calls: [calls] }).catch(() => []);
+    otherRunsOf({ ...org, span: calls, own: { journal, ids: [] }, calls: [calls] }).catch(() => [
+      runNotRead(),
+    ]);
 }

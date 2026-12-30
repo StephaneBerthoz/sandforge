@@ -63,6 +63,7 @@ import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { type MaskingsTold, maskingsNotified } from '../../modules/dataops/maskingsTold.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
+import { keptRunsRead } from '../../modules/forge/runsNotRead.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -950,17 +951,13 @@ export class SyncRemovalHandler implements DomainHandler {
       { ...(run.runUserId ? { runUserId: run.runUserId } : {}), ties: {} },
       over?.datingStatements,
     );
+    const { kept, notRead } = await keptRunsRead(this.creations);
     return withoutPlatformCopies(
       {
         ...input,
         ties: {
           ...input.ties,
-          ...(await keptRunTies(
-            run,
-            input.writtenBetween,
-            (await this.creations?.list().catch(() => [])) ?? [],
-            this.otherModuleRuns,
-          )),
+          ...(await keptRunTies(run, input.writtenBetween, kept, this.otherModuleRuns, notRead)),
         },
       },
       org,
@@ -980,7 +977,8 @@ export class SyncRemovalHandler implements DomainHandler {
 
   /** The runs kept here that wrote to an org, for the sweep of another module's run. */
   async localRunsOn(targetOrgId: string): Promise<LocalRun[]> {
-    return keptRunsOn((await this.creations?.list().catch(() => [])) ?? [], targetOrgId);
+    const { kept, notRead } = await keptRunsRead(this.creations);
+    return [...keptRunsOn(kept, targetOrgId), ...notRead];
   }
 
   /** Where the DataOps maskings left stopped on an org are read from, which a removal tells. */

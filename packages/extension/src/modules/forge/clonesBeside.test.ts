@@ -28,14 +28,19 @@ const LEFT_OPEN = {
 };
 
 describe('openWritesOfClone', () => {
-  it('names the calls and the jobs a journal has no answer of, and nothing when it has none or cannot be read', () => {
+  it('names the calls and the jobs a journal has no answer of, nothing when it has none, and says when it cannot be read that it may have some', () => {
     expect(openWritesOfClone(journals(), '/runs/j.ndjson')).toEqual(LEFT_OPEN);
     const job = [{ objectApiName: 'Lead', rows: 2, at: AT, job: '750000000000001AAA' }];
     expect(openWritesOfClone(journals(job), '/runs/j.ndjson').unanswered).toEqual([
       { objectApiName: 'Lead', from, to: from + 24 * 60 * MINUTE },
     ]);
     expect(openWritesOfClone(journals([]), '/runs/j.ndjson')).toEqual({});
-    expect(openWritesOfClone(journals(new Error('EACCES')), '/runs/j.ndjson')).toEqual({});
+    // Its records are named, and what one of its calls may have written is not.
+    expect(openWritesOfClone(journals(new Error('EACCES')), '/runs/j.ndjson')).toEqual({
+      action: 'forge_execute',
+      idsUntold: true,
+      lastCallUntold: true,
+    });
   });
 });
 

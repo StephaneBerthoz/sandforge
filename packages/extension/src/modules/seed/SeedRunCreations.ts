@@ -509,8 +509,8 @@ export class SeedRunCreations implements SyncRemovalStateStore {
   }
 
   /** Every run kept, newest first. */
-  list(): Promise<SyncRunKept[]> {
-    return this.runs.list();
+  list(onUnread?: Parameters<SyncRunCreations['list']>[0]): Promise<SyncRunKept[]> {
+    return this.runs.list(onUnread);
   }
 
   /**

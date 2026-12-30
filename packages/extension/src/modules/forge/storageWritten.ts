@@ -184,7 +184,10 @@ export function orgFileKey(orgId: string): string | undefined {
  * check read room it had taken. Once it has ended, the audit trail names it by
  * that alias, which a removal reads too.
  */
-function fileOf(orgId: string, options: StorageWrittenOptions): string | undefined {
+export function notesFileOf(
+  orgId: string,
+  options: StorageWrittenOptions = {},
+): string | undefined {
   const key = orgFileKey(orgId);
   if (key === undefined) {
     if (!saidNoId.has(orgId)) {
@@ -442,7 +445,7 @@ function noteTheGone(file: string, now: number, options: StorageWrittenOptions):
  * cannot be kept leaves a later gate where it was before notes were kept.
  */
 function append(orgId: string, note: object, options: StorageWrittenOptions): void {
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return;
   const now = (options.now ?? new Date()).getTime();
   const line = (): void =>
@@ -625,7 +628,7 @@ export interface RunNoted {
  * last of these.
  */
 export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}): RunNoted[] {
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return [];
   const now = (options.now ?? new Date()).getTime();
   const notes = notesOf(file);
@@ -720,7 +723,7 @@ export function othersNotedIn(
   itself?: string,
   options: StorageWrittenOptions = {},
 ): OthersNoted {
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return { any: false, objects: new Set(), every: true };
   const notes = notesOf(file);
   const ended = endedIn(notes);
@@ -763,7 +766,7 @@ export interface RunGoingOn extends Omit<RunNoted, 'to' | 'ended' | 'sas'> {
  * file, which two runs that begin together both read alike.
  */
 export function runsGoingOn(orgId: string, options: StorageWrittenOptions = {}): RunGoingOn[] {
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return [];
   const now = (options.now ?? new Date()).getTime();
   const notes = notesAdded(file);
@@ -852,7 +855,7 @@ export function noteStorageEnded(
   run: string,
   options: StorageWrittenOptions = {},
 ): void {
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return;
   const notes = notesOf(file);
   if (notes.some((note) => 'wrote' in note && note.run === run)) return;
@@ -913,7 +916,7 @@ function begunUnder(
   options: StorageWrittenOptions,
 ): boolean {
   if (run === undefined) return false;
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return false;
   const notes = notesOf(file);
   return (
@@ -975,7 +978,7 @@ export function uncountedWritesOf(
   bytesOf: RecordBytesOf,
   options: StorageWrittenOptions = {},
 ): UncountedWrites | undefined {
-  const file = fileOf(orgId, options);
+  const file = notesFileOf(orgId, options);
   if (!file) return undefined;
   const now = (options.now ?? new Date()).getTime();
   const notes = weighed(ownEndsFirst(notesOf(file)));

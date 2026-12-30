@@ -6,11 +6,12 @@
  */
 import type { ForgeWrittenBetween } from '@sandforge/shared';
 import type { RunsDuring } from '../../modules/forge/runsBesideCalls.js';
+import { runNotRead } from '../../modules/forge/runsNotRead.js';
 import { otherRunsInSweep, type LocalRun } from './removalSweep.js';
 
 /**
  * @param sources - Where the runs are read, each asked for those of the time
- *   of the calls; one that fails is passed over, as a sweep passes over it.
+ *   of the calls; one that fails may hold a run that wrote then.
  */
 export function runsDuringCalls(
   ...sources: ReadonlyArray<(written: ForgeWrittenBetween) => Promise<LocalRun[]>>
@@ -19,7 +20,7 @@ export function runsDuringCalls(
     const iso = (at: number): string => new Date(at).toISOString();
     const written = { first: iso(calls.from), last: iso(calls.to) };
     const runs = await Promise.all(
-      sources.map(async (read) => read(written).catch((): LocalRun[] => [])),
+      sources.map(async (read) => read(written).catch((): LocalRun[] => [runNotRead()])),
     );
     return otherRunsInSweep(written, runs.flat(), [calls]);
   };

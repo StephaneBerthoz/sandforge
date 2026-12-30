@@ -64,6 +64,7 @@ import {
   type Span,
   type UnansweredWrite,
 } from '../../modules/forge/runsBesideCalls.js';
+import { runNotRead } from '../../modules/forge/runsNotRead.js';
 import { LATE_WITHIN_MS, madeKept, TIE_LEAD_MS } from '../../modules/forge/sweepTies.js';
 import { WRITES_WITH_NO_RUN_FILE } from '../../modules/audit/auditTrail.js';
 import { actionOfRun, callSpansOf, openWritesOf } from '../../modules/sync/openWrites.js';
@@ -343,6 +344,8 @@ export interface LocalRun {
   lastCallUntold?: true;
   /** The calls and the Bulk API jobs of a run that names its records, whose records it names none of. */
   unanswered?: readonly UnansweredWrite[];
+  /** The file, or the folder, of a run that cannot be read (`OtherRun.notRead`). */
+  notRead?: string;
 }
 
 /**
@@ -387,7 +390,9 @@ export function otherRunsInSweep(
     if (run.ids.length === 0 && run.idsUntold !== true && unanswered.length === 0) return [];
     const within = [run, ...unanswered].some((span) => inSweepWindow(written, span));
     const wrote = [withLastCall(run), ...unanswered];
-    if (!within && !calls.some((call) => wrote.some((span) => meets(call, span)))) return [];
+    const inCall = (call: Span): boolean =>
+      wrote.some((span) => (run.idsUntold || isDated(span)) && spansMeet(call, span));
+    if (!within && !calls.some(inCall)) return [];
     return [
       {
         ids: [...run.ids],
@@ -402,19 +407,27 @@ export function otherRunsInSweep(
   });
 }
 
-/** Whether a run dated wrote in the time of a call: one that is not dated is told nowhere here. */
-function meets(call: Span, span: Span): boolean {
-  return Number.isFinite(span.from) && Number.isFinite(span.to) && spansMeet(call, span);
+/** Whether both ends of a span are known. One whose records are not named may be in a call without. */
+function isDated(span: Span): boolean {
+  return Number.isFinite(span.from) && Number.isFinite(span.to);
 }
 
 /** Of a run whose records are not all named, what it does and when it may have written them. */
-function toldByTime({ action, from, to, lastCallUntold, unanswered = [] }: LocalRun) {
+function toldByTime({
+  action,
+  from,
+  to,
+  lastCallUntold,
+  unanswered = [],
+  notRead,
+}: LocalRun): Omit<OtherRun, 'ids'> {
   return {
     ...(action !== undefined ? { action } : {}),
     from,
     to,
     ...(lastCallUntold ? { lastCallUntold } : {}),
     ...(unanswered.length > 0 ? { unanswered } : {}),
+    ...(notRead !== undefined ? { notRead } : {}),
   };
 }
 
@@ -582,7 +595,8 @@ export function keptRunsOn(
 /**
  * What ties a record to a Sync or a Seed run beside its records (`SweepTies`):
  * the records of the other runs of this machine that wrote to its target in
- * its window — its module's, `kept`, and the other modules' —, when its first
+ * its window — its module's, `kept`, `notRead` for those of it whose file
+ * does not read, and the other modules' —, when its first
  * removal began, and what the sweeps of its earlier removals found made for
  * it, and made late. What its mute kept quiet and what still ran, its file
  * does not keep.
@@ -592,17 +606,18 @@ export async function keptRunTies(
   written: ForgeWrittenBetween | undefined,
   kept: readonly SyncRunKept[],
   otherModules: OtherModuleRuns,
+  notRead: readonly LocalRun[] = [],
 ): Promise<Omit<SweepTies, 'writtenOver'>> {
   const calls = callSpansOf(run);
   const reach = writtenWithCalls(written, calls);
-  const elsewhere = await otherModules(run.targetOrgId, reach).catch(() => []);
+  const elsewhere = await otherModules(run.targetOrgId, reach).catch(() => [runNotRead()]);
   const began = removalBeganOf(run.removal?.removalSpans);
   const made = run.removal?.madeEarlier;
   const late = run.removal?.lateEarlier;
   return {
     otherRuns: otherRunsInSweep(
       written,
-      [...keptRunsOn(kept, run.targetOrgId, run.runId), ...elsewhere],
+      [...keptRunsOn(kept, run.targetOrgId, run.runId), ...notRead, ...elsewhere],
       calls,
     ),
     ...(began ? { removalBegan: began } : {}),

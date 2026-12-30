@@ -26,7 +26,7 @@ import { auditCliRun } from './auditTrail.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { otherRunsInSweep } from '../src/bridge/handlers/removalSweep.js';
-import { indexLoad } from '../src/modules/frozendataset/otherSasLoads.js';
+import { LOADS_INDEX_FILE, indexLoad } from '../src/modules/frozendataset/otherSasLoads.js';
 import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import {
@@ -782,6 +782,18 @@ describe('commandLineOtherRuns', () => {
     ]);
     expect(await commandLineOtherRuns('TGT', dir)(ORG, WRITTEN)).toEqual([]);
     expect(await commandLineOtherRuns('TGT', dir)(ORG, undefined)).toEqual([]);
+  });
+
+  it('tells beside a call of the load no answer came for that the loads of the other datasets cannot be read', async () => {
+    const index = join(dir, LOADS_INDEX_FILE);
+    mkdirSync(index);
+    const runs = await commandLineOtherRuns('TGT', dir)(ORG, WRITTEN);
+
+    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([]);
+    const call = { from: Date.parse(WRITTEN.first), to: Date.parse(WRITTEN.last) };
+    expect(otherRunsInSweep(WRITTEN, runs, [call])).toEqual([
+      expect.objectContaining({ ids: [], idsUntold: true, outsideWindow: true, notRead: index }),
+    ]);
   });
 
   it.each([

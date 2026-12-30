@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mayHaveWritten } from '../../modules/forge/runsBesideCalls.js';
 import type { LocalRun } from './removalSweep.js';
 import { runsDuringCalls } from './runsDuringCalls.js';
 
@@ -28,14 +29,15 @@ describe('runsDuringCalls', () => {
     expect(others).toHaveBeenCalledExactlyOnceWith(written);
   });
 
-  it('passes over a source that cannot be read', async () => {
+  it('tells of a source that cannot be read as of a run that may have written then, beside what the others hold', async () => {
     const run = { ids: ['003000000000001AAA'], from: SENT, to: SENT };
 
-    expect(
-      await runsDuringCalls(
-        () => Promise.reject(new Error('EACCES')),
-        async () => [run],
-      )(CALLS),
-    ).toEqual([{ ids: run.ids }]);
+    const runs = await runsDuringCalls(
+      () => Promise.reject(new Error('EACCES')),
+      async () => [run],
+    )(CALLS);
+
+    expect(runs).toEqual([expect.objectContaining({ ids: [], idsUntold: true }), { ids: run.ids }]);
+    expect(mayHaveWritten(runs[0], 'Lead', CALLS)).toEqual({});
   });
 });

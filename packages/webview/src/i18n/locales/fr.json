@@ -10344,6 +10344,7 @@
       "besideUntil": "{{run}}, jusqu'au {{to}}",
       "besideCall": "{{run}}, dont un appel, envoyé le {{from}}, est resté sans réponse",
       "besideAny": "une exécution que rien ici ne nomme",
+      "besideNotRead": "une exécution gardée dans {{file}}, qui ne peut pas être lu",
       "tickLate_one": "Supprimer aussi {{formatted}} enregistrement arrivé tard ({{objects}}) : lié aux enregistrements de l'exécution, mais créé plus d'une minute après eux, ou par l'utilisateur Automated Process de l'org",
       "tickLate_other": "Supprimer aussi {{formatted}} enregistrements arrivés tard ({{objects}}) : liés aux enregistrements de l'exécution, mais créés plus d'une minute après eux, ou par l'utilisateur Automated Process de l'org",
       "tickUntied_one": "Supprimer aussi {{formatted}} enregistrement sans lien avec l'exécution ({{objects}}) : son utilisateur l'a créé pendant l'exécution, et rien ne le relie à ses enregistrements",

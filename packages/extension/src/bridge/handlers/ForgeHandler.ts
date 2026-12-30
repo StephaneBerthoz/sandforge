@@ -295,6 +295,7 @@ import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
 import { clonesBeside } from '../../modules/forge/clonesBeside.js';
 import type { RunsDuring } from '../../modules/forge/runsBesideCalls.js';
+import { runNotRead } from '../../modules/forge/runsNotRead.js';
 import { runsDuringCalls } from './runsDuringCalls.js';
 import {
   listSweep,
@@ -8981,7 +8982,11 @@ export class ForgeHandler implements DomainHandler {
     written: ForgeWrittenBetween | undefined,
     except?: string,
   ): Promise<LocalRun[]> {
-    const plans = await this.removalPlans?.list().catch(() => []);
+    const notRead: LocalRun[] = [];
+    const plans = await this.removalPlans?.list().catch(() => {
+      notRead.push(runNotRead());
+      return [];
+    });
     const history = this.loadHistory();
     const beside = clonesBeside([...history, ...(plans ?? [])], except, this.runJournal, (span) =>
       inSweepWindow(written, span),
@@ -9025,7 +9030,7 @@ export class ForgeHandler implements DomainHandler {
           : { ids: plan.objects.flatMap(({ ids }) => ids), ...span },
       );
     }
-    return [...runs, ...beside.notListed(targetOrgId)];
+    return [...runs, ...notRead, ...beside.notListed(targetOrgId)];
   }
 
   private connectTo(orgId: string): ReturnType<typeof getJsforceConnection> {

@@ -69,6 +69,8 @@ export interface OtherRun {
   readonly lastCallUntold?: true;
   /** Of one that names its records, the calls and the jobs of it that name none. */
   readonly unanswered?: readonly UnansweredWrite[];
+  /** The file, or the folder, of one that cannot be read (`runsNotRead.ts`). */
+  readonly notRead?: string;
 }
 
 /**
@@ -93,7 +95,7 @@ export function createdBy({ ids, wroteOver = [] }: OtherRun): string[] {
 /**
  * The other runs of this machine that wrote to an org in the time of the calls
  * of a run, or that nothing says did not. Never throws: a run that cannot be
- * read is left out, as a sweep leaves it out.
+ * read is told as one that may have (`runsNotRead.ts`).
  */
 export type RunsDuring = (calls: Span) => Promise<readonly OtherRun[]>;
 
@@ -125,13 +127,18 @@ export function withLastCall<T extends Span & Pick<OtherRun, 'lastCallUntold'>>(
 }
 
 /** What a list names a run by: what it does, and `span`, of each date there is one of. */
-function named({ action }: OtherRun, { from, to }: Span, unanswered?: true): ForgeRunBeside {
+function named(
+  { action, notRead }: OtherRun,
+  { from, to }: Span,
+  unanswered?: true,
+): ForgeRunBeside {
   const iso = (at: number): string => new Date(at).toISOString();
   return {
     ...(action !== undefined ? { action } : {}),
     ...(Number.isFinite(from) ? { from: iso(from) } : {}),
     ...(Number.isFinite(to) ? { to: iso(to) } : {}),
     ...(unanswered ? { unanswered } : {}),
+    ...(notRead !== undefined ? { notRead } : {}),
   };
 }
 

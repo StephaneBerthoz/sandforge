@@ -600,7 +600,11 @@ const RefusedRecords: React.FC<{ objects?: ForgeSweepRefusedRecords[]; testId: s
 );
 
 /** A run that may have written the rows of a call too: what it is, and when. */
-function besideWords(t: TFunction, { action, from, to, unanswered }: ForgeRunBeside): string {
+function besideWords(
+  t: TFunction,
+  { action, from, to, unanswered, notRead }: ForgeRunBeside,
+): string {
+  if (notRead !== undefined) return t('runRemoval.sweep.besideNotRead', { file: notRead });
   const label = action !== undefined ? UNENDED_RUNS[action] : undefined;
   const run = label ? t(label) : (action ?? t('runRemoval.sweep.besideAny'));
   const at = (iso: string | undefined): string =>

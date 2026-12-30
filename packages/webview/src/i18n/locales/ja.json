@@ -9431,6 +9431,7 @@
       "besideUntil": "{{run}} ({{to}} まで)",
       "besideCall": "{{run}} ({{from}} に送信した呼び出しに応答なし)",
       "besideAny": "名前の分からない実行",
+      "besideNotRead": "{{file}} に保存されている、読み取れない実行",
       "tickLate_other": "遅れて作成された {{formatted}} 件のレコードも削除する ({{objects}}): 実行のレコードに結び付いていますが、1 分以上後に作成されたか、組織の自動化プロセス (Automated Process) ユーザーが作成したものです",
       "tickUntied_other": "実行と結び付かない {{formatted}} 件のレコードも削除する ({{objects}}): 実行ユーザーが実行中に作成しましたが、実行のレコードとのつながりはありません",
       "untiedRefused": "これは指定できません: {{reason}}",

@@ -10344,6 +10344,7 @@
       "besideUntil": "{{run}}, bis {{to}}",
       "besideCall": "{{run}} mit einem eigenen Aufruf, gesendet am {{from}}, der keine Antwort bekam",
       "besideAny": "ein Lauf, den hier nichts nennt",
+      "besideNotRead": "ein in {{file}} gespeicherter Lauf, der nicht gelesen werden kann",
       "tickLate_one": "Auch {{formatted}} spät gekommenen Datensatz löschen ({{objects}}): den Datensätzen des Laufs zugeordnet, aber mehr als eine Minute nach ihnen erstellt, oder vom Automated-Process-Benutzer der Org",
       "tickLate_other": "Auch {{formatted}} spät gekommene Datensätze löschen ({{objects}}): den Datensätzen des Laufs zugeordnet, aber mehr als eine Minute nach ihnen erstellt, oder vom Automated-Process-Benutzer der Org",
       "tickUntied_one": "Auch {{formatted}} Datensatz ohne Verbindung zum Lauf löschen ({{objects}}): Der Benutzer des Laufs hat ihn währenddessen erstellt, und nichts verbindet ihn mit dessen Datensätzen",

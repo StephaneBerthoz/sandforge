@@ -41,7 +41,7 @@ import {
   type RunRemovalOptions,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
-import { storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
+import { notesFileOf, storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import { handWorkCounts } from '../../src/modules/forge/handWorkOfCalls.js';
 import { openWritesOfClone } from '../../src/modules/forge/clonesBeside.js';
@@ -51,6 +51,7 @@ import {
   type Span,
   type UnansweredWrite,
 } from '../../src/modules/forge/runsBesideCalls.js';
+import { filesNotRead, keptRunsRead, runNotRead } from '../../src/modules/forge/runsNotRead.js';
 import { runsBesideWords } from '../../src/modules/forge/runsBesideWords.js';
 import { callRecordLines, callWindowLines, recordLines, recordNamed } from './recordLines.js';
 import { actionOfRun, openWritesOf } from '../../src/modules/sync/openWrites.js';
@@ -1769,13 +1770,14 @@ function sameOrgId(a: string | undefined, b: string): boolean {
  * every session writes to as one user, two runs a minute apart, or the
  * resources of one environment applied back to back, swept each other's
  * records. Bounded to the window alone, a seed made minutes later under the
- * run's records was deleted as what the run's automation made late. The runs beside
- * the file or the journal of the run removed are read too: given one of the
- * extension, those of the extension's storage, whose records a sweep would
- * have taken as made for it. Without it, a run of the extension counts
- * without its records (`notedRunsOn`); the runs of another machine or of a CI are not seen. Each run is told by the span this machine's clock
- * gave it. A file that does not read is passed over. Exported so it can be
- * tested.
+ * run's records was deleted as what the run's automation made late. The runs
+ * beside the file or the journal of the run removed are read too: given one of
+ * the extension, those of the extension's storage, whose records a sweep would
+ * have taken as made for it. Without it, a run of the extension counts without
+ * its records (`notedRunsOn`); the runs of another machine or of a CI are not
+ * seen. Each run is told by the span this machine's clock gave it. A file that
+ * does not read is told beside a call no answer came for alone, whose records
+ * may be its own (`runsNotRead.ts`). Exported so it can be tested.
  */
 export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]> {
   const dir = input.journalDir ?? journalDirOf();
@@ -1793,6 +1795,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     !Number.isFinite(run.to) ||
     inSweepWindow(written, run) ||
     calls.some((call) => spansMeet(call, withLastCall(run)));
+  /** A run that does not read may have written the records of one of the run's calls. */
+  const addUnread = (run: OtherRunKept & Span): void => {
+    if (calls.some((call) => spansMeet(call, withLastCall(run)))) others.push(run);
+  };
   /** Whether it wrote only outside the window what is tied to nothing is read in. */
   const outside = (from: number, to: number): boolean =>
     span !== undefined &&
@@ -1805,6 +1811,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       /** What it does, and its calls and jobs that name no record (`OtherRun.unanswered`). */
       action?: string;
       unanswered?: readonly UnansweredWrite[];
+      /** Set when its calls and jobs could not be read. */
+      idsUntold?: true;
+      lastCallUntold?: true;
     },
     from: number,
     to: number,
@@ -1812,9 +1821,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     // What it wrote over counts: a run that only updated wrote in the window
     // as much as one that created. A record of the run it wrote over does not
     // make it the run itself.
-    const { action, over: wroteOver = [], unanswered = [] } = wrote;
+    const { action, over: wroteOver = [], unanswered = [], idsUntold, lastCallUntold } = wrote;
     const ids = [...wrote.created, ...wroteOver];
-    if (ids.length === 0 && unanswered.length === 0) return;
+    if (ids.length === 0 && unanswered.length === 0 && !idsUntold) return;
     if (wrote.created.some((id) => ownKeys.has(id.slice(0, 15)))) return;
     others.push({
       ids,
@@ -1822,7 +1831,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       ...([{ from, to }, ...unanswered].every((one) => outside(one.from, one.to))
         ? { outsideWindow: true }
         : {}),
-      ...(unanswered.length > 0
+      ...(idsUntold ? { idsUntold } : {}),
+      ...(lastCallUntold ? { lastCallUntold } : {}),
+      ...(unanswered.length > 0 || idsUntold
         ? { ...(action !== undefined ? { action } : {}), from, to, unanswered }
         : {}),
     });
@@ -1841,8 +1852,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       return readdirSync(forgeRuns)
         .filter((name) => name.endsWith('.ndjson'))
         .map((name) => joinPath(forgeRuns, name));
-    } catch {
-      // No clone kept a journal here.
+    } catch (err: unknown) {
+      // No clone kept a journal here, or none of those that did can be read.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') addUnread(runNotRead(forgeRuns));
       return [];
     }
   });
@@ -1857,7 +1869,11 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     }
     try {
       const head = await headOrSaid(journals, path);
-      if (!head || !sameOrgId(organizationIdOfJournal(head), input.organizationId)) continue;
+      if (!head) {
+        addUnread(runNotRead(path));
+        continue;
+      }
+      if (!sameOrgId(organizationIdOfJournal(head), input.organizationId)) continue;
       if (itsJournal !== undefined && head.journalId === itsJournal) continue;
       const end = await journals.lastEndAt(path);
       const from = Date.parse(head.startedAt);
@@ -1866,7 +1882,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       const reach = { from, to, ...(end ? {} : { lastCallUntold: true as const }) };
       if (!inReach(withLastCall(reach))) continue;
       const read = await journals.readAt(path, 'all');
-      if (!read) continue;
+      if (!read) {
+        addUnread(runNotRead(path));
+        continue;
+      }
       const over = (read.remap.updatedByObject ?? []).flatMap((object) => object.sourceIds);
       add(
         {
@@ -1878,8 +1897,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
         from,
         to,
       );
-    } catch {
-      // A journal that does not read is passed over, as the removal's own reads it.
+    } catch (err: unknown) {
+      // Removed between the listing and now, it is no run any more.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') addUnread(runNotRead(path));
     }
   }
 
@@ -1893,13 +1913,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     nodeSyncRunCreations(home),
     nodeSyncRunCreations(home, SEED_RUNS_DIR),
   ])) {
-    let listed: SyncRunKept[] = [];
-    try {
-      listed = await runs.list();
-    } catch {
-      continue;
-    }
-    for (const run of listed) {
+    const { kept, notRead } = await keptRunsRead(runs);
+    const itsFile = input.own.runId !== undefined ? runs.pathOf(input.own.runId) : undefined;
+    for (const run of notRead) if (run.notRead !== itsFile) addUnread(run);
+    for (const run of kept) {
       if (input.own.runId !== undefined && run.runId === input.own.runId) continue;
       const toTheOrg =
         sameOrgId(run.targetOrganizationId, input.organizationId) ||
@@ -1936,10 +1953,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   // neither it nor a file here names: still writing, killed, or the extension's.
   // One filed by an earlier version under an alias is the org's unless the
   // alias named another org before it and after it, or its entry says another.
-  const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined).ofOrg(
-    [input.organizationId],
-    input.alias,
-  );
+  const trail = diskAuditTrail(joinPath(dir, 'audit'), () => undefined);
+  const entries = trail.ofOrg([input.organizationId], input.alias);
+  const notes = notesFileOf(input.organizationId, { dir: storageWrittenDirIn(dir) });
+  for (const run of filesNotRead([notes, trail.unread()?.file])) addUnread(run);
   // The run removed may be the extension's, given by its journal or its file.
   const itself = input.own.runId ?? itsJournal;
   const unnamed = [

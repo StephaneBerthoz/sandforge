@@ -495,7 +495,7 @@ What stays, listed with its name and its Id for you to look at:
 - a record whose values are those of no row, or whose row the org's automation changed as it saved it;
 - a record found alone: a person who types again the one row an import seemed to have lost leaves the same record as the call would. The list says that it holds the values of a row the call sent;
 - a row the call wrote and a person typed again: neither is taken, both are named so;
-- the rows another run of SandForge on this machine may have written in those ten minutes: the same file imported again leaves the same records. Those of a run whose file names them are told apart by their Ids. Beside one that names none -- a run of the command line seen from VS Code, one of VS Code seen from the command line, an import killed during a call of its own --, no record of that object is taken as the call's. The list says which run it is and when it wrote, and names each record: delete in the org those this run wrote, then ask for the list again;
+- the rows another run of SandForge on this machine may have written in those ten minutes: the same file imported again leaves the same records. Those of a run whose file names them are told apart by their Ids. Beside one that names none -- a run of the command line seen from VS Code, one of VS Code seen from the command line, an import killed during a call of its own --, or one whose file cannot be read, no record of that object is taken as the call's. The list says which run it is and when it wrote, or which file cannot be read, and names each record: delete in the org those this run wrote, then ask for the list again;
 - rows that tell nothing: two alike in one call, or one with no text of its own, a record type, a lookup or a tick alone;
 - the records of an object of which a field the call sent cannot be read, or is encrypted or computed by the org.
 
@@ -550,9 +550,9 @@ the run, and its row is one the target may hold. So is one that holds no more of
 row than a record type, a status or a tick. A record another run of this machine
 names is that run's, never the call's; beside a run that names none and wrote in
 the call's ten minutes -- a clone killed in its turn, a run of the command line
-seen from VS Code, one of VS Code seen from the command line --, no record of
-that object is taken for the call's, and the run is named with when it wrote. A
-row found is linked to,
+seen from VS Code, one of VS Code seen from the command line --, or one whose
+file cannot be read, no record of that object is taken for the call's, and the
+run is named with when it wrote, or that file is. A row found is linked to,
 given the lookups it went in without and nothing more — an account it went in
 with is not written to again — and deleted with the run's records; a row the target
 may hold already — more records like it than rows, one that may be a person's, or

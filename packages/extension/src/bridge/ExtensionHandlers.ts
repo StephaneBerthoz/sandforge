@@ -109,7 +109,8 @@ import {
   type MachineTrail,
 } from '../modules/audit/machineTrail.js';
 import { auditOrgKeysOf } from '../modules/audit/auditOrgKeys.js';
-import { runsNotedIn } from '../modules/forge/storageWritten.js';
+import { filesNotRead } from '../modules/forge/runsNotRead.js';
+import { notesFileOf, runsNotedIn } from '../modules/forge/storageWritten.js';
 import { watchDiskTrail, wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
 import { auditTrailFolderOf } from '../modules/audit/diskAuditTrail.js';
 import { wireHasCheckpointContext } from '../modules/checkpoint/hasCheckpointContext.js';
@@ -707,7 +708,8 @@ export class ExtensionHandlers {
    * extension names, still writing, killed, or of a command line
    * (`notedRunsOn`), those of a command line that noted none, up to 1.95, as
    * the trail on disk names them, and a run of a handler that writes to the org now, which
-   * no history holds yet.
+   * no history holds yet. What cannot be read of these counts as a run too
+   * (`runsNotRead.ts`).
    */
   private otherModuleRuns(
     module: 'forge' | 'sync' | 'seed' | 'frozen',
@@ -726,7 +728,8 @@ export class ExtensionHandlers {
       }).entries;
       const itsLoads = module === 'frozen' ? LOADS_OF_A_SAS : [];
       const noted = new Set(runsNotedIn(orgId).map(({ id }) => id));
-      const unnoted = this.runsOfThisMachine()
+      const trail = this.runsOfThisMachine();
+      const unnoted = trail
         .fromTerminals(this.auditKeysOf(orgId), this.handlerDeps.orgManager.getOrg(orgId)?.alias)
         .filter(({ operationId }) => operationId === undefined || !noted.has(operationId));
       const runs: LocalRun[] = [
@@ -735,6 +738,7 @@ export class ExtensionHandlers {
         ...(module === 'seed' ? [] : await this.seedRemovalHandler.localRunsOn(orgId)),
         ...auditedRunsOf([...entries, ...unnoted], itsLoads),
         ...notedRunsOn(orgId, { own: itsLoads, ...(itself !== undefined ? { itself } : {}) }),
+        ...filesNotRead([notesFileOf(orgId), trail.unread()?.file]),
       ];
       if (writers().some((writer) => writer !== own && writer.isWritingTo(orgId))) {
         const now = Date.now();
