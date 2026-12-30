@@ -185,6 +185,19 @@ export const REWIND_REASONS: readonly SaidReason[] = [
       'all be read, and its deletion would delete them too.',
   ],
   [
+    'removalReasons.rewind.heldOnUndo',
+    'Kept: records changed or added since the rewind hang from them ({{names}}), and Undo deletes ' +
+      'none of those.',
+  ],
+  [
+    'removalReasons.rewind.heldByRefusedOnUndo',
+    'Kept: they go with records the org refused to delete ({{names}}).',
+  ],
+  [
+    'removalReasons.rewind.heldUnreadOnUndo',
+    'Kept: what hangs from them could not be read, so Undo did not delete them.',
+  ],
+  [
     'removalReasons.rewind.stillDiffers',
     'It still differs from the checkpoint once the org was read again.',
   ],

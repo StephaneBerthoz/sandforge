@@ -229,7 +229,9 @@ import {
 } from '../../core/common/governorLimit.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import {
+  EMAIL_MESSAGE,
   STATUS_LIFECYCLES,
+  TASK,
   draftStartOf,
   isPersonAccountRow,
   statusCategories,
@@ -352,7 +354,7 @@ import { outsideAlongOf } from './outsideAlong.js';
 import { addOutsideWent } from './outsideWent.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount, remakeUnasked, type RemakeUnasked } from './rewindBounds.js';
-import { countedJobs } from './rewindCalls.js';
+import { counted } from './rewindCalls.js';
 import { rewindEndedLeaving, type LeftDiffering } from './rewindForetold.js';
 import { classFileOf, recreatable, rewindDiff, type RewindClass } from './rewindDiff.js';
 import {
@@ -449,8 +451,14 @@ import {
 import { takeOrgOf, type TakeOrg } from './takeCheckpoint.js';
 import { keepTypedSinceStop, typedNotes, type TypedSinceStop } from './typedSinceStop.js';
 import { draftsLeftOf } from './draftsLeft.js';
-import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
 import { neverBackSaidAs, notRemadeWordsOf } from './notRemade.js';
+import {
+  BroughtBackAlong,
+  countedAsBroughtBack,
+  emailsBeforeTheirTasks,
+  type ChildRecord,
+} from './broughtBackAlong.js';
+import { answeredBack, answeredNotInBin, answeredRefused } from './undeleteAnswers.js';
 import { settleNotInBin } from './undoRewind.js';
 import { keptPointing } from './dependentsPointing.js';
 
@@ -687,52 +695,6 @@ interface Cascade {
   child: string;
   field: string;
   persons?: true;
-}
-
-/** A record named in the bin as coming back with a parent: its object and its id. */
-interface ChildRecord {
-  objectApiName: string;
-  id: string;
-}
-
-/**
- * The ids of `batch` whose undelete the org refused as not in the recycle
- * bin, by the answer it gave, one per id in their order: a list, or one
- * answer alone, each refusal's errors a list or one error.
- */
-function answeredNotInBin(answer: unknown, batch: readonly string[]): string[] {
-  const answers: unknown[] = Array.isArray(answer) ? answer : [answer];
-  return batch.filter((_, place) => {
-    const one = answers[place];
-    if (typeof one !== 'object' || one === null) return false;
-    const { success, errors } = one as { success?: unknown; errors?: unknown };
-    if (success === true) return false;
-    return (Array.isArray(errors) ? errors : [errors]).some((error) => {
-      const words =
-        typeof error === 'string'
-          ? error
-          : typeof error === 'object' && error !== null
-            ? String((error as { message?: unknown }).message ?? '')
-            : '';
-      return neverByItsOwnUndelete(words) !== undefined;
-    });
-  });
-}
-
-/**
- * The ids of `batch` whose undelete the org answered refused, one answer per
- * id in their order, whatever its words: not brought back. A call that threw,
- * or an answer missing or that says neither, names none: the org may have
- * brought them back all the same.
- */
-function answeredRefused(answer: unknown, batch: readonly string[]): string[] {
-  const answers: unknown[] = Array.isArray(answer) ? answer : [answer];
-  return batch.filter((_, place) => {
-    const one = answers[place];
-    return (
-      typeof one === 'object' && one !== null && (one as { success?: unknown }).success === false
-    );
-  });
 }
 
 // ─── What a rewind works with ────────────────────────────────────────────────
@@ -1334,6 +1296,8 @@ class PassTally {
   readonly deleted = new Map<string, ForgeUndoObjectResult>();
   /** Per object, of {@link deleted}, the records that went with a record the removal deleted. */
   readonly wentAlong = new Map<string, number>();
+  /** Per object, of {@link undeleted}, the records that came back with one the pass brought back. */
+  readonly cameBackAlong = new Map<string, number>();
   /** Per brick and object, the records it left: what the verify quotes its reasons for, and what the next pass retries. */
   readonly left: Record<Brick, Map<string, RecordKeySet>> = {
     restore: new Map(),
@@ -1447,6 +1411,12 @@ class PassTally {
     const into = this.undeleted.get(from.objectApiName) ?? emptyUndelete(from.objectApiName);
     addUndelete(into, from);
     this.undeleted.set(from.objectApiName, into);
+  }
+
+  /** Records that came back with a record the pass brought back, already among {@link undeleted}. */
+  cameAlong(objectApiName: string, count: number): void {
+    if (count === 0) return;
+    this.cameBackAlong.set(objectApiName, (this.cameBackAlong.get(objectApiName) ?? 0) + count);
   }
 
   recreate(from: RewindRecreatedObject): void {
@@ -1571,6 +1541,8 @@ async function passesTally(
   recreated: RewindRecreatedObject[];
   /** Of {@link deleted}, per object, what went with a record the removal deleted. */
   wentAlong: Array<{ objectApiName: string; count: number }>;
+  /** Of {@link undeleted}, per object, what came back with a record it brought back. */
+  cameBackAlong: Array<{ objectApiName: string; count: number }>;
 }> {
   const first = firstPass.tally;
   const deleted = new Map(
@@ -1663,16 +1635,18 @@ async function passesTally(
     if (result) addReason(result.reasons, reason);
   }
   // Each went once: what went in a pass is no longer there for the next.
-  const wentAlong = new Map<string, number>();
-  for (const [name, count] of all.flatMap((tally) => [...tally.wentAlong])) {
-    wentAlong.set(name, (wentAlong.get(name) ?? 0) + count);
-  }
+  const totalOf = (counts: ReadonlyArray<readonly [string, number]>) => {
+    const total = new Map<string, number>();
+    for (const [name, count] of counts) total.set(name, (total.get(name) ?? 0) + count);
+    return [...total].map(([objectApiName, count]) => ({ objectApiName, count }));
+  };
   return {
     deleted: [...deleted.values()],
     restored: [...restored.values()],
     undeleted: [...undeleted.values()],
     recreated: [...recreated.values()],
-    wentAlong: [...wentAlong].map(([objectApiName, count]) => ({ objectApiName, count })),
+    wentAlong: totalOf(all.flatMap((tally) => [...tally.wentAlong])),
+    cameBackAlong: totalOf(all.flatMap((tally) => [...tally.cameBackAlong])),
   };
 }
 
@@ -1807,66 +1781,6 @@ function writes(plan: RewindPlan): boolean {
 // ─── The rewind ──────────────────────────────────────────────────────────────
 
 /**
- * The calls a rewind, or an undo of one, sends the org through `org`,
- * counted: a composite is one request, whatever it holds, and every SOAP call
- * one more — the clock, the user, each undelete — which a count of the
- * connection's REST requests does not see. A Bulk API job counts the calls it
- * says it sent (`BulkDeleteAnswer.requests`): opened, sent, closed, each read
- * of its state and of its results, one request each, as the org counted them.
- */
-export function counted(
-  org: RewindOrg,
-  undelete: UndeleteCall,
-): { org: RewindOrg; undelete: UndeleteCall; used: () => number; add: (requests: number) => void } {
-  let used = 0;
-  const one = <T>(call: () => Promise<T>): Promise<T> => {
-    used++;
-    return call();
-  };
-  const { ingestJobs } = org;
-  const bulkDestroy = org.bulkDestroy?.bind(org);
-  return {
-    org: {
-      get version() {
-        return org.version;
-      },
-      request: (request) => one(() => org.request(request)),
-      query: (soql, options) => one(() => org.query(soql, options)),
-      queryMore: (nextRecordsUrl) => one(() => org.queryMore(nextRecordsUrl)),
-      describeGlobal: () => one(() => org.describeGlobal()),
-      serverTime: () => one(() => org.serverTime()),
-      userId: () => one(() => org.userId()),
-      describe: (objectApiName) => one(() => org.describe(objectApiName)),
-      update: (objectApiName, records, condition) =>
-        one(() => org.update(objectApiName, records, condition)),
-      create: (objectApiName, records) => one(() => org.create(objectApiName, records)),
-      destroy: (objectApiName, ids) => one(() => org.destroy(objectApiName, ids)),
-      queryDeleted: (soql) => one(() => org.queryDeleted(soql)),
-      ...(bulkDestroy
-        ? {
-            bulkDestroy: async (...sent: Parameters<typeof bulkDestroy>) => {
-              let calls = 1;
-              try {
-                const answer = await bulkDestroy(...sent);
-                calls = answer.requests ?? 1;
-                return answer;
-              } finally {
-                used += calls;
-              }
-            },
-          }
-        : {}),
-      ...(ingestJobs ? { ingestJobs: countedJobs(ingestJobs, one) } : {}),
-    },
-    undelete: (ids) => one(() => undelete(ids)),
-    used: () => used,
-    add: (requests) => {
-      used += requests;
-    },
-  };
-}
-
-/**
  * Rewind an org to a checkpoint: see the module's comment.
  *
  * @returns What it did and what still differs, stopped part way included;
@@ -1957,6 +1871,8 @@ class Rewind {
   /** Whether it went through: the preview it acted on is then deleted too. */
   private ended = false;
   private readonly kept: KeptDescribes;
+  /** What comes back with the records it brings back, never sent. */
+  private readonly along: BroughtBackAlong;
   /** The org's objects, described once when a read needs them. */
   private global: Promise<unknown> | undefined;
   /** Per object of records that came back with a parent, the cascades of their own children. */
@@ -2082,6 +1998,7 @@ class Rewind {
       readerByStamp(compositeReader(this.org, this.signal), request.checkpoint.objects),
     );
     this.picked = request.objects !== undefined ? new Set(request.objects) : undefined;
+    this.along = new BroughtBackAlong(this.org);
   }
 
   private stopped(): boolean {
@@ -2160,6 +2077,7 @@ class Rewind {
           if (typeof row.Id !== 'string') continue;
           held.add(row.Id);
           if (comesBack) this.comesBack.add(row.Id);
+          if (cls === 'withParent') this.along.expects(row.Id);
         }
       }
       if (held.size > 0) acted.set(objectApiName, held);
@@ -2535,6 +2453,7 @@ class Rewind {
           undeleted: [],
           recreated: [],
           wentAlong: [],
+          cameBackAlong: [],
         },
         residual,
         unread,
@@ -2958,6 +2877,7 @@ class Rewind {
       // An object whose every record the bin no longer gave back, each made
       // again instead, brought nothing back: its records are counted made again.
       undeleted: parts.tally.undeleted.filter((object) => object.planned > 0),
+      ...(parts.tally.cameBackAlong.length > 0 ? { cameBackAlong: parts.tally.cameBackAlong } : {}),
       ...(parts.tally.recreated.length > 0 ? { recreated: parts.tally.recreated } : {}),
       ...((parts.carriers ?? []).length > 0 ? { carriers: parts.carriers } : {}),
       ...((parts.draftsLeft ?? []).length > 0 ? { draftsLeft: parts.draftsLeft } : {}),
@@ -4027,7 +3947,11 @@ class Rewind {
     // Read without the stop: a batch's children are named whole, or the batch is not sent.
     const children = compositeReader(this.org);
     const makesAgain = this.makesAgain();
-    for (const { objectApiName, count } of spool.objects) {
+    // What the org refused as not in the bin, of an object one further on may
+    // still bring records of back, is settled once every object went.
+    const waiting: Array<() => Promise<void>> = [];
+    const inOrder = emailsBeforeTheirTasks(spool.objects);
+    for (const [at, { objectApiName, count }] of inOrder.entries()) {
       if (tally.cancelled || this.stopped()) {
         tally.undelete({ ...emptyUndelete(objectApiName), planned: count, notReached: count });
         tally.cancelled = true;
@@ -4069,6 +3993,8 @@ class Rewind {
         const answeredGone = new Map<string, ChildRecord[]>();
         /** By key, the records the org refused to bring back, each with what was named under it. */
         const refused = new Map<string, { id: string; under: readonly ChildRecord[] }>();
+        /** Of the page, those that came back with a record sent before it. */
+        let cameBefore = 0;
         const call: UndeleteCall = async (batch) => {
           const { byParent, under } = await this.nameChildren(
             journal,
@@ -4082,7 +4008,13 @@ class Rewind {
           if (along.length > 0) await this.deps.alongside?.(along);
           const answer = await bringingBack(this.others, objectApiName, () => named(batch));
           const { org, notes } = this;
+          const back = answeredBack(answer, batch);
+          await this.nameTasksBack(journal, back, byParent, asCarriers);
           stamp(await undeleteStamps({ org, notes }, objectApiName, batch, byParent));
+          for (const [object, came] of this.along.countOf(under, back)) {
+            tally.undelete({ ...emptyUndelete(object), planned: came, undeleted: came });
+            tally.cameAlong(object, came);
+          }
           for (const id of answeredNotInBin(answer, batch)) {
             answeredGone.set(keyOf(id), under.get(keyOf(id)) ?? []);
           }
@@ -4091,38 +4023,85 @@ class Rewind {
           }
           return answer;
         };
-        // A record the org answers not in the bin though a read found it
-        // there came back with a parent since, or is no longer there.
-        const settled = await settleNotInBin(
-          this.org,
-          await undeleteRunDeletions({
-            org: this.org,
-            plan: [{ objectApiName, ids }],
-            undelete: call,
-            onRefused: (id, why) => tally.refusedWhole.add('undelete', objectApiName, id, why),
-            ...(this.signal ? { signal: this.signal } : {}),
-          }),
-          [{ objectApiName, ids }],
-          this.notes,
-        );
-        await this.notBroughtBack(journal, objectApiName, refused, settled.left);
-        const outcome = await this.settleGone(
-          objectApiName,
-          settled,
-          answeredGone,
-          tally,
-          remake,
-          makesAgain,
-        );
-        for (const object of outcome.objects) tally.undelete(object);
-        tally.leftBy('undelete', objectApiName, outcome.left);
-        if (outcome.wrote) {
+        const sent = await undeleteRunDeletions({
+          org: this.org,
+          plan: [{ objectApiName, ids }],
+          undelete: call,
+          onRefused: (id, why) => tally.refusedWhole.add('undelete', objectApiName, id, why),
+          onAlreadyBack: (id) => {
+            if (this.along.cameWith(id)) cameBefore++;
+          },
+          ...(this.signal ? { signal: this.signal } : {}),
+        });
+        const settle = async (): Promise<void> => {
+          // A record the org answers not in the bin though a read found it
+          // there came back with a parent since, or is no longer there.
+          const settled = await settleNotInBin(
+            this.org,
+            sent,
+            [{ objectApiName, ids }],
+            this.notes,
+          );
+          await this.notBroughtBack(journal, objectApiName, refused, settled.left);
+          const outcome = await this.settleGone(
+            objectApiName,
+            settled,
+            answeredGone,
+            tally,
+            remake,
+            makesAgain,
+          );
+          tally.cameAlong(objectApiName, cameBefore);
+          for (const object of outcome.objects) {
+            tally.undelete(countedAsBroughtBack(object, cameBefore));
+          }
+          tally.leftBy('undelete', objectApiName, outcome.left);
+        };
+        if (sent.wrote) {
           tally.wrote = true;
           await journal.wrote(this.clock.aheadMs());
         }
-        if (outcome.cancelled) tally.cancelled = true;
+        if (sent.cancelled) tally.cancelled = true;
+        const later = answeredGone.size > 0 ? inOrder.slice(at + 1) : [];
+        if (await this.bringsBack(later, objectApiName)) waiting.push(settle);
+        else await settle();
       }
     }
+    for (const settle of waiting) await settle();
+  }
+
+  /** Whether a record of one of `objects` comes back with records of `objectApiName`. */
+  private async bringsBack(
+    objects: ReadonlyArray<{ objectApiName: string }>,
+    objectApiName: string,
+  ): Promise<boolean> {
+    for (const parent of objects) {
+      const cascades = await this.cascadesUnder(parent.objectApiName);
+      if (cascades.some(({ child }) => child === objectApiName)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Name in the journal the tasks that came back with the emails of a batch,
+   * where the recycle bin had not told which task they name: beside the record
+   * of the batch each hangs from, in `byParent` too. Read once those records
+   * are back, a stop in between leaves them to the undo, which reads them too.
+   */
+  private async nameTasksBack(
+    journal: RewindJournal,
+    back: readonly string[],
+    byParent: Map<string, string[]>,
+    asCarriers: boolean,
+  ): Promise<void> {
+    const tasks = await this.along.tasksCameWith(back);
+    if (tasks.length === 0) return;
+    const ids = tasks.map(({ id }) => id);
+    this.along.names(ids);
+    for (const { id, root } of tasks) byParent.set(root, [...(byParent.get(root) ?? []), id]);
+    const parents = tasks.map(({ email, root }) => (asCarriers ? keyOf(email) : root));
+    await journal.withParent(TASK, ids, parents, { carriers: asCarriers });
+    if (asCarriers) for (const id of ids) this.carried.add(id);
   }
 
   /**
@@ -4401,6 +4380,7 @@ class Rewind {
     parents: readonly string[],
     asCarriers = false,
   ): Promise<{ byParent: Map<string, string[]>; under: Map<string, ChildRecord[]> }> {
+    this.along.begins();
     const byParent = new Map<string, string[]>();
     const under = new Map<string, ChildRecord[]>();
     const seen = new Set(parents.map(keyOf));
@@ -4418,6 +4398,19 @@ class Rewind {
     while (level.length > 0) {
       /** The records found at this level, per object: the parents of the next. */
       const next = new Map<string, string[]>();
+      const take = (child: string, id: string, parent: string, person = false): void => {
+        const key = keyOf(id);
+        const root = rootOf.get(keyOf(parent));
+        if (root === undefined || seen.has(key)) return;
+        seen.add(key);
+        rootOf.set(key, root);
+        byParent.set(root, [...(byParent.get(root) ?? []), id]);
+        if (person) return;
+        under.set(root, [...(under.get(root) ?? []), { objectApiName: child, id }]);
+        found.set(child, [...(found.get(child) ?? []), id]);
+        roots.set(child, [...(roots.get(child) ?? []), asCarriers ? keyOf(parent) : root]);
+        next.set(child, [...(next.get(child) ?? []), id]);
+      };
       for (const { objectApiName: parentObject, cascades: listed, ids } of level) {
         for (const list of idLists(ids, RECORDS_PER_CALL)) {
           const relations = listed.filter(({ child }) => !this.noBin.has(child));
@@ -4437,17 +4430,7 @@ class Rewind {
               const parent = row[field];
               if (typeof row.Id !== 'string' || typeof parent !== 'string') continue;
               if (filtersBinAfter(child) && row.IsDeleted !== true) continue;
-              const key = keyOf(row.Id);
-              const root = rootOf.get(keyOf(parent));
-              if (root === undefined || seen.has(key)) continue;
-              seen.add(key);
-              rootOf.set(key, root);
-              byParent.set(root, [...(byParent.get(root) ?? []), row.Id]);
-              if (persons && row[PERSON_ACCOUNT_FLAG] === true) continue;
-              under.set(root, [...(under.get(root) ?? []), { objectApiName: child, id: row.Id }]);
-              found.set(child, [...(found.get(child) ?? []), row.Id]);
-              roots.set(child, [...(roots.get(child) ?? []), asCarriers ? keyOf(parent) : root]);
-              next.set(child, [...(next.get(child) ?? []), row.Id]);
+              take(child, row.Id, parent, persons && row[PERSON_ACCOUNT_FLAG] === true);
             }
           });
           outcomes.forEach((outcome, index) => {
@@ -4469,12 +4452,20 @@ class Rewind {
           });
         }
       }
+      const emails = level.filter((each) => each.objectApiName === EMAIL_MESSAGE);
+      for (const { id, email } of await this.along.tasksOf(
+        emails.flatMap(({ ids }) => ids),
+        rootOf,
+      )) {
+        take(TASK, id, email);
+      }
       level = [];
       for (const [child, ids] of next) {
         level.push({ objectApiName: child, cascades: await this.cascadesUnder(child), ids });
       }
     }
     for (const [child, ids] of found) {
+      this.along.names(ids);
       await journal.withParent(child, ids, roots.get(child), { carriers: asCarriers });
     }
     if (asCarriers) for (const ids of byParent.values()) for (const id of ids) this.carried.add(id);

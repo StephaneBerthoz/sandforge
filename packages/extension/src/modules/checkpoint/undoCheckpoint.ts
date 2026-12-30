@@ -98,9 +98,9 @@ import {
   type SpooledUndoPlans,
 } from './rewindJournal.js';
 import { noteRewindUndone } from './rewindLedger.js';
+import { counted } from './rewindCalls.js';
 import {
   automationUnread,
-  counted,
   heldWhile,
   muteOfSteps,
   type MuteOfWrites,
@@ -120,6 +120,7 @@ import {
   undoPredatesRefusal,
 } from './undoPredates.js';
 import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
+import { heldResidual } from './undoHeld.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
 import { madeUnnamed, rewindUnderway } from './undoUnderway.js';
 
@@ -806,7 +807,10 @@ export async function undoCheckpoint(
     }
     if ('relit' in undone) return { undone: false, refusal: undone.relit };
     const outcome = undone;
-    const residual = await withUserNames(count.org, residualOf(outcome.residual, owners));
+    const residual = [
+      ...(await withUserNames(count.org, residualOf(outcome.residual, owners))),
+      ...heldResidual(outcome.held ?? []),
+    ];
     const status = statusOf(outcome, residual);
     const notes = [
       ...outcome.notes,

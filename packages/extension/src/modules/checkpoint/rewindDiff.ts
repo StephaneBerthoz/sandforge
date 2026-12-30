@@ -221,9 +221,12 @@ import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
+  EMAIL_MESSAGE,
+  TASK,
   accountKindOf,
   leftOutForAccountKind,
 } from '../../core/common/platformRecords.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import {
   fieldsGoneOf,
@@ -281,6 +284,7 @@ import {
   type PreCheck,
 } from './orgStreams.js';
 import { maskingEndOf, type MaskedAside, MASKING_CLOCK_MARGIN_MS } from './dataChangeMarks.js';
+import { EmailsDeletedWithTheirTask, wentWithAnEmail } from './emailTaskTogether.js';
 import type { OutsideParent } from './outsideWent.js';
 import { relationsOutside, type OutsideRelation } from './relationsOutside.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
@@ -713,6 +717,8 @@ interface DiffContext {
   activeFrom: number;
   /** By key, every record deleted since that the rewind brings back. */
   back: ReadonlyMap<string, ToBringBack>;
+  /** The email each task deleted since went with: what it comes back with. */
+  emails: EmailsDeletedWithTheirTask;
   /**
    * By key, the records the rewind brings back for a moment, then deletes
    * again (`carriersOf`): the top of what went with records it holds. They
@@ -965,7 +971,8 @@ function describedFirstOf(
  * account's contact; of a custom setting, the owner of a hierarchy's row or
  * the name of a list's, which tell a row to bring back from one made since
  * that holds it now (`rewindPlan`); of an event or a task, what tells the
- * copies and the series, which are not made again; and who last changed each
+ * copies and the series, which are not made again; of an email, the task it
+ * names, which is deleted and comes back with it; and who last changed each
  * record, when.
  * Never a field gone since: a read that names one is refused whole.
  */
@@ -994,8 +1001,9 @@ function changeReadFields(object: CheckpointObject, gone: ReadonlySet<string>): 
       if (field !== undefined && !gone.has(field.toLowerCase())) fields.push(field);
     }
   }
-  for (const calendar of calendarFlags(object.objectApiName)) {
-    const field = heldField(object.fields, calendar);
+  const task = object.objectApiName === EMAIL_MESSAGE ? [EMAIL_TASK_FIELD] : [];
+  for (const told of [...calendarFlags(object.objectApiName), ...task]) {
+    const field = heldField(object.fields, told);
     if (field !== undefined && !gone.has(field.toLowerCase())) fields.push(field);
   }
   return [...fields, ...WHO_COLUMNS];
@@ -1015,7 +1023,8 @@ function changeReadFields(object: CheckpointObject, gone: ReadonlySet<string>): 
  *
  * Read beside them, from the same reads, the records the checkpoint does not
  * hold deleted since (`gone`), which a record held may have gone with:
- * created since, or in the bin at the checkpoint and brought back since.
+ * created since, or in the bin at the checkpoint and brought back since. And
+ * the email each task went with, which no lookup of the task names.
  *
  * @throws {OrgReadStopped} When the run was stopped.
  */
@@ -1023,8 +1032,13 @@ async function toBringBackOf(
   context: Pick<DiffContext, 'input' | 't0s'>,
   objects: readonly CheckpointObject[],
   changes: ReadonlyMap<string, ObjectChanges>,
-): Promise<{ back: Map<string, ToBringBack>; gone: Map<string, ToBringBack> }> {
+): Promise<{
+  back: Map<string, ToBringBack>;
+  gone: Map<string, ToBringBack>;
+  emails: EmailsDeletedWithTheirTask;
+}> {
   const { folder, checkpoint } = context.input;
+  const emails = new EmailsDeletedWithTheirTask();
   const back = new Map<string, ToBringBack>();
   const gone = new Map<string, ToBringBack>();
   for (const { objectApiName, cascadeParents, restrictParents = [] } of objects) {
@@ -1054,6 +1068,7 @@ async function toBringBackOf(
         // Made again under a new Id: its old one stays in the bin, never
         // brought back over the record that stands for it.
         if (index.retired(row.Id)) continue;
+        emails.told(objectApiName, row);
         if (!index.has(row.Id)) {
           // In the bin at the checkpoint, brought back since and deleted
           // again: a record held may have gone with it.
@@ -1073,7 +1088,8 @@ async function toBringBackOf(
     for (const [key, record] of found) back.set(key, record);
     for (const [key, record] of created) gone.set(key, record);
   }
-  return { back, gone };
+  emails.linkIn(back, gone);
+  return { back, gone, emails };
 }
 
 /**
@@ -1248,7 +1264,8 @@ function wentWith(seeds: Iterable<string>, records: ReadonlyMap<string, ToBringB
  * nothing: what went with it stays, named (`strandedOf`). So does one stuck
  * in the bin, which `stuckOf` took out with what went with it. Nor is a
  * record a carrier whose second reaches a parent the rewind brings back:
- * that parent brings it back already.
+ * that parent brings it back already. Nor is an email created since carried
+ * for its task: no write moves the task off it, and it would go again with it.
  *
  * Each carrier, and what went with it between it and the records held — an
  * opportunity created since under an account created since, a task held
@@ -1268,8 +1285,14 @@ function carriersOf(
     record.parents.find((parent) => !seen.has(parent) && gone.get(parent)?.stamp === record.stamp);
   const reachesBack = (record: ToBringBack): boolean =>
     record.parents.some((parent) => back.get(parent)?.stamp === record.stamp);
+  const wentWithAnEmailSince = (record: ToBringBack): boolean =>
+    record.objectApiName === TASK &&
+    record.parents.some((parent) => {
+      const { objectApiName, stamp } = gone.get(parent) ?? {};
+      return objectApiName === EMAIL_MESSAGE && stamp === record.stamp;
+    });
   for (const record of [...back.values()]) {
-    if (reachesBack(record)) continue;
+    if (reachesBack(record) || wentWithAnEmailSince(record)) continue;
     const seen = new Set<string>();
     const chain: string[] = [];
     let at = goneWith(record, seen);
@@ -1360,7 +1383,8 @@ function strandedOf(
  * checkpoint is told by each one's key prefix; one whose prefix none gives is
  * not read, and its record is brought back on its own, as one whose parent
  * lives — the undelete's answer then says. A read that fails leaves its
- * records so too.
+ * records so too. A task deleted with an email, which no describe lists among
+ * what an email takes along, is told by the emails that name it.
  *
  * @throws {OrgReadStopped} When the run was stopped.
  */
@@ -1399,6 +1423,10 @@ async function parentsOutsideOf(
   };
 
   for (const [objectApiName, records] of alone) {
+    if (objectApiName === TASK && !held.has(EMAIL_MESSAGE.toLowerCase())) {
+      const went = await wentWithAnEmail(input.reader, records, input.signal);
+      for (const task of went) outside.add(task);
+    }
     const object = byName.get(objectApiName);
     const own = await described(objectApiName);
     if (!object || !own) continue;
@@ -1749,7 +1777,10 @@ async function diffObject(
       fields
         .map((field) => keyOf(row[field]))
         .filter((parent): parent is string => parent !== undefined && parent !== key);
-    const parentsOf = (row: OrgRow, key: string): string[] => keysOf(cascade, row, key);
+    const parentsOf = (row: OrgRow, key: string): string[] => [
+      ...keysOf(cascade, row, key),
+      ...context.emails.of(key),
+    ];
     // Deleted in the second a parent the rewind brings back was, through a
     // field whose parent's delete takes it along: it went with that parent —
     // one held, or a carrier, which the rewind brings back for a moment.
@@ -2898,7 +2929,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     return describing;
   };
 
-  const { back, gone } = await toBringBackOf({ input, t0s }, ordered, changes);
+  const { back, gone, emails } = await toBringBackOf({ input, t0s }, ordered, changes);
   // Told before anything leaves `back`, whose stamps tell what is stuck.
   const others = othersOf(back, access.userKey);
   const deleted = new Map([...gone, ...back]);
@@ -2973,6 +3004,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     t0s,
     activeFrom: tr - ACTIVE_WINDOW_MS,
     back,
+    emails,
     carriers,
     stranded,
     stuck,

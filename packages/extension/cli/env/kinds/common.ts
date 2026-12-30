@@ -120,6 +120,9 @@ export const idSchema = z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/)
 
 export const countSchema = z.number().int().nonnegative();
 
+/** Records of other objects a removal says beside its counts, and of which. */
+const besideSchema = z.object({ count: countSchema, objects: z.array(z.string()) }).optional();
+
 /** One object of a removal, as the removal brick answers it: `ForgeUndoObjectResult`. */
 export const removalObjectSchema = z.object({
   objectApiName: z.string().min(1),
@@ -134,11 +137,26 @@ export const removalObjectSchema = z.object({
   /** Those it took though someone else was the last to change them: absent as the counts above. */
   redatedByAutomation: z.object({ count: countSchema, users: z.array(idSchema) }).optional(),
   /** What went from under the ones kept as changed: absent when none did, or when it was not told. */
-  takenUnderKept: z.object({ count: countSchema, objects: z.array(z.string()) }).optional(),
+  takenUnderKept: besideSchema,
   keptDependents: countSchema,
   refused: countSchema,
   notVisible: countSchema.optional(),
+  /** Set with `notVisible` when the recycle bin could not be read: absent otherwise. */
+  binUnread: z.literal(true).optional(),
+  /** Those found nowhere, settled as gone at the reader's word: absent when none. */
+  acceptedGone: countSchema.optional(),
   notReached: countSchema.optional(),
+  /** What went with them that the run did not write, and what of its other parts did: absent when none. */
+  tookAlong: besideSchema,
+  cameAlong: besideSchema,
+  tookOfOtherParts: besideSchema,
+  takenUnderOtherParts: besideSchema,
+  /** Of those planned, the ones the platform made of the run's records: absent when none. */
+  platformCopies: countSchema.optional(),
+  /** The files attached to them that stay in the org: absent when none. */
+  filesLeft: z.object({ count: countSchema }).optional(),
+  /** The objects that went with them without being looked at; absent from a script that does not tell them. */
+  unchecked: z.array(z.string()).optional(),
   heldBy: z.array(z.string()),
   /** Of `keptDependents`, those kept as what hangs from them could not be read: absent when none. */
   heldUnread: countSchema.optional(),

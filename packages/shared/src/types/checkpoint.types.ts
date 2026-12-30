@@ -2236,12 +2236,12 @@ export interface RewindResult {
    */
   outsideWent?: Record<string, number>;
   /**
-   * An undo's alone: of what it brought back from the recycle bin, per
-   * object, the records that came back with a record it brought back, as
-   * they had gone to the bin with it in the rewind — counted in `undeleted`,
-   * never brought back on their own: a contact created since with the
-   * account created since it hangs from. Absent when there is none, and from
-   * the undo of a rewind whose journal did not name them.
+   * Of what it brought back from the recycle bin, per object, the records
+   * that came back with a record it brought back — counted in `undeleted`,
+   * never brought back on their own: of a rewind, a contact deleted since
+   * with its account, the task of an email with the email; of an undo, what
+   * had gone to the bin with a record in the rewind. Absent when there is
+   * none, and from the undo of a rewind whose journal did not name them.
    */
   cameBackAlong?: Array<{ objectApiName: string; count: number }>;
   /** What still differs once it read the org again. */

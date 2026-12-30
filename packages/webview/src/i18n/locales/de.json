@@ -13833,6 +13833,11 @@
         "failure": "Das Rückgängigmachen des letzten Zurücksetzens von {{org}} endete, bevor es fertig war: Was es getan hat, ist unten aufgeführt.",
         "cancelled": "Mittendrin gestoppt: Machen Sie das Zurücksetzen in der Liste der Prüfpunkte erneut rückgängig, um fertig zu werden; es fährt dort fort, wo es gestoppt wurde.",
         "cancelledNothing": "Gestoppt, bevor etwas geschrieben wurde: {{org}} ist so, wie das Zurücksetzen sie hinterlassen hat, und das Zurücksetzen kann noch rückgängig gemacht werden.",
+        "held": {
+          "title": "In {{org}} gelassen, wegen dessen, was an ihnen hängt",
+          "line_one": "{{object}}: {{formatted}} Datensatz, den das Zurücksetzen zurückgeholt oder neu erstellt hat, nicht gelöscht",
+          "line_other": "{{object}}: {{formatted}} Datensätze, die das Zurücksetzen zurückgeholt oder neu erstellt hat, nicht gelöscht"
+        },
         "undeletedTitle": "Was das Zurücksetzen gelöscht hat, aus dem Papierkorb von {{org}} zurückgeholt",
         "restoredTitle": "Was das Zurücksetzen überschrieben hat, mit seinen vorherigen Werten in {{org}}",
         "restoredLine": "{{object}}: {{restored}} von {{planned}} haben ihre Werte von vor dem Zurücksetzen zurück",
@@ -15948,6 +15953,9 @@
       "deletedBeforeMasking": "Im Papierkorb gelassen: gelöscht, bevor DataOps seit dem Prüfpunkt Felder seines Objekts maskierte, oder mit einem solchen Datensatz; er käme mit den Werten zurück, die die Maskierung nie gelesen hat. Nicht neu angelegt. Ein Zurücksetzen mit „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ angehakt holt ihn zurück; der Schritt Zurücksetzen einer Pipeline schreibt keinen maskierten Wert zurück: Lassen Sie ihn auf einen nach der Maskierung erstellten Prüfpunkt zurücksetzen.",
       "outsideNotAccepted": "Behalten: Seitdem erstellte Datensätze außerhalb des Prüfpunkts hängen an ihm, und ihre Löschung wurde nicht akzeptiert.",
       "holdsLeft": "Behalten: Ein Datensatz, den das Zurücksetzen gelassen hat, hängt an ihm: Seine Löschung würde ihn mitlöschen, oder Salesforce verweigert sie, solange dieser Datensatz da ist.",
+      "heldOnUndo": "Behalten: Seit dem Zurücksetzen geänderte oder hinzugefügte Datensätze hängen an ihnen ({{names}}), und Rückgängigmachen löscht keinen davon.",
+      "heldByRefusedOnUndo": "Behalten: Sie gehören zu Datensätzen, deren Löschung die Org abgelehnt hat ({{names}}).",
+      "heldUnreadOnUndo": "Behalten: Was an ihnen hängt, konnte nicht gelesen werden, deshalb hat Rückgängigmachen sie nicht gelöscht.",
       "noUndoNotAccepted": "Behalten: Rückgängigmachen könnte ihn, einmal allein gelöscht, nicht zurückholen, und das wurde nicht akzeptiert.",
       "beforeParentNotAccepted": "Behalten: Rückgängigmachen könnte ihn nicht zurückholen, wenn er vor einem Datensatz gelöscht wird, auf den er verweist und den das Zurücksetzen danach löscht, und das wurde nicht akzeptiert.",
       "contactKept": "Behalten: die Beziehung eines seitdem erstellten Kontakts zu seinem eigenen Account, die Salesforce nur mit dem Kontakt löscht, und das Zurücksetzen hat den Kontakt gelassen.",

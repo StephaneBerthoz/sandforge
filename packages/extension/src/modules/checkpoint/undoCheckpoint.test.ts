@@ -592,6 +592,31 @@ describe('undoCheckpoint: refused in part by the org', () => {
     );
     expect((await lastRewindOf(r))?.undoneAt).toBeDefined();
   });
+
+  it('names among what differs the account it kept for a contact added under it since the rewind', async () => {
+    const r = await rewound();
+    clock += 120_000;
+    r.org.add('Contact', { Id: contact(9), LastName: 'Added', AccountId: account(2) }, COLLEAGUE);
+
+    const result = resultOf(await undone(r));
+
+    expect(result.status).toBe('partial');
+    expect(result.deleted.find(({ objectApiName }) => objectApiName === 'Account')).toMatchObject({
+      keptDependents: 1,
+      heldBy: ['Contact'],
+    });
+    expect(result.residual).toEqual([
+      {
+        objectApiName: 'Account',
+        reason: 'kept',
+        count: 1,
+        ids: [account(2)],
+        message:
+          'Kept: records changed or added since the rewind hang from them (Contact), and Undo ' +
+          'deletes none of those.',
+      },
+    ]);
+  });
 });
 
 describe('undoCheckpoint: what it refuses before it writes', () => {

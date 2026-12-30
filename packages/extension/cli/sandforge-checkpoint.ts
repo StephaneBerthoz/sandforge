@@ -176,7 +176,8 @@ import {
 } from '../src/modules/checkpoint/takeCheckpoint.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
-import { leadingReason, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { undoLeftLines } from './removal/undoLeftLines.js';
 import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
@@ -740,7 +741,9 @@ JSON (--json), one value on stdout:
                      reason refused, with message: a value of the checkpoint the org no longer
                      takes among them, the record's other values given back; undo.cannot's reason
                      deletedBeforeParent: deleted before a record they point at, which the
-                     rewind deleted next; carriers, of what it brought back and deleted, the
+                     rewind deleted next; broughtBack counts what came back with a record it
+                     brought back, a contact with its account or a task with its email, which
+                     result.cameBackAlong counts alone; carriers, of what it brought back and deleted, the
                      records brought back for a moment;
                      typedSinceStop?: [{object, count}], of a rewind stopped part way and taken
                      up, the records it had given back that someone changed in between: what they
@@ -768,7 +771,10 @@ JSON (--json), one value on stdout:
                      left out where the org does not say, or an undo dated it since; and
                      redatedByAutomation, what it undid that a user it reads as the org's
                      automation changed then; the users of both named in result.userNames;
-                     typedSinceStop, the records that hold what was typed so
+                     typedSinceStop, the records that hold what was typed so;
+                     residual's reason kept, with message: what it left in the org for the
+                     records that hang from it, or as they could not be read; result.deleted
+                     counts every record it left, each under why
   delete             {deleted: [id], kept: [id], replaysInPlace?}: replaysInPlace, as replays
                      lists them, those of the checkpoints deleted that left records in their org
   replay             {command, action, dryRun, checkpoint: {id, name, organizationId, takenAt,
@@ -3677,7 +3683,10 @@ export function rewindLines(
       `at '${checkpoint.name}': read again, nothing differs among them.`;
   }
   const tallies = talliesOf(result);
-  const cameBack = sumOf(result.undeleted, (o) => o.alreadyBack);
+  // Back with a record it brought back, or back already: never sent themselves.
+  const cameBack =
+    sumOf(result.undeleted, (o) => o.alreadyBack) +
+    sumOf(result.cameBackAlong ?? [], (o) => o.count);
   const lines = [head[result.status]];
   if (scope !== undefined) {
     const { objects, records } = scope.notRewound;
@@ -4025,15 +4034,10 @@ function followingLines(
       );
     }
   }
-  // An undo names no residual for what the org refused it: its bricks say why.
+  // An undo names no residual for what the org refused it, nor for what it did
+  // not reach or could not see: its bricks say why.
   if (act === 'undo') {
-    for (const object of [...result.deleted, ...result.restored, ...result.undeleted]) {
-      if (object.refused === 0) continue;
-      lines.push(
-        `  ${object.objectApiName} ${count(object.refused)} — refused: ` +
-          `${leadingReason(object.reasons) ?? 'the org gave no reason'}`,
-      );
-    }
+    lines.push(...undoLeftLines(result));
     for (const value of result.restored.flatMap((object) => object.valuesRefused ?? [])) {
       lines.push(`  not taken — ${valueRefusedOn(value)}`);
     }

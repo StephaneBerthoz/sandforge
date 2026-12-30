@@ -13,6 +13,11 @@ import {
 } from './rewindOrg.js';
 import { heldInPlaceReason } from './rewindPlan.js';
 import { EMAIL_WITHOUT_ADDRESS_WORDS, RELATION_NOT_REMADE_WORDS } from './rewindPlatformRecords.js';
+import {
+  HELD_UNREAD_ON_UNDO_WORDS,
+  heldByRefusedOnUndoWords,
+  heldOnUndoWords,
+} from './undoHeld.js';
 
 /** What the org runs as a record is made: `names`, or not read. */
 const unasked = (objectApiName: string, names: readonly string[]) =>
@@ -51,6 +56,9 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
   [unasked('Order', []), 'notAskedStatusUnread', { org: 'Maple UAT' }],
   [RELATION_NOT_REMADE_WORDS, 'relationNotRemade', {}],
   [EMAIL_WITHOUT_ADDRESS_WORDS, 'emailWithoutAddress', {}],
+  [heldOnUndoWords(['Case', 'Task']), 'heldOnUndo', { names: 'Case, Task' }],
+  [heldByRefusedOnUndoWords(['Order']), 'heldByRefusedOnUndo', { names: 'Order' }],
+  [HELD_UNREAD_ON_UNDO_WORDS, 'heldUnreadOnUndo', {}],
   [USER_LINK_WORDS, 'userLink', {}],
   [SHARE_TYPE_WORDS, 'shareType', {}],
 ];

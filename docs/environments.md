@@ -1135,6 +1135,7 @@ contacts: run 2 (replace)
 contacts: verifying run 2
 
   contacts removal of run 1: exit 0, destroyed  Contact 5 deleted
+      Contact: 1 gone already
   accounts removal of run 1: exit 0, destroyed  Account 3 deleted
   accounts run 2: exit 0, applied  Account 4 created
   contacts run 2: exit 0, applied  Contact 6 created

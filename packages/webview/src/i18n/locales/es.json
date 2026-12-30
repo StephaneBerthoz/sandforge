@@ -13833,6 +13833,11 @@
         "failure": "Deshacer el último retroceso de {{org}} terminó antes de acabar: lo que hizo se indica abajo.",
         "cancelled": "Detenido a medias: deshaga de nuevo el retroceso desde la lista de puntos de control para terminar; retoma donde se detuvo.",
         "cancelledNothing": "Detenido antes de escribir nada: {{org}} está como lo dejó el retroceso, y el retroceso aún se puede deshacer.",
+        "held": {
+          "title": "Dejados en {{org}}, por lo que depende de ellos",
+          "line_one": "{{object}}: {{formatted}} registro que el retroceso recuperó o creó de nuevo, no eliminado",
+          "line_other": "{{object}}: {{formatted}} registros que el retroceso recuperó o creó de nuevo, no eliminados"
+        },
         "undeletedTitle": "Lo que el retroceso eliminó, recuperado de la papelera de {{org}}",
         "restoredTitle": "Lo que el retroceso sobrescribió, con sus valores de antes en {{org}}",
         "restoredLine": "{{object}}: {{restored}} de {{planned}} recuperaron sus valores de antes del retroceso",
@@ -15948,6 +15953,9 @@
       "deletedBeforeMasking": "Se deja en la papelera: eliminado antes de que DataOps enmascarara campos de su objeto desde el punto de control, o con un registro así, volvería con los valores que el enmascaramiento nunca leyó. No se crea de nuevo. Un retroceso con «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» marcado lo recupera; el paso Retroceso de un pipeline no devuelve ningún valor enmascarado: haga que retroceda a un punto de control tomado después del enmascaramiento.",
       "outsideNotAccepted": "Se mantiene: de él dependen registros fuera del punto de control creados desde entonces, y no se aceptó su eliminación.",
       "holdsLeft": "Se mantiene: de él depende un registro que el retroceso dejó: se eliminaría con él, o Salesforce rechaza la eliminación mientras ese registro siga ahí.",
+      "heldOnUndo": "Se mantienen: de ellos dependen registros modificados o añadidos desde el retroceso ({{names}}), y Deshacer no elimina ninguno de esos.",
+      "heldByRefusedOnUndo": "Se mantienen: van con registros que la org no quiso eliminar ({{names}}).",
+      "heldUnreadOnUndo": "Se mantienen: no se pudo leer lo que depende de ellos, así que Deshacer no los eliminó.",
       "noUndoNotAccepted": "Se mantiene: Deshacer no podría recuperarlo una vez eliminado por sí solo, y eso no se aceptó.",
       "beforeParentNotAccepted": "Se mantiene: Deshacer no podría recuperarlo una vez eliminado antes que un registro al que apunta y que el retroceso elimina después, y eso no se aceptó.",
       "contactKept": "Se mantiene: la relación de un contacto creado desde entonces con su propia cuenta, que Salesforce solo elimina con el contacto, y el retroceso dejó el contacto.",

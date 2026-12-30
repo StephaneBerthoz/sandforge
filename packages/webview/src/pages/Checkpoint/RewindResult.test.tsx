@@ -914,6 +914,48 @@ describe('RewindResult', () => {
     expect(screen.queryByRole('button', { name: 'Rewind again' })).toBeNull();
   });
 
+  it('says what an undo kept in the org for what hangs from it, and why, never as what the rewind kept', () => {
+    renderResult(
+      rewindResult({
+        status: 'partial',
+        deleted: [
+          deletedObject('EmailMessage', { planned: 1, keptDependents: 1, heldBy: ['Task'] }),
+          deletedObject('Account', { planned: 1, keptChanged: 1 }),
+        ],
+        restored: [],
+        undeleted: [],
+        residual: [
+          {
+            objectApiName: 'EmailMessage',
+            reason: 'kept',
+            count: 1,
+            ids: ['02s000000000001AAA'],
+            message:
+              'Kept: records changed or added since the rewind hang from them (Task), and Undo ' +
+              'deletes none of those.',
+          },
+        ],
+      }),
+      'undo',
+    );
+
+    // Not "except 1 record changed": what it kept for the task is said with it.
+    expect(headline()).toBe(
+      'DEV-SB is back as it was before its last rewind, except what is listed below.',
+    );
+    const kept = screen.getByTestId('checkpoint-result-residual-kept');
+    expect(within(kept).getByRole('heading').textContent).toBe(
+      'Left in DEV-SB, for what hangs from them',
+    );
+    expect(screen.getByTestId('checkpoint-result-residual-kept-EmailMessage').textContent).toBe(
+      'EmailMessage: 1 record the rewind brought back or made again, not deletedKept: records ' +
+        'changed or added since the rewind hang from them (Task), and Undo deletes none of those.',
+    );
+    expect(screen.getByTestId('forge-removal-result-EmailMessage').textContent).toBe(
+      'EmailMessage: 1 kept, records of Task that stay depend on it',
+    );
+  });
+
   it('says what an undo left as changed since the rewind', () => {
     renderResult(
       rewindResult({

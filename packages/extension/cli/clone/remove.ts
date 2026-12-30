@@ -33,7 +33,6 @@ import { elapsedSince } from '../elapsedSince.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { DONE_EXIT, dryRunExit, endWith } from '../exitCodes.js';
 import type {
-  ForgeRemovalFilesLeft,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeRelationsGivenBack,
@@ -191,12 +190,7 @@ import {
   summarySweepTies,
   type RunInParts,
 } from '../removal/sweepCli.js';
-import {
-  changedRuleLines,
-  keptAsChangedWords,
-  keptForThoseThatStay,
-  keptLines,
-} from '../removal/keptWords.js';
+import { changedRuleLines, keptLines } from '../removal/keptWords.js';
 import { heldByAutomationNotes, heldCounted, previewObjectLines } from '../removal/previewWords.js';
 import { previewStaysLine, sweepListLeaves, sweepListStaysLine } from '../removal/previewStays.js';
 import { givenBackHere } from '../removal/givenBackHere.js';
@@ -212,6 +206,7 @@ import {
 } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
+import { filesLeftLine, removalCounts, uncheckedLines } from '../removal/removalCounts.js';
 import { ACCEPT_NOT_VISIBLE, type RemoveArgs, parseRemoveArgs } from './args.js';
 import { saidLine, saidThrown } from '../saidLine.js';
 import { removalStop, removalUnconfirmed } from '../stagingGate.js';
@@ -558,30 +553,6 @@ export function quoteCopiesLines(plan: readonly ForgeRunObjectRecords[]): string
   ];
 }
 
-/** What became of one object's records in a removal: the counts that are not zero. */
-function removalCounts(object: ForgeUndoObjectResult): string {
-  return [
-    object.deleted > 0 ? `${object.deleted} deleted` : '',
-    object.alreadyGone > 0 ? `${object.alreadyGone} already gone` : '',
-    (object.notVisible ?? 0) > 0
-      ? `${object.notVisible} not visible to this user (${
-          object.binUnread
-            ? 'not found, and the recycle bin could not be read'
-            : 'neither found nor in the recycle bin'
-        })`
-      : '',
-    (object.acceptedGone ?? 0) > 0
-      ? `${object.acceptedGone} found nowhere, settled as gone at your word (${ACCEPT_NOT_VISIBLE})`
-      : '',
-    ...keptAsChangedWords(object),
-    keptForThoseThatStay(object),
-    object.refused > 0 ? `${object.refused} refused` : '',
-    (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-
 /**
  * What settles the records of the run a removal found neither in the org nor
  * in its recycle bin, which count as left until then: an object that skips
@@ -626,18 +597,6 @@ function notVisibleLines(
 }
 
 /**
- * The files attached to an object's records the removal deleted, which stay in
- * the org: the run did not create them, and the removal leaves them there.
- */
-function filesLeftLine(files: ForgeRemovalFilesLeft): string {
-  const more = files.count > files.names.length ? ', …' : '';
-  return (
-    `${files.count} file(s) attached to them stay in the org, as the run did not create them: ` +
-    `${files.names.join(', ')}${more}`
-  );
-}
-
-/**
  * What a removal did, as the Frozen command says it: how it ended, then per
  * object what became of its records — deleted, already gone, kept as changed
  * since the run, kept for the records that stay and which, refused — with the
@@ -662,9 +621,7 @@ export function removalLines(
       ...reasonLines(o.reasons),
       ...(o.filesLeft && o.filesLeft.count > 0 ? [`      ${filesLeftLine(o.filesLeft)}`] : []),
     ]),
-    ...(unchecked.length > 0
-      ? [`not checked, deleted with their parent: ${unchecked.join(', ')}`]
-      : []),
+    ...uncheckedLines(unchecked),
     // Records a call of the run may have written before its answer was lost:
     // no id of theirs is known, and nothing here reaches them.
     ...(mayHaveBeenWritten > 0

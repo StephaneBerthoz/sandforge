@@ -2703,6 +2703,69 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(
       undoLines('DEV-SB', checkpoint, resultOf({ undeleted: [back('Account', 1)] })),
     ).toContain('  brought back 1 record(s) the rewind deleted');
+    // A rewind says so too: an email deleted by hand, and the task that came back with it.
+    expect(
+      rewindLines(
+        'DEV-SB',
+        checkpoint,
+        resultOf({
+          undeleted: [back('EmailMessage', 1), back('Task', 1)],
+          cameBackAlong: [{ objectApiName: 'Task', count: 1 }],
+        }),
+      ),
+    ).toContain(
+      '  brought back 1 record(s) deleted since the checkpoint, with their original Ids, and 1 ' +
+        'that came back with them',
+    );
+  });
+
+  it('says why an undo that kept all it was to send to the recycle bin did nothing', () => {
+    const message =
+      'Kept: records changed or added since the rewind hang from them (Task), and Undo deletes ' +
+      'none of those.';
+    const result = resultOf({
+      status: 'failure',
+      deleted: [
+        {
+          objectApiName: 'EmailMessage',
+          planned: 1,
+          deleted: 0,
+          alreadyGone: 0,
+          keptChanged: 0,
+          keptDependents: 1,
+          refused: 0,
+          heldBy: ['Task'],
+          unchecked: [],
+          reasons: [],
+        },
+      ],
+      restored: [],
+      undeleted: [],
+      residual: [
+        {
+          objectApiName: 'EmailMessage',
+          reason: 'kept',
+          count: 1,
+          ids: ['02s000000000001AAA'],
+          message,
+        },
+      ],
+    });
+
+    expect(undoLines('DEV-SB', checkpoint, result)).toEqual([
+      "Nothing of the undo of DEV-SB's rewind went through: its reasons are said below.",
+      `  EmailMessage 1 — ${message}`,
+      '  sent 40 API requests to the org; 14,860 left today',
+    ]);
+    expect(resultJson('undo', 'DEV-SB', checkpoint, result).residual).toEqual([
+      {
+        object: 'EmailMessage',
+        reason: 'kept',
+        count: 1,
+        ids: ['02s000000000001AAA'],
+        message,
+      },
+    ]);
   });
 
   it('says, before an undo asks, that what went with a record it brings back comes back with it', () => {

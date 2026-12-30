@@ -144,12 +144,8 @@ import {
   tookAlongLines,
   type SweepClassArgs,
 } from './sandforge-clone.js';
-import {
-  changedRuleLines,
-  keptAsChangedWords,
-  keptForThoseThatStay,
-  keptLines,
-} from './removal/keptWords.js';
+import { changedRuleLines, keptLines } from './removal/keptWords.js';
+import { filesLeftLine, removalCounts, uncheckedLines } from './removal/removalCounts.js';
 import {
   heldByAutomationNotes,
   PREVIEW_UNREAD,
@@ -1469,35 +1465,6 @@ export function removalAsks(records: LoadRecords, steps?: ForgeRemovalSteps): bo
   return records.recorded && (recordsToTake(records) > 0 || (steps?.delete ?? []).length > 0);
 }
 
-/** What became of one object's records in a removal, the counts that are not zero. */
-function removalCounts(object: ForgeUndoObjectResult, words: FrozenWords): string {
-  return [
-    object.deleted > 0 ? `${object.deleted} deleted` : '',
-    object.alreadyGone > 0 ? `${object.alreadyGone} already gone` : '',
-    ...keptAsChangedWords(object, words.run),
-    keptForThoseThatStay(object),
-    object.refused > 0 ? `${object.refused} refused` : '',
-    (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-
-/**
- * The files attached to an object's records the removal deleted, which stay in
- * the org: the load did not create them, and the removal leaves them there.
- */
-function filesLeftLine(
-  files: { count: number; names: string[] },
-  words: FrozenWords = DATASET_WORDS,
-): string {
-  const more = files.count > files.names.length ? ', …' : '';
-  return (
-    `${files.count} file(s) attached to them stay in the org, as the ${words.run} did not ` +
-    `create them: ${files.names.join(', ')}${more}`
-  );
-}
-
 /**
  * How far discovery reached, and whether it stopped short. The objects can
  * outnumber the cap — each parent a record reached cannot be written without
@@ -2796,19 +2763,17 @@ export function messageLines(
                 (r.leftBy ? ` — of what the removal of ${r.leftBy} left` : ''),
             ]),
         ...r.objects.flatMap((o) => [
-          `  ${o.objectApiName}: ${removalCounts(o, words) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
+          `  ${o.objectApiName}: ${removalCounts(o, words.run) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
           ...keptLines(o, namedIn(r.userNames), 'went', words.run),
           // What went with them that the load never wrote: made by hand since,
           // or with its records, by the target's automation as it wrote.
           ...tookAlongLines(o, along),
           ...reasonLines(o.reasons),
           ...(o.filesLeft && o.filesLeft.count > 0
-            ? [`      ${filesLeftLine(o.filesLeft, words)}`]
+            ? [`      ${filesLeftLine(o.filesLeft, words.run)}`]
             : []),
         ]),
-        ...(unchecked.length > 0
-          ? [`not checked, deleted with their parent: ${unchecked.join(', ')}`]
-          : []),
+        ...uncheckedLines(unchecked),
         // Never sent to be deleted, and never counted refused.
         ...keptByThePlatformLine(r.keptByThePlatform),
         // What kept records of the load for records that stay, or for some the

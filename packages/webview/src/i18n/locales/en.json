@@ -13833,6 +13833,11 @@
         "failure": "The undo of the last rewind of {{org}} ended before it was through: what it did is listed below.",
         "cancelled": "Stopped part way: undo the rewind again from the list of checkpoints to finish; it takes up from where it stopped.",
         "cancelledNothing": "Stopped before it wrote anything: {{org}} is as the rewind left it, and the rewind can still be undone.",
+        "held": {
+          "title": "Left in {{org}}, for what hangs from them",
+          "line_one": "{{object}}: {{formatted}} record the rewind brought back or made again, not deleted",
+          "line_other": "{{object}}: {{formatted}} records the rewind brought back or made again, not deleted"
+        },
         "undeletedTitle": "What the rewind deleted, brought back from the recycle bin of {{org}}",
         "restoredTitle": "What the rewind wrote over, given back its values from before in {{org}}",
         "restoredLine": "{{object}}: {{restored}} of {{planned}} given back their values from before the rewind",
@@ -15948,6 +15953,9 @@
       "deletedBeforeMasking": "Left in the recycle bin: deleted before DataOps masked fields of its object since the checkpoint, or with such a record, it would come back with the values the masking never read. Not made again. A rewind with “Give back the values from before the masking, unmasking the org” ticked brings it back; a pipeline's Rewind step gives no masked value back: have it rewind to a checkpoint taken after the masking.",
       "outsideNotAccepted": "Kept: records outside the checkpoint created since hang from it, and their deletion was not accepted.",
       "holdsLeft": "Kept: a record the rewind left hangs from it: its deletion would delete that record too, or Salesforce refuses it while that record is there.",
+      "heldOnUndo": "Kept: records changed or added since the rewind hang from them ({{names}}), and Undo deletes none of those.",
+      "heldByRefusedOnUndo": "Kept: they go with records the org refused to delete ({{names}}).",
+      "heldUnreadOnUndo": "Kept: what hangs from them could not be read, so Undo did not delete them.",
       "noUndoNotAccepted": "Kept: Undo couldn't bring it back once deleted on its own, and that was not accepted.",
       "beforeParentNotAccepted": "Kept: Undo couldn't bring it back once deleted before a record it points at, which the rewind deletes next, and that was not accepted.",
       "contactKept": "Kept: the relation of a contact made since to its own account, which Salesforce deletes only with the contact, and the rewind left the contact.",

@@ -697,24 +697,25 @@ export function removalPlan(summary: RunSummary): ForgeRunObjectRecords[] {
  * duplicate record sets the target's duplicate rules made of the run's
  * records, which the run never wrote, said so. Empty when there were none.
  * Exported so it can be tested.
+ *
+ * @param of - What wrote the records, as the command calls it.
  */
-export function platformCopiesWords(object: {
-  objectApiName?: string;
-  planned: number;
-  platformCopies?: number;
-}): string {
+export function platformCopiesWords(
+  object: { objectApiName?: string; planned: number; platformCopies?: number },
+  of = 'run',
+): string {
   const copies = object.platformCopies ?? 0;
   if (copies <= 0) return '';
   const wrote = object.planned - copies;
   if (object.objectApiName === DUPLICATE_SET_OBJECT) {
     return (
-      ` (${wrote > 0 ? `${wrote} the run wrote, and ` : ''}${copies} the target's duplicate ` +
-      "rules made of the run's records)"
+      ` (${wrote > 0 ? `${wrote} the ${of} wrote, and ` : ''}${copies} the target's duplicate ` +
+      `rules made of the ${of}'s records)`
     );
   }
   return (
-    ` (${wrote} the run wrote, and ${copies} the platform copied between the ` +
-    'quote the run synced and its opportunity)'
+    ` (${wrote} the ${of} wrote, and ${copies} the platform copied between the ` +
+    `quote the ${of} synced and its opportunity)`
   );
 }
 

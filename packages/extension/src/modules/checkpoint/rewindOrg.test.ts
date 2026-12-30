@@ -57,10 +57,10 @@ import { latestRewindOf, rewindDirOf } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { readRewindJournal } from './rewindJournal.js';
 import { NOT_REMADE_ALONE_WORDS, NOT_REMADE_WORDS } from './notRemade.js';
+import { counted } from './rewindCalls.js';
 import {
   REWIND_RESIDUAL_IDS,
   RewindStopped,
-  counted,
   inRewindWords,
   rewindOrgOf,
   type RewindOutcome,
@@ -126,7 +126,12 @@ describe('rewindOrg, on the memory org', () => {
     expect(t.org.inBin('Contact').map((row) => row.Id)).toEqual([contact(4)]);
     expect(
       result.undeleted.map(({ objectApiName, undeleted }) => [objectApiName, undeleted]),
-    ).toEqual([['Account', 1]]);
+    ).toEqual([
+      ['Contact', 2],
+      ['Account', 1],
+    ]);
+    // Its contacts came back with the account, never sent: brought back all the same.
+    expect(result.cameBackAlong).toEqual([{ objectApiName: 'Contact', count: 2 }]);
     // What it gave back is what the preview counted to give back: the account
     // renamed since. The account it brought back, edited before it was
     // deleted, and the contacts that came back with it were given their
@@ -516,7 +521,9 @@ describe('rewindOrg: the second pass and the verify', () => {
     ]);
     expect(result.undeleted).toEqual([
       expect.objectContaining({ objectApiName: 'Account', planned: 1, undeleted: 1, refused: 0 }),
+      expect.objectContaining({ objectApiName: 'Contact', planned: 2, undeleted: 2, refused: 0 }),
     ]);
+    expect(result.cameBackAlong).toEqual([{ objectApiName: 'Contact', count: 2 }]);
     // What the first pass could not bring back, nor give its values, and the
     // second brought back and gave them, is counted brought back: the give-back
     // says the account renamed since alone, as the preview does.

@@ -799,25 +799,37 @@ export interface BroughtBackObject {
   records: number;
   /** Child relationships it deletes along: the children that come back with each batch. */
   cascades: number;
+  /** Emails, whose task comes back with each: what names it is read with every batch. */
+  emails?: boolean;
 }
+
+/**
+ * The reads that tell which tasks come back with a batch of emails
+ * (`emailTaskTogether.ts`): the task each email in the bin names, then those
+ * of these the bin holds, or, where a deleted email no longer tells it, the
+ * task each names once back.
+ */
+const EMAIL_TASK_READS = 2;
 
 /**
  * What a rewind's bring back costs (`rewindOrg`): per batch of 200 of an
  * object, the undelete's own three requests, the children the recycle bin
  * holds of the batch read through each of the relationships they come back
  * through before it goes, five reads a call, and what the undelete left on
- * its records read back.
+ * its records read back; of emails, what names the tasks that come back with
+ * them.
  */
 export function bringBackCost(objects: readonly BroughtBackObject[]): Cost {
   return sum(
     ...objects
       .filter((object) => object.records > 0)
-      .map(({ records, cascades }) => {
+      .map(({ records, cascades, emails }) => {
         const batchCount = batches(records);
         return sum(
           undeleteCost([records]),
           calls(batchCount * callsFor(cascades, QUERIES_PER_COMPOSITE), SECONDS_PER_SMALL_CALL),
           calls(batchCount * REWIND_UNDELETE_STAMPS_PER_BATCH, SECONDS_PER_READ),
+          calls(emails === true ? batchCount * EMAIL_TASK_READS : 0, SECONDS_PER_READ),
         );
       }),
   );
@@ -972,11 +984,19 @@ export function restoreCost(records: number, fields: readonly string[]): Cost {
  * checkpoint that come back with a parent, what the bin holds is read as it
  * is found, and not counted.
  */
-function cameBackUnderCost(records: number, cascades: number, topBatches: number): Cost {
+function cameBackUnderCost(
+  records: number,
+  cascades: number,
+  topBatches: number,
+  emails: boolean,
+): Cost {
   if (records === 0 || topBatches === 0) return NOTHING;
-  return calls(
-    (topBatches + batches(records)) * callsFor(cascades, QUERIES_PER_COMPOSITE),
-    SECONDS_PER_SMALL_CALL,
+  return sum(
+    calls(
+      (topBatches + batches(records)) * callsFor(cascades, QUERIES_PER_COMPOSITE),
+      SECONDS_PER_SMALL_CALL,
+    ),
+    calls(emails ? (topBatches + batches(records)) * EMAIL_TASK_READS : 0, SECONDS_PER_READ),
   );
 }
 
@@ -2203,6 +2223,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       objects.map((object) => ({
         records: sentBack(object),
         cascades: relationships(object.objectApiName).cascades,
+        emails: object.objectApiName === EMAIL_MESSAGE,
       })),
     ),
     ...objects.map((object) =>
@@ -2210,6 +2231,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
         object.toBringBack.withParent,
         relationships(object.objectApiName).cascades,
         topBatches,
+        object.objectApiName === EMAIL_MESSAGE,
       ),
     ),
     ...objects.map((object) => {

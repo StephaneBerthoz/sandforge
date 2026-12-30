@@ -1389,6 +1389,11 @@ export class MemoryRemovalOrg implements RemovalOrg {
           }
         }
       }
+      // An email takes the task it names along, and brings it back with it: no
+      // relationship lists it.
+      if (object === 'EmailMessage' && typeof row.ActivityId === 'string') {
+        take('Task', row.ActivityId);
+      }
       for (const child of this.children[object] ?? []) {
         if (!child.cascadeDelete) continue;
         for (const held of this.all(child.childSObject)) {

@@ -86,7 +86,8 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { valuesRefusedOf } from '../../core/common/fieldsRefused.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
-import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { ACCOUNT_CONTACT_RELATION, EMAIL_MESSAGE, TASK } from '../../core/common/platformRecords.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { ChangesAhead } from '../../core/removal/changesAhead.js';
@@ -150,7 +151,11 @@ import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicat
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import { typedGivenBack, typedNotes, type TypedSinceStop } from './typedSinceStop.js';
 import { landedLate } from './undoUnderway.js';
+import { heldOnUndo, type HeldOnUndo } from './undoHeld.js';
 import { KeptByAnUndo } from './undoKept.js';
+
+/** How far apart the org's dates are kept, in milliseconds: it dates to the second. */
+const ORG_DATE_GRAIN_MS = 1_000;
 
 /** What an undo is given. */
 export interface UndoRewindInput {
@@ -275,6 +280,8 @@ export interface UndoRewindOutcome {
    */
   files?: RewindFilesResult;
   residual: UndoResidual[];
+  /** What it kept in the org for what hangs from it, per object (`undoHeld.ts`). Absent when nothing. */
+  held?: HeldOnUndo[];
   /** How many records each part set out to take back. */
   planned: { remove: number; bringBack: number; giveBack: number };
   /**
@@ -955,6 +962,8 @@ async function undoFrom(
   /** By the record's key, the fields the org refused of what the undo gave it back. */
   const givenWithout = new Map<string, readonly string[]>();
   /** The records it leaves as someone changed them, for its result to name. */
+  /** Those it left as changed since, by id: what it left besides, it left for another reason. */
+  const keptChanged = new RecordKeySet();
   const kept = new KeptByAnUndo({
     rewind: writersOf(read),
     ...(input.own ? { own: input.own } : {}),
@@ -1210,6 +1219,21 @@ async function undoFrom(
   // removal; changed since, it does, and both stay. What this undo gave back of it is its own write.
   const changedMeanwhile = new RecordKeySet();
   for (const id of read.changedAsItWrote ?? []) changedMeanwhile.add(id);
+  // The task an email names goes with it too, though no journal of a version
+  // before this one names it, and one of this version may not: the org gives
+  // it back with the email alone, so one older than the rewind that an email
+  // the rewind brought back names came back with it. Read as someone's, such
+  // a task kept its email in the org, live, whatever undo was asked again.
+  const emails = plans.remove.objects.some((each) => each.objectApiName === EMAIL_MESSAGE);
+  /** By their ids, the tasks no line names that go with the email beside each. */
+  const tasksAlong = new Map<string, string>();
+  const rewindBegan = Date.parse(read.head.startedAt);
+  const cameWithItsEmail = (row: Readonly<Record<string, unknown>>): boolean => {
+    const { Id: id, [EMAIL_TASK_FIELD]: email, CreatedDate: made } = row;
+    if (typeof id !== 'string' || typeof email !== 'string') return false;
+    if (!plans.remove.has(email) || plans.remade.keys.has(email)) return false;
+    return Date.parse(String(made)) + ORG_DATE_GRAIN_MS <= rewindBegan;
+  };
   /** Read once the sweep is through, as the removal reads what hangs from its records. */
   let swept: { stamps: Map<string, number>; notGiven: RecordKeySet } | undefined;
   const goesWithParent = (
@@ -1217,8 +1241,10 @@ async function undoFrom(
     runEnd: number,
     theirs: boolean,
   ): boolean => {
-    if (typeof row.Id !== 'string' || !along.keys.has(row.Id) || theirs) return false;
+    if (typeof row.Id !== 'string' || theirs) return false;
     if (changedMeanwhile.has(row.Id)) return false;
+    const named = along.keys.has(row.Id);
+    if (!named && !cameWithItsEmail(row)) return false;
     if (swept === undefined) {
       const notGiven = new RecordKeySet();
       for (const id of restored?.left ?? []) notGiven.add(id);
@@ -1236,8 +1262,12 @@ async function undoFrom(
     if ((others.changeOf(row.Id)?.at ?? Number.NaN) > runEnd) return false;
     const modified = Date.parse(String(row.LastModifiedDate ?? row.SystemModstamp ?? ''));
     const key = recordKey(row.Id);
-    if (modified <= runEnd || modified <= (swept.stamps.get(key) ?? Number.NaN)) return true;
-    return plans.giveBackKeys.has(key) && restored !== undefined && !swept.notGiven.has(key);
+    const unchanged = modified <= runEnd || modified <= (swept.stamps.get(key) ?? Number.NaN);
+    const givenBack =
+      plans.giveBackKeys.has(key) && restored !== undefined && !swept.notGiven.has(key);
+    if (!unchanged && !givenBack) return false;
+    if (!named) tasksAlong.set(row.Id, String(row[EMAIL_TASK_FIELD]));
+    return true;
   };
 
   // The links the rewind inserted again go first, before what it brought
@@ -1295,12 +1325,17 @@ async function undoFrom(
       },
       // Read below as the removal reads what came with its records: what
       // someone hung under them since does not go with them.
-      ...(along.count > 0 ? { goesWithParent, goesWithParentReadBelow: true as const } : {}),
+      ...(along.count > 0 || emails
+        ? { goesWithParent, goesWithParentReadBelow: true as const }
+        : {}),
       ...(plans.bringBack.count > 0 || plans.giveBack.count > 0 ? { sweep } : {}),
       ...(input.onUndeletable ? { onUndeletable: input.onUndeletable } : {}),
       ...(signal ? { signal } : {}),
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
-      onKept: (objectApiName, id, last) => kept.kept(objectApiName, id, last),
+      onKept: (objectApiName, id, last) => {
+        keptChanged.add(id);
+        kept.kept(objectApiName, id, last);
+      },
     });
   } else {
     // Nothing goes back to the bin: the sweep's bricks run on their own, and
@@ -1409,14 +1444,22 @@ async function undoFrom(
   // next undo's to take with it.
   const removalLeft: string[] = [];
   const left = new RecordKeySet();
+  /** Per object, what the removal left that nobody had changed since: held, refused or out of sight. */
+  const unchangedLeft = new Map<string, { count: number; ids: string[] }>();
   /** Per object, the records made again the removal left. */
   const remadeLeft = new Map<string, number>();
   /** Per object, the records carried by a carrier the removal left. */
   const carriedLeft = new Map<string, number>();
   for await (const { objectApiName, ids } of outcome.left()) {
+    const unchanged = unchangedLeft.get(objectApiName) ?? { count: 0, ids: [] };
+    unchangedLeft.set(objectApiName, unchanged);
     for (const id of ids) {
       left.add(id);
       removalLeft.push(id);
+      if (!keptChanged.has(id)) {
+        unchanged.count++;
+        if (unchanged.ids.length < RESIDUAL_IDS_KEPT) unchanged.ids.push(id);
+      }
       if (plans.remade.keys.has(id)) {
         remadeLeft.set(objectApiName, (remadeLeft.get(objectApiName) ?? 0) + 1);
       }
@@ -1438,7 +1481,14 @@ async function undoFrom(
     }))
     .filter(({ count }) => count > 0);
   const wentAlong: ForgeUndoObjectResult[] = [];
-  for (const { objectApiName } of along.objects) {
+  /** The tasks no line names whose email went, taken along with it. */
+  const tasksGone = [...tasksAlong.values()].filter((email) => !left.has(email)).length;
+  const withTasks = along.objects.some((each) => each.objectApiName === TASK);
+  const alongObjects = [
+    ...along.objects,
+    ...(tasksGone > 0 && !withTasks ? [{ objectApiName: TASK }] : []),
+  ];
+  for (const { objectApiName } of alongObjects) {
     let went = 0;
     for await (const page of along.pages(objectApiName)) {
       for (const { id, parent } of page) {
@@ -1446,6 +1496,7 @@ async function undoFrom(
         else went++;
       }
     }
+    if (objectApiName === TASK) went += tasksGone;
     if (went === 0) continue;
     wentAlong.push({
       objectApiName,
@@ -1470,6 +1521,7 @@ async function undoFrom(
     typedSinceStop = await typedGivenBack(journal, plans.giveBack.objects, gave);
     notes.push(...typedNotes('undo', typedSinceStop));
   }
+  const held = heldOnUndo(removed, (objectApiName) => unchangedLeft.get(objectApiName));
   const said = notes.length;
   // A read the org did not answer ends the undo partial: what came back is
   // not known, and the same undo reads it again.
@@ -1591,6 +1643,7 @@ async function undoFrom(
     undeleted: withCameBack(undeleted?.objects ?? [], cameBackAlong),
     ...(files ? { files } : {}),
     residual,
+    ...(held.length > 0 ? { held } : {}),
     planned,
     ...named,
     ...(keptAsChanged ? { keptAsChanged } : {}),

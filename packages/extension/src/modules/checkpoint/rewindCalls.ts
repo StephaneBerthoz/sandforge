@@ -23,7 +23,9 @@ import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
+import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
+import type { RewindOrg } from './rewindOrg.js';
 
 /** One write call: what it does, to how many records of one object. */
 const rewindCallSchema = z.object({
@@ -340,6 +342,66 @@ export function countedJobs(
           abort: () => one(() => job.abort()),
         };
       },
+    },
+  };
+}
+
+/**
+ * The calls a rewind, or an undo of one, sends the org through `org`,
+ * counted: a composite is one request, whatever it holds, and every SOAP call
+ * one more — the clock, the user, each undelete — which a count of the
+ * connection's REST requests does not see. A Bulk API job counts the calls it
+ * says it sent (`BulkDeleteAnswer.requests`): opened, sent, closed, each read
+ * of its state and of its results, one request each, as the org counted them.
+ */
+export function counted(
+  org: RewindOrg,
+  undelete: UndeleteCall,
+): { org: RewindOrg; undelete: UndeleteCall; used: () => number; add: (requests: number) => void } {
+  let used = 0;
+  const one = <T>(call: () => Promise<T>): Promise<T> => {
+    used++;
+    return call();
+  };
+  const { ingestJobs } = org;
+  const bulkDestroy = org.bulkDestroy?.bind(org);
+  return {
+    org: {
+      get version() {
+        return org.version;
+      },
+      request: (request) => one(() => org.request(request)),
+      query: (soql, options) => one(() => org.query(soql, options)),
+      queryMore: (nextRecordsUrl) => one(() => org.queryMore(nextRecordsUrl)),
+      describeGlobal: () => one(() => org.describeGlobal()),
+      serverTime: () => one(() => org.serverTime()),
+      userId: () => one(() => org.userId()),
+      describe: (objectApiName) => one(() => org.describe(objectApiName)),
+      update: (objectApiName, records, condition) =>
+        one(() => org.update(objectApiName, records, condition)),
+      create: (objectApiName, records) => one(() => org.create(objectApiName, records)),
+      destroy: (objectApiName, ids) => one(() => org.destroy(objectApiName, ids)),
+      queryDeleted: (soql) => one(() => org.queryDeleted(soql)),
+      ...(bulkDestroy
+        ? {
+            bulkDestroy: async (...sent: Parameters<typeof bulkDestroy>) => {
+              let calls = 1;
+              try {
+                const answer = await bulkDestroy(...sent);
+                calls = answer.requests ?? 1;
+                return answer;
+              } finally {
+                used += calls;
+              }
+            },
+          }
+        : {}),
+      ...(ingestJobs ? { ingestJobs: countedJobs(ingestJobs, one) } : {}),
+    },
+    undelete: (ids) => one(() => undelete(ids)),
+    used: () => used,
+    add: (requests) => {
+      used += requests;
     },
   };
 }

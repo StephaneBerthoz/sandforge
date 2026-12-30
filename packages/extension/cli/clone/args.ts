@@ -87,6 +87,7 @@ import { refusedLine } from '../runRefused.js';
 import { ACCEPT_UNREAD_JOB } from '../../src/modules/sync/settledJobs.js';
 import { acceptedJobArgsOf, type AcceptedJobArgs } from '../unreadJobs.js';
 import { commandOf } from '../invocation.js';
+import { ACCEPT_NOT_VISIBLE } from '../removal/removalCounts.js';
 import { saidLine, saidLines } from '../saidLine.js';
 import {
   ACCEPT_STAGING,
@@ -3231,7 +3232,7 @@ export interface RemoveArgs extends StagingArgs, AcceptedJobArgs {
 }
 
 /** The flag that settles as gone the records of the run found nowhere. */
-export const ACCEPT_NOT_VISIBLE = '--accept-not-visible';
+export { ACCEPT_NOT_VISIBLE };
 
 /** The flags a removal reads. */
 const REMOVE_FLAGS: ReadonlySet<string> = new Set([

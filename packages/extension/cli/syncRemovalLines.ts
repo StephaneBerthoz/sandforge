@@ -11,9 +11,10 @@ import type {
   SyncRestoreObjectResult,
 } from '@sandforge/shared';
 import { isDeveloperEdition, valueRefusedOn } from '@sandforge/shared';
-import { keptAsChangedWords, keptForThoseThatStay, keptLines } from './removal/keptWords.js';
+import { keptAsChangedWords, keptLines } from './removal/keptWords.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
+import { filesLeftLine, removalCounts, uncheckedLines } from './removal/removalCounts.js';
 import { overwritesUnderwayWords } from './removal/undeletedLines.js';
 import { platformCopiesWords, tookAlongLines } from './removal/sweepCli.js';
 import { lookedForIn } from './removal/valuesFrom.js';
@@ -49,26 +50,17 @@ export function removalSummaryLines(
   objects: readonly ForgeUndoObjectResult[],
   userNames?: Readonly<Record<string, string>>,
 ): string[] {
-  const counts = (o: ForgeUndoObjectResult): string =>
-    [
-      o.deleted > 0 ? `${o.deleted} deleted` : '',
-      o.alreadyGone > 0 ? `${o.alreadyGone} already gone` : '',
-      (o.notVisible ?? 0) > 0 ? `${o.notVisible} not visible` : '',
-      ...keptAsChangedWords(o),
-      keptForThoseThatStay(o),
-      o.refused > 0 ? `${o.refused} refused` : '',
-      (o.notReached ?? 0) > 0 ? `${o.notReached} not reached` : '',
-    ]
-      .filter(Boolean)
-      .join(', ');
+  const unchecked = [...new Set(objects.flatMap((o) => o.unchecked))];
   return [
     `removal: ${status.toUpperCase()}`,
     ...objects.flatMap((o) => [
-      `  ${o.objectApiName}: ${counts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
+      `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...keptLines(o, namedIn(userNames), 'went'),
       ...tookAlongLines(o),
       ...reasonLines(o.reasons),
+      ...(o.filesLeft && o.filesLeft.count > 0 ? [`      ${filesLeftLine(o.filesLeft)}`] : []),
     ]),
+    ...uncheckedLines(unchecked),
   ];
 }
 

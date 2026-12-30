@@ -205,6 +205,8 @@ describe('an email tied to its contacts, made again', () => {
   it('names no task of the checkpoint that stands, and keeps that task, which the rewind says', async () => {
     const t = await taken((org) => anEmail(org), new EmailOrg(), EMAIL_OBJECTS);
     clock.now = SINCE;
+    // The email named the task no more as it was deleted, which left the task there.
+    t.org.edit(EMAIL, email(1), { ActivityId: null });
     goneForGood(t, [RELATION, EMAIL]);
     const before = t.org.all('Task').map((row) => row.Id);
 

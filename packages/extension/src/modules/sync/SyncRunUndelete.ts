@@ -65,6 +65,8 @@ export interface SyncUndeleteInput {
    * and why: the reasons of the object's result are of all its records.
    */
   onRefused?: (id: string, why: string) => void;
+  /** Told each record it found in the org already, by the id the plan names it by. */
+  onAlreadyBack?: (id: string) => void;
   /**
    * The deletes of the run the org may still be running, read before
    * (`runCallsNow`). What a Bulk API job still runs over is not touched;
@@ -324,6 +326,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         }
         if (present.has(recordKey(id))) {
           result.alreadyBack++;
+          input.onAlreadyBack?.(id);
           continue;
         }
         result.goneForGood++;

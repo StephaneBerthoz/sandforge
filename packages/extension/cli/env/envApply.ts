@@ -103,6 +103,8 @@ import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, worstExit } from '
 import type { CommandRunner } from '../scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { keptForThoseThatStay } from '../removal/keptWords.js';
+import { notVisibleWhy } from '../removal/removalCounts.js';
+import { platformCopiesWords, tookAlongLines } from '../removal/sweepCli.js';
 import { neverChangedShort, notAllowedShort } from '../../src/modules/dataops/neverChangedWords.js';
 import {
   deleteEnvCheckpoint,
@@ -320,7 +322,7 @@ function stepRefusalOf(
 }
 
 /** A removal's answer, per object, as a step names it. */
-function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
+export function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
   const objects = removalObjectsOf(answer).map((object) => {
     const redated = object.keptRedated ?? 0;
     const during = object.keptChangedDuring ?? 0;
@@ -341,8 +343,26 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
         : '',
       keptForThoseThatStay(object),
       object.refused > 0 ? `${object.refused} refused` : '',
-      (object.notVisible ?? 0) > 0 ? `${object.notVisible} not visible to the user` : '',
+      (object.notVisible ?? 0) > 0
+        ? `${object.notVisible} not visible to the user (${notVisibleWhy(object)})`
+        : '',
       (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
+      object.alreadyGone > 0 ? `${object.alreadyGone} gone already` : '',
+      (object.acceptedGone ?? 0) > 0
+        ? `${object.acceptedGone} found nowhere, settled as gone at your word`
+        : '',
+      platformCopiesWords(object).trim(),
+      ...tookAlongLines(object).map((line) => line.trim()),
+      object.takenUnderOtherParts
+        ? `${object.takenUnderOtherParts.count} of them hung from record(s) of another part of ` +
+          `the run changed since it (${object.takenUnderOtherParts.objects.join(', ')})`
+        : '',
+      object.filesLeft
+        ? `${object.filesLeft.count} file(s) attached to them stay, as the run did not create them`
+        : '',
+      (object.unchecked ?? []).length > 0
+        ? `not checked, deleted with their parent: ${(object.unchecked ?? []).join(', ')}`
+        : '',
       ...object.reasons,
     ].filter(Boolean);
     const regardless = (object.heldByRefused ?? 0) + (object.heldUnread ?? 0);

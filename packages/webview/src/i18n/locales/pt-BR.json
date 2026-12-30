@@ -13833,6 +13833,11 @@
         "failure": "Desfazer o último retrocesso de {{org}} terminou antes do fim: o que foi feito está listado abaixo.",
         "cancelled": "Interrompido no meio: desfaça de novo o retrocesso na lista de pontos de verificação para terminar; ele retoma de onde parou.",
         "cancelledNothing": "Interrompido antes de gravar qualquer coisa: {{org}} está como o retrocesso a deixou, e o retrocesso ainda pode ser desfeito.",
+        "held": {
+          "title": "Deixados em {{org}}, pelo que depende deles",
+          "line_one": "{{object}}: {{formatted}} registro que o retrocesso recuperou ou criou de novo, não excluído",
+          "line_other": "{{object}}: {{formatted}} registros que o retrocesso recuperou ou criou de novo, não excluídos"
+        },
         "undeletedTitle": "O que o retrocesso excluiu, recuperado da lixeira de {{org}}",
         "restoredTitle": "O que o retrocesso sobrescreveu, com os seus valores de antes em {{org}}",
         "restoredLine": "{{object}}: {{restored}} de {{planned}} recuperaram os seus valores de antes do retrocesso",
@@ -15948,6 +15953,9 @@
       "deletedBeforeMasking": "Deixado na lixeira: excluído antes que o DataOps mascarasse campos do objeto dele desde o ponto de verificação, ou com um registro assim, ele voltaria com os valores que o mascaramento nunca leu. Não recriado. Um retrocesso com “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” marcado o traz de volta; a etapa Retrocesso de um pipeline não devolve nenhum valor mascarado: faça-a retroceder a um ponto de verificação criado depois do mascaramento.",
       "outsideNotAccepted": "Mantido: dele dependem registros fora do ponto de verificação criados desde então, e a exclusão deles não foi aceita.",
       "holdsLeft": "Mantido: dele depende um registro que o retrocesso deixou: excluí-lo excluiria também esse registro, ou o Salesforce recusa a exclusão enquanto esse registro existir.",
+      "heldOnUndo": "Mantidos: deles dependem registros alterados ou adicionados desde o retrocesso ({{names}}), e Desfazer não exclui nenhum desses.",
+      "heldByRefusedOnUndo": "Mantidos: vão com registros que a org recusou excluir ({{names}}).",
+      "heldUnreadOnUndo": "Mantidos: não foi possível ler o que depende deles, por isso Desfazer não os excluiu.",
       "noUndoNotAccepted": "Mantido: Desfazer não poderia trazê-lo de volta depois de excluído sozinho, e isso não foi aceito.",
       "beforeParentNotAccepted": "Mantido: Desfazer não poderia trazê-lo de volta depois de excluído antes de um registro para o qual ele aponta e que o retrocesso exclui em seguida, e isso não foi aceito.",
       "contactKept": "Mantido: a relação de um contato criado desde então com a própria conta, que o Salesforce só exclui com o contato, e o retrocesso deixou o contato.",

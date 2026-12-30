@@ -376,6 +376,12 @@ describe('the bricks, as they send their requests to the org', () => {
         { records: 0, cascades: 3 },
       ]).apiRequests,
     ).toBe(3 * (3 + 2 + 1) + (3 + 0 + 1));
+    // Of emails, two more a batch: the tasks that come back with them.
+    const emails = { records: 450, cascades: 6 };
+    expect(
+      bringBackCost([{ ...emails, emails: true }]).apiRequests -
+        bringBackCost([emails]).apiRequests,
+    ).toBe(3 * 2);
   });
 
   it('counts a give-back as it sends it, a chunk of 2,000 a call: its clock and its user, the reads by id, the updates with the read before each, and the stamps read back', async () => {

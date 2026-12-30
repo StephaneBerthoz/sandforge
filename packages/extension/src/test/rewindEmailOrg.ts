@@ -8,7 +8,7 @@
  * for one of an address the email does not list, every relation of its call is
  * refused. An email on no case is given a task with it, and may name none. As relations tie an email to its contacts, it
  * deletes the task the email names, and writes one a contact, the email naming
- * one of them. An email it deletes takes the task it names along.
+ * one of them. An email deleted takes the task it names along, as every memory org has it.
  *
  * Lives under `src/test/`: a helper, not a suite. A test file that takes a
  * checkpoint of it mocks what `rewindTestOrg.ts` says.
@@ -26,7 +26,7 @@ import {
   RewindTestOrg,
   type Taken,
 } from './rewindTestOrg.js';
-import { MEMORY_ORG_USER } from './memoryRemovalOrg.js';
+import { MEMORY_ORG_USER, type MemoryRow } from './memoryRemovalOrg.js';
 
 export const EMAIL = 'EmailMessage';
 export const RELATION = 'EmailMessageRelation';
@@ -189,16 +189,22 @@ export class EmailOrg extends RewindTestOrg {
     return all;
   }
 
-  /** An email deleted takes the task it names along. */
-  override async destroy(objectApiName: string, ids: string[]): Promise<unknown> {
-    const named = this.all(objectApiName).flatMap((row) =>
-      objectApiName === EMAIL && ids.includes(row.Id) ? [String(row.ActivityId)] : [],
-    );
-    const answers = await super.destroy(objectApiName, ids);
-    for (const { Id } of this.all('Task')) {
-      if (named.includes(Id)) this.trash('Task', Id, MEMORY_ORG_USER);
-    }
-    return answers;
+  /** Whether a deleted email no longer tells which task it named, until it is brought back. */
+  hidesTheTaskOfADeletedEmail = false;
+  private readonly named = new Map<string, unknown>();
+
+  protected override removed(objectApiName: string, row: MemoryRow): void {
+    super.removed(objectApiName, row);
+    if (objectApiName !== EMAIL || !this.hidesTheTaskOfADeletedEmail) return;
+    this.named.set(row.Id, row.ActivityId);
+    row.ActivityId = null;
+  }
+
+  protected override undeleted(objectApiName: string, row: MemoryRow): void {
+    super.undeleted(objectApiName, row);
+    if (!this.named.has(row.Id)) return;
+    row.ActivityId = this.named.get(row.Id);
+    this.named.delete(row.Id);
   }
 
   private name(emailId: string, taskId: string): void {

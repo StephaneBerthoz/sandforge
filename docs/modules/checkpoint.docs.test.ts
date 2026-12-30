@@ -1115,7 +1115,7 @@ describe('docs/modules/checkpoint.md', () => {
       'if (going(recordKey(id)) && cameBack(parent) && going(parent)) along.add(id);',
     );
     expect(source(`${MODULE_DIR}/undoRewind.ts`)).toContain(
-      '...(along.count > 0 ? { goesWithParent, goesWithParentReadBelow: true as const } : {}),',
+      '? { goesWithParent, goesWithParentReadBelow: true as const }',
     );
     expect(source('packages/extension/src/modules/forge/ForgeRunRemoval.ts')).toContain(
       'return goesWithParent?.(row, span.end, this.theirs(row, object, span)) === true;',

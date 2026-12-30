@@ -91,6 +91,12 @@ const RESIDUAL_KEYS: Readonly<Record<RewindResidualReason, { title: string; line
   },
 };
 
+/** What an undo kept of what the rewind wrote, for what hangs from it: nothing it chose to keep. */
+const UNDO_KEPT_KEYS = {
+  title: 'checkpoint.result.undo.held.title',
+  line: 'checkpoint.result.undo.held.line',
+};
+
 /** What a rewind brought back from the recycle bin is said in. */
 const REWIND_UNDELETED: UndeletedResultWords = {
   title: 'checkpoint.result.undeleted.title',
@@ -478,6 +484,9 @@ export const RewindResult: React.FC<RewindResultProps> = ({
             <ResidualSection
               key={group.reason}
               group={group}
+              keys={
+                group.reason === 'kept' && !rewinding ? UNDO_KEPT_KEYS : RESIDUAL_KEYS[group.reason]
+              }
               orgName={orgName}
               userNames={userNames}
               {...(group.reason === 'automation' && rewinding
@@ -721,7 +730,8 @@ const Headline: React.FC<HeadlineProps> = ({ kind, orgName, checkpoint, result, 
             : t('checkpoint.result.undo.cancelled', { org })
           : result.status === 'failure'
             ? t('checkpoint.result.undo.failure', { org })
-            : kept > 0
+            : // Kept for what hangs from them too, or refused: each said below.
+              kept > 0 && left === 0
               ? t('checkpoint.result.undo.partial', {
                   count: kept,
                   formatted: formatNumber(kept),
@@ -796,6 +806,8 @@ const Headline: React.FC<HeadlineProps> = ({ kind, orgName, checkpoint, result, 
 /** Props for one group of what still differs. */
 interface ResidualSectionProps {
   group: ReturnType<typeof residualGroups>[number];
+  /** What the group is called, and how each of its objects is said. */
+  keys: { title: string; line: string };
   orgName: string;
   userNames: Readonly<Record<string, string>>;
   /** Fields the org's automation set again: offered to stop comparing. */
@@ -805,13 +817,13 @@ interface ResidualSectionProps {
 /** What still differs for one reason, object by object, in the org's words for a refusal. */
 const ResidualSection: React.FC<ResidualSectionProps> = ({
   group,
+  keys,
   orgName,
   userNames,
   onStopComparing,
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
-  const keys = RESIDUAL_KEYS[group.reason];
   return (
     <section
       aria-labelledby={headingId}

@@ -13833,6 +13833,11 @@
         "failure": "L'annulation du dernier retour arrière de {{org}} s'est terminée avant la fin : ce qu'elle a fait est indiqué ci-dessous.",
         "cancelled": "Arrêtée en cours de route : annulez de nouveau le retour arrière depuis la liste des points de contrôle pour finir ; l'annulation reprend là où elle s'est arrêtée.",
         "cancelledNothing": "Arrêté avant d'avoir rien écrit : {{org}} est telle que le retour arrière l'a laissé, et ce retour arrière peut encore être annulé.",
+        "held": {
+          "title": "Laissés dans {{org}}, pour ce qui en dépend",
+          "line_one": "{{object}} : {{formatted}} enregistrement rétabli ou recréé par le retour arrière, non supprimé",
+          "line_other": "{{object}} : {{formatted}} enregistrements rétablis ou recréés par le retour arrière, non supprimés"
+        },
         "undeletedTitle": "Ce que le retour arrière a supprimé, rétabli depuis la corbeille de {{org}}",
         "restoredTitle": "Ce que le retour arrière a écrasé, qui a retrouvé ses valeurs d'avant dans {{org}}",
         "restoredLine": "{{object}} : {{restored}} sur {{planned}} ont retrouvé leurs valeurs d'avant le retour arrière",
@@ -15948,6 +15953,9 @@
       "deletedBeforeMasking": "Laissé dans la corbeille : supprimé avant que DataOps ne masque des champs de son objet depuis le point de contrôle, ou avec un tel enregistrement, il reviendrait avec les valeurs que le masquage n'a jamais lues. Pas recréé. Un retour arrière avec « Rendre les valeurs d'avant le masquage, et démasquer l'org » coché le rétablit ; l'étape Retour arrière d'un pipeline ne rend aucune valeur masquée : faites-la revenir à un point de contrôle pris après le masquage.",
       "outsideNotAccepted": "Gardé : des enregistrements hors du point de contrôle, créés depuis, en dépendent, et leur suppression n'a pas été acceptée.",
       "holdsLeft": "Gardé : un enregistrement que le retour arrière a laissé en dépend : sa suppression le supprimerait aussi, ou Salesforce la refuse tant que cet enregistrement est là.",
+      "heldOnUndo": "Gardés : des enregistrements modifiés ou ajoutés depuis le retour arrière en dépendent ({{names}}), et l'annulation n'en supprime aucun.",
+      "heldByRefusedOnUndo": "Gardés : ils vont avec des enregistrements que l'org a refusé de supprimer ({{names}}).",
+      "heldUnreadOnUndo": "Gardés : ce qui en dépend n'a pas pu être lu, l'annulation ne les a donc pas supprimés.",
       "noUndoNotAccepted": "Gardé : l'annulation ne pourrait pas le rétablir une fois supprimé seul, et cela n'a pas été accepté.",
       "beforeParentNotAccepted": "Gardé : l'annulation ne pourrait pas le rétablir une fois supprimé avant un enregistrement qu'il désigne et que le retour arrière supprime ensuite, et cela n'a pas été accepté.",
       "contactKept": "Gardé : la relation d'un contact créé depuis avec son propre compte, que Salesforce ne supprime qu'avec le contact, et le retour arrière a laissé le contact.",
