@@ -6,6 +6,7 @@ import {
   FollowingPricesTarget,
   followingPricesSource,
 } from '../../test/followingPrices.js';
+import type { FakeRow } from '../../test/fakeSoql.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import { FieldMappingService } from './FieldMapping.js';
@@ -18,6 +19,8 @@ import { TransformPipeline } from './TransformPipeline.js';
  * synced into an org that holds part of it at amounts of its own. Its products
  * are matched on their code, its standard prices linked to the target's.
  */
+
+const PARTNERS = '01s000000000999AAA';
 
 const field = (name: string, type = 'string', more: object = {}) => ({
   name,
@@ -87,19 +90,21 @@ const CONFIG: SyncConfig = {
 function orchestrator(
   target: FollowingPricesTarget,
   query = async (soql: string) => target.query(soql),
+  rows = followingPricesSource(),
 ) {
-  const rows = followingPricesSource();
   const standard = rows.Pricebook2[0]['Id'];
-  const answer = (object: string, record: Record<string, unknown>): OperationOutcome => {
-    const said = target.create(object, record);
-    return 'id' in said
+  const answer = (
+    object: string,
+    record: Record<string, unknown>,
+    said = target.create(object, record),
+  ): OperationOutcome =>
+    'id' in said
       ? { success: true, errors: [], id: said.id, created: true }
       : {
           success: false,
           errors: [said.refused],
           ...(said.existingId ? { existingId: said.existingId } : {}),
         };
-  };
   const unused = async (): Promise<OperationOutcome[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
   return new SyncOrchestrator({
@@ -114,7 +119,8 @@ function orchestrator(
           );
           return { ...outcome, existingId: String(same?.['Id']) };
         }),
-      update: unused,
+      update: async (object, records) =>
+        records.map((record) => answer(object, record, target.update(object, record))),
       upsert: async (object, _key, records) =>
         records.map((record) => {
           const held = target.held[object].find((row) => row['Code__c'] === record['Code__c']);
@@ -200,6 +206,47 @@ describe('SyncOrchestrator — prices that use the standard price', () => {
     );
   });
 
+  it('writes the prices of an org of the same ids at the amounts of the run, which a simulation tells', async () => {
+    const run = (target: FollowingPricesTarget) => {
+      const follows = (code: string): FakeRow => {
+        const Product2Id = target.held.Product2.find((row) => row['Name'] === code)!['Id'];
+        const standard = target.held.PricebookEntry.find(
+          (row) => row['Product2Id'] === Product2Id,
+        )!;
+        const Id = String(standard['Id']).replace('01u000000000', '01u000000001');
+        const follower = { ...standard, Id, Pricebook2Id: PARTNERS, UseStandardPrice: true };
+        target.held.PricebookEntry.push(follower);
+        return follower;
+      };
+      const [held, same] = ['HELD', 'SAME'].map(follows);
+      const standardOf = target.held.PricebookEntry.find(
+        (row) => row['Product2Id'] === held['Product2Id'],
+      )!;
+      return orchestrator(target, undefined, {
+        Pricebook2: target.held.Pricebook2.map((row) => ({ ...row })),
+        // The standard price of one goes too, and not that of the other.
+        PricebookEntry: [
+          { ...held, UnitPrice: 90 },
+          { ...same, UnitPrice: 60 },
+          { ...standardOf, UnitPrice: 90 },
+        ],
+      });
+    };
+    const config: SyncConfig = {
+      ...CONFIG,
+      objects: [{ ...objectConfig('PricebookEntry', 0), operation: 'update' }],
+    };
+    const [target, untouched] = [new FollowingPricesTarget(), new FollowingPricesTarget()];
+
+    const simulation = await run(untouched).simulate(config);
+    const result = await run(target).execute(config);
+
+    expect(target.followed()).toEqual({ HELD: 90, SAME: 50 });
+    expect(result.objectResults[0]).toMatchObject({ success: 3, failed: 0, pricesAtStandard: 1 });
+    expect(untouched.followed()).toEqual({ HELD: 77, SAME: 50 });
+    expect(simulation.objects[0]).toMatchObject({ update: 3, refused: 0, pricesAtStandard: 1 });
+  });
+
   it('updates one by its id, whose product no update names, at the amount of the price it follows', async () => {
     const target = new FollowingPricesTarget();
     const [standard] = target.held.PricebookEntry;
@@ -207,7 +254,7 @@ describe('SyncOrchestrator — prices that use the standard price', () => {
     target.held.PricebookEntry.push({
       ...standard,
       Id: follower,
-      Pricebook2Id: '01s000000000999AAA',
+      Pricebook2Id: PARTNERS,
     });
     const sent: Array<Record<string, unknown>> = [];
     const unused = async (): Promise<OperationOutcome[]> => [];

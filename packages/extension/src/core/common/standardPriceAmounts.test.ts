@@ -218,6 +218,27 @@ describe('the amount of such a price in a simulation', () => {
     expect(taken.size).toBe(2);
   });
 
+  it('is the one an update of the standard price sets, which names its record alone', async () => {
+    const [ITS, OTHER] = ['01u000000000001AAA', '01u000000000002AAA'];
+    const query = async (soql: string): Promise<Row[]> => {
+      if (soql.includes('IsStandard = true')) return [{ Id: STANDARD }];
+      const at = (Id: string, Pricebook2Id: string): Row[] =>
+        soql.includes(`'${Id}'`) ? [{ Id, Pricebook2Id, Product2Id: WIDGET }] : [];
+      return soql.includes('WHERE Id IN')
+        ? [...at(ITS, STANDARD), ...at(OTHER, PARTNERS)]
+        : [held(77)];
+    };
+    const amounts = new StandardAmounts({ query });
+    const update = { Id: OTHER, UnitPrice: 90, UseStandardPrice: true };
+    const insert = following({ UnitPrice: 90 });
+
+    amounts.plan([{ Id: ITS, UnitPrice: 90 }, update]);
+    const { taken } = await amounts.take('PricebookEntry', [update, insert]);
+
+    expect(taken.size).toBe(0);
+    expect([update, insert].map((row) => row.UnitPrice)).toEqual([90, 90]);
+  });
+
   it('is asked under the ids the target knows its product by, and left under the run’s own', async () => {
     const org = target([held(77)]);
     const price = following({ Product2Id: 'the one of the simulation' });

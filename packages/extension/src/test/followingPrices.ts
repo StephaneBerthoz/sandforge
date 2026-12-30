@@ -163,6 +163,21 @@ export class FollowingPricesTarget {
     return { id: made };
   }
 
+  /**
+   * Writes over the record `sent` names by its id, held to what it is once
+   * written: an amount set alone on a price that uses the standard price is
+   * refused as it is on a new one.
+   */
+  update(object: string, { Id, ...sent }: Readonly<Record<string, unknown>>): Answer {
+    const held = this.held[object]?.find((row) => row['Id'] === Id);
+    if (!held) return { refused: 'ENTITY_IS_DELETED: entity is deleted' };
+    const row = { ...held, ...sent } as FakeRow;
+    const refused = object === 'PricebookEntry' ? this.amountRefusedOf(row) : undefined;
+    if (refused) return refused;
+    Object.assign(held, sent);
+    return { id: String(Id) };
+  }
+
   /** The amount the price of each product that follows the standard one is held at. */
   followed(): Record<string, unknown> {
     const code = (product: unknown): string =>
@@ -205,20 +220,25 @@ export class FollowingPricesTarget {
         : undefined;
     }
     if (object !== 'PricebookEntry') return undefined;
-    const same = (book: unknown) =>
-      this.held.PricebookEntry.find(
-        (price) =>
-          price['Pricebook2Id'] === book &&
-          price['Product2Id'] === row['Product2Id'] &&
-          price['CurrencyIsoCode'] === row['CurrencyIsoCode'],
-      );
-    if (same(row['Pricebook2Id'])) {
-      return {
-        refused: 'DUPLICATE_VALUE: This price definition already exists in this price book',
-      };
-    }
+    return this.priceIn(row['Pricebook2Id'], row)
+      ? { refused: 'DUPLICATE_VALUE: This price definition already exists in this price book' }
+      : this.amountRefusedOf(row);
+  }
+
+  /** The price held in a book of the product and the currency of `row`. */
+  private priceIn(book: unknown, row: FakeRow): FakeRow | undefined {
+    return this.held.PricebookEntry.find(
+      (price) =>
+        price['Pricebook2Id'] === book &&
+        price['Product2Id'] === row['Product2Id'] &&
+        price['CurrencyIsoCode'] === row['CurrencyIsoCode'],
+    );
+  }
+
+  /** What a price is refused for beside the standard price of its product. */
+  private amountRefusedOf(row: FakeRow): Exclude<Answer, { id: string }> | undefined {
     if (row['Pricebook2Id'] === this.standardBook) return undefined;
-    const standard = same(this.standardBook);
+    const standard = this.priceIn(this.standardBook, row);
     if (!standard) {
       return {
         refused:

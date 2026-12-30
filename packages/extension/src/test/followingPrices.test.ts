@@ -55,6 +55,26 @@ describe('a target whose standard prices are its own', () => {
     });
   });
 
+  it('holds an update of such a price to that amount, whatever fields it names', () => {
+    const target = new FollowingPricesTarget();
+    const [standard] = target.held.PricebookEntry;
+    const made = target.create('PricebookEntry', followerOf(target, 'HELD', { UnitPrice: 77 }));
+    const Id = 'id' in made ? made.id : undefined;
+
+    expect(target.update('PricebookEntry', { Id, UnitPrice: 90 })).toEqual({
+      refused: 'FIELD_INTEGRITY_EXCEPTION: field integrity exception',
+    });
+    expect(target.followed()).toEqual({ HELD: 77 });
+    expect(target.update('PricebookEntry', { Id: standard['Id'], UnitPrice: 90 })).toEqual({
+      id: standard['Id'],
+    });
+    expect(target.update('PricebookEntry', { Id, UnitPrice: 90 })).toEqual({ id: Id });
+    expect(target.followed()).toEqual({ HELD: 90 });
+    expect(target.update('PricebookEntry', { Id: 'none', UnitPrice: 90 })).toEqual({
+      refused: 'ENTITY_IS_DELETED: entity is deleted',
+    });
+  });
+
   it('holds an order product to the amount of its price, and gives it where none is sent', () => {
     const target = new FollowingPricesTarget();
     const price = target.create('PricebookEntry', followerOf(target, 'HELD', { UnitPrice: 77 }));

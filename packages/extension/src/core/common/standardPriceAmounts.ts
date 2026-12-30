@@ -73,6 +73,9 @@ const followedBy = (price: Readonly<Row>): string =>
     typeof price[CURRENCY] === 'string' ? price[CURRENCY] : '',
   ].join('|');
 
+/** A price by its book and what it follows a standard one by. */
+const placeOf = (price: Readonly<Row>): string => `${idKey(price[BOOK])}|${followedBy(price)}`;
+
 /** What {@link StandardAmounts.take} did of the prices it was given. */
 export interface StandardAmountsTaken {
   /** The prices whose amount is now that of the target's standard price, in place of the one read. */
@@ -91,8 +94,10 @@ export class StandardAmounts {
   private book: string | undefined;
   private userCurrency?: Promise<string | undefined>;
   private fieldsRead?: Promise<ReadonlySet<string>>;
-  /** Of a simulation, the amount of each price it counts written, by its book and what follows it by. */
+  /** Of a simulation, the amount of each price it counts written, by its place. */
   private readonly planned = new Map<string, number>();
+  /** Those of them that name no product, an update's, until the target says what they are of. */
+  private unplaced: Readonly<Row>[] = [];
 
   /**
    * @param target.query - Asks the target; absent, every price goes at the amount read.
@@ -124,8 +129,9 @@ export class StandardAmounts {
   plan(prices: readonly Readonly<Row>[]): void {
     for (const price of prices) {
       const amount = usesTheStandardPrice(price) ? undefined : amountOf(price[PRICE_AMOUNT]);
-      if (amount !== undefined)
-        this.planned.set(`${idKey(price[BOOK])}|${followedBy(price)}`, amount);
+      if (amount === undefined) continue;
+      if (typeof price[PRODUCT] === 'string') this.planned.set(placeOf(price), amount);
+      else if (typeof price['Id'] === 'string') this.unplaced.push(price);
     }
   }
 
@@ -151,6 +157,7 @@ export class StandardAmounts {
     if (!isPricebookEntry(objectApiName) || !this.query) return NONE;
     const following = prices.filter(usesTheStandardPrice);
     if (following.length === 0) return NONE;
+    let known: readonly Readonly<Row>[];
     let held: Array<number | undefined>;
     let book: string | undefined;
     try {
@@ -158,14 +165,17 @@ export class StandardAmounts {
       if (book === undefined) return NONE;
       const named = asked.named ? await asked.named(following) : following;
       const fields = await this.fieldsFor(following, asked.fields);
-      const known = await this.withTheirProduct(this.query, named, fields);
+      known = await this.withTheirProduct(this.query, named, fields);
+      await this.placeThePlanned(this.query, fields);
       held = await this.heldAmounts(this.query, book, known, fields);
     } catch (err: unknown) {
       return { ...NONE, unread: extractErrorMessage(err) };
     }
     const taken = new Set<object>();
+    const sentAt = (price: Readonly<Row>): number | undefined =>
+      this.planned.get(placeOf({ ...price, [BOOK]: book }));
     following.forEach((price, at) => {
-      const amount = this.planned.get(`${idKey(book)}|${followedBy(price)}`) ?? held[at];
+      const amount = sentAt(price) ?? sentAt(known[at]) ?? held[at];
       if (amount === undefined || amountOf(price[PRICE_AMOUNT]) === amount) return;
       price[PRICE_AMOUNT] = amount;
       taken.add(price);
@@ -215,24 +225,50 @@ export class StandardAmounts {
     prices: readonly Readonly<Row>[],
     fields: ReadonlySet<string> | undefined,
   ): Promise<readonly Readonly<Row>[]> {
-    const ids = [
-      ...new Set(
-        prices.flatMap((price) =>
-          typeof price[PRODUCT] !== 'string' && typeof price['Id'] === 'string'
-            ? [price['Id']]
-            : [],
-        ),
-      ),
-    ];
+    const ids = prices.flatMap((price) =>
+      typeof price[PRODUCT] !== 'string' && typeof price['Id'] === 'string' ? [price['Id']] : [],
+    );
     if (ids.length === 0) return prices;
+    const held = await this.heldUnder(query, ids, fields);
+    return prices.map((price) =>
+      typeof price[PRODUCT] === 'string' ? price : { ...price, ...held.get(idKey(price['Id'])) },
+    );
+  }
+
+  /** Put the planned prices that name no product where the record each updates is. */
+  private async placeThePlanned(
+    query: SoqlQuery,
+    fields: ReadonlySet<string> | undefined,
+  ): Promise<void> {
+    const prices = this.unplaced;
+    if (prices.length === 0) return;
+    const held = await this.heldUnder(
+      query,
+      prices.map((price) => String(price['Id'])),
+      fields,
+    );
+    for (const price of prices) {
+      const record = held.get(idKey(price['Id']));
+      const amount = amountOf(price[PRICE_AMOUNT]);
+      if (record && amount !== undefined) this.planned.set(placeOf(record), amount);
+    }
+    this.unplaced = [];
+  }
+
+  /** What the target holds under `ids`, its own, of what a price follows a standard one by. */
+  private async heldUnder(
+    query: SoqlQuery,
+    ids: readonly string[],
+    fields: ReadonlySet<string> | undefined,
+  ): Promise<Map<string, Readonly<Row>>> {
     const columns = [
-      'Id',
-      PRODUCT,
+      ...['Id', PRODUCT, BOOK],
       ...[SELLING_MODEL, CURRENCY].filter((field) => fields?.has(field)),
     ].join(', ');
+    const all = [...new Set(ids)];
     const held = new Map<string, Readonly<Row>>();
-    for (let start = 0; start < ids.length; start += PRICES_PER_QUERY) {
-      const batch = ids
+    for (let start = 0; start < all.length; start += PRICES_PER_QUERY) {
+      const batch = all
         .slice(start, start + PRICES_PER_QUERY)
         .map((id) => `'${sanitizeSoqlValue(id)}'`)
         .join(', ');
@@ -241,9 +277,7 @@ export class StandardAmounts {
       );
       for (const row of rows) held.set(idKey(row['Id']), row);
     }
-    return prices.map((price) =>
-      typeof price[PRODUCT] === 'string' ? price : { ...price, ...held.get(idKey(price['Id'])) },
-    );
+    return held;
   }
 
   /** The amount the target holds the standard price of each of `prices` at, by index. */
