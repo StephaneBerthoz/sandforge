@@ -229,6 +229,30 @@ describe('naming the calls', () => {
     expect(opened).toHaveBeenCalledWith(JOB);
   });
 
+  it('names a job no more than once: closed again, it is the job its line names', async () => {
+    const { lines, names } = naming();
+    const under = org();
+    const neverSent = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    under.bulkDestroy.mockImplementationOnce(async (_object, _ids, _signal, opened) => {
+      await opened?.(JOB);
+      let sends = 0;
+      return sendUntilAnswered(
+        async () => {
+          if (++sends < 2) throw neverSent;
+          return { kind: 'answered', results: [] } as never;
+        },
+        { sameTwice: true, wait: async () => undefined },
+      );
+    });
+
+    await names.over(under).bulkDestroy('Account', [ID(1), ID(2)]);
+
+    expect(lines).toEqual([{ call }, { job: JOB }]);
+    expect(leftOf(lines.map((line) => ({ kind: 'wrote', ...line })))).toEqual([
+      { ...call, at: AT(1), job: JOB },
+    ]);
+  });
+
   it('does not send a call the disk would not take', async () => {
     const { names } = naming(async () => {
       throw new Error('ENOSPC: no space left on device');

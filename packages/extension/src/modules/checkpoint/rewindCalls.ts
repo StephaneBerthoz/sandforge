@@ -289,12 +289,15 @@ export class CallNaming {
       }
     }
     try {
-      // Named again as it goes again, the network having broken it: its last line dates it.
+      // Named again as it goes again, the network having broken it: its last line dates it. Not
+      // a job, which its Id tells: its call named after it reads as another, of no Id.
       const sent = (): Promise<T> =>
-        tellingSendsAgain(
-          () => this.write({ call }),
-          () => send(noted),
-        );
+        deletes?.asJob === true
+          ? send(noted)
+          : tellingSendsAgain(
+              () => this.write({ call }),
+              () => send(noted),
+            );
       const answer = await (noted ? noted.sent(sent) : sent());
       noted?.answered();
       this.answered();
