@@ -32,6 +32,7 @@ import type { ScenarioCompileOptions, ScenarioPack } from '../scenario.types.js'
 import type { AgentDefinition, AgentTestChoice } from '../../schemas/agentTestSpec.schema.js';
 import type { ScenarioCasePicklists } from './ai.messages.js';
 import type { SeedRunVerification } from '../seedVerification.types.js';
+import type { SyncWrittenWithoutFields } from '../sync.types.js';
 
 /**
  * Seed messages.
@@ -598,6 +599,12 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
      * Absent when it neutralized none, or kept them and wrote nothing.
      */
     contactPoints?: ForgeContactPointsReport;
+    /**
+     * The rows written without an email address the target does not take for
+     * one, as the file holds it, which it refused them for; one made
+     * unreachable is said in {@link contactPoints}. Absent when there are none.
+     */
+    writtenWithoutFields?: SyncWrittenWithoutFields;
     /**
      * What a limit of the target's automation cost the import: the smaller
      * calls it sent, and the rows it left refused. Absent when no limit

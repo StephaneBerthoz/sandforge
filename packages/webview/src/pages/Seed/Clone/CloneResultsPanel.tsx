@@ -89,7 +89,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   const picklistValues = result.objectResults.flatMap(
     (object) => object.picklistValuesChanged ?? [],
   );
-  /** Per object, the records written without a value a restricted picklist refused. */
+  /**
+   * Per object, the records written without a value a restricted picklist
+   * refused, or an address the target takes for none.
+   */
   const writtenWithout = result.objectResults.flatMap(({ objectApiName, writtenWithoutFields }) =>
     writtenWithoutFields ? [{ objectApiName, written: writtenWithoutFields }] : [],
   );
@@ -508,7 +511,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
             <ClonePicklistValues changes={picklistValues} />
             {/* A value a restricted picklist of the target does not take, as the
-                address an email was sent from: written without it, not refused. */}
+                address an email was sent from, or an email address it takes for
+                none: written without it, not refused. */}
             {writtenWithout.map(({ objectApiName, written }) => (
               <div
                 key={objectApiName}

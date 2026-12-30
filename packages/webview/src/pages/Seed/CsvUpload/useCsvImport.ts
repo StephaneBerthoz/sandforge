@@ -9,6 +9,7 @@ import type {
   RunCheckpointInfo,
   SeedDescribeObjectResponse,
   SeedFieldInfo,
+  SyncWrittenWithoutFields,
 } from '@sandforge/shared';
 import { CSV_IMPORT_MAX_COLUMNS, CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
@@ -45,6 +46,8 @@ export interface CsvExecutionResult {
   errors: string[];
   /** The rows it did not send, each among its errors too. */
   rowsNotSent?: CsvRowNotSent[];
+  /** The rows written without an address, as the file holds it, the org takes for none. */
+  writtenWithoutFields?: SyncWrittenWithoutFields;
   /** Set when the import stopped before its end: the rows it wrote stay in the org. */
   cancelled?: boolean;
   /** Why it stopped with nobody cancelling it, each among its errors too. */

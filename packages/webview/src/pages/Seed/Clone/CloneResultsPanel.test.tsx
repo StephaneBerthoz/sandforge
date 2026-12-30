@@ -1109,6 +1109,17 @@ describe('CloneResultsPanel', () => {
                     { from: 'GBP', to: 'USD', how: 'replaced', forLines: false, prices: 1 },
                   ],
                   listPricesLeftOut: 2,
+                  writtenWithoutFields: {
+                    rows: 1,
+                    fields: [
+                      {
+                        field: 'Email',
+                        rows: 1,
+                        refusedBy: 'invalid-email',
+                        reason: 'INVALID_EMAIL_ADDRESS',
+                      },
+                    ],
+                  },
                 },
           ),
         }}
@@ -1118,6 +1129,9 @@ describe('CloneResultsPanel', () => {
 
     expect(screen.getByTestId('clone-list-prices-left-out').textContent).toContain(
       '2 order products go in without the list price that was read',
+    );
+    expect(screen.getByTestId('clone-results-written-without-Account').textContent).toMatch(
+      /^Account1 record written again without the fields .*INVALID_EMAIL_ADDRESS$/,
     );
     const said = screen.getByTestId('forge-results-currencies').textContent;
     expect(said).toContain('Written in another currency');

@@ -37,7 +37,7 @@ import type {
 } from '../forge.types.js';
 import type { FrozenSmallerCalls } from '../frozen.types.js';
 import type { LinkedWithoutField } from '../clone.types.js';
-import type { SyncObjectResult } from '../sync.types.js';
+import type { SyncObjectResult, SyncWrittenWithoutFields } from '../sync.types.js';
 
 /**
  * Request to list the objects a run may copy: the object picker's list, read
@@ -292,6 +292,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     cutSinceFit?: number;
     /** Records refused for a lock and sent again, and what became of them. */
     sentAgainForALock?: SentAgainForALock;
+    /** Records written without an address the target takes for none: see `AutopilotNode.writtenWithoutFields`. */
+    writtenWithoutFields?: SyncWrittenWithoutFields;
     /** What the node failed on: the target's first refusal, or why its write threw. */
     error?: string;
     /** API calls this node cost, so the page can total them as the run goes. */

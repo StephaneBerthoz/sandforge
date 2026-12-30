@@ -152,9 +152,11 @@ export interface CloneObjectResult {
   picklistValuesChanged?: ForgePicklistValuesChanged[];
   /**
    * The records a restricted picklist of the target refused on a value
-   * nothing read before said it does not take, written again without it: the
-   * fields left out, and of how many. Written, so counted as inserted. Absent
-   * when there are none.
+   * nothing read before said it does not take, or the target refused for an
+   * email address it does not take for one, as read, written again without it:
+   * the fields left out, and of how many. An address made unreachable is said
+   * with the contact points. Written, so counted as inserted. Absent when
+   * there are none.
    */
   writtenWithoutFields?: SyncObjectResult['writtenWithoutFields'];
   /**

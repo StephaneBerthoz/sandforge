@@ -301,6 +301,45 @@ describe('sandforge-autopilot — the run summary', () => {
     ]);
   });
 
+  it('prints the records written without an address the target takes for none', () => {
+    const lines = outcomeLines({
+      totalSuccess: 3,
+      totalFailure: 0,
+      totalSkipped: 0,
+      totalLinked: 0,
+      elapsedMs: 1,
+      completedObjects: ['Contact'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: {
+        Contact: {
+          written: 3,
+          linked: 0,
+          failed: 0,
+          refusals: [],
+          writtenWithoutFields: {
+            rows: 1,
+            fields: [
+              {
+                field: 'Email',
+                rows: 1,
+                refusedBy: 'invalid-email',
+                reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(lines).toEqual([
+      `  ${'Contact'.padEnd(28)} written 3  linked 0  refused 0`,
+      '      1 record(s) written again without the fields the target refused them on, 1 written ' +
+        'without Email: the target does not take its value as an email address, ' +
+        'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>.',
+    ]);
+  });
+
   it('prints the prices left out for their own in the currency written, and linked to it', () => {
     const lines = outcomeLines({
       totalSuccess: 2,

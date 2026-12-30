@@ -25,6 +25,7 @@ import { SeedRunRemoval } from '../SeedRunRemoval';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
+import { WrittenWithoutFields } from '../../shared/WrittenWithoutFields';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useCsvImport } from './useCsvImport';
 import type { CsvImportStep } from './useCsvImport';
@@ -525,6 +526,18 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                 {csv.executionResult.contactPoints && (
                   <div className="self-stretch max-w-md mx-auto w-full">
                     <ForgeContactPointsResult report={csv.executionResult.contactPoints} />
+                  </div>
+                )}
+                {/* The rows in the org without an address it takes for none. */}
+                {csv.executionResult.writtenWithoutFields && (
+                  <div
+                    className="self-stretch max-w-md mx-auto w-full text-xs text-text-secondary"
+                    data-testid="csv-written-without-fields"
+                  >
+                    <WrittenWithoutFields
+                      written={csv.executionResult.writtenWithoutFields}
+                      testId="csv-written-without-fields"
+                    />
                   </div>
                 )}
                 {rowErrors.length > 0 && (

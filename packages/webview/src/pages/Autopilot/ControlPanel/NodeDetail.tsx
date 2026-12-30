@@ -10,6 +10,7 @@ import { rowNoteText } from '../../../utils/rowNote';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { PicklistsPart } from './PicklistsPart';
+import { WithoutFieldsPart } from './WithoutFieldsPart';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
 import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
@@ -210,6 +211,9 @@ export const NodeDetail: React.FC = () => {
         testId="node-sent-again-for-a-lock"
         className="text-xs text-text-secondary"
       />
+
+      {/* Written, short of an address the target org takes for none. */}
+      <WithoutFieldsPart written={selectedNode.writtenWithoutFields} />
 
       {selectedNode.refusals && selectedNode.refusals.length > 0 && (
         <RefusalList

@@ -70,6 +70,30 @@ describe('WrittenWithoutFields', () => {
     );
   });
 
+  it('says an address the org takes for none, and the words it refused it in', () => {
+    render(
+      <WrittenWithoutFields
+        written={{
+          rows: 1,
+          fields: [
+            {
+              field: 'Email',
+              refusedBy: 'invalid-email',
+              reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+              rows: 1,
+            },
+          ],
+        }}
+        testId="without"
+      />,
+    );
+
+    expect(screen.getByTestId('without-Email').textContent).toBe(
+      'Email, left out of 1 record: the target org does not take its value as an email address. ' +
+        "The target's words: INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>",
+    );
+  });
+
   it('says it in the language of the panel', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await act(async () => {

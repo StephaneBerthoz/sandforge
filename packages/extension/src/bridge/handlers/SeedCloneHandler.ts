@@ -1966,7 +1966,10 @@ export class SeedCloneHandler implements DomainHandler {
         );
       };
 
-      /** Per object, its records written without a value a restricted picklist refused. */
+      /**
+       * Per object, its records written without a value a restricted picklist
+       * refused, or without an address the target takes for none.
+       */
       const withoutFields = new Map<string, WrittenWithoutFields>();
 
       /**
@@ -3145,6 +3148,9 @@ function cloneRun(
       ...emptyCounts(result.objectApiName),
       created: result.insertedCount,
       failed: result.failedCount,
+      ...(result.writtenWithoutFields
+        ? { writtenWithoutFields: result.writtenWithoutFields.rows }
+        : {}),
     })),
     carried: Object.fromEntries(
       objectResults.map((result) => [result.objectApiName, result.idMappings.length]),

@@ -10,7 +10,8 @@
  * Autopilot sent such a record again in another form that reaches no one; the
  * copy left it refused, and everything under it with it. The target can also
  * refuse a picklist value its list was read to take: a record type never given
- * values of a field takes none of them.
+ * values of a field takes none of them. One refused for an address the target
+ * takes for none goes in without it, kept as read or not.
  */
 
 import {
@@ -25,6 +26,7 @@ import {
   unreachableFieldsOf,
   type ContactPointNeutralizer,
 } from '../forge/stages/ContactPointNeutralizer.js';
+import { requiredFieldsOf } from '../forge/stages/contactPointForms.js';
 import type { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
@@ -58,7 +60,11 @@ export interface CloneInserted {
   /** One per row; of a write stopped, those of the rows sent before. */
   outcomes: OperationOutcome[];
   stoppedBy?: WriteCancelledError;
-  /** The rows written without a value a restricted picklist refused, and in which fields. */
+  /**
+   * The rows written without a value a restricted picklist refused, or without
+   * an address the target takes for none, kept as read: which fields, and of
+   * how many. Absent when none.
+   */
   writtenWithoutFields?: WrittenWithoutFields;
 }
 
@@ -87,29 +93,28 @@ export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
   // Before the other forms: Salesforce checks its lists before the validation
   // rules, which the row then meets without the value.
   const { answers, leftOut, stoppedBy } = await withoutRefusedValues(input, first, send);
-  const without = (outcomes: readonly OperationOutcome[]): Partial<CloneInserted> => {
-    const written = writtenWithout(outcomes, leftOut);
-    return written ? { writtenWithoutFields: written } : {};
-  };
-  if (!neutralizer || stoppedBy) {
+  if (stoppedBy) {
     if (neutralizer) countSyncRowsWritten(neutralizer, objectApiName, rows, answers);
+    const written = writtenWithout(answers, leftOut);
     return {
       outcomes: links.settled(answers),
-      ...(stoppedBy ? { stoppedBy } : {}),
-      ...without(answers),
+      stoppedBy,
+      ...(written ? { writtenWithoutFields: written } : {}),
     };
   }
   const again = await sendInOtherForms(send, rows, answers, input.stopped, input.log, {
     neutralizer,
     objectApiName,
-    fieldOf: unreachableFieldsOf(fields, {}, true),
+    fieldOf: neutralizer ? unreachableFieldsOf(fields, {}, true) : () => undefined,
     rules: input.rules,
+    required: async () => requiredFieldsOf(fields),
+    leftOutBefore: leftOut,
     request: 'seed:clone:execute',
   });
   return {
     outcomes: links.settled(again.outcomes),
     ...(again.stoppedBy ? { stoppedBy: again.stoppedBy } : {}),
-    ...without(again.outcomes),
+    ...(again.written ? { writtenWithoutFields: again.written } : {}),
   };
 }
 

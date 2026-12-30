@@ -155,6 +155,7 @@ import { describedLookups, type DescribedLookup } from '../src/core/metadata/des
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/platformRecords.js';
 import { directRelationsLines } from '../src/core/common/directRelations.js';
+import { fieldsLeftOutNote } from '../src/core/common/refusedFields.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
 import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
@@ -2603,6 +2604,10 @@ export function outcomeLines(
         notSentAgain: 0,
       });
     if (line) lines.push(`      ${line}`);
+    // Written, short of an address the target takes for none.
+    if (outcome.writtenWithoutFields) {
+      lines.push(`      ${fieldsLeftOutNote(outcome.writtenWithoutFields)}`);
+    }
     // Its read or write threw part way: failed, beside what went before it.
     if (outcome.threw !== undefined) lines.push(`      FAILED part way: ${outcome.threw}`);
     // Written, and left unfinished by a stop: the panel and the audit said

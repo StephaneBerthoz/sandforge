@@ -139,6 +139,37 @@ describe('insertCopies', () => {
     expect(onItsName.report?.values).toBe(0);
   });
 
+  it('sends a record whose address the target takes for none again without it, and counts it when it was kept as read', async () => {
+    const invalid: OperationOutcome = {
+      success: false,
+      errors: ['INVALID_EMAIL_ADDRESS: invalid email address'],
+      errorDetails: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'invalid email address',
+          fields: ['Email'],
+        },
+      ],
+    };
+    const answer = (row: Row): OperationOutcome =>
+      row['LastName'] === 'Roe' && 'Email' in row ? invalid : TAKEN;
+
+    const kept = await insert(answer, { keep: true });
+    const unreachable = await insert(answer);
+
+    for (const run of [kept, unreachable]) {
+      expect(run.calls.slice(1)).toEqual([[{ LastName: 'Roe' }]]);
+      expect(run.outcomes.map((outcome) => outcome.success)).toEqual([true, true]);
+    }
+    expect(kept.writtenWithoutFields).toMatchObject({
+      rows: 1,
+      fields: [{ field: 'Email', refusedBy: 'invalid-email', rows: 1 }],
+    });
+    // Said with the contact points, where the copy made it unreachable.
+    expect(unreachable.writtenWithoutFields).toBeUndefined();
+    expect(unreachable.report?.refusedForms).toMatchObject([{ field: 'Email', withoutField: 1 }]);
+  });
+
   it('links a record the target holds that a rule names once it went in its other form', async () => {
     const run = await insert((row, call) => {
       if (row['LastName'] === 'Doe') return TAKEN;
@@ -211,15 +242,16 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
     return String(row['Email']).endsWith('.invalid') ? refusedOn('Email') : TAKEN;
   };
 
-  /** Copy rows as a run does, their addresses unreachable, and note each call. */
+  /** Copy rows as a run does, their addresses unreachable unless it keeps them, and note each call. */
   async function copy(
     rows: Row[],
     insertRows: (sent: Row[], call: number) => OperationOutcome[] = (sent) => sent.map(answered),
     stopped: () => boolean = () => false,
+    keep = false,
   ) {
-    const neutralizer = new ContactPointNeutralizer();
+    const neutralizer = keep ? undefined : new ContactPointNeutralizer();
     const read = rows.map((row) => ({ ...row }));
-    neutralizeSyncRows(neutralizer, 'Contact', LISTS, rows);
+    if (neutralizer) neutralizeSyncRows(neutralizer, 'Contact', LISTS, rows);
     const calls: Row[][] = [];
     const log = vi.fn();
     const inserted = await insertCopies({
@@ -236,7 +268,7 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
       stopped,
       log,
     });
-    return { ...inserted, calls, log, report: neutralizer.report() };
+    return { ...inserted, calls, log, report: neutralizer?.report() };
   }
 
   it('writes the record without it, then in the other form of its address, and says the field', async () => {
@@ -265,6 +297,39 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
       ],
     });
     expect(run.report?.values).toBe(1);
+  });
+
+  it('counts once a record written without it and without an address kept as read, which the target takes for none', async () => {
+    const statusCode = 'INVALID_EMAIL_ADDRESS';
+    const message = 'Email: invalid email address: jane@acme';
+    const run = await copy(
+      [{ LastName: 'Doe', Email: 'jane@acme', LeadSource: 'Fair' }, { LastName: 'Roe' }],
+      (sent) =>
+        sent.map((row) =>
+          'Email' in row && !('LeadSource' in row)
+            ? {
+                success: false,
+                errors: [`${statusCode}: ${message}`],
+                errorDetails: [{ statusCode, message, fields: ['Email'] }],
+              }
+            : answered(row),
+        ),
+      undefined,
+      true,
+    );
+
+    expect(run.calls.slice(1)).toEqual([
+      [{ LastName: 'Doe', Email: 'jane@acme' }],
+      [{ LastName: 'Doe' }],
+    ]);
+    expect(run.outcomes.map(({ success }) => success)).toEqual([true, true]);
+    expect(run.writtenWithoutFields).toMatchObject({
+      rows: 1,
+      fields: [
+        { field: 'LeadSource', refusedBy: 'restricted-picklist', rows: 1 },
+        { field: 'Email', refusedBy: 'invalid-email', rows: 1 },
+      ],
+    });
   });
 
   it('leaves refused a record the target takes no other way, and says nothing went without', async () => {

@@ -335,6 +335,88 @@ describe('sendAgain', () => {
     expect(sent).toEqual({ outcomes: first, cancelled: false });
   });
 
+  describe('an import that keeps them, of a row whose address the target takes for none', () => {
+    const invalid = (address: string): OperationOutcome => ({
+      success: false,
+      errors: [`INVALID_EMAIL_ADDRESS: Email: invalid email address: ${address}`],
+      errorDetails: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: `Email: invalid email address: ${address}`,
+          fields: ['Email'],
+        },
+      ],
+    });
+    const rows = [
+      { LastName: 'Doe', Email: 'jane@acme.com' },
+      { LastName: 'Roe', Email: 'someone@expressl&t.net' },
+    ];
+    const first = [TAKEN, invalid('someone@expressl&t.net')];
+
+    it('sends the row again without it, and says which field, for how many rows, and not the address', async () => {
+      const points = await contactPoints({ keep: true }).read;
+      const send = vi.fn(async (again: Record<string, unknown>[]) => again.map(() => TAKEN));
+
+      const sent = await points.sendAgain(send, rows, first);
+
+      expect(send.mock.calls.map(([again]) => again)).toEqual([[{ LastName: 'Roe' }]]);
+      expect(sent).toEqual({
+        outcomes: [TAKEN, TAKEN],
+        cancelled: false,
+        written: {
+          rows: 1,
+          fields: [
+            {
+              field: 'Email',
+              refusedBy: 'invalid-email',
+              reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+              rows: 1,
+            },
+          ],
+        },
+      });
+    });
+
+    it('leaves refused, in the target’s words, one whose address the target requires', async () => {
+      const { describe: described, read } = contactPoints({
+        keep: true,
+        fields: [{ name: 'Email', createable: true, type: 'email', length: 80, nillable: false }],
+      });
+      const send = vi.fn();
+
+      const sent = await (await read).sendAgain(send, rows, first);
+
+      expect(described).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+      expect(sent).toEqual({ outcomes: first, cancelled: false });
+    });
+
+    it('sends it all the same when the target’s fields cannot be read, its last word kept', async () => {
+      const points = await readCsvContactPoints({
+        keep: true,
+        objectApiName: 'Contact',
+        describe: async () => {
+          throw new Error('REQUEST_LIMIT_EXCEEDED');
+        },
+      });
+      const missing: OperationOutcome = {
+        success: false,
+        errors: ['REQUIRED_FIELD_MISSING: Required fields are missing: [Email]'],
+        errorDetails: [
+          {
+            statusCode: 'REQUIRED_FIELD_MISSING',
+            message: 'Required fields are missing: [Email]',
+            fields: ['Email'],
+          },
+        ],
+      };
+
+      const sent = await points.sendAgain(async () => [missing], rows, first);
+
+      expect(sent).toEqual({ outcomes: [TAKEN, missing], cancelled: false });
+    });
+  });
+
   it('stops at a cancel, the rows sent before it counted as they came back', async () => {
     const points = await contactPoints().read;
     const rows: Record<string, unknown>[] = [

@@ -28,16 +28,21 @@
 
 import type { ForgeContactPointsReport } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
+import {
+  addWrittenWithoutFields,
+  type FieldToLeaveOut,
+  type WrittenWithoutFields,
+} from '../../core/common/refusedFields.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { unreachableFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
 import {
   PHONE_FORMS,
   formsOutcome,
-  refusesAContactPoint,
+  requiredFieldsOf,
   type FormsTried,
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
+import { contactPointsRefused, refusedForAnAddress } from '../forge/stages/contactPointsRefused.js';
 import {
   RefusingRules,
   goesAgainWith,
@@ -86,6 +91,12 @@ export interface CsvSentAgain {
   cancelled: boolean;
   /** The stop, whose notes say why, once `cancelled`. */
   stoppedBy?: WriteCancelledError;
+  /**
+   * The rows written once sent again without an address the target takes for
+   * none, which the write had kept as read: what those made unreachable went
+   * in with is said with the contact points. Absent when none.
+   */
+  written?: WrittenWithoutFields;
 }
 
 /** What an import does with the email addresses and phone numbers of its rows. */
@@ -109,7 +120,8 @@ export interface CsvContactPoints {
    * Send again, in its next form, each row a validation rule refused on a
    * field the import made unreachable — one it names, or one its formula reads
    * when it names none of them — and without the field once every form was
-   * refused. Nothing for an import that keeps them.
+   * refused. An import that keeps them sends again, without it, a row refused
+   * for an address the target takes for none, and nothing else.
    *
    * @param send - The import's write, given the rows to send; it answers per row.
    * @param rows - The rows as first sent, neutralized.
@@ -159,7 +171,17 @@ export async function readCsvContactPoints(input: {
       describes: 0,
       neutralize: () => undefined,
       countWritten: () => undefined,
-      sendAgain: async (_send, _rows, first) => ({ outcomes: [...first], cancelled: false }),
+      sendAgain: (send, rows, first, stopped = () => false, log = () => undefined) =>
+        sendInOtherForms(send, rows, first, stopped, log, {
+          neutralizer: undefined,
+          objectApiName: input.objectApiName,
+          fieldOf: () => undefined,
+          rules: new RefusingRules(),
+          request: 'seed:csv:execute',
+          // Read for such a refusal alone; unread, the target says it itself.
+          required: async () => requiredFieldsOf((await input.describe()).fields),
+          ...(input.matchField ? { matchField: input.matchField } : {}),
+        }),
       report: (wrote) => contactPointsOfResult(undefined, wrote),
     };
   }
@@ -187,6 +209,7 @@ export async function readCsvContactPoints(input: {
         fieldOf,
         rules,
         request: 'seed:csv:execute',
+        required: async () => requiredFieldsOf(described.fields),
         ...(input.matchField ? { matchField: input.matchField } : {}),
       }),
     report: (wrote) => contactPointsOfResult(neutralizer, wrote),
@@ -195,11 +218,20 @@ export async function readCsvContactPoints(input: {
 
 /** What {@link sendInOtherForms} reads of a write's contact points. */
 export interface Unreachable {
-  neutralizer: ContactPointNeutralizer;
+  /** What made them unreachable; none in a write that keeps them as read. */
+  neutralizer: ContactPointNeutralizer | undefined;
   objectApiName: string;
   fieldOf: (field: string) => UnreachableField | undefined;
   /** The validation rules of the target, read when a refusal names no field of these. */
   rules: RefusingRules;
+  /** The fields the target requires of a new row, in lower case; asked once a row is refused for an address. */
+  required: () => Promise<ReadonlySet<string>>;
+  /**
+   * By its place, the fields a row went without before it came here, a
+   * restricted picklist having refused their values: counted with the
+   * addresses, so that a row short of both is one row.
+   */
+  leftOutBefore?: ReadonlyMap<number, readonly FieldToLeaveOut[]>;
   matchField?: string;
   /** The request a line of the log names. */
   request: 'seed:csv:execute' | 'seed:clone:execute';
@@ -211,7 +243,8 @@ export interface Unreachable {
  * and again while its last send gave one of its fields another form; once
  * more without the fields every form of which was refused. What each row the
  * target took went in with is counted on the neutralizer, field by field, for
- * the result.
+ * the result. A write that keeps them as read sends again the rows refused for
+ * an address the target takes for none, without it.
  *
  * @param send - The write, given the rows to send and the place of each among `rows`.
  */
@@ -225,7 +258,9 @@ export async function sendInOtherForms(
 ): Promise<CsvSentAgain> {
   const merged = [...first];
   if (merged.length !== rows.length) {
-    countSyncRowsWritten(points.neutralizer, points.objectApiName, rows, merged);
+    if (points.neutralizer) {
+      countSyncRowsWritten(points.neutralizer, points.objectApiName, rows, merged);
+    }
     return { outcomes: merged, cancelled: false };
   }
   /** Each row as it was last sent. */
@@ -239,6 +274,7 @@ export async function sendInOtherForms(
   const byItsWords = rows.map((): string | undefined => undefined);
   let cancelled = false;
   let stoppedBy: WriteCancelledError | undefined;
+  let required: ReadonlySet<string> | undefined;
   /** A refused row as what it goes again with is decided on. */
   const asRefused = (outcome: OperationOutcome, index: number): RefusedRow => ({
     objectApiName: points.objectApiName,
@@ -261,6 +297,9 @@ export async function sendInOtherForms(
         outcome.success || !mayGoAgain[index] ? [] : [asRefused(outcome, index)],
       ),
     );
+    if (!required && merged.some((outcome) => refusedForAnAddress(outcome.errorDetails))) {
+      required = await points.required().catch(() => new Set<string>());
+    }
     merged.forEach((outcome, index) => {
       if (outcome.success || !mayGoAgain[index]) return;
       const record = current[index];
@@ -270,20 +309,21 @@ export async function sendInOtherForms(
         // A field the import did not make unreachable, or a refusal that is
         // neither a validation rule's nor of an address the target does not
         // take in any form, is the row's refusal.
-        named: (details) => {
-          const fields = refusedFields(details, record, points.matchField);
-          const ours = fields?.every(
-            ({ field, refusedBy }) =>
-              refusesAContactPoint(refusedBy) && points.fieldOf(field) !== undefined,
-          );
-          return ours ? fields : undefined;
-        },
+        named: (details) =>
+          contactPointsRefused(details, record, {
+            fieldOf: points.fieldOf,
+            ...(points.matchField === undefined ? {} : { keep: points.matchField }),
+            ...(required ? { required } : {}),
+          }),
         ...tries,
       });
       byItsWords[index] = step ? undefined : readByItsWordsNote(refused, tries);
       if (!step) return;
       const leave = new Set(step.leftOut.map(({ field }) => field));
-      mayGoAgain[index] = Object.keys(step.forms).length > 0;
+      // The target may name one address it does not take at a time.
+      mayGoAgain[index] =
+        Object.keys(step.forms).length > 0 ||
+        step.leftOut.some(({ refusedBy }) => refusedBy === 'invalid-email');
       at.push(index);
       again.push({
         ...Object.fromEntries(Object.entries(record).filter(([field]) => !leave.has(field))),
@@ -302,7 +342,8 @@ export async function sendInOtherForms(
         // rows written stay written.
         log(
           `[WARN] ${points.request} ${points.objectApiName}: ${at.length} row(s) refused on an ` +
-            `email or a phone could not be sent again in another form: ${extractErrorMessage(err)}`,
+            `email or a phone could not be sent again ${points.neutralizer ? 'in another form' : 'without it'}: ` +
+            extractErrorMessage(err),
         );
         break;
       }
@@ -318,6 +359,7 @@ export async function sendInOtherForms(
     });
   }
 
+  let written: WrittenWithoutFields | undefined;
   merged.forEach((outcome, index) => {
     if (!outcome.success) {
       const note = byItsWords[index];
@@ -326,10 +368,26 @@ export async function sendInOtherForms(
       }
       return;
     }
-    points.neutralizer.wrote(points.objectApiName, rows[index], {
+    points.neutralizer?.wrote(points.objectApiName, rows[index], {
       sent: current[index],
       refused: formsOutcome(formsTried[index], fieldsLeft[index], points.fieldOf),
     });
+    // Said with the contact points when the write made it unreachable.
+    const asRead = [
+      ...(points.leftOutBefore?.get(index) ?? []),
+      ...fieldsLeft[index].filter(({ field }) => points.fieldOf(field) === undefined),
+    ];
+    if (asRead.length > 0) {
+      written = addWrittenWithoutFields(written, {
+        rows: 1,
+        fields: asRead.map((field) => ({ ...field, rows: 1 })),
+      });
+    }
   });
-  return { outcomes: merged, cancelled, ...(stoppedBy ? { stoppedBy } : {}) };
+  return {
+    outcomes: merged,
+    cancelled,
+    ...(stoppedBy ? { stoppedBy } : {}),
+    ...(written ? { written } : {}),
+  };
 }

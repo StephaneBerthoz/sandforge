@@ -47,6 +47,7 @@ export type NodeOutcome = Partial<
     | 'cutSinceFit'
     | 'recordTypeGiven'
     | 'sentAgainForALock'
+    | 'writtenWithoutFields'
     | 'elapsedMs'
   >
 >;
@@ -526,6 +527,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       if (outcome.recordTypeGiven !== undefined) carried.recordTypeGiven = outcome.recordTypeGiven;
       if (outcome.sentAgainForALock !== undefined) {
         carried.sentAgainForALock = outcome.sentAgainForALock;
+      }
+      if (outcome.writtenWithoutFields !== undefined) {
+        carried.writtenWithoutFields = outcome.writtenWithoutFields;
       }
       if (outcome.elapsedMs !== undefined) carried.elapsedMs = outcome.elapsedMs;
       return {

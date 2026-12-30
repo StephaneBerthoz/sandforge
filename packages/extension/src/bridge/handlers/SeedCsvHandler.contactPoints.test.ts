@@ -356,6 +356,44 @@ describe('SeedCsvHandler — the email addresses and phone numbers of an import'
     });
   });
 
+  it('keeps a row whose address, as the file holds it, the target takes for none: in without it, and said', async () => {
+    writer.insert.mockImplementation(async (_object: string, rows: Record<string, unknown>[]) =>
+      rows.map((row, n) =>
+        row.Email === 'john@acme.com'
+          ? {
+              success: false,
+              errors: ['INVALID_EMAIL_ADDRESS: Email: invalid email address: john@acme.com'],
+              errorDetails: [
+                {
+                  statusCode: 'INVALID_EMAIL_ADDRESS',
+                  message: 'Email: invalid email address: john@acme.com',
+                  fields: ['Email'],
+                },
+              ],
+            }
+          : taken(n),
+      ),
+    );
+
+    await handler.handle(importOf({ keepContactPoints: true }));
+
+    expect(written()[1]).toEqual([{ LastName: 'Roe' }]);
+    expect(answer()).toMatchObject({
+      insertedCount: 2,
+      failedCount: 0,
+      errors: [],
+      writtenWithoutFields: {
+        rows: 1,
+        fields: [{ field: 'Email', refusedBy: 'invalid-email', rows: 1 }],
+      },
+    });
+    expect(JSON.stringify(answer())).not.toContain('john@acme.com');
+    expect(auditEntry()).toMatchObject({
+      outcome: 'success',
+      objects: [{ objectApiName: 'Contact', created: 2, failed: 0, writtenWithoutFields: 1 }],
+    });
+  });
+
   it('counts those of the rows the target took before the import was stopped, and of none after', async () => {
     // The first row written, the write stopped before the second.
     writer.insert.mockRejectedValueOnce(new WriteCancelledError('Contact', [taken(0)]));

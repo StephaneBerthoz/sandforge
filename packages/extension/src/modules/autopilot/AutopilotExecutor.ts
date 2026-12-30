@@ -53,10 +53,12 @@ import {
 import {
   PHONE_FORMS,
   formsOutcome,
-  refusesAContactPoint,
+  requiredFieldsOf,
   type FormOutcome,
   type FormsTried,
+  type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
+import { contactPointsRefused, refusedForAnAddress } from '../forge/stages/contactPointsRefused.js';
 import {
   RefusingRules,
   goesAgainWith,
@@ -64,7 +66,11 @@ import {
   saidAfter,
   type RefusedRow,
 } from '../forge/stages/refusingRules.js';
-import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
+import {
+  addWrittenWithoutFields,
+  type FieldToLeaveOut,
+  type WrittenWithoutFields,
+} from '../../core/common/refusedFields.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
 import {
   ContactsCreated,
@@ -452,6 +458,12 @@ export interface ObjectOutcome {
    * how many times they went. Absent when none was sent again.
    */
   sentAgainForALock?: SentAgainForALock;
+  /**
+   * Of the records written, those that went in without an email address the
+   * target takes for none, as read, which it had refused them for: one made
+   * unreachable is said with the contact points. Absent when there are none.
+   */
+  writtenWithoutFields?: WrittenWithoutFields;
   /**
    * Of the relations of contacts with accounts, those linked to the one the
    * platform makes of a contact with its own account, and what an update gave
@@ -1025,6 +1037,8 @@ interface ObjectState {
   heldForRecordType: Map<string, UnavailableRecordTypeUse>;
   /** Records refused for a lock and sent again, and those of them written. */
   sentAgainForALock: SentAgainForALock;
+  /** See `ObjectOutcome.writtenWithoutFields`. */
+  writtenWithoutFields?: WrittenWithoutFields;
   /** The relations linked to the platform's, and what they were given. */
   directRelations?: DirectRelationsSaid;
   /** See `ObjectOutcome.linkedWithout`. */
@@ -1167,6 +1181,8 @@ interface ObjectResult {
   threw?: string;
   /** See `ObjectOutcome.sentAgainForALock`. */
   sentAgainForALock: SentAgainForALock;
+  /** See `ObjectOutcome.writtenWithoutFields`. */
+  writtenWithoutFields?: WrittenWithoutFields;
   /** See `ObjectOutcome.directRelations`. */
   directRelations?: DirectRelationsSaid;
   /** See `ObjectOutcome.linkedWithout`. */
@@ -2072,6 +2088,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           ...(objResult.sentAgainForALock.rows > 0
             ? { sentAgainForALock: objResult.sentAgainForALock }
             : {}),
+          ...(objResult.writtenWithoutFields
+            ? { writtenWithoutFields: objResult.writtenWithoutFields }
+            : {}),
           ...(objResult.directRelations ? { directRelations: objResult.directRelations } : {}),
           ...(objResult.linkedWithout ? { linkedWithout: objResult.linkedWithout } : {}),
         };
@@ -2700,6 +2719,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         ...(state.notSent !== undefined || notSent > 0 ? { notSent } : {}),
         cutSinceFit: state.cutSinceFit,
         sentAgainForALock: state.sentAgainForALock,
+        ...(state.writtenWithoutFields ? { writtenWithoutFields: state.writtenWithoutFields } : {}),
         ...(state.directRelations ? { directRelations: state.directRelations } : {}),
         ...(state.linkedWithout ? { linkedWithout: state.linkedWithout } : {}),
       };
@@ -3538,14 +3558,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * reads when it named none of them (`refusingRules.ts`), as unreachable — an
    * address under `.test`, a number in another layout of the same fictional
    * one (`contactPointForms`) — and, once every form of a field is refused,
-   * without it, unless the target requires it. One outcome per record, in
-   * order, a record sent again holding its last; and what each record written
-   * went in with, by the record.
+   * without it, unless the target requires it. One refused for an address the
+   * target takes for none goes again without it, whether the run made it
+   * unreachable or kept it as read. One outcome per record, in order, a record
+   * sent again holding its last; and what each record written went in with, by
+   * the record.
    *
    * Run into a client sandbox, its rules refused the address under `.invalid`
    * and the fictional phone, and the contact was not written: a run sends no
-   * record again without the fields a rule refused, and nothing said that a
-   * form of the same unreachable value would have been taken. A record refused
+   * record again without the other fields a rule refused, and nothing said that
+   * a form of the same unreachable value would have been taken. A record refused
    * for anything else stays refused, with the target's words.
    *
    * The records are changed in place, as they were sent: what the write keeps
@@ -3561,17 +3583,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     refused: ReadonlyMap<Record<string, unknown>, readonly FormOutcome[]>;
   }> {
     const refused = new Map<Record<string, unknown>, readonly FormOutcome[]>();
-    const describe = this.deps.describeFields;
-    if (
-      !this.contactPoints ||
-      !describe ||
-      outcomes.every((outcome) => outcome?.success !== false)
-    ) {
+    if (outcomes.every((outcome) => outcome?.success !== false)) return { outcomes, refused };
+    // Kept as read, nothing but an address the target takes for none is left out.
+    if (!this.contactPoints && !outcomes.some((o) => o && refusedForAnAddress(o.errorDetails))) {
       return { outcomes, refused };
     }
-    const fields = await describe(objectApiName).catch(() => undefined);
-    if (!fields) return { outcomes, refused };
-    const fieldOf = unreachableFieldsOf(fields, {}, true);
+    const fields = await this.deps.describeFields?.(objectApiName).catch(() => undefined);
+    const unreachable =
+      this.contactPoints && fields ? unreachableFieldsOf(fields, {}, true) : undefined;
+    const fieldOf = (field: string): UnreachableField | undefined => unreachable?.(field);
+    const required = fields && requiredFieldsOf(fields);
     const rules = this.refusingRules;
     const merged = [...outcomes];
     const tried = payload.map((): FormsTried => new Map());
@@ -3597,12 +3618,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         if (!outcome || outcome.success || !record) return;
         const refusedRow = asRefused(outcome, record);
         const step = goesAgainWith(refusedRow, {
-          named: (details) => {
-            const named = refusedFields(details, record, undefined);
-            return named?.every((f) => refusesAContactPoint(f.refusedBy) && fieldOf(f.field))
-              ? named
-              : undefined;
-          },
+          named: (details) =>
+            contactPointsRefused(details, record, { fieldOf, ...(required ? { required } : {}) }),
           tried: tried[index],
           rules,
         });
@@ -3635,6 +3652,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }
       if (!outcome?.success || (tried[index].size === 0 && leftOut[index].length === 0)) return;
       refused.set(payload[index], formsOutcome(tried[index], leftOut[index], fieldOf));
+      const asRead = leftOut[index].filter(({ field }) => fieldOf(field) === undefined);
+      if (asRead.length === 0) return;
+      state.writtenWithoutFields = addWrittenWithoutFields(state.writtenWithoutFields, {
+        rows: 1,
+        fields: asRead.map((field) => ({ ...field, rows: 1 })),
+      });
     });
     return { outcomes: merged, refused };
   }

@@ -64,6 +64,34 @@ describe('NodeDetail', () => {
     expect(line.textContent).toContain('1 still refused for the lock');
   });
 
+  it('says the records written without an address the target org takes for none', async () => {
+    const store = useAutopilotStore.getState();
+    store.setGraph(graphOf());
+    store.selectNode('Opportunity');
+    render(<NodeDetail />);
+    expect(screen.queryByTestId('node-written-without-fields')).toBeNull();
+
+    act(() =>
+      store.updateNodeOutcome('Opportunity', {
+        writtenWithoutFields: {
+          rows: 1,
+          fields: [
+            {
+              field: 'Email__c',
+              rows: 1,
+              refusedBy: 'invalid-email',
+              reason: 'INVALID_EMAIL_ADDRESS',
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(
+      (await screen.findByTestId('node-written-without-fields-Email__c')).textContent,
+    ).toContain('INVALID_EMAIL_ADDRESS');
+  });
+
   it('says the order products that take the list price of the price they point to', () => {
     const store = useAutopilotStore.getState();
     store.setGraph(graphOf());

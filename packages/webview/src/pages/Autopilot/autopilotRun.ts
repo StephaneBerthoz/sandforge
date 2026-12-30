@@ -198,6 +198,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     cutSinceFit: msg.payload.cutSinceFit,
     recordTypeGiven: msg.payload.recordTypeGiven,
     sentAgainForALock: msg.payload.sentAgainForALock,
+    writtenWithoutFields: msg.payload.writtenWithoutFields,
     elapsedMs: msg.payload.elapsedMs,
   });
   if (msg.payload.status === 'failed' && msg.payload.error) {

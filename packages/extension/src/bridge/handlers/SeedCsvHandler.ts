@@ -24,6 +24,7 @@ import {
 import { validatePayload, seedCsvPayloadSchema } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { WrittenWithoutFields } from '../../core/common/refusedFields.js';
 import {
   API_BUDGET_EXCEEDED,
   apiBudgetCheckOf,
@@ -906,6 +907,7 @@ export class SeedCsvHandler implements DomainHandler {
        * reported a stopped import as one that wrote nothing and refused nothing.
        */
       let cancelled = abortController.signal.aborted;
+      let withoutAddress: WrittenWithoutFields | undefined;
       let outcomes: Awaited<ReturnType<BulkDataWriter['insert']>> = [];
       if (!cancelled) {
         if (writeRecords.length > 0) wrote = true;
@@ -934,6 +936,7 @@ export class SeedCsvHandler implements DomainHandler {
         );
         outcomes = [...sent.outcomes, ...notSent];
         cancelled = sent.cancelled;
+        withoutAddress = sent.written;
         if (sent.stoppedBy) stops.note(sent.stoppedBy);
       }
 
@@ -1018,6 +1021,7 @@ export class SeedCsvHandler implements DomainHandler {
                 ? { upserted: insertedCount }
                 : { created: insertedCount }),
               failed: failedCount,
+              ...(withoutAddress ? { writtenWithoutFields: withoutAddress.rows } : {}),
             },
           ],
           ...(checkpointInfo?.state === 'taken'
@@ -1043,6 +1047,7 @@ export class SeedCsvHandler implements DomainHandler {
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
         ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),
+        ...(withoutAddress ? { writtenWithoutFields: withoutAddress } : {}),
         ...(limitCost ? { limitCost } : {}),
       };
       const stoppedFor = stoppedByItsFile ? stops.said().join(' ') : undefined;

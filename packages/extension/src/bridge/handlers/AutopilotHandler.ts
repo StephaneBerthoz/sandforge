@@ -2190,6 +2190,10 @@ export class AutopilotHandler implements DomainHandler {
                   ...(outcome.sentAgainForALock
                     ? { sentAgainForALock: outcome.sentAgainForALock }
                     : {}),
+                  // The records written without an address the target takes for none.
+                  ...(outcome.writtenWithoutFields
+                    ? { writtenWithoutFields: outcome.writtenWithoutFields }
+                    : {}),
                 }
               : {}),
             ...(statuses
@@ -2254,6 +2258,11 @@ export class AutopilotHandler implements DomainHandler {
               created: outcome?.written ?? 0,
               failed: outcome?.failed ?? 0,
             };
+          // Written without an address the target takes for none.
+          if (outcome?.writtenWithoutFields) {
+            const { rows } = outcome.writtenWithoutFields;
+            written.set(name, { ...counted(), writtenWithoutFields: rows });
+          }
           // Written, and left unfinished by the stop: the audit counts them,
           // and the page says them with what the run did not write, so the
           // user knows what is left to fix. Neither was counted anywhere.

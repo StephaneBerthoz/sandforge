@@ -16,6 +16,7 @@ import type {
   StorageFitBudget,
 } from './common.types.js';
 import type { ForgePicklistValuesChanged } from './forge.types.js';
+import type { SyncWrittenWithoutFields } from './sync.types.js';
 
 /** Status of an autopilot node during execution */
 export type AutopilotNodeStatus =
@@ -152,6 +153,12 @@ export interface AutopilotNode {
    * what became of them. Absent when none was sent again.
    */
   sentAgainForALock?: SentAgainForALock;
+  /**
+   * The records written without an email address the target does not take for
+   * one, as read, which it refused them for; one made unreachable is said with
+   * the contact points. Absent when there are none.
+   */
+  writtenWithoutFields?: SyncWrittenWithoutFields;
 }
 
 /**

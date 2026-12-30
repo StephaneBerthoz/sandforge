@@ -5545,8 +5545,12 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
     return { insert, calls };
   }
 
-  async function runAgainst(insert: InsertFn) {
-    const deps = makeDeps({ describeFields, insert });
+  async function runAgainst(
+    insert: InsertFn,
+    options?: { keepContactPoints?: boolean },
+    fields: AutopilotExecutorDeps['describeFields'] = describeFields,
+  ) {
+    const deps = makeDeps({ describeFields: fields, insert });
     vi.mocked(deps.query).mockResolvedValueOnce([
       { Id: 'src1', LastName: 'Doe', Email: 'jane@acme.com', Phone: '+1 415 555 0100' },
     ]);
@@ -5558,6 +5562,7 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
       new Map([['Contact', 1]]),
       undefined,
       new Map(),
+      options,
     );
   }
 
@@ -5621,6 +5626,74 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
     expect(result.contactPoints?.refusedForms).toEqual([
       { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 0, withoutField: 1 },
     ]);
+  });
+
+  describe('a contact written as read whose address the target takes for none', () => {
+    const invalid: SaveOutcome = {
+      id: '',
+      success: false,
+      errors: ['INVALID_EMAIL_ADDRESS: Email: invalid email address: jane@acme.com'],
+      errorDetails: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'Email: invalid email address: jane@acme.com',
+          fields: ['Email'],
+        },
+      ],
+    };
+    /** An org that refuses the contact while it holds an address, its calls kept. */
+    function takesNoAddress() {
+      const calls: Record<string, unknown>[] = [];
+      const insert: InsertFn = async (_object, records) =>
+        records.map((record, i): SaveOutcome => {
+          calls.push({ ...record });
+          return 'Email' in record ? invalid : { id: `003T${i}`, success: true, errors: [] };
+        });
+      return { calls, insert };
+    }
+
+    it('goes in without it, the field and the refusal said, and not the address', async () => {
+      const target = takesNoAddress();
+
+      const result = await runAgainst(target.insert, { keepContactPoints: true });
+
+      expect(target.calls).toHaveLength(2);
+      expect(target.calls[1]).toMatchObject({ LastName: 'Doe', Phone: '+1 415 555 0100' });
+      expect(target.calls[1]).not.toHaveProperty('Email');
+      expect(result.objectOutcomes?.['Contact']).toMatchObject({
+        written: 1,
+        failed: 0,
+        writtenWithoutFields: {
+          rows: 1,
+          fields: [
+            {
+              field: 'Email',
+              refusedBy: 'invalid-email',
+              reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+              rows: 1,
+            },
+          ],
+        },
+      });
+    });
+
+    it('stays refused, its field named, when the target requires the address', async () => {
+      const target = takesNoAddress();
+
+      const result = await runAgainst(target.insert, { keepContactPoints: true }, async () =>
+        (await describeFields()).map((field) =>
+          field.name === 'Email' ? { ...field, nillable: false } : field,
+        ),
+      );
+
+      expect(target.calls).toHaveLength(1);
+      expect(result.objectOutcomes?.['Contact']).toMatchObject({
+        written: 0,
+        failed: 1,
+        refusals: [{ statusCode: 'INVALID_EMAIL_ADDRESS', fields: ['Email'] }],
+      });
+      expect(result.objectOutcomes?.['Contact']).not.toHaveProperty('writtenWithoutFields');
+    });
   });
 
   describe('a contact a validation rule refuses without naming a field', () => {

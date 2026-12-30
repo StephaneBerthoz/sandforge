@@ -340,6 +340,49 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
     vi.clearAllMocks();
   });
 
+  it('copies a contact whose address, kept as read, the target takes for none, without it, and what hangs from it', async () => {
+    const fields = (): Record<string, Field[]> => ({
+      Contact: fieldsOf('Contact', ['LastName', 'Email']),
+      Case: fieldsOf('Case', ['Subject', 'ContactId']),
+    });
+    const source: Org = {
+      fields: fields(),
+      rows: {
+        Contact: [{ Id: '003S00000000001AAA', LastName: 'Doe', Email: 'someone@expressl&t.net' }],
+        Case: [{ Id: '500S00000000001AAA', Subject: 'Late', ContactId: '003S00000000001AAA' }],
+      },
+    };
+
+    const run = await clone(
+      source,
+      { fields: fields(), rows: {} },
+      ['Contact', 'Case'],
+      (_name, row) =>
+        'Email' in row
+          ? refusal('INVALID_EMAIL_ADDRESS', `Email: invalid email address: ${row['Email']}`, [
+              'Email',
+            ])
+          : null,
+    );
+
+    expect(run.of('Contact')).toMatchObject({
+      insertedCount: 1,
+      failedCount: 0,
+      writtenWithoutFields: {
+        rows: 1,
+        fields: [
+          {
+            field: 'Email',
+            refusedBy: 'invalid-email',
+            reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+          },
+        ],
+      },
+    });
+    expect(run.of('Case')).toMatchObject({ insertedCount: 1, failedCount: 0 });
+    expect(run.created('Case')[0]?.['ContactId']).toBeDefined();
+  });
+
   describe('accounts of an org with person accounts', () => {
     const BUSINESS_TYPE = '012S00000000001AAA';
     const PERSON_TYPE = '012S00000000002AAA';
