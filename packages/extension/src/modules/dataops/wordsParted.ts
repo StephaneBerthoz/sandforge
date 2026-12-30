@@ -164,8 +164,10 @@ function provenAbout(
   // Only what a word is glued to begins or ends one at a tag: any other is read with what is around it.
   const begins = isANumberAfterAWord(line, place) ? [from, place] : [from];
   const glued = ends.filter((at) => isSaid(line, at) && /\d/.test(line.charAt(at - 1)));
+  // One goes on to the end of its digits before a tag ends it: "0171/1<b>234</b>567 12".
+  const groups = ends.map((at) => at + /^\d*/.exec(line.slice(at, last))![0].length);
   for (const start of begins) {
-    for (const end of [last, ...glued]) {
+    for (const end of new Set([last, ...groups, ...glued])) {
       const read = line.slice(start, end);
       if (read.replace(/\D/g, '').length < FEWEST_DIGITS) continue;
       const found = provenNumbersIn(read)

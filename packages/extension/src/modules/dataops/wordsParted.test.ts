@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { cpuTimer } from '../../test/cpuTime.js';
-import { goesOnInLowerCase, isATitleBefore, PARTED, readWithin } from './wordsParted.js';
+import {
+  goesOnInLowerCase,
+  isCutByOne,
+  isATitleBefore,
+  PARTED,
+  readWithin,
+} from './wordsParted.js';
 
 const NAMES = /^(?:astrid|lindqvist|waters|rose|le|vorlatin|astridlindqvist|waters12)$/i;
 
@@ -78,6 +84,8 @@ describe('readWithin', () => {
     ['12|4111 1111 1111 1|111', '12 | 4111 1111 1111 1111'],
     ['Client|FR7|6 3000 6000 0112 3456 7890 189', 'Client | FR76 3000 6000 0112 3456 7890 189'],
     ['Contact|+33 7 1|1 22 33 44', 'Contact | +33 7 11 22 33 44'],
+    // Its start is a number too: it goes on to the end of its digits, a count after it or not.
+    ['Tel 0171/1|234|567 12', 'Tel 0171/1234567 12'],
     // Two counts prove nothing: read as one number, then as two.
     ['12|500', '12 | ?500'],
   ])('tells a number that proves what it is from what stands beside it: %s', (line, expected) => {
@@ -93,6 +101,21 @@ describe('readWithin', () => {
     const worked = cpuTimer();
     expect(readWithin(all, places, (word) => NAMES.test(word)).size).toBeGreaterThan(16_000);
     expect(worked()).toBeLessThan(8_000);
+  });
+});
+
+describe('isCutByOne', () => {
+  it('tells a number up to an end from one that ends before it', () => {
+    const isCut = (line: string): boolean => {
+      const place = line.indexOf('|');
+      const said = line.replaceAll('|', '');
+      return isCutByOne(said, place, line.lastIndexOf('|') - 1);
+    };
+    expect(isCut('1 85 05 78 006 084 9|1| colis')).toBe(true);
+    expect(isCut('carte 4111 1111 1111 11|11|')).toBe(true);
+    expect(isCut('07 11 22 33 44|2|')).toBe(false);
+    expect(isCut('+33 7 11 22 33 44|2|')).toBe(false);
+    expect(isCut('12 500 000|2| pièces')).toBe(false);
   });
 });
 
