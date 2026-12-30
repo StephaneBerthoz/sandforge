@@ -7,7 +7,20 @@ import type { CarriedLine } from './useCarriedChoices';
 const LINES: CarriedLine[] = [
   { kind: 'excluded', objects: ['Contact', 'Task'], by: 'template', name: 'Open cases' },
   { kind: 'excluded', objects: ['Event'], by: 'review', name: '' },
-  { kind: 'writing', objects: [], by: 'run', name: '' },
+  {
+    kind: 'writing',
+    objects: [],
+    keys: ['ignoredGaps', 'picklistValueMappings', 'fieldMappings', 'owners', 'ownerMappings'],
+    by: 'run',
+    name: '',
+  },
+  {
+    kind: 'writing',
+    objects: [],
+    keys: ['applyAssignmentRules', 'defaultValues', 'truncateFields'],
+    by: 'review',
+    name: '',
+  },
 ];
 
 describe('CarriedChoicesNote', () => {
@@ -24,8 +37,12 @@ describe('CarriedChoicesNote', () => {
       'Objects left out: Event (chosen on the run before)',
     );
     expect(screen.getByTestId('forge-carried-writing-run').textContent).toBe(
-      'How rows are written: mappings, owners, default values, gaps left as they are ' +
+      'How rows are written: gaps left as they are, values mapped, fields mapped, owners ' +
         '(set by the past run put back in the form)',
+    );
+    expect(screen.getByTestId('forge-carried-writing-review').textContent).toBe(
+      'How rows are written: assignment rules applied, default values, texts cut to fit ' +
+        '(chosen on the run before)',
     );
   });
 

@@ -329,6 +329,53 @@ describe('a choice set on purpose', () => {
     expect(sentConfig().excludedObjects).toEqual(['Task']);
   });
 
+  it('on how rows are written has a line of its own beside those made on Review, and each goes without the other', () => {
+    const mapped: ForgeTemplate = {
+      ...TEMPLATE,
+      config: { ...TEMPLATE.config, defaultValues: CHOSEN.defaultValues },
+    };
+    useForgeStore.getState().setTemplates([mapped]);
+    onTheForm((form) => {
+      act(() => form().setSourceOrgId('org-src'));
+      act(() => form().setTargetOrgId('org-tgt'));
+      act(() => void form().applyTemplate(mapped));
+      act(() => form().handleDiscover());
+    });
+    const { picklistValueMappings, ignoredGaps } = CHOSEN;
+    useForgeStore.getState().setGraph(GRAPH);
+    useForgeStore
+      .getState()
+      .updateConfig((config) => ({ ...config, picklistValueMappings, ignoredGaps }));
+
+    const ofTemplate = {
+      kind: 'writing',
+      objects: [],
+      keys: ['defaultValues'],
+      by: 'template',
+      name: 'Open cases',
+    };
+    const ofReview = {
+      kind: 'writing',
+      objects: [],
+      keys: ['ignoredGaps', 'picklistValueMappings'],
+      by: 'review',
+      name: '',
+    };
+    const written = (form: Form) => form.carriedLines.filter(({ kind }) => kind === 'writing');
+    onTheForm((form) => {
+      expect(written(form())).toEqual([ofTemplate, ofReview]);
+      act(() => form().takeBack(written(form())[1]!));
+      expect(written(form())).toEqual([ofTemplate]);
+    });
+    onTheForm((form) => {
+      act(() => form().takeBack(written(form())[0]!));
+      expect(written(form())).toEqual([ofReview]);
+      act(() => form().handleDiscover());
+    });
+    expect(sentConfig()).toMatchObject({ picklistValueMappings, ignoredGaps });
+    expect(sentConfig()).not.toHaveProperty('defaultValues');
+  });
+
   it('of a past run put back in the form stays for another record, and is said', () => {
     const left = onTheForm((form) => {
       act(() => form().setSourceOrgId('org-src'));

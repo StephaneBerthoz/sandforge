@@ -5827,7 +5827,17 @@
         "run": "Auswahl des früheren Durchlaufs, der ins Formular übernommen wurde",
         "review": "beim vorherigen Durchlauf gewählt"
       },
-      "writing": "Wie Zeilen geschrieben werden: Zuordnungen, Eigentümer, Standardwerte, so gelassene Abweichungen",
+      "writing": "Wie Zeilen geschrieben werden: {{what}}",
+      "what": {
+        "values": "zugeordnete Werte",
+        "recordTypes": "zugeordnete Datensatztypen",
+        "fields": "zugeordnete Felder",
+        "owners": "Eigentümer",
+        "defaults": "Standardwerte",
+        "cut": "gekürzte Texte",
+        "gaps": "so gelassene Abweichungen",
+        "rules": "angewendete Zuweisungsregeln"
+      },
       "lastGraph": "Der letzte Graph lässt nach Ihrer Auswahl {{objects}} aus."
     },
     "recordGone": {

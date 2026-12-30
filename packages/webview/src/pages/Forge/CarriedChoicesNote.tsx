@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
-import type { CarriedLine } from './useCarriedChoices';
+import type { CarriedLine, WritingKey } from './useCarriedChoices';
 
 /** What each kind of choice does, as the note of a clone of the whole org says it. */
 const KIND_KEYS: Record<CarriedLine['kind'], string> = {
@@ -10,6 +10,19 @@ const KIND_KEYS: Record<CarriedLine['kind'], string> = {
   heldBack: 'forge.allCarriedHeldBack',
   fields: 'forge.allCarriedFields',
   writing: 'forge.carried.writing',
+};
+
+/** The words of each choice on how rows are written; the two on owners share theirs. */
+const WRITING_WORDS: Record<WritingKey, string> = {
+  ignoredGaps: 'forge.carried.what.gaps',
+  applyAssignmentRules: 'forge.carried.what.rules',
+  picklistValueMappings: 'forge.carried.what.values',
+  recordTypeMappings: 'forge.carried.what.recordTypes',
+  fieldMappings: 'forge.carried.what.fields',
+  defaultValues: 'forge.carried.what.defaults',
+  truncateFields: 'forge.carried.what.cut',
+  owners: 'forge.carried.what.owners',
+  ownerMappings: 'forge.carried.what.owners',
 };
 
 /** Props of {@link CarriedChoicesNote}. */
@@ -39,11 +52,15 @@ export const CarriedChoicesNote: React.FC<CarriedChoicesNoteProps> = ({ lines, t
       <ul className="flex flex-col gap-1.5">
         {lines.map((line) => {
           const key = `${line.kind}-${line.by}`;
+          const what = [...new Set(line.keys?.map((choice) => t(WRITING_WORDS[choice])))];
           return (
             <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span id={`${id}-${key}`} data-testid={`forge-carried-${key}`}>
-                {t(KIND_KEYS[line.kind], { objects: line.objects.join(', ') })} (
-                {t(`forge.carried.by.${line.by}`, { name: line.name })})
+                {t(KIND_KEYS[line.kind], {
+                  objects: line.objects.join(', '),
+                  what: what.join(', '),
+                })}{' '}
+                ({t(`forge.carried.by.${line.by}`, { name: line.name })})
               </span>
               <Button
                 variant="secondary"

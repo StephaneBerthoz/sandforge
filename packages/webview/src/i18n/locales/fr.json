@@ -5827,7 +5827,17 @@
         "run": "choix de l'exécution passée remise dans le formulaire",
         "review": "choisi sur l'exécution précédente"
       },
-      "writing": "Écriture des lignes : mappages, propriétaires, valeurs par défaut, écarts laissés tels quels",
+      "writing": "Écriture des lignes : {{what}}",
+      "what": {
+        "values": "valeurs mappées",
+        "recordTypes": "types d'enregistrement mappés",
+        "fields": "champs mappés",
+        "owners": "propriétaires",
+        "defaults": "valeurs par défaut",
+        "cut": "textes tronqués",
+        "gaps": "écarts laissés tels quels",
+        "rules": "règles d'attribution appliquées"
+      },
       "lastGraph": "Le dernier graphe laisse de côté {{objects}}, par votre choix."
     },
     "recordGone": {

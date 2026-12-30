@@ -5827,7 +5827,17 @@
         "run": "set by the past run put back in the form",
         "review": "chosen on the run before"
       },
-      "writing": "How rows are written: mappings, owners, default values, gaps left as they are",
+      "writing": "How rows are written: {{what}}",
+      "what": {
+        "values": "values mapped",
+        "recordTypes": "record types mapped",
+        "fields": "fields mapped",
+        "owners": "owners",
+        "defaults": "default values",
+        "cut": "texts cut to fit",
+        "gaps": "gaps left as they are",
+        "rules": "assignment rules applied"
+      },
       "lastGraph": "The last graph leaves out {{objects}}, by your choice."
     },
     "recordGone": {

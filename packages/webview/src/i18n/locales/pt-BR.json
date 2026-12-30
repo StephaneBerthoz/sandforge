@@ -5827,7 +5827,17 @@
         "run": "escolha da execução anterior trazida de volta ao formulário",
         "review": "escolhido na execução anterior"
       },
-      "writing": "Como as linhas são gravadas: mapeamentos, proprietários, valores padrão, divergências deixadas como estão",
+      "writing": "Como as linhas são gravadas: {{what}}",
+      "what": {
+        "values": "valores mapeados",
+        "recordTypes": "tipos de registro mapeados",
+        "fields": "campos mapeados",
+        "owners": "proprietários",
+        "defaults": "valores padrão",
+        "cut": "textos truncados",
+        "gaps": "divergências deixadas como estão",
+        "rules": "regras de atribuição aplicadas"
+      },
       "lastGraph": "O último grafo deixa de fora {{objects}}, por escolha sua."
     },
     "recordGone": {

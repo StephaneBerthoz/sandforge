@@ -138,7 +138,7 @@ A choice holds for what it was made on. Give the form another record, another or
 
 What a template sets, and what a past run put back in the form from **History** had, was set on purpose: it goes with every record and every org until you drop it.
 
-The form lists what goes with the next run above **Discover Graph**, under **Chosen before this run, and still in it**: the objects each choice names, who set it, and **Drop this choice**. **Clone directly** takes that list too, and its execution screen names the objects left out. **Reuse last graph** goes back to the graph of the last run with the objects left out of it, which the line under it names. It is not offered for a record the source does not hold, nor for a query that chooses none, or more than a run takes.
+The form lists what goes with the next run above **Discover Graph**, under **Chosen before this run, and still in it**: the objects each choice names, who set it, and **Drop this choice**. What a template or a past run set has a line apart from what you chose on Review, and each is dropped without the other. **Clone directly** takes that list too, and its execution screen names the objects left out. **Reuse last graph** goes back to the graph of the last run with the objects left out of it, which the line under it names. It is not offered for a record the source does not hold, nor for a query that chooses none, or more than a run takes.
 
 Review lists the objects you left out under **Left out by you**, in its **Plan** row, apart from those SandForge skips. **Controls** counts them among its settings, and puts each one back. Review says what each costs, as far as the graph tells: the records that are not written for want of it, and those that arrive without it.
 

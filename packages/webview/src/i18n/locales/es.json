@@ -5827,7 +5827,17 @@
         "run": "elección de la ejecución anterior recuperada en el formulario",
         "review": "elegido en la ejecución anterior"
       },
-      "writing": "Cómo se escriben las filas: asignaciones, propietarios, valores predeterminados, discrepancias dejadas tal cual",
+      "writing": "Cómo se escriben las filas: {{what}}",
+      "what": {
+        "values": "valores asignados",
+        "recordTypes": "tipos de registro asignados",
+        "fields": "campos asignados",
+        "owners": "propietarios",
+        "defaults": "valores predeterminados",
+        "cut": "textos truncados",
+        "gaps": "discrepancias dejadas tal cual",
+        "rules": "reglas de asignación aplicadas"
+      },
       "lastGraph": "El último grafo deja fuera {{objects}}, por elección suya."
     },
     "recordGone": {

@@ -28,14 +28,19 @@ const MAPPING_KEYS = [
   'ownerMappings',
 ] as const;
 
-/** What the line of the choices that name no object to leave out stands for. */
+/** The choices on how rows are written, which name no object to leave out. */
 const WRITING_KEYS = ['ignoredGaps', 'applyAssignmentRules', ...MAPPING_KEYS] as const;
+
+/** One of {@link WRITING_KEYS}. */
+export type WritingKey = (typeof WRITING_KEYS)[number];
 
 /** One kind of choice the next run takes from before it, for the form to say. */
 export interface CarriedLine {
   kind: keyof CarriedNarrowing | 'writing';
   /** The objects it names; none for the choices on how rows are written. */
   objects: string[];
+  /** Of the choices on how rows are written, those the line stands for. */
+  keys?: readonly WritingKey[];
   /** A template's, a past run's put back in the form, or made on Review of the run before. */
   by: ForgeKeptChoices['by'] | 'review';
   /** The template's name, or ''. */
@@ -130,7 +135,7 @@ function withoutLine(choices: CarriedRunChoices, line: CarriedLine): CarriedRunC
     case 'heldBack':
       return taking(choices, { skippedRows: rows?.length ? rows : undefined }, ['skippedRows']);
     case 'writing':
-      return taking(choices, {}, WRITING_KEYS);
+      return taking(choices, {}, line.keys ?? []);
   }
 }
 
@@ -153,10 +158,12 @@ export function carriedLinesOf(
     ].filter((line) => line.objects.length > 0);
   });
   const written = WRITING_KEYS.filter((key) => carried[key] !== undefined);
-  if (written.length > 0) {
-    const ofKept = written.every((key) => kept?.choices[key] !== undefined);
-    lines.push({ kind: 'writing', objects: [], ...(ofKept ? setBy : onReview) });
-  }
+  const isKept = (key: WritingKey): boolean => kept?.choices[key] !== undefined;
+  const ofKept = written.filter(isKept);
+  const ofReview = written.filter((key) => !isKept(key));
+  if (ofKept.length > 0) lines.push({ kind: 'writing', objects: [], keys: ofKept, ...setBy });
+  if (ofReview.length > 0)
+    lines.push({ kind: 'writing', objects: [], keys: ofReview, ...onReview });
   return lines;
 }
 
