@@ -62,8 +62,12 @@ export function partialRunLines({ status, exit, leftOut }: RunEnd): string[] {
  * Say how a run ended when it left records out, last on stderr: unless
  * another command relays this script's lines, whose reader is told by it, and
  * types no flag of this one.
+ *
+ * @returns Whether it said anything.
  */
-export function sayPartialRun(end: RunEnd): void {
-  if (relayedBy() !== undefined) return;
-  for (const line of partialRunLines(end)) process.stderr.write(`${saidLine(line)}\n`);
+export function sayPartialRun(end: RunEnd): boolean {
+  if (relayedBy() !== undefined) return false;
+  const lines = partialRunLines(end);
+  for (const line of lines) process.stderr.write(`${saidLine(line)}\n`);
+  return lines.length > 0;
 }

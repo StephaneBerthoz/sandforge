@@ -263,7 +263,12 @@ import {
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import { syncEndLines } from './syncEndLines.js';
-import { leftOutOfTheSync, objectCountsLine, objectErrorLines } from './syncObjectLines.js';
+import {
+  leftOutOfTheSync,
+  objectCountsLine,
+  objectErrorLines,
+  refusedLinesOf,
+} from './syncObjectLines.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -339,7 +344,6 @@ import { matchedLines } from './syncMatchedLines.js';
 import { relatedLines } from './syncRelatedLines.js';
 import { deltaLine } from './syncDeltaLine.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
-import { refusedObjectLines } from './syncRefusedObjects.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import { WHAT_REFUSED_IT } from '../src/core/common/refusedFields.js';
@@ -3416,11 +3420,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const cutShort = result.cancelled === true || ended !== 'success';
   const cut = controller.signal.aborted && cutShort ? interrupted : undefined;
   const exit = cut ? stopExitCode(cut) : runExitCode(ended, args.failOnPartial);
-  /** Say, last, what a run that went to its end left out, and why. */
-  const sayWhatIsMissing = (): void => {
-    if (cut) return;
+  /** Say, last, what a run that went to its end left out, and why; whether it said anything. */
+  const sayWhatIsMissing = (): boolean =>
+    cut === undefined &&
     sayPartialRun({ status: ended, exit, leftOut: leftOutOfTheSync(result.objectResults) });
-  };
   // What the target's automation did because of a run that created or wrote
   // over a record, read once its last write is through, its mute given back
   // and its checkpoint settled: said after its summary, kept in its entry and
@@ -3521,11 +3524,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         2,
       )}\n`,
     );
-    const words = { counts: objectCountsLine, errors: objectErrorLines };
-    for (const line of refusedObjectLines(result.objectResults, words)) say(line);
     for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
     if (interrupted && !cut) say(stopCutNothingLine('the run'));
-    sayWhatIsMissing();
+    // A run stopped, or relayed, ends on no such lines: its refusals are said all the same.
+    if (!sayWhatIsMissing()) for (const line of refusedLinesOf(result.objectResults)) say(line);
     endWith(exit);
     return;
   }

@@ -6,6 +6,7 @@
 import { refusalAdviceLines, type SyncObjectResult } from '@sandforge/shared';
 import { linkedOfTheResult } from '../src/modules/sync/directRelations.js';
 import type { LeftOutOfTheRun } from './partialRun.js';
+import { refusedObjectLines } from './syncRefusedObjects.js';
 
 /** A line of an object's result on what its write held back. */
 const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED|MATCH_KEY_EMPTY):/;
@@ -57,6 +58,11 @@ export function objectCountsLine(
   );
 }
 
+/** Of `results`, those with a refusal: the counts and the refusals of each, as the summary prints them. */
+export function refusedLinesOf(results: readonly SyncObjectResult[]): string[] {
+  return refusedObjectLines(results, { counts: objectCountsLine, errors: objectErrorLines });
+}
+
 /**
  * What the last lines of a partial run say of the records it left out: per
  * object, how many the target refused, and under its counts the lines its
@@ -66,12 +72,6 @@ export function leftOutOfTheSync(results: readonly SyncObjectResult[]): LeftOutO
   return results.map((object) => ({
     objectApiName: object.objectApiName,
     count: object.failed,
-    lines:
-      object.errors.length === 0
-        ? []
-        : [
-            `  ${objectCountsLine(object)}`,
-            ...objectErrorLines(object.errors).map((line) => `      ${line}`),
-          ],
+    lines: refusedLinesOf([object]),
   }));
 }

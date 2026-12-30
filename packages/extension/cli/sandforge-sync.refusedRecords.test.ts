@@ -207,6 +207,7 @@ describe('sandforge sync of contacts whose account the target does not hold', ()
   afterEach(() => {
     process.exitCode = undefined;
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -251,8 +252,20 @@ describe('sandforge sync of contacts whose account the target does not hold', ()
 
     orgs();
     const exit = await run('--json', '--fail-on-partial');
-    for (const line of lines) expect(err.join('')).toContain(`${line}\n`);
+    // As many times as there: among the lines the run ends on, and not above them too.
+    const times = (text: string, line: string) => text.split(`${line}\n`).length - 1;
+    for (const line of lines) expect(times(err.join(''), line)).toBe(times(said, line));
+    expect(err.join('')).toContain('Partial run: 2 records in 1 object (Contact 2)');
     expect(exit).toBe(PARTIAL_EXIT);
+  });
+
+  it('says them there to the reader of a command that relays it, whose own words end the run', async () => {
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env apply');
+    orgs();
+    await run('--json');
+    expect(err.join('')).toContain('Contact: ');
+    expect(err.join('')).toContain('MATCH_KEY_PARENT_NOT_FOUND');
+    expect(err.join('')).not.toContain('Partial run');
   });
 
   it('says nothing more there of a run that wrote every record', async () => {
