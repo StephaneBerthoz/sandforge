@@ -2928,6 +2928,208 @@ describe('a run of whole tables, with lookups at objects outside the run', () =>
     ]);
   });
 
+  describe('that can name several objects', () => {
+    /*
+     * Run for real, the events of one Developer Edition copied alone to
+     * another: the dry run said a real run would go, and every event that
+     * named a record was refused, INVALID_CROSS_REFERENCE_KEY, no field said.
+     */
+    const PERSON = sourceId('Contact', 1);
+    const DEAL = sourceId('Opportunity', 1);
+    const several = (name: string, targets: string[], nillable = true): FieldInfo => ({
+      ...lookup(name, targets[0] ?? '', nillable),
+      referenceTo: targets,
+    });
+    const WHO = several('WhoId', ['Contact', 'Lead']);
+    const WHAT = several('WhatId', ['Account', 'Case', 'Opportunity', 'Policy__c']);
+    const events: Schema = {
+      Event: {
+        fields: [text('Subject'), WHO, WHAT],
+        rows: [
+          { Id: sourceId('Event', 1), Subject: 'Held', WhoId: null, WhatId: HELD },
+          { Id: sourceId('Event', 2), Subject: 'Gone', WhoId: PERSON, WhatId: GONE },
+          { Id: sourceId('Event', 3), Subject: 'Deal', WhoId: null, WhatId: DEAL },
+        ],
+      },
+      // What the target has beside: read by nobody, the objects the ids are of.
+      Account: { fields: [text('Name')], rows: [] },
+      Contact: { fields: [text('LastName')], rows: [] },
+      Opportunity: { fields: [text('Name')], rows: [] },
+    };
+    const outside = { excludedObjects: ['Account', 'Contact', 'Opportunity'] };
+    /** The target refuses an activity naming a record it does not hold, no field named. */
+    const refuseTies = (_object: string, row: Row): string | undefined =>
+      [row['WhoId'], row['WhatId'], row['ParentId']].some(
+        (id) => typeof id === 'string' && id !== HELD && !id.includes('T0'),
+      )
+        ? 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id'
+        : undefined;
+    const without = (field: string, objects: string, rows: number) => ({
+      recordSummary: `${field} → ${objects} (${rows} record${rows === 1 ? '' : 's'})`,
+      messages: [
+        `Written without ${field}: the target holds no record of these ids, outside the run.`,
+      ],
+    });
+
+    it('goes when the target holds the record, and empty, said by object, when it does not', async () => {
+      const { summary, written, asked, lineOf } = await runWith(events, outside, {
+        refuse: refuseTies,
+      });
+
+      expect(summary.failedCount).toBe(0);
+      expect(written('Event').map((row) => [row['Subject'], row['WhoId'], row['WhatId']])).toEqual([
+        ['Held', undefined, HELD],
+        ['Gone', undefined, undefined],
+        ['Deal', undefined, undefined],
+      ]);
+      // Each id asked of the one object it is of, and of no other.
+      expect(asked.sort()).toEqual([
+        `SELECT Id FROM Account WHERE Id IN ('${HELD}', '${GONE}')`,
+        `SELECT Id FROM Contact WHERE Id IN ('${PERSON}')`,
+        `SELECT Id FROM Opportunity WHERE Id IN ('${DEAL}')`,
+      ]);
+      expect(lineOf('Event')).toContain('written without ');
+      expect(summary.errors).toEqual([
+        expect.objectContaining({
+          objectApiName: 'Event',
+          failedCount: 0,
+          samples: [without('WhatId', 'Account, Opportunity', 2), without('WhoId', 'Contact', 1)],
+        }),
+      ]);
+    });
+
+    it('says in a dry run what the run does', async () => {
+      const real = await runWith(events, outside, { refuse: refuseTies });
+      const dry = await runWith(events, { ...outside, dryRun: true }, { refuse: refuseTies });
+
+      expect(dry.written('Event')).toEqual([]);
+      expect(dry.summary.wouldInsertCount).toBe(real.summary.successCount);
+      expect(dry.summary.errors).toEqual(real.summary.errors);
+    });
+
+    it('is filled in once the record is written, and left empty for one the run’s filter leaves out', async () => {
+      const schema: Schema = {
+        Event: {
+          fields: [text('Subject'), WHAT],
+          rows: [
+            { Id: sourceId('Event', 1), Subject: 'Kept', WhatId: sourceId('Account', 7) },
+            { Id: sourceId('Event', 2), Subject: 'Left out', WhatId: sourceId('Account', 8) },
+          ],
+        },
+        // Read after the events, whose table comes first: the second pass fills them in.
+        Account: {
+          fields: [text('Name')],
+          rows: [{ Id: sourceId('Account', 7), Name: 'Kept' }],
+        },
+      };
+      const { summary, written } = await runWith(
+        schema,
+        { excludedObjects: [] },
+        { refuse: refuseTies, targetHolds: {} },
+      );
+
+      expect(summary.failedCount).toBe(0);
+      expect(written('Event').map((row) => [row['Subject'], row['WhatId'] ?? null])).toEqual([
+        ['Kept', expect.stringMatching(/^001T0/)],
+        ['Left out', null],
+      ]);
+    });
+
+    it('of a table copied before, goes for a record the run’s filter left out when the target holds it, and empty when it does not', async () => {
+      const schema: Schema = {
+        Account: { fields: [text('Name')], rows: [{ Id: sourceId('Account', 7), Name: 'Kept' }] },
+        Event: {
+          fields: [text('Subject'), WHAT],
+          rows: [
+            { Id: sourceId('Event', 1), Subject: 'Written', WhatId: sourceId('Account', 7) },
+            { Id: sourceId('Event', 2), Subject: 'Held', WhatId: HELD },
+            { Id: sourceId('Event', 3), Subject: 'Gone', WhatId: GONE },
+          ],
+        },
+      };
+      const real = await runWith(schema, { excludedObjects: [] }, { refuse: refuseTies });
+      const dry = await runWith(
+        schema,
+        { excludedObjects: [], dryRun: true },
+        { refuse: refuseTies },
+      );
+
+      expect(real.written('Event').map((row) => [row['Subject'], row['WhatId'] ?? null])).toEqual([
+        ['Written', expect.stringMatching(/^001T0/)],
+        ['Held', HELD],
+        ['Gone', null],
+      ]);
+      // Never of the one the run wrote.
+      expect(real.asked).toEqual([
+        `SELECT Id FROM Account WHERE Id IN ('${HELD}')`,
+        `SELECT Id FROM Account WHERE Id IN ('${GONE}')`,
+      ]);
+      for (const { summary } of [real, dry]) {
+        expect(summary.failedCount).toBe(0);
+        expect(summary.errors).toEqual([
+          expect.objectContaining({
+            objectApiName: 'Event',
+            failedCount: 0,
+            samples: [without('WhatId', 'Account', 1)],
+          }),
+        ]);
+      }
+      expect(dry.summary.wouldInsertCount).toBe(real.summary.successCount);
+    });
+
+    it('holds back a row that may not go without it, in a dry run as well', async () => {
+      const schema: Schema = {
+        ...events,
+        Event: {
+          fields: [text('Subject'), several('ParentId', ['Account', 'Case'], false)],
+          rows: [
+            { Id: sourceId('Event', 1), Subject: 'Held', ParentId: HELD },
+            { Id: sourceId('Event', 2), Subject: 'Gone', ParentId: GONE },
+          ],
+        },
+      };
+      const real = await runWith(schema, outside, { refuse: refuseTies });
+      const dry = await runWith(schema, { ...outside, dryRun: true }, { refuse: refuseTies });
+
+      expect(real.written('Event').map((row) => row['Subject'])).toEqual(['Held']);
+      for (const { summary } of [real, dry]) {
+        expect(summary.failedCount).toBe(1);
+        expect(summary.errors.map((error) => error.samples)).toEqual([
+          [
+            {
+              recordSummary: 'ParentId → Account (1 record)',
+              messages: [
+                'Not written: ParentId may not be left empty, and the target holds no Account ' +
+                  'record of the id it names, outside the run.',
+              ],
+            },
+          ],
+        ]);
+      }
+    });
+
+    it('never sends an email with a task the target does not say it holds', async () => {
+      const TASK = sourceId('Task', 1);
+      const schema: Schema = {
+        EmailMessage: {
+          fields: [text('Subject'), several('ActivityId', ['Task'])],
+          rows: [{ Id: sourceId('EmailMessage', 1), Subject: 'Hello', ActivityId: TASK }],
+        },
+      };
+      // The target takes such an email, which nobody can delete afterwards:
+      // it answers no read of the tasks here, neither org having them.
+      const { summary, written, asked } = await runWith(
+        schema,
+        { excludedObjects: ['Task'] },
+        { refuse: () => undefined },
+      );
+
+      expect(asked).toEqual([`SELECT Id FROM Task WHERE Id IN ('${TASK}')`]);
+      expect(summary.successCount).toBe(1);
+      expect(written('EmailMessage')).toEqual([{ Subject: 'Hello' }]);
+    });
+  });
+
   it('counts the reads among the requests the run sent, two hundred ids a read', async () => {
     const many: Schema = {
       Contact: {

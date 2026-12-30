@@ -77,7 +77,9 @@ export interface AskedBeside {
   clock: boolean;
   /** As `idsTheTargetLacks` is asked by the write. */
   outsideTheRun: (objectApiName: string) => boolean;
+  readOf?: (objectApiName: string) => Pick<ReadonlySet<string>, 'has'> | undefined;
   neverCopied: (objectApiName: string) => boolean;
+  objectOf?: (id: string, candidates: readonly string[]) => Promise<string | undefined>;
 }
 
 /** Beside its insert, the first parent copied of an object: its describe, its dates and its record type's picklists. */
@@ -232,7 +234,7 @@ async function picklistReadsOf(
 async function ownerReadsOf(
   objects: ObjectsAtTheGate,
   { sourceOrgId, config, sameOwners, targetHolds }: WriteAtTheGate,
-  { describe, outsideTheRun, neverCopied }: AskedBeside,
+  { describe, outsideTheRun, readOf, neverCopied, objectOf }: AskedBeside,
 ): Promise<number> {
   const keep = config.referenceFallback === 'keep';
   if (!sameOwners && !keep) return 0;
@@ -259,7 +261,9 @@ async function ownerReadsOf(
         rows,
         ownerMappings: config.ownerMappings,
         outsideTheRun,
+        readOf,
         neverCopied,
+        objectOf,
         known,
         query: async () => {
           reads++;

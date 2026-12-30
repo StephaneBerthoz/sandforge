@@ -747,6 +747,7 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
     readonly sandbox: boolean;
     readonly users: Row[];
     readonly queues: Array<{ Id: string; DeveloperName: string; takes: string[] }>;
+    readonly contacts?: Row[];
   }
 
   /** Two sandboxes of one production: the target holds every owner under its Id. */
@@ -790,6 +791,7 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
   function tablesOf(org: Org, rows: Record<string, Row[]> = {}): Record<string, Row[]> {
     return {
       ...rows,
+      ...(org.contacts ? { Contact: org.contacts } : {}),
       User: org.users,
       Group: org.queues.map(({ Id, DeveloperName }) => ({ Id, DeveloperName, Type: 'Queue' })),
       QueueSobject: org.queues.flatMap(({ Id, takes }) =>
@@ -962,7 +964,7 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
       it('sends the same user of the target into a lookup that can name a contact too, and holds back a member the target holds nobody the same of', async () => {
         const SHARED_CONTACT = '003SHR000000001AAA';
         const { summary, sent, asked } = await copyTables(
-          MADE_APART,
+          { ...MADE_APART, target: { ...MADE_APART.target, contacts: [{ Id: SHARED_CONTACT }] } },
           {
             CaseTeamMember: [SOURCE_ADA, ME, SHARED_CONTACT, SOURCE_GONE].map((MemberId, i) => ({
               Id: `0B7SRC00000000${i}AAA`,
@@ -977,13 +979,15 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
           options,
         );
 
-        // A contact goes as read, asked of nobody: nothing says it is a user.
+        // A contact the target holds goes as read, asked of its contacts alone.
         expect(sent['CaseTeamMember']?.map((row) => row['MemberId'])).toEqual([
           TARGET_ADA,
           ME,
           SHARED_CONTACT,
         ]);
-        expect(asked.some((soql) => soql.includes(SHARED_CONTACT))).toBe(false);
+        expect(asked.filter((soql) => soql.includes(SHARED_CONTACT))).toEqual([
+          `SELECT Id FROM Contact WHERE Id IN ('${SHARED_CONTACT}')`,
+        ]);
         // One that may be empty goes without, and is said to name a user.
         expect(sent['EventRelation']).toEqual([
           { IsInvitee: true, RelationId: TARGET_ADA },

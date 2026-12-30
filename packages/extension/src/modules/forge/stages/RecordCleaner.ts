@@ -522,12 +522,14 @@ export interface CleanNodeRecordsInput {
   heldByTheRun?: (value: string) => boolean;
   /**
    * Whether an id is that of a record the run read and has nothing in the
-   * target for: refused, or held back. A lookup that can point at several
-   * objects and names one goes empty like a lookup at one object. Carried as
-   * read (`'keep'`), a task went under the record that a target sharing its
-   * ids with the source holds by the refused account's.
+   * target for: refused, held back, or not written yet; or that of a record it
+   * may still read, of the objects `named` by the lookup. A lookup that can
+   * point at several objects and names one goes empty like a lookup at one
+   * object, and the second pass fills it in once the record is written.
+   * Carried as read (`'keep'`), a task went under the record that a target
+   * sharing its ids with the source holds by the refused account's.
    */
-  readNotWritten?: (id: string) => boolean;
+  readNotWritten?: (id: string, named?: readonly string[]) => boolean;
 }
 
 /** No currency field known. */
@@ -754,7 +756,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
           (field.referenceTo ?? []).length > 1 &&
           !uncopyableLookups.has(field.name) &&
           typeof named === 'string' &&
-          readNotWritten?.(named) === true
+          readNotWritten?.(named, field.referenceTo) === true
         )
       ) {
         continue;

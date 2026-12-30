@@ -20,6 +20,7 @@ import {
 } from '@sandforge/shared';
 import { EVENT_RELATION, invitesNobody } from '../../../core/common/calendarRows.js';
 import { EMAIL_RELATION } from '../../../core/common/emailRelations.js';
+import { objectsNamedBy } from '../../../core/common/keyPrefixes.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { isNeverCopied } from '../excludedObjects.js';
 import type { OwnersInTarget, OwnersRead } from '../ownersInTarget.js';
@@ -49,14 +50,22 @@ export function canNameAUserToo(
 }
 
 /**
- * The object the records are of that a lookup named and the target holds none
- * of, for the run to say: the user, of one that can name one too, as nothing
- * else of it is asked.
+ * The objects the records are of that a lookup named and the target holds none
+ * of, for the run to say, `ids` theirs: of one that can name several, those the
+ * ids are of, or may be of (`objectsNamedBy`), with those said before (`said`).
  */
-export function objectTheTargetLacks(
-  referenceTo: readonly string[] | undefined,
+export function objectsTheTargetLacks(
+  referenceTo: readonly string[] = [],
+  ids: Iterable<string> = [],
+  keyPrefixes?: ReadonlyMap<string, string>,
+  said = '',
 ): string | undefined {
-  return canNameAUserToo(referenceTo) ? USER : referenceTo?.[0];
+  if (referenceTo.length < 2) return referenceTo[0];
+  const objects = new Set(said === '' ? [] : said.split(', '));
+  for (const id of ids) {
+    for (const object of objectsNamedBy(id, referenceTo, keyPrefixes)) objects.add(object);
+  }
+  return objects.size > 0 ? [...objects].sort().join(', ') : referenceTo[0];
 }
 
 /**

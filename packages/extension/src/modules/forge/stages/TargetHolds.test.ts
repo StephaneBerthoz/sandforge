@@ -152,7 +152,7 @@ describe('idsTheTargetLacks', () => {
       ]);
     });
 
-    it('never asks about a lookup that can name several objects, nor an id the run has a counterpart for', async () => {
+    it('never asks about an id the run has a counterpart for', async () => {
       const query = targetHolding();
 
       const lacking = await idsTheTargetLacks({
@@ -160,7 +160,7 @@ describe('idsTheTargetLacks', () => {
           { name: 'WhatId', referenceTo: ['Account', 'Opportunity'] },
           { name: 'AccountId', referenceTo: ['Account'] },
         ],
-        rows: [{ WhatId: GONE, AccountId: WRITTEN }],
+        rows: [{ WhatId: WRITTEN, AccountId: WRITTEN }],
         outsideTheRun,
         mapped: (id) => id === WRITTEN,
         known: new Map(),
@@ -171,14 +171,141 @@ describe('idsTheTargetLacks', () => {
       expect(query).not.toHaveBeenCalled();
     });
 
-    it('asks of a lookup that can name a user beside a record about the users alone, whatever the run writes', async () => {
+    it('asks, of a lookup that can name several objects, the one each id is of alone, and none the run writes', async () => {
+      const OPPORTUNITY = '006000000000001AAA';
+      const query = targetHolding(HELD);
+
+      const lacking = await idsTheTargetLacks({
+        lookups: [{ name: 'WhatId', referenceTo: ['Account', 'Asset', 'Case', 'Opportunity'] }],
+        rows: [HELD, GONE, OPPORTUNITY, '500000000000001AAA'].map((WhatId) => ({ WhatId })),
+        outsideTheRun,
+        known: new Map(),
+        query,
+      });
+
+      expect([...lacking]).toEqual([GONE, OPPORTUNITY]);
+      expect(query.mock.calls.map(([soql]) => soql)).toEqual([
+        `SELECT Id FROM Account WHERE Id IN ('${HELD}', '${GONE}')`,
+        `SELECT Id FROM Opportunity WHERE Id IN ('${OPPORTUNITY}')`,
+      ]);
+    });
+
+    it('asks, of a lookup that can name several objects, for the records the run left out of one it has read whole, and no other', async () => {
+      const REFUSED = WRITTEN;
+      const query = targetHolding(HELD);
+
+      const lacking = await idsTheTargetLacks({
+        lookups: [
+          { name: 'WhatId', referenceTo: ['Account', 'Case'] },
+          // At one object: it goes empty whatever the target holds.
+          { name: 'AccountId', referenceTo: ['Account'] },
+        ],
+        rows: [HELD, GONE, REFUSED, '500000000000001AAA'].map((WhatId) => ({
+          WhatId,
+          AccountId: '001000000000009AAA',
+        })),
+        outsideTheRun: () => false,
+        // The cases are still to be read.
+        readOf: (object) => (object === 'Account' ? new Set([REFUSED]) : undefined),
+        known: new Map(),
+        query,
+      });
+
+      expect([...lacking]).toEqual([GONE]);
+      expect(query.mock.calls.map(([soql]) => soql)).toEqual([
+        `SELECT Id FROM Account WHERE Id IN ('${HELD}', '${GONE}')`,
+      ]);
+    });
+
+    describe('that its first characters do not tell the object of', () => {
+      const POLICY = 'a0P000000000001AAA';
+      const CUSTOM = ['Claim__c', 'Policy__c', 'Region__c', 'Vehicle__c', 'Visit__c', 'Ward__c'];
+
+      /** The objects asked of `POLICY`, named by a lookup at an account or any of `custom`. */
+      async function askedOf(
+        custom: string[],
+        told: Partial<Parameters<typeof idsTheTargetLacks>[0]> = {},
+      ) {
+        const query = targetHolding();
+        const lacking = await idsTheTargetLacks({
+          lookups: [{ name: 'WhatId', referenceTo: ['Account', ...custom] }],
+          rows: [{ WhatId: POLICY }, { WhatId: POLICY.replace('1AAA', '2AAA') }],
+          outsideTheRun,
+          known: new Map(),
+          query,
+          ...told,
+        });
+        return {
+          lacking: lacking.size,
+          objects: query.mock.calls.map(([soql]) => /FROM (\w+)/.exec(soql)?.[1]),
+        };
+      }
+
+      it('asks the object whose describe gives them', async () => {
+        const keyPrefixes = new Map([['Policy__c', 'a0P']]);
+
+        expect(await askedOf(CUSTOM, { keyPrefixes })).toEqual({
+          lacking: 2,
+          objects: ['Policy__c'],
+        });
+      });
+
+      it('asks the one the caller finds, once for the ids that begin alike', async () => {
+        const objectOf = vi.fn(async () => 'Policy__c');
+
+        expect(await askedOf(CUSTOM, { objectOf })).toEqual({ lacking: 2, objects: ['Policy__c'] });
+        expect(objectOf.mock.calls).toEqual([[POLICY, CUSTOM]]);
+      });
+
+      it('asks each it may be of when they are few, and carries it as before when they are many', async () => {
+        expect(await askedOf(CUSTOM.slice(0, 5))).toEqual({
+          lacking: 2,
+          objects: CUSTOM.slice(0, 5),
+        });
+        expect(await askedOf(CUSTOM)).toEqual({ lacking: 0, objects: [] });
+      });
+
+      it('carries it as before when it may be of an object the run writes', async () => {
+        expect(
+          await askedOf(CUSTOM.slice(0, 2), { outsideTheRun: (object) => object !== 'Claim__c' }),
+        ).toEqual({ lacking: 0, objects: [] });
+      });
+    });
+
+    it('takes the task an email names for one the target lacks when it cannot be asked, its case carried as before', async () => {
+      const TASK = '00T000000000001AAA';
+      const refusing = vi.fn(async (): Promise<Array<{ Id: string }>> => {
+        throw new Error('QUERY_TIMEOUT');
+      });
+      const lookups = [
+        { name: 'ParentId', referenceTo: ['Case'] },
+        { name: 'ActivityId', referenceTo: ['Task'] },
+      ];
+      const asked = {
+        lookups,
+        rows: [{ ParentId: '500000000000001AAA', ActivityId: TASK }],
+        outsideTheRun: () => true,
+        query: refusing,
+      };
+
+      expect([
+        ...(await idsTheTargetLacks({
+          ...asked,
+          objectApiName: 'EmailMessage',
+          known: new Map(),
+        })),
+      ]).toEqual([TASK]);
+      expect((await idsTheTargetLacks({ ...asked, known: new Map() })).size).toBe(0);
+    });
+
+    it('asks of a lookup that can name a user beside a record the run writes about the users alone', async () => {
       const USER_HELD = '005000000000001AAA';
       const USER_GONE = '005000000000002AAA';
       const query = targetHolding(USER_HELD);
 
       const lacking = await idsTheTargetLacks({
         lookups: [{ name: 'MemberId', referenceTo: ['Contact', 'User'] }],
-        rows: [USER_HELD, USER_GONE, GONE, '003000000000001AAA'].map((MemberId) => ({ MemberId })),
+        rows: [USER_HELD, USER_GONE, '003000000000001AAA'].map((MemberId) => ({ MemberId })),
         outsideTheRun,
         known: new Map(),
         query,

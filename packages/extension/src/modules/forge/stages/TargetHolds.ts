@@ -19,7 +19,11 @@
  * INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY on `AccountId`: the source's
  * account id named nothing in the target. Such an id is asked of the target
  * as well, `Id IN` the object's ids a statement, and the run decides what a
- * row naming one the target lacks becomes.
+ * row naming one the target lacks becomes. Of a lookup that can name several
+ * objects, it is asked of the one it is of, which its first characters tell:
+ * asked of none, the tasks and the events of a run that left their accounts
+ * out went with the source's `WhatId`, each refused
+ * (INVALID_CROSS_REFERENCE_KEY), where a simulation said they would go in.
  *
  * A user the target holds may still be one it holds inactive. A sandbox made
  * from a production holds the production's users, its inactive ones inactive,
@@ -32,13 +36,17 @@
  */
 
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { objectsNamedBy } from '../../../core/common/keyPrefixes.js';
+import { leftOutUnlessHeld } from '../../../core/common/lookupsTaken.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { RECORDS_PER_CALL, idLists } from '../../dataops/RecordRemoval.js';
 import { isNeverCopied } from '../excludedObjects.js';
-import { canNameAUserToo } from './usersInLookups.js';
 
 /** The object of the target's users: the one asked whether a record is active. */
 const USER = 'User';
+
+/** The most objects an id is asked of, of a lookup that can name them, when nothing tells which it is of. */
+const OBJECTS_ASKED_OF_AN_ID = 5;
 
 /** The key prefix of a user's id: what a statement of users can say the target lacks. */
 const USER_PREFIX = '005';
@@ -55,6 +63,12 @@ export interface TargetHeldLookup {
 /** What {@link idsTheTargetLacks} asks about. */
 export interface TargetHoldsQuestion {
   /**
+   * The object the rows are of: of an email, an id the target did not say it
+   * holds is among those it lacks (`leftOutUnlessHeld`). Absent, an id it could
+   * not be asked about never is.
+   */
+  readonly objectApiName?: string;
+  /**
    * The lookups the write sends. Only those {@link askedOfTheTarget} gives
    * objects for are asked about; the record type, which a run maps or keeps
    * as read, never is.
@@ -66,15 +80,30 @@ export interface TargetHoldsQuestion {
   readonly ownerMappings?: Readonly<Record<string, string>>;
   /**
    * Whether the run neither writes nor links to records of an object a clone
-   * can create: a lookup whose one object is such an object is asked about
-   * too. One that can name several is not: a task's `WhatId` names any of
+   * can create: an id of such an object is asked about too. One of a lookup
+   * that can name several is asked of the object it is of alone, which its
+   * first characters tell (`objectsNamedBy`): a task's `WhatId` names any of
    * hundreds, and no read could ask each id of every one. Absent, only the
-   * lookups at objects no clone creates are asked about. Of one that can
-   * name a user beside others — a case's team member, an event's invitee —
-   * the users are asked about all the same: their ids tell them, and no run
-   * writes one (`canNameAUserToo`).
+   * ids of objects no clone creates are asked about.
    */
   readonly outsideTheRun?: (objectApiName: string) => boolean;
+  /**
+   * The ids the run read of an object it writes, once it has read all it will
+   * of it. An id of such an object that is not among them, in a lookup that
+   * can name several, is asked about too: it names a record the run's filter
+   * left out, and goes as read when the target holds it. Sent when it does
+   * not, it had the whole row refused. Absent, none is.
+   */
+  readonly readOf?: (objectApiName: string) => Pick<ReadonlySet<string>, 'has'> | undefined;
+  /** The first three characters of the ids of the objects described so far, by object. */
+  readonly keyPrefixes?: ReadonlyMap<string, string>;
+  /**
+   * The object of `candidates` an id is of, when neither its first characters
+   * nor `keyPrefixes` tell: asked once for the ids that begin alike. Absent,
+   * or answering none, the id is asked of each of them when they are few, and
+   * of none when they are many: it is then carried as before.
+   */
+  readonly objectOf?: (id: string, candidates: readonly string[]) => Promise<string | undefined>;
   /** Whether the run has a counterpart in the target for a source id: not asked about. */
   readonly mapped?: (sourceId: string) => boolean;
   /** Per id, whether the target holds a record of it: what earlier calls of the run found, filled here. */
@@ -111,22 +140,30 @@ export interface TargetHoldsQuestion {
 }
 
 /**
- * The objects {@link idsTheTargetLacks} asks for the ids a lookup names: all
- * of one whose every object no clone creates, the one object outside the run,
- * or the users alone of one that can name a user beside others (`users`).
- * None for any other, nor for the record type, which a run maps or keeps as
- * read.
+ * The objects {@link idsTheTargetLacks} asks for an id a lookup names: every
+ * one of a lookup none of whose objects a clone creates; else those the id may
+ * be of, when no clone creates them, or the run is outside of them or done
+ * reading them. None for any other.
  */
-function askedOfTheTarget(
-  lookup: TargetHeldLookup,
-  outsideTheRun?: (objectApiName: string) => boolean,
-  neverCopied: (objectApiName: string) => boolean = isNeverCopied,
-): { objects: readonly string[]; users?: true } {
-  const targets = lookup.referenceTo ?? [];
-  if (lookup.name === 'RecordTypeId' || targets.length === 0) return { objects: [] };
-  if (targets.every((target) => neverCopied(target))) return { objects: targets };
-  if (targets.length === 1 && outsideTheRun?.(targets[0]) === true) return { objects: targets };
-  return canNameAUserToo(targets, neverCopied) ? { objects: [USER], users: true } : { objects: [] };
+async function askedOfTheTarget(
+  { referenceTo = [] }: TargetHeldLookup,
+  id: string,
+  question: Omit<TargetHoldsQuestion, 'lookups' | 'rows' | 'known' | 'query'>,
+): Promise<readonly string[]> {
+  const { outsideTheRun, readOf, neverCopied = isNeverCopied, keyPrefixes, objectOf } = question;
+  if (referenceTo.every((target) => neverCopied(target))) return referenceTo;
+  const asked = (target: string): boolean =>
+    neverCopied(target) ||
+    outsideTheRun?.(target) === true ||
+    (referenceTo.length > 1 && readOf?.(target) !== undefined);
+  if (!referenceTo.some(asked)) return [];
+  let objects = objectsNamedBy(id, referenceTo, keyPrefixes);
+  if (objects.length > 1) {
+    const told = await objectOf?.(id, objects);
+    if (told !== undefined) objects = [told];
+    else if (objects.length > OBJECTS_ASKED_OF_AN_ID) return [];
+  }
+  return objects.every(asked) ? objects : [];
 }
 
 /**
@@ -139,38 +176,43 @@ function askedOfTheTarget(
 export const KNOWN_IDS_BOUND = 100_000;
 
 /**
- * Of the ids `rows` carry in a lookup at an object no clone creates, or at
- * the one object outside the run it names, and of the users' in one that can
- * name others too, those the target holds no record of. An id the target could
+ * Of the ids `rows` carry in a lookup, those of an object no clone creates or
+ * of a record outside the run that the target holds no record of. An id the target could
  * not be asked about, a query refused, is not among them: it is carried as
- * before.
+ * before, but by an email, which the target would take with it
+ * (`leftOutUnlessHeld`).
  */
 export async function idsTheTargetLacks(
   question: TargetHoldsQuestion,
 ): Promise<ReadonlySet<string>> {
-  const { known, ownerMappings = {}, mapped, refused, inactive } = question;
-  const lookups = question.lookups.flatMap(({ name, referenceTo }) => {
-    const asked = askedOfTheTarget(
-      { name, referenceTo },
-      question.outsideTheRun,
-      question.neverCopied,
-    );
-    return asked.objects.length > 0 ? [{ name, ...asked }] : [];
-  });
+  const { known, ownerMappings = {}, mapped, refused, inactive, objectApiName = '' } = question;
+  const lookups = question.lookups.filter(
+    ({ name, referenceTo = [] }) => name !== 'RecordTypeId' && referenceTo.length > 0,
+  );
   /** Per object asked, the ids not yet asked about. */
   const toAsk = new Map<string, Set<string>>();
   /** The ids of the rows the answer is about: asked now, or known from earlier. */
   const carried = new Set<string>();
+  /** Of those, the ones the target would take whether it holds them or not. */
+  const unchecked = new Set<string>();
   for (const lookup of lookups) {
+    /** The objects its ids are asked of, by their first characters. */
+    const askedOf = new Map<string, readonly string[]>();
+    const heldOnly = leftOutUnlessHeld(objectApiName, lookup.name);
     for (const row of question.rows) {
       const id = row[lookup.name];
       if (typeof id !== 'string' || !SALESFORCE_ID.test(id)) continue;
-      if (lookup.users && !id.startsWith(USER_PREFIX)) continue;
       if (lookup.name === 'OwnerId' && ownerMappings[id] !== undefined) continue;
       if (mapped?.(id) === true) continue;
+      const prefix = id.slice(0, 3);
+      const objects = askedOf.get(prefix) ?? (await askedOfTheTarget(lookup, id, question));
+      askedOf.set(prefix, objects);
+      if (heldOnly) unchecked.add(id);
+      if (objects.length === 0) continue;
+      // Read and not written: the lookup goes empty, whatever the target holds.
+      if (objects.some((object) => question.readOf?.(object)?.has(id) === true)) continue;
       carried.add(id);
       if (known.has(id)) continue;
-      const { objects } = lookup;
       // An object the target refused a read of cannot say it lacks the id.
       if (objects.some((object) => refused?.has(object) === true)) continue;
       for (const object of objects) {
@@ -239,7 +281,9 @@ export async function idsTheTargetLacks(
     }
   }
   const lacking = new Set<string>();
-  for (const id of carried) if ((answered.get(id) ?? known.get(id)) === false) lacking.add(id);
+  const held = (id: string): boolean | undefined => answered.get(id) ?? known.get(id);
+  for (const id of carried) if (held(id) === false) lacking.add(id);
+  for (const id of unchecked) if (held(id) !== true) lacking.add(id);
   return lacking;
 }
 

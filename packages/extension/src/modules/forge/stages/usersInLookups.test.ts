@@ -5,7 +5,7 @@ import {
   canNameAUserToo,
   isHeldOnceRead,
   namesAUser,
-  objectTheTargetLacks,
+  objectsTheTargetLacks,
   rowsOfNobodyThere,
   type RowsNamingUsers,
 } from './usersInLookups.js';
@@ -41,12 +41,20 @@ describe('canNameAUserToo', () => {
   });
 });
 
-describe('objectTheTargetLacks', () => {
-  it('is the user, of a lookup only its users are asked about, and else the object named', () => {
-    expect(objectTheTargetLacks(['Contact', 'User'])).toBe('User');
-    expect(objectTheTargetLacks(['Account'])).toBe('Account');
-    expect(objectTheTargetLacks(['Group', 'User'])).toBe('Group');
-    expect(objectTheTargetLacks(undefined)).toBeUndefined();
+describe('objectsTheTargetLacks', () => {
+  it('is the one object of a lookup, and of one that can name several those the ids are of', () => {
+    expect(objectsTheTargetLacks(['Account'], ['001000000000001AAA'])).toBe('Account');
+    expect(objectsTheTargetLacks(['Contact', 'User'], [ADA])).toBe('User');
+    expect(objectsTheTargetLacks(['Contact', 'User'], [ADA, CONTACT])).toBe('Contact, User');
+    expect(objectsTheTargetLacks(['Contact', 'User'], [CONTACT], undefined, 'User')).toBe(
+      'Contact, User',
+    );
+    const prefixes = new Map([['Visit__c', 'a0B']]);
+    expect(
+      objectsTheTargetLacks(['Case', 'Visit__c', 'Site__c'], ['a0B000000000001AAA'], prefixes),
+    ).toBe('Visit__c');
+    expect(objectsTheTargetLacks(['Group', 'User'])).toBe('Group');
+    expect(objectsTheTargetLacks(undefined)).toBeUndefined();
   });
 });
 

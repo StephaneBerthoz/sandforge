@@ -58,13 +58,25 @@ export function standardObjectOfId(id: string): string | undefined {
 
 /**
  * Of the objects a lookup may name, those `id` may be of: the one its first
- * three characters tell, or else those whose own are not known here. The one
- * object of a lookup that names no other is never doubted. None when the
- * object told is no object the lookup names.
+ * three characters tell, or else those whose own are not known. The one object
+ * of a lookup that names no other is never doubted. None when the object told
+ * is no object the lookup names.
+ *
+ * @param keyPrefixes - The first three characters of the ids of the objects
+ *   whose describe was read, by object: what tells the custom ones apart.
  */
-export function objectsOfId(id: string, named: readonly string[]): readonly string[] {
+export function objectsNamedBy(
+  id: string,
+  named: readonly string[],
+  keyPrefixes: ReadonlyMap<string, string> = new Map(),
+): readonly string[] {
   if (named.length < 2) return named;
+  const prefix = id.slice(0, 3);
+  const described = named.find((objectApiName) => keyPrefixes.get(objectApiName) === prefix);
+  if (described !== undefined) return [described];
   const told = standardObjectOfId(id);
   if (told !== undefined) return named.includes(told) ? [told] : [];
-  return named.filter((objectApiName) => !PREFIXES_KNOWN.has(objectApiName));
+  return named.filter(
+    (objectApiName) => !PREFIXES_KNOWN.has(objectApiName) && !keyPrefixes.has(objectApiName),
+  );
 }

@@ -75,6 +75,7 @@ import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { logger } from '../../logger.js';
 import type { SaveErrorDetail, SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { asId18 } from '../../core/common/salesforceId.js';
+import { objectsNamedBy } from '../../core/common/keyPrefixes.js';
 import { RecordScopeCache } from './RecordScopeCache.js';
 import { ScopedSoqlBuilder } from './ScopedSoqlBuilder.js';
 import { ReferenceDataMapper } from './ReferenceDataMapper.js';
@@ -339,7 +340,7 @@ import {
 } from './stages/TargetHolds.js';
 import {
   isHeldOnceRead,
-  objectTheTargetLacks,
+  objectsTheTargetLacks,
   rowsOfNobodyThere,
   whyNotInvited,
   type HeldOnceRead,
@@ -7346,7 +7347,9 @@ export class ForgeExecutor {
       namesUnread: readBack === 0 && (config.dryRun || !state.recordTypeRows.has(targetOrgId)),
       clock: this.deps.orgTime !== undefined && (config.dryRun || state.store !== undefined),
       outsideTheRun: (name) => this.isOutsideTheRun(state, name),
+      readOf: (name) => this.readOf(state, name),
       neverCopied: (name) => neverCopiedIn(state, name),
+      objectOf: (id, candidates) => this.objectOfSourceId(state, id, candidates),
     });
   }
 
@@ -9937,12 +9940,12 @@ export class ForgeExecutor {
   }
 
   /**
-   * Of the ids `rows` carry in a lookup at an object no clone creates — a
-   * user, a queue — or at the one object outside the run it names, that the
-   * write sends (`carried`), those the target holds no record of: each id
-   * asked of every object the lookup can name, once a run, through the reads
-   * the run counts its calls by. An owner mapped to a user of the target, and
-   * an id the run has a counterpart for, are not asked about.
+   * Of the ids `rows` carry in a lookup that the write sends (`carried`), at
+   * an object no clone creates — a user, a queue — or outside the run, those
+   * the target holds no record of: each id asked once a run, of the object it
+   * is of, through the reads the run counts its calls by. An owner mapped to a
+   * user of the target, and an id the run has a counterpart for, are not asked
+   * about.
    *
    * A run of whole tables carries such ids as read (`referenceFallback:
    * 'keep'`), which two sandboxes of one production share. Between two orgs
@@ -9958,12 +9961,17 @@ export class ForgeExecutor {
     fieldInfos: readonly FieldInfo[],
     rows: readonly Record<string, unknown>[],
     carried: (field: string) => boolean,
+    objectApiName?: string,
   ): Promise<ReadonlySet<string>> {
     return idsTheTargetLacks({
+      ...(objectApiName === undefined ? {} : { objectApiName }),
+      keyPrefixes: state.sourceKeyPrefixes,
+      objectOf: (id, candidates) => this.objectOfSourceId(state, id, candidates),
       lookups: fieldInfos.filter((field) => field.isReference && carried(field.name)),
       rows,
       ownerMappings: state.config.ownerMappings,
-      outsideTheRun: (objectApiName) => this.isOutsideTheRun(state, objectApiName),
+      outsideTheRun: (name) => this.isOutsideTheRun(state, name),
+      readOf: (name) => this.readOf(state, name),
       mapped: (sourceId) => state.remapper.get(sourceId) !== undefined,
       known: state.targetHolds,
       refused: state.targetReadsRefused,
@@ -9971,7 +9979,7 @@ export class ForgeExecutor {
       // asked without its `IsActive`: see `inactiveOwnersToLeaveOut`.
       inactive: state.inactiveUsers,
       query: (soql) => this.deps.queryRecords(state.targetOrgId, soql),
-      neverCopied: (objectApiName) => neverCopiedIn(state, objectApiName),
+      neverCopied: (name) => neverCopiedIn(state, name),
     });
   }
 
@@ -10022,6 +10030,17 @@ export class ForgeExecutor {
     );
   }
 
+  /** The ids the run read of an object it writes, once it has read all it will of it. */
+  private readOf(state: ExecutionState, name: string): Pick<ReadIds, 'has'> | undefined {
+    // The emails that wait for their task are read after it: see `emailsInTwoPasses`.
+    const ended = state.turnsEnded.has(name) && (name !== EMAIL_MESSAGE || state.taskTurnOver);
+    return state.writtenObjects.has(name) &&
+      !state.failedObjects.has(name) &&
+      (ended || state.readsEverythingFirst)
+      ? state.idsRead
+      : undefined;
+  }
+
   /**
    * Count, for the run's reports, the cleaned rows of `objectApiName` written
    * without a lookup at an object outside the run, per lookup with the object
@@ -10031,7 +10050,7 @@ export class ForgeExecutor {
     state: ExecutionState,
     objectApiName: string,
     fieldInfos: readonly FieldInfo[],
-    cleaned: ReadonlyArray<Pick<CleanedRecord, 'lookupsOutsideTheRun'>>,
+    cleaned: ReadonlyArray<Pick<CleanedRecord, 'lookupsOutsideTheRun' | 'source'>>,
   ): void {
     const rows = countLookupsOutsideTheRun(new Map(), cleaned);
     if (rows.size === 0) return;
@@ -10039,9 +10058,12 @@ export class ForgeExecutor {
       state.lookupsOutsideTheRun.get(objectApiName) ?? new Map<string, LookupOutsideTheRun>();
     for (const [field, count] of rows) {
       const named = fieldInfos.find((info) => info.name === field)?.referenceTo;
-      const entry = lookups.get(field) ?? { parent: objectTheTargetLacks(named) ?? field, rows: 0 };
-      entry.rows += count;
-      lookups.set(field, entry);
+      const ids = cleaned.flatMap(({ lookupsOutsideTheRun, source }) =>
+        lookupsOutsideTheRun?.includes(field) ? [String(source[field])] : [],
+      );
+      const entry = lookups.get(field);
+      const objects = objectsTheTargetLacks(named, ids, state.sourceKeyPrefixes, entry?.parent);
+      lookups.set(field, { parent: objects ?? field, rows: (entry?.rows ?? 0) + count });
     }
     state.lookupsOutsideTheRun.set(objectApiName, lookups);
   }
@@ -10095,9 +10117,10 @@ export class ForgeExecutor {
 
   /**
    * The rows of a run of whole tables that cannot be written for want of their
-   * parent, by index: through a lookup they may not leave empty, at the one
-   * object it names, outside the run, each names a record the target holds
-   * none of (`idsTheTargetLacks`).
+   * parent, by index: through a lookup they may not leave empty, at an object
+   * outside the run, each names a record the target holds none of
+   * (`idsTheTargetLacks`). One that names a user beside other objects is
+   * `rowsOfNobodyThere`'s.
    *
    * Such a run carries the lookup as read, which two sandboxes of one
    * production share; between any other two orgs the target refuses the row
@@ -10125,9 +10148,7 @@ export class ForgeExecutor {
       return (
         field.isReference &&
         carried(field.name) &&
-        targets.length === 1 &&
-        !neverCopiedIn(state, targets[0]) &&
-        this.isOutsideTheRun(state, targets[0]) &&
+        targets.some((o) => !neverCopiedIn(state, o) && this.isOutsideTheRun(state, o)) &&
         isRequiredLookup(node.objectApiName, field.name, field.nillable)
       );
     });
@@ -10138,11 +10159,10 @@ export class ForgeExecutor {
       for (const field of lookups) {
         const id = record[field.name];
         if (typeof id !== 'string' || !lacking.has(id) || state.remapper.get(id)) continue;
-        held.set(index, {
-          field: field.name,
-          parentObject: (field.referenceTo ?? [])[0],
-          notInTarget: true,
-        });
+        const parentObject =
+          objectsTheTargetLacks(field.referenceTo, [id], state.sourceKeyPrefixes) ?? field.name;
+        if (neverCopiedIn(state, parentObject)) continue;
+        held.set(index, { field: field.name, parentObject, notInTarget: true });
         return;
       }
     });
@@ -19666,6 +19686,7 @@ export class ForgeExecutor {
                 (fieldRename[field] === undefined
                   ? effectiveCreatableSet.has(field)
                   : targetLookups.has(fieldRename[field])),
+              node.objectApiName,
             )
           : undefined;
       // Under `same`, of those, the users and queues looked for under their
@@ -19700,7 +19721,16 @@ export class ForgeExecutor {
       const cleanedRecords = cleanNodeRecords({
         objectApiName: node.objectApiName,
         records: toWrite,
-        readNotWritten,
+        // Or one the run may still read, by the object its id is of.
+        readNotWritten: (id, named = []) => {
+          if (readNotWritten(id)) return true;
+          if (remapper.get(id) !== undefined) return false;
+          const objects = objectsNamedBy(id, named, state.sourceKeyPrefixes);
+          return (
+            objects.length > 0 &&
+            objects.every((o) => state.writtenObjects.has(o) && !this.readOf(state, o))
+          );
+        },
         ...(pricedIn ? { pricedIn } : {}),
         fieldInfos,
         remapper,

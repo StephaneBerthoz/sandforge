@@ -20,7 +20,7 @@
  */
 
 import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
-import { objectsOfId } from '../../core/common/keyPrefixes.js';
+import { objectsNamedBy } from '../../core/common/keyPrefixes.js';
 import { leftOutUnlessHeld, takesLookupsUnchecked } from '../../core/common/lookupsTaken.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { askedWithArchived } from '../dataops/archivedActivities.js';
@@ -152,7 +152,7 @@ function keyOf(id: string): string {
  * Of the records a write would send, the lookups that name an id the target
  * does not hold. Asked a statement per object and two hundred ids, never a
  * row: of a lookup that may name several objects, the one the id is of
- * (`objectsOfId`). An id the target was not asked about, or whose read failed,
+ * (`objectsNamedBy`). An id the target was not asked about, or whose read failed,
  * is never said not held: its lookup stays in, but one the target would take
  * whatever it names.
  */
@@ -179,7 +179,7 @@ export async function lookupsNotHeld(input: LookupsNotHeldInput): Promise<Lookup
       ofRow.push({ field, id: value, kept: own || !first });
       const mayName = named.get(field) ?? [];
       lookups.set(field, { referenceTo: mayName });
-      const objects = objectsOfId(value, mayName);
+      const objects = objectsNamedBy(value, mayName);
       if (objects.length === 0) {
         // Of an object the lookup does not name there: the target holds none.
         if (mayName.length > 0) notHeld.add(keyOf(value));
