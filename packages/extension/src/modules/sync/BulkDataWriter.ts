@@ -156,6 +156,23 @@ const noAnswer = (answered: number, sent: number): OperationOutcome => ({
   ],
 });
 
+/**
+ * The answers of a write of `count` rows, those of `emptied` set in their
+ * places among `answers`, the org's for the others.
+ */
+function amongThe(
+  emptied: ReadonlyMap<number, OperationOutcome>,
+  count: number,
+  answers: OperationOutcome[],
+): OperationOutcome[] {
+  if (emptied.size === 0) return answers;
+  let next = 0;
+  return Array.from(
+    { length: count },
+    (_, at) => emptied.get(at) ?? answers[next++] ?? noAnswer(answers.length, count - emptied.size),
+  );
+}
+
 /** The outcome of an update's row the target keeps every field of: as one written, nothing sent. */
 const nothingToSend = (row: Readonly<Record<string, unknown>>): OperationOutcome => ({
   id: String(row.Id),
@@ -1245,7 +1262,7 @@ export class BulkDataWriter {
 
     // What the job writes over, kept before it is opened: a job that could
     // not keep it is not opened, and its rows are refused with why.
-    const refused = await this.refusedBefore(
+    const { refused, emptied } = await this.keptBefore(
       calls,
       objectName,
       operation,
@@ -1253,6 +1270,8 @@ export class BulkDataWriter {
       externalIdField,
     );
     if (refused) return refused;
+    const going = records.filter((_, at) => !emptied.has(at));
+    if (going.length === 0) return this.nothingSent(calls, objectName, operation, emptied);
     const chunkedExecutor = new ChunkedBulkExecutor({ signal: this.deps.signal });
     // The job is created once its line is written, and closed once the line
     // naming it by its id is: see `closedOnceNamed`.
@@ -1266,17 +1285,17 @@ export class BulkDataWriter {
       },
       onOpened: (jobId) => {
         openedAs = jobId;
-        named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
+        named = heldLine(calls?.opened?.(objectName, operation, going.length, jobId));
       },
     };
     const streamResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
-      await calls?.sending(objectName, operation, records.length);
+      await calls?.sending(objectName, operation, going.length);
       return chunkedExecutor.executeChunked(
         bulkDeps,
         objectName,
         operation,
-        chunkedExecutor.createChunkGenerator(records),
-        records.length,
+        chunkedExecutor.createChunkGenerator(going),
+        going.length,
         externalIdField,
       );
     });
@@ -1298,7 +1317,12 @@ export class BulkDataWriter {
         ...(outcome.success ? {} : bulkDetailsOf(outcome.error)),
       }),
     );
-    const outcomes = await this.linksTaken(calls, objectName, records, answers);
+    const outcomes = await this.linksTaken(
+      calls,
+      objectName,
+      records,
+      amongThe(emptied, records.length, answers),
+    );
     if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
     else calls?.answered(objectName, operation, outcomes);
     return outcomes;
@@ -1326,6 +1350,16 @@ export class BulkDataWriter {
     // for a write that never started.
     if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName);
 
+    const { refused, emptied } = await this.keptBefore(
+      calls,
+      objectName,
+      operation,
+      records,
+      externalIdField,
+    );
+    if (refused) return refused;
+    const going = records.filter((_, at) => !emptied.has(at));
+    if (going.length === 0) return this.nothingSent(calls, objectName, operation, emptied);
     // The job is created once its line is written, and closed once the line
     // naming it by its id is: see `closedOnceNamed`.
     let named: CallLine;
@@ -1339,24 +1373,16 @@ export class BulkDataWriter {
       signal: this.deps.signal,
       onOpened: (jobId) => {
         openedAs = jobId;
-        named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
+        named = heldLine(calls?.opened?.(objectName, operation, going.length, jobId));
       },
     };
-    const refused = await this.refusedBefore(
-      calls,
-      objectName,
-      operation,
-      records,
-      externalIdField,
-    );
-    if (refused) return refused;
     const bulkResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
-      await calls?.sending(objectName, operation, records.length, deletedIds(operation, records));
+      await calls?.sending(objectName, operation, going.length, deletedIds(operation, going));
       return this.deps.bulkExecutor.executeBulk(
         bulkDeps,
         objectName,
         operation,
-        records,
+        going,
         externalIdField,
       );
     });
@@ -1380,10 +1406,26 @@ export class BulkDataWriter {
         ...(outcome.success ? {} : bulkDetailsOf(outcome.error)),
       }),
     );
-    const outcomes = await this.linksTaken(calls, objectName, records, answers);
+    const outcomes = await this.linksTaken(
+      calls,
+      objectName,
+      records,
+      amongThe(emptied, records.length, answers),
+    );
     if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
     else calls?.answered(objectName, operation, outcomes);
     return outcomes;
+  }
+
+  /** The answers of a write every row of which the target keeps: the call its values were kept for never goes. */
+  private nothingSent(
+    calls: WriterCalls | undefined,
+    objectName: string,
+    operation: BulkOperation,
+    emptied: ReadonlyMap<number, OperationOutcome>,
+  ): OperationOutcome[] {
+    calls?.unsent?.(objectName, operation);
+    return [...emptied.values()];
   }
 
   /**
@@ -1422,6 +1464,49 @@ export class BulkDataWriter {
     if (refusal === undefined) return undefined;
     this.deps.log(`[WARN] ${operation} ${objectName}: ${rows.length} row(s) not sent: ${refusal}`);
     return rows.map(() => ({ success: false, errors: [refusal] }));
+  }
+
+  /**
+   * {@link refusedBefore}, of rows the target may keep some fields of
+   * ({@link WriterCalls.leaves}), and the answer of each row nothing is left to
+   * send of but what names its record, by its place: written, as far as the
+   * run goes. Sent so all the same, it changed no value, and the record was
+   * dated anew by the run's user.
+   */
+  private async keptBefore(
+    calls: WriterCalls | undefined,
+    objectName: string,
+    operation: BulkOperation,
+    rows: ReadonlyArray<Record<string, unknown>>,
+    externalIdField?: string,
+  ): Promise<{ refused?: OperationOutcome[]; emptied: ReadonlyMap<number, OperationOutcome> }> {
+    const emptied = new Map<number, OperationOutcome>();
+    const leaves = calls?.leaves;
+    const had = rows.map((row) => Object.keys(row).length);
+    /** The record each row reaches. */
+    const reached = new Map<Readonly<Record<string, unknown>>, unknown>();
+    const asked = leaves && {
+      ...calls,
+      leaves: (row: Readonly<Record<string, unknown>>, held: Readonly<Record<string, unknown>>) => {
+        reached.set(row, held.Id);
+        return leaves(row, held);
+      },
+    };
+    const refused = await this.refusedBefore(
+      asked ?? calls,
+      objectName,
+      operation,
+      rows,
+      externalIdField,
+    );
+    if (refused) return { refused, emptied };
+    rows.forEach((row, at) => {
+      const id = reached.get(row);
+      if (typeof id !== 'string' || had[at] < 2 || Object.keys(row).length > 1) return;
+      const updated = operation === 'upsert' ? { created: false } : {};
+      emptied.set(at, { id, success: true, errors: [], ...updated });
+    });
+    return { emptied };
   }
 
   /**
@@ -1918,6 +2003,8 @@ export class BulkDataWriter {
     };
     const rowsAt = (part: readonly number[]): Array<Record<string, unknown>> =>
       part.map((index) => items[index] as unknown as Record<string, unknown>);
+    /** The answers of the items a call leaves nothing of to send (`keptBefore`). */
+    const emptied = new Map<number, OperationOutcome>();
     /** What the call of the items at `part` writes over, kept before it goes (`refusedBefore`). */
     const keep = (part: readonly number[]): Promise<OperationOutcome[] | undefined> =>
       this.refusedBefore(calls, objectName, operation, rowsAt(part), externalIdField);
@@ -2007,7 +2094,9 @@ export class BulkDataWriter {
       let told = taken;
       if (kept.length > part.length) {
         const placed = new Map(part.map((index, k) => [index, taken[k]]));
-        told = kept.map((index) => placed.get(index) ?? nothingToSend(rowsAt([index])[0]));
+        told = kept.map(
+          (index) => placed.get(index) ?? emptied.get(index) ?? nothingToSend(rowsAt([index])[0]),
+        );
       }
       calls?.answered(objectName, operation, told, placesOf(kept));
       return { answers: taken, raw, ...(thrown === undefined ? {} : { thrown }) };
@@ -2090,12 +2179,20 @@ export class BulkDataWriter {
       // What the call writes over, kept before it goes: a call that could
       // not keep it is not sent, its rows refused with why, and the next
       // call is tried as it comes.
-      if (operation !== 'delete') {
-        const refused = await keep(part);
-        if (refused) return { answers: refused };
-        if (this.deps.signal?.aborted) return 'stop';
+      if (operation === 'delete') return go(part);
+      const rows = rowsAt(part);
+      const before = await this.keptBefore(calls, objectName, operation, rows, externalIdField);
+      if (before.refused) return { answers: before.refused };
+      if (this.deps.signal?.aborted) return 'stop';
+      if (before.emptied.size === 0) return go(part);
+      for (const [k, answer] of before.emptied) emptied.set(part[k], answer);
+      const going = part.filter((index) => !emptied.has(index));
+      if (going.length === 0) {
+        return { answers: this.nothingSent(calls, objectName, operation, before.emptied) };
       }
-      return go(part);
+      const came = await go(going, undefined, part);
+      if (came === 'stop') return came;
+      return { answers: amongThe(before.emptied, part.length, came.answers) };
     };
     if (once) return this.sendOnce(objectName, items.length, send);
     if (this.deps.splitOnLimits !== true) {

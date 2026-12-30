@@ -516,9 +516,10 @@ describe('RealtimeHandler: what someone types between the reading of a record an
 
   it.each([
     ['target_wins', 'kept-target'],
+    ['newest_wins', 'kept-target'],
     ['manual', 'held'],
   ] as const)(
-    'stays in a record someone made with the key of one the session creates, under %s',
+    'stays in a record someone made with the key of one the session creates, under %s, and nothing is sent',
     async (strategy, outcome) => {
       const session = await running(strategy);
       const theirs = fakeId('00Q', 9);
@@ -530,7 +531,15 @@ describe('RealtimeHandler: what someone types between the reading of a record an
         OTHER_SOURCE,
       );
 
-      expect(session.target.held(theirs)).toEqual({ Id: theirs, Ext__c: 'K2', Phone: '0999' });
+      // Sent with its key alone, it changed no value but the record's date and who edited it last.
+      expect(session.target.calls).toEqual([]);
+      expect(session.target.rows.get(theirs)).toEqual({
+        Id: theirs,
+        Ext__c: 'K2',
+        Phone: '0999',
+        LastModifiedDate: '2026-09-23T10:00:05.000Z',
+        LastModifiedById: COLLEAGUE,
+      });
       expect(session.outcomes()).toEqual([outcome]);
       expect(session.said('realtime:conflict')).toHaveLength(outcome === 'held' ? 1 : 0);
     },

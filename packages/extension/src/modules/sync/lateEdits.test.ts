@@ -377,6 +377,33 @@ describe('a run that settles its conflicts, a record changed in the target while
     ).toEqual(['Phone', '01', '01', '']);
   });
 
+  it('sends no record a colleague changed in every field, which stays dated by them', async () => {
+    const theirs = { Name: 'Renamed there', Phone: '02', Description: 'Called on Monday' };
+    meanwhile = edits(theirs);
+
+    const result = await run('target_wins');
+
+    expect(target[2]).toMatchObject({
+      ...theirs,
+      LastModifiedDate: at(9),
+      LastModifiedById: COLLEAGUE,
+    });
+    expect(result.objectResults[0]).toMatchObject({ success: 3, failed: 0 });
+
+    // Nor in the rows of a job.
+    meanwhile = () => undefined;
+    Object.assign(target[2], { Name: 'Account 3', Phone: '01', Description: null });
+    onceCompared = edits(theirs);
+    await run('target_wins', { batchSize: 200 }, 1);
+
+    expect(
+      uploaded
+        .trim()
+        .split('\n')
+        .map((line) => line.split(',')[0]),
+    ).toEqual(['Ext__c', 'K1', 'K2']);
+  });
+
   it('asks the target nothing more for it', async () => {
     await run('target_wins');
     const quiet = statements.length;
