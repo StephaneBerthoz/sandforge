@@ -234,6 +234,7 @@ describe('RemovalPlanView', () => {
                 label: 'Contract',
                 records: 2,
                 how: 'maybe',
+                holds: 1,
                 ids: ['800000000000001AAA', '800000000000002AAA'],
               },
             ],
@@ -270,9 +271,10 @@ describe('RemovalPlanView', () => {
             related: [],
             uncounted: [],
             blocking: [
-              { objectApiName: 'Order', label: 'Order', records: 1, how: 'activated' },
-              { objectApiName: 'User', label: 'User', records: 1, how: 'portalUser' },
+              { objectApiName: 'Order', label: 'Order', records: 1, how: 'activated', holds: 1 },
+              { objectApiName: 'User', label: 'User', records: 1, how: 'portalUser', holds: 1 },
             ],
+            heldBack: 2,
             blockingUncounted: ['Case'],
           },
         ]}
@@ -281,9 +283,8 @@ describe('RemovalPlanView', () => {
     );
 
     const said = screen.getByTestId('removal-plan-holders').textContent ?? '';
-    // How many are held back is not known, so no number is given.
     expect(said).toContain(
-      'The org refuses to delete those of them these records depend on: Order: 1 record, User: 1 record.',
+      'The org refuses to delete 2 of them while these records depend on them: Order: 1 record, User: 1 record.',
     );
     expect(said).toContain('change its status in Salesforce first');
     expect(said).toContain('disable the customer or partner user first');

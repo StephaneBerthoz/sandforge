@@ -4236,7 +4236,6 @@
       "uncounted": "Non comptés — au-delà des relations comptées, ou l'org a refusé de les compter — et supprimés en même temps tout de même :",
       "heldBack_one": "L'org refuse d'en supprimer {{formatted}} tant que ces enregistrements en dépendent : {{holders}}.",
       "heldBack_other": "L'org refuse d'en supprimer {{formatted}} tant que ces enregistrements en dépendent : {{holders}}.",
-      "heldBackSome": "L'org refuse de supprimer ceux dont ces enregistrements dépendent : {{holders}}.",
       "mayHoldBack": "Ces enregistrements peuvent empêcher d'en supprimer certains ; si l'org les supprime tout de même, elle supprime ceux-ci aussi : {{holders}}.",
       "holdersFirst": "Supprimez d'abord ces enregistrements dans Salesforce, puis examinez de nouveau.",
       "holdersFirstHere": "Supprimez-les d'abord, ici ou dans Salesforce, puis examinez de nouveau. Ou anonymisez sur place : rien n'est alors supprimé, et rien ne l'empêche.",

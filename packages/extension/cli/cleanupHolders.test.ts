@@ -81,13 +81,14 @@ describe('heldLines', () => {
     label: objectApiName,
     records: 2,
     how,
+    holds: 1,
   });
 
   it('says what is sure apart from what may be, each with a way out of its own', () => {
     const lines = heldLines(
       'Account',
       {
-        blocking: [{ ...blocker('Order', 'activated'), holds: 1 }, blocker('Contract', 'maybe')],
+        blocking: [blocker('Order', 'activated'), blocker('Contract', 'maybe')],
         heldBack: 1,
         blockingUncounted: ['Policy'],
       },
@@ -103,14 +104,14 @@ describe('heldLines', () => {
     ]);
   });
 
-  it('sends a contact’s portal user to Salesforce, and gives no number it did not read', () => {
+  it('sends a contact’s portal user to Salesforce', () => {
     const lines = heldLines(
       'Contact',
       { blocking: [blocker('User', 'portalUser')], heldBack: 1 },
       'DEV',
     );
     expect(lines[0].trim()).toBe(
-      'some of them DEV refuses to delete while other records depend on them: User (2 records)',
+      '1 of them DEV refuses to delete while other records depend on them: User (2 records)',
     );
     expect(lines[1]).toContain('disable the customer or partner user');
   });

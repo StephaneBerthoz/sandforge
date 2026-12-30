@@ -4,8 +4,8 @@ import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import type { DescribedObject } from './DataQualityScanner.js';
-import { planDelete } from './deleteBlockers.js';
-import { RECORDS_PER_CALL, workedObjects } from './RecordRemoval.js';
+import { HOLDERS_PER_READ, planDelete } from './deleteBlockers.js';
+import { workedObjects } from './RecordRemoval.js';
 import { prepareErasure, runErasure, type ErasureTarget } from './SubjectErasure.js';
 
 /** A made-up record Id. */
@@ -209,20 +209,47 @@ describe('planDelete', () => {
     expect(blocking).toEqual([expect.objectContaining({ objectApiName: 'Order', records: 1 })]);
   });
 
-  it('counts past what one read returns, and then names no Id', async () => {
+  it('says which records are held back however many hold them, past what one read returns, and then names no Id', async () => {
+    const many = 2 * HOLDERS_PER_READ + 5;
     const org = orgWith({
-      Account: [{ Id: SUNRISE }],
-      Case: Array.from({ length: RECORDS_PER_CALL + 5 }, (_, at) => ({
+      Account: [{ Id: SUNRISE }, { Id: HARBOUR }],
+      Contact: [{ Id: JANE, AccountId: SUNRISE }],
+      // The cases of one account alone fill two reads; the other's one case comes after them all.
+      Case: Array.from({ length: many }, (_, at) => ({
         Id: idOf('500', at + 1),
-        AccountId: SUNRISE,
+        AccountId: at + 1 === many ? HARBOUR : SUNRISE,
       })),
     });
 
-    const { blocking } = await plan(org, 'Account', [SUNRISE]);
+    const answer = await plan(org, 'Account', [SUNRISE, HARBOUR, idOf('001', 3)]);
 
-    expect(blocking).toEqual([
-      { objectApiName: 'Case', label: 'Case', records: RECORDS_PER_CALL + 5, how: 'refused' },
+    expect(answer.blocking).toEqual([
+      { objectApiName: 'Case', label: 'Case', records: many, how: 'refused', holds: 2 },
     ]);
+    expect(answer.heldBack).toBe(2);
+    // The contact stays with its account.
+    expect(answer.related).toEqual([]);
+  });
+
+  it('reads on past records the same act deletes before, whatever number of them fills a read', async () => {
+    const gone = Array.from({ length: HOLDERS_PER_READ }, (_, at) => idOf('500', at + 1));
+    const last = idOf('500', gone.length + 1);
+    const org = orgWith({
+      Contact: [{ Id: JANE }],
+      Case: [...gone, last].map((Id) => ({ Id, ContactId: JANE })),
+    });
+    const contact = (await org.describe('Contact')) as DescribedObject;
+    const before = new Map([['Case', gone]]);
+    const worked = await workedObjects(org);
+
+    const kept = await planDelete(org, contact, [JANE], worked, before);
+    expect(kept.blocking).toEqual([expect.objectContaining({ records: 1, holds: 1 })]);
+    expect(kept.heldBack).toBe(1);
+
+    org.trash('Case', last);
+    const free = await planDelete(org, contact, [JANE], worked, before);
+    expect(free.blocking).toEqual([]);
+    expect(free.heldBack).toBe(0);
   });
 
   it('names what it could not count rather than say nothing keeps the records', async () => {

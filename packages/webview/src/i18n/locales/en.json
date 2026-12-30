@@ -4236,7 +4236,6 @@
       "uncounted": "Not counted — past the relationships counted, or the org would not count them — and deleted along with them all the same:",
       "heldBack_one": "The org refuses to delete {{formatted}} of them while these records depend on it: {{holders}}.",
       "heldBack_other": "The org refuses to delete {{formatted}} of them while these records depend on them: {{holders}}.",
-      "heldBackSome": "The org refuses to delete those of them these records depend on: {{holders}}.",
       "mayHoldBack": "These records may keep some of them from being deleted; if the org deletes them all the same, it deletes these too: {{holders}}.",
       "holdersFirst": "Delete these records first in Salesforce, then review again.",
       "holdersFirstHere": "Delete them first, here or in Salesforce, then review again. Or anonymize in place: that deletes nothing, so nothing holds it back.",

@@ -4236,7 +4236,6 @@
       "uncounted": "Não contados — além das relações contadas, ou a org não quis contá-los — e excluídos junto com eles mesmo assim:",
       "heldBack_one": "A org recusa excluir {{formatted}} deles enquanto estes registros dependerem dele: {{holders}}.",
       "heldBack_other": "A org recusa excluir {{formatted}} deles enquanto estes registros dependerem deles: {{holders}}.",
-      "heldBackSome": "A org recusa excluir aqueles de que estes registros dependem: {{holders}}.",
       "mayHoldBack": "Estes registros podem impedir a exclusão de alguns deles; se a org os excluir mesmo assim, exclui estes também: {{holders}}.",
       "holdersFirst": "Exclua primeiro estes registros no Salesforce e revise de novo.",
       "holdersFirstHere": "Exclua-os primeiro, aqui ou no Salesforce, e revise de novo. Ou anonimize diretamente na org: nada é excluído, e nada impede.",

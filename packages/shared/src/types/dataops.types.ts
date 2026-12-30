@@ -513,9 +513,9 @@ export interface RemovalBlocker extends RelatedRecordCount {
    * may refuse the delete, and that it may take them along.
    */
   how: 'refused' | 'activated' | 'portalUser' | 'maybe';
-  /** The records of the delete they name. Absent when there were too many to read. */
-  holds?: number;
-  /** Their Ids, when each can be deleted first, by the same request. */
+  /** The records of the delete they name. */
+  holds: number;
+  /** Their Ids, when each can be deleted first, by the same request: absent when they are more than one takes. */
   ids?: string[];
 }
 

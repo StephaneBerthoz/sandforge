@@ -4236,7 +4236,6 @@
       "uncounted": "Nicht gezählt – jenseits der gezählten Beziehungen, oder die Org hat die Zählung verweigert – und trotzdem mit ihnen gelöscht:",
       "heldBack_one": "Die Org lehnt es ab, {{formatted}} davon zu löschen, solange diese Datensätze davon abhängen: {{holders}}.",
       "heldBack_other": "Die Org lehnt es ab, {{formatted}} davon zu löschen, solange diese Datensätze von ihnen abhängen: {{holders}}.",
-      "heldBackSome": "Die Org lehnt es ab, jene zu löschen, von denen diese Datensätze abhängen: {{holders}}.",
       "mayHoldBack": "Diese Datensätze können das Löschen einiger davon verhindern; löscht die Org sie trotzdem, löscht sie auch diese: {{holders}}.",
       "holdersFirst": "Löschen Sie zuerst diese Datensätze in Salesforce und prüfen Sie dann erneut.",
       "holdersFirstHere": "Löschen Sie diese zuerst, hier oder in Salesforce, und prüfen Sie dann erneut. Oder anonymisieren Sie direkt: Dabei wird nichts gelöscht, und nichts steht im Weg.",

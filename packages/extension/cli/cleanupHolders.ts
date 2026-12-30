@@ -79,11 +79,10 @@ export function heldLines(objectApiName: string, said: HeldRecords, target: stri
   const named = (holders: readonly RemovalBlocker[]): string =>
     holders.map((holder) => records(holder.records, holder.objectApiName)).join(', ');
   const has = (how: RemovalBlocker['how']): boolean => blocking.some((each) => each.how === how);
-  const counted = said.heldBack !== undefined && sure.every(({ holds }) => holds !== undefined);
   return [
     ...(sure.length > 0
       ? [
-          `${counted ? `${said.heldBack} of them` : 'some of them'} ${target} refuses to delete ` +
+          `${said.heldBack ?? 0} of them ${target} refuses to delete ` +
             `while other records depend on them: ${named(sure)}`,
         ]
       : []),

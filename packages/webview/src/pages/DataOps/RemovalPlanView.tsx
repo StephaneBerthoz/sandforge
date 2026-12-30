@@ -55,8 +55,6 @@ const Holders: React.FC<{
   const sure = blocking.filter(({ how }) => how !== 'maybe');
   const maybe = blocking.filter(({ how }) => how === 'maybe');
   const heldBack = object.heldBack ?? 0;
-  // Every record the org holds back is known where each of its holders was read.
-  const counted = heldBack > 0 && sure.every(({ holds }) => holds !== undefined);
   const taken = blocking.flatMap(({ objectApiName, ids }) =>
     ids && ids.length > 0 ? [{ objectApiName, ids }] : [],
   );
@@ -66,13 +64,11 @@ const Holders: React.FC<{
     <div className="flex flex-col gap-1 text-status-warning" data-testid="removal-plan-holders">
       {sure.length > 0 && (
         <p>
-          {counted
-            ? t('dataops.removal.heldBack', {
-                count: heldBack,
-                formatted: formatNumber(heldBack),
-                holders: named(sure),
-              })
-            : t('dataops.removal.heldBackSome', { holders: named(sure) })}
+          {t('dataops.removal.heldBack', {
+            count: heldBack,
+            formatted: formatNumber(heldBack),
+            holders: named(sure),
+          })}
         </p>
       )}
       {maybe.length > 0 && <p>{t('dataops.removal.mayHoldBack', { holders: named(maybe) })}</p>}

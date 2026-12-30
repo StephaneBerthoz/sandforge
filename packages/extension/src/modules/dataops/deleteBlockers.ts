@@ -10,9 +10,10 @@
  * what may happen.
  */
 import type { RemovalBlocker, RemovalPlanObject } from '@sandforge/shared';
+import { SUBJECT_SEARCH_LIMIT } from '@sandforge/shared';
 
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
-import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { deleteMeets } from '../../core/removal/refusingCascades.js';
 import { askedWithArchived } from './archivedActivities.js';
 import type { DescribedObject } from './DataQualityScanner.js';
@@ -97,8 +98,68 @@ function namedBy(row: unknown, path: string): string | undefined {
 interface BlockersRead {
   lookup: BlockingLookup;
   records: number;
-  /** The blockers' Ids, and the records they name: absent past what one read returns. */
-  read?: { ids: string[]; holds: string[] };
+  /** The records of the delete they name, by {@link recordKeyOf}: every one, however many name them. */
+  holds: Set<string>;
+  /** The blockers' Ids: absent past what one read returns. */
+  ids?: string[];
+}
+
+/** Blockers one read asks for: the most rows a page of the org's answer holds. */
+export const HOLDERS_PER_READ = 2_000;
+
+/**
+ * Read the records of one lookup that name some of `ids`, those of `gone`
+ * left out, and which of `ids` they name.
+ *
+ * What names more than one read returns is read on, of the records not known
+ * to be named yet alone: an account with ten thousand cases costs two reads,
+ * and the one beside it with a single case is still told from one with none.
+ */
+async function readBlockers(
+  ask: (soql: string) => Promise<{ totalSize: number; records: unknown[] }>,
+  lookup: BlockingLookup,
+  ids: readonly string[],
+  gone: readonly string[],
+): Promise<BlockersRead> {
+  const child = assertSoqlIdentifier(lookup.child);
+  const goneKeys = new Set(gone.map(recordKeyOf));
+  const holds = new Set<string>();
+  let blockers: string[] | undefined = [];
+  let records = 0;
+  for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
+    const asked = ids.slice(at, at + RECORDS_PER_CALL);
+    const found: string[] = [];
+    let paged = false;
+    let open = asked;
+    let after = '';
+    while (open.length > 0) {
+      const answer = await ask(
+        `SELECT Id, ${lookup.names} FROM ${child} WHERE ${lookup.naming(idLists(open)[0])}${after} ` +
+          `ORDER BY Id LIMIT ${HOLDERS_PER_READ}`,
+      );
+      let last: string | undefined;
+      for (const row of answer.records) {
+        const id = namedBy(row, 'Id');
+        const held = namedBy(row, lookup.names);
+        if (id === undefined || held === undefined) throw new Error('A row names no record.');
+        last = id;
+        if (goneKeys.has(recordKeyOf(id))) continue;
+        found.push(id);
+        holds.add(recordKeyOf(held));
+      }
+      const read = answer.records.length;
+      if (last === undefined || !(read >= HOLDERS_PER_READ || read < answer.totalSize)) break;
+      paged = true;
+      open = open.filter((id) => !holds.has(recordKeyOf(id)));
+      after = ` AND Id > '${sanitizeSoqlValue(last)}'`;
+    }
+    if (paged) blockers = undefined;
+    blockers?.push(...found);
+    records += paged
+      ? await countExcept(ask, child, lookup.naming(idLists(asked)[0]), gone)
+      : found.length;
+  }
+  return { lookup, records, holds, ...(blockers ? { ids: blockers } : {}) };
 }
 
 /** What holds a delete back, as far as it was read. */
@@ -137,36 +198,11 @@ export async function readHolders(
   const lookups = blockingLookups(object, worked);
   const unread = new Set(lookups.slice(RELATED_COUNT_LIMIT).map(({ label }) => label));
   const ask = askedWithArchived((soql, options) => conn.query(soql, options));
-  const lists = idLists(ids);
 
   const reads = await inPool(
     lookups.slice(0, RELATED_COUNT_LIMIT).map((lookup) => async () => {
       try {
-        const child = assertSoqlIdentifier(lookup.child);
-        const gone = before.get(lookup.child) ?? [];
-        const goneKeys = new Set(gone.map(recordKeyOf));
-        const result: BlockersRead = { lookup, records: 0, read: { ids: [], holds: [] } };
-        for (const list of lists) {
-          const where = lookup.naming(list);
-          const { records } = await ask(
-            `SELECT Id, ${lookup.names} FROM ${child} WHERE ${where} ORDER BY Id LIMIT ${RECORDS_PER_CALL}`,
-          );
-          if (records.length >= RECORDS_PER_CALL) {
-            // More than one read returns: counted, and named by their number alone.
-            result.records += await countExcept(ask, child, where, gone);
-            delete result.read;
-            continue;
-          }
-          for (const row of records) {
-            const id = namedBy(row, 'Id');
-            const holds = namedBy(row, lookup.names);
-            if (id === undefined || goneKeys.has(recordKeyOf(id))) continue;
-            result.records++;
-            result.read?.ids.push(id);
-            if (holds !== undefined) result.read?.holds.push(recordKeyOf(holds));
-          }
-        }
-        return result;
+        return await readBlockers(ask, lookup, ids, before.get(lookup.child) ?? []);
       } catch {
         // Not taken for none: named with what was not counted.
         unread.add(lookup.label);
@@ -180,7 +216,7 @@ export async function readHolders(
   const byObject = new Map<string, BlockersRead[]>();
   for (const read of reads) {
     if (read === undefined || read.records === 0) continue;
-    if (read.lookup.how !== 'maybe') read.read?.holds.forEach((key) => held.add(key));
+    if (read.lookup.how !== 'maybe') read.holds.forEach((key) => held.add(key));
     // Two lookups of one object may name the same record, an order's bill-to
     // and ship-to contact: said once, by what the org does of it.
     const key = `${read.lookup.child}\n${read.lookup.how}`;
@@ -242,17 +278,17 @@ export function deletePlanSaid(
 /** What several lookups of one object read, as one blocker: each record counted once where they were all read. */
 function blockerOf(reads: readonly BlockersRead[]): RemovalBlocker {
   const { child, label, how } = reads[0].lookup;
-  const all = reads.every((each) => each.read !== undefined);
-  const ids = [...new Set(reads.flatMap((each) => each.read?.ids ?? []))];
-  const holds = new Set(reads.flatMap((each) => each.read?.holds ?? []));
+  const read = reads.flatMap((each) => (each.ids ? [each.ids] : []));
+  const ids = read.length === reads.length ? [...new Set(read.flat())] : undefined;
+  const holds = new Set(reads.flatMap((each) => [...each.holds]));
   // An activated order refuses its own delete, and Salesforce deletes no user.
   const deletable = how === 'refused' || how === 'maybe';
   return {
     objectApiName: child,
     label,
-    records: all ? ids.length : reads.reduce((sum, each) => sum + each.records, 0),
+    records: ids ? ids.length : reads.reduce((sum, each) => sum + each.records, 0),
     how,
-    ...(all ? { holds: holds.size } : {}),
-    ...(all && deletable && ids.length <= RECORDS_PER_CALL ? { ids } : {}),
+    holds: holds.size,
+    ...(ids && deletable && ids.length <= SUBJECT_SEARCH_LIMIT ? { ids } : {}),
   };
 }

@@ -1082,6 +1082,37 @@ describe('sandforge-cleanup', () => {
       expect(printed.some((line) => line.includes('delete these first'))).toBe(true);
     });
 
+    it.each([199, 200, 2000, 2001])(
+      'exits 3 and says it in its verdict however many records hold back those it found: %i of them',
+      async (many) => {
+        // From 200 on it exited 0, its verdict without a word of them.
+        target = new MemoryRemovalOrg({
+          Contact: [{ childSObject: 'Case', field: 'ContactId', restrictedDelete: true }],
+        });
+        const contacts = Array.from(
+          { length: Math.min(many, 200) },
+          (_, at) => `003${String(at + 1).padStart(12, '0')}AAA`,
+        );
+        for (const Id of contacts) target.add('Contact', { Id });
+        for (let at = 0; at < many; at++) {
+          target.add('Case', {
+            Id: `500${String(at + 1).padStart(12, '0')}AAA`,
+            ContactId: contacts[at % contacts.length],
+          });
+        }
+
+        await run(argv('--objects', 'Contact', '--dry-run'));
+
+        expect(process.exitCode).toBe(3);
+        expect(printed.join('\n')).toContain(
+          `TGT would refuse ${contacts.length} of the Contact records while other records depend on them`,
+        );
+        expect(printed).toContain(
+          `      ${contacts.length} of them TGT refuses to delete while other records depend on them: Case (${many} records)`,
+        );
+      },
+    );
+
     it('names the refused record by its Id, says what to do, and goes through once the entitlement goes first', async () => {
       await run(argv('--objects', 'Account', '--json'));
 
