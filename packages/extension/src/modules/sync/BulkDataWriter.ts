@@ -132,7 +132,7 @@ function callKeyOf(objectApiName: string, operation: BulkOperation): CallKey {
 }
 
 /** Minimal shape of a jsforce per-record DML result. */
-type JsforceResult = {
+export type JsforceResult = {
   success: boolean;
   id?: string;
   errors?: Array<{ statusCode?: string; message: string }>;
@@ -297,6 +297,14 @@ export interface BulkDataWriterDeps {
    * with {@link splitOnLimits}.
    */
   splitting?: LimitSplitting;
+  /**
+   * Open no Bulk API job, however many rows a write is of: every call goes by
+   * REST, of two hundred at most. Set for the writes of a Real-Time session
+   * that leaves what someone edits meanwhile: a job takes no date to hold its
+   * updates to, and asks nothing before it deletes. Absent, a write of as
+   * many rows as the threshold is a job.
+   */
+  byRest?: true;
 }
 
 /** See {@link BulkDataWriterDeps.calls}. */
@@ -317,6 +325,19 @@ export interface UpdateOptions {
   sendOnce?: boolean;
   /** As {@link WriterCalls.leaves}: an update's rows are told of by the writer's own hooks alone. */
   leaves?: LeavesToTarget;
+}
+
+/** One call that deletes records: what the org answered of each, in their order. */
+export type DestroyCall = (objectName: string, ids: readonly string[]) => Promise<JsforceResult[]>;
+
+/** How one delete goes: see {@link BulkDataWriter.delete}. */
+export interface DeleteOptions {
+  /**
+   * What goes around each call, each time it goes: it may send fewer of the
+   * records, or none, and answers for every one. For a writer that opens no
+   * job (`BulkDataWriterDeps.byRest`), whose calls it does not reach.
+   */
+  over?: (destroy: DestroyCall) => DestroyCall;
 }
 
 export interface WriterCalls {
@@ -1142,16 +1163,18 @@ export class BulkDataWriter {
    * @param objectName - Salesforce object API name.
    * @param recordIds - IDs of the records to delete.
    * @param batchSize - REST batch size (small-record path only).
+   * @param options - What goes around each of its calls.
    * @returns Per-record outcomes aligned with the input order.
    */
   async delete(
     objectName: string,
     recordIds: string[],
     batchSize: number,
+    options: DeleteOptions = {},
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'delete', () =>
       this.stoppingOnARefusedLine(objectName, () =>
-        this.deleteRows(objectName, recordIds, batchSize),
+        this.deleteRows(objectName, recordIds, batchSize, options),
       ),
     );
   }
@@ -1161,11 +1184,13 @@ export class BulkDataWriter {
     objectName: string,
     recordIds: string[],
     batchSize: number,
+    { over = (call) => call }: DeleteOptions,
   ): Promise<OperationOutcome[]> {
-    const destroy = (batch: string[]) =>
-      this.deps.connection.sobject(objectName).destroy(batch) as unknown as Promise<
-        JsforceResult[]
-      >;
+    const guarded = over(
+      (name, ids) =>
+        this.deps.connection.sobject(name).destroy([...ids]) as unknown as Promise<JsforceResult[]>,
+    );
+    const destroy = (batch: string[]) => guarded(objectName, batch);
     const failure = 'Delete failed after retries';
     const bulkRecords = recordIds.map((id) => ({ Id: id }));
     const jobbed = await this.tryBulk('delete', objectName, bulkRecords);
@@ -1178,20 +1203,25 @@ export class BulkDataWriter {
   /** Whether as many rows of the operation go as a Bulk API job of either kind. */
   private goAsAJob(operation: BulkOperation, count: number): boolean {
     return (
-      this.deps.bulkExecutor.shouldUseBulkApi(count) ||
-      (operation !== 'delete' && count > STREAMING_THRESHOLD)
+      this.deps.byRest !== true &&
+      (this.deps.bulkExecutor.shouldUseBulkApi(count) ||
+        (operation !== 'delete' && count > STREAMING_THRESHOLD))
     );
   }
 
-  /** Whether a limit cut the object's calls so that REST takes the job's place: see `jobGoesByRest`. */
+  /**
+   * Whether REST takes the job's place: always for a writer asked for no job
+   * (`byRest`), and once a limit cut the object's calls so, see `jobGoesByRest`.
+   */
   private goesByRestInPlaceOfAJob(
     operation: BulkOperation,
     objectName: string,
     count: number,
   ): boolean {
     return (
-      this.deps.splitOnLimits === true &&
-      jobGoesByRest(this.splitting, callKeyOf(objectName, operation), count)
+      this.deps.byRest === true ||
+      (this.deps.splitOnLimits === true &&
+        jobGoesByRest(this.splitting, callKeyOf(objectName, operation), count))
     );
   }
 

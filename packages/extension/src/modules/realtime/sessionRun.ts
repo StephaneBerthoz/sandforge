@@ -246,7 +246,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
         return answer;
       }),
     deletions: (inner) => ({
-      write: (config, records) => inTurn(() => inner(config, records)),
+      write: (...sent) => inTurn(() => inner(...sent)),
       record: {
         stamps: (objectApiName, ids) => stampsBeforeDelete(targetRows, objectApiName, ids),
         creations: {

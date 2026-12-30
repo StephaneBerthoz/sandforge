@@ -182,14 +182,19 @@ function memoryRuns(): SyncRunCreations {
   });
 }
 
-function change(replayId: number, changeType: string, values: Row, recordId = SOURCE_LEAD) {
+function change(
+  replayId: number,
+  changeType: string,
+  values: Row,
+  recordIds: string | readonly string[] = SOURCE_LEAD,
+) {
   return {
     event: { replayId },
     payload: {
       ChangeEventHeader: {
         entityName: 'Lead',
         changeType,
-        recordIds: [recordId],
+        recordIds: [recordIds].flat(),
         commitTimestamp: Date.now() - (HEARD - COMMIT),
         changedFields: Object.keys(values),
       },
@@ -197,6 +202,12 @@ function change(replayId: number, changeType: string, values: Row, recordId = SO
     },
   };
 }
+
+/** The many leads one change names, in the source and the target, `n` from 0. */
+const manyIn = {
+  source: (n: number): string => fakeId('00Q', 1_000 + n),
+  target: (n: number): string => fakeId('00Q', 5_000 + n),
+};
 
 let requests = 0;
 const request = (type: string, payload: Row): InboundRequest =>
@@ -222,7 +233,12 @@ async function running(
         LastModifiedById: SESSION_USER,
       },
     ],
-  }: { held?: Row[] } = {},
+    many = 0,
+  }: {
+    held?: Row[];
+    /** How many leads more both orgs hold, by {@link manyIn}. */
+    many?: number;
+  } = {},
 ) {
   const broker = createMockBroker();
   const store = new Map<string, unknown>();
@@ -243,8 +259,18 @@ async function running(
   const source = new DatedOrg([
     { Id: SOURCE_LEAD, Ext__c: 'K1', Title: 'Buyer', Phone: '0100', Company: 'Globex' },
     { Id: OTHER_SOURCE, Ext__c: 'K2', Title: 'New', Phone: '0200', Company: 'Initech' },
+    ...Array.from({ length: many }, (_, n) => ({ Id: manyIn.source(n), Ext__c: `M${n}` })),
   ]);
-  const target = new DatedOrg(held);
+  const target = new DatedOrg([
+    ...held,
+    ...Array.from({ length: many }, (_, n) => ({
+      Id: manyIn.target(n),
+      Ext__c: `M${n}`,
+      Phone: null,
+      LastModifiedDate: LONG_AGO,
+      LastModifiedById: SESSION_USER,
+    })),
+  ]);
   const connection = {
     instanceUrl: 'https://target.example.invalid',
     request: async () => ({}),
@@ -252,6 +278,12 @@ async function running(
     describe: async () => ({ name: 'Lead', createable: true, updateable: true, fields: FIELDS }),
     soap: { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) },
     sobject: () => target.sobject,
+    bulk2: {
+      createJob: () => {
+        target.calls.push({ call: 'job', rows: [] });
+        throw new Error('a job is held to no date');
+      },
+    },
   } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>;
   vi.mocked(getJsforceConnection).mockResolvedValue(connection);
   vi.mocked(connectionAnnouncing).mockResolvedValue(connection);
@@ -308,8 +340,12 @@ async function running(
     kept,
     said,
     /** Have the session hear of a change of the source, and write it. */
-    async hears(changeType: string, values: Row, recordId?: string): Promise<void> {
-      hear(change(++replayId, changeType, values, recordId));
+    async hears(
+      changeType: string,
+      values: Row,
+      recordIds?: string | readonly string[],
+    ): Promise<void> {
+      hear(change(++replayId, changeType, values, recordIds));
       await vi.advanceTimersByTimeAsync(3_000);
     },
     /** Stop the session, and start the next one, which goes on where it stopped. */
@@ -681,6 +717,56 @@ describe('RealtimeHandler: what someone types between the reading of a record an
 
       expect(await again).toMatchObject({ success: true });
       expect(session.target.rows.size).toBe(0);
+    });
+  });
+
+  describe('in one of three hundred records one change names', () => {
+    const all = Array.from({ length: 300 }, (_, n) => manyIn.source(n));
+    /** One of the second call. */
+    const theirs = manyIn.target(250);
+    const sizes = (target: DatedOrg): Array<[string, number]> =>
+      target.calls.map(({ call, rows }) => [call, rows.length]);
+
+    it('stays when typed as the second call goes, no job being opened for them', async () => {
+      const session = await running('target_wins', { many: 300 });
+      session.target.arriving = (call) => {
+        if (call === 2) session.target.edit(theirs, { Phone: '0999' });
+      };
+
+      await session.hears('UPDATE', { Phone: '0100' }, all);
+
+      expect(sizes(session.target)).toEqual([
+        ['update', 200],
+        ['update', 100],
+      ]);
+      expect(session.target.calls.map(({ since }) => since)).toEqual(
+        Array(2).fill(new Date(LONG_AGO).toUTCString()),
+      );
+      expect(session.target.held(theirs)).toMatchObject({ Phone: '0999' });
+      expect(session.target.held(manyIn.target(299))).toMatchObject({ Phone: '0100' });
+    });
+
+    it('keeps its record when typed as the first call of their deletion goes', async () => {
+      const session = await running('target_wins', { many: 300 });
+      session.target.arriving = (call) => {
+        if (call === 1) session.target.edit(theirs, { Phone: '0999' });
+      };
+
+      await session.hears('DELETE', {}, all);
+
+      expect(sizes(session.target)).toEqual([
+        ['delete', 200],
+        ['delete', 99],
+      ]);
+      expect([...session.target.rows.keys()]).toEqual([TARGET_LEAD, theirs]);
+    });
+
+    it('goes with a job when the source wins, as every write of so many does', async () => {
+      const session = await running('source_wins', { many: 300 });
+
+      await session.hears('UPDATE', { Phone: '0100' }, all);
+
+      expect(sizes(session.target)).toEqual([['job', 0]]);
     });
   });
 

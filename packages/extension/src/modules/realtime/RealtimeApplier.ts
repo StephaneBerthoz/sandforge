@@ -28,6 +28,7 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
+import type { DeleteOptions } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { LeavesToTarget } from '../sync/lateEdits.js';
 import { ACCOUNT_FIELD, directRelationsOf } from '../sync/directRelations.js';
@@ -122,12 +123,17 @@ export interface OrgReader {
  * @param leaves - The fields a record leaves to the target, told what it
  *   holds right before the call ({@link LateChanges}). An update by Id is then
  *   held to that reading (`WriterCalls.leaves`).
+ * @param deleting - What goes around each call of a deletion, which keeps from
+ *   it the records someone edited ({@link SessionDeletions}).
+ *
+ * With either, no write goes as a Bulk API job: it is held to no date.
  */
 export type TargetWrite = (
   config: SyncObjectConfig,
   records: Record<string, unknown>[],
   contactPoints?: ContactPointNeutralizer,
   leaves?: LeavesToTarget,
+  deleting?: DeleteOptions['over'],
 ) => Promise<{
   outcomes: OperationOutcome[];
   notes: string[];

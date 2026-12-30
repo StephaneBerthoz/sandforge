@@ -5,12 +5,13 @@
  * The session reads the records some deletions name, settles by its strategy
  * those edited after the change, then deletes the others: an edit made between
  * the two went with its record, whatever the strategy. The org holds no delete
- * to a date, as it does an update (`updateUnlessChanged`). So each call is
- * preceded by a reading of when its records were last edited, and one edited
- * since the session read it is left out: the deletion goes by the strategy
- * again, as one the session read in time does. The instant between that
- * reading and the call remains; a record deleted in it is in the recycle bin,
- * which the removal of the session brings it back from.
+ * to a date, as it does an update (`updateUnlessChanged`). So each call of two
+ * hundred at most, each time it goes, is preceded by a reading of when its
+ * records were last edited, and one edited since the session read it is left
+ * out: the deletion goes by the strategy again, as one the session read in
+ * time does. The instant between that reading and the call remains; a record
+ * deleted in it is in the recycle bin, which the removal of the session brings
+ * it back from.
  *
  * The date alone tells, no value of a record to delete being read. The
  * platform dates a record anew as the session deletes what hangs from it (a
@@ -22,18 +23,11 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { Say } from '../../core/common/say.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
-import type { OperationOutcome } from '../sync/DataSync.js';
-import { WriteCancelledError } from '../sync/WriteCancelledError.js';
+import type { DestroyCall, JsforceResult } from '../sync/BulkDataWriter.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 
 /** Most records a query names. */
 const IDS_PER_QUERY = 200;
-
-/** Deletes records of an object: an outcome each, in their order. */
-export type DeleteCall = (
-  objectApiName: string,
-  ids: readonly string[],
-) => Promise<{ outcomes: OperationOutcome[]; notes: string[] }>;
 
 /** What tells a change made since a record was read. */
 export interface LateDeletionsDeps {
@@ -72,42 +66,37 @@ export class LateDeletions {
     return this.since.get(idKey(id));
   }
 
-  /** `write`, without the records someone edited since they were read, each answered as not deleted. */
-  over(write: DeleteCall): DeleteCall {
+  /** `destroy`, without the records someone edited since they were read, each answered as not deleted. */
+  readonly over = (destroy: DestroyCall): DestroyCall => {
     return async (objectApiName, ids) => {
       const left = await this.toLeave(objectApiName, ids);
       const sent = ids.filter((id) => !left.has(id));
-      if (sent.length === 0) return { outcomes: [...left.values()], notes: [] };
-      /** The answers in the order asked for, as far as `outcomes` goes. */
-      const inOrder = (outcomes: readonly OperationOutcome[]): OperationOutcome[] => {
-        const answers: OperationOutcome[] = [];
-        let next = 0;
-        for (const id of ids) {
-          const kept = left.get(id);
-          if (!kept && next === outcomes.length) break;
-          answers.push(kept ?? outcomes[next++]);
-        }
-        return answers;
-      };
+      if (sent.length === 0) return [...left.values()];
+      let answers: JsforceResult[];
       try {
-        const { outcomes, notes } = await write(objectApiName, sent);
-        this.deleted ||= outcomes.some(({ success }) => success);
-        return { outcomes: inOrder(outcomes), notes };
+        answers = await destroy(objectApiName, sent);
       } catch (err: unknown) {
         this.deleted = true;
-        if (err instanceof WriteCancelledError && err.written.length > 0) {
-          throw new WriteCancelledError(objectApiName, inOrder(err.written), err.notes);
-        }
         throw err;
       }
+      this.deleted ||= answers.some(({ success }) => success);
+      const answerOf = new Map(sent.map((id, at) => [id, answers[at]]));
+      const all: JsforceResult[] = [];
+      for (const id of ids) {
+        const answer = left.get(id) ?? answerOf.get(id);
+        // The org answered fewer than it was sent: those after are its own to tell.
+        if (!answer) break;
+        all.push(answer);
+      }
+      return all;
     };
-  }
+  };
 
   /** Of `ids`, in their order, those not to delete, each with its answer. */
   private async toLeave(
     objectApiName: string,
     ids: readonly string[],
-  ): Promise<Map<string, OperationOutcome>> {
+  ): Promise<Map<string, JsforceResult>> {
     const { say, user, wrote } = this.deps;
     const asked = ids.filter((id) => this.readAt.has(idKey(id)) && !this.since.has(idKey(id)));
     let unread: string | undefined;
@@ -126,11 +115,11 @@ export class LateDeletions {
     } catch (err: unknown) {
       unread = say(SESSION_TEXTS.unreadBeforeDeleted, { reason: extractErrorMessage(err) });
     }
-    const left = new Map<string, OperationOutcome>();
+    const left = new Map<string, JsforceResult>();
     for (const id of ids) {
       if (this.since.has(idKey(id))) left.set(id, { success: false, errors: [] });
       else if (unread !== undefined && this.readAt.has(idKey(id))) {
-        left.set(id, { success: false, errors: [unread] });
+        left.set(id, { success: false, errors: [{ message: unread }] });
       }
     }
     return left;

@@ -103,7 +103,7 @@ export class SessionDeletions {
       describe: async (name) => targetWriteFieldsOf({ name, ...(await target.describe(name)) }),
       query: (soql) => target.query(soql),
       stamps: record?.stamps ?? (async () => []),
-      write: late.over((objectApiName, ids) =>
+      write: (objectApiName, ids) =>
         write(
           {
             objectApiName,
@@ -117,8 +117,11 @@ export class SessionDeletions {
             insertOrder: 0,
           },
           ids.map((Id) => ({ Id })),
+          undefined,
+          undefined,
+          // Around each of its calls, so that the dates are read right before it.
+          ids.some((id) => readAt.has(id)) ? late.over : undefined,
         ),
-      ),
       ...(record ? { creations: record.creations } : {}),
       ...(record?.keepRelations ? { keepRelations: record.keepRelations } : {}),
       onDeleted: record?.onDeleted ?? (() => undefined),

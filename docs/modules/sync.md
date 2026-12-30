@@ -506,9 +506,12 @@ Before execution, the Review step shows:
   manual holds the change, shown under Conflicts with what was typed.
   The session writes a record the target holds by an update of its own Id that
   carries the date of the reading, so the org itself refuses one edited up to the
-  moment it takes the call; it is then read again and decided again. Under
-  source wins the write goes over that edit too, as asked, and the removal of
-  the session gives its value back. An edit of other fields holds nothing back:
+  moment it takes the call; it is then read again and decided again. However
+  many records a change names, such writes go by calls of two hundred at most: a
+  Bulk API job takes no date. Under source wins the write goes over that edit
+  too, as asked, and the removal of the session gives its value back, but for
+  what is typed in the instant between the last reading and the call, or while
+  a Bulk API job runs. An edit of other fields holds nothing back:
   the change is written beside it. A value an automation of the target sets
   meanwhile counts as an edit. What someone types in a record the session
   created earlier is kept the same way. So is what is in a record someone made
@@ -517,17 +520,18 @@ Before execution, the Review step shows:
   record deleted in the target meanwhile is not made again, and the change says
   so.
 - **A record edited before its deletion** -- Right before each call that deletes,
-  the session reads again when its records were last edited. One someone edited
-  since the session found it stays in the target: the same strategy decides
-  again, target wins, newest wins and merge keeping the record, manual holding
-  the deletion under Conflicts, source wins deleting it all the same. The org
-  holds a delete to no date: an edit made in the instant between that reading
-  and the call goes with its record, which the removal of the session brings
-  back from the recycle bin with what was typed. A record deleted with the one
-  it hangs from goes with it, whoever edited it. The platform dates a record
-  anew as what hangs from it is deleted: once a call has deleted something, a
-  date left by the session's own user is not taken for an edit. When the target
-  would not say the dates, the records are not deleted, and the change says why.
+  of two hundred records at most, the session reads again when they were last
+  edited. One someone edited since the session found it stays in the target: the
+  same strategy decides again, target wins, newest wins and merge keeping the
+  record, manual holding the deletion under Conflicts, source wins deleting it
+  all the same. The org holds a delete to no date: an edit made in the instant
+  between that reading and the call goes with its record, which the removal of
+  the session brings back from the recycle bin with what was typed. A record
+  deleted with the one it hangs from goes with it, whoever edited it. The
+  platform dates a record anew as what hangs from it is deleted: once a call has
+  deleted something, a date left by the session's own user is not taken for an
+  edit. When the target would not say the dates, the records are not deleted,
+  and the change says why.
 - **A held change edited again** -- A decision is taken on what Conflicts shows.
   When someone gives a field it writes another value in the target before it is
   written, or edits a record to be deleted, the decision writes nothing, a

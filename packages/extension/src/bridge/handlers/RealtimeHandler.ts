@@ -207,7 +207,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
       // One too: what the session's writes date anew of the records of other
       // runs, kept for their removals.
       const dates = datesIn(orgId);
-      return async (config, records, contactPoints, leaves) => {
+      return async (config, records, contactPoints, leaves, deleting) => {
         const pooled = await connect(orgId);
         // The same session, announcing itself: the org writes the client id
         // into every change event these writes cause (`changeOrigin`), which is
@@ -232,6 +232,9 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           // again smaller, as a Sync run's records do.
           splitOnLimits: true,
           splitting: await splittingNow(),
+          // What someone edits meanwhile is left by calls held to a date, or
+          // that ask it first: a job of the same rows does neither.
+          ...(leaves || deleting ? { byRest: true as const } : {}),
         });
         const writer = dates.writing(removalOrg(pooled, 'realtime'), sending, {
           bringsBack: true,
@@ -240,7 +243,8 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           upsert: (...sent) => writer.upsert(...sent),
           insert: (...sent) => writer.insert(...sent),
           update: (...sent) => writer.update(...sent),
-          delete: (objectName, ids, batchSize) => writer.delete(objectName, ids, batchSize),
+          delete: (objectName, ids, batchSize) =>
+            writer.delete(objectName, ids, batchSize, deleting ? { over: deleting } : {}),
           describeTargetFields: async (objectApiName) =>
             targetWriteFieldsOf(
               await describeCached(orgId, objectApiName, () => pooled.describe(objectApiName)),

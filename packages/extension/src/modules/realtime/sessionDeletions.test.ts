@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
+import type { DestroyCall, JsforceResult } from '../sync/BulkDataWriter.js';
 import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
 import { SessionDeletions, type DeletionsRecord } from './sessionDeletions.js';
 
@@ -33,13 +34,15 @@ function deleting(
     describe: async (name) =>
       (await org.describe(name)) as Awaited<ReturnType<OrgReader['describe']>>,
   };
-  const write: TargetWrite = async ({ objectApiName }, records) => {
-    const answers = (await org.destroy(
+  const write: TargetWrite = async ({ objectApiName }, records, _points, _leaves, deleting) => {
+    const destroy: DestroyCall = async (name, ids) =>
+      (await org.destroy(name, [...ids])) as JsforceResult[];
+    const answers = await (deleting ? deleting(destroy) : destroy)(
       objectApiName,
       records.map(({ Id }) => String(Id)),
-    )) as Array<{ success: boolean; errors: Array<{ message: string }> }>;
+    );
     return {
-      outcomes: answers.map(({ success, errors }) => ({
+      outcomes: answers.map(({ success, errors = [] }) => ({
         success,
         errors: errors.map(({ message }) => message),
       })),

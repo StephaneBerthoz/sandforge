@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { inEnglish } from '../../core/common/say.js';
 import { fakeId } from '../../test/sampleSource.js';
-import type { OperationOutcome } from '../sync/DataSync.js';
-import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import { LateDeletions, type LateDeletionsDeps } from './lateDeletions.js';
 
 const [A1, A2, A3] = [fakeId('001', 1), fakeId('001', 2), fakeId('001', 3)];
@@ -11,8 +9,8 @@ const COLLEAGUE = '005000000000002AAA';
 const READ = '2026-10-13T09:00:00.000+0000';
 const LATER = '2026-10-13T09:00:04.000+0000';
 const at = (date: string): number => Date.parse(date);
-const DONE: OperationOutcome = { success: true, errors: [] };
-const LEFT: OperationOutcome = { success: false, errors: [] };
+const DONE = { success: true, errors: [] };
+const LEFT = { success: false, errors: [] };
 
 /** Three accounts read at the same time, deleted as the target answers of their dates. */
 function deleting(more: Partial<LateDeletionsDeps> = {}) {
@@ -32,12 +30,11 @@ function deleting(more: Partial<LateDeletionsDeps> = {}) {
     say: inEnglish,
     ...more,
   });
-  const write = vi.fn(async (_objectApiName: string, ids: readonly string[]) => ({
-    outcomes: ids.map(() => DONE),
-    notes: ['said'],
-  }));
-  const sent = (): string[][] => write.mock.calls.map(([, ids]) => [...ids]);
-  return { stamps, query, late, write, sent, send: late.over(write) };
+  const destroy = vi.fn(async (_objectApiName: string, ids: readonly string[]) =>
+    ids.map(() => DONE),
+  );
+  const sent = (): string[][] => destroy.mock.calls.map(([, ids]) => [...ids]);
+  return { stamps, query, late, destroy, sent, send: late.over(destroy) };
 }
 
 describe('LateDeletions', () => {
@@ -45,22 +42,19 @@ describe('LateDeletions', () => {
     const { stamps, late, send, sent } = deleting();
     stamps.set(A2, { date: LATER, by: COLLEAGUE });
 
-    expect(await send('Account', [A1, A2, A3])).toEqual({
-      outcomes: [DONE, LEFT, DONE],
-      notes: ['said'],
-    });
+    expect(await send('Account', [A1, A2, A3])).toEqual([DONE, LEFT, DONE]);
     expect(sent()).toEqual([[A1, A3]]);
     expect([A1, A2, A3].map((id) => late.editedAt(id))).toEqual([undefined, at(LATER), undefined]);
   });
 
   it('sends no call for records that were all edited, and asks no more of them', async () => {
-    const { stamps, query, send, write } = deleting();
+    const { stamps, query, send, destroy } = deleting();
     stamps.set(A1, { date: LATER, by: COLLEAGUE });
 
-    expect(await send('Account', [A1])).toEqual({ outcomes: [LEFT], notes: [] });
-    expect(await send('Account', [A1])).toEqual({ outcomes: [LEFT], notes: [] });
+    expect(await send('Account', [A1])).toEqual([LEFT]);
+    expect(await send('Account', [A1])).toEqual([LEFT]);
 
-    expect(write).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledTimes(1);
   });
 
@@ -126,42 +120,48 @@ describe('LateDeletions', () => {
     });
     const { send, sent } = deleting({ query });
 
-    expect((await send('Account', [A1, A2])).outcomes).toEqual([LEFT, DONE]);
+    expect(await send('Account', [A1, A2])).toEqual([LEFT, DONE]);
     expect(sent()).toEqual([[A2]]);
   });
 
   it('deletes nothing it could not read again, and says why', async () => {
     const query = vi.fn(async () => Promise.reject(new Error('REQUEST_LIMIT_EXCEEDED')));
-    const { late, send, write } = deleting({ query });
+    const { late, send, destroy } = deleting({ query });
 
-    expect(await send('Account', [A1])).toEqual({
-      outcomes: [
-        {
-          success: false,
-          errors: [
-            'The record was not deleted: the target would not say whether someone had edited it ' +
+    expect(await send('Account', [A1])).toEqual([
+      {
+        success: false,
+        errors: [
+          {
+            message:
+              'The record was not deleted: the target would not say whether someone had edited it ' +
               'since it was read (REQUEST_LIMIT_EXCEEDED). Delete it in the target yourself if it ' +
               'is to go.',
-          ],
-        },
-      ],
-      notes: [],
-    });
-    expect(write).not.toHaveBeenCalled();
+          },
+        ],
+      },
+    ]);
+    expect(destroy).not.toHaveBeenCalled();
     expect(late.editedAt(A1)).toBeUndefined();
   });
 
-  it('gives the answers of a delete cut short in the order asked for', async () => {
+  it('gives the answers of a call that answered of fewer records in the order asked for', async () => {
     const { stamps, late } = deleting();
     stamps.set(A1, { date: LATER, by: COLLEAGUE });
-    const send = late.over(async (objectApiName) => {
-      throw new WriteCancelledError(objectApiName, [DONE], ['said']);
-    });
 
-    const cut = await send('Account', [A1, A2, A3]).catch((err: unknown) => err);
+    const send = late.over(async () => [DONE]);
 
-    expect(cut).toBeInstanceOf(WriteCancelledError);
-    expect((cut as WriteCancelledError).written).toEqual([LEFT, DONE]);
-    expect((cut as WriteCancelledError).notes).toEqual(['said']);
+    expect(await send('Account', [A1, A2, A3])).toEqual([LEFT, DONE]);
+  });
+
+  it('takes a date the session’s user left after a call that failed for what that call did', async () => {
+    const { stamps, late, destroy, sent } = deleting();
+    const failing = late.over(async () => Promise.reject(new Error('socket hang up')));
+    await expect(failing('Account', [A1])).rejects.toThrow('socket hang up');
+    stamps.set(A2, { date: LATER, by: SESSION_USER });
+
+    await late.over(destroy)('Account', [A2]);
+
+    expect(sent()).toEqual([[A2]]);
   });
 });
