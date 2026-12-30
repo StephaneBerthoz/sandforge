@@ -13,6 +13,7 @@ import type { ForgeBatchStrategy, ResolvedBatchStrategy } from '../ForgeBatchStr
 import { IdRemapper } from '../IdRemapper.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { logger } from '../../../logger.js';
+import { goesAgainByItsSender } from '../../../core/engine/sameSentTwice.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
 import { flagsNotKeptNote } from '../../../core/common/platformRecords.js';
 import { KeysAsRead, notLinkedNote } from '../uniquePersonalFields.js';
@@ -291,9 +292,18 @@ describe('BatchWriter', () => {
         ]);
       const wait = noWait();
       const input = makeInput(accounts(2));
+      // Its waits are said: the connection does not wait before them on its own.
+      const bySender: boolean[] = [];
+      const known: InsertImpl = (...given) => {
+        bySender.push(goesAgainByItsSender());
+        return insertRecords(...given);
+      };
 
-      const result = await new BatchWriter({ insertRecords }, undefined, wait).writeNode(input);
+      const result = await new BatchWriter({ insertRecords: known }, undefined, wait).writeNode(
+        input,
+      );
       random.mockRestore();
+      expect(bySender).toEqual([true, true, true]);
 
       const sent = accounts(2);
       expect(insertRecords.mock.calls.map((call) => call[2])).toEqual([sent, sent, sent]);

@@ -21,16 +21,19 @@
  * answer cut short: the run that made the call waited with it, and the timer
  * jsforce sets on each call kept a command from ending for half an hour.
  *
- * An update or a delete that broke so goes again (`sentAgain.ts`).
+ * An update or a delete that broke so goes again, and so does any call lost
+ * before it was sent (`sentAgain.ts`).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe } from 'node:diagnostics_channel';
+import type { ClientRequest } from 'node:http';
 import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 import type { TLSSocket } from 'node:tls';
 import type { Connection } from 'jsforce';
 import {
+  neverLeft,
   notReached,
   PROXY_HUNG_UP_WORDS,
   proxyUnreadable,
@@ -39,8 +42,8 @@ import {
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
-import { holdsNoEarlierAnswer } from './freshConnection.js';
-import { goesTwice, sendingAgain } from './sentAgain.js';
+import { holdsNoEarlierAnswer, onceItLeaves } from './freshConnection.js';
+import { goesAgainUnsent, goesTwice, sendingAgain } from './sentAgain.js';
 
 type Transport = Connection['_transport'];
 type Answer = Awaited<ReturnType<Transport['httpRequest']>>;
@@ -60,6 +63,8 @@ interface Call {
   inTheClear: boolean;
   /** That answer, from its headers on; jsforce asks some calls again, and reads the last. */
   answer?: Incoming;
+  /** Whether it went over a connection, at any of its sends; absent when Node does not say what it opens. */
+  left?: boolean;
 }
 
 /** The call each answer is for, kept by Node from where the call was sent. */
@@ -101,6 +106,14 @@ function hearAnswers(): void {
     const { answer: before } = call;
     failOnceHungUp(socket);
     holdsNoEarlierAnswer(socket, () => call.answer !== before);
+  });
+  subscribe('http.client.request.created', (message) => {
+    const call = calls.getStore();
+    if (call === undefined) return;
+    call.left ??= false;
+    onceItLeaves((message as { request: ClientRequest }).request, () => {
+      call.left = true;
+    });
   });
   subscribe('http.client.response.finish', (message) => {
     const call = calls.getStore();
@@ -161,9 +174,6 @@ export function sayingWhoAnswered<C extends object>(
   const once: Transport['httpRequest'] = (request, options) => {
     const { url } = request;
     const proxy = proxyOf(url);
-    // Before the call: read as it is, the address sends it to the user as if
-    // it were a host, or throws out of reach of whoever waits for the answer.
-    if (proxy?.unreadable === true) throw proxyUnreadable(proxy);
     const call: Call = { inTheClear: false };
     const answer = calls.run(call, () => carry(request, options));
     const refusal = (status: number): ProxyRefusedError | undefined =>
@@ -191,7 +201,8 @@ export function sayingWhoAnswered<C extends object>(
           resolve(saidInWords(whole));
         },
         (err: unknown) => {
-          reject(notReached(err, url, proxy) ?? (err as Error));
+          const said = notReached(err, url, proxy);
+          reject(said ?? (call.left === false ? neverLeft(err, url, proxy) : err));
         },
       );
     });
@@ -199,11 +210,20 @@ export function sayingWhoAnswered<C extends object>(
       Transport['httpRequest']
     >;
   };
-  const { again, heard } = sendingAgain(once);
+  const { again, untilItLeaves, heard } = sendingAgain(once);
   transport.httpRequest = (request, options) => {
-    if (goesTwice(request)) {
+    const proxy = proxyOf(request.url);
+    // Before the call: read as it is, the address sends it to the user as if
+    // it were a host, or throws out of reach of whoever waits for the answer.
+    if (proxy?.unreadable === true) throw proxyUnreadable(proxy);
+    const send = goesTwice(request)
+      ? again
+      : goesAgainUnsent(request, options)
+        ? untilItLeaves
+        : undefined;
+    if (send) {
       // Read whole, its answer: no send of it is one to stream.
-      return Object.assign(again(request, options), {
+      return Object.assign(send(request, options), {
         stream: () => new PassThrough(),
       }) as ReturnType<Transport['httpRequest']>;
     }

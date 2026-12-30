@@ -9,11 +9,12 @@
  * - it never reached the target — no connection (`ECONNREFUSED`), no address
  *   for the host (`ENOTFOUND`, `EAI_AGAIN`), the edge answering for the org
  *   that it is unavailable (503) or that the call came too soon (429), a proxy
- *   that refused the call before it left (`PROXY_REFUSED`): the target holds
+ *   that refused the call before it left (`PROXY_REFUSED`), a connection lost
+ *   before anything of the call was sent (`neverLeft`): the target holds
  *   none of its rows, and sent again they cannot be written twice;
  * - the target answered and refused the call whole — an error code of its own,
  *   the edge refusing the request (4xx) — or the call threw before any request
- *   went out: nothing was written;
+ *   went out, a certificate refused among them: nothing was written;
  * - the target refused it for its API request limit (`REQUEST_LIMIT_EXCEEDED`):
  *   nothing was written, and no retry gets past it;
  * - the request went out and its answer never came back — a timeout, a
@@ -35,7 +36,12 @@
  */
 
 import { extractErrorMessage } from './extractErrorMessage.js';
-import { proxyRefusalOf } from './orgNotReached.js';
+import {
+  NEVER_LEFT_WORDS,
+  OrgNotReachedError,
+  proxyRefusalOf,
+  sentNothing,
+} from './orgNotReached.js';
 
 /** What a write call that threw left in the target: see the module's header. */
 export type ThrownWrite = 'not-received' | 'not-written' | 'request-limit' | 'may-have-written';
@@ -55,6 +61,9 @@ const NEVER_CONNECTED: ReadonlySet<string> = new Set([
   'EAI_AGAIN',
   'EAI_FAIL',
 ]);
+
+/** What stands, in a message, between what lost the answer of a call and what its next send came to. */
+export const SENT_AGAIN_WORDS = '; sent again: ';
 
 /** The same codes, as a message alone says them. */
 const NEVER_CONNECTED_RE = /\b(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EAI_FAIL)\b/;
@@ -112,7 +121,10 @@ function partsOf(err: unknown): {
  * no count of the run's, nor in what its removal takes back.
  */
 export function whatTheWriteLeft(err: unknown): ThrownWrite {
-  if (proxyRefusalOf(err) !== undefined) return 'not-received';
+  // What `err` is, not what it was made of: one made of a call that never
+  // left, sent again after an answer was lost, says so by its own code.
+  if (err instanceof OrgNotReachedError) return 'not-received';
+  if (sentNothing(err)) return 'not-written';
   const { errorCode, code, name, cause } = partsOf(err);
   if (errorCode !== undefined) {
     if (errorCode === REQUEST_LIMIT) return 'request-limit';
@@ -127,12 +139,14 @@ export function whatTheWriteLeft(err: unknown): ThrownWrite {
   if (code !== undefined) return NEVER_CONNECTED.has(code) ? 'not-received' : 'may-have-written';
   if (cause !== undefined) {
     const underneath = whatTheWriteLeft(cause);
-    if (underneath !== 'not-written') return underneath;
+    if (underneath !== 'not-written' || sentNothing(cause)) return underneath;
   }
   if (name !== undefined && CUT_ONCE_OUT.has(name)) return 'may-have-written';
   const message = extractErrorMessage(err);
+  if (message.includes(SENT_AGAIN_WORDS)) return 'may-have-written';
+  if (proxyRefusalOf(message) !== undefined) return 'not-received';
   if (message.startsWith(REQUEST_LIMIT)) return 'request-limit';
-  if (NEVER_CONNECTED_RE.test(message)) return 'not-received';
+  if (NEVER_CONNECTED_RE.test(message) || message.includes(NEVER_LEFT_WORDS)) return 'not-received';
   if (BROKEN_ONCE_OUT_RE.test(message)) return 'may-have-written';
   return 'not-written';
 }

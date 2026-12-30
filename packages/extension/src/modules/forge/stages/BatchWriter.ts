@@ -99,6 +99,7 @@ import { buildBulkCsv } from '../../../core/engine/bulkCsv.js';
 import { bulkJobCost } from '../../../core/engine/bulkJobCost.js';
 import { refusedForALock as refusedForTheLock } from '../../../core/engine/lockedRows.js';
 import { RetryStrategy } from '../../../core/engine/RetryStrategy.js';
+import { sentAgainByItsSender } from '../../../core/engine/sameSentTwice.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   ACTIVITY_OF_RELATION,
@@ -2187,7 +2188,7 @@ export class BatchWriter {
         const alone = rows.length === 1 && rows[0].sentAlone === true;
         if (resends > 0) this.splitting.again.count('unreached');
         else this.splitting.again.went();
-        const answers = await this.send(write, payloads, alone);
+        const answers = await sentAgainByItsSender(() => this.send(write, payloads, alone));
         return callId === undefined ? { answers } : { answers, callId };
       } catch (thrown) {
         // Stopped before it went, by a line the run's journal refused.

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { neverLeft, refusedByProxy } from '../common/orgNotReached.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
-import { sendUntilAnswered, sentSince, type SentBefore } from './sameSentTwice.js';
+import {
+  goesAgainByItsSender,
+  sendUntilAnswered,
+  sentAgainByItsSender,
+  sentSince,
+  type SentBefore,
+} from './sameSentTwice.js';
 
 const unreachable = (): Error =>
   Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
@@ -88,6 +95,29 @@ describe('a call the network broke', () => {
     expect(whatTheWriteLeft(threw)).toBe('may-have-written');
   });
 
+  it('still says so when its next send never left, was refused by a proxy, or sent nothing', async () => {
+    const url = 'https://acme.my.salesforce.com/services/data';
+    const cut = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const untrusted = Object.assign(new Error('self-signed certificate'), {
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+    });
+    for (const after of [
+      neverLeft(cut, url, undefined),
+      refusedByProxy(502, 'acme.my.salesforce.com', undefined),
+      neverLeft(untrusted, url, undefined),
+    ]) {
+      const { send, wait } = aCall([lost, () => after as Error]);
+      const threw: unknown = await sendUntilAnswered(send, {
+        sameTwice: true,
+        most: 1,
+        wait,
+      }).catch((err: unknown) => err);
+      expect(whatTheWriteLeft(threw)).toBe('may-have-written');
+      // As a row keeps it: its message alone.
+      expect(whatTheWriteLeft(new Error((threw as Error).message))).toBe('may-have-written');
+    }
+  });
+
   it('neither waits nor goes again once the run is stopped', async () => {
     const stoppedFirst = aCall([lost]);
     await expect(
@@ -122,5 +152,15 @@ describe('a call the network broke', () => {
       goesAgain: () => said.push('goes'),
     });
     expect(said).toEqual([['socket hang up', true, 0], 'goes']);
+  });
+});
+
+describe('sentAgainByItsSender', () => {
+  it('is known of the calls made in it alone', async () => {
+    const known = await sentAgainByItsSender(async () => {
+      await Promise.resolve();
+      return goesAgainByItsSender();
+    });
+    expect([goesAgainByItsSender(), known]).toEqual([false, true]);
   });
 });

@@ -3,6 +3,8 @@ import { extractErrorCode, extractErrorMessage } from './extractErrorMessage.js'
 import { isNetworkError, networkFailureOf } from './isNetworkError.js';
 import {
   alsoSaying,
+  CHECK_NETWORK,
+  neverLeft,
   notReached,
   orgNotReachedOf,
   OrgNotReachedError,
@@ -10,6 +12,7 @@ import {
   proxyRefusalOf,
   proxyUnreadable,
   refusedByProxy,
+  sentNothing,
   type NamedProxy,
 } from './orgNotReached.js';
 import { isPassingFailure, mayPassByTheNextRun } from './passingFailure.js';
@@ -197,6 +200,32 @@ describe('a call that found no way to its host', () => {
       expect(notReached(err, URL_OF_THE_CALL, PROXY)).toBeUndefined();
     }
     expect(notReached(failed('connect ECONNREFUSED ::1:443'), '/services', PROXY)).toBeUndefined();
+  });
+
+  it('says a connection lost before the call was sent, and what to do about it', () => {
+    const lost = failed('socket hang up', 'ECONNRESET');
+    expect(neverLeft(lost, URL_OF_THE_CALL, undefined)).toMatchObject({
+      said: `The connection to ${HOST} was lost before the call was sent: the org never had it.`,
+      fix: CHECK_NETWORK,
+      code: 'ECONNRESET',
+    });
+    expect(neverLeft(lost, URL_OF_THE_CALL, PROXY)).toMatchObject({
+      fix:
+        'Try again in a moment. If it says so again, ask whoever runs the proxy HTTPS_PROXY ' +
+        'names, http://proxy.example.test:8080, why it closes connections to *.salesforce.com.',
+    });
+    // The address of one that would show its password is not said.
+    const hidden = neverLeft(lost, URL_OF_THE_CALL, { namedBy: 'HTTPS_PROXY', signsIn: true });
+    expect((hidden as OrgNotReachedError).fix).toContain('the proxy HTTPS_PROXY names, why it');
+  });
+
+  it('keeps the words of a call that sent nothing for a reason that stays', () => {
+    const untrusted = failed('self-signed certificate', 'DEPTH_ZERO_SELF_SIGNED_CERT');
+    expect(sentNothing(untrusted)).toBe(false);
+    expect(neverLeft(untrusted, URL_OF_THE_CALL, PROXY)).toBe(untrusted);
+    expect(sentNothing(untrusted)).toBe(true);
+    expect(sentNothing(new Error('made of it', { cause: untrusted }))).toBe(false);
+    expect(neverLeft('not an error', URL_OF_THE_CALL, PROXY)).toBe('not an error');
   });
 
   it('takes one more sentence before what to do about it, and stays the failure it was', () => {

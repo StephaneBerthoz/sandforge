@@ -13,6 +13,7 @@ import {
   refusalPage,
   type Served,
 } from '../src/test/companyProxy.js';
+import { holdsBehindAnInspectingProxy } from '../src/test/inspectedConnections.js';
 import { stubSf, type StubSf } from '../src/test/stubSf.js';
 import { SfSessionError } from './sfFailure.js';
 import { loadOrg, makeConn } from './sfSession.js';
@@ -73,6 +74,11 @@ describe('makeConn', () => {
       code: 'ECONNREFUSED',
       said: expect.stringContaining('did not answer') as unknown,
     });
+  });
+
+  holdsBehindAnInspectingProxy((proxyUrl) => {
+    const org = { alias: 'DEV', username: 'dev@example.test', accessToken: 'token' };
+    return makeConn({ ...org, instanceUrl: `https://${ORG_HOST}` }, { HTTPS_PROXY: proxyUrl });
   });
 });
 

@@ -1,105 +1,19 @@
 import { EventEmitter } from 'node:events';
+import type { ClientRequest } from 'node:http';
 import type { Socket } from 'node:net';
-import tls from 'node:tls';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeConn } from '../../../cli/sfSession.js';
+import { describe, expect, it, vi } from 'vitest';
 import { ORG_HOST } from '../../test/companyProxy.js';
-import { inspectingProxy, type InspectingProxy } from '../../test/inspectingProxy.js';
-import { holdsNoEarlierAnswer } from './freshConnection.js';
+import { holdsBehindAnInspectingProxy } from '../../test/inspectedConnections.js';
+import { holdsNoEarlierAnswer, onceItLeaves } from './freshConnection.js';
 import { proxiedConnection } from './proxiedConnection.js';
 
-/*
- * The connections of the product through a proxy of this machine that opens
- * TLS itself: its answer to the first bytes of a connection can be there
- * before Node gives that connection to the call it was opened for.
- */
-
-const instanceUrl = `https://${ORG_HOST}`;
-
-/** A connection of the panel, and one of the command lines, through `proxy`. */
-const CONNECTIONS = {
-  'the panel': (proxy: InspectingProxy) =>
+describe('a connection of the panel', () => {
+  holdsBehindAnInspectingProxy((proxyUrl) =>
     proxiedConnection(
-      { instanceUrl, accessToken: 'token', version: '66.0' },
-      { HTTPS_PROXY: proxy.url },
+      { instanceUrl: `https://${ORG_HOST}`, accessToken: 'token', version: '66.0' },
+      { HTTPS_PROXY: proxyUrl },
     ),
-  'a command line': (proxy: InspectingProxy) =>
-    Promise.resolve(
-      makeConn(
-        { alias: 'DEV', username: 'dev@example.test', accessToken: 'token', instanceUrl },
-        { HTTPS_PROXY: proxy.url },
-      ),
-    ),
-};
-const EACH = Object.entries(CONNECTIONS);
-
-/** A call sent once, whatever becomes of it. */
-const ONCE = { retry: { maxRetries: 0 } };
-const CREATION = {
-  method: 'POST',
-  url: '/services/data/v66.0/composite/sobjects',
-  body: '{}',
-} as const;
-
-/** Have this machine do something else for 20 ms each time TLS begins over a connection. */
-function busyAsTlsBegins(): void {
-  const nothing = new Int32Array(new SharedArrayBuffer(4));
-  const { connect } = tls;
-  vi.spyOn(tls, 'connect').mockImplementation(((...given: Parameters<typeof connect>) => {
-    const socket = connect(...given);
-    Atomics.wait(nothing, 0, 0, 20);
-    return socket;
-  }) as typeof connect);
-}
-
-describe('a call through a proxy of this machine that opens TLS itself', () => {
-  let proxy: InspectingProxy | undefined;
-  afterEach(async () => {
-    vi.restoreAllMocks();
-    await proxy?.close();
-    proxy = undefined;
-  });
-
-  it.each(EACH)(
-    'reaches the org over a connection of %s whose answer came first',
-    async (_whose, connect) => {
-      proxy = await inspectingProxy();
-      const conn = await connect(proxy);
-      busyAsTlsBegins();
-      expect(await conn.request('/services/data', ONCE)).toEqual({ served: 1 });
-      expect(await conn.request(CREATION, ONCE)).toEqual({ served: 2 });
-    },
   );
-
-  it.each(EACH)('loses none of 200 connections of %s in a row', async (_whose, connect) => {
-    proxy = await inspectingProxy();
-    const conn = await connect(proxy);
-    const lost: string[] = [];
-    for (let sent = 0; sent < 200; sent++) {
-      await conn.request(CREATION, ONCE).catch((err: Error) => lost.push(err.message));
-    }
-    expect(lost).toEqual([]);
-    expect(await proxy.served()).toBe(200);
-  });
-
-  /** Each connection behind each proxy: its name, the proxy's, and how it listens. */
-  const BEHIND = EACH.flatMap(([whose, connect]) =>
-    (
-      [
-        ['that asks for a user and a password', { user: 'jane:s3cret' }],
-        ['called over TLS', { secure: true }],
-        ['called over TLS, that asks for both', { secure: true, user: 'jane.doe:s%23%40cret' }],
-        ['at an IPv6 address', { host: '::1' }],
-        ['at an IPv6 address, called over TLS', { host: '::1', secure: true }],
-      ] as const
-    ).map(([which, options]) => ({ whose, which, connect, options })),
-  );
-  it.each(BEHIND)('reaches the org from $whose behind one $which', async ({ connect, options }) => {
-    proxy = await inspectingProxy(options);
-    const conn = await connect(proxy);
-    busyAsTlsBegins();
-    expect(await conn.request(CREATION, ONCE)).toEqual({ served: 1 });
-  });
 });
 
 describe('what Node is told of the bytes that wait on a connection', () => {
@@ -131,5 +45,38 @@ describe('what Node is told of the bytes that wait on a connection', () => {
     holdsNoEarlierAnswer(socket as unknown as Socket, () => false);
     expect(() => socket.emit('connect')).not.toThrow();
     expect(socket._handle).toEqual({});
+  });
+});
+
+describe('when a call leaves', () => {
+  /** Whether a call of `protocol` left once `socket` was given to it, and after each of `events`. */
+  function leftAfter(protocol: string, socket: object, ...events: string[]): boolean[] {
+    const request = Object.assign(new EventEmitter(), { protocol });
+    const given = Object.assign(new EventEmitter(), socket);
+    const leaves = vi.fn();
+    onceItLeaves(request as unknown as ClientRequest, leaves);
+    request.emit('socket', given);
+    return [undefined, ...events].map((event) => {
+      if (event !== undefined) given.emit(event);
+      return leaves.mock.calls.length > 0;
+    });
+  }
+
+  it('is once the certificate of a connection over TLS is taken', () => {
+    const making = { encrypted: true, connecting: true, secureConnecting: true };
+    expect(leftAfter('https:', making, 'connect', 'secureConnect')).toEqual([false, false, true]);
+  });
+
+  it('is at once over a connection made before', () => {
+    expect(leftAfter('https:', { encrypted: true, secureConnecting: false })).toEqual([true]);
+    expect(leftAfter('http:', { connecting: false })).toEqual([true]);
+  });
+
+  it('is never over the connection that plays the refusal of a proxy', () => {
+    expect(leftAfter('https:', { connecting: false }, 'connect')).toEqual([false, false]);
+  });
+
+  it('is once connected, in the clear', () => {
+    expect(leftAfter('http:', { connecting: true }, 'connect')).toEqual([false, true]);
   });
 });

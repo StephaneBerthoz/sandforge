@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { neverLeft } from './orgNotReached.js';
 import { whatTheWriteLeft } from './thrownWrite.js';
 
 /** An error as jsforce's `HttpApiError` carries one: the code on `errorCode` and on `name`. */
@@ -99,6 +100,25 @@ describe('whatTheWriteLeft', () => {
     expect(whatTheWriteLeft(new Error('socket hang up'))).toBe('may-have-written');
     expect(whatTheWriteLeft('network timeout at: https://example.invalid')).toBe(
       'may-have-written',
+    );
+  });
+
+  it('reads a call that failed before it was sent as one the org never had, whatever its code', () => {
+    const url = 'https://acme.my.salesforce.com/services/data';
+    for (const code of ['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNABORTED']) {
+      const never = neverLeft(fetchError(code), url, undefined);
+      expect(whatTheWriteLeft(never), code).toBe('not-received');
+      expect(whatTheWriteLeft(new Error('Not created.', { cause: never })), code).toBe(
+        'not-received',
+      );
+      expect(whatTheWriteLeft(new Error((never as Error).message)), code).toBe('not-received');
+    }
+    const aborted = Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' });
+    expect(whatTheWriteLeft(aborted)).toBe('may-have-written');
+    neverLeft(aborted, url, undefined);
+    expect(whatTheWriteLeft(aborted)).toBe('not-written');
+    expect(whatTheWriteLeft(new Error('The run was aborted.', { cause: aborted }))).toBe(
+      'not-written',
     );
   });
 

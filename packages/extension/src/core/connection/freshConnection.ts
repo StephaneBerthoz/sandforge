@@ -16,6 +16,7 @@
  * connection no answer came on yet: nothing on it can be an earlier one's.
  */
 
+import type { ClientRequest } from 'node:http';
 import type { Socket } from 'node:net';
 
 /** What Node asks a connection, by a name of its own: nothing is said of one that lacks it. */
@@ -34,5 +35,30 @@ export function holdsNoEarlierAnswer(socket: Socket, answered: () => boolean): v
     const ask = handle?.hasPendingRead;
     if (!handle || typeof ask !== 'function') return;
     handle.hasPendingRead = () => answered() && ask.call(handle);
+  });
+}
+
+/** What a connection over TLS says of itself. */
+interface OverTls {
+  encrypted?: boolean;
+  /** Whether its handshake goes on: nothing of the call is sent until it ends, and its certificate is taken. */
+  secureConnecting?: boolean;
+}
+
+/**
+ * Call `leaves` once `request` has a connection it can be sent over: until
+ * then, whatever fails, nothing of it was sent. The page a proxy refuses it
+ * with is played to it on a connection of its own, in the clear: an `https:`
+ * call never leaves over that one.
+ */
+export function onceItLeaves(request: ClientRequest, leaves: () => void): void {
+  request.once('socket', (socket: Socket & OverTls) => {
+    if (request.protocol !== 'https:') {
+      if (socket.connecting) socket.once('connect', leaves);
+      else leaves();
+    } else if (socket.encrypted === true) {
+      if (socket.secureConnecting === true) socket.once('secureConnect', leaves);
+      else leaves();
+    }
   });
 }

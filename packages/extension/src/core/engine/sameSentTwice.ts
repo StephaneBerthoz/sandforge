@@ -21,7 +21,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
-import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { SENT_AGAIN_WORDS, whatTheWriteLeft } from '../common/thrownWrite.js';
 import { RetryStrategy } from './RetryStrategy.js';
 
 /** Times a call the network broke is sent again, at most. */
@@ -76,6 +76,22 @@ export function tellingSendsAgain<T>(again: () => void, work: () => T): T {
   return sentAgainTo.run(again, work);
 }
 
+/** Whether the calls made here go again by their sender: see {@link sentAgainByItsSender}. */
+const bySender = new AsyncLocalStorage<true>();
+
+/**
+ * Do `send`, a call its sender sends again itself when it never left, after a
+ * wait it says: the connection does not wait before that, saying nothing.
+ */
+export function sentAgainByItsSender<T>(send: () => T): T {
+  return bySender.run(true, send);
+}
+
+/** Whether the caller is within {@link sentAgainByItsSender}. */
+export function goesAgainByItsSender(): boolean {
+  return bySender.getStore() === true;
+}
+
 /** How a call goes again. */
 export interface SendingAgain {
   /**
@@ -111,7 +127,7 @@ class AnswerLostError extends Error {
   readonly code = 'ECONNRESET';
 
   constructor(lost: unknown, last: unknown) {
-    super(`${extractErrorMessage(lost)}; sent again: ${extractErrorMessage(last)}`, {
+    super(`${extractErrorMessage(lost)}${SENT_AGAIN_WORDS}${extractErrorMessage(last)}`, {
       cause: last,
     });
     this.name = 'AnswerLostError';

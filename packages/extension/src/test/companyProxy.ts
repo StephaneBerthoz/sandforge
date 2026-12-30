@@ -125,11 +125,14 @@ export interface CompanyProxy extends Served {
  *   nothing to hang up without a word.
  * @param options.tunnelTo - The port of this machine every tunnel leads to,
  *   for a proxy that opens them; `refusal` is then not read.
+ * @param options.cut - How many of its first tunnels close at the first bytes
+ *   that come through them, none of which is let through.
  */
 export async function companyProxy(
   refusal: readonly string[],
-  options: { tunnelTo?: number } = {},
+  options: { tunnelTo?: number; cut?: number } = {},
 ): Promise<CompanyProxy> {
+  let toCut = options.cut ?? 0;
   const asked: string[] = [];
   const open = new Set<Socket>();
   const server = createServer((_request, response) => {
@@ -150,6 +153,12 @@ export async function companyProxy(
       // In packets of their own, as a page longer than one comes.
       const later = setTimeout(() => client.end(rest.join('')), 50);
       client.once('close', () => clearTimeout(later));
+      return;
+    }
+    if (toCut > 0) {
+      toCut -= 1;
+      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      client.once('data', () => client.destroy());
       return;
     }
     const org = connect(options.tunnelTo, '127.0.0.1', () => {

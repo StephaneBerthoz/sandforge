@@ -280,6 +280,52 @@ export function notReached(
   );
 }
 
+/** The system codes of a connection the network broke, or could not make. */
+const CONNECTION_LOST: ReadonlySet<string> = new Set([
+  ...NO_WAY,
+  'ECONNRESET',
+  'ECONNABORTED',
+  'EPIPE',
+  'ETIMEDOUT',
+]);
+
+/** What says, in a message alone, that a call's connection was lost before anything of it went. */
+export const NEVER_LEFT_WORDS = 'was lost before the call was sent';
+
+/** What a call threw with nothing of it sent, for a reason that stays: see {@link neverLeft}. */
+const nothingSent = new WeakSet<object>();
+
+/**
+ * The error of a call that failed with nothing of it sent: its connection was
+ * still being made. Lost by the network, the call may go again, a creation as
+ * well, and the error says so in place of Node's words, which are those of a
+ * call the org may have had ("socket hang up"). Failed for a reason that
+ * stays, a certificate this machine does not trust or the time the call was
+ * given, it keeps its own words and is known by {@link sentNothing}.
+ */
+export function neverLeft(err: unknown, url: string, proxy: NamedProxy | undefined): unknown {
+  if (!(err instanceof Error)) return err;
+  const { code } = err as { code?: unknown };
+  if (typeof code !== 'string' || !CONNECTION_LOST.has(code)) {
+    nothingSent.add(err);
+    return err;
+  }
+  const address = proxy?.address === undefined ? '' : `, ${proxy.address}`;
+  return new OrgNotReachedError(
+    `The connection to ${new URL(url).host} ${NEVER_LEFT_WORDS}: the org never had it.`,
+    proxy === undefined
+      ? CHECK_NETWORK
+      : 'Try again in a moment. If it says so again, ask whoever runs the proxy ' +
+          `${proxy.namedBy} names${address}, why it closes connections to ${SALESFORCE_HOSTS}.`,
+    { code },
+  );
+}
+
+/** Whether `err` itself is of a call that failed with nothing of it sent, for a reason that stays. */
+export function sentNothing(err: unknown): boolean {
+  return err instanceof Error && nothingSent.has(err);
+}
+
 /** The error `err` is, or was made of, when the call never reached the org. */
 export function orgNotReachedOf(err: unknown): OrgNotReachedError | undefined {
   if (err instanceof OrgNotReachedError) return err;

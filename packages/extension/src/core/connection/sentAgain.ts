@@ -9,7 +9,9 @@
  * what they come to sent once (`sameSentTwice.ts`), so they go again here;
  * so do an article published and a file linked to a record, which the org
  * holds once. An insert of anything else does not, nor an upsert, whose
- * second answer says "updated" of a record the first one created.
+ * second answer says "updated" of a record the first one created: they go
+ * again only when nothing of them was sent, their connection having failed
+ * first.
  *
  * Between two sends seconds go by, and someone may change a record the update
  * writes over. It is looked at before it goes again: one the org holds as it
@@ -17,10 +19,12 @@
  * someone changed is left as it is, and its row says it; the others go. What
  * the send whose answer was lost did of the other calls: `doneBefore.ts`.
  */
+import { OrgNotReachedError, ProxyRefusedError } from '../common/orgNotReached.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { CHANGED_SINCE_SENT } from '../common/updateUnlessChanged.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import {
+  goesAgainByItsSender,
   RESENDS_OF_A_BROKEN_CALL,
   sendUnderWay,
   sendUntilAnswered,
@@ -293,6 +297,25 @@ export function goesTwice(request: Request): boolean {
   return isUndelete(request) || isLinking(request);
 }
 
+/**
+ * Whether `request` goes again from here when nothing of it was sent: one
+ * jsforce sends once, whose body is there to send twice, and whose sender
+ * neither asks for one send nor sends it again itself.
+ */
+export function goesAgainUnsent({ method, body }: Request, options: Options): boolean {
+  return (
+    (method === 'POST' || method === 'PATCH') &&
+    body !== undefined &&
+    options?.retry?.maxRetries !== 0 &&
+    !goesAgainByItsSender()
+  );
+}
+
+/** Whether `err` is of a call whose connection failed before anything of it was sent; not of one a proxy refused. */
+function failedUnsent(err: unknown): boolean {
+  return err instanceof OrgNotReachedError && !(err instanceof ProxyRefusedError);
+}
+
 /** `request` sent again after the send of `before`, what that one did kept. */
 async function sentAgain(
   carry: Carry,
@@ -316,6 +339,8 @@ async function sentAgain(
 export interface SendingAgain {
   /** Sends a call {@link goesTwice} tells, again while the network breaks it. */
   readonly again: Carry;
+  /** Sends a call {@link goesAgainUnsent} tells, again while its connection fails before it is sent. */
+  readonly untilItLeaves: Carry;
   /** Told of the answer of every other call of the connection. */
   readonly heard: (answer: Answer) => void;
 }
@@ -370,5 +395,28 @@ export function sendingAgain(carry: Carry): SendingAgain {
       throw err;
     }
   };
-  return { again, heard };
+  const untilItLeaves: Carry = async (request, options) => {
+    /** The call sent once: its answer, or what it threw once it may have been sent. */
+    const send = async (): Promise<{ answer: Answer } | { thrown: unknown }> => {
+      try {
+        const answer = await carry(request, options);
+        heard(answer);
+        return { answer };
+      } catch (thrown: unknown) {
+        if (failedUnsent(thrown)) throw thrown;
+        return { thrown };
+      }
+    };
+    const stopped = stoppedFromNow();
+    const most = goneForGood || sendUnderWay() ? 0 : RESENDS_OF_A_BROKEN_CALL;
+    const given = await sendUntilAnswered(send, { sameTwice: false, most, stopped }).catch(
+      (err: unknown) => {
+        if (!stopped()) goneForGood = true;
+        throw err;
+      },
+    );
+    if ('thrown' in given) throw given.thrown;
+    return given.answer;
+  };
+  return { again, untilItLeaves, heard };
 }
