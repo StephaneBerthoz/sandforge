@@ -5279,14 +5279,26 @@ export interface ForgeRemovalRisk {
   name?: string;
 }
 
+/** A lookup of a cycle: the object that carries it, and the one it points at. */
+export interface ForgeCycleLookup {
+  object: string;
+  parent: string;
+}
+
 /** A detected dependency cycle with resolution strategy. */
 export interface ForgeCycleResolution {
   /** Objects involved in the cycle. */
   objects: string[];
   /** Resolution strategy. */
   strategy: ForgeCycleStrategy;
-  /** Human-readable description. */
+  /** What the run does with the cycle, in English. */
   description: string;
+  /** The lookups no order spares that a row may not leave empty: the org refuses their objects. */
+  refused?: ForgeCycleLookup[];
+  /** Those left empty at insert, which the second pass fills in. */
+  filledIn?: ForgeCycleLookup[];
+  /** Those left empty for good: only an insert sets them. */
+  leftEmpty?: ForgeCycleLookup[];
 }
 
 /** Checkpoint for crash recovery during execution. */

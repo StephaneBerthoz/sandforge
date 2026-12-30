@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { presetWords } from './presetWords';
 
 /**
  * Names the template whose preset and list of personal fields this run sets
@@ -24,7 +25,9 @@ export const TemplateSetAsideNote: React.FC = () => {
         ? t('forgeRun.review.templateSetAside', { name: template })
         : namedNone
           ? t('forgeRun.review.templateNamedNone', { name: namedNone })
-          : t('forgeRun.review.presetSetAside', { name: preset })}
+          : t('forgeRun.review.presetSetAside', {
+              name: presetWords(t, preset ?? '')?.name ?? preset,
+            })}
     </p>
   );
 };

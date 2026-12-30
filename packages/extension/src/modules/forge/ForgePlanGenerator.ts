@@ -10,6 +10,7 @@ import type {
   ForgeGraphEdge,
   ForgePlan,
   ForgeWave,
+  ForgeCycleLookup,
   ForgeCycleResolution,
 } from '@sandforge/shared';
 import { ForgeBatchStrategy as BatchStrategy } from './ForgeBatchStrategy.js';
@@ -230,6 +231,7 @@ export class ForgePlanGenerator {
             `left empty, and no order writes ${listed(parents)} first. ${listed(children)} ` +
             `${one ? 'is' : 'are'} refused, and what cannot be written without ` +
             `${one ? 'it' : 'them'} is skipped.`,
+          refused: refused.map(cycleLookup),
         };
       }
       // A lookup only an insert sets is written with its row or never: the
@@ -256,6 +258,8 @@ export class ForgePlanGenerator {
         objects,
         strategy: 'nullable_lookup',
         description: `Written in this order, with ${parts.join(', and ')}.`,
+        ...(patched.length > 0 ? { filledIn: patched.map(cycleLookup) } : {}),
+        ...(lost.length > 0 ? { leftEmpty: lost.map(cycleLookup) } : {}),
       };
     });
   }
@@ -286,6 +290,11 @@ function cyclesOf(graph: ForgeGraph): { edges: ForgeGraphEdge[]; components: str
 /** A lookup as the plan names it: the child's, at the parent. */
 function lookupOf(edge: ForgeGraphEdge): string {
   return `${edge.targetObject}'s lookup to ${edge.sourceObject}`;
+}
+
+/** The same, as the page reads it to say the cycle in its own language. */
+function cycleLookup(edge: ForgeGraphEdge): ForgeCycleLookup {
+  return { object: edge.targetObject, parent: edge.sourceObject };
 }
 
 /** Items joined as a sentence lists them: "a", "a and b", "a, b and c". */

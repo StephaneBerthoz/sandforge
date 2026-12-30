@@ -31,6 +31,7 @@ import {
 import { draftSuggestionText, useAutomationPageData } from './useAutomationPageData';
 import { blockedSteps, templateBlockers, typeBlocker } from './stepRunnability';
 import { stepTypeLabel } from './stepTypeLabel';
+import { templateCategoryWords } from './pipelineTemplateWords';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { PipelineHeader } from './PipelineHeader';
 import { PipelineKpis } from './PipelineKpis';
@@ -665,7 +666,7 @@ export const AutomationPage: React.FC = () => {
                           <span id={nameId} className="text-sm font-medium text-text-primary">
                             {tpl.name}
                           </span>
-                          <Badge variant="default">{tpl.category}</Badge>
+                          <Badge variant="default">{templateCategoryWords(t, tpl.category)}</Badge>
                         </div>
                         <p className="text-xs text-text-secondary mt-1">{tpl.description}</p>
                         {blocked.length > 0 && (

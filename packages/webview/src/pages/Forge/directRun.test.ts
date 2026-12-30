@@ -279,7 +279,7 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     expect(selected()).toEqual(['Email']);
   });
 
-  it('sets aside a preset picked on Review of a standard run, and keeps its name for Review to say', () => {
+  it('sets aside a preset picked on Review of a standard run, and keeps which one for Review to name', () => {
     const store = useForgeStore.getState();
     store.setConfig(CONFIG);
     adoptDiscoveredGraph(DISCOVERED);
@@ -292,7 +292,7 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     // Review names no preset over fields it did not choose.
     expect(useForgeStore.getState()).toMatchObject({
       anonymizationPresetId: '',
-      presetSetAside: 'GDPR — default',
+      presetSetAside: 'preset:gdpr-default',
     });
     store.setGraph(DISCOVERED);
     expect(useForgeStore.getState().presetSetAside).toBeNull();

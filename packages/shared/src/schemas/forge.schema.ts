@@ -874,11 +874,17 @@ export const forgeWaveSchema = z.object({
   estimatedApiCalls: z.number().int().nonnegative(),
 });
 
+/** Zod schema for ForgeCycleLookup */
+const forgeCycleLookupSchema = z.object({ object: z.string(), parent: z.string() });
+
 /** Zod schema for ForgeCycleResolution */
 export const forgeCycleResolutionSchema = z.object({
   objects: z.array(z.string()),
   strategy: forgeCycleStrategySchema,
   description: z.string(),
+  refused: z.array(forgeCycleLookupSchema).optional(),
+  filledIn: z.array(forgeCycleLookupSchema).optional(),
+  leftEmpty: z.array(forgeCycleLookupSchema).optional(),
 });
 
 /** Zod schema for ForgePlan */

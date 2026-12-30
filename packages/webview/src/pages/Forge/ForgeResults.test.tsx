@@ -849,6 +849,20 @@ describe('ForgeResults', () => {
         .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent ?? ''));
     }
 
+    it('says in the language of the page what discovery could not count, the org’s words after it', async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        cloneBeyondItsGraph();
+        render(<ForgeResults />);
+        expect(tableRows().find(([object]) => object === 'EmailStatus')?.[3]).toBe(
+          "Nombre d'enregistrements indisponible : INVALID_TYPE_FOR_OPERATION: entity type EmailStatus does not support query",
+        );
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    });
+
     it('gives a row to each object the run read or wrote beyond its graph', () => {
       // The catalog beyond the cap and the selling model options are in the
       // run's counts, its log and its removal: the table had no row for them.

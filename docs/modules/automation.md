@@ -131,6 +131,7 @@ The second tab: browse and install pre-configured pipeline templates.
 - Templates organized by category
 - Author attribution and descriptions
 - One-click install to add a template to your workspace
+- A template is listed in the language of the interface. Installed, it becomes a pipeline of yours: its name, the names of its steps and what its notifications say are written in that language, and stay as they were written when the language changes. `sandforge pipeline --approve "<step>"` takes the step's name as the canvas shows it
 - With no pipeline open, the canvas offers **Browse templates**, which opens this tab. Back into service's **Automate after each refresh…** opens it on Sandbox Refresh Post-Processing, its card marked and its **Install** button under the keyboard: nothing is installed before that click
 
 A template is a composition, not a capability: its steps are the same step types

@@ -53,7 +53,7 @@ import { lazyPart } from '../../utils/loadOnce';
  * and took the page past its first-paint budget. Its words are the page's.
  */
 const AutopilotGraph = lazyPart(() =>
-  withEnglish(() => import('./AutopilotGraph'), [])().then((module) => ({
+  withEnglish(() => import('./AutopilotGraph'), ['graph'])().then((module) => ({
     default: module.AutopilotGraph,
   })),
 );

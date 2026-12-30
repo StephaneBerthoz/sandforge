@@ -20,6 +20,7 @@ import { neverClonedRootKind, neverClonedRootWords } from './neverClonedRoot.js'
 import { entryOf } from './objectNames.js';
 import {
   forgeClassificationInMode,
+  forgeNodeError,
   isInsertOnlyField,
   isRecordScoped,
   isRequiredLookup,
@@ -769,7 +770,7 @@ export class GraphDiscoveryService {
             level: depth,
             successCount: 0,
             failureCount: 0,
-            errors: [`Describe unavailable: ${describeError ?? 'unknown error'}`],
+            errors: [forgeNodeError('describeUnavailable', describeError)],
             createableFieldCount: 0,
             estimatedSizeMB: 0,
             estimatedApiCalls: 0,
@@ -834,7 +835,7 @@ export class GraphDiscoveryService {
           level: depth,
           successCount: 0,
           failureCount: 0,
-          errors: refused ? [`Record count unavailable: ${countError ?? 'unknown error'}`] : [],
+          errors: refused ? [forgeNodeError('countUnavailable', countError)] : [],
           createableFieldCount,
           estimatedSizeMB: effectiveCount * MB_PER_RECORD,
           estimatedApiCalls: Math.ceil(effectiveCount / 200),

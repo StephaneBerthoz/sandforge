@@ -6,7 +6,7 @@ import type {
   AnonymizationMethod,
   ForgeGraph,
 } from '@sandforge/shared';
-import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
+import { findForgeAnonymizationPreset } from '@sandforge/shared';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 import { personalFieldsPicked, type PersonalFieldsReadSaid } from '../../utils/forgePersonalFields';
 import { ReviewFieldsAsRead } from './ReviewFieldsAsRead';
@@ -14,6 +14,7 @@ import { defaultOwnersOf } from './ReviewOwnersChoice';
 import { ReviewPersonalFieldsRead } from './ReviewPersonalFieldsRead';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
 import { namesOfWholeTables } from './namesOfWholeTables';
+import { presetWords, presetsInPageWords } from './presetWords';
 import type { ForgeClassificationState } from './useForgeClassification';
 import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
 
@@ -250,7 +251,7 @@ const ReviewAnonymizationMethods: React.FC<ReviewAnonymizationMethodsProps> = ({
           className="flex-1 bg-surface-3 text-text-primary text-xs rounded-sm px-2 py-1 border border-subtle"
         >
           <option value="">{t('forgeRun.review.presetCustom', 'Custom (no preset)')}</option>
-          {FORGE_ANONYMIZATION_PRESETS.map((p) => (
+          {presetsInPageWords(t).map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
@@ -260,9 +261,9 @@ const ReviewAnonymizationMethods: React.FC<ReviewAnonymizationMethodsProps> = ({
           <span
             data-testid="anonymization-preset-description"
             className="text-[10px] text-text-secondary max-w-[40%] truncate"
-            title={findForgeAnonymizationPreset(presetId)?.description ?? ''}
+            title={presetWords(t, presetId)?.description ?? ''}
           >
-            {findForgeAnonymizationPreset(presetId)?.description}
+            {presetWords(t, presetId)?.description}
           </span>
         )}
       </div>

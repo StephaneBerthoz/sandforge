@@ -12,6 +12,7 @@ import {
   leftOutWayOut,
 } from './forgeLeftOut';
 import { AdminCopy } from '../../components/ui/AdminCopy';
+import { cycleWords } from './forgePageWords';
 
 /**
  * Reasons an object is left out for whose detail is the org's own words — a
@@ -250,7 +251,7 @@ export const ReviewPlanTab: React.FC<ReviewPlanTabProps> = ({ error = null }) =>
             <div key={`cycle-${idx}`} className="text-[10px] text-text-secondary mb-1">
               <span className="text-status-warning">{cycle.objects.join(' \u2192 ')}</span>
               {' \u2014 '}
-              {cycle.description}
+              {cycleWords(t, cycle)}
             </div>
           ))}
         </div>

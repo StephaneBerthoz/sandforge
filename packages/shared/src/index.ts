@@ -691,3 +691,4 @@ export {
 // Barrel exports — Templates
 export * from './templates/forge-builtin-templates.js';
 export * from './templates/forge-anonymization-presets.js';
+export * from './utils/forge-node-errors.js';

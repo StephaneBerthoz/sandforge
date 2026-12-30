@@ -7,6 +7,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { useGraphWords } from '../../components/graph/graphWords';
 import { localInstant } from '../../utils/formatters';
 
 /** LineageGraph component props. */
@@ -106,6 +107,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
     [lineage],
   );
 
+  const { ariaLabelConfig, namedEdges } = useGraphWords();
   const { nodes, edges, box } = useMemo(() => {
     if (!lineage) return { nodes: [] as Node[], edges: [] as Edge[], box: readableBox(1, 1) };
 
@@ -143,6 +145,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
       };
     });
 
+    const names = new Map(lineage.nodes.map((node) => [node.id, labelOf(node)]));
     const flowEdges: Edge[] = lineage.edges.map((edge, i) => ({
       id: `ledge-${i}`,
       source: edge.sourceId,
@@ -158,10 +161,10 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
 
     return {
       nodes: flowNodes,
-      edges: flowEdges,
+      edges: namedEdges(flowEdges, (id) => names.get(id) ?? id),
       box: readableBox(presentTypes.length, Math.max(...Object.values(columnCounts))),
     };
-  }, [lineage, presentTypes, t]);
+  }, [lineage, presentTypes, t, namedEdges]);
 
   return (
     <div data-testid="lineage-graph" className={className}>
@@ -210,6 +213,11 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
                       forceColorMode="light"
                       nodesDraggable={false}
                       nodesConnectable={false}
+                      // Nothing is picked here: each node and edge was a Tab
+                      // stop told that Delete removed it.
+                      nodesFocusable={false}
+                      edgesFocusable={false}
+                      ariaLabelConfig={ariaLabelConfig}
                       panOnDrag={false}
                       zoomOnScroll={false}
                       preventScrolling={false}

@@ -15,6 +15,7 @@ import type { RelationEdgeData } from './RelationEdge';
 import { GraphLegend, LEGEND_HEIGHT } from './GraphLegend';
 import { GraphControls, CONTROLS_WIDTH } from './GraphControls';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { useGraphWords } from '../../../components/graph/graphWords';
 import { useNodeSizes } from '../../../components/graph/useNodeSizes';
 
 /** The minimap's height in pixels, React Flow's own, said here for the room the fit leaves it. */
@@ -197,6 +198,9 @@ export const AutopilotGraph: React.FC = () => {
   const selectNode = useAutopilotStore((s) => s.selectNode);
   const [minimapVisible, setMinimapVisible] = useState(true);
   const { sizes, onNodesChange } = useNodeSizes<Node<ObjectNodeData>>();
+  // React Flow tells each focused node that Delete removes it and the arrows
+  // move it: neither does anything here. It is told what Enter does.
+  const { ariaLabelConfig, namedEdges } = useGraphWords(t('autopilot.graph.nodeKeys'));
 
   /** Convert store nodes to ReactFlow nodes, grouped by level for X positioning. */
   const rfNodes = useMemo<Node<ObjectNodeData>[]>(() => {
@@ -224,8 +228,8 @@ export const AutopilotGraph: React.FC = () => {
   /** Convert store edges to ReactFlow edges. */
   const rfEdges = useMemo<Edge<RelationEdgeData>[]>(() => {
     if (!graph) return [];
-    return graph.edges.map((edge) => toReactFlowEdge(edge, graph.nodes));
-  }, [graph]);
+    return namedEdges(graph.edges.map((edge) => toReactFlowEdge(edge, graph.nodes)));
+  }, [graph, namedEdges]);
 
   /** Handle node click to select it in the store. */
   const handleNodeClick = useCallback(
@@ -252,20 +256,6 @@ export const AutopilotGraph: React.FC = () => {
       }
     },
     [onNodesChange, selectNode],
-  );
-
-  /*
-   * React Flow tells each focused node, in English whatever the panel's
-   * language, that Delete removes it and the arrows move it: neither does
-   * anything here. Said in the panel's language, it says what Enter does.
-   */
-  const ariaLabelConfig = useMemo(
-    () => ({
-      'node.a11yDescription.default': t('autopilot.graph.nodeKeys'),
-      'node.a11yDescription.keyboardDisabled': t('autopilot.graph.nodeKeys'),
-      'minimap.ariaLabel': t('autopilot.graph.minimap'),
-    }),
-    [t],
   );
 
   const handleToggleMinimap = useCallback(() => {

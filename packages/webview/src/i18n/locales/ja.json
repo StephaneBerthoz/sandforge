@@ -4164,6 +4164,13 @@
       "otherObjectsUnread": "この組織で個人に関わる項目を持つほかのオブジェクトは探していません ({{message}}): どれもマスクしません。",
       "noFigures": "組織がレコードの件数を返しませんでした"
     },
+    "shipped": {
+      "gdprStandard": "標準的な GDPR 対応: 一般的な Salesforce オブジェクトの個人データ項目を匿名化します。",
+      "ccpaCalifornia": "CCPA 対応: カリフォルニア州のプライバシー規制に従って消費者の個人情報を匿名化します。",
+      "hipaaHealth": "HIPAA 対応: 医療分野の Salesforce 組織で、保護対象の医療情報 (PHI) から個人を特定できないようにします。",
+      "sandboxScrub": "Sandbox データの汎用的なクレンジング: 安全に開発できるよう、指定した項目の個人データをマスキングします。",
+      "gdprComplete": "GDPR Standard に加えて、取引先責任者、リード、ケースのその他の個人項目を対象にします。その他の電話、Fax、誕生日、その他の住所、緯度経度、アシスタント、Web 問い合わせ者、そして説明は墨消しします。ミドルネーム、都道府県、国は残ります。"
+    },
     "asCode": {
       "rulesFileNote": "この行はテンプレートのルールを {{file}} から読みます。テンプレートの横の エクスポート… で書き出してください。リソースはルールをファイルの masking のセットとして持ち、ソルトは含みません。",
       "automaticNote": "「認識した個人項目 (自動)」は実行のたびに組織からルールを引き出します。行は --anonymize-everything でこれを指定し、sandforge.yaml のリソースはこれを受け付けません。"
@@ -4617,6 +4624,80 @@
     "generatePipelinePrompt": "作成したいパイプラインを記述してください...",
     "marketplace": "テンプレート",
     "marketplaceStepsNote": "バックアップ、チェックポイント、比較、事前チェック、通知、遅延、条件、承認、Sync、Seed、匿名化、巻き戻しのステップはパイプラインで実行されます。Sync ステップは Sync ページで保存した設定のうち選択したものを、Seed と匿名化のステップは選択したテンプレートを実行し、巻き戻しステップは確認した後に実行されます。リストアと削除は組織に書き込むため専用のページからのみ実行されます。これらを含むテンプレートはインストールできますが、そのパイプラインは開始されません。",
+    "templates": {
+      "sandboxRefresh": {
+        "name": "Sandbox リフレッシュ後の処理",
+        "description": "リフレッシュ後の作業を自動化します。データを匿名化し、テストレコードを作成してから、通知を表示します。"
+      },
+      "nightlyBackup": {
+        "name": "夜間データバックアップ",
+        "description": "組織の取引先、取引先責任者、商談とその商品明細を、DataOps ページが一覧表示し復元するバックアップに保存します。"
+      },
+      "devOnboarding": {
+        "name": "新しい開発者の受け入れ",
+        "description": "新しい開発者 Sandbox に、関連付けられた取引先、取引先責任者、商談、ケースを作成し、続けてリード、キャンペーン、活動を作成します。"
+      },
+      "releaseValidation": {
+        "name": "リリース前の検証",
+        "description": "ターゲットの API 使用量、ストレージ、失敗した Apex ジョブを読み取り、その Apex、フロー、コンポーネント、オブジェクトをソース組織のものと比較します。"
+      },
+      "massAnonymization": {
+        "name": "一括匿名化",
+        "description": "Sandbox Data Scrub テンプレートが挙げる各オブジェクトの個人データを、すべての値のスナップショットを取ってからマスキングします。"
+      },
+      "checkedSync": {
+        "name": "確認してからの Sync",
+        "description": "ターゲットの API 使用量とストレージを読み取り、Sync ページで保存した Sync 設定を実行します。"
+      },
+      "schemaDrift": {
+        "name": "スキーマの差異の検出",
+        "description": "2 つの組織のオブジェクト、項目、レコードタイプ、入力規則、ページレイアウトを比較し、違いがあれば通知を表示します。"
+      },
+      "apiLimits": {
+        "name": "API 制限の監視",
+        "description": "API 使用量を 1 日の上限と比べます。60% を超えると通知し、80% を超えると実行を止めます。"
+      },
+      "protectedWrite": {
+        "name": "保護された書き込み",
+        "description": "ターゲットのチェックポイントを取ってから、Sync ページで保存した Sync 設定を実行します。書き込みがうまくいかなかったときは、「チェックポイント」ページの「巻き戻す…」で組織をチェックポイントの状態に戻せます。"
+      }
+    },
+    "templateSteps": {
+      "anonymize": "個人データの匿名化",
+      "seed": "テストデータの作成",
+      "notify": "通知の表示",
+      "backupAccounts": "取引先のバックアップ",
+      "backupOpportunities": "商談のバックアップ",
+      "seedCrm": "CRM スターターデータの作成",
+      "seedLeads": "リードと活動の作成",
+      "precheck": "リリース前の確認",
+      "compareMetadata": "メタデータの比較",
+      "checkTarget": "ターゲットの確認",
+      "sync": "レコードの同期",
+      "compareSchemas": "スキーマの比較",
+      "anyDifference": "差異の有無",
+      "checkApi": "API 使用量の確認",
+      "thresholds": "しきい値の評価",
+      "checkpoint": "チェックポイントの取得"
+    },
+    "templateSays": {
+      "refreshDone": "Sandbox のリフレッシュ後の処理が完了しました。",
+      "backupDone": "夜間バックアップが完了しました。DataOps ページに表示されます。",
+      "sandboxReady": "開発者 Sandbox の準備ができました。",
+      "maskingDone": "マスキングが完了しました。スナップショットは DataOps ページにあります。",
+      "syncDone": "同期が完了しました。件数は実行履歴にあります。",
+      "driftFound": "スキーマに差異が見つかりました。件数は実行履歴にあります。",
+      "apiUsed": "API 使用量が 1 日の上限の 60% を超えました。",
+      "writeDone": "保護された書き込みが完了しました。「チェックポイント」ページの「巻き戻す…」で元に戻せます。",
+      "checkpointName": "保護された書き込みの前 {date}"
+    },
+    "templateCategories": {
+      "environment": "環境",
+      "migration": "移行",
+      "maintenance": "メンテナンス",
+      "compliance": "コンプライアンス",
+      "monitoring": "監視"
+    },
     "templateInstalled": "テンプレートが新しいパイプラインとしてインストールされました",
     "installFailed": "テンプレートをインストールできませんでした",
     "marketplaceAuthor": "作成者",
@@ -6337,6 +6418,24 @@
       "whereObjects": "{{objects}} のルートをフィルター",
       "stratum": "{{object}} を {{field}} で層別",
       "strataFields": "{{fields}} で層別"
+    },
+    "presets": {
+      "gdprDefault": {
+        "name": "GDPR — 標準",
+        "description": "Account、Contact、Lead のメール、電話、住所、生年月日を匿名化します。CRM 開発 Sandbox の安全な基本設定です。"
+      },
+      "gdprStrict": {
+        "name": "GDPR — 厳格",
+        "description": "「GDPR — 標準」の内容に加えて、FirstName と LastName、Fax、公的な識別番号、自由記述の Description 項目を対象にします。社外向けデモやコンプライアンス監査に使います。"
+      },
+      "healthcare": {
+        "name": "医療 — PHI",
+        "description": "保険の標準オブジェクトの医療情報 (PHI) を匿名化します。証券や納入商品の識別番号、取引先責任者のメール、電話、生年月日、住所が対象です。保険・医療サービスの組織で使います。"
+      },
+      "internalTest": {
+        "name": "社内テスト — 最小限",
+        "description": "軽量: 明らかな直接識別子 (メール、携帯電話) だけを対象にします。クローンした Sandbox をチーム内だけで使い、個人データのリスクが低い場合に使います。"
+      }
     }
   },
   "forgeRun": {
@@ -6680,6 +6779,11 @@
       "failedSkipped_other": "{{stage}}: {{formatted}} 件のレコードが失敗、オブジェクト全体をスキップ",
       "skippedWhole": "オブジェクト全体をスキップ"
     },
+    "nodeErrors": {
+      "countUnavailable": "レコード数を取得できません: {{why}}",
+      "describeUnavailable": "オブジェクトの定義を取得できません: {{why}}",
+      "noReason": "組織は理由を返しませんでした"
+    },
     "notesPanel": {
       "title": "実行の注記",
       "hint": "これらは失敗したレコードでもスキップしたオブジェクトでもありません。実行が通常と異なる方法で行ったこと、または確認できなかったことを示します。たとえば、参照先のレコードがクローンに含まれないため空のままにした参照項目、プラットフォーム自身が書き込むレコード、実行できなかったターゲット組織のチェックなどです。合計と監査ログは、どれも失敗として集計しません。"
@@ -6797,6 +6901,12 @@
       "planLoading": "実行プランを生成しています...",
       "wave": "ウェーブ",
       "cycles": "循環参照の解決",
+      "cycle": {
+        "lookup": "{{object}} から {{parent}} への参照",
+        "unbreakable": "この循環は解消できません。{{parents}} を先に書き込む順序がなく、次の参照は空にできません: {{lookups}}。組織は {{children}} を拒否し、それに依存するものはスキップされます。",
+        "filledIn": "この順に書き込み、挿入時に空のままになる参照は 2 回目の処理で設定します: {{lookups}}。",
+        "leftEmpty": "挿入時にしか設定できず、{{parents}} を先に書き込む順序もないため、空のままになります: {{lookups}}。"
+      },
       "fieldsAnonymized_other": "{{count}}個の項目を匿名化",
       "fieldsScanned_other": "合計 {{count}}個の項目をスキャン",
       "automation": {
@@ -8012,8 +8122,7 @@
       },
       "nodeLabel": "{{object}}：{{status}}。書き込み: {{total}} 件中 {{success}} 件",
       "nodeFailed_other": "{{count}} 件のレコードが失敗しました",
-      "nodeKeys": "Enter キーまたは Space キーでこのオブジェクトの詳細を表示し、スキップの対象に選びます。Esc キーで選択を解除します。",
-      "minimap": "ミニマップ"
+      "nodeKeys": "Enter キーまたは Space キーでこのオブジェクトの詳細を表示し、スキップの対象に選びます。Esc キーで選択を解除します。"
     },
     "control": {
       "title": "コントロールパネル",
@@ -12725,7 +12834,7 @@
         "action": "ユーザーを選ぶ"
       },
       "automation": {
-        "todo": "Sandbox Refresh Post-Processing テンプレートから、リフレッシュのたびにパイプラインを実行します。",
+        "todo": "「Sandbox リフレッシュ後の処理」テンプレートから、リフレッシュのたびにパイプラインを実行します。",
         "done": "{{alias}} のリフレッシュのたびにパイプラインが実行されます。",
         "action": "リフレッシュのたびに自動化…"
       }
@@ -14018,5 +14127,15 @@
     "stops": "この操作は、これらのレコードを戻す前に停止します。{{org}} で停止したままのマスキングに、戻すレコードを伝えられませんでした。{{reason}}。その後、もう一度開始してください。",
     "failed": "{{org}} で停止したままのマスキングへの影響を最後まで読み取れませんでした（{{reason}}）。ここに示した数より多くのレコードが、マスクされていない状態で戻る可能性があります。このウィンドウを閉じて開き直すと、もう一度読み取ります。",
     "unanswered": "{{org}} で停止したままのマスキングがこれらのレコードをマスク済みだったかどうかを読み取れませんでした（{{reason}}）。マスクされていない状態で戻る可能性があります。このウィンドウを閉じて開き直すと、もう一度読み取ります。"
+  },
+  "graph": {
+    "edge": "{{from}} から {{to}} へ",
+    "controls": "グラフの操作",
+    "zoomIn": "ズームイン",
+    "zoomOut": "ズームアウト",
+    "fitView": "表示に合わせる",
+    "interactive": "操作の可否を切り替え",
+    "minimap": "ミニマップ",
+    "handle": "接続点"
   }
 }

@@ -12,6 +12,7 @@ import {
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import { cn } from '../../theme';
 import { slideUp, staggerContainer } from '../../motion/presets';
+import { nodeErrorWords } from './forgePageWords';
 
 /** Props for the ForgeNodeDetail component. */
 export interface ForgeNodeDetailProps {
@@ -381,7 +382,7 @@ export const ForgeNodeDetail: React.FC<ForgeNodeDetailProps> = ({
                 className="flex items-start gap-1.5 rounded-sm bg-status-error/10 px-2 py-1.5 text-xs text-status-error"
               >
                 <AlertTriangle size={12} className="mt-0.5 shrink-0" />
-                <span>{err}</span>
+                <span>{nodeErrorWords(t, err)}</span>
               </li>
             ))}
           </ul>

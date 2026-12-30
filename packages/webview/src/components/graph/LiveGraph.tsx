@@ -18,6 +18,7 @@ import type { ProgressNodeData } from './ProgressNode';
 import { AnimatedEdge } from './AnimatedEdge';
 import type { AnimatedEdgeData } from './AnimatedEdge';
 import { cn } from '../../theme';
+import { useGraphWords } from './graphWords';
 import { useNodeSizes } from './useNodeSizes';
 
 /** Props for the LiveGraph wrapper component. */
@@ -297,7 +298,8 @@ export const LiveGraph: React.FC<LiveGraphProps> = ({
       buildFlowNodesFromLayout(graph, positions, sizes, onNodeClick, onIncludeToggle, highlighted),
     [graph, positions, sizes, onNodeClick, onIncludeToggle, highlighted],
   );
-  const edges = useMemo(() => buildFlowEdges(graph), [graph]);
+  const { ariaLabelConfig, namedEdges } = useGraphWords();
+  const edges = useMemo(() => namedEdges(buildFlowEdges(graph)), [graph, namedEdges]);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: Node<ProgressNodeData>) => {
@@ -327,6 +329,7 @@ export const LiveGraph: React.FC<LiveGraphProps> = ({
         // An edge does nothing when it is picked: each one was a Tab stop
         // told, in English, that Delete removed it.
         edgesFocusable={false}
+        ariaLabelConfig={ariaLabelConfig}
         fitView
         fitViewOptions={FIT_CLEAR_OF_MINIMAP}
         // Left out, React Flow follows the system's colours, not VS Code's: the

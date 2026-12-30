@@ -108,7 +108,7 @@ export function adoptDiscoveredGraph(graph: ForgeGraph): void {
   const preset = findForgeAnonymizationPreset(anonymizationPresetId);
   if (preset && config.anonymizationMode === 'everything' && anonymizationPresetOf === 'standard') {
     setAnonymizationPresetId('');
-    useForgeStore.setState({ presetSetAside: preset.name });
+    useForgeStore.setState({ presetSetAside: preset.id });
   } else if (preset) {
     applyAnonymizationPreset(preset.rules);
   }

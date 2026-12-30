@@ -1,8 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { findForgeAnonymizationPreset, forgeTemplateNamesNone } from '@sandforge/shared';
+import { forgeTemplateNamesNone } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { presetWords } from './presetWords';
 
 /** Props for {@link TemplateChoiceNote}. */
 export interface TemplateChoiceNoteProps {
@@ -34,7 +35,7 @@ export const TemplateChoiceNote: React.FC<TemplateChoiceNoteProps> = ({
   const presetOf = useForgeStore((s) => s.anonymizationPresetOf);
   const dropTemplate = useForgeStore((s) => s.dropTemplateChoice);
   const setPresetId = useForgeStore((s) => s.setAnonymizationPresetId);
-  const preset = template === null ? findForgeAnonymizationPreset(presetId)?.name : undefined;
+  const preset = template === null ? presetWords(t, presetId)?.name : undefined;
   if (template === null && preset === undefined) return null;
   // A template that names no field chooses none: the runs set its lists and its preset aside.
   if (template !== null && (onTemplateTab || namesNone)) return null;

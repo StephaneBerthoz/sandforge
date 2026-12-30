@@ -4685,6 +4685,13 @@
       "otherObjectsUnread": "Os outros objetos desta org que contêm campos pessoais não foram procurados ({{message}}): nenhum deles é mascarado.",
       "noFigures": "a org não deu nenhum número dos seus registros"
     },
+    "shipped": {
+      "gdprStandard": "Conformidade padrão com o GDPR: anonimiza os campos de dados pessoais dos objetos comuns do Salesforce.",
+      "ccpaCalifornia": "Conformidade com a CCPA: anonimiza as informações pessoais dos consumidores conforme as regras de privacidade da Califórnia.",
+      "hipaaHealth": "Conformidade com a HIPAA: desidentifica as informações de saúde protegidas (PHI) nas orgs Salesforce da área da saúde.",
+      "sandboxScrub": "Limpeza geral dos dados de uma sandbox: mascara os dados pessoais dos campos que indica, para desenvolver com segurança.",
+      "gdprComplete": "GDPR Standard, mais os outros campos pessoais de contatos, leads e casos: outros telefones, fax, data de nascimento, outro endereço, coordenadas, assistente, solicitante da web e descrições ocultadas. Segundos nomes, estados e países ficam."
+    },
     "asCode": {
       "rulesFileNote": "A linha lê as regras do modelo em {{file}}: grave-o com Exportar… ao lado do modelo. O recurso leva as regras como um conjunto do masking do arquivo, sem nenhum sal.",
       "automaticNote": "Campos pessoais reconhecidos (automático) tira suas regras da org a cada execução: a linha o pede com --anonymize-everything, e um recurso do sandforge.yaml não o aceita."
@@ -5166,6 +5173,80 @@
     "generatePipelinePrompt": "Descreva o pipeline que você quer criar...",
     "marketplace": "Modelos",
     "marketplaceStepsNote": "As etapas Backup, Ponto de verificação, Comparação, Pré-verificação, Notificação, Atraso, Condição, Aprovação, Sync, Seed, Anonimização e Retrocesso são executadas em um pipeline; uma etapa Sync executa uma configuração que você escolhe, salva na página Sync, uma etapa Seed ou Anonimização um modelo que você escolhe, e uma etapa Retrocesso depois que você a confirma. Restauração e Exclusão gravam em uma org, então só são executadas pela própria página: um modelo que contenha uma delas é instalado, mas seu pipeline não é iniciado.",
+    "templates": {
+      "sandboxRefresh": {
+        "name": "Após atualizar uma sandbox",
+        "description": "Automatiza as tarefas após uma atualização: anonimiza os dados, cria registros de teste e mostra uma notificação."
+      },
+      "nightlyBackup": {
+        "name": "Backup noturno dos dados",
+        "description": "Faz backup das contas, dos contatos, das oportunidades e dos seus itens de linha de uma org, entre os backups que a página DataOps lista e restaura."
+      },
+      "devOnboarding": {
+        "name": "Chegada de um novo desenvolvedor",
+        "description": "Preenche uma nova sandbox de desenvolvedor com contas, contatos, oportunidades e casos vinculados e, depois, com leads, campanhas e atividades."
+      },
+      "releaseValidation": {
+        "name": "Validação de uma versão",
+        "description": "Lê o uso da API, o armazenamento e os trabalhos do Apex com falha do destino e, depois, compara o Apex, os fluxos, os componentes e os objetos com os da org de origem."
+      },
+      "massAnonymization": {
+        "name": "Anonimização em massa",
+        "description": "Mascara os dados pessoais de cada objeto que o modelo Sandbox Data Scrub indica, depois de tirar um snapshot de cada valor."
+      },
+      "checkedSync": {
+        "name": "Sync com verificação prévia",
+        "description": "Lê o uso da API e o armazenamento do destino e, depois, executa uma configuração do Sync salva na página Sync."
+      },
+      "schemaDrift": {
+        "name": "Detecção de diferenças de esquema",
+        "description": "Compara os objetos, campos, tipos de registro, regras de validação e layouts de duas orgs e mostra uma notificação quando diferem."
+      },
+      "apiLimits": {
+        "name": "Monitoramento dos limites da API",
+        "description": "Compara o uso da API com o limite diário: uma notificação acima de 60%, e a execução para acima de 80%."
+      },
+      "protectedWrite": {
+        "name": "Gravação protegida",
+        "description": "Tira um ponto de verificação do destino e, depois, executa uma configuração do Sync salva na página Sync: Retroceder…, na página Pontos de verificação, devolve a org ao ponto de verificação se a gravação deu errado."
+      }
+    },
+    "templateSteps": {
+      "anonymize": "Anonimizar os dados pessoais",
+      "seed": "Criar dados de teste",
+      "notify": "Mostrar uma notificação",
+      "backupAccounts": "Fazer backup das contas",
+      "backupOpportunities": "Fazer backup das oportunidades",
+      "seedCrm": "Criar os dados CRM iniciais",
+      "seedLeads": "Criar leads e atividades",
+      "precheck": "Verificações antes da implantação",
+      "compareMetadata": "Comparar os metadados",
+      "checkTarget": "Verificar o destino",
+      "sync": "Sincronizar os registros",
+      "compareSchemas": "Comparar os esquemas",
+      "anyDifference": "Alguma diferença",
+      "checkApi": "Verificar o uso da API",
+      "thresholds": "Avaliar os limites",
+      "checkpoint": "Tirar um ponto de verificação"
+    },
+    "templateSays": {
+      "refreshDone": "O processamento após a atualização da sandbox terminou.",
+      "backupDone": "O backup noturno terminou: a página DataOps o lista.",
+      "sandboxReady": "A sandbox de desenvolvedor está pronta.",
+      "maskingDone": "O mascaramento terminou: seu snapshot está na página DataOps.",
+      "syncDone": "A sincronização terminou: suas contagens estão no histórico de execuções.",
+      "driftFound": "A detecção de diferenças de esquema encontrou diferenças: o histórico de execuções traz as contagens.",
+      "apiUsed": "O uso da API passou de 60% do limite diário.",
+      "writeDone": "A gravação protegida terminou: Retroceder…, na página Pontos de verificação, a desfaz.",
+      "checkpointName": "Antes da gravação protegida {date}"
+    },
+    "templateCategories": {
+      "environment": "ambiente",
+      "migration": "migração",
+      "maintenance": "manutenção",
+      "compliance": "conformidade",
+      "monitoring": "monitoramento"
+    },
     "templateInstalled": "Modelo instalado como novo pipeline",
     "installFailed": "Não foi possível instalar o modelo",
     "marketplaceAuthor": "Autor",
@@ -6933,6 +7014,24 @@
       "whereObjects": "raízes de {{objects}} filtradas",
       "stratum": "{{object}} estratificado por {{field}}",
       "strataFields": "estratificado por {{fields}}"
+    },
+    "presets": {
+      "gdprDefault": {
+        "name": "GDPR — padrão",
+        "description": "Anonimiza e-mail, telefone, endereço postal e data de nascimento em Account, Contact e Lead. Uma base segura para qualquer sandbox de desenvolvimento CRM."
+      },
+      "gdprStrict": {
+        "name": "GDPR — estrito",
+        "description": "Tudo o que está em \"GDPR — padrão\", mais FirstName e LastName, fax, documentos oficiais e campos Description de texto livre. Para demonstrações externas ou auditorias de conformidade."
+      },
+      "healthcare": {
+        "name": "Saúde — PHI",
+        "description": "Anonimiza os dados de saúde (PHI) dos objetos padrão de seguros: identificadores de apólice e de ativo, e-mail, telefone, data de nascimento e endereço do contato. Para orgs de seguros e serviços de saúde."
+      },
+      "internalTest": {
+        "name": "Teste interno — mínimo",
+        "description": "Leve: só os identificadores diretos evidentes (e-mail, celular). Para quando a sandbox clonada fica na equipe e o risco com dados pessoais é baixo."
+      }
     }
   },
   "forgeRun": {
@@ -7307,6 +7406,11 @@
       "failedSkipped_other": "{{stage}}: {{formatted}} registros com falha, o objeto ignorado por inteiro",
       "skippedWhole": "Ignorado por inteiro"
     },
+    "nodeErrors": {
+      "countUnavailable": "Número de registros indisponível: {{why}}",
+      "describeUnavailable": "Descrição do objeto indisponível: {{why}}",
+      "noReason": "a org não disse por quê"
+    },
     "notesPanel": {
       "title": "Notas de execução",
       "hint": "Nenhuma destas notas é um registro com falha nem um objeto ignorado: cada uma diz o que a execução fez de outro modo, ou não conseguiu verificar — um campo de pesquisa deixado vazio porque seu registro não está no clone, registros que a plataforma grava ela mesma, uma verificação da org de destino que não pôde ser feita. Os totais e a trilha de auditoria não contam nenhuma delas como falha."
@@ -7437,6 +7541,12 @@
       "planLoading": "Gerando o plano de execução...",
       "wave": "Onda",
       "cycles": "Resoluções de ciclos",
+      "cycle": {
+        "lookup": "a referência de {{object}} a {{parent}}",
+        "unbreakable": "A execução não pode quebrar este ciclo: nenhuma ordem grava {{parents}} primeiro, e estas referências não podem ficar vazias: {{lookups}}. A org recusa {{children}}, e a execução pula o que depende deles.",
+        "filledIn": "Gravados nesta ordem; uma segunda passagem preenche depois o que a inserção deixa vazio: {{lookups}}.",
+        "leftEmpty": "Ficam vazias de vez, pois só uma inserção as preenche e nenhuma ordem grava {{parents}} primeiro: {{lookups}}."
+      },
       "fieldsAnonymized_one": "{{count}} campo anonimizado",
       "fieldsAnonymized_other": "{{count}} campos anonimizados",
       "fieldsScanned_one": "{{count}} campo analisado no total",
@@ -8780,8 +8890,7 @@
       "nodeLabel": "{{object}}: {{status}}. Gravados: {{success}} de {{total}}",
       "nodeFailed_one": "{{count}} registro com falha",
       "nodeFailed_other": "{{count}} registros com falha",
-      "nodeKeys": "Pressione Enter ou Espaço para ver os detalhes deste objeto e escolhê-lo para Ignorar. Esc desfaz a seleção.",
-      "minimap": "Minimapa"
+      "nodeKeys": "Pressione Enter ou Espaço para ver os detalhes deste objeto e escolhê-lo para Ignorar. Esc desfaz a seleção."
     },
     "control": {
       "title": "Painel de controle",
@@ -14001,7 +14110,7 @@
         "action": "Escolher os usuários"
       },
       "automation": {
-        "todo": "Rode um pipeline após cada atualização, a partir do modelo Sandbox Refresh Post-Processing.",
+        "todo": "Rode um pipeline após cada atualização, a partir do modelo \"Após atualizar uma sandbox\".",
         "done": "Um pipeline roda após cada atualização de {{alias}}.",
         "action": "Automatizar após cada atualização…"
       }
@@ -15375,5 +15484,15 @@
     "stops": "Esta ação pararia antes de devolver estes registros: não foi possível avisar sobre eles o mascaramento parado em {{org}}. {{reason}}. Depois, inicie-a de novo.",
     "failed": "O que isto faz a um mascaramento parado em {{org}} não foi lido por inteiro ({{reason}}). Podem voltar sem mascaramento mais registros do que o dito aqui: feche esta janela e abra-a de novo para ler.",
     "unanswered": "Não foi possível ler se um mascaramento parado em {{org}} havia mascarado estes registros ({{reason}}). Eles podem voltar sem mascaramento: feche esta janela e abra-a de novo para ler."
+  },
+  "graph": {
+    "edge": "De {{from}} para {{to}}",
+    "controls": "Controles do grafo",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "fitView": "Ajustar à tela",
+    "interactive": "Alternar a interatividade",
+    "minimap": "Minimapa",
+    "handle": "Ponto de conexão"
   }
 }

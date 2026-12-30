@@ -62,6 +62,7 @@ import {
   uiLocale,
 } from '../../utils/formatters';
 import { ForgeSaveTemplate } from './ForgeSaveTemplate';
+import { nodeErrorWords } from './forgePageWords';
 import { ForgeResultAsCode } from './ForgeResultAsCode';
 import { ForgeDecisionsResult } from './ForgeDecisionsResult';
 import { ForgeFilesResult } from './ForgeFilesResult';
@@ -547,7 +548,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     const byObject = new Map<string, string[]>();
     for (const row of rows) {
       const lines = [
-        ...(row.errors.length > 0 ? [row.errors.join(', ')] : []),
+        ...(row.errors.length > 0
+          ? [row.errors.map((error) => nodeErrorWords(t, error)).join(', ')]
+          : []),
         ...runFailuresOf(row.objectApiName, failures).map((part) => runFailureWords(t, part)),
       ];
       if (lines.length > 0) byObject.set(row.objectApiName, lines);

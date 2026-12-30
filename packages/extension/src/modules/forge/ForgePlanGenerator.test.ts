@@ -438,6 +438,10 @@ describe('ForgePlanGenerator', () => {
       expect(cycle.strategy).toBe('nullable_lookup');
       expect(cycle.description).toContain("Opportunity's lookup to Quote");
       expect(cycle.description).not.toContain("Quote's lookup to Opportunity");
+      // What the page says it from, in its own language.
+      expect(cycle.filledIn).toEqual([{ object: 'Opportunity', parent: 'Quote' }]);
+      expect(cycle).not.toHaveProperty('refused');
+      expect(cycle).not.toHaveProperty('leftEmpty');
     });
 
     it('says a cycle of required lookups cannot be broken', () => {
@@ -465,6 +469,7 @@ describe('ForgePlanGenerator', () => {
       expect(plan.cycleResolutions).toHaveLength(1);
       expect(plan.cycleResolutions[0].strategy).toBe('unbreakable');
       expect(plan.cycleResolutions[0].description).toContain('cannot break');
+      expect(plan.cycleResolutions[0].refused).toEqual([{ object: 'A', parent: 'B' }]);
     });
 
     it('names the lookups the write order leaves empty, in the order the objects are written', () => {
@@ -616,6 +621,8 @@ describe('ForgePlanGenerator', () => {
         "Written in this order, with A's lookup to B left empty for good: only an insert sets it, " +
           'and no order writes B first.',
       );
+      expect(cycle.leftEmpty).toEqual([{ object: 'A', parent: 'B' }]);
+      expect(cycle).not.toHaveProperty('filledIn');
     });
   });
 
@@ -669,6 +676,7 @@ describe('ForgePlanGenerator', () => {
           description:
             "Written in this order, with Account's lookup to Contact left empty at insert and " +
             'filled in by the second pass.',
+          filledIn: [{ object: 'Account', parent: 'Contact' }],
         },
       ]);
     });

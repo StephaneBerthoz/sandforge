@@ -4685,6 +4685,13 @@
       "otherObjectsUnread": "The other objects of this org that hold personal fields were not looked for ({{message}}): none of them is masked.",
       "noFigures": "the org gave no figure of its records"
     },
+    "shipped": {
+      "gdprStandard": "Standard GDPR compliance: anonymize personal data fields across common Salesforce objects.",
+      "ccpaCalifornia": "CCPA compliance: anonymize consumer personal information per California privacy regulations.",
+      "hipaaHealth": "HIPAA compliance: de-identify protected health information (PHI) in healthcare Salesforce orgs.",
+      "sandboxScrub": "General-purpose sandbox data scrubbing: mask all PII for safe development use.",
+      "gdprComplete": "GDPR Standard, plus the other personal fields of contacts, leads and cases: other phones, fax, birthdate, other address, coordinates, assistant, web requester, and descriptions redacted. Middle names, states and countries stay."
+    },
     "asCode": {
       "rulesFileNote": "The line reads the template's rules from {{file}}: write it with Export… beside the template. The resource carries the rules as a set of the file's masking, without any salt.",
       "automaticNote": "Recognized personal fields (automatic) draws its rules from the org at each run: the line asks for it with --anonymize-everything, and a resource of sandforge.yaml does not take it."
@@ -5166,6 +5173,80 @@
     "generatePipelinePrompt": "Describe the pipeline you want to create...",
     "marketplace": "Templates",
     "marketplaceStepsNote": "Backup, Checkpoint, Compare, Pre-Check, Notification, Delay, Condition, Approval, Sync, Seed, Anonymize and Rewind steps run in a pipeline; a Sync step runs a configuration you choose, saved on the Sync page, a Seed or an Anonymize step a template you choose, and a Rewind step once you confirm it. Restore and Delete write to an org, so they run only from their own pages: a template that holds one installs, but its pipeline does not start.",
+    "templates": {
+      "sandboxRefresh": {
+        "name": "Sandbox Refresh Post-Processing",
+        "description": "Automate post-refresh tasks: anonymize data and seed test records, then show a notification."
+      },
+      "nightlyBackup": {
+        "name": "Nightly Data Backup",
+        "description": "Back up the accounts, contacts, opportunities and their line items of an org, into the backups the DataOps page lists and restores."
+      },
+      "devOnboarding": {
+        "name": "New Developer Onboarding",
+        "description": "Fill a new developer sandbox with linked accounts, contacts, opportunities and cases, then leads, campaigns and activities."
+      },
+      "releaseValidation": {
+        "name": "Release Validation",
+        "description": "Read the target's API usage, storage and failed Apex jobs, then compare its Apex, flows, components and objects with the source org's."
+      },
+      "massAnonymization": {
+        "name": "Mass Anonymization",
+        "description": "Mask the personal data of every object the Sandbox Data Scrub template names, a snapshot of each value taken first."
+      },
+      "checkedSync": {
+        "name": "Checked Sync",
+        "description": "Read the target's API usage and storage, then run a Sync configuration saved on the Sync page."
+      },
+      "schemaDrift": {
+        "name": "Schema Drift Detection",
+        "description": "Compare the objects, fields, record types, validation rules and layouts of two orgs, and show a notification when they differ."
+      },
+      "apiLimits": {
+        "name": "API Limit Monitoring",
+        "description": "Check API usage against the daily limit: a notification past 60%, and the run stops past 80%."
+      },
+      "protectedWrite": {
+        "name": "Protected Write",
+        "description": "Take a checkpoint of the target, then run a Sync configuration saved on the Sync page: Rewind… on the Checkpoints page returns the org to the checkpoint if the write went wrong."
+      }
+    },
+    "templateSteps": {
+      "anonymize": "Anonymize PII",
+      "seed": "Seed Test Data",
+      "notify": "Show Notification",
+      "backupAccounts": "Backup Accounts",
+      "backupOpportunities": "Backup Opportunities",
+      "seedCrm": "Seed CRM Starter",
+      "seedLeads": "Seed Leads and Activities",
+      "precheck": "Pre-Deployment Checks",
+      "compareMetadata": "Compare Metadata",
+      "checkTarget": "Check the Target",
+      "sync": "Sync Records",
+      "compareSchemas": "Compare Schemas",
+      "anyDifference": "Any Difference",
+      "checkApi": "Check API Usage",
+      "thresholds": "Evaluate Thresholds",
+      "checkpoint": "Take a Checkpoint"
+    },
+    "templateSays": {
+      "refreshDone": "Sandbox post-processing finished.",
+      "backupDone": "The nightly backup finished: the DataOps page lists it.",
+      "sandboxReady": "The developer sandbox is provisioned.",
+      "maskingDone": "The masking finished: its snapshot is on the DataOps page.",
+      "syncDone": "The sync finished: its counts are in the run history.",
+      "driftFound": "Schema drift detection found differences: the run history lists the counts.",
+      "apiUsed": "API usage has passed 60% of the daily limit.",
+      "writeDone": "The protected write finished: Rewind… on the Checkpoints page undoes it.",
+      "checkpointName": "Before the protected write {date}"
+    },
+    "templateCategories": {
+      "environment": "environment",
+      "migration": "migration",
+      "maintenance": "maintenance",
+      "compliance": "compliance",
+      "monitoring": "monitoring"
+    },
     "templateInstalled": "Template installed as new pipeline",
     "installFailed": "Could not install the template",
     "marketplaceAuthor": "Author",
@@ -6933,6 +7014,24 @@
       "whereObjects": "the roots of {{objects}} filtered",
       "stratum": "{{object}} stratified by {{field}}",
       "strataFields": "stratified by {{fields}}"
+    },
+    "presets": {
+      "gdprDefault": {
+        "name": "GDPR — default",
+        "description": "Anonymize email, phone, postal address, and date of birth on Account/Contact/Lead. Safe baseline for any CRM dev sandbox."
+      },
+      "gdprStrict": {
+        "name": "GDPR — strict",
+        "description": "Everything in `GDPR default` plus FirstName/LastName, fax, government IDs, and free-text Description fields. Use for external demos or compliance audits."
+      },
+      "healthcare": {
+        "name": "Healthcare — PHI",
+        "description": "Anonymize PHI on the standard insurance objects — policy and asset identifiers, contact email, phone, birthdate and address. Use on insurance / health-services orgs."
+      },
+      "internalTest": {
+        "name": "Internal test — minimal",
+        "description": "Lightweight: only obvious direct identifiers (email, mobile). Use when sharing the cloned sandbox stays inside the team and PII risk is low."
+      }
     }
   },
   "forgeRun": {
@@ -7307,6 +7406,11 @@
       "failedSkipped_other": "{{stage}}: {{formatted}} records failed, the object skipped whole",
       "skippedWhole": "Skipped whole"
     },
+    "nodeErrors": {
+      "countUnavailable": "Record count unavailable: {{why}}",
+      "describeUnavailable": "Describe unavailable: {{why}}",
+      "noReason": "the org gave no reason"
+    },
     "notesPanel": {
       "title": "Execution notes",
       "hint": "None of these is a failed record or a skipped object: each says what the run did differently, or could not check — a lookup left empty because its record is not in the clone, records the platform writes itself, a check of the target org that could not be made. The totals and the audit trail count none of them as a failure."
@@ -7437,6 +7541,12 @@
       "planLoading": "Generating execution plan...",
       "wave": "Wave",
       "cycles": "Cycle Resolutions",
+      "cycle": {
+        "lookup": "the lookup of {{object}} to {{parent}}",
+        "unbreakable": "The run cannot break this cycle, for no order writes {{parents}} first and these lookups may not be left empty: {{lookups}}. The org refuses {{children}}, and the run skips what needs them.",
+        "filledIn": "Written in this order, then a second pass fills in what the insert leaves empty: {{lookups}}.",
+        "leftEmpty": "Left empty for good, as only an insert sets them and no order writes {{parents}} first: {{lookups}}."
+      },
       "fieldsAnonymized_one": "{{count}} field anonymized",
       "fieldsAnonymized_other": "{{count}} fields anonymized",
       "fieldsScanned_one": "{{count}} field scanned in all",
@@ -8780,8 +8890,7 @@
       "nodeLabel": "{{object}}: {{status}}. Written: {{success}} of {{total}}",
       "nodeFailed_one": "{{count}} record failed",
       "nodeFailed_other": "{{count}} records failed",
-      "nodeKeys": "Press Enter or Space to show this object's details and pick it for Skip. Escape lets it go.",
-      "minimap": "Minimap"
+      "nodeKeys": "Press Enter or Space to show this object's details and pick it for Skip. Escape lets it go."
     },
     "control": {
       "title": "Control Panel",
@@ -15375,5 +15484,15 @@
     "stops": "This would stop before it puts these records back: a masking left stopped on {{org}} could not be told of them. {{reason}}. Then start this again.",
     "failed": "What this does to a masking left stopped on {{org}} was not read whole ({{reason}}). More records may come back in clear than said here: close this and open it again to read it.",
     "unanswered": "Whether a masking left stopped on {{org}} had masked these records could not be read ({{reason}}). They may come back in clear: close this and open it again to read it."
+  },
+  "graph": {
+    "edge": "From {{from}} to {{to}}",
+    "controls": "Graph controls",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitView": "Fit to view",
+    "interactive": "Toggle interactivity",
+    "minimap": "Minimap",
+    "handle": "Connection point"
   }
 }

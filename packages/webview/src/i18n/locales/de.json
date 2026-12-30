@@ -4685,6 +4685,13 @@
       "otherObjectsUnread": "Die anderen Objekte dieser Org mit personenbezogenen Feldern wurden nicht gesucht ({{message}}): Keines davon wird maskiert.",
       "noFigures": "die Org hat keine Zahlen zu ihren Datensätzen angegeben"
     },
+    "shipped": {
+      "gdprStandard": "Standardmäßige DSGVO-Konformität: anonymisiert die Felder mit personenbezogenen Daten der gängigen Salesforce-Objekte.",
+      "ccpaCalifornia": "CCPA-Konformität: anonymisiert personenbezogene Verbraucherdaten nach den kalifornischen Datenschutzvorschriften.",
+      "hipaaHealth": "HIPAA-Konformität: anonymisiert geschützte Gesundheitsdaten (PHI) in Salesforce-Orgs des Gesundheitswesens.",
+      "sandboxScrub": "Allgemeine Bereinigung der Sandbox-Daten: maskiert die personenbezogenen Daten der genannten Felder für eine sichere Entwicklung.",
+      "gdprComplete": "GDPR Standard und dazu die übrigen persönlichen Felder von Kontakten, Leads und Kundenvorgängen: weitere Telefonnummern, Fax, Geburtsdatum, weitere Adresse, Koordinaten, Assistenz, Webanfragende und geschwärzte Beschreibungen. Zweite Vornamen, Bundesländer und Länder bleiben."
+    },
     "asCode": {
       "rulesFileNote": "Die Zeile liest die Regeln der Vorlage aus {{file}}: Schreiben Sie diese Datei mit „Exportieren…“ neben der Vorlage. Die Ressource trägt die Regeln als Satz des masking der Datei, ohne jedes Salt.",
       "automaticNote": "„Erkannte personenbezogene Felder (automatisch)“ zieht seine Regeln bei jedem Lauf aus der Org: Die Zeile verlangt es mit --anonymize-everything, und eine Ressource der sandforge.yaml nimmt es nicht."
@@ -5166,6 +5173,80 @@
     "generatePipelinePrompt": "Beschreiben Sie die Pipeline, die Sie erstellen möchten...",
     "marketplace": "Vorlagen",
     "marketplaceStepsNote": "Sicherungs-, Prüfpunkt-, Vergleichs-, Vorabprüfungs-, Benachrichtigungs-, Verzögerungs-, Bedingungs-, Genehmigungs-, Sync-, Seed-, Anonymisierungs- und Zurücksetzen-Schritte laufen in einer Pipeline; ein Sync-Schritt führt eine von Ihnen gewählte, auf der Sync-Seite gespeicherte Konfiguration aus, ein Seed- oder Anonymisierungs-Schritt eine von Ihnen gewählte Vorlage und ein Zurücksetzen-Schritt, sobald Sie ihn bestätigt haben. Wiederherstellung und Löschung schreiben in eine Org und laufen deshalb nur auf ihrer eigenen Seite: Eine Vorlage, die einen davon enthält, wird installiert, aber ihre Pipeline startet nicht.",
+    "templates": {
+      "sandboxRefresh": {
+        "name": "Nach der Sandbox-Aktualisierung",
+        "description": "Automatisiert die Aufgaben nach einer Aktualisierung: anonymisiert die Daten, erstellt Testdatensätze und zeigt dann eine Benachrichtigung."
+      },
+      "nightlyBackup": {
+        "name": "Nächtliche Datensicherung",
+        "description": "Sichert Accounts, Kontakte, Opportunities und deren Produktpositionen einer Org in die Sicherungen, die die DataOps-Seite auflistet und wiederherstellt."
+      },
+      "devOnboarding": {
+        "name": "Einstieg für neue Entwickler",
+        "description": "Füllt eine neue Entwickler-Sandbox mit verknüpften Accounts, Kontakten, Opportunities und Kundenvorgängen, dann mit Leads, Kampagnen und Aktivitäten."
+      },
+      "releaseValidation": {
+        "name": "Prüfung vor einem Release",
+        "description": "Liest API-Nutzung, Speicher und fehlgeschlagene Apex-Jobs der Ziel-Org und vergleicht dann ihr Apex, ihre Flows, Komponenten und Objekte mit denen der Quell-Org."
+      },
+      "massAnonymization": {
+        "name": "Massenanonymisierung",
+        "description": "Maskiert die personenbezogenen Daten jedes Objekts, das die Vorlage „Sandbox Data Scrub“ nennt, nachdem ein Snapshot jedes Werts erstellt wurde."
+      },
+      "checkedSync": {
+        "name": "Sync nach Prüfung",
+        "description": "Liest API-Nutzung und Speicher der Ziel-Org und führt dann eine auf der Sync-Seite gespeicherte Sync-Konfiguration aus."
+      },
+      "schemaDrift": {
+        "name": "Erkennung von Schemaabweichungen",
+        "description": "Vergleicht Objekte, Felder, Datensatztypen, Validierungsregeln und Layouts zweier Orgs und zeigt eine Benachrichtigung, wenn sie sich unterscheiden."
+      },
+      "apiLimits": {
+        "name": "Überwachung der API-Limits",
+        "description": "Prüft die API-Nutzung gegen das Tageslimit: eine Benachrichtigung ab 60 %, und die Ausführung stoppt ab 80 %."
+      },
+      "protectedWrite": {
+        "name": "Geschützter Schreibvorgang",
+        "description": "Erstellt einen Prüfpunkt der Ziel-Org und führt dann eine auf der Sync-Seite gespeicherte Sync-Konfiguration aus: „Zurücksetzen…“ auf der Seite „Prüfpunkte“ bringt die Org auf den Prüfpunkt zurück, wenn der Schreibvorgang misslang."
+      }
+    },
+    "templateSteps": {
+      "anonymize": "Personenbezogene Daten anonymisieren",
+      "seed": "Testdaten erstellen",
+      "notify": "Benachrichtigung anzeigen",
+      "backupAccounts": "Accounts sichern",
+      "backupOpportunities": "Opportunities sichern",
+      "seedCrm": "CRM-Startdaten erstellen",
+      "seedLeads": "Leads und Aktivitäten erstellen",
+      "precheck": "Prüfungen vor der Bereitstellung",
+      "compareMetadata": "Metadaten vergleichen",
+      "checkTarget": "Ziel-Org prüfen",
+      "sync": "Datensätze synchronisieren",
+      "compareSchemas": "Schemas vergleichen",
+      "anyDifference": "Mindestens ein Unterschied",
+      "checkApi": "API-Nutzung prüfen",
+      "thresholds": "Schwellenwerte auswerten",
+      "checkpoint": "Prüfpunkt erstellen"
+    },
+    "templateSays": {
+      "refreshDone": "Die Nachbearbeitung der Sandbox ist abgeschlossen.",
+      "backupDone": "Die nächtliche Sicherung ist abgeschlossen: Die DataOps-Seite listet sie auf.",
+      "sandboxReady": "Die Entwickler-Sandbox ist bereit.",
+      "maskingDone": "Die Maskierung ist abgeschlossen: Ihr Snapshot steht auf der DataOps-Seite.",
+      "syncDone": "Der Sync ist abgeschlossen: Seine Zahlen stehen im Ausführungsverlauf.",
+      "driftFound": "Die Schemaprüfung hat Unterschiede gefunden: Der Ausführungsverlauf nennt die Zahlen.",
+      "apiUsed": "Die API-Nutzung hat 60 % des Tageslimits überschritten.",
+      "writeDone": "Der geschützte Schreibvorgang ist abgeschlossen: „Zurücksetzen…“ auf der Seite „Prüfpunkte“ macht ihn rückgängig.",
+      "checkpointName": "Vor dem geschützten Schreibvorgang {date}"
+    },
+    "templateCategories": {
+      "environment": "Umgebung",
+      "migration": "Migration",
+      "maintenance": "Wartung",
+      "compliance": "Compliance",
+      "monitoring": "Überwachung"
+    },
     "templateInstalled": "Vorlage als neue Pipeline installiert",
     "installFailed": "Vorlage konnte nicht installiert werden",
     "marketplaceAuthor": "Autor",
@@ -6933,6 +7014,24 @@
       "whereObjects": "Wurzeln von {{objects}} gefiltert",
       "stratum": "{{object}} nach {{field}} geschichtet",
       "strataFields": "geschichtet nach {{fields}}"
+    },
+    "presets": {
+      "gdprDefault": {
+        "name": "DSGVO — Standard",
+        "description": "Anonymisiert E-Mail, Telefon, Postadresse und Geburtsdatum auf Account, Contact und Lead. Eine sichere Grundlage für jede CRM-Entwicklungs-Sandbox."
+      },
+      "gdprStrict": {
+        "name": "DSGVO — streng",
+        "description": "Alles aus „DSGVO — Standard“ und dazu FirstName und LastName, Fax, amtliche Kennungen und Freitextfelder Description. Für externe Demos oder Compliance-Prüfungen."
+      },
+      "healthcare": {
+        "name": "Gesundheitswesen — PHI",
+        "description": "Anonymisiert Gesundheitsdaten (PHI) auf den Standardobjekten für Versicherungen: Policen- und Asset-Kennungen, E-Mail, Telefon, Geburtsdatum und Adresse des Kontakts. Für Orgs von Versicherungen und Gesundheitsdiensten."
+      },
+      "internalTest": {
+        "name": "Interner Test — minimal",
+        "description": "Schlank: nur offensichtliche direkte Kennungen (E-Mail, Mobiltelefon). Wenn die geklonte Sandbox im Team bleibt und das Risiko für personenbezogene Daten gering ist."
+      }
     }
   },
   "forgeRun": {
@@ -7307,6 +7406,11 @@
       "failedSkipped_other": "{{stage}}: {{formatted}} Datensätze fehlgeschlagen, das Objekt ganz übersprungen",
       "skippedWhole": "Ganz übersprungen"
     },
+    "nodeErrors": {
+      "countUnavailable": "Anzahl der Datensätze nicht verfügbar: {{why}}",
+      "describeUnavailable": "Objektbeschreibung nicht verfügbar: {{why}}",
+      "noReason": "die Org nannte keinen Grund"
+    },
     "notesPanel": {
       "title": "Ausführungshinweise",
       "hint": "Keiner dieser Hinweise ist ein fehlgeschlagener Datensatz oder ein übersprungenes Objekt: Jeder sagt, was der Lauf anders gemacht hat oder nicht prüfen konnte — ein Nachschlagefeld, das leer blieb, weil sein Datensatz nicht im Klon ist, Datensätze, die die Plattform selbst schreibt, eine Prüfung der Ziel-Org, die nicht möglich war. Die Summen und das Audit-Protokoll zählen keinen davon als Fehler."
@@ -7437,6 +7541,12 @@
       "planLoading": "Ausführungsplan wird erstellt...",
       "wave": "Welle",
       "cycles": "Zyklusauflösungen",
+      "cycle": {
+        "lookup": "die Referenz von {{object}} auf {{parent}}",
+        "unbreakable": "Die Ausführung kann diesen Zyklus nicht auflösen: Keine Reihenfolge schreibt {{parents}} zuerst, und diese Referenzen dürfen nicht leer bleiben: {{lookups}}. Die Org lehnt {{children}} ab, und die Ausführung überspringt, was davon abhängt.",
+        "filledIn": "In dieser Reihenfolge geschrieben; ein zweiter Durchgang füllt dann, was beim Einfügen leer bleibt: {{lookups}}.",
+        "leftEmpty": "Bleiben endgültig leer, da nur ein Einfügen sie setzt und keine Reihenfolge {{parents}} zuerst schreibt: {{lookups}}."
+      },
       "fieldsAnonymized_one": "{{count}} Feld anonymisiert",
       "fieldsAnonymized_other": "{{count}} Felder anonymisiert",
       "fieldsScanned_one": "{{count}} Feld insgesamt geprüft",
@@ -8780,8 +8890,7 @@
       "nodeLabel": "{{object}}: {{status}}. Geschrieben: {{success}} von {{total}}",
       "nodeFailed_one": "{{count}} Datensatz fehlgeschlagen",
       "nodeFailed_other": "{{count}} Datensätze fehlgeschlagen",
-      "nodeKeys": "Drücken Sie die Eingabe- oder Leertaste, um die Details dieses Objekts anzuzeigen und es zum Überspringen auszuwählen. Esc hebt die Auswahl auf.",
-      "minimap": "Minimap"
+      "nodeKeys": "Drücken Sie die Eingabe- oder Leertaste, um die Details dieses Objekts anzuzeigen und es zum Überspringen auszuwählen. Esc hebt die Auswahl auf."
     },
     "control": {
       "title": "Steuerung",
@@ -14001,7 +14110,7 @@
         "action": "Benutzer auswählen"
       },
       "automation": {
-        "todo": "Lassen Sie nach jeder Aktualisierung eine Pipeline laufen, aus der Vorlage Sandbox Refresh Post-Processing.",
+        "todo": "Lassen Sie nach jeder Aktualisierung eine Pipeline laufen, aus der Vorlage „Nach der Sandbox-Aktualisierung“.",
         "done": "Nach jeder Aktualisierung von {{alias}} läuft eine Pipeline.",
         "action": "Nach jeder Aktualisierung automatisieren…"
       }
@@ -15375,5 +15484,15 @@
     "stops": "Dieser Vorgang würde anhalten, bevor er diese Datensätze zurückschreibt: Eine in {{org}} angehaltene Maskierung konnte nicht darüber informiert werden. {{reason}}. Starten Sie ihn danach erneut.",
     "failed": "Was dies mit einer in {{org}} angehaltenen Maskierung macht, wurde nicht vollständig gelesen ({{reason}}). Es können mehr Datensätze im Klartext zurückkommen als hier angegeben: Schließen Sie dieses Fenster und öffnen Sie es erneut, um es zu lesen.",
     "unanswered": "Ob eine in {{org}} angehaltene Maskierung diese Datensätze maskiert hatte, konnte nicht gelesen werden ({{reason}}). Sie können im Klartext zurückkommen: Schließen Sie dieses Fenster und öffnen Sie es erneut, um es zu lesen."
+  },
+  "graph": {
+    "edge": "Von {{from}} nach {{to}}",
+    "controls": "Steuerung des Graphen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "fitView": "An Ansicht anpassen",
+    "interactive": "Interaktivität umschalten",
+    "minimap": "Minimap",
+    "handle": "Verbindungspunkt"
   }
 }

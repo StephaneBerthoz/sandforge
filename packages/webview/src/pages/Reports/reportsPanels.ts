@@ -1,3 +1,4 @@
+import { withEnglish } from '../../i18n/englishNamespaces';
 import { lazyPart } from '../../utils/loadOnce';
 
 /*
@@ -10,5 +11,7 @@ import { lazyPart } from '../../utils/loadOnce';
 
 /** The Lineage tab's graph. */
 export const LineageGraph = lazyPart(() =>
-  import('./LineageGraph').then((module) => ({ default: module.LineageGraph })),
+  withEnglish(() => import('./LineageGraph'), ['graph'])().then((module) => ({
+    default: module.LineageGraph,
+  })),
 );

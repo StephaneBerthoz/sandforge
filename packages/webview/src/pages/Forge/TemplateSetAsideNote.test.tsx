@@ -29,7 +29,7 @@ describe('TemplateSetAsideNote', () => {
   });
 
   it('names the preset picked on Review of a run that did not anonymize everything', () => {
-    useForgeStore.setState({ presetSetAside: 'GDPR — default' });
+    useForgeStore.setState({ presetSetAside: 'preset:gdpr-default' });
     render(<TemplateSetAsideNote />);
 
     expect(screen.getByTestId('forge-template-set-aside').textContent).toBe(

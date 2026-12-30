@@ -673,7 +673,7 @@ export interface ForgeState {
   templateSetAside: string | null;
   /** The name of the template whose lists that run set aside for naming no field at all, null when none. */
   templateNamedNone: string | null;
-  /** The preset picked on Review of another run that the run of this graph set aside, null when none. */
+  /** The id of the preset picked on Review of another run that the run of this graph set aside, null when none. */
   presetSetAside: string | null;
   /**
    * The personal fields left as they are of the graph of a past run taken

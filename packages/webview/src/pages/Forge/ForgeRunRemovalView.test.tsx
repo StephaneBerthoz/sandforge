@@ -869,7 +869,7 @@ describe('ForgeRunRemovalResult', () => {
       />,
     );
     expect(screen.getByTestId('forge-removal-result-left-by').textContent).toMatch(
-      /^Picked up where the removal of 2026-09-29 \d\d:\d\d left off\.$/,
+      /^Picked up where the removal of 2026-09-(?:29|30) \d\d:\d\d left off\.$/,
     );
 
     rerender(

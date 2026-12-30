@@ -4,10 +4,13 @@ import { cn } from '../../theme';
 import { PartBoundary } from '../ui/PartBoundary';
 import { PartSuspense } from '../ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
+import { withEnglish } from '../../i18n/englishNamespaces';
 
 /** The live graph's module: React Flow and its layout (dagre). */
 const LoadedLiveGraph = lazyPart(() =>
-  import('./LiveGraph').then((module) => ({ default: module.LiveGraph })),
+  withEnglish(() => import('./LiveGraph'), ['graph'])().then((module) => ({
+    default: module.LiveGraph,
+  })),
 );
 
 /**

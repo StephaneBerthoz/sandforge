@@ -47,6 +47,7 @@ import {
 } from './stepRunnability';
 import { loadedStepRules, stepRules, useStepRulesWhen, whenStepRules } from './stepRulesLoader';
 import { newStepName } from './stepTypeLabel';
+import { templateInPageWords } from './pipelineTemplateWords';
 import { whenStepText } from './stepWordsLoader';
 import type { BlockedStep, StepPlace, TemplateStepInfo } from './stepRunnability';
 import type { TriggerSandbox } from './TriggerConfigPanel';
@@ -1339,7 +1340,13 @@ export function useAutomationPageData(): AutomationPageData {
       });
       return;
     }
-    setPipeline(toPipelineDefinition(installed.pipeline, t('automation.newPipeline')).pipeline);
+    const { id } = installed.pipeline;
+    const said = templateInPageWords(
+      t,
+      typeof id === 'string' ? id : undefined,
+      installed.pipeline,
+    );
+    setPipeline(toPipelineDefinition(said, t('automation.newPipeline')).pipeline);
     setActiveTab('canvas');
     addNotification({
       level: 'success',
@@ -1698,7 +1705,9 @@ export function useAutomationPageData(): AutomationPageData {
     savingPipeline: saveMutation.loading,
     marketplaceLoading: marketplaceList.loading || templatesHeld,
     marketplaceError: marketplaceList.error,
-    marketplaceTemplates: templatesHeld ? [] : templates,
+    marketplaceTemplates: templatesHeld
+      ? []
+      : templates.map((tpl) => templateInPageWords(t, tpl.id, tpl)),
     pipelineGen,
     draftSuggestions: draft && draft.pipelineId === pipeline?.id ? draft.suggestions : [],
     stepCount,

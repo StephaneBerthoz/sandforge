@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ListedAnonymizationTemplate } from '@sandforge/shared';
 
@@ -15,7 +17,7 @@ const template = (over: Partial<ListedAnonymizationTemplate>): ListedAnonymizati
 });
 
 describe('inPageWords', () => {
-  it('names the automatic template in the language of the panel, and no other', async () => {
+  it('describes a template that ships in the language of the panel, and names the automatic one in it', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
@@ -24,7 +26,7 @@ describe('inPageWords', () => {
         template({ id: 'tpl-auto-personal', name: 'From the host', automatic: true }),
       ]);
 
-      expect(standard).toEqual(template({}));
+      expect(standard).toEqual(template({ description: fr.dataops.shipped.gdprStandard }));
       expect(automatic.id).toBe('tpl-auto-personal');
       expect(automatic.name).toBe('Champs personnels reconnus (automatique)');
       expect(automatic.description).toContain(
@@ -32,6 +34,29 @@ describe('inPageWords', () => {
       );
     } finally {
       await i18n.changeLanguage('en');
+    }
+  });
+
+  it('keeps the words of a template saved under an id that ships', () => {
+    const saved = template({ saved: true });
+    expect(inPageWords(i18n.t, [saved])).toEqual([saved]);
+  });
+
+  it('describes every template that ships, in English word for word', () => {
+    const shipped = readFileSync(
+      join(__dirname, '../../../../extension/src/bridge/templates/anonymizationTemplates.ts'),
+      'utf8',
+    );
+    const ids = [...shipped.matchAll(/^ {4}id: '([^']+)'/gm)].map(([, id]) => id);
+    expect(ids.length).toBeGreaterThan(4);
+    // The source joins a long description over two lines.
+    const joined = shipped.replace(/' \+\n\s*'/g, '');
+    for (const listed of inPageWords(
+      i18n.t,
+      ids.map((id) => template({ id, description: '' })),
+    )) {
+      expect(listed.description).not.toBe('');
+      expect(joined).toContain(`'${listed.description}'`);
     }
   });
 });
