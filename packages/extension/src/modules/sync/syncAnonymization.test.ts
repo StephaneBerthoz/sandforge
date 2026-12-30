@@ -218,7 +218,14 @@ describe('syncTreatmentOf', () => {
     expect(syncTreatmentOf('Contact', { name: 'MailingPostalCode', type: 'string' })).toEqual({
       generator: 'postalCodeGeneralize',
     });
-    for (const name of ['Code_Postal__c', 'CodePostal__c', 'Code_Postal_Facturation__c']) {
+    for (const name of [
+      'Code_Postal__c',
+      'CodePostal__c',
+      'Code_Postal_Facturation__c',
+      'PLZ__c',
+      'CAP__c',
+      'CEP_Entrega__c',
+    ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'postalCodeGeneralize',
       });
@@ -228,6 +235,8 @@ describe('syncTreatmentOf', () => {
     });
     expect(syncTreatmentOf('Contact', { name: 'MailingStreet', type: 'textarea' })).toBe('empty');
     expect(syncTreatmentOf('Contact', { name: 'MailingCity', type: 'string' })).toBe('empty');
+    expect(syncTreatmentOf('Contact', { name: 'PLZ_Ort__c', type: 'string' })).toBe('empty');
+    expect(syncTreatmentOf('Contact', { name: 'Indirizzo__c', type: 'string' })).toBe('empty');
     expect(syncTreatmentOf('Contact', { name: 'MailingCountryCode', type: 'picklist' })).toBe(
       'empty',
     );

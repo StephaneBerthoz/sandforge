@@ -863,6 +863,46 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     );
   });
 
+  it('takes out of the text a town named in German beside a street, and leaves the place of an event', () => {
+    const anonymized = (fields: Record<string, string>): unknown => {
+      const sourceId = to18('003A000000vvvvV');
+      const frozen = anonymizer.anonymize({
+        extracted: {
+          ...makeExtracted(),
+          objects: [
+            {
+              objectApiName: 'Besuch__c',
+              records: [{ referenceId: 'Besuch__c-000001', sourceId, fields }],
+            },
+          ],
+        },
+        rules: parsePseudonymRules({
+          rulesVersion: '1.0.0',
+          rules: {
+            'Besuch__c.Strasse__c': { generator: 'clear' },
+            'Besuch__c.Ort__c': { generator: 'clear' },
+            'Besuch__c.Raum__c': { generator: 'clear' },
+            'Besuch__c.Notiz__c': { generator: 'redact' },
+          },
+        }),
+        pseudonymizer,
+        datasetVersion: '1.0.0',
+      });
+      return frozen.objects[0].records[0].fields.Notiz__c;
+    };
+
+    expect(
+      anonymized({
+        Strasse__c: 'Lindenallee 4',
+        Ort__c: 'Wuppertal',
+        Notiz__c: 'Wohnt in Wuppertal, Lindenallee 4.',
+      }),
+    ).toBe('Wohnt in [REDACTED], [REDACTED].');
+    expect(
+      anonymized({ Raum__c: 'Aula', Ort__c: 'Wuppertal', Notiz__c: 'Treffen in Wuppertal.' }),
+    ).toBe('Treffen in Wuppertal.');
+  });
+
   it('takes out of the text the values of the fields the org classifies or the detector names, each as its field became', () => {
     // A loyalty code the org classifies and a passport number the detector
     // names, both cleared, and repeated by the description: the code is no

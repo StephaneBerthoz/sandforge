@@ -20,6 +20,7 @@ import {
   everythingEmpties,
   everythingKindOf,
   isPersonalNumber,
+  NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
@@ -125,7 +126,9 @@ export function writtenMethodOf(
   const category = anonymizer.categoryOf(node.objectApiName, field, everything);
   const usual = anonymizer.getDefaultMethod(category);
   const chosen = methods[category] ?? usual;
-  const kind = everything ? everythingKindOf(node.objectApiName, field) : undefined;
+  const kind = everything
+    ? everythingKindOf(node.objectApiName, field, NAMED_BY_A_RULE)
+    : undefined;
   if (kind === 'free_text') return { method: 'redact', userOverridden: false };
   // Written as a made-up number, whichever method but emptying was chosen.
   if (isPersonalNumber(kind) && chosen !== 'nullify') {

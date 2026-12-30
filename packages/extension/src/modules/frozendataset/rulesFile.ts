@@ -22,7 +22,7 @@ import {
   heldToAccountKind,
 } from '../../core/common/platformRecords.js';
 import { contactPointOf, type PIIDetector } from '../../core/precheck/PIIDetector.js';
-import { everythingKindOf, isPersonalNumber } from '../dataops/everyPersonalField.js';
+import { everythingKindOf, isPersonalNumber, READ_ALONE } from '../dataops/everyPersonalField.js';
 import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
 import { PSEUDONYM_GENERATORS, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { holdsSchemaWords, reachesSomeone, wordKey, wordsOfPicklist } from './schemaWords.js';
@@ -469,7 +469,7 @@ export function withSchemaDefaults(
       const key = `${objectApiName}.${field.name}`;
       if (isCheckbox(field) ? untickedCheckbox(field) : named.has(field.name)) {
         personal.add(key);
-      } else if (isPersonalNumber(everythingKindOf(objectApiName, field))) {
+      } else if (isPersonalNumber(everythingKindOf(objectApiName, field, READ_ALONE))) {
         personal.add(key);
       } else if (holdsSchemaWords(field)) {
         if (contactPointOf(field.name, field.type) !== undefined) personal.add(key);

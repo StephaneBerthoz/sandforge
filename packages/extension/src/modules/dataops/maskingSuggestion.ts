@@ -49,6 +49,7 @@ import type { SuggestedMaskingRule } from '@sandforge/shared';
 
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
+import { namesAPostalCode, namesAProvince } from './addressWords.js';
 import { HASH_LENGTH } from './methodsThatDo.js';
 import { ONE_LINE_PATTERN, isOneLine } from './oneLineTextsInPlace.js';
 import type { PersonalDataField } from './personalDataFields.js';
@@ -186,13 +187,18 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
   if (type === 'boolean') return { ruleType: 'nullify' };
   if (!TEXT_TYPES.has(type)) return undefined;
 
-  if (isPostalCode(words)) {
+  // A word of another language says a postal code or a province in a field
+  // named for an address: `CAP__c` is a cap elsewhere.
+  const inAnAddress = ADDRESS.has(pattern);
+  if (isPostalCode(words) || (inAnAddress && namesAPostalCode(field.name))) {
     return {
       ruleType: 'truncate',
       config: { truncateLength: POSTAL_CODE_KEPT, truncateKeep: 'first' },
     };
   }
-  if (isStateOrCountry(words)) return emptied ?? fakeOrMask(length);
+  if (isStateOrCountry(words) || (inAnAddress && namesAProvince(field.name))) {
+    return emptied ?? fakeOrMask(length);
+  }
 
   if (COMPANY_TRACES.has(pattern)) return emptied ?? fakeOrMask(length);
 

@@ -28,7 +28,7 @@
 import { aloneKeyOf, lastKeyOf, lastKeysOfWhole, PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
 import { nameKeyOf } from '../dataops/runFullNames.js';
 import { saysACompany } from '../dataops/companyShortNames.js';
-import { everythingKindOf } from '../dataops/everyPersonalField.js';
+import { everythingKindOf, READ_ALONE } from '../dataops/everyPersonalField.js';
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { halfNamesIn, isLeft } from '../dataops/halfNames.js';
@@ -182,7 +182,8 @@ function companyFieldOf(
   const fields = Object.keys(row);
   return (
     fields.find(
-      (name) => everythingKindOf(objectApiName, { name, type: 'string' }) === 'company_name',
+      (name) =>
+        everythingKindOf(objectApiName, { name, type: 'string' }, READ_ALONE) === 'company_name',
     ) ?? fields.find((name) => resolveGenerator(rules, objectApiName, name) === 'companyName')
   );
 }

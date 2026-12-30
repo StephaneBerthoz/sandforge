@@ -311,6 +311,10 @@ describe('draftRules', () => {
             field('Adresse__c', 'textarea', { label: 'Adresse' }),
             field('Zip__c', 'string', { label: 'Zip' }),
             field('Code_Postal__c', 'string', { label: 'Code postal' }),
+            field('Strasse__c', 'string', { label: 'Strasse' }),
+            field('PLZ__c', 'string', { label: 'PLZ' }),
+            field('Ort__c', 'string', { label: 'Ort' }),
+            field('Ort_der_Messe__c', 'string', { label: 'Ort der Messe' }),
             field('Date_Naissance__c', 'date', { label: 'Date de naissance' }),
             field('Department', 'string'),
           ],
@@ -346,7 +350,10 @@ describe('draftRules', () => {
     expect(ruleOf('Contact.Street__c')).toEqual({ generator: 'clear', basis: 'address' });
     expect(ruleOf('Contact.Ville__c')).toEqual({ generator: 'clear', basis: 'address' });
     expect(ruleOf('Contact.Adresse__c')).toEqual({ generator: 'clear', basis: 'address' });
-    for (const key of ['Contact.Zip__c', 'Contact.Code_Postal__c']) {
+    expect(ruleOf('Contact.Strasse__c')).toEqual({ generator: 'clear', basis: 'address' });
+    expect(ruleOf('Contact.Ort__c')).toEqual({ generator: 'clear', basis: 'address' });
+    expect(ruleOf('Contact.Ort_der_Messe__c')).toEqual({ generator: 'redact', basis: 'text' });
+    for (const key of ['Contact.Zip__c', 'Contact.Code_Postal__c', 'Contact.PLZ__c']) {
       expect(ruleOf(key), key).toEqual({ generator: 'postalCodeGeneralize', basis: 'address' });
     }
     expect(ruleOf('Contact.Date_Naissance__c')).toEqual({
@@ -367,7 +374,10 @@ describe('draftRules', () => {
       'Contact.AssistantName',
       'Contact.Code_Postal__c',
       'Contact.Date_Naissance__c',
+      'Contact.Ort__c',
+      'Contact.PLZ__c',
       'Contact.Spouse_Name__c',
+      'Contact.Strasse__c',
       'Contact.Street__c',
       'Contact.Suffix',
       'Contact.Ville__c',

@@ -28,7 +28,12 @@
 
 import { ACCOUNT, CONTACT, isPersonAccountField } from '../../core/common/platformRecords.js';
 import type { DescribedField } from './DataQualityScanner.js';
-import { isAddressPartNamed, saysWhatItIsAbout, shortTextsOf } from './everyPersonalField.js';
+import {
+  isAddressPartNamed,
+  NAMED_BY_A_RULE,
+  saysWhatItIsAbout,
+  shortTextsOf,
+} from './everyPersonalField.js';
 import { contactFieldHeldIn } from './personAccountMasking.js';
 import type { PersonalDataField } from './personalDataFields.js';
 
@@ -152,5 +157,5 @@ export function readsAsOneLine(rule: {
  * "Nice to meet you" for the record's.
  */
 export function isLookedForInOneLine(fieldApiName: string | undefined): boolean {
-  return fieldApiName === undefined || !isAddressPartNamed(fieldApiName);
+  return fieldApiName === undefined || !isAddressPartNamed(fieldApiName, 'string', NAMED_BY_A_RULE);
 }

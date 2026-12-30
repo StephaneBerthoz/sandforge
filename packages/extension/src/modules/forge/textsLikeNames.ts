@@ -24,7 +24,11 @@ import {
   maySayTheVerb,
 } from '../dataops/commonWordNames.js';
 import { isAWordOfWork, shortNameOf } from '../dataops/companyShortNames.js';
-import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  type EveryPersonalFieldKind,
+  fieldsBeside,
+} from '../dataops/everyPersonalField.js';
 import { readSample } from '../dataops/PersonalDataInventory.js';
 import type { OrgSession } from '../dataops/RecordRemoval.js';
 import { isPlaceholder } from '../dataops/textRedaction.js';
@@ -127,6 +131,7 @@ export function readsAsAFullName(value: unknown): boolean {
 
 /** The texts of an object that may name someone: of one line, written by people, told as nothing else. */
 function textsToRead(objectApiName: string, fields: readonly FieldDescribe[]): FieldDescribe[] {
+  const beside = fieldsBeside(fields);
   return fields.filter((field) => {
     if (field.createable === false) return false;
     const type = field.type.toLowerCase();
@@ -134,7 +139,7 @@ function textsToRead(objectApiName: string, fields: readonly FieldDescribe[]): F
     if (!oneLine && !(type === 'textarea' && (field.length ?? Infinity) <= LONGEST_FIELD)) {
       return false;
     }
-    return !TOLD_OTHERWISE.has(everythingKindOf(objectApiName, field));
+    return !TOLD_OTHERWISE.has(everythingKindOf(objectApiName, field, beside));
   });
 }
 

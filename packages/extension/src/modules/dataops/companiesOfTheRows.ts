@@ -31,7 +31,7 @@ import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlVal
 import type { AccountsBefore, ValuesHeld } from './accountsBefore.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { asATextNames, shortNameOf } from './companyShortNames.js';
-import { everythingKindOf } from './everyPersonalField.js';
+import { everythingKindOf, READ_ALONE } from './everyPersonalField.js';
 import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
 import {
   AccountsOfRecords,
@@ -68,7 +68,7 @@ export function readsOfCompanies(
 
 /** Whether a field names the company of its record in full words: a lead's, the one a web case gives. */
 export const namesItsCompany = (fieldName: string): boolean =>
-  everythingKindOf('', { name: fieldName, type: 'string' }) === 'company_name';
+  everythingKindOf('', { name: fieldName, type: 'string' }, READ_ALONE) === 'company_name';
 
 /**
  * What the texts of a record are read for, with the company one of its own

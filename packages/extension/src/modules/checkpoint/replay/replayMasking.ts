@@ -37,6 +37,7 @@ import {
   everythingFieldNames,
   everythingKindOf,
   shortTextsOf,
+  NAMED_BY_A_RULE,
 } from '../../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../../dataops/personalCheckboxes.js';
 import { holdsValue } from '../../dataops/personalDataFields.js';
@@ -174,7 +175,9 @@ export function replayMaskingOf(
   const maskedNames = new Set(masked.map((field) => field.name));
   const redacted =
     mode === 'everything'
-      ? masked.filter((field) => everythingKindOf(objectApiName, field) === 'free_text')
+      ? masked.filter(
+          (field) => everythingKindOf(objectApiName, field, NAMED_BY_A_RULE) === 'free_text',
+        )
       : written.filter(
           (field) => field.type.toLowerCase() === 'textarea' && !maskedNames.has(field.name),
         );

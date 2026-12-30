@@ -43,7 +43,11 @@ import {
   withinLength,
   type KnownValue,
 } from '../dataops/textRedaction.js';
-import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
+import {
+  fieldsBesideInRecord,
+  isAddressPartNamed,
+  type FieldsBeside,
+} from '../dataops/everyPersonalField.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { DatasetNames } from './datasetPeople.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
@@ -336,15 +340,21 @@ const SHORTEST_PERSONAL_VALUE = 3;
  * Whether the rules take a field of the record for personal: one a draft gave
  * a rule for as the org classifies it, the detector names it or it is a part
  * of an address (`PERSONAL_BASES`), one the detector names from the source's
- * describe (`personalBySchema`), or one whose name gives it to an address.
+ * describe (`personalBySchema`), or one whose name gives it to an address,
+ * among the fields of its record.
  */
-function isPersonalField(objectApiName: string, field: string, rules: PseudonymRulesFile): boolean {
+function isPersonalField(
+  objectApiName: string,
+  field: string,
+  rules: PseudonymRulesFile,
+  beside: FieldsBeside,
+): boolean {
   const key = `${objectApiName}.${field}`;
   const basis = rules.rules[key]?.basis;
   return (
     (basis !== undefined && PERSONAL_BASES.has(basis)) ||
     rules.personalBySchema?.has(key) === true ||
-    isAddressPartNamed(field)
+    isAddressPartNamed(field, 'string', beside)
   );
 }
 
@@ -373,6 +383,7 @@ export function knownValuesOf(
   rules: PseudonymRulesFile,
 ): Array<KnownValue & { field: string }> {
   const known: Array<KnownValue & { field: string }> = [];
+  const beside = fieldsBesideInRecord(source);
   for (const [field, held] of Object.entries(source)) {
     const value = typeof held === 'number' ? numberAsTyped(held) : held;
     if (typeof value !== 'string' || value === '' || !(field in out)) continue;
@@ -385,7 +396,7 @@ export function knownValuesOf(
       (generator === 'clear' && (isPersonNameField(field) || isContactPointValue(value)));
     const personal =
       value.trim().length >= SHORTEST_PERSONAL_VALUE &&
-      isPersonalField(objectApiName, field, rules);
+      isPersonalField(objectApiName, field, rules, beside);
     if (!named && !personal) continue;
     const written = typeof out[field] === 'number' ? numberAsTyped(out[field]) : out[field];
     known.push({

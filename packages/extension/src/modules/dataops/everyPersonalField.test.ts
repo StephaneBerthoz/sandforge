@@ -5,13 +5,18 @@ import {
   everyPersonalField,
   everythingEmpties,
   everythingFieldNames,
-  everythingKindOf,
+  everythingKindOf as kindBeside,
+  fieldsBeside,
+  fieldsBesideInRecord,
   isAddressPartNamed,
   isOnlyACount,
   isPersonalNumber,
+  NAMED_BY_A_RULE,
   namesSomeoneWhole,
   personalFieldsOfMode,
+  READ_ALONE,
   shortTextsOf,
+  type EverythingCandidate,
   type ShortTextCandidate,
 } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
@@ -39,6 +44,10 @@ function field(name: string, type: string, extra: Partial<DescribedField> = {}):
     ...extra,
   };
 }
+
+/** What the mode says of a field with nothing beside it that says more. */
+const everythingKindOf = (object: string, read: EverythingCandidate) =>
+  kindBeside(object, read, READ_ALONE);
 
 const CONTACT: DescribedField[] = [
   field('Id', 'id', { createable: false, updateable: false }),
@@ -818,6 +827,52 @@ describe('isAddressPartNamed', () => {
     ]) {
       expect(isAddressPartNamed(name!, type), name).toBe(false);
     }
+  });
+});
+
+describe('fieldsBeside', () => {
+  const alone = field('Direccion__c', 'string');
+  const kindsOf = (fields: DescribedField[]) => {
+    const beside = fieldsBeside(fields);
+    return Object.fromEntries(fields.map((f) => [f.name, kindBeside('X__c', f, beside)]));
+  };
+
+  it('has a word that means something else too read by the other fields of the object, and never by itself', () => {
+    expect(kindsOf([alone])).toEqual({ Direccion__c: undefined });
+    expect(kindsOf([alone, field('Direccion_2__c', 'string')])).toEqual({
+      Direccion__c: undefined,
+      Direccion_2__c: undefined,
+    });
+    expect(kindsOf([alone, field('Home_Street__c', 'string')])).toEqual({
+      Direccion__c: 'address',
+      Home_Street__c: 'address',
+    });
+    // One the org computes says it all the same, and is written by no one.
+    expect(
+      kindsOf([alone, field('Calle__c', 'string', { calculated: true, updateable: false })]),
+    ).toEqual({ Direccion__c: 'address', Calle__c: undefined });
+  });
+
+  it('takes the field a rule names already for what its word says of an address', () => {
+    expect(kindBeside('X__c', alone, NAMED_BY_A_RULE)).toBe('address');
+    expect(kindBeside('X__c', field('CAP_Limit__c', 'string'), NAMED_BY_A_RULE)).toBeUndefined();
+    expect(isAddressPartNamed('Ort__c')).toBe(false);
+    expect(isAddressPartNamed('Ort__c', 'string', NAMED_BY_A_RULE)).toBe(true);
+  });
+
+  it('reads the fields of a record where no describe is at hand, once a word asks for them', () => {
+    let read = 0;
+    const record = new Proxy(
+      { Ort__c: 'Köln', PLZ__c: '50667', Status__c: 'Neu' },
+      { ownKeys: (held) => ((read += 1), Reflect.ownKeys(held)) },
+    );
+    const beside = fieldsBesideInRecord(record);
+    expect(isAddressPartNamed('PLZ__c', 'string', beside)).toBe(true);
+    expect(isAddressPartNamed('Status__c', 'string', beside)).toBe(false);
+    expect(read).toBe(0);
+    expect(isAddressPartNamed('Ort__c', 'string', beside)).toBe(true);
+    expect(isAddressPartNamed('Ort__c', 'string', beside)).toBe(true);
+    expect(read).toBe(1);
   });
 });
 

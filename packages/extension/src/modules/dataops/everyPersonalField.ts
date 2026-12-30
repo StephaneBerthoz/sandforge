@@ -56,6 +56,13 @@ import {
 } from '@sandforge/shared';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import {
+  isBesideAnAddress,
+  readAsAnAddress,
+  SURELY_AN_ADDRESS,
+  type AddressBeside,
+  type AddressReading,
+} from './addressWords.js';
 import { companyTraceOf } from './companyTraces.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { namesAWholePerson } from './personNameWords.js';
@@ -99,6 +106,8 @@ export function isPersonalNumber(kind: EveryPersonalFieldKind | undefined): bool
 export interface EverythingCandidate extends NumberRoom {
   name: string;
   type: string;
+  /** The most characters a text takes: what tells an Italian postal code, `CAP__c`, of five. */
+  length?: number;
   createable?: boolean;
   updateable?: boolean;
   calculated?: boolean;
@@ -383,15 +392,74 @@ function writtenByPeople(field: Pick<EverythingCandidate, 'createable' | 'update
   return field.createable !== false || field.updateable !== false;
 }
 
+/**
+ * What the fields of an object say together, which the name of one alone does
+ * not: "dirección" is an address beside a `Calle__c`, and a company's
+ * management elsewhere.
+ */
+export interface FieldsBeside {
+  /**
+   * What they say of an address, or `named` where a rule names the field
+   * already: what it holds is told then, and its word says a part of one.
+   */
+  address: AddressBeside | 'named';
+}
+
+/** What a rule treats is named already: a word that means something else too says what it was named for. */
+export const NAMED_BY_A_RULE: FieldsBeside = { address: 'named' };
+
+/** Read with nothing beside it: a word that means something else too says nothing. */
+export const READ_ALONE: FieldsBeside = { address: { standard: false, named: new Map() } };
+
+/**
+ * What an object's fields say together, read once for all of them, before
+ * {@link everythingKindOf} reads each.
+ *
+ * @param fields - The object's fields, those no run writes among them: what
+ *   an object is about shows in what it computes too.
+ */
+export function fieldsBeside(
+  fields: ReadonlyArray<Pick<EverythingCandidate, 'name' | 'type' | 'length'>>,
+): FieldsBeside {
+  const named = new Map<string, AddressReading>();
+  let standard = false;
+  for (const field of fields) {
+    if (ADDRESS_PART.test(field.name)) {
+      standard = true;
+      continue;
+    }
+    const reading = isAddressPartNamed(field.name, field.type)
+      ? SURELY_AN_ADDRESS
+      : readAsAnAddress(field);
+    if (reading) named.set(field.name.toLowerCase(), reading);
+  }
+  return { address: { standard, named } };
+}
+
+/**
+ * What the fields of a record say together, where no describe is at hand:
+ * read when a word that means something else too asks for it, and not for each
+ * record.
+ */
+export function fieldsBesideInRecord(record: Readonly<Record<string, unknown>>): FieldsBeside {
+  let read: FieldsBeside | undefined;
+  return {
+    get address() {
+      read ??= fieldsBeside(Object.keys(record).map((name) => ({ name, type: 'string' })));
+      return read.address;
+    },
+  };
+}
+
 /** Whether a part of a compound address, by the describe, or by its name. */
-function isAddressPart(field: EverythingCandidate): boolean {
+function isAddressPart(field: EverythingCandidate, beside: FieldsBeside): boolean {
   const compound = field.compoundFieldName;
   if (typeof compound === 'string' && /address$/i.test(compound)) {
     return !/GeocodeAccuracy$/.test(field.name);
   }
   // Of another compound, or of none a describe says: an admin's address is
   // named as they named it, and a location's coordinates are its own.
-  return isAddressPartNamed(field.name, field.type);
+  return isAddressPartNamed(field.name, field.type, beside, field);
 }
 
 /**
@@ -399,18 +467,30 @@ function isAddressPart(field: EverythingCandidate): boolean {
  * which compound it is a part of: a part of a standard address or of one an
  * admin added, or a custom field whose name says it, a person account's
  * (`Home_City__pc`) as its contact's: by a word of it for a text, by its last
- * one for a list or a number. Read too by what a free text is redacted with
- * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
+ * one for a list or a number; in the other languages, by `addressWords`.
+ * Read too by what a free text is redacted with (`FrozenDatasetAnonymizer`),
+ * which has the records' fields and no describe.
  *
  * @param type - The field's type; left out, it reads as a text.
+ * @param beside - What the object's other fields say, for a word that means something else too.
+ * @param size - The length or the digits the describe gives the field.
  */
-export function isAddressPartNamed(name: string, type = 'string'): boolean {
+export function isAddressPartNamed(
+  name: string,
+  type = 'string',
+  beside: FieldsBeside = READ_ALONE,
+  size: Pick<EverythingCandidate, 'length' | 'precision' | 'scale'> = {},
+): boolean {
   if (ADDRESS_PART.test(name) || isCustomAddressPart(name) || name === WAY_TO_ADDRESS) return true;
   if (!/__p?c$/i.test(name)) return false;
   const words = name.replace(/__p?c$/i, '');
   const isText = TEXT_TYPES.has(type.toLowerCase());
   if (!isText && STATE_OF_AN_ORDER.test(words)) return false;
-  return ADDRESS_LAST_WORD.test(words) || (isText && ADDRESS_WORDS.test(words));
+  if (ADDRESS_LAST_WORD.test(words) || (isText && ADDRESS_WORDS.test(words))) return true;
+  const { length, precision, scale } = size;
+  const reading = readAsAnAddress({ name, type, length, precision, scale });
+  if (reading?.beside === undefined) return reading !== undefined;
+  return beside.address === 'named' || isBesideAnAddress(name, reading, beside.address);
 }
 
 /**
@@ -420,10 +500,13 @@ export function isAddressPartNamed(name: string, type = 'string'): boolean {
  *
  * @param objectApiName - The object the field belongs to.
  * @param field - The field, as a describe gives it.
+ * @param beside - What the object's fields say together ({@link fieldsBeside}),
+ *   or {@link NAMED_BY_A_RULE} for a field a rule names already.
  */
 export function everythingKindOf(
   objectApiName: string,
   field: EverythingCandidate,
+  beside: FieldsBeside,
 ): EveryPersonalFieldKind | undefined {
   if (!writtenByPeople(field) || field.calculated === true || field.autoNumber === true) {
     return undefined;
@@ -442,7 +525,7 @@ export function everythingKindOf(
   }
   const number = personalNumberOf(field.name, type, field);
   if (number) return NUMBER_KINDS[number];
-  if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
+  if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field, beside)) return 'address';
   if (isBirthdate(field.name, type)) return 'birthdate';
   if (type === 'textarea') return 'free_text';
   if (untickedCheckbox(field)) return 'checkbox';
@@ -586,6 +669,7 @@ export function everyPersonalField(
   classified?: ReadonlyMap<string, ClassifiedField>,
 ): PersonalDataField[] {
   const listed = new Set(named.map((n) => n.field.name.toLowerCase()));
+  const beside = fieldsBeside(fields);
   const all: PersonalDataField[] = named
     .filter(
       (found) =>
@@ -594,7 +678,7 @@ export function everyPersonalField(
         !isOnlyACount(found.pattern, found.field),
     )
     .map((found) =>
-      isPersonalNumber(everythingKindOf(objectApiName, found.field))
+      isPersonalNumber(everythingKindOf(objectApiName, found.field, beside))
         ? { ...found, personalNumber: true as const }
         : isSubjectNamedByItsValues(objectApiName, found)
           ? { ...found, detectedBy: 'name' as const, pattern: KIND_PATTERN.free_text }
@@ -610,7 +694,7 @@ export function everyPersonalField(
       ? 'checkbox'
       : saysWhatItIsAbout(objectApiName, field)
         ? 'free_text'
-        : everythingKindOf(objectApiName, field);
+        : everythingKindOf(objectApiName, field, beside);
     const pattern = kind === undefined ? contactPatternOf(field) : KIND_PATTERN[kind];
     if (pattern === undefined) continue;
     listed.add(field.name.toLowerCase());
@@ -642,9 +726,12 @@ export function everythingFieldNames(
   named: readonly string[],
 ): string[] {
   const listed = new Set(named.map((n) => n.toLowerCase()));
+  const beside = fieldsBeside(fields);
   return fields
     .filter(
-      (f) => !listed.has(f.name.toLowerCase()) && everythingKindOf(objectApiName, f) !== undefined,
+      (f) =>
+        !listed.has(f.name.toLowerCase()) &&
+        everythingKindOf(objectApiName, f, beside) !== undefined,
     )
     .map((f) => f.name);
 }
@@ -720,6 +807,7 @@ export function shortTextsOf<F extends ShortTextCandidate>(
   keys: readonly string[] = [],
 ): F[] {
   const out = new Set([...named, ...keys].map((name) => name.toLowerCase()));
+  const beside = fieldsBeside(fields);
   return fields.filter(
     (field) =>
       SHORT_TEXT_TYPES.has(field.type.toLowerCase()) &&
@@ -730,7 +818,7 @@ export function shortTextsOf<F extends ShortTextCandidate>(
       field.autoNumber !== true &&
       field.externalId !== true &&
       field.unique !== true &&
-      everythingKindOf(objectApiName, field) === undefined,
+      everythingKindOf(objectApiName, field, beside) === undefined,
   );
 }
 

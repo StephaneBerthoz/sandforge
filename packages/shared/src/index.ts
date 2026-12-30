@@ -682,7 +682,7 @@ export {
   namesAPhone,
   takesText,
 } from './utils/contact-points.js';
-export { PEOPLE_WORDS, saysWhoseOrWhich } from './utils/name-words.js';
+export { PEOPLE_WORDS, saysWhoseOrWhich, wordsOf } from './utils/name-words.js';
 export {
   phoneDigits,
   plainDigits,

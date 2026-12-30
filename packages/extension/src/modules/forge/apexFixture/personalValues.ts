@@ -14,6 +14,7 @@ import {
   everythingKindOf,
   isAddressPartNamed,
   LISTED_ADDRESS_PART,
+  NAMED_BY_A_RULE,
 } from '../../dataops/everyPersonalField.js';
 
 /** The fewest characters a value, or a word of a name, is looked for from. */
@@ -84,7 +85,11 @@ export class PersonalValues {
     if (typeof value !== 'string' || LISTED_ADDRESS_PART.test(field.name)) return;
     const type = field.type ?? '';
     const { name, compoundFieldName } = field;
-    const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
+    const kind = everythingKindOf(
+      objectApiName,
+      { name, type, compoundFieldName },
+      NAMED_BY_A_RULE,
+    );
     this.keep(value);
     const date = DATE_RE.exec(value);
     if (date) {
@@ -97,7 +102,7 @@ export class PersonalValues {
     }
     if (type === 'email' || /^[^\s@]+@[^\s@]+$/.test(value)) this.keep(value.split('@')[0]);
     // The lines of a street, each said on its own; a long text's are anyone's.
-    if (kind === 'address' || isAddressPartNamed(field.name)) {
+    if (kind === 'address' || isAddressPartNamed(field.name, 'string', NAMED_BY_A_RULE)) {
       for (const line of value.split(/[\r\n]+/)) this.keep(line);
     }
     // A person or a company is named by one word of its name as by them all.

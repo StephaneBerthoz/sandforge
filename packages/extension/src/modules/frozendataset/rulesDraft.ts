@@ -60,11 +60,13 @@ import {
   type RuleSchemaField,
 } from './rulesFile.js';
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
+import { namesAPostalCode } from '../dataops/addressWords.js';
 import {
   everythingKindOf,
   isOnlyACount,
   isPersonalNumber,
   type EveryPersonalFieldKind,
+  fieldsBeside,
 } from '../dataops/everyPersonalField.js';
 import { saysFirstName } from '../dataops/firstNameFields.js';
 import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
@@ -180,6 +182,7 @@ function personalGeneratorOf(
   if (contactPoint === 'email') return 'email';
   if (contactPoint === 'phone' || kind === 'phone_number') return 'phoneE164';
   if (text && /postal_?code|code_?postal|zip/i.test(field.name)) return 'postalCodeGeneralize';
+  if (text && kind === 'address' && namesAPostalCode(field.name)) return 'postalCodeGeneralize';
   if (type === 'date' || type === 'datetime') return 'dateMonthStart';
   if (type === 'double' && /latitude|longitude/i.test(field.name)) return 'geoRound1';
   return 'clear';
@@ -225,6 +228,7 @@ export function draftRules(
         )
         .piiFields.map((p) => [p.fieldApiName, p.pattern] as const),
     );
+    const beside = fieldsBeside(object.fields);
     for (const field of object.fields) {
       if (!loadWrites(field) || excluded.has(field.name)) continue;
       const key = `${object.objectApiName}.${field.name}`;
@@ -232,7 +236,7 @@ export function draftRules(
       // `everything` does: an assistant's name, a suffix, a company a web form
       // supplied, a city in a custom field. The detector names none of them,
       // and a text redact recognizes nothing in goes out as the source holds it.
-      const kind = everythingKindOf(object.objectApiName, field);
+      const kind = everythingKindOf(object.objectApiName, field, beside);
       const classified = object.classified.has(field.name.toLowerCase());
       const basis: RuleBasis | undefined = isCheckbox(field)
         ? checkboxBasisOf(field, classified)

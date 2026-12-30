@@ -128,6 +128,31 @@ describe('suggestMaskingRule', () => {
     });
   });
 
+  it('keeps as little of a postal code named in another language, and empties a province', () => {
+    const kept = {
+      ruleType: 'truncate',
+      config: { truncateLength: POSTAL_CODE_KEPT, truncateKeep: 'first' },
+    };
+    for (const name of ['PLZ__c', 'CAP__c', 'CEP__c', 'Codigo_Postal__c', 'Codice_Postale__c']) {
+      expect(suggestMaskingRule(found(field(name, 'string'), 'address')), name).toEqual(kept);
+    }
+    for (const name of ['Provincia__c', 'Bundesland__c']) {
+      expect(suggestMaskingRule(found(field(name, 'string'), 'address')), name).toEqual({
+        ruleType: 'nullify',
+      });
+    }
+    // A town beside the code in one field is made up whole, and a cap classified by the org is no code.
+    for (const [name, pattern] of [
+      ['PLZ_Ort__c', 'address'],
+      ['Strasse__c', 'address'],
+      ['CAP__c', 'classification'],
+    ] as const) {
+      expect(suggestMaskingRule(found(field(name, 'string'), pattern)), name).toEqual({
+        ruleType: 'fake',
+      });
+    }
+  });
+
   it('empties a state or a country, which a picklist of states refuses made up', () => {
     expect(suggestMaskingRule(found(field('MailingState', 'string'), 'address'))).toEqual({
       ruleType: 'nullify',

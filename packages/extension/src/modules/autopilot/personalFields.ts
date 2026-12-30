@@ -38,7 +38,13 @@ import {
 } from '../../core/precheck/unreadClassification.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
-import { everythingKindOf, isOnlyACount, isPersonalNumber } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  isOnlyACount,
+  isPersonalNumber,
+  fieldsBeside,
+  NAMED_BY_A_RULE,
+} from '../dataops/everyPersonalField.js';
 import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { suggestMaskingRule } from '../dataops/maskingSuggestion.js';
 import { personalCheckboxesOf as checkboxesOf } from '../dataops/personalCheckboxes.js';
@@ -123,7 +129,8 @@ function numberHeldBy(
   field: ObjectDescribeResult['fields'][number],
   everything: boolean,
 ): Pick<PIIFieldDetection, 'personalNumber'> {
-  if (!everything || !isPersonalNumber(everythingKindOf(objectApiName, field))) return {};
+  if (!everything) return {};
+  if (!isPersonalNumber(everythingKindOf(objectApiName, field, NAMED_BY_A_RULE))) return {};
   const digits = wholeDigitsOf(numberRoomOf(field));
   return { personalNumber: digits !== undefined && digits > 0 ? { digits } : {} };
 }
@@ -278,8 +285,9 @@ export function detectPersonalFields(
         suggestedMethod: number.personalNumber ? 'fake' : suggestedFor(category, field.type),
       });
     }
+    const beside = fieldsBeside(describe.fields);
     for (const field of everything ? written : []) {
-      const kind = everythingKindOf(objectApiName, field);
+      const kind = everythingKindOf(objectApiName, field, beside);
       if (kind === undefined || detected.has(field.name)) continue;
       detected.set(field.name, {
         ...fieldOf(objectApiName, field),

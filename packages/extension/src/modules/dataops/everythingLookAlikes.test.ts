@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
-import { everythingKindOf } from './everyPersonalField.js';
+import { everythingKindOf, READ_ALONE } from './everyPersonalField.js';
 import { redactShortText } from './shortTextRedaction.js';
 
 /**
@@ -34,7 +34,7 @@ const replacedOf = (list: string): string[] =>
   fieldsOf(list)
     .filter(
       ({ object, name, type }) =>
-        everythingKindOf(object, { name, type }) !== undefined ||
+        everythingKindOf(object, { name, type }, READ_ALONE) !== undefined ||
         personalFieldsByApiName(detector, [{ name, type }]).length > 0,
     )
     .map(({ object, name }) => `${object}.${name}`);

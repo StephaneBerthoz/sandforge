@@ -33,6 +33,7 @@ import {
   isTypedByASender,
   namesSomeoneWhole,
   recordsOfTheMessage,
+  READ_ALONE,
 } from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -237,7 +238,8 @@ export function nameFieldsOf({
     ? selected.filter((name) => name !== person.first && isOtherFirstNameField(name))
     : [];
   const companies = selected.filter(
-    (name) => everythingKindOf(objectApiName, { name, type: typeOf(name) }) === 'company_name',
+    (name) =>
+      everythingKindOf(objectApiName, { name, type: typeOf(name) }, READ_ALONE) === 'company_name',
   );
   // An account's own name, before the one it trades under.
   const company = companies.find((name) => name === 'Name') ?? companies[0];

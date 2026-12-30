@@ -55,6 +55,7 @@ import {
   personalFieldsOfMode,
   shortTextsOf,
   type EveryPersonalFieldKind,
+  NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { addressPartOfRule } from '../dataops/personAddress.js';
 import { nameOfAddressRule } from '../dataops/senderNames.js';
@@ -581,7 +582,7 @@ export class ForgeAnonymizer {
   ): EveryPersonalFieldKind | undefined {
     let read = this.kinds.get(field);
     if (read?.objectApiName !== objectApiName) {
-      read = { objectApiName, kind: everythingKindOf(objectApiName, field) };
+      read = { objectApiName, kind: everythingKindOf(objectApiName, field, NAMED_BY_A_RULE) };
       this.kinds.set(field, read);
     }
     return read.kind;

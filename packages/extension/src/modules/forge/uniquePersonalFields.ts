@@ -70,6 +70,8 @@ export interface KeyedField extends NumberRoom {
   compoundFieldName?: string;
   /** A checkbox's label, by which the mode `everything` tells one that is about a person. */
   label?: string;
+  /** The most characters a text takes, by which the mode tells an Italian postal code. */
+  length?: number;
 }
 
 /**
@@ -95,7 +97,8 @@ export function personalFieldsWithKeys(
  * What of a field's describe, besides its name and its type, says whether it
  * is personal: whether it is a key, which the detector is told of
  * ({@link personalFieldsWithKeys}), the compound it is a part of, the label
- * of a checkbox, and the digits a field of numbers takes.
+ * of a checkbox, the characters a text takes, and the digits a field of
+ * numbers takes.
  */
 export function personalFactsOf(
   field: {
@@ -103,6 +106,7 @@ export function personalFactsOf(
     unique?: boolean | null;
     compoundFieldName?: string | null;
     label?: string | null;
+    length?: number | null;
   } & Parameters<typeof numberRoomOf>[0],
 ): Omit<KeyedField, 'name' | 'type'> {
   return {
@@ -110,6 +114,7 @@ export function personalFactsOf(
     ...(field.unique === true ? { unique: true } : {}),
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
     ...checkboxLabelOf(field),
+    ...(field.length ? { length: field.length } : {}),
     ...numberRoomOf(field),
   };
 }

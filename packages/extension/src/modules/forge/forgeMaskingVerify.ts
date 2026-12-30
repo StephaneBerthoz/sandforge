@@ -97,6 +97,7 @@ import {
   everythingKindOf,
   isTypedByASender,
   namesSomeoneWhole,
+  NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { digitsOf } from '../../core/common/contactPointLists.js';
 import { holdsNobodysNumber, isKeptForFiction } from '../dataops/madeUpNumbers.js';
@@ -712,7 +713,7 @@ async function verifyValues(
       plan.columns.push({ source: sourceName, target });
       const kind =
         clone.mode === 'everything'
-          ? everythingKindOf(objectApiName, { ...field, name: sourceName, type })
+          ? everythingKindOf(objectApiName, { ...field, name: sourceName, type }, NAMED_BY_A_RULE)
           : undefined;
       // An account's own name, before the one it trades under.
       if (kind === 'company_name' && (sourceName === 'Name' || plan.company === undefined)) {

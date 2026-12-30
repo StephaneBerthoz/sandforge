@@ -209,6 +209,17 @@ const CUT_BY_AN_ACCENT: ReadonlyMap<string, string> = new Map([
   ['g_ltig', 'gueltig'],
   ['g_ltigkeit', 'gueltigkeit'],
   ['beh_rde', 'behoerde'],
+  ['direcci_n', 'direccion'],
+  ['facturaci_n', 'facturacion'],
+  ['env_o', 'envio'],
+  ['poblaci_n', 'poblacion'],
+  ['c_digo', 'codigo'],
+  ['munic_pio', 'municipio'],
+  ['endere_o', 'endereco'],
+  ['cobran_a', 'cobranca'],
+  ['stra_e', 'strasse'],
+  ['citt', 'citta'],
+  ['localit', 'localita'],
 ]);
 const CUT_WORD = new RegExp(
   `(?<![a-z0-9])(?:${[...CUT_BY_AN_ACCENT.keys()].join('|')})(?=s?(?:_|\\d|$))`,

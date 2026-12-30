@@ -39,6 +39,7 @@ import {
   everythingEmpties,
   everythingKindOf,
   shortTextsOf,
+  NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import type { PeopleRead } from '../dataops/peoplePointedAt.js';
@@ -392,7 +393,10 @@ export class OneLineTexts {
     );
     const { texts, keys } = await textsOf(this.run, objectApiName);
     const kindOf = new Map(
-      as.fields.map((field) => [field.name, everythingKindOf(objectApiName, field)]),
+      as.fields.map((field) => [
+        field.name,
+        everythingKindOf(objectApiName, field, NAMED_BY_A_RULE),
+      ]),
     );
     return {
       as,

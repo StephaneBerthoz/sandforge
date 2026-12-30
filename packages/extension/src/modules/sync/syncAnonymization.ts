@@ -98,6 +98,7 @@ import {
   type UnreadClassification,
 } from '../../core/precheck/unreadClassification.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { namesAPostalCode } from '../dataops/addressWords.js';
 import {
   everythingEmpties,
   everythingKindOf,
@@ -106,6 +107,7 @@ import {
   namesSomeoneWhole,
   personalFieldsOfMode,
   shortTextsOf,
+  NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf } from '../dataops/hiddenNames.js';
 import {
@@ -268,7 +270,9 @@ const COORDINATE = /(?:Latitude|Longitude)(?:__p?[cs])?$/i;
 /** What a part of an address becomes. */
 function addressTreatment(name: string, type: string): SyncFieldTreatment {
   if (COORDINATE.test(name) && NUMBER_TYPES.has(type)) return { generator: 'geoRound1' };
-  if (POSTAL_CODE.test(name) && !LISTED_ADDRESS_PART.test(name) && TEXT_TYPES.has(type)) {
+  const postal =
+    namesAPostalCode(name) || (POSTAL_CODE.test(name) && !LISTED_ADDRESS_PART.test(name));
+  if (postal && TEXT_TYPES.has(type)) {
     return { generator: 'postalCodeGeneralize' };
   }
   return 'empty';
@@ -302,7 +306,11 @@ export function syncTreatmentOf(
   if (isCheckbox({ type })) return 'untick';
   const { name, compoundFieldName } = field;
   const room = numberRoomOf({ ...field, type });
-  const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName, ...room });
+  const kind = everythingKindOf(
+    objectApiName,
+    { name, type, compoundFieldName, ...room },
+    NAMED_BY_A_RULE,
+  );
   if (isPersonalNumber(kind)) return 'number';
   if (everythingEmpties(kind, name)) return 'empty';
   if (kind === 'free_text') return 'redact';

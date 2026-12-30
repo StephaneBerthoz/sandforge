@@ -7,7 +7,12 @@ import { writtenMethodOf } from '../forge/personalFieldFacts.js';
 import { draftRules } from '../frozendataset/rulesDraft.js';
 import { syncTreatmentOf } from '../sync/syncAnonymization.js';
 import type { DescribedField } from './DataQualityScanner.js';
-import { everyPersonalField, everythingEmpties, everythingKindOf } from './everyPersonalField.js';
+import {
+  everyPersonalField,
+  everythingEmpties,
+  everythingKindOf,
+  READ_ALONE,
+} from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 
 /**
@@ -63,15 +68,15 @@ const field = (name: string, type: string): DescribedField => ({
 
 describe("a person account's custom address, in the mode everything", () => {
   it.each(ADDRESS)('reads %s and %s as one part of an address', (contact, account, type) => {
-    expect(everythingKindOf('Contact', field(contact, type))).toBe('address');
-    expect(everythingKindOf('Account', field(account, type))).toBe('address');
+    expect(everythingKindOf('Contact', field(contact, type), READ_ALONE)).toBe('address');
+    expect(everythingKindOf('Account', field(account, type), READ_ALONE)).toBe('address');
     expect(everythingEmpties('address', account)).toBe(everythingEmpties('address', contact));
   });
 
   it('leaves the fields whose names only end the same way', () => {
     const detector = new PIIDetector();
     for (const [name, type] of LOOK_ALIKES) {
-      expect(everythingKindOf('Account', field(name, type)), name).toBeUndefined();
+      expect(everythingKindOf('Account', field(name, type), READ_ALONE), name).toBeUndefined();
       expect(personalFieldsByApiName(detector, [{ name, type }]), name).toEqual([]);
     }
   });
