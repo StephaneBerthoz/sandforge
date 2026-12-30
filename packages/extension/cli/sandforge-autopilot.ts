@@ -1704,6 +1704,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     const { atBest } = written;
     const mayCopyNone = atBest !== undefined && written.objects.every(({ count }) => count === 0);
     const reasons = new Set(requiredInTarget?.fields.map(({ reason }) => reason));
+    const maybeEmpty = reasons.has('emptyInSource');
+    const valueRefused = reasons.has('valueNotInTarget');
     sayDryRunVerdict(
       {
         target: args.target,
@@ -1725,14 +1727,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           ? {
               asksFirst:
                 `A real run would go without them${mayCopyNone ? ', and may copy none' : ''}, ` +
-                (reasons.has('valueNotInTarget')
-                  ? `unless the fields ${args.target} requires, named above, are made optional ` +
-                    'there, or their lists take the values they do not.'
-                  : // A lookup both ways, or a field left empty, the source may require as well.
-                    `unless the fields ` +
-                    (reasons.has('requiredCycle') || reasons.has('emptyInSource') ? '' : 'only ') +
-                    `${args.target} requires, named above, are made optional there` +
-                    `${reasons.has('emptyInSource') ? ', or filled in the source' : ''}.`),
+                // A list, a lookup both ways or a field left empty: the source may require it as well.
+                `unless the fields ${reasons.has('requiredCycle') || maybeEmpty || valueRefused ? '' : 'only '}` +
+                `${args.target} requires, named above, are made optional there` +
+                (maybeEmpty ? `${valueRefused ? '' : ','} or filled in the source` : '') +
+                `${valueRefused ? ', or their lists take the values they do not' : ''}.`,
             }
           : {}),
         refusals: refusedFor,

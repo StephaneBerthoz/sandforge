@@ -245,4 +245,19 @@ describe('sandforge-autopilot — the picklist values the target does not take',
     const run = await printed();
     expect(run).toContain('REQUIRED_FIELD_MISSING [Tier__c] x1: Tier__c (the run left out');
   });
+
+  it('names both ways to keep them when a record leaves the field empty beside one whose value is not taken', async () => {
+    orgs(true, [], {
+      Account: ROWS['Account'].map((row, n) => (n === 1 ? { ...row, Tier__c: null } : row)),
+      Contact: [...ROWS['Contact'], { Id: id('003', 3), Name: 'Alone', AccountId: null }],
+    });
+
+    const plan = await printed('--dry-run');
+    expect(plan).toContain('and leaves it empty, on up to 1 record\n');
+    expect(plan).toContain('there, on 1 record\n');
+    expect(plan).toContain(
+      'unless the fields TGT requires, named above, are made optional there or filled in the ' +
+        'source, or their lists take the values they do not.',
+    );
+  });
 });
