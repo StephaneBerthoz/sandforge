@@ -73,6 +73,7 @@ let mockConfig: {
   skipEmpty: boolean;
   batchSize: string;
   keepContactPoints?: boolean;
+  anonymizationMode?: 'everything';
 } | null = null;
 
 const mockSetGraph = vi.fn();
@@ -221,6 +222,41 @@ describe('ForgeDiscovery', () => {
     render(<ForgeDiscovery />);
     fireEvent.click(screen.getByTestId('mock-node-Contact'));
     expect(screen.queryByTestId('anonymization-preview')).toBeNull();
+  });
+
+  it("previews a mobile held as a number as the run's mode writes it", () => {
+    const Mobile__c = { type: 'double', precision: 18, scale: 0 };
+    mockGraph = {
+      ...defaultGraph,
+      nodes: [
+        makeNode({
+          objectApiName: 'Contact',
+          piiFields: ['Mobile__c'],
+          piiFieldFacts: { Mobile__c },
+          anonymizeFields: ['Mobile__c'],
+        }),
+      ],
+    };
+    mockConfig = {
+      inputMode: 'record',
+      depth: 'direct',
+      sourceOrgId: 'src',
+      targetOrgId: 'tgt',
+      anonymizePII: true,
+      skipEmpty: false,
+      batchSize: 'auto',
+    };
+    const { unmount } = render(<ForgeDiscovery />);
+    fireEvent.click(screen.getByTestId('mock-node-Contact'));
+    expect(screen.getByTestId('anonymization-preview-Mobile__c').textContent).toContain('(empty)');
+    unmount();
+
+    mockConfig = { ...mockConfig, anonymizationMode: 'everything' };
+    render(<ForgeDiscovery />);
+    fireEvent.click(screen.getByTestId('mock-node-Contact'));
+    expect(screen.getByTestId('anonymization-preview-Mobile__c').textContent).toContain(
+      '33639981234',
+    );
   });
 
   it('should call setPhase("input") when back button is clicked', () => {

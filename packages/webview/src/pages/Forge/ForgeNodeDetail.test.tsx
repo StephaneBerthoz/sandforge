@@ -306,7 +306,7 @@ describe('ForgeNodeDetail', () => {
     expect(inLayoutOf(previewOf('HomePhone')[2], previewOf('HomePhone')[1])).toBe(true);
   });
 
-  it('says no phone held as a number neutralized, which only a text is, nor written as one', () => {
+  it('says no phone held as a number neutralized, which only a text is, and shows it as the number a run writes', () => {
     const node = makeNode({
       piiFields: ['Phone', 'Mobile__c'],
       piiFieldFacts: { Phone: { type: 'phone' }, Mobile__c: { type: 'double', precision: 18 } },
@@ -324,9 +324,67 @@ describe('ForgeNodeDetail', () => {
         onToggleIncluded={vi.fn()}
         onToggleAnonymize={vi.fn()}
         anonymize
+        everything
       />,
     );
-    expect(previewOf('Mobile__c')).toEqual(['Mobile__c', 'value', '***']);
+    expect(previewOf('Mobile__c')).toEqual(['Mobile__c', '33612345678', '33639981234']);
+  });
+
+  it("shows a person's number as another number that fits its field, and what the run empties as empty", () => {
+    const whole = (digits: number) => ({ type: 'double', precision: digits, scale: 0 });
+    const facts = {
+      Mobile__c: whole(9),
+      Phone__c: whole(8),
+      Telephone__c: { ...whole(8), required: true as const },
+      NIR__c: whole(15),
+      Card_Number__c: whole(8),
+      Sales_Mobile__c: whole(18),
+      SSN__c: { ...whole(9), required: true as const },
+    };
+    const node = makeNode({
+      piiFields: Object.keys(facts),
+      piiFieldFacts: facts,
+      anonymizeFields: Object.keys(facts),
+    });
+    const { rerender } = render(
+      <ForgeNodeDetail
+        node={node}
+        onToggleIncluded={vi.fn()}
+        onToggleAnonymize={vi.fn()}
+        anonymize
+        everything
+      />,
+    );
+    const written = (field: string) => previewOf(field).slice(1);
+    expect(written('Mobile__c')).toEqual(['612345678', '639981234']);
+    for (const [field, digits] of [
+      ['NIR__c', 10],
+      ['Card_Number__c', 8],
+      ['SSN__c', 9],
+      ['Telephone__c', 8],
+    ] as const) {
+      const [before, after] = written(field);
+      expect(after, field).toMatch(new RegExp(`^[1-9]\\d{${digits - 1}}$`));
+      expect(before, field).toHaveLength(digits);
+      expect(after, field).not.toBe(before);
+    }
+    // No room for a number to dial, and a name that gives it to no one's.
+    expect(written('Phone__c')[1]).toBe('(empty)');
+    expect(written('Sales_Mobile__c')[1]).toBe('(empty)');
+
+    // The other mode writes no number over one: it empties it, or writes the
+    // 0 a required field takes.
+    rerender(
+      <ForgeNodeDetail
+        node={node}
+        onToggleIncluded={vi.fn()}
+        onToggleAnonymize={vi.fn()}
+        anonymize
+      />,
+    );
+    expect(written('Mobile__c')[1]).toBe('(empty)');
+    expect(written('NIR__c')[1]).toBe('(empty)');
+    expect(written('SSN__c')[1]).toBe('0');
   });
 
   it('shows no preview of the fields the run writes as the source holds them', () => {

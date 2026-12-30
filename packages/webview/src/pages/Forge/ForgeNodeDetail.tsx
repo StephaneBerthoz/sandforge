@@ -2,7 +2,13 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import { Shield, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
-import { apiNameWords, isNumberType } from '@sandforge/shared';
+import {
+  apiNameWords,
+  isNumberType,
+  personalNumberOf,
+  wholeDigitsOf,
+  type ForgePiiFieldFacts,
+} from '@sandforge/shared';
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import { cn } from '../../theme';
 import { slideUp, staggerContainer } from '../../motion/presets';
@@ -17,6 +23,8 @@ export interface ForgeNodeDetailProps {
   onToggleAnonymize: (fieldName: string) => void;
   /** Whether the run anonymizes (`ForgeConfig.anonymizePII`); off by default, as the run's is. */
   anonymize?: boolean;
+  /** Whether it anonymizes every field recognized as personal (`ForgeConfig.anonymizationMode`). */
+  everything?: boolean;
   /** Whether the run writes emails and phone numbers as the source holds them (`ForgeConfig.keepContactPoints`). */
   keepContactPoints?: boolean;
 }
@@ -32,10 +40,10 @@ const statusColors: Record<ForgeGraphNode['status'], string> = {
   stopped: 'bg-status-warning/10 text-status-warning',
 };
 
-/** A sample value, and what the run writes in its place. */
+/** A sample value, and what the run writes in its place; null where it empties the field. */
 interface PreviewSample {
   before: string;
-  after: string;
+  after: string | null;
 }
 
 /** The sample address and number the preview shows the run's writing of. */
@@ -133,6 +141,46 @@ function contactPointByName(apiName: string): ContactPoint | undefined {
   return kind;
 }
 
+/** A phone as a field of numbers holds one, and a number identifying someone, long enough for any. */
+const SAMPLE_PHONE_NUMBER = '33612345678';
+const SAMPLE_NUMBER = '4821903765';
+
+/** The number of the range kept for fiction, held as a number, and other digits drawn. */
+const FICTIONAL_PHONE_NUMBER = '33639981234';
+const DRAWN_NUMBER = '7350648192';
+
+/** The digits of a country code, and those a phone takes without it. */
+const COUNTRY_CODE = 2;
+const NATIONAL_DIGITS = 9;
+
+/**
+ * What a run that anonymizes writes over a number held in a field of numbers.
+ * In the mode `everything`, a person's takes another number that fits the
+ * field (`ValuesApart.personalNumber` in the extension), and a phone is
+ * emptied where none fits, but in a required field. Any other is emptied, as
+ * every one is in `standard`: no method writes a number, and a required field
+ * takes a 0. The preview said `***`, which no field of numbers holds.
+ */
+function numberSample(
+  field: string,
+  facts: ForgePiiFieldFacts,
+  everything: boolean,
+): PreviewSample {
+  const kind = everything ? personalNumberOf(field, facts.type, facts) : undefined;
+  const digits = wholeDigitsOf(facts) ?? SAMPLE_PHONE_NUMBER.length;
+  const before = SAMPLE_NUMBER.slice(0, digits);
+  if (kind === undefined) return { before, after: facts.required ? '0' : null };
+  if (kind === 'phone' && digits >= NATIONAL_DIGITS) {
+    const from = digits < SAMPLE_PHONE_NUMBER.length ? COUNTRY_CODE : 0;
+    return {
+      before: SAMPLE_PHONE_NUMBER.slice(from),
+      after: FICTIONAL_PHONE_NUMBER.slice(from),
+    };
+  }
+  const isEmptied = kind === 'phone' && !facts.required;
+  return { before, after: isEmptied ? null : DRAWN_NUMBER.slice(0, digits) };
+}
+
 /** One row of the preview. */
 interface PreviewRow extends PreviewSample {
   field: string;
@@ -149,17 +197,23 @@ interface PreviewRow extends PreviewSample {
 function previewRows(
   node: Pick<ForgeGraphNode, 'piiFields' | 'piiFieldFacts' | 'anonymizeFields'>,
   anonymize: boolean,
+  everything: boolean,
   keepContactPoints: boolean,
 ): PreviewRow[] {
   const fields = [...new Set([...node.piiFields, ...node.anonymizeFields])];
   const rows: PreviewRow[] = [];
   for (const field of fields) {
-    const holdsNumbers = isNumberType(node.piiFieldFacts?.[field]?.type ?? '');
-    const kind = holdsNumbers ? undefined : contactPointByName(field);
-    if (anonymize && node.anonymizeFields.includes(field)) {
+    const facts = node.piiFieldFacts?.[field];
+    const anonymized = anonymize && node.anonymizeFields.includes(field);
+    if (facts && isNumberType(facts.type)) {
+      if (anonymized) rows.push({ field, ...numberSample(field, facts, everything), anonymized });
+      continue;
+    }
+    const kind = contactPointByName(field);
+    if (anonymized) {
       const sample = ANONYMIZATION_PREVIEW.get(field) ??
         (kind ? ANONYMIZED[kind] : undefined) ?? { before: 'value', after: '***' };
-      rows.push({ field, ...sample, anonymized: true });
+      rows.push({ field, ...sample, anonymized });
     } else if (kind && !keepContactPoints) {
       rows.push({ field, ...NEUTRALIZED[kind], anonymized: false });
     }
@@ -177,10 +231,11 @@ export const ForgeNodeDetail: React.FC<ForgeNodeDetailProps> = ({
   onToggleIncluded,
   onToggleAnonymize,
   anonymize = false,
+  everything = false,
   keepContactPoints = false,
 }) => {
   const { t } = useTranslation();
-  const preview = previewRows(node, anonymize, keepContactPoints);
+  const preview = previewRows(node, anonymize, everything, keepContactPoints);
   /*
    * A node whose records nobody could count: the org gave no answer in time
    * (`recordCountUnknown`, kept in the run), or refused the count of an
@@ -340,7 +395,9 @@ export const ForgeNodeDetail: React.FC<ForgeNodeDetailProps> = ({
                   >
                     <td className="py-0.5 font-medium">{row.field}</td>
                     <td className="py-0.5 text-status-error line-through">{row.before}</td>
-                    <td className="py-0.5 text-status-success">{row.after}</td>
+                    <td className="py-0.5 text-status-success">
+                      {row.after ?? t('forgeRun.previewEmptied')}
+                    </td>
                   </tr>
                 ))}
               </tbody>

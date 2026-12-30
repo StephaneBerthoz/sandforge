@@ -6939,6 +6939,7 @@
     "nodeCountRefusedIn": "L'org a refusé de compter ses enregistrements, comme le dit « Erreur » : il est inclus quand même, et l'exécution en lit ce que sa portée atteint, une lecture que l'org peut refuser comme elle a refusé le comptage.",
     "nodeCountRefusedOut": "L'org a refusé de compter ses enregistrements, comme le dit « Erreur », et la découverte l'a exclu. Une table que l'org ne compte pas en entier se laisse souvent lire par les enregistrements dont elle dépend : inclus quand même, l'exécution en lit ce que sa portée atteint, une lecture que l'org peut refuser comme elle a refusé le comptage.",
     "anonymizationPreview": "Aperçu de l'anonymisation",
+    "previewEmptied": "(vide)",
     "contactPointsPreview": "E-mails et numéros de téléphone, tels que l'exécution les écrit",
     "fieldName": "Champ",
     "before": "Avant",

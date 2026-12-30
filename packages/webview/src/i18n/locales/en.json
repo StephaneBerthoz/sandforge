@@ -6939,6 +6939,7 @@
     "nodeCountRefusedIn": "The org refused to count its records, as said under Error: it is included all the same, and the run reads what its scope reaches of it, a read the org may refuse as it refused the count.",
     "nodeCountRefusedOut": "The org refused to count its records, as said under Error, and discovery left it out. A table the org will not count whole is often one it lets be read through the records it hangs from: included anyway, the run reads what its scope reaches of it, a read the org may refuse as it refused the count.",
     "anonymizationPreview": "Anonymization Preview",
+    "previewEmptied": "(empty)",
     "contactPointsPreview": "Emails and phone numbers, as the run writes them",
     "fieldName": "Field",
     "before": "Before",

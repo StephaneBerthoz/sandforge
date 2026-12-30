@@ -6939,6 +6939,7 @@
     "nodeCountRefusedIn": "Die Org hat die Zählung seiner Datensätze abgelehnt, wie unter „Fehler“ steht: Es ist trotzdem einbezogen, und der Lauf liest davon, was sein Umfang erreicht – ein Lesen, das die Org ablehnen kann wie die Zählung.",
     "nodeCountRefusedOut": "Die Org hat die Zählung seiner Datensätze abgelehnt, wie unter „Fehler“ steht, und die Ermittlung hat es weggelassen. Eine Tabelle, die die Org nicht ganz zählt, lässt sich oft über die Datensätze lesen, an denen sie hängt: Trotzdem einbezogen, liest der Lauf davon, was sein Umfang erreicht – ein Lesen, das die Org ablehnen kann wie die Zählung.",
     "anonymizationPreview": "Anonymisierungs-Vorschau",
+    "previewEmptied": "(leer)",
     "contactPointsPreview": "E-Mail-Adressen und Telefonnummern, wie der Lauf sie schreibt",
     "fieldName": "Feld",
     "before": "Vorher",

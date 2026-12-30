@@ -6939,6 +6939,7 @@
     "nodeCountRefusedIn": "La org se negó a contar sus registros, como dice Error: está incluido de todos modos, y la ejecución lee de él lo que alcanza su ámbito, una lectura que la org puede rechazar como rechazó el recuento.",
     "nodeCountRefusedOut": "La org se negó a contar sus registros, como dice Error, y el descubrimiento lo excluyó. Una tabla que la org no cuenta entera suele dejarse leer a través de los registros de los que cuelga: incluido de todos modos, la ejecución lee de él lo que alcanza su ámbito, una lectura que la org puede rechazar como rechazó el recuento.",
     "anonymizationPreview": "Vista previa de anonimización",
+    "previewEmptied": "(vacío)",
     "contactPointsPreview": "Correos y teléfonos, tal como los escribe la ejecución",
     "fieldName": "Campo",
     "before": "Antes",

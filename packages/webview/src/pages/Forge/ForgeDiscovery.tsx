@@ -518,6 +518,7 @@ export const ForgeDiscovery: React.FC = () => {
                 onToggleIncluded={handleToggleIncluded}
                 onToggleAnonymize={handleToggleAnonymize}
                 anonymize={config?.anonymizePII ?? false}
+                everything={config?.anonymizationMode === 'everything'}
                 keepContactPoints={config?.keepContactPoints ?? false}
               />
             ) : (
