@@ -134,6 +134,7 @@ function applier(
     strategy?: ConflictStrategy;
     ledger?: OwnWriteLedger;
     copiesLost?: ApplierDeps['copiesLost'];
+    copied?: ApplierDeps['copied'];
   } = {},
 ) {
   return new RealtimeApplier(plan(options.plan), {
@@ -143,6 +144,7 @@ function applier(
     conflictStrategy: options.strategy ?? 'source_wins',
     ownWrites: options.ledger ?? new OwnWriteLedger(),
     ...(options.copiesLost ? { copiesLost: options.copiesLost } : {}),
+    ...(options.copied ? { copied: options.copied } : {}),
   });
 }
 
@@ -260,10 +262,11 @@ describe('RealtimeApplier — writing a change', () => {
       {
         outcome: 'failed',
         error:
-          'A Sync run copied this record and anonymized its Ext__c, or made the email or phone ' +
-          'number it holds unreachable, and the session finds the record by it: written, the ' +
-          'change would make a second Lead record. Match Lead by an external id no run changes, ' +
-          'or, in History on the Sync page, delete what that run created.',
+          'A Sync run or an earlier session copied this record and anonymized its Ext__c, or made ' +
+          'the email or phone number it holds unreachable, and the session finds the record by ' +
+          'it: written, the change would make a second Lead record. Match Lead by an external id ' +
+          'no run changes, or delete what that run or session created, in History on the Sync ' +
+          'page or under Earlier sessions below.',
       },
       { outcome: 'applied' },
     ]);
@@ -295,6 +298,33 @@ describe('RealtimeApplier — writing a change', () => {
     expect((await byId.apply([event()])).results[0].outcome).toBe('failed');
 
     expect(copiesLost).not.toHaveBeenCalled();
+  });
+
+  it('tells the source record of each copy it writes by the key, created or found, and of none refused', async () => {
+    const [made, refused] = ['00QSOURCE0000002AA', '00QSOURCE0000003AA'];
+    const source = new MemoryOrg([
+      sourceLead,
+      { ...sourceLead, Id: made, Ext__c: 'K2' },
+      { ...sourceLead, Id: refused, Ext__c: 'K3' },
+    ]);
+    const { write } = recordingWrite(
+      (record) => (record.Ext__c === 'K3' ? 'REQUIRED_FIELD_MISSING' : undefined),
+      (record) => (record.Ext__c === 'K1' ? targetTwin.Id : '00QTARGET0000009AA'),
+    );
+    const copied = vi.fn();
+
+    const target = new MemoryOrg([targetTwin]);
+    await applier(source, target, write, { copied }).apply([
+      event(),
+      event({ recordIds: [made], replayId: 11 }),
+      event({ recordIds: [refused], replayId: 12 }),
+    ]);
+
+    expect(copied.mock.calls.flatMap(([object, pairs]) => [object, ...pairs])).toEqual([
+      'Lead',
+      [sourceLead.Id, targetTwin.Id],
+      [made, '00QTARGET0000009AA'],
+    ]);
   });
 
   it('creates an email without the task the platform gives it, unless the email is on a case', async () => {
@@ -1169,18 +1199,21 @@ describe('RealtimeApplier — deciding a held change', () => {
   async function heldChange(
     strategyTarget = new MemoryOrg([{ ...targetTwin, LastModifiedDate: AFTER }]),
   ) {
-    const { write, calls } = recordingWrite();
+    const { write, calls } = recordingWrite(undefined, () => targetTwin.Id);
+    const copied = vi.fn();
     const subject = applier(new MemoryOrg([sourceLead]), strategyTarget, write, {
       strategy: 'manual',
+      copied,
     });
     const { held } = await subject.apply([
       event({ values: { Title: 'Buyer', NumberOfEmployees: 5 } }),
     ]);
-    return { subject, change: held[0], write, calls };
+    return { subject, change: held[0], write, calls, copied };
   }
 
   it('writes the change as it came when the source wins', async () => {
-    const { subject, change, calls } = await heldChange();
+    const { subject, change, calls, copied } = await heldChange();
+    expect(copied).not.toHaveBeenCalled();
 
     const resolution = await subject.resolve(change, 'source_wins');
 
@@ -1188,6 +1221,8 @@ describe('RealtimeApplier — deciding a held change', () => {
       success: true,
       resolvedValues: { Title: 'Buyer', NumberOfEmployees: 5, Ext__c: 'K1' },
     });
+    // Its copy told, as that of a change written at once.
+    expect(copied).toHaveBeenCalledWith('Lead', [[sourceLead.Id, targetTwin.Id]]);
     expect(calls[0].records).toEqual([{ Title: 'Buyer', NumberOfEmployees: 5, Ext__c: 'K1' }]);
   });
 

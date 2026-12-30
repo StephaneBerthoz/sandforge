@@ -21,7 +21,11 @@ import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { keepOrgClock, type ClockedConnection } from '../sync/clockReadings.js';
 import { keepRunUser, type RunIdentity } from '../sync/runUser.js';
 import { keepingRelations } from '../sync/relationsTaken.js';
-import type { HeldStamp, SyncRunCreations } from '../sync/SyncRunCreations.js';
+import {
+  syncMatchFieldsOf,
+  type HeldStamp,
+  type SyncRunCreations,
+} from '../sync/SyncRunCreations.js';
 import {
   storeOverwriteBackup,
   stampsBeforeDelete,
@@ -30,7 +34,7 @@ import {
   type BackupRecordFiles,
 } from '../sync/syncOverwrites.js';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
-import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
+import type { ApplyPlan, OrgReader, TargetWrite } from './RealtimeApplier.js';
 import type { DeletionsRecord } from './sessionDeletions.js';
 
 /** How a session ended, as its file and the audit trail say it. */
@@ -53,6 +57,12 @@ export interface SessionRunDeps {
   sessionId: string;
   sourceOrgId: string;
   targetOrgId: string;
+  /**
+   * What it writes, and by which field it finds each record: named in its
+   * file with whether it keeps the emails and phone numbers, for a later run
+   * that matches on one to know it finds none of these copies (`EarlierKeys`).
+   */
+  plans?: ReadonlyArray<Pick<ApplyPlan, 'objectApiName' | 'keyField' | 'keepContactPoints'>>;
   /** Where every Sync run keeps what it wrote. */
   store: Pick<SyncRunCreations, 'recorder'>;
   /**
@@ -102,6 +112,14 @@ export interface SessionRun {
    * go with the one they hang from among them.
    */
   deletions(inner: TargetWrite): { write: TargetWrite; record: DeletionsRecord };
+  /**
+   * Name in its file the source record of each copy it wrote by a key, created
+   * or found, as a Sync run names those of its upserts.
+   */
+  copied(
+    objectApiName: string,
+    pairs: ReadonlyArray<readonly [source: string, copy: string]>,
+  ): void;
   /** Whether its end is written, or on its way: nothing it writes after is the session's own. */
   readonly ended: boolean;
   /**
@@ -125,6 +143,12 @@ function recordKey(id: string): string {
  * @param deps - The session, the stores, and the target.
  */
 export function openSessionRun(deps: SessionRunDeps): SessionRun {
+  const plans = deps.plans ?? [];
+  const matchFields = syncMatchFieldsOf(
+    plans.flatMap(({ objectApiName, keyField }) =>
+      keyField === 'Id' ? [] : [{ objectApiName, externalIdField: keyField }],
+    ),
+  );
   const recorder = deps.store.recorder({
     runId: deps.sessionId,
     // No configuration ran: an id no saved one has, so that its removal
@@ -134,6 +158,10 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
     sourceOrgId: deps.sourceOrgId,
     targetOrgId: deps.targetOrgId,
     realtime: true,
+    ...(Object.keys(matchFields).length > 0 ? { matchFields } : {}),
+    ...(plans.length > 0 && plans.every((plan) => plan.keepContactPoints === true)
+      ? { keepContactPoints: true as const }
+      : {}),
   });
   // Asked as the session opens, and waited for by nothing.
   if (deps.identity) keepRunUser(recorder, deps.identity, `realtime ${deps.sessionId}`);
@@ -234,6 +262,11 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
         ...keepingRelations(backup, recorder),
       },
     }),
+    copied: (objectApiName, pairs) =>
+      recorder.copies?.(
+        objectApiName,
+        pairs.map(([source, copy]) => [source, copy]),
+      ),
     get ended() {
       return ending !== undefined;
     },

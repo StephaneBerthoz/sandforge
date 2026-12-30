@@ -11398,7 +11398,7 @@
     },
     "syncKeyAnonymized": {
       "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Sie findet die Datensätze des Ziels über ein Feld, das ein früherer Lauf anonymisiert oder dessen E-Mail-Adressen oder Telefonnummern er unerreichbar gemacht hat. Die Kopien dieses Laufs enthalten dort nicht mehr den Wert der Quelle: Dieser Lauf fände keine davon und würde jede ein zweites Mal schreiben.",
-      "action": "Gleichen Sie das Objekt über ein Feld ab, das kein Lauf ändert, etwa eine externe ID. Oder löschen Sie im Verlauf der Sync-Seite die Datensätze des Laufs, den die Meldung nennt, und führen Sie diesen dann erneut aus."
+      "action": "Gleichen Sie das Objekt über ein Feld ab, das kein Lauf ändert, etwa eine externe ID. Oder löschen Sie die Datensätze des Laufs, den die Meldung nennt, im Verlauf der Sync-Seite oder, bei einer Sitzung, unter „Frühere Sitzungen“ auf dem Tab Echtzeit, und führen Sie diesen dann erneut aus."
     },
     "syncAlreadyRunning": {
       "explanation": "Die Synchronisierung wurde nicht gestartet: Ein anderer Lauf dieser Konfiguration in diese Org ist nicht beendet — von der Seite, einem Zeitplan, einer Pipeline oder einem anderen Fenster —, und beide würden dieselben Datensätze anlegen. Es wurde nichts geschrieben.",

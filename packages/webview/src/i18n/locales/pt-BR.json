@@ -11398,7 +11398,7 @@
     },
     "syncKeyAnonymized": {
       "explanation": "A sincronização foi recusada antes de gravar qualquer coisa: ela encontra os registros do destino por um campo que uma execução anterior anonimizou, ou cujos e-mails ou números de telefone ela tornou inalcançáveis. As cópias que aquela execução fez não têm mais ali o valor da origem: esta não encontraria nenhuma e gravaria cada uma pela segunda vez.",
-      "action": "Faça a correspondência do objeto por um campo que nenhuma execução altera, como um ID externo. Ou, no Histórico da página Sync, exclua os registros da execução que a mensagem nomeia e execute esta de novo."
+      "action": "Faça a correspondência do objeto por um campo que nenhuma execução altera, como um ID externo. Ou exclua os registros da execução que a mensagem nomeia, no Histórico da página Sync ou, no caso de uma sessão, em Sessões anteriores na aba Tempo real, e execute esta de novo."
     },
     "syncAlreadyRunning": {
       "explanation": "A sincronização não foi iniciada: outra execução desta configuração nesta org não terminou — pela página, por um agendamento, por um pipeline ou por outra janela — e as duas criariam os mesmos registros. Nada foi gravado.",

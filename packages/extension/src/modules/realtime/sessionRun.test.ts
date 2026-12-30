@@ -185,6 +185,52 @@ function session(
   return { ...disk, backups, meta, run, write: run.write(writer.write), sent: writer.sent };
 }
 
+describe('openSessionRun — the copies a session writes', () => {
+  const opened = (plans: Parameters<typeof openSessionRun>[0]['plans']) => {
+    const { store } = memoryDisk();
+    const run = openSessionRun({
+      sessionId: SESSION,
+      sourceOrgId: 'org-source',
+      targetOrgId: 'org-target',
+      plans,
+      store,
+      meta: { set: vi.fn() },
+      target: target([]),
+      log: vi.fn(),
+    });
+    return { store, run, write: run.write(writerOver(run.calls).write) };
+  };
+  const lead = { objectApiName: 'Lead', keyField: 'Ext__c' };
+
+  it('are named in its file by their source record, with the field each object is found by', async () => {
+    const { store, run, write } = opened([lead, { objectApiName: 'Contact', keyField: 'Id' }]);
+
+    await write(LEAD, [{ Ext__c: 'K2', Title: 'New' }]);
+    run.copied('Lead', [[HELD, MADE]]);
+    run.copied('Lead', []);
+    await run.end({ status: 'success' });
+
+    const kept = await store.get(SESSION);
+    expect(kept).toMatchObject({ copies: { [HELD]: MADE }, matchFields: { Lead: 'Ext__c' } });
+    expect(kept).not.toHaveProperty('keepContactPoints');
+  });
+
+  it('say that their emails and phone numbers are as the source holds them only when every object keeps them', async () => {
+    for (const [other, keeps] of [
+      [true, true],
+      [false, undefined],
+    ] as const) {
+      const { store, run, write } = opened([
+        { ...lead, keepContactPoints: true },
+        { objectApiName: 'Contact', keyField: 'Ext__c', keepContactPoints: other },
+      ]);
+      await write(LEAD, [{ Ext__c: 'K2', Title: 'New' }]);
+      await run.end({ status: 'success' });
+      expect((await store.get(SESSION))?.keepContactPoints).toBe(keeps);
+    }
+  });
+});
+
 describe('openSessionRun — the user a session writes as', () => {
   const USER = fakeId('005', 1);
 

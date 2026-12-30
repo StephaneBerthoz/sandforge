@@ -285,6 +285,30 @@ describe('EarlierKeys, an upsert on an email or a phone number a run made unreac
     expect(await refusal(plain(), { Email: null })).toContain('in Email: ');
   });
 
+  it('is refused as well when a Real-Time session made the copy, and sent to that session', async () => {
+    const session = plain({
+      realtime: true,
+      configId: 'realtime:run-1',
+      matchFields: { Contact: 'Ext_Id__c' },
+    });
+    const { keys, wayOut } = keysOf(
+      [session],
+      [{ Id: copy, ...ROW, Email: 'marie@acme.example.invalid' }],
+    );
+    const said = await keys.refusalOf(
+      contact(),
+      [ROW],
+      [{ ...ROW, Id: person }],
+      async () => CONTACT,
+    );
+
+    expect(said).toContain('in Email: matched on it, it would be written a second time');
+    expect(wayOut).toHaveBeenCalledWith('run-1.ndjson', new Set(['unpaired']), {
+      inHistory: false,
+      session: true,
+    });
+  });
+
   it('says both of a key a run anonymized a field of and made another unreachable', async () => {
     const run = plain({ notAsRead: { Contact: { anonymized: ['LastName'] } } });
     const both = contact({ externalIdField: undefined, matchKey: ['LastName', 'Email'] });

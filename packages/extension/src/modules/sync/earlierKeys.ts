@@ -33,7 +33,7 @@ import {
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
 import { holdsAnUnreachable } from '../forge/stages/contactPointForms.js';
-import type { EarlierRuns } from './earlierRunOpen.js';
+import type { EarlierRunEnded, EarlierRuns } from './earlierRunOpen.js';
 import { syncMatchedOn } from './syncAnonymization.js';
 import {
   createdCount,
@@ -97,6 +97,13 @@ function keyOf(object: SyncObjectConfig): readonly string[] | undefined {
 
 /** A record's id as two are compared: its first fifteen characters, in their case. */
 const idKey = (id: string): string => id.slice(0, 15);
+
+/** Where the panel lists a run for its removal: see {@link EarlierRunEnded}. */
+function endedOf(run: SyncRunKept): EarlierRunEnded {
+  const inHistory = createdCount(run) + overwrittenCount(run) + deletedCount(run) > 0;
+  if (run.realtime) return { inHistory: false, session: true };
+  return run.end === undefined ? undefined : { inHistory };
+}
 
 /** The fields a run gave values of its own in, of an object, in lower case. */
 function rewrittenBy(run: SyncRunKept, objectApiName: string): ReadonlySet<string> {
@@ -476,13 +483,7 @@ export class EarlierKeys {
     const byRun = new Map(rewritten.map(({ run }) => [run.runId, run]));
     const files = [...byRun.keys()].map((runId) => runs.pathOf(runId));
     const waysOut = [...byRun.values()].map((run) =>
-      runs.wayOut(
-        runs.pathOf(run.runId),
-        new Set(['unpaired']),
-        run.end === undefined
-          ? undefined
-          : { inHistory: createdCount(run) + overwrittenCount(run) + deletedCount(run) > 0 },
-      ),
+      runs.wayOut(runs.pathOf(run.runId), new Set(['unpaired']), endedOf(run)),
     );
     const one = lost.length === 1;
     return (

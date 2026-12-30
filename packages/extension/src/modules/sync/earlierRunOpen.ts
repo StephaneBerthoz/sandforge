@@ -58,9 +58,10 @@ export interface EarlierRunOpen {
   /**
    * Set for a run that ended, with whether History lists it by its own
    * entry — it created, wrote over or deleted records, files among them —,
-   * or among the runs that never ended, its entry offering no removal.
+   * or among the runs that never ended, its entry offering no removal. Of a
+   * Real-Time session, ended or not, that it is one: History lists none.
    */
-  ended?: { inHistory: boolean };
+  ended?: { inHistory: boolean; session?: true };
   /** Of a call, the date its line gives it: what names it to `--accept-unread-call`. */
   at?: string;
 }
@@ -321,6 +322,12 @@ export function panelWayOut(
   whys: ReadonlySet<EarlierRunOpenWhy>,
   ended?: EarlierRunEnded,
 ): string {
+  if (ended?.session) {
+    return (
+      'under Earlier sessions, at the bottom of the Real-Time tab, delete what that session ' +
+      'created once it has stopped'
+    );
+  }
   // A run that ended and History lists by its entry is removed from it; one
   // that did not end, or that History lists by no entry, among the runs that
   // never ended.

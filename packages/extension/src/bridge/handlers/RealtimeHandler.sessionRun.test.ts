@@ -427,6 +427,28 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     });
   });
 
+  it('names the source of each copy it writes by a key, and that key, for a later run that matches on another', async () => {
+    const { handler, transport, runs, ofType } = setup({ targetRows: [] });
+    await handler.handle(start());
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+
+    transport.send(
+      '/data/LeadChangeEvent',
+      leadChange(8, 'CREATE', { Ext__c: 'K2', Title: 'New' }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+    await handler.handle(request('realtime:stop', { sessionId }));
+
+    const kept = await runs.get(sessionId);
+    expect(kept).toMatchObject({
+      copies: { [SOURCE_LEAD]: MADE },
+      copiedOf: ['Lead'],
+      matchFields: { Lead: 'Ext__c' },
+    });
+    // It makes unreachable the emails and phone numbers of what it writes.
+    expect(kept).not.toHaveProperty('keepContactPoints');
+  });
+
   it('writes no second record of one a run of Sync copied there and whose key it anonymized, and says so', async () => {
     // The copy holds the key's replacement: matched on the key, the session finds none.
     const { handler, transport, runs, sent, ofType } = setup({

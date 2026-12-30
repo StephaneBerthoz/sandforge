@@ -11398,7 +11398,7 @@
     },
     "syncKeyAnonymized": {
       "explanation": "La synchronisation a été refusée avant d'écrire quoi que ce soit : elle retrouve les enregistrements de la cible par un champ qu'une exécution précédente a anonymisé, ou dont elle a rendu les e-mails ou les numéros de téléphone injoignables. Les copies faites par cette exécution n'y détiennent plus la valeur de la source : celle-ci n'en retrouverait aucune et les écrirait une seconde fois.",
-      "action": "Appariez l'objet sur un champ qu'aucune exécution ne modifie, comme un ID externe. Ou, dans l'Historique de la page Sync, supprimez les enregistrements de l'exécution que nomme le message, puis relancez celle-ci."
+      "action": "Appariez l'objet sur un champ qu'aucune exécution ne modifie, comme un ID externe. Ou supprimez les enregistrements de l'exécution que nomme le message, dans l'Historique de la page Sync ou, pour une session, sous Sessions précédentes dans l'onglet Temps réel, puis relancez celle-ci."
     },
     "syncAlreadyRunning": {
       "explanation": "La synchronisation n'a pas démarré : une autre exécution de cette configuration dans cette org n'est pas terminée — depuis la page, une planification, un pipeline ou une autre fenêtre — et les deux créeraient les mêmes enregistrements. Rien n'a été écrit.",

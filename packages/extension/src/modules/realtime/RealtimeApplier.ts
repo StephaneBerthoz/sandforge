@@ -194,6 +194,14 @@ export interface ApplierDeps {
     object: SyncObjectConfig,
     records: ReadonlyArray<Readonly<Record<string, unknown>>>,
   ) => Promise<ReadonlySet<string>>;
+  /**
+   * Told of the records written, created or found, of an object found by a
+   * key: each source record's id and its copy's (`SessionRun.copied`).
+   */
+  copied?: (
+    objectApiName: string,
+    pairs: ReadonlyArray<readonly [source: string, copy: string]>,
+  ) => void;
   /** How the session deletes in the target, the same for each of its objects. */
   deletions?: SessionDeletions;
   /**
@@ -597,6 +605,7 @@ export class RealtimeApplier {
           error: outcome.errors[0] ?? this.say(SESSION_TEXTS.writeRefused),
         };
       }
+      this.noteCopied([[change.recordId, outcome.id ?? change.targetId]]);
       await this.rememberWrites([outcome.id ?? change.targetId]);
       const written = this.writtenOf(record, outcome, false);
       if (written.outcome === 'failed') {
@@ -692,6 +701,13 @@ export class RealtimeApplier {
       error: this.say(SESSION_TEXTS.everyFieldRefused, { fields: named }),
       leftOut,
     };
+  }
+
+  /** Tell the source record of each copy written, for an object found by a key (`ApplierDeps.copied`). */
+  private noteCopied(pairs: ReadonlyArray<readonly [source: string, copy: string]>): void {
+    if (this.plan.keyField !== 'Id' && pairs.length > 0) {
+      this.deps.copied?.(this.plan.objectApiName, pairs);
+    }
   }
 
   private async writeOne(
@@ -897,6 +913,12 @@ export class RealtimeApplier {
         this.objectConfig,
         byKey.map((w) => w.record),
         this.contactPoints,
+      );
+      this.noteCopied(
+        byKey.flatMap(({ change, targetId }, i): Array<readonly [string, string]> => {
+          const copy = outcomes[i]?.success ? (outcomes[i].id ?? targetId) : undefined;
+          return copy === undefined ? [] : [[change.recordId, copy]];
+        }),
       );
       byKey.forEach((w, i) => settle(w, outcomes[i]));
     }

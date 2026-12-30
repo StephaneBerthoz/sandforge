@@ -123,6 +123,15 @@ describe('earlierRunsOpen', () => {
     expect(earlierRunsOpen(input({ runs: [{ ...ended, brokenCalls: undefined }] }))).toEqual([]);
   });
 
+  it('sends a Real-Time session to the sessions its tab lists, which History does not', () => {
+    expect(
+      panelWayOut('session.ndjson', new Set(['unpaired']), { inHistory: false, session: true }),
+    ).toBe(
+      'under Earlier sessions, at the bottom of the Real-Time tab, delete what that session ' +
+        'created once it has stopped',
+    );
+  });
+
   it('sends to its own entry of History a run that ended having only written over records, which History lists', () => {
     // Placed by its creations alone, a run that upserted accounts over the
     // target's and broke on its contacts was sent among the runs that never
