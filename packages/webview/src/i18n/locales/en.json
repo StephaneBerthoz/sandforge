@@ -2299,6 +2299,8 @@
         "failed": "Failed",
         "duration": "Duration",
         "idMapping": "ID Mapping",
+        "sourceId": "Source ID",
+        "targetId": "Target ID",
         "exportMapping": "Export ID Mapping",
         "done": "Done",
         "insertedOf_one": "{{inserted}}/{{count}} inserted",
@@ -2403,6 +2405,8 @@
     "removal": {
       "created_one": "{{formatted}} record created in {{org}}",
       "created_other": "{{formatted}} records created in {{org}}",
+      "createdWithOthers_one": "{{formatted}} record created in {{org}}: the {{counted}} counted above, and those the org made with them ({{others}})",
+      "createdWithOthers_other": "{{formatted}} records created in {{org}}: the {{counted}} counted above, and those the org made with them ({{others}})",
       "callAlone": "{{call}} is still to settle: what it wrote may be in {{org}}, and no count here holds it. Delete this seed's records with “Sweep first” ticked: the sweep looks for it in the call's window, and settles the call once nothing of it is left there.",
       "removeDescription": "Deletes from {{org}} the records this seed inserted, the last object written first, children before their parents; they go to its recycle bin. A record that records staying in {{org}} depend on is kept, and so is a record changed since the seed, or by someone else while it was still writing, or one that records added since depend on, unless you include it below.",
       "changedRule": "What was changed as the run wrote, or within 10 s of being created once it had ended, by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the target's automation, and is deleted, the result naming that user. To keep one of those records, change any field of it in {{org}} before this removal: a record changed since the run stays, whoever changed it. What the run wrote under a record that is kept is deleted all the same, such as the lines of an order in Draft someone changed; the lines of an activated order stay with it.",

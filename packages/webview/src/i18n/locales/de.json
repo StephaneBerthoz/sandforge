@@ -2299,6 +2299,8 @@
         "failed": "Fehlgeschlagen",
         "duration": "Dauer",
         "idMapping": "ID-Zuordnung",
+        "sourceId": "ID in der Quelle",
+        "targetId": "ID im Ziel",
         "exportMapping": "ID-Zuordnung exportieren",
         "done": "Fertig",
         "insertedOf_one": "{{inserted}}/{{count}} eingefügt",
@@ -2403,6 +2405,8 @@
     "removal": {
       "created_one": "{{formatted}} Datensatz in {{org}} erstellt",
       "created_other": "{{formatted}} Datensätze in {{org}} erstellt",
+      "createdWithOthers_one": "{{formatted}} Datensatz in {{org}} erstellt: die {{counted}} oben gezählten und die, die die Org mit ihnen erstellt hat ({{others}})",
+      "createdWithOthers_other": "{{formatted}} Datensätze in {{org}} erstellt: die {{counted}} oben gezählten und die, die die Org mit ihnen erstellt hat ({{others}})",
       "callAlone": "{{call}} ist noch zu klären: Was er geschrieben hat, kann in {{org}} sein, und keine Zählung hier enthält es. Löschen Sie die Datensätze dieses Seeds mit aktiviertem „Zuerst aufräumen“: Das Aufräumen sucht es im Zeitfenster des Aufrufs und klärt den Aufruf, sobald dort nichts mehr davon übrig ist.",
       "removeDescription": "Löscht aus {{org}} die Datensätze, die dieser Seed eingefügt hat, das zuletzt geschriebene Objekt zuerst, die untergeordneten Datensätze vor ihren übergeordneten; sie kommen in den Papierkorb. Ein Datensatz, von dem in {{org}} verbleibende Datensätze abhängen, wird behalten, ebenso ein Datensatz, der seit dem Seed geändert wurde, oder den jemand anderes geändert hat, während der Seed noch schrieb, oder von dem seither hinzugefügte Datensätze abhängen, es sei denn, Sie schließen ihn unten ein.",
       "changedRule": "Was während des Schreibens oder, nach dem Ende des Laufs, binnen 10 s nach der Erstellung ein Benutzer geändert hat, der fast alles vom Lauf Geschriebene geändert hat oder fast alle Datensätze eines Objekts, während sie geschrieben wurden, gilt als Automatisierung des Ziels und wird gelöscht; das Ergebnis nennt diesen Benutzer. Um einen dieser Datensätze zu behalten, ändern Sie vor diesem Löschen ein beliebiges Feld davon in {{org}}: Ein seit dem Lauf geänderter Datensatz bleibt, wer auch immer ihn geändert hat. Was der Lauf unter einem Datensatz geschrieben hat, der erhalten bleibt, wird trotzdem gelöscht, etwa die Positionen eines Auftrags im Entwurf, den jemand geändert hat; die Positionen eines aktivierten Auftrags bleiben bei ihm.",

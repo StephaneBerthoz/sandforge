@@ -19,6 +19,7 @@ import type {
 } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
+import { withColon } from '../../i18n/typography';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useNoteRunDeletion } from '../../stores/useRunDeletionStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -193,6 +194,33 @@ export interface SeedRunRemovalProps {
   onAnswered?: () => void;
   /** The mark of the rewind that took the run back, when one did: see {@link backAfterRemoval}. */
   rewound?: RewoundMark;
+  /** What the results beside the card count as created, per object: the card says what it holds more. */
+  counted?: ReadonlyArray<ObjectCount>;
+}
+
+/** Some records of an object. */
+interface ObjectCount {
+  objectApiName: string;
+  count: number;
+}
+
+/**
+ * What a run holds beyond what its results count, per object: a task the org
+ * wrote with an email of the run goes with it, and is none it created. Empty
+ * when nothing does, or when the two do not differ by those alone.
+ */
+function madeWithThem(
+  kept: SeedRunRemovalInfo,
+  counted: ReadonlyArray<ObjectCount>,
+): ObjectCount[] {
+  const said = new Map(counted.map(({ objectApiName, count }) => [objectApiName, count]));
+  const more = (kept.createdByObject ?? kept.left).flatMap(({ objectApiName, count }) => {
+    const over = count - (said.get(objectApiName) ?? 0);
+    return over > 0 ? [{ objectApiName, count: over }] : [];
+  });
+  const total = (of: ReadonlyArray<ObjectCount>): number =>
+    of.reduce((sum, { count }) => sum + count, 0);
+  return total(more) === kept.created - total(counted) ? more : [];
 }
 
 /**
@@ -219,7 +247,12 @@ export interface SeedRunRemovalProps {
  * the seed created, and says that the undo dated them as changed since the
  * seed, which stay unless included.
  */
-export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswered, rewound }) => {
+export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({
+  runId,
+  onAnswered,
+  rewound,
+  counted,
+}) => {
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
   const [confirming, setConfirming] = useState(false);
@@ -462,6 +495,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   };
   const result = removal.data?.result;
   const plan = again ? (kept.createdByObject ?? []) : kept.left;
+  const others = counted ? madeWithThem(kept, counted) : [];
   // Its call settled by the list above, no record of the seed left and
   // nothing of the automation's found: confirmed all the same, the removal
   // was refused as done already to a person who did as told. A list that
@@ -495,11 +529,26 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           job, "0 created" read false: either may have created rows no file names. */}
       {(kept.created > 0 || (!callNamed && (kept.jobs ?? []).length === 0)) && (
         <p className="text-[11px] text-text-secondary" data-testid="seed-removal-created">
-          {t('seed.removal.created', {
-            count: kept.created,
-            formatted: formatNumber(kept.created),
-            org,
-          })}
+          {others.length > 0
+            ? t('seed.removal.createdWithOthers', {
+                count: kept.created,
+                formatted: formatNumber(kept.created),
+                counted: formatNumber(
+                  kept.created - others.reduce((sum, { count }) => sum + count, 0),
+                ),
+                others: others
+                  .map(
+                    ({ objectApiName, count }) =>
+                      `${withColon(objectApiName)} ${formatNumber(count)}`,
+                  )
+                  .join(', '),
+                org,
+              })
+            : t('seed.removal.created', {
+                count: kept.created,
+                formatted: formatNumber(kept.created),
+                org,
+              })}
         </p>
       )}
       {/* A job no line answers leaves the removal partial: said here with what settles it. */}

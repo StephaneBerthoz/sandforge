@@ -11,7 +11,11 @@ import type { CloneExecutionResult, CloneObjectResult } from '@sandforge/shared'
 
 // The removal card is the seed's, tested with it: here, which run it is handed.
 vi.mock('../SeedRunRemoval', () => ({
-  SeedRunRemoval: ({ runId }: { runId: string }) => <p data-testid="seed-removal-of">{runId}</p>,
+  SeedRunRemoval: ({ runId, counted }: { runId: string; counted?: unknown }) => (
+    <p data-testid="seed-removal-of" data-counted={JSON.stringify(counted)}>
+      {runId}
+    </p>
+  ),
 }));
 
 const mockSuccessResult: CloneExecutionResult = {
@@ -120,6 +124,30 @@ const mockBothOverflowResult: CloneExecutionResult = {
 };
 
 describe('CloneResultsPanel', () => {
+  it('names the columns of its Ids in the interface language, and hands its counts to the removal', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <CloneResultsPanel result={{ ...mockPartialResult, runId: 'op-1' }} onDone={vi.fn()} />,
+      );
+      for (const toggle of screen.getAllByRole('button', { expanded: false })) {
+        fireEvent.click(toggle);
+      }
+
+      const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+      expect(new Set(headers)).toEqual(
+        new Set(['Id dans la source', 'Id dans la cible', 'Erreur']),
+      );
+      expect(JSON.parse(screen.getByTestId('seed-removal-of').dataset['counted'] ?? '')).toEqual([
+        { objectApiName: 'Account', count: 50 },
+        { objectApiName: 'Contact', count: 30 },
+      ]);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('names the checkpoint the clone took with the way to rewind to it, and one it deleted', () => {
     useOrgStore.setState({ orgs: [developerOrg()] });
     const { rerender } = render(

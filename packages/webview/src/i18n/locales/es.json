@@ -2299,6 +2299,8 @@
         "failed": "Fallidos",
         "duration": "Duración",
         "idMapping": "Correspondencia de Ids",
+        "sourceId": "Id en el origen",
+        "targetId": "Id en el destino",
         "exportMapping": "Exportar correspondencia de Ids",
         "done": "Hecho",
         "insertedOf_one": "{{inserted}}/{{count}} insertado",
@@ -2403,6 +2405,8 @@
     "removal": {
       "created_one": "{{formatted}} registro creado en {{org}}",
       "created_other": "{{formatted}} registros creados en {{org}}",
+      "createdWithOthers_one": "{{formatted}} registro creado en {{org}}: los {{counted}} contados arriba y los que la org creó con ellos ({{others}})",
+      "createdWithOthers_other": "{{formatted}} registros creados en {{org}}: los {{counted}} contados arriba y los que la org creó con ellos ({{others}})",
       "callAlone": "{{call}} sigue por resolver: lo que escribió puede estar en {{org}}, y ningún recuento de aquí lo incluye. Elimine los registros de este seed con «Barrer primero» marcado: el barrido lo busca en la ventana de la llamada y resuelve la llamada cuando ya no queda nada de ella.",
       "removeDescription": "Elimina de {{org}} los registros que insertó este seed, primero el último objeto escrito, los hijos antes que sus padres; van a su papelera de reciclaje. Se conserva un registro del que dependen registros que se quedan en {{org}}, y también un registro modificado desde el seed, o por otra persona mientras aún escribía, o del que dependen registros añadidos desde entonces, salvo que lo incluya abajo.",
       "changedRule": "Lo que modificó, mientras la ejecución escribía o en los 10 s siguientes a su creación una vez terminada, un usuario que modificó casi todo lo que ella escribió, o casi todo un objeto a medida que se escribía, se atribuye a la automatización del destino, y se elimina; el resultado nombra a ese usuario. Para conservar uno de esos registros, modifique cualquier campo suyo en {{org}} antes de esta eliminación: un registro modificado desde la ejecución se queda, lo haya modificado quien lo haya modificado. Lo que la ejecución escribió bajo un registro que se conserva se elimina de todos modos, como las líneas de un pedido en borrador que alguien modificó; las líneas de un pedido activado se quedan con él.",

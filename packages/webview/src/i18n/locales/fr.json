@@ -2299,6 +2299,8 @@
         "failed": "Échoués",
         "duration": "Durée",
         "idMapping": "Correspondance des IDs",
+        "sourceId": "Id dans la source",
+        "targetId": "Id dans la cible",
         "exportMapping": "Exporter la correspondance",
         "done": "Terminer",
         "insertedOf_one": "{{inserted}}/{{count}} inséré",
@@ -2403,6 +2405,8 @@
     "removal": {
       "created_one": "{{formatted}} enregistrement créé dans {{org}}",
       "created_other": "{{formatted}} enregistrements créés dans {{org}}",
+      "createdWithOthers_one": "{{formatted}} enregistrement créé dans {{org}} : les {{counted}} comptés plus haut, et ceux que l'org a créés avec eux ({{others}})",
+      "createdWithOthers_other": "{{formatted}} enregistrements créés dans {{org}} : les {{counted}} comptés plus haut, et ceux que l'org a créés avec eux ({{others}})",
       "callAlone": "{{call}} reste à régler : ce qu'il a écrit peut être dans {{org}}, et aucun total affiché ici ne l'inclut. Supprimez ce que ce seed a créé en cochant « Balayer d'abord » : le balayage le cherche dans la plage horaire de l'appel, et règle l'appel une fois que plus rien n'en reste.",
       "removeDescription": "Supprime de {{org}} les enregistrements que ce seed a insérés, le dernier objet écrit d'abord, les enfants avant leurs parents ; ils vont dans sa corbeille. Un enregistrement dont dépendent des enregistrements qui restent dans {{org}} est conservé, de même qu'un enregistrement modifié depuis le seed, ou par quelqu'un d'autre pendant qu'il écrivait encore, ou dont dépendent des enregistrements ajoutés depuis, sauf si vous l'incluez ci-dessous.",
       "changedRule": "Ce qui a été modifié pendant que l'exécution écrivait, ou dans les 10 s suivant sa création une fois l'exécution terminée, par un utilisateur qui a modifié presque tout ce qu'elle a écrit, ou presque tout un objet au fil de son écriture, est attribué à l'automatisation de la cible, et supprimé ; le résultat nomme cet utilisateur. Pour conserver un de ces enregistrements, modifiez-en un champ, quel qu'il soit, dans {{org}} avant cette suppression : un enregistrement modifié depuis l'exécution reste, quel que soit l'auteur de la modification. Ce que l'exécution a écrit sous un enregistrement conservé est supprimé quand même, comme les lignes d'une commande en brouillon que quelqu'un a modifiée ; les lignes d'une commande activée restent avec elle.",

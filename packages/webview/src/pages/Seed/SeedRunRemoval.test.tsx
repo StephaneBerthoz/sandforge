@@ -127,6 +127,29 @@ describe('SeedRunRemoval', () => {
     );
   });
 
+  // "12 records created", said the results, and the card "15 records created".
+  it('says what the org made with the records its results count, which the removal takes too', () => {
+    const { rerender } = render(
+      <SeedRunRemoval runId="op-1" counted={[{ objectApiName: 'Account', count: 1 }]} />,
+    );
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: KEPT,
+    });
+
+    expect(screen.getByTestId('seed-removal-created').textContent).toBe(
+      '3 records created in DEV-SANDBOX: the 1 counted above, and those the org made with them ' +
+        '(Contact: 2)',
+    );
+
+    // Counted the same, or differing by another thing, it says the number alone.
+    for (const counted of [KEPT.left, [{ objectApiName: 'Account', count: 9 }]]) {
+      rerender(<SeedRunRemoval runId="op-1" counted={counted} />);
+      expect(screen.getByTestId('seed-removal-created').textContent).toBe(
+        '3 records created in DEV-SANDBOX',
+      );
+    }
+  });
+
   it('lists what the removal takes and asks for the org by name before it sends anything', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });

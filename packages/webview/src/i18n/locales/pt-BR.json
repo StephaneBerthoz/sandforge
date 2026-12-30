@@ -2299,6 +2299,8 @@
         "failed": "Com falha",
         "duration": "Duração",
         "idMapping": "Mapeamento de IDs",
+        "sourceId": "Id na origem",
+        "targetId": "Id no destino",
         "exportMapping": "Exportar mapeamento de IDs",
         "done": "Concluído",
         "insertedOf_one": "{{inserted}}/{{count}} inserido",
@@ -2403,6 +2405,8 @@
     "removal": {
       "created_one": "{{formatted}} registro criado em {{org}}",
       "created_other": "{{formatted}} registros criados em {{org}}",
+      "createdWithOthers_one": "{{formatted}} registro criado na {{org}}: os {{counted}} contados acima e os que a org criou com eles ({{others}})",
+      "createdWithOthers_other": "{{formatted}} registros criados na {{org}}: os {{counted}} contados acima e os que a org criou com eles ({{others}})",
       "callAlone": "{{call}} ainda está por resolver: o que ela gravou pode estar em {{org}}, e nenhuma contagem aqui o inclui. Exclua os registros deste seed com “Varrer primeiro” marcado: a varredura o procura na janela da chamada e resolve a chamada quando nada dela resta lá.",
       "removeDescription": "Exclui de {{org}} os registros que este seed inseriu, primeiro o último objeto gravado, os filhos antes dos pais; eles vão para a lixeira. Um registro do qual dependem registros que ficam em {{org}} é mantido, assim como um registro alterado desde o seed, ou por outra pessoa enquanto ele ainda gravava, ou do qual dependem registros adicionados desde então, a menos que você o inclua abaixo.",
       "changedRule": "O que foi alterado enquanto a execução gravava, ou nos 10 s seguintes à sua criação depois de encerrada a execução, por um usuário que alterou quase tudo o que ela gravou, ou quase todo um objeto à medida que era gravado, é atribuído à automação do destino, e excluído; o resultado informa quem é esse usuário. Para manter um desses registros, altere qualquer campo dele em {{org}} antes desta exclusão: um registro alterado desde a execução fica, seja quem for que o alterou. O que a execução gravou sob um registro mantido é excluído mesmo assim, como os itens de um pedido em rascunho que alguém alterou; os itens de um pedido ativado ficam com ele.",

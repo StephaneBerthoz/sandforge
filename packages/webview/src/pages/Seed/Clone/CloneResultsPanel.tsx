@@ -166,13 +166,13 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
   /** ID mapping table columns. */
   const mappingColumns: DataTableColumn<{ sourceId: string; targetId: string }>[] = [
-    { key: 'sourceId', header: 'Source ID' },
-    { key: 'targetId', header: 'Target ID' },
+    { key: 'sourceId', header: t('seed.clone.results.sourceId') },
+    { key: 'targetId', header: t('seed.clone.results.targetId') },
   ];
 
   /** Error table columns. */
   const errorColumns: DataTableColumn<CloneObjectResult['errors'][number]>[] = [
-    { key: 'sourceId', header: 'Source ID' },
+    { key: 'sourceId', header: t('seed.clone.results.sourceId') },
     {
       key: 'message',
       header: t('common.error'),
@@ -182,6 +182,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
   /** Export all ID mappings as CSV and trigger download. */
   const handleExportMapping = useCallback(() => {
+    // In English whatever the page's language: a script reads the file by it.
     const lines = ['Object,Source ID,Target ID'];
     for (const objResult of result.objectResults) {
       for (const mapping of objResult.idMappings) {
@@ -681,7 +682,15 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               {/* What the clone created in the target, kept as a seed's is: taken
                   back from here, or later from Earlier seeds. What it linked to was
                   the target's, and stays. */}
-              {result.runId && <SeedRunRemoval runId={result.runId} />}
+              {result.runId && (
+                <SeedRunRemoval
+                  runId={result.runId}
+                  counted={result.objectResults.map(({ objectApiName, insertedCount }) => ({
+                    objectApiName,
+                    count: insertedCount,
+                  }))}
+                />
+              )}
               {/* What the target's automation did because of it, once asked. */}
               {result.runId && !deleted && (
                 <RunReactionPart
