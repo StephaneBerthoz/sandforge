@@ -10,6 +10,7 @@ import { phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@sandforge/shared';
 import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { askedWithArchived } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
@@ -109,6 +110,90 @@ function conditionFor(
   return undefined;
 }
 
+/**
+ * Room kept in a statement for what its read may add to it: one status of the
+ * article versions, the live rows of the tasks, the id a count goes on from.
+ */
+const ROOM_OF_A_READ = 200;
+
+/** Ids one page of a count takes. */
+const IDS_PER_PAGE = 2_000;
+
+/** One statement of a search: the condition it finds records by, and the read that lists them. */
+interface SearchStatement {
+  where: string;
+  soql: string;
+}
+
+/**
+ * The statements a search of one object is asked in: one, unless it names more
+ * fields than the org takes in a statement. A number is looked for in the
+ * digits of five scripts, some six hundred characters a phone field once
+ * encoded, and an object of some twenty-five of them was refused whole. Each
+ * statement reads the fields it searches, and no other.
+ */
+function statementsOf(
+  objectApiName: string,
+  conditions: readonly Condition[],
+  nameField: string | undefined,
+  limit: number,
+): SearchStatement[] {
+  const statementOf = (group: readonly Condition[]): SearchStatement => {
+    const where = group.map((c) => c.soql).join(' OR ');
+    const columns = [
+      ...new Set(['Id', ...(nameField ? [nameField] : []), ...group.map((c) => c.field.name)]),
+    ].map(assertSoqlIdentifier);
+    return {
+      where,
+      soql:
+        `SELECT ${columns.join(', ')} FROM ${objectApiName} WHERE ${where} ` +
+        `ORDER BY Id LIMIT ${limit}`,
+    };
+  };
+  const groups: Condition[][] = [[]];
+  for (const condition of conditions) {
+    const group = groups[groups.length - 1];
+    const length = uriLength(statementOf([...group, condition]).soql) + ROOM_OF_A_READ;
+    if (group.length > 0 && length > MAX_STATEMENT_URI_CHARS) groups.push([condition]);
+    else group.push(condition);
+  }
+  return groups.map(statementOf);
+}
+
+/**
+ * How many records a search found, each counted once: a person whose number
+ * two statements found is one record. The counts of the statements say it when
+ * one alone found something, the rows they listed when none was cut; past
+ * that, their ids are read, a page at a time.
+ */
+async function countedOnce(
+  ask: (soql: string) => Promise<{ records: unknown[] }>,
+  objectApiName: string,
+  holding: ReadonlyArray<{ list: SearchStatement; counted: number }>,
+  listed: number,
+  limit: number,
+): Promise<number> {
+  if (holding.length < 2) return holding[0]?.counted ?? 0;
+  if (holding.every(({ counted }) => counted <= limit)) return listed;
+  const ids = new Set<string>();
+  for (const { list } of holding) {
+    let after: string | undefined;
+    do {
+      const where = after === undefined ? list.where : `(${list.where}) AND Id > '${after}'`;
+      const { records } = await ask(
+        `SELECT Id FROM ${objectApiName} WHERE ${where} ORDER BY Id LIMIT ${IDS_PER_PAGE}`,
+      );
+      const page = records.flatMap((row) => {
+        const id = (row as { Id?: unknown } | null)?.Id;
+        return isRecordId(id) ? [id] : [];
+      });
+      for (const id of page) ids.add(id);
+      after = page.length < IDS_PER_PAGE ? undefined : page[page.length - 1];
+    } while (after !== undefined);
+  }
+  return ids.size;
+}
+
 /** Search one object. A describe or a query the org refuses fails the object, not the search. */
 async function searchObject(
   conn: Pick<OrgSession, 'describe' | 'query'>,
@@ -134,43 +219,34 @@ async function searchObject(
       label: c.field.label,
       kind: c.kind,
     }));
-    const where = conditions.map((c) => c.soql).join(' OR ');
 
     // Counted first: an object that holds none of it costs one query that
-    // returns no record. Among tasks and events, those the org archived are
+    // returns no record, or one a group of its fields where a single statement
+    // cannot name them all. Among tasks and events, those the org archived are
     // the person's too, which a plain query leaves out.
     const reads = articleReads(conn);
     const ask = askedWithArchived((soql, options) => reads.query(soql, options));
-    const counted = (await ask(`SELECT COUNT() FROM ${objectApiName} WHERE ${where}`)).totalSize;
-    if (counted === 0) {
-      return {
-        status: 'searched',
-        objectApiName: requested,
-        label: described.label,
-        counted,
-        records: [],
-        truncated: false,
-        searched,
-      };
+    const nameField = described.fields.find((f) => f.nameField === true);
+    const lists = statementsOf(objectApiName, conditions, nameField?.name, request.limit);
+    const holding: Array<{ list: SearchStatement; counted: number }> = [];
+    for (const list of lists) {
+      const { totalSize } = await ask(`SELECT COUNT() FROM ${objectApiName} WHERE ${list.where}`);
+      if (totalSize > 0) holding.push({ list, counted: totalSize });
     }
 
-    const nameField = described.fields.find((f) => f.nameField === true);
-    const columns = [
-      ...new Set([
-        'Id',
-        ...(nameField ? [nameField.name] : []),
-        ...conditions.map((c) => c.field.name),
-      ]),
-    ].map(assertSoqlIdentifier);
-    const answer = await ask(
-      `SELECT ${columns.join(', ')} FROM ${objectApiName} WHERE ${where} ` +
-        `ORDER BY Id LIMIT ${request.limit}`,
-    );
+    // One row a record, with what each statement that found it reads of it.
+    const rows = new Map<string, Record<string, unknown>>();
+    for (const { list } of holding) {
+      for (const raw of (await ask(list.soql)).records) {
+        if (typeof raw !== 'object' || raw === null) continue;
+        const record = raw as Record<string, unknown>;
+        if (isRecordId(record.Id)) rows.set(record.Id, { ...rows.get(record.Id), ...record });
+      }
+    }
+    const counted = await countedOnce(ask, objectApiName, holding, rows.size, request.limit);
     const records: SubjectRecord[] = [];
-    for (const raw of answer.records) {
-      if (typeof raw !== 'object' || raw === null) continue;
-      const record = raw as Record<string, unknown>;
-      if (!isRecordId(record.Id)) continue;
+    const first = [...rows].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, request.limit);
+    for (const [id, record] of first) {
       const matchedBy = [
         ...new Set(
           conditions.filter((c) => c.matches(record[c.field.name])).map((c) => c.field.name),
@@ -181,7 +257,7 @@ async function searchObject(
       if (matchedBy.length === 0) continue;
       const name = nameField ? record[nameField.name] : null;
       records.push({
-        id: record.Id,
+        id,
         name: typeof name === 'string' ? name : null,
         matchedBy,
       });
@@ -226,8 +302,10 @@ export function withoutIdentifiers(message: string, identifiers: SubjectIdentifi
  * An address is looked for in the object's email fields and a number in its
  * phone fields, by the type the org gives them; a name in the record's name
  * field. Each object is counted first (`SELECT COUNT()`), and only an object
- * that holds something is read, up to `request.limit` records by Id. A search
- * that matched more says so: only the records listed can be exported or erased.
+ * that holds something is read, up to `request.limit` records by Id. One with
+ * more phone fields than a statement takes is asked in several, and a record
+ * two of them find is counted and listed once. A search that matched more says
+ * so: only the records listed can be exported or erased.
  *
  * @param conn - The org.
  * @param request - The objects, the identifiers, and the bound.

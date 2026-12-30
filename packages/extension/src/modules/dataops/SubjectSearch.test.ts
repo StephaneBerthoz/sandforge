@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SubjectSearchObjectResult } from '@sandforge/shared';
 
+import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { archivingOrg } from '../../test/archivingOrg.js';
 import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
 import { orgError } from '../../test/memoryRemovalOrg.js';
@@ -190,6 +191,100 @@ describe('searchSubject', () => {
         '003000000000002AAA',
       ]);
     }
+  });
+
+  describe('on an object of forty phone fields', () => {
+    const PHONES = Array.from({ length: 40 }, (_, i) => `Extension_Line_${i + 1}__c`);
+    const wide = {
+      ...contactDescribe,
+      fields: [
+        ...contactDescribe.fields.slice(0, 3),
+        ...PHONES.map((name) => ({ name, label: name, type: 'phone', filterable: true })),
+      ],
+    };
+
+    /** The org of `rows`: a statement past the longest URI it takes is refused, as Salesforce refuses one. */
+    function wideOrg(rows: Array<Record<string, unknown>>) {
+      const query = vi.fn(async (soql: string) => {
+        if (uriLength(soql) > MAX_STATEMENT_URI_CHARS) {
+          throw orgError('ERROR_HTTP_431', 'Request Header Fields Too Large');
+        }
+        const after = / AND Id > '(\w+)'/.exec(soql)?.[1];
+        const asked = [...soql.matchAll(/(\w+) LIKE '%([^']+)%'/g)].map(
+          ([, field, digits]) => [field, new RegExp(digits.split('%').join('.*'))] as const,
+        );
+        const found = rows
+          .filter((row) => asked.some(([field, digits]) => digits.test(String(row[field] ?? ''))))
+          .filter((row) => after === undefined || String(row.Id) > after)
+          .sort((a, b) => (String(a.Id) < String(b.Id) ? -1 : 1));
+        if (soql.startsWith('SELECT COUNT()')) return { totalSize: found.length, records: [] };
+        const columns = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
+        const records = found
+          .slice(0, Number(/ LIMIT (\d+)$/.exec(soql)?.[1]))
+          .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null])));
+        return { totalSize: records.length, records };
+      });
+      return { query, describe: async () => wide };
+    }
+
+    const idOf = (n: number) => `003${String(n).padStart(12, '0')}AAA`;
+    const first = PHONES[0];
+    const last = PHONES[39];
+
+    it('finds the person in statements the org takes, and counts them once', async () => {
+      const conn = wideOrg([
+        { Id: idOf(3), Name: 'Jane Doe', [first]: '+33 6 12 34 56 78', [last]: '06.12.34.56.78' },
+        { Id: idOf(1), Name: 'Jane Doe', [last]: '0612345678' },
+        { Id: idOf(2), Name: 'Someone Else', [first]: '01 99 99 99 99' },
+      ]);
+
+      const [contact] = await searchSubject(conn, {
+        objects: ['Contact'],
+        identifiers: { phone: '06 12 34 56 78' },
+        limit: 200,
+      });
+
+      expect(contact).toMatchObject({
+        status: 'searched',
+        counted: 2,
+        truncated: false,
+        records: [
+          { id: idOf(1), name: 'Jane Doe', matchedBy: [last] },
+          { id: idOf(3), name: 'Jane Doe', matchedBy: [first, last] },
+        ],
+      });
+      expect(contact).toHaveProperty('searched.length', 40);
+      const asked = conn.query.mock.calls.map(([soql]) => soql);
+      expect(Math.max(...asked.map(uriLength))).toBeLessThanOrEqual(MAX_STATEMENT_URI_CHARS);
+    });
+
+    it('counts each record once past the records it lists, and lists the first of them all', async () => {
+      const people = Array.from({ length: 4500 }, (_, i) => ({
+        Id: idOf(i + 1),
+        Name: `Person ${i + 1}`,
+        // Two in three in the first field, two in three in the last, one in three in both.
+        ...(i % 3 === 2 ? {} : { [first]: '0612345678' }),
+        ...(i % 3 === 0 ? {} : { [last]: '0612345678' }),
+      }));
+      const conn = wideOrg(people);
+
+      const [contact] = await searchSubject(conn, {
+        objects: ['Contact'],
+        identifiers: { phone: '0612345678' },
+        limit: 4,
+      });
+
+      expect(contact).toMatchObject({
+        counted: 4500,
+        truncated: true,
+        records: [
+          { id: idOf(1), matchedBy: [first] },
+          { id: idOf(2), matchedBy: [first, last] },
+          { id: idOf(3), matchedBy: [last] },
+          { id: idOf(4), matchedBy: [first] },
+        ],
+      });
+    });
   });
 
   it('writes a quote in a name so the query stays one condition', async () => {
