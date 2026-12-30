@@ -30,6 +30,7 @@
  * that ended, or the org's request limit reached, ends it as its delete would.
  */
 
+import type { Connection, DmlOptions } from 'jsforce';
 import { CHANGED_SINCE_SENT, NOT_LOOKED_AT } from '../common/changedSinceSent.js';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
@@ -52,6 +53,11 @@ import type { BulkDeleteAnswer, DeletionOrg } from './deleteRecords.js';
 export const LEFT_AS_CHANGED =
   'Someone changed this record in the org after it was read, before its delete went: it was not ' +
   'deleted. Look at what changed, and delete it if it is to go.';
+
+/** What is said, before why, of a record left as the org did not say whether someone changed it. */
+const UNREAD =
+  'Not deleted: just before its delete, the org did not say whether someone had changed it since ' +
+  'it was read. Run the same again. The org said: ';
 
 /** The links of files to records: the org dates neither their change nor their removal. */
 const UNDATED = 'ContentDocumentLink';
@@ -140,6 +146,29 @@ export interface PassRead {
   };
 }
 
+/** What is known of records written a moment ago as the pass's own user: whatever another person changed of them is new. */
+export const JUST_WRITTEN: PassRead = { from: 0, onTheOrgsClock: true };
+
+/** A record no delete takes, and what its row is answered with. */
+export interface Staying {
+  readonly code: string;
+  readonly reason: string;
+  /** What was changed, of a record someone changed. */
+  readonly change?: ChangeOfARecord;
+}
+
+/** Reads, before each delete of a pass, who changed its records since the pass read them. */
+export interface LookBefore {
+  /**
+   * Of the records `ids` of a delete about to go, those that stay, by id. One
+   * the org does not tell of stays too; a session that ended, or the org's
+   * request limit reached, is thrown.
+   */
+  staying(objectApiName: string, ids: readonly string[]): Promise<ReadonlyMap<string, Staying>>;
+  /** Told that a delete goes: what its own user changes from then on may be of its making. */
+  sending(): void;
+}
+
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 
 /** Whether the org said it has no such column or object to read. */
@@ -156,7 +185,7 @@ interface Redated extends ChangeOfARecord {
 }
 
 /** Reads the records of each delete before it goes, for one pass over one org. */
-class LooksFirst {
+class LooksFirst implements LookBefore {
   private readonly clock: OrgClock;
   /** What each object is dated by, once read: none for one that dates nothing. */
   private readonly datedBy = new Map<string, readonly string[]>();
@@ -171,7 +200,7 @@ class LooksFirst {
   requests = 0;
 
   constructor(
-    private readonly org: LookedAtOrg,
+    private readonly org: Omit<LookedAtOrg, 'destroy'>,
     private readonly read: PassRead,
   ) {
     this.clock = read.clock ?? new OrgClock(org);
@@ -182,13 +211,33 @@ class LooksFirst {
     this.sentFrom ??= Date.now();
   }
 
-  /** Keep `changes`, of a job the org took nothing of. */
-  keep(changes: ReadonlyMap<string, ChangeOfARecord>): void {
-    for (const [key, change] of changes) this.found.set(key, change);
+  /** Keep what someone changed of the records of `left`, of a job the org took nothing of. */
+  keep(left: ReadonlyMap<string, Staying>): void {
+    for (const [id, { change }] of left) if (change) this.found.set(keyOf(id), change);
+  }
+
+  async staying(
+    objectApiName: string,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, Staying>> {
+    const staying = new Map<string, Staying>();
+    try {
+      const changed = wentBefore() ? this.foundBefore(ids) : await this.changed(objectApiName, ids);
+      for (const id of ids) {
+        const change = changed.get(keyOf(id));
+        if (change) staying.set(id, { code: CHANGED_SINCE_SENT, reason: LEFT_AS_CHANGED, change });
+      }
+    } catch (err: unknown) {
+      // The delete would meet the same end, and says it as its caller expects.
+      if (isAuthError(err) || whatTheWriteLeft(err) === 'request-limit') throw err;
+      const reason = `${UNREAD}${extractErrorMessage(err)}`;
+      for (const id of ids) staying.set(id, { code: NOT_LOOKED_AT, reason });
+    }
+    return staying;
   }
 
   /** Of the records `ids`, those found changed before, in a job the org took nothing of. */
-  foundBefore(ids: readonly string[]): ReadonlyMap<string, ChangeOfARecord> {
+  private foundBefore(ids: readonly string[]): ReadonlyMap<string, ChangeOfARecord> {
     if (this.found.size === 0 || takesChanged()) return new Map();
     return new Map(
       ids.flatMap((id) => {
@@ -208,7 +257,7 @@ class LooksFirst {
    *
    * @throws When the org does not answer: nothing is known of them.
    */
-  async changed(
+  private async changed(
     objectApiName: string,
     ids: readonly string[],
   ): Promise<ReadonlyMap<string, ChangeOfARecord>> {
@@ -403,10 +452,56 @@ function inTheirPlaces<A>(
   return ids.map((id) => staying.get(id) ?? (gave.get(id) as A));
 }
 
-/** What is said, before why, of a record left as the org did not say whether someone changed it. */
-const UNREAD =
-  'Not deleted: just before its delete, the org did not say whether someone had changed it since ' +
-  'it was read. Run the same again. The org said: ';
+/** What looks at the records of `org` before each delete of a pass that read them as `read` says. */
+export function lookBefore(org: Omit<LookedAtOrg, 'destroy'>, read: PassRead): LookBefore {
+  return new LooksFirst(org, read);
+}
+
+/**
+ * What looks at the records of the org `conn` reaches before each delete of a
+ * run that begins to read them now; its `destroy` deletes them through `conn`,
+ * one call, once looked at.
+ */
+export function lookOver(conn: Connection): LookBefore & {
+  destroy(objectApiName: string, ids: string[], options?: DmlOptions): Promise<unknown>;
+} {
+  const looks = new LooksFirst(
+    { query: async (soql) => conn.query<Record<string, unknown>>(soql), ...whenAndWho(conn) },
+    { from: Date.now() },
+  );
+  return {
+    staying: (objectApiName, ids) => looks.staying(objectApiName, ids),
+    sending: () => looks.sending(),
+    destroy: (objectApiName, ids, options) =>
+      destroyLookedAt(looks, objectApiName, ids, (going) =>
+        conn.sobject(objectApiName).destroy(going, ...(options ? [options] : [])),
+      ),
+  };
+}
+
+/** Send `ids` to be deleted by `send`, one call, but for those that stay: an answer each, in their order. */
+export async function destroyLookedAt(
+  look: LookBefore,
+  objectApiName: string,
+  ids: string[],
+  send: (ids: string[]) => Promise<unknown>,
+): Promise<unknown> {
+  const staying = new Map(
+    [...(await look.staying(objectApiName, ids))].map(([id, { code, reason, change }]) => [
+      id,
+      refused(id, code, reason, {
+        ...(change ? { changedAt: change.at } : {}),
+        ...(change?.by === undefined ? {} : { changedBy: change.by }),
+      }),
+    ]),
+  );
+  const going = ids.filter((id) => !staying.has(id));
+  if (staying.size > 0 && going.length === 0) return [...staying.values()];
+  look.sending();
+  const answer = await send(staying.size === 0 ? ids : going);
+  if (staying.size === 0) return answer;
+  return inTheirPlaces(ids, staying, going, Array.isArray(answer) ? answer : [answer]);
+}
 
 /**
  * `org`, whose deletes leave the records someone changed since `read`, and
@@ -417,42 +512,8 @@ const UNREAD =
  */
 export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T {
   const looks = new LooksFirst(org, read);
-  /** The records that stay, by id, each as `answer` says it, those that go, and the changes found. */
-  const sorted = async <A>(
-    objectApiName: string,
-    ids: readonly string[],
-    answer: (id: string, code: string, reason: string, change?: ChangeOfARecord) => A,
-  ) => {
-    const staying = new Map<string, A>();
-    let changed: ReadonlyMap<string, ChangeOfARecord> = new Map();
-    try {
-      changed = wentBefore() ? looks.foundBefore(ids) : await looks.changed(objectApiName, ids);
-      for (const id of ids) {
-        const change = changed.get(keyOf(id));
-        if (change) staying.set(id, answer(id, CHANGED_SINCE_SENT, LEFT_AS_CHANGED, change));
-      }
-    } catch (err: unknown) {
-      // The delete would meet the same end, and says it as its caller expects.
-      if (isAuthError(err) || whatTheWriteLeft(err) === 'request-limit') throw err;
-      const reason = `${UNREAD}${extractErrorMessage(err)}`;
-      for (const id of ids) staying.set(id, answer(id, NOT_LOOKED_AT, reason));
-    }
-    return { staying, going: ids.filter((id) => !staying.has(id)), changed };
-  };
-
-  const destroy = async (objectApiName: string, ids: string[]): Promise<unknown> => {
-    const { staying, going } = await sorted(objectApiName, ids, (id, code, reason, change) =>
-      refused(id, code, reason, {
-        ...(change ? { changedAt: change.at } : {}),
-        ...(change?.by === undefined ? {} : { changedBy: change.by }),
-      }),
-    );
-    if (staying.size > 0 && going.length === 0) return [...staying.values()];
-    looks.sending();
-    const answer = await org.destroy(objectApiName, staying.size === 0 ? ids : going);
-    if (staying.size === 0) return answer;
-    return inTheirPlaces(ids, staying, going, Array.isArray(answer) ? answer : [answer]);
-  };
+  const destroy = (objectApiName: string, ids: string[]): Promise<unknown> =>
+    destroyLookedAt(looks, objectApiName, ids, (going) => org.destroy(objectApiName, going));
 
   type Job = NonNullable<DeletionOrg['bulkDestroy']>;
   type Row = Extract<BulkDeleteAnswer, { kind: 'answered' }>['rows'][number];
@@ -460,15 +521,14 @@ export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T 
     (job: Job): Job =>
     async (objectApiName, ids, ...rest) => {
       const before = looks.requests;
-      const { staying, going, changed } = await sorted<Row>(
-        objectApiName,
-        ids,
-        (_, code, reason, change) => ({
-          success: false,
-          error: `${code}:${reason}`,
-          ...(change ? { changed: change } : {}),
-        }),
+      const left = await looks.staying(objectApiName, ids);
+      const staying = new Map(
+        [...left].map(([id, { code, reason, change }]): [string, Row] => [
+          id,
+          { success: false, error: `${code}:${reason}`, ...(change ? { changed: change } : {}) },
+        ]),
       );
+      const going = ids.filter((id) => !staying.has(id));
       const reads = looks.requests - before;
       if (staying.size > 0 && going.length === 0) {
         return { kind: 'answered', rows: [...staying.values()], requests: reads };
@@ -476,7 +536,7 @@ export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T 
       looks.sending();
       const answer = await job(objectApiName, staying.size === 0 ? ids : going, ...rest);
       const requests = (answer.requests ?? 1) + reads;
-      if (answer.kind === 'untouched') looks.keep(changed);
+      if (answer.kind === 'untouched') looks.keep(left);
       if (answer.kind !== 'answered' || staying.size === 0) return { ...answer, requests };
       return { ...answer, rows: inTheirPlaces(ids, staying, going, answer.rows), requests };
     };

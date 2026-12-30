@@ -12565,8 +12565,12 @@
       "action": "Fix the record that failed — its own error is listed with this one — then run again."
     },
     "changedSinceSent": {
-      "explanation": "The connection dropped as this record was updated or deleted, and the record was changed in the org, by someone or by its automation, before the call could go again. It was left as it is.",
+      "explanation": "Someone, or the org's automation, changed this record in the org before this call reached it: after the run had read it and before its delete went, or while the call waited to go again over a dropped connection. It was left as it is.",
       "action": "Open the record in the org. If it still lacks what this run was to give it, set it there. If it was to be deleted, look at what changed, then delete it there or run this again."
+    },
+    "notLookedAt": {
+      "explanation": "Right before it would have deleted this record, SandForge asked the org whether someone had changed it, and got no answer it could read. The record was not deleted.",
+      "action": "Read what the org said, in the message beside this one, then run this again: the record goes if nobody changed it."
     },
     "mayBeWrittenThenChanged": {
       "explanation": "The connection dropped as this record was updated, the org's answer was lost, and the record was changed in the org before the update could go again. The values of this run may have gone in before that change: whether they did is unknown.",

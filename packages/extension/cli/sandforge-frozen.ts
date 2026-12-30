@@ -489,8 +489,9 @@ ${checkpointFirstHelp({
   ],
 })}
   --include-changed      delete also the records changed since the load, or by
-                         someone else while it was still writing, and what was
-                         added to them since (kept otherwise); with load
+                         someone else while it was still writing or while the
+                         removal goes, and what was added to them since (kept
+                         otherwise); with load
                          --reload --sweep, the sweep of each load replaced deletes
                          too what it finds changed since that load, which it
                          keeps and names otherwise, the load kept recorded for

@@ -1093,6 +1093,8 @@ Delete what a run created:
   --include-changed      delete also the records changed since the run, or by
                          someone else while it was still writing, and what was
                          added to them since                    (default: kept)
+                         Each is looked at again right before its delete: one
+                         someone changes as the removal goes stays too.
                          Deleted without it, read as the target's automation:
                          what a user changed as the run wrote, or within 10 s
                          of being created once it had ended, who changed nearly

@@ -190,7 +190,9 @@ Options:
                          many, each by user Id with their last change.
                          PEOPLE_ACTIVE, exit 1, without it. It covers the
                          people the dry run named: anyone at work since
-                         refuses the run all the same
+                         refuses the run all the same. What they change once
+                         the run has read the org stays, counted refused,
+                         unless it goes along with a record deleted
   --accept-staging       empty the objects picked, or take up a run of some,
                          although the sandbox is marked Staging in the
                          extension: STAGING_UNCONFIRMED, exit 1, without it.

@@ -596,11 +596,12 @@ describe('the tasks of an email a clone ties to its contacts', () => {
       expect(saidOf(summary)).toContain(
         `${twice} deleted: the run retried had written them already.`,
       );
-      // The gate announced the most it could ask: nothing was given nor made again here.
+      // The gate announced the most it could ask: nothing was given nor made again here,
+      // and who changed the tasks it deletes is asked where the org is reached.
       if (source['Case'].length > 0) {
         const more = (asked.told?.writeReads ?? 0) - asked.after;
         expect(more).toBeGreaterThanOrEqual(0);
-        expect(more).toBeLessThanOrEqual(12);
+        expect(more).toBeLessThanOrEqual(14);
       }
     },
   );

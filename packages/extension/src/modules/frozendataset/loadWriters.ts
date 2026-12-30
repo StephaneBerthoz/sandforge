@@ -13,6 +13,10 @@
  * what the target's daily API requests leave past it (`limitBy`), and its
  * report says what they cost (`smallerCallsPart`).
  *
+ * What a reload's purge deletes, and the second task of an email tied late,
+ * is read again right before each delete: a record someone else changed since
+ * the load began stays (`core/removal/unlessChanged.ts`).
+ *
  * Their updates and deletes are noted while they are out, as the load's
  * inserts are from its journal: killed during one, a rewind of the org waits
  * for it.
@@ -25,6 +29,7 @@ import { limitSplitting } from '../../core/common/governorLimit.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
+import { lookOver } from '../../core/removal/unlessChanged.js';
 import { removalOrg } from '../forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../forge/movedDates.js';
 import { BulkDataWriter, type WriterCalls } from '../sync/BulkDataWriter.js';
@@ -91,6 +96,7 @@ export function loadWriters(deps: LoadWritersDeps): LoadWriters {
   const splitting = limitSplitting();
   const dates = datesIn(deps.orgId);
   const org = removalOrg(deps.connection, 'frozen:load');
+  const look = lookOver(deps.connection);
   const callsOut = (): CallsOut =>
     new CallsOut({ orgId: deps.orgId, runId: randomUUID(), by: 'load' });
   const writerStoppedBy = (signal: AbortSignal | undefined): BulkDataWriter =>
@@ -107,6 +113,7 @@ export function loadWriters(deps: LoadWritersDeps): LoadWriters {
         splitOnLimits: true,
         splitting,
         calls: changesNoted(callsOut()),
+        look,
       }),
     );
   const writer = writerStoppedBy(deps.signal);

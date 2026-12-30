@@ -173,6 +173,7 @@ import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
 import { keepingRelations } from '../src/modules/sync/relationsTaken.js';
+import { lookOver } from '../src/core/removal/unlessChanged.js';
 import { bringBackSteps, createCallOver } from '../src/modules/sync/relationsMadeAgain.js';
 import { countRequests, IDENTITY_REQUESTS } from '../src/core/precheck/orgKindLive.js';
 import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
@@ -756,10 +757,10 @@ Delete what a run created:
                          judged by what its sweep would leave), 0 when nothing
                          would stay
   --include-changed      delete also the records changed since the run, or by
-                         someone else while it was still writing, which are
-                         kept otherwise, and give back their values from
-                         before the run to the records it wrote over that
-                         were changed so
+                         someone else while it was still writing or while
+                         the removal goes, which are kept otherwise, and give
+                         back their values from before the run to the records
+                         it wrote over that were changed so
 ${CHANGED_RULE_HELP}
   --accept-automation    undo the run although the target runs flows, Apex
                          triggers, processes or workflow rules as the removal
@@ -1503,6 +1504,7 @@ export function cliFileDeps(
         }),
   });
   const copied = new Map<string, SyncCopiedFile>();
+  const look = lookOver(targetConn);
   return {
     copy: orgFileCopyDeps({
       [config.sourceOrgId]: fileOrg(sourceConn),
@@ -1534,7 +1536,7 @@ export function cliFileDeps(
     ...(deletes
       ? {
           deleteFromTarget: async (objectApiName: string, ids: string[]) =>
-            toSaveOutcomes(await targetConn.sobject(objectApiName).destroy(ids), objectApiName).map(
+            toSaveOutcomes(await look.destroy(objectApiName, ids), objectApiName).map(
               (outcome) => ({ id: outcome.id, success: outcome.success, errors: outcome.errors }),
             ),
         }
@@ -2668,6 +2670,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const writtenOver = syncWrittenOver(targetConn, config, args.anonymizationMode, log);
   const recorded = syncWriterCalls(recorder, keeper);
   const writerCalls = watchingCalls(writtenOver?.watching(recorded) ?? recorded);
+  // What it deletes stays when someone changed it since the run began to read.
+  const look = lookOver(targetConn);
   const sending = new BulkDataWriter({
     connection: targetConn,
     bulkExecutor,
@@ -2680,6 +2684,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // as the panel's run keeps them (`syncWriterCalls`), and what each call writes over kept first.
     calls: writerCalls,
     splitOnLimits: true,
+    look,
     ...(writtenOver ? { outOfFeed: writtenOver.outOfFeed } : {}),
   });
   // What it dates anew of the records of other runs, kept for their removals.
@@ -3107,6 +3112,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     ...(args.dryRun ? {} : { creations: recorder, runUser }),
     // What it deletes of the relations of contacts goes for good: kept for its removal to make again.
     ...keepingRelations(overwrites, recorder),
+    look,
     // The personal data of the rows anonymized in the mode everything, or as
     // the configuration says: keyed by the salt read above, or one of the
     // run's own, the source's classification read for the objects it writes.

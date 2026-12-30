@@ -17,8 +17,10 @@
  * What a removal of the run cannot bring back for it is said, and noted in the
  * run's file, as the deletes are answered.
  *
- * One someone changed in the target while its delete waited to go again is left
- * as it is, not sent again, and what it hangs from stays with it.
+ * One someone changed in the target since the run began to read it, or while its
+ * delete waited to go again, is left as it is, not sent again, and what it hangs
+ * from stays with it. Those that go with another record are looked at before
+ * the call that takes it, the others before their own.
  *
  * The relations of contacts to other accounts go with them, those a person
  * made too, which no deletion of the source names (`relationsTaken.ts`): what
@@ -33,6 +35,7 @@ import { limitSplitting } from '../../core/common/governorLimit.js';
 import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { freeAccounts } from '../../core/removal/contactRelations.js';
 import { KeptAbove, type AboveOrg } from '../../core/removal/keptAbove.js';
+import type { LookBefore } from '../../core/removal/unlessChanged.js';
 import type { OperationOutcome } from './DataSync.js';
 import {
   DeletionsGone,
@@ -70,6 +73,12 @@ export interface DeletionsCarriedDeps {
     objectApiName: string,
     ids: readonly string[],
   ) => Promise<{ outcomes: OperationOutcome[]; notes: string[] }>;
+  /**
+   * Those of the records about to go with another that stay, someone having
+   * changed them since the run read them. Absent, they go with it whatever
+   * became of them; those {@link write} is sent are looked at by it.
+   */
+  staying?: LookBefore['staying'];
   /** Waited for before each call. */
   whilePaused?: () => Promise<void>;
   /** The run's file, which names a record before the call that takes it. */
@@ -479,13 +488,31 @@ export class DeletionsCarried {
     });
   }
 
+  /** Of `ids`, those that take along no record of the run someone changed since it read it. */
+  private async takingNoneChanged(ids: readonly string[]): Promise<readonly string[]> {
+    const { staying } = this.deps;
+    if (!staying) return ids;
+    for (const [name, below] of byObject(this.under(ids))) {
+      const left = await staying(name, below);
+      if (left.size === 0) continue;
+      for (const [id, { code, reason }] of left) {
+        this.left.delete(idKey(id));
+        this.stays.delete(idKey(id));
+        this.answers.set(idKey(id), { id, success: false, errors: [`${code}: ${reason}`] });
+      }
+      await this.above.leave(name, [...left.keys()]);
+    }
+    return this.sendable(ids);
+  }
+
   /** Send `asked`, and settle what the org answered, of them and of what goes with them. */
   private async call(objectApiName: string, asked: readonly string[]): Promise<void> {
-    const ids = this.sendable(asked);
-    if (ids.length === 0) return;
+    if (this.sendable(asked).length === 0) return;
     const { creations, whilePaused, signal } = this.deps;
     await whilePaused?.();
     if (signal?.aborted) throw new WriteCancelledError(objectApiName, []);
+    const ids = await this.takingNoneChanged(this.sendable(asked));
+    if (ids.length === 0) return;
     const sent = ids.map(
       (id) =>
         this.left.get(idKey(id)) ?? this.stays.get(idKey(id))?.record ?? untied(objectApiName, id),

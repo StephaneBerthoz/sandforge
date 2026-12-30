@@ -872,6 +872,17 @@ describe('translateError in every other module', () => {
     expect(JSON.stringify(hint)).not.toContain('help.salesforce.com');
   });
 
+  it('says of a delete not sent, the org silent on who changed the record, that it can go again', () => {
+    const hint = translateError('NOT_LOOKED_AT: Not deleted: just before its delete, the org ...');
+    expect(hint).toMatchObject({
+      code: 'NOT_LOOKED_AT',
+      severity: 'warning',
+      explanationKey: 'errors.notLookedAt.explanation',
+      actionKey: 'errors.notLookedAt.action',
+    });
+    expect(JSON.stringify(hint)).not.toContain('help.salesforce.com');
+  });
+
   it('says of one whose first answer was lost that it may hold the values of the run', () => {
     expect(translateError('MAY_BE_WRITTEN_THEN_CHANGED: The answer was lost')).toMatchObject({
       code: 'MAY_BE_WRITTEN_THEN_CHANGED',

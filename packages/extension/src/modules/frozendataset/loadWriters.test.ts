@@ -3,6 +3,8 @@ import type { Connection } from 'jsforce';
 import type { SeedLimitCost } from '@sandforge/shared';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
+import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
+import { fakeId } from '../../test/sampleSource.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
 import { callsOutIn } from '../sync/callsOut.js';
 import { loadWriters, smallerCallsOf } from './loadWriters.js';
@@ -59,7 +61,10 @@ describe('loadWriters, the calls noted while they are out', () => {
       if (lost) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
       return rows.map(() => ({ id: ID, success: true, errors: [] }));
     };
-    const connection = { sobject: () => ({ create: answer, update: answer, destroy: answer }) };
+    const connection = {
+      sobject: () => ({ create: answer, update: answer, destroy: answer }),
+      query: async () => ({ totalSize: 0, done: true, records: [] }),
+    };
     const writers = loadWriters({
       connection: connection as unknown as Connection,
       orgId: ORG,
@@ -99,6 +104,50 @@ describe('loadWriters, the calls noted while they are out', () => {
     expect(callsOutIn(ORG)).toEqual([
       expect.objectContaining({ by: 'load', doing: 'update', objectApiName: 'Order' }),
     ]);
+  });
+});
+
+describe('loadWriters, the records of the loads before it that a reload deletes', () => {
+  it('stay when a colleague changes them between two of its calls, and the others go', async () => {
+    const org = new MemoryRemovalOrg({});
+    const before = new Date(Date.now() - 60_000).toISOString();
+    const ids = [1, 2, 3, 4, 5].map((n) => fakeId('003', n));
+    for (const Id of ids) org.add('Contact', { Id, LastName: 'Example' }, before);
+    const calls: string[][] = [];
+    const connection = {
+      query: async (soql: string) => org.query(soql),
+      soap: {
+        getServerTimestamp: async () => ({ timestamp: await org.serverTime() }),
+        getUserInfo: async () => ({ userId: MEMORY_ORG_USER }),
+      },
+      sobject: () => ({
+        destroy: async (call: string[]) => {
+          calls.push(call);
+          if (calls.length === 1) {
+            org.edit('Contact', ids[3], { LastName: 'Kept' }, fakeId('005', 2));
+            // What the purge's own deletes date anew, as its user, still goes.
+            org.edit('Contact', ids[4], { LastName: 'Rolled up' }, MEMORY_ORG_USER);
+          }
+          return org.destroy('Contact', call);
+        },
+      }),
+    };
+    const { writer } = loadWriters({
+      connection: connection as unknown as Connection,
+      orgId: 'org',
+      threshold: 2_000,
+      bulkManager: new BulkApiManager(1),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      signal: new AbortController().signal,
+      log: () => undefined,
+    });
+
+    const outcomes = await createBulkDmlWriter(writer, 2).delete('org', 'Contact', ids);
+
+    expect(calls).toEqual([[ids[0], ids[1]], [ids[2]], [ids[4]]]);
+    expect(org.all('Contact').map(({ Id }) => Id)).toEqual([ids[3]]);
+    expect(outcomes.map(({ success }) => success)).toEqual([true, true, true, false, true]);
+    expect(outcomes[3].errors).toEqual([expect.stringMatching(/^CHANGED_SINCE_SENT: /)]);
   });
 });
 

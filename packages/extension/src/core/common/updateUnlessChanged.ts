@@ -25,7 +25,9 @@
  *
  * Only an update by `PATCH /composite/sobjects` takes that date. On a DELETE,
  * the same header has the org answer 500 `UNKNOWN_EXCEPTION` and delete
- * nothing; `POST /composite/batch` refuses it. A delete keeps its window.
+ * nothing; `POST /composite/batch` refuses it. A delete is looked at right
+ * before it goes instead (`removal/unlessChanged.ts`), and keeps the window
+ * between that read and the call.
  */
 
 import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from './changedSinceSent.js';

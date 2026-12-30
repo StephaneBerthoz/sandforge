@@ -502,6 +502,8 @@ describe('DataOpsEmptyHandler', () => {
     expect(preview.peopleActive.who?.map((person) => person.userId)).toEqual([fakeId('005', 77)]);
     expect(preview.refusals.map((refusal) => refusal.code)).toContain('PEOPLE_ACTIVE');
 
+    // Read again once accepted, after the change: one made from then on stays.
+    org.advance(1_000);
     await handler.handle(
       request(
         'dataops:empty:run',

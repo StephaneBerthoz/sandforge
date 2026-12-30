@@ -109,7 +109,7 @@ describe('the emails a Retry ties that the run it retries wrote', () => {
   ];
 
   it('count what tells the tasks of the emails tied from those that stood, and what puts them right', () => {
-    expect(lateTieRequestsOf(retrying(1))).toBe(9 + 6);
+    expect(lateTieRequestsOf(retrying(1))).toBe(9 + 7 + 1);
     // Written by this run, or by none before it.
     expect(lateTieRequestsOf(retrying(1, [one]))).toBe(0);
     expect(lateTieRequestsOf(retrying(0))).toBe(0);
@@ -120,7 +120,7 @@ describe('the emails a Retry ties that the run it retries wrote', () => {
       { objectApiName: 'EmailMessage', rows: 0, leftOut: { writtenBefore: 1_000 } },
       { objectApiName: 'EmailMessageRelation', rows: 201 },
     ];
-    expect(emailTaskRequestsOfThePlan(plan)).toBe(9 * 2 + 6 * 2);
+    expect(emailTaskRequestsOfThePlan(plan)).toBe(9 * 2 + 7 * 2 + 1);
     expect(emailTaskRequestsOfThePlan([{ objectApiName: 'EmailMessage', rows: 0 }, plan[1]])).toBe(
       0,
     );

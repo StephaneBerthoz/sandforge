@@ -89,6 +89,7 @@ import {
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
 import { parentReadsOf, parentsNotAskedNotes, refuseParentsNotHeld } from './matchKeyParents.js';
+import type { LookBefore } from '../../core/removal/unlessChanged.js';
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import {
@@ -540,6 +541,12 @@ export interface SyncOrchestratorDeps {
    * those Salesforce restores no more. Without it, they are said to be lost.
    */
   keepRelations?: DeletionsCarriedDeps['keepRelations'];
+  /**
+   * Tells, before a record the run deletes takes others of its deletions
+   * along, which of them someone changed since the run read the target
+   * (`unlessChanged.ts`): they stay, with it. Without it, they go.
+   */
+  look?: LookBefore;
   /**
    * The id of the user the run writes to the target as: what a simulation
    * reads the currency of the relations the platform makes from. Without it,
@@ -2584,7 +2591,7 @@ export class SyncOrchestrator {
      */
     const carryWaitingDeletions = async (): Promise<boolean> => {
       const { describeTargetFields, queryTargetRows, creations, pauseGate, signal } = this.deps;
-      const { keepRelations } = this.deps;
+      const { keepRelations, look } = this.deps;
       const waited = new Map(deletionsWaiting);
       const carried = new DeletionsCarried({
         objects: [...waited.keys()].reverse(),
@@ -2603,6 +2610,7 @@ export class SyncOrchestrator {
         ...(pauseGate ? { whilePaused: () => pauseGate.whilePaused(signal) } : {}),
         onDeleted: noteDeleted,
         ...(keepRelations ? { keepRelations } : {}),
+        ...(look ? { staying: (name, ids) => look.staying(name, ids) } : {}),
         ...(signal ? { signal } : {}),
       });
       /** What was planned of the objects whose turn came. */

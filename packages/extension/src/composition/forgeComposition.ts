@@ -38,6 +38,12 @@ import { readRecordTypePicklists } from '../core/metadata/recordTypePicklists.js
 import { orgCurrencyOf } from '../core/common/recordCurrencies.js';
 import { conditionHeaders } from '../core/common/updateUnlessChanged.js';
 import {
+  destroyLookedAt,
+  JUST_WRITTEN,
+  lookBefore,
+  whenAndWho,
+} from '../core/removal/unlessChanged.js';
+import {
   controllersOf,
   fieldBoundsOf,
   numberRoomOf,
@@ -651,11 +657,29 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
               errorDetails: (r.errors ?? []).map(saveErrorDetail),
             }));
           },
+          // The task Salesforce wrote beside an earlier run's as an email was
+          // tied, a moment old: read again right before it goes, one a person
+          // has written on since stays (`core/removal/unlessChanged.ts`).
           deleteRecords: async (orgId, objectName, ids) => {
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
-            countExecutorRequest(orgId, Math.ceil(ids.length / RECORDS_PER_WRITE_CALL));
+            const look = lookBefore(
+              {
+                query: async (soql) => {
+                  countExecutorRequest(orgId);
+                  return conn.query<Record<string, unknown>>(soql);
+                },
+                userId: () => {
+                  countExecutorRequest(orgId);
+                  return whenAndWho(conn).userId();
+                },
+              },
+              JUST_WRITTEN,
+            );
             return toSaveOutcomes(
-              await conn.sobject(objectName).destroy(ids, { allowRecursive: true }),
+              await destroyLookedAt(look, objectName, ids, (going) => {
+                countExecutorRequest(orgId, Math.ceil(going.length / RECORDS_PER_WRITE_CALL));
+                return conn.sobject(objectName).destroy(going, { allowRecursive: true });
+              }),
               objectName,
             );
           },

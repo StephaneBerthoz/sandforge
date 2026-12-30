@@ -105,11 +105,15 @@ function orgs(): void {
     ],
     Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
   });
-  target.add('User', { Id: MEMORY_ORG_USER, UserType: 'Standard' });
-  target.add('Account', { Id: A1, Name: 'One', Ext_Id__c: 'K1' });
-  target.add('Account', { Id: A2, Name: 'Two', Ext_Id__c: 'K2' });
-  target.add('Contact', { Id: CONTACT, AccountId: A1, LastModifiedById: MEMORY_ORG_USER });
-  target.add(RELATION, {
+  // As the target held them a minute before the run began.
+  const before = new Date(Date.now() - 60_000).toISOString();
+  const held = (name: string, row: { Id: string } & Record<string, unknown>) =>
+    target.add(name, row, before);
+  held('User', { Id: MEMORY_ORG_USER, UserType: 'Standard' });
+  held('Account', { Id: A1, Name: 'One', Ext_Id__c: 'K1' });
+  held('Account', { Id: A2, Name: 'Two', Ext_Id__c: 'K2' });
+  held('Contact', { Id: CONTACT, AccountId: A1, LastModifiedById: MEMORY_ORG_USER });
+  held(RELATION, {
     Id: BY_HAND,
     ContactId: CONTACT,
     AccountId: A2,

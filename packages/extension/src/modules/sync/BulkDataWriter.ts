@@ -89,6 +89,7 @@ import {
 } from '../../core/common/updateUnlessChanged.js';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import { sentSince } from '../../core/engine/sameSentTwice.js';
+import { destroyLookedAt, type LookBefore } from '../../core/removal/unlessChanged.js';
 
 /** Record count threshold above which the streaming pipeline is used. */
 const STREAMING_THRESHOLD = 10_000;
@@ -332,6 +333,12 @@ export interface BulkDataWriterDeps {
    * many rows as the threshold is a job.
    */
   byRest?: true;
+  /**
+   * What reads, right before each call or job that deletes, who changed its
+   * records since the run read them: those stay, each answered so in its
+   * place (`unlessChanged.ts`). Absent, they go whoever changed them.
+   */
+  look?: LookBefore;
   /**
    * What the updates and the upserts of a run that writes made-up values over
    * real ones go through (`ValuesWrittenOver.outOfFeed`): of an object the
@@ -1252,9 +1259,16 @@ export class BulkDataWriter {
     batchSize: number,
     { over = (call) => call }: DeleteOptions,
   ): Promise<OperationOutcome[]> {
+    const { look } = this.deps;
+    const send: DestroyCall = (name, ids) =>
+      this.deps.connection.sobject(name).destroy([...ids]) as unknown as Promise<JsforceResult[]>;
     const guarded = over(
-      (name, ids) =>
-        this.deps.connection.sobject(name).destroy([...ids]) as unknown as Promise<JsforceResult[]>,
+      look
+        ? (name, ids) =>
+            destroyLookedAt(look, name, [...ids], (going) => send(name, going)) as Promise<
+              JsforceResult[]
+            >
+        : send,
     );
     const destroy = (batch: string[]) => guarded(objectName, batch);
     const failure = 'Delete failed after retries';
@@ -1537,7 +1551,8 @@ export class BulkDataWriter {
    * ({@link WriterCalls.leaves}), and the answer of each row nothing is left to
    * send of but what names its record, by its place: written, as far as the
    * run goes. Sent so all the same, it changed no value, and the record was
-   * dated anew by the run's user.
+   * dated anew by the run's user. Of the records of a job that deletes, those
+   * that stay ({@link BulkDataWriterDeps.look}).
    */
   private async keptBefore(
     calls: WriterCalls | undefined,
@@ -1547,6 +1562,16 @@ export class BulkDataWriter {
     externalIdField?: string,
   ): Promise<{ refused?: OperationOutcome[]; emptied: ReadonlyMap<number, OperationOutcome> }> {
     const emptied = new Map<number, OperationOutcome>();
+    if (operation === 'delete') {
+      const ids = rows.map(({ Id }) => String(Id));
+      const staying = await this.deps.look?.staying(objectName, ids);
+      ids.forEach((id, at) => {
+        const left = staying?.get(id);
+        if (left) emptied.set(at, { success: false, errors: [`${left.code}: ${left.reason}`] });
+      });
+      if (emptied.size < ids.length) this.deps.look?.sending();
+      return { emptied };
+    }
     const leaves = calls?.leaves;
     const had = rows.map((row) => Object.keys(row).length);
     /** The record each row reaches. */

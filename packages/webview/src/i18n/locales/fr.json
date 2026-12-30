@@ -12565,8 +12565,12 @@
       "action": "Corrigez l'enregistrement en échec — son erreur figure avec celle-ci — puis relancez."
     },
     "changedSinceSent": {
-      "explanation": "La connexion a été coupée pendant la mise à jour ou la suppression de cet enregistrement, et quelqu'un, ou l'automatisation de l'org, l'a modifié avant que l'appel puisse repartir. Il a été laissé tel quel.",
+      "explanation": "Quelqu'un, ou l'automatisation de l'org, a modifié cet enregistrement dans l'org avant que cet appel ne l'atteigne : après que l'exécution l'a lu et avant sa suppression, ou pendant que l'appel attendait de repartir après une coupure. Il a été laissé tel quel.",
       "action": "Ouvrez l'enregistrement dans l'org. S'il lui manque encore ce que cette exécution devait lui donner, renseignez-le là-bas. S'il devait être supprimé, regardez ce qui a changé, puis supprimez-le là-bas ou relancez."
+    },
+    "notLookedAt": {
+      "explanation": "Juste avant de supprimer cet enregistrement, SandForge a demandé à l'org si quelqu'un l'avait modifié, sans obtenir de réponse lisible. L'enregistrement n'a pas été supprimé.",
+      "action": "Lisez ce que l'org a dit, dans le message à côté de celui-ci, puis relancez : l'enregistrement sera supprimé si personne ne l'a modifié."
     },
     "mayBeWrittenThenChanged": {
       "explanation": "La connexion a été coupée pendant la mise à jour de cet enregistrement, la réponse de l'org s'est perdue, et l'enregistrement a été modifié dans l'org avant que la mise à jour puisse repartir. Les valeurs de cette exécution y sont peut-être entrées avant cette modification : rien ne permet de le savoir.",

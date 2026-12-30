@@ -295,6 +295,45 @@ describe('PersonNamedElsewhere', () => {
     expect(gone.result()).toMatchObject([{ deleted: 2, left: 0, commentsDeleted: 3 }]);
   });
 
+  it('keeps a post people commented on once the erasure had read it, and says it', async () => {
+    const commented = post('Case.Contact', 'Jane Doe', 'John Roe');
+    const { org, tables } = orgOf({
+      Contact: PEOPLE,
+      CaseFeed: [commented, post('Case.Contact', 'John Roe', 'Jane Doe')],
+    });
+    const found = await PersonNamedElsewhere.read(org, [deleted()]);
+    expect(found.said).toMatchObject([{ rows: 2 }]);
+    found.add('Contact', [JANE]);
+    // As the erasure deletes the records: minutes, on a person of many.
+    commented.CommentCount = 1;
+
+    await found.delete(never);
+
+    expect(tables.CaseFeed).toEqual([commented]);
+    expect(found.result()).toMatchObject([{ deleted: 1, refused: 0, left: 1, commented: 1 }]);
+  });
+
+  it('deletes no post whose comments the org no longer tells, and says why', async () => {
+    const { org, tables } = orgOf({
+      Contact: PEOPLE,
+      CaseFeed: [post('Case.Contact', 'Jane Doe', 'John Roe')],
+    });
+    const found = await PersonNamedElsewhere.read(org, [deleted()]);
+    found.add('Contact', [JANE]);
+    const rows = org.rows;
+    org.rows = async (statement) => {
+      if (statement.includes('Id IN (')) throw new Error('The feed cannot be read.');
+      return rows(statement);
+    };
+
+    await found.delete(never);
+
+    expect(tables.CaseFeed).toHaveLength(1);
+    expect(found.result()).toMatchObject([
+      { deleted: 0, refused: 1, left: 1, unread: 'The feed cannot be read.' },
+    ]);
+  });
+
   it('finds a person account by the contact it is', async () => {
     const [account, contact] = ['001000000000001AAA', '003000000000009AAA'];
     const { org } = orgOf(

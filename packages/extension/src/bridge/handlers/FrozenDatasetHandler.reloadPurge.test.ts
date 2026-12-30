@@ -428,8 +428,9 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
 
   it('counts among its API requests what its purge deletes of the load before it', async () => {
     // The purge's deletes are the reload's own writes, sent before its
-    // inserts: its account and its contact, a REST call each, beside what
-    // the same dataset loaded without a reload takes.
+    // inserts: its account and its contact, a REST call each and the read of
+    // who changed them right before it, with the target's clock and the
+    // load's user, beside what the same dataset loaded without a reload takes.
     const request = tied.conn.request;
     tied.conn.request = async (asked) =>
       asked.url === '/limits'
@@ -444,7 +445,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
 
     expect(errors()).toEqual([]);
     expect(loaded).toBeGreaterThan(0);
-    expect(reloaded).toBe(Number(loaded) + 2);
+    expect(reloaded).toBe(Number(loaded) + 2 + 2 + 2);
   });
 
   describe('of a load holding records of an object the configuration deactivates', () => {

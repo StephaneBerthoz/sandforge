@@ -13,6 +13,7 @@
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
 import { ACCOUNT_CONTACT_RELATION, EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
+import { LOOK_AT_JOBS_REQUESTS, readsBefore } from '../../core/removal/unlessChanged.js';
 import { emailTaskRequestsOfThePlan, lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
 import { DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
@@ -50,7 +51,9 @@ export interface LoadRequestsInput {
  * inserts and, on a reload, its purge, as the writer of the CSV import and of
  * the clone sends them (`importRequestsEstimate`) — the load writes through
  * the same writer, 200 records a REST call up to the Bulk API threshold, one
- * job past it —; each object's describe, its gate's read of the limits, who
+ * job past it —; the read of the records of each delete of the purge, right
+ * before it goes (`readsBefore`), with the target's clock and the load's user,
+ * asked once; each object's describe, its gate's read of the limits, who
  * it writes as, and the read of the target's automation it sent just before
  * (`importRunReads`); the counts of its verification, chained after it, one
  * per 200 records it wrote of each object; of the relations between contacts
@@ -89,6 +92,16 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
   const rowsOf = (name: string): number =>
     inserted.find(({ objectApiName }) => objectApiName === name)?.rows ?? 0;
   const ties = rowsOf(EMAIL_RELATION);
+  const purged = (input.purged ?? []).filter(({ rows }) => rows > 0);
+  const deleted = purged.filter(({ deletes }) => deletes);
+  const looks = deleted.reduce(
+    (sum, { rows }) =>
+      sum +
+      (rows > input.threshold
+        ? readsBefore(rows)
+        : Math.ceil(rows / DEFAULT_FROZEN_LOAD_BATCH_SIZE)),
+    deleted.length > 0 ? LOOK_AT_JOBS_REQUESTS : 0,
+  );
   return (
     importRequestsEstimate(inserted, path) +
     importRequestsEstimate(relations, path) +
@@ -96,10 +109,8 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
     settlingReads(ties, input.relationsWithoutAddress) +
     emailTaskRequestsOfThePlan(inserted) +
     (input.emailsKeyed ? lateTieRequests(Math.min(rowsOf(EMAIL_MESSAGE), ties), ties) : 0) +
-    importRequestsEstimate(
-      (input.purged ?? []).filter(({ rows }) => rows > 0),
-      path,
-    ) +
+    importRequestsEstimate(purged, path) +
+    looks +
     importRunReads(inserted.length, input.automationRead ?? 0) +
     verified
   );

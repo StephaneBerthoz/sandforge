@@ -12565,8 +12565,12 @@
       "action": "Beheben Sie den fehlgeschlagenen Datensatz — sein eigener Fehler steht bei diesem —, und starten Sie dann erneut."
     },
     "changedSinceSent": {
-      "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert oder gelöscht wurde, und jemand oder die Automatisierung der Org hat ihn geändert, bevor der Aufruf erneut gesendet werden konnte. Er wurde so belassen, wie er ist.",
+      "explanation": "Jemand oder die Automatisierung der Org hat diesen Datensatz in der Org geändert, bevor dieser Aufruf ihn erreichte: nachdem der Lauf ihn gelesen hatte und bevor er gelöscht wurde, oder während der Aufruf nach einem Verbindungsabbruch auf das erneute Senden wartete. Er wurde so belassen, wie er ist.",
       "action": "Öffnen Sie den Datensatz in der Org. Fehlt ihm noch, was dieser Lauf ihm geben sollte, tragen Sie es dort ein. Sollte er gelöscht werden, sehen Sie sich die Änderung an, dann löschen Sie ihn dort oder starten Sie den Vorgang erneut."
+    },
+    "notLookedAt": {
+      "explanation": "Unmittelbar vor dem Löschen dieses Datensatzes hat SandForge die Org gefragt, ob ihn jemand geändert hat, und keine lesbare Antwort erhalten. Der Datensatz wurde nicht gelöscht.",
+      "action": "Lesen Sie, was die Org gesagt hat, in der Meldung neben dieser, und starten Sie den Vorgang dann erneut: Der Datensatz wird gelöscht, wenn ihn niemand geändert hat."
     },
     "mayBeWrittenThenChanged": {
       "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert wurde, die Antwort der Org ging verloren, und der Datensatz wurde in der Org geändert, bevor die Aktualisierung erneut gesendet werden konnte. Die Werte dieses Laufs sind vielleicht vor dieser Änderung angekommen: Ob das so ist, ist unbekannt.",

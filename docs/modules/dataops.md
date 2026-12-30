@@ -2850,10 +2850,10 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   - **Delete**: the records go to the org's recycle bin, with what the org
     deletes along with them (a contact's tasks, an account's contacts and
     opportunities). Records stay in the recycle bin until it is emptied. A
-    record someone changed while its delete waited to go again, a lock or a
-    lost connection holding it, stays, and so does what it hangs from, which
-    the org would delete it with: both are counted as refused, with why. Look at
-    what changed, then erase again
+    record someone else changed since the erasure read it, looked at again
+    right before each call, stays, and so does what it hangs from, which the org
+    would delete it with: both are counted as refused, with why. Look at what
+    changed, then erase again
 - Both start with a review that writes nothing: the fields each object would
   have overwritten and how, or how many related records the org would delete
   along with them, counted over the first 30 relationships that cascade to an
@@ -2916,8 +2916,10 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     the box, which deletes them too
   - The confirmation's box deletes them, for good, with the person's own
     history and feed where there is some; the record that says it stays as it
-    is. A post people commented on takes the second box. Where the user may not
-    delete them, the box is not offered and the gestures are named
+    is. A post people commented on takes the second box: the comments are
+    counted again right before each delete, so one left meanwhile keeps its post.
+    Where the user may not delete them, the box is not offered and the gestures
+    are named
   - Unticked, they stay, and the result says how many. Tick it the first time:
     once the person's records are overwritten or deleted, a later search does
     not find them by what they held
@@ -3026,10 +3028,14 @@ org's alias is typed once what it found is said; with nobody to answer it is
 refused (`STAGING_UNCONFIRMED`, exit `1`, nothing deleted) unless the line gives
 `--accept-staging`, and its dry run says so.
 
-A contact someone changes while the cleanup's delete of it waits out a broken
-connection stays, counted refused. So does its account, whose delete would
-delete it too: the cleanup counts it `kept`, says why, and exits `3`. When Salesforce
-does not say what the contact hangs from, nothing more is deleted.
+Right before each call, the cleanup reads again who last changed its records,
+and when. A contact someone else changed since the cleanup read it, or while its
+delete waited out a broken connection, stays, counted refused. So does its
+account, whose delete would delete it too: the cleanup counts it `kept`, says
+why, and exits `3`. When Salesforce does not say what the contact hangs from,
+nothing more is deleted. What someone changes in the second or two between that
+read and the delete goes to the recycle bin with the record
+([what it can tell](../forge-reference.md#read-again-right-before-each-delete)).
 
 A delete takes **at most 1,000 records at a time** (stale records the oldest
 first); run it again for the rest. An export takes 1,000 at a time too, and
@@ -3170,10 +3176,14 @@ holds the org's lock to its end. Each object goes by REST calls of 200 under
 goes before its children wherever they go along with it, so that **Undo**
 brings the whole tree back; children go first only where Salesforce requires
 it, and each such pair is kept in the journal. A delete Salesforce refuses for
-a record still hanging from it is sent again in later rounds. One the network
-broke goes again too, but for a record someone changed meanwhile, which stays
-and is counted refused (`CHANGED_SINCE_SENT`), as is what it hangs from when
-that one was still to go: run the emptying again to delete them. The run is
+a record still hanging from it is sent again in later rounds. Right before each
+call or job, the run reads who last changed its records, and when: one someone
+else changed once the run had read the org stays, the work of people you
+accepted included, and is counted refused (`CHANGED_SINCE_SENT`), as is what it
+hangs from when that one was still to go: run the emptying again to delete them.
+So does one changed while its delete, the network broken, waited to go again. A
+record that goes along with its parent is not read: a contact someone changes
+as its account is deleted goes with it. The simulation counts these reads. The run is
 listed in Live Operations, whose **Cancel** stops it before its next call or
 job, and recorded in the audit trail as a cleanup delete, its details saying
 an emptying; its undo is recorded as an emptying undo. The simulation the run
@@ -3261,7 +3271,8 @@ nothing, and does not read which are still in the recycle bin. `--hard-delete` d
 for good, `--accept-no-undo` accepts what no undo would bring back,
 `--accept-people-active` lets go the work of the people the dry run counts
 at work in the last hour, each by user Id with their last change, the objects
-it could not read that of named beside them,
+it could not read that of named beside them — what they change once the run has
+read the org stays, unless it goes along with a record deleted —,
 `--unrestorable` empties with the org the objects Salesforce does not bring
 back from the recycle bin, and `--checkpoint-first` takes a checkpoint first.
 With `--json`, `apiRequests` gives `estimate`, what the dry run priced — for

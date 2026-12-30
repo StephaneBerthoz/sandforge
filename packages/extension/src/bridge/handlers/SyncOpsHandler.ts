@@ -80,6 +80,7 @@ import { sourceFieldsToRead } from '../../modules/sync/sourceFieldsToRead.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { keepingRelations } from '../../modules/sync/relationsTaken.js';
+import { lookOver } from '../../core/removal/unlessChanged.js';
 import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import type { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
@@ -439,6 +440,8 @@ interface SyncReaders {
   deltaReads: SyncDeltaReads;
   /** What a configuration that copies files reads and writes: see `SyncFiles`. */
   files: SyncFileDeps;
+  /** What deletes in the target, but for the records someone changed since the run began to read them. */
+  look: ReturnType<typeof lookOver>;
   /** The most records of one object either read holds (`sandforge.sync.maxRecordsPerObject`). */
   readCap: number;
   /** The objects whose read of the source the bound cut, as the reads went. */
@@ -2356,6 +2359,7 @@ export class SyncOpsHandler implements DomainHandler {
       const { records } = await queryAllPages(fileOrg(sourceConn).pages, soql, readCap);
       return records.flatMap((row) => (typeof row.Id === 'string' ? [row.Id] : []));
     };
+    const look = lookOver(targetConn);
     const files: SyncFileDeps = {
       copy: orgFileCopyDeps({
         [config.sourceOrgId]: fileOrg(sourceConn),
@@ -2374,14 +2378,13 @@ export class SyncOpsHandler implements DomainHandler {
       )
         ? {
             deleteFromTarget: async (objectApiName: string, ids: string[]) =>
-              toSaveOutcomes(
-                await targetConn.sobject(objectApiName).destroy(ids),
-                objectApiName,
-              ).map((outcome) => ({
-                id: outcome.id,
-                success: outcome.success,
-                errors: outcome.errors,
-              })),
+              toSaveOutcomes(await look.destroy(objectApiName, ids), objectApiName).map(
+                (outcome) => ({
+                  id: outcome.id,
+                  success: outcome.success,
+                  errors: outcome.errors,
+                }),
+              ),
           }
         : {}),
     };
@@ -2454,6 +2457,7 @@ export class SyncOpsHandler implements DomainHandler {
       countPersonAccounts,
       deltaReads,
       files,
+      look,
       readCap,
       cutAtReadCap,
     };
@@ -3037,6 +3041,7 @@ export class SyncOpsHandler implements DomainHandler {
         // A call a limit of the target's automation refuses goes again
         // smaller, within what the run's gate allows (`writerOfTheRun`).
         splitOnLimits: true,
+        look: readers.look,
         ...(writtenOver ? { outOfFeed: writtenOver.outOfFeed } : {}),
       });
       // What it dates anew of the records of other runs, kept for their removals.
@@ -3194,6 +3199,7 @@ export class SyncOpsHandler implements DomainHandler {
         },
         ...(creations ? { creations, runUser } : {}),
         ...keepingRelations(overwrites, creations),
+        look: readers.look,
         // Which record of the target each record of a saved configuration's
         // runs became: an earlier run's copy is what a lookup at it names. A
         // run of it that stopped part way refuses the run (`earlierRunOpen`).

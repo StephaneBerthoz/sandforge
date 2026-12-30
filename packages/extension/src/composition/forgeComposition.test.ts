@@ -600,6 +600,47 @@ describe('initForgeComposition', () => {
     );
   });
 
+  it('leaves the task a colleague has written on, of those it deletes a moment after Salesforce wrote them', async () => {
+    const [theirs, mine] = ['00T000000000001AAA', '00T000000000002AAA'];
+    const by: Record<string, string> = { [theirs]: '005000000000002AAA' };
+    const destroy = vi.fn(async (ids: string[]) =>
+      ids.map((id) => ({ id, success: true, errors: [] })),
+    );
+    const query = vi.fn(async (soql: string) => {
+      const records = soql.includes('FROM User')
+        ? [{ Id: '005000000000002AAA', UserType: 'Standard' }]
+        : [theirs, mine].map((Id) => ({
+            Id,
+            LastModifiedDate: new Date().toISOString(),
+            LastModifiedById: by[Id] ?? '005000000000001AAA',
+          }));
+      return { totalSize: records.length, done: true, records };
+    });
+    vi.mocked(getJsforceConnection).mockImplementation(
+      async (orgId: string) =>
+        ({
+          ...fakeConnection(orgId),
+          query,
+          soap: { getUserInfo: async () => ({ userId: '005000000000001AAA' }) },
+          sobject: () => ({ destroy }),
+        }) as unknown as Connection,
+    );
+    const { orchestrator } = await compose();
+    const { executor } = (orchestrator as unknown as { deps: { executor: ForgeExecutor } }).deps;
+    const deps = (executor as unknown as { deps: ForgeExecutorDeps }).deps;
+
+    const outcomes = await deps.deleteRecords?.('tgt', 'Task', [theirs, mine]);
+
+    expect(destroy).toHaveBeenCalledExactlyOnceWith([mine], { allowRecursive: true });
+    expect(outcomes).toEqual([
+      expect.objectContaining({
+        success: false,
+        errors: [expect.stringContaining('Someone changed this record')],
+      }),
+      expect.objectContaining({ success: true }),
+    ]);
+  });
+
   it("keeps the target's assignment rules off on every write of a run, and applies them on the run that asks", async () => {
     // Forge sets the owners: REST applies the target's active assignment
     // rules to a case, a lead or an account written without saying otherwise.

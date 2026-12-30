@@ -394,12 +394,18 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     severity: 'warning',
     keys: ['errors.allOrNoneRolledBack.explanation', 'errors.allOrNoneRolledBack.action'],
   },
-  // An update or a delete the network broke, which SandForge did not send
-  // again: its record was changed in the org before it could.
+  // A record changed in the org before the call that was to write it: read
+  // again right before its delete, or while the network held the call back.
   CHANGED_SINCE_SENT: {
     severity: 'warning',
     own: true,
     keys: ['errors.changedSinceSent.explanation', 'errors.changedSinceSent.action'],
+  },
+  // A delete not sent: the org did not say whether someone had changed the record.
+  NOT_LOOKED_AT: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.notLookedAt.explanation', 'errors.notLookedAt.action'],
   },
   // The same of an update whose first answer was lost: the org may have taken it.
   MAY_BE_WRITTEN_THEN_CHANGED: {

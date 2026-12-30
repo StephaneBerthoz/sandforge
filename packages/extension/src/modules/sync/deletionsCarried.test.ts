@@ -683,6 +683,43 @@ describe('the deletions a delta run carries', () => {
       expect(carried.answered('Account')).toMatchObject({ unanswered: false, notComingBack: 0 });
     });
 
+    it('look, before an account takes its contact along, at who changed the contact: both stay, and the rest goes', async () => {
+      const org = target();
+      const looked: string[] = [];
+
+      const { carried, deleted } = await carry(
+        org,
+        [
+          ['Note__c', [N1]],
+          ['Contact', [C1, C2]],
+          ['Account', [A1, A2]],
+        ],
+        {
+          deps: {
+            describe: describeLookups,
+            staying: async (name, ids) => {
+              looked.push(`${name} ${ids.length}`);
+              return new Map(
+                ids
+                  .filter((id) => id === C1)
+                  .map((id) => [id, { code: CHANGED_SINCE_SENT, reason: 'it was not deleted' }]),
+              );
+            },
+          },
+        },
+      );
+
+      expect(looked).toEqual(['Contact 2', 'Note__c 1']);
+      expect(held(org, 'Account')).toEqual([A1, OTHER]);
+      expect(held(org, 'Contact')).toEqual([C1, C3]);
+      // The note under the contact that stays goes on its own, as the source deleted it.
+      expect(sent(org)).toEqual(['Account 1', 'Note__c 1']);
+      expect(carried.answerOf(C1)).toEqual({ id: C1, success: false, errors: [CHANGED] });
+      expect(carried.answerOf(A1)?.errors).toEqual([KEPT]);
+      expect(successes(carried.answered('Contact').outcomes)).toEqual([false, true]);
+      expect(deleted.get('Contact')).toEqual([C2]);
+    });
+
     it('leave every record still to go when the org does not say what it hangs from', async () => {
       const org = target();
       org.refuse.set(C1, CHANGED);

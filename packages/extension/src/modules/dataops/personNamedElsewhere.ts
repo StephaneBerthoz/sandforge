@@ -485,7 +485,10 @@ export class PersonNamedElsewhere {
   /**
    * Delete, for good, the lines and the posts that name a person erased, by
    * two hundred, each on its own. A post people commented on stays unless
-   * asked. A stop is honoured before each call: what it left is said.
+   * asked: the comments are counted again right before each call, one left
+   * since the post was found holding it back too. A line of history is one
+   * nobody can change. A stop is honoured before each call: what it left is
+   * said.
    */
   async delete(options: { commented?: boolean; stop: () => boolean }): Promise<void> {
     const run: MaskingHistoryRunObject[] = [];
@@ -498,13 +501,21 @@ export class PersonNamedElsewhere {
         ({ comments }) => comments === 0 || options.commented === true,
       );
       const done = { deleted: 0, refused: 0, commentsDeleted: 0 };
+      let kept = naming.length - toDelete.length;
       const errors: string[] = [];
       const note = (message: string): void => {
         if (!errors.includes(message) && errors.length < 5) errors.push(message);
       };
       for (let at = 0; at < toDelete.length && !options.stop(); at += RECORDS_PER_CALL) {
-        const part = toDelete.slice(at, at + RECORDS_PER_CALL);
+        let part = toDelete.slice(at, at + RECORDS_PER_CALL);
         try {
+          if (said.feed && options.commented !== true) {
+            const commented = await this.commentedIn(said.historyObject, part);
+            const going = part.filter(({ id }) => !commented.has(keyOf(id)));
+            kept += part.length - going.length;
+            part = going;
+            if (part.length === 0) continue;
+          }
           const answer = deleteAnswerSchema.safeParse(
             await this.org.destroy(
               said.feed ? FEED_POSTS : said.historyObject,
@@ -529,7 +540,6 @@ export class PersonNamedElsewhere {
         }
       }
       const { commentsDeleted, ...counts } = done;
-      const kept = naming.length - toDelete.length;
       run.push({
         ...this.about(said),
         ...counts,
@@ -539,6 +549,15 @@ export class PersonNamedElsewhere {
         ...(errors.length > 0 ? { unread: errors.join(' ') } : {}),
       });
     }
+  }
+
+  /** Of `posts` of a feed, those people commented on, by the characters both lengths of an Id share. */
+  private async commentedIn(feed: string, posts: readonly Naming[]): Promise<ReadonlySet<string>> {
+    const [list] = idLists(posts.map(({ id }) => id));
+    const rows = await this.org.rows(`SELECT Id, CommentCount FROM ${feed} WHERE Id IN (${list})`);
+    return new Set(
+      rows.flatMap((row) => (Number(row.CommentCount) > 0 ? [keyOf(String(row.Id))] : [])),
+    );
   }
 
   private about({

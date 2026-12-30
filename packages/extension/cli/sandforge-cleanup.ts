@@ -185,9 +185,10 @@ What the target deletes along with the records (a contact's tasks, an
 account's contacts) goes too, uncounted, and runs none of its delete
 automation: Salesforce runs none on a record deleted with its parent, so it
 is not read.
-A record someone changes while its delete waits out a broken connection stays,
-counted refused, and what it hangs from stays with it, counted kept: Salesforce
-would delete the contact with its account.
+Right before each delete, of 200 records at most, it reads again who last
+changed them, and when: a record someone else changed since the cleanup read it
+stays, counted refused, and what it hangs from stays with it, counted kept:
+Salesforce would delete the contact with its account.
 
 A cleanup that deleted, or was refused before it did, adds its entry to this
 machine's audit trail, which sandforge audit and Reports list: per object,

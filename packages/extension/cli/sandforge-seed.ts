@@ -624,8 +624,8 @@ Delete what a run created:
                          --dry-run is refused on a removal: one that did not
                          read it would delete for real
   --include-changed      delete also the records changed since the run, or by
-                         someone else while it was still writing, which are
-                         kept otherwise
+                         someone else while it was still writing or while
+                         the removal goes, which are kept otherwise
                          Deleted without it, read as the target's automation:
                          what a user changed as the run wrote, or within 10 s
                          of being created once it had ended, who changed nearly

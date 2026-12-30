@@ -12565,8 +12565,12 @@
       "action": "Corrija o registro que falhou — o erro dele aparece junto com este — e execute de novo."
     },
     "changedSinceSent": {
-      "explanation": "A conexão caiu durante a atualização ou a exclusão deste registro, e alguém, ou a automação da org, o alterou antes que a chamada pudesse ser enviada de novo. Ele foi deixado como está.",
+      "explanation": "Alguém, ou a automação da org, alterou este registro na org antes que esta chamada chegasse a ele: depois que a execução o leu e antes da exclusão, ou enquanto a chamada esperava para ser enviada de novo após uma queda da conexão. Ele foi deixado como está.",
       "action": "Abra o registro na org. Se ainda faltar o que esta execução deveria dar a ele, preencha lá. Se ele deveria ser excluído, veja o que mudou e exclua-o lá, ou execute de novo."
+    },
+    "notLookedAt": {
+      "explanation": "Logo antes de excluir este registro, o SandForge perguntou à org se alguém o havia alterado e não obteve uma resposta que pudesse ler. O registro não foi excluído.",
+      "action": "Leia o que a org disse, na mensagem ao lado desta, e execute de novo: o registro será excluído se ninguém o tiver alterado."
     },
     "mayBeWrittenThenChanged": {
       "explanation": "A conexão caiu durante a atualização deste registro, a resposta da org se perdeu, e o registro foi alterado na org antes que a atualização pudesse ser enviada de novo. Os valores desta execução podem ter entrado antes dessa alteração: não se sabe.",

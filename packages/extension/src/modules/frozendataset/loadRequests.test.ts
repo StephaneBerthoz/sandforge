@@ -72,9 +72,9 @@ describe('the API requests of a Frozen load', () => {
     ];
     const without = loadRequestsEstimate({ inserts, threshold: 10_000 });
 
-    // Nine calls per 200 emails, six per 200 of those they are tied to.
+    // Nine calls per 200 emails, seven per 200 of those they are tied to, and who the load is.
     expect(loadRequestsEstimate({ inserts, threshold: 10_000, emailsKeyed: true }) - without).toBe(
-      9 * 2 + 6 * 3,
+      9 * 2 + 7 * 3 + 1,
     );
   });
 
@@ -108,7 +108,20 @@ describe('the API requests of a Frozen load', () => {
           { objectApiName: 'Contact', rows: 0, deletes: true },
         ],
       }) - loadRequestsEstimate(load),
-    ).toBe(2 + 1);
+      // Two deletes and the update; before each delete, who changed its records; the clock, the user.
+    ).toBe(2 + 1 + 2 + 2);
+  });
+
+  it("counts the read before a purge's job, by the date of the changes, not by each id", () => {
+    const load = {
+      inserts: [{ objectApiName: 'Account', rows: 10 }],
+      threshold: 10_000,
+      duplicateRules: new Map([['Contact', false]]),
+    };
+    const job = (rows: number, deletes: boolean): number =>
+      loadRequestsEstimate({ ...load, purged: [{ objectApiName: 'Contact', rows, deletes }] });
+
+    expect(job(50_000, true) - job(50_000, false)).toBe(1 + 2);
   });
 
   it('counts the read of the target automation sent just before its gate', () => {

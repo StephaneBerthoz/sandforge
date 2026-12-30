@@ -1554,6 +1554,8 @@ describe('sandforge-empty: a run', () => {
     expect(dry.stdout + dry.stderr).not.toContain('Ada Example');
     expect(org.sent).toEqual([]);
 
+    // Read again once accepted, after the change: one made from then on stays.
+    org.advance(1_000);
     const ran = await h.run(
       '--target',
       'DEV',
