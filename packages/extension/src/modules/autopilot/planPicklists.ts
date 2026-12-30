@@ -17,7 +17,11 @@ import {
 } from '@sandforge/shared';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
-import { describePicklistChange, picklistFieldsOf } from '../forge/stages/RecordTypePicklists.js';
+import {
+  describePicklistChange,
+  mayAskItsRecordType,
+  picklistFieldsOf,
+} from '../forge/stages/RecordTypePicklists.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
 import {
   AutopilotPicklists,
@@ -68,7 +72,7 @@ function picklistReadsAtMost(
   const written = new Set(infos.filter(({ createable }) => createable).map(({ name }) => name));
   const restricted = [...picklistFieldsOf(infos, objectApiName)].filter(
     ([name, field]) =>
-      field.restricted &&
+      mayAskItsRecordType(field) &&
       written.has(name) &&
       name !== CURRENCY_FIELD &&
       !isCopiedByThePlatform(objectApiName, name),

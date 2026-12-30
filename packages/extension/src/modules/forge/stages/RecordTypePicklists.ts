@@ -14,9 +14,10 @@
  *
  * A value the target would refuse is replaced by the record type's default for
  * the field; for a field the target requires and the record type sets no
- * default for, by the first value the record type allows, as the row cannot go
- * in without one; and otherwise it is left out. Each is counted per object and
- * field, with why, for the object's line and the run's result.
+ * default for, by the first value the record type allows — the first of the
+ * field's list where nothing says what the record type keeps —, as the row
+ * cannot go in without one; and otherwise it is left out. Each is counted per
+ * object and field, with why, for the object's line and the run's result.
  */
 
 import type { ForgePicklistRefusal, ForgePicklistValuesChanged } from '@sandforge/shared';
@@ -51,6 +52,12 @@ export interface PicklistField {
    * a picklist whose values are records of their own (`VALUES_OF_THEIR_OWN`).
    */
   readonly anyValue?: boolean;
+  /**
+   * The values the target lists, of a required picklist whose values are
+   * records of their own: a row that holds another takes one its record type
+   * keeps, which is read for such a row alone.
+   */
+  readonly listed?: ReadonlySet<string>;
 }
 
 /**
@@ -64,9 +71,12 @@ export interface PicklistField {
  * they do not hold as any unrestricted picklist does: written to the status of
  * a case, a lead and a task and to the stage of an opportunity, one was kept
  * as written. But no record says what such a value does — whether it closes
- * the case, the probability it gives —, where the status left out takes the
- * target's default, which one does. A copy therefore has their values checked
- * as a restricted picklist's are. So are the statuses whose values each carry
+ * the case, the probability it gives —, where one of the list does: the status
+ * left out takes the target's default, and the stage of an opportunity, which
+ * the target requires and gives none, the first its record type keeps. A copy
+ * therefore has their values checked as a restricted picklist's are. Left out
+ * as a status is, a stage off the list since cost the opportunity and what
+ * hangs from it. So are the statuses whose values each carry
  * a category the platform acts on — an order's draft or activated, a work
  * order's, a work order line item's or a service appointment's status category
  * — and a campaign member's, whose values are the statuses its campaign holds.
@@ -110,15 +120,19 @@ export function picklistFieldsOf(
   for (const field of fields) {
     const multi = field.type === 'multipicklist';
     if (field.type !== 'picklist' && !multi && !field.picklistValues?.length) continue;
-    const anyValue =
-      (field.type === 'combobox' || field.restrictedPicklist === false) &&
-      !(objectApiName !== undefined && hasValuesOfItsOwn(objectApiName, field.name));
+    const ofItsOwn = objectApiName !== undefined && hasValuesOfItsOwn(objectApiName, field.name);
+    const anyValue = (field.type === 'combobox' || field.restrictedPicklist === false) && !ofItsOwn;
+    const restricted = field.restrictedPicklist === true;
+    const required = field.nillable === false && field.defaultedOnCreate !== true;
     picklists.set(field.name, {
       multi,
-      restricted: field.restrictedPicklist === true,
-      required: field.nillable === false && field.defaultedOnCreate !== true,
+      restricted,
+      required,
       ...(field.controllerName ? { controllerName: field.controllerName } : {}),
       ...(anyValue ? { anyValue } : {}),
+      ...(ofItsOwn && required && !restricted
+        ? { listed: new Set(field.picklistValues ?? []) }
+        : {}),
     });
   }
   return picklists;
@@ -224,6 +238,24 @@ function asSpelled(
 }
 
 /**
+ * What a row takes in a field in place of a value the target does not: the
+ * record type's default for it; else, where the target requires the field,
+ * the first of the values it takes there — no one chose one for it, and left
+ * out it costs the row, which comes first in the order its admin gave them.
+ * Nothing when there is none to give, and the value is left out.
+ */
+function inItsPlace(
+  takes: readonly string[],
+  byDefault: string | null,
+  required: boolean,
+): Pick<PicklistChange, 'replacedBy' | 'replacement'> {
+  if (byDefault !== null && takes.includes(byDefault)) {
+    return { replacedBy: byDefault, replacement: 'default' };
+  }
+  return required && takes.length > 0 ? { replacedBy: takes[0], replacement: 'first' } : {};
+}
+
+/**
  * Check one field of a row against what its record type allows, and replace
  * or leave out what it does not. A value the target lists in another case is
  * written as it lists it.
@@ -259,34 +291,79 @@ function checkAgainstRecordType(
     return kept.has(value) ? 'controlling-value' : 'record-type';
   };
 
-  let replacedBy: string | undefined;
-  let replacement: 'default' | 'first' | undefined;
   const rest = parts.filter((part) => allows.has(part));
-  if (info.multi && rest.length > 0) {
-    // What the record type allows of a selection is written; the rest is left out.
-    row[field] = rest.join(';');
-  } else {
-    if (allowed.defaultValue !== null && allows.has(allowed.defaultValue)) {
-      replacedBy = allowed.defaultValue;
-      replacement = 'default';
-    } else if (info.required) {
-      // Left out, a field the target requires costs the row. No one chose a
-      // value for it there; the first the record type lists comes first in
-      // the order its admin gave them.
-      replacedBy = allowed.values.find((value) => allows.has(value));
-      replacement = replacedBy === undefined ? undefined : 'first';
-    }
-    if (replacedBy === undefined) delete row[field];
-    else row[field] = replacedBy;
-  }
+  const takes = allowed.values.filter((value) => allows.has(value));
+  const instead = withoutRefused(
+    row,
+    field,
+    info.multi ? rest : [],
+    inItsPlace(takes, allowed.defaultValue, info.required),
+  );
   return byReason(refused, reasonOf).map(([reason, values]) => ({
     field,
     reason,
     values,
     recordType,
     ...(reason === 'controlling-value' && controllingField ? { controllingField } : {}),
-    ...(replacedBy !== undefined && replacement ? { replacedBy, replacement } : {}),
+    ...instead,
   }));
+}
+
+/**
+ * Write `rest` of a selection in a field some of whose values are refused, or,
+ * with nothing left of it, what stands in their place, or nothing at all.
+ *
+ * @returns What stands in their place, when it was written.
+ */
+function withoutRefused(
+  row: Record<string, unknown>,
+  field: string,
+  rest: readonly string[],
+  instead: ReturnType<typeof inItsPlace>,
+): ReturnType<typeof inItsPlace> {
+  const written = rest.length > 0 ? rest.join(';') : instead.replacedBy;
+  if (written === undefined) delete row[field];
+  else row[field] = written;
+  return rest.length > 0 ? {} : instead;
+}
+
+/**
+ * Check one field of a row against the values the target lists of it, and
+ * replace or leave out what it does not hold. The record type's answer, where
+ * it came, says which of them comes first for the row and is its default.
+ */
+function checkAgainstTheList(
+  row: Record<string, unknown>,
+  field: string,
+  read: readonly string[],
+  info: PicklistField | undefined,
+  known: ReadonlySet<string>,
+  typed: RecordTypeValues | undefined,
+): PicklistChange[] {
+  const parts = asSpelled(row, field, read, [known]);
+  const refused = parts.filter((part) => !known.has(part));
+  if (refused.length === 0) return [];
+  const rest = info?.multi ? parts.filter((part) => known.has(part)) : [];
+  const ofItsType = info?.required ? typed?.picklists.get(field) : undefined;
+  const kept = ofItsType?.values.filter((value) => known.has(value)) ?? [];
+  const instead = withoutRefused(
+    row,
+    field,
+    rest,
+    info?.required
+      ? inItsPlace(kept.length > 0 ? kept : [...known], ofItsType?.defaultValue ?? null, true)
+      : {},
+  );
+  const saysItsType = kept.length > 0 && instead.replacedBy !== undefined && typed;
+  return [
+    {
+      field,
+      reason: 'not-in-target',
+      values: [...new Set(refused)],
+      ...(saysItsType ? { recordType: typed.recordType } : {}),
+      ...instead,
+    },
+  ];
 }
 
 /**
@@ -298,8 +375,9 @@ function checkAgainstRecordType(
  * restricted picklist with values in the target describe — the row's record
  * type unknown there or unread, or the field missing from the record type's
  * answer — is checked against the field's active values, and a value it does
- * not hold is left out, as it always was; so is a picklist whose describe
- * does not say whether it is restricted. A picklist the target takes any
+ * not hold is left out, or, in a field the target requires, replaced by the
+ * first it does; so is a picklist whose describe does not say whether it is
+ * restricted. A picklist the target takes any
  * value of (`PicklistField.anyValue`) keeps the value read: checked against
  * the field's active values, a value the target would have taken was lost. A
  * multi-select value is checked one selection at a time. A value the target
@@ -340,13 +418,7 @@ export function checkRowPicklists(
       continue;
     }
     if (!known || info?.anyValue) continue;
-    const spelled = asSpelled(row, field, parts, [known]);
-    const refused = spelled.filter((part) => !known.has(part));
-    if (refused.length === 0) continue;
-    const rest = spelled.filter((part) => known.has(part));
-    if (info?.multi && rest.length > 0) row[field] = rest.join(';');
-    else delete row[field];
-    changes.push({ field, reason: 'not-in-target', values: [...new Set(refused)] });
+    changes.push(...checkAgainstTheList(row, field, parts, info, known, typed));
   }
   return changes;
 }
@@ -432,9 +504,26 @@ async function readOnce(
 }
 
 /**
- * The picklists of the rows a record type's values are read for: restricted
- * and written, those another field controls alone on an object without record
- * types.
+ * Whether what a record type keeps of a picklist may decide what a row goes in
+ * with: of a restricted one, whatever its value; of a required one whose
+ * values are records of their own, for a value the target does not list.
+ */
+export function mayAskItsRecordType(field: PicklistField): boolean {
+  return field.restricted || field.listed !== undefined;
+}
+
+/** Whether what the record type of a row keeps of a picklist decides of `value`: {@link mayAskItsRecordType}. */
+function asksItsRecordType(field: PicklistField | undefined, value: unknown): boolean {
+  if (field === undefined || typeof value !== 'string' || value === '') return false;
+  return (
+    field.restricted || (field.listed !== undefined && asListed(value, field.listed) === undefined)
+  );
+}
+
+/**
+ * The picklists of the rows a record type's values are read for
+ * ({@link mayAskItsRecordType}), written, those another field controls alone
+ * on an object without record types.
  */
 function checkedFieldsOf(
   input: Pick<RecordTypeReadInput, 'fields' | 'written' | 'withoutRecordTypes'>,
@@ -442,7 +531,7 @@ function checkedFieldsOf(
   return [...input.fields]
     .filter(
       ([name, field]) =>
-        field.restricted &&
+        mayAskItsRecordType(field) &&
         (!input.withoutRecordTypes || field.controllerName) &&
         input.written(name),
     )
@@ -457,13 +546,12 @@ function heldByRecordType(input: RecordTypeReadInput): {
   // Matched as the mapping matches when the row is translated.
   const mapping = new Map((input.recordTypeMappings ?? []).map((m) => [m.sourceId, m]));
   const held = new Map<string, Set<string>>();
-  const restricted = input.written('RecordTypeId') ? checkedFieldsOf(input) : [];
-  for (const row of restricted.length > 0 ? input.rows : []) {
+  const checked = input.written('RecordTypeId') ? checkedFieldsOf(input) : [];
+  for (const row of checked.length > 0 ? input.rows : []) {
     const recordTypeId = row['RecordTypeId'];
     if (typeof recordTypeId !== 'string' || !mapping.has(recordTypeId)) continue;
-    for (const field of restricted) {
-      const value = row[field];
-      if (typeof value !== 'string' || value === '') continue;
+    for (const field of checked) {
+      if (!asksItsRecordType(input.fields.get(field), row[field])) continue;
       const fields = held.get(recordTypeId) ?? new Set<string>();
       fields.add(field);
       held.set(recordTypeId, fields);
@@ -497,8 +585,9 @@ export class RecordTypePicklistReads {
    * By `RecordTypeId` as the rows carry it, what the record type each goes in
    * with allows: read for a record type the mapping translates — the row's
    * record type is then known in the target — and only when one of its rows
-   * holds a value in a restricted picklist the rows are written with. With
-   * the notes not yet said of the record types read.
+   * holds a value in a restricted picklist the rows are written with, or one a
+   * required list of its own does not hold (`PicklistField.listed`). With the
+   * notes not yet said of the record types read.
    *
    * On an object without record types, the master record type's, read only
    * when a row holds a value in a restricted dependent picklist: it keeps

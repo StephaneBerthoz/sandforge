@@ -29,7 +29,6 @@ import {
   type DescribedContactPoint,
 } from '../forge/stages/ContactPointNeutralizer.js';
 import { targetFieldSetsOf, type TargetFieldSets } from '../forge/stages/RecordCleaner.js';
-import { requiredChoices } from '../forge/stages/requiredPicklists.js';
 import {
   checkRowPicklists,
   describePicklistChange,
@@ -193,7 +192,6 @@ export class AutopilotPicklists {
       this.unread.push({ objectApiName, why: `${recordSummary}: ${messages.join(' ')}` });
       logger.warn(`[autopilot] ${objectApiName}: ${recordSummary}: ${messages.join(' ')}`);
     }
-    const choiceOf = requiredChoices(sets.fields, read, byRecordType);
     records.forEach((record, index) => {
       const changes = checkRowPicklists(
         record,
@@ -201,14 +199,7 @@ export class AutopilotPicklists {
         sets.picklistFields,
         recordTypeValuesOf(byRecordType, read[index][RECORD_TYPE]),
         NOT_CHECKED,
-      ).map((change): PicklistChange => {
-        const { field } = change;
-        if (record[field] !== undefined || !sets.picklistFields.get(field)?.required) return change;
-        const replacedBy = choiceOf(index, field, record);
-        if (replacedBy === undefined) return change;
-        record[field] = replacedBy;
-        return { ...change, replacedBy, replacement: 'first' };
-      });
+      );
       if (changes.length > 0) this.changes.set(record, changes);
     });
   }

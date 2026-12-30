@@ -26,12 +26,10 @@ import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { inPool } from '../dataops/RecordRemoval.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
-import { requiredChoices } from '../forge/stages/requiredPicklists.js';
 import {
   checkRowPicklists,
   picklistFieldsOf,
   PicklistChangeTally,
-  type PicklistChange,
   type PicklistField,
 } from '../forge/stages/RecordTypePicklists.js';
 import { fieldsACloneReads, type CloneField } from './cloneFields.js';
@@ -59,7 +57,6 @@ export interface PicklistsDescribed {
 
 /** The picklists of an object whose values the target holds to its list, and what each lists. */
 interface CheckedPicklists {
-  readonly infos: readonly FieldInfo[];
   readonly fields: ReadonlyMap<string, PicklistField>;
   readonly values: ReadonlyMap<string, ReadonlySet<string>>;
 }
@@ -109,7 +106,7 @@ function checkedPicklistsOf(
     if (picklistValues.length === 0 && restrictedPicklist !== true) continue;
     values.set(name, new Set(picklistValues));
   }
-  return { infos, fields, values };
+  return { fields, values };
 }
 
 /** The rule over the records of one copy, and what it changed. */
@@ -130,24 +127,13 @@ export class ClonePicklists {
       checked = checkedPicklistsOf(objectApiName, target);
       this.checked.set(objectApiName, checked);
     }
-    const { infos, fields, values } = checked;
+    const { fields, values } = checked;
     if (values.size === 0) return;
-    const firstOf = requiredChoices(infos, []);
     const tally = this.tallies.get(objectApiName) ?? new PicklistChangeTally();
     this.tallies.set(objectApiName, tally);
-    rows.forEach((row, at) => {
-      const changes = checkRowPicklists(row, values, fields, undefined).map(
-        (change): PicklistChange => {
-          const { field } = change;
-          if (row[field] !== undefined || fields.get(field)?.required !== true) return change;
-          const replacedBy = firstOf(at, field, row);
-          if (replacedBy === undefined) return change;
-          row[field] = replacedBy;
-          return { ...change, replacedBy, replacement: 'first' };
-        },
-      );
-      tally.add(objectApiName, changes);
-    });
+    for (const row of rows) {
+      tally.add(objectApiName, checkRowPicklists(row, values, fields, undefined));
+    }
   }
 
   /** The values of an object not written as read, per field, with their rows. */

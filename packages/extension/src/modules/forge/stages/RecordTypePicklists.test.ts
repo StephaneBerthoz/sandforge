@@ -136,6 +136,24 @@ describe('picklistFieldsOf', () => {
     ).not.toHaveProperty('anyValue');
   });
 
+  it('keeps what the target lists of a required picklist whose values are records of their own, and of no other', () => {
+    const stages = ['Prospecting', 'Closed Won'];
+    const stage = { type: 'picklist', restrictedPicklist: false, picklistValues: stages };
+    const listedOf = (objectApiName: string, name: string, overrides: Partial<FieldInfo>) =>
+      picklistFieldsOf([field(name, { ...stage, ...overrides })], objectApiName).get(name)?.listed;
+
+    expect(listedOf('Opportunity', 'StageName', { nillable: false })).toEqual(new Set(stages));
+    // The target gives the record one of its own.
+    expect(
+      listedOf('Lead', 'Status', { nillable: false, defaultedOnCreate: true }),
+    ).toBeUndefined();
+    // Taken whatever its value, and checked against its record type all the same.
+    expect(listedOf('Opportunity', 'Kind__c', { nillable: false })).toBeUndefined();
+    expect(
+      listedOf('Opportunity', 'Kind__c', { nillable: false, restrictedPicklist: true }),
+    ).toBeUndefined();
+  });
+
   it('says it of no status whose values carry a category the platform acts on, nor of a campaign member status', () => {
     // An order's status is draft or activated by its category, and a campaign
     // member's is one of its campaign's statuses: a value they do not hold
@@ -548,6 +566,106 @@ describe('checkRowPicklists', () => {
     expect(changes).toEqual([{ field: 'Status__c', reason: 'not-in-target', values: ['Gone'] }]);
   });
 
+  it('writes the first value of the list in a required field whose value the target does not list, no record type read', () => {
+    // Left out of a field the target requires, the value cost the record:
+    // REQUIRED_FIELD_MISSING, and what hangs from it with it.
+    const row: Record<string, unknown> = {
+      StageName: 'Qualified out',
+      Region__c: 'Gone',
+      Status__c: 'Gone',
+      Colors__c: 'Pink;Grey',
+      Sizes__c: 'S;XXL',
+    };
+    const required = { ...optional, required: true };
+
+    const changes = checkRowPicklists(
+      row,
+      active({
+        StageName: ['Prospecting', 'Closed Won'],
+        Region__c: ['North', 'South'],
+        Status__c: ['New'],
+        Colors__c: ['Red', 'Blue'],
+        Sizes__c: ['S', 'M'],
+      }),
+      new Map([
+        ['StageName', { ...required, restricted: false }],
+        ['Region__c', required],
+        // The target lets this one be empty, or fills it in itself.
+        ['Status__c', optional],
+        ['Colors__c', { ...required, multi: true }],
+        ['Sizes__c', { ...required, multi: true }],
+      ]),
+      undefined,
+    );
+
+    expect(row).toEqual({
+      StageName: 'Prospecting',
+      Region__c: 'North',
+      Colors__c: 'Red',
+      Sizes__c: 'S',
+    });
+    const first = (name: string, values: string[], replacedBy: string) => ({
+      field: name,
+      reason: 'not-in-target',
+      values,
+      replacedBy,
+      replacement: 'first',
+    });
+    expect(changes).toEqual([
+      first('StageName', ['Qualified out'], 'Prospecting'),
+      first('Region__c', ['Gone'], 'North'),
+      { field: 'Status__c', reason: 'not-in-target', values: ['Gone'] },
+      first('Colors__c', ['Pink', 'Grey'], 'Red'),
+      { field: 'Sizes__c', reason: 'not-in-target', values: ['XXL'] },
+    ]);
+  });
+
+  it('writes the first value the record type keeps of a required list of its own, and leaves one the target lists', () => {
+    const stages = ['Prospecting', 'Qualification', 'Closed Won'];
+    const check = (stage: string, picklist: RecordTypePicklist | undefined) => {
+      const row: Record<string, unknown> = { StageName: stage };
+      const changes = checkRowPicklists(
+        row,
+        active({ StageName: stages }),
+        new Map([['StageName', { multi: false, restricted: false, required: true }]]),
+        typed(picklist ? { StageName: picklist } : {}),
+      );
+      return { stage: row['StageName'], changes };
+    };
+    const changed = (replacedBy: string, replacement: string, recordType?: string) => ({
+      stage: replacedBy,
+      changes: [
+        {
+          field: 'StageName',
+          reason: 'not-in-target',
+          values: ['Old'],
+          ...(recordType ? { recordType } : {}),
+          replacedBy,
+          replacement,
+        },
+      ],
+    });
+
+    expect(check('Old', keeps(['Qualification', 'Closed Won']))).toEqual(
+      changed('Qualification', 'first', 'Retail'),
+    );
+    expect(check('Old', keeps(['Qualification', 'Closed Won'], 'Closed Won'))).toEqual(
+      changed('Closed Won', 'default', 'Retail'),
+    );
+    // Its answer says nothing of the field, or keeps no value of it.
+    expect(check('Old', undefined)).toEqual(changed('Prospecting', 'first'));
+    expect(check('Old', keeps([]))).toEqual(changed('Prospecting', 'first'));
+    // The target takes any stage it lists, whatever the record type keeps.
+    expect(check('Closed Won', keeps(['Qualification']))).toEqual({
+      stage: 'Closed Won',
+      changes: [],
+    });
+    expect(check('closed won', keeps(['Qualification']))).toEqual({
+      stage: 'Closed Won',
+      changes: [],
+    });
+  });
+
   it('checks a selection one value at a time against the values of the field', () => {
     // The whole value was looked up as one: a selection of two values the
     // target holds, `Red;Blue`, is no value of the field, and was dropped.
@@ -706,6 +824,37 @@ describe('RecordTypePicklistReads', () => {
 
     expect(read).not.toHaveBeenCalled();
     expect(byRecordType.size).toBe(0);
+  });
+
+  it('reads the record type of a row whose value a required list of its own does not hold, and of no other', async () => {
+    const read = vi.fn(async (): Promise<RecordTypePicklists> => new Map());
+    const stage: PicklistField = {
+      multi: false,
+      restricted: false,
+      required: true,
+      listed: new Set(['Prospecting', 'Closed Won']),
+    };
+    const input = {
+      objectApiName: 'Opportunity',
+      rows: [
+        { RecordTypeId: SOURCE_RETAIL, StageName: 'Old' },
+        { RecordTypeId: SOURCE_TRADE, StageName: 'closed won' },
+        { RecordTypeId: SOURCE_TRADE, StageName: null },
+      ],
+      fields: new Map([['StageName', stage]]),
+      written: everyField,
+      recordTypeMappings: MAPPINGS,
+    };
+
+    expect(new RecordTypePicklistReads(read).toRead(input)).toBe(1);
+    // Counted and not read, any of its record types may be.
+    expect(new RecordTypePicklistReads(read).toRead(input, [TARGET_RETAIL, TARGET_TRADE])).toBe(2);
+    await new RecordTypePicklistReads(read).forRows(input);
+
+    expect(read.mock.calls).toEqual([['Opportunity', TARGET_RETAIL]]);
+    // Without record types, its list is the field's.
+    await new RecordTypePicklistReads(read).forRows({ ...input, withoutRecordTypes: true });
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('reads nothing when the rows are not written with their record type, or with the restricted field', async () => {

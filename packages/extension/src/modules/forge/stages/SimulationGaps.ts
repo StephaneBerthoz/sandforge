@@ -286,9 +286,12 @@ export function picklistGapsOf(
         },
         // Refused by its controlling value, the value goes in on the rows
         // whose controlling value allows it: holding back every row holding
-        // it would take those too.
+        // it would take those too. Left empty, a field the target requires
+        // would cost the rows the first of its list has go in.
         decisions: decisionsOf('picklist_value_refused').filter(
-          (kind) => kind !== 'skip_rows' || change.reason !== 'controlling-value',
+          (kind) =>
+            (kind !== 'skip_rows' || change.reason !== 'controlling-value') &&
+            (kind !== 'leave_empty' || change.replacement !== 'first'),
         ),
         defaultDecision: change.replacedBy !== undefined ? 'map_value' : 'leave_empty',
       });
