@@ -55,6 +55,11 @@ export const NamedElsewhereNotice: React.FC<NamedElsewhereNoticeProps> = ({ obje
                   count: o.rows ?? 0,
                   formatted: formatNumber(o.rows ?? 0),
                 })}
+                {(o.byNameAlone ?? 0) > 0 &&
+                  ` ${t('dataops.history.elsewhere.byNameAlone', {
+                    count: o.byNameAlone,
+                    formatted: formatNumber(o.byNameAlone ?? 0),
+                  })}`}
                 {(o.commented ?? 0) > 0 &&
                   ` ${t('dataops.history.feed.commented', {
                     count: o.commented,

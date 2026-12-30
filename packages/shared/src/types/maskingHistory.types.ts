@@ -62,6 +62,12 @@ export interface MaskingHistoryObject {
   /** Of the posts of a feed, those people commented on: kept unless asked. Absent when none is. */
   commented?: number;
   /**
+   * Of an object whose records point, or pointed, at a person: of `rows`,
+   * those that hold the name of the person and no Id, which may be about
+   * someone else called so. Absent when none does.
+   */
+  byNameAlone?: number;
+  /**
    * Of the posts of a feed, those that say a change of a field the run does
    * not write as well, which goes with them. Absent when none does.
    */

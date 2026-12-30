@@ -2705,10 +2705,13 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     are read. Past them, the review says there may be more; an object the org
     refuses is named with its answer. One describe of the org's objects and
     one read or a few per such object: a review takes that much longer
-  - A line is the person's by their Id: Salesforce writes two lines for a
-    lookup, one with the Ids, one with the names, and the second goes with the
-    first. A line or a post that holds a name alone is theirs by that name,
-    whoever bears it: someone of the same name is counted and deleted with them
+  - A line or a post is the person's by their Id: Salesforce writes two lines
+    for a lookup, one with the Ids, one with the names, and the second goes with
+    the first; what a post says of one lookup is read together the same way.
+    One that holds the Id of someone else of the same name is left. One that
+    holds a name and no Id is counted as theirs, and may be about someone else
+    of that name: the review says how many are, object by object, and beside
+    the box, which deletes them too
   - The confirmation's box deletes them, for good, with the person's own
     history and feed where there is some; the record that says it stays as it
     is. A post people commented on takes the second box. Where the user may not

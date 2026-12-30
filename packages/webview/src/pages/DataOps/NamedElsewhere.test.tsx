@@ -74,6 +74,28 @@ describe('what other records say of a person erased', () => {
     expect(screen.getByTestId('h-purge-commented')).not.toBeNull();
   });
 
+  it('counts apart those found by the name alone, in the review and beside the box, before anything goes', () => {
+    render(
+      <FieldHistoryNotice
+        history={[
+          { ...lines, byNameAlone: 2 },
+          { ...posts, byNameAlone: 1 },
+        ]}
+        onPurgeChange={vi.fn()}
+        act="erasure"
+        testId="h"
+      />,
+    );
+    expect(text('h-elsewhere-Case')).toContain(
+      '2 of them hold a name and no Id: they may be about someone else of that name.',
+    );
+    expect(text('h-elsewhere-Case-feed')).toContain('1 of them holds a name and no Id');
+    expect(text('h')).toContain(
+      '3 of these lines and posts were found by the name alone: they go too, even those about ' +
+        'someone else of that name.',
+    );
+  });
+
   it('offers no box where the user may not delete it, and says what lets them', () => {
     render(
       <FieldHistoryNotice

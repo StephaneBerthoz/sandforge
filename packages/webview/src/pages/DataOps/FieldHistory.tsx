@@ -65,6 +65,8 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
   const holding = [...lines, ...feeds, ...elsewhere].filter(historyHoldsValues);
   const deletable = historyDeletable(holding);
   const ownHolding = holding.some((o) => !o.elsewhere);
+  /** What the box deletes of other records for the name of the person alone, which others may bear. */
+  const byNameAlone = elsewhere.reduce((sum, o) => sum + (o.byNameAlone ?? 0), 0);
   const box = holding.some((o) => o.elsewhere)
     ? ownHolding
       ? 'dataops.history.elsewhere.purgeBoth'
@@ -148,6 +150,11 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
             {lines.some(historyHoldsValues) && `${t('dataops.history.purgeHint')} `}
             {feeds.length > 0 && `${t('dataops.history.feed.purgeHint')} `}
             {holding.some((o) => o.elsewhere) && t('dataops.history.elsewhere.hint')}
+            {byNameAlone > 0 &&
+              ` ${t('dataops.history.elsewhere.byNameHint', {
+                count: byNameAlone,
+                formatted: formatNumber(byNameAlone),
+              })}`}
           </p>
           {purge.history && mayHoldCommentedPosts(holding) && (
             <>

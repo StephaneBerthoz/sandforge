@@ -40,11 +40,16 @@ function moved(
   ];
 }
 
-const post = (FieldName: string, OldValue: string, NewValue: string, CommentCount = 0): Row => ({
+/** A post that says the changes of one save, each a field, its value before and the one after. */
+const postOf = (changes: Array<[string, string, string]>, CommentCount = 0): Row => ({
   Id: idOf('0D5'),
   CommentCount,
-  FeedTrackedChanges: { records: [{ FieldName, OldValue, NewValue }] },
+  FeedTrackedChanges: {
+    records: changes.map(([FieldName, OldValue, NewValue]) => ({ FieldName, OldValue, NewValue })),
+  },
 });
+const post = (field: string, before: string, after: string, comments = 0): Row =>
+  postOf([[field, before, after]], comments);
 
 const nameField = {
   name: 'Name',
@@ -160,7 +165,8 @@ describe('PersonNamedElsewhere', () => {
       },
       {
         ...{ objectApiName: 'Case', historyObject: 'CaseFeed', elsewhere: true, feed: true },
-        ...{ trackedFields: ['ContactId'], rows: 1, deletable: true },
+        // It holds no Id: someone else may be called so.
+        ...{ trackedFields: ['ContactId'], rows: 1, byNameAlone: 1, deletable: true },
       },
       {
         ...{ objectApiName: 'Visit__c', historyObject: 'Visit__History', elsewhere: true },
@@ -207,7 +213,39 @@ describe('PersonNamedElsewhere', () => {
 
     const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
 
-    expect(elsewhere.said).toMatchObject([{ historyObject: 'AccountHistory', rows: 1 }]);
+    expect(elsewhere.said).toMatchObject([
+      { historyObject: 'AccountHistory', rows: 1, byNameAlone: 1 },
+    ]);
+  });
+
+  it('leaves the post about someone else of the same name, whose Id it holds beside the names', async () => {
+    const [ofNamesake, ofJane, nameAlone] = [
+      postOf([
+        ['Case.ContactId', NAMESAKE, JOHN],
+        ['Case.Contact', 'Jane Doe', 'John Roe'],
+      ]),
+      postOf([
+        ['Case.Contact', 'Jane Doe', 'John Roe'],
+        ['Case.ContactId', JANE, JOHN],
+      ]),
+      // Another lookup's Id says nothing of this one's name.
+      postOf([
+        ['Case.ParentId', '500000000000001AAA', '500000000000002AAA'],
+        ['Case.Contact', 'John Roe', 'Jane Doe'],
+      ]),
+    ];
+    const { org, tables } = orgOf({
+      Contact: PEOPLE,
+      CaseFeed: [ofNamesake, ofJane, nameAlone],
+    });
+
+    const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+    expect(elsewhere.said).toMatchObject([{ feed: true, rows: 2, byNameAlone: 1 }]);
+    elsewhere.add('Contact', [JANE]);
+    await elsewhere.delete(never);
+
+    expect(tables.CaseFeed).toEqual([ofNamesake]);
+    expect(elsewhere.result()).toMatchObject([{ deleted: 2, left: 0 }]);
   });
 
   it('says what an erasure not asked to delete them leaves, of those it erased', async () => {

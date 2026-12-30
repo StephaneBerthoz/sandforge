@@ -11,8 +11,10 @@
  *
  * The history of a lookup holds a change twice, a line with the two Ids and
  * one with the two names: the line of the names is hers when the one of the
- * Ids, of the same record, field and moment, is. A change with no Id beside it
- * is hers by her name, which someone else may bear.
+ * Ids, of the same record, field and moment, is. The changes of one lookup a
+ * post says are read the same way, together: an Id among them decides. A change
+ * with no Id beside it is hers by her name, which someone else may bear: it is
+ * counted apart.
  *
  * Neither column can be filtered on: the last {@link LINES_READ} lines of an
  * object are read, and its last {@link POSTS_READ} posts; past them, what is
@@ -84,6 +86,8 @@ interface Naming {
   id: string;
   /** The people it names. */
   of: string[];
+  /** Whether it holds a name of theirs and no Id: it may be about someone else called so. */
+  byNameAlone: boolean;
   /** The comments people left under it. */
   comments: number;
 }
@@ -189,13 +193,21 @@ async function pointingAt(
   });
 }
 
-/** The people one change names: by an Id it holds, or, when it holds none, by a name. */
-function namedBy(values: readonly unknown[], people: People): string[] {
+/**
+ * The people a change of one lookup names, given every value said of it, the
+ * Ids and the names: by an Id, or, when it holds none, by a name alone.
+ */
+function namedBy(
+  values: readonly unknown[],
+  people: People,
+): { of: string[]; byNameAlone: boolean } {
   const texts = values.filter((value) => typeof value === 'string');
   const ids = texts.filter(isRecordId).map(keyOf);
-  const byId = ids.flatMap((id) => people.ids.get(id) ?? []);
-  if (byId.length > 0) return byId;
-  return ids.length > 0 ? [] : texts.flatMap((text) => people.named.get(wordsOf(text)) ?? []);
+  if (ids.length > 0) {
+    return { of: ids.flatMap((id) => people.ids.get(id) ?? []), byNameAlone: false };
+  }
+  const of = texts.flatMap((text) => people.named.get(wordsOf(text)) ?? []);
+  return { of, byNameAlone: of.length > 0 };
 }
 
 /** A lookup by the names its changes go under: `ContactId`, which a history writes `Contact`. */
@@ -232,14 +244,14 @@ async function linesNaming(
   const naming: Naming[] = [];
   const fields: string[] = [];
   for (const lines of changes.values()) {
-    const of = namedBy(
+    const { of, byNameAlone } = namedBy(
       lines.flatMap((line) => [line.OldValue, line.NewValue]),
       people,
     );
     if (of.length === 0) continue;
     const field = lookupOf(lines[0].Field, lookups) ?? lines[0].Field;
     if (!fields.includes(field)) fields.push(field);
-    for (const { Id: id } of lines) naming.push({ id, of, comments: 0 });
+    for (const { Id: id } of lines) naming.push({ id, of, byNameAlone, comments: 0 });
   }
   return { naming, fields, atLeast: rows.length >= LINES_READ };
 }
@@ -264,15 +276,23 @@ async function postsNaming(
     for (const row of rows) {
       const post = changesOfPost(row);
       if (!post) continue;
-      const of = new Set<string>();
+      /** What the post says of each lookup, its Ids and its names, whichever change says them. */
+      const said = new Map<string, unknown[]>();
       for (const { name, values } of post.changes) {
         const field = lookupOf(name, lookups);
-        const named = field === undefined ? [] : namedBy(values, people);
-        if (field === undefined || named.length === 0) continue;
-        if (!fields.includes(field)) fields.push(field);
-        for (const id of named) of.add(id);
+        if (field !== undefined) said.set(field, [...(said.get(field) ?? []), ...values]);
       }
-      if (of.size > 0) naming.push({ id: post.id, of: [...of], comments: post.comments });
+      const of = new Set<string>();
+      let byNameAlone = true;
+      for (const [field, values] of said) {
+        const named = namedBy(values, people);
+        if (named.of.length === 0) continue;
+        if (!fields.includes(field)) fields.push(field);
+        byNameAlone &&= named.byNameAlone;
+        for (const id of named.of) of.add(id);
+      }
+      if (of.size === 0) continue;
+      naming.push({ id: post.id, of: [...of], byNameAlone, comments: post.comments });
     }
     const last = rows.at(-1)?.Id;
     if (rows.length < POSTS_PER_READ || !isRecordId(last)) {
@@ -305,6 +325,7 @@ async function foundIn(
     );
     if (naming.length === 0) return [];
     const commented = naming.filter(({ comments }) => comments > 0).length;
+    const byNameAlone = naming.filter((one) => one.byNameAlone).length;
     const describedAs = z
       .object({ deletable: z.boolean().optional() })
       .loose()
@@ -316,6 +337,7 @@ async function foundIn(
           ...{ trackedFields: fields, rows: naming.length },
           ...(atLeast ? { atLeast: true as const } : {}),
           ...(commented > 0 ? { commented } : {}),
+          ...(byNameAlone > 0 ? { byNameAlone } : {}),
           deletable: describedAs.deletable === true,
         },
         naming,
