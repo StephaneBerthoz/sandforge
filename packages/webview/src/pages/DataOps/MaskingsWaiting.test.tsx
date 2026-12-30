@@ -412,6 +412,19 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(screen.queryByText('Maskings that stopped before their end')).toBeNull();
   });
 
+  it('keeps the place in the list of whoever is on a button when the first masking leaves it', () => {
+    const { rerender } = render(panel());
+    const button = screen.getByTestId('waiting-abandon-run-2');
+    button.focus();
+
+    list = state({ maskings: [LEADS] });
+    rerender(panel());
+
+    expect(screen.queryByTestId('waiting-run-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('waiting-abandon-run-2')).toBe(button);
+    expect(button).toHaveFocus();
+  });
+
   it('lists one that still writes after those that stopped, under a title of its own', () => {
     list = state({
       maskings: [{ ...LEADS, id: 'run-9', resume: undefined, goesOn: true }, CONTACTS],

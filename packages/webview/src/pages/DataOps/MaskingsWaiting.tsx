@@ -302,10 +302,10 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
   if (maskings.length === 0 && !isGivenUp && unread === null) return null;
   // One that another window or terminal still writes has not stopped: under a title of its own.
   const groups = [
-    maskings.filter((one) => !one.goesOn),
-    maskings.filter((one) => one.goesOn === true),
-  ].filter((group) => group.length > 0);
-  const onlyGoOn = groups.length === 1 && groups[0]?.[0]?.goesOn === true;
+    { key: 'stopped', ones: maskings.filter((one) => !one.goesOn) },
+    { key: 'on', ones: maskings.filter((one) => one.goesOn === true) },
+  ].filter(({ ones }) => ones.length > 0);
+  const onlyGoOn = groups.length === 1 && groups[0]?.key === 'on';
 
   const objectsOf = (one: MaskingWaiting): string =>
     one.objects.join(', ') || t('dataops.waiting.objectsNotKept');
@@ -344,8 +344,8 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
           {t('dataops.waiting.givenUp')}
         </p>
       )}
-      {groups.map((group, index) => (
-        <Fragment key={group[0]?.id}>
+      {groups.map(({ key, ones }, index) => (
+        <Fragment key={key}>
           {index > 0 && (
             <>
               <h4 className="text-xs font-semibold text-text-primary">
@@ -355,7 +355,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
             </>
           )}
           <ul className="flex flex-col gap-2">
-            {group.map((one) => {
+            {ones.map((one) => {
               const why = whyNotResumed(one);
               return (
                 <li
