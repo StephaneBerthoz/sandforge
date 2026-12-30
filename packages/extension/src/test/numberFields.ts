@@ -42,15 +42,25 @@ export function numberField(
   };
 }
 
-/** The phone numbers a record holds as numbers: with a country code, and without one nor its 0. */
+/**
+ * The phone numbers a record holds as numbers: with a country code, and
+ * without one nor its 0. Some under a word that counts or measures elsewhere,
+ * and says here whose phone it is, or when it rings.
+ */
 export const PHONE_NUMBERS: readonly NumberField[] = [
   numberField('Mobile__c', 33_612_345_678),
   numberField('Telephone__c', 612_345_678, { precision: 10 }),
   numberField('Portable__c', 33_698_765_432),
   numberField('WhatsApp__c', 4_915_112_345_678),
+  numberField('After_Hours_Phone__c', 33_612_345_101),
+  numberField('Business_Hours_Phone__c', 33_612_345_102),
+  numberField('Subscription_Contact_Phone__c', 33_612_345_103),
+  numberField('Users_Phone__c', 33_612_345_104),
+  numberField('Brand_Manager_Phone__c', 33_612_345_105),
+  numberField('Level_2_Phone__c', 33_612_345_106),
 ];
 
-/** The numbers that identify the person or their account. */
+/** The numbers that identify the person or their account, some under such a word too. */
 export const IDENTITY_NUMBERS: readonly NumberField[] = [
   numberField('NIR__c', 185_077_512_345_678),
   numberField('Numero_Securite_Sociale__c', 2_850_775_123_456, { precision: 13 }),
@@ -58,6 +68,10 @@ export const IDENTITY_NUMBERS: readonly NumberField[] = [
   numberField('National_Id__c', 880_123_456_789),
   numberField('Card_Number__c', 4_111_111_111_111_111, { precision: 16 }),
   numberField('Compte_Bancaire__c', 12_345_678_901),
+  numberField('Plan_Member_SSN__c', 219_099_991),
+  numberField('Data_Subject_SSN__c', 219_099_992),
+  numberField('Plan_Holder_Passport__c', 219_099_993),
+  numberField('Expense_Card_Number__c', 4_111_111_111_111_112, { precision: 16 }),
 ];
 
 /** Every Number field that holds a person's number. */

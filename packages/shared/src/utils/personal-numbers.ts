@@ -47,25 +47,59 @@ export function isNumberType(type: string): boolean {
 /** The least room a number to dial, or one that identifies someone, takes. */
 const LEAST_DIGITS = 8;
 
-/** Words that say how many or how much, in English and in French, wherever the name puts them. */
-const MEASURE_WORDS: ReadonlySet<string> = new Set(
-  (
-    'count counts counter nb nbr nbre nombre qty quantity quantite total totals sum avg average ' +
-    'moyenne max min maximum minimum cost costs cout couts price prices prix tarif fee fees frais ' +
-    'charge charges amount amounts montant montants budget spend spent expense expenses depense ' +
-    'depenses revenue revenu facture factures usage use used uses consumption conso ' +
-    'consommation minute minutes hour hours heure heures seconds secondes duration duree calls ' +
-    'appels limit limits limite plafond balance solde rate rates taux score ratio percent pct ' +
-    'pourcentage quota quotas points days jours weeks semaines months mois years annees age ' +
-    'anciennete version plan forfait subscription abonnement data go gb mo mb sent received ' +
-    'envoyes recus attempts tentatives opened clicks visits visites sessions downloads users ' +
-    'utilisateurs model modele marque brand type status statut level niveau priority priorite ' +
-    'rank sequence position size length has is'
-  ).split(' '),
+/** A list of words, written as a sentence is. */
+function wordsOf(list: string): ReadonlySet<string> {
+  return new Set(list.split(' '));
+}
+
+/**
+ * Words that count what follows them, where one opens a name:
+ * `Total_Phone__c`. And what counts wherever it stands before it: `nb`,
+ * `nombre` and "number of" qualify nobody's phone.
+ */
+const COUNTING = wordsOf(
+  'count counts qty quantity quantite total totals sum avg average moyenne max min maximum minimum',
+);
+const COUNTED = /\b(?:nb|nbr|nbre|nombre|(?:number|num|no|nr|count) of)\b/;
+
+/** Whether a name says at its start that it counts, whatever it counts: `Number_Of_Calls__c`. */
+const OPENS_A_COUNT = new RegExp(`^${COUNTED.source}`);
+
+/**
+ * Words for what something costs, or how long it is used, where one opens a
+ * name and what costs follows it at once: `Cout_Portable__c`,
+ * `Solde_Du_Compte_Bancaire__c`. In `Cost_Center_Phone__c` or
+ * `Budget_Owner_Phone__c` they say whose phone it is.
+ */
+const COSTING = wordsOf(
+  'cost costs cout couts price prices prix tarif fee fees frais amount amounts montant montants ' +
+    'budget spend depense depenses expenses revenue revenu facture factures balance solde limit ' +
+    'limite plafond rate rates taux quota usage conso consommation minutes heures duree forfait ' +
+    'abonnement',
 );
 
-/** "Number of", in a name: what follows is counted. */
-const NUMBER_OF = /\b(?:number|num|no|nr|count) of\b/;
+/** Words that join a cost to what costs, or say how often it is paid. */
+const JOINING = wordsOf(
+  'of the for per by de du des d la le les l par pour due monthly yearly annual weekly daily ' +
+    'mensuel mensuelle annuel annuelle month week year day mois an',
+);
+
+/** Words that count or measure what stands before them, where one ends a name: `Phone_Count__c`, `Passport_Fee__c`. */
+const MEASURING = wordsOf(
+  'count counts counter nombre quantity qty quantite total totals sum avg average moyenne max min ' +
+    'maximum minimum cost costs cout couts price prices prix tarif fee fees frais charges amount ' +
+    'amounts montant montants budget spend spent expense expenses depense depenses revenue revenu ' +
+    'facture factures usage consumption conso consommation minute minutes hour hours heure heures ' +
+    'seconds secondes duration duree calls appels limit limits limite plafond balance solde rate ' +
+    'rates taux score ratio percent pct pourcentage quota quotas points days jours weeks semaines ' +
+    'months mois years annees age anciennete attempts tentatives clicks visits visites sessions ' +
+    'downloads users utilisateurs',
+);
+
+/** Words that may follow such a one, and change nothing to it: `Phone_Minutes_Used__c`, `Passport_Fee_EUR__c`. */
+const AFTER_A_MEASURE = wordsOf(
+  'used sent received made utilisees utilises envoyes recus eur euro euros usd gbp chf ht ttc',
+);
 
 /** A word for a number, or its rank. */
 const NUMBER_WORD = /^(?:number|num|no|nr|nbr|n|numero|nummer|identifier|\d+)$/;
@@ -129,14 +163,56 @@ const IDENTITY_NUMBERS: ReadonlyArray<{
   },
 ];
 
+/** What is counted or paid for under its own name, one or several: `Card_Limit__c`, `Nb_Portables__c`. */
+const COUNTABLE =
+  /(?:phones?|telephones?|mobiles?|cells?|portables?|cards?|accounts?)$|^(?:tel|fax|sms|gsm|whatsapp|cartes?|comptes?|passe?ports?|licen[cs]es?|permis|ssn|nir|security|securite|id|identity|identite|cni|iban|pan)$/;
+
 /** The words of an API name that give a number to a phone: `Phones__c` and `SMS__c` alone count them. */
 function isPhoneWord(word: string): boolean {
   return (PHONE_WORDS.has(word) && word !== 'phones') || word.endsWith('phone');
 }
 
-/** Whether words before what a name says it holds leave it so: none says how many or how much. */
-function mayPrecede(words: readonly string[]): boolean {
-  return !words.some((word) => MEASURE_WORDS.has(word));
+/** What the words of a name say the field holds, and the words before and after those that say it. */
+interface NamedThing {
+  kind: PersonalNumberKind;
+  /** Whether they say it whatever the field's room. */
+  certain: boolean;
+  before: readonly string[];
+  after: readonly string[];
+}
+
+/**
+ * The numbers of a person's a name speaks of, whatever it says of them: held,
+ * counted or paid for. A bank account's manager has a phone, and both are
+ * there: `Bank_Account_Manager_Phone__c`.
+ */
+function thingsNamed(words: readonly string[]): NamedThing[] {
+  const joined = words.join(' ');
+  const wordsIn = (text: string): string[] => text.split(' ').filter(Boolean);
+  const things = IDENTITY_NUMBERS.flatMap(({ words: named, kind, certain }): NamedThing[] => {
+    const found = named.exec(joined);
+    if (!found) return [];
+    const before = wordsIn(joined.slice(0, found.index));
+    const after = wordsIn(joined.slice(found.index + found[0].length));
+    return [{ kind, certain, before, after }];
+  });
+  const at = words.map(isPhoneWord).lastIndexOf(true);
+  if (at < 0) return things;
+  const phone = { before: words.slice(0, at), after: words.slice(at + 1) };
+  return [...things, { kind: 'phone', certain: false, ...phone }];
+}
+
+/**
+ * Whether the words before a phone, a passport or a card say how many there
+ * are, or what one costs. Any other says whose or which one it is, a word
+ * that measures elsewhere among them: `After_Hours_Phone__c`,
+ * `Plan_Member_SSN__c`, `Users_Phone__c`.
+ */
+function countsWhatFollows(before: readonly string[]): boolean {
+  const [first, ...between] = before;
+  if (first === undefined) return false;
+  if (COUNTING.has(first) || COUNTED.test(before.join(' '))) return true;
+  return COSTING.has(first) && between.every((word) => JOINING.has(word));
 }
 
 /** Whether words after it leave it so: each a word for a number, or says which one it is. */
@@ -148,28 +224,15 @@ function mayFollow(words: readonly string[]): boolean {
 function namedBy(
   words: readonly string[],
 ): { kind: PersonalNumberKind; certain: boolean } | undefined {
-  const joined = words.join(' ');
-  if (NUMBER_OF.test(joined)) return undefined;
-  for (const { words: named, kind, certain } of IDENTITY_NUMBERS) {
-    const found = named.exec(joined);
-    if (!found) continue;
-    const before = joined.slice(0, found.index).split(' ').filter(Boolean);
-    const after = joined
-      .slice(found.index + found[0].length)
-      .split(' ')
-      .filter(Boolean);
-    if (!mayPrecede(before) || !mayFollow(after)) return undefined;
-    return { kind, certain: certain || [...before, ...after].some((w) => NUMBER_WORD.test(w)) };
-  }
-  const at = words.map(isPhoneWord).lastIndexOf(true);
-  if (at < 0) return undefined;
-  const before = words.slice(0, at);
-  const after = words.slice(at + 1);
-  if (!mayPrecede(before) || !mayFollow(after)) return undefined;
+  // A name ends on what it holds: what only says whose it is comes before.
+  const named = thingsNamed(words).find(({ after }) => mayFollow(after));
+  if (!named || countsWhatFollows(named.before)) return undefined;
+  const { kind, certain, before, after } = named;
   const said = [...before, ...after].some((word) => NUMBER_WORD.test(word));
   // Texts are counted as often as they are sent to a number: `SMS__c`.
-  if (words[at] === 'sms' && !said && !before.some(isPhoneWord)) return undefined;
-  return { kind: 'phone', certain: said };
+  const textsAlone = kind === 'phone' && words[before.length] === 'sms';
+  if (textsAlone && !said && !before.some(isPhoneWord)) return undefined;
+  return { kind, certain: certain || said };
 }
 
 /** The digits a field takes before its decimals; undefined where the describe does not say. */
@@ -211,14 +274,34 @@ export function personalNumberOf(
 }
 
 /**
- * Whether a field of numbers counts or measures something, by its name:
- * `Phone_Count__c`, `Passport_Fee__c`. The detector names such a field from a
- * label, "Phone Count", and nothing it holds is anyone's.
+ * Whether a field of numbers counts phones, passports or cards, or measures
+ * them, by its name: `Phone_Count__c`, `Passport_Fee__c`, `Nb_Portables__c`.
+ * The detector names such a field from a label, "Phone Count", and nothing it
+ * holds is anyone's.
+ *
+ * Its name has to say both, what is counted and that it is: a word that
+ * measures ends the name, or one that counts or costs opens it. Any other
+ * leaves a doubt, and the field to the detector, which empties it.
  */
 export function countsOrMeasures(apiName: string, type: string): boolean {
   if (takesNoNumber(type)) return false;
   const words = apiNameWords(apiName);
-  return words.some((word) => MEASURE_WORDS.has(word)) || NUMBER_OF.test(words.join(' '));
+  if (namedBy(words)) return false;
+  if (OPENS_A_COUNT.test(words.join(' '))) return true;
+  const [named] = thingsNamed(words);
+  const thing = named ? named.before.length : words.findIndex((word) => COUNTABLE.test(word));
+  if (thing < 0) return false;
+  if (countsWhatFollows(words.slice(0, thing))) return true;
+  const last = words
+    .slice(thing + 1)
+    .filter((word) => !saysNothingOfAMeasure(word))
+    .at(-1);
+  return last !== undefined && MEASURING.has(last);
+}
+
+/** Whether a word at the end of a name leaves what is counted or measured as the words before say it. */
+function saysNothingOfAMeasure(word: string): boolean {
+  return /^\d+$/.test(word) || JOINING.has(word) || AFTER_A_MEASURE.has(word);
 }
 
 /** Whether a field of the type holds no number at all, an amount and a percentage among numbers. */

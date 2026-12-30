@@ -23,6 +23,7 @@ import {
   LOOK_ALIKES,
   PERSONAL_NUMBERS,
   PHONE_NUMBERS,
+  numberField,
   type NumberField,
 } from '../../test/numberFields.js';
 
@@ -87,6 +88,10 @@ describe('everythingKindOf', () => {
       National_Id__c: 'identity_number',
       Card_Number__c: 'account_number',
       Compte_Bancaire__c: 'account_number',
+      Plan_Member_SSN__c: 'identity_number',
+      Data_Subject_SSN__c: 'identity_number',
+      Plan_Holder_Passport__c: 'identity_number',
+      Expense_Card_Number__c: 'account_number',
     });
     for (const [name, kind] of Object.entries(kinds([...LOOK_ALIKES, ...COMPUTED_NUMBERS]))) {
       expect(kind, name).toBeUndefined();
@@ -103,6 +108,10 @@ describe('everythingKindOf', () => {
     expect(isOnlyACount('health', field('Health_Score__c', 'double'))).toBe(false);
     expect(isOnlyACount('disability', field('Disability_Rate__c', 'percent'))).toBe(false);
     expect(isOnlyACount(undefined, field('Phone_Count__c', 'double'))).toBe(false);
+    // Whose phone it is, or a field of no room for one: nothing says a count.
+    expect(isOnlyACount('phone', field('After_Hours_Phone__c', 'double'))).toBe(false);
+    expect(isOnlyACount('ssn', field('Plan_Member_SSN__c', 'double'))).toBe(false);
+    expect(isOnlyACount('phone', field('Phone_Level__c', 'double'))).toBe(false);
   });
 
   it('names the recipients of an email for the addresses they are, never a long text', () => {
@@ -528,6 +537,28 @@ describe("everyPersonalField on a person's numbers held as numbers", () => {
       expect(found.personalNumber, found.field.name).toBe(true);
       expect(suggestMaskingRule(found), found.field.name).toEqual({ ruleType: 'fake' });
     }
+  });
+
+  it('leaves to be emptied what the detector names and no made-up number fits, a count aside', () => {
+    const fields = described([
+      numberField('After_Hours_Phone__c', 4521, { precision: 5 }),
+      numberField('Phone_Level__c', 3),
+      numberField('Phone_Minutes_Used__c', 12),
+      // Labelled "Phone", and its name says a sum of something else.
+      { ...numberField('Total__c', 33_612_345_678) },
+    ]).map((each) => (each.name === 'Total__c' ? { ...each, label: 'Phone' } : each));
+    const named = detectPersonalData(new PIIDetector(), 'Contact', fields);
+    expect(named).toHaveLength(fields.length);
+    expect(
+      everyPersonalField('Contact', fields, named).map((found) => [
+        found.field.name,
+        suggestMaskingRule(found)?.ruleType,
+      ]),
+    ).toEqual([
+      ['After_Hours_Phone__c', 'nullify'],
+      ['Phone_Level__c', 'nullify'],
+      ['Total__c', 'nullify'],
+    ]);
   });
 
   it('leaves named a count the org classifies as personal, and a score of health', () => {

@@ -36,6 +36,35 @@ describe('personalNumberOf', () => {
     }
   });
 
+  it('reads whose number it is before it, whatever the words count elsewhere', () => {
+    for (const name of [
+      'After_Hours_Phone__c',
+      'Business_Hours_Phone__c',
+      'Subscription_Contact_Phone__c',
+      'Users_Phone__c',
+      'Brand_Manager_Phone__c',
+      'Level_2_Phone__c',
+      'Cost_Center_Phone__c',
+      'Budget_Owner_Phone__c',
+      'Bank_Account_Manager_Phone__c',
+      'Phone_Number_Of_Contact__c',
+    ]) {
+      expect(kindOf(name), name).toBe('phone');
+      expect(countsOrMeasures(name, 'double'), name).toBe(false);
+    }
+    for (const name of [
+      'Plan_Member_SSN__c',
+      'Data_Subject_SSN__c',
+      'Plan_Holder_Passport__c',
+      'Fee_Payer_SSN__c',
+    ]) {
+      expect(kindOf(name), name).toBe('identity');
+      expect(countsOrMeasures(name, 'double'), name).toBe(false);
+    }
+    expect(kindOf('Expense_Card_Number__c')).toBe('account');
+    expect(countsOrMeasures('Expense_Card_Number__c', 'double')).toBe(false);
+  });
+
   it('tells the numbers that identify someone, and those of a card or an account', () => {
     for (const name of [
       'SSN__c',
@@ -80,6 +109,9 @@ describe('personalNumberOf', () => {
       'Nb_Portable__c',
       'Mobile_Cost__c',
       'Cout_Portable__c',
+      'Cout_Mensuel_Du_Portable__c',
+      'Total_Phone__c',
+      'Client_Nb_Telephone__c',
       'Phone_Extension__c',
       'Phone_Country_Code__c',
       'SMS__c',
@@ -147,5 +179,37 @@ describe('what is read of a field of numbers', () => {
     expect(countsOrMeasures('Number_Of_Phone__c', 'double')).toBe(true);
     expect(countsOrMeasures('Phone__c', 'double')).toBe(false);
     expect(countsOrMeasures('Phone_Count__c', 'string')).toBe(false);
+    for (const name of [
+      'Number_Of_Calls__c',
+      'Nb_Portables__c',
+      'Total_Phones__c',
+      'Phone_Count_2__c',
+      'Phone_Minutes_Used__c',
+      'Phone_Cost_Per_Month__c',
+      'Passport_Fee_EUR__c',
+      'Card_Limit__c',
+      'Credit_Card_Balance__c',
+      'Solde_Compte_Bancaire__c',
+      'Cout_Portable__c',
+    ]) {
+      expect(countsOrMeasures(name, 'double'), name).toBe(true);
+    }
+  });
+
+  it('takes for a count no name that leaves a doubt, nor one that counts something else', () => {
+    for (const name of [
+      // What stands after the phone is no count of it.
+      'Phone_Used__c',
+      'Phone_Level__c',
+      'Phone_Plan__c',
+      'Phone_Status__c',
+      'Passport_Expiry_Year__c',
+      // A sum, a limit, and nothing that says of what.
+      'Total__c',
+      'Contact_Points__c',
+      'Max_Value__c',
+    ]) {
+      expect(countsOrMeasures(name, 'double'), name).toBe(false);
+    }
   });
 });
