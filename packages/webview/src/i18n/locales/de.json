@@ -416,6 +416,7 @@
       "notSentWithAnother": "Nicht gesendet, weil eine andere Zeile desselben Aufrufs nicht gesendet wurde.",
       "notSaidEmpty": "Das Ziel hat nicht angegeben, ob dieses Feld noch leer ist ({{why}}): Es wurde nicht gesetzt, denn das hätte überschreiben können, was jemand seither eingetragen hat.",
       "setByOthers": "Auf einen anderen Datensatz gesetzt, seit der Lauf es leer gelassen hat: so belassen, wie es ist.",
+      "valueSetByOthers": "Auf einen anderen Wert gesetzt, seit der Lauf den Datensatz geschrieben hat: so belassen, wie es ist.",
       "stillHoldsAfterErasure": "{{id}} behält seinen Inhalt in {{fields}}: Die Org hat dort keinen anderen Wert angenommen. Der Rest des Datensatzes ist überschrieben. Lassen Sie die Org dort einen leeren oder einen anderen Wert annehmen und starten Sie erneut, oder löschen Sie den Datensatz.",
       "jobUnmatched": "Der Bulk-API-Job {{job}} gab ihnen kein eigenes Ergebnis und schrieb Datensätze, denen keine Zeile zugeordnet wurde: Das Ziel kann einige dieser Datensätze enthalten, welche, ist unbekannt.",
       "unansweredJob": "Als fehlgeschlagen gezählt und nie erneut gesendet, gehören sie nicht zu den vom Lauf erstellten Datensätzen; die vom Job geschriebenen Datensätze, denen keine Zeile zugeordnet wurde, gehören dazu, und das Entfernen des Laufs löscht sie.",

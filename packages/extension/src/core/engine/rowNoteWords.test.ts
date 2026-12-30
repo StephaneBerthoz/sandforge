@@ -140,6 +140,12 @@ const LINES: readonly Line[] = [
     'setByOthers',
   ],
   [
+    'core/common/fillWhereLeft.ts',
+    "'Set to another value since the run wrote the record: left as it is.'",
+    'Set to another value since the run wrote the record: left as it is.',
+    'valueSetByOthers',
+  ],
+  [
     'modules/dataops/maskedTexts.ts',
     "'It was changed after it was read, and the run stopped before it was masked again.'",
     'It was changed after it was read, and the run stopped before it was masked again.',

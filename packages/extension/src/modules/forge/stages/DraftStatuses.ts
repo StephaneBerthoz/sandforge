@@ -10,6 +10,7 @@ import {
   STATUS_NEEDS_CHILDREN,
   type StatusCategories,
 } from '../../../core/common/platformRecords.js';
+import type { OrgToFill } from '../../../core/common/fillWhereLeft.js';
 import type { LimitSplitting } from '../../../core/common/governorLimit.js';
 import type {
   ExecutionErrorSample,
@@ -21,7 +22,7 @@ import type { ForgeRunStore, HeldAs } from '../ForgeRunStore.js';
 import { WRITE_API_MAX_BATCH } from './BatchWriter.js';
 import type { WrittenBefore } from './ForgeStageConfig.js';
 import { heldInTheTarget } from './RetriedRows.js';
-import { StatusCalls, type StatusCallsInput } from './StatusCalls.js';
+import { StatusCalls, type StatusCallsInput, type StatusNotWritten } from './StatusCalls.js';
 
 /** A status a record written as a draft is owed: the one it has in the source. */
 export interface StatusOwed {
@@ -235,6 +236,13 @@ export function statusesToGiveBackNote(objectApiName: string, count: number): Ex
   };
 }
 
+/** Why a record was not set back to a draft, a line each. */
+function whyNotADraft({ errors, leftAsSet, unread }: StatusNotWritten): readonly string[] {
+  if (leftAsSet) return ['Given another status since the run read it: left as it is.'];
+  if (unread === undefined) return errors;
+  return [`The target did not say whether it still has this status (${unread}): left as it is.`];
+}
+
 /** What {@link draftsAgain} did, and what it has to say. */
 export interface DraftsAgain {
   /** How many records it set back to a draft. */
@@ -256,7 +264,11 @@ export interface DraftsAgain {
  * each one not set back when the target went or the run was cancelled, which
  * stays owed: the run stops, and the one that takes it up asks again.
  *
+ * Between that read and its call, someone may give a record another status:
+ * it keeps it, and is said as one the target refused is.
+ *
  * @param input.calls - What the drafts are asked through; nothing for a dry run.
+ * @param input.toFill - The target, looked at again right before each call.
  * @param input.childApiName - The object of the rows to write under them.
  * @param input.owe - Told of each record before it is asked to be a draft.
  * @param input.release - Told of each one the target refused.
@@ -265,6 +277,7 @@ export interface DraftsAgain {
 export async function draftsAgain(input: {
   org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string };
   calls: StatusCallsInput;
+  toFill?: OrgToFill;
   objectApiName: string;
   childApiName: string;
   ids: readonly string[];
@@ -322,7 +335,13 @@ export async function draftsAgain(input: {
     });
   }
   let count = 0;
-  const calls = new StatusCalls(input.calls);
+  const readAs = new Map(past.map(({ id, status }) => [id, status]));
+  const calls = new StatusCalls({
+    ...input.calls,
+    ...(input.toFill
+      ? { whereLeft: { org: input.toFill, leftAs: async (_object, id) => readAs.get(id) } }
+      : {}),
+  });
   for (let at = 0; at < past.length; at += WRITE_API_MAX_BATCH.rest) {
     // Cancelled, the run writes no row under them: none more is made a draft.
     if (input.calls.stopped?.()) break;
@@ -344,7 +363,7 @@ export async function draftsAgain(input: {
         noteHeldAs(owed, 'past');
       } else {
         input.release(owed);
-        left.push({ recordSummary: named(owed), messages: [...notWritten.errors, wayOut] });
+        left.push({ recordSummary: named(owed), messages: [...whyNotADraft(notWritten), wayOut] });
       }
     });
   }
@@ -412,6 +431,8 @@ export interface StatusOrg {
   /** Whether the run was cancelled, and whether its target is gone: see {@link StatusCallsInput}. */
   stopped(): boolean;
   targetGone(): boolean;
+  /** Its records, read right before a status is written over the one they have. Absent, none is. */
+  toFill?: OrgToFill;
 }
 
 /**
@@ -502,6 +523,7 @@ export async function draftsAgainFor(
         stopped: () => org.stopped(),
         targetGone: () => org.targetGone(),
       },
+      ...(org.toFill ? { toFill: org.toFill } : {}),
       objectApiName: parent,
       childApiName: objectApiName,
       ids,

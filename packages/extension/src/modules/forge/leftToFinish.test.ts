@@ -116,14 +116,18 @@ describe('what a run taken up sends to finish what the one before left', () => {
       statusesOwed: () => new Map([['Order', { count: 450, samples: [] }]]),
     });
 
-    // The lifecycle; three calls, each asked first, and the orders read before and after.
-    expect(await requestsOf(runOf({ store }), none, asked())).toBe(1 + 3 * (2 + 2));
+    // The lifecycle; three calls, each asked first and looked at right before it goes, and the
+    // orders read before and after.
+    expect(await requestsOf(runOf({ store }), none, asked())).toBe(1 + 3 * (3 + 2));
+    // The clock those calls are dated by, and the run's, twice.
     expect(await requestsOf(runOf({ store }), none, asked({ clock: true }))).toBe(
-      1 + 3 * (2 + 2) + 2,
+      1 + 3 * (3 + 2) + 1 + 2,
     );
-    // Its rows have the lifecycle and the clock read already.
+    // Its rows have the lifecycle and the run's clock read already.
     const objects = [{ objectApiName: 'Order', rows: [{ Id: '801A' }] }];
-    expect(await requestsOf(runOf({ store }), objects, asked({ clock: true }))).toBe(3 * (2 + 2));
+    expect(await requestsOf(runOf({ store }), objects, asked({ clock: true }))).toBe(
+      3 * (3 + 2) + 1,
+    );
   });
 
   it('counts the drafts a run retried may have left, which its journal does not say', async () => {
@@ -137,7 +141,7 @@ describe('what a run taken up sends to finish what the one before left', () => {
       { '801A': '801TA', '801B': '801TB' },
     );
     // Of the three, one was written past Draft before: the last is this run's to write.
-    expect(await requestsOf(run, none, asked())).toBe(1 + 2 + 2);
+    expect(await requestsOf(run, none, asked())).toBe(1 + 3 + 2);
   });
 
   it('counts an update of the records whose lookup names one that is there, or that the run writes', async () => {
@@ -419,13 +423,15 @@ describe('what a run read page by page sends to finish what the one before left'
 
   it('counts the orders set back to a draft for the items they were refused, and given their status again', async () => {
     const orders = object('Order', 450);
-    // The lifecycle; then, of three calls of orders, which are past their status, and the update.
-    expect(await paged([orders])).toBe(1 + 3 * 2);
-    // And, a page of five of items, which orders are past Draft, and the update that sets them back.
-    expect(await paged([orders, object('OrderItem', 450, 450)])).toBe(1 + 3 * 2 + 5 * 2);
+    // The lifecycle; then, of three calls of orders, which are past their status, the look before
+    // the update, and the update.
+    expect(await paged([orders])).toBe(1 + 3 * 3);
+    // And, a page of five of items, which orders are past Draft, the look before the update that
+    // sets them back, and that update.
+    expect(await paged([orders, object('OrderItem', 450, 450)])).toBe(1 + 3 * 3 + 5 * 3);
     // Of a run stopped, those of its last calls alone, looked for in each page they may be of.
     const store = storeOf({ foundSinceTheStop: { rows: 7, untold: 0 } });
-    expect(await paged([orders], { retried: false, run: { store } })).toBe(1 + 3 + 1);
+    expect(await paged([orders], { retried: false, run: { store } })).toBe(1 + 3 + 1 + 1);
   });
 });
 

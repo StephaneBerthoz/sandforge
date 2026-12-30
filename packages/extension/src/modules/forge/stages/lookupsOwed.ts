@@ -52,8 +52,8 @@ export class LookupsOwed {
   }
 }
 
-/** The lookups the reports of a run name under `kind`, added up. */
-function namedIn<K extends 'lookupsOwed' | 'lookupsSetSince'>(
+/** The lookups, or the fields, the reports of a run name under `kind`, added up. */
+function namedIn<K extends 'lookupsOwed' | 'lookupsSetSince' | 'valuesSetSince'>(
   kind: K,
   reports: ReadonlyArray<Partial<Record<K, readonly ForgeLookupsOwed[]>>> | undefined,
 ): ForgeLookupsOwed[] {
@@ -74,6 +74,13 @@ export function lookupsSetSinceIn(
   reports: ReadonlyArray<{ lookupsSetSince?: readonly ForgeLookupsOwed[] }> | undefined,
 ): ForgeLookupsOwed[] {
   return namedIn('lookupsSetSince', reports);
+}
+
+/** The fields that are no lookup the reports of a run say someone set since it wrote their record, added up. */
+export function valuesSetSinceIn(
+  reports: ReadonlyArray<{ valuesSetSince?: readonly ForgeLookupsOwed[] }> | undefined,
+): ForgeLookupsOwed[] {
+  return namedIn('valuesSetSince', reports);
 }
 
 /** The records a lookup is owed on, in words: their ids, and how many more there are. */

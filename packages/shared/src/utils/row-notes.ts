@@ -298,6 +298,10 @@ const NOTES: readonly Note[] = [
     said: ending('Set to another record since the run left it empty: left as it is\\.'),
   },
   {
+    key: 'common.rowNote.valueSetByOthers',
+    said: ending('Set to another value since the run wrote the record: left as it is\\.'),
+  },
+  {
     key: 'common.rowNote.stillHoldsAfterErasure',
     said: ending(
       '(?<id>\\w+) still holds its (?<fields>[\\w., ]+): the org took no other value there\\. The ' +

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
+import { OrgToFill } from '../../../core/common/fillWhereLeft.js';
 import { limitSplitting } from '../../../core/common/governorLimit.js';
+import { OrgClock } from '../../../core/common/orgClock.js';
 import type { StatusCategories } from '../../../core/common/platformRecords.js';
 import { ForgeRunStore, memoryRunFile, type HeldAs } from '../ForgeRunStore.js';
 import {
@@ -168,7 +170,13 @@ describe('draftsAgain', () => {
       dryRun = false,
       gone = () => false,
       stopped = () => false,
-    }: { dryRun?: boolean; gone?: () => boolean; stopped?: () => boolean } = {},
+      toFill,
+    }: {
+      dryRun?: boolean;
+      gone?: () => boolean;
+      stopped?: () => boolean;
+      toFill?: OrgToFill;
+    } = {},
   ) => {
     const owed: string[] = [];
     const released: string[] = [];
@@ -186,6 +194,7 @@ describe('draftsAgain', () => {
         targetGone: gone,
         stopped,
       },
+      ...(toFill ? { toFill } : {}),
       objectApiName: 'Order',
       childApiName: 'OrderItem',
       ids: Object.keys(statuses),
@@ -198,6 +207,38 @@ describe('draftsAgain', () => {
     const held = (as: HeldAs) => [...heldAs].filter(([, is]) => is === as).map(([id]) => id);
     return { ...done, owed, released, asIs: held('past'), perhaps: held('unknown') };
   };
+
+  it('leaves the status someone gives a record between its read and the call, and says so', async () => {
+    const update = vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
+      rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+    );
+    const toFill = new OrgToFill(
+      async () => [
+        { Id: '801A', Status: 'Activated' },
+        { Id: '801B', Status: 'Cancelled' },
+      ],
+      new OrgClock({}),
+    );
+    const { count, report, released } = await run(
+      update,
+      { '801A': 'Activated', '801B': 'Activated' },
+      { toFill },
+    );
+    expect(update.mock.calls.flatMap(([, , rows]) => rows)).toEqual([
+      { Id: '801A', Status: 'Draft' },
+    ]);
+    expect(count).toBe(1);
+    expect(released).toEqual(['801B']);
+    expect(report?.samples).toEqual([
+      {
+        recordSummary: 'Order 801B Status=Activated',
+        messages: [
+          'Given another status since the run read it: left as it is.',
+          expect.stringContaining('It takes no OrderItem as it is'),
+        ],
+      },
+    ]);
+  });
 
   it('asks only those past Draft, and owes each its status before the call', async () => {
     const update = vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { OrgToFill } from '../../../core/common/fillWhereLeft.js';
 import { limitSplitting } from '../../../core/common/governorLimit.js';
+import { OrgClock } from '../../../core/common/orgClock.js';
 import type { ForgeExecutorDeps, UpdateResult } from '../ForgeExecutor.js';
 import { StatusCalls, type StatusNotWritten, type StatusToWrite } from './StatusCalls.js';
 
@@ -47,6 +49,87 @@ async function send(
   await statuses.sendAgain(leaveAfter === undefined ? undefined : () => calls.length >= leaveAfter);
   return { calls, settled, before };
 }
+
+describe('the statuses of records someone may have given another', () => {
+  const OF_SOMEONE = '005000000000002AAA';
+  const CREATED = { CreatedDate: '2026-10-14T08:00:00.000+0000', CreatedById: '005RUN000000001' };
+
+  /** Give `Activated` back to `held` drafts, of a target that answers `reads` in turn. */
+  async function give(reads: Array<() => Row[]>, leftAs?: string) {
+    const update = vi.fn<Update>(async (_org, _object, rows) => rows.map(taken));
+    const sending = vi.fn();
+    const settled = new Map<string, StatusNotWritten | undefined>();
+    const queryRecords = vi.fn(async () => (reads.length > 1 ? reads.shift() : reads[0])?.() ?? []);
+    const statuses = new StatusCalls({
+      update,
+      targetOrgId: 'tgt',
+      splitting: limitSplitting(),
+      wait: async () => undefined,
+      sending,
+      whereLeft: {
+        org: new OrgToFill(queryRecords, new OrgClock({})),
+        leftAs: async () => leftAs,
+      },
+    });
+    const list = ['801a', '801b'].map((id) => ({ id, status: 'Activated' }));
+    await statuses.send('Order', list, ({ id }, notWritten) => settled.set(id, notWritten));
+    await statuses.sendAgain();
+    return { sent: update.mock.calls.flatMap(([, , rows]) => rows), settled, sending };
+  }
+  const holding = (Id: string, Status: string): Row => ({
+    Id,
+    Status,
+    ...CREATED,
+    LastModifiedDate: '2026-10-14T08:05:00.000+0000',
+    LastModifiedById: OF_SOMEONE,
+  });
+
+  it('go where the record is still a draft, and leave one it was given since', async () => {
+    const { sent, settled, sending } = await give(
+      [() => [holding('801a', 'Draft'), holding('801b', 'Cancelled')]],
+      'Draft',
+    );
+    expect(sent).toEqual([{ Id: '801a', Status: 'Activated' }]);
+    expect(sending.mock.calls).toEqual([['Order', [{ id: '801a', status: 'Activated' }]]]);
+    expect([...settled]).toEqual([
+      ['801a', undefined],
+      ['801b', { errors: [], leftAsSet: true }],
+    ]);
+  });
+
+  it('are as given where the record has that very status already', async () => {
+    const { sent, settled } = await give(
+      [() => [holding('801a', 'Activated'), holding('801b', 'Activated')]],
+      'Draft',
+    );
+    expect(sent).toEqual([]);
+    expect([...settled.values()]).toEqual([undefined, undefined]);
+  });
+
+  it('go again once a read the target did not answer has passed, and are left unsent when it never does', async () => {
+    const cut = (): never => {
+      throw new Error('socket hang up');
+    };
+    const drafts = (): Row[] => [holding('801a', 'Draft'), holding('801b', 'Draft')];
+    expect((await give([cut, drafts], 'Draft')).sent).toHaveLength(2);
+
+    const { sent, settled } = await give([cut], 'Draft');
+    expect(sent).toEqual([]);
+    expect([...settled.values()]).toEqual([
+      { errors: [], unread: 'socket hang up' },
+      { errors: [], unread: 'socket hang up' },
+    ]);
+  });
+
+  it('are left unsent when the target would not say which status is a draft', async () => {
+    const { sent, settled } = await give([() => []]);
+    expect(sent).toEqual([]);
+    expect(settled.get('801a')).toEqual({
+      errors: [],
+      unread: 'its Order statuses could not be read',
+    });
+  });
+});
 
 describe('StatusCalls', () => {
   it('sends the status each record is given, and tells what became of it', async () => {

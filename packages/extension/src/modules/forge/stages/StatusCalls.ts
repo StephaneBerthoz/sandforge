@@ -11,11 +11,20 @@
  * not lock a record or never had the call (`UpdateResends`). One whose answer
  * was lost went again already, as the run's every update does
  * (`UnreachedCalls`): thrown here, no send of it had an answer.
+ *
+ * Each goes only where its record still has the status the run left on it
+ * (`fillWhereLeft`): an order someone cancelled while the run wrote the
+ * products of the others stays cancelled, and its caller is told.
  */
 
 import type { ForgeExecutorDeps, UpdateResult } from '../ForgeExecutor.js';
 import { limitCauseOf } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import {
+  fillWhereLeft,
+  type OrgToFill,
+  type RowToFill,
+} from '../../../core/common/fillWhereLeft.js';
 import {
   allowedFor,
   limitNoteText,
@@ -25,6 +34,10 @@ import {
   type LimitSplitting,
 } from '../../../core/common/governorLimit.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
+import {
+  CHANGED_EACH_TIME_SENT,
+  type WriteCondition,
+} from '../../../core/common/updateUnlessChanged.js';
 import { WRITE_API_MAX_BATCH } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
@@ -33,6 +46,13 @@ import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js
 export interface StatusToWrite {
   readonly id: string;
   readonly status: string;
+}
+
+/** What holds the statuses to what their records have right before a call. */
+export interface StatusesWhereLeft {
+  readonly org: OrgToFill;
+  /** The status the run left on the record `id`, which it writes over; undefined when it cannot tell. */
+  readonly leftAs: (objectApiName: string, id: string) => Promise<string | undefined>;
 }
 
 /** What the statuses are sent through. */
@@ -51,6 +71,8 @@ export interface StatusCallsInput {
   sending?: (objectApiName: string, statuses: readonly StatusToWrite[]) => void;
   /** Where the statuses sent again for a record lock are counted: the run's own. */
   lockedSends?: LockedSends;
+  /** The target, looked at right before each call. Absent, the statuses go over whatever it holds. */
+  whereLeft?: StatusesWhereLeft;
 }
 
 /** Why a status was not written, as far as the run knows. */
@@ -58,6 +80,10 @@ export interface StatusNotWritten {
   readonly errors: readonly string[];
   /** The answer to its call never came: the target may hold it all the same. */
   readonly answerLost?: true;
+  /** Someone gave the record another status since: it stays. */
+  readonly leftAsSet?: true;
+  /** The target did not say, for this reason, what status the record has: it was sent nothing. */
+  readonly unread?: string;
 }
 
 /** Told what became of each status sent, once: written when it is given no reason why not. */
@@ -150,31 +176,49 @@ export class StatusCalls {
   ): Promise<void> {
     const { update, targetOrgId, splitting } = this.input;
     const key: CallKey = { objectApiName, op: 'update' };
-    let threw: { error: unknown } | undefined;
+    /** Those of the call under way that threw, or that were not sent, and why. */
+    const threw = new Map<T, unknown>();
+    const notSent = new Map<T, Pick<StatusNotWritten, 'leftAsSet' | 'unread'>>();
     await sendSplittingOnLimits<T, UpdateResult>(statuses, {
       key,
       sizes: splitting.sizes,
       allowance: splitting.allowance,
       maxSize: WRITE_API_MAX_BATCH.rest,
       send: async (part) => {
-        const rows = part.map(({ id, status }) => ({ Id: id, Status: status }));
-        this.input.sending?.(objectApiName, part);
-        splitting.again.went();
-        try {
-          return { answers: await update(targetOrgId, objectApiName, rows) };
-        } catch (error) {
-          threw = { error };
-          return { answers: [] };
-        }
+        threw.clear();
+        notSent.clear();
+        const of = new Map<RowToFill, T>(
+          part.map((status) => [{ Id: status.id, Status: status.status }, status]),
+        );
+        const send = (
+          rows: readonly RowToFill[],
+          condition?: WriteCondition,
+        ): Promise<UpdateResult[]> => {
+          this.input.sending?.(
+            objectApiName,
+            rows.flatMap((row) => of.get(row) ?? []),
+          );
+          splitting.again.went();
+          return condition
+            ? update(targetOrgId, objectApiName, [...rows], condition)
+            : update(targetOrgId, objectApiName, [...rows]);
+        };
+        return { answers: await this.whereLeft(objectApiName, of, send, threw, notSent) };
       },
       limited: (answer) => (answer && !answer.success ? limitCauseOf(answer.errors) : undefined),
       settle: (part, answers, again, notes) => {
-        const thrown = threw;
-        threw = undefined;
-        const left = thrown && whatTheWriteLeft(thrown.error);
         part.forEach((status, index) => {
-          if (thrown) {
-            const errors = [extractErrorMessage(thrown.error)];
+          const why = notSent.get(status);
+          if (why) {
+            // Never sent, it may go again as one no call brought to the target.
+            if (why.unread !== undefined && later(status, [why.unread], false)) return;
+            settle(status, { errors: [], ...why });
+            return;
+          }
+          if (threw.has(status)) {
+            const error = threw.get(status);
+            const left = whatTheWriteLeft(error);
+            const errors = [extractErrorMessage(error)];
             if (left === 'not-received' && later(status, errors, false)) return;
             settle(status, {
               errors,
@@ -206,6 +250,63 @@ export class StatusCalls {
           });
         });
       },
+    });
+  }
+
+  /**
+   * Send one call of statuses, each only where its record still has the one
+   * the run left on it, and answer each.
+   *
+   * @param threw - Takes those whose call threw, and what it threw.
+   * @param notSent - Takes those that were not sent, and why.
+   */
+  private async whereLeft<T extends StatusToWrite>(
+    objectApiName: string,
+    of: ReadonlyMap<RowToFill, T>,
+    send: (rows: readonly RowToFill[], condition?: WriteCondition) => Promise<UpdateResult[]>,
+    threw: Map<T, unknown>,
+    notSent: Map<T, Pick<StatusNotWritten, 'leftAsSet' | 'unread'>>,
+  ): Promise<Array<UpdateResult | undefined>> {
+    const { whereLeft } = this.input;
+    if (!whereLeft) {
+      try {
+        return await send([...of.keys()]);
+      } catch (error) {
+        for (const status of of.values()) threw.set(status, error);
+        return [];
+      }
+    }
+    const left = new Map<RowToFill, string>();
+    for (const [row, status] of of) {
+      const as = await whereLeft.leftAs(objectApiName, status.id);
+      if (as === undefined) {
+        notSent.set(status, { unread: `its ${objectApiName} statuses could not be read` });
+      } else left.set(row, as);
+    }
+    const came = await fillWhereLeft({
+      objectApiName,
+      rows: [...left.keys()],
+      org: whereLeft.org,
+      send,
+      asLeft: (held, _field, row) => held === left.get(row),
+      kept: (row) => {
+        const status = of.get(row);
+        if (status) notSent.set(status, { leftAsSet: true });
+      },
+    });
+    return [...of].map(([row, status]) => {
+      const answer = came.get(row);
+      if (answer === undefined) return undefined;
+      if ('answer' in answer) return answer.answer;
+      // Someone gave it that very status, or another: `notSent` says which.
+      if ('theirs' in answer) return { id: status.id, success: true, errors: [] };
+      if ('failed' in answer) threw.set(status, answer.failed);
+      else {
+        notSent.set(status, {
+          unread: 'unread' in answer ? extractErrorMessage(answer.unread) : CHANGED_EACH_TIME_SENT,
+        });
+      }
+      return undefined;
     });
   }
 

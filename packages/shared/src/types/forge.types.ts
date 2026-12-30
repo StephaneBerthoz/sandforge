@@ -1700,11 +1700,17 @@ export interface ForgeExecutionError {
    */
   refusedEarlier?: { rows: number; codes: string[] };
   /**
-   * The lookups an earlier part of the run left owed and someone set to
-   * another record since: left as they are, and owed no more. Absent when
-   * there are none.
+   * The lookups the run left empty, in this part or an earlier one, and
+   * someone set to another record since: left as they are, and owed no more.
+   * Absent when there are none.
    */
   lookupsSetSince?: ForgeLookupsOwed[];
+  /**
+   * The other fields the run sets once its records are in, an order's status
+   * for one, that someone set to another value since: left as they are. Told
+   * as {@link lookupsSetSince} is, and absent when there are none.
+   */
+  valuesSetSince?: ForgeLookupsOwed[];
 }
 
 /** The lookups of one field a run could not set, and the records they are of. */

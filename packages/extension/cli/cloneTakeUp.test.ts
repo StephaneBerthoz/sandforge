@@ -133,6 +133,7 @@ describe('how a clone whose rows were not all sent goes on', () => {
         objectApiName: 'Contact',
         lookupsSetSince: [lookup('Contact', 'A__c', 1, ['003C'])],
       },
+      { ...orders, valuesSetSince: [lookup('Order', 'Status', 2, ['801A', '801B'])] },
     ];
     expect(leftAtTheStop({ errors }, 'TGT')).toEqual([
       'still to set: Account.Primary__c on 1 record(s): 001A',
@@ -141,6 +142,8 @@ describe('how a clone whose rows were not all sent goes on', () => {
       'with their status, or still in Draft, TGT did not say: Order: 3',
       'set to another record since the run left it empty, and left as it is: ' +
         'Contact.A__c on 1 record(s): 003C',
+      'set to another value since the run wrote the record, and left as it is: ' +
+        'Order.Status on 2 record(s): 801A, 801B',
     ]);
     expect(leftAtTheStop({ errors: [orders] }, 'TGT')).toEqual([]);
   });

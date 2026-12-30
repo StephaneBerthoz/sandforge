@@ -317,6 +317,12 @@ you cancelled it, is not one of them: it keeps its status, and Resume sets it
 back. Those left drafts because the run excludes what their status needs are
 named the same way, unmarked: the run does not end partial for what you chose.
 
+An order or a contract someone gave another status since it was written, one
+cancelled for instance, keeps it: each call reads its records right before it
+goes, and gives the status of the source only to those still in the draft the
+run wrote. The run names the others in a note of their object
+(`valuesSetSince`), and does not end partial for them.
+
 The platform activates an order on one product, however many the source holds.
 An order the run activated short of a product the target refused, or that the run
 held back, is named in a note of its object, with how many products it lacks: the

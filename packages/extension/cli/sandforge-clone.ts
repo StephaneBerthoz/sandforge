@@ -2580,6 +2580,7 @@ export function jsonResult(
       // Lost by an earlier part of a run taken up, and counted by this one in nothing.
       ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
       ...(e.lookupsSetSince ? { lookupsSetSince: e.lookupsSetSince } : {}),
+      ...(e.valuesSetSince ? { valuesSetSince: e.valuesSetSince } : {}),
     })),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).

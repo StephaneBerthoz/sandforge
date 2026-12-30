@@ -416,6 +416,7 @@
       "notSentWithAnother": "Pas envoyé : une autre ligne du même appel ne l'a pas été.",
       "notSaidEmpty": "La cible n'a pas dit si ce champ est encore vide ({{why}}) : il n'a pas été renseigné, ce qui aurait pu écraser ce que quelqu'un y a mis depuis.",
       "setByOthers": "Renseigné avec un autre enregistrement depuis que l'exécution l'a laissé vide : laissé tel quel.",
+      "valueSetByOthers": "Renseigné avec une autre valeur depuis que l'exécution a écrit l'enregistrement : laissé tel quel.",
       "stillHoldsAfterErasure": "{{id}} garde ce qu'il contenait dans {{fields}} : l'org n'y a accepté aucune autre valeur. Le reste de l'enregistrement est écrasé. Faites accepter à l'org une valeur vide, ou une autre, dans ce champ, puis recommencez l'effacement, ou supprimez l'enregistrement.",
       "jobUnmatched": "Le job Bulk API {{job}} ne leur a donné aucun résultat propre, et a écrit des enregistrements qui n'ont pu être rattachés à aucune ligne : la cible détient peut-être certains de ces enregistrements, sans qu'on sache lesquels.",
       "unansweredJob": "Comptés comme échoués et jamais renvoyés, ils ne sont pas parmi les enregistrements créés par l'exécution ; ceux que le job a écrits et qui n'ont pu être rattachés à aucune ligne en font partie, et supprimer ce que l'exécution a créé les supprime.",

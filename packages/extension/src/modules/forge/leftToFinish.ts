@@ -544,20 +544,20 @@ export async function requestsLeftToFinish(
     2 * left.relations +
     lifecycles.size +
     // The clock its updates are dated by, read apart from the one it keeps.
-    (left.lookups.size > 0 && asked.clock ? 1 : 0);
+    (left.lookups.size + left.statuses.size + left.draftsAgain.size > 0 && asked.clock ? 1 : 0);
   calls.push(...madeIn(left.relations));
   for (const [objectApiName, records] of left.statuses) {
     calls.push(...madeIn(callsOf(records)));
-    // Which records hold theirs already, then the update.
+    // Which records hold theirs already, whether each is still a draft right before the call, then the update.
     requests += await sumOfCalls(
       records,
-      async (some) => 2 + (await stamps.readsAroundACall([objectApiName], some)),
+      async (some) => 3 + (await stamps.readsAroundACall([objectApiName], some)),
     );
   }
   for (const [objectApiName, made] of left.draftsAgain) {
     calls.push(...madeIn(made));
-    // Which are past Draft, then the update that sets them back.
-    requests += made * (2 + (await stamps.readsAroundACall([objectApiName], RECORDS_PER_CALL)));
+    // Which are past Draft, whether each still is right before the call, then the update that sets them back.
+    requests += made * (3 + (await stamps.readsAroundACall([objectApiName], RECORDS_PER_CALL)));
   }
   for (const [objectApiName, { records, names }] of left.lookups) {
     const named = [objectApiName, ...[...names.values()].flatMap((of) => [...of])];

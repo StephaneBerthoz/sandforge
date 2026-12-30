@@ -20,6 +20,7 @@ import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
 import {
   lookupsOwedIn,
   lookupsSetSinceIn,
+  valuesSetSinceIn,
   recordsOwing,
 } from '../src/modules/forge/stages/lookupsOwed.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
@@ -287,15 +288,21 @@ const lookupOf = (lookup: ReturnType<typeof lookupsOwedIn>[number]): string =>
   recordsOwing(lookup);
 
 /**
- * The lookups an earlier part of the run left empty and someone set since, a
- * line each: they stay as that person set them. Under `--json`, the summary
- * alone said so, and the screen that all went in.
+ * The lookups the run left empty, and the statuses it had still to give, that
+ * someone set since, a line each: they stay as that person set them. Under
+ * `--json`, the summary alone said so, and the screen that all went in.
  */
 export function setSinceLines(errors: Reports): string[] {
-  return lookupsSetSinceIn(errors).map(
-    (lookup) =>
-      `set to another record since the run left it empty, and left as it is: ${lookupOf(lookup)}`,
-  );
+  return [
+    ...lookupsSetSinceIn(errors).map(
+      (lookup) =>
+        `set to another record since the run left it empty, and left as it is: ${lookupOf(lookup)}`,
+    ),
+    ...valuesSetSinceIn(errors).map(
+      (field) =>
+        `set to another value since the run wrote the record, and left as it is: ${lookupOf(field)}`,
+    ),
+  ];
 }
 
 /**

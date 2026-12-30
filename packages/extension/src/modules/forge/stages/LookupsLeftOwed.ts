@@ -5,6 +5,7 @@
  * (`fillWhereLeft`).
  */
 import type { ForgeLookupsOwed } from '@sandforge/shared';
+import { SET_SINCE } from '../../../core/common/fillWhereLeft.js';
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { CycleFkPatchInput } from './CycleFkPatcher.js';
@@ -35,19 +36,24 @@ export function notSaidWhy(why: string): string {
   );
 }
 
+/** A note on a field someone set of records the run wrote, which counts none as failed. */
+const setSinceNote = (of: ForgeLookupsOwed, message: string): ExecutionObjectError => ({
+  objectApiName: of.objectApiName,
+  stage: 'scope',
+  failedCount: 0,
+  attemptedCount: 0,
+  samples: [{ recordSummary: `${recordsOwing(of)}: ${of.field}`, messages: [message] }],
+});
+
 /** The note on a lookup someone set since the run left it empty. */
 export function setByOthersNote(lookup: ForgeLookupsOwed): ExecutionObjectError {
   return {
-    objectApiName: lookup.objectApiName,
-    stage: 'scope',
-    failedCount: 0,
-    attemptedCount: 0,
-    samples: [
-      {
-        recordSummary: `${recordsOwing(lookup)}: ${lookup.field}`,
-        messages: ['Set to another record since the run left it empty: left as it is.'],
-      },
-    ],
+    ...setSinceNote(lookup, 'Set to another record since the run left it empty: left as it is.'),
     lookupsSetSince: [lookup],
   };
+}
+
+/** The note on a field that is no lookup, a status for one, someone set since the run wrote its record. */
+export function valueSetByOthersNote(field: ForgeLookupsOwed): ExecutionObjectError {
+  return { ...setSinceNote(field, SET_SINCE), valuesSetSince: [field] };
 }

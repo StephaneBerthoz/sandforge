@@ -72,6 +72,9 @@ export interface WhereLeft {
   changed?: (row: RowToFill, change: ChangeFound) => void;
 }
 
+/** What a run says of a field someone gave a value since the run wrote its record: that value stays. */
+export const SET_SINCE = 'Set to another value since the run wrote the record: left as it is.';
+
 const isEmpty = (value: unknown): boolean => value === null || value === undefined || value === '';
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;

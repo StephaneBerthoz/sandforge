@@ -1864,6 +1864,8 @@ export interface ExecutionObjectError {
   /** The lookups the second pass still owes, and those someone set since: see `ForgeExecutionError`. */
   lookupsOwed?: ForgeLookupsOwed[];
   lookupsSetSince?: ForgeLookupsOwed[];
+  /** The other fields someone set since: see `ForgeExecutionError.valuesSetSince`. */
+  valuesSetSince?: ForgeLookupsOwed[];
   /** The rows the earlier parts of the run lost: see `ForgeExecutionError.refusedEarlier`. */
   refusedEarlier?: RowsLost;
 }
@@ -11402,8 +11404,13 @@ export class ForgeExecutor {
         store?.gaveStatus(object, id);
         state.shortOfRows.gaveStatus(object, id, status);
       },
+      whereLeft: {
+        org: this.targetToFill(state),
+        leftAs: async (object) => (await this.lifecycleOf(state, object))?.draft,
+      },
       ...(store
         ? {
+            onLeftAsSet: (object, id) => store.keptStatus(object, id),
             sending: (object, statuses) => store.sendingStatuses(object, statuses),
             onAnswerLost: (object, id) => store.noteHeldAs(object, id, 'unknown'),
           }
@@ -18002,6 +18009,7 @@ export class ForgeExecutor {
       oweStatus: (owed) => this.oweStatus(state, owed.objectApiName, owed.id, owed.status),
       stopped: () => this.isAborted,
       targetGone: () => this.target.gone,
+      toFill: this.targetToFill(state),
     };
   }
 

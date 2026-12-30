@@ -4,7 +4,8 @@
  * An order, a contract past Draft goes in as a draft and takes its status
  * back once what it carries is written, in calls the target takes
  * (`StatusCalls`). One it does not take stays a draft: it is said with the
- * reason, and what gives it its status then.
+ * reason, and what gives it its status then. One someone gave another status
+ * meanwhile keeps it, and is said too.
  */
 
 import type {
@@ -21,6 +22,8 @@ import {
   type StatusOwed,
   type StatusRun,
 } from './DraftStatuses.js';
+import { valueSetByOthersNote } from './LookupsLeftOwed.js';
+import { LookupsOwed } from './lookupsOwed.js';
 import { heldInTheTarget } from './RetriedRows.js';
 import {
   StatusCalls,
@@ -38,6 +41,8 @@ export interface StatusRestorerInput extends StatusCallsInput {
   onGiven?: (objectApiName: string, id: string, status: string) => void;
   /** Told of each status whose call was never answered: its record has it, or is a draft. */
   onAnswerLost?: (objectApiName: string, id: string) => void;
+  /** Told of each record someone gave another status, which it keeps: it is owed none any more. */
+  onLeftAsSet?: (objectApiName: string, id: string) => void;
 }
 
 /** What giving the statuses of one object back came to. */
@@ -46,7 +51,15 @@ interface Tally {
   failed: number;
   /** Of those failed, the ones that may have their status: the target said neither. */
   perhaps: number;
+  /** Those someone gave another status since. */
+  setSince: number;
   samples: ExecutionErrorSample[];
+}
+
+/** What an object's line says of the records someone gave another status. */
+function keptAsSet(count: number): string {
+  if (count === 0) return '';
+  return `; ${String(count)} given another status since, left as ${count === 1 ? 'it is' : 'they are'}`;
 }
 
 /** What gives a record its status once the run ended without it. */
@@ -63,6 +76,10 @@ function howItGetsIt({ status }: OwedStatus, { answerLost }: StatusNotWritten): 
 export class StatusRestorer {
   private readonly tallies = new Map<string, Tally>();
   private readonly calls: StatusCalls;
+  /** The records someone gave another status since they were written as drafts. */
+  private readonly setSince = new LookupsOwed();
+  /** Whether the target was read already: see `OrgToFill.pastWhatWasJustWritten`. */
+  private looked = false;
 
   constructor(private readonly input: StatusRestorerInput) {
     this.calls = new StatusCalls(input);
@@ -70,11 +87,19 @@ export class StatusRestorer {
 
   /** Give `owed` back to records of `objectApiName`. */
   async give(objectApiName: string, owed: readonly OwedStatus[]): Promise<void> {
+    if (!this.looked) {
+      this.looked = true;
+      await this.input.whereLeft?.org.pastWhatWasJustWritten();
+    }
     const tally = this.tallyOf(objectApiName, owed.length);
     await this.calls.send(objectApiName, owed, (status, notWritten) => {
       if (!notWritten) {
         this.input.onGiven?.(objectApiName, status.id, status.status);
         return;
+      }
+      if (notWritten.leftAsSet) return this.keepAsSet(objectApiName, tally, status);
+      if (notWritten.unread !== undefined) {
+        return this.notRead(objectApiName, tally, status, notWritten.unread);
       }
       if (notWritten.answerLost) {
         tally.perhaps++;
@@ -89,15 +114,28 @@ export class StatusRestorer {
   leaveUnread(objectApiName: string, owed: readonly OwedStatus[], why: string): void {
     if (owed.length === 0) return;
     const tally = this.tallyOf(objectApiName, owed.length);
-    for (const status of owed) {
-      tally.perhaps++;
-      this.failed(objectApiName, tally, status, [
-        `The target did not say whether it has this status by now (${why}).`,
-        'It was sent nothing: the run that takes this one up, or a retry, looks again, and gives ' +
-          `it this status if it is still a draft; so does setting its Status to ${status.status} ` +
-          'in the target.',
-      ]);
-    }
+    for (const status of owed) this.notRead(objectApiName, tally, status, why);
+  }
+
+  /** Leave to `owed` the status someone gave it since, another than the one it is owed. */
+  leaveAsSet(objectApiName: string, owed: OwedStatus): void {
+    this.keepAsSet(objectApiName, this.tallyOf(objectApiName, 1), owed);
+  }
+
+  private keepAsSet(objectApiName: string, tally: Tally, { id, status }: OwedStatus): void {
+    tally.setSince++;
+    this.setSince.add(objectApiName, { Id: id, Status: status });
+    this.input.onLeftAsSet?.(objectApiName, id);
+  }
+
+  private notRead(objectApiName: string, tally: Tally, owed: OwedStatus, why: string): void {
+    tally.perhaps++;
+    this.failed(objectApiName, tally, owed, [
+      `The target did not say whether it has this status by now (${why}).`,
+      'It was sent nothing: the run that takes this one up, or a retry, looks again, and gives ' +
+        `it this status if it is still a draft; so does setting its Status to ${owed.status} ` +
+        'in the target.',
+    ]);
   }
 
   /** What giving the statuses of `objectApiName` back came to, `more` of them owed. */
@@ -106,6 +144,7 @@ export class StatusRestorer {
       owed: 0,
       failed: 0,
       perhaps: 0,
+      setSince: 0,
       samples: [],
     };
     this.tallies.set(objectApiName, tally);
@@ -122,17 +161,18 @@ export class StatusRestorer {
     errors: ExecutionObjectError[],
   ): Promise<void> {
     await this.calls.sendAgain();
-    for (const [objectApiName, { owed, failed, perhaps, samples }] of this.tallies) {
+    for (const [objectApiName, { owed, failed, perhaps, setSince, samples }] of this.tallies) {
       onProgress({
         objectName: objectApiName,
         status: failed > 0 ? 'error' : 'done',
         progress: 100,
         message:
-          `Restored the status of ${owed - failed}/${owed} ` +
-          `${objectApiName} records written as drafts`,
+          `Restored the status of ${owed - failed - setSince}/${owed} ` +
+          `${objectApiName} records written as drafts${keptAsSet(setSince)}`,
       });
       if (failed > 0) errors.push(leftDraft(objectApiName, failed, owed, samples, perhaps));
     }
+    errors.push(...this.setSince.list().map(valueSetByOthersNote));
   }
 
   /** Count a status the target did not take back: its record stays a draft. */
@@ -202,8 +242,9 @@ type OwedInTheJournal = StatusOwed & { readonly earlier: boolean };
 /**
  * Of statuses the journal owes, those to give back now. Of the ones an earlier
  * part owed, not those the target holds past Draft: the call that part had no
- * answer of went through, or someone gave them their status since. Those the
- * target would not say it of are left, and stay owed.
+ * answer of went through, or someone gave them a status since, which is said
+ * when it is another. Those the target would not say it of are left, and stay
+ * owed.
  */
 async function owedStill(
   { targetOrgId }: JournalStatusRun,
@@ -237,7 +278,8 @@ async function owedStill(
     const row = held.get(key);
     // No longer there, its update is refused, and says so.
     if (!row || known.categoryOf.get(String(row['Status'])) === 'Draft') return true;
-    store.noteHeldAs(objectApiName, owed.id, 'past');
+    if (String(row['Status']) === owed.status) store.noteHeldAs(objectApiName, owed.id, 'past');
+    else restorer.leaveAsSet(objectApiName, owed);
     return false;
   });
   restorer.leaveUnread(objectApiName, notSaid, why ?? 'no reason given');
