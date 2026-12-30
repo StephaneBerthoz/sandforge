@@ -73,6 +73,7 @@ async function respondToAll(
     await sendExtensionMessage(page, {
       type: responseType,
       id: `resp-${correlationId}`,
+      timestamp: Date.now(),
       correlationId,
       payload,
     });
