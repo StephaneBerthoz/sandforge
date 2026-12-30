@@ -117,6 +117,27 @@ describe('fieldsNoNodeNamed, of a graph read with the anonymization off', () => 
     expect(fieldsNoNodeNamed(classified, 'standard').Account?.(ACCOUNT)).toEqual(['Name', 'Phone']);
   });
 
+  it('leaves out every field someone unticked, when they left them all', () => {
+    const left = { ...unselected({ piiFields: ['Phone'] }), leftAsChosen: true as const };
+
+    expect(fieldsNoNodeNamed(left, 'standard')).toEqual({});
+    expect(fieldsNoNodeNamed(left, 'everything').Account?.(ACCOUNT)).toEqual([
+      'Name',
+      'Description',
+    ]);
+  });
+
+  it('takes for a choice a field SandForge recognizes and the org classifies too', () => {
+    const chosen = unselected({
+      piiFields: ['Name', 'Phone'],
+      piiFieldFacts: { Name: { type: 'string' }, Phone: { type: 'phone' } },
+      anonymizeFields: ['Phone'],
+      orgClassified: { Phone: { complianceGroups: ['GDPR'], classification: 'PII' } },
+    });
+
+    expect(fieldsNoNodeNamed(chosen, 'standard').Account?.(ACCOUNT)).toEqual([]);
+  });
+
   it('takes one field kept on any object for a choice, and names nothing of the mode standard', () => {
     const graph = unselected();
     const contact = {

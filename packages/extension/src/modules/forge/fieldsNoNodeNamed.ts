@@ -17,7 +17,12 @@
  * did, it had every field copied as the source holds it, in either mode.
  */
 
-import type { ForgeGraph, ForgeGraphNode, RunAnonymizationMode } from '@sandforge/shared';
+import {
+  forgeFieldsChosen,
+  type ForgeGraph,
+  type ForgeGraphNode,
+  type RunAnonymizationMode,
+} from '@sandforge/shared';
 
 import { personalFieldsByApiName, PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { redactText } from '../dataops/textRedaction.js';
@@ -35,19 +40,13 @@ export type FieldsNoNodeNamed = Readonly<Record<string, (described: unknown) => 
 
 /**
  * Whether nobody chose what a run that anonymized left: its graph names
- * personal fields, and selects none of them on any object. The fields the
- * source org alone classifies do not count: Review adds them after those
- * discovery named, and selects them by itself.
+ * personal fields, and selects on no object one that SandForge recognizes
+ * ({@link forgeFieldsChosen}).
  */
 function nobodyChose(nodes: readonly ForgeGraphNode[]): boolean {
   return (
     nodes.some((node) => node.piiFields.length > node.anonymizeFields.length) &&
-    nodes.every(({ piiFields, anonymizeFields, orgClassified }) => {
-      const added = piiFields.slice(piiFields.length - anonymizeFields.length);
-      return anonymizeFields.every(
-        (field, at) => field === added[at] && orgClassified?.[field] !== undefined,
-      );
-    })
+    !forgeFieldsChosen(nodes)
   );
 }
 
@@ -56,9 +55,9 @@ function nobodyChose(nodes: readonly ForgeGraphNode[]): boolean {
  * describe the node did not name, as a clone of today would add them
  * ({@link fieldsAnonymizedOn}): none in the mode `standard` of a graph read for
  * its run, which anonymizes what it names and says so. With them those the
- * node named and did not select, in either mode when the graph selected none on
- * any object ({@link nobodyChose}), and in the mode `everything` when it does
- * not say that someone left them.
+ * node named and did not select, of a graph that does not say that someone left
+ * them: in the mode `everything`, and in either when it selected none on any
+ * object ({@link nobodyChose}).
  */
 export function fieldsNoNodeNamed(
   graph: ForgeGraph,
@@ -69,9 +68,8 @@ export function fieldsNoNodeNamed(
   const nodes = graph.nodes
     .filter(knowsItsFields)
     .map((node) => ({ ...node, anonymizeFields: node.anonymizeFields ?? [] }));
-  const noneChosen = nobodyChose(nodes);
   const unsaid = graph.leftAsChosen !== true;
-  if (mode !== 'everything' && !noneChosen && !unsaid) return {};
+  if (mode !== 'everything' && !unsaid) return {};
   const run = runAnonymization(
     true,
     { ...graph, nodes },
@@ -80,7 +78,7 @@ export function fieldsNoNodeNamed(
     mode,
   );
   if (!run) return {};
-  const leftByNobody = noneChosen || (unsaid && mode === 'everything');
+  const leftByNobody = unsaid && (mode === 'everything' || nobodyChose(nodes));
   return Object.fromEntries(
     nodes.map((node) => {
       const { objectApiName, piiFields, anonymizeFields } = node;
