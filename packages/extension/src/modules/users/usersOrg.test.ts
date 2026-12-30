@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
+import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 import { ACME, acmeSetup, usersTestOrg } from './usersOrg.fixtures.js';
 import {
   USERS_COLLECTION_ROWS,
@@ -134,6 +135,41 @@ describe('the writes', () => {
         },
       ],
     });
+  });
+
+  it('are noted while they are out, and those no answer came of after, for a rewind of the org to wait for', async () => {
+    const seen: string[] = [];
+    let lost = false;
+    const answer = async (rows: readonly unknown[]): Promise<unknown[]> => {
+      seen.push(
+        ...callsOutIn(ACME.organizationId).map(
+          ({ by, doing, objectApiName, rows: sent }) => `${by} ${doing} ${objectApiName} ${sent}`,
+        ),
+      );
+      if (lost) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      return rows.map(() => ({ success: true, id: ACME.users.jane, errors: [] }));
+    };
+    const port = usersOrgOf(
+      {
+        ...usersTestOrg(acmeSetup()).connection,
+        sobject: () => ({ create: answer, update: answer, destroy: answer }),
+      } as unknown as Parameters<typeof usersOrgOf>[0],
+      new CallsOut({ orgId: ACME.organizationId, runId: 'run', by: 'users' }),
+    );
+
+    await port.create('PermissionSetLicenseAssign', [{ AssigneeId: ACME.users.jane }]);
+    await port.update('User', [{ Id: ACME.users.jane, IsActive: true }]);
+    await port.destroy('GroupMember', ['011000000000001AAA']);
+    expect(seen).toEqual([
+      'users insert PermissionSetLicenseAssign 1',
+      'users update User 1',
+      'users delete GroupMember 1',
+    ]);
+    expect(callsOutIn(ACME.organizationId)).toEqual([]);
+
+    lost = true;
+    await port.update('User', [{ Id: ACME.users.jane, IsActive: false }]);
+    expect(callsOutIn(ACME.organizationId)).toHaveLength(1);
   });
 
   it('says a call the org refused whole as the refusal of each of its rows', async () => {

@@ -30,6 +30,7 @@ vi.mock('../forge/TargetAutomationReader.js', async (importOriginal) => ({
 }));
 
 import type { Connection } from 'jsforce';
+import { callsOutIn } from '../sync/callsOut.js';
 import { EMAIL_NOT_PERMITTED } from '../forge/targetDeliverability.js';
 import { usersOrgOf } from './usersOrg.js';
 import { usersPlanAnswerOf } from './usersPlan.js';
@@ -246,6 +247,24 @@ describe('an org the command line reaches', () => {
     const reached = await reachUsersOrg(reach().conn, { alias: 'qa', scratch: true });
     if (reached.kind !== 'reached') throw new Error(`not reached: ${reached.kind}`);
     expect(reached.organization.kind).toBe('scratch');
+  });
+
+  it('has its writes noted while they are out, for a rewind of it to wait for', async () => {
+    let seen: unknown[] = [];
+    const update = async (rows: readonly unknown[]) => {
+      seen = callsOutIn(ACME.organizationId);
+      return rows.map(() => ({ success: true, id: ACME.users.jane, errors: [] }));
+    };
+    const conn = { ...reach().conn, sobject: () => ({ update }) } as unknown as Connection;
+    const reached = await reachUsersOrg(conn, { alias: 'uat', scratch: false });
+    if (reached.kind !== 'reached') throw new Error(`not reached: ${reached.kind}`);
+
+    await reached.org.update('User', [{ Id: ACME.users.jane, IsActive: true }]);
+
+    expect(seen).toEqual([
+      expect.objectContaining({ by: 'users', doing: 'update', objectApiName: 'User', rows: 1 }),
+    ]);
+    expect(callsOutIn(ACME.organizationId)).toEqual([]);
   });
 });
 

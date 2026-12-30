@@ -27,6 +27,7 @@
  * carry their code, which a page words in its own language.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { Connection } from 'jsforce';
 import {
   USERS_AUTOMATION_PARTS,
@@ -51,6 +52,7 @@ import {
   type UntypedCause,
 } from '../../core/precheck/orgKindLive.js';
 import { automationUnreadOf } from '../forge/ForgeRunGate.js';
+import { CallsOut } from '../sync/callsOut.js';
 import {
   TargetAutomationReader,
   targetAutomationQueries,
@@ -129,7 +131,8 @@ export async function reachUsersOrg(
     return { kind: 'untyped', err, typingRequests };
   }
   if (isProductionTarget(typed)) return { kind: 'production', typed, typingRequests };
-  const org = usersOrgOf(conn);
+  // Its writes are noted while they are out, as every run's: see `callsOut.ts`.
+  const org = usersOrgOf(conn, new CallsOut({ orgId: typed.id, runId: randomUUID(), by: 'users' }));
   const connected = await org.identity();
   if (idKey(connected.organizationId) !== idKey(typed.id)) {
     return {

@@ -28,6 +28,7 @@ import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
+import { sendNoted, type CallDoing, type CallsOut } from '../sync/callsOut.js';
 
 /** The rows one sObject Collections call holds at most: the org refuses a 201st. */
 export const USERS_COLLECTION_ROWS = 200;
@@ -200,13 +201,20 @@ function answeredRows(answer: unknown, count: number): UsersSaveResult[] {
   return Array.from({ length: count }, (_, at) => savedOf(list[at]));
 }
 
-/** The port of a jsforce connection: see the module's comment. */
-export function usersOrgOf(conn: UsersConnection): UsersOrg {
+/**
+ * The port of a jsforce connection: see the module's comment.
+ *
+ * @param callsOut - Where each write is noted while it is out: a rewind of the
+ *   org that takes the object waits for it.
+ */
+export function usersOrgOf(conn: UsersConnection, callsOut?: CallsOut): UsersOrg {
   let requests = 0;
   const { soap } = conn;
 
   /** Send `rows` in collections of {@link USERS_COLLECTION_ROWS}, each answered row by row. */
   const inCollections = async <T>(
+    doing: CallDoing,
+    objectApiName: string,
     rows: readonly T[],
     send: (part: T[]) => Promise<unknown>,
   ): Promise<UsersSaveResult[]> => {
@@ -214,7 +222,9 @@ export function usersOrgOf(conn: UsersConnection): UsersOrg {
     for (const part of inChunks(rows, USERS_COLLECTION_ROWS)) {
       requests += 1;
       try {
-        answered.push(...answeredRows(await send(part), part.length));
+        const call = { doing, objectApiName, rows: part.length };
+        const answer = await sendNoted(callsOut, call, async () => send(part));
+        answered.push(...answeredRows(answer, part.length));
       } catch (err: unknown) {
         answered.push(...refusedWhole(err, part.length));
       }
@@ -252,18 +262,20 @@ export function usersOrgOf(conn: UsersConnection): UsersOrg {
         }
       : {}),
     update: (object, rows, condition) =>
-      inCollections(rows, (part) =>
+      inCollections('update', object, rows, (part) =>
         conn.sobject(object).update(part, {
           allOrNone: false,
           headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
         }),
       ),
     create: (object, rows) =>
-      inCollections(rows, (part) =>
+      inCollections('insert', object, rows, (part) =>
         conn.sobject(object).create(part, { allOrNone: false, headers: recordWriteHeaders() }),
       ),
     destroy: (object, ids) =>
-      inCollections(ids, (part) => conn.sobject(object).destroy(part, { allOrNone: false })),
+      inCollections('delete', object, ids, (part) =>
+        conn.sobject(object).destroy(part, { allOrNone: false }),
+      ),
     requests: () => requests,
   };
 }

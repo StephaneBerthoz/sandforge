@@ -67,6 +67,7 @@ const CALLERS = {
   undo: 'the undo of a rewind',
   emptyUndo: 'the undo of an emptying',
   autopilot: 'an Autopilot copy',
+  users: 'a run of sandforge users',
 } as const;
 
 /** The runs that note their calls. */
