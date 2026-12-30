@@ -782,11 +782,13 @@ describe('sandforge-seed --remove --preview', () => {
     );
     process.exitCode = undefined;
 
-    await main(argv('--remove', file, '--target', 'TGT'));
+    const exit = stubExit();
+    await expect(main(argv('--remove', file, '--target', 'TGT'))).rejects.toThrow('exit 3');
 
-    expect(process.exitCode).toBe(3);
+    expect(exit.code()).toBe(3);
+    // The one it said, and that one alone: the lookup at the accounts deletes nothing with them.
     expect(org.all('Contact')).toHaveLength(1);
-    expect(org.all('Account')).toHaveLength(1);
+    expect(org.all('Account')).toEqual([]);
   });
 
   it('ends on 3 when its sweep would leave some of what it is asked to take, and says which', async () => {

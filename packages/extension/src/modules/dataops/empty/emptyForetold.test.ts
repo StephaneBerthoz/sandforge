@@ -116,6 +116,7 @@ describe('what an emptying would leave, by its dry run', () => {
     const kept = read({
       passes: [pass('Account', 2, 2)],
       blockers: [byCase({ records: 3 }, 2)],
+      total: { records: 0, objects: 0, uncounted: [] },
     });
     expect(sentNothing(kept, at)).toMatchObject({
       status: 'failure',
