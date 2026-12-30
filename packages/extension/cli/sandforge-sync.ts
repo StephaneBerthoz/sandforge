@@ -300,6 +300,7 @@ import { articleReads } from '../src/core/common/articleReads.js';
 import { articleSource } from '../src/modules/sync/articleSource.js';
 import { sourceRowsOver } from '../src/modules/sync/sourceLookups.js';
 import { orgDeltaReads, sourceReadWhere } from '../src/modules/sync/SyncDelta.js';
+import { sourceFieldsToRead } from '../src/modules/sync/sourceFieldsToRead.js';
 import { DataSync } from '../src/modules/sync/DataSync.js';
 import {
   targetWriteFieldsOf,
@@ -1565,12 +1566,12 @@ export function buildQueryFn(
       query: articleSource(async (q: string) => conn.query<Record<string, unknown>>(q)),
       queryMore: async (url: string) => conn.queryMore<Record<string, unknown>>(url),
     };
-    const fields = await fieldsRead(object);
+    const fields = sourceFieldsToRead(objectConfig, await fieldsRead(object));
     let truncated = false;
     // Asked by name with no LIMIT, the rows come a page of 2 000 at most at
     // a time: every page is read, as the panel reads them.
     const records = await readColumnsApart(
-      `SELECT ${(fields.length > 0 ? fields : ['Id']).join(', ')} FROM ${object}${where}`,
+      `SELECT ${fields.join(', ')} FROM ${object}${where}`,
       async (statement) => {
         const paged = await queryAllPages(pages, statement, bound);
         truncated ||= paged.truncated;
@@ -1714,6 +1715,7 @@ const UNWRITABLE_WORDS: Readonly<
   notCreateable: 'the user the run writes as may not create its records',
   notUpdateable: 'the user the run writes as may not edit its records',
   unread: 'it did not describe the object',
+  noFieldToSet: 'its describe names no field the user the run writes as may set',
   notAKey: 'its upsert matches on a field that is neither an External ID nor an idLookup field',
   notAMatchKey: 'it is matched on a field it cannot find a record by as the run writes it',
 };

@@ -6,10 +6,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncConfig, SyncObjectConfig, SyncObjectResult } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
+import { DataSync } from './DataSync.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
-import { targetWriteFieldsOf } from './targetWriteFields.js';
+import { targetRefusalMessage, targetWriteFieldsOf } from './targetWriteFields.js';
 import type { SyncAnonymizationDeps } from './syncAnonymization.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
 import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
@@ -151,6 +152,79 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
       saltSource: 'secretStorage',
       classificationUnread: ['Contact'],
     });
+  });
+
+  it('writes none of an object whose target describe names no field to set, in either mode, nor counts it as one a run would write', async () => {
+    for (const mode of ['standard', 'everything'] as const) {
+      const { orchestratorDeps } = deps(inMode(mode));
+      const write = vi.fn(async () => []);
+      const describeTargetFields = async () =>
+        targetWriteFieldsOf({
+          name: 'Contact',
+          fields: [
+            { name: 'LastName', type: 'string', createable: false },
+            { name: 'Email', type: 'email', createable: false },
+          ],
+        });
+      orchestratorDeps.describeTargetFields = describeTargetFields;
+      orchestratorDeps.dataSync = new DataSync({
+        insert: write,
+        update: write,
+        upsert: write,
+        delete: write,
+        describeTargetFields,
+      });
+
+      const result = await new SyncOrchestrator(orchestratorDeps).execute(config());
+      const simulation = await new SyncOrchestrator(orchestratorDeps).simulate(config());
+
+      expect(write).not.toHaveBeenCalled();
+      expect(result.objectResults[0]).toMatchObject({ success: 0, failed: 1 });
+      expect(result.objectResults[0]?.errors[0]).toContain(
+        targetRefusalMessage('Contact', 'noFieldToSet'),
+      );
+      expect(simulation.objects[0]).toMatchObject({
+        insert: 0,
+        update: 0,
+        refused: 1,
+        notes: [targetRefusalMessage('Contact', 'noFieldToSet')],
+      });
+    }
+  });
+
+  it('anonymizes the update of a user who may edit the records of the target and create none', async () => {
+    const { orchestratorDeps, written } = deps(inMode('everything'));
+    orchestratorDeps.describeTargetFields = async () =>
+      targetWriteFieldsOf({
+        name: 'Contact',
+        createable: false,
+        updateable: true,
+        fields: [
+          { name: 'Id', type: 'id', createable: false, updateable: false },
+          { name: 'LastName', type: 'string', createable: false, updateable: true, length: 80 },
+          { name: 'Email', type: 'email', createable: false, updateable: true, length: 80 },
+        ],
+      });
+
+    await new SyncOrchestrator(orchestratorDeps).execute(
+      config({ objects: [objectConfig({ operation: 'update' })] }),
+    );
+
+    expect(written).toHaveLength(1);
+    expect(written[0]?.[0]).toMatchObject({
+      LastName: ANONYMIZED.LastName,
+      Email: ANONYMIZED.Email,
+    });
+  });
+
+  it('stops before it writes a record when the target names no field at all of an object it anonymizes', async () => {
+    const { orchestratorDeps, written } = deps(inMode('everything'));
+    orchestratorDeps.describeTargetFields = async () =>
+      targetWriteFieldsOf({ name: 'Contact', fields: [] });
+
+    await expect(new SyncOrchestrator(orchestratorDeps).execute(config())).rejects.toThrow();
+
+    expect(written).toEqual([]);
   });
 
   it('names in the run’s file, before its first call, the fields it anonymizes and the short texts it reads, then those it left out', async () => {

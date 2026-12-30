@@ -1450,7 +1450,10 @@ mask:
   one whose classified fields field-level security hides from you is said
   "classified by the org, nothing it can mask", with the access to give
   (Read and Edit on those fields, in a permission set), and so is one whose
-  personal fields no run may write, or that the org would not read. The
+  personal fields no run may write, or that the org would not read. One the
+  org describes without a single field is among those it would not read, here,
+  in the personal data inventory and in an erasure that overwrites, which leaves
+  the object out and says so: give Read and Edit on its fields. The
   Backups tab backs up those objects too. The tasks and the events go with the
   others: counted before the run, the archived and the recurring ones among
   them, kept in the backup or in its slices, held to its bounds; one the org

@@ -5,7 +5,8 @@ import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { BulkDataWriter } from './BulkDataWriter.js';
 import { mayHaveBeenWrittenWords, neverAnswered } from '../../core/engine/brokenCall';
 import { DataSync, MAX_RESULT_REFUSALS_PER_OBJECT, buildObjectResult } from './DataSync';
-import { targetWriteFieldsOf } from './targetWriteFields';
+import { targetRefusalMessage, targetWriteFieldsOf } from './targetWriteFields';
+import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { DataSyncDeps, OperationOutcome } from './DataSync';
 import { WriteCancelledError } from './WriteCancelledError';
 import { SyncRunLinks } from './syncRowPreparation';
@@ -334,6 +335,30 @@ describe('DataSync — what the target will take', () => {
       'The target org did not describe Account (no describe today), so what it takes could ' +
         'not be told and none of its records were sent.',
     );
+  });
+
+  it('sends no address and no number as read of an object whose describe names no field to set', async () => {
+    const write = vi.fn().mockResolvedValue([{ id: '003', success: true, errors: [] }]);
+    const contactPoints = new ContactPointNeutralizer('salt');
+    const sync = new DataSync(
+      createDeps({
+        insert: write,
+        update: write,
+        upsert: write,
+        contactPoints,
+        describeTargetFields: async () => targetWriteFieldsOf({ name: 'Contact', fields: [] }),
+      }),
+    );
+
+    for (const operation of ['insert', 'update', 'upsert'] as const) {
+      const result = await sync.sync(
+        createConfig({ objectApiName: 'Contact', operation, externalIdField: 'Id' }),
+        [{ Id: '003000000000001', LastName: 'Quorvath', Email: 'ilse@quorvath.example' }],
+      );
+      expect(result.failed).toBe(1);
+      expect(result.errors[0]).toContain(targetRefusalMessage('Contact', 'noFieldToSet'));
+    }
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('sends nothing of an object the target has not, or that the user it writes as cannot see', async () => {

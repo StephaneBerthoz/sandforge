@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { targetDescribesNoField } from '../../../core/metadata/describesNoField.js';
 import {
   cleanNodeRecords,
   describeTargetFieldSets,
@@ -1339,6 +1340,14 @@ describe('cleanNodeRecords', () => {
 });
 
 describe('describeTargetFieldSets', () => {
+  it('throws of a target whose describe names no field, as of one that failed: each record went in with nothing in it', async () => {
+    const describeFields = vi.fn<ForgeExecutorDeps['describeFields']>().mockResolvedValue([]);
+
+    await expect(describeTargetFieldSets(describeFields, 'tgt', 'Case')).rejects.toThrow(
+      targetDescribesNoField('Case'),
+    );
+  });
+
   it('returns the createable set and picklist whitelists', async () => {
     const describeFields = vi.fn<ForgeExecutorDeps['describeFields']>().mockResolvedValue([
       { name: 'Id', queryable: true, createable: false, isReference: false },
@@ -1374,11 +1383,26 @@ describe('describeTargetFieldSets', () => {
   });
 
   it('says which fields an update can set in the target, an unsaid flag reading as one it can', () => {
-    const sets = targetFieldSetsOf([
-      { name: 'ParentId', queryable: true, createable: true, isReference: true, updateable: false },
-      { name: 'ContactId', queryable: true, createable: true, isReference: true, updateable: true },
-      { name: 'Subject', queryable: true, createable: true, isReference: false },
-    ]);
+    const sets = targetFieldSetsOf(
+      [
+        {
+          name: 'ParentId',
+          queryable: true,
+          createable: true,
+          isReference: true,
+          updateable: false,
+        },
+        {
+          name: 'ContactId',
+          queryable: true,
+          createable: true,
+          isReference: true,
+          updateable: true,
+        },
+        { name: 'Subject', queryable: true, createable: true, isReference: false },
+      ],
+      'Task',
+    );
 
     expect(sets.updateable).toEqual(new Set(['ContactId', 'Subject']));
     expect(sets.creatable).toEqual(new Set(['ParentId', 'ContactId', 'Subject']));
@@ -1389,7 +1413,7 @@ describe('describeTargetFieldSets', () => {
       { name: 'Subject', queryable: true, createable: true, isReference: false, length: 80 },
     ];
 
-    expect(targetFieldSetsOf(described).fields).toBe(described);
+    expect(targetFieldSetsOf(described, 'Task').fields).toBe(described);
   });
 
   it('takes no value of a restricted picklist the target lists none of, and any of one it does not restrict', () => {
@@ -1402,10 +1426,10 @@ describe('describeTargetFieldSets', () => {
       picklistValues: [],
       restrictedPicklist,
     });
-    const { picklistValuesByField } = targetFieldSetsOf([
-      picklist('ValidatedFromAddress', true),
-      picklist('Kind__c', false),
-    ]);
+    const { picklistValuesByField } = targetFieldSetsOf(
+      [picklist('ValidatedFromAddress', true), picklist('Kind__c', false)],
+      'EmailMessage',
+    );
 
     expect(picklistValuesByField?.get('ValidatedFromAddress')).toEqual(new Set());
     expect(picklistValuesByField?.has('Kind__c')).toBe(false);

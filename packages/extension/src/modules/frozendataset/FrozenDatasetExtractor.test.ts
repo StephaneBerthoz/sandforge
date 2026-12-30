@@ -19,6 +19,7 @@ import { to18 } from '../../core/common/salesforceId.js';
 import { leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import type { ExtractedDataset } from './types.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 
 const tmpDirs: string[] = [];
 
@@ -196,6 +197,33 @@ describe('FrozenDatasetExtractor', () => {
     expect(read.find((r) => r.sourceId === ACCOUNT_B)?.fields[custom[899]]).toBe(
       `1-${custom[899]}`,
     );
+  });
+
+  it('stops before it keeps a record of an object the source does not describe, or describes without a field', async () => {
+    const dir = makeTmpDir();
+    const read = async (describeContact: () => Promise<ScopableField[]>) => {
+      const captured: string[] = [];
+      const extraction = new FrozenDatasetExtractor({
+        ...buildDeps(captured),
+        describeFields: async (objectApiName) =>
+          objectApiName === 'Contact' ? describeContact() : (fieldsByObject[objectApiName] ?? []),
+      }).extract(makeOptions(dir, captured));
+      const refusal = await extraction.then(
+        () => undefined,
+        (err: unknown) => (err instanceof Error ? err.message : String(err)),
+      );
+      return { refusal, contacts: captured.filter((soql) => soql.includes('FROM Contact')) };
+    };
+
+    expect(await read(async () => [])).toEqual({
+      refusal: describesNoField('Contact', 'source org'),
+      contacts: [],
+    });
+    expect(
+      await read(async () => {
+        throw new Error('INVALID_SESSION_ID');
+      }),
+    ).toEqual({ refusal: 'INVALID_SESSION_ID', contacts: [] });
   });
 
   it('scopes every query to the sas-injected root IDs — no hard-coded IDs in code', async () => {

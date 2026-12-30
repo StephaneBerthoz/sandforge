@@ -30,6 +30,7 @@ import {
   type RecordTypeAvailability,
 } from '../../core/metadata/recordTypeAvailability.js';
 import { RECORD_TYPES_SOQL } from '../sync/RecordTypeMapper.js';
+import { targetRefusalMessage } from '../sync/targetWriteFields.js';
 import { logger } from '../../logger.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
@@ -856,42 +857,76 @@ describe('AutopilotExecutor — what the target will take', () => {
     });
   });
 
-  it('sends everything when the describe answers with nothing', async () => {
-    // An empty set means the describe could not say, not that the object
-    // takes no field — filtering on it would write a blank row.
-    const deps = makeDeps({
-      describeCreateableFields: async () => new Set<string>(),
-    });
-    const executor = new AutopilotExecutor(deps);
-    vi.mocked(deps.query).mockResolvedValueOnce([{ Id: 'src1', Name: 'Acme' }]);
-    vi.mocked(deps.insert).mockResolvedValue(written('tgt1'));
-
-    await executor.execute(
-      makePlan([{ order: 0, objects: ['Account'], dependsOn: [] }], 1),
-      [],
-      [],
-      new Map([['Account', 1]]),
-    );
-
-    expect(Object.keys(vi.mocked(deps.insert).mock.calls[0][1][0]).sort()).toEqual(['Id', 'Name']);
-  });
-
-  it('sends everything when the describe fails', async () => {
-    const deps = makeDeps({
-      describeCreateableFields: async () => {
+  // Sent all the same, every record went as it was read: the emails and the
+  // phone numbers a run makes unreachable are found by the target's types.
+  it.each([
+    [
+      'names no field to set',
+      async () => new Set<string>(),
+      targetRefusalMessage('Contact', 'noFieldToSet'),
+    ],
+    [
+      'fails',
+      async () => {
         throw new Error('no describe today');
       },
+      targetRefusalMessage('Contact', 'unread', 'no describe today'),
+    ],
+  ])(
+    'refuses an object whose describe of the target %s, and writes the others',
+    async (_what, describeContact, reason) => {
+      const deps = makeDeps({
+        describeCreateableFields: async (object: string) =>
+          object === 'Contact' ? describeContact() : new Set(['Name']),
+        describeFields: async () => [],
+      });
+      vi.mocked(deps.query).mockImplementation(async (object, after) =>
+        after !== undefined
+          ? []
+          : object === 'Contact'
+            ? [{ Id: 'src1', LastName: 'Quorvath', Email: 'ilse@quorvath.example' }]
+            : [{ Id: 'src2', Name: 'Acme' }],
+      );
+      vi.mocked(deps.insert).mockResolvedValue(written('tgt1'));
+
+      const result = await new AutopilotExecutor(deps).execute(
+        makePlan([{ order: 0, objects: ['Contact', 'Account'], dependsOn: [] }], 2),
+        [],
+        [],
+        new Map([
+          ['Contact', 1],
+          ['Account', 1],
+        ]),
+      );
+
+      expect(vi.mocked(deps.insert).mock.calls.map(([object]) => object)).toEqual(['Account']);
+      expect(vi.mocked(deps.query).mock.calls.map(([object]) => object)).not.toContain('Contact');
+      expect(result).toMatchObject({
+        failedObjects: ['Contact'],
+        completedObjects: ['Account'],
+        nodeErrors: { Contact: reason },
+      });
+      expect(autopilotRunStatus(result)).toBe('partial');
+    },
+  );
+
+  it('asks the target once more at the turn of an object whose describe failed before', async () => {
+    const describe = vi
+      .fn<() => Promise<ReadonlySet<string>>>()
+      .mockRejectedValueOnce(new Error('socket hang up'))
+      .mockResolvedValue(new Set(['Name', 'RecordTypeId']));
+    const deps = makeDeps({
+      describeCreateableFields: describe,
+      describeRecordTypes: async () => [],
     });
-    const executor = new AutopilotExecutor(deps);
     vi.mocked(deps.query).mockResolvedValueOnce([{ Id: 'src1', Name: 'Acme' }]);
     vi.mocked(deps.insert).mockResolvedValue(written('tgt1'));
+    const executor = new AutopilotExecutor(deps);
+    const plan = makePlan([{ order: 0, objects: ['Account'], dependsOn: [] }], 1);
+    const counts = new Map([['Account', 1]]);
+    await executor.recordTypesHeldBackOf(plan, counts);
 
-    const result = await executor.execute(
-      makePlan([{ order: 0, objects: ['Account'], dependsOn: [] }], 1),
-      [],
-      [],
-      new Map([['Account', 1]]),
-    );
+    const result = await executor.execute(plan, [], [], counts);
 
     expect(result.totalSuccess).toBe(1);
   });

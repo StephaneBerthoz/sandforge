@@ -16030,14 +16030,14 @@ export class ForgeExecutor {
         .describeFields(state.sourceOrgId, node.objectApiName)
         .catch((): undefined => undefined);
       const filter = this.filterOf(state, node.objectApiName);
-      const query =
-        fieldInfos &&
-        buildNodeQuery({
-          node,
-          fieldInfos,
-          ...scopeOfTheRun(state, CATALOG_OBJECTS),
-          ...(filter ? { extraWhere: filter } : {}),
-        });
+      const query = fieldInfos?.length
+        ? buildNodeQuery({
+            node,
+            fieldInfos,
+            ...scopeOfTheRun(state, CATALOG_OBJECTS),
+            ...(filter ? { extraWhere: filter } : {}),
+          })
+        : undefined;
       if (query?.kind !== 'skip' || query.reason !== UNSCOPED_NO_PARENT_REASON) {
         const held =
           query?.kind === 'query'

@@ -1769,8 +1769,11 @@ export interface SyncFilterNotFollowed {
  * the object, or the user the run writes as cannot see it (its describe
  * answers NOT_FOUND alike); that user may not create its records, for an
  * insert or an upsert, or edit them, for an update or an upsert; its
- * describe failed; or the field an upsert matches on is neither an External
- * ID nor one its describe marks `idLookup`, which every record is refused for;
+ * describe failed, or names no field that user may set on a record it creates,
+ * so nothing says which fields it takes nor which of them hold an email, a
+ * phone number or a personal value; or the field an upsert matches on is neither
+ * an External ID nor one its describe marks `idLookup`, which every record is
+ * refused for;
  * or a field of the key it matches on (`SyncObjectConfig.matchKey`) is not one
  * the target can find a record by as the run writes it.
  */
@@ -1779,6 +1782,7 @@ export type SyncUnwritableReason =
   | 'notCreateable'
   | 'notUpdateable'
   | 'unread'
+  | 'noFieldToSet'
   | 'notAKey'
   | 'notAMatchKey';
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
@@ -406,6 +407,25 @@ describe('the automatic template', () => {
     expect(plan.unread).toEqual([
       { objectApiName: 'Lead', message: "sObject type 'Lead' is not supported." },
     ]);
+  });
+
+  it('masks nothing of an object the org describes without a field, and names it unread', async () => {
+    const conn = org();
+    const { plan, template } = await planAutomaticTemplate(
+      {
+        ...conn,
+        describe: async (name: string) => ({ ...described(name, []), fields: [] }),
+      },
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Contact'] },
+      [],
+    );
+
+    expect(plan).toMatchObject({
+      objects: [],
+      unread: [{ objectApiName: 'Contact', message: describesNoField('Contact') }],
+    });
+    expect(template.rules).toEqual([]);
   });
 
   it('adds to the shipped objects those of the org where it classifies a field, and says where each comes from', async () => {

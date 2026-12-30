@@ -120,6 +120,7 @@ async function holdsAPersonalField(
 ): Promise<boolean | undefined> {
   try {
     const { name, fields } = describedObjectSchema.parse(await conn.describe(objectApiName));
+    if (fields.length === 0) return undefined;
     const named = detectPersonalData(detector, name, fields);
     return everyPersonalField(name, fields, named).some(
       (found) => suggestMaskingRule(found) !== undefined,

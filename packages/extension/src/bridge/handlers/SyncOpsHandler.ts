@@ -75,6 +75,7 @@ import { guardedOperationOf } from '../../modules/sync/guardedOperation.js';
 import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { sourceRowsOver, type SourceRowsFn } from '../../modules/sync/sourceLookups.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
+import { sourceFieldsToRead } from '../../modules/sync/sourceFieldsToRead.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { keepingRelations } from '../../modules/sync/relationsTaken.js';
@@ -2163,7 +2164,7 @@ export class SyncOpsHandler implements DomainHandler {
           const described = (
             await describeCached(config.sourceOrgId, safeObj, describe)
           ).fields.map((field) => field.name);
-          const fields = described.length > 0 ? described : ['Id'];
+          const fields = sourceFieldsToRead(objectConfig, described);
           const pages = {
             // jsforce hands back a thenable `Query`, not a Promise.
             query: articleSource(async (q: string) => conn.query<Record<string, unknown>>(q)),

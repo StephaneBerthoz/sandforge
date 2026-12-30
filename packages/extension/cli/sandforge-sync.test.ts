@@ -1016,6 +1016,26 @@ describe('the read of an object', () => {
     expect(rows).toEqual([{ Id: '001000000000001AAA' }, { Id: '001000000000002AAA' }]);
   });
 
+  it('reads none of an object the source does not describe, or describes without a field', async () => {
+    const [account] = buildConfig(parseArgs(argv(...MINIMAL))).objects;
+    const query = vi.fn(async () => ({ records: [{ Id: '001000000000001AAA' }], done: true }));
+    const readWith = (describe: () => Promise<unknown>) =>
+      buildQueryFn({ query, sobject: () => ({ describe }) } as unknown as Connection)(
+        'SRC',
+        account,
+      );
+
+    await expect(readWith(async () => ({ fields: [] }))).rejects.toThrow(
+      "The source org's describe of Account names no field",
+    );
+    await expect(
+      readWith(async () => {
+        throw new Error('INVALID_SESSION_ID');
+      }),
+    ).rejects.toThrow('INVALID_SESSION_ID');
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('reads every field of an object too wide to name them in one query, within the URL', async () => {
     // Named in one statement, 700 fields make a URL the org refuses (414).
     const fields = [

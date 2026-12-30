@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import { CHANGED_SINCE_SENT } from '../../core/common/changedSinceSent.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { archivingOrg } from '../../test/archivingOrg.js';
@@ -169,6 +170,16 @@ describe('prepareErasure', () => {
       'The connected user may not edit Contact records: erase them with Delete instead, or ' +
         'have an admin grant Edit on Contact in a permission set.',
     );
+    expect(conn.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to overwrite an object described without a field, never said erased with every value left', async () => {
+    const conn = org({ ...contactDescribe, fields: [] });
+
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', targets);
+    await runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared);
+
+    expect(prepared[0].plan.refused).toBe(describesNoField('Contact'));
     expect(conn.update).not.toHaveBeenCalled();
   });
 

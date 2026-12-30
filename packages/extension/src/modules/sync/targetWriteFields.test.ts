@@ -238,7 +238,7 @@ describe('targetAccessOf', () => {
       targetWriteFieldsOf({
         fields: [
           { name: 'Id', idLookup: true },
-          { name: 'Legacy_Key__c', externalId: true, idLookup: true },
+          { name: 'Legacy_Key__c', createable: true, externalId: true, idLookup: true },
         ],
       });
 
@@ -251,7 +251,7 @@ describe('targetAccessOf', () => {
     const keyed = async () =>
       targetWriteFieldsOf({
         createable: false,
-        fields: [{ name: 'Name', idLookup: false }],
+        fields: [{ name: 'Name', createable: true, idLookup: false }],
       });
 
     expect(await targetAccessOf(keyed, 'Case', 'upsert', 'Name')).toMatchObject({
@@ -280,6 +280,66 @@ describe('targetAccessOf', () => {
       await targetAccessOf(() => Promise.reject(new Error('socket hang up')), 'Case', 'insert'),
     ).toMatchObject({
       refused: { why: 'unread', message: expect.stringContaining('socket hang up') as unknown },
+    });
+  });
+
+  // Read as "could not say", such a describe had every row go as it was read,
+  // the addresses and the numbers in it with the values an anonymization replaces.
+  it('refuses an object whose describe names no field the user may set, but for a delete', async () => {
+    const none = async () => targetWriteFieldsOf({ name: 'Contact', fields: [] });
+    const readOnly = async () =>
+      targetWriteFieldsOf({
+        name: 'Contact',
+        createable: true,
+        updateable: true,
+        fields: [
+          { name: 'Id', type: 'id', createable: false },
+          { name: 'Email', type: 'email', createable: false },
+        ],
+      });
+
+    for (const describe of [none, readOnly]) {
+      for (const operation of ['insert', 'upsert', 'update'] as const) {
+        expect(await targetAccessOf(describe, 'Contact', operation)).toMatchObject({
+          refused: {
+            why: 'noFieldToSet',
+            message: targetRefusalMessage('Contact', 'noFieldToSet'),
+          },
+        });
+      }
+      expect(await targetAccessOf(describe, 'Contact', 'delete')).not.toHaveProperty('refused');
+    }
+    expect(targetRefusalMessage('Contact', 'noFieldToSet')).toBe(
+      "The target org's describe of Contact names no field the user the run writes as may set on " +
+        'a record it creates, so which of its fields hold an email address, a phone number or a ' +
+        'personal value could not be told. Give that user the right to create the object there ' +
+        'and Edit access to its fields, or leave it out of the run. None of its records were sent.',
+    );
+  });
+
+  it('takes the update of a user who may edit the records and create none, with the fields they may edit', async () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      createable: false,
+      updateable: true,
+      fields: [
+        { name: 'Id', type: 'id', createable: false, updateable: false },
+        { name: 'Email', type: 'email', createable: false, updateable: true },
+        { name: 'AccountId', type: 'reference', createable: false, updateable: true },
+        { name: 'Name', type: 'string', createable: false, updateable: false },
+      ],
+    });
+    const describe = async () => target;
+
+    expect([...target.creatable]).toEqual(['Email', 'AccountId']);
+    expect([...target.references]).toEqual(['AccountId']);
+    expect(target.fields?.filter((f) => f.createable).map((f) => f.name)).toEqual([
+      'Email',
+      'AccountId',
+    ]);
+    expect(await targetAccessOf(describe, 'Contact', 'update')).toEqual({ target });
+    expect(await targetAccessOf(describe, 'Contact', 'insert')).toMatchObject({
+      refused: { why: 'notCreateable' },
     });
   });
 

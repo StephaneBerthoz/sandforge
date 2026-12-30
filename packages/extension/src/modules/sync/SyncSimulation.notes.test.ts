@@ -129,6 +129,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         targetRefusalMessage('Case', 'notUpdateable'),
         targetRefusalMessage('Case', 'unread'),
         targetRefusalMessage('Case', 'unread', 'ETIMEDOUT; try again'),
+        targetRefusalMessage('Case', 'noFieldToSet'),
         targetRefusalMessage('Case', 'notAKey', 'Ext__c'),
         targetRefusalMessage('Case', 'notAMatchKey', 'Subject'),
       ),
@@ -138,6 +139,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       'notUpdateable',
       'notDescribed',
       'notDescribed',
+      'noFieldToSet',
       'notAKey',
       'notAMatchKey',
     ]);

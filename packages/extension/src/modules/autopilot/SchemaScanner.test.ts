@@ -44,10 +44,10 @@ function lookupField(
   });
 }
 
-/** Helper: create an object describe result. */
+/** Helper: create an object describe result, of its name alone when no field is given. */
 function mockDescribe(
   name: string,
-  fields: FieldDescribeResult[] = [],
+  fields: FieldDescribeResult[] = [mockField({ name: 'Name' })],
   custom = false,
 ): ObjectDescribeResult {
   return {
@@ -282,7 +282,7 @@ describe('SchemaScanner', () => {
       describes: {
         A__c: mockDescribe('A__c', [lookupField('B__c', ['B__c'])], true),
         B__c: mockDescribe('B__c', [lookupField('C__c', ['C__c'])], true),
-        C__c: mockDescribe('C__c', [], true),
+        C__c: mockDescribe('C__c', undefined, true),
       },
     });
     const target = mockConn({
@@ -403,7 +403,7 @@ describe('SchemaScanner', () => {
     const describes: Record<string, ObjectDescribeResult> = {};
     const globalSObjects: GlobalSObjectDescribe[] = [];
     for (const name of objects) {
-      describes[name] = mockDescribe(name, [], true);
+      describes[name] = mockDescribe(name, undefined, true);
       globalSObjects.push(mockGlobalSObject(name));
     }
 
@@ -534,6 +534,19 @@ describe('SchemaScanner', () => {
     // The way out it names.
     const rest = await scanner.scan(source, target, ['Account'], false);
     expect(rest.scope.selected).toEqual(['Account']);
+  });
+
+  it('refuses a selected object whose describe names no field, which a run would read whole and write as it stands', async () => {
+    const source = mockConn({
+      describes: { Contact: { ...mockDescribe('Contact'), fields: [] } },
+      globalSObjects: [mockGlobalSObject('Contact')],
+    });
+    const target = mockConn({ globalSObjects: [mockGlobalSObject('Contact')] });
+
+    await expect(scanner.scan(source, target, ['Contact'], false)).rejects.toThrow(
+      'The source org did not describe Contact (its describe names no field: give the user the ' +
+        'source is read as Read access to them)',
+    );
   });
 
   it('refuses a selected object whose records the source would not count, never planned at 0', async () => {
@@ -691,7 +704,7 @@ describe('objects no copy can create', () => {
         ...uncopyables.map((name) => mockGlobalSObject(name, { custom: false })),
       ],
       describes: Object.fromEntries(
-        ['Account', ...uncopyables].map((name) => [name, mockDescribe(name, [], false)]),
+        ['Account', ...uncopyables].map((name) => [name, mockDescribe(name, undefined, false)]),
       ),
     });
   }
@@ -809,7 +822,7 @@ describe('metadata and what the target will not create', () => {
           name,
           mockDescribe(
             name,
-            (LOOKUPS[name] ?? []).map(([field, to]) => lookupField(field, to)),
+            LOOKUPS[name]?.map(([field, to]) => lookupField(field, to)),
           ),
         ]),
       ),

@@ -221,6 +221,13 @@ const SENTENCES: readonly Wording[] = [
       'and none of its records were sent.',
   ),
   wording(
+    'syncNotes.noFieldToSet',
+    "The target org's describe of {{object}} names no field the user the run writes as may set " +
+      'on a record it creates, so which of its fields hold an email address, a phone number or ' +
+      'a personal value could not be told. Give that user the right to create the object there ' +
+      `and Edit access to its fields, or leave it out of the run.${NONE_SENT}`,
+  ),
+  wording(
     'syncNotes.notAKey',
     'The upsert of {{object}} matches on {{field}}, which the target org does not match an ' +
       'upsert on: it takes an External ID field, the Id, or a field its describe marks ' +

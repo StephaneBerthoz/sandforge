@@ -55,6 +55,7 @@ import {
   fieldsThatTellRowsNotSent,
   statusCategories,
 } from '../../core/common/platformRecords.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { hiddenNamesAmong } from '../dataops/hiddenNames.js';
 import { RecordScopeCache } from '../forge/RecordScopeCache.js';
 import { ScopedSoqlBuilder, type ScopableField } from '../forge/ScopedSoqlBuilder.js';
@@ -437,6 +438,9 @@ export class FrozenDatasetExtractor {
 
     for (const node of nodes) {
       const fields = await describe(node.objectApiName);
+      if (fields.length === 0) {
+        throw new FrozenExtractionError(describesNoField(node.objectApiName, 'source org'));
+      }
       const selectFields = this.selectFields(node.objectApiName, fields, options.excludedFields);
       const hasCreatedDate = fields.some((f) => f.name === 'CreatedDate');
       const ask = {

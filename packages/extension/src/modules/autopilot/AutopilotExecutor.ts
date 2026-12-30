@@ -113,6 +113,8 @@ import {
   type RecordTypeInfo,
   type RecordTypeMapping,
 } from '../sync/RecordTypeMapper.js';
+import { targetRefusalMessage } from '../sync/targetWriteFields.js';
+import { isNotFound } from '../forge/ForgeMetadataDiff.js';
 import {
   NO_STATUS_CODE,
   existingRecordOf,
@@ -1253,6 +1255,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readMasked: FieldsReadMasked | undefined;
   /** One describe of the target per object, kept for the run. */
   private readonly creatableByObject = new Map<string, ReadonlySet<string> | null>();
+  /** Why an object whose fields the target did not say is refused, by object. */
+  private readonly undescribed = new Map<string, string>();
   /** Both orgs' currencies, read the first time a record carries one; nothing when either holds one. */
   private currencies: Promise<RunCurrencies | undefined> | undefined;
   /** The records written in another currency than they were read in, by object. */
@@ -1386,10 +1390,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private fit: FitHeldTo | undefined;
 
   /**
-   * What the target will take on a write, or `null` when nothing can say.
-   *
-   * A failed describe is not a reason to stop: the run then behaves as it did
-   * before this existed.
+   * What the target will take on a write, or `null` when nothing can say: a
+   * describe that failed, or that names no field the user the run writes as
+   * may set. The object's records then stay in the source: see
+   * {@link refusedUndescribed}.
    */
   private async creatableFieldsOf(objectApiName: string): Promise<ReadonlySet<string> | null> {
     if (!this.deps.describeCreateableFields) return null;
@@ -1397,17 +1401,37 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (cached !== undefined) return cached;
     try {
       const answer = await this.deps.describeCreateableFields(objectApiName);
-      // An empty answer means the describe could not say, not that the object
-      // takes no field: filtering on it would send an empty record. An object
-      // that genuinely has no writable field cannot be written anyway, so
-      // letting the platform refuse it loses nothing and says more.
       const usable = answer.size > 0 ? answer : null;
+      if (!usable) {
+        this.undescribed.set(objectApiName, targetRefusalMessage(objectApiName, 'noFieldToSet'));
+      }
       this.creatableByObject.set(objectApiName, usable);
       return usable;
-    } catch {
+    } catch (err: unknown) {
+      const why = isNotFound(err) ? 'notInTarget' : 'unread';
+      this.undescribed.set(
+        objectApiName,
+        targetRefusalMessage(objectApiName, why, extractErrorMessage(err)),
+      );
       this.creatableByObject.set(objectApiName, null);
       return null;
     }
+  }
+
+  /**
+   * Refuses an object before its first record is read when the target does not
+   * say what it takes of it, asked once more at the object's turn. The emails
+   * and the phone numbers the run makes unreachable are found by the target's
+   * types, and only the fields it names are sent: written all the same, every
+   * record went as it was read, the addresses in it reachable.
+   */
+  private async refusedUndescribed(objectApiName: string): Promise<void> {
+    if (!this.deps.describeCreateableFields) return;
+    if (this.creatableByObject.get(objectApiName) === null) {
+      this.creatableByObject.delete(objectApiName);
+    }
+    if ((await this.creatableFieldsOf(objectApiName)) !== null) return;
+    throw new Error(this.undescribed.get(objectApiName));
   }
 
   /** The object's lookups in the target, or `null` when nothing can say. */
@@ -2048,6 +2072,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }
 
       try {
+        await this.refusedUndescribed(objectApiName);
         const objResult = await this.executeObject(
           objectApiName as ApiName,
           edges,

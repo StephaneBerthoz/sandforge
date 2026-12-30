@@ -18,6 +18,7 @@
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { exclusiveFieldsToDrop } from '@sandforge/shared';
+import { targetDescribesNoField } from '../../../core/metadata/describesNoField.js';
 import { lookupsAtObjectsLeftOut } from '../excludedObjects.js';
 import {
   accountKindOf,
@@ -231,11 +232,14 @@ export interface TargetFieldSets {
  *
  * @param objectApiName - The object described, which says of some picklists
  *   how their values are checked (`picklistFieldsOf`).
+ * @throws When the describe names no field: it says no more of what a row may
+ *   set than one that failed, and is told as one.
  */
 export function targetFieldSetsOf(
   targetFields: readonly FieldInfo[],
-  objectApiName?: string,
+  objectApiName: string,
 ): TargetFieldSets {
+  if (targetFields.length === 0) throw new Error(targetDescribesNoField(objectApiName));
   const creatable = new Set(targetFields.filter((f) => f.createable).map((f) => f.name));
   const updateable = new Set(targetFields.filter((f) => f.updateable !== false).map((f) => f.name));
   // Collect picklist value whitelists for cross-org strip. A restricted

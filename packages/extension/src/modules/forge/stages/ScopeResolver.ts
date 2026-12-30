@@ -27,6 +27,7 @@ import {
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { NATURAL_KEYS, fieldsThatTellRowsNotSent } from '../../../core/common/platformRecords.js';
+import { describesNoField } from '../../../core/metadata/describesNoField.js';
 import type { RecordScopeCache } from '../RecordScopeCache.js';
 import {
   UNSCOPED_NO_PARENT_REASON,
@@ -842,8 +843,14 @@ export type NodeQueryResult = NodeQuery | { kind: 'skip'; reason: string };
  * root record when a scope builder is available, full-table otherwise
  * (narrowed by the object's filter when it has one).
  * Appends `LIMIT N` when a positive per-object cap is configured.
+ *
+ * @throws When the source describes no field of the object: read by its ids
+ *   alone, each record was created in the target with nothing in it.
  */
 export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
+  if (input.fieldInfos.length === 0) {
+    throw new Error(describesNoField(input.node.objectApiName, 'source org'));
+  }
   const queryFields = fieldsToSelect(input.fieldInfos, input.fieldsLeftOut);
   if (queryFields.length === 0) {
     queryFields.push('Id');

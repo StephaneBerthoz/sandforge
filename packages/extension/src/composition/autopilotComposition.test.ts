@@ -60,7 +60,21 @@ function mockObjectDescribe(name: string): ObjectDescribeResult {
     label: name,
     custom: false,
     keyPrefix: '001',
-    fields: [],
+    fields: [
+      {
+        name: 'Name',
+        label: 'Name',
+        type: 'string',
+        nillable: false,
+        createable: true,
+        updateable: true,
+        unique: false,
+        externalId: false,
+        referenceTo: [],
+        relationshipName: null,
+        defaultValue: null,
+      },
+    ],
     recordTypeInfos: [],
   };
 }

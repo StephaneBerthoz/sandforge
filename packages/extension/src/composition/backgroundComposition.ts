@@ -1719,28 +1719,35 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
                 rows,
                 question.org,
               )
-            : why === 'notAKey'
+            : why === 'noFieldToSet'
               ? vscode.l10n.t(
-                  'Left out: {0}, {1} records: its upsert matches on {2}, neither an External ID nor an idLookup field in {3}.',
+                  'Left out: {0}, {1} records: the describe {2} gives of it names no field the user the sync writes as may set.',
                   objectApiName,
                   rows,
-                  key ?? '',
                   question.org,
                 )
-              : why === 'notAMatchKey'
+              : why === 'notAKey'
                 ? vscode.l10n.t(
-                    'Left out: {0}, {1} records: it is matched on {2}, which {3} cannot find a record by.',
+                    'Left out: {0}, {1} records: its upsert matches on {2}, neither an External ID nor an idLookup field in {3}.',
                     objectApiName,
                     rows,
                     key ?? '',
                     question.org,
                   )
-                : vscode.l10n.t(
-                    'Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.',
-                    objectApiName,
-                    rows,
-                    question.org,
-                  ),
+                : why === 'notAMatchKey'
+                  ? vscode.l10n.t(
+                      'Left out: {0}, {1} records: it is matched on {2}, which {3} cannot find a record by.',
+                      objectApiName,
+                      rows,
+                      key ?? '',
+                      question.org,
+                    )
+                  : vscode.l10n.t(
+                      'Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.',
+                      objectApiName,
+                      rows,
+                      question.org,
+                    ),
     );
   }
   // The rows whose lookup names a record left out, or one held back: the

@@ -9,6 +9,7 @@ import { articleReads } from '../../core/common/articleReads.js';
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -119,6 +120,7 @@ async function inventoryObject(
     described = describedObjectSchema.parse(await conn.describe(assertSoqlIdentifier(requested)));
     objectApiName = assertSoqlIdentifier(described.name);
     if (described.queryable === false) throw new Error(`${objectApiName} cannot be queried.`);
+    if (described.fields.length === 0) throw new Error(describesNoField(objectApiName));
   } catch (err: unknown) {
     return { status: 'failed', objectApiName: requested, message: extractErrorMessage(err) };
   }

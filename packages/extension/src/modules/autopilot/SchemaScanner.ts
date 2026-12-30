@@ -1532,6 +1532,10 @@ export class SchemaScanner {
   /**
    * Describe objects in parallel batches, respecting maxConcurrent.
    *
+   * One the org names no field of counts as not described: the rules of a
+   * copy, and the lookups it follows, are read from the fields, and a run
+   * would read its records whole and write every value as it stands.
+   *
    * @param conn - Salesforce connection to use.
    * @param objectNames - Object API names to describe.
    * @param refused - Filled with why the org would not describe one, by name.
@@ -1548,10 +1552,15 @@ export class SchemaScanner {
     for (const batch of chunks) {
       const settled = await Promise.allSettled(batch.map((name) => conn.describe(name)));
       for (const [i, result] of settled.entries()) {
-        if (result.status === 'fulfilled') {
-          results.set(result.value.name, result.value);
-        } else {
+        if (result.status === 'rejected') {
           refused?.set(batch[i], extractErrorMessage(result.reason));
+        } else if (result.value.fields.length === 0) {
+          refused?.set(
+            batch[i],
+            'its describe names no field: give the user the source is read as Read access to them',
+          );
+        } else {
+          results.set(result.value.name, result.value);
         }
       }
     }

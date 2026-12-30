@@ -9,6 +9,7 @@ import type {
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ObjectFieldDefinitions, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { leftAsChanged } from '../../core/common/changedSinceSent.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
@@ -189,6 +190,10 @@ export async function prepareErasure(
               `instead, or have an admin grant Edit on ${object.label} in a permission set.`,
           ),
         );
+        continue;
+      }
+      if (object.fields.length === 0) {
+        prepared.push(refusedPlan(describesNoField(object.name)));
         continue;
       }
       const definitions = classification?.definitions?.get(target.objectApiName);

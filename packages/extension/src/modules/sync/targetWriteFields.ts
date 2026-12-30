@@ -24,7 +24,11 @@ import { MOVES_ITS_SOURCE } from './FieldMapping.js';
 
 /** What the target's describe of an object says a write may send. */
 export interface TargetWriteFields {
-  /** Fields the target lets the running user write. */
+  /**
+   * Fields the target lets the running user write: those they may set on a
+   * record they create or, for one who may only edit the object's records,
+   * those they may edit.
+   */
   creatable: ReadonlySet<string>;
   /** The lookups among them. */
   references: ReadonlySet<string>;
@@ -143,14 +147,14 @@ function positive(value: number | undefined): number | undefined {
 }
 
 /** A field of the describe as Forge's row checks read it (`rowGapsOf`). */
-function fieldInfoOf(field: DescribedField): FieldInfo {
+function fieldInfoOf(field: DescribedField, set: boolean): FieldInfo {
   const length = positive(field.length);
   const precision = positive(field.precision);
   const digits = positive(field.digits);
   return {
     name: field.name,
     queryable: field.queryable !== false,
-    createable: field.createable === true,
+    createable: set,
     isReference: field.type === 'reference',
     ...(field.type !== undefined ? { type: field.type } : {}),
     ...(length !== undefined ? { length } : {}),
@@ -217,7 +221,13 @@ export function targetWriteFieldsOf(described: {
     restrictedDelete?: boolean;
   }>;
 }): TargetWriteFields {
-  const writable = described.fields.filter((f) => f.createable === true);
+  // A user who may edit an object's records and create none sees no field of
+  // it as creatable: what an update may carry of it is what they may edit.
+  const editsAlone =
+    described.createable === false && !described.fields.some((f) => f.createable === true);
+  const sets = (field: DescribedField): boolean =>
+    field.createable === true || (editsAlone && field.updateable === true);
+  const writable = described.fields.filter(sets);
   const externalIds = described.fields.filter((f) => f.externalId === true);
   const saysKeys = described.fields.some((f) => typeof f.idLookup === 'boolean');
   const saysEdits = described.fields.some((f) => typeof f.updateable === 'boolean');
@@ -241,7 +251,7 @@ export function targetWriteFieldsOf(described: {
     ...(described.name === ACCOUNT
       ? { personAccounts: described.fields.some((f) => f.name === PERSON_CONTACT_FIELD) }
       : {}),
-    fields: described.fields.map(fieldInfoOf),
+    fields: described.fields.map((field) => fieldInfoOf(field, sets(field))),
     ...(saysKeys
       ? {
           upsertKeys: new Set(
@@ -410,6 +420,14 @@ export function targetRefusalMessage(
         `The target org did not describe ${objectApiName}${detail ? ` (${detail})` : ''}, so ` +
         'what it takes could not be told and none of its records were sent.'
       );
+    case 'noFieldToSet':
+      return (
+        `The target org's describe of ${objectApiName} names no field the user the run writes ` +
+        'as may set on a record it creates, so which of its fields hold an email address, a ' +
+        'phone number or a personal value could not be told. Give that user the right to create ' +
+        'the object there and Edit access to its fields, or leave it out of the run. None of ' +
+        'its records were sent.'
+      );
     case 'notAKey':
       return (
         `The upsert of ${objectApiName} matches on ${detail ?? 'a field'}, which the target org ` +
@@ -509,6 +527,13 @@ export function withFieldsOfItsQuery(
  * the objects before it were written, and a simulation counted them written.
  * A delete is not refused here: it sends ids alone.
  *
+ * Nor could a run write an object whose describe names no field the user may
+ * set: it read that as "could not say" too, and every row went as it was
+ * read, the email addresses and the phone numbers in it reachable, the values
+ * an anonymization replaces as they stand in the source. What a row holds is
+ * told from the describe, and a field it does not name is a field nobody knows
+ * the type of.
+ *
  * An object matched on fields (`SyncObjectConfig.matchKey`) is refused, the
  * field named with why, when one of them is not a field the target can find
  * a record by as the run writes it (`matchKeyFieldsOf`): before any read,
@@ -549,7 +574,9 @@ export async function targetAccessOf(
       ? 'notCreateable'
       : edits && target.objectUpdateable === false
         ? 'notUpdateable'
-        : undefined;
+        : (creates || edits) && target.creatable.size === 0
+          ? 'noFieldToSet'
+          : undefined;
   if (why) return { refused: { why, message: targetRefusalMessage(objectApiName, why) }, target };
   if (
     matchKey &&

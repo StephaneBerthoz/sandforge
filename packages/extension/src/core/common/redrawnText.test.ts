@@ -64,7 +64,7 @@ describe('redrawn', () => {
     expect(redrawn('Юля 🎉', counting())).toMatch(/^[А-Я][а-я]{2} 🎉$/);
     const rare = redrawn('𠮷野', counting());
     expect(rare).toMatch(/^\p{Script=Han}{2}$/u);
-    expect(rare.isWellFormed()).toBe(true);
+    expect(rare).not.toMatch(/\p{Cs}/u);
   });
 
   it('never writes more than it read', () => {

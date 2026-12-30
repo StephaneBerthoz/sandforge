@@ -4,6 +4,7 @@ import type { PiiInventoryObjectScan } from '@sandforge/shared';
 
 import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
 import { orgError } from '../../test/memoryRemovalOrg.js';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingPage, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { inventoryPersonalData, SAMPLE_FIELDS_PER_QUERY } from './PersonalDataInventory.js';
@@ -296,6 +297,20 @@ describe('inventoryPersonalData', () => {
       message: 'INVALID_TYPE: sObject type is not supported.',
     });
     expect(result.objects[1].status).toBe('scanned');
+  });
+
+  it('fails an object the org describes without a field, never said to hold nothing personal', async () => {
+    const query = vi.fn(async () => ({ totalSize: 0, records: [] }));
+    const result = await inventoryPersonalData(
+      { describe: async () => ({ ...contactDescribe, fields: [] }), query },
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Contact'] },
+    );
+
+    expect(result.objects).toEqual([
+      { status: 'failed', objectApiName: 'Contact', message: describesNoField('Contact') },
+    ]);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('hands back counts, never a value it read', async () => {

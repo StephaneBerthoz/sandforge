@@ -499,9 +499,7 @@ export class DataSync {
         if (run) noteInRun(config, refused, run);
         return { outcomes: refused, notes: [], currencies: [], lookupsLeftOut: [] };
       }
-      // An empty creatable set means the describe could not say, not that
-      // the object takes no field: filtering on it would send an empty
-      // record to every row.
+      // A delete's alone may name no field to set: it sends ids.
       if ('target' in access && access.target.creatable.size > 0) target = access.target;
     }
 

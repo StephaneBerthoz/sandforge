@@ -1569,6 +1569,9 @@ const UNWRITABLE_WHY: Record<SyncUnwritableReason, (org: string, key?: string) =
   notCreateable: (org) => `the user the run writes as may not create its records in ${org}`,
   notUpdateable: (org) => `the user the run writes as may not edit its records in ${org}`,
   unread: (org) => `${org} did not describe it, so what it takes could not be told`,
+  noFieldToSet: (org) =>
+    `the describe ${org} gives of it names no field the user the run writes as may set, so ` +
+    'which of its fields hold an email address, a phone number or a personal value could not be told',
   notAKey: (org, key) =>
     `its upsert matches on ${key ?? 'a field'}, neither an External ID nor an idLookup field in ${org}`,
   notAMatchKey: (org, key) =>

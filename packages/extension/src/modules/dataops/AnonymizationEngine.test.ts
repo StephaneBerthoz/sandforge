@@ -665,7 +665,7 @@ describe('AnonymizationEngine', () => {
           expect(engine.applyRule(value, rule)).toBe(shuffled);
         }
         expect(engine.applyRule('--', rule)).toBe('--');
-        expect(String(engine.applyRule('𠮷野家', rule)).isWellFormed()).toBe(true);
+        expect(engine.applyRule('𠮷野家', rule)).not.toMatch(/\p{Cs}/u);
       }
     });
 

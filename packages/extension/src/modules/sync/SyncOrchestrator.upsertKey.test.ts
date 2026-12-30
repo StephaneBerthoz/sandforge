@@ -52,12 +52,16 @@ const FIELDS: Readonly<Record<string, typeof ACCOUNT_FIELDS>> = {
   Contact: CONTACT_FIELDS,
 };
 
+/** The describe of an object, asked in any case, as an org answers it. */
 const describeTarget = async (objectApiName: string) =>
   targetWriteFieldsOf({
     name: objectApiName,
     createable: true,
     updateable: true,
-    fields: FIELDS[objectApiName] ?? [],
+    fields:
+      Object.entries(FIELDS).find(
+        ([name]) => name.toLowerCase() === objectApiName.toLowerCase(),
+      )?.[1] ?? [],
   });
 
 /** Upserts as the org answers them: a key the describe does not give refuses every record. */

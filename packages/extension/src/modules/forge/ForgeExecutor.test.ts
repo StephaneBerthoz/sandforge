@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { ForgeExecutor, ForgeAbortedError } from './ForgeExecutor.js';
 import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
@@ -155,6 +156,68 @@ describe('ForgeExecutor', () => {
       const summary = await executor.execute(graph, 'src', 'tgt', onProgress);
 
       expect(summary.truncatedObjects).toEqual([]);
+    });
+
+    it('writes none of an object the source does not describe, or describes without a field, and says why', async () => {
+      for (const [answer, said] of [
+        [async () => [], describesNoField('Contact', 'source org')],
+        [
+          async () => {
+            throw new Error('socket hang up');
+          },
+          'socket hang up',
+        ],
+      ] as const) {
+        vi.mocked(deps.insertRecords).mockClear();
+        vi.mocked(deps.queryRecords).mockClear();
+        vi.mocked(deps.describeFields).mockImplementation(async (orgId, objectName) =>
+          orgId === 'src' && objectName === 'Contact' ? answer() : DEFAULT_FIELDS,
+        );
+        const graph = makeGraph([makeNode('Account'), makeNode('Contact')]);
+
+        const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', onProgress);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls.map(([, object]) => object)).toEqual([
+          'Account',
+        ]);
+        const read = vi.mocked(deps.queryRecords).mock.calls.map(([, soql]) => soql);
+        expect(read).toContain('SELECT Id, Name FROM Account');
+        expect(read.filter((soql) => soql.includes('FROM Contact'))).toEqual([]);
+        const errors = summary.errors.filter((e) => e.objectApiName === 'Contact');
+        expect(errors.flatMap((e) => e.samples.flatMap((s) => s.messages))).toContain(said);
+        expect(finishedRunStatus(summary)).toBe('partial');
+      }
+    });
+
+    it('makes the addresses and the numbers of an object unreachable by its source describe when the target does not describe it', async () => {
+      const fields: FieldInfo[] = [
+        { name: 'Id', queryable: true, createable: false, isReference: false, type: 'id' },
+        { name: 'Email', queryable: true, createable: true, isReference: false, type: 'email' },
+      ];
+      vi.mocked(deps.queryRecords).mockResolvedValue([
+        { Id: '003OLD1', Email: 'ilse@quorvath.example' },
+      ]);
+      for (const answer of [
+        async (): Promise<FieldInfo[]> => {
+          throw new Error('socket hang up');
+        },
+        async (): Promise<FieldInfo[]> => [],
+      ]) {
+        vi.mocked(deps.insertRecords).mockClear();
+        vi.mocked(deps.describeFields).mockImplementation(async (orgId) =>
+          orgId === 'src' ? fields : answer(),
+        );
+
+        await new ForgeExecutor(deps).execute(
+          makeGraph([makeNode('Contact')]),
+          'src',
+          'tgt',
+          onProgress,
+        );
+
+        const sent = vi.mocked(deps.insertRecords).mock.calls.flatMap(([, , records]) => records);
+        expect(sent).toEqual([{ Email: 'ilse@quorvath.example.invalid' }]);
+      }
     });
 
     it('should insert only createable fields into target org', async () => {
@@ -13927,6 +13990,7 @@ describe('ForgeExecutor', () => {
             nillable: false,
           },
         ],
+        Brochure__c: [idField, { ...idField, name: 'Name', createable: true }],
       };
       deps.describeFields = vi.fn(async (_org: string, object: string) => fields[object] ?? []);
       deps.queryRecords = vi.fn(async (_org: string, soql: string) =>
