@@ -479,7 +479,11 @@ Before execution, the Review step shows:
   clear; manual holds the change under Conflicts, below the panel, to be
   decided field by field or all at once; a held deletion is decided whole,
   **Delete it in the target** -- armed by typing the target org's name -- or
-  **Keep it in the target**. Once a later change of the same
+  **Keep it in the target**. An edit made after that reading, in the seconds
+  before the write -- longer for a burst sent in several calls --, is not seen,
+  and the write goes over it, whatever the strategy: the value it gave is kept
+  right before the write, and the removal of the session gives it back. Once a
+  later change of the same
   record has been written, a held one is written without the fields that
   change carries, as it would put older values over them, and a notification
   names them; with no other field left, or the record deleted since, it can
