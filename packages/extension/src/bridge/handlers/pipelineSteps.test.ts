@@ -5,9 +5,11 @@ import type {
   PipelineStep,
   PipelineStepType,
   SyncExecutionResult,
+  SyncFieldsSince,
   SyncFullReadReason,
   SyncObjectResult,
 } from '@sandforge/shared';
+import { stepPieces } from '@sandforge/shared';
 import { ApprovalGate } from '../../modules/automation/ApprovalGate.js';
 import { StepCancelledError, StepExecutor } from '../../modules/automation/StepExecutor.js';
 import type { StepContext } from '../../modules/automation/StepExecutor.js';
@@ -883,6 +885,47 @@ describe('registerPipelineSteps', () => {
           expect.stringMatching(
             /^texts of Case that may say a name of Contact are not written since 2026-03-01T.*Run full next time/,
           ),
+        ]);
+      }
+    });
+
+    it('names, of a run and of its dry run, the fields that came since an object was last read whole', () => {
+      const read = (objectApiName: string, fieldsSince: SyncFieldsSince) => ({
+        objectApiName,
+        delta: {
+          read: 'delta' as const,
+          changed: 0,
+          deletionsChecked: false,
+          deleted: 0,
+          deleteFailed: 0,
+          fieldsSince,
+        },
+      });
+      const objects = [
+        read('Account', { fields: ['Region__c', 'Tier__c'], records: 412 }),
+        read('Contact', { fields: ['Notes__c'] }),
+      ];
+      // The step ended in success, and said nothing of the values its target lacks.
+      for (const ran of [true, false]) {
+        const words = deltaReadWords(objects, ran);
+        expect(words).toEqual([
+          "Account, Contact read from the last run's watermark",
+          expect.stringMatching(
+            /^the run writes Region__c, Tier__c of Account, .*: 412 records not changed since hold a value there that no delta run writes: .*Run full next time/,
+          ),
+          expect.stringMatching(
+            /^the run writes Notes__c of Contact, .*: records not changed since may hold a value there/,
+          ),
+        ]);
+        // Each a sentence the Automation page says in its own language.
+        expect(
+          stepPieces(words.join('; ')).pieces.map(({ said }) =>
+            typeof said === 'string' ? said : said.map(({ key }) => key),
+          ),
+        ).toEqual([
+          ['stepWords.sync.fromWatermark'],
+          ['stepWords.sync.fieldsSince'],
+          ['stepWords.sync.fieldsSinceUncounted'],
         ]);
       }
     });

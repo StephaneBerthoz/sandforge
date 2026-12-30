@@ -538,6 +538,14 @@ const STEP_WORDINGS: readonly Wording[] = [
     'texts of {{names}} that may say a name of {{others}} are not written since {{until}}, as these names could not be read, and a delta run reads only what changed: give the user read access to {{_}}, to their fields and to their records, then have the texts written by a full run: "Run full next time" beside the configuration, or its mode set to full',
   ),
   wording(
+    'stepWords.sync.fieldsSince',
+    'the run writes {{others}} of {{names}}, which it did not when it last read that object in full: {{number}} [record|records] not changed since [holds|hold] a value there that no delta run writes: have it written by a full run, "Run full next time" beside the configuration, or its mode set to full',
+  ),
+  wording(
+    'stepWords.sync.fieldsSinceUncounted',
+    'the run writes {{others}} of {{names}}, which it did not when it last read that object in full: records not changed since may hold a value there that no delta run writes: have it written by a full run, "Run full next time" beside the configuration, or its mode set to full',
+  ),
+  wording(
     'stepWords.sync.copiedAsHeld',
     'personal data copied as the source holds it, but for emails and phone numbers unless kept: its configuration says anonymize: false, which sandforge.anonymization.mode does not change',
   ),

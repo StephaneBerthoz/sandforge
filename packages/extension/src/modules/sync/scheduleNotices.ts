@@ -10,6 +10,7 @@ const NOTICES = {
   SYNC_SCHEDULE_NAMES_UNREAD: ['warning', 'Sync schedule did not read every name'],
   SYNC_SCHEDULE_COMPLETED: ['success', 'Sync schedule completed'],
   SYNC_SCHEDULE_TEXTS_OWED: ['warning', 'Sync schedule completed, with texts still not written'],
+  SYNC_SCHEDULE_FIELDS_SINCE: ['warning', 'Sync schedule completed, with values still not written'],
 } as const satisfies Record<string, readonly [ScheduleNotice['level'], string]>;
 
 /** The code of what a schedule tells. */

@@ -10,7 +10,7 @@
  * came since, and says it, until a run reads the object whole.
  */
 
-import type { SyncFieldsSince, SyncObjectConfig } from '@sandforge/shared';
+import type { SyncDeltaOutcome, SyncFieldsSince, SyncObjectConfig } from '@sandforge/shared';
 import { MOVES_ITS_SOURCE, sentFromSource } from './FieldMapping.js';
 import { assertSoqlDateTime } from './SyncDelta.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
@@ -115,4 +115,29 @@ export async function fieldsSinceWhole(
     fields,
     ...(records !== undefined && records > 0 && uncounted.length === 0 ? { records } : {}),
   };
+}
+
+/**
+ * The fields that came since, of a run or of its simulation, in a sentence an
+ * object with what writes their values: for a surface that shows no more of a
+ * run than its outcome, a schedule or a pipeline step.
+ */
+export function fieldsSinceSaid(
+  objects: ReadonlyArray<{ objectApiName: string; delta?: SyncDeltaOutcome }>,
+): string[] {
+  return objects.flatMap(({ objectApiName, delta }) => {
+    if (!delta?.fieldsSince) return [];
+    const { fields, records } = delta.fieldsSince;
+    const hold =
+      records === undefined
+        ? 'records not changed since may hold'
+        : `${records} ${records === 1 ? 'record' : 'records'} not changed since ` +
+          (records === 1 ? 'holds' : 'hold');
+    return [
+      `the run writes ${fields.join(', ')} of ${objectApiName}, which it did not when it last ` +
+        `read that object in full: ${hold} a value there that no delta run writes: have it ` +
+        'written by a full run, "Run full next time" beside the configuration, or its mode set ' +
+        'to full',
+    ];
+  });
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FieldMapping } from '@sandforge/shared';
+import type { FieldMapping, SyncDeltaOutcome, SyncFieldsSince } from '@sandforge/shared';
 
-import { fieldsSent, fieldsSinceWhole, type SourceField } from './fieldsSince.js';
+import { fieldsSent, fieldsSinceSaid, fieldsSinceWhole, type SourceField } from './fieldsSince.js';
 
 const SINCE = '2026-10-13T08:55:00Z';
 const PLAIN = { fieldMappings: [] as FieldMapping[], excludedFields: [] as string[] };
@@ -84,5 +84,36 @@ describe('fieldsSinceWhole', () => {
     expect(await fieldsSinceWhole(PLAIN, [], ['Type'], named('Type'), SINCE, failing)).toEqual({
       fields: ['Type'],
     });
+  });
+});
+
+describe('fieldsSinceSaid', () => {
+  const delta = (fieldsSince?: SyncFieldsSince): SyncDeltaOutcome => ({
+    read: 'delta',
+    changed: 0,
+    deletionsChecked: false,
+    deleted: 0,
+    deleteFailed: 0,
+    ...(fieldsSince ? { fieldsSince } : {}),
+  });
+
+  it('says of each object its fields, how many records hold one, and what writes them', () => {
+    expect(
+      fieldsSinceSaid([
+        { objectApiName: 'Account', delta: delta({ fields: ['Region__c', 'Vip__c'], records: 2 }) },
+        { objectApiName: 'Case', delta: delta({ fields: ['Notes__c'] }) },
+        { objectApiName: 'Contact', delta: delta() },
+        { objectApiName: 'Lead' },
+      ]),
+    ).toEqual([
+      'the run writes Region__c, Vip__c of Account, which it did not when it last read that ' +
+        'object in full: 2 records not changed since hold a value there that no delta run writes: ' +
+        'have it written by a full run, "Run full next time" beside the configuration, or its ' +
+        'mode set to full',
+      'the run writes Notes__c of Case, which it did not when it last read that object in full: ' +
+        'records not changed since may hold a value there that no delta run writes: have it ' +
+        'written by a full run, "Run full next time" beside the configuration, or its mode set ' +
+        'to full',
+    ]);
   });
 });

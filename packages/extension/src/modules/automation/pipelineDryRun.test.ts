@@ -732,6 +732,41 @@ describe('applyDryRun', () => {
     );
   });
 
+  it('names, in a Sync step, the field that came since its object was last read whole', async () => {
+    const flows = runners({
+      simulateSync: vi.fn(async () =>
+        simulation({
+          objects: [
+            {
+              ...simulation().objects[0],
+              read: 0,
+              insert: 0,
+              update: 0,
+              delta: {
+                read: 'delta',
+                since: '2026-11-13T02:00:00.000Z',
+                changed: 0,
+                deletionsChecked: false,
+                deleted: 0,
+                deleteFailed: 0,
+                fieldsSince: { fields: ['Region__c'], records: 1 },
+              },
+            },
+          ],
+          cutAtReadCap: undefined,
+        }),
+      ),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    expect(said(run)['Copy'].text).toContain(
+      "Account read from the last run's watermark; the run writes Region__c of Account, which it " +
+        'did not when it last read that object in full: 1 record not changed since holds a value ' +
+        'there that no delta run writes',
+    );
+  });
+
   it("fails a Seed step whose records do not fit the org's data storage, in its run's words, and the run with it", async () => {
     // A seed of 3 000 accounts into a Developer Edition with 5 MB left, which
     // its run alone refused.

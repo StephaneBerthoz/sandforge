@@ -154,6 +154,10 @@ export const NOTIFICATION_CODE_KEYS: Readonly<
     why: 'common.scheduleToasts.why',
     title: 'common.scheduleToasts.failedTitle',
   },
+  SYNC_SCHEDULE_FIELDS_SINCE: {
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.fieldsSinceTitle',
+  },
   SYNC_SCHEDULE_NAMES_UNREAD: {
     why: 'common.scheduleToasts.why',
     title: 'common.scheduleToasts.namesUnreadTitle',

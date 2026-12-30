@@ -56,6 +56,20 @@ describe('what a step says, in the interface language', () => {
     );
   });
 
+  it('names the field a Sync step writes that came since its object was last read whole', () => {
+    const said = plain(
+      inFrench(
+        'Synced "Accounts to dev" into dev: 0 records written, 0 failed and 0 skipped of 0 read; ' +
+          "Account read from the last run's watermark; the run writes Region__c, Tier__c of " +
+          'Account, which it did not when it last read that object in full: 412 records not ' +
+          'changed since hold a value there that no delta run writes: have it written by a full ' +
+          'run, "Run full next time" beside the configuration, or its mode set to full.',
+      ),
+    );
+    expect(said).toContain("l'exécution écrit Region__c, Tier__c de Account, ce qu'elle ne");
+    expect(said).toMatch(/n'écrit : 412\. Lancez la configuration en complet pour les copier\.$/);
+  });
+
   it('says why a Rewind step was refused, and what lifts it', () => {
     const said = plain(
       inFrench(

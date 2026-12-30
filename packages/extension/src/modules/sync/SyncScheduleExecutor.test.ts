@@ -869,6 +869,65 @@ describe('SyncScheduleExecutor', () => {
       ]);
     });
 
+    it.each([
+      ['success', 'warning', 'SYNC_SCHEDULE_FIELDS_SINCE', 'Daily Account Sync: the run writes'],
+      ['partial', 'warning', 'SYNC_SCHEDULE_WITH_ERRORS', 'refused: a rule; the run writes'],
+    ] as const)(
+      'names the field a run in %s writes that came since its object was last read whole',
+      async (status, level, code, message) => {
+        const entry = createScheduleEntry({
+          notifyOnComplete: true,
+          notifyOnFailure: false,
+          nextRunAt: '2026-03-27T09:00:00.000Z',
+        });
+        const run: SyncExecutionResult = { ...createSuccessResult(), status };
+        run.objectResults = [
+          {
+            objectApiName: 'Case',
+            operation: 'upsert',
+            processed: 0,
+            success: 0,
+            failed: 0,
+            skipped: 0,
+            conflictCount: 0,
+            errors: status === 'partial' ? ['refused: a rule'] : [],
+            delta: {
+              read: 'delta',
+              changed: 0,
+              deletionsChecked: false,
+              deleted: 0,
+              deleteFailed: 0,
+              fieldsSince: { fields: ['Region__c'], records: 3 },
+            },
+          },
+        ];
+        deps = createMockDeps({
+          // Partial mock: SyncScheduleStore's private configStore ctor member can't be structurally mocked
+          scheduleStore: {
+            loadAll: vi.fn(() => [entry]),
+            save: vi.fn(),
+            load: vi.fn(),
+            delete: vi.fn(() => true),
+            list: vi.fn(() => [entry]),
+          } as unknown as SyncScheduleStore,
+          onExecute: vi.fn(async () => run),
+        });
+        executor = new SyncScheduleExecutor(deps);
+        executor.start();
+
+        await executor.tick();
+
+        const [, told] = vi.mocked(deps.notificationCenter.notify).mock.calls;
+        expect(told).toEqual([
+          level,
+          expect.any(String),
+          expect.stringContaining(`${message} Region__c of Case`),
+          expect.objectContaining({ code }),
+        ]);
+        expect(told?.[2]).toContain('3 records not changed since hold a value there');
+      },
+    );
+
     it('announces a run whose read of an object the bound cut as one that copied part, not as one whose records failed', async () => {
       // Partial for the cut alone, it was announced "completed with errors:
       // some records failed", of a run the target refused nothing.

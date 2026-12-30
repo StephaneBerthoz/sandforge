@@ -8,6 +8,7 @@ import type { SyncScheduleStore } from './SyncScheduleStore.js';
 import { memoryTriggerClaims, type TriggerClaims } from '../automation/TriggerClaims.js';
 import { runReadCutSaid } from './syncReadCap.js';
 import { namesNotReadSaid } from '../dataops/namesInTexts.js';
+import { fieldsSinceSaid } from './fieldsSince.js';
 import { textsOwedSaid } from './textsOwed.js';
 import { scheduleNotice, type ScheduleNotice } from './scheduleNotices.js';
 import { SYNC_ALREADY_RUNNING } from './syncRunLock.js';
@@ -341,11 +342,12 @@ export class SyncScheduleExecutor {
           const firstError = result.objectResults.flatMap((o) => o.errors)[0];
           const cut = runReadCutSaid(result);
           const names = namesNotReadSaid(result);
-          const said = [firstError, cut, names, textsOwedSaid(result.objectResults)].filter(
+          const why = [firstError, cut, names, textsOwedSaid(result.objectResults)].filter(
             (part) => part !== undefined,
           );
+          const said = [...why, ...fieldsSinceSaid(result.objectResults)];
           this.tell(
-            firstError !== undefined || said.length === 0
+            firstError !== undefined || why.length === 0
               ? 'SYNC_SCHEDULE_WITH_ERRORS'
               : cut !== undefined
                 ? 'SYNC_SCHEDULE_PART_COPIED'
@@ -355,13 +357,19 @@ export class SyncScheduleExecutor {
             { instead: 'some records failed; its entry in the sync history has the details.' },
           );
         } else if (schedule.notifyOnComplete) {
-          // A run that read past texts an earlier one left out wrote all it
-          // was to, and the target still lacks them.
+          // A run that read past texts an earlier one left out, or past values
+          // of a field that came since, wrote all it was to, and the target
+          // still lacks them.
           const owed = textsOwedSaid(result.objectResults);
+          const fields = fieldsSinceSaid(result.objectResults);
           this.tell(
-            owed === undefined ? 'SYNC_SCHEDULE_COMPLETED' : 'SYNC_SCHEDULE_TEXTS_OWED',
+            owed !== undefined
+              ? 'SYNC_SCHEDULE_TEXTS_OWED'
+              : fields.length > 0
+                ? 'SYNC_SCHEDULE_FIELDS_SINCE'
+                : 'SYNC_SCHEDULE_COMPLETED',
             schedule.name,
-            saidOf(owed),
+            [...saidOf(owed), ...fields],
           );
         }
       } catch (err: unknown) {
