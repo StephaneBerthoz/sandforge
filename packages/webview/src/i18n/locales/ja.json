@@ -285,6 +285,7 @@
       "left_other": "{{formatted}} 件は元の値のままです（{{objects}}）。",
       "butForAField_other": "うち {{formatted}} 件は一部の項目を除いてマスクされています。",
       "textsAlone_other": "そのうち {{formatted}} 件はテキストがすでに墨消しされ、ほかの値は元のままです。",
+      "mayBeMasked_other": "ただし、そのうち {{formatted}} 件はすでにマスクされている可能性があります。更新の応答が失われたためです。",
       "duplicatesUnread": "その間に組織の重複ルールが書き込んだものは読み取れませんでした。組織に残ります。",
       "duplicateSets_other": "その間に組織の重複ルールが重複レコードセットを {{formatted}} 件書き込みました。組織に残ります。",
       "duplicateItems_other": "その間に組織の重複ルールが重複レコードセットに項目を {{formatted}} 件追加しました。組織に残ります。",

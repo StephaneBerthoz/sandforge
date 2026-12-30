@@ -305,6 +305,8 @@
       "butForAField_other": "{{formatted}} de ellos están enmascarados salvo un campo.",
       "textsAlone_one": "{{formatted}} de ellos ya tiene su texto censurado, y sus demás valores como estaban.",
       "textsAlone_other": "{{formatted}} de ellos ya tienen su texto censurado, y sus demás valores como estaban.",
+      "mayBeMasked_one": "{{formatted}} de ellos puede estar enmascarado de todos modos: se perdió la respuesta a su actualización.",
+      "mayBeMasked_other": "{{formatted}} de ellos pueden estar enmascarados de todos modos: se perdió la respuesta a su actualización.",
       "duplicatesUnread": "No se pudo leer lo que escribieron entretanto las reglas de duplicados de la org: queda en ella.",
       "duplicateSets_one": "Las reglas de duplicados de la org escribieron entretanto {{formatted}} conjunto de registros duplicados: queda en ella.",
       "duplicateSets_other": "Las reglas de duplicados de la org escribieron entretanto {{formatted}} conjuntos de registros duplicados: quedan en ella.",

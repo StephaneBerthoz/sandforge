@@ -72,6 +72,7 @@ describe('maskingStoppedOf', () => {
       masked: 203,
       nothingToMask: 1,
       left: [{ objectApiName: 'Lead', records: 630 }],
+      mayBeMasked: 200,
       resume: { id: 'run-1', savedAt: '2026-12-28T10:00:00.000Z' },
     });
   });
@@ -170,7 +171,8 @@ describe('maskingStoppedSentence', () => {
   it('counts for the command line the records masked apart from those that held nothing to mask', () => {
     expect(maskingStoppedSentence('INVALID_SESSION_ID: Session expired or invalid', [LEADS])).toBe(
       'INVALID_SESSION_ID: Session expired or invalid — 200 masked (1 more held nothing to mask) ' +
-        'before it stopped; 630 still hold their original values (Lead 630).',
+        'before it stopped; 630 still hold their original values (Lead 630). 200 of them may be ' +
+        'masked all the same: the answer to their update was lost.',
     );
   });
 });
@@ -211,6 +213,14 @@ describe('maskingEndedShortOf', () => {
       nothingToMask: 1,
       left: [{ objectApiName: 'Lead', records: 2 }],
       refusal: { objectApiName: 'Lead', said: 'Company is required' },
+    });
+  });
+
+  it('says apart the refused records that may be masked, someone having changed them since', () => {
+    const [lead] = RESUMED;
+    expect(maskingEndedShortOf(RESULT, [{ ...lead, mayBeMasked: 1 }], 'DevSandbox')).toMatchObject({
+      left: [{ objectApiName: 'Lead', records: 2 }],
+      mayBeMasked: 1,
     });
   });
 

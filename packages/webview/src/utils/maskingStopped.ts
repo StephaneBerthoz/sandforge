@@ -10,7 +10,7 @@ const quoted = (said: string | undefined): string => (said ?? '').trim().replace
 
 /** What a masking did and left, records masked and records with nothing to mask counted apart. */
 function countsWords(counts: MaskingCounts, t: Translate): string[] {
-  const { masked, nothingToMask, left, butForAField = 0, textsAlone = 0 } = counts;
+  const { masked, nothingToMask, left, butForAField = 0, textsAlone = 0, mayBeMasked = 0 } = counts;
   const kept = left.reduce((sum, o) => sum + o.records, 0);
   return [
     t('common.masking.masked', { count: masked, formatted: formatNumber(masked) }),
@@ -47,6 +47,14 @@ function countsWords(counts: MaskingCounts, t: Translate): string[] {
           t('common.masking.textsAlone', {
             count: textsAlone,
             formatted: formatNumber(textsAlone),
+          }),
+        ]
+      : []),
+    ...(mayBeMasked > 0
+      ? [
+          t('common.masking.mayBeMasked', {
+            count: mayBeMasked,
+            formatted: formatNumber(mayBeMasked),
           }),
         ]
       : []),

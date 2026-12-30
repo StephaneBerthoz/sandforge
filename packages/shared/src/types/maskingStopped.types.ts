@@ -15,6 +15,11 @@ export interface MaskingCounts {
   butForAField?: number;
   /** Of those, the records a text of which was redacted, before the org refused the rest or gave no answer. */
   textsAlone?: number;
+  /**
+   * Of those, the records that may be masked all the same: the answer to their
+   * update was lost. Absent when none.
+   */
+  mayBeMasked?: number;
   /** The org did not say what its duplicate rules wrote meanwhile, which stays. */
   duplicatesUnread?: true;
 }

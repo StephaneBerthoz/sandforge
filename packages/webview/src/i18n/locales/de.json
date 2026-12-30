@@ -305,6 +305,8 @@
       "butForAField_other": "{{formatted}} davon sind bis auf ein Feld maskiert.",
       "textsAlone_one": "Bei {{formatted}} davon ist der Text bereits geschwärzt, die übrigen Werte sind unverändert.",
       "textsAlone_other": "Bei {{formatted}} davon ist der Text bereits geschwärzt, die übrigen Werte sind unverändert.",
+      "mayBeMasked_one": "{{formatted}} davon ist vielleicht trotzdem maskiert: Die Antwort auf seine Aktualisierung ging verloren.",
+      "mayBeMasked_other": "{{formatted}} davon sind vielleicht trotzdem maskiert: Die Antwort auf ihre Aktualisierung ging verloren.",
       "duplicatesUnread": "Was die Duplikatsregeln der Org währenddessen geschrieben haben, konnte nicht gelesen werden: Es bleibt dort.",
       "duplicateSets_one": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Gruppe doppelter Datensätze geschrieben: Sie bleibt dort.",
       "duplicateSets_other": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Gruppen doppelter Datensätze geschrieben: Sie bleiben dort.",

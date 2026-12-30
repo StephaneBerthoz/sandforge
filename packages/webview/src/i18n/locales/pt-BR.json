@@ -305,6 +305,8 @@
       "butForAField_other": "{{formatted}} deles estão mascarados, exceto em um campo.",
       "textsAlone_one": "{{formatted}} deles já tem o texto censurado, e os outros valores como estavam.",
       "textsAlone_other": "{{formatted}} deles já têm o texto censurado, e os outros valores como estavam.",
+      "mayBeMasked_one": "{{formatted}} deles pode estar mascarado mesmo assim: a resposta à atualização dele se perdeu.",
+      "mayBeMasked_other": "{{formatted}} deles podem estar mascarados mesmo assim: a resposta à atualização deles se perdeu.",
       "duplicatesUnread": "Não foi possível ler o que as regras de duplicidade da org gravaram nesse meio-tempo: isso permanece nela.",
       "duplicateSets_one": "As regras de duplicidade da org gravaram nesse meio-tempo {{formatted}} conjunto de registros duplicados: ele permanece nela.",
       "duplicateSets_other": "As regras de duplicidade da org gravaram nesse meio-tempo {{formatted}} conjuntos de registros duplicados: eles permanecem nela.",

@@ -305,6 +305,8 @@
       "butForAField_other": "{{formatted}} of them are masked but for a field.",
       "textsAlone_one": "{{formatted}} of them has its text redacted already, its other values as they were.",
       "textsAlone_other": "{{formatted}} of them have their text redacted already, their other values as they were.",
+      "mayBeMasked_one": "{{formatted}} of them may be masked all the same: the answer to its update was lost.",
+      "mayBeMasked_other": "{{formatted}} of them may be masked all the same: the answer to their update was lost.",
       "duplicatesUnread": "What the org's duplicate rules wrote meanwhile could not be read: it stays.",
       "duplicateSets_one": "The org's duplicate rules wrote {{formatted}} duplicate record set meanwhile: it stays.",
       "duplicateSets_other": "The org's duplicate rules wrote {{formatted}} duplicate record sets meanwhile: they stay.",

@@ -764,7 +764,9 @@ mask:
   may be masked or not: the result says so, counts it among those refused, and
   names it (`mayBeMasked`, `mayBeMaskedIds`). A resume masks it, what they
   changed included, and once more what the first update had masked; a restore
-  gives it back its values
+  gives it back its values. The posts of its feed are counted with those of the
+  records it masked. A masking that stops says how many of the records it left
+  may be masked so, those of the call whose answer never came among them
 - **Duplicate rules.** A masking writes one kind of value over every record
   -- the same `preserve_format` address, names drawn alike -- and an org's
   active duplicate rules then match the masked records with each other. Before

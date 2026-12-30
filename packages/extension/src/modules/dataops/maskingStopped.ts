@@ -16,6 +16,7 @@ import { whyCallFailed } from '../../core/common/whyCallFailed.js';
 import { historyToDeleteOf, type MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import { alreadyMaskedOf } from './maskingResume.js';
 import {
+  answerLost,
   butForTheirTexts,
   holdingTextsAlone,
   keptAValue,
@@ -70,6 +71,7 @@ function resumeOf(stoppedAt: MaskingCheckpoint): MaskingStopped['resume'] {
 function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts {
   const butForAField = keptAValue(tallies);
   const textsAlone = holdingTextsAlone(tallies);
+  const mayBeMasked = answerLost(tallies);
   return {
     org,
     masked: maskedNow(tallies),
@@ -79,6 +81,7 @@ function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts 
       .map((t) => ({ objectApiName: t.objectApiName, records: notMasked(t) })),
     ...(butForAField > 0 ? { butForAField } : {}),
     ...(textsAlone > 0 ? { textsAlone } : {}),
+    ...(mayBeMasked > 0 ? { mayBeMasked } : {}),
   };
 }
 
@@ -98,10 +101,14 @@ export function maskingStoppedOf(
 
 /** The same in English, after the reason: what the command line prints. */
 export function maskingStoppedSentence(reason: string, tallies: readonly MaskingTally[]): string {
+  const unsure = answerLost(tallies);
   return (
     `${reason} — ${maskedWords(tallies)} before it stopped; ` +
     `${maskingTotals(tallies).recordsNotMasked} still hold their original values ` +
-    `(${leftByObject(tallies)})${butForTheirTexts(tallies)}.`
+    `(${leftByObject(tallies)})${butForTheirTexts(tallies)}.` +
+    (unsure > 0
+      ? ` ${unsure} of them may be masked all the same: the answer to their update was lost.`
+      : '')
   );
 }
 

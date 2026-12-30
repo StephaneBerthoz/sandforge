@@ -61,6 +61,17 @@ describe('maskingStoppedWords', () => {
     );
   });
 
+  it('says of the records left how many may be masked, the answer to their update lost', async () => {
+    const stopped = { ...STOPPED, mayBeMasked: 200 };
+    expect(maskingStoppedWords({ maskingStopped: stopped }, t)).toContain(
+      '(Lead 630). 200 of them may be masked all the same: the answer to their update was lost.',
+    );
+    await i18n.changeLanguage('fr');
+    expect(maskingStoppedWords({ maskingStopped: { ...stopped, mayBeMasked: 1 } }, t)).toContain(
+      "(Lead 630). 1 d'entre eux est peut-être masqué tout de même : la réponse à sa mise à jour",
+    );
+  });
+
   it('quotes what the network or the org said, its full stop once, and offers no Resume of a run none was kept of', () => {
     const unkept = { ...STOPPED, resume: undefined };
     const refused = maskingStoppedWords(

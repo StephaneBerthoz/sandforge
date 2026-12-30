@@ -302,6 +302,11 @@ export function maskedWords(tallies: readonly MaskingTally[]): string {
   );
 }
 
+/** Of the rows left, those that may be masked all the same: the answer to their update was lost. */
+export function answerLost(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + t.unanswered + (t.mayBeMasked ?? 0), 0);
+}
+
 /** Of the rows the org took no update of, those that may be masked all the same. */
 function mayBeMasked(tallies: readonly MaskingTally[]): number {
   return tallies.reduce((sum, t) => sum + (t.mayBeMasked ?? 0), 0);

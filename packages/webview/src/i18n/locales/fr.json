@@ -305,6 +305,8 @@
       "butForAField_other": "{{formatted}} d'entre eux sont masqués, à un champ près.",
       "textsAlone_one": "{{formatted}} d'entre eux a déjà son texte caviardé, ses autres valeurs telles qu'elles étaient.",
       "textsAlone_other": "{{formatted}} d'entre eux ont déjà leur texte caviardé, leurs autres valeurs telles qu'elles étaient.",
+      "mayBeMasked_one": "{{formatted}} d'entre eux est peut-être masqué tout de même : la réponse à sa mise à jour s'est perdue.",
+      "mayBeMasked_other": "{{formatted}} d'entre eux sont peut-être masqués tout de même : la réponse à leur mise à jour s'est perdue.",
       "duplicatesUnread": "Ce que les règles de duplication de l'org ont écrit pendant ce temps n'a pas pu être lu : cela y reste.",
       "duplicateSets_one": "Les règles de duplication de l'org ont écrit {{formatted}} ensemble d'enregistrements en double pendant ce temps : il y reste.",
       "duplicateSets_other": "Les règles de duplication de l'org ont écrit {{formatted}} ensembles d'enregistrements en double pendant ce temps : ils y restent.",
