@@ -106,7 +106,7 @@
     "details": "Details",
     "optional": "Optional",
     "runStopping": "Stopping: the run ends before its next call to the org.",
-    "noWayBack": "This page cannot delete what this run creates: once it has ended, the In this org tab of Reports gives the command line that does. Try the run first on a scratch org or a sandbox you can refresh.",
+    "noWayBack": "This page cannot delete what this run creates. Once it has ended, its result gives the command line that does, and so does the In this org tab of Reports. Try the run first on a scratch org or a sandbox you can refresh.",
     "runCancelRefused": "Could not stop the run",
     "runCancelRefusedDetail": "The run is no longer in progress, or it was not started from this window.",
     "frozenSalt": {
@@ -6640,7 +6640,7 @@
       "step2": "Tick each object to copy, then click Next.",
       "step3": "On Review plan, read Total records and What the plan copies; Recognized personal fields masks most.",
       "step4": "Click Copy into, which names the target org, then follow each wave under Progress.",
-      "tip": "The Autopilot page cannot delete what a run wrote: try it on a scratch org or a sandbox you can refresh."
+      "tip": "The Autopilot page cannot delete what a run created: its result gives the command line that does. Try it on a scratch org or a sandbox you can refresh."
     },
     "frozen": {
       "step1": "On the Extract tab, fill in Root object and click Save configuration.",
@@ -11215,7 +11215,7 @@
         "costAtPreview": "Simulate says what it would hold and cost — records, API requests, time, space on this machine. The load takes it with no question of its own.",
         "refused": "A checkpoint refused, or that could not be taken, refuses the run: nothing is written. A retry or a resume takes none: it names the checkpoint of the run it takes up.",
         "notOffered": "Not offered: SandForge takes no checkpoint of {{org}}, which it does not know to be a sandbox, a scratch org or a Developer Edition.",
-        "wayBack": "This page cannot delete what this run writes: the checkpoint taken first is the way back.",
+        "wayBack": "This page cannot delete what this run creates. The checkpoint taken first is the way back to before it; once it has ended, its result also gives the command line that deletes only what it created.",
         "more": "What it leaves out and what it costs"
       },
       "estimate": {

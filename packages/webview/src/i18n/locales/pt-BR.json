@@ -106,7 +106,7 @@
     "details": "Detalhes",
     "optional": "Opcional",
     "runStopping": "Parando: a execução termina antes da próxima chamada à org.",
-    "noWayBack": "Esta página não pode excluir o que esta execução cria: quando ela terminar, a aba Nesta org de Relatórios mostra a linha de comando que o exclui. Teste primeiro a execução em uma scratch org ou em uma sandbox que você possa atualizar.",
+    "noWayBack": "Esta página não pode excluir o que esta execução cria. Quando ela terminar, o resultado mostra a linha de comando que o exclui, assim como a aba Nesta org de Relatórios. Teste primeiro a execução em uma scratch org ou em uma sandbox que você possa atualizar.",
     "runCancelRefused": "Não foi possível parar a execução",
     "runCancelRefusedDetail": "A execução não está mais em andamento ou não foi iniciada nesta janela.",
     "frozenSalt": {
@@ -6640,7 +6640,7 @@
       "step2": "Marque cada objeto a copiar e clique em Próximo.",
       "step3": "Na etapa Revisar plano, leia Total de registros e O que o plano copia; Campos pessoais reconhecidos é o que mais anonimiza.",
       "step4": "Clique em Copiar para, que nomeia a org de destino, e acompanhe cada onda em Progresso, no Painel de controle.",
-      "tip": "A página Autopilot não pode excluir o que uma execução gravou: teste-a em uma scratch org ou em uma sandbox que você possa atualizar."
+      "tip": "A página Autopilot não pode excluir o que uma execução criou: o resultado mostra a linha de comando que o exclui. Teste-a em uma scratch org ou em uma sandbox que você possa atualizar."
     },
     "frozen": {
       "step1": "Na aba Extrair, informe o Objeto raiz e clique em Salvar configuração.",
@@ -11215,7 +11215,7 @@
         "costAtPreview": "Simular diz o que ele conteria e custaria — registros, solicitações de API, tempo, espaço nesta máquina. A carga o cria sem perguntar.",
         "refused": "Um ponto de verificação recusado, ou que não pôde ser criado, recusa a execução: nada é gravado. Uma nova tentativa ou uma retomada não cria nenhum: ela nomeia o da execução que retoma.",
         "notOffered": "Não disponível: o SandForge não cria ponto de verificação de {{org}}, que ele não sabe se é uma sandbox, uma scratch org ou uma Developer Edition.",
-        "wayBack": "Esta página não pode excluir o que esta execução grava: o ponto de verificação criado primeiro é o caminho de volta.",
+        "wayBack": "Esta página não pode excluir o que esta execução cria. O ponto de verificação criado primeiro é o caminho de volta ao estado anterior; quando ela terminar, o resultado mostra também a linha de comando que exclui apenas o que ela criou.",
         "more": "O que deixa de fora e quanto custa"
       },
       "estimate": {

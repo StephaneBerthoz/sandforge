@@ -106,7 +106,7 @@
     "details": "Details",
     "optional": "Optional",
     "runStopping": "Wird gestoppt: Der Lauf endet vor seinem nächsten Aufruf an die Org.",
-    "noWayBack": "Diese Seite kann nicht löschen, was dieser Lauf erstellt: Sobald er beendet ist, zeigt der Tab „In dieser Org“ unter Berichte die Befehlszeile, die es löscht. Probieren Sie den Lauf zuerst in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
+    "noWayBack": "Diese Seite kann nicht löschen, was dieser Lauf erstellt. Sobald er beendet ist, zeigt sein Ergebnis die Befehlszeile, die es löscht, ebenso der Tab „In dieser Org“ unter Berichte. Probieren Sie den Lauf zuerst in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
     "runCancelRefused": "Lauf konnte nicht gestoppt werden",
     "runCancelRefusedDetail": "Der Lauf ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet.",
     "frozenSalt": {
@@ -6640,7 +6640,7 @@
       "step2": "Markieren Sie jedes Objekt, das kopiert werden soll, dann klicken Sie auf Weiter.",
       "step3": "Lesen Sie im Schritt „Plan überprüfen“ „Datensätze gesamt“ und „Was der Plan kopiert“; „Erkannte personenbezogene Felder“ anonymisiert am meisten.",
       "step4": "Klicken Sie auf „In … kopieren“, das die Ziel-Org nennt, und verfolgen Sie jede Welle unter Fortschritt in der Steuerung.",
-      "tip": "Die Seite Autopilot kann nicht löschen, was ein Lauf geschrieben hat: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
+      "tip": "Die Seite Autopilot kann nicht löschen, was ein Lauf erstellt hat: Sein Ergebnis zeigt die Befehlszeile, die es löscht. Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
     },
     "frozen": {
       "step1": "Geben Sie auf dem Tab Extrahieren das Stammobjekt ein und klicken Sie auf Konfiguration speichern.",
@@ -11215,7 +11215,7 @@
         "costAtPreview": "Simulieren sagt, was er halten und kosten würde — Datensätze, API-Anfragen, Zeit, Platz auf diesem Rechner. Der Ladevorgang erstellt ihn ohne eigene Frage.",
         "refused": "Ein abgelehnter oder nicht erstellbarer Prüfpunkt lehnt den Lauf ab: Es wird nichts geschrieben. Ein erneuter Versuch oder eine Fortsetzung erstellt keinen: Sie nennt den Prüfpunkt des Laufs, den sie fortsetzt.",
         "notOffered": "Nicht angeboten: SandForge erstellt keinen Prüfpunkt von {{org}}, da nicht bekannt ist, dass es eine Sandbox, eine Scratch-Org oder eine Developer Edition ist.",
-        "wayBack": "Diese Seite kann nicht löschen, was dieser Lauf schreibt: Der zuerst erstellte Prüfpunkt ist der Weg zurück.",
+        "wayBack": "Diese Seite kann nicht löschen, was dieser Lauf erstellt. Der zuerst erstellte Prüfpunkt ist der Weg zurück zum Stand davor; sobald der Lauf beendet ist, zeigt sein Ergebnis auch die Befehlszeile, die nur löscht, was er erstellt hat.",
         "more": "Was er auslässt und was er kostet"
       },
       "estimate": {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { savedConfigFolder } from '../audit/orgInventory.fixtures.js';
 import { configStoreToTell, configurationsRead } from './runConfigStore.js';
-import { LINE_RUN } from './SyncRunCreations.js';
+import { AUTOPILOT_RUN, LINE_RUN } from './SyncRunCreations.js';
 
 let dir: string;
 
@@ -52,10 +52,11 @@ describe('the folder the line of a run’s removal names for its configuration',
     expect(unread.mock.calls.map(([path]) => path)).toEqual([broken, gone]);
   });
 
-  it('is none for a run of no saved configuration', async () => {
-    const configStore = folder('store', 'lots');
-    expect(
-      await configStoreToTell({ configId: LINE_RUN, configStore }, configurationsRead()),
-    ).toEqual({});
-  });
+  it.each([LINE_RUN, AUTOPILOT_RUN])(
+    'is none for a run of no saved configuration: %s',
+    async (configId) => {
+      const configStore = folder('store', 'lots');
+      expect(await configStoreToTell({ configId, configStore }, configurationsRead())).toEqual({});
+    },
+  );
 });

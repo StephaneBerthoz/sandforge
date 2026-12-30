@@ -13,11 +13,10 @@ import {
   nodeRunJournal,
   type ForgeRunJournalHead,
 } from '../../src/modules/forge/ForgeRunJournal.js';
-import { AUTOPILOT_RUN } from '../../src/modules/autopilot/autopilotRuns.js';
 import { autopilotRunDropped } from '../../src/modules/autopilot/autopilotRunsDropped.js';
 import { droppedCleanupLine } from '../../src/modules/seed/seedRunsDropped.js';
 import { ORGANIZATION_ID } from '../../src/modules/sync/replacedOrgs.js';
-import type { SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
+import { AUTOPILOT_RUN, type SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
 import { commandOf, typedWord } from '../invocation.js';
 import { journalDirOf } from '../journalDir.js';
 import { OTHER_ORG, type RunRefusal } from '../runRefused.js';

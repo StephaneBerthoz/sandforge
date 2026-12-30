@@ -107,8 +107,9 @@ describe('the file an Autopilot run keeps, given to sandforge sync --remove', ()
     await main(['node', 'sandforge-sync.ts', '--remove', keeper.file, '--target', 'TGT', '--json']);
 
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 2 } });
-    // No saved configuration was run: none is asked the store of.
-    expect(stderr).not.toContain('saved configuration');
+    // It has neither saved configuration, store nor delta: told of them, whoever
+    // read it looked for a --store no Autopilot run was made with.
+    expect(stderr).not.toMatch(/configuration|--store|delta/);
     expect(org.all('Account')).toEqual([]);
     expect(org.all('Contact')).toEqual([]);
     const count = vi.fn(async (_object: string, ids: readonly string[]) => ids.length);

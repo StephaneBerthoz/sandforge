@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { SyncConfigStore } from './SyncConfigStore.js';
-import { LINE_RUN, type SyncRunKept } from './SyncRunCreations.js';
+import { savedConfigurationOf, type SyncRunKept } from './SyncRunCreations.js';
 
 /** The saved configurations of a folder, read once however many runs name it. */
 export type Configurations = (dir: string) => Promise<SyncConfigStore | undefined>;
@@ -72,7 +72,7 @@ export async function configStoreToTell(
   run: Pick<SyncRunKept, 'configId' | 'configStore'>,
   configurations: Configurations,
 ): Promise<{ store?: string; untold?: true }> {
-  if (run.configId === LINE_RUN) return {};
+  if (savedConfigurationOf(run) === undefined) return {};
   const saved = run.configStore !== undefined ? await configurations(run.configStore) : undefined;
   if (run.configStore === undefined || saved === undefined) return { untold: true };
   return saved.isSaved(run.configId) ? { store: run.configStore } : {};

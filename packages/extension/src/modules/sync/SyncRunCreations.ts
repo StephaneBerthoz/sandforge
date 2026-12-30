@@ -112,6 +112,18 @@ export const SYNC_RUNS_HARD_MAX_BYTES = 64 * 1024 * 1024;
  */
 export const LINE_RUN = 'sandforge-sync';
 
+/** What the file of an Autopilot copy, kept as a Sync run's, says ran it where that one names its configuration. */
+export const AUTOPILOT_RUN = 'sandforge-autopilot';
+
+/**
+ * The saved configuration a run was of, whose next delta run its removal
+ * tells of what it deleted. None for objects named on the command line, nor
+ * for an Autopilot copy, which has neither configuration, store nor delta.
+ */
+export function savedConfigurationOf({ configId }: { configId: string }): string | undefined {
+  return configId === LINE_RUN || configId === AUTOPILOT_RUN ? undefined : configId;
+}
+
 /** The objects a run's files are kept under: removed before any record they hang on. */
 export const SYNC_FILE_OBJECTS: readonly string[] = ['ContentDocument', 'Attachment'];
 

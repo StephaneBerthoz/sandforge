@@ -171,9 +171,9 @@ describe('Step4_Review', () => {
 
     const note = screen.getByTestId('step4-no-way-back');
     expect(note.textContent).toBe(
-      'This page cannot delete what this run creates: once it has ended, the In this org tab of ' +
-        'Reports gives the command line that does. Try the run first on a scratch org or a ' +
-        'sandbox you can refresh.',
+      'This page cannot delete what this run creates. Once it has ended, its result gives the ' +
+        'command line that does, and so does the In this org tab of Reports. Try the run first ' +
+        'on a scratch org or a sandbox you can refresh.',
     );
     expect(screen.getByTestId('execute-button').getAttribute('aria-describedby')).toBe(note.id);
   });
@@ -700,9 +700,9 @@ describe('Step4_Review', () => {
         'is said in the question before the first write',
       );
       expect(screen.getByTestId('step4-no-way-back').textContent).toBe(
-        'This page cannot delete what this run creates: once it has ended, the In this org tab of ' +
-          'Reports gives the command line that does. Try the run first on a scratch org or a ' +
-          'sandbox you can refresh.',
+        'This page cannot delete what this run creates. Once it has ended, its result gives the ' +
+          'command line that does, and so does the In this org tab of Reports. Try the run first ' +
+          'on a scratch org or a sandbox you can refresh.',
       );
     });
 
@@ -735,7 +735,9 @@ describe('Step4_Review', () => {
       expect(useAutopilotStore.getState().checkpointFirst).toBe(true);
       expect(screen.queryByTestId('step4-checkpoint-first-recommended')).toBeNull();
       expect(screen.getByTestId('step4-no-way-back').textContent).toBe(
-        'This page cannot delete what this run writes: the checkpoint taken first is the way back.',
+        'This page cannot delete what this run creates. The checkpoint taken first is the way back ' +
+          'to before it; once it has ended, its result also gives the command line that deletes ' +
+          'only what it created.',
       );
     });
   });

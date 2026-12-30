@@ -106,7 +106,7 @@
     "details": "Détails",
     "optional": "Facultatif",
     "runStopping": "Arrêt en cours : l'exécution s'arrête avant son prochain appel à l'org.",
-    "noWayBack": "Cette page ne peut pas supprimer ce que cette exécution crée : une fois qu'elle est terminée, l'onglet « Dans cette org » de Rapports donne la ligne de commande qui le supprime. Essayez d'abord l'exécution sur une scratch org ou une sandbox que vous pouvez rafraîchir.",
+    "noWayBack": "Cette page ne peut pas supprimer ce que cette exécution crée. Une fois qu'elle est terminée, son résultat donne la ligne de commande qui le supprime, comme l'onglet « Dans cette org » de Rapports. Essayez d'abord l'exécution sur une scratch org ou une sandbox que vous pouvez rafraîchir.",
     "runCancelRefused": "Impossible d'arrêter l'exécution",
     "runCancelRefusedDetail": "L'exécution n'est plus en cours, ou elle n'a pas été lancée depuis cette fenêtre.",
     "frozenSalt": {
@@ -6640,7 +6640,7 @@
       "step2": "Cochez chaque objet à copier, puis cliquez sur Suivant.",
       "step3": "À l'étape Vérifier le plan, lisez « Total des enregistrements » et « Ce que le plan copie » ; « Champs personnels reconnus » anonymise le plus.",
       "step4": "Cliquez sur « Copier dans », qui nomme l'org cible, puis suivez chaque vague dans l'onglet Progression du Panneau de contrôle.",
-      "tip": "La page Autopilot ne peut pas supprimer ce qu'une exécution a écrit : essayez-la sur une scratch org ou une sandbox que vous pouvez rafraîchir."
+      "tip": "La page Autopilot ne peut pas supprimer ce qu'une exécution a créé : son résultat donne la ligne de commande qui le supprime. Essayez-la sur une scratch org ou une sandbox que vous pouvez rafraîchir."
     },
     "frozen": {
       "step1": "Dans l'onglet Extraire, remplissez le champ Objet racine, puis cliquez sur Enregistrer la configuration.",
@@ -11215,7 +11215,7 @@
         "costAtPreview": "« Simuler » dit ce qu'il contiendrait et coûterait — enregistrements, requêtes d'API, temps, place sur cette machine. Le chargement le prend sans poser de question.",
         "refused": "Un point de contrôle refusé, ou qui n'a pas pu être pris, fait refuser l'exécution : rien n'est écrit. Une relance ou une reprise n'en prend aucun : elle nomme celui de l'exécution qu'elle reprend.",
         "notOffered": "Non proposé : SandForge ne prend aucun point de contrôle de {{org}}, dont il ne sait pas que c'est une sandbox, une scratch org ou une Developer Edition.",
-        "wayBack": "Cette page ne peut pas supprimer ce que cette exécution écrit : le point de contrôle pris d'abord est le moyen de revenir en arrière.",
+        "wayBack": "Cette page ne peut pas supprimer ce que cette exécution crée. Le point de contrôle pris d'abord est le moyen de revenir à l'état d'avant ; une fois qu'elle est terminée, son résultat donne aussi la ligne de commande qui supprime seulement ce qu'elle a créé.",
         "more": "Ce qu'il laisse de côté et ce qu'il coûte"
       },
       "estimate": {

@@ -25,6 +25,7 @@ import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { sameAuditOrg } from '../audit/auditOrgKeys.js';
 import { leftOfRun } from '../sync/syncEarlierCopies.js';
 import {
+  AUTOPILOT_RUN,
   nodeSyncRunCreations,
   type SyncRunCreations,
   type SyncRunCreationsDeps,
@@ -38,9 +39,6 @@ import {
 
 /** The directory, under the extension's storage or the command line's, that the runs' files go in. */
 export const AUTOPILOT_RUNS_DIR = 'autopilot-runs';
-
-/** Who a run's file says ran it, where a Sync run names its configuration. */
-export const AUTOPILOT_RUN = 'sandforge-autopilot';
 
 /**
  * The runs kept under `storagePath`. One the bound on their files drops is

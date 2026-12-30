@@ -53,6 +53,7 @@ import { leftAsReadLines, leftAsReadOf, withLeftAsRead } from '../src/modules/sy
 import { toldByTheRunFile } from '../src/modules/sync/notAsRead.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import {
+  AUTOPILOT_RUN,
   LINE_RUN,
   configOrgsOf,
   configTargetOf,
@@ -502,6 +503,9 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     const read = await objectsOfExport(args.sfdmu, subject, args.target);
     if ('unknown' in read) configurationUnknown = read.unknown;
     else ({ objects } = read);
+  } else if (run.configId === AUTOPILOT_RUN) {
+    configurationUnknown =
+      'the run is an Autopilot copy, whose file does not say which of its fields it rewrote';
   } else if (run.configId !== LINE_RUN) {
     // The pairs of a run of the page are beside its file.
     const beside = args.store === undefined ? copiesBeside(file) : undefined;

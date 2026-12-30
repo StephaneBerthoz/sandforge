@@ -735,6 +735,16 @@ describe('sandforge-sync --verify', () => {
     expect(said).not.toContain('rewritten as the run wrote them');
   });
 
+  it('asks for no store of an Autopilot copy, which was of no saved configuration', async () => {
+    const path = file(runSummary({ configId: 'sandforge-autopilot' }));
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.configurationUnknown).toBe(
+      'the run is an Autopilot copy, whose file does not say which of its fields it rewrote',
+    );
+  });
+
   it('compares no field of a run of a saved configuration whose store is not given, and says to give it', async () => {
     const path = file(runSummary({ configId: 'cfg-1' }));
 

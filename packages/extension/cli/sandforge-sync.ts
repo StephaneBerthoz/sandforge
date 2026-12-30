@@ -185,6 +185,7 @@ import {
   asMadeAgain,
   LINE_RUN,
   SYNC_FILE_OBJECTS,
+  savedConfigurationOf,
   syncMatchFieldsOf,
   syncRemovalPlan,
   syncRestorePlan,
@@ -381,7 +382,6 @@ import {
   type SfdmuLine,
   type SfdmuRun,
 } from './sfdmuExport.js';
-import { AUTOPILOT_RUN } from '../src/modules/autopilot/autopilotRuns.js';
 import { rulesMetOver } from '../src/modules/autopilot/autopilotValidationRules.js';
 import { automationLines } from '../src/modules/forge/TargetAutomationReader.js';
 import {
@@ -4132,9 +4132,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           args,
           command: 'sandforge sync',
           ofCommand: () => true,
-          // Nor was an Autopilot run, whose file this removal takes too, of a saved one.
-          configIdOf: (run) =>
-            [LINE_RUN, AUTOPILOT_RUN].includes(run.configId) ? undefined : run.configId,
+          configIdOf: savedConfigurationOf,
         })
       : await subjectOfSummary({ args, read: syncSummaryOfRun, say });
   const { earlier } = subject;
