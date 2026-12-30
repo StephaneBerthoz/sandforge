@@ -14,6 +14,7 @@ const REFUSED_BY_KEYS: Readonly<Record<ForgeFieldRefusal, string>> = {
   'restricted-picklist': 'runResults.writtenWithoutFields.byRestrictedPicklist',
   'lookup-filter': 'runResults.writtenWithoutFields.byLookupFilter',
   'inactive-owner': 'runResults.writtenWithoutFields.byInactiveOwner',
+  'invalid-email': 'runResults.writtenWithoutFields.byInvalidEmail',
 };
 
 /**

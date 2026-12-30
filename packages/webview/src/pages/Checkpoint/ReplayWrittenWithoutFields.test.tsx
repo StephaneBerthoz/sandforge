@@ -31,7 +31,16 @@ describe('ReplayWrittenWithoutFields', () => {
               ],
             },
           },
-          { objectApiName: 'Contact' },
+          {
+            objectApiName: 'Contact',
+            writtenWithoutFields: {
+              rows: 1,
+              fields: [
+                { field: 'Email', refusedBy: 'invalid-email', reason: 'invalid email', rows: 1 },
+              ],
+            },
+          },
+          { objectApiName: 'Case' },
         ]}
       />,
     );
@@ -46,6 +55,7 @@ describe('ReplayWrittenWithoutFields', () => {
     ).toEqual([
       'Account.Tier__c — 2 records — a restricted picklist refused its value — without the field — bad value for restricted picklist field: Gold',
       'Account.Phone — 1 record — a validation rule refused it — in another form that reaches no one — Write it +33',
+      'Contact.Email — 1 record — the target org does not take its value as an email address — without the field — invalid email',
     ]);
   });
 
