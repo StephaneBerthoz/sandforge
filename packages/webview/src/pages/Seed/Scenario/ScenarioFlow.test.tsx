@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import type {
   BaseMessage,
   SalesforceOrg,
@@ -26,6 +26,7 @@ vi.mock('../../../hooks/useVSCodeApi', () => ({
 import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 import { ScenarioFlow } from './ScenarioFlow';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../../stores/useRunDeletionStore';
 
 function sent(type: string): Array<BaseMessage & { payload: Record<string, unknown> }> {
   return mockPostMessage.mock.calls
@@ -73,7 +74,11 @@ const PREPARATION: SeedScenarioPreparation = {
   ],
   tests: 14,
   caseStatusFrom: { from: 'org' },
-  knowledge: { available: false, reason: 'Salesforce Knowledge is not turned on in it' },
+  knowledge: {
+    available: false,
+    why: 'absent',
+    reason: 'Salesforce Knowledge is not turned on in it',
+  },
 };
 
 /** An org that runs nothing as the records are created. */
@@ -178,6 +183,7 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
   beforeEach(() => {
     mockPostMessage.mockClear();
     useOrgStore.setState({ orgs: [DEV], selectedOrgId: 'org-dev' });
+    useRunDeletionStore.setState({ byRun: {} });
   });
 
   it('reads the org before the run, says what it writes there, seeds it with what it read, and offers the test file', async () => {
@@ -208,8 +214,8 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     );
     // How to turn it on, which it did not say.
     expect(screen.getByTestId('scenario-knowledge-absent').textContent).toContain(
-      'tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge ' +
-        'Settings; Salesforce does not let it be turned off again.',
+      'tick Knowledge User on your user (Setup > Users), then enable Knowledge in Setup > ' +
+        'Knowledge Settings: Salesforce does not let it be turned off again.',
     );
     expect(sent('seed:scenario:execute')).toEqual([]);
 
@@ -232,6 +238,145 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     const verify = await screen.findByTestId('scenario-result-verify');
     fireEvent.click(within(verify).getByTestId('seed-verify-run'));
     expect(sent('seed:verify')[0]?.payload).toEqual({ runId: 'run-1' });
+  });
+
+  /** The page once the scenario ran in an org whose Knowledge its user may not write to. */
+  const ranWithoutArticles = (): string => {
+    const why =
+      'Skipped: the user this seed runs as may not create Knowledge__kav records (an article ' +
+      'needs the Knowledge User box ticked on the user, in Setup > Users, and Create on ' +
+      'Knowledge in a permission set).';
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', {
+      preparation: {
+        ...PREPARATION,
+        knowledge: { available: false, why: 'notCreateable', reason: 'may not create them' },
+      },
+    });
+    return why;
+  };
+
+  it('tells before the run an org without Knowledge from one whose user may not write an article, each with its way out', () => {
+    ranWithoutArticles();
+
+    const said = screen.getByTestId('scenario-knowledge-not-createable').textContent;
+    expect(said).toContain('This org has Knowledge, and your user may not create an article in it');
+    expect(said).toContain(
+      'tick Knowledge User on your user (Setup > Users) and give it Create on Knowledge in a ' +
+        'permission set, then open this step again.',
+    );
+    expect(screen.queryByTestId('scenario-knowledge-absent')).toBeNull();
+    expect(screen.queryByText(/not turned on/)).toBeNull();
+  });
+
+  it('counts the articles it skipped as the review did, and says why in the reader’s language', async () => {
+    const why = ranWithoutArticles();
+    fireEvent.click(screen.getByTestId('btn-scenario-start'));
+    const base = result({ kind: 'kept' });
+    answer('seed:scenario:execute', 'seed:execute:response', {
+      ...base,
+      objectResults: [
+        base.objectResults[0],
+        {
+          objectApiName: 'Knowledge__kav',
+          recordsCreated: 0,
+          recordsFailed: 0,
+          createdIds: [],
+          errors: [why],
+          skipped: [{ reason: why, records: 6 }],
+          optional: true,
+        },
+      ],
+      knowledge: { skipped: why },
+    });
+
+    const said = (): string | null =>
+      screen.getByTestId('scenario-result-skipped-Knowledge__kav-0').textContent;
+    await waitFor(() =>
+      expect(said()).toBe(
+        '6 × Skipped: the user this seed runs as may not create Knowledge__kav records. An ' +
+          'article needs the Knowledge User box ticked on the user, in Setup > Users, and Create ' +
+          'on Knowledge in a permission set.',
+      ),
+    );
+    expect(screen.queryByText(/^1 ×/)).toBeNull();
+    i18n.addResourceBundle('es', 'translation', es, true, true);
+    await act(async () => {
+      await i18n.changeLanguage('es');
+    });
+    expect(said()).toMatch(
+      /^6 × Omitido: el usuario de esta ejecución no puede crear registros Knowledge__kav/,
+    );
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
+  it('says of a run deleted from this very page that its records are gone, and offers nothing of them', async () => {
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    fireEvent.click(screen.getByTestId('btn-scenario-start'));
+    answer('seed:scenario:execute', 'seed:execute:response', result({ kind: 'kept' }));
+    await screen.findByTestId('scenario-result-verify');
+    answer('seed:scenario:agents', 'seed:scenario:agents:response', {
+      orgId: 'org-dev',
+      agents: { kind: 'no-agent', reason: 'none', message: 'none' },
+      project: { kind: 'dx', dir: '/ws' },
+    });
+    expect(screen.getByTestId('scenario-tests-no-agent').textContent).not.toContain('records');
+    const kept = {
+      runId: 'run-1',
+      targetOrgId: 'org-dev',
+      startedAt: '2026-10-28T00:00:00.000Z',
+      created: 10,
+      left: [{ objectApiName: 'Account', count: 10 }],
+    };
+    await waitFor(() => expect(sent('seed:removal:info')).not.toEqual([]));
+    answer('seed:removal:info', 'seed:removal:info:response', { info: kept });
+    expect(screen.queryByTestId('scenario-result-deleted')).toBeNull();
+
+    const removed = {
+      removedAt: '2026-10-28T01:00:00.000Z',
+      deleted: 4,
+      alreadyGone: 0,
+      kept: 0,
+      refused: 0,
+    };
+    // Cancelled part way: what is left stays offered, and the tests are warned of.
+    act(() =>
+      useRunDeletionStore
+        .getState()
+        .note('run-1', { at: removed.removedAt, whole: false, callSettled: true }),
+    );
+    expect(screen.getByTestId('scenario-result-deleted').textContent).toContain('Part of');
+    expect(screen.getByTestId('scenario-tests-stale-part').textContent).toContain(
+      'a test may name a case that is gone',
+    );
+    expect(screen.getByTestId('scenario-result-verify')).toBeTruthy();
+
+    act(() => useRunDeletionStore.getState().note('run-1', { at: removed.removedAt, whole: true }));
+    expect(screen.getByTestId('scenario-result-deleted').textContent).toContain(
+      'The records this run created were deleted on',
+    );
+    expect(screen.getByTestId('scenario-tests-stale')).toBeTruthy();
+    expect(screen.queryByTestId('scenario-tests-no-agent')).toBeNull();
+    expect(screen.queryByTestId('scenario-results-open-cases')).toBeNull();
+    expect(screen.queryByTestId('scenario-result-verify')).toBeNull();
+    expect(screen.queryByText(/records this run wrote stay|were written\.$/)).toBeNull();
   });
 
   it('says on the card of a role object what it linked to the roles the platform wrote, as the Seed results do', () => {

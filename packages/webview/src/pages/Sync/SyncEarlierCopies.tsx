@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncEarlierCopies } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -15,6 +15,8 @@ export interface SyncEarlierCopiesNoticeProps {
   configId?: string;
   /** Where it is said: before a Quick Sync, or before a history entry's Run again. */
   context: 'quickSync' | 'runAgain';
+  /** When the run beside it was last deleted, an ISO date: a deletion made while it is shown is asked about again. */
+  deletedAt?: string;
   testId?: string;
 }
 
@@ -35,9 +37,11 @@ export const SyncEarlierCopiesNotice: React.FC<SyncEarlierCopiesNoticeProps> = (
   objects,
   configId,
   context,
+  deletedAt,
   testId,
 }) => {
   const { t } = useTranslation();
+  const shownSince = useRef(new Date().toISOString());
   const query = useBridgeQuery<{ copies: SyncEarlierCopies }>(
     'sync:earlier-copies',
     {
@@ -51,6 +55,15 @@ export const SyncEarlierCopiesNotice: React.FC<SyncEarlierCopiesNoticeProps> = (
       skip: objects.length === 0 || sourceOrgId === '' || targetOrgId === '',
     },
   );
+  const { refetch } = query;
+  const nothingToAsk = objects.length === 0;
+  // The copies it counted are gone with that deletion: it went on saying that
+  // a run would insert them a second time.
+  useEffect(() => {
+    if (nothingToAsk || deletedAt === undefined || deletedAt <= shownSince.current) return;
+    shownSince.current = deletedAt;
+    refetch();
+  }, [deletedAt, nothingToAsk, refetch]);
   const copies = query.data?.copies;
   if (!copies) return null;
   if (copies.leftAsIs) {

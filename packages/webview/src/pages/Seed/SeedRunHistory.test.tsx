@@ -623,6 +623,34 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('scenario-tests-stale')).toBeNull();
   });
 
+  it('warns of a scenario run deleted in part that a test may name a case that is gone', async () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [
+        {
+          ...RUNS[1],
+          created: 3,
+          left: [{ objectApiName: 'Case', count: 1 }],
+          removed: {
+            removedAt: '2026-10-17T11:00:00.000Z',
+            deleted: 2,
+            alreadyGone: 0,
+            kept: 1,
+            refused: 0,
+          },
+          scenario: { packId: 'retail-orders', agent: 'Retail_Service_Agent' },
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByTestId('seed-run-history-tests-op-1'));
+
+    expect((await screen.findByTestId('scenario-tests-stale-part')).textContent).toContain(
+      'a test may name a case that is gone',
+    );
+    expect(screen.queryByTestId('scenario-tests-stale')).toBeNull();
+  });
+
   it('says of a removed scenario run that its test file names cases that are gone', async () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', {

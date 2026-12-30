@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRunDeletion } from '../../stores/useRunDeletionStore';
 import { useSyncHistoryStore } from '../../stores/useSyncHistoryStore';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
@@ -29,6 +30,7 @@ import { SyncWrittenLines, hasWrittenLines, linkedOf } from './SyncWrittenLines'
 import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { heldRecordChoiceOf } from './heldRecordChoice';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
@@ -66,9 +68,16 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
   const { selectedEntry, clearSelection, rerun } = useSyncHistoryStore();
   const why = useRunErrorText(selectedEntry?.result.error);
 
+  const deletion = useRunDeletion(selectedEntry?.result.created?.runId);
+
   if (!selectedEntry) return null;
 
   const { result, configSnapshot, startTime, endTime, triggeredBy } = selectedEntry;
+  /** The records it wrote, while the target may still hold some. */
+  const wrote =
+    result.created && syncRunWroteRecords(result.created) && deletion?.whole !== true
+      ? result.created
+      : undefined;
   const heldChoice = heldRecordChoiceOf(configSnapshot);
 
   return (
@@ -122,6 +131,8 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
       {/* A rewind took the run back: before its removal, which then finds
           what the rewind deleted gone, and keeps what it gave back. */}
       {rewound && <RewoundMark mark={rewound} testId="sync-history-detail-rewound" />}
+      {/* And what its removal, below, took of it since. */}
+      <RunDeletedLine runId={result.created?.runId} testId="sync-history-detail-deleted" />
 
       {/* Summary cards */}
       <div className="grid grid-cols-4 gap-(--sf-space-2)">
@@ -344,15 +355,11 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
       )}
 
       {/* What the run wrote, read back from the target once asked: nothing
-          of a run that only deleted. */}
-      {result.created && syncRunWroteRecords(result.created) && (
-        <SyncRunVerify runId={result.created.runId} testId="history-verify" />
-      )}
+          of a run that only deleted, nor of one deleted since. */}
+      {wrote && <SyncRunVerify runId={wrote.runId} testId="history-verify" />}
 
       {/* What the target's automation did because of it, once asked. */}
-      {result.created && syncRunWroteRecords(result.created) && (
-        <RunReactionPart module="sync" runId={result.created.runId} testId="history-reaction" />
-      )}
+      {wrote && <RunReactionPart module="sync" runId={wrote.runId} testId="history-reaction" />}
 
       {/* Under the removal: the rewind reaches past what the run wrote. */}
       <RewindBeforeRun
@@ -398,6 +405,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
           .map((o) => o.objectApiName)}
         configId={configSnapshot.id}
         context="runAgain"
+        {...(deletion ? { deletedAt: deletion.at } : {})}
         testId="history-earlier-copies"
       />
 

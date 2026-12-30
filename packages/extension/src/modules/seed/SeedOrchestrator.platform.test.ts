@@ -261,6 +261,9 @@ describe('the built-in templates on a new Developer Edition', () => {
     const result = await orchestrator(org).execute(SERVICE_CLOUD_STARTER, 'org-1');
 
     const articles = result.objectResults.find((r) => r.objectApiName === 'Knowledge__kav');
+    const plannedArticles = SERVICE_CLOUD_STARTER.objects.find(
+      (o) => o.objectApiName === 'Knowledge__kav',
+    )?.recordCount;
     expect(articles?.errors).toEqual([
       'Skipped: this org has no Knowledge__kav object (Salesforce Knowledge is not turned on in it).',
     ]);
@@ -271,6 +274,8 @@ describe('the built-in templates on a new Developer Edition', () => {
     const { Knowledge__kav: none, ...rest } = written(SERVICE_CLOUD_STARTER, result);
     expect(none).toBe(0);
     expect(rest).toEqual({ Account: 200, Contact: 500, Case: 1000, CaseComment: 2000 });
+    // As many skipped as announced: the page counted one, the line that says it.
+    expect(articles?.skipped).toEqual([{ reason: articles?.errors[0], records: plannedArticles }]);
     // The articles are optional: a new Developer Edition has no Knowledge, and
     // every run of the template on one ended partial on them.
     expect(articles?.optional).toBe(true);
@@ -314,6 +319,9 @@ describe('the built-in templates on a new Developer Edition', () => {
     const said = (name: string): string[] =>
       result.objectResults.find((r) => r.objectApiName === name)?.errors ?? [];
     expect(said('Campaign')[0]).toMatch(/may not create Campaign records \(.*Marketing User/);
+    expect(result.objectResults.find((r) => r.objectApiName === 'CampaignMember')?.skipped).toEqual(
+      [{ reason: said('CampaignMember')[0], records: 40 }],
+    );
     expect(said('CampaignMember')[0]).toMatch(/^Skipped: Campaign wrote no records/);
     expect(written(LEADS_ACTIVITIES_STARTER, result)).toMatchObject({
       Lead: 40,

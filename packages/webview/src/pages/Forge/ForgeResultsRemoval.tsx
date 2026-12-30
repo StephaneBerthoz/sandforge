@@ -6,6 +6,7 @@ import type { ForgeExecutionResult, ForgeUndoResult } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useNoteRunDeletion } from '../../stores/useRunDeletionStore';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
@@ -117,6 +118,15 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
   useEffect(() => {
     if (took) onRemoved?.();
   }, [took, onRemoved]);
+
+  // Told to the results above the card, which went on offering to open, verify
+  // and keep in a checkpoint records that are gone.
+  useNoteRunDeletion(
+    run.forgeId,
+    entry?.undo && !awaitingEntry
+      ? { at: entry.undo.removedAt, whole: left.length === 0 && !relationsLeft }
+      : undefined,
+  );
 
   // A run that created nothing and filled nothing, or one kept before runs
   // said what they created, has nothing to take back from here.

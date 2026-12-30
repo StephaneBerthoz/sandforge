@@ -13,9 +13,11 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { ProgressAnnouncer } from '../../components/ui/ProgressBar';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { useWorkFocus } from '../../hooks/useOutcomeFocus';
+import { useRunDeletion } from '../../stores/useRunDeletionStore';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { Step7Execute } from './Step7_Execute';
 import { SeedRunRemoval } from './SeedRunRemoval';
@@ -134,6 +136,8 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
   useWorkFocus(quickSeed.isRunning ? 'running' : null, phaseTarget);
 
   const result = quickSeed.executionResult;
+  /** Whether a removal left nothing of the run on screen. */
+  const deleted = useRunDeletion(result?.operationId)?.whole === true;
   /** The records the run set out to create, which the page and the announcer both say. */
   const planned = result ? seedPlannedOf(written, result) : 0;
   /*
@@ -414,6 +418,8 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               testId="quick-seed-result"
               lines={
                 <>
+                  {/* What the removal below, or History's, took of it since. */}
+                  <RunDeletedLine runId={result.operationId} testId="quick-seed-result-deleted" />
                   <SeedStoppedByFile result={result} testId="quick-seed-result-stopped-by-file" />
                   {/* The counts the run set out with, when they came from a fit. */}
                   {quickSeed.fitApplied && (
@@ -453,6 +459,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               }
               primary={
                 /* The seeded data, in the org: the payoff, first. */
+                !deleted &&
                 recordToOpen(result) && (
                   <>
                     <SeedOpenRecord result={result} orgName={runOrgName} />
@@ -489,14 +496,14 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                     >
                       {t('common.runOutcome.nextSteps')}
                     </h3>
-                    {result.totalRecordsCreated > 0 && (
+                    {result.totalRecordsCreated > 0 && !deleted && (
                       <SeedVerifyPart
                         runId={result.operationId}
                         testId="quick-seed-result-verify"
                       />
                     )}
                     {/* What the org's automation did because of it, once asked. */}
-                    {result.totalRecordsCreated > 0 && (
+                    {result.totalRecordsCreated > 0 && !deleted && (
                       <RunReactionPart
                         module="seed"
                         runId={result.operationId}
@@ -506,7 +513,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                     {/* The org as the template filled it, kept before the testers start. */}
                     <TakeCheckpointNow
                       orgId={quickSeed.selectedOrgId}
-                      wrote={result.totalRecordsCreated > 0}
+                      wrote={result.totalRecordsCreated > 0 && !deleted}
                       testId="quick-seed-checkpoint-now"
                     />
                     {result.totalRecordsCreated > 0 && (

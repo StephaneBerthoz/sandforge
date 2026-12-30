@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../../stores/useRunDeletionStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../../Checkpoint/testing/checkpointFixtures';
 import { CloneResultsPanel } from './CloneResultsPanel';
@@ -1339,6 +1340,25 @@ describe('CloneResultsPanel', () => {
         takeCheckpoint: true,
         targetOrgId: 'org-dev',
       });
+    });
+
+    it('offers none of a clone deleted since, and says its records are gone', () => {
+      useRunDeletionStore.setState({
+        byRun: { 'clone-1': { at: '2026-12-30T10:00:00.000Z', whole: true } },
+      });
+      render(
+        <CloneResultsPanel
+          result={{ ...mockSuccessResult, runId: 'clone-1' }}
+          targetOrgId="org-dev"
+          onDone={vi.fn()}
+        />,
+      );
+      expect(screen.getByTestId('clone-result-deleted').textContent).toContain(
+        'The records this run created were deleted on',
+      );
+      expect(screen.queryByTestId('clone-checkpoint-now')).toBeNull();
+      expect(screen.queryByTestId('clone-result-reaction')).toBeNull();
+      useRunDeletionStore.setState({ byRun: {} });
     });
 
     it('offers none after a clone that inserted nothing', () => {

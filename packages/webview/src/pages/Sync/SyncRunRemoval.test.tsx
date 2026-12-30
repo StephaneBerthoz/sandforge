@@ -29,6 +29,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 import { SyncRunRemoval } from './SyncRunRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 
 const DEV = {
   id: 'org-dev',
@@ -1659,6 +1660,54 @@ describe('SyncRunRemoval', () => {
     expect(screen.getByTestId('sync-removal-refused').textContent).toContain(
       'delete is not allowed on production org org-dev',
     );
+  });
+
+  it('tells the results beside it what the removals took, whole once nothing and no call is left', () => {
+    const removed = {
+      removedAt: '2026-10-14T09:00:00.000Z',
+      deleted: 3,
+      alreadyGone: 0,
+      kept: 0,
+      refused: 0,
+    };
+    const noted = (info: Partial<SyncRunRemovalInfo>) => {
+      cleanup();
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', { info: { ...KEPT, ...info } });
+      return useRunDeletionStore.getState().byRun['run-1'];
+    };
+
+    expect(noted({})).toBeUndefined();
+    expect(noted({ removed, left: [{ objectApiName: 'Account', count: 1 }] })).toEqual({
+      at: removed.removedAt,
+      whole: false,
+      callSettled: true,
+    });
+    // A call still open may have written what no count here holds.
+    expect(noted({ removed, left: [], inFlight: { objectApiName: 'Contact', rows: 20 } })).toEqual({
+      at: removed.removedAt,
+      whole: false,
+    });
+    expect(noted({ removed, left: [] })).toEqual({
+      at: removed.removedAt,
+      whole: true,
+      callSettled: true,
+    });
+    // One that wrote over records is undone, not deleted alone.
+    expect(noted({ removed, left: [], overwritten: 2 })).toEqual({
+      at: removed.removedAt,
+      whole: true,
+      gaveBack: true,
+      callSettled: true,
+    });
+    expect(
+      noted({
+        removed,
+        left: [],
+        overwritten: 2,
+        putBack: [{ objectApiName: 'Account', count: 1 }],
+      })?.whole,
+    ).toBe(false);
   });
 
   it('offers what is left after a removal that left some, with its mark', () => {

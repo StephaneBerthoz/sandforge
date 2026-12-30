@@ -1046,6 +1046,63 @@ describe('ReplayCheckpoint', () => {
     });
   });
 
+  it('says of a replay deleted from this page that its records are gone, and verifies it no more', () => {
+    const left = (created: Array<{ objectApiName: string; count: number }>) =>
+      refreshedEntry(sandboxCheckpoint(200), {
+        replays: [
+          {
+            target: { organizationId: '00D000000000044EAA', name: 'DEV-SB', orgId: 'org-dev' },
+            replayedAt: '2026-10-22T14:07:08.000Z',
+            inPlace: created.reduce((sum, { count }) => sum + count, 0),
+            removed: true as const,
+            records: {
+              orgId: 'org-dev',
+              loadedAt: '2026-10-22T14:07:08.000Z',
+              created,
+              linked: 0,
+              recorded: true,
+              removed: {
+                removedAt: '2026-10-22T15:00:00.000Z',
+                deleted: 400,
+                alreadyGone: 0,
+                kept: 0,
+                refused: 0,
+              },
+            },
+          },
+        ],
+      });
+    const page = (entry: Entry) => (
+      <ReplayCheckpoint org={DEV} entry={entry} onClose={vi.fn()} onChanged={vi.fn()} />
+    );
+    const { rerender } = render(page(refreshedEntry(sandboxCheckpoint(200))));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    act(() => host.current?.answer('frozen:load', 'frozen:load:response', reportAnswer()));
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:verify:result', {
+        verdict: { status: 'passed', checks: [], attempts: 1, measuredAt: 'x' },
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-replay-verdict')).toBeInTheDocument();
+    expect(screen.queryByTestId('checkpoint-replay-result-deleted')).toBeNull();
+
+    rerender(page(left([{ objectApiName: 'Contact', count: 2 }])));
+    expect(screen.getByTestId('checkpoint-replay-result-deleted').textContent).toContain(
+      'Part of the records this replay created were deleted since',
+    );
+    expect(screen.getByTestId('checkpoint-replay-verify')).toBeInTheDocument();
+
+    rerender(page(left([])));
+    expect(screen.getByTestId('checkpoint-replay-result-deleted').textContent).toContain(
+      'The records this replay created were deleted since',
+    );
+    // "Verified: DEV-SB holds every record the replay says it wrote."
+    expect(screen.queryByTestId('checkpoint-replay-verdict')).toBeNull();
+    expect(screen.queryByTestId('checkpoint-replay-verify')).toBeNull();
+  });
+
   it('shows beside it the replay a call alone is left of, whose word names the checkpoint', () => {
     const at = '2026-10-23T10:00:00.000Z';
     const records = { orgId: 'org-dev', linked: 0, recorded: true };

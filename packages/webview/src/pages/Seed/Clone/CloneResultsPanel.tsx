@@ -24,11 +24,13 @@ import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { CloneRowsHeldBack, heldBackRowText } from './CloneRowsHeldBack';
 import { LookupsByObject } from './LookupsByObject';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { RunDeletedLine } from '../../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/ui/RunOutcome';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletion } from '../../../stores/useRunDeletionStore';
 import { invitesNoUser, isCalendarObject } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
@@ -61,6 +63,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   const { save } = useFileSave();
   const { t } = useTranslation();
   const noteText = useRunNoteText();
+  /** Whether a removal left nothing of the clone on screen. */
+  const deleted = useRunDeletion(result.runId)?.whole === true;
 
   /** Track current pagination page per object. */
   const [objectPages, setObjectPages] = useState<Record<string, number>>({});
@@ -426,6 +430,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         testId="clone-result"
         lines={
           <>
+            {/* What the removal below, or History's, took of it since. */}
+            <RunDeletedLine runId={result.runId} testId="clone-result-deleted" />
             {/* What a cancelled clone created stays in the target until it is
                 removed below, and the objects it never reached are not listed. */}
             {stopped && !unansweredAlone && (
@@ -633,7 +639,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               {/* The target as the clone filled it, kept before the testers start. */}
               <TakeCheckpointNow
                 orgId={targetOrgId}
-                wrote={result.totalInserted > 0}
+                wrote={result.totalInserted > 0 && !deleted}
                 testId="clone-checkpoint-now"
               />
               {/* What the clone created in the target, kept as a seed's is: taken
@@ -641,7 +647,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                   the target's, and stays. */}
               {result.runId && <SeedRunRemoval runId={result.runId} />}
               {/* What the target's automation did because of it, once asked. */}
-              {result.runId && (
+              {result.runId && !deleted && (
                 <RunReactionPart
                   module="seed"
                   runId={result.runId}

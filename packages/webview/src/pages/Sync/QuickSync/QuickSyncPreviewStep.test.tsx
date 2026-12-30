@@ -9,6 +9,7 @@ import type {
   SyncExecutionResult,
 } from '@sandforge/shared';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../../stores/useRunDeletionStore';
 import { useAnonymizationModeStore } from '../../../stores/useAnonymizationModeStore';
 
 /** A connected sandbox of that id and alias. */
@@ -698,6 +699,18 @@ describe('QuickSyncPreviewStep', () => {
     expect(screen.getByTestId('quick-sync-again-inserts').textContent).toContain(
       'a Quick Sync inserts these records a second time',
     );
+
+    // Deleted from this very page, there is no first copy left to double.
+    act(() =>
+      useRunDeletionStore
+        .getState()
+        .note('run-quick', { at: '2026-12-30T10:00:00.000Z', whole: true }),
+    );
+    expect(screen.queryByTestId('quick-sync-again-inserts')).toBeNull();
+    expect(screen.getByTestId('quick-sync-result-deleted').textContent).toContain(
+      'The records this run created were deleted on',
+    );
+    act(() => useRunDeletionStore.setState({ byRun: {} }));
   });
 
   it('offers no removal for a run that created nothing', () => {

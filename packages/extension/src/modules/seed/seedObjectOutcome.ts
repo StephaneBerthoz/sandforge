@@ -1,4 +1,9 @@
-import type { SeedAiFallback, SeedLimitCost, SeedObjectResult } from '@sandforge/shared';
+import type {
+  SeedAiFallback,
+  SeedLimitCost,
+  SeedObjectResult,
+  SeedObjectSkipped,
+} from '@sandforge/shared';
 import {
   addWrittenWithoutFields,
   fieldsLeftOutNote,
@@ -29,6 +34,8 @@ export interface SeedEntryOutcome {
   refused: readonly string[];
   /** Why it was skipped, why refused rows could not go again, why its insert stopped. */
   why: readonly string[];
+  /** Skipped before anything was sent for it: the line of `why` that says it, and its records. */
+  skipped?: SeedObjectSkipped;
   /** How its records were made and sent, which refused none of them. */
   notes: readonly string[];
   /** What was sent again, without a field or under another form. */
@@ -51,6 +58,8 @@ export interface SeedObjectOutcome {
   aiFallback?: SeedAiFallback;
   replaced: readonly TemplateContactPoint[];
   optional: boolean;
+  /** Its entries skipped, together when one line says why. */
+  skipped: readonly SeedObjectSkipped[];
 }
 
 const unsaid = (said: readonly string[], more: readonly string[]): string[] =>
@@ -85,7 +94,21 @@ export function withSeedEntry(
       before?.replaced ?? [],
     ),
     optional: entry.optional === true && before?.optional !== false,
+    skipped: withSkipped(before?.skipped ?? [], entry.skipped),
   };
+}
+
+/** What an object skipped, one entry more: counted with those the same line says. */
+function withSkipped(
+  before: readonly SeedObjectSkipped[],
+  more: SeedObjectSkipped | undefined,
+): readonly SeedObjectSkipped[] {
+  if (!more) return before;
+  return before.some(({ reason }) => reason === more.reason)
+    ? before.map((entry) =>
+        entry.reason === more.reason ? { ...entry, records: entry.records + more.records } : entry,
+      )
+    : [...before, more];
 }
 
 /** What a run holds of an object beside its entries: what each of them adds to. */
@@ -133,6 +156,7 @@ export function seedObjectResultOf(
     ...(outcome.forms?.length ? { contactPointForms: outcome.forms } : {}),
     ...(outcome.replaced.length > 0 ? { contactPointsReplaced: [...outcome.replaced] } : {}),
     ...(outcome.optional ? { optional: true } : {}),
+    ...(outcome.skipped.length > 0 ? { skipped: [...outcome.skipped] } : {}),
     ...(limit?.cost ? { limitCost: limit.cost } : {}),
     ...(platform.writtenByThePlatform
       ? { writtenByThePlatform: platform.writtenByThePlatform }

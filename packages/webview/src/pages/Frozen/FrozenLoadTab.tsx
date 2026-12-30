@@ -50,6 +50,7 @@ import {
   FrozenReloadSweep,
   FrozenRemovalAutomation,
   ReloadSweeps,
+  deletedSinceReport,
 } from './FrozenLoadRemoval';
 import { useRemovalSweep, type RemovalSweepAsked } from '../Forge/ForgeRemovalSweep';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
@@ -528,6 +529,13 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const targetRecords = loadsIntoTarget.find((load) => !load.forItsCall);
   /** Beside it, the load a call no answer came for is all that is left of: every load is refused for it. */
   const targetCallRecords = loadsIntoTarget.find((load) => load.forItsCall);
+  /** What a removal took since of the load the report is of, whichever org is selected now. */
+  const reportDeleted =
+    loadReport &&
+    deletedSinceReport(
+      status?.loadRecords?.find((load) => load.orgId === loadReport.orgId && !load.forItsCall),
+      loadReport,
+    );
 
   // A reload refused for the records it would leave is said on the card of
   // the load it would replace, with the way out: taking that load back.
@@ -1818,6 +1826,20 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   {Math.round(loadReport.durationMs / 1000)}s
                 </span>
               </div>
+              {/* The report is of what the load did: the card above took of it since. */}
+              {reportDeleted && (
+                <p
+                  className="text-xs text-text-primary"
+                  role="status"
+                  data-testid="frozen-load-report-deleted"
+                >
+                  {t(
+                    reportDeleted === 'whole'
+                      ? 'frozen.report.deletedSince'
+                      : 'frozen.report.deletedPartSince',
+                  )}
+                </p>
+              )}
               {/* What the load muted of the target's automation, when its box was ticked. */}
               <MutedAutomationResult
                 muted={loadReport.mutedAutomation}
@@ -2379,7 +2401,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   start: the org the report is of, whichever is picked now. */}
               <TakeCheckpointNow
                 orgId={loadReport.orgId}
-                wrote={loadWrote(loadReport)}
+                wrote={loadWrote(loadReport) && reportDeleted !== 'whole'}
                 testId="frozen-report-checkpoint-now"
               />
               {/* The load again from a terminal, and as a resource of sandforge.yaml. */}

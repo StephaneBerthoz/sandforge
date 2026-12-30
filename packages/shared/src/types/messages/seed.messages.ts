@@ -745,11 +745,13 @@ export interface SeedScenarioPacksResponse extends BaseMessage {
 
 /**
  * What the Knowledge articles of a scenario meet in an org: no article object
- * (Knowledge off), and then none is written and the run stays a success; or
- * the fields of `Knowledge__kav` a body can be written to, read off its describe.
+ * the user sees (Knowledge off, `absent`), or one the user may not create a
+ * record of (`notCreateable`), and then none is written and the run stays a
+ * success; or the fields of `Knowledge__kav` a body can be written to, read
+ * off its describe.
  */
 export type SeedScenarioKnowledge =
-  | { available: false; reason: string }
+  | { available: false; why: 'absent' | 'notCreateable'; reason: string }
   | { available: true; bodyFields: string[] };
 
 /**

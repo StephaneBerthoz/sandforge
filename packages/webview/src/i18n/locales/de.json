@@ -2425,7 +2425,8 @@
         "variantHint": "Nehmen Sie eine andere Zahl, um dieses Szenario ein zweites Mal in dieselbe Org zu schreiben: Dieselbe Zahl schreibt dieselben Namen."
       },
       "knowledge": {
-        "absent": "Diese Org hat kein Knowledge: Die Artikel werden übersprungen. Die Tests, die aus Knowledge antworten, werden geschrieben, und der Agent hat keinen Artikel zum Zitieren. Um die Artikel zu seeden, schalten Sie Knowledge ein: Aktivieren Sie Knowledge-Benutzer bei Ihrem Benutzer (Setup > Benutzer) und dann Knowledge unter Setup > Knowledge-Einstellungen; Salesforce lässt es danach nicht mehr ausschalten.",
+        "absent": "Knowledge ist in dieser Org nicht eingeschaltet, oder Ihr Benutzer sieht nichts davon: Die Artikel werden übersprungen. Die Tests, die aus Knowledge antworten, werden geschrieben, und der Agent hat keinen Artikel zum Zitieren. Um die Artikel zu seeden, aktivieren Sie Knowledge-Benutzer bei Ihrem Benutzer (Setup > Benutzer) und dann Knowledge unter Setup > Knowledge-Einstellungen: Salesforce lässt es danach nicht mehr ausschalten. Wo es eingeschaltet ist, geben Sie Ihrem Benutzer in einem Berechtigungssatz Lesen und Erstellen für Knowledge.",
+        "notCreateable": "Diese Org hat Knowledge, und Ihr Benutzer darf darin keinen Artikel erstellen: Die Artikel werden übersprungen. Die Tests, die aus Knowledge antworten, werden geschrieben, und der Agent hat keinen Artikel zum Zitieren. Um die Artikel zu seeden, aktivieren Sie Knowledge-Benutzer bei Ihrem Benutzer (Setup > Benutzer), geben Sie ihm in einem Berechtigungssatz Erstellen für Knowledge und öffnen Sie diesen Schritt dann erneut.",
         "bodyField": "Feld für den Artikeltext",
         "body": "Der Artikeltext wird in {{field}} geschrieben.",
         "bodySummary": "Das Knowledge dieser Org bietet kein anderes Feld für einen Artikeltext: Jeder Text kommt in Summary, in dessen {{length}} Zeichen, jede Tatsache erhalten.",
@@ -2449,8 +2450,8 @@
         "title": "Agentforce-Testdatei",
         "noPromise": "SandForge schreibt die Daten und was der Agent tun soll. Ein Ergebnis hängt vom Agenten und von einem Modell ab, das variiert: Ein fehlgeschlagener Test kann vom Agenten kommen, nicht von den Daten.",
         "reading": "Die Agenten der Org werden gelesen…",
-        "noAgent": "Diese Org hat keinen Agentforce-Agenten: Die Datensätze, die dieser Lauf geschrieben hat, bleiben und sind so nutzbar. Erstellen Sie einen Agenten unter Setup > Agentforce-Agenten und schreiben Sie dann die Testdatei aus diesem Lauf.",
-        "noAgentforce": "Diese Org hat kein Agentforce, das eine Salesforce-Lizenz voraussetzt: Die Testdatei braucht eine Org mit einem Agenten. Die Datensätze, die dieser Lauf geschrieben hat, bleiben und sind so nutzbar.",
+        "noAgent": "Diese Org hat keinen Agentforce-Agenten: Die Daten sind auch ohne ihn nutzbar. Erstellen Sie einen Agenten unter Setup > Agentforce-Agenten und schreiben Sie dann die Testdatei aus diesem Lauf.",
+        "noAgentforce": "Diese Org hat kein Agentforce, das eine Salesforce-Lizenz voraussetzt: Die Testdatei braucht eine Org mit einem Agenten. Die Daten sind auch ohne Agentforce nutzbar.",
         "unreadable": "Die Agenten der Org konnten nicht gelesen werden: {{message}}",
         "readAgain": "Erneut lesen",
         "agent": "Agent",
@@ -2473,7 +2474,8 @@
         "exists": "{{path}} ist bereits vorhanden.",
         "refused": "Der Agent hat nicht, was die Auswahl nennt:",
         "unavailable": "Die Testdatei kann nicht geschrieben werden: {{message}}",
-        "stale": "Die Datensätze dieses Laufs wurden gelöscht: Seine Testdatei nennt Kundenvorgänge, die es nicht mehr gibt. Ein daraus in der Org erstellter Test bleibt dort: Löschen Sie ihn mit sf project delete source -m AiEvaluationDefinition:<Name>."
+        "stale": "Die Datensätze dieses Laufs wurden gelöscht: Seine Testdatei nennt Kundenvorgänge, die es nicht mehr gibt. Ein daraus in der Org erstellter Test bleibt dort: Löschen Sie ihn mit sf project delete source -m AiEvaluationDefinition:<Name>.",
+        "stalePart": "Ein Teil der Datensätze dieses Laufs wurde gelöscht: Ein Test kann einen Kundenvorgang nennen, den es nicht mehr gibt. Für eine Datei, deren Kundenvorgänge alle vorhanden sind, seeden Sie das Szenario erneut."
       }
     },
     "fit": {
@@ -9707,6 +9709,8 @@
         "partial": "Teilweise: Das Aufräumen hat Datensätze übrig gelassen",
         "verificationFailed": "Teilweise: Die Prüfung ist fehlgeschlagen"
       },
+      "deletedSince": "Die Datensätze, die dieser Ladevorgang erstellt hat, wurden inzwischen gelöscht: Was folgt, ist, was der Ladevorgang getan hat, nicht mehr, was die Org enthält.",
+      "deletedPartSince": "Ein Teil der Datensätze, die dieser Ladevorgang erstellt hat, wurde inzwischen gelöscht, und die Karte oben nennt, was bleibt: Was folgt, ist, was der Ladevorgang getan hat.",
       "inserted": "Eingefügt",
       "reused": "Wiederverwendet",
       "skipped": "Übersprungen (Duplikate)",
@@ -11317,6 +11321,12 @@
       "notShown": "eine Adresse oder eine Telefonnummer, hier nicht angezeigt",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
       "plannedHint": "{{target}} lässt diese Werte nicht zu. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
+    },
+    "deletedSince": {
+      "whole": "Die Datensätze, die dieser Lauf erstellt hat, wurden am {{date}} gelöscht: Was folgt, ist, was der Lauf getan hat, nicht mehr, was die Org enthält.",
+      "part": "Ein Teil der Datensätze, die dieser Lauf erstellt hat, wurde am {{date}} gelöscht, und das Löschen auf dieser Seite nennt, was bleibt: Was folgt, ist, was der Lauf getan hat.",
+      "undone": "Was dieser Lauf geschrieben hat, wurde am {{date}} rückgängig gemacht: Was folgt, ist, was der Lauf getan hat, nicht mehr, was die Org enthält.",
+      "undonePart": "Ein Teil dessen, was dieser Lauf geschrieben hat, wurde am {{date}} rückgängig gemacht, und das Löschen auf dieser Seite nennt, was bleibt: Was folgt, ist, was der Lauf getan hat."
     }
   },
   "runNotes": {
@@ -11469,10 +11479,11 @@
       "noRowsToPlaceUnder": "Übersprungen: {{child}} wird nach Schlüssel zugeordnet, und für {{parent}} wurden keine Zeilen geschrieben, unter die es gehört.",
       "noSuchObject": "Übersprungen: Diese Org hat kein Objekt {{object}}.",
       "noSuchObjectWhy": "Übersprungen: Diese Org hat kein Objekt {{object}}{{why}}.",
-      "enableKnowledge": "Salesforce Knowledge ist darin nicht aktiviert: Kreuzen Sie bei Ihrem Benutzer „Knowledge-Benutzer“ an (Setup > Benutzer) und aktivieren Sie es dann unter Setup > Knowledge-Einstellungen.",
+      "enableKnowledge": "Salesforce Knowledge ist darin nicht aktiviert, oder der Benutzer dieses Laufs sieht nichts davon: Kreuzen Sie bei diesem Benutzer „Knowledge-Benutzer“ an (Setup > Benutzer) und aktivieren Sie es dann unter Setup > Knowledge-Einstellungen, oder geben Sie ihm, wo es aktiviert ist, „Lesen“ und „Erstellen“ auf Knowledge in einem Berechtigungssatz.",
       "checkTheObject": "Prüfen Sie seinen API-Namen (bei einem benutzerdefinierten Objekt endet er auf __c, mit dem Präfix seines Pakets davor), ob das zugehörige Paket installiert ist und ob der Benutzer dieses Laufs Zugriff darauf hat.",
       "mayNotCreate": "Übersprungen: Der Benutzer dieses Laufs darf keine Datensätze {{object}} erstellen.",
       "marketingUser": "Eine Kampagne verlangt, dass beim Benutzer „Marketing-Benutzer“ angekreuzt ist, unter Setup > Benutzer.",
+      "articleUser": "Ein Artikel verlangt, dass beim Benutzer „Knowledge-Benutzer“ angekreuzt ist, unter Setup > Benutzer, und „Erstellen“ auf Knowledge in einem Berechtigungssatz.",
       "giveCreate": "Geben Sie ihm „Erstellen“ auf {{object}} in einem Berechtigungssatz.",
       "standardBookUnreadable": "Übersprungen: {{object}} verweist auf das Standardpreisbuch der Org, und dieser Lauf kann es nicht lesen.",
       "standardBookUnread": "Übersprungen: {{object}} verweist auf das Standardpreisbuch der Org, und das Lesen ist fehlgeschlagen ({{why}}).",
@@ -14038,7 +14049,9 @@
         "title": "In {{target}} wiedergegeben",
         "completed": "Die Wiedergabe hat geschrieben, was sie sollte.",
         "completedWithErrors": "{{target}} hat einige Datensätze abgelehnt, wie aufgeführt: Der Rest ist geschrieben.",
-        "partial": "Die Wiedergabe hat geschrieben, was sie konnte, und vor dem Rest angehalten, wie aufgeführt."
+        "partial": "Die Wiedergabe hat geschrieben, was sie konnte, und vor dem Rest angehalten, wie aufgeführt.",
+        "deletedSince": "Die Datensätze, die diese Wiedergabe erstellt hat, wurden inzwischen gelöscht: Was folgt, ist, was die Wiedergabe getan hat, nicht mehr, was die Org enthält.",
+        "deletedPartSince": "Ein Teil der Datensätze, die diese Wiedergabe erstellt hat, wurde inzwischen gelöscht, und die Karte unten nennt, was bleibt: Was folgt, ist, was die Wiedergabe getan hat."
       },
       "verdict": {
         "passed": "Geprüft: {{target}} enthält jeden Datensatz, den die Wiedergabe geschrieben zu haben angibt.",

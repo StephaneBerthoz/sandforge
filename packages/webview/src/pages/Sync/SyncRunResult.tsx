@@ -5,6 +5,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
+import { useRunDeletion } from '../../stores/useRunDeletionStore';
 import { ForgeContactPointsResult } from '../Forge/ForgeContactPointsResult';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
@@ -40,6 +41,10 @@ export interface SyncRunResultProps {
  */
 export const SyncRunResult: React.FC<SyncRunResultProps> = ({ result, targetOrg, targetOrgId }) => {
   const { t } = useTranslation();
+  const deleted = useRunDeletion(result.created?.runId)?.whole === true;
+  /** The records it wrote, while the target may still hold some. */
+  const wrote =
+    result.created && syncRunWroteRecords(result.created) && !deleted ? result.created : undefined;
   return (
     <SyncRunOutcome
       result={result}
@@ -53,17 +58,11 @@ export const SyncRunResult: React.FC<SyncRunResultProps> = ({ result, targetOrg,
               <SyncRunRemoval runId={result.created.runId} testId="sync-result-removal" />
             )}
             {/* What the run wrote, read back from the target once asked:
-                nothing of a run that only deleted. */}
-            {result.created && syncRunWroteRecords(result.created) && (
-              <SyncRunVerify runId={result.created.runId} testId="sync-result-verify" />
-            )}
+                nothing of a run that only deleted, nor of one deleted since. */}
+            {wrote && <SyncRunVerify runId={wrote.runId} testId="sync-result-verify" />}
             {/* What the target's automation did because of it, once asked. */}
-            {result.created && syncRunWroteRecords(result.created) && (
-              <RunReactionPart
-                module="sync"
-                runId={result.created.runId}
-                testId="sync-result-reaction"
-              />
+            {wrote && (
+              <RunReactionPart module="sync" runId={wrote.runId} testId="sync-result-reaction" />
             )}
             {/* Under the removal, which takes back what the run wrote
                 alone: the rewind takes back everything since. */}

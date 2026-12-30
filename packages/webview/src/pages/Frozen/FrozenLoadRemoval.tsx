@@ -661,6 +661,27 @@ function reportOfTheLoad(
   return lastWrite >= started - REPORT_MARGIN_MS && lastWrite <= ended ? report : undefined;
 }
 
+/**
+ * What became since of the records of the load a report is of: deleted, or
+ * part of them, as the card over the report says it of the load. Nothing
+ * while no removal took any. Once a load's records all went, the card may
+ * show the load before it: the report's own then left none.
+ */
+export function deletedSinceReport(
+  records: FrozenLoadRecordsInfo | undefined,
+  report: FrozenLoadReportInfo,
+): 'whole' | 'part' | undefined {
+  if (!records || records.orgId !== report.orgId) return undefined;
+  if (records.earlier) {
+    return Date.parse(records.loadedAt) < Date.parse(report.startedAt) &&
+      report.perObject.some((object) => object.inserted > 0)
+      ? 'whole'
+      : undefined;
+  }
+  if (!records.removed || !reportOfTheLoad(records, report)) return undefined;
+  return records.created.length === 0 && !records.keptByThePlatform ? 'whole' : 'part';
+}
+
 /** Props for {@link FrozenLoadRemoval}. */
 export interface FrozenLoadRemovalProps {
   /**

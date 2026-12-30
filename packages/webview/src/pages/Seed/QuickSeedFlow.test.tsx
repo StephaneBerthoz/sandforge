@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { actStarted } from '../../hooks/useOutcomeFocus';
@@ -1204,6 +1205,28 @@ describe('QuickSeedFlow', () => {
       expect(posted('seed:verify').map((message) => message.payload)).toEqual([
         { runId: mockExecutionResult.operationId },
       ]);
+    });
+
+    it('says of a run deleted from its results that its records are gone, and offers nothing of them', async () => {
+      // "100 deleted, none left" stood above a record to open, a
+      // verification to ask and a checkpoint to take of what was gone.
+      render(<QuickSeedFlow quickSeed={results} orgs={mockOrgs} />);
+      await screen.findByTestId('quick-seed-result-verify');
+
+      act(() =>
+        useRunDeletionStore
+          .getState()
+          .note(mockExecutionResult.operationId, { at: '2026-12-30T10:00:00.000Z', whole: true }),
+      );
+
+      expect(screen.getByTestId('quick-seed-result-deleted').textContent).toContain(
+        'The records this run created were deleted on',
+      );
+      expect(screen.queryByTestId('quick-seed-result-verify')).toBeNull();
+      expect(screen.queryByTestId('quick-seed-result-reaction')).toBeNull();
+      expect(screen.queryByTestId('quick-seed-checkpoint-now')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open a created Account in dev1' })).toBeNull();
+      act(() => useRunDeletionStore.setState({ byRun: {} }));
     });
 
     it('offers no verification of a run that created nothing', () => {

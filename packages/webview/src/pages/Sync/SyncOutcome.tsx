@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
+import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
@@ -217,6 +218,8 @@ const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, 
     short + owed.length + leftOut.length + countsOf(result).failed === 0;
   return (
     <>
+      {/* What the removal below, or the history's, took of it since. */}
+      <RunDeletedLine runId={result.created?.runId} testId={`${testId}-deleted`} />
       {why !== undefined && line('why', noteText(why))}
       {owed.length > 0 &&
         line(

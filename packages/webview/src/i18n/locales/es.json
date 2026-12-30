@@ -2425,7 +2425,8 @@
         "variantHint": "Use otro número para escribir este escenario una segunda vez en la misma org: el mismo número escribe los mismos nombres."
       },
       "knowledge": {
-        "absent": "Esta org no tiene Knowledge: los artículos se omiten. Las pruebas que responden desde Knowledge se escriben, y el agente no tendrá ningún artículo que citar. Para escribir los artículos, active Knowledge: marque Usuario de Knowledge en su usuario (Configuración > Usuarios) y luego actívelo en Configuración > Configuración de Knowledge; Salesforce no permite volver a desactivarlo.",
+        "absent": "Knowledge no está activado en esta org, o su usuario no ve nada de él: los artículos se omiten. Las pruebas que responden desde Knowledge se escriben, y el agente no tendrá ningún artículo que citar. Para escribir los artículos, marque Usuario de Knowledge en su usuario (Configuración > Usuarios) y luego active Knowledge en Configuración > Configuración de Knowledge: Salesforce no permite volver a desactivarlo. Si está activado, dé a su usuario Leer y Crear en Knowledge en un conjunto de permisos.",
+        "notCreateable": "Esta org tiene Knowledge, y su usuario no puede crear artículos en ella: los artículos se omiten. Las pruebas que responden desde Knowledge se escriben, y el agente no tendrá ningún artículo que citar. Para escribir los artículos, marque Usuario de Knowledge en su usuario (Configuración > Usuarios) y dele Crear en Knowledge en un conjunto de permisos; luego vuelva a abrir este paso.",
         "bodyField": "Campo del cuerpo del artículo",
         "body": "El cuerpo de los artículos se escribe en {{field}}.",
         "bodySummary": "El Knowledge de esta org no ofrece ningún otro campo para el cuerpo de un artículo: cada cuerpo va en Summary, dentro de sus {{length}} caracteres, con cada dato conservado.",
@@ -2449,8 +2450,8 @@
         "title": "Archivo de prueba de Agentforce",
         "noPromise": "SandForge escribe los datos y lo que debe hacer el agente. Un veredicto depende del agente y de un modelo que varía: una prueba que falla puede deberse al agente, no a los datos.",
         "reading": "Leyendo los agentes de la org…",
-        "noAgent": "Esta org no tiene ningún agente de Agentforce: los registros que escribió esta ejecución se quedan y se pueden usar tal cual. Cree un agente en Configuración > Agentes de Agentforce y luego escriba el archivo de prueba desde esta ejecución.",
-        "noAgentforce": "Esta org no tiene Agentforce, que requiere una licencia de Salesforce: el archivo de prueba necesita una org con un agente. Los registros que escribió esta ejecución se quedan y se pueden usar tal cual.",
+        "noAgent": "Esta org no tiene ningún agente de Agentforce: los datos se pueden usar sin él. Cree un agente en Configuración > Agentes de Agentforce y luego escriba el archivo de prueba desde esta ejecución.",
+        "noAgentforce": "Esta org no tiene Agentforce, que requiere una licencia de Salesforce: el archivo de prueba necesita una org con un agente. Los datos se pueden usar sin él.",
         "unreadable": "No se pudieron leer los agentes de la org: {{message}}",
         "readAgain": "Leer de nuevo",
         "agent": "Agente",
@@ -2473,7 +2474,8 @@
         "exists": "{{path}} ya existe.",
         "refused": "El agente no tiene lo que nombra la elección:",
         "unavailable": "No se puede escribir el archivo de prueba: {{message}}",
-        "stale": "Los registros de esta ejecución se eliminaron: su archivo de prueba nombra casos que ya no existen. Una prueba que creó en la org a partir de él sigue allí: elimínela con sf project delete source -m AiEvaluationDefinition:<nombre>."
+        "stale": "Los registros de esta ejecución se eliminaron: su archivo de prueba nombra casos que ya no existen. Una prueba que creó en la org a partir de él sigue allí: elimínela con sf project delete source -m AiEvaluationDefinition:<nombre>.",
+        "stalePart": "Parte de los registros de esta ejecución se eliminó: una prueba puede nombrar un caso que ya no existe. Para un archivo cuyos casos existan todos, vuelva a lanzar el seed del escenario."
       }
     },
     "fit": {
@@ -9707,6 +9709,8 @@
         "partial": "Parcial: el barrido dejó registros",
         "verificationFailed": "Parcial: la verificación falló"
       },
+      "deletedSince": "Los registros que creó esta carga se eliminaron después: lo que sigue es lo que hizo la carga, no lo que contiene la org ahora.",
+      "deletedPartSince": "Parte de los registros que creó esta carga se eliminó después, y la tarjeta de arriba dice lo que queda: lo que sigue es lo que hizo la carga.",
       "inserted": "Insertados",
       "reused": "Reutilizados",
       "skipped": "Omitidos (duplicados)",
@@ -11317,6 +11321,12 @@
       "notShown": "una dirección o un número de teléfono, que no se muestra aquí",
       "plannedTitle": "Valores de lista de selección que esta ejecución no escribirá tal como se leyeron",
       "plannedHint": "{{target}} no admite estos valores. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se deja fuera."
+    },
+    "deletedSince": {
+      "whole": "Los registros que creó esta ejecución se eliminaron el {{date}}: lo que sigue es lo que hizo la ejecución, no lo que contiene la org ahora.",
+      "part": "Parte de los registros que creó esta ejecución se eliminó el {{date}}, y su eliminación, en esta página, dice lo que queda: lo que sigue es lo que hizo la ejecución.",
+      "undone": "Lo que escribió esta ejecución se deshizo el {{date}}: lo que sigue es lo que hizo la ejecución, no lo que contiene la org ahora.",
+      "undonePart": "Parte de lo que escribió esta ejecución se deshizo el {{date}}, y su eliminación, en esta página, dice lo que queda: lo que sigue es lo que hizo la ejecución."
     }
   },
   "runNotes": {
@@ -11469,10 +11479,11 @@
       "noRowsToPlaceUnder": "Omitido: {{child}} se coloca por clave, y no se escribió ninguna fila de {{parent}} bajo la que colocarlo.",
       "noSuchObject": "Omitido: esta org no tiene ningún objeto {{object}}.",
       "noSuchObjectWhy": "Omitido: esta org no tiene ningún objeto {{object}}{{why}}.",
-      "enableKnowledge": "Salesforce Knowledge no está activado en ella: marque Usuario de Knowledge en su usuario (Configuración > Usuarios) y actívelo después en Configuración > Configuración de Knowledge.",
+      "enableKnowledge": "Salesforce Knowledge no está activado en ella, o el usuario de esta ejecución no ve nada de él: marque Usuario de Knowledge en ese usuario (Configuración > Usuarios) y actívelo después en Configuración > Configuración de Knowledge o, si ya está activado, dé a ese usuario Leer y Crear en Knowledge en un conjunto de permisos.",
       "checkTheObject": "Compruebe su nombre de API (el de un objeto personalizado termina en __c, con el prefijo de su paquete delante), que el paquete del que procede esté instalado y que el usuario de esta ejecución tenga acceso a él.",
       "mayNotCreate": "Omitido: el usuario de esta ejecución no puede crear registros {{object}}.",
       "marketingUser": "Una campaña exige que la casilla Usuario de marketing esté marcada en el usuario, en Configuración > Usuarios.",
+      "articleUser": "Un artículo exige que la casilla Usuario de Knowledge esté marcada en el usuario, en Configuración > Usuarios, y Crear en Knowledge en un conjunto de permisos.",
       "giveCreate": "Dele Crear en {{object}} en un conjunto de permisos.",
       "standardBookUnreadable": "Omitido: {{object}} apunta a la lista de precios estándar de la org, y esta ejecución no puede leerla.",
       "standardBookUnread": "Omitido: {{object}} apunta a la lista de precios estándar de la org, y su lectura falló ({{why}}).",
@@ -14038,7 +14049,9 @@
         "title": "Reproducido en {{target}}",
         "completed": "La reproducción escribió lo que debía.",
         "completedWithErrors": "{{target}} rechazó algunos registros, listados: el resto se escribió.",
-        "partial": "La reproducción escribió lo que pudo, y se detuvo antes del resto, listado."
+        "partial": "La reproducción escribió lo que pudo, y se detuvo antes del resto, listado.",
+        "deletedSince": "Los registros que creó esta reproducción se eliminaron después: lo que sigue es lo que hizo la reproducción, no lo que contiene la org ahora.",
+        "deletedPartSince": "Parte de los registros que creó esta reproducción se eliminó después, y la tarjeta de abajo dice lo que queda: lo que sigue es lo que hizo la reproducción."
       },
       "verdict": {
         "passed": "Verificado: {{target}} contiene cada registro que la reproducción dice haber escrito.",

@@ -663,13 +663,13 @@ export class SeedOrchestrator {
     if (missingParents.length > 0) {
       return skipObject(
         run,
-        obj.objectApiName,
+        obj,
         `Skipped: ${missingParents.join(', ')} wrote no records, so there is nothing for ` +
           `${obj.objectApiName} to point at.`,
       );
     }
     const closed = await this.closedObject(obj.objectApiName);
-    if (closed) return skipObject(run, obj.objectApiName, closed, obj.optional === true);
+    if (closed) return skipObject(run, obj, closed, obj.optional === true);
 
     this.reportProgress(obj.objectApiName, run.objectResults, plannedRecords);
 
@@ -684,7 +684,7 @@ export class SeedOrchestrator {
     if (namesNone(fitted) && !namesNone(own)) {
       return skipObject(
         run,
-        obj.objectApiName,
+        obj,
         `Skipped: none of the fields the template names can be written (${why.join('; ')}).`,
       );
     }
@@ -699,12 +699,12 @@ export class SeedOrchestrator {
       readAddresses && (() => readAddresses(obj.objectApiName)),
     );
     const noStandardBook = await this.matchStandardPricebook(usable, run);
-    if (noStandardBook) return skipObject(run, obj.objectApiName, noStandardBook);
+    if (noStandardBook) return skipObject(run, obj, noStandardBook);
 
     let placed: PlacedChildren | undefined;
     if (relation) {
       const placement = await this.placeChildren(usable, relation, run);
-      if ('skipped' in placement) return skipObject(run, obj.objectApiName, placement.skipped);
+      if ('skipped' in placement) return skipObject(run, obj, placement.skipped);
       if (placement.parentIds.length === 0 && placement.unwritten) {
         // Every row's parent went unwritten: none of them is sent, each named.
         const { lines, keys } = placement.unwritten;
@@ -1557,12 +1557,18 @@ function saidOf(ready: ReadyObject, sent: SentAgain): SaidOfAnEntry {
 }
 
 /** Skip an object before anything is written for it, saying why; null for the caller to return. */
-function skipObject(run: SeedRun, objectApiName: string, message: string, optional = false): null {
+function skipObject(
+  run: SeedRun,
+  { objectApiName, recordCount }: SeedObjectConfig,
+  message: string,
+  optional = false,
+): null {
   settleEntry(run, objectApiName, {
     created: [],
     refused: [],
     ...NOTHING_SAID,
     why: [message],
+    skipped: { reason: message, records: recordCount },
     ...(optional ? { optional } : {}),
   });
   // Nothing of it to point at, unless another entry of the template wrote some.

@@ -2425,7 +2425,8 @@
         "variantHint": "Indiquez un autre nombre pour écrire ce scénario une deuxième fois dans la même org : le même nombre écrit les mêmes noms."
       },
       "knowledge": {
-        "absent": "Cette org n'a pas Knowledge : les articles sont ignorés. Les tests de réponse depuis Knowledge sont écrits, et l'agent n'aura pas d'article à citer. Pour créer les articles, activez Knowledge : cochez Utilisateur Knowledge sur votre utilisateur (Configuration > Utilisateurs), puis activez-le dans Configuration > Paramètres Knowledge ; Salesforce ne permet pas de le désactiver ensuite.",
+        "absent": "Knowledge n'est pas activé dans cette org, ou votre utilisateur n'en voit rien : les articles sont ignorés. Les tests de réponse depuis Knowledge sont écrits, et l'agent n'aura pas d'article à citer. Pour créer les articles, cochez Utilisateur Knowledge sur votre utilisateur (Configuration > Utilisateurs), puis activez Knowledge dans Configuration > Paramètres Knowledge : Salesforce ne permet pas de le désactiver ensuite. S'il est activé, donnez à votre utilisateur les droits Lire et Créer sur Knowledge dans un ensemble d'autorisations.",
+        "notCreateable": "Cette org a Knowledge, et votre utilisateur ne peut pas y créer d'article : les articles sont ignorés. Les tests de réponse depuis Knowledge sont écrits, et l'agent n'aura pas d'article à citer. Pour créer les articles, cochez Utilisateur Knowledge sur votre utilisateur (Configuration > Utilisateurs) et donnez-lui le droit Créer sur Knowledge dans un ensemble d'autorisations, puis rouvrez cette étape.",
         "bodyField": "Champ du corps de l'article",
         "body": "Le corps des articles est écrit dans {{field}}.",
         "bodySummary": "Le Knowledge de cette org n'offre aucun autre champ pour un corps d'article : chaque corps va dans Summary, dans ses {{length}} caractères, chaque fait conservé.",
@@ -2449,8 +2450,8 @@
         "title": "Fichier de test Agentforce",
         "noPromise": "SandForge écrit les données et ce que l'agent doit faire. Un verdict dépend de l'agent et d'un modèle qui varie : un test en échec peut venir de l'agent, pas des données.",
         "reading": "Lecture des agents de l'org…",
-        "noAgent": "Cette org n'a aucun agent Agentforce : les enregistrements écrits par cette exécution restent, utilisables tels quels. Créez un agent dans Configuration > Agents Agentforce, puis écrivez le fichier de test depuis cette exécution.",
-        "noAgentforce": "Cette org n'a pas Agentforce, qui demande une licence Salesforce : le fichier de test demande une org avec un agent. Les enregistrements écrits par cette exécution restent, utilisables tels quels.",
+        "noAgent": "Cette org n'a aucun agent Agentforce : les données s'utilisent sans lui. Créez un agent dans Configuration > Agents Agentforce, puis écrivez le fichier de test depuis cette exécution.",
+        "noAgentforce": "Cette org n'a pas Agentforce, qui demande une licence Salesforce : le fichier de test demande une org avec un agent. Les données s'utilisent sans lui.",
         "unreadable": "Les agents de l'org n'ont pas pu être lus : {{message}}",
         "readAgain": "Relire",
         "agent": "Agent",
@@ -2473,7 +2474,8 @@
         "exists": "{{path}} existe déjà.",
         "refused": "L'agent n'a pas ce que le choix nomme :",
         "unavailable": "Le fichier de test ne peut pas être écrit : {{message}}",
-        "stale": "Ce que cette exécution avait créé a été supprimé : son fichier de test nomme des requêtes qui n'existent plus. Un test créé dans l'org à partir de lui y reste : supprimez-le avec sf project delete source -m AiEvaluationDefinition:<nom>."
+        "stale": "Ce que cette exécution avait créé a été supprimé : son fichier de test nomme des requêtes qui n'existent plus. Un test créé dans l'org à partir de lui y reste : supprimez-le avec sf project delete source -m AiEvaluationDefinition:<nom>.",
+        "stalePart": "Une partie de ce que cette exécution avait créé a été supprimée : un test peut nommer une requête qui n'existe plus. Pour un fichier dont toutes les requêtes existent, relancez le scénario."
       }
     },
     "fit": {
@@ -9707,6 +9709,8 @@
         "partial": "Partiel : le balayage a laissé des enregistrements",
         "verificationFailed": "Partiel : la vérification a échoué"
       },
+      "deletedSince": "Ce que ce chargement avait créé a été supprimé depuis : ce qui suit est ce que le chargement a fait, et non plus ce que l'org contient.",
+      "deletedPartSince": "Une partie de ce que ce chargement avait créé a été supprimée depuis, et la carte ci-dessus dit ce qui reste : ce qui suit est ce que le chargement a fait.",
       "inserted": "Insérés",
       "reused": "Réutilisés",
       "skipped": "Ignorés (doublons)",
@@ -11317,6 +11321,12 @@
       "notShown": "une adresse ou un numéro de téléphone, non affiché ici",
       "plannedTitle": "Valeurs de liste de sélection que cette exécution n'écrira pas telles que lues",
       "plannedHint": "{{target}} n'accepte pas ces valeurs. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté."
+    },
+    "deletedSince": {
+      "whole": "Ce que cette exécution avait créé a été supprimé le {{date}} : ce qui suit est ce que l'exécution a fait, et non plus ce que l'org contient.",
+      "part": "Une partie de ce que cette exécution avait créé a été supprimée le {{date}}, et sa suppression, sur cette page, dit ce qui reste : ce qui suit est ce que l'exécution a fait.",
+      "undone": "Ce que cette exécution avait écrit a été annulé le {{date}} : ce qui suit est ce que l'exécution a fait, et non plus ce que l'org contient.",
+      "undonePart": "Une partie de ce que cette exécution avait écrit a été annulée le {{date}}, et sa suppression, sur cette page, dit ce qui reste : ce qui suit est ce que l'exécution a fait."
     }
   },
   "runNotes": {
@@ -11469,10 +11479,11 @@
       "noRowsToPlaceUnder": "Ignoré : {{child}} est placé par clé, et aucune ligne {{parent}} n'a été écrite sous laquelle le placer.",
       "noSuchObject": "Ignoré : cette org n'a pas d'objet {{object}}.",
       "noSuchObjectWhy": "Ignoré : cette org n'a pas d'objet {{object}}{{why}}.",
-      "enableKnowledge": "Salesforce Knowledge n'y est pas activé : cochez Utilisateur Knowledge sur votre utilisateur (Configuration > Utilisateurs), puis activez-le dans Configuration > Paramètres Knowledge.",
+      "enableKnowledge": "Salesforce Knowledge n'y est pas activé, ou l'utilisateur de ce remplissage n'en voit rien : cochez Utilisateur Knowledge sur cet utilisateur (Configuration > Utilisateurs), puis activez-le dans Configuration > Paramètres Knowledge, ou, s'il est activé, donnez à cet utilisateur Lire et Créer sur Knowledge dans un ensemble d'autorisations.",
       "checkTheObject": "Vérifiez son nom d'API (celui d'un objet personnalisé finit par __c, précédé du préfixe de son package), que le package dont il vient est installé, et que l'utilisateur de ce remplissage y a accès.",
       "mayNotCreate": "Ignoré : l'utilisateur de ce remplissage ne peut pas créer d'enregistrements {{object}}.",
       "marketingUser": "Une campagne demande que la case Utilisateur Marketing soit cochée sur l'utilisateur, dans Configuration > Utilisateurs.",
+      "articleUser": "Un article demande que la case Utilisateur Knowledge soit cochée sur l'utilisateur, dans Configuration > Utilisateurs, et Créer sur Knowledge dans un ensemble d'autorisations.",
       "giveCreate": "Donnez-lui Créer sur {{object}} dans un ensemble d'autorisations.",
       "standardBookUnreadable": "Ignoré : {{object}} se rattache au catalogue de prix standard de l'org, et cette exécution ne peut pas le lire.",
       "standardBookUnread": "Ignoré : {{object}} se rattache au catalogue de prix standard de l'org, et sa lecture a échoué ({{why}}).",
@@ -14038,7 +14049,9 @@
         "title": "Rejoué dans {{target}}",
         "completed": "Le rejeu a écrit ce qu'il devait.",
         "completedWithErrors": "{{target}} a refusé des enregistrements, listés : le reste est écrit.",
-        "partial": "Le rejeu a écrit ce qu'il a pu, et s'est arrêté avant le reste, listé."
+        "partial": "Le rejeu a écrit ce qu'il a pu, et s'est arrêté avant le reste, listé.",
+        "deletedSince": "Ce que ce rejeu avait créé a été supprimé depuis : ce qui suit est ce que le rejeu a fait, et non plus ce que l'org contient.",
+        "deletedPartSince": "Une partie de ce que ce rejeu avait créé a été supprimée depuis, et la carte ci-dessous dit ce qui reste : ce qui suit est ce que le rejeu a fait."
       },
       "verdict": {
         "passed": "Vérifié : {{target}} contient chaque enregistrement que le rejeu dit avoir écrit.",

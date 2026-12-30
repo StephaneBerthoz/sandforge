@@ -23,7 +23,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { RETAIL_ORDERS_PACK, testingCenterTestSpecSchema } from '@sandforge/shared';
 import { makeConn } from './sfSession.js';
@@ -33,6 +33,7 @@ import {
   readScenarioRunSidecar,
 } from '../src/modules/seed/scenario/scenarioRunSidecar.js';
 import { journalDirOf } from './sandforge-clone.js';
+import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 
 /** A field as the fake org describes it. */
 const field = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -415,6 +416,43 @@ describe('sandforge-seed --scenario', () => {
       expect(existsSync(join(project, 'specs'))).toBe(false);
     });
 
+    it.each([
+      ['whole', [], 2],
+      ['but for a record kept', ['one'], undefined],
+    ])('writes no test file from a run whose records were deleted, %s', async (_, kept, exit) => {
+      const runFile = await seeded(AGENT);
+      const runs = nodeSeedRunCreations(dirname(dirname(runFile)));
+      const runId = basename(runFile, '.ndjson');
+      const wrote = (await runs.get(runId))?.created.flatMap(({ ids }) => ids) ?? [];
+      const left = wrote.slice(0, kept.length);
+      await runs.updateRemoval(runId, () => ({
+        undo: {
+          removedAt: '2026-12-29T10:00:00.000Z',
+          deleted: wrote.length - left.length,
+          alreadyGone: 0,
+          kept: left.length,
+          refused: 0,
+        },
+        removalLeft: left,
+      }));
+
+      await main([
+        ...['node', 's', '--test-file', runFile, '--target', 'TGT'],
+        ...['--agent', 'Retail_Service_Agent', ...topics, '--project', project],
+      ]);
+
+      // One record left: which cases are gone is not known here, and the
+      // file is written as before.
+      expect(process.exitCode).toBe(exit);
+      expect(existsSync(join(project, 'specs'))).toBe(exit === undefined);
+      expect(stderr.join('').includes('were deleted on 2026-12-29T10:00:00.000Z')).toBe(exit === 2);
+      if (exit === 2) {
+        expect(stderr.join('')).toContain(
+          'Seed the scenario again, then write the test file from that run.',
+        );
+      }
+    });
+
     it('writes the test file of the run into the project, outside a DX project without the commands', async () => {
       const runFile = await seeded(AGENT);
 
@@ -474,8 +512,8 @@ describe('sandforge-seed --scenario', () => {
 
       expect(process.exitCode).toBe(1);
       expect(stderr.join('')).toContain(
-        'This org has no Agentforce agent: the records this run wrote stay, usable as they ' +
-          'are. Create an agent in Setup > Agentforce Agents, then write the test file from this run.',
+        'This org has no Agentforce agent: the data is usable without ' +
+          'one. Create an agent in Setup > Agentforce Agents, then write the test file from this run.',
       );
       expect(existsSync(join(project, 'specs'))).toBe(false);
     });

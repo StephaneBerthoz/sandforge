@@ -117,10 +117,12 @@ import {
   type RunFailure,
 } from './forgeResultsExport';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletion } from '../../stores/useRunDeletionStore';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { CheckpointFirstEstimate } from '../../components/ui/CheckpointFirstOption';
 import { EarlierCopiesNotice } from '../../components/ui/EarlierCopiesNotice';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
 import { runCheckpointEstimateOf, takenOrDeleted } from '../../utils/runCheckpoint';
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
@@ -586,6 +588,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   /** Set once a removal took records of the run back: a retry has nothing left to link to. */
   const [removed, setRemoved] = useState(false);
   const handleRemoved = useCallback(() => setRemoved(true), []);
+  /** Whether it left nothing of the run: no record to open, to verify nor to keep. */
+  const deleted = useRunDeletion(result?.forgeId)?.whole === true;
 
   /*
    * Nor does a row show the objects the run skipped whole — not createable in
@@ -1008,10 +1012,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   }, [result, save]);
 
   /* ---- Open a created record in the target ---- */
-  /** The records the run created, by target id, with their object. */
+  /** The records the run created, by target id, with their object: none to open once deleted. */
   const created = useMemo(
-    () => (result && !simulated ? createdTargets(result) : new Map<string, string>()),
-    [result, simulated],
+    () => (result && !simulated && !deleted ? createdTargets(result) : new Map<string, string>()),
+    [result, simulated, deleted],
   );
   const opener = useBridgeMutation<ForgeOpenRecordResponse['payload']>('forge:open-record', {
     responseType: 'forge:open-record:response',
@@ -1038,10 +1042,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    */
   const rootCopy = useMemo(
     () =>
-      result && !simulated
+      result && !simulated && !deleted
         ? rootCopyOf(result, config?.inputMode === 'record' ? config.recordId : undefined)
         : undefined,
-    [result, simulated, config],
+    [result, simulated, deleted, config],
   );
   /** The org the run wrote to: its config's target, else its history entry's. */
   const targetOrgId = config?.targetOrgId ?? result?.targetOrgId;
@@ -1187,6 +1191,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         testId="forge-results-outcome"
         lines={
           <>
+            {/* What the removal below, or the history's, took of it since. */}
+            <RunDeletedLine runId={result?.forgeId} testId="forge-results-deleted" />
             {/* Under the sentence, which is not the whole clone: the error
                 that stopped it went with the execution screen. */}
             {stoppedOn !== null && (
@@ -1478,11 +1484,11 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                 {t('forgeRun.nextSteps')}
               </h3>
               {/* What the run created read back once the target has settled. */}
-              {result && <ForgeResultsVerify run={result} />}
+              {result && !deleted && <ForgeResultsVerify run={result} />}
               {/* The target as the clone filled it, kept before the testers start. */}
               <TakeCheckpointNow
                 orgId={targetOrgId}
-                wrote={wroteAny}
+                wrote={wroteAny && !deleted}
                 testId="forge-results-checkpoint-now"
               />
               {/* The removal the history of runs offers, of the run on screen,

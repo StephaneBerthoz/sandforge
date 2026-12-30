@@ -19,6 +19,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { SyncHistoryDetail } from './SyncHistoryDetail';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { useSyncHistoryStore } from '../../stores/useSyncHistoryStore';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import type { SyncHistoryEntry } from '@sandforge/shared';
@@ -287,6 +288,30 @@ describe('SyncHistoryDetail', () => {
     expect((await screen.findByTestId('sync-removal-remove-again')).textContent).toBe(
       'Delete again',
     );
+  });
+
+  it('says of a run deleted from its entry that it is, and offers no verification of what is gone', async () => {
+    const entry = makeMockEntry();
+    entry.result.created = {
+      runId: 'run-1',
+      objects: [{ objectApiName: 'Account', count: 90 }],
+      files: 0,
+    };
+    useSyncHistoryStore.setState({ selectedEntry: entry });
+    render(<SyncHistoryDetail />);
+    expect(await screen.findByTestId('history-verify')).toBeDefined();
+    expect(screen.queryByTestId('sync-history-detail-deleted')).toBeNull();
+
+    act(() =>
+      useRunDeletionStore.getState().note('run-1', { at: '2026-12-30T10:00:00.000Z', whole: true }),
+    );
+
+    expect(screen.getByTestId('sync-history-detail-deleted').textContent).toContain(
+      'The records this run created were deleted on',
+    );
+    expect(screen.queryByTestId('history-verify')).toBeNull();
+    expect(screen.queryByTestId('history-reaction')).toBeNull();
+    act(() => useRunDeletionStore.setState({ byRun: {} }));
   });
 
   it('offers no verification of a run that only deleted what the source had deleted: it wrote nothing to read back', async () => {

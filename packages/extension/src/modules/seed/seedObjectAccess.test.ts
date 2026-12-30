@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
 import {
+  ARTICLE_CREATE,
+  KNOWLEDGE_NOT_SHOWN,
   seedObjectAccess,
   templateTheOrgTakes,
   type ObjectAccessConnection,
@@ -118,13 +120,23 @@ describe('seedObjectAccess', () => {
     const access = seedObjectAccess(org());
     expect(await access('Knowledge__kav')).toEqual({
       access: 'absent',
-      reason:
-        'Salesforce Knowledge is not turned on in it: tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge Settings',
+      reason: KNOWLEDGE_NOT_SHOWN,
     });
     // Any other says what to check: a typo, a package, an access.
     expect(await access('Missing__c')).toEqual({
       access: 'absent',
       reason: WHAT_TO_CHECK_OF_AN_ABSENT_OBJECT,
+    });
+  });
+
+  it('tells an org whose Knowledge the user may not write in from one without it', async () => {
+    const conn = org();
+    conn.describeGlobal.mockResolvedValue({
+      sobjects: [{ name: 'Knowledge__kav', createable: false }],
+    });
+    expect(await seedObjectAccess(conn)('Knowledge__kav')).toEqual({
+      access: 'readOnly',
+      reason: ARTICLE_CREATE,
     });
   });
 

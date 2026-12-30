@@ -121,6 +121,7 @@ export const SeedRefusals: React.FC<{
           <RecordErrorGroups
             objectApiName={result.objectApiName}
             errors={errors}
+            skips={result.skipped}
             recordsFailed={result.recordsFailed}
             module="seed"
             testIdPrefix="seed-result"

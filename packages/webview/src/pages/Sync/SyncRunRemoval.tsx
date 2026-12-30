@@ -30,6 +30,7 @@ import {
 } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useNoteRunDeletion, type RunDeletion } from '../../stores/useRunDeletionStore';
 import { useBridgeMutation, type BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { Button } from '../../components/ui/Button';
@@ -791,6 +792,30 @@ function confirmLabelOf(
   );
 }
 
+/** What the removals of a run did of what it wrote, for its results to say it. */
+function deletionOf(
+  kept: SyncRunRemovalInfo,
+  rewound: RewoundMark | undefined,
+): RunDeletion | 'none' {
+  const { removed } = kept;
+  if (!removed || backAfterRemoval(rewound, removed.removedAt)) return 'none';
+  const left =
+    // A call left open may have written records no count here holds.
+    kept.inFlight !== undefined ||
+    kept.left.length > 0 ||
+    (kept.putBack ?? []).length > 0 ||
+    (kept.bringBack ?? []).length > 0 ||
+    (kept.putBackNotKept ?? 0) > 0 ||
+    (kept.deletedNotComingBack ?? 0) > 0;
+  const gaveBack = (kept.overwritten ?? 0) > 0 || (kept.deleted ?? 0) > 0;
+  return {
+    at: removed.removedAt,
+    whole: !left,
+    ...(gaveBack ? { gaveBack: true } : {}),
+    ...(kept.inFlight ? {} : { callSettled: true }),
+  };
+}
+
 /** Props for {@link SyncRunRemoval}. */
 export interface SyncRunRemovalProps {
   /** The run, by the id its creations are kept under (`SyncRunCreated.runId`). */
@@ -894,6 +919,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
   }, [answered, refused, refetch]);
 
   const kept = info.data?.info;
+  // Told to the results of the run beside the card, and to its entry in the
+  // history, which went on offering to verify what is gone.
+  useNoteRunDeletion(runId, kept ? deletionOf(kept, rewound) : undefined);
   if (info.data && !kept) {
     return (
       <p className="text-[11px] text-text-secondary" data-testid="sync-removal-not-kept">

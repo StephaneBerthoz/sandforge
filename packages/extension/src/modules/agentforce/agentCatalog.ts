@@ -102,14 +102,13 @@ export type AgentCatalogRead =
 
 /** What the page says of an org with Agentforce and no agent. */
 export const NO_AGENT_MESSAGE =
-  'This org has no Agentforce agent: the records this run wrote stay, usable as they are. ' +
+  'This org has no Agentforce agent: the data is usable without one. ' +
   'Create an agent in Setup > Agentforce Agents, then write the test file from this run.';
 
 /** What the page says of an org without Agentforce. */
 export const NO_AGENTFORCE_MESSAGE =
   'This org has no Agentforce, which takes a Salesforce license: it has no ' +
-  'GenAiPlannerDefinition, the object that lists its agents. The records this run wrote stay, ' +
-  'usable as they are.';
+  'GenAiPlannerDefinition, the object that lists its agents. The data is usable without it.';
 
 /** A text field the org may leave empty. */
 const optionalText = z

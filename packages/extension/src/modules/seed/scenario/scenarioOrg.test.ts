@@ -122,6 +122,7 @@ describe('scenarioKnowledge — what an org offers the articles of a scenario', 
 
     expect(knowledge).toEqual({
       available: false,
+      why: 'absent',
       reason: 'Salesforce Knowledge is not turned on in it',
     });
     expect(describe).not.toHaveBeenCalled();
@@ -135,7 +136,10 @@ describe('scenarioKnowledge — what an org offers the articles of a scenario', 
 
     expect(knowledge).toEqual({
       available: false,
-      reason: 'the user this seed runs as may read Knowledge__kav and not create it',
+      why: 'notCreateable',
+      reason:
+        'the user this seed runs as may not create them (an article needs the Knowledge User box ' +
+        'ticked on the user, in Setup > Users, and Create on Knowledge in a permission set)',
     });
   });
 
@@ -266,7 +270,11 @@ describe('prepareScenario — a pack compiled for an org', () => {
   it('writes no body field in an org without Knowledge, and says where the statuses came from', () => {
     const prepared = prepareScenario(RETAIL_ORDERS_PACK, {
       caseStatus: { open: 'New', closed: 'Closed', from: 'default', reason: 'refused' },
-      knowledge: { available: false, reason: 'Salesforce Knowledge is not turned on in it' },
+      knowledge: {
+        available: false,
+        why: 'absent',
+        reason: 'Salesforce Knowledge is not turned on in it',
+      },
     });
 
     if (!('preparation' in prepared)) throw new Error(prepared.issues.join('; '));

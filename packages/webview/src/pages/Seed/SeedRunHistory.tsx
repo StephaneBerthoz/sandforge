@@ -387,6 +387,7 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
                           orgId={run.targetOrgId}
                           packId={run.scenario.packId}
                           stale={run.created > 0 && run.left.length === 0}
+                          partlyDeleted={run.removed !== undefined && run.left.length > 0}
                         />
                       </PartSuspense>
                     </PartBoundary>

@@ -35,7 +35,7 @@ import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
 import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenLoadAutomation } from '../Frozen/FrozenLoadAutomation';
 import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
-import { FrozenLoadRemoval } from '../Frozen/FrozenLoadRemoval';
+import { FrozenLoadRemoval, deletedSinceReport } from '../Frozen/FrozenLoadRemoval';
 import { FrozenDeclaredDefaults } from '../Frozen/FrozenDeclaredDefaults';
 import { FrozenPicklistValues } from '../Frozen/FrozenPicklistValues';
 import { frozenErrorWords } from '../Frozen/frozenErrorWords';
@@ -344,6 +344,13 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   const resultHeading = useOutcomeFocus<HTMLHeadingElement>(report);
   const verdict = bridge.verdict;
   const removalRecords = inPlace?.records;
+  /** What a removal took since of the replay the result is of, whichever org is picked now. */
+  const resultDeleted =
+    report && deletedSinceReport(replayInto(entry, report.orgId)?.records, report);
+  /** Whether a removal left nothing of the replay Verify would count. */
+  const nothingToVerify = removalRecords
+    ? removalRecords.removed !== undefined && removalRecords.created.length === 0
+    : resultDeleted === 'whole';
   // The org picked, when a replay of this checkpoint is in it; the one just
   // replayed into otherwise.
   const runVerify = (): void => {
@@ -825,6 +832,19 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           <p className="text-xs text-text-primary" data-testid="checkpoint-replay-result-status">
             {t(RESULT_STATUS_KEYS[report.status], { target: ranName })}
           </p>
+          {resultDeleted && (
+            <p
+              className="text-xs text-text-primary"
+              role="status"
+              data-testid="checkpoint-replay-result-deleted"
+            >
+              {t(
+                resultDeleted === 'whole'
+                  ? 'checkpoint.replay.result.deletedSince'
+                  : 'checkpoint.replay.result.deletedPartSince',
+              )}
+            </p>
+          )}
           <ReportTable report={report} />
           <FrozenPicklistValues
             rewritten={picklistValuesRewritten(report.alignment.adjustments)}
@@ -861,7 +881,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         testId="checkpoint-replay-first-checkpoint"
       />
 
-      {(report || removalRecords) && target && (
+      {(report || removalRecords) && target && !nothingToVerify && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <Button

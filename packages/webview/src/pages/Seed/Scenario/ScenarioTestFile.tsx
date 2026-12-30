@@ -35,6 +35,8 @@ export interface ScenarioTestFileProps {
   topics?: readonly ScenarioTopicName[];
   /** The run was removed: its file names cases that are gone. */
   stale?: boolean;
+  /** Part of what the run wrote was deleted: a case its file names may be gone. */
+  partlyDeleted?: boolean;
 }
 
 /** The agent's topic a test of what no topic covers is expected to answer from, when it has one. */
@@ -57,15 +59,19 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
   packId,
   topics: givenTopics,
   stale = false,
+  partlyDeleted = false,
 }) => {
   const { t } = useTranslation();
-  const agents = useBridgeQuery<SeedScenarioAgentsResponse['payload']>('seed:scenario:agents', {
-    orgId,
-  });
+  const agents = useBridgeQuery<SeedScenarioAgentsResponse['payload']>(
+    'seed:scenario:agents',
+    { orgId },
+    // The cases its tests are about are gone: no file is written of them.
+    { skip: stale },
+  );
   const packs = useBridgeQuery<SeedScenarioPacksResponse['payload']>(
     'seed:scenario:packs',
     {},
-    { skip: givenTopics !== undefined },
+    { skip: stale || givenTopics !== undefined },
   );
   const topics = useMemo<readonly ScenarioTopicName[]>(() => {
     if (givenTopics) return givenTopics;
@@ -119,6 +125,25 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
     write.mutate({ runId, choice, ...(overwrite ? { overwrite: true } : {}) });
   };
 
+  // Offered all the same, the file named cases the org no longer holds, under
+  // a line that said the records of the run stayed.
+  if (stale) {
+    return (
+      <section
+        className="flex flex-col gap-2 text-xs text-(--sf-text-primary)"
+        aria-labelledby={`scenario-tests-title-${runId}`}
+        data-testid="scenario-test-file"
+      >
+        <h3 id={`scenario-tests-title-${runId}`} className="text-sm font-semibold">
+          {t('seed.scenario.tests.title')}
+        </h3>
+        <p className="text-status-warning" data-testid="scenario-tests-stale">
+          {t('seed.scenario.tests.stale')}
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section
       className="flex flex-col gap-2 text-xs text-(--sf-text-primary)"
@@ -128,9 +153,9 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
       <h3 id={`scenario-tests-title-${runId}`} className="text-sm font-semibold">
         {t('seed.scenario.tests.title')}
       </h3>
-      {stale && (
-        <p className="text-status-warning" data-testid="scenario-tests-stale">
-          {t('seed.scenario.tests.stale')}
+      {partlyDeleted && (
+        <p className="text-status-warning" data-testid="scenario-tests-stale-part">
+          {t('seed.scenario.tests.stalePart')}
         </p>
       )}
       <p className="text-(--sf-text-secondary)">{t('seed.scenario.tests.noPromise')}</p>

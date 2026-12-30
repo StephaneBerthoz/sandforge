@@ -4,7 +4,8 @@ import type { SyncRunRemovalInfo } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useCDCLiveStore, type CDCConnectionStatus } from '../../stores/useCDCLiveStore';
 import { useOrgStore } from '../../stores/useOrgStore';
-import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { formatStoredDate } from '../../utils/formatters';
+import { SyncOpenCallLine } from './SyncOpenCallLine';
 import { SyncRunRemoval } from './SyncRunRemoval';
 import { orgDisplayName } from '@sandforge/shared';
 
@@ -94,18 +95,7 @@ export const RealtimeSessionRuns: React.FC = () => {
                 {t('runRemoval.sync.sessionElsewhere')}
               </p>
             )}
-            {run.inFlight && !run.runningElsewhere && (
-              <p
-                className="text-[11px] text-status-warning"
-                data-testid={`realtime-session-in-flight-${run.runId}`}
-              >
-                {t('runRemoval.sync.unfinishedInFlight', {
-                  count: run.inFlight.rows,
-                  formatted: formatNumber(run.inFlight.rows),
-                  object: run.inFlight.objectApiName,
-                })}
-              </p>
-            )}
+            <SyncOpenCallLine run={run} testId={`realtime-session-in-flight-${run.runId}`} />
             {!run.runningElsewhere && (
               <SyncRunRemoval runId={run.runId} testId={`realtime-session-removal-${run.runId}`} />
             )}

@@ -62,6 +62,35 @@ describe('SyncEarlierCopiesNotice', () => {
     mockPostMessage.mockClear();
   });
 
+  it('asks again once the run beside it is deleted, and says no more of copies that are gone', () => {
+    const notice = (deletedAt?: string) => (
+      <SyncEarlierCopiesNotice
+        sourceOrgId="org-src"
+        targetOrgId="org-tgt"
+        objects={['Account']}
+        context="runAgain"
+        {...(deletedAt !== undefined ? { deletedAt } : {})}
+        testId="notice"
+      />
+    );
+    const { rerender } = render(notice());
+    answer(LAST_RUN);
+    expect(screen.getByTestId('notice')).toBeTruthy();
+
+    // Deleted before the notice was shown: what it read already counts it.
+    rerender(notice('2026-10-14T09:00:00.000Z'));
+    expect(sentAll('sync:earlier-copies')).toHaveLength(1);
+
+    const now = new Date(Date.now() + 1000).toISOString();
+    rerender(notice(now));
+    expect(sentAll('sync:earlier-copies')).toHaveLength(2);
+    answer({ leftAsIs: false, objects: [] });
+    expect(screen.queryByTestId('notice')).toBeNull();
+
+    rerender(notice(now));
+    expect(sentAll('sync:earlier-copies')).toHaveLength(2);
+  });
+
   it('asks what the last run between the orgs left, and says Quick Sync inserts it all again', () => {
     render(
       <SyncEarlierCopiesNotice

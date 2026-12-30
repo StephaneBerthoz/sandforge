@@ -8,6 +8,7 @@ import type {
 } from '@sandforge/shared';
 import i18n from '../../i18n';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { buildSeedResultsCsv, SeedResultsStep } from './SeedResultsStep';
@@ -288,6 +289,37 @@ describe('SeedResultsStep', () => {
       .map(([envelope]) => (envelope as { payload: { type: string; payload?: unknown } }).payload)
       .filter((message) => message.type === 'seed:verify');
     expect(asked.map((message) => message.payload)).toEqual([{ runId: 'op-1' }]);
+  });
+
+  it('says of a run deleted from its results that its records are gone, and offers nothing of them', async () => {
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={executionResult([objectResult({ createdIds: ['003000000000001AAA'] })])}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+    await screen.findByTestId('seed-result-verify');
+    expect(screen.getByTestId('btn-seed-open-record')).toBeTruthy();
+    expect(screen.queryByTestId('seed-result-deleted')).toBeNull();
+
+    act(() =>
+      useRunDeletionStore.getState().note('op-1', { at: '2026-12-30T10:00:00.000Z', whole: true }),
+    );
+
+    expect(screen.getByTestId('seed-result-deleted').textContent).toContain(
+      'The records this run created were deleted on',
+    );
+    for (const id of [
+      'seed-result-verify',
+      'seed-result-reaction',
+      'seed-checkpoint-now',
+      'btn-seed-open-record',
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    act(() => useRunDeletionStore.setState({ byRun: {} }));
   });
 
   it('says what the run muted of the org’s automation, and nothing of a run not asked to', () => {

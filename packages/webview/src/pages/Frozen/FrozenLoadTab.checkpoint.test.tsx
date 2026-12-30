@@ -109,6 +109,39 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
     expect(useOrgStore.getState().selectedOrgId).toBe('org-qa');
   });
 
+  it('says the load’s records were deleted since, whole or in part, and offers a checkpoint of what is left alone', () => {
+    const load = {
+      orgId: 'org-qa',
+      loadedAt: '2026-10-23T09:00:03.000Z',
+      created: [{ objectApiName: 'Account', count: 1 }],
+      linked: 0,
+      recorded: true,
+    };
+    const removed = {
+      removedAt: '2026-10-23T10:00:00.000Z',
+      deleted: 2,
+      alreadyGone: 0,
+      kept: 1,
+      refused: 0,
+    };
+    const { rerender } = render(<FrozenLoadTab onRefetchStatus={vi.fn()} />);
+    const shown = (loadRecords: FrozenStatusInfo['loadRecords']): string | undefined => {
+      act(() => useFrozenStore.setState({ status: { ...STATUS, loadRecords } }));
+      rerender(<FrozenLoadTab onRefetchStatus={vi.fn()} />);
+      return screen.queryByTestId('frozen-load-report-deleted')?.textContent ?? undefined;
+    };
+
+    expect(shown([load])).toBeUndefined();
+    expect(shown([{ ...load, removed }])).toContain('Part of the records this load created');
+    expect(screen.getByTestId('frozen-report-checkpoint-now')).toBeInTheDocument();
+
+    expect(shown([{ ...load, created: [], removed }])).toBe(
+      'The records this load created were deleted since: what follows is what the load did, no ' +
+        'longer what the org holds.',
+    );
+    expect(screen.queryByTestId('frozen-report-checkpoint-now')).toBeNull();
+  });
+
   it('offers one after a reload that only purged what earlier loads created', () => {
     useFrozenStore.setState({
       loadReport: {

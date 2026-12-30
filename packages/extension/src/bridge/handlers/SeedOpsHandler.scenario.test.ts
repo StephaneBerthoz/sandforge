@@ -38,6 +38,7 @@ import {
   type SeedOrchestratorDependencies,
 } from '../../modules/seed/SeedOrchestrator.js';
 import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
+import { KNOWLEDGE_NOT_SHOWN } from '../../modules/seed/seedObjectAccess.js';
 import { compileScenario } from '../../modules/seed/scenario/compileScenario.js';
 import {
   nodeScenarioSidecarFiles,
@@ -297,8 +298,8 @@ describe('SeedOpsHandler — a scenario pack seeded, and its test file', () => {
     });
     expect(answer.payload.preparation.knowledge).toEqual({
       available: false,
-      reason:
-        'Salesforce Knowledge is not turned on in it: tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge Settings',
+      why: 'absent',
+      reason: KNOWLEDGE_NOT_SHOWN,
     });
     expect(answer.payload.preparation.objects.map((o) => o.objectApiName)).toEqual([
       'Account',
@@ -411,8 +412,8 @@ describe('SeedOpsHandler — a scenario pack seeded, and its test file', () => {
       kind: 'no-agent',
       reason: 'none',
       message:
-        'This org has no Agentforce agent: the records this run wrote stay, usable as they ' +
-        'are. Create an agent in Setup > Agentforce Agents, then write the test file from this run.',
+        'This org has no Agentforce agent: the data is usable without ' +
+        'one. Create an agent in Setup > Agentforce Agents, then write the test file from this run.',
     });
     expect(existsSync(join(workspace, 'specs'))).toBe(false);
   });

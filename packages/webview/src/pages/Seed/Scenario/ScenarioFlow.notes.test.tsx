@@ -74,7 +74,11 @@ const PREPARATION: SeedScenarioPreparation = {
   ],
   tests: 14,
   caseStatusFrom: { from: 'org' },
-  knowledge: { available: false, reason: 'Salesforce Knowledge is not turned on in it' },
+  knowledge: {
+    available: false,
+    why: 'absent',
+    reason: 'Salesforce Knowledge is not turned on in it',
+  },
 };
 
 const NOTE =

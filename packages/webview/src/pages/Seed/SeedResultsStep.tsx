@@ -16,6 +16,7 @@ import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 import { SeedStoppedByFile } from './SeedRunStop';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
@@ -24,6 +25,7 @@ import { SeedResultAsCode } from './SeedTemplateFiles';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { reportedObjectsOf } from '../../utils/issueUrl';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletion } from '../../stores/useRunDeletionStore';
 
 /**
  * The CSV of a run's results, one row per object: the records the run asked
@@ -119,6 +121,8 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
   onSeedAgain,
 }) => {
   const { t } = useTranslation();
+  /** Whether a removal left nothing of the run on screen. */
+  const deleted = useRunDeletion(executionResult?.operationId)?.whole === true;
   /** The type of the org the run wrote to, which a report of it may say. */
   const orgType = useOrgStore((s) => s.orgs.find((org) => org.id === orgId)?.orgType);
 
@@ -194,7 +198,11 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           })}
           testId="seed-result"
           lines={
-            <SeedStoppedByFile result={executionResult} testId="seed-result-stopped-by-file" />
+            <>
+              {/* What the removal below, or History's, took of it since. */}
+              <RunDeletedLine runId={executionResult.operationId} testId="seed-result-deleted" />
+              <SeedStoppedByFile result={executionResult} testId="seed-result-stopped-by-file" />
+            </>
           }
           refusals={
             <SeedRefusals
@@ -204,6 +212,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           }
           primary={
             /* The seeded data, in the org: the payoff, first. */
+            !deleted &&
             recordToOpen(executionResult) && (
               <>
                 <SeedOpenRecord
@@ -245,11 +254,11 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
                 {/* What the run wrote, read back from the org once it has
                     settled: a seed's verdict was never said, its lookups
                     having no source to be read against. */}
-                {executionResult.totalRecordsCreated > 0 && (
+                {executionResult.totalRecordsCreated > 0 && !deleted && (
                   <SeedVerifyPart runId={executionResult.operationId} testId="seed-result-verify" />
                 )}
                 {/* What the org's automation did because of it, once asked. */}
-                {executionResult.totalRecordsCreated > 0 && (
+                {executionResult.totalRecordsCreated > 0 && !deleted && (
                   <RunReactionPart
                     module="seed"
                     runId={executionResult.operationId}
@@ -259,7 +268,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
                 {/* The org as the run filled it, kept before the testers start. */}
                 <TakeCheckpointNow
                   orgId={orgId}
-                  wrote={executionResult.totalRecordsCreated > 0}
+                  wrote={executionResult.totalRecordsCreated > 0 && !deleted}
                   testId="seed-checkpoint-now"
                 />
                 {/* What the run created, and its removal: the records stay in

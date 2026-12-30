@@ -31,6 +31,11 @@ export interface RecordErrorGroupsProps {
    * length by default, or what `groups` counts.
    */
   recordsListed?: number;
+  /**
+   * Of the errors, those that say why the run left records out before it sent
+   * any, each with how many: counted as so many records, not as one refusal.
+   */
+  skips?: ReadonlyArray<{ reason: string; records: number }>;
   /** The module the results are of, whose wording of a hint differs. */
   module?: ErrorHintModule;
   /** What every test id starts with: the results page the section is on. */
@@ -57,6 +62,7 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
   errors,
   groups: counted,
   recordsFailed,
+  skips,
   recordsListed = counted?.reduce((sum, group) => sum + group.count, 0) ?? errors.length,
   module,
   testIdPrefix,
@@ -83,28 +89,42 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
       className="flex flex-col gap-1 text-xs"
       data-testid={`${testIdPrefix}-errors-${objectApiName}`}
     >
-      {groups.map((group, index) => (
-        <details
-          key={`${group.code ?? ''}:${group.fields.join(',')}:${group.example}`}
-          open={index < OPEN_GROUPS}
-          data-testid={`${testIdPrefix}-error-group-${objectApiName}-${index}`}
-        >
-          <summary className="cursor-pointer text-status-error">
-            {t('common.recordErrors.group', {
-              n: group.count,
-              reason: group.code ?? noteText(runFileStopWords(t, group.example)),
-            })}
-            {group.fields.length > 0 && (
-              <span className="text-text-primary"> ({group.fields.join(', ')})</span>
-            )}
-          </summary>
-          <div className="ml-3 mt-0.5 flex flex-col gap-1 text-text-primary">
-            {/* A text with no code is its own reason, already read above. */}
-            {group.code !== null && <p className="wrap-break-word">{noteText(group.example)}</p>}
-            {group.hint && <ErrorExplanation hint={group.hint} />}
-          </div>
-        </details>
-      ))}
+      {groups.map((group, index) => {
+        const left = skips?.find(({ reason }) => reason === group.example);
+        if (left) {
+          return (
+            <p
+              key={group.example}
+              className="wrap-break-word text-text-primary"
+              data-testid={`${testIdPrefix}-skipped-${objectApiName}-${index}`}
+            >
+              {t('common.recordErrors.group', { n: left.records, reason: noteText(left.reason) })}
+            </p>
+          );
+        }
+        return (
+          <details
+            key={`${group.code ?? ''}:${group.fields.join(',')}:${group.example}`}
+            open={index < OPEN_GROUPS}
+            data-testid={`${testIdPrefix}-error-group-${objectApiName}-${index}`}
+          >
+            <summary className="cursor-pointer text-status-error">
+              {t('common.recordErrors.group', {
+                n: group.count,
+                reason: group.code ?? noteText(runFileStopWords(t, group.example)),
+              })}
+              {group.fields.length > 0 && (
+                <span className="text-text-primary"> ({group.fields.join(', ')})</span>
+              )}
+            </summary>
+            <div className="ml-3 mt-0.5 flex flex-col gap-1 text-text-primary">
+              {/* A text with no code is its own reason, already read above. */}
+              {group.code !== null && <p className="wrap-break-word">{noteText(group.example)}</p>}
+              {group.hint && <ErrorExplanation hint={group.hint} />}
+            </div>
+          </details>
+        );
+      })}
       {recordsFailed !== undefined && recordsListed < recordsFailed && (
         <p
           className="text-text-secondary"

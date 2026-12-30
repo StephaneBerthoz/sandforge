@@ -12,12 +12,14 @@ import { MutedAutomationResult } from '../../../components/ui/MutedAutomationRes
 import { ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { RunDeletedLine } from '../../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { Select } from '../../../components/ui/Select';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useWorkFocus } from '../../../hooks/useOutcomeFocus';
+import { useRunDeletion } from '../../../stores/useRunDeletionStore';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { useRunNoteText } from '../../../utils/useRunNotes';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
@@ -112,6 +114,9 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
   const notKept = useRefusalText(
     runInfo?.companion.kind === 'failed' ? runInfo.companion.message : undefined,
   );
+  const deletion = useRunDeletion(result?.operationId);
+  /** Whether a removal left nothing of the run on screen. */
+  const deleted = deletion?.whole === true;
 
   const outcomeSpoken = result
     ? seedEndSpoken(t, result, seedPlannedOf(preparation?.objects ?? [], result), runOrgName)
@@ -258,8 +263,18 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                       </p>
                     </>
                   ) : (
-                    <p className="text-status-warning" data-testid="scenario-knowledge-absent">
-                      {t('seed.scenario.knowledge.absent')}
+                    // Turned off, or closed to the user alone: each its own way out.
+                    <p
+                      className="text-status-warning"
+                      data-testid={`scenario-knowledge-${
+                        preparation.knowledge.why === 'notCreateable' ? 'not-createable' : 'absent'
+                      }`}
+                    >
+                      {t(
+                        preparation.knowledge.why === 'notCreateable'
+                          ? 'seed.scenario.knowledge.notCreateable'
+                          : 'seed.scenario.knowledge.absent',
+                      )}
                     </p>
                   )}
                   <p className="text-(--sf-text-secondary)">{t('seed.scenario.confirm.gates')}</p>
@@ -424,6 +439,9 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             )}
           </div>
 
+          {/* What the removal below, or History's, took of it since. */}
+          <RunDeletedLine runId={result.operationId} testId="scenario-result-deleted" />
+
           <SeedStoppedByFile result={result} testId="scenario-result-stopped-by-file" />
 
           {/* What the run muted of the org's automation, when its box was ticked. */}
@@ -457,6 +475,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                       <RecordErrorGroups
                         objectApiName={object.objectApiName}
                         errors={refusals}
+                        skips={object.skipped}
                         recordsFailed={object.recordsFailed}
                         module="seed"
                         testIdPrefix="scenario-result"
@@ -473,11 +492,12 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             articles={result.objectResults.find((object) => object.objectApiName === ARTICLES)}
           />
 
-          {result.totalRecordsCreated > 0 && (
+          {/* Nothing to read back, nor to ask the org about, of a run deleted since. */}
+          {result.totalRecordsCreated > 0 && !deleted && (
             <SeedVerifyPart runId={result.operationId} testId="scenario-result-verify" />
           )}
           {/* What the org's automation did because of it, once asked. */}
-          {result.totalRecordsCreated > 0 && (
+          {result.totalRecordsCreated > 0 && !deleted && (
             <RunReactionPart
               module="seed"
               runId={result.operationId}
@@ -497,12 +517,17 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
           {runInfo && (
             <Card data-testid="scenario-results-tests">
               <CardBody>
-                <p className="mb-2 text-xs text-(--sf-text-secondary)">
-                  {t('seed.scenario.results.openCases', {
-                    written: runInfo.openCasesWritten,
-                    total: runInfo.openCases,
-                  })}
-                </p>
+                {!deleted && (
+                  <p
+                    className="mb-2 text-xs text-(--sf-text-secondary)"
+                    data-testid="scenario-results-open-cases"
+                  >
+                    {t('seed.scenario.results.openCases', {
+                      written: runInfo.openCasesWritten,
+                      total: runInfo.openCases,
+                    })}
+                  </p>
+                )}
                 {runInfo.companion.kind === 'kept' ? (
                   <ScenarioTestFile
                     runId={result.operationId}
@@ -512,6 +537,8 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                       key: topic.key,
                       label: topic.label,
                     }))}
+                    stale={deleted}
+                    partlyDeleted={deletion !== undefined && !deleted}
                   />
                 ) : (
                   <p className="text-xs text-status-warning" data-testid="scenario-results-no-file">
@@ -527,7 +554,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
           )}
 
           <div className="flex flex-wrap gap-2 pt-2" data-testid="scenario-result-actions">
-            <SeedOpenRecord result={result} orgName={runOrgName} />
+            {!deleted && <SeedOpenRecord result={result} orgName={runOrgName} />}
             <Button
               variant="secondary"
               size="sm"
@@ -540,7 +567,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
 
           <TakeCheckpointNow
             orgId={scenario.orgId}
-            wrote={result.totalRecordsCreated > 0}
+            wrote={result.totalRecordsCreated > 0 && !deleted}
             testId="scenario-checkpoint-now"
           />
         </div>

@@ -21,6 +21,7 @@ import type {
 } from '@sandforge/shared';
 import { SCENARIO_COMPILE_DEFAULTS } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage';
+import { ARTICLE_CREATE, KNOWLEDGE_NOT_SHOWN } from '../seedObjectAccess';
 import type { SeedObjectAccess } from '../SeedOrchestrator';
 import {
   ARTICLE_VERSION_OBJECT,
@@ -133,12 +134,13 @@ export type ScenarioDescribe = (
  * the best first, each with how much it holds — what the pack is compiled for.
  */
 export type ScenarioKnowledgeRead =
-  | { available: false; reason: string }
+  | { available: false; why: 'absent' | 'notCreateable'; reason: string }
   | { available: true; bodyFields: ArticleBodyField[] };
 
 /**
- * What the org offers a scenario's articles: nothing, without Knowledge —
- * the run then skips them, with why, and stays a success — or the fields of
+ * What the org offers a scenario's articles: nothing, without Knowledge or
+ * to a user who may not create one, told apart — the run then skips them,
+ * with why, and stays a success — or the fields of
  * an article a body can be written to, as `articleBodyFields` ranks them: a
  * rich text field the admin added, then a long text one, then `Summary`,
  * which a Knowledge base turned on afresh gives alone. An org whose article
@@ -156,16 +158,13 @@ export async function scenarioKnowledge(
     answer = { access: 'createable' };
   }
   if (answer.access === 'absent') {
-    return {
-      available: false,
-      reason: answer.reason ?? `the org has no ${ARTICLE_OBJECT}`,
-    };
+    return { available: false, why: 'absent', reason: answer.reason ?? KNOWLEDGE_NOT_SHOWN };
   }
   if (answer.access === 'readOnly') {
     return {
       available: false,
-      reason:
-        answer.reason ?? `the user this seed runs as may read ${ARTICLE_OBJECT} and not create it`,
+      why: 'notCreateable',
+      reason: `the user this seed runs as may not create them (${answer.reason ?? ARTICLE_CREATE})`,
     };
   }
   try {

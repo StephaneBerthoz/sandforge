@@ -21,6 +21,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import {
   confirmFromTheKeyboard,
@@ -525,6 +526,7 @@ describe('ForgeResultsRemoval', () => {
     );
     expect(screen.getByTestId('forge-removal-mark').textContent).toContain('1 deleted · 2 kept');
     expect(onRemoved).toHaveBeenCalledTimes(1);
+    expect(useRunDeletionStore.getState().byRun['forge-on-screen']?.whole).toBe(false);
 
     fireEvent.click(screen.getByTestId('forge-results-remove'));
     expect(
@@ -590,6 +592,11 @@ describe('ForgeResultsRemoval', () => {
 
     expect(screen.queryByTestId('forge-results-remove')).toBeNull();
     expect(screen.getByTestId('forge-removal-mark').textContent).toContain('3 deleted');
+    // Told to the results above the card, which offered them still.
+    expect(useRunDeletionStore.getState().byRun['forge-on-screen']).toEqual({
+      at: '2026-10-01T09:00:00.000Z',
+      whole: true,
+    });
   });
 
   it('says why the extension refused the removal, and offers it again', () => {

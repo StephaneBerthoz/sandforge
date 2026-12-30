@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
 import '../../i18n';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { SyncRunResult } from './SyncRunResult';
 
 /** An object of 100 records, all written, with nothing more to say of it. */
@@ -66,6 +67,39 @@ describe('<SyncRunResult>', () => {
     // An object with nothing more to say of it has its counts alone.
     expect(screen.queryByTestId('sync-result-delta-Contact')).toBeNull();
     expect(screen.queryByTestId('sync-result-written-Contact')).toBeNull();
+  });
+
+  it('says of a run deleted from its results that it is, and offers no verification of what is gone', async () => {
+    render(
+      <SyncRunResult
+        result={runOf([written('Account')], {
+          created: {
+            runId: 'run-1',
+            objects: [{ objectApiName: 'Account', count: 100 }],
+            files: 0,
+          },
+        })}
+        targetOrg="TGT-DEV"
+        targetOrgId="org-2"
+      />,
+    );
+    expect(await screen.findByTestId('sync-result-verify')).toBeDefined();
+    expect(await screen.findByTestId('sync-result-reaction')).toBeDefined();
+    expect(screen.queryByTestId('sync-result-deleted')).toBeNull();
+    const { note } = useRunDeletionStore.getState();
+
+    // Part of it taken back: what is left can still be verified.
+    act(() => note('run-1', { at: '2026-12-30T10:00:00.000Z', whole: false }));
+    expect(screen.getByTestId('sync-result-deleted').textContent).toContain('Part of the records');
+    expect(screen.getByTestId('sync-result-verify')).toBeDefined();
+
+    act(() => note('run-1', { at: '2026-12-30T10:05:00.000Z', whole: true, gaveBack: true }));
+    expect(screen.getByTestId('sync-result-deleted').textContent).toContain(
+      'What this run wrote was undone on',
+    );
+    expect(screen.queryByTestId('sync-result-verify')).toBeNull();
+    expect(screen.queryByTestId('sync-result-reaction')).toBeNull();
+    act(() => useRunDeletionStore.setState({ byRun: {} }));
   });
 
   it('offers the rewind of the checkpoint a run took, whatever else it wrote', () => {

@@ -2425,7 +2425,8 @@
         "variantHint": "Use another number to seed this scenario a second time in the same org: the same number writes the same names."
       },
       "knowledge": {
-        "absent": "This org has no Knowledge: the articles are skipped. The tests that answer from Knowledge are written, and the agent will have no article to cite. To seed the articles, turn Knowledge on: tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge Settings; Salesforce does not let it be turned off again.",
+        "absent": "Knowledge is not turned on in this org, or your user sees none of it: the articles are skipped. The tests that answer from Knowledge are written, and the agent will have no article to cite. To seed the articles, tick Knowledge User on your user (Setup > Users), then enable Knowledge in Setup > Knowledge Settings: Salesforce does not let it be turned off again. Where it is on, give your user Read and Create on Knowledge in a permission set.",
+        "notCreateable": "This org has Knowledge, and your user may not create an article in it: the articles are skipped. The tests that answer from Knowledge are written, and the agent will have no article to cite. To seed the articles, tick Knowledge User on your user (Setup > Users) and give it Create on Knowledge in a permission set, then open this step again.",
         "bodyField": "Field for the article body",
         "body": "The article body is written to {{field}}.",
         "bodySummary": "This org's Knowledge has no other field for an article body: each body goes to Summary, within its {{length}} characters, every fact kept.",
@@ -2449,8 +2450,8 @@
         "title": "Agentforce test file",
         "noPromise": "SandForge writes the data and what the agent is expected to do. A verdict depends on the agent and on a model that varies: a test that fails can come from the agent, not the data.",
         "reading": "Reading the org's agents…",
-        "noAgent": "This org has no Agentforce agent: the records this run wrote stay, usable as they are. Create an agent in Setup > Agentforce Agents, then write the test file from this run.",
-        "noAgentforce": "This org has no Agentforce, which takes a Salesforce license: the test file needs an org with an agent. The records this run wrote stay, usable as they are.",
+        "noAgent": "This org has no Agentforce agent: the data is usable without one. Create an agent in Setup > Agentforce Agents, then write the test file from this run.",
+        "noAgentforce": "This org has no Agentforce, which takes a Salesforce license: the test file needs an org with an agent. The data is usable without it.",
         "unreadable": "The org's agents could not be read: {{message}}",
         "readAgain": "Read again",
         "agent": "Agent",
@@ -2473,7 +2474,8 @@
         "exists": "{{path}} is there already.",
         "refused": "The agent does not have what the choice names:",
         "unavailable": "The test file cannot be written: {{message}}",
-        "stale": "This run's records were deleted: its test file names cases that are gone. A test you created in the org from it stays there: delete it with sf project delete source -m AiEvaluationDefinition:<name>."
+        "stale": "This run's records were deleted: its test file names cases that are gone. A test you created in the org from it stays there: delete it with sf project delete source -m AiEvaluationDefinition:<name>.",
+        "stalePart": "Part of this run's records were deleted: a test may name a case that is gone. To write a file whose cases are all there, seed the scenario again."
       }
     },
     "fit": {
@@ -9707,6 +9709,8 @@
         "partial": "Partial: the sweep left records",
         "verificationFailed": "Partial: the verification failed"
       },
+      "deletedSince": "The records this load created were deleted since: what follows is what the load did, no longer what the org holds.",
+      "deletedPartSince": "Part of the records this load created were deleted since, and the card above says what stays: what follows is what the load did.",
       "inserted": "Inserted",
       "reused": "Reused",
       "skipped": "Skipped (duplicates)",
@@ -11317,6 +11321,12 @@
       "notShown": "an address or a phone number, not shown here",
       "plannedTitle": "Picklist values this run will not write as read",
       "plannedHint": "{{target}} does not take these values. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out."
+    },
+    "deletedSince": {
+      "whole": "The records this run created were deleted on {{date}}: what follows is what the run did, no longer what the org holds.",
+      "part": "Part of the records this run created were deleted on {{date}}, and its deletion, on this page, says what stays: what follows is what the run did.",
+      "undone": "What this run wrote was undone on {{date}}: what follows is what the run did, no longer what the org holds.",
+      "undonePart": "Part of what this run wrote was undone on {{date}}, and its deletion, on this page, says what stays: what follows is what the run did."
     }
   },
   "runNotes": {
@@ -11469,10 +11479,11 @@
       "noRowsToPlaceUnder": "Skipped: {{child}} is placed by key, and {{parent}} wrote no rows to place it under.",
       "noSuchObject": "Skipped: this org has no {{object}} object.",
       "noSuchObjectWhy": "Skipped: this org has no {{object}} object{{why}}.",
-      "enableKnowledge": "Salesforce Knowledge is not turned on in it: tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge Settings.",
+      "enableKnowledge": "Salesforce Knowledge is not turned on in it, or the user this seed runs as sees none of it: tick Knowledge User on that user (Setup > Users), then enable it in Setup > Knowledge Settings, or, where it is on, give that user Read and Create on Knowledge in a permission set.",
       "checkTheObject": "Check its API name (a custom object's ends in __c, its package's prefix first), that the package it comes from is installed, and that the user this seed runs as has access to it.",
       "mayNotCreate": "Skipped: the user this seed runs as may not create {{object}} records.",
       "marketingUser": "A campaign needs the Marketing User box ticked on the user, in Setup > Users.",
+      "articleUser": "An article needs the Knowledge User box ticked on the user, in Setup > Users, and Create on Knowledge in a permission set.",
       "giveCreate": "Give that user Create on {{object}} in a permission set.",
       "standardBookUnreadable": "Skipped: {{object}} points at the org's standard price book, and this run cannot read it.",
       "standardBookUnread": "Skipped: {{object}} points at the org's standard price book, and reading it failed ({{why}}).",
@@ -14038,7 +14049,9 @@
         "title": "Replayed into {{target}}",
         "completed": "The replay wrote what it was to.",
         "completedWithErrors": "{{target}} refused some records, as listed: the rest were written.",
-        "partial": "The replay wrote what it could, and stopped short of the rest, as listed."
+        "partial": "The replay wrote what it could, and stopped short of the rest, as listed.",
+        "deletedSince": "The records this replay created were deleted since: what follows is what the replay did, no longer what the org holds.",
+        "deletedPartSince": "Part of the records this replay created were deleted since, and the card below says what stays: what follows is what the replay did."
       },
       "verdict": {
         "passed": "Verified: {{target}} holds every record the replay says it wrote.",

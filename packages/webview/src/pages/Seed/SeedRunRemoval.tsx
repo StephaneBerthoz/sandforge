@@ -19,6 +19,7 @@ import type {
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useNoteRunDeletion } from '../../stores/useRunDeletionStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
@@ -288,6 +289,20 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   }, [answered, refused, refetch]);
 
   const kept = info.data?.info;
+  // Told to the results of the run beside the card, which went on offering
+  // to open, verify and keep in a checkpoint records that are gone.
+  useNoteRunDeletion(
+    runId,
+    kept
+      ? kept.removed && kept.created > 0 && !backAfterRemoval(rewound, kept.removed.removedAt)
+        ? {
+            at: kept.removed.removedAt,
+            // A call left open may have written records no count here holds.
+            whole: kept.left.length === 0 && !kept.inFlight,
+          }
+        : 'none'
+      : undefined,
+  );
   // Dropped by the bound on the runs' files, its records still in its org:
   // what it left and where, and the line that lists them. It said the run
   // was dropped or had created nothing, and named a rewind or an emptying of

@@ -13,6 +13,7 @@ import type {
 } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 import { useAppStore } from '../../stores/useAppStore';
 import {
   keyboardOn,
@@ -4340,6 +4341,7 @@ describe('ForgeResults', () => {
     beforeEach(() => {
       useOrgStore.setState({ orgs: [TARGET, productionOrg()], selectedOrgId: 'org-source' });
       useAppStore.setState({ currentRoute: 'forge', navigationIntent: null });
+      useRunDeletionStore.setState({ byRun: {} });
     });
 
     it('offers, under the run’s next steps, a checkpoint of the target the clone filled', () => {
@@ -4368,6 +4370,37 @@ describe('ForgeResults', () => {
     /** Whether `a` comes before `b` in the page. */
     const before = (a: HTMLElement, b: HTMLElement): boolean =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it('says of a run deleted from its results that its records are gone, and offers nothing of them', () => {
+      // "3 deleted, none left" stood under a copy to open, above a
+      // verification to ask and a checkpoint to take of what was gone.
+      mockResult = created();
+      mockConfig = { ...RUN_CONFIG, inputMode: 'record', recordId: '001000000000001SRC' };
+      render(<ForgeResults />);
+      expect(screen.getByTestId('forge-results-open-root-btn')).toBeDefined();
+      expect(screen.queryByTestId('forge-results-deleted')).toBeNull();
+
+      act(() =>
+        useRunDeletionStore
+          .getState()
+          .note('forge-run-1', { at: '2026-12-30T10:00:00.000Z', whole: true }),
+      );
+
+      expect(screen.getByTestId('forge-results-deleted').textContent).toContain(
+        'The records this run created were deleted on',
+      );
+      for (const id of [
+        'forge-results-open-root-btn',
+        'forge-id-mapping-open',
+        'forge-results-verify',
+        'forge-results-checkpoint-now',
+      ]) {
+        expect(screen.queryByTestId(id)).toBeNull();
+      }
+      // The removal itself stays, with what it says it did.
+      expect(screen.getByTestId('forge-results-removal')).toBeDefined();
+      act(() => useRunDeletionStore.setState({ byRun: {} }));
+    });
 
     it('puts the next steps first, under their heading: Verify, Take a checkpoint now, then Remove', () => {
       // They came under ten buttons, five of them exports, with Forge again

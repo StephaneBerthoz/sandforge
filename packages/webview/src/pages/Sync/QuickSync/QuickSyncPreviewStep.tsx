@@ -27,6 +27,7 @@ import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOpt
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletion } from '../../../stores/useRunDeletionStore';
 import { orgDisplayName } from '@sandforge/shared';
 import { formatNumber } from '../../../utils/formatters';
 
@@ -95,6 +96,8 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   const orgs = useOrgStore((s) => s.orgs);
   const targetOrg = orgs.find((o) => o.id === targetOrgId);
   const targetName = orgDisplayName(targetOrg, targetOrgId);
+  /** Whether a removal left nothing of the run on screen. */
+  const deleted = useRunDeletion(result?.created?.runId)?.whole === true;
 
   // During execution
   if (isExecuting) {
@@ -224,8 +227,9 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
           ))}
         </SyncRunOutcome>
         {/* What comes next: a second Quick Sync inserts the same records
-            again, and the run's history entry holds what it wrote. */}
-        {result.created && (
+            again, unless they were deleted since, and the run's history
+            entry holds what it wrote. */}
+        {result.created && !deleted && (
           <p className="text-xs text-text-secondary" data-testid="quick-sync-again-inserts">
             {t('quickSync.againInserts')}
           </p>

@@ -395,8 +395,9 @@ describe('seedKnowledge', () => {
     expect(result.knowledge).toEqual({
       skipped:
         'Skipped: this org has no Knowledge__kav object (Salesforce Knowledge is not turned on in ' +
-        'it: tick Knowledge User on your user (Setup > Users), then enable it in Setup > ' +
-        'Knowledge Settings).',
+        'it, or the user this seed runs as sees none of it: tick Knowledge User on that user ' +
+        '(Setup > Users), then enable it in Setup > Knowledge Settings, or, where it is on, give ' +
+        'that user Read and Create on Knowledge in a permission set).',
     });
     expect(request).not.toHaveBeenCalled();
     expect(org.all('Case')).toHaveLength(30);

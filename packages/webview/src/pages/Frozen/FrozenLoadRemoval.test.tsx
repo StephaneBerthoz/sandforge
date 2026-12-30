@@ -25,7 +25,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
-import { FrozenLoadRemoval, FrozenReloadSweep } from './FrozenLoadRemoval';
+import { FrozenLoadRemoval, FrozenReloadSweep, deletedSinceReport } from './FrozenLoadRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
@@ -1747,6 +1747,69 @@ describe('FrozenLoadRemoval', () => {
         'rewound',
       );
     });
+  });
+});
+
+describe('deletedSinceReport', () => {
+  const report = {
+    orgId: 'org-dev',
+    startedAt: '2026-09-24T10:00:00.000Z',
+    durationMs: 300_000,
+    perObject: [{ objectApiName: 'Account', inserted: 2 }],
+  } as unknown as FrozenLoadReportInfo;
+  const load = {
+    orgId: 'org-dev',
+    loadedAt: '2026-09-24T10:04:00.000Z',
+    created: [{ objectApiName: 'Account', count: 2 }],
+    linked: 0,
+    recorded: true,
+  };
+  const removed = {
+    removedAt: '2026-09-24T11:00:00.000Z',
+    deleted: 2,
+    alreadyGone: 0,
+    kept: 0,
+    refused: 0,
+  };
+
+  it('says nothing while no removal took records of the load the report is of', () => {
+    expect(deletedSinceReport(undefined, report)).toBeUndefined();
+    expect(deletedSinceReport(load, report)).toBeUndefined();
+    expect(deletedSinceReport({ ...load, orgId: 'org-qa', removed }, report)).toBeUndefined();
+    // The mark of the load before, read again after the report came.
+    expect(
+      deletedSinceReport(
+        { ...load, loadedAt: '2026-09-20T10:00:00.000Z', created: [], removed },
+        report,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('tells all of them gone from part of them, what the platform keeps being part', () => {
+    expect(deletedSinceReport({ ...load, removed }, report)).toBe('part');
+    expect(deletedSinceReport({ ...load, created: [], removed }, report)).toBe('whole');
+    expect(
+      deletedSinceReport(
+        {
+          ...load,
+          created: [],
+          removed,
+          keptByThePlatform: [{ objectApiName: 'BusinessHours', count: 1 }],
+        },
+        report,
+      ),
+    ).toBe('part');
+  });
+
+  it('reads the load before it on the card as its own records all gone, when it created some', () => {
+    const before = { ...load, loadedAt: '2026-09-20T10:00:00.000Z', earlier: true as const };
+    expect(deletedSinceReport(before, report)).toBe('whole');
+    expect(
+      deletedSinceReport(before, {
+        ...report,
+        perObject: [{ objectApiName: 'Account', inserted: 0 }],
+      } as unknown as FrozenLoadReportInfo),
+    ).toBeUndefined();
   });
 });
 

@@ -29,6 +29,7 @@ import { smallerCallsReports } from '../../modules/forge/callsOfTheRun.js';
 import { fictionalNumberNote } from '../../modules/forge/fictionalNumberLink.js';
 import { ForgeJournalRefusedError, journalRefusedNote } from '../../modules/forge/forgeAborted.js';
 import { BulkJobLostError } from '../../modules/forge/forgeBulkWrite.js';
+import { ARTICLE_CREATE, KNOWLEDGE_NOT_SHOWN } from '../../modules/seed/seedObjectAccess.js';
 import { pastMuteNotes } from '../../modules/forge/lostBulkJobs.js';
 import { waysOut, waysToWriteApart } from '../../modules/forge/refusalWaysOut.js';
 import {
@@ -240,6 +241,14 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
     'Skipped: no Account record in the org matches "Name != null", so there is nothing for ' +
       'Contact to point at.',
     ['seed.noParentMatches'],
+  ],
+  [
+    `Skipped: this org has no Knowledge__kav object (${KNOWLEDGE_NOT_SHOWN}).`,
+    ['seed.noSuchObject', 'seed.enableKnowledge'],
+  ],
+  [
+    `Skipped: the user this seed runs as may not create Knowledge__kav records (${ARTICLE_CREATE}).`,
+    ['seed.mayNotCreate', 'seed.articleUser'],
   ],
 ];
 

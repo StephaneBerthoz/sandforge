@@ -91,7 +91,7 @@ describe('ScenarioTestFile', () => {
     });
 
     expect(screen.getByTestId('scenario-tests-no-agent').textContent).toContain(
-      'This org has no Agentforce agent: the records this run wrote stay, usable as they are. ' +
+      'This org has no Agentforce agent: the data is usable without one. ' +
         'Create an agent in Setup > Agentforce Agents, then write the test file from this run.',
     );
     expect(screen.queryByTestId('btn-scenario-tests-write')).toBeNull();
@@ -224,7 +224,7 @@ describe('ScenarioTestFile', () => {
 
     expect(screen.getByTestId('scenario-tests-outcome-no-agent').textContent).toBe(
       'This org has no Agentforce, which takes a Salesforce license: the test file needs an org ' +
-        'with an agent. The records this run wrote stay, usable as they are.',
+        'with an agent. The data is usable without it.',
     );
   });
 
@@ -233,5 +233,9 @@ describe('ScenarioTestFile', () => {
     expect(screen.getByTestId('scenario-tests-stale').textContent).toContain(
       'its test file names cases that are gone',
     );
+    // No agent is read for a file nobody should write, and none is offered.
+    expect(sent('seed:scenario:agents')).toEqual([]);
+    expect(screen.queryByTestId('scenario-tests-reading')).toBeNull();
+    expect(screen.queryByText(/usable/)).toBeNull();
   });
 });

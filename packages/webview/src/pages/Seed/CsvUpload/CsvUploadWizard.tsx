@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletion } from '../../../stores/useRunDeletionStore';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useLatestRef } from '../../../hooks/useLatestRef';
@@ -15,6 +16,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { FileDropZone } from '../../../components/ui/FileDropZone';
 import { AwaitedRead } from '../../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import { RunDeletedLine } from '../../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { formatNumber } from '../../../utils/formatters';
@@ -78,6 +80,8 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
   const noteText = useRunNoteText();
   const orgs = useOrgStore((s) => s.orgs);
   const csv = useCsvImport(t);
+  /** Whether a removal left nothing of the import on screen. */
+  const deleted = useRunDeletion(csv.executionResult?.runId)?.whole === true;
 
   /*
    * The import runs in the extension under the id of its request, which a
@@ -512,6 +516,8 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   className="flex flex-col items-center gap-3 focus:outline-hidden"
                   data-testid="csv-outcome"
                 >
+                  {/* What the removal below, or History's, took of it since. */}
+                  <RunDeletedLine runId={csv.executionResult.runId} testId="csv-result-deleted" />
                   {/* A stopped import is said as one: it read as a success. */}
                   {stoppedFor.length > 0 ? (
                     <Badge variant="warning" data-testid="csv-stopped">
@@ -584,11 +590,13 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   <div className="self-stretch max-w-md mx-auto w-full flex flex-col gap-3">
                     <SeedRunRemoval runId={csv.executionResult.runId} />
                     {/* What the org's automation did because of it, once asked. */}
-                    <RunReactionPart
-                      module="seed"
-                      runId={csv.executionResult.runId}
-                      testId="csv-result-reaction"
-                    />
+                    {!deleted && (
+                      <RunReactionPart
+                        module="seed"
+                        runId={csv.executionResult.runId}
+                        testId="csv-result-reaction"
+                      />
+                    )}
                   </div>
                 )}
                 {/* Under the removal, which takes back what the import wrote alone. */}
@@ -603,7 +611,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                     start: above Done, which leaves the results. */}
                 <TakeCheckpointNow
                   orgId={csv.targetOrgId}
-                  wrote={csv.executionResult.insertedCount > 0}
+                  wrote={csv.executionResult.insertedCount > 0 && !deleted}
                   testId="csv-checkpoint-now"
                   className="self-stretch max-w-md mx-auto w-full"
                 />

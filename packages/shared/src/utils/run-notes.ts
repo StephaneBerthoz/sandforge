@@ -581,9 +581,10 @@ const SEED_SENTENCES: readonly Wording[] = [
   ),
   wording(
     ['runNotes.seed.noSuchObject', 'runNotes.seed.enableKnowledge'],
-    'Skipped: this org has no {{object}} object (Salesforce Knowledge is not turned on in it: ' +
-      'tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge ' +
-      'Settings).',
+    'Skipped: this org has no {{object}} object (Salesforce Knowledge is not turned on in it, or ' +
+      'the user this seed runs as sees none of it: tick Knowledge User on that user (Setup > ' +
+      'Users), then enable it in Setup > Knowledge Settings, or, where it is on, give that user ' +
+      'Read and Create on Knowledge in a permission set).',
   ),
   wording(
     ['runNotes.seed.noSuchObject', 'runNotes.seed.checkTheObject'],
@@ -596,6 +597,12 @@ const SEED_SENTENCES: readonly Wording[] = [
     ['runNotes.seed.mayNotCreate', 'runNotes.seed.marketingUser'],
     'Skipped: the user this seed runs as may not create {{object}} records (a campaign needs the ' +
       'Marketing User box ticked on the user, in Setup > Users).',
+  ),
+  wording(
+    ['runNotes.seed.mayNotCreate', 'runNotes.seed.articleUser'],
+    'Skipped: the user this seed runs as may not create {{object}} records (an article needs the ' +
+      'Knowledge User box ticked on the user, in Setup > Users, and Create on Knowledge in a ' +
+      'permission set).',
   ),
   wording(
     ['runNotes.seed.mayNotCreate', 'runNotes.seed.giveCreate'],

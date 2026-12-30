@@ -6,6 +6,27 @@ import fr from '../../i18n/locales/fr.json';
 import { RecordErrorGroups } from './RecordErrorGroups';
 
 describe('RecordErrorGroups', () => {
+  it('says why records were skipped as a line of its own, with how many, beside what the org refused', () => {
+    render(
+      <RecordErrorGroups
+        testIdPrefix="seed-result"
+        module="seed"
+        objectApiName="Knowledge__kav"
+        errors={['Skipped: the reason.', 'REQUIRED_FIELD_MISSING: Title']}
+        skips={[{ reason: 'Skipped: the reason.', records: 6 }]}
+        recordsFailed={1}
+      />,
+    );
+
+    expect(screen.getByTestId('seed-result-skipped-Knowledge__kav-0').textContent).toBe(
+      '6 × Skipped: the reason.',
+    );
+    // One line stood for six records: "1 ×" counted the line.
+    expect(screen.queryByText(/^1 × Skipped/)).toBeNull();
+    expect(screen.getAllByRole('group')).toHaveLength(1);
+    expect(screen.getByRole('group').textContent).toContain('REQUIRED_FIELD_MISSING');
+  });
+
   it('shows one line per reason, its count and the fields it named, in place of one per record', () => {
     render(
       <RecordErrorGroups

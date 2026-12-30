@@ -331,6 +331,14 @@ export interface SeedKnowledgeStep {
   notDone: Array<{ key: string; reason: string }>;
 }
 
+/** Records of an object a seed never sent, and why. */
+export interface SeedObjectSkipped {
+  /** The line of the object's `errors` that says why. */
+  reason: string;
+  /** How many records the template asks for that it stands for. */
+  records: number;
+}
+
 /** Per-object seed result */
 export interface SeedObjectResult {
   objectApiName: ApiName;
@@ -362,6 +370,12 @@ export interface SeedObjectResult {
    * other objects make it.
    */
   optional?: boolean;
+  /**
+   * What was skipped of the object before anything was sent for it: each
+   * reason, a line of `errors`, with the records of the template it stands
+   * for. They count neither as created nor as failed. Absent when nothing was.
+   */
+  skipped?: SeedObjectSkipped[];
   /**
    * The contact roles linked to the one the platform wrote itself as it took
    * an opportunity the run created, for the contact the opportunity went in

@@ -4,6 +4,7 @@ import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
 import en from '../../../i18n/locales/en.json';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useRunDeletionStore } from '../../../stores/useRunDeletionStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useAnonymizationModeStore } from '../../../stores/useAnonymizationModeStore';
 import { developerOrg, productionOrg } from '../../Checkpoint/testing/checkpointFixtures';
@@ -285,6 +286,24 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
         takeCheckpoint: true,
         targetOrgId: 'org-dev',
       });
+    });
+
+    it('offers none of an import deleted since, and says its records are gone', () => {
+      csvState = executeStep({
+        targetOrgId: 'org-dev',
+        executionStatus: 'complete',
+        executionResult: { insertedCount: 2, failedCount: 0, errors: [], runId: 'req-csv-7' },
+      });
+      useRunDeletionStore.setState({
+        byRun: { 'req-csv-7': { at: '2026-12-30T10:00:00.000Z', whole: true } },
+      });
+      render(<CsvUploadWizard onBack={vi.fn()} />);
+      expect(screen.getByTestId('csv-result-deleted').textContent).toContain(
+        'The records this run created were deleted on',
+      );
+      expect(screen.queryByTestId('csv-checkpoint-now')).toBeNull();
+      expect(screen.queryByTestId('csv-result-reaction')).toBeNull();
+      useRunDeletionStore.setState({ byRun: {} });
     });
 
     it('offers none after an import that inserted nothing', () => {

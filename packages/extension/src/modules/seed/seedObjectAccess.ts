@@ -28,11 +28,24 @@ const CAMPAIGN = 'Campaign';
 /** What the org lacks when it has no such object, for the objects a feature brings; what to check for any other. */
 function whyAbsent(objectApiName: string): string {
   return ARTICLE_OBJECT.test(objectApiName)
-    ? // Said with how to turn it on: the reason alone left the user to find it.
-      'Salesforce Knowledge is not turned on in it: tick Knowledge User on your user (Setup > ' +
-        'Users), then enable it in Setup > Knowledge Settings'
+    ? KNOWLEDGE_NOT_SHOWN
     : WHAT_TO_CHECK_OF_AN_ABSENT_OBJECT;
 }
+
+/**
+ * What Knowledge asks before a seed can write an article, said with how to
+ * turn it on. An org answers alike for Knowledge turned off and for a user
+ * who sees none of it.
+ */
+export const KNOWLEDGE_NOT_SHOWN =
+  'Salesforce Knowledge is not turned on in it, or the user this seed runs as sees none of it: ' +
+  'tick Knowledge User on that user (Setup > Users), then enable it in Setup > Knowledge ' +
+  'Settings, or, where it is on, give that user Read and Create on Knowledge in a permission set';
+
+/** What an article asks of the user, in an org whose Knowledge the user sees. */
+export const ARTICLE_CREATE =
+  'an article needs the Knowledge User box ticked on the user, in Setup > Users, and Create on ' +
+  'Knowledge in a permission set';
 
 /**
  * What to check of an object the org does not show the user, whose API name
@@ -75,7 +88,11 @@ export function seedObjectAccess(
         return { access: 'readOnly', reason: MARKETING_USER };
       }
     }
-    return createable ? { access: 'createable' } : { access: 'readOnly' };
+    if (createable) return { access: 'createable' };
+    // Create on Knowledge alone gives a user no article without the box beside it.
+    return ARTICLE_OBJECT.test(objectApiName)
+      ? { access: 'readOnly', reason: ARTICLE_CREATE }
+      : { access: 'readOnly' };
   };
 }
 

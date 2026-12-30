@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   BaseMessage,
   ForgeSweepListing,
@@ -28,6 +28,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 import { SeedRunRemoval } from './SeedRunRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { useRunDeletionStore } from '../../stores/useRunDeletionStore';
 
 const DEV = {
   id: 'org-dev',
@@ -658,6 +659,25 @@ describe('SeedRunRemoval', () => {
       refused: 0,
     },
   };
+
+  it('tells the results beside it what the removals took, whole once no record and no call is left', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    const noted = () => useRunDeletionStore.getState().byRun['op-1'];
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    // A call still open may have written what no count here holds.
+    expect(noted()).toEqual({ at: '2026-10-17T09:00:00.000Z', whole: false });
+
+    const { inFlight: _settled, ...settled } = CUT;
+    cleanup();
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: settled });
+    expect(noted()).toEqual({ at: '2026-10-17T09:00:00.000Z', whole: true });
+
+    cleanup();
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    expect(noted()).toBeUndefined();
+  });
 
   it('offers the removal of a seed whose call alone is left, its sweep ticked, and names the call it left open', () => {
     // Offered for its records alone, a seed whose records a first removal

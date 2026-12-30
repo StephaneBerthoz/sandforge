@@ -57,7 +57,11 @@ import {
 import type { SeedObjectAccess } from '../src/modules/seed/SeedOrchestrator.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
-import { readRunFile, type SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
+import {
+  readRunFile,
+  type SyncRunKept,
+  syncRemovalPlan,
+} from '../src/modules/sync/SyncRunCreations.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { commandOf } from './invocation.js';
 import { panelRunNote } from './removal/otherOrgWords.js';
@@ -381,6 +385,21 @@ export function testFileRunOf(
   };
 }
 
+/**
+ * When the records of a run were deleted, once its removals left none of them
+ * in the org; undefined while one is, or when no file of the run says. What
+ * they did is kept beside the run's file, which does not say it itself.
+ */
+async function deletedWholeAt(run: {
+  runId: string;
+  storagePath: string;
+}): Promise<string | undefined> {
+  const kept = await nodeSeedRunCreations(run.storagePath).get(run.runId);
+  const undo = kept?.removal?.undo;
+  if (!kept || !undo || undo.deleted === 0) return undefined;
+  return syncRemovalPlan(kept).length === 0 ? undo.removedAt : undefined;
+}
+
 /** What `--test-file` reads the target through. */
 export interface TestFileTarget {
   tooling: ToolingQueries;
@@ -407,6 +426,16 @@ export async function testFileMain(
     process.exitCode = code;
   };
   const run = testFileRunOf(args.run, journalDir);
+  const deletedAt = await deletedWholeAt(run);
+  if (deletedAt !== undefined) {
+    stop(
+      2,
+      `The records this run created were deleted on ${deletedAt}: a test file written from ` +
+        'it would name cases that are gone. Seed the scenario again, then write the test file ' +
+        'from that run.',
+    );
+    return;
+  }
   const read = await readScenarioRunSidecar(nodeScenarioSidecarFiles(), run.storagePath, run.runId);
   if (read.kind !== 'read') {
     stop(
