@@ -403,6 +403,23 @@ describe('useMessageResponse', () => {
     expect(code).toBe('UNKNOWN');
     expect(words).toMatch(/^socket hang up\. .*Contact revenus de la corbeille .*QUERY_TIMEOUT/);
     expect(words).not.toContain('came back');
+    // Of one that had written: how many records of which objects, then what is left.
+    expect(
+      handlerErrorWords('dataops:rollback', 'dataops:error', {
+        ...broken,
+        restoreBroken: {
+          said: 'socket hang up',
+          notices: [
+            {
+              code: 'RESTORE_BROKE_AFTER',
+              params: { count: 1201, formatted: 1201, objects: 'Account (1), Contact (1200)' },
+            },
+          ],
+        },
+      }).words,
+    ).toMatch(
+      /^socket hang up\. .*réécrit 1\s201 enregistrements : Account \(1\), Contact \(1200\)\. Relancez/,
+    );
     // The duplicate rules wrote nothing: what broke it is all there is to say.
     expect(
       handlerErrorWords('dataops:rollback', 'dataops:error', {

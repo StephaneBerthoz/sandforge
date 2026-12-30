@@ -360,7 +360,9 @@
       "landedLate": "Uma atualização da execução do Sync ficou sem resposta. Os registros que o usuário dela alterou por último enquanto a org ainda podia executá-la foram considerados gravados por essa atualização, e não alterados depois: {{objects}}.",
       "keptLate": "Uma atualização da execução do Sync ficou sem resposta, e não foi possível reler o trabalho da Bulk API dela. Os registros que ela pode ter gravado depois da execução foram mantidos como alterados desde então: {{objects}}.",
       "maskingCounts": "O mascaramento para o qual o backup foi feito ainda conta: um retrocesso, o desfazer dele e uma reprodução ainda perguntam sobre ele.",
-      "more": "A aba Backups do DataOps diz o que ficou como estava, ou não pôde ser lido de novo, e por quê."
+      "more": "A aba Backups do DataOps diz o que ficou como estava, ou não pôde ser lido de novo, e por quê.",
+      "broke_one": "Antes de parar, a restauração tinha regravado {{formatted}} registro: {{objects}}. A mesma restauração, executada de novo, regrava o restante.",
+      "broke_other": "Antes de parar, a restauração tinha regravado {{formatted}} registros: {{objects}}. A mesma restauração, executada de novo, regrava o restante."
     },
     "rowNote": {
       "emailNobodyDeletes": "Ninguém pode excluir o e-mail {{email}}, nem o caso, o contato ou a conta a que ele pertence: ele aponta para uma tarefa que não está nesta org, quase sempre uma da org de onde foi copiado, e o Salesforce não deixa ninguém mudar isso. Só o suporte da Salesforce pode excluí-lo (UNKNOWN_EXCEPTION).",
@@ -15738,7 +15740,8 @@
       "notReadAgain": "{{object}}: além de {{max}} registros que a org diz não estarem na lixeira, não foi lido se um pai trazido de volta depois os trouxe junto: eles contam como não trazidos de volta.",
       "neverAloneNotReadAgain": "{{object}}: além de {{max}} registros que o Salesforce nunca restaura sozinhos, não foi lido se um pai trazido de volta depois os trouxe junto: eles contam como não trazidos de volta.",
       "neverAloneParentsUnread": "Não foi possível ler se os registros de {{object}}, que o Salesforce nunca restaura sozinhos, voltaram com o pai ({{reason}}): eles contam como não trazidos de volta.",
-      "parentsUnread": "Não foi possível ler se os registros de {{object}} que a org diz não estarem na lixeira voltaram com o pai ({{reason}}): eles contam como não trazidos de volta."
+      "parentsUnread": "Não foi possível ler se os registros de {{object}} que a org diz não estarem na lixeira voltaram com o pai ({{reason}}): eles contam como não trazidos de volta.",
+      "passUnread": "O esvaziamento parou ao chegar a {{object}}, cujos registros a org não deixou ler: {{reason}} O que ele excluiu antes está contado aqui, e o que resta aparece como não alcançado. Retome-o quando a org voltar a responder."
     },
     "said": {
       "keptBy": "Retidos pelos registros que os apontam em {{lookups}}, que este esvaziamento não esvazia.",

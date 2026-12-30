@@ -360,7 +360,9 @@
       "landedLate": "Une mise à jour de l'exécution Sync est restée sans réponse. Les enregistrements que son utilisateur a modifiés en dernier pendant que l'org pouvait encore la traiter ont été pris pour ce que cette mise à jour a écrit, et non pour des modifications faites depuis : {{objects}}.",
       "keptLate": "Une mise à jour de l'exécution Sync est restée sans réponse, et son job Bulk API n'a pas pu être relu. Les enregistrements qu'elle a pu écrire après l'exécution ont été gardés, comme modifiés depuis : {{objects}}.",
       "maskingCounts": "Le masquage pour lequel la sauvegarde a été prise compte encore : un retour arrière, une annulation et un rejeu posent toujours la question.",
-      "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, ou n'a pas pu être relu, et pourquoi."
+      "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, ou n'a pas pu être relu, et pourquoi.",
+      "broke_one": "Avant de s'arrêter, la restauration avait réécrit {{formatted}} enregistrement : {{objects}}. Relancez la même restauration pour réécrire le reste.",
+      "broke_other": "Avant de s'arrêter, la restauration avait réécrit {{formatted}} enregistrements : {{objects}}. Relancez la même restauration pour réécrire le reste."
     },
     "rowNote": {
       "emailNobodyDeletes": "Personne ne peut supprimer l'e-mail {{email}}, ni la requête, le contact ou le compte dont il relève : il pointe vers une tâche qui n'est pas dans cette org, le plus souvent une tâche de l'org d'où il a été copié, et Salesforce ne laisse personne changer cela. Seul le support Salesforce peut le supprimer (UNKNOWN_EXCEPTION).",
@@ -15738,7 +15740,8 @@
       "notReadAgain": "{{object}} : au-delà de {{max}} enregistrements que l'org dit absents de la corbeille, SandForge n'a pas lu si un parent rétabli plus tard les a fait revenir : ils sont comptés comme non revenus.",
       "neverAloneNotReadAgain": "{{object}} : au-delà de {{max}} enregistrements que Salesforce ne rétablit jamais seuls, SandForge n'a pas lu si un parent rétabli plus tard les a fait revenir : ils sont comptés comme non revenus.",
       "neverAloneParentsUnread": "Impossible de lire si les enregistrements {{object}}, que Salesforce ne rétablit jamais seuls, sont revenus avec leur parent ({{reason}}) : ils sont comptés comme non revenus.",
-      "parentsUnread": "Impossible de lire si les enregistrements {{object}} que l'org dit absents de la corbeille sont revenus avec leur parent ({{reason}}) : ils sont comptés comme non revenus."
+      "parentsUnread": "Impossible de lire si les enregistrements {{object}} que l'org dit absents de la corbeille sont revenus avec leur parent ({{reason}}) : ils sont comptés comme non revenus.",
+      "passUnread": "Le vidage s'est arrêté en arrivant à {{object}}, dont l'org n'a pas laissé lire les enregistrements : {{reason}} Ce qu'il a supprimé avant est compté ici, et ce qui reste est dit non atteint. Reprenez-le quand l'org répondra de nouveau."
     },
     "said": {
       "keptBy": "Retenus par les enregistrements qui les désignent dans {{lookups}}, que ce vidage ne vide pas.",

@@ -14,6 +14,7 @@ export const EMPTY_NOTICE_KEYS: Readonly<Record<string, string>> = {
   EMPTY_JOURNAL_UNWRITTEN: 'dataopsEmpty.note.journalUnwritten',
   EMPTY_NOTHING_LEFT: 'dataopsEmpty.note.nothingLeft',
   EMPTY_OBJECT_SAID: 'dataopsEmpty.note.object',
+  EMPTY_PASS_UNREAD: 'dataopsEmpty.note.passUnread',
   EMPTY_RECORD_SAID: 'dataopsEmpty.note.record',
   EMPTY_REFUSED_AGAIN: 'dataopsEmpty.note.refusedAgain',
   EMPTY_SINCE_UNREAD: 'dataopsEmpty.note.sinceUnread',
@@ -45,6 +46,9 @@ export function hardUnreadWords(said: string, t: Translate): string {
     : t('dataopsEmpty.options.hardUnread', { reason: reasonInPassing(said, t) });
 }
 
+/** The notices whose reason another sentence follows. */
+const FOLLOWED: ReadonlySet<string> = new Set(['EMPTY_DRAFTS_SAID', 'EMPTY_PASS_UNREAD']);
+
 /** `said` as a sentence another follows: with the full stop it may lack, ending on what the org answered. */
 const ended = (said: string, t: Translate): string =>
   /[.!?。！？]$/u.test(said) ? said : t('dataopsEmpty.note.ended', { said });
@@ -60,7 +64,7 @@ export function emptyNotesWords(notices: readonly RunNotice[] = [], t: Translate
       const written = writtenParams(params);
       if (typeof params?.reason !== 'string') return [t(key, written)];
       const said = emptyReasonText(params.reason, t);
-      const reason = code === 'EMPTY_DRAFTS_SAID' ? ended(said, t) : said;
+      const reason = FOLLOWED.has(code) ? ended(said, t) : said;
       return [t(key, { ...written, reason })];
     }
     // What another run has a notification for: the duplicate rules, a masking left stopped.

@@ -405,6 +405,7 @@ import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKe
 import { giveUpMasking } from './giveUpMasking.js';
 import { brokenPartWay, restoreEndedOf } from '../../modules/dataops/restoreEnded.js';
 import { restoreSentence } from '../../modules/dataops/restoreSentence.js';
+import { RestoreSoFar } from '../../modules/dataops/restoreSoFar.js';
 import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js';
 import {
   NOTHING_TO_RESUME,
@@ -3071,6 +3072,7 @@ export class DataOpsHandler implements DomainHandler {
     /** Per object, what the restore wrote so far. */
     const restored: AuditObjectCounts[] = [];
     const fromTheBin = new BackFromTheBin();
+    const soFar = new RestoreSoFar();
     /** Say how many records came back from the recycle bin, beside what else is said of the restore. */
     const sayBroughtBack = (): void => {
       if (fromTheBin.total === 0) return;
@@ -3738,6 +3740,7 @@ export class DataOpsHandler implements DomainHandler {
             ...refused.map(({ row }) => row.Id),
             ...(after.notHeldIds ?? []),
           ]);
+          soFar.batch(safeObj, saved.length, after.notHeld, refused.length + wrote.alone);
         }
         checkApiLimits(conn.limitInfo, `dataops:rollback upsert ${safeObj}`);
         // The lines read, as the backup counts them, merged or not; a set's
@@ -3761,6 +3764,7 @@ export class DataOpsHandler implements DomainHandler {
         } else {
           restored.push({ ...emptyCounts(safeObj), updated: successCount, failed });
         }
+        soFar.ended();
         if (obj.slice) {
           sliceResults.push({
             index: obj.slice.index,
@@ -4006,15 +4010,18 @@ export class DataOpsHandler implements DomainHandler {
       // What the duplicate rules wrote for the records it put back before it
       // failed, read as a restore that ended reads it.
       const duplicates = await duplicatesWatch?.read();
+      const wroteBefore = soFar.said();
       const { error, restoreBroken } = brokenPartWay(
         err,
         [
+          wroteBefore.sentence,
           leftAsHeld?.notCompared() ?? '',
           ...(comingBack?.notes() ?? []),
           ...maskingsSaid(putBack, dataOpsVoiceOf(payload), this.onCommandLine),
           maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
         ],
         [
+          wroteBefore.notice,
           leftAsHeld?.notComparedNotice() ?? {},
           ...(comingBack?.notices() ?? []),
           ...putBack.notices(),
@@ -4041,7 +4048,7 @@ export class DataOpsHandler implements DomainHandler {
       // A restore that stopped at an object it may not write, or threw, after
       // it started: recorded as failed, with the objects it had restored.
       if (unrecorded && run) {
-        const counted = fromTheBin.forTheTrail(restored);
+        const counted = fromTheBin.forTheTrail(soFar.withUnderWay(restored));
         recordWriteRun(this.deps, { ...run, outcome: 'failure', ...counted });
       }
     }

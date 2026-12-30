@@ -360,7 +360,9 @@
       "landedLate": "Eine Aktualisierung des Sync-Laufs blieb ohne Antwort. Die Datensätze, die dessen Benutzer zuletzt geändert hat, während die Org sie noch ausführen konnte, galten als das, was diese Aktualisierung geschrieben hat, nicht als spätere Änderungen: {{objects}}.",
       "keptLate": "Eine Aktualisierung des Sync-Laufs blieb ohne Antwort, und ihr Bulk-API-Job konnte nicht zurückgelesen werden. Die Datensätze, die sie nach dem Lauf vielleicht geschrieben hat, blieben unverändert, weil sie als seither geändert gelten: {{objects}}.",
       "maskingCounts": "Die Maskierung, für die die Sicherung erstellt wurde, zählt noch: Ein Zurücksetzen, eine Rücknahme und eine Wiedergabe fragen weiterhin danach.",
-      "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum."
+      "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum.",
+      "broke_one": "Bis dahin hatte die Wiederherstellung {{formatted}} Datensatz zurückgeschrieben: {{objects}}. Dieselbe Wiederherstellung, erneut ausgeführt, schreibt den Rest zurück.",
+      "broke_other": "Bis dahin hatte die Wiederherstellung {{formatted}} Datensätze zurückgeschrieben: {{objects}}. Dieselbe Wiederherstellung, erneut ausgeführt, schreibt den Rest zurück."
     },
     "rowNote": {
       "emailNobodyDeletes": "Niemand kann die E-Mail {{email}} löschen, ebenso wenig den Kundenvorgang, den Kontakt oder den Account, zu dem sie gehört: Sie verweist auf eine Aufgabe, die es in dieser Org nicht gibt, meist eine der Org, aus der sie kopiert wurde, und Salesforce lässt das niemanden ändern. Nur der Salesforce-Support kann sie löschen (UNKNOWN_EXCEPTION).",
@@ -15738,7 +15740,8 @@
       "notReadAgain": "{{object}}: Über {{max}} Datensätze hinaus, die laut Org nicht im Papierkorb sind, wurde nicht gelesen, ob ein später zurückgeholter übergeordneter Datensatz sie mitgebracht hat: Sie zählen als nicht zurückgeholt.",
       "neverAloneNotReadAgain": "{{object}}: Über {{max}} Datensätze hinaus, die Salesforce nie einzeln wiederherstellt, wurde nicht gelesen, ob ein später zurückgeholter übergeordneter Datensatz sie mitgebracht hat: Sie zählen als nicht zurückgeholt.",
       "neverAloneParentsUnread": "Ob die {{object}}-Datensätze, die Salesforce nie einzeln wiederherstellt, mit ihrem übergeordneten Datensatz zurückkamen, konnte nicht gelesen werden ({{reason}}): Sie zählen als nicht zurückgeholt.",
-      "parentsUnread": "Ob die {{object}}-Datensätze, die laut Org nicht im Papierkorb sind, mit ihrem übergeordneten Datensatz zurückkamen, konnte nicht gelesen werden ({{reason}}): Sie zählen als nicht zurückgeholt."
+      "parentsUnread": "Ob die {{object}}-Datensätze, die laut Org nicht im Papierkorb sind, mit ihrem übergeordneten Datensatz zurückkamen, konnte nicht gelesen werden ({{reason}}): Sie zählen als nicht zurückgeholt.",
+      "passUnread": "Das Leeren hat bei {{object}} angehalten, dessen Datensätze die Org nicht lesen ließ: {{reason}} Was es davor gelöscht hat, ist hier gezählt, und was übrig ist, steht als nicht erreicht da. Setzen Sie es fort, sobald die Org wieder antwortet."
     },
     "said": {
       "keptBy": "Festgehalten von den Datensätzen, die in {{lookups}} auf sie verweisen und die dieses Leeren nicht leert.",

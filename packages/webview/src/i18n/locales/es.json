@@ -360,7 +360,9 @@
       "landedLate": "Una actualización de la ejecución de Sync quedó sin respuesta. Los registros que su usuario modificó por última vez mientras la org aún podía ejecutarla se tomaron por lo que escribió esa actualización, no por cambios hechos después: {{objects}}.",
       "keptLate": "Una actualización de la ejecución de Sync quedó sin respuesta y no se pudo volver a leer su trabajo de Bulk API. Los registros que pudo escribir después de la ejecución se conservaron como modificados desde entonces: {{objects}}.",
       "maskingCounts": "El enmascaramiento para el que se hizo el respaldo sigue contando: un retroceso, una anulación y una reproducción siguen preguntando por él.",
-      "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba, o no se pudo leer de nuevo, y por qué."
+      "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba, o no se pudo leer de nuevo, y por qué.",
+      "broke_one": "Antes de detenerse, la restauración había reescrito {{formatted}} registro: {{objects}}. La misma restauración, ejecutada de nuevo, reescribe el resto.",
+      "broke_other": "Antes de detenerse, la restauración había reescrito {{formatted}} registros: {{objects}}. La misma restauración, ejecutada de nuevo, reescribe el resto."
     },
     "rowNote": {
       "emailNobodyDeletes": "Nadie puede eliminar el correo electrónico {{email}}, ni el caso, el contacto o la cuenta a los que pertenece: apunta a una tarea que no está en esta org, casi siempre una de la org de la que se copió, y Salesforce no deja que nadie lo cambie. Solo el soporte de Salesforce puede eliminarlo (UNKNOWN_EXCEPTION).",
@@ -15738,7 +15740,8 @@
       "notReadAgain": "{{object}}: más allá de {{max}} registros que la org dice que no están en la papelera, no se leyó si un padre recuperado después los trajo de vuelta: se cuentan como no recuperados.",
       "neverAloneNotReadAgain": "{{object}}: más allá de {{max}} registros que Salesforce nunca restaura por separado, no se leyó si un padre recuperado después los trajo de vuelta: se cuentan como no recuperados.",
       "neverAloneParentsUnread": "No se pudo leer si los registros {{object}}, que Salesforce nunca restaura por separado, volvieron con su padre ({{reason}}): se cuentan como no recuperados.",
-      "parentsUnread": "No se pudo leer si los registros {{object}} que la org dice que no están en la papelera volvieron con su padre ({{reason}}): se cuentan como no recuperados."
+      "parentsUnread": "No se pudo leer si los registros {{object}} que la org dice que no están en la papelera volvieron con su padre ({{reason}}): se cuentan como no recuperados.",
+      "passUnread": "El vaciado se detuvo al llegar a {{object}}, cuyos registros la org no dejó leer: {{reason}} Lo que eliminó antes está contado aquí, y lo que queda figura como no alcanzado. Reanúdelo cuando la org vuelva a responder."
     },
     "said": {
       "keptBy": "Retenidos por los registros que los nombran en {{lookups}}, que este vaciado no vacía.",

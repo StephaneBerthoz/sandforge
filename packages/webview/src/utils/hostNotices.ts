@@ -76,6 +76,7 @@ export const NOTIFICATION_CODE_KEYS: Readonly<
     message: 'common.restoreEnded.notComparedSync',
     title: 'nav.dataops',
   },
+  RESTORE_BROKE_AFTER: { message: 'common.restoreEnded.broke', title: 'nav.dataops' },
   FROZEN_SALT_CREATED: {
     message: 'common.frozenSalt.created',
     title: 'common.frozenSalt.createdTitle',

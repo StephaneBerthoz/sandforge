@@ -360,7 +360,9 @@
       "landedLate": "An update of the Sync run got no answer. The records its user last changed while the org could still be running it were taken for what that update wrote, not for changes made since: {{objects}}.",
       "keptLate": "An update of the Sync run got no answer, and its Bulk API job could not be read back. The records it may have written after the run were kept as changed since: {{objects}}.",
       "maskingCounts": "The masking its backup was taken for still counts: a rewind, an undo and a replay still ask about it.",
-      "more": "The Backups tab of DataOps says what is left as it was, or could not be read back, and why."
+      "more": "The Backups tab of DataOps says what is left as it was, or could not be read back, and why.",
+      "broke_one": "It had written back {{formatted}} record before it stopped: {{objects}}. The same restore, run again, writes back the rest.",
+      "broke_other": "It had written back {{formatted}} records before it stopped: {{objects}}. The same restore, run again, writes back the rest."
     },
     "rowNote": {
       "emailNobodyDeletes": "Nobody can delete the email {{email}}, nor the case, the contact or the account it is on: it names a task that is not in this org, most often one of the org it was copied from, and Salesforce lets no one change that. Only Salesforce Support can delete it (UNKNOWN_EXCEPTION).",
@@ -15738,7 +15740,8 @@
       "notReadAgain": "{{object}}: past {{max}} records answered not in the recycle bin, whether a parent brought back later returned them was not read: they are counted as not back.",
       "neverAloneNotReadAgain": "{{object}}: past {{max}} records Salesforce never restores on their own, whether a parent brought back later returned them was not read: they are counted as not back.",
       "neverAloneParentsUnread": "Whether the {{object}} records, which Salesforce never restores on their own, came back with their parent could not be read ({{reason}}): they are counted as not back.",
-      "parentsUnread": "Whether the {{object}} records the org answered were not in the recycle bin came back with their parent could not be read ({{reason}}): they are counted as not back."
+      "parentsUnread": "Whether the {{object}} records the org answered were not in the recycle bin came back with their parent could not be read ({{reason}}): they are counted as not back.",
+      "passUnread": "The emptying stopped as it came to {{object}}, whose records the org would not let it read: {{reason}} What it deleted before that is counted here, and what is left is said not reached. Resume it once the org answers again."
     },
     "said": {
       "keptBy": "Kept by the records that name them in {{lookups}}, which this emptying does not empty.",

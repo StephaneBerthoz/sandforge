@@ -56,6 +56,11 @@
  * which lists a record deleted for good as deleted, as it does one in the
  * recycle bin (probed live).
  *
+ * **A read the org refuses stops the run where it is.** Its calls of the day
+ * spent, or its session closed, once the passes before it have deleted: the
+ * run ends on what each pass did, stopped, to be taken up or undone, where
+ * the error alone would say neither what went nor what is left.
+ *
  * **A resume that meets only refusals ends the run.** Once every record left
  * has been sent and the org refused each again — a record it will never
  * delete so — the run is `partial` when it deleted anything, this attempt or
@@ -107,7 +112,13 @@ import { CallsOut } from '../../sync/callsOut.js';
 import { deletedRowsOf } from './emptyRelations.js';
 import { namedDeletes } from './emptyCalls.js';
 import type { EmptyJournal } from './emptyJournal.js';
-import { journalNotWritten, madeSinceUnread, refusedAgain, saidOfDrafts } from './emptyNotices.js';
+import {
+  journalNotWritten,
+  madeSinceUnread,
+  passUnread,
+  refusedAgain,
+  saidOfDrafts,
+} from './emptyNotices.js';
 
 /** What the deletes of an emptying need of the org: its deletes, and its ids read a page at a time. */
 export interface EmptyRunOrg {
@@ -345,6 +356,9 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     }
   };
 
+  /** The pass whose records the org refused to read, once the passes before it had deleted. */
+  let unread: { objectApiName: string; reason: string } | undefined;
+
   /** The passes whose object nothing dates: none of their records is read or sent. */
   const undated = new Set<string>();
 
@@ -418,7 +432,15 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     })),
     pages: (objectApiName) => ({
       async *[Symbol.asyncIterator]() {
-        const read = await readPass(objectApiName);
+        let read: ReadPass | undefined;
+        try {
+          read = await readPass(objectApiName);
+        } catch (err: unknown) {
+          // Before its first delete, the error says it all: nothing went.
+          if (!deletedAny) throw err;
+          unread = { objectApiName, reason: extractErrorMessage(err) };
+          internal.abort();
+        }
         if (!read) return;
         for await (const page of read.spool.pages(objectApiName)) {
           const left = settled.size > 0 ? page.filter((id) => !settled.has(id)) : page;
@@ -559,6 +581,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   });
 
   if (journalFailed !== undefined) notices.push(journalNotWritten(journalFailed));
+  if (unread) notices.push(passUnread(unread.objectApiName, unread.reason));
 
   const readOf = new Map<string, ReadPass | undefined>();
   for (const [name, reading] of reads) readOf.set(name, await reading.catch(() => undefined));

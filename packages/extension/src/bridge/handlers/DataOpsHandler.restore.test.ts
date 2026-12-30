@@ -81,8 +81,8 @@ class RestoreOrg {
   automation: (row: Row) => void = () => undefined;
   /** Set, a write reaches the org and is never answered: told what has the org run it. */
   held?: (runs: () => void) => void;
-  /** Set, a write is never answered: the connection is gone. */
-  down = false;
+  /** Set, a write is never answered: the connection is gone. An error: the org answers it to the call. */
+  down: boolean | Error = false;
   /** Set, the org refuses to be asked what its recycle bin holds. */
   binUnread = false;
   /** The object whose rows the org refuses to read, when there is one. */
@@ -209,7 +209,7 @@ class RestoreOrg {
   }
 
   private async write(of: RestoreObject, batch: Row[], condition?: WriteCondition) {
-    if (this.down) throw new Error('ECONNRESET');
+    if (this.down) throw this.down === true ? new Error('ECONNRESET') : this.down;
     if (this.held) {
       const { held } = this;
       return new Promise<never>(() => held(() => void this.saved(of, batch, condition)));
@@ -769,14 +769,19 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(row).toMatchObject({ Name: 'Name v', Discount__c: 'changed since' });
       expect(last('dataops:rollback:response')).toBeUndefined();
       expect(last('dataops:error')?.message).toBe(
-        'ECONNRESET. Account.Discount__c, Account.Old__c, Case.ClosedDate were not written, and ' +
+        'ECONNRESET. It had written back 1 record(s) before it stopped: Account (1). The same ' +
+          'restore, run again, writes back the rest. ' +
+          'Account.Discount__c, Account.Old__c, Case.ClosedDate were not written, and ' +
           'not compared with the backup: the same restore compares them once it has written ' +
           'the rest, and names each record that holds another value.',
       );
       expect(last('dataops:error')).toMatchObject({
         restoreBroken: {
           said: 'ECONNRESET',
-          notices: [{ code: 'RESTORE_FIELDS_NOT_COMPARED', params: { count: 3 } }],
+          notices: [
+            { code: 'RESTORE_BROKE_AFTER', params: { count: 1, objects: 'Account (1)' } },
+            { code: 'RESTORE_FIELDS_NOT_COMPARED', params: { count: 3 } },
+          ],
         },
       });
     });
@@ -922,6 +927,63 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(logged()).toMatch(
         /\[WARN\] Rollback on PricebookEntry: the standard prices of the org could not be read.*QUERY_TIMEOUT/,
       );
+    });
+  });
+
+  it('says what it had written back of each object, to the page and to the trail, when the org refuses every call from its last batch on, and the same restore writes the rest', async () => {
+    const account: Row = { Id: '001000000000001AAA', Name: 'Backed up' };
+    const contacts = Array.from({ length: 201 }, (_, at): Row => ({
+      Id: `003000000000${String(at).padStart(3, '0')}AAA`,
+      LastName: 'Backed up',
+    }));
+    const org = new RestoreOrg([
+      new RestoreObject('Account', fieldsOf('Account', ['Id', 'Name']), [account]),
+      new RestoreObject('Contact', fieldsOf('Contact', ['Id', 'LastName']), contacts),
+    ]);
+    await send('backup:execute', { objects: ['Account', 'Contact'] }, 'bk-1');
+    account.Name = 'Changed';
+    for (const contact of contacts) contact.LastName = 'Changed';
+    org.afterWrite = () => {
+      if (org.sent.length < 2) return;
+      org.down = Object.assign(new Error('TotalRequests Limit exceeded.'), {
+        name: 'REQUEST_LIMIT_EXCEEDED',
+        errorCode: 'REQUEST_LIMIT_EXCEEDED',
+      });
+    };
+
+    await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+    expect(contacts.filter(({ LastName }) => LastName === 'Backed up')).toHaveLength(200);
+    expect(last('dataops:error')).toMatchObject({
+      message:
+        'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded. It had written back 201 record(s) before it stopped: Account (1), ' +
+        'Contact (200). The same restore, run again, writes back the rest.',
+      restoreBroken: {
+        said: 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.',
+        notices: [
+          {
+            code: 'RESTORE_BROKE_AFTER',
+            params: { count: 201, objects: 'Account (1), Contact (200)' },
+          },
+        ],
+      },
+    });
+    expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({
+      action: 'backup_restore',
+      outcome: 'failure',
+      objects: [
+        { objectApiName: 'Account', updated: 1 },
+        { objectApiName: 'Contact', updated: 200 },
+      ],
+    });
+
+    org.afterWrite = () => undefined;
+    org.down = false;
+    await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-2');
+    expect(last('dataops:rollback:response')).toMatchObject({
+      status: 'success',
+      totalRestored: 1,
+      totalUnchanged: 201,
     });
   });
 

@@ -34,6 +34,7 @@ const NOTICES: readonly RunNotice[] = [
   notice('EMPTY_JOURNAL_UNWRITTEN', { reason: 'ENOSPC' }),
   notice('EMPTY_NOTHING_LEFT'),
   notice('EMPTY_OBJECT_SAID', { object: 'Order', reason: 'ECONNRESET' }),
+  notice('EMPTY_PASS_UNREAD', { object: 'Contact', reason: 'QUERY_TIMEOUT' }),
   notice('EMPTY_RECORD_SAID', { object: 'Order', record: ORDER, reason: 'ECONNRESET' }),
   notice('EMPTY_REFUSED_AGAIN', count),
   notice('EMPTY_SINCE_UNREAD', { object: 'Case', reason: 'QUERY_TIMEOUT' }),

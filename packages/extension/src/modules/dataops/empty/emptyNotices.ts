@@ -59,6 +59,16 @@ export const journalNotWritten = (reason: string): RunNotice => ({
     'that its Undo misses nothing it deleted.',
 });
 
+/** The run stopped as the org refused to give the records of a pass. */
+export const passUnread = (object: string, reason: string): RunNotice => ({
+  code: 'EMPTY_PASS_UNREAD',
+  params: { object, reason },
+  message:
+    `The emptying stopped as it came to ${object}, whose records the org would not let it read ` +
+    `(${reason}). What it deleted before that is counted here, and what is left is said not ` +
+    'reached. Resume it once the org answers again.',
+});
+
 /** Taken up again, the emptying had only what the org refuses left. */
 export const refusedAgain = (count: number): RunNotice => ({
   code: 'EMPTY_REFUSED_AGAIN',

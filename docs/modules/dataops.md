@@ -467,6 +467,10 @@ What a restore does, in order:
   masking does (see [Masking](#masking)): a restore writes back the values
   a rule matches on. The page warns when they wrote something or it could not
   be read, and `--json` carries it under `duplicates`
+- Says, when the org or the network ends it before its last batch, how many
+  records of each object it had written back by then, in its error and in the
+  audit trail: the same restore, run again, writes back the rest, as it writes
+  only what differs from the backup
 - Drops the fields _nobody_ may write — a backup reads every field of its
   objects, so it always carries `CreatedDate`, `SystemModstamp` and friends —
   and logs which ones it dropped
@@ -3425,7 +3429,11 @@ undo again** under the refusal, or add `--accept-unread-job <id>` to `--undo`.
 
 A run stopped part way — cancelled, failed, its process gone — is open: the
 org's next emptying is refused until it is taken up, which deletes what is
-left of what its simulation confirmed, or undone. Taken up, a run whose every
+left of what its simulation confirmed, or undone. One the org stops answering
+once it has deleted -- its API requests of the day spent, its session ended --
+ends on its result all the same: what it deleted of each object, what it did not
+reach, and the org's reason, with **Undo**; on the command line, with the line
+that takes it up and the one that undoes it. Taken up, a run whose every
 record left the org refuses again ends **partial**, each refusal named in the
 org's words, and is closed: what stays stays, and Undo still brings back what
 it deleted. What was made in the org since the simulation is left, and a table

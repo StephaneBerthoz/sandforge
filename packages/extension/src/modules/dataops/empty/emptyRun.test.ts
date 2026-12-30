@@ -115,6 +115,46 @@ describe('emptyPasses', () => {
     ]);
   });
 
+  it('ends with what it deleted, object by object, when the org refuses every call after its first pass, and is taken up', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const journal = await journalOf(org, [
+      { objectApiName: 'Case', records: 1 },
+      { objectApiName: 'Contact', records: 3 },
+    ]);
+    const query = org.query.bind(org);
+    org.query = async (soql, options) => {
+      if (org.live('Case').length === 0) throw new Error('TotalRequests Limit exceeded.');
+      return query(soql, options);
+    };
+
+    const outcome = await emptyPasses({
+      org: { deletion: org, ids: org },
+      journal,
+      resumed: false,
+    });
+
+    expect(outcome).toMatchObject({ status: 'cancelled', deletedAny: true });
+    expect(outcome.passes).toMatchObject([
+      { objectApiName: 'Case', deleted: 1 },
+      { objectApiName: 'Contact', deleted: 0, notReached: 3 },
+    ]);
+    expect(outcome.notices).toMatchObject([
+      {
+        code: 'EMPTY_PASS_UNREAD',
+        params: { object: 'Contact', reason: 'TotalRequests Limit exceeded.' },
+      },
+    ]);
+    expect(org.live('Contact')).toHaveLength(3);
+    await journal.ended(outcome.status, outcome.passes, new Date());
+    expect(await journal.state()).toMatchObject({ open: true, deletedAny: true });
+
+    org.query = query;
+    const again = await emptyPasses({ org: { deletion: org, ids: org }, journal, resumed: true });
+
+    expect(again.passes[1]).toMatchObject({ objectApiName: 'Contact', deleted: 3 });
+    expect(org.live('Contact')).toHaveLength(0);
+  });
+
   it('keeps at its second try the account of a contact left as someone changed it', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const journal = await journalOf(

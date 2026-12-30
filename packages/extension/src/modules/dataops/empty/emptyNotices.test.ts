@@ -10,6 +10,7 @@ import {
   madeSinceUnread,
   notReadAgain,
   nothingLeft,
+  passUnread,
   refusedAgain,
   saidOfDrafts,
   statusesGivenBack,
@@ -34,6 +35,7 @@ describe('what an emptying says beside its counts', () => {
         jobsStillRunning(2),
         madeSinceUnread('Case', 'QUERY_TIMEOUT'),
         journalNotWritten('ENOSPC'),
+        passUnread('Contact', 'TotalRequests Limit exceeded.'),
         refusedAgain(1200),
         statusesToGiveBack('Order', 1200),
         statusesGivenBack('Order', 1),
@@ -67,6 +69,11 @@ describe('what an emptying says beside its counts', () => {
         'EMPTY_JOURNAL_UNWRITTEN',
         { reason: 'ENOSPC' },
         'The journal of this emptying could not be written (ENOSPC): ',
+      ],
+      [
+        'EMPTY_PASS_UNREAD',
+        { object: 'Contact', reason: 'TotalRequests Limit exceeded.' },
+        'The emptying stopped as it came to Contact, whose records th',
       ],
       [
         'EMPTY_REFUSED_AGAIN',
