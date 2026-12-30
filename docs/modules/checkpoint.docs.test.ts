@@ -1542,7 +1542,7 @@ describe('what a checkpoint and a backup hold on this machine', () => {
     }
     expect(STORE).toContain('export const CHECKPOINT_FILE_MODE = 0o600;');
 
-    const saidInClear = SURFACES.filter(([, text]) => /\bin clear\b/.test(text)).map(([w]) => w);
+    const saidInClear = SURFACES.filter(([, text]) => /\bin\s+clear\b/.test(text)).map(([w]) => w);
     expect(saidInClear).toEqual([]);
     for (const [where, text] of SURFACES) {
       expect({ where, unencrypted: /\bunencrypted\b/.test(text) }).toEqual({

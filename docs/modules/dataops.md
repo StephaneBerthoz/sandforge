@@ -1348,8 +1348,8 @@ mask:
   object -- Apply, or the command line without `--object` -- masks Account's
   person accounts too, in an org that has them, when the template masks
   contacts: planned from its rules alone, the CCPA template, whose rules name
-  Contact and Lead, masked every contact and left every person account in
-  clear. Its business accounts, which hold none of it, are neither counted,
+  Contact and Lead, masked every contact and left every person account
+  unmasked. Its business accounts, which hold none of it, are neither counted,
   read nor kept in that backup
 - **Preview before Apply.** **Preview** reads the first five records of each
   object the template masks, in `Id` order -- the ones a run masks first --
