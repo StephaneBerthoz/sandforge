@@ -466,6 +466,28 @@ describe('SettingsPage', () => {
       expect(mockAiMutate['ai:settings']).toHaveBeenLastCalledWith({ enabled: false });
     });
 
+    it('keeps the keyboard on the switch of the fix suggestions while it is saved, and takes no other press meanwhile', () => {
+      mockAiStatus.data = {
+        enabled: true,
+        provider: 'anthropic',
+        model: 'claude',
+        hasKey: true,
+        errorResolution: true,
+      };
+      const { rerender } = render(<SettingsPage />);
+      const toggle = (): HTMLInputElement => screen.getByTestId('ai-error-resolution-toggle');
+      pressFromTheKeyboard(toggle());
+      mockAiMutate['ai:settings'].mockClear();
+      mockAiAtWork.add('ai:settings');
+      rerender(<SettingsPage />);
+
+      expect(keyboardOn()).toBe('ai-error-resolution-toggle');
+      expect(toggle().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(toggle());
+      expect(mockAiMutate['ai:settings']).not.toHaveBeenCalled();
+      expect(toggle().checked).toBe(true);
+    });
+
     it('turns AI back on with the key it holds', () => {
       mockAiStatus.data = { enabled: false, provider: 'none', model: '', hasKey: true };
       openAiTab();

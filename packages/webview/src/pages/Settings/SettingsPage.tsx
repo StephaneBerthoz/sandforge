@@ -324,8 +324,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   type="checkbox"
                   className="mt-0.5"
                   checked={aiStatus.errorResolution ?? true}
-                  disabled={aiSettingsSaving}
-                  onChange={(e) => updateAiSettings({ errorResolution: e.target.checked })}
+                  // Pressed, it saves: `disabled` meanwhile handed its keyboard to the page.
+                  aria-disabled={aiSettingsSaving || undefined}
+                  onChange={(e) => {
+                    if (!aiSettingsSaving) updateAiSettings({ errorResolution: e.target.checked });
+                  }}
                   data-testid="ai-error-resolution-toggle"
                 />
                 <span>{t('settings.aiErrorResolution')}</span>
