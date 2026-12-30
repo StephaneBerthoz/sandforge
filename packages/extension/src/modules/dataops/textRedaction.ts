@@ -38,9 +38,11 @@
  *
  * In the mode `everything`, what a text writes in another form than its
  * letters is read too, and replaced in that form: the encoded words of an
- * email's headers, which become a token where they cannot be read, and the
- * bodies a raw message writes in base64 or in quoted-printable
- * (`encodedText.ts`, `mimeBodies.ts`).
+ * email's headers, which become a token where they cannot be read, the bodies a
+ * raw message writes in base64 or in quoted-printable, an address or a name a
+ * link writes escaped, and those a rich text spells with an entity
+ * (`encodedText.ts`, `mimeBodies.ts`). A link is read for the full names it
+ * holds as well (`namesInLinks.ts`).
  *
  * What it does not recognize stays: the name of someone neither the record
  * nor the run holds, a street written in the text. A field that is personal as a whole is
@@ -62,13 +64,14 @@ import {
 } from './cardNumbersInText.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
-import { encodedRead } from './encodedText.js';
+import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
+import { isFullName, wordsInLinks } from './namesInLinks.js';
 import {
   changed,
   PiecesRead,
@@ -195,6 +198,11 @@ export interface NamesAround {
     ahead?: string,
     behind?: string,
   ) => NameFound[];
+  /**
+   * The full names a link holds, its words given with a space between two;
+   * absent, those {@link foundIn} finds there with both of their names.
+   */
+  inALink?: (words: string) => NameFound[];
 }
 
 /** What redact needs besides the text. */
@@ -232,8 +240,10 @@ export interface RedactionOptions {
   machines?: boolean | undefined;
   /**
    * Whether what a text writes in another form than its letters is read too:
-   * the encoded words of an email's headers, the bodies of a raw message
-   * (`encodedText.ts`, `mimeBodies.ts`). By default where `machines` is.
+   * the encoded words of an email's headers, the bodies of a raw message, the
+   * escapes of a link, the entities of a rich text (`encodedText.ts`,
+   * `mimeBodies.ts`); and the full names a link holds (`namesInLinks.ts`). By
+   * default where `machines` is.
    */
   encoded?: boolean | undefined;
   /**
@@ -1210,17 +1220,25 @@ export function knownValuesLeftIn<V extends KnownValue>(
 
 /** A redacted text as redact reads it, what the record's values became taken out. */
 function withoutPseudonyms(text: string, values: readonly KnownValue[], encoded: boolean): string {
-  let rest = text;
-  for (const value of values) {
-    if (typeof value.masked === 'string' && value.masked !== '') {
-      rest = rest.split(value.masked).join(' ');
-    }
+  let rest = encoded ? encodedRead(text).text : text;
+  for (const { masked } of values) {
+    if (typeof masked !== 'string' || masked === '') continue;
+    rest = rest.split(masked).join(' ');
+    // As a link holds it, its words joined by a sign ({@link wordsInLinks}).
+    if (encoded && /[\s']/.test(masked)) rest = rest.replace(asALinkJoins(masked), ' ');
   }
   return readable(rest, encoded).text;
 }
 
-/** A sign no text has, in place of a space written in a link. */
-const SPACE_IN_A_LINK = '\u0001';
+/** What finds a value the redaction wrote in a link: a sign between its words, its apostrophe read curved. */
+const asALinkJoins = (value: string): RegExp =>
+  new RegExp(
+    value
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '[-._+\\u0001]')
+      .replaceAll("'", "['\u2019]"),
+    'g',
+  );
 
 /**
  * A redacted text as its names are read again ({@link namesReadIn}): what the
@@ -1327,7 +1345,14 @@ function changesIn(
     links.some(([start, end]) => index >= start && index < end);
   const found: Found[] = [];
   const add = (index: number, length: number, rank: number, replacement: string): void => {
-    found.push({ start: index, end: index + length, rank, replacement });
+    // Written in a link as it is, what holds a space or a question mark would cut it.
+    const isWrittenThere = known.encoded && links.length > 0 && inLink(index);
+    found.push({
+      start: index,
+      end: index + length,
+      rank,
+      replacement: isWrittenThere ? inALink(replacement) : replacement,
+    });
   };
 
   for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
@@ -1364,6 +1389,18 @@ function changesIn(
     );
     for (const { start, end, replacement } of names) {
       add(start, end - start, 1, replacement);
+    }
+  }
+  if (known.encoded && links.length > 0) {
+    // By itself, for the two names of someone side by side, whatever joins them there.
+    const { names } = known;
+    const inTheirLinks =
+      names?.inALink ?? ((words: string) => names?.foundIn(words, []).filter(isFullName) ?? []);
+    for (const { start, end, replacement } of wordsInLinks(text, links, (words) => [
+      ...ownWordsIn(words, withoutAccents(words), known.words),
+      ...inTheirLinks(words),
+    ])) {
+      found.push({ start, end, rank: 1, replacement });
     }
   }
   const ibans = ibansOf(text).filter(([start]) => !inLink(start));
@@ -1626,8 +1663,11 @@ export function redactText(text: string, options: RedactionOptions): string {
  * The names of `names` a text holds where redact looks for them: out of its
  * links and its addresses, and each part of a rich text by itself, with what
  * stands beside it on its line. Read again so, a text redact wrote holds none.
+ *
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded}
+ *   says: the full names its links hold are then among them.
  */
-export function namesReadIn(text: string, names: NamesAround): NameFound[] {
+export function namesReadIn(text: string, names: NamesAround, encoded = false): NameFound[] {
   const found: NameFound[] = [];
   redactText(text, {
     names: {
@@ -1636,8 +1676,13 @@ export function namesReadIn(text: string, names: NamesAround): NameFound[] {
         found.push(...names.foundIn(...read));
         return [];
       },
+      inALink: (words) => {
+        found.push(...names.foundIn(words, []).filter(isFullName));
+        return [];
+      },
     },
     digest: () => '0'.repeat(64),
+    encoded,
   });
   return found;
 }

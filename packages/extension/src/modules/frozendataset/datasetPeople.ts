@@ -10,7 +10,7 @@
  * (`PeoplePointedAt`), for the objects with such a text; each is looked for as
  * a run looks for a name (`RunNames`), and written as their own record would
  * have it: as the rules write it, made up for someone the dataset does not
- * hold. The links of the text are read for them too (`namesInLinks`).
+ * hold. The links of the text are read for them too (`redactText`).
  *
  * The names stay with the raw extraction, in memory: none is written, logged
  * or told. Those the source did not give are counted, for the dataset to say,
@@ -21,9 +21,9 @@
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
+import { isFullName } from '../dataops/namesInLinks.js';
 import { namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
-import { isFullName, namesInLinks } from './namesInLinks.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
 
@@ -175,17 +175,9 @@ export class DatasetNames {
     return typeof written === 'string' && written !== '' ? written : null;
   }
 
-  /** What the texts of a record are read for, itself among them, their links with them. */
+  /** What the texts of a record are read for, itself among them. */
   around(fields: Row): NamesAround | undefined {
-    if (this.names.empty) return undefined;
-    const { companies, foundIn } = this.names.around(fields);
-    return {
-      companies,
-      foundIn: (text, ...read) => [
-        ...foundIn(text, ...read),
-        ...namesInLinks(text, (words) => foundIn(words, [])),
-      ],
-    };
+    return this.names.empty ? undefined : this.names.around(fields);
   }
 
   /**
@@ -199,16 +191,16 @@ export class DatasetNames {
     const { foundIn } = this.names.around(fields);
     const full = (text: string): string[] => {
       const names: string[] = [];
-      namesReadIn(text, {
+      const reads: NamesAround = {
         companies: [],
         foundIn: (part, ...read) => {
           for (const found of foundIn(part, ...read)) {
             if (isFullName(found)) names.push(part.slice(found.start, found.end));
           }
-          names.push(...namesInLinks(part, (words) => foundIn(words, [])).map(({ name }) => name));
           return [];
         },
-      });
+      };
+      namesReadIn(text, reads, true);
       return names.map(asOneName);
     };
     const said = new Set(full(source));

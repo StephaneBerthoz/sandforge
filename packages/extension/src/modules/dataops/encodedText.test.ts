@@ -145,6 +145,105 @@ describe('redactText, the bodies of a raw message kept in a text', () => {
   });
 });
 
+describe('redactText, what a link writes escaped', () => {
+  it.each([
+    [
+      'https://shop.example/?email=zq%40acme.example&step=2',
+      'https://shop.example/?email=grace%40example.invalid&step=2',
+    ],
+    ['mailto:zq%40acme.example', 'mailto:grace%40example.invalid'],
+    [
+      'mailto:%7A%71%40acme.example?subject=Pour%20Z%C3%A9lmirande%20%26%20Astrid%20Lindqvist',
+      'mailto:grace%40example.invalid?subject=Pour%20Grace%20%26%20Rory%20Hale',
+    ],
+    [
+      'https://shop.example/?name=Z%C3%A9lmirande%20Quorvath&step=2',
+      'https://shop.example/?name=Grace%20Ashfield&step=2',
+    ],
+    ['https://shop.example/?name=Zelmirande+Quorvath', 'https://shop.example/?name=Grace+Ashfield'],
+    [
+      'https://shop.example/?name=Astrid%20Lindqvist&by=astrid.lindqvist',
+      'https://shop.example/?name=Rory%20Hale&by=Rory.Hale',
+    ],
+    // A link that holds another, escaped over.
+    [
+      'https://in.example/?to=https%3A%2F%2Fshop.example%2F%3Fe%3Dzq%2540acme.example%26n%3D1',
+      'https://in.example/?to=https%3A%2F%2Fshop.example%2F%3Fe%3Dgrace%2540example.invalid%26n%3D1',
+    ],
+    ['tel:%2B33612345678', 'tel:%2B33639981234'],
+  ])('replaces it, and writes it escaped: %s', (link, written) => {
+    expect(redacted(link)).toBe(written);
+    const page = (each: string): string =>
+      `<p>Voir <a href="${each.replaceAll('&', '&amp;')}">ici</a></p>`;
+    expect(redacted(page(link))).toBe(page(written));
+  });
+
+  it('writes a value with a space or a sign so that the link still holds together', () => {
+    const known = [{ original: 'Quorvath', masked: "Van O'Hale & Co", field: 'LastName' }];
+    expect(redactText('https://shop.example/quorvath/2', { known, digest, machines: true })).toBe(
+      'https://shop.example/Van%20O%27Hale%20%26%20Co/2',
+    );
+  });
+
+  it.each([
+    'https://files.example/a%2Fb%2Fc/report%20final%20(2).pdf?download=1',
+    'https://store.example/docs/2026/12/x.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261230T061200Z&X-Amz-SignedHeaders=host&X-Amz-Signature=9f3a0612345678d0c1e4b5a697887766554433221100ffeeddccbbaa99887766',
+    'https://blob.example/c/a.zip?sv=2024-11-04&sig=mZ%2Fq8%2BdE0a%2FkQ%3D%3D&se=2026-12-31T00%3A00%3A00Z&sp=r',
+    'https://org.example/lightning/r/Case/500000000000001AAA/view?ws=%2Flightning%2Fr%2F003000000000009AAA%2Fview',
+    'https://login.example/authorize?redirect_uri=https%3A%2F%2Fapp.example%2Fcb%3Fx%3D1&state=eyJhIjoiMDYxMjM0NTY3OCJ9&nonce=0612345678',
+    'https://t.example/ls/click?upn=u001.zq-2FaBc-2B40acme-3D-3D_x612345678',
+    'https://maps.example/?q=48.8566%2C2.3522&z=12&t=%E2%82%AC100',
+    'https://search.example/?q=100%25+coton+%26+lin&page=3',
+    'https://wiki.example/wiki/%C3%89t%C3%A9_(saison)#L%27%C3%A9t%C3%A9',
+    'https://old.example/caf%E9?x=%zz&y=%',
+    'https://news.example/o/quorvathia/zelmiran?u=%40acme',
+    'www.shop.example/p/0612345678-06%2012%2034?ref=mail%3Acampaign',
+    'mailto:?subject=Votre%20commande%20n%C2%B0%2045&body=Bonjour%2C%0A',
+    'https://cdn.example/%F0%9F%8E%81/%00%01/%0D%0A.gif',
+  ])('leaves to the byte a link nobody is in: %s', (link) => {
+    const text = `Voir ${link} puis <a href="${link}" title="100% coton">ici</a>, 20%20 de plus.`;
+    expect(redacted(text)).toBe(text);
+  });
+});
+
+describe('redactText, what a rich text writes with an entity', () => {
+  it.each([
+    'zq&#64;acme.example',
+    'zq&#x40;acme.example',
+    'zq&#64acme.example',
+    'zq&commat;acme&period;example',
+    'zq&amp;#64;acme.example',
+  ])('replaces the address: %s', (written) => {
+    expect(redacted(`<p>Mail : ${written}</p>`)).toBe('<p>Mail : grace@example.invalid</p>');
+  });
+
+  it.each(['Z&eacute;lmirande', 'Z&#233;lmirande', 'Z&#xE9;lmirande', 'ZE&#769;LMIRANDE'])(
+    'replaces the name: %s',
+    (written) => {
+      expect(redacted(`<p>${written} &amp; l&rsquo;&eacute;quipe</p>`)).toBe(
+        '<p>Grace &amp; l&rsquo;&eacute;quipe</p>',
+      );
+    },
+  );
+
+  it('writes what takes its place as a page does, and only there', () => {
+    const known = [{ original: 'Société Zélie', masked: 'Hale & Co', field: 'Company' }];
+    const text = redactText('<b>Soci&eacute;t&eacute; Z&eacute;lie</b> &eacute;t&eacute;', {
+      known,
+      digest,
+      machines: true,
+    });
+    expect(text).toBe('<b>Hale &amp; Co</b> &eacute;t&eacute;');
+  });
+
+  it('leaves to the byte what names no one', () => {
+    const text =
+      '<p title="Caf&eacute; &quot;Le Pi&ccedil;a&quot;">12&nbsp;500&nbsp;000&nbsp;&euro; &lt;b&gt; ' +
+      '&copy; 2026 &mdash; O&#39;clock &amp;amp; &unknown; &#0; &#xD800; AT&T; a&b</p>';
+    expect(redacted(text)).toBe(text);
+  });
+});
+
 describe('what reads it', () => {
   const text = '=?utf-8?Q?Quorvath?= et =?x-unknown?Q?abc?=';
   const rule = (

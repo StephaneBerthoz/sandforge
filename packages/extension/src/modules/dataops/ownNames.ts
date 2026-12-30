@@ -75,19 +75,25 @@ export function withOwnNames(
  * The values of the record that make a name a redacted text still holds, as
  * {@link ownNamesOf} finds it. What the record's values became is set aside
  * first, as for the values looked for one by one (`knownValuesLeftIn`); and
- * the text is read as redact reads it ({@link namesReadIn}), which leaves a
- * link as it was: "www.dupont-plomberie.example", on the case of Jean Dupont.
+ * the text is read as redact reads it ({@link namesReadIn}), which leaves the
+ * last name alone a link holds: "www.dupont-plomberie.example", on the case of
+ * Jean Dupont.
  *
+ * @param encoded - Whether it is read as `RedactionOptions.encoded` says.
  * @returns The first and last names, and the names whole, of which one is left; as given.
  */
-export function ownNamesLeftIn<V extends KnownValue>(text: string, values: readonly V[]): V[] {
-  const rest = asRedactReadIt(text, values);
-  const whole = asRedactReadIt(text, values, []);
+export function ownNamesLeftIn<V extends KnownValue>(
+  text: string,
+  values: readonly V[],
+  encoded = false,
+): V[] {
+  const rest = asRedactReadIt(text, values, values, encoded);
+  const whole = asRedactReadIt(text, values, [], encoded);
   const areLeft = (some: readonly V[]): boolean => {
     const names = ownNamesOf(some);
     if (!names) return false;
     const isIn = (read: string, isAlone: boolean): boolean =>
-      namesReadIn(read, names).some(
+      namesReadIn(read, names, encoded).some(
         ({ alone, last, beside }) => !alone && !beside && (last !== undefined) === isAlone,
       );
     // A last name alone is one by what stands beside it: "Mme Ashfield long

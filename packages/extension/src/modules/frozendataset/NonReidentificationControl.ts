@@ -313,7 +313,10 @@ export class NonReidentificationControl {
       if (typeof text !== 'string' || text === '') continue;
       if (resolveGenerator(rules, objectApiName, field) !== 'redact') continue;
       known ??= knownValuesOf(objectApiName, source.fields, frozen.fields, rules);
-      const left = new Set([...knownValuesLeftIn(text, known), ...ownNamesLeftIn(text, known)]);
+      const left = new Set([
+        ...knownValuesLeftIn(text, known, true),
+        ...ownNamesLeftIn(text, known, true),
+      ]);
       for (const { field: from } of left) {
         violations.push({
           check: 'substitution',
