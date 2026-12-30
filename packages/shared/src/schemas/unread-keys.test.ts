@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { savedTemplateRuleSchema } from '../constants/saved-anonymization-templates.js';
 import { PREBUILT_SEED_TEMPLATES } from '../constants/seed-templates.js';
+import { syncConfigSchema } from './sync-config.schema.js';
 import {
   forgeTemplateKeyIssues,
   heldKeyIssues,
@@ -294,5 +296,57 @@ describe('the keys no run reads of what a pipeline file holds', () => {
       ['object'],
     ]);
     expect(heldKeyIssues('seedTemplates', { tag: [] }).map(({ path }) => path)).toEqual([['tag']]);
+  });
+});
+
+describe('the places a note is let through', () => {
+  const NOTE = { _note: 'agreed on Monday' };
+  const sync = (note: { file?: object; object?: object; rule?: object; config?: object }) => ({
+    name: 'Accounts',
+    sourceOrgId: '5b1c0c1e-7c1c-4d8e-9d6d-0e6f3b1a2c3d',
+    targetOrgId: '5b1c0c1e-7c1c-4d8e-9d6d-0e6f3b1a2c3e',
+    direction: 'source_to_target',
+    mode: 'full',
+    conflictStrategy: 'source_wins',
+    objects: [
+      {
+        objectApiName: 'Account',
+        operation: 'insert',
+        fieldMappings: [],
+        transformRules: [
+          { type: 'prefix', field: 'Name', config: { prefix: 'QA', ...note.config }, ...note.rule },
+        ],
+        excludedFields: [],
+        ...note.object,
+      },
+    ],
+    ...note.file,
+  });
+  const masking = (note: { rule?: object; config?: object }) => ({
+    fieldPattern: 'Contact.Phone',
+    ruleType: 'mask',
+    config: { maskKeepLast: 2, ...note.config },
+    ...note.rule,
+  });
+
+  it.each([
+    ['in a Sync configuration', sync({ file: NOTE })],
+    ['in one of its objects', sync({ object: NOTE })],
+    ['in the config of a transform rule', sync({ config: NOTE })],
+  ])('is %s', (_where, file) => {
+    expect(syncConfigKeyIssues(file)).toEqual([]);
+    expect(syncConfigSchema.safeParse(file).success).toBe(true);
+  });
+
+  it('is beside the field of a masking rule, not in its config', () => {
+    const [beside, inside] = [masking({ rule: NOTE }), masking({ config: NOTE })];
+
+    expect(maskingRuleKeyIssues(beside)).toEqual([]);
+    expect(savedTemplateRuleSchema.safeParse(beside).success).toBe(true);
+    expect(savedTemplateRuleSchema.safeParse(inside).success).toBe(false);
+  });
+
+  it('is not beside the type of a transform rule', () => {
+    expect(syncConfigSchema.safeParse(sync({ rule: NOTE })).success).toBe(false);
   });
 });
