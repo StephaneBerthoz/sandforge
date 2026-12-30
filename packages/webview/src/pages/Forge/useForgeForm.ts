@@ -916,14 +916,16 @@ export function useForgeForm(): ForgeFormState {
   const rootsPastTheRun = !wholeOrg && roots.status === 'read' && roots.preview?.more === true;
   // One that chooses none is a record that is not there: its run is refused.
   const rootsNone = !wholeOrg && roots.status === 'read' && roots.preview?.chosen === 0;
+  // Refused as it starts, a run is offered by no way to start one: those that
+  // skip the discovery went on to Review of another record's graph.
+  const nothingToStartFrom = recordNotInSource || rootNeverCloned || rootsPastTheRun || rootsNone;
   const canDiscover =
     hasInput() &&
-    !recordNotInSource &&
-    !rootNeverCloned &&
+    !nothingToStartFrom &&
     sourceOrgId.length > 0 &&
     targetOrgId.length > 0 &&
     !sameOrgSelected &&
-    (wholeOrg || (rootQueryIssue === undefined && !rootsPastTheRun && !rootsNone));
+    (wholeOrg || rootQueryIssue === undefined);
 
   /** Refs to the depth chips so arrow-key nav can move DOM focus. */
   const depthRefs = useRef<Partial<Record<ForgeDepth, HTMLButtonElement | null>>>({});
@@ -1096,6 +1098,7 @@ export function useForgeForm(): ForgeFormState {
   // A starter template clones one record's graph, which a clone of the whole org is not.
   const canQuickStartTemplate =
     !wholeOrg &&
+    !nothingToStartFrom &&
     !!builtinTplCandidate &&
     !!sourceOrgId &&
     !!targetOrgId &&
@@ -1173,6 +1176,7 @@ export function useForgeForm(): ForgeFormState {
   const canReuseLastGraph =
     !!lastRun?.graph &&
     !wholeOrg &&
+    !nothingToStartFrom &&
     !clonedWholeOrg(lastRun) &&
     !!sourceOrgId &&
     !!targetOrgId &&

@@ -753,6 +753,107 @@ describe('useForgeForm holding Discover for a query that chooses more than a run
   });
 });
 
+// Discover was held back alone: Reuse last graph and a starter template's
+// quick start still went to a Review of the old graph, its run refused.
+describe('the ways to start that skip the discovery, held back as Discover is', () => {
+  const RECORD = '0011t00000GoNeAAAV';
+  const ENERGY = "SELECT Id FROM Account WHERE Industry = 'Energy'";
+
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    vi.useFakeTimers();
+    useForgeStore.setState({ config: null, graph: null, history: [RECORD_RUN], templates: [] });
+    useOrgStore.setState({ selectedOrgId: null });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The form between two orgs, filled by `fill`, its reads of the source sent. */
+  function filled(fill: (form: ReturnType<typeof useForgeForm>) => void) {
+    const hook = renderHook(() => useForgeForm());
+    act(() => {
+      hook.result.current.setSourceOrgId('org-src');
+      hook.result.current.setTargetOrgId('org-tgt');
+      fill(hook.result.current);
+    });
+    act(() => void vi.runAllTimers());
+    return hook.result;
+  }
+
+  /** The source answering that no clone starts from the record. */
+  function refuseRecord(code: string): void {
+    const answer = {
+      code,
+      orgName: 'DEV',
+      message: '',
+      retryable: false,
+      objectApiName: 'Profile',
+    };
+    act(() => replyTo('forge:preview', 'forge:preview:error', answer));
+  }
+
+  it.each(['RECORD_NOT_FOUND', 'UNKNOWN_KEY_PREFIX', 'ROOT_NEVER_CLONED'])(
+    'reuses no last graph for a record refused as %s, and does for another',
+    (code) => {
+      const form = filled((f) => f.handleRecordIdChange(RECORD));
+      expect(form.current.canReuseLastGraph).toBe(true);
+
+      refuseRecord(code);
+      expect(form.current.canDiscover).toBe(false);
+      expect(form.current.canReuseLastGraph).toBe(false);
+      act(() => form.current.handleReuseLastGraph());
+      expect(sentTypes()).not.toContain('forge:plan:request');
+
+      act(() => form.current.handleRecordIdChange('0011t00000ThErEAAV'));
+      expect(form.current.canReuseLastGraph).toBe(true);
+    },
+  );
+
+  it.each([
+    ['none', 0, false],
+    ['more than a run takes', 200, true],
+  ])('reuses no last graph for a query that chooses %s', (_label, chosen, more) => {
+    const form = filled((f) => {
+      f.setInputMode('soql');
+      f.setSoqlQuery(ENERGY);
+    });
+    act(() =>
+      replyTo('forge:previewRoots', 'forge:previewRoots:response', {
+        sourceOrgId: 'org-src',
+        soqlQuery: ENERGY,
+        objectApiName: 'Account',
+        cap: 200,
+        chosen,
+        more,
+        requests: 1,
+      }),
+    );
+
+    expect(form.current.canDiscover).toBe(false);
+    expect(form.current.canReuseLastGraph).toBe(false);
+  });
+
+  it.each(['RECORD_NOT_FOUND', 'ROOT_NEVER_CLONED'])(
+    'quick starts no template from a record refused as %s',
+    (code) => {
+      const form = filled((f) => {
+        f.setInputMode('template');
+        f.setSelectedTemplate('builtin:account-360');
+        f.handleRecordIdChange(RECORD);
+      });
+      expect(form.current.canQuickStartTemplate).toBe(true);
+
+      refuseRecord(code);
+      expect(form.current.canQuickStartTemplate).toBe(false);
+      act(() => form.current.handleQuickStartTemplate());
+      expect(useForgeStore.getState().graph).toBeNull();
+      expect(sentTypes()).not.toContain('forge:plan:request');
+    },
+  );
+});
+
 describe('useForgeForm reusing the last graph', () => {
   const filteredQuery = "SELECT Id FROM Account WHERE Industry = 'X'";
 
