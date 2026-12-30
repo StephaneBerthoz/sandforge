@@ -35,6 +35,7 @@ import { useMessageListener, useSendMessage } from '../../hooks/useMessageBus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { usePipelineGenerator } from '../../hooks/useAIFeatures';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import type { PipelineExecutionData, PipelineExecutionStep } from './PipelineExecutionView';
 import type { HistoryOutsidePipeline } from './PipelineHistoryView';
@@ -901,6 +902,7 @@ export function useAutomationPageData(): AutomationPageData {
   const handleAnswerApproval = useCallback(
     (stepId: string, decision: 'approved' | 'rejected') => {
       if (!runOperationId) return;
+      actStarted();
       sendMessage(
         buildMessage<{ operationId: string; stepId: string; decision: 'approved' | 'rejected' }>(
           'pipeline:approval',
@@ -1439,6 +1441,7 @@ export function useAutomationPageData(): AutomationPageData {
     // The Run button is disabled on the same condition; this keeps any other
     // caller from sending a pipeline the extension would refuse.
     if (!pipeline || runBlockers.length > 0) return;
+    actStarted();
     setError(null);
     setStepUpdates({});
     setRunStartedAt(Date.now());

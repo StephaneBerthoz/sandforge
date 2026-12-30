@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
-import type { SalesforceOrg } from '@sandforge/shared';
+import type { PipelineHistoryEntry, SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { AutomationPage } from './AutomationPage';
 
 /**
@@ -54,9 +55,17 @@ const savedPipeline = {
   updatedAt: '2026-09-01T00:00:00.000Z',
 };
 
+/** The runs History keeps, as the extension lists them. */
+let history: PipelineHistoryEntry[] = [];
+
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string) => ({
-    data: type === 'pipeline:list' ? { pipelines: [savedPipeline] } : null,
+    data:
+      type === 'pipeline:list'
+        ? { pipelines: [savedPipeline] }
+        : type === 'pipeline:history'
+          ? { history }
+          : null,
     loading: false,
     error: null,
     refetch: vi.fn(),
@@ -64,14 +73,15 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
 }));
 
 /** The run: in flight, under the id of the request that started it. */
-const runningExecute = {
+const IN_FLIGHT = {
   mutate: vi.fn(),
-  data: null,
+  data: null as Record<string, unknown> | null,
   loading: true,
-  error: null,
+  error: null as string | null,
   reset: vi.fn(),
-  requestId: 'wv-run-7',
+  requestId: 'wv-run-7' as string | null,
 };
+let runningExecute = IN_FLIGHT;
 
 vi.mock('../../hooks/useBridgeMutation', () => ({
   useBridgeMutation: (type: string) =>
@@ -124,6 +134,8 @@ function stepUpdate(payload: Record<string, unknown>): void {
 describe('AutomationPage — a run in progress', () => {
   beforeEach(() => {
     mockPostMessage.mockClear();
+    history = [];
+    runningExecute = IN_FLIGHT;
     useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: null });
     render(<AutomationPage />);
     fireEvent.click(screen.getByTestId('saved-pipeline-p-run'));
@@ -158,5 +170,88 @@ describe('AutomationPage — a run in progress', () => {
     };
     expect(envelope.payload.type).toBe('execution:abort');
     expect(envelope.payload.payload.operationId).toBe('wv-run-7');
+  });
+});
+
+describe('AutomationPage — the keyboard while a run goes on', () => {
+  const IDLE = { ...IN_FLIGHT, loading: false, requestId: null };
+
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    history = [];
+    runningExecute = IDLE;
+    useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: null });
+  });
+
+  /** The page with the pipeline open, and what draws it again on another state of the run. */
+  function opened(): (execute: typeof IN_FLIGHT) => void {
+    const { rerender } = render(<AutomationPage />);
+    fireEvent.click(screen.getByTestId('saved-pipeline-p-run'));
+    return (execute) => {
+      runningExecute = execute;
+      rerender(<AutomationPage />);
+    };
+  }
+
+  it('goes to the view of the run, back to it once an Approval is answered, then to how the run ended', () => {
+    // The answers go with the question, and the view with the run: the focus
+    // fell to the page each time.
+    const becomes = opened();
+    pressFromTheKeyboard(screen.getByTestId('run-pipeline-btn'));
+    becomes(IN_FLIGHT);
+    expect(keyboardOn()).toBe('execution-title');
+
+    stepUpdate({
+      operationId: 'wv-run-7',
+      stepId: 's-1',
+      status: 'running',
+      approval: { message: 'Look first.', expiresAt: '2026-10-13T09:00:00.000Z' },
+    });
+    pressFromTheKeyboard(screen.getByTestId('exec-approve-s-1'));
+    stepUpdate({ operationId: 'wv-run-7', stepId: 's-1', status: 'completed' });
+    expect(screen.queryByTestId('exec-approve-s-1')).toBeNull();
+    expect(keyboardOn()).toBe('execution-title');
+
+    pressFromTheKeyboard(screen.getByTestId('execution-cancel'));
+    expect(keyboardOn()).toBe('execution-cancel');
+    becomes({ ...IDLE, data: { status: 'cancelled' } });
+    history = [
+      {
+        runId: 'run-7',
+        pipelineId: 'p-run',
+        pipelineName: 'Wait twice',
+        status: 'cancelled',
+        triggeredBy: 'manual',
+        startTime: '2026-11-17T02:00:00.000Z',
+        duration: 1000,
+        stepCount: 2,
+        errorCount: 0,
+      },
+    ];
+    becomes(runningExecute);
+    expect(keyboardOn()).toBe('automation-kpi-last-run');
+    expect(screen.getByRole('group', { name: 'Last run: Cancelled' })).toBe(document.activeElement);
+  });
+
+  it('goes to the view of a dry run, then to its result, which stays', () => {
+    const becomes = opened();
+    pressFromTheKeyboard(screen.getByTestId('dry-run-pipeline-btn'));
+    becomes(IN_FLIGHT);
+    expect(keyboardOn()).toBe('execution-title');
+
+    becomes({
+      ...IDLE,
+      data: { dryRun: true, status: 'completed', pipelineId: 'p-run', stepResults: [] },
+    });
+    expect(screen.getByTestId('dry-run-result').contains(document.activeElement)).toBe(true);
+    expect(keyboardOn()).toBe('execution-title');
+  });
+
+  it('goes to why the run was refused', () => {
+    const becomes = opened();
+    pressFromTheKeyboard(screen.getByTestId('run-pipeline-btn'));
+    becomes(IN_FLIGHT);
+    becomes({ ...IDLE, error: 'The pipeline is held by another run.' });
+    expect(keyboardOn()).toBe('automation-error');
   });
 });

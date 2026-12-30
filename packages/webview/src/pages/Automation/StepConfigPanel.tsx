@@ -19,6 +19,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../utils/formatters';
 import { cn } from '../../theme';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -804,6 +805,8 @@ const RewindFields: React.FC<RewindFieldsProps> = ({ step, config, orgs, rewind,
   const checkpoint = entries.find((entry) => entry.checkpointId === chosen)?.checkpoint;
   const info = rewind?.steps?.find((candidate) => candidate.stepId === step.id);
   const confirmed = info?.granted?.digestMatches === true;
+  // The preview the confirmation was typed below closes once it is kept.
+  const confirmedLine = useOutcomeFocus<HTMLParagraphElement>(confirmed ? info.granted?.at : null);
   const maxRecords = typeof config['maxRecords'] === 'number' ? config['maxRecords'] : undefined;
   // Confirmed for what is saved, and only what is saved: an edit here, or a
   // step not saved yet, is saved first.
@@ -881,7 +884,12 @@ const RewindFields: React.FC<RewindFieldsProps> = ({ step, config, orgs, rewind,
         data-testid="rewind-confirmation"
       >
         <p
-          className={cn('text-xs', confirmed ? 'text-status-success' : 'text-status-warning')}
+          ref={confirmedLine}
+          tabIndex={-1}
+          className={cn(
+            'text-xs focus:outline-hidden',
+            confirmed ? 'text-status-success' : 'text-status-warning',
+          )}
           data-testid="rewind-confirmation-status"
         >
           {status}

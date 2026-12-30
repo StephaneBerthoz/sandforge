@@ -29,6 +29,8 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => host.current?.api,
 }));
 
+import { actStarted } from '../../hooks/useOutcomeFocus';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { StepConfigPanel } from './StepConfigPanel';
 import { RewindStepConfirm } from './RewindStepConfirm';
 
@@ -322,6 +324,32 @@ describe('RewindStepConfirm', () => {
     expect(onConfirm).toHaveBeenCalledWith('DEV-SB');
   });
 
+  it('leaves the keyboard on its button while the confirmation is kept, then hands it to why it was not', async () => {
+    const confirm = (over: Partial<Parameters<typeof RewindStepConfirm>[0]> = {}) => (
+      <RewindStepConfirm
+        step={step}
+        org={developerOrg()}
+        checkpoint={readyCheckpoint()}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        {...over}
+      />
+    );
+    const { rerender } = render(confirm());
+    pressFromTheKeyboard(screen.getByTestId('rewind-step-confirm-type'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'DEV-SB' } });
+    rerender(confirm({ pending: true }));
+    await confirmFromTheKeyboard();
+    expect(keyboardOn()).toBe('rewind-step-confirm-type');
+
+    rerender(
+      confirm({
+        answer: { granted: false, pipelineId: 'p-1', stepId: 'step-r', code: 'TYPED_MISMATCH' },
+      }),
+    );
+    expect(keyboardOn()).toBe('rewind-grant-refused');
+  });
+
   it("says why the extension kept no confirmation, in the reader's words", () => {
     renderConfirm({
       granted: false,
@@ -362,7 +390,7 @@ describe('RewindStepConfirm', () => {
 describe('StepConfigPanel, a Rewind step', () => {
   function renderPanel(rewind: Parameters<typeof StepConfigPanel>[0]['rewind']) {
     const onUpdate = vi.fn();
-    render(<StepConfigPanel step={step} onUpdate={onUpdate} rewind={rewind} />);
+    const view = render(<StepConfigPanel step={step} onUpdate={onUpdate} rewind={rewind} />);
     act(() =>
       host.current?.answer('checkpoint:list', 'checkpoint:list:response', {
         checkpoints: [
@@ -375,7 +403,9 @@ describe('StepConfigPanel, a Rewind step', () => {
         ],
       }),
     );
-    return { onUpdate };
+    const becomes = (next: typeof rewind) =>
+      view.rerender(<StepConfigPanel step={step} onUpdate={onUpdate} rewind={next} />);
+    return { onUpdate, becomes };
   }
 
   it('lists the checkpoints of its org kept here, and asks for them of that org', () => {
@@ -403,6 +433,23 @@ describe('StepConfigPanel, a Rewind step', () => {
       'Save the pipeline, then confirm this rewind.',
     );
     expect(screen.getByTestId('rewind-confirm')).toHaveProperty('disabled', true);
+  });
+
+  it('has the keyboard of the confirmation once it is kept, its preview closed', () => {
+    // The preview it is typed below closes with the button that asked.
+    const { becomes } = renderPanel({ steps: [], blocker: 'rewindNotConfirmed' });
+    actStarted();
+    becomes({
+      steps: [
+        {
+          stepId: 'step-r',
+          checkpointId: CHECKPOINT_ID,
+          valid: true,
+          granted: { at: '2026-10-29T09:00:00.000Z', digestMatches: true },
+        },
+      ],
+    });
+    expect(keyboardOn()).toBe('rewind-confirmation-status');
   });
 
   it('says when it was confirmed, and for what, and takes the confirmation back', () => {

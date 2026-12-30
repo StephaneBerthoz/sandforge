@@ -6,6 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
 import { formatDurationSec } from '../../utils/formatters';
 import { formatTriggerTime } from './TriggerConfigPanel';
@@ -137,6 +138,18 @@ export const PipelineExecutionView: React.FC<PipelineExecutionViewProps> = ({
   className,
 }) => {
   const { t } = useTranslation();
+  /*
+   * The run's name and where it stands. It has the keyboard of what started
+   * the run, and of an answer given to an Approval step, whose buttons go
+   * with the question; and of a run that ended here, as a dry run does.
+   */
+  const waiting = (execution?.steps ?? [])
+    .filter((s) => s.status === 'running' && s.awaitingApproval)
+    .map((s) => s.stepId);
+  const title = useWorkFocus<HTMLDivElement>(
+    execution?.status === 'running' ? ['running', ...waiting].join(' ') : null,
+  );
+  useOutcomeFocus(execution && execution.status !== 'running' ? execution.runId : null, title);
 
   if (!execution) {
     return (
@@ -157,7 +170,12 @@ export const PipelineExecutionView: React.FC<PipelineExecutionViewProps> = ({
     <div className={cn('flex flex-col gap-3', className)} data-testid="execution-view">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div
+          ref={title}
+          tabIndex={-1}
+          className="flex items-center gap-2 focus:outline-hidden"
+          data-testid="execution-title"
+        >
           <span className="text-xs font-semibold text-(--sf-text-primary,#d4d4d4)">
             {execution.pipelineName}
           </span>

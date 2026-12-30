@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MockBridge } from './helpers';
+import { expectWorkFocused, pressByKeyboard } from './helpers/confirmByKeyboard';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -1103,9 +1104,10 @@ test.describe('Automation page — canvas editing', () => {
     await canvasSteps(page).nth(1).click();
     await page.getByTestId('config-configId').selectOption('cfg-prod');
     await expect(page.getByTestId('pipeline-blocked')).toHaveCount(0);
-    await page.getByTestId('run-pipeline-btn').click();
+    await pressByKeyboard(page, page.getByTestId('run-pipeline-btn'));
 
     const runs = await waitForOutgoing(page, 'pipeline:execute');
+    await expectWorkFocused(page.getByTestId('execution-title'));
     const request = runs[runs.length - 1];
     const sent = (request.payload as { pipeline: { steps: Array<Record<string, unknown>> } })
       .pipeline.steps;
@@ -1128,13 +1130,21 @@ test.describe('Automation page — canvas editing', () => {
     await expect(page.getByTestId(`exec-approval-${approvalId}`)).toContainText(
       'Read the comparison first.',
     );
-    await page.getByTestId(`exec-approve-${approvalId}`).click();
+    await pressByKeyboard(page, page.getByTestId(`exec-approve-${approvalId}`));
     const answers = await waitForOutgoing(page, 'pipeline:approval');
     expect(answers).toEqual([
       expect.objectContaining({
         payload: { operationId: request.id, stepId: approvalId, decision: 'approved' },
       }),
     ]);
+    // The answers go with the question: the keyboard goes back to the run.
+    await sendExtensionMessage(page, {
+      type: 'pipeline:step',
+      id: 'approval-given',
+      payload: { operationId: request.id, stepId: approvalId, status: 'completed' },
+    });
+    await expect(page.getByTestId(`exec-approval-${approvalId}`)).toHaveCount(0);
+    await expectWorkFocused(page.getByTestId('execution-title'));
   });
 
   test('a saved pipeline holding a step SandForge no longer has opens, marked, and cannot run', async ({

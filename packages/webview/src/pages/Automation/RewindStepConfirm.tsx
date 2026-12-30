@@ -9,6 +9,7 @@ import type {
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { RewindPreview } from '../Checkpoint/RewindPreview';
 import { formatNumber } from '../../utils/formatters';
 import { orgDisplayName } from '@sandforge/shared';
@@ -61,6 +62,7 @@ export const RewindStepConfirm: React.FC<RewindStepConfirmProps> = ({
     max: formatNumber(maxRecords),
   };
   const refused = answer && !answer.granted && answer.stepId === step.id ? answer : undefined;
+  const refusal = useOutcomeFocus<HTMLParagraphElement>(refused);
   // The objects the step rewinds, when its configuration limits it to some:
   // its confirmation is of that rewind.
   const stepObjects = step.config['objects'];
@@ -107,7 +109,13 @@ export const RewindStepConfirm: React.FC<RewindStepConfirmProps> = ({
           : {})}
       />
       {refused && (
-        <p role="alert" className="text-xs text-status-error" data-testid="rewind-grant-refused">
+        <p
+          ref={refusal}
+          tabIndex={-1}
+          role="alert"
+          className="text-xs text-status-error focus:outline-hidden"
+          data-testid="rewind-grant-refused"
+        >
           {t(`automation.rewindGrantRefused.${refused.code}`)}
         </p>
       )}
@@ -115,6 +123,7 @@ export const RewindStepConfirm: React.FC<RewindStepConfirmProps> = ({
         <Button
           variant="danger"
           disabled={pending}
+          focusableWhenDisabled
           onClick={() => setTyping(true)}
           data-testid="rewind-step-confirm-type"
         >

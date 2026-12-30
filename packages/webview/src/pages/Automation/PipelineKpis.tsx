@@ -10,6 +10,7 @@ import { m } from 'framer-motion';
 import { BentoGrid } from '../../components/ui/BentoGrid';
 import { KPICard } from '../../components/ui/KPICard';
 import type { KPICardVariant } from '../../components/ui/KPICard';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import type { TriggerSandbox } from './TriggerConfigPanel';
@@ -118,6 +119,11 @@ export const PipelineKpis: React.FC<PipelineKpisProps> = ({
   const { t } = useTranslation();
   const next = nextRunOf(statuses, triggers, sandboxes);
   const last = lastRunOf(history, pipelineId);
+  // The view of a run closes as it ends: how it ended is said here.
+  const lastRun = useOutcomeFocus<HTMLDivElement>(last?.runId);
+  const lastValue = last
+    ? t(`automation.runStatuses.${last.status}`)
+    : t('automation.kpi.noRunYet');
 
   let nextValue: string;
   let nextSubtitle: string | undefined;
@@ -153,11 +159,18 @@ export const PipelineKpis: React.FC<PipelineKpisProps> = ({
             {...(nextSubtitle ? { subtitle: nextSubtitle } : {})}
           />
         </m.div>
-        <m.div variants={slideUp} data-testid="automation-kpi-last-run">
+        <m.div
+          ref={lastRun}
+          tabIndex={-1}
+          role="group"
+          aria-label={`${t('automation.kpi.lastRun')}: ${lastValue}`}
+          variants={slideUp}
+          data-testid="automation-kpi-last-run"
+        >
           <KPICard
             icon="history"
             label={t('automation.kpi.lastRun')}
-            value={last ? t(`automation.runStatuses.${last.status}`) : t('automation.kpi.noRunYet')}
+            value={lastValue}
             variant={last ? (RUN_VARIANT[last.status] ?? 'default') : 'default'}
             {...(last
               ? { subtitle: formatTriggerTime(last.startTime) ?? t('common.dateUnknown') }
