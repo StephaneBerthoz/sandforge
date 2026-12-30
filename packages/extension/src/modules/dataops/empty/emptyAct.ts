@@ -1076,9 +1076,12 @@ export async function runEmptyAct(
   let checkpoint: RunCheckpointEstimate | undefined;
   /** What a run taken up was priced at before its first delete: see `resumeRequestsOf`. */
   let resumeEstimate: number | undefined;
+  /** The org's clock as this read it: what someone changes from then on stays. */
+  let foundAt: string;
   if (confirmed) {
     // The dry run read again: refused past what it showed.
     read = await readTheOrg(context, confirmed.request, deleteMode);
+    foundAt = read.readAt;
     const changes = [
       ...changedSince(confirmed.preview, read.preview),
       ...accessNarrowedSince(confirmed.access, read.access).map(
@@ -1153,12 +1156,12 @@ export async function runEmptyAct(
     if (writing !== undefined) refusals.push({ code: 'RUN_WRITING', message: writing });
     const objects = head.passes.map((pass) => pass.objectApiName);
     const userId = await org.userId();
-    const at = await org.serverTime();
+    foundAt = await org.serverTime();
     const people = await peopleActiveIn(
       org,
       objects,
       [userId, ...(await automatedProcessOf(org))],
-      new Date(Date.parse(at) - ACTIVE_WINDOW_MS).toISOString(),
+      new Date(Date.parse(foundAt) - ACTIVE_WINDOW_MS).toISOString(),
     );
     const busy = peopleActiveRefusal(orgName, people, {
       ...(ask.acceptPeopleActive === true ? { accepted: true as const } : {}),
@@ -1331,6 +1334,7 @@ export async function runEmptyAct(
         org: { deletion: org, ids: org },
         journal,
         resumed: resumed !== undefined,
+        readAt: foundAt,
         ...(context.signal ? { signal: context.signal } : {}),
         splitting: limitSplitting(allowance),
         now,

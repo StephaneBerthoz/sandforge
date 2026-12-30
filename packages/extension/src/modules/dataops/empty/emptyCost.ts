@@ -8,7 +8,10 @@
  * through `goesByJob`): over REST, 200 a call, an object's records below
  * 10,000, and past that in Bulk API 2.0 jobs of one size up to 50,000 each; a
  * file never goes by a job.
- * Each pass reads its ids first, 2,000 a page. A job costs a request per call
+ * Each pass reads its ids first, 2,000 a page, and right before each call or
+ * job what someone changed of its records since the run read the org
+ * (`unlessChanged`): one request, or one per 200 records in a job of 2,000 at
+ * most. A job costs a request per call
  * it sends, opened, sent, closed, its state read as long as it runs and its
  * results read three ways (`bulkJobCost.ts`), and a Bulk API batch of the
  * org's day per 10,000 of its records, shared with every other Bulk API load
@@ -55,6 +58,7 @@ import {
   type DeleteMode,
   type DeletionOrg,
 } from '../../../core/removal/deleteRecords.js';
+import { LOOK_AT_JOBS_REQUESTS, readsBefore } from '../../../core/removal/unlessChanged.js';
 import {
   bulkJobRequests,
   bulkJobSeconds,
@@ -233,14 +237,17 @@ function idPages(records: number): number {
 }
 
 /**
- * What one pass costs: its ids read, its deletes, and the count of what was
- * made since the preview once the passes are through.
+ * What one pass costs: its ids read, its deletes, each after the read of what
+ * someone changed of its records since the run read the org, and the count of
+ * what was made since the preview once the passes are through.
  */
 function deletesCost(deletes: PassDeletes): Cost {
   if (deletes.notSent) return { apiRequests: 0, seconds: 0 };
+  const looks = deletes.jobs.reduce((all, job) => all + readsBefore(job), deletes.restCalls);
   return sum([
     calls(idPages(deletes.records), SECONDS_PER_PAGE),
     calls(1, SECONDS_PER_SMALL_CALL),
+    calls(looks, SECONDS_PER_PAGE),
     calls(deletes.restCalls, SECONDS_PER_WRITE),
     ...deletes.jobs.map((job) => ({
       apiRequests: bulkJobRequests({ stateReads: bulkJobStateReads(job) }),
@@ -267,24 +274,25 @@ function toDraftCost(records: number): Cost {
 
 /**
  * What the records the org refuses at first cost once the rest has gone:
- * sent again, 200 a call, and read back to tell those a parent took along.
+ * looked at and sent again, 200 a call, and read back to tell those a parent
+ * took along.
  */
 function refusedCost(records: number): Cost {
   if (records <= 0) return { apiRequests: 0, seconds: 0 };
   const batches = Math.ceil(records / RECORDS_PER_CALL);
-  return sum([calls(batches, SECONDS_PER_WRITE), calls(batches, SECONDS_PER_PAGE)]);
+  return sum([calls(batches, SECONDS_PER_WRITE), calls(2 * batches, SECONDS_PER_PAGE)]);
 }
 
 /**
  * What `relations` of contacts to other accounts cost, at most one account
  * each: the accounts refused for them read against what else keeps them, their
- * contacts and those relations read, the relations deleted, and the accounts
- * sent again, 200 a statement or a call.
+ * contacts and those relations read, the relations deleted and the accounts
+ * sent again, each looked at first, 200 a statement or a call.
  */
 function relatedCost(relations: number): Cost {
   if (relations <= 0) return { apiRequests: 0, seconds: 0 };
   const batches = Math.ceil(relations / RECORDS_PER_CALL);
-  return sum([calls(3 * batches, SECONDS_PER_PAGE), calls(2 * batches, SECONDS_PER_WRITE)]);
+  return sum([calls(5 * batches, SECONDS_PER_PAGE), calls(2 * batches, SECONDS_PER_WRITE)]);
 }
 
 /**
@@ -343,12 +351,14 @@ export function emptyCostOf(input: EmptyCostInput): EmptyCost {
   const passes = input.passes.map(({ objectApiName, records }) =>
     passDeletesOf(objectApiName, Math.max(0, records), input.mode),
   );
+  const sendsJobs = passes.some((pass) => pass.jobs.length > 0);
   const passCost = sum([
     toDraftCost(input.toDraft),
     calls(input.draftReads ?? 0, SECONDS_PER_PAGE),
     ...passes.map(deletesCost),
     ...(input.refused ?? []).map(refusedCost),
     relatedCost(input.related ?? 0),
+    calls(sendsJobs ? LOOK_AT_JOBS_REQUESTS : 0, SECONDS_PER_SMALL_CALL),
   ]);
   const total = withReads(passCost, Math.max(0, input.reads), input.readings ?? 2);
   const bulkBatches = passes.reduce(
@@ -362,7 +372,6 @@ export function emptyCostOf(input: EmptyCostInput): EmptyCost {
       : passes.filter((pass) => pass.toTheBin).reduce((n, pass) => n + pass.records, 0);
   const capacity =
     input.dataStorageMB === undefined ? undefined : input.dataStorageMB * BIN_RECORDS_PER_MB;
-  const sendsJobs = passes.some((pass) => pass.jobs.length > 0);
   return {
     ...total,
     bulkBatches,

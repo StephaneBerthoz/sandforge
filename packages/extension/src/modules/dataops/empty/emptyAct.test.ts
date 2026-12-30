@@ -1491,12 +1491,35 @@ describe('the guards before the first delete', () => {
     expect(!refused.ran && refused.refusal.code).toBe('PEOPLE_ACTIVE');
     expect(!refused.ran && refused.refusal.message).toContain('--accept-people-active');
 
+    org.advance(1_000);
     const accepted = await runEmptyAct(context, {
       confirmed: kept,
       accord: {},
       acceptPeopleActive: true,
     });
     expect(accepted.ran && accepted.result.status).toBe('success');
+  });
+
+  it('leaves what they change once the run read the org, their earlier work accepted or not', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const context = contextOf(org);
+    org.memory.edit('Contact', SALES.contactAlone, { Title: 'x' }, fakeId('005', 77));
+    const kept = await previewed(context, { mode: 'objects', objects: ['Contact'] });
+    org.advance(1_000);
+    context.askGuard = async () => {
+      org.advance(1_000);
+      org.memory.edit('Contact', SALES.contact1, { Title: 'y' }, fakeId('005', 77));
+      return { decision: 'allowed' };
+    };
+
+    const accepted = await runEmptyAct(context, {
+      confirmed: kept,
+      accord: {},
+      acceptPeopleActive: true,
+    });
+
+    expect(accepted.ran && accepted.result.status).toBe('partial');
+    expect(org.live('Contact')).toEqual([SALES.contact1]);
   });
 
   it('refuses, accepted all the same, someone at work its preview did not name', async () => {

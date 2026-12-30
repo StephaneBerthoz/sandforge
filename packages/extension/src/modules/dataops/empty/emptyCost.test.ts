@@ -63,7 +63,21 @@ describe('passDeletesOf', () => {
 });
 
 describe('emptyCostOf', () => {
-  it('counts a read of the org twice, the dry run’s and its run’s, then each pass’s pages of ids, its count of what was made since, its calls and its jobs, each job by the calls it sends', () => {
+  it('prices the read before a job of 2,000 records or fewer by their ids, 200 a request, and one read past them', () => {
+    const passes = (records: number): number =>
+      emptyCostOf({
+        mode: 'hard',
+        passes: [{ objectApiName: 'Contact', records }],
+        toDraft: 0,
+        deleted: records,
+        reads: 0,
+      }).requests.passes;
+
+    // 10 reads by id against 1 by date, each job else of the same calls.
+    expect(passes(2_000) - passes(2_001)).toBe(10 - 1 - 1);
+  });
+
+  it('counts a read of the org twice, the dry run’s and its run’s, then each pass’s pages of ids, its count of what was made since, its calls and its jobs, each after a read of what changed, each job by the calls it sends', () => {
     const cost = emptyCostOf({
       mode: 'recycle',
       passes: [
@@ -77,21 +91,25 @@ describe('emptyCostOf', () => {
 
     // 40 reads twice, each after its connection's check (1), the org's
     // connect once (4: two `sf` commands, who the session is, its
-    // Organization record); Account: 1 page, 1 count, 1 call; Contact: 6 pages, 1
-    // count, one job of 12,000 — opened, sent, closed, its state read 9
-    // times over its 40 seconds, its results read 3 ways. Then 5% for what
-    // the org's answers make vary, rounded up.
-    const counted = 2 * 40 + (2 * 1 + 4) + (1 + 1 + 1) + (6 + 1 + 15);
+    // Organization record); Account: 1 page, 1 count, 1 read of what changed, 1
+    // call; Contact: 6 pages, 1 count, 1 read of what changed, one job of
+    // 12,000 — opened, sent, closed, its state read 9 times over its 40
+    // seconds, its results read 3 ways; the org's clock and its user, for the
+    // read before a job. Then 5% for what the org's answers make vary, rounded up.
+    const counted = 2 * 40 + (2 * 1 + 4) + (1 + 1 + 1 + 1) + (6 + 1 + 1 + 15) + 2;
     expect(cost.apiRequests).toBe(counted + Math.ceil(counted * 0.05));
     expect(cost.requests).toEqual({
       reads: 40,
       readings: 2,
-      passes: 3 + 22,
+      passes: 4 + 23 + 2,
       margin: 6,
       connecting: 6,
     });
     // The run's time: its own read of the org, and its passes.
-    expect(cost.seconds).toBeCloseTo(40 * 0.35 + (1 + 0.35 + 0.86) + (6 + 0.35 + 40), 5);
+    expect(cost.seconds).toBeCloseTo(
+      40 * 0.35 + (1 + 0.35 + 1 + 0.86) + (6 + 0.35 + 1 + 40) + 2 * 0.35,
+      5,
+    );
     expect(cost.bulkBatches).toBe(2);
     expect(cost.binRecords).toBe(12_004);
   });
@@ -121,7 +139,7 @@ describe('emptyCostOf', () => {
     expect(along.requests.passes - withOrders.requests.passes).toBe(1);
   });
 
-  it('prices what the org refuses at first, sent again and read back once the rest has gone, 200 a call each', () => {
+  it('prices what the org refuses at first, looked at, sent again and read back once the rest has gone, 200 a call each', () => {
     const base = {
       mode: 'recycle' as const,
       passes: [{ objectApiName: 'Account', records: 7 }],
@@ -133,10 +151,10 @@ describe('emptyCostOf', () => {
     expect(
       emptyCostOf({ ...base, refused: [1, 201] }).requests.passes -
         emptyCostOf(base).requests.passes,
-    ).toBe(2 * 1 + 2 * 2);
+    ).toBe(3 * 1 + 3 * 2);
   });
 
-  it('prices the relations of contacts deleted before their accounts: what keeps those, their contacts and the relations read, the relations deleted and the accounts sent again', () => {
+  it('prices the relations of contacts deleted before their accounts: what keeps those, their contacts and the relations read, the relations deleted and the accounts sent again, each looked at first', () => {
     const base = {
       mode: 'recycle' as const,
       passes: [{ objectApiName: 'Account', records: 300 }],
@@ -147,7 +165,7 @@ describe('emptyCostOf', () => {
 
     expect(
       emptyCostOf({ ...base, related: 201 }).requests.passes - emptyCostOf(base).requests.passes,
-    ).toBe(5 * 2);
+    ).toBe(7 * 2);
     expect(emptyCostOf({ ...base, related: 0 })).toEqual(emptyCostOf(base));
   });
 
@@ -162,8 +180,12 @@ describe('emptyCostOf', () => {
     expect(recycle.bulkBatches).toBe(0);
     expect(hard.bulkBatches).toBe(2);
     expect(hard.apiRequests).toBeGreaterThan(recycle.apiRequests);
-    // Two jobs, each waiting its turn some 24 seconds, where two REST calls went.
-    expect(hard.seconds - recycle.seconds).toBeCloseTo(2 * 24 + (4 + 6) / 750 - 2 * 0.86, 5);
+    // Two jobs, each waiting its turn some 24 seconds, where two REST calls
+    // went, and the org's clock and its user read for them.
+    expect(hard.seconds - recycle.seconds).toBeCloseTo(
+      2 * 24 + (4 + 6) / 750 - 2 * 0.86 + 2 * 0.35,
+      5,
+    );
     expect(recycle.binRecords).toBe(10);
     expect(hard.binRecords).toBe(0);
   });
@@ -323,8 +345,9 @@ describe('the requests of an undo and of a run taken up', () => {
       [{ objectApiName: 'Contact', records: 400, idsRead: false }],
       40,
     );
-    // 2 calls of 200 and the count of what was made since, read once more.
-    const counted = 40 + 5 + 2 + 1;
+    // 2 calls of 200, each after its read of what changed, and the count of
+    // what was made since, read once more.
+    const counted = 40 + 5 + 2 * 2 + 1;
 
     expect(spooled).toBe(counted + Math.ceil(counted * 0.05));
     expect(unread).toBeGreaterThan(spooled);

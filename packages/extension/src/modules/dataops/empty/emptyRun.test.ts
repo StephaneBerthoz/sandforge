@@ -189,6 +189,93 @@ describe('emptyPasses', () => {
     expect(org.sent.map(({ via }) => via)).toEqual(['hardDelete', 'hardDelete']);
   });
 
+  describe('a record someone changes once the run read the org', () => {
+    const COLLEAGUE = '005000000000002AAA';
+    const passes = [
+      { objectApiName: 'Case', records: 1 },
+      { objectApiName: 'Contact', records: 3 },
+      { objectApiName: 'Account', records: 2 },
+    ];
+    /** An org whose `by` changes the contact as the first delete goes, a second after the run read it. */
+    const changedOnTheWay = (org: MemoryEmptyOrg, by: string): void => {
+      org.advance(1_000);
+      org.beforeDelete = (_via, objectApiName) => {
+        if (objectApiName !== 'Case') return;
+        org.advance(1_000);
+        org.memory.edit('Contact', SALES.contact1, { Title: 'Kept' }, by);
+      };
+    };
+
+    it('stays, with the account it hangs from, and the run says so', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      const journal = await journalOf(org, passes, 'recycle', [
+        { objectApiName: 'Order', condition: 'AccountId != null' },
+      ]);
+      changedOnTheWay(org, COLLEAGUE);
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(org.live('Contact')).toEqual([SALES.contact1]);
+      expect(org.live('Account')).toEqual([SALES.account1]);
+      expect(outcome.status).toBe('partial');
+      expect(outcome.passes[1]).toMatchObject({ deleted: 2, refused: 1 });
+      expect(outcome.passes[1].reasons.join()).toContain('Someone changed this record');
+      expect(outcome.passes[2]).toMatchObject({ deleted: 1, refused: 1 });
+      // Never named in the journal: no undo waits for it.
+      const named: string[] = [];
+      for await (const line of journal.lines()) {
+        if (line.kind === 'settled') named.push(...(line.call?.ids ?? []));
+      }
+      expect(named).not.toContain(SALES.contact1);
+    });
+
+    it('goes when its own user changed it: that is also how the run’s deletes date it', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      const journal = await journalOf(org, passes.slice(0, 2));
+      changedOnTheWay(org, MEMORY_ORG_USER);
+
+      await emptyPasses({ org: { deletion: org, ids: org }, journal, resumed: false });
+
+      expect(org.live('Contact')).toEqual([]);
+    });
+
+    it('stays out of a job that deletes for good', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs(), { hardDelete: true });
+      const journal = await journalOf(org, passes.slice(0, 2), 'hard');
+      changedOnTheWay(org, COLLEAGUE);
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(org.live('Contact')).toEqual([SALES.contact1]);
+      expect(outcome.passes[1]).toMatchObject({ deleted: 2, refused: 1 });
+    });
+
+    it('goes when it was changed before the run read the org, as the people at work accepted to go had', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      const journal = await journalOf(org, passes.slice(0, 2));
+      org.advance(5_000);
+      org.memory.edit('Contact', SALES.contact1, { Title: 'Accepted' }, COLLEAGUE);
+      org.advance(5_000);
+
+      await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+        readAt: new Date(org.nowMs).toISOString(),
+      });
+
+      expect(org.live('Contact')).toEqual([]);
+    });
+  });
+
   it('counts its progress against what each pass read, never past it, where the preview said a pass sent fewer', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const journal = await journalOf(

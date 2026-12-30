@@ -22,6 +22,13 @@
  * the recycle bin since — stops the run there: the org changed beyond what
  * was confirmed (`ORG_CHANGED`).
  *
+ * **What someone changes meanwhile stays.** Right before each call and each
+ * job, its records are read again, and one a colleague changed once the run
+ * had read the org is left, with what it hangs from when that is still to go
+ * (`unlessChanged`): the work of the people at work that was accepted to go is
+ * what the run found, not what they do next. What goes along with a parent
+ * deleted before it is not asked about: the parent's delete takes it.
+ *
  * **An object with no creation date** is read by the stamp of its last change
  * (`emptyDating.ts`), and what was changed since is left with what was made
  * since. Its ids are read, and what they leave counted, before the first
@@ -76,6 +83,7 @@ import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.
 import { deletePass, type PassObject, type PassRecords } from '../../../core/removal/deletePass.js';
 import type { DeleteOutcome, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import type { AboveOrg } from '../../../core/removal/keptAbove.js';
+import { unlessChanged } from '../../../core/removal/unlessChanged.js';
 import {
   backToDraft,
   putBackStatuses,
@@ -121,6 +129,11 @@ export interface EmptyRunDeps {
   journal: EmptyJournal;
   /** Whether it takes up a run stopped part way. */
   resumed: boolean;
+  /**
+   * The org's clock as this attempt read the org, before it asked anything:
+   * what a colleague changed since stays. The preview's read when absent.
+   */
+  readAt?: string;
   /** Stops the deletes before their next call or job; a job the org has is awaited. */
   signal?: AbortSignal;
   /** The smaller calls a limit of the org's automation may cost: see `deletePass`. */
@@ -438,7 +451,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   };
   /** Per object, the Draft status its records were last about to be set to. */
   const draftOf = new Map<string, string>();
-  const deletion = namedDeletes(org.deletion, {
+  const named = namedDeletes(org.deletion, {
     now,
     callsOut: new CallsOut({ orgId: head.organizationId, runId: head.runId, by: 'empty' }),
     write: (objectApiName, call) => nameCall(() => journal.call(objectApiName, call)),
@@ -449,6 +462,11 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     onBroken: () => {
       deletedAny = true;
     },
+  });
+  // Looked at before it is named: what stays is no record of the call.
+  const deletion = unlessChanged(named, {
+    from: Date.parse(deps.readAt ?? head.readAt),
+    onTheOrgsClock: true,
   });
   const journalOf = (
     objectApiName: string,
