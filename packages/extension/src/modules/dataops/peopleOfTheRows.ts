@@ -49,6 +49,7 @@ import { isFilledValue } from './personalDataFields.js';
 import { CompaniesOfTheRows, masksACompany } from './companiesOfTheRows.js';
 import { feedOf } from './maskingFeed.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
+import { isTypedByASender } from './everyPersonalField.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { PeopleNotMasked, readsOfPeopleNotMasked } from './peopleNotMasked.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
@@ -329,7 +330,11 @@ export class PeopleOfTheRows {
   ): Promise<((row: Row) => NamesAround | undefined) | undefined> {
     const texts = rows.filter((row) =>
       rulesOf(row).some(
-        ({ method, fieldApiName }) => method === 'redact' && isFilledValue(row[fieldApiName]),
+        ({ method, fieldApiName }) =>
+          (method === 'redact' ||
+            // The name whoever wrote in gave takes that of their record.
+            (this.reads.automatic && method === 'fake' && isTypedByASender(fieldApiName))) &&
+          isFilledValue(row[fieldApiName]),
       ),
     );
     // Of the accounts, those without a text among them: the texts of their contacts say them.

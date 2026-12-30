@@ -12,7 +12,9 @@
  * `acme.example` is an office. In doubt, no: the name is then looked for in
  * the texts about its own message alone, and the run says how many are.
  *
- * And the made-up name they take, one for each address (`madeUpSender`).
+ * And the made-up name they take: that of their record, where the run holds
+ * one of that name (`nameOfTheirRecord`), else one for each address
+ * (`madeUpSender`).
  *
  * Pure: folded words and an address in, a yes, a no or a name out.
  */
@@ -20,7 +22,8 @@
 import type { AutopilotAnonymizationRule } from '@sandforge/shared';
 
 import { type AddressBook, addressesOf } from '../../core/common/contactPointLists.js';
-import { addressOfASender } from './everyPersonalField.js';
+import { addressOfASender, isTypedByASender } from './everyPersonalField.js';
+import type { NamesAround } from './textRedaction.js';
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 
@@ -135,6 +138,30 @@ export function madeUpSender(
 ): string | undefined {
   const [from] = typeof address === 'string' ? addressesOf(address) : [];
   return from === undefined ? undefined : book.drawn(from).split('@')[0];
+}
+
+/**
+ * What the run writes, on the record it copies of them, for whoever wrote in:
+ * a contact who opened the case by a web form has one made-up name, on the
+ * case as in its texts, not one of the form's own beside that of their record.
+ *
+ * @param fieldName - The field the name was read in; undefined where the caller does not know it.
+ * @param held - The name, as read.
+ * @param names - The people the record's texts are read for.
+ * @param encoded - Whether the text it stands in is one of encoded words.
+ * @returns Undefined for any other field, and for a name no one of the run bears.
+ */
+export function nameOfTheirRecord(
+  fieldName: string | undefined,
+  held: unknown,
+  names: Pick<NamesAround, 'foundIn'> | undefined,
+  encoded = false,
+): string | undefined {
+  if (!names || fieldName === undefined || !isTypedByASender(fieldName)) return undefined;
+  if (typeof held !== 'string') return undefined;
+  const name = held.trim();
+  const [found] = names.foundIn(name, [], undefined, undefined, undefined, encoded);
+  return found?.start === 0 && found.end === name.length ? found.replacement : undefined;
 }
 
 /** The field of that address, as a rule of a run in the mode `everything` carries it: nothing for any other name. */

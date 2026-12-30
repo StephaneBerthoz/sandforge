@@ -393,6 +393,40 @@ describe('PeopleOfTheRows', () => {
     expect(await named(false)).toEqual(['Vu avec Marie Durand']);
   });
 
+  it('writes the name a contact gave on their case as the one on their record, a case without a text among them', async () => {
+    const sender = [rule('Case', 'Subject', 'redact'), rule('Case', 'SuppliedName', 'fake')];
+    const objects = [
+      { objectApiName: 'Case', rules: sender },
+      { objectApiName: 'Contact', rules: PERSON('Contact') },
+    ];
+    const rows = [
+      { ...caseOf(1, '', { ContactId: REMI }), SuppliedName: 'Rémi Roy' },
+      { ...caseOf(2, 'Lamp', { ContactId: REMI }), SuppliedName: 'Robin Hale' },
+    ];
+    const org = orgOf(rows);
+    const engine = new AnonymizationEngine(undefined, 'the key of a run', true);
+    const people = new PeopleOfTheRows({
+      objects: objects.map(({ rules, ...object }) => ({ ...object, masked: maskedBy(rules) })),
+      describe: async (name) => ({ ...DESCRIBED[name]!, keyPrefix: PREFIX[name] }),
+      conn: org.conn as never,
+      engine,
+      automatic: {},
+      about: 'run-1',
+      log: vi.fn(),
+      asked: vi.fn(),
+      halted: () => false,
+    });
+    const around = await people.of('Case', rows, () => sender);
+    const [hers, robins] = rows.map(
+      (row) => engine.anonymize([row], sender, undefined, around!(row))[0]!,
+    );
+    const remi = { Id: REMI, FirstName: 'Rémi', LastName: 'Roy' };
+    const [contact] = engine.anonymize([remi], PERSON('Contact'));
+
+    expect(hers!.SuppliedName).toBe(`${contact!.FirstName} ${contact!.LastName}`);
+    expect(robins!.SuppliedName).toMatch(/^fake_[0-9a-f]{8}$/);
+  });
+
   it('knows the people of the rows themselves by the names they hold, before any is written', async () => {
     const rules = [...PERSON('Contact'), rule('Contact', 'Description', 'redact')];
     const contacts = [

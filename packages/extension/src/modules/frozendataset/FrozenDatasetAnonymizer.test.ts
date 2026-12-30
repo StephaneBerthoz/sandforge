@@ -802,7 +802,7 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     });
     const { Description } = frozen.objects[0].records[0].fields;
 
-    expect(Description).toMatch(/^Mme (\p{L}+) rappelle, \1 est pressée\. Mme Marchal aussi\.$/u);
+    expect(Description).toMatch(/^Mme (\S+) rappelle, \1 est pressée\. Mme Marchal aussi\.$/u);
     expect(JSON.stringify(frozen)).not.toContain('Dupontel');
   });
 
@@ -1056,5 +1056,74 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     const report = new NonReidentificationControl().run(source, frozen, redacting);
 
     expect(report.checks.filter((c) => !c.passed)).toEqual([]);
+  });
+});
+
+describe('FrozenDatasetAnonymizer — the case a contact opened', () => {
+  const CONTACT = to18('003A000000rrrrR');
+  const CASES = ['500A000000rrrrR', '500A000000ssssS'].map((each) => to18(each));
+
+  it('holds the name, the address and the number of their record, whichever comes first, and a name of nobody for anyone else', () => {
+    const rules = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Contact.FirstName': { generator: 'firstName' },
+        'Contact.LastName': { generator: 'lastName' },
+        'Contact.Email': { generator: 'email' },
+        'Contact.Phone': { generator: 'phoneE164' },
+        'Case.SuppliedName': { generator: 'lastName' },
+        'Case.SuppliedEmail': { generator: 'email' },
+        'Case.SuppliedPhone': { generator: 'phoneE164' },
+      },
+    });
+    const record = (objectApiName: string, sourceId: string, fields: Record<string, unknown>) => ({
+      referenceId: `${objectApiName}-${sourceId}`,
+      sourceId,
+      fields: { Id: sourceId, ...fields },
+    });
+    const objects = [
+      {
+        objectApiName: 'Case',
+        records: [
+          record('Case', CASES[0], {
+            ContactId: CONTACT,
+            SuppliedName: 'Isaure Quillfeather',
+            SuppliedEmail: 'Isaure@pro.example',
+            SuppliedPhone: '01 23 45 67 81',
+          }),
+          record('Case', CASES[1], { SuppliedName: 'Robin Hale', SuppliedPhone: '0123456799' }),
+        ],
+      },
+      {
+        objectApiName: 'Contact',
+        records: [
+          record('Contact', CONTACT, {
+            FirstName: 'Isaure',
+            LastName: 'Quillfeather',
+            Email: 'isaure@pro.example',
+            Phone: '+33 1 23 45 67 81',
+          }),
+        ],
+      },
+    ];
+    for (const order of [objects, [...objects].reverse()]) {
+      const frozen = new FrozenDatasetAnonymizer().anonymize({
+        extracted: { ...makeExtracted(), objects: order },
+        rules,
+        pseudonymizer,
+        datasetVersion: '1.0.0',
+      });
+      const of = (name: string) =>
+        frozen.objects.find((each) => each.objectApiName === name)!.records.map((r) => r.fields);
+      const [contact] = of('Contact');
+      const [hers, robins] = of('Case');
+      expect(hers).toMatchObject({
+        SuppliedName: `${String(contact.FirstName)} ${String(contact.LastName)}`,
+        SuppliedEmail: contact.Email,
+        SuppliedPhone: contact.Phone,
+      });
+      expect(robins.SuppliedName).toMatch(/^user-[0-9a-f]{8}$/);
+      expect(robins.SuppliedPhone).not.toBe(contact.Phone);
+    }
   });
 });

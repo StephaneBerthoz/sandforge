@@ -69,8 +69,8 @@ import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
-import { isTypedByASender } from './everyPersonalField.js';
 import { BESIDE_REACH, folded, saysTheWord } from './firstNameAlone.js';
+import { nameOfTheirRecord } from './senderNames.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
@@ -927,22 +927,6 @@ export function isPlaceholder(original: string): boolean {
 }
 
 /**
- * What the run writes, on the record it copies of them, for whoever wrote in:
- * a contact who opened the case by a web form has one made-up name in its
- * texts, not the one of the form's field beside the one of their record.
- */
-function nameOfTheirRecord(
-  { original, field = '' }: KnownValue,
-  names: NamesAround | undefined,
-  encoded: boolean,
-): string | undefined {
-  if (!names || !isTypedByASender(field)) return undefined;
-  const name = original.trim();
-  const [found] = names.foundIn(name, [], undefined, undefined, undefined, encoded);
-  return found?.start === 0 && found.end === name.length ? found.replacement : undefined;
-}
-
-/**
  * How a value is told from the word it also is, by the field it says it came
  * from: of the record's values, a first and a last name alone are left where a
  * text says the word ({@link saysTheWord}, `saysTheirWord`). "The paris
@@ -997,7 +981,8 @@ function knownOf({
   for (const value of names ? [...own, ...names.companies] : own) {
     const original = value.original.trim();
     if (original.length < 2 || original === value.masked || isPlaceholder(original)) continue;
-    const replacement = nameOfTheirRecord(value, names, encoded) ?? replacementOf(value);
+    const replacement =
+      nameOfTheirRecord(value.field, original, names, encoded) ?? replacementOf(value);
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
       continue;
@@ -1167,7 +1152,7 @@ interface HeldPhone {
  * @param prefix - Those the record's field holds there.
  * @param plus - Whether a `+` stands before that group.
  */
-function isItsPrefix(written: string, prefix: string, plus: boolean): boolean {
+export function isItsPrefix(written: string, prefix: string, plus: boolean): boolean {
   const own = prefix.replace(/0/g, '');
   const read = written.replace(/0/g, '');
   if (own.endsWith(read)) return true;

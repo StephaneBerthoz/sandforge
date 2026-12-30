@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
 import type { ApiName, ComplianceFrameworkType, ExecutionPlan } from '@sandforge/shared';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
@@ -317,6 +317,50 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
       `Call back ${String(jane['LastName'])}, ${String(jane['FirstName'])} about ` +
         `${String(sentRow(ran, 'Account', 0)['Name'])}`,
     );
+  });
+
+  it('gives the case a contact opened the name, the address and the number written on their own record', async () => {
+    const more: Record<string, FieldDescribeResult[]> = {
+      Contact: [field('Phone', { type: 'phone', length: 40 })],
+      Case: [
+        field('SuppliedName', { length: 80 }),
+        field('SuppliedEmail', { type: 'email', length: 80 }),
+        field('SuppliedPhone', { length: 40 }),
+      ],
+    };
+    const before = { ...FIELDS };
+    for (const [name, fields] of Object.entries(more)) FIELDS[name] = [...FIELDS[name], ...fields];
+    onTestFinished(() => void Object.assign(FIELDS, before));
+    const [jane, rose] = ROWS['Contact'];
+    const [first, second] = ROWS['Case'];
+    const ran = await run({
+      rows: {
+        ...ROWS,
+        Contact: [{ ...jane, Phone: '+33 1 23 45 67 81' }, rose],
+        Case: [
+          {
+            ...first,
+            SuppliedName: 'Jane Doe',
+            SuppliedEmail: jane['Email'],
+            SuppliedPhone: '01 23 45 67 81',
+          },
+          { ...second, SuppliedName: 'Robin Hale', SuppliedEmail: 'robin@corp.example' },
+        ],
+      },
+    });
+
+    const contact = sentRow(ran, 'Contact', 0);
+    const named = [0, 1].map((at) => {
+      const { FirstName, LastName } = sentRow(ran, 'Contact', at);
+      return `${String(FirstName)} ${String(LastName)}`;
+    });
+    expect(sentRow(ran, 'Case', 0)).toMatchObject({
+      SuppliedName: named[0],
+      SuppliedEmail: contact['Email'],
+      SuppliedPhone: contact['Phone'],
+    });
+    expect(named).not.toContain(sentRow(ran, 'Case', 1)['SuppliedName']);
+    expect(sentRow(ran, 'Case', 1)['SuppliedName']).not.toBe('Robin Hale');
   });
 
   it('gives the contact of a case named by their first name alone in its subject the one written on their own record', async () => {

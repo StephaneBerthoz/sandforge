@@ -4,7 +4,9 @@ import {
   isNamedByTheirAddress,
   madeUpSender,
   nameOfAddressRule,
+  nameOfTheirRecord,
 } from './senderNames.js';
+import { RunNames } from './runNames.js';
 import { AddressBook } from '../../core/common/contactPointLists.js';
 
 const named = (name: string, address: unknown): boolean => {
@@ -99,5 +101,40 @@ describe('nameOfAddressRule', () => {
     for (const name of ['LastName', 'AssistantName', 'FromAddress']) {
       expect(nameOfAddressRule(name)).toEqual({});
     }
+  });
+});
+
+describe('nameOfTheirRecord', () => {
+  const CONTACT = '003000000000001AAA';
+  const names = (): RunNames => {
+    const run = new RunNames();
+    run.addPerson({ id: CONTACT, first: 'Isaure', last: 'Quillfeather' }, () => ({
+      first: 'Jules',
+      last: 'Zimmermann',
+    }));
+    return run;
+  };
+  const ofACase = names().around({ Id: '500000000000001AAA', ContactId: CONTACT });
+
+  it.each([
+    ['Isaure Quillfeather', 'Jules Zimmermann'],
+    [' QUILLFEATHER, Isaure ', 'Zimmermann, Jules'],
+    ['Quillfeather', 'Zimmermann'],
+    ['Isaure', 'Jules'],
+  ])('is what the contact of the case is written as: %s', (typed, written) => {
+    expect(nameOfTheirRecord('SuppliedName', typed, ofACase)).toBe(written);
+    expect(nameOfTheirRecord('FromName', typed, ofACase)).toBe(written);
+  });
+
+  it('is nothing for a name that is more than theirs, for someone else, or in another field', () => {
+    for (const typed of ['Isaure Quillfeather (Acme)', 'Jean Martin', '', null]) {
+      expect(nameOfTheirRecord('SuppliedName', typed, ofACase)).toBeUndefined();
+    }
+    expect(nameOfTheirRecord('AssistantName', 'Isaure Quillfeather', ofACase)).toBeUndefined();
+    expect(nameOfTheirRecord(undefined, 'Isaure Quillfeather', ofACase)).toBeUndefined();
+    expect(nameOfTheirRecord('SuppliedName', 'Isaure Quillfeather', undefined)).toBeUndefined();
+    // Of another case, a last name alone may be anyone's.
+    const another = names().around({ Id: '500000000000002AAA' });
+    expect(nameOfTheirRecord('SuppliedName', 'Quillfeather', another)).toBeUndefined();
   });
 });

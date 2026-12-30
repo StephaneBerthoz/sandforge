@@ -22,6 +22,7 @@ import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnT
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import type { PersonNamePart } from '../dataops/personNameParts.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { madeUpSender } from '../dataops/senderNames.js';
 import type { RuleOnItsField } from '../dataops/fieldTakes.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
@@ -684,6 +685,9 @@ export class SmartAnonymizer {
   /** Keeps apart the values of a field no two records may hold one of. */
   private readonly apart: ValuesApart;
 
+  /** What the people of the run were given for their numbers. */
+  private readonly numbers = new NumbersOfPeople();
+
   /**
    * @param personaRegistry - Shared registry for cross-object coherent fakes.
    *   When omitted, one keyed with the salt is created, so the same salt gives
@@ -752,8 +756,10 @@ export class SmartAnonymizer {
               rule,
               value,
               this.senderOver(rule, String(value), given) ??
+                (beside.length > 0 ? this.theirNumber(rule, value) : undefined) ??
                 this.writtenOver(rule, String(value), recordId, names),
             );
+        if (rule.method === 'fake') this.numbers.note(objectApiName, value, written);
         // An empty text is no value either: `truncate` keeps nothing.
         const empty = written === null || written === '';
         record[rule.fieldApiName] =
@@ -794,6 +800,15 @@ export class SmartAnonymizer {
     return namePartOf(objectApiName, fieldApiName, fieldType) === 'whole'
       ? wholeNameOf(this.personaRegistry.getPersona(made, { wholeName: value }), value)
       : made;
+  }
+
+  /** The number whoever opened a case gave, as the record the run copied of them was given it. */
+  private theirNumber(
+    { method, unique, fieldApiName }: AnonymizationRule,
+    held: unknown,
+  ): string | undefined {
+    if (method !== 'fake' || unique === true || !isNumberOfASender(fieldApiName)) return undefined;
+    return this.numbers.of(held);
   }
 
   /**

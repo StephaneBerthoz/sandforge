@@ -45,6 +45,7 @@ import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import type { PeopleRead } from '../dataops/peoplePointedAt.js';
 import { idLists, inPool } from '../dataops/RecordRemoval.js';
 import { readKeys } from '../dataops/keysHolding.js';
+import { nameOfTheirRecord } from '../dataops/senderNames.js';
 import type { RedactionOptions } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
@@ -433,13 +434,23 @@ export class OneLineTexts {
     // One the rows go without, an encrypted field read masked, is not read.
     const there = texts.filter(({ name }) => rows.some((row) => name in row));
     this.read.note(objectApiName, [], there, {}, rows);
-    if (texts.length + keys.length === 0) return () => {};
+    const senders = (this.rules.get(objectApiName) ?? []).filter(
+      ({ nameOfAddress, method, unique }) =>
+        nameOfAddress !== undefined && method === 'fake' && unique !== true,
+    );
+    if (texts.length + keys.length + senders.length === 0) return () => {};
     const keysRead = this.read.keys.of(objectApiName, keys);
     const digest = (input: string): string =>
       createHmac('sha256', this.key).update(input).digest('hex');
     return () => {
       rows.forEach((written, at) => {
         const original = sources[at];
+        // Whoever wrote in takes the name of the record the run copies of them.
+        for (const { fieldApiName: name, fieldLength } of senders) {
+          if (typeof written[name] !== 'string') continue;
+          const theirs = nameOfTheirRecord(name, original[name], around(at));
+          if (theirs !== undefined) written[name] = theirs.slice(0, fieldLength);
+        }
         const values = valuesOfTheRow({
           original,
           written,

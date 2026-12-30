@@ -522,7 +522,7 @@ describe('NonReidentificationControl — a redacted text', () => {
 
     it('leaves the link as it was, and takes the name out beside it', () => {
       const { text } = controlled('M. Dupont, www.dupont-plomberie.example');
-      expect(text).toMatch(/^M\. (?!Dupont)\p{L}+, www\.dupont-plomberie\.example$/u);
+      expect(text).toMatch(/^M\. (?!Dupont)\S+, www\.dupont-plomberie\.example$/u);
     });
 
     it('still fails the last name left beside such a link', () => {

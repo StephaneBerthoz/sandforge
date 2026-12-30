@@ -1177,3 +1177,32 @@ describe("a person's number held as a number", () => {
     for (const each of drawn) expect(String(each)).toMatch(/^[1-9]\d{14}$/);
   });
 });
+
+describe('AnonymizationEngine — the number a contact typed on the case they opened', () => {
+  const fake = (objectApiName: string, fieldApiName: string): DataOpsAnonymizationRule => ({
+    objectApiName,
+    fieldApiName,
+    method: 'fake',
+    config: {},
+  });
+  const contact = { Id: '003000000000001AAA', Phone: '+33 1 23 45 67 81' };
+  const cases = [
+    { Id: '500000000000001AAA', SuppliedPhone: '01 23 45 67 81' },
+    { Id: '500000000000002AAA', SuppliedPhone: '01 23 45 67 99' },
+  ];
+  const masked = (everything: boolean): unknown[] => {
+    const engine = new AnonymizationEngine(undefined, 'key', everything);
+    const [person] = engine.anonymize([contact], [fake('Contact', 'Phone')]);
+    const rows = engine.anonymize(cases, [fake('Case', 'SuppliedPhone')]);
+    return [person.Phone, ...rows.map((row) => row.SuppliedPhone)];
+  };
+
+  it('is the one their record was given, in a run that masks everything', () => {
+    const [hers, onHerCase, onAnother] = masked(true);
+    expect(onHerCase).toBe(hers);
+    expect(onAnother).not.toBe(hers);
+    // A template of rules writes there what it wrote.
+    const [byRules, onTheCase] = masked(false);
+    expect(onTheCase).not.toBe(byRules);
+  });
+});

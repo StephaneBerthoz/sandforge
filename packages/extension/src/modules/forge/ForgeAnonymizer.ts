@@ -59,7 +59,8 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { addressPartOfRule } from '../dataops/personAddress.js';
 import type { PersonNamePart } from '../dataops/personNameParts.js';
-import { nameOfAddressRule } from '../dataops/senderNames.js';
+import { nameOfAddressRule, nameOfTheirRecord } from '../dataops/senderNames.js';
+import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { takesOf } from '../dataops/fieldTakes.js';
 import { USERS_LEFT_NAMED } from '../dataops/namesInTexts.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
@@ -508,6 +509,16 @@ function asUndeliverableAddress(
 }
 
 /**
+ * What the source holds of a value the row holds, where a stage before this
+ * one wrote over it: one value of the source alone, as a mapping may put a
+ * field onto another it also holds; the row's own otherwise.
+ */
+function readOf(held: unknown, asRead: readonly unknown[] | undefined): unknown {
+  const [read, another] = new Set(asRead?.filter((value) => isHeld(value)));
+  return typeof read === 'string' && another === undefined ? read : held;
+}
+
+/**
  * Maps Salesforce fields to anonymization categories and applies anonymization.
  * Wraps SmartAnonymizer from Autopilot for use in the Forge pipeline.
  */
@@ -537,6 +548,8 @@ export class ForgeAnonymizer {
   private readonly distinct: DistinctPseudonyms;
   /** What such a field takes in place of nothing where the target requires it. */
   private readonly apart: ValuesApart;
+  /** What the people of the run were given for their numbers. */
+  private readonly numbers = new NumbersOfPeople();
   /** What the mode `everything` anonymizes each field for, and of which object it was read. */
   private readonly kinds = new WeakMap<
     PIIFieldInfo,
@@ -745,12 +758,24 @@ export class ForgeAnonymizer {
         );
       }
       for (const field of numberFields) {
-        written[field.name] = this.fictionalNumber(
-          original[field.name],
-          written[field.name],
-          field,
-          everything === true,
-        );
+        const { name, length } = field;
+        const held = original[name];
+        // Known by the number the source holds: made unreachable ahead of this,
+        // one number typed two ways is two numbers.
+        const read = readOf(held, request.asRead?.(index, name));
+        // The number a contact typed on the case they opened is their own.
+        const theirs =
+          everything === true && field.unique !== true && isNumberOfASender(name)
+            ? this.numbers.of(read)
+            : undefined;
+        written[name] =
+          theirs !== undefined && theirs.length <= (length || Infinity)
+            ? theirs
+            : this.fictionalNumber(held, written[name], field, everything === true);
+        this.numbers.note(objectApiName, read, written[name]);
+      }
+      if (everything === true && rules.name === 'fake') {
+        this.namesOfTheirRecords(request, original, written, index);
       }
       this.pastTheMethods(request, original, written, index);
       if ('Id' in original) written['Id'] = original['Id'];
@@ -760,6 +785,24 @@ export class ForgeAnonymizer {
       for (const name of Object.keys(written)) if (!(name in original)) delete written[name];
       return written;
     });
+  }
+
+  /**
+   * The name whoever wrote in gave, on a case or an email, written as the run
+   * writes it on the record it copies of them: a contact read as someone else
+   * on the case they had opened.
+   */
+  private namesOfTheirRecords(
+    { fields, names }: ForgeAnonymizeRequest,
+    original: Readonly<Record<string, unknown>>,
+    written: Record<string, unknown>,
+    row: number,
+  ): void {
+    for (const { name, length, unique } of fields) {
+      if (unique === true || typeof written[name] !== 'string') continue;
+      const theirs = nameOfTheirRecord(name, original[name], names?.(row));
+      if (theirs !== undefined) written[name] = theirs.slice(0, length || undefined);
+    }
   }
 
   /**
@@ -961,9 +1004,7 @@ export class ForgeAnonymizer {
   ): unknown {
     const maxLength = field.length !== undefined && field.length > 0 ? field.length : undefined;
     const typed = field.type.toLowerCase() === 'email';
-    // One value of the source alone: a mapping may put a field onto another it also holds.
-    const [asRead, another] = new Set(read.asRead?.filter((value) => isHeld(value)));
-    const value = typeof asRead === 'string' && another === undefined ? asRead : read.held;
+    const value = readOf(read.held, read.asRead);
     if (typeof value !== 'string' || value === '' || typeof now !== 'string') {
       return this.undeliverable(now, field);
     }

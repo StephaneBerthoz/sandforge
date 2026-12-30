@@ -546,6 +546,16 @@ export class DeterministicPseudonymizer {
     return `user-${digest.subarray(0, 4).toString('hex')}@example.invalid`;
   }
 
+  /**
+   * The made-up name of whoever wrote in, on a web form or as an email's
+   * sender, whom no record of the run names: `user-` and eight hex digits, as
+   * a made-up address begins. Drawn among the forty last names, it was that of
+   * a contact of the same run as often as not.
+   */
+  sender(name: string): string {
+    return this.email(name.trim()).split('@')[0];
+  }
+
   /** French SIV plate: two letters, three digits, two letters (AA-123-BB). */
   private registrationSIV(value: string): string {
     const stream = this.bytes('registrationSIV', value);

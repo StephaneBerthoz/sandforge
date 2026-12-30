@@ -30,8 +30,9 @@ import { isOfCompaniesAlone, withOwnNames } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
 import { withNameParts } from './personNameParts.js';
 import { numberAsTyped } from './madeUpNumbers.js';
-import { madeUpSender } from './senderNames.js';
+import { madeUpSender, nameOfTheirRecord } from './senderNames.js';
 import { redactShortText } from './shortTextRedaction.js';
+import { isNumberOfASender, NumbersOfPeople } from './numbersOfPeople.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
 import type { RuleOnItsField } from './fieldTakes.js';
@@ -369,7 +370,7 @@ export class AnonymizationEngine {
         else if (number !== undefined) copy[rule.fieldApiName] = number;
         else {
           const written =
-            this.senderOver(rule, record) ??
+            this.senderOver(rule, record, around) ??
             this.applyRule(
               copy[rule.fieldApiName],
               rule,
@@ -377,13 +378,17 @@ export class AnonymizationEngine {
               lengths?.get(rule.fieldApiName),
               names,
             );
-          copy[rule.fieldApiName] = this.apartFor(rule).of(
+          const own = this.apartFor(rule).of(
             rule,
             record[rule.fieldApiName],
             written,
             this.everything,
             !this.ahead,
           );
+          copy[rule.fieldApiName] = own;
+          if (rule.method === 'fake') {
+            this.numbers.note(rule.objectApiName, record[rule.fieldApiName], own);
+          }
         }
       }
       if (redacted.length > 0) {
@@ -417,20 +422,32 @@ export class AnonymizationEngine {
   }
 
   /**
-   * What `fake` writes, in the mode `everything`, over the name of whoever
-   * wrote in from an address: the same on each record that holds it, a case's
+   * What `fake` writes, in the mode `everything`, over the name and the number
+   * whoever wrote in gave: those the run writes on their record, where it masks
+   * one of that name or of that number (`nameOfTheirRecord`), else, for the
+   * name, the same on each record that holds the address they gave, a case's
    * and an email's (`madeUpSender`).
    */
   private senderOver(
-    rule: DataOpsAnonymizationRule,
+    rule: RuleOnItsField,
     record: Readonly<Record<string, unknown>>,
+    names: NamesAround | undefined,
   ): string | undefined {
-    const beside = addressOfASender(rule.fieldApiName);
-    if (!this.everything || rule.method !== 'fake' || beside === undefined) return undefined;
+    if (!this.everything || rule.method !== 'fake') return undefined;
     const held = record[rule.fieldApiName];
     if (held === null || held === undefined || held === '') return undefined;
-    return madeUpSender(record[beside], this.registryFor(rule).addresses);
+    const isUnique = rule.takes?.unique === true;
+    if (isNumberOfASender(rule.fieldApiName)) return isUnique ? undefined : this.numbers.of(held);
+    const beside = addressOfASender(rule.fieldApiName);
+    if (beside === undefined) return undefined;
+    return (
+      (isUnique ? undefined : nameOfTheirRecord(rule.fieldApiName, held, names)) ??
+      madeUpSender(record[beside], this.registryFor(rule).addresses)
+    );
   }
+
+  /** What the people the run masked were given for their numbers. */
+  private readonly numbers = new NumbersOfPeople();
 
   /** Whether the record anonymized now is one whose own turn comes later: {@link anonymizeAhead}. */
   private ahead = false;

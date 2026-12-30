@@ -157,7 +157,9 @@ function graphOf(
         described
           .map(({ name }) => name)
           .filter((name) =>
-            /^(?:(?:First|Last|Supplied)Name|SuppliedEmail|Preferred_First_Name__c)$/.test(name),
+            /^(?:(?:First|Last|Supplied)Name|(?:Supplied)?(?:Email|Phone)|Preferred_First_Name__c)$/.test(
+              name,
+            ),
           ),
       objectApiName,
       fields.map((field) => ({ ...field, type: field.type ?? '' })),
@@ -617,6 +619,40 @@ describe('a clone in the mode everything, the names of its other records', () =>
       expect(
         left.objects.flatMap(({ elsewhere }) => elsewhere.map(({ records }) => records)),
       ).toEqual([1, 1]);
+    },
+  );
+
+  it.each(WAYS)(
+    'writes the name, the address and the number a contact gave on their case as those of their record, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      source.Case.fields.push(
+        text('SuppliedEmail', 'email', 80),
+        text('SuppliedPhone', 'string', 40),
+      );
+      source.Contact.fields.push(text('Email', 'email', 80), text('Phone', 'phone', 40));
+      const marie = source.Contact.rows.find((row) => row.Id === MARIE)!;
+      Object.assign(marie, { Email: 'marie@mail.example', Phone: '+33 1 23 45 67 81' });
+      const [first] = source.Case.rows;
+      source.Case.rows = [
+        {
+          ...first,
+          SuppliedName: 'DUPONT Marie',
+          SuppliedEmail: 'Marie@mail.example',
+          SuppliedPhone: '01 23 45 67 81',
+        },
+        { ...first, Id: id('500', 2), SuppliedName: 'Robin Hale', SuppliedPhone: '01 23 45 67 99' },
+      ];
+      const { copies } = await clone('everything', how, { source });
+
+      const contact = copies.get(MARIE)!;
+      const [hers, robins] = [CASE, id('500', 2)].map((each) => copies.get(each)!);
+      expect(hers.SuppliedName).toBe(`${String(contact.LastName)} ${String(contact.FirstName)}`);
+      expect(hers.SuppliedEmail).toBe(contact.Email);
+      expect(hers.SuppliedPhone).toBe(contact.Phone);
+      // Someone the run copies no record of takes a name of nobody.
+      expect(robins.SuppliedName).toMatch(/^fake_[0-9a-f]{8}$/);
+      expect(robins.SuppliedPhone).not.toBe(contact.Phone);
     },
   );
 

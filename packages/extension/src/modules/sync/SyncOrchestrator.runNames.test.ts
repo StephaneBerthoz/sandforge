@@ -405,6 +405,48 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(delta.Account[0].Description).toBe(full.Account[0].Description);
   });
 
+  it('writes the name and the number a contact gave on their case as those of their record, and a name of nobody for anyone else', async () => {
+    const source = SOURCE();
+    const phone = '+33 1 23 45 67 81';
+    source.Contact = Array.from({ length: 60 }, (_, n) => ({
+      ...source.Contact[0],
+      Id: fakeId('003', n + 1),
+      FirstName: `Marie${'abcdefghij'[n % 10]}`,
+      LastName: `Dupont${'abcdefghij'[Math.floor(n / 10)]}${'abcdefghij'[n % 10]}`,
+      Phone: n === 0 ? phone : null,
+      Ext_Id__c: `X-${n}`,
+    }));
+    const marie = `${String(source.Contact[0].FirstName)} ${String(source.Contact[0].LastName)}`;
+    source.Case = [
+      [marie, '01 23 45 67 81'],
+      ['Robin Hale', '01 23 45 67 99'],
+    ].map(([SuppliedName, SuppliedPhone], n) => ({
+      ...source.Case[0],
+      Id: fakeId('500', n + 1),
+      ContactId: fakeId('003', 1),
+      SuppliedName,
+      SuppliedPhone,
+      Ext_Id__c: `X-${n}`,
+    }));
+    const { deps, written } = orgs({ source });
+    const phoned: Record<string, string[]> = { Contact: ['Phone'], Case: ['SuppliedPhone'] };
+    await new SyncOrchestrator({
+      ...deps,
+      describeTargetFields: async (name: string) =>
+        phoned[name] ? withTexts(name, phoned[name]) : TARGET[name],
+    }).execute(config([objectConfig('Contact'), objectConfig('Case')]));
+
+    const [contact] = written.Contact;
+    const [hers, robins] = written.Case;
+    expect(hers.SuppliedName).toBe(`${String(contact.FirstName)} ${String(contact.LastName)}`);
+    expect(hers.SuppliedPhone).toBe(contact.Phone);
+    // Drawn among the last names of the run, it was the name of one of its contacts.
+    const names = written.Contact.flatMap((row) => [row.FirstName, row.LastName]);
+    expect(robins.SuppliedName).toMatch(/^user-[0-9a-f]{8}$/);
+    expect(names).not.toContain(robins.SuppliedName);
+    expect(robins.SuppliedPhone).not.toBe(contact.Phone);
+  });
+
   it('reads on a delta run the names of the people who did not change, under the filter of the object', async () => {
     const { deps, written, did } = orgs();
     const run = config(
