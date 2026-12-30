@@ -43,6 +43,7 @@ export function leftOutOfTheAutopilot(
   result: Pick<
     ExecutionResult,
     | 'fatalError'
+    | 'stoppedObjects'
     | 'failedObjects'
     | 'nodeErrors'
     | 'objectOutcomes'
@@ -57,7 +58,13 @@ export function leftOutOfTheAutopilot(
   const missing = (objectApiName: string, lines: string[]): void => {
     left.push({ objectApiName, count: 0, lines });
   };
-  if (result.fatalError !== undefined) missing('', [`  the run died with: ${result.fatalError}`]);
+  if (result.fatalError !== undefined) {
+    const unreached = result.stoppedObjects ?? [];
+    missing('', [
+      `  the run died with: ${result.fatalError}`,
+      ...(unreached.length > 0 ? [`  not written, or not whole: ${unreached.join(', ')}`] : []),
+    ]);
+  }
   for (const [name, outcome] of Object.entries(result.objectOutcomes ?? {})) {
     if (outcome.failed > 0 || outcome.threw !== undefined) {
       left.push({

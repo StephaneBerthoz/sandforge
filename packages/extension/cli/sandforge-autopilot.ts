@@ -2027,6 +2027,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   /** Say, last, what a run that went to its end left out, and why. */
   const sayWhatIsMissing = (): void => {
     if (interrupted) return;
+    // Said as the run begins too, pages of a summary higher.
+    if (status !== 'success' && created.size > 0) {
+      const line = `to delete what the run created: ${takeBackLine('sync', kept.file, args.target)}`;
+      process.stderr.write(`${saidLine(line)}\n`);
+    }
     sayPartialRun({ status, exit, leftOut: leftOutOfTheAutopilot(result, validationRules) });
   };
   if (args.json) {
@@ -2615,6 +2620,8 @@ export function outcomeLines(
   rules?: AutopilotPlanValidationRules,
 ): string[] {
   const lines: string[] = [];
+  /** What came before the updates that follow the inserts: a stop, or what the run died with. */
+  const cut = result.fatalError === undefined ? 'the stop came' : 'the run died';
   const reasons = (refusals: readonly AutopilotRefusal[], objectApiName?: string): void => {
     lines.push(...autopilotRefusalLines(refusals, rules, objectApiName));
   };
@@ -2651,13 +2658,13 @@ export function outcomeLines(
     // them, and a Ctrl-C's summary named neither.
     if (outcome.lookupsLeftEmpty !== undefined) {
       lines.push(
-        `      ${outcome.lookupsLeftEmpty} record(s) keep a lookup empty: the stop came before ` +
+        `      ${outcome.lookupsLeftEmpty} record(s) keep a lookup empty: ${cut} before ` +
           'the second pass filled it',
       );
     }
     if (outcome.statusesNotGivenBack !== undefined) {
       lines.push(
-        `      ${outcome.statusesNotGivenBack} record(s) stay drafts: the stop came before their ` +
+        `      ${outcome.statusesNotGivenBack} record(s) stay drafts: ${cut} before their ` +
           'status was given back',
       );
     }
