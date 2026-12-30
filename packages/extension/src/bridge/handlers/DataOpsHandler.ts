@@ -321,7 +321,11 @@ import {
   type MaskingTally,
 } from '../../modules/dataops/maskingTally.js';
 import * as endings from '../../modules/dataops/maskingStopped.js';
-import { keepsChangesWith, LeftAsChanged } from '../../modules/dataops/changedAsMasked.js';
+import {
+  keepsChangesWith,
+  LeftAsChanged,
+  putBackFrom,
+} from '../../modules/dataops/changedAsMasked.js';
 import {
   HeldBySnapshot,
   leftNotKeptSentence,
@@ -3510,6 +3514,13 @@ export class DataOpsHandler implements DomainHandler {
           : undefined;
       // Of a masking's, one someone changed as the masking wrote, unless asked too.
       const theirs = LeftAsChanged.of(restoreSet ?? backupMeta, payload.includeChanged === true);
+      const putBackTheirs = putBackFrom({
+        set: () => restoreSet,
+        snapshotId: () => payload.operationId,
+        sets: this.sliceSets,
+        store: this.deps.configStore,
+        log: this.deps.log,
+      });
       /** Values the org no longer takes: their records go back without them. */
       const notTaken = new ValuesNotPutBack(this.deps.log, since !== undefined);
       leftAsHeld = new LeftAsHeld(notTaken, this.deps.log);
@@ -3687,7 +3698,10 @@ export class DataOpsHandler implements DomainHandler {
             unchangedCount += diff.unchanged;
           }
           backCount += fromTheBin.among(safeObj, cleaned, toWrite);
-          if (toWrite.length === 0) continue;
+          if (toWrite.length === 0) {
+            putBackTheirs(cleaned);
+            continue;
+          }
           await putBack.before(safeObj, rowsPutBack(toWrite, differs));
           await forCheckpoints.beforeWrite(safeObj);
           // A row refused for a value it held goes back without it; one refused
@@ -3719,6 +3733,10 @@ export class DataOpsHandler implements DomainHandler {
           notHeld.add(safeObj, after);
           notHeldCount += after.notHeld;
           fromTheBin.wroteOver(safeObj, saved, after.notHeldIds);
+          putBackTheirs(cleaned, [
+            ...refused.map(({ row }) => row.Id),
+            ...(after.notHeldIds ?? []),
+          ]);
         }
         checkApiLimits(conn.limitInfo, `dataops:rollback upsert ${safeObj}`);
         // The lines read, as the backup counts them, merged or not; a set's
@@ -6834,6 +6852,7 @@ export class DataOpsHandler implements DomainHandler {
             let answers: UpdateAnswer[] = [];
             /** Why a refused phone or email could not be sent again: said once the batch is counted. */
             let unsent: { err: unknown } | undefined;
+            const maskedNow = changedMeanwhile.aboutToMask();
             try {
               answers = await send(batch);
               const originals = new Map(records.map((record) => [record.Id, record]));
@@ -6872,9 +6891,7 @@ export class DataOpsHandler implements DomainHandler {
               r.success || mayHoldWhatWasSent(r.errors) ? [String(batch[i]?.Id)] : [],
             );
             watch.wrote(safeObj, wrote);
-            changedMeanwhile.masked(
-              answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
-            );
+            maskedNow(answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])));
             answers.forEach((r, i) => {
               if (r.success) {
                 tally.masked++;

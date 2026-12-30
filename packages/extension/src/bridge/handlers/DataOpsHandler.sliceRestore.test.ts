@@ -529,9 +529,10 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
      * Five contacts, and their org, whose first update is cut: the masking's
      * own user gives contact 2, which has none, a phone in another window
      * before it goes again, so the connection leaves that record, says so, and
-     * refuses it.
+     * refuses it. Where the org `took` that update, its answer alone was lost:
+     * the record is masked, and the connection still says whose the phone is.
      */
-    function cutAsTheyWrite(): { org: SlicedOrg; before: SlicedRow[] } {
+    function cutAsTheyWrite(took = false): { org: SlicedOrg; before: SlicedRow[] } {
       const rows = contactsOf(5);
       rows[1].Phone = null;
       const before = rows.map((row) => ({ ...row }));
@@ -546,12 +547,15 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
           return {
             ...calls,
             update: async (batch: SlicedRow[], options?: unknown) => {
-              if (cut && batch.some((row) => row.Id === idOf(2))) {
-                cut = false;
-                Object.assign(org.row(idOf(2)) ?? {}, { Phone: HAND });
-                org.refuse.set(idOf(2), 'Someone changed this record since the first send.');
-                changedAsItWrote('Contact', [idOf(2)]);
+              if (!cut || !batch.some((row) => row.Id === idOf(2))) {
+                return calls.update(batch, options);
               }
+              cut = false;
+              const taken = took ? await calls.update(batch, options) : undefined;
+              Object.assign(org.row(idOf(2)) ?? {}, { Phone: HAND });
+              changedAsItWrote('Contact', [idOf(2)]);
+              if (taken) return taken;
+              org.refuse.set(idOf(2), 'Someone changed this record since the first send.');
               return calls.update(batch, options);
             },
           };
@@ -579,14 +583,15 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
           await send('dataops:anonymize', { orgId: 'org-1', ...giveUp }, 'give-up');
         }
 
-        await send('backup:list', { orgId: 'org-1' }, 'list-1');
-        const listed = last('backup:list:result')?.payload as {
-          backups: Array<{ operationId: string; changedAsItWrote?: number }>;
-          sets?: BackupSetSummary[];
+        const keptOf = (): Array<number | undefined> => {
+          const listed = last('backup:list:result')?.payload as {
+            backups: Array<{ operationId: string; changedAsItWrote?: number }>;
+            sets?: BackupSetSummary[];
+          };
+          return [...listed.backups, ...(listed.sets ?? [])].map((kept) => kept.changedAsItWrote);
         };
-        expect(
-          [...listed.backups, ...(listed.sets ?? [])].map((kept) => kept.changedAsItWrote),
-        ).toEqual([1]);
+        await send('backup:list', { orgId: 'org-1' }, 'list-1');
+        expect(keptOf()).toEqual([1]);
 
         await send('dataops:rollback', { orgId: 'org-1', operationId }, 'rb-1');
 
@@ -617,6 +622,14 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
         expect(restored()).toMatchObject({ status: 'success' });
         expect(restored()).not.toHaveProperty('keptChanged');
         for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+
+        // Put back, nothing of theirs is left there to leave.
+        await send('dataops:rollback', { orgId: 'org-1', operationId }, 'rb-3');
+
+        expect(restored()).toMatchObject({ status: 'success' });
+        expect(restored()).not.toHaveProperty('keptChanged');
+        await send('backup:list', { orgId: 'org-1' }, 'list-2');
+        expect(keptOf()).toEqual([undefined]);
       },
     );
 
@@ -624,7 +637,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       ['its snapshot', {}, 'run-1-snapshot'],
       ['its set of slices', { slices: true }, 'run-1'],
     ])(
-      'puts it back with the rest from %s once a resume masked it, nothing of theirs being left in it',
+      'puts what they wrote back with the rest from %s once a resume masked it',
       async (_of, how, operationId) => {
         const { org, before } = cutAsTheyWrite();
         await send('dataops:anonymize', { ...asked, ...how }, 'run-1');
@@ -639,9 +652,28 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
 
         expect(restored()).toMatchObject({ status: 'success' });
         expect(restored()).not.toHaveProperty('keptChanged');
+        // The resume kept, before it masked it, what they had written meanwhile.
+        Object.assign(before[1], { Phone: HAND });
         for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
       },
     );
+
+    it('leaves what they wrote on a record the org masked all the same, its answer alone being lost', async () => {
+      const { org } = cutAsTheyWrite(true);
+      await send('dataops:anonymize', asked, 'run-1');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      const masked = org.row(idOf(2))?.Email;
+      expect(masked).not.toBe('person2@example.com');
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1-snapshot' }, 'rb-1');
+
+      expect(org.row(idOf(2))).toMatchObject({ Phone: HAND, Email: masked });
+      expect(restored()).toMatchObject({
+        status: 'partial',
+        totalRestored: 4,
+        keptChanged: { total: 1, recordIds: [idOf(2)] },
+      });
+    });
 
     it('puts back over any other change, a restore being asked for that', async () => {
       const { org, before } = cutAsTheyWrite();

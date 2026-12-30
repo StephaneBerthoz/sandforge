@@ -5,6 +5,7 @@ import {
   changedAsMaskedListed,
   keepsChangesWith,
   LeftAsChanged,
+  putBackFrom,
   type MaskingKept,
 } from './changedAsMasked.js';
 import type { BackupSet } from './slices/backupSet.js';
@@ -88,13 +89,28 @@ describe('keepsChangesWith', () => {
       (kept.get('backup:run-1-snapshot') as { changedAsItWrote?: string[] }).changedAsItWrote;
     listenedTo(() => {
       const theirs = keepsChangesWith(masking);
-      theirs.masked([idOf(2)]);
+      theirs.aboutToMask()([idOf(2)]);
       expect(now()).toBeUndefined();
       changedAsItWrote('Contact', [idOf(1), idOf(2)]);
-      theirs.masked([idOf(2), idOf(3)]);
+      theirs.aboutToMask()([idOf(2), idOf(3)]);
       expect(now()).toEqual([idOf(1)]);
       changedAsItWrote('Contact', [idOf(2)]);
       expect(now()).toEqual([idOf(1), idOf(2)]);
+    });
+  });
+
+  it('keeps one changed during the very call that masks it, until a later one does', () => {
+    const { masking, kept } = maskingOf();
+    const now = (): unknown =>
+      (kept.get('backup:run-1-snapshot') as { changedAsItWrote?: string[] }).changedAsItWrote;
+    listenedTo(() => {
+      const theirs = keepsChangesWith(masking);
+      const masked = theirs.aboutToMask();
+      changedAsItWrote('Contact', [idOf(2)]);
+      masked([idOf(1), idOf(2)]);
+      expect(now()).toEqual([idOf(2)]);
+      theirs.aboutToMask()([idOf(2)]);
+      expect(now()).toEqual([]);
     });
   });
 
@@ -105,7 +121,7 @@ describe('keepsChangesWith', () => {
     masking.store.set = () => {
       throw new Error('disk full');
     };
-    listenedTo(() => keepsChangesWith(masking).masked([idOf(2)]));
+    listenedTo(() => keepsChangesWith(masking).aboutToMask()([idOf(2)]));
 
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(/a restore still leaves 1 record\(s\).*disk full/),
@@ -129,6 +145,37 @@ describe('keepsChangesWith', () => {
         ),
       ),
     );
+  });
+});
+
+describe('putBackFrom', () => {
+  const theirs = { changedAsItWrote: [idOf(1), idOf(2), idOf(3)] };
+  const rows = [idOf(1), idOf(2), idOf(7)].map((Id) => ({ Id }));
+
+  it('no longer keeps those a restore has put back, and keeps those it could not', () => {
+    const { masking, kept } = maskingOf(undefined, { 'backup:run-1-snapshot': theirs });
+    putBackFrom(masking)(rows, [idOf(2).slice(0, 15)]);
+    expect(kept.get('backup:run-1-snapshot')).toEqual({ changedAsItWrote: [idOf(2), idOf(3)] });
+
+    const set = { setId: 'run-1', ...theirs } as BackupSet;
+    const sliced = maskingOf({ set: () => set });
+    putBackFrom(sliced.masking)(rows);
+    expect(set.changedAsItWrote).toEqual([idOf(3)]);
+    expect(sliced.masking.sets.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes nothing where none of the rows is one of theirs, and says what it could not take off', () => {
+    const { masking, kept, log } = maskingOf(undefined, { 'backup:run-1-snapshot': theirs });
+    masking.store.set = () => {
+      throw new Error('disk full');
+    };
+    putBackFrom(masking)([{ Id: idOf(8) }]);
+    expect(log).not.toHaveBeenCalled();
+    putBackFrom(masking)(rows);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/2 record\(s\).*the next restore still leaves them.*disk full/),
+    );
+    expect(kept.get('backup:run-1-snapshot')).toEqual(theirs);
   });
 });
 

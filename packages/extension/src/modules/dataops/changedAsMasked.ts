@@ -12,9 +12,10 @@
  *
  * They are kept as they are told, in the snapshot's metadata, or in the
  * manifest of a set of slices: a masking killed right after says them too, and
- * the resume that carries it on adds its own. One the masking masks after all,
- * from what it reads of the record then, holds nothing of theirs in the fields
- * a restore writes: it goes back with the rest.
+ * the resume that carries it on adds its own. One a later call of the masking
+ * masks after all, from what it reads of the record then, holds nothing of
+ * theirs in the fields a restore writes: it goes back with the rest. So does one
+ * a restore that included them has put back, the next time.
  */
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { listensForChanges } from '../../core/engine/changedAsItWrote.js';
@@ -49,10 +50,63 @@ function withThem(kept: KeepsThem | undefined, ids: readonly string[]): string[]
   return [...all.values()];
 }
 
+/** Where `masking` keeps them: what it keeps already, and how to keep others in its place. */
+function keptBy(masking: Pick<MaskingKept, 'set' | 'snapshotId' | 'sets' | 'store'>): {
+  held(): KeepsThem | undefined;
+  keep(ids: string[]): void;
+} {
+  const metaKey = (): string | undefined => {
+    const snapshotId = masking.snapshotId();
+    return snapshotId === undefined ? undefined : `backup:${snapshotId}`;
+  };
+  return {
+    held: () => {
+      const key = metaKey();
+      return masking.set() ?? (key === undefined ? undefined : masking.store.get<KeepsThem>(key));
+    },
+    keep: (ids) => {
+      const set = masking.set();
+      const key = metaKey();
+      if (set) {
+        set.changedAsItWrote = ids;
+        masking.sets.save(set);
+      } else if (key !== undefined) {
+        const meta = masking.store.get<KeepsThem>(key);
+        masking.store.set(key, { ...meta, changedAsItWrote: ids }, 'backups');
+      }
+    },
+  };
+}
+
+/**
+ * Take `ids` off those kept, which hold nothing of theirs any more; `say` is
+ * told how many could not be taken off, and why.
+ */
+function takeOff(
+  { held, keep }: ReturnType<typeof keptBy>,
+  ids: readonly string[],
+  say: (count: number, why: string) => void,
+): void {
+  const theirs = held()?.changedAsItWrote ?? [];
+  if (theirs.length === 0) return;
+  const now = new Set(ids.map(idKey));
+  const left = theirs.filter((id) => !now.has(idKey(id)));
+  if (left.length === theirs.length) return;
+  try {
+    keep(left);
+  } catch (err: unknown) {
+    say(theirs.length - left.length, extractErrorMessage(err));
+  }
+}
+
 /** What a masking keeps of them as it goes. */
 export interface ChangesKept {
-  /** The org took the masked values of `ids`: those of them it kept are no longer left out. */
-  masked(ids: readonly string[]): void;
+  /**
+   * To be called before each call that masks records: gives what to say of
+   * those the org took. Those it kept are no longer left out, but for the ones
+   * someone changed during that very call, in a field it does not carry.
+   */
+  aboutToMask(): (ids: readonly string[]) => void;
   /** Hear no more: the masking ended. */
   stop(): void;
 }
@@ -63,29 +117,16 @@ export interface ChangesKept {
  * back, and keeps nothing here.
  */
 export function keepsChangesWith(masking: MaskingKept): ChangesKept {
-  const metaKey = (): string | undefined => {
-    const snapshotId = masking.snapshotId();
-    return snapshotId === undefined ? undefined : `backup:${snapshotId}`;
-  };
-  const held = (): KeepsThem | undefined => {
-    const key = metaKey();
-    return masking.set() ?? (key === undefined ? undefined : masking.store.get<KeepsThem>(key));
-  };
-  const keep = (ids: string[]): void => {
-    const set = masking.set();
-    const key = metaKey();
-    if (set) {
-      set.changedAsItWrote = ids;
-      masking.sets.save(set);
-    } else if (key !== undefined) {
-      const meta = masking.store.get<KeepsThem>(key);
-      masking.store.set(key, { ...meta, changedAsItWrote: ids }, 'backups');
-    }
-  };
+  const kept = keptBy(masking);
+  /** When each was told, in their order. */
+  const toldAt = new Map<string, number>();
+  let told = 0;
   const stop = listensForChanges((objectApiName, ids) => {
+    told += 1;
+    for (const id of ids) toldAt.set(idKey(id), told);
     try {
-      const kept = held();
-      if (kept) keep(withThem(kept, ids));
+      const now = kept.held();
+      if (now) kept.keep(withThem(now, ids));
     } catch (err: unknown) {
       const set = masking.set();
       masking.log(
@@ -98,22 +139,42 @@ export function keepsChangesWith(masking: MaskingKept): ChangesKept {
   });
   return {
     stop,
-    masked: (ids) => {
-      const theirs = held()?.changedAsItWrote ?? [];
-      if (theirs.length === 0) return;
-      const now = new Set(ids.map(idKey));
-      const left = theirs.filter((id) => !now.has(idKey(id)));
-      if (left.length === theirs.length) return;
-      try {
-        keep(left);
-      } catch (err: unknown) {
-        masking.log(
-          `[WARN] dataops:anonymize: a restore still leaves ${theirs.length - left.length} ` +
-            `record(s) the masking has masked since someone changed them, unless it includes ` +
-            `them: ${extractErrorMessage(err)}`,
+    aboutToMask: () => {
+      const before = told;
+      return (ids) =>
+        takeOff(
+          kept,
+          ids.filter((id) => (toldAt.get(idKey(id)) ?? 0) <= before),
+          (count, why) =>
+            masking.log(
+              `[WARN] dataops:anonymize: a restore still leaves ${count} record(s) the masking ` +
+                `has masked since someone changed them, unless it includes them: ${why}`,
+            ),
         );
-      }
     },
+  };
+}
+
+/**
+ * What a restore of `masking` says of the rows it went through: those of them
+ * someone changed, which it was asked to include, hold what the backup does
+ * now, but for the ones in `butFor`. The next restore has nothing of theirs to
+ * leave.
+ */
+export function putBackFrom(
+  masking: MaskingKept,
+): (rows: ReadonlyArray<{ Id?: unknown }>, butFor?: readonly unknown[]) => void {
+  const kept = keptBy(masking);
+  return (rows, butFor = []) => {
+    const left = new Set(butFor.map((id) => idKey(String(id))));
+    const back = rows.map(({ Id }) => String(Id)).filter((id) => !left.has(idKey(id)));
+    takeOff(kept, back, (count, why) =>
+      masking.log(
+        `[WARN] dataops:rollback: ${count} record(s) someone changed while the masking was ` +
+          'writing were put back, and the next restore still leaves them unless it includes ' +
+          `them: ${why}`,
+      ),
+    );
   };
 }
 
