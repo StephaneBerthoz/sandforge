@@ -272,6 +272,7 @@ const ANSWER_SENTENCES: readonly Wording[] = [
   wording('runNotes.answer.none', 'No result returned for record'),
   wording('runNotes.answer.noneOfTheJob', 'No result returned by Bulk API job'),
   wording('runNotes.answer.notProcessed', 'Record not processed by Bulk API job'),
+  wording('runNotes.answer.updateUnread', 'The answer of the org to an update could not be read.'),
 ];
 
 /** What a Frozen load did not write, and what its purge left. */

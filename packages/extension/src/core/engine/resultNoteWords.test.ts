@@ -10,6 +10,7 @@ import { withDirectRelations } from '../../modules/sync/directRelations.js';
 import { parentNotHeldMessage } from '../../modules/sync/matchKeyParents.js';
 import { matchKeyNotFoundMessage, resolveMatchKeys } from '../../modules/sync/syncMatchKeys.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { savedOf } from '../connection/updateWithoutPost.js';
 
 /** The keys the panel says a line by. */
 const said = (line: string): string[] | undefined =>
@@ -244,6 +245,16 @@ describe('what a result says of the records it did not send, as the panel is tol
         ]).message,
       ),
     ).toEqual(['stopped.afterSome']);
+  });
+
+  it('words the answer to an update that came and could not be read', () => {
+    let unread = '';
+    try {
+      savedOf({}, 1);
+    } catch (err) {
+      unread = (err as Error).message;
+    }
+    expect(said(unread)).toEqual(['answer.updateUnread']);
   });
 
   it('words a key of a Sync that finds no record of the target, several, or none can tell', async () => {

@@ -11561,7 +11561,8 @@
     "answer": {
       "none": "Die Org gab für diesen Datensatz keine Antwort.",
       "noneOfTheJob": "Der Bulk-API-Job lieferte für diesen Datensatz kein Ergebnis.",
-      "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet."
+      "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet.",
+      "updateUnread": "Die Antwort der Org auf eine Aktualisierung konnte nicht gelesen werden."
     },
     "connection": {
       "named": {

@@ -10457,7 +10457,8 @@
     "answer": {
       "none": "このレコードについて組織から応答がありませんでした。",
       "noneOfTheJob": "Bulk API ジョブはこのレコードの結果を返しませんでした。",
-      "notProcessed": "Bulk API ジョブはこのレコードを処理しませんでした。"
+      "notProcessed": "Bulk API ジョブはこのレコードを処理しませんでした。",
+      "updateUnread": "更新に対する組織の応答を読み取れませんでした。"
     },
     "connection": {
       "named": {

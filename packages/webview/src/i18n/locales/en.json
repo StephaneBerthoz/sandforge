@@ -11561,7 +11561,8 @@
     "answer": {
       "none": "The org gave no answer for it.",
       "noneOfTheJob": "The Bulk API job returned no result for this record.",
-      "notProcessed": "The Bulk API job did not process this record."
+      "notProcessed": "The Bulk API job did not process this record.",
+      "updateUnread": "The answer of the org to an update could not be read."
     },
     "connection": {
       "named": {
