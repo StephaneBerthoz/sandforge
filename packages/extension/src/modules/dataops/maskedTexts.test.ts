@@ -105,24 +105,9 @@ describe('MaskedTexts', () => {
     expect(org.all('Case')[0]).toMatchObject({ Subject: null, SuppliedName: 'Ada' });
   });
 
-  it('holds the rows of a snapshot to the clock read before it', async () => {
-    const { org, texts, call, conditions, rows } = run();
-    texts.readAt('2026-11-03T10:00:07.250Z');
-    const sent = rows();
-    org.edit('Case', caseId(2), { Subject: 'Ottoline paid' }, COLLEAGUE);
-
-    await texts.send(sent, call);
-
-    expect(conditions[0]).toBe(Date.parse('2026-11-03T10:00:06.000Z'));
-    expect(org.all('Case').map((row) => row.Subject)).toEqual(['Ada called', 'Ada paid']);
-  });
-
-  it.each([
-    ['of a snapshot with no date', true, (texts: MaskedTexts) => texts.readAt(undefined)],
-    ['of an org that does not tell its clock', false, (texts: MaskedTexts) => texts.reading()],
-  ])('reads the rows %s again before it writes them', async (_what, clock, read) => {
-    const { org, texts, again, call, conditions, rows } = run({ clock });
-    read(texts);
+  it('reads the rows of an org that does not tell its clock again before it writes them', async () => {
+    const { org, texts, again, call, conditions, rows } = run({ clock: false });
+    texts.reading();
     const sent = rows();
     org.touch('Case', caseId(1), LONG_AGO);
     Object.assign(org.all('Case')[0]!, { Subject: 'Ottoline paid' });

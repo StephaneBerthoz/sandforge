@@ -5,7 +5,8 @@
  *
  * - A statement keeps the rows its WHERE does: the run's filter of the shape
  *   `(Field LIKE 'prefix%')`, `Id > '…'`, `Id >= '…'`, `Id <= '…'`, `Id IN (…)`,
- *   `CreatedDate >= <datetime>`, `LastModifiedDate >= <datetime>`, `IsDeleted = true|false`,
+ *   `CreatedDate >= <datetime>`, `LastModifiedDate >= <datetime>`,
+ *   `SystemModstamp >= <datetime>`, `IsDeleted = true|false`,
  *   `PublishStatus = '…'`; `ORDER BY Id`
  *   orders them as the org does, by the characters of the Id; `LIMIT n`
  *   keeps the first n. `totalSize` is what the statement selects, its LIMIT
@@ -212,7 +213,9 @@ function keeping(soql: string): (row: SlicedRow) => boolean {
     const ids = new Set(inList.split(',').map((v) => v.trim().replace(/'/g, '')));
     conditions.push((row) => ids.has(row.Id));
   }
-  for (const [, field, since] of where.matchAll(/\b(CreatedDate|LastModifiedDate) >= (\S+Z)/g)) {
+  for (const [, field, since] of where.matchAll(
+    /\b(CreatedDate|LastModifiedDate|SystemModstamp) >= (\S+Z)/g,
+  )) {
     const asked = Date.parse(since);
     conditions.push((row) => Date.parse(String(row[field] ?? '')) >= asked);
   }

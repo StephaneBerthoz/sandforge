@@ -54,9 +54,10 @@ export function slicesFor(rows: number, size: number): number {
 
 /**
  * The most requests one slice of `rows` sends: its snapshot's pages, the org's
- * clock, its updates, before each the reads of whom its texts are about, and,
- * of an object with a duplicate rule, the clock its first write is dated by and
- * the two reads of what the rule wrote.
+ * clock, and, masked, before each page of it the read of what changed since,
+ * its updates, before each the reads of whom its texts are about, and, of an
+ * object with a duplicate rule, the clock its first write is dated by and the
+ * two reads of what the rule wrote.
  */
 export function sliceRequests(
   rows: number,
@@ -65,7 +66,12 @@ export function sliceRequests(
 ): number {
   const pages = Math.max(1, Math.ceil(rows / pageSize));
   const updates = options.masking ? Math.ceil(rows / SLICE_WRITE_BATCH) : 0;
-  return pages + 1 + updates * (1 + (options.peopleReads ?? 0)) + (options.duplicateRule ? 3 : 0);
+  return (
+    pages * (options.masking ? 2 : 1) +
+    1 +
+    updates * (1 + (options.peopleReads ?? 0)) +
+    (options.duplicateRule ? 3 : 0)
+  );
 }
 
 /** What opening a set of slices asks the org: its clock, and its id. */
@@ -144,8 +150,9 @@ export function firstSliceRequests(
  *
  * Per object: the count of its rows, each slice's snapshot pages and the org's
  * clock read before it, the read that finds the object ended, three reads of what
- * its duplicate rules wrote when it has one, the updates of a masking run and
- * the reads of whom their texts are about; then the check of the rows created
+ * its duplicate rules wrote when it has one, the updates of a masking run, the
+ * reads of whom their texts are about, and those of what changed since a slice
+ * was read, a page of it at a time; then the check of the rows created
  * while it went, at the most it reads. Of the run, the org's clock and its id.
  * A backup in slices writes nothing.
  *
@@ -170,17 +177,21 @@ export function planSlices(
     if (slices > MAX_SLICES_PER_SET) tooMany.push(object.objectApiName);
     const full = Math.floor(object.rows / size);
     const rest = object.rows - full * size;
+    const pages = full * Math.ceil(size / pageSize) + Math.ceil(rest / pageSize);
     // Each full slice's pages, the rest's, and the read that finds no row past the last.
-    snapshots += full * Math.ceil(size / pageSize) + Math.ceil(rest / pageSize) + 1;
+    snapshots += pages + 1;
     if (kind === 'masking') {
       // A slice writes its own rows: one of 100 sends an update, however many follow it.
       const batches =
         full * Math.ceil(size / SLICE_WRITE_BATCH) + Math.ceil(rest / SLICE_WRITE_BATCH);
       updates += batches;
-      // The count before it, the clock of the read that finds its end, whom the texts of each
-      // update are about, and what the duplicate rules wrote.
+      // The count before it, the clock of the read that finds its end, what changed since each
+      // page was read, whom the texts of each update are about, and what the duplicate rules wrote.
       reads +=
-        2 + batches * (object.peopleReads ?? 0) + (object.duplicateRule === true ? 3 * slices : 0);
+        2 +
+        pages +
+        batches * (object.peopleReads ?? 0) +
+        (object.duplicateRule === true ? 3 * slices : 0);
       // The last check, had every row been created since an hour before.
       reads += lateReadsOf(object.rows);
     }

@@ -62,6 +62,7 @@ import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js'
 import { changedSinceSentence, keptWith } from '../../modules/dataops/changedSinceSnapshot.js';
 import {
   changesOfAMasking,
+  lastChangeField,
   latestInSlice,
   sliceStoppedIn,
 } from '../../modules/dataops/changesOfAMasking.js';
@@ -6453,36 +6454,21 @@ export class DataOpsHandler implements DomainHandler {
         /** Mask a slice from its snapshot's file, past the row the run stopped at in it. */
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
-          let passed = position === undefined;
-          const latestOf = await latestInSlice(changes, {
-            ...{ conn, objectApiName: safeObj, fields, written, slice, afterId: position },
-            ...{ stoppedIn: slice === current, pageSize, asked: noteApiUsage },
-            may: () => !stop.signal.aborted && !usageAtStop() && !outOfRoom(1),
-          });
-          if (!latestOf) {
-            cancelled = stop.signal.aborted;
-            return true;
-          }
           // Taken by the run it resumes: since, or by an earlier version, one no one may change.
           const asks = slice === current && mayHoldSome(ruled) ? 1 : 0;
-          texts.readAt(slice.readSince);
-          for await (const batch of sliceRows.of(slice)) {
-            let rows = batch;
-            // Passed by equality, not compared: the file's order is the
-            // statement's, and the run never orders ids itself.
-            if (!passed) {
-              const at = rows.findIndex((row) => row.Id === position);
-              if (at < 0) continue;
-              passed = true;
-              rows = rows.slice(at + 1);
-            }
-            if (rows.length === 0) continue;
-            if (stop.signal.aborted) {
-              cancelled = true;
+          const latestOfEach = latestInSlice(changes, {
+            ...{ conn, objectApiName: safeObj, fields, written, slice, position, pageSize },
+            ...{ batches: sliceRows.of(slice), asked: noteApiUsage },
+            changedAt: lastChangeField(await fieldsOf(safeObj)),
+            reading: () => texts.reading(),
+            may: () => !stop.signal.aborted && !usageAtStop() && !outOfRoom(1),
+          });
+          for await (const latest of latestOfEach) {
+            if (!latest || stop.signal.aborted) {
+              cancelled = stop.signal.aborted;
               return true;
             }
             if (usageAtStop() || outOfRoom(asks + batchRequests(safeObj, peopleReads))) return true;
-            const latest = latestOf(rows);
             const toWrite = asks
               ? await onesToWrite(ruled, latest, (soql) => rowsById(conn, safeObj, soql))
               : latest;
@@ -6507,8 +6493,8 @@ export class DataOpsHandler implements DomainHandler {
               );
               // Every row of the batch is done with, those with nothing to mask included.
               if (!stopped) {
-                passBatch(rows);
-                tally.deletedSince = (tally.deletedSince ?? 0) + rows.length - toWrite.length;
+                passBatch(latest);
+                tally.deletedSince = (tally.deletedSince ?? 0) + latest.length - toWrite.length;
               }
             } finally {
               addTo(slice, before);
@@ -6517,13 +6503,6 @@ export class DataOpsHandler implements DomainHandler {
             // Kept once the batch's counts and refusals are, not only as the slice began.
             keepSlicePosition();
             if (stopped) return true;
-          }
-          if (!passed) {
-            throw new Error(
-              `The snapshot of slice ${slice.index} of ${safeObj} no longer holds the row the run ` +
-                'stopped at: it is not the file the slice was masked from, and nothing more of it ' +
-                'was masked.',
-            );
           }
           return false;
         };

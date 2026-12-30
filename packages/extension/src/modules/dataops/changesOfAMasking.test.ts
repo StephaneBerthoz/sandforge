@@ -4,10 +4,11 @@ import type { ForgeTargetAutomation } from '@sandforge/shared';
 import type { OrgClock } from '../../core/common/orgClock.js';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import {
-  changedInSlice,
   changesOfAMasking,
+  lastChangeField,
   latestInSlice,
   sliceStoppedIn,
+  type SliceMasked,
 } from './changesOfAMasking.js';
 import type { SinceLine } from './keptSince.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
@@ -125,67 +126,111 @@ describe('what a masking knows of who changed its records', () => {
   });
 });
 
-describe('the records of a slice that changed since it was read', () => {
-  const slice = {
-    ...{ lastId: idOf(9), readSince: '2026-12-01T09:00:00.000Z', afterId: idOf(2) },
-  };
-
-  it('are read past where the run stopped, up to the last of the slice, page after page', async () => {
-    const { conn, asked } = orgOf([{ Id: idOf(5) }, { Id: idOf(6) }], [{ Id: idOf(8) }]);
-    const sent = vi.fn();
-    const changed = await changedInSlice(
-      ...([conn, 'Contact', 'Id, Phone', slice, idOf(4), 2, () => true, sent] as const),
-    );
-    expect([...(changed ?? []).keys()]).toEqual([5, 6, 8].map((n) => idOf(n).slice(0, 15)));
-    expect(asked[0]).toContain(`Id > '${idOf(4)}'`);
-    expect(asked[0]).toContain(`Id <= '${idOf(9)}' AND LastModifiedDate >= 2026-12-01T09:00:00Z`);
-    expect(asked[1]).toContain(`Id > '${idOf(6)}'`);
-    expect(sent).toHaveBeenCalledTimes(2);
-  });
-
-  it('are not known when the run may not ask, and none of a slice that holds nothing', async () => {
-    const { conn, asked } = orgOf();
-    const of = async (one: Partial<BackupSlice>) =>
-      changedInSlice(conn, 'Contact', 'Id', one, undefined, 2, () => false, vi.fn());
-    expect(await of(slice)).toBeUndefined();
-    expect(await of({ ...slice, lastId: undefined })).toEqual(new Map());
-    expect(asked).toEqual([]);
-  });
-});
-
 describe('the rows a slice is masked from', () => {
-  const file = [
-    { Id: idOf(1), Phone: '1' },
-    { Id: idOf(2), Phone: '2' },
-  ];
-  const slice = { snapshotId: 's-1', lastId: idOf(2) } as BackupSlice;
-  /** A run that keeps the values it writes over, on an org that answers `answers`. */
-  const of = async (stoppedIn: boolean, may: boolean, ...answers: Parameters<typeof orgOf>) => {
+  /** Every one of them, batch by batch. */
+  async function all<T>(rows: AsyncIterable<T>): Promise<T[]> {
+    const given: T[] = [];
+    for await (const batch of rows) given.push(batch);
+    return given;
+  }
+  const rowsOf = (...ns: number[]) => ns.map((n) => ({ Id: idOf(n), Phone: String(n) }));
+  const slice = {
+    ...{ index: 2, snapshotId: 's-1', lastId: idOf(6), afterId: idOf(0) },
+    readSince: '2026-12-01T09:00:00.000Z',
+  } as BackupSlice;
+
+  /** Two rows a batch of the slice's file, on an org that answers `answers`. */
+  function maskedFrom(
+    of: Partial<SliceMasked> & { broken?: boolean } = {},
+    ...answers: Parameters<typeof orgOf>
+  ) {
     const { conn, asked } = orgOf(...answers);
+    const { broken, ...given } = of;
     const changes = changesOfAMasking({
       ...{ orgId: 'org-1', conn, clock: { aheadMs: async () => 0 } as OrgClock, keeps: true },
       kept: { since: async () => (async function* () {})(), keepSince: async () => undefined },
       config: { get: () => undefined, getKeysByPrefix: () => [] },
       runUser: async () => RUN_USER,
-      ...{ may: () => may, asked: vi.fn() },
+      ...{ may: () => true, asked: vi.fn() },
     });
-    const latestOf = await latestInSlice(changes, {
+    const reading = vi.fn();
+    const rows = latestInSlice(changes, {
       ...{ conn, objectApiName: 'Contact', fields: 'Id, Phone', written: () => ['Phone'], slice },
-      ...{ stoppedIn, afterId: undefined, pageSize: 200, may: () => may, asked: vi.fn() },
+      batches: (async function* () {
+        yield* [rowsOf(1, 2), rowsOf(3, 4), rowsOf(5, 6)];
+        if (broken) throw new Error('a row did not come');
+      })(),
+      ...{ position: undefined, pageSize: 4, may: () => true, changedAt: 'LastModifiedDate' },
+      ...{ reading, asked: vi.fn() },
+      ...given,
     });
-    return { rows: latestOf?.(file), asked };
-  };
+    return { rows, asked, reading };
+  }
 
-  it('are what the org holds of those changed since, in the slice the run stopped in', async () => {
-    const typed = { Id: idOf(2), Phone: 'typed' };
-    expect((await of(true, true, [typed])).rows).toEqual([file[0], typed]);
+  it('are what the org holds of those changed since, asked a page of the file at a time', async () => {
+    const typed = [2, 5].map((n) => ({ Id: idOf(n), Phone: 'typed' }));
+    const { rows, asked, reading } = maskedFrom({}, [typed[0]], [typed[1]]);
+    expect(await all(rows)).toEqual([
+      [...rowsOf(1), typed[0]],
+      rowsOf(3, 4),
+      [typed[1], ...rowsOf(6)],
+    ]);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain(`Id > '${idOf(0)}'`);
+    expect(asked[0]).toContain(`Id <= '${idOf(4)}' AND LastModifiedDate >= 2026-12-01T09:00:00Z`);
+    expect(asked[1]).toContain(`Id > '${idOf(4)}'`);
+    expect(asked[1]).toContain(`Id <= '${idOf(6)}'`);
+    // No more rows than the file holds of the page: an org slow to read gives them all the same.
+    expect(asked.map((soql) => / LIMIT (\d+)$/.exec(soql)?.[1])).toEqual(['4', '2']);
+    expect(reading).toHaveBeenCalledTimes(2);
   });
 
-  it('are the file’s in any other, nothing asked, and none when the run may not ask', async () => {
-    const other = await of(false, false);
-    expect(other.rows).toBe(file);
-    expect(other.asked).toEqual([]);
-    expect((await of(true, false)).rows).toBeUndefined();
+  it('are asked in one read when every record of a page changed, and in more past what one holds', async () => {
+    const whole = maskedFrom({ pageSize: 6 }, rowsOf(1, 2, 3, 4, 5, 6));
+    await all(whole.rows);
+    expect(whole.asked).toHaveLength(1);
+    // Six more were created in the range since.
+    const made = Array.from({ length: 6 }, (_, i) => ({ Id: `${idOf(2).slice(0, 14)}${i}AAA` }));
+    const more = maskedFrom({ pageSize: 6 }, made, [{ Id: idOf(5), Phone: 'typed' }]);
+    expect((await all(more.rows)).at(-1)?.[0]).toMatchObject({ Phone: 'typed' });
+    expect(more.asked[1]).toContain(`Id > '${made[5].Id}'`);
+  });
+
+  it('are those past the record the run stopped at, and refused when the file holds it no more', async () => {
+    const { rows, asked } = maskedFrom({ position: idOf(3) });
+    expect(await all(rows)).toEqual([rowsOf(4), rowsOf(5, 6)]);
+    expect(asked[0]).toContain(`Id > '${idOf(3)}'`);
+    await expect(all(maskedFrom({ position: idOf(9) }).rows)).rejects.toThrow(
+      'The snapshot of slice 2 of Contact no longer holds the row the run stopped at',
+    );
+  });
+
+  it('stop where the run may ask no more, with nothing asked', async () => {
+    const { rows, asked } = maskedFrom({ may: () => false });
+    expect(await all(rows)).toEqual([undefined]);
+    expect(asked).toEqual([]);
+  });
+
+  it('come before what a file short of some throws', async () => {
+    const { rows } = maskedFrom({ broken: true });
+    const given: unknown[] = [];
+    await expect(
+      (async () => {
+        for await (const batch of rows) given.push(batch);
+      })(),
+    ).rejects.toThrow('a row did not come');
+    expect(given).toHaveLength(3);
+  });
+
+  it('are asked by the date the object has, and all of them when it has none', async () => {
+    const named = (...names: string[]) => lastChangeField(names.map((name) => ({ name })));
+    expect(named('SystemModstamp', 'LastModifiedDate')).toBe('LastModifiedDate');
+    expect(named('SystemModstamp')).toBe('SystemModstamp');
+    expect(named('Id')).toBeUndefined();
+    const { rows, asked } = maskedFrom({ changedAt: undefined });
+    await all(rows);
+    expect(asked[0]).toContain(`Id <= '${idOf(4)}'`);
+    expect(asked[0]).not.toContain(' >= ');
   });
 });
 

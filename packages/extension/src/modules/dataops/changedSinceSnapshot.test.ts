@@ -37,10 +37,8 @@ function tallyOf(objectApiName = 'Contact'): MaskingTally {
 
 const RESUMED: ResumedMasking = {
   stoppedAt: new Date(STOPPED).toISOString(),
-  startedAt: STARTED,
   rebuilt: false,
   maskedByAnother: () => false,
-  aheadMs: async () => 0,
 };
 
 /** The snapshot's rows of three contacts, Phone and LastName masked. */
@@ -61,6 +59,8 @@ async function comparing(
     automated: false,
     lastChanges,
     runUser: async () => RUN_USER,
+    startedAt: STARTED,
+    aheadMs: async () => 0,
     ...run,
   });
   const read = await changes.of('s-1', 'Contact', () => ['LastName', 'Phone', 'Fax'], ids, whole);
@@ -148,16 +148,19 @@ describe('the records of a snapshot that hold something else when they are maske
     expect(kept).toEqual([{ Id: idOf(2), [as]: { LastName: 'Last2', Phone: '+1 22' } }]);
   });
 
-  it('in a run that carries none on, are the run’s own by its user, and no one’s when the org does not say', async () => {
-    for (const last of [{ by: RUN_USER, at: STOPPED }, undefined]) {
-      const { changes, kept, tally } = await comparing({ automated: true, last });
-      await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }]);
-      expect(kept).toEqual([]);
-      expect(tally).not.toHaveProperty('changedSince');
-    }
+  it.each([
+    ['by its user before it wrote', { by: RUN_USER, at: STARTED - 60_000 }, 'now'],
+    ['by its user as it writes', { by: RUN_USER, at: STARTED + 5_000 }, 'unsure'],
+    ['by someone else as it writes', { by: COLLEAGUE, at: STARTED + 5_000 }, 'now'],
+    ['by whom the org does not say', undefined, 'unsure'],
+  ] as const)('in a run that carries none on, changed %s', async (_who, last, as) => {
+    const { changes, kept, tally } = await comparing({ automated: true, ...(last && { last }) });
+    await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }]);
+    expect(kept).toEqual([{ Id: idOf(2), [as]: { LastName: 'Last2', Phone: '+1 22' } }]);
+    expect(tally).toMatchObject({ [as === 'now' ? 'changedSince' : 'changedUnsure']: 1 });
   });
 
-  it('are in doubt when another masking of them ran since, and the run’s own when it reads what it masked again', async () => {
+  it('are in doubt when another masking of them ran since, or when the run reads what it masked again', async () => {
     const last = { by: RUN_USER, at: at('2026-12-01T11:00:00Z') };
     const other = await comparing({ resumed: { ...RESUMED, maskedByAnother: () => true }, last });
     await other.changes.keep(other.tally, [{ ...SNAPSHOT[1], Phone: '***2' }]);
@@ -165,7 +168,8 @@ describe('the records of a snapshot that hold something else when they are maske
 
     const again = await comparing({ resumed: { ...RESUMED, rebuilt: true }, last });
     await again.changes.keep(again.tally, [{ ...SNAPSHOT[1], Phone: '***2' }]);
-    expect(again.kept).toEqual([]);
+    expect(again.kept).toMatchObject([{ unsure: { Phone: '***2' } }]);
+    expect(again.lastChanges).not.toHaveBeenCalled();
   });
 
   it('are not to be written over when their values could not be kept', async () => {

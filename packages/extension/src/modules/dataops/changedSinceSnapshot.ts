@@ -17,8 +17,9 @@
  * contacts, signed by the user the run writes as: given back, that would put
  * a made-up number in place of a real one. A change by another person is
  * theirs; one by the run's own user is taken for typed when nothing runs in
- * the org, or when it is dated while no run of the masking was writing.
- * Otherwise it is in doubt: kept and said, and the first value is given back.
+ * the org, or when it is dated while no run of the masking was writing: before
+ * its first write, or between two of its runs. Otherwise it is in doubt: kept
+ * and said, and the first value is given back.
  */
 
 import type { ForgeTargetAutomation } from '@sandforge/shared';
@@ -52,8 +53,6 @@ export interface LastChangeOf {
 export interface ResumedMasking {
   /** When the run it carries on stopped, by this machine's clock. */
   stoppedAt?: string;
-  /** When this one began, by this machine's clock. */
-  startedAt: number;
   /**
    * Whether where the run stopped is not known, so that this one reads the
    * records it masked again: what they hold is that run's.
@@ -61,8 +60,6 @@ export interface ResumedMasking {
   rebuilt: boolean;
   /** Whether another masking of the object was run from this machine since the snapshot was read. */
   maskedByAnother: (objectApiName: string) => boolean;
-  /** How far the org's clock is ahead of this machine's. */
-  aheadMs: () => Promise<number>;
 }
 
 /** What {@link ChangedSinceSnapshot} is given of a run. */
@@ -80,6 +77,10 @@ export interface ChangesOfARun {
   ) => Promise<ReadonlyMap<string, LastChangeOf> | undefined>;
   /** The user the run writes as; undefined when the org does not say. */
   runUser: () => Promise<string | undefined>;
+  /** When it began to write, by this machine's clock: its snapshot was read before, or, of slices, the first. */
+  startedAt: number;
+  /** How far the org's clock is ahead of this machine's. */
+  aheadMs: () => Promise<number>;
   /** Of a resume alone. */
   resumed?: ResumedMasking;
 }
@@ -87,8 +88,8 @@ export interface ChangesOfARun {
 /** How long after a run stopped what its writes started may still write: the org's asynchronous work. */
 const STILL_RUNNING_MS = 60_000;
 
-/** Whose a change is: typed by someone, the masking's own, or not to be told. */
-type Whose = 'typed' | 'own' | 'unsure';
+/** Whose a change is: typed by someone, or not to be told. */
+type Whose = 'typed' | 'unsure';
 
 /** A row that holds something else than the snapshot does. */
 interface Changed {
@@ -212,10 +213,10 @@ export class ChangedSinceSnapshot {
     const changed = rows.flatMap((row) => this.changeOf(row, sentOf.get(idKey(String(row.Id)))));
     const whose = await this.whose(changed.filter(({ fields }) => fields.length > 0));
     const lines = changed.flatMap(({ row, fields, sent: own }): SinceLine[] => {
-      const by = fields.length > 0 ? whose(row) : 'own';
-      const values = Object.fromEntries(fields.map((field) => [field, row[field] ?? null]));
       const left = Object.keys(own).length > 0 ? { sent: own } : {};
-      if (by === 'own') return 'sent' in left ? [{ Id: String(row.Id), ...left }] : [];
+      if (fields.length === 0) return 'sent' in left ? [{ Id: String(row.Id), ...left }] : [];
+      const by = whose(row);
+      const values = Object.fromEntries(fields.map((field) => [field, row[field] ?? null]));
       this.counted[by].add(idKey(String(row.Id)));
       return [
         { Id: String(row.Id), ...(by === 'typed' ? { now: values } : { unsure: values }), ...left },
@@ -296,21 +297,17 @@ export class ChangedSinceSnapshot {
       return (row) => (untold.has(row) ? 'unsure' : 'typed');
     }
     const ids = changed.map(({ row }) => String(row.Id));
-    const read = await this.run.lastChanges(objectApiName, ids);
+    // Of a run that reads again what it masked, what a record holds may be its own, whoever changed it.
+    const read = resumed?.rebuilt ? undefined : await this.run.lastChanges(objectApiName, ids);
     const user = read && (await this.run.runUser());
-    // A run that ends as it began leaves what it cannot tell as the snapshot has it, as it did.
-    const notTold: Whose = resumed ? 'unsure' : 'own';
-    if (!read || user === undefined) return () => notTold;
-    const pause = resumed && (await pauseOf(resumed));
+    if (!read || user === undefined) return () => 'unsure';
+    const quiet = await quietOf(this.run);
     return (row) => {
       const last = read.get(idKey(String(row.Id)));
-      if (!last) return notTold;
-      if (last.by !== undefined && !last.platform && idKey(last.by) !== idKey(user)) {
-        return resumed?.rebuilt || untold.has(row) ? 'unsure' : 'typed';
-      }
-      if (!resumed || resumed.rebuilt) return 'own';
-      const between = pause !== undefined && last.at > pause.from && last.at < pause.to;
-      return between && !elsewhere && !untold.has(row) ? 'typed' : 'unsure';
+      if (!last || untold.has(row)) return 'unsure';
+      if (last.by !== undefined && !last.platform && idKey(last.by) !== idKey(user)) return 'typed';
+      const between = quiet !== undefined && last.at > quiet.from && last.at < quiet.to;
+      return between && !elsewhere ? 'typed' : 'unsure';
     };
   }
 
@@ -347,14 +344,14 @@ export class ChangedSinceSnapshot {
   }
 }
 
-/** While no run of the masking wrote, on the org's clock: from when the last one stopped to when this began. */
-async function pauseOf({
-  stoppedAt,
+/** While no run of the masking wrote, on the org's clock: from when the last one stopped, if one did, to when this began. */
+async function quietOf({
   startedAt,
   aheadMs,
-}: ResumedMasking): Promise<{ from: number; to: number } | undefined> {
-  const stopped = Date.parse(stoppedAt ?? '');
-  if (!Number.isFinite(stopped)) return undefined;
+  resumed,
+}: ChangesOfARun): Promise<{ from: number; to: number } | undefined> {
+  const stopped = resumed ? Date.parse(resumed.stoppedAt ?? '') : Number.NEGATIVE_INFINITY;
+  if (Number.isNaN(stopped)) return undefined;
   const ahead = await aheadMs();
   // The org dates a record to the second: one of this run's first could read as just before it.
   return { from: stopped + ahead + STILL_RUNNING_MS, to: startedAt + ahead - 1_000 };

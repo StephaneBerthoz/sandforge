@@ -406,8 +406,108 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
     expect(await resumed()).toMatchObject({ status: 'success', objects: [{ changedSince: 1 }] });
   });
 
+  describe('while a masking writes', () => {
+    const FIRST = 'Call Ottoline Vance back on Monday';
+    const REWRITTEN = 'Ottoline Vance agreed, see her on Tuesday';
+
+    /** Three contacts, the second with a text to redact, which someone changes as the first update leaves. */
+    function changedOnTheWay(values: Record<string, unknown>, by = COLLEAGUE): SlicedOrg {
+      new AnonymizationTemplateStore(config).save({
+        ...{ id: 'tpl-notes', name: 'Notes', description: '', complianceFramework: 'custom' },
+        rules: [
+          { fieldPattern: 'Contact.Description', ruleType: 'redact', description: '', config: {} },
+          { fieldPattern: 'Contact.FirstName', ruleType: 'fake', description: '', config: {} },
+          { fieldPattern: 'Contact.LastName', ruleType: 'fake', description: '', config: {} },
+          {
+            fieldPattern: 'Contact.Phone',
+            ruleType: 'mask',
+            description: '',
+            config: { maskKeepLast: 2 },
+          },
+        ],
+        saved: true,
+        createdAt: '2026-11-01T10:00:00.000Z',
+      });
+      const rows = [1, 2, 3].map((n) => ({ ...contact(n), Description: null as string | null }));
+      Object.assign(rows[1], { FirstName: 'Ottoline', LastName: 'Vance', Description: FIRST });
+      const fields = [...FIELDS, 'Description'];
+      const org = new SlicedOrg(rows, {
+        ...{ fields, types: { Description: 'textarea' }, runUser: RUN_USER },
+      });
+      const { connection } = org;
+      const send = connection.request as (call: { url: string }) => Promise<unknown>;
+      let gone = false;
+      connection.request = async (call: { url: string }) => {
+        if (!gone && call.url.endsWith('/composite/sobjects')) {
+          gone = true;
+          types(org, 2, values, by);
+        }
+        return send(call);
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
+      return org;
+    }
+
+    const NOTES = { ...MASK, templateId: 'tpl-notes' };
+
+    it.each([
+      ['whole objects', {}, 'run-1-snapshot'],
+      ['slices', { slices: true }, 'run-1'],
+    ])(
+      'gives back the text someone rewrote on the way, of a masking in %s, and says one changed',
+      async (_how, more, back) => {
+        const org = changedOnTheWay({ Description: REWRITTEN });
+        const masked = await processOver().send(
+          'dataops:anonymize',
+          { ...NOTES, ...more },
+          'run-1',
+        );
+        expect(masked).toMatchObject({ status: 'success', objects: [{ changedSince: 1 }] });
+        expect(masked.message).toContain('1 record(s) had changed since');
+        expect(org.row(idOf(2))?.Description).toMatch(/ agreed, see her on Tuesday$/);
+        expect(org.row(idOf(2))?.Description).not.toContain('Vance');
+
+        const given = await restored(back);
+        expect(org.row(idOf(2))).toMatchObject({
+          ...{ Description: REWRITTEN, Phone: '+33 1 00 00 02' },
+        });
+        expect(given).toMatchObject({ status: 'success', changedSince: { latest: 1 } });
+      },
+    );
+
+    it('keeps it in doubt, and says so, when the org may have written it for the user of the run', async () => {
+      runs = automation(true);
+      const org = changedOnTheWay({ Description: REWRITTEN }, RUN_USER);
+      const masked = await processOver().send('dataops:anonymize', NOTES, 'run-1');
+      expect(masked).toMatchObject({ status: 'success', objects: [{ changedUnsure: 1 }] });
+      expect(masked.message).toContain('nothing tells whether someone typed them');
+
+      const given = await restored();
+      expect(given).toMatchObject({ changedSince: { latest: 0, unsure: 1 } });
+      expect(org.row(idOf(2))?.Description).toBe(FIRST);
+    });
+  });
+
   describe('of a masking in slices', () => {
     const SLICES = { ...MASK, slices: true };
+
+    it('gives back what was typed on a record of the slice while the ones before it were masked', async () => {
+      let typed = false;
+      const org: SlicedOrg = orgOf(2_050, {
+        afterUpdate: () => {
+          if (!typed) types(org, 2_040, TYPED, COLLEAGUE);
+          typed = true;
+        },
+      });
+      const masked = await processOver().send('dataops:anonymize', SLICES, 'run-1');
+      expect(masked).toMatchObject({
+        ...{ status: 'success', objects: [{ processed: 2_050, changedSince: 1 }] },
+      });
+      expect(org.row(idOf(2_040))?.Phone).not.toBe(TYPED.Phone);
+
+      expect(await restored('run-1')).toMatchObject({ changedSince: { latest: 1 } });
+      expect(org.row(idOf(2_040))).toMatchObject({ ...TYPED, FirstName: 'First2040' });
+    });
 
     it('gives back what was typed on the records it left: past where it stopped, refused, in a field empty then', async () => {
       const org = orgOf(450, losing(2));

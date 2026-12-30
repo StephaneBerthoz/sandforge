@@ -23,13 +23,17 @@ describe('slicePlan', () => {
     expect(slicesFor(0, 1000)).toBe(1);
   });
 
-  it('counts a slice as its pages, the clock, its updates and its duplicate reads', () => {
-    expect(sliceRequests(1000, 2000, { masking: true })).toBe(1 + 1 + 5);
-    expect(sliceRequests(1000, 500, { masking: true, duplicateRule: true })).toBe(2 + 1 + 5 + 3);
+  it('counts a slice as its pages, the clock, what changed since each, its updates and its duplicate reads', () => {
+    expect(sliceRequests(1000, 2000, { masking: true })).toBe(1 + 1 + 1 + 5);
+    expect(sliceRequests(1000, 500, { masking: true, duplicateRule: true })).toBe(
+      2 + 1 + 2 + 5 + 3,
+    );
     expect(sliceRequests(1000, 2000, { masking: false })).toBe(2);
     // With the lookups and the people of its texts, read for each batch it writes.
-    expect(sliceRequests(1000, 2000, { masking: true, peopleReads: 3 })).toBe(1 + 1 + 5 + 5 * 3);
-    expect(sliceRequests(150, 2000, { masking: true, peopleReads: 2 })).toBe(1 + 1 + 1 + 2);
+    expect(sliceRequests(1000, 2000, { masking: true, peopleReads: 3 })).toBe(
+      1 + 1 + 1 + 5 + 5 * 3,
+    );
+    expect(sliceRequests(150, 2000, { masking: true, peopleReads: 2 })).toBe(1 + 1 + 1 + 1 + 2);
   });
 
   it('plans a masking run: slices, requests in parts, no Bulk batch, the disk and the time', () => {
@@ -45,9 +49,9 @@ describe('slicePlan', () => {
     expect(plan.parts.snapshots).toBe(3 + 1 + 1);
     expect(plan.parts.updates).toBe(Math.ceil(3002 / 200));
     // The count before, the clock before each slice and before the read that finds the end, the
-    // two counts of rows created meanwhile, and the two pages all of them would fill; of the run,
-    // the org's clock and its id.
-    expect(plan.parts.reads).toBe(1 + 4 + 1 + 2 + 2 + 2);
+    // two counts of rows created meanwhile, the two pages all of them would fill, and what changed
+    // since each slice's page; of the run, the org's clock and its id.
+    expect(plan.parts.reads).toBe(1 + 4 + 1 + 2 + 2 + 4 + 2);
     expect(plan.requests).toBe(plan.parts.snapshots + plan.parts.updates + plan.parts.reads);
     expect(plan.diskBytes).toBe(3002 * (48 + 64 * 8));
     expect(plan.seconds).toBeGreaterThan(0);
@@ -61,7 +65,7 @@ describe('slicePlan', () => {
 
     // Three slices each, of a hundred records or less: one update a slice.
     expect(plan.parts.updates).toBe(3 + 3);
-    const each = 1 + 3 + 1 + 2 + 1;
+    const each = 1 + 3 + 1 + 2 + 1 + 3;
     expect(plan.parts.reads).toBe(each + 3 * 3 + each + 2);
     expect(planSlices([cases], 100, 2000, 'backup').parts.reads).toBe(3 + 2);
   });
@@ -107,7 +111,7 @@ describe('slicePlan', () => {
     );
     expect(firstSliceRequests([{ rows: 0, ended: true }, contacts], run)).toBe(2 + slice);
     // A slice of what is left, when less than a slice is.
-    expect(firstSliceRequests([{ rows: 10 }], { ...run, resumes: true })).toBe(1 + 1 + 1);
+    expect(firstSliceRequests([{ rows: 10 }], { ...run, resumes: true })).toBe(1 + 1 + 1 + 1);
   });
 
   it('reaches the last check of a set with no slice left', () => {

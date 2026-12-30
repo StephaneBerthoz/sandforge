@@ -578,11 +578,14 @@ mask:
   either
 - **What someone writes while it runs.** A text to redact that someone rewrites
   between the run's read of it and its write is not lost: the org refuses that
-  write, and the run reads the text again and redacts what it says now, in
-  slices, and resumed, too. It takes one request for the org's clock, and, for
-  the rows someone changed, a read and an update more of each call. Every other
-  method replaces the value whatever the field holds: one typed in that moment
-  is masked with the rest, as asked
+  write, and the run reads the text again, keeps it with the backup, and
+  redacts what it says now, in slices, and resumed, too; **Restore…** gives
+  that text back, not the one before it, and both results say so (below). It
+  takes one request for the org's clock, and, for the rows someone changed, a
+  read and an update more of each call. Every other method replaces the value
+  whatever the field holds: one typed in the seconds between the run's read of
+  a page, 2,000 records in a sandbox, and its write is masked with the rest, as
+  asked, and is not kept
 - **What someone typed since the backup.** Between a masking that stopped and
   its resume, hours or days go by, and people correct records the run had still
   to mask. Before it writes over a record, the run compares it with its backup:
@@ -593,8 +596,8 @@ mask:
   record the org had refused, one of a call whose answer never came, one put
   back since, one past where the run stopped, and in slices. A run that never
   stopped keeps so, too, what is typed between its backup and its read of the
-  page; one in slices does not: it masks each slice from a backup read just
-  before, and what is typed on a record in between goes with the mask. What the
+  page; one in slices asks the org, before each page of a slice, for the
+  records changed since that slice was backed up. What the
   run had sent itself is told apart, and never kept as typed.
   Where the org runs a flow, a trigger, a process or a workflow rule, one can
   write a masked value on another record under the user the run writes as: a
@@ -1832,7 +1835,8 @@ a masking run keeps first. An object holding more is masked in slices: up to
 that many records each, consecutive by `Id`, each backed up just before it is
 masked, and masked from that backup's file rather than from a fresh read of
 the org, so that a record created after its slice was backed up is never
-masked without a copy. The slices of a run make a set, which Restore puts back
+masked without a copy. What someone changed on its records in between is read
+from the org, a page before they are masked, and kept with the backup. The slices of a run make a set, which Restore puts back
 whole or a slice at a time. The run writes over REST, 200 records a call, and
 sends no Bulk API batch.
 
@@ -1842,7 +1846,8 @@ sends no Bulk API batch.
   holds more records than one backup does, the check adds an **In slices**
   column, each object's slices, and what the run would take:
   its requests -- the backups' pages and the org's clock before each slice,
-  the updates, the reads of whom the texts of each update are about, where
+  the updates, before each page of 2,000 records the read of those changed
+  since the backup, the reads of whom the texts of each update are about, where
   the run masks people's names too, the reads of what an active duplicate rule
   wrote after each slice, and the counts of records before and after -- against what
   the org has left today, unless that could not be read, said to fit, to
@@ -1877,7 +1882,9 @@ sends no Bulk API batch.
   requests, the rest being its integrations', and that the disk has room for
   it; reads the org's clock; backs the slice up, page after page as a backup
   reads;
-  then masks its records from that backup, 200 a call. The progress says the
+  then masks its records from that backup, 200 a call, asking the org before
+  each page of them which changed since: the values these hold now are kept
+  with the backup, then masked. The progress says the
   slice and its step: _Backing up Contact, slice 2 of about 4_, then _Masking
   Contact, slice 2 of about 4, records: 412,000 of 1,000,000_. The slices'
   backups are not listed one by one in the activity feed or in Live
@@ -1945,8 +1952,7 @@ sends no Bulk API batch.
   them; the records the org refused, which each slice keeps beside its
   backup, however many, and those put back since a slice masked them; the
   rest of the slice it stopped in, from its
-  backup's file past the last record it handled, read again first for the
-  records someone changed since; then the records created
+  backup's file past the last record it handled; then the records created
   late and the slices it did not reach, each slice backed up first. A run
   whose template's rules changed since cannot be resumed, nor one a slice of
   which it still writes lost its backup's file, or part of it: the tab says

@@ -5,9 +5,8 @@
  * Every masking method but one writes a value of its own over whatever the
  * field holds: that is what is asked, of a value typed a moment before too.
  * `redact` alone writes the text it read, less what it found in it. Written
- * over a text someone has reworked since — in the seconds a page of 2,000
- * records takes, in the hours a run in slices masks from its snapshots, in
- * the days before a masking is resumed —, it took their work back.
+ * over a text someone has reworked since, in the seconds a page of 2,000
+ * records takes, it took their work back.
  *
  * So an update that holds such a text is held to the read the text comes from
  * (`updateUnlessChanged`): the org refuses a record changed since, alone, and
@@ -81,8 +80,8 @@ const STOPPED_BEFORE =
 export class MaskedTexts {
   /** The fields whose text goes back without what it held of people. */
   private readonly texts: ReadonlySet<string>;
-  /** When the rows about to be written were read: by this machine's measure of time, or on the org's clock. */
-  private read: { began: number } | { from: string | undefined } = { from: undefined };
+  /** When the read of the rows about to be written began, by this machine's measure of time. */
+  private read: number | undefined;
   /** The records whose texts were written in a call of their own, and whose other values the org did not take since. */
   private readonly textsAlone = new Set<string>();
 
@@ -116,16 +115,7 @@ export class MaskedTexts {
 
   /** A read of rows begins: those written from now on are its. */
   reading(): void {
-    this.read = { began: monotonicNow() };
-  }
-
-  /**
-   * The rows written from now on are of a snapshot whose read began once the
-   * org's clock said `from`; undefined when nothing says: they are then read
-   * again before each write.
-   */
-  readAt(from: string | undefined): void {
-    this.read = { from };
+    this.read = monotonicNow();
   }
 
   /**
@@ -184,11 +174,8 @@ export class MaskedTexts {
 
   /** The date an update of the rows read last is held to; undefined when nothing tells when they were. */
   private async since(): Promise<number | undefined> {
-    const at =
-      'began' in this.read
-        ? await this.deps.clock.at(this.read.began)
-        : Date.parse(this.read.from ?? '');
-    return at === undefined || !Number.isFinite(at) ? undefined : secondOf(at) - ORG_SECOND_MS;
+    const at = this.read === undefined ? undefined : await this.deps.clock.at(this.read);
+    return at === undefined ? undefined : secondOf(at) - ORG_SECOND_MS;
   }
 
   /** Read `rows` again, and make of each what the run writes over what it holds now. */
