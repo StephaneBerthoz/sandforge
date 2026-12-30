@@ -204,10 +204,6 @@ describe('i18n', () => {
       'org.sandbox',
       'org.scratch',
       'org.developer',
-      'org.tier_critical',
-      'org.tier_high',
-      'org.tier_medium',
-      'org.tier_low',
     ];
 
     for (const key of orgKeys) {

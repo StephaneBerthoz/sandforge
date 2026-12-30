@@ -4,6 +4,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { OrgSafetyTier, orgDisplayName } from '@sandforge/shared';
 import { cn } from '../../../theme';
 import { SeedInsteadHint } from '../../../components/ui/SeedInsteadHint';
+import { orgTypeLabel } from '../../../utils/orgFormatters';
 
 /** Step1Connect component props. */
 export interface Step1ConnectProps {
@@ -103,9 +104,9 @@ export const Step1Connect: React.FC<Step1ConnectProps> = ({
                 </span>
                 <span className="text-xs text-text-primary truncate">{org.instanceUrl}</span>
               </div>
-              {org.safetyTier && (
-                <span className="ml-auto text-xs text-text-primary">{org.safetyTier}</span>
-              )}
+              <span className="ml-auto text-xs text-text-primary shrink-0">
+                {orgTypeLabel(org, t)}
+              </span>
             </button>
           );
         })}

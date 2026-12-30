@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '../../../i18n';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAppStore } from '../../../stores/useAppStore';
@@ -108,6 +108,25 @@ describe('Step1_Connect', () => {
     expect(screen.getByTestId('source-org-org-1').textContent).toContain(
       'Connection status: Connected',
     );
+  });
+
+  it('says what each org is, as the org badges do, and no word of its own colour scale', () => {
+    // Each card ended with "low", alone, in English in every language.
+    render(
+      <Step1Connect
+        orgs={[
+          { ...mockOrgs[0], sandboxType: 'Full' },
+          { ...mockOrgs[1], orgType: 'Production', safetyTier: OrgSafetyTier.CRITICAL },
+        ]}
+        sourceOrgId=""
+        targetOrgId=""
+        onSourceSelect={vi.fn()}
+        onTargetSelect={vi.fn()}
+      />,
+    );
+    expect(within(screen.getByTestId('source-org-org-1')).getByText('FULL')).toBeDefined();
+    expect(within(screen.getByTestId('source-org-org-2')).getByText('PROD')).toBeDefined();
+    expect(screen.getByTestId('step1-connect').textContent).not.toMatch(/low|critical/i);
   });
 
   it('should render without crashing', () => {
