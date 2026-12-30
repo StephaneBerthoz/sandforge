@@ -105,7 +105,7 @@ export class WordsAsWritten {
   private readonly start: string;
 
   /** Whether it is of two words or more: "Jean-Pierre" and "12 rue Haute" are. */
-  private readonly several: boolean;
+  readonly several: boolean;
 
   private pattern: RegExp | undefined;
 

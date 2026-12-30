@@ -93,6 +93,12 @@ import {
 import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
+import {
+  linesOverTags,
+  withWordsOverTags,
+  type LastBeginning,
+  type LineOverTags,
+} from './wordsOverTags.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -219,6 +225,8 @@ export interface NamesAround {
    * space between two; absent, those {@link foundIn} finds there with both of their names.
    */
   inALink?: (words: string) => NameFound[];
+  /** Where the last word of some that a name may begin with starts, for one a tag cuts after them; absent, any may. */
+  lastBeginning?: LastBeginning;
   /**
    * What a login becomes where it is made of the names of someone the run
    * copies, "zquorvath"; undefined for any other.
@@ -1741,6 +1749,50 @@ interface CutAtItsTags {
   tags: ReadonlyArray<{ index: number; found: string }>;
   behinds: readonly string[];
   forms: OtherForms;
+  /** What its lines read without the tags that may cut a name (`wordsOverTags.ts`). */
+  lines: readonly LineOverTags[];
+}
+
+/** The end of a number, of two digits or more, right before a tag. */
+const DIGITS_BEFORE = /(?:\d[ .-]*){2,}$/;
+
+/** Where a name of the run, a value or a phone of the record may begin in the words before a tag, and go on after it. */
+function lastBeginningOf({ names, phones, words: values }: Known): LastBeginning {
+  const several = values.filter(({ words }) => words.several);
+  return (words) => {
+    // Any place will do in words an entity writes: they are read whole.
+    const { text } = words.includes('&') ? readable(words, true) : { text: words };
+    const last = names ? (names.lastBeginning?.(text) ?? 0) : -1;
+    if (last >= 0) return Math.min(last, words.length - 1);
+    if (several.length > 0) {
+      const plain = withoutAccents(text);
+      if (several.some((value) => value.words.mayStandIn(plain))) return words.length - 1;
+    }
+    const digits = phones.size === 0 ? undefined : DIGITS_BEFORE.exec(text)?.[0];
+    if (digits === undefined) return -1;
+    const isTheirs = [...phones].some(([key, { prefix }]) =>
+      `${prefix}${key}`.includes(digitsOf(digits)),
+    );
+    return isTheirs ? words.length - 1 : -1;
+  };
+}
+
+/** What a line of a rich text becomes, of what it reads over its tags: no number two of them make. */
+function changesOverTags(
+  line: LineOverTags,
+  known: Known,
+  digest: (input: string) => string,
+): Change[] {
+  known.ahead = lineBefore(readable(line.ahead, known.encoded).text);
+  known.behind = readable(line.behind, known.encoded).text;
+  const found = changesInPlain(line.text, known, digest);
+  known.ahead = '';
+  known.behind = '';
+  const phones = new Set([...known.phones.values()].map(({ replacement }) => replacement));
+  return found.filter(
+    ({ start, end, replacement }) =>
+      /\p{L}/u.test(line.text.slice(start, end)) || phones.has(replacement),
+  );
 }
 
 function cutAtItsTags(text: string, known: Known): CutAtItsTags {
@@ -1752,12 +1804,15 @@ function cutAtItsTags(text: string, known: Known): CutAtItsTags {
     tags,
     behinds: known.names ? behindEach(text, tags, known.encoded) : [],
     forms: formsOf(text, known.emails, known.encoded),
+    lines: known.encoded
+      ? linesOverTags(text, tags, (tag) => WITHIN_A_LINE.test(tag), lastBeginningOf(known))
+      : [],
   };
 }
 
 /** What a rich text becomes, each part between two tags by itself, and what its tags say. */
 function changesInRich(
-  { text, tags, behinds, forms }: CutAtItsTags,
+  { text, tags, behinds, forms, lines }: CutAtItsTags,
   known: Known,
   digest: (input: string) => string,
 ): Change[] {
@@ -1784,7 +1839,12 @@ function changesInRich(
     changes.push(change);
   }
   known.ahead = '';
-  return changes;
+  if (lines.length === 0) return changes;
+  return withWordsOverTags(
+    text,
+    changes,
+    lines.map((line) => ({ line, found: changesOverTags(line, known, digest) })),
+  );
 }
 
 /**

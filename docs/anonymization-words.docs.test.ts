@@ -556,7 +556,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   it.each([
     ['the first name alone of someone the record is not about', 'Call Marie'],
     ['the last name alone of someone the record is not about', 'J. Dupont'],
-    ['a name cut by markup', '<b>Marie</b> Dupont'],
+    ['a name in two cells of a rich text', '<td>Marie</td><td>Dupont</td>'],
     ['a name hyphens join in a file name', 'CV-Marie-Dupont.pdf'],
     ['a name a link splits by another answer', '?first=Marie&city=Lyon&last=Dupont'],
     ['a name spelled letter by letter', 'D U P O N T'],
@@ -573,6 +573,12 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   ])('leaves %s, in a text of either length: %s', (_what, example) => {
     expect(guide).toContain(example);
     expect(written(example)).toEqual({ oneLine: example, long: example });
+  });
+
+  it('replaces a name a tag cuts within a line of a rich text, and keeps the tag', () => {
+    const example = '<b>Marie</b> Dupont';
+    expect(guide).toContain(`\`${example}\``);
+    expect(written(example).long).toBe('<b>Alex</b> Ashbury');
   });
 
   it.each([

@@ -124,6 +124,9 @@ export const RUN_NAMES_MOST = 200_000;
 /** A word of a name or of a text; or an apostrophe a rich text writes as an entity. */
 const PIECE = /&(?:#39|#x27|#8217|apos|rsquo);|[\p{L}\p{M}\p{N}]+/gu;
 
+/** The same in lower case, of a text in plain English. */
+const PLAIN_WORD = /[a-z0-9]+/g;
+
 /** The same in a text of Japanese, whose letters stand against latin ones: "Lindqvist様" is a name and what it is called by. */
 const JAPANESE = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々`;
 const PIECE_IN_JAPANESE = new RegExp(
@@ -961,6 +964,22 @@ export class RunNames {
         if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
         takenThen = this.taken;
         return this.read(text, apart, looked, named, ahead, behind, areTogether);
+      },
+      lastBeginning: (words) => {
+        if (this.kept === 0) return -1;
+        looked ??= this.lookedAround(about);
+        const { begins } = this.everywhere;
+        const theirs = looked.wrote?.begins;
+        // Words in plain English are read as they are, each a lookup away.
+        const lower = words.toLowerCase();
+        const isPlain = !/[\u0080-\uffff]/.test(lower);
+        const pieces = isPlain ? lower.matchAll(PLAIN_WORD) : words.matchAll(pieceOf(words));
+        let last = -1;
+        for (const { 0: word, index } of pieces) {
+          const read = isPlain ? word : folded(word);
+          if (begins.has(read) || theirs?.has(read)) last = index;
+        }
+        return last;
       },
       loginOf: (login) => this.loginOf(login, about),
     };

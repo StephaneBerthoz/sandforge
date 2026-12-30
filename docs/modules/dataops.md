@@ -1136,8 +1136,8 @@ mask:
     becomes `[REDACTED]`
   - in the body of a message kept in a text, in quoted-printable, `Z=C3=A9lie`,
     or in base64 after its `Content-Transfer-Encoding: base64`
-  - cut in two, by a hyphen at the end of a line, a soft hyphen or a zero-width
-    space
+  - cut in two, by a hyphen at the end of a line, a soft hyphen, a zero-width
+    space or a tag within a line, `Qu<b>orvath</b>`, every tag kept
   - run together, `ZelmirandeQuorvath`, but for a name of three letters or
     fewer and for two words of a sentence, "rosewater" where a contact is named
     Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`
