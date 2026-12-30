@@ -47,6 +47,7 @@ import { readKeys } from '../dataops/keysHolding.js';
 import type { RedactionOptions } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
+import { numberRoomOf } from '../forge/describeBounds.js';
 import { ForgeAnonymizer, type ForgeAnonymizeRequest } from '../forge/ForgeAnonymizer.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import {
@@ -140,6 +141,7 @@ export function fieldInfosOf(fields: readonly FieldDescribeResult[]): FieldInfo[
     ...(field.externalId ? { externalId: true } : {}),
     ...(field.unique ? { unique: true as const } : {}),
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+    ...numberRoomOf(field),
   }));
 }
 

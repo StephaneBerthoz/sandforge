@@ -9,6 +9,15 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
+import {
+  COMPUTED_NUMBERS,
+  isFictional,
+  LOOK_ALIKES,
+  numberField,
+  PERSONAL_NUMBERS,
+  PHONE_NUMBERS,
+  rowOf,
+} from '../src/test/numberFields.js';
 import { adaptDescribe, fieldInfosOf, main } from './sandforge-clone';
 
 /*
@@ -308,6 +317,51 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
         'the source org classifies as personal (Setup, Compliance Categorization) is anonymized, ' +
         'and --exclude Object.Field leaves one out of the copy',
     );
+  });
+
+  it('makes up the numbers of a person a Number field holds in the mode everything, names them, and leaves those that count or cost', async () => {
+    const fields = [...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS];
+    withOrgs([{ name: 'LastName' }, ...fields.map((field) => ({ ...field }))], {
+      LastName: 'Quenneville',
+      ...rowOf(fields),
+    });
+
+    expect(await run('--anonymize-everything', '--json')).toBeUndefined();
+
+    const [sent] = orgs.TGT.created;
+    for (const { name, value } of PERSONAL_NUMBERS) {
+      expect(typeof sent?.[name], name).toBe('number');
+      expect(sent?.[name], name).not.toBe(value);
+    }
+    for (const { name } of PHONE_NUMBERS) expect(isFictional(sent?.[name]), name).toBe(true);
+    expect(sent).toMatchObject(rowOf(LOOK_ALIKES));
+    for (const { name } of COMPUTED_NUMBERS) expect(sent, name).not.toHaveProperty(name);
+    const { anonymizedFields } = JSON.parse(stdout) as {
+      anonymizedFields?: Record<string, string[]>;
+    };
+    expect(new Set(anonymizedFields?.Contact)).toEqual(
+      new Set(['LastName', ...PERSONAL_NUMBERS.map((field) => field.name)]),
+    );
+    for (const { value } of PERSONAL_NUMBERS) expect(stdout).not.toContain(String(value));
+
+    // The mode standard replaces what it did.
+    orgs.TGT.created.length = 0;
+    expect(await run('--json')).toBeUndefined();
+    expect(orgs.TGT.created[0]).toMatchObject(rowOf(LOOK_ALIKES));
+    expect(orgs.TGT.created[0]).toMatchObject(rowOf(PHONE_NUMBERS));
+  });
+
+  it('writes a mobile the upsert finds its records by as read, and names it', async () => {
+    const mobile = numberField('Mobile__c', 33_612_345_678, { externalId: true, unique: true });
+    withOrgs([{ name: 'LastName' }, { ...mobile }], { LastName: 'Doe', Mobile__c: mobile.value });
+
+    expect(await run('--anonymize-everything', '--json')).toBeUndefined();
+
+    expect(orgs.TGT.upserted[0]).toMatchObject({
+      field: 'Mobile__c',
+      records: [{ Mobile__c: 33_612_345_678 }],
+    });
+    expect(JSON.parse(stdout)).toMatchObject({ keysAsRead: { Contact: ['Mobile__c'] } });
   });
 
   it('upserts a row whose External ID is the number 0 by that 0', async () => {

@@ -1,6 +1,7 @@
 import type { MutedAutomation } from '../utils/automation-mute.js';
 import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
 import type { ForgeRunGateStop } from '../utils/forge-run-gate.js';
+import type { NumberRoom } from '../utils/personal-numbers.js';
 import type {
   AnonymizationMethod,
   CurrencyReplaced,
@@ -663,8 +664,8 @@ export interface ForgeDecisionApplied {
   rows: number;
 }
 
-/** What a node keeps of a personal field beside its name. */
-export interface ForgePiiFieldFacts {
+/** What a node keeps of a personal field beside its name: of one of numbers, the digits it takes too. */
+export interface ForgePiiFieldFacts extends NumberRoom {
   /** The field's Salesforce type. */
   type: string;
   /** Set when the source requires the field: a run that would empty it makes a value up. */

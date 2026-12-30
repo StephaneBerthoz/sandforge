@@ -5,6 +5,7 @@ import type {
   ForgeGraph,
   ForgeGraphNode,
   ForgeGraphEdge,
+  NumberRoom,
   RunAnonymizationMode,
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
@@ -48,8 +49,8 @@ export interface ObjectDescribe {
   childRelationships: ChildRelationship[];
 }
 
-/** Describe result for a single field. */
-export interface FieldDescribe {
+/** Describe result for a single field, with the digits one of numbers takes. */
+export interface FieldDescribe extends NumberRoom {
   /** Field API name. */
   name: string;
   /** The field's label in the org, when the describe kept it. */

@@ -306,6 +306,29 @@ describe('ForgeNodeDetail', () => {
     expect(inLayoutOf(previewOf('HomePhone')[2], previewOf('HomePhone')[1])).toBe(true);
   });
 
+  it('says no phone held as a number neutralized, which only a text is, nor written as one', () => {
+    const node = makeNode({
+      piiFields: ['Phone', 'Mobile__c'],
+      piiFieldFacts: { Phone: { type: 'phone' }, Mobile__c: { type: 'double', precision: 18 } },
+      anonymizeFields: ['Mobile__c'],
+    });
+    const { rerender } = render(
+      <ForgeNodeDetail node={node} onToggleIncluded={vi.fn()} onToggleAnonymize={vi.fn()} />,
+    );
+    expect(previewOf('Phone')[2]).toBe('+33 6 39 98 12 34');
+    expect(screen.queryByTestId('anonymization-preview-Mobile__c')).toBeNull();
+
+    rerender(
+      <ForgeNodeDetail
+        node={node}
+        onToggleIncluded={vi.fn()}
+        onToggleAnonymize={vi.fn()}
+        anonymize
+      />,
+    );
+    expect(previewOf('Mobile__c')).toEqual(['Mobile__c', 'value', '***']);
+  });
+
   it('shows no preview of the fields the run writes as the source holds them', () => {
     render(
       <ForgeNodeDetail

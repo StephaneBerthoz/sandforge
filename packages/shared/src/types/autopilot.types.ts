@@ -938,6 +938,12 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
   readonly required?: true;
   /** Set when the org holds the field unique: a made-up name, drawn from a list, would be given twice. */
   readonly unique?: true;
+  /**
+   * Set on a field of numbers that holds a person's, a mobile or a social
+   * security number, in a run that anonymizes everything: it takes a made-up
+   * number, where any other number is emptied.
+   */
+  readonly personalNumber?: PersonalNumberRoom;
   /** Set when only the source org's classification of the field named it, not the detector. */
   readonly orgClassified?: true;
 }
@@ -955,6 +961,12 @@ export interface AnonymizationOverride {
 /** PII category classification */
 export type PIICategory = 'PII' | 'PHI' | 'PCI' | 'SENSITIVE' | 'NONE';
 
+/** What a field that holds a person's number takes. */
+export interface PersonalNumberRoom {
+  /** The most digits of it before its decimals; absent when the describe does not say. */
+  readonly digits?: number;
+}
+
 /** Detection result for a single field */
 export interface PIIFieldDetection {
   /** Object containing the field */
@@ -971,6 +983,8 @@ export interface PIIFieldDetection {
   readonly required?: true;
   /** Set when the org holds the field unique, by the describe. */
   readonly unique?: true;
+  /** Set on a field of numbers that holds a person's, in a run that anonymizes everything. */
+  readonly personalNumber?: PersonalNumberRoom;
   /** PII category detected */
   readonly piiCategory: PIICategory;
   /**

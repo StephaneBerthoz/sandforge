@@ -57,6 +57,11 @@ export const detectionMethodSchema = z.enum(['field_name', 'regex', 'content_sam
 
 // ─── Leaf Schemas ────────────────────────────────────────────────────────────
 
+/** Zod schema for PersonalNumberRoom */
+const personalNumberRoomSchema = z.object({
+  digits: z.number().int().positive().optional(),
+});
+
 /** Zod schema for PIIFieldDetection */
 export const piiFieldDetectionSchema = z.object({
   objectApiName: z.string().min(1),
@@ -66,6 +71,7 @@ export const piiFieldDetectionSchema = z.object({
   fieldLength: z.number().int().positive().optional(),
   required: z.literal(true).optional(),
   unique: z.literal(true).optional(),
+  personalNumber: personalNumberRoomSchema.optional(),
   piiCategory: piiCategorySchema,
   detectionMethod: detectionMethodSchema,
   confidence: z.number().min(0).max(1),
@@ -85,6 +91,7 @@ export const anonymizationRuleSchema = z.object({
   fieldLength: z.number().int().positive().optional(),
   required: z.literal(true).optional(),
   unique: z.literal(true).optional(),
+  personalNumber: personalNumberRoomSchema.optional(),
 });
 
 /** Zod schema for AnonymizedPersona */

@@ -24,7 +24,7 @@ import type {
   PIICategory,
   PIIFieldDetection,
 } from '@sandforge/shared';
-import { orgClassificationLabel } from '@sandforge/shared';
+import { orgClassificationLabel, wholeDigitsOf } from '@sandforge/shared';
 import type { OrgFieldClassification } from '@sandforge/shared';
 import type { PIIDetector, PIIField } from '../../core/precheck/PIIDetector.js';
 import type {
@@ -33,10 +33,11 @@ import type {
 } from '../../core/precheck/readOrgClassification.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
-import { everythingKindOf } from '../dataops/everyPersonalField.js';
+import { everythingKindOf, isOnlyACount, isPersonalNumber } from '../dataops/everyPersonalField.js';
 import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { suggestMaskingRule } from '../dataops/maskingSuggestion.js';
 import { personalCheckboxesOf as checkboxesOf } from '../dataops/personalCheckboxes.js';
+import { numberRoomOf } from '../forge/describeBounds.js';
 import { hiddenClassifiedLine } from '../forge/forgeClassification.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
 import { takesNoText } from './SmartAnonymizer.js';
@@ -107,6 +108,21 @@ function fieldOf(
   };
 }
 
+/**
+ * What the mode `everything` says of a field that holds a person's number as a
+ * number: how many digits the one made up in its place may have. Nothing of
+ * any other, and nothing in the frameworks, which empty a number.
+ */
+function numberHeldBy(
+  objectApiName: ApiName,
+  field: ObjectDescribeResult['fields'][number],
+  everything: boolean,
+): Pick<PIIFieldDetection, 'personalNumber'> {
+  if (!everything || !isPersonalNumber(everythingKindOf(objectApiName, field))) return {};
+  const digits = wholeDigitsOf(numberRoomOf(field));
+  return { personalNumber: digits !== undefined && digits > 0 ? { digits } : {} };
+}
+
 /** How the detector found a field, in the profile's words. */
 const METHOD: Readonly<Record<PIIField['detectionMethod'], PIIFieldDetection['detectionMethod']>> =
   {
@@ -147,6 +163,7 @@ export function everythingMethodOf(
     classification: 'PII',
     detectedBy: 'name',
     pattern: kind,
+    ...(isPersonalNumber(kind) ? { personalNumber: true as const } : {}),
   });
   switch (rule?.ruleType) {
     case 'fake':
@@ -184,7 +201,8 @@ const ORG_CLASSIFICATION_CONFIDENCE = 1;
  * In the mode `everything` (the framework `every_personal_field`), it adds
  * every field the mode covers that the detector and the org leave
  * (`everythingKindOf`): company names, an assistant's name, every part of an
- * address, a birthdate under another name and the long texts, each with the
+ * address, a birthdate under another name, a person's number held as a number
+ * and the long texts, each with the
  * method the product gives such a field ({@link everythingMethodOf}). And the
  * checkboxes that say something of a person, unticked, but for those that say
  * what the person chose, an opt-out or a consent, which every mode copies. The plan says those it copies
@@ -213,13 +231,19 @@ export function detectPersonalFields(
     for (const detection of result.piiFields) {
       const field = byName.get(detection.fieldApiName);
       if (!field) continue;
+      // Named for what it counts, "Phone Count": the mode knows it from a phone.
+      if (everything && isOnlyACount(detection.pattern, field)) continue;
       const category = CATEGORY[detection.classification];
+      const number = numberHeldBy(objectApiName, field, everything);
       detected.set(field.name, {
         ...fieldOf(objectApiName, field),
+        ...number,
         piiCategory: category,
         detectionMethod: METHOD[detection.detectionMethod],
         confidence: detection.confidence,
-        suggestedMethod: suggestedFor(category, field.type, detection.pattern),
+        suggestedMethod: number.personalNumber
+          ? 'fake'
+          : suggestedFor(category, field.type, detection.pattern),
       });
     }
     for (const field of written) {
@@ -239,12 +263,14 @@ export function detectPersonalFields(
       const org = orgClassified?.get(field.name.toLowerCase());
       if (org === undefined || detected.has(field.name)) continue;
       const category = CATEGORY[org.classification.classification];
+      const number = numberHeldBy(objectApiName, field, everything);
       detected.set(field.name, {
         ...fieldOf(objectApiName, field),
+        ...number,
         piiCategory: category,
         detectionMethod: 'org_classification',
         confidence: ORG_CLASSIFICATION_CONFIDENCE,
-        suggestedMethod: suggestedFor(category, field.type),
+        suggestedMethod: number.personalNumber ? 'fake' : suggestedFor(category, field.type),
       });
     }
     for (const field of everything ? written : []) {
@@ -252,6 +278,7 @@ export function detectPersonalFields(
       if (kind === undefined || detected.has(field.name)) continue;
       detected.set(field.name, {
         ...fieldOf(objectApiName, field),
+        ...numberHeldBy(objectApiName, field, everything),
         piiCategory: 'PII',
         detectionMethod: 'field_name',
         confidence: EVERYTHING_CONFIDENCE,

@@ -12,6 +12,7 @@ import type { ForgeAnonymizationCategory } from '@sandforge/shared';
 
 import { composedNameOf } from './composedName.js';
 import { redactShortText } from './shortTextRedaction.js';
+import { numberAsTyped } from './madeUpNumbers.js';
 import type { KnownValue, NamesAround, RedactionOptions } from './textRedaction.js';
 
 /** The categories whose values a short text is read for: what the run writes a value over. */
@@ -60,10 +61,11 @@ export function valuesOfTheRow<F extends { name: string }>(row: MaskedRow<F>): V
         const now = written[name] ?? composedNameOf(name, written, fields);
         const values = new Set([...(asRead?.(name) ?? []), original[name]]);
         return [...values]
+          .map((held) => (typeof now === 'number' ? numberAsTyped(held) : held))
           .filter((held): held is string => typeof held === 'string' && held.trim() !== '')
           .map((held) => ({
             original: held,
-            masked: typeof now === 'string' ? now : null,
+            masked: typeof now === 'string' || typeof now === 'number' ? String(now) : null,
             // Its field said: a short text looks for a first name otherwise.
             field: name,
           }));

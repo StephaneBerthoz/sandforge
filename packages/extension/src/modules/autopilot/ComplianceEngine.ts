@@ -45,26 +45,29 @@ const ALL_METHODS: readonly AnonymizationMethod[] = [
   'generalize',
 ] as const;
 
-/** What a detection says its field holds, for its rule: a length a written value is held to, a requirement, a value per record. */
+/** What a detection says its field holds, for its rule: a length a written value is held to, a requirement, a value per record, a person's number. */
 function heldTo(
   detection: PIIFieldDetection,
-): Pick<AnonymizationRule, 'fieldLength' | 'required' | 'unique'> {
+): Pick<AnonymizationRule, 'fieldLength' | 'required' | 'unique' | 'personalNumber'> {
   return {
     ...(detection.fieldLength !== undefined ? { fieldLength: detection.fieldLength } : {}),
     ...(detection.required === true ? { required: true as const } : {}),
     ...(detection.unique === true ? { unique: true as const } : {}),
+    ...(detection.personalNumber !== undefined ? { personalNumber: detection.personalNumber } : {}),
   };
 }
 
 /**
  * The method a rule says, as the anonymizer writes it: a field that takes no
- * text is emptied whatever the method, and a field the org requires takes a
- * made-up value where the method empties it.
+ * text is emptied whatever the method, but for one of a person's numbers in
+ * the mode `everything`, made up, and a field the org requires takes a made-up
+ * value where the method empties it.
  */
 function writtenMethodOf(
   detection: PIIFieldDetection,
   method: AnonymizationMethod,
 ): AnonymizationMethod {
+  if (detection.personalNumber !== undefined && method !== 'nullify') return 'fake';
   const written = takesNoText(detection.fieldType) ? 'nullify' : method;
   return written === 'nullify' &&
     detection.required === true &&

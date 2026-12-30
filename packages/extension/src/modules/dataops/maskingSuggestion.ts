@@ -28,6 +28,8 @@
  *   record's own masked names it holds replaced where they stand, the rest of
  *   the text kept; so is the one line that says what a task, an event or a
  *   case is about;
+ * - a person's number held as a number, in a template of everything
+ *   recognized: Fake, which writes a made-up number of the field's own;
  * - a checkbox that says something of a person: Nullify, which unticks it, as
  *   it is never empty;
  * - a date, a picked value, a number, a special category (a gender, a
@@ -64,7 +66,7 @@ const DATE_TYPES = new Set(['date', 'datetime', 'time']);
 /** Types holding a value picked from a list: a made-up one is not on it. */
 const PICKED_TYPES = new Set(['picklist', 'multipicklist', 'combobox']);
 
-/** Types holding a number, in which no method writes another. */
+/** Types holding a number, in which no method writes another, but for a person's ({@link PersonalDataField.personalNumber}). */
 const NUMBER_TYPES = new Set(['int', 'long', 'double', 'currency', 'percent']);
 
 /** The detector's patterns for a number that identifies a person or an account. */
@@ -177,6 +179,7 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
       ? { ruleType: 'fake' }
       : hashOrFake(length);
   }
+  if (found.personalNumber === true) return { ruleType: 'fake' };
 
   // What an activity or a case is about, typed in one line, over a list or not.
   if (pattern === 'free_text' && (type === 'combobox' || type === 'string')) {

@@ -53,6 +53,21 @@ describe('suggestMaskingRule', () => {
     });
   });
 
+  it("makes up a person's number held as a number, in a template of everything recognized alone", () => {
+    const mobile = found(field('Mobile__c', 'double'), 'phone', { personalNumber: true });
+    expect(suggestMaskingRule(mobile)).toEqual({ ruleType: 'fake' });
+    expect(suggestMaskingRule({ ...mobile, personalNumber: undefined })).toEqual({
+      ruleType: 'nullify',
+    });
+    // One the org takes each value of once follows the rule of the texts: emptied, or its own.
+    const unique = (nillable: boolean) =>
+      found(field('Mobile__c', 'double', { unique: true, nillable }), 'phone', {
+        personalNumber: true,
+      });
+    expect(suggestMaskingRule(unique(true))).toEqual({ ruleType: 'nullify' });
+    expect(suggestMaskingRule(unique(false))).toEqual({ ruleType: 'fake' });
+  });
+
   it('makes up a phone where the engine writes a number no one answers, and zeroes the digits elsewhere', () => {
     // The persona's number, +1-555-…: an area code no one is given.
     expect(suggestMaskingRule(found(field('MobilePhone', 'phone'), 'phone_type'))).toEqual({

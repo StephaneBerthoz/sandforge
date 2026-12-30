@@ -1,0 +1,118 @@
+/**
+ * An object whose Number fields hold a person's numbers, beside others whose
+ * names are made of the same words and count, cost or refer to something: what
+ * every engine that anonymizes everything is given, so that each replaces the
+ * same fields and leaves the same ones.
+ */
+
+/** A field of numbers, as a describe gives it, and what a record holds in it. */
+export interface NumberField {
+  name: string;
+  type: 'double' | 'int' | 'currency' | 'percent' | 'string';
+  precision: number;
+  scale: number;
+  nillable: boolean;
+  createable: boolean;
+  updateable: boolean;
+  calculated: boolean;
+  autoNumber?: boolean;
+  unique?: boolean;
+  externalId?: boolean;
+  length?: number;
+  value: number | string;
+}
+
+/** A Number field of eighteen digits, as Setup makes one when nobody changes it. */
+export function numberField(
+  name: string,
+  value: number | string,
+  other: Partial<NumberField> = {},
+): NumberField {
+  return {
+    name,
+    type: 'double',
+    precision: 18,
+    scale: 0,
+    nillable: true,
+    createable: true,
+    updateable: true,
+    calculated: false,
+    value,
+    ...other,
+  };
+}
+
+/** The phone numbers a record holds as numbers: with a country code, and without one nor its 0. */
+export const PHONE_NUMBERS: readonly NumberField[] = [
+  numberField('Mobile__c', 33_612_345_678),
+  numberField('Telephone__c', 612_345_678, { precision: 10 }),
+  numberField('Portable__c', 33_698_765_432),
+  numberField('WhatsApp__c', 4_915_112_345_678),
+];
+
+/** The numbers that identify the person or their account. */
+export const IDENTITY_NUMBERS: readonly NumberField[] = [
+  numberField('NIR__c', 185_077_512_345_678),
+  numberField('Numero_Securite_Sociale__c', 2_850_775_123_456, { precision: 13 }),
+  numberField('Passport_Number__c', 123_456_789, { precision: 9 }),
+  numberField('National_Id__c', 880_123_456_789),
+  numberField('Card_Number__c', 4_111_111_111_111_111, { precision: 16 }),
+  numberField('Compte_Bancaire__c', 12_345_678_901),
+];
+
+/** Every Number field that holds a person's number. */
+export const PERSONAL_NUMBERS: readonly NumberField[] = [...PHONE_NUMBERS, ...IDENTITY_NUMBERS];
+
+/** Fields that look like them and hold a count, an amount or the reference of a thing. */
+export const LOOK_ALIKES: readonly NumberField[] = [
+  numberField('Phone_Count__c', 123_456_781),
+  numberField('Number_Of_Calls__c', 123_456_782),
+  numberField('Mobile_Usage__c', 123_456_783),
+  numberField('Telephone_Minutes__c', 123_456_784),
+  numberField('Nb_Portables__c', 123_456_785),
+  numberField('Mobile_Cost__c', 1234.5, { precision: 16, scale: 2 }),
+  numberField('Card_Limit__c', 123_456_786),
+  numberField('Card_Balance__c', 1_234_567.25, { precision: 16, scale: 2 }),
+  numberField('Passport_Fee__c', 123_456_787),
+  numberField('Account_Balance__c', 123_456_788),
+  numberField('Order_Number__c', 123_456_701),
+  numberField('Invoice_Number__c', 123_456_702),
+  numberField('Contract_Number__c', 123_456_703),
+  numberField('Case_Number__c', 123_456_704),
+  // An amount and a percentage hold nobody's number, whatever their name.
+  numberField('Mobile_Number__c', 123_456_705, { type: 'currency', precision: 18, scale: 0 }),
+  numberField('Telephone_2__c', 12, { type: 'percent' }),
+];
+
+/** Fields the org computes or numbers itself, which no write sets. */
+export const COMPUTED_NUMBERS: readonly NumberField[] = [
+  // A formula, and a roll-up of the records below.
+  numberField('Phone_Number_2__c', 33_612_345_679, {
+    createable: false,
+    updateable: false,
+    calculated: true,
+  }),
+  numberField('Mobile_Bis__c', 33_612_345_680, {
+    createable: false,
+    updateable: false,
+    calculated: true,
+  }),
+  numberField('Case_Number_2__c', 'C-00012', {
+    type: 'string',
+    length: 30,
+    precision: 0,
+    createable: false,
+    updateable: false,
+    autoNumber: true,
+  }),
+];
+
+/** What a record holds in `fields`, by name. */
+export function rowOf(fields: readonly NumberField[]): Record<string, number | string> {
+  return Object.fromEntries(fields.map(({ name, value }) => [name, value]));
+}
+
+/** Whether a phone number held as a number is one kept for fiction: `+33 6 39 98`, and four digits. */
+export function isFictional(value: unknown): boolean {
+  return typeof value === 'number' && /^(?:33)?63998\d{4}$/.test(String(value));
+}

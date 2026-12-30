@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
+import { COMPUTED_NUMBERS, LOOK_ALIKES, PERSONAL_NUMBERS } from '../../test/numberFields.js';
 import { fieldsNoNodeNamed, holdsWhatARedactionReplaces } from './fieldsNoNodeNamed.js';
 
 /** An account as a describe gives it, with a field the org computes and look-alikes of a name. */
@@ -42,6 +43,18 @@ describe('fieldsNoNodeNamed', () => {
     const missed = fieldsNoNodeNamed(graphOf(['Phone']), 'everything');
 
     expect(missed.Account?.(ACCOUNT)).toEqual(['Name', 'Description']);
+  });
+
+  it('names a person’s number held as a number, which a version before 1.96.0 copied as read, and nothing that counts', () => {
+    const missed = fieldsNoNodeNamed(graphOf(['Phone']), 'everything');
+    const described = {
+      name: 'Account',
+      fields: [...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS],
+    };
+
+    expect(new Set(missed.Account?.(described))).toEqual(
+      new Set(PERSONAL_NUMBERS.map((field) => field.name)),
+    );
   });
 
   it('leaves out a field the graph named and someone unticked', () => {

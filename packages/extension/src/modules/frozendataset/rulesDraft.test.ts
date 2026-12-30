@@ -10,6 +10,12 @@ import {
   type DraftObject,
 } from './rulesDraft.js';
 import { parsePseudonymRules, RulesFileError, type RuleSchemaField } from './rulesFile.js';
+import {
+  COMPUTED_NUMBERS,
+  IDENTITY_NUMBERS,
+  LOOK_ALIKES,
+  PHONE_NUMBERS,
+} from '../../test/numberFields.js';
 
 const detector = new PIIDetector();
 
@@ -123,6 +129,40 @@ describe('draftRules', () => {
         'Work_Surname__c',
       ].map((name) => named.get(`Contact.${name}`)?.generator),
     ).toEqual(['firstName', 'lastName', 'phoneE164', 'phoneE164', 'email']);
+  });
+
+  it("takes a person's number held as a number for personal, and proposes keeping what only looks like it", () => {
+    // Labelled as Setup labels a new field, which the detector reads too.
+    const fields = [...PHONE_NUMBERS, ...IDENTITY_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS].map(
+      ({ value: _value, name, ...held }) => ({
+        ...held,
+        name,
+        label: name.replace(/__c$/, '').replace(/_/g, ' '),
+      }),
+    );
+    const numbers = draftRules(
+      [{ objectApiName: 'Contact', fields, classified: new Map() }],
+      detector,
+    );
+    const ruled = (names: ReadonlyArray<{ name: string }>) =>
+      names.map(({ name }) => numbers.rules.get(`Contact.${name}`));
+
+    for (const rule of ruled(PHONE_NUMBERS)) {
+      expect(rule).toEqual({ generator: 'phoneE164', basis: 'detector' });
+    }
+    for (const rule of ruled(IDENTITY_NUMBERS)) {
+      expect(rule).toEqual({ generator: 'clear', basis: 'detector' });
+    }
+    for (const rule of ruled(LOOK_ALIKES)) {
+      expect(rule).toEqual({ generator: 'clear', proposed: 'keep', basis: 'value' });
+    }
+    expect(ruled(COMPUTED_NUMBERS)).toEqual(COMPUTED_NUMBERS.map(() => undefined));
+    // Kept by a file someone approved before: said personal when it is drafted again.
+    const kept = {
+      rulesVersion: '1.0.0',
+      rules: { 'Contact.Mobile__c': { generator: 'keep', approved: true, basis: 'value' } },
+    };
+    expect(withDraftRules(kept, numbers).keptButPersonal).toEqual(['Contact.Mobile__c']);
   });
 
   it("draws an address for the copy of an email's sender, a picklist to its describe, as for the sender", () => {

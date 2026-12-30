@@ -36,6 +36,7 @@ import {
   ALREADY_EXISTS_ERROR,
   type ForgeFieldsAnonymized,
   type ForgeGraphNode,
+  type NumberRoom,
 } from '@sandforge/shared';
 
 import type { ForgeProgressEvent } from './ForgeExecutor.js';
@@ -50,12 +51,17 @@ import {
   type RowOfANumber,
 } from './fictionalNumberLink.js';
 import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
-import { checkboxLabelOf, uniqueValueKey, type FieldBounds } from './describeBounds.js';
+import {
+  checkboxLabelOf,
+  numberRoomOf,
+  uniqueValueKey,
+  type FieldBounds,
+} from './describeBounds.js';
 import { namedFields, waysOut, waysToWriteApart, type WaysOutFacts } from './refusalWaysOut.js';
 import { namesTheField } from './uniqueRefusal.js';
 
-/** A field as a describe gives it, with whether it is a key. */
-export interface KeyedField {
+/** A field as a describe gives it, with whether it is a key, and the digits it takes where it holds numbers. */
+export interface KeyedField extends NumberRoom {
   name: string;
   type: string;
   externalId?: boolean;
@@ -88,21 +94,23 @@ export function personalFieldsWithKeys(
 /**
  * What of a field's describe, besides its name and its type, says whether it
  * is personal: whether it is a key, which the detector is told of
- * ({@link personalFieldsWithKeys}), the compound it is a part of, and the
- * label of a checkbox.
+ * ({@link personalFieldsWithKeys}), the compound it is a part of, the label
+ * of a checkbox, and the digits a field of numbers takes.
  */
-export function personalFactsOf(field: {
-  externalId?: boolean | null;
-  unique?: boolean | null;
-  compoundFieldName?: string | null;
-  type?: string;
-  label?: string | null;
-}): Pick<KeyedField, 'externalId' | 'unique' | 'compoundFieldName' | 'label'> {
+export function personalFactsOf(
+  field: {
+    externalId?: boolean | null;
+    unique?: boolean | null;
+    compoundFieldName?: string | null;
+    label?: string | null;
+  } & Parameters<typeof numberRoomOf>[0],
+): Omit<KeyedField, 'name' | 'type'> {
   return {
     ...(field.externalId === true ? { externalId: true } : {}),
     ...(field.unique === true ? { unique: true } : {}),
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
     ...checkboxLabelOf(field),
+    ...numberRoomOf(field),
   };
 }
 
@@ -592,17 +600,22 @@ export class DistinctPseudonyms {
  * length: that the source or the target holds it unique — the target, under
  * the name the field is written by, is the one that refuses a value twice —,
  * that the target may not leave it empty, by its word or, where it is not
- * read, by the source's, and the compound it is a part of.
+ * read, by the source's, the compound it is a part of, and the digits it takes
+ * where it holds numbers.
  *
  * @param shown - The target's fields for a parent from outside the scope,
  *   read for what it requires alone.
  */
 export function writtenFieldFacts(
-  source: { unique?: boolean; nillable?: boolean; compoundFieldName?: string } | undefined,
+  source:
+    | ({ unique?: boolean; nillable?: boolean; compoundFieldName?: string } & Parameters<
+        typeof numberRoomOf
+      >[0])
+    | undefined,
   written: string,
   target?: ReadonlyArray<{ name: string; unique?: boolean; nillable?: boolean }>,
   shown: ReadonlyArray<{ name: string; nillable?: boolean }> | undefined = target,
-): { unique?: true; required?: true; compoundFieldName?: string } {
+): { unique?: true; required?: true; compoundFieldName?: string } & NumberRoom {
   const inTarget = target?.find((field) => field.name === written);
   const unique = source?.unique === true || inTarget?.unique === true;
   return {
@@ -611,6 +624,7 @@ export function writtenFieldFacts(
       ? { required: true }
       : {}),
     ...(source?.compoundFieldName ? { compoundFieldName: source.compoundFieldName } : {}),
+    ...(source ? numberRoomOf(source) : {}),
   };
 }
 

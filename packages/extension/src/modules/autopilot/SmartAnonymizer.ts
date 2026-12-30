@@ -668,10 +668,12 @@ export class SmartAnonymizer {
         // Emptied, the field says nothing of the person — a gender, a marital
         // status the detector names. A date and a number are emptied too, and
         // a checkbox — a disability declared — unticked, as it is never empty.
+        // A mobile held as a number, in a run that anonymizes everything,
+        // takes another made up.
         const written = takesNoText(rule.fieldType)
           ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
             ? false
-            : null
+            : this.personalNumberOver(rule, value)
           : this.fittedApart(
               rule,
               value,
@@ -686,6 +688,20 @@ export class SmartAnonymizer {
     }
 
     return records;
+  }
+
+  /**
+   * The number made up in place of a person's a field of numbers holds, for a
+   * rule that says it does; empty for any other, and where the method empties
+   * the field.
+   */
+  private personalNumberOver(rule: AnonymizationRule, held: unknown): number | null {
+    const { personalNumber, method, unique } = rule;
+    if (personalNumber === undefined || method === 'nullify') return null;
+    const on = onItsField(rule);
+    const takes = { ...on.takes, ...personalNumber };
+    if (unique !== true) delete takes.unique;
+    return this.apart.personalNumber({ ...on, takes }, held) ?? null;
   }
 
   /**

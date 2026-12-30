@@ -28,6 +28,9 @@
  *   a name in and in Italian, or a death; a text that is a birthdate by its name;
  * - the recipients of an email, a long text of addresses and nothing else;
  * - every other long text (text area, long text, rich text);
+ * - a person's number held as a number: a mobile, a social security, passport
+ *   or card number typed in a Number field, by its name and the digits it
+ *   takes (`personalNumberOf`), replaced by a made-up number;
  * - a checkbox that says something of a person, by its name or its label,
  *   which a run unticks (`personalCheckboxes`).
  *
@@ -35,14 +38,21 @@
  * personal data they hold ({@link shortTextsOf}).
  *
  * Stay as they are: the Id, the lookups, the other checkboxes, what a person
- * chose among them, an opt-out or a consent, the dates the platform stamps, the amounts, and what the org computes — a formula, a
- * number it assigns. A field nobody writes is not anonymized: the run could
+ * chose among them, an opt-out or a consent, the dates the platform stamps,
+ * the amounts, the counts and every other number, and what the org computes —
+ * a formula, a number it assigns. A field nobody writes is not anonymized: the run could
  * not write it either.
  *
  * Pure: it reads the describe of one object, and neither the org nor the page.
  */
 
-import { holdsRecipients } from '@sandforge/shared';
+import {
+  countsOrMeasures,
+  holdsRecipients,
+  personalNumberOf,
+  type NumberRoom,
+  type PersonalNumberKind,
+} from '@sandforge/shared';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { companyTraceOf } from './companyTraces.js';
@@ -65,10 +75,27 @@ export type EveryPersonalFieldKind =
   | 'address'
   | 'birthdate'
   | 'free_text'
-  | 'checkbox';
+  | 'checkbox'
+  | 'phone_number'
+  | 'identity_number'
+  | 'account_number';
+
+/** What the mode adds a field of numbers for, by the person's number it holds. */
+const NUMBER_KINDS: Readonly<Record<PersonalNumberKind, EveryPersonalFieldKind>> = {
+  phone: 'phone_number',
+  identity: 'identity_number',
+  account: 'account_number',
+};
+
+const PERSONAL_NUMBERS: ReadonlySet<EveryPersonalFieldKind> = new Set(Object.values(NUMBER_KINDS));
+
+/** Whether what the mode adds a field for is a person's number held as a number, which takes a made-up one. */
+export function isPersonalNumber(kind: EveryPersonalFieldKind | undefined): boolean {
+  return kind !== undefined && PERSONAL_NUMBERS.has(kind);
+}
 
 /** What the rule reads of a field: a Forge describe and a DataOps describe both give it. */
-export interface EverythingCandidate {
+export interface EverythingCandidate extends NumberRoom {
   name: string;
   type: string;
   createable?: boolean;
@@ -411,6 +438,8 @@ export function everythingKindOf(
       return 'person_name';
     }
   }
+  const number = personalNumberOf(field.name, type, field);
+  if (number) return NUMBER_KINDS[number];
   if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
   if (isBirthdate(field.name, type)) return 'birthdate';
   if (type === 'textarea') return 'free_text';
@@ -442,6 +471,9 @@ const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
   birthdate: 'birthdate',
   free_text: 'free_text',
   checkbox: CHECKBOX_PATTERN,
+  phone_number: 'phone',
+  identity_number: 'national_id',
+  account_number: 'bank_account',
 };
 
 /** The objects whose `Subject` is a line typed about whoever the record is with. */
@@ -462,11 +494,54 @@ function saysWhatItIsAbout(objectApiName: string, field: EverythingCandidate): b
 }
 
 /**
+ * The detector's patterns for what a person has one or two of, a phone, a
+ * passport or a card: how many there are, or what one costs, says nothing of
+ * them. A score of health or a rate of disability does, and stays named.
+ */
+const COUNTED_PATTERNS: ReadonlySet<string> = new Set([
+  'phone',
+  'mobile_phone',
+  'ssn',
+  'social_security_number',
+  'social_security',
+  'social_security_fr',
+  'national_id',
+  'national_id_underscore',
+  'passport',
+  'driver_license',
+  'credit_card_number',
+  'credit_card',
+  'credit_card_underscore',
+  'iban',
+  'bank_account',
+  'bank_account_underscore',
+]);
+
+/**
+ * Whether the detector took a count or an amount for what it counts: a number
+ * labelled "Phone Count", or "Passport Fee".
+ *
+ * @param pattern - What the detector named the field for.
+ * @param field - The field, as a describe gives it.
+ */
+export function isOnlyACount(
+  pattern: string | undefined,
+  field: { name: string; type: string },
+): boolean {
+  return (
+    pattern !== undefined &&
+    COUNTED_PATTERNS.has(pattern) &&
+    countsOrMeasures(field.name, field.type)
+  );
+}
+
+/**
  * Every personal field of an object in the mode `everything`: what the
  * detector or the org's classification named (`named`, as the inventory
  * lists it), then each field {@link everythingKindOf} adds, and the subject
  * of an activity or a case, in the order of the describe. A field named
- * already keeps what was said of it.
+ * already keeps what was said of it, a person's number held as a number said
+ * so besides; a count the detector took for what it counts is none.
  *
  * @param objectApiName - The object.
  * @param fields - Its described fields.
@@ -481,7 +556,18 @@ export function everyPersonalField(
   classified?: ReadonlyMap<string, ClassifiedField>,
 ): PersonalDataField[] {
   const listed = new Set(named.map((n) => n.field.name.toLowerCase()));
-  const all: PersonalDataField[] = [...named];
+  const all: PersonalDataField[] = named
+    .filter(
+      (found) =>
+        found.detectedBy !== 'name' ||
+        found.orgClassification !== undefined ||
+        !isOnlyACount(found.pattern, found.field),
+    )
+    .map((found) =>
+      isPersonalNumber(everythingKindOf(objectApiName, found.field))
+        ? { ...found, personalNumber: true as const }
+        : found,
+    );
   const unticked = new Map(
     untickedFieldsOf(objectApiName, fields, classified).map((d) => [d.field.name, d]),
   );
@@ -496,7 +582,13 @@ export function everyPersonalField(
     if (kind === undefined) continue;
     listed.add(field.name.toLowerCase());
     all.push(
-      checkbox ?? { field, classification: 'PII', detectedBy: 'name', pattern: KIND_PATTERN[kind] },
+      checkbox ?? {
+        field,
+        classification: kind === 'account_number' ? 'PCI' : 'PII',
+        detectedBy: 'name',
+        pattern: KIND_PATTERN[kind],
+        ...(isPersonalNumber(kind) ? { personalNumber: true as const } : {}),
+      },
     );
   }
   return all;
@@ -624,7 +716,9 @@ export function addressPartsOf(
   fields: readonly DescribedField[],
   named: readonly PersonalDataField[],
 ): PersonalDataField[] {
-  return everyPersonalField(objectApiName, fields, named)
-    .slice(named.length)
-    .filter((added) => added.pattern === KIND_PATTERN.address);
+  const already = new Set(named.map((n) => n.field.name.toLowerCase()));
+  return everyPersonalField(objectApiName, fields, named).filter(
+    ({ field, pattern }) =>
+      pattern === KIND_PATTERN.address && !already.has(field.name.toLowerCase()),
+  );
 }

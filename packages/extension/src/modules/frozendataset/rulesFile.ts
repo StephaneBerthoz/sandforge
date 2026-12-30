@@ -14,7 +14,7 @@
  * rule with `proposed: "keep"`: cleared until someone approves it.
  */
 
-import { exclusiveFieldToFill, type FrozenValuesNotKept } from '@sandforge/shared';
+import { exclusiveFieldToFill, type FrozenValuesNotKept, type NumberRoom } from '@sandforge/shared';
 
 import {
   accountKindOf,
@@ -22,6 +22,7 @@ import {
   heldToAccountKind,
 } from '../../core/common/platformRecords.js';
 import { contactPointOf, type PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { everythingKindOf, isPersonalNumber } from '../dataops/everyPersonalField.js';
 import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
 import { PSEUDONYM_GENERATORS, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { holdsSchemaWords, reachesSomeone, wordKey, wordsOfPicklist } from './schemaWords.js';
@@ -100,14 +101,15 @@ export interface PseudonymRulesFile {
   keptBySchema?: ReadonlyMap<string, ReadonlySet<string>>;
   /**
    * The fields, keyed as `rules` is, the personal data detector names from the
-   * source's describe: cleared unless a rule declares otherwise, whatever
-   * would keep them without one. In memory only, as `keptBySchema`.
+   * source's describe, and those of numbers whose name gives them to a
+   * person's: cleared unless a rule declares otherwise, whatever would keep
+   * them without one. In memory only, as `keptBySchema`.
    */
   personalBySchema?: ReadonlySet<string>;
 }
 
 /** A field as the defaults of the rules read it from the source org's describe. */
-export interface RuleSchemaField {
+export interface RuleSchemaField extends NumberRoom {
   name: string;
   type: string;
   /** The field's label in the org, which the personal data detector reads too. */
@@ -466,6 +468,8 @@ export function withSchemaDefaults(
     for (const field of fields) {
       const key = `${objectApiName}.${field.name}`;
       if (isCheckbox(field) ? untickedCheckbox(field) : named.has(field.name)) {
+        personal.add(key);
+      } else if (isPersonalNumber(everythingKindOf(objectApiName, field))) {
         personal.add(key);
       } else if (holdsSchemaWords(field)) {
         if (contactPointOf(field.name, field.type) !== undefined) personal.add(key);

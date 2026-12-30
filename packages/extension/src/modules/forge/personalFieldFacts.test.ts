@@ -1,4 +1,4 @@
-import type { ForgeGraphNode } from '@sandforge/shared';
+import type { ForgeGraphNode, ForgePiiFieldFacts } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
@@ -21,6 +21,19 @@ describe('personalFieldFactsOf', () => {
       },
     });
     expect(personalFieldFactsOf([], fields)).toEqual({});
+  });
+
+  it('keeps the digits a field of numbers takes, by which the report tells a phone held as one', () => {
+    const fields = [
+      { name: 'Mobile__c', type: 'double', precision: 18, scale: 0 },
+      { name: 'Phone', type: 'phone', precision: 0, scale: 0, digits: 0 },
+    ];
+    expect(personalFieldFactsOf(['Mobile__c', 'Phone'], fields)).toEqual({
+      piiFieldFacts: {
+        Mobile__c: { type: 'double', precision: 18, scale: 0 },
+        Phone: { type: 'phone' },
+      },
+    });
   });
 });
 
@@ -54,7 +67,7 @@ describe('writtenMethodOf', () => {
   const said = (
     objectApiName: string,
     name: string,
-    facts?: { type: string; required?: true },
+    facts?: ForgePiiFieldFacts,
     { everything = true, methods = {} } = {},
   ): string => {
     const node: Pick<ForgeGraphNode, 'objectApiName' | 'piiFieldFacts' | 'orgClassified'> = {
@@ -105,6 +118,28 @@ describe('writtenMethodOf', () => {
     }
     expect(said('Contact', 'Gender__c', { type: 'string' }, { everything: false, methods })).toBe(
       'fake',
+    );
+  });
+
+  it('says made up a person’s number held as a number in the mode everything, but where its category is emptied', () => {
+    const whole = { type: 'double', precision: 18, scale: 0 };
+    for (const name of ['Mobile__c', 'NIR__c', 'Card_Number__c']) {
+      expect(said('Contact', name, whole), name).toBe('fake');
+      expect(said('Contact', name, whole, { everything: false }), name).toBe('nullify');
+      const methods = { phone: 'nullify', ssn_id: 'nullify', financial: 'nullify' } as const;
+      expect(said('Contact', name, whole, { methods }), name).toBe('nullify');
+      const required = { ...whole, required: true } as const;
+      expect(said('Contact', name, required, { methods }), name).toBe('fake');
+    }
+    const node = { objectApiName: 'Contact', piiFieldFacts: { Mobile__c: whole } };
+    // The run makes one up whatever the method of its category: not the one chosen.
+    expect(writtenMethodOf(anonymizer, node, 'Mobile__c', true, { phone: 'hash' })).toEqual({
+      method: 'fake',
+      userOverridden: false,
+    });
+    // Two decimals hold no number to dial: a field the detector names is emptied.
+    expect(said('Contact', 'Phone__c', { type: 'double', precision: 18, scale: 2 })).toBe(
+      'nullify',
     );
   });
 

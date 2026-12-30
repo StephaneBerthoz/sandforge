@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AnonymizationEngine, MissingHashSaltError } from './AnonymizationEngine';
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
+import { isFictional } from '../../test/numberFields';
 
 function createMaskRule(field: string): DataOpsAnonymizationRule {
   return {
@@ -1041,5 +1042,56 @@ describe('AnonymizationEngine — whoever wrote in', () => {
     const engine = new AnonymizationEngine(undefined, 'k'.repeat(64));
     const [first, again] = engine.anonymize(cases, rules);
     expect(again.SuppliedName).not.toBe(first.SuppliedName);
+  });
+});
+
+describe("a person's number held as a number", () => {
+  const over = (fieldApiName: string, method: DataOpsAnonymizationRule['method'], takes = {}) => ({
+    objectApiName: 'Contact',
+    fieldApiName,
+    method,
+    config: {},
+    takes: { type: 'double', digits: 18, ...takes },
+  });
+  const ofRun = (everything: boolean) =>
+    new AnonymizationEngine(undefined, 'k'.repeat(64), everything);
+
+  it('takes from fake a made-up number, where the token of a text had the org refuse the record', () => {
+    const rules = [over('Mobile__c', 'fake'), over('NIR__c', 'fake')];
+    const held = { Mobile__c: 33_612_345_678, NIR__c: 185_077_512_345_678 };
+    for (const everything of [true, false]) {
+      const [written] = ofRun(everything).anonymize([held], rules);
+      expect(isFictional(written.Mobile__c)).toBe(true);
+      expect(String(written.NIR__c)).toMatch(/^[1-9]\d{14}$/);
+      expect(written.NIR__c).not.toBe(held.NIR__c);
+    }
+  });
+
+  it('is replaced in the texts of its record, by the number its field takes, everything asked for', () => {
+    // A number no form tells from another: its field alone says whose it is.
+    const held = { National_Id__c: 880_123_456, Notes__c: 'Known as 880123456 since May.' };
+    const rules = [
+      over('Notes__c', 'redact', { type: 'textarea' }),
+      over('National_Id__c', 'fake'),
+    ];
+    const [written] = ofRun(true).anonymize([held], rules);
+    expect(written.Notes__c).toBe(`Known as ${String(written.National_Id__c)} since May.`);
+  });
+
+  it('is emptied by a rule that says so, and a count takes what its rule writes, as before', () => {
+    const [written] = ofRun(true).anonymize(
+      [{ Mobile__c: 33_612_345_678, Phone_Count__c: 12 }],
+      [over('Mobile__c', 'nullify'), over('Phone_Count__c', 'nullify')],
+    );
+    expect(written).toEqual({ Mobile__c: null, Phone_Count__c: null });
+  });
+
+  it('is made up again where the org refused the one before', () => {
+    const engine = ofRun(true);
+    const rule = over('NIR__c', 'fake', { unique: true });
+    const drawn = [0, 1, 2].map((n) => engine.madeUpFor(rule, 185_077_512_345_678, n));
+    drawn.push(engine.madeUpFor(rule, 185_077_512_345_678, 0, true));
+    expect(new Set(drawn).size).toBe(4);
+    for (const each of drawn) expect(String(each)).toMatch(/^[1-9]\d{14}$/);
   });
 });

@@ -84,6 +84,12 @@ export interface PersonalDataField {
   pattern: string;
   /** How the org classifies the field in Setup, when it does. */
   orgClassification?: OrgFieldClassification;
+  /**
+   * In the mode `everything`, a person's number held as a number
+   * (`isPersonalNumber`): replaced by a made-up one, which the mode
+   * `standard` empties where the detector names the field.
+   */
+  personalNumber?: true;
 }
 
 /** The pattern a field only the org's classification names is listed under. */

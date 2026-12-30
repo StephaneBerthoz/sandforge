@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrgFieldClassification } from '@sandforge/shared';
 
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
+import { COMPUTED_NUMBERS, LOOK_ALIKES, PERSONAL_NUMBERS } from '../../../test/numberFields.js';
 import { replayMaskingOf, type ReplayMaskedField } from './replayMasking.js';
 
 /*
@@ -162,6 +163,22 @@ describe('what a replay masks of an object', () => {
 
     const standard = replayMaskingOf('Contact', fields, new Map(), 'standard', new PIIDetector());
     expect([standard.texts, standard.keys]).toEqual([[], []]);
+  });
+
+  it('masks in the mode everything a person’s number held as a number, with the digits it takes, and nothing that counts', () => {
+    const fields = [...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS];
+    const planned = (mode: 'standard' | 'everything') =>
+      replayMaskingOf('Contact', fields, new Map(), mode, new PIIDetector()).fields;
+
+    expect(names(planned('everything'))).toEqual(names(PERSONAL_NUMBERS));
+    expect(planned('everything')[0]).toMatchObject({
+      name: 'Mobile__c',
+      type: 'double',
+      precision: 18,
+      scale: 0,
+    });
+    // The mode standard reads no number, as it did.
+    expect(planned('standard')).toEqual([]);
   });
 
   it('says which of the fields it masks the other org requires', () => {

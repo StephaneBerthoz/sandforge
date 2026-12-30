@@ -7,13 +7,24 @@ import {
   everythingFieldNames,
   everythingKindOf,
   isAddressPartNamed,
+  isOnlyACount,
+  isPersonalNumber,
   namesSomeoneWhole,
   personalFieldsOfMode,
   shortTextsOf,
   type ShortTextCandidate,
 } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
-import type { PersonalDataField } from './personalDataFields.js';
+import { detectPersonalData, type PersonalDataField } from './personalDataFields.js';
+import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import {
+  COMPUTED_NUMBERS,
+  IDENTITY_NUMBERS,
+  LOOK_ALIKES,
+  PERSONAL_NUMBERS,
+  PHONE_NUMBERS,
+  type NumberField,
+} from '../../test/numberFields.js';
 
 /** A field people write, as a describe gives it. */
 function field(name: string, type: string, extra: Partial<DescribedField> = {}): DescribedField {
@@ -62,6 +73,36 @@ describe('everythingKindOf', () => {
     expect(everythingKindOf('Account', field('Name', 'string'))).toBe('company_name');
     expect(everythingKindOf('Lead', field('Company', 'string'))).toBe('company_name');
     expect(everythingKindOf('Project__c', field('Name', 'string'))).toBeUndefined();
+  });
+
+  it('names a number of a person by the words of its field, and no count, amount or reference', () => {
+    const kinds = (fields: readonly NumberField[]) =>
+      Object.fromEntries(fields.map((each) => [each.name, everythingKindOf('Contact', each)]));
+
+    expect(new Set(Object.values(kinds(PHONE_NUMBERS)))).toEqual(new Set(['phone_number']));
+    expect(kinds(IDENTITY_NUMBERS)).toEqual({
+      NIR__c: 'identity_number',
+      Numero_Securite_Sociale__c: 'identity_number',
+      Passport_Number__c: 'identity_number',
+      National_Id__c: 'identity_number',
+      Card_Number__c: 'account_number',
+      Compte_Bancaire__c: 'account_number',
+    });
+    for (const [name, kind] of Object.entries(kinds([...LOOK_ALIKES, ...COMPUTED_NUMBERS]))) {
+      expect(kind, name).toBeUndefined();
+    }
+    expect(isPersonalNumber('phone_number')).toBe(true);
+    expect(isPersonalNumber('birthdate')).toBe(false);
+    expect(isPersonalNumber(undefined)).toBe(false);
+  });
+
+  it('tells what the detector took for a phone from a count of them, and leaves a score of health named', () => {
+    expect(isOnlyACount('phone', field('Phone_Count__c', 'double'))).toBe(true);
+    expect(isOnlyACount('passport', field('Passport_Fee__c', 'currency'))).toBe(true);
+    expect(isOnlyACount('phone', field('Phone_Count__c', 'string'))).toBe(false);
+    expect(isOnlyACount('health', field('Health_Score__c', 'double'))).toBe(false);
+    expect(isOnlyACount('disability', field('Disability_Rate__c', 'percent'))).toBe(false);
+    expect(isOnlyACount(undefined, field('Phone_Count__c', 'double'))).toBe(false);
   });
 
   it('names the recipients of an email for the addresses they are, never a long text', () => {
@@ -457,6 +498,54 @@ describe('everyPersonalField', () => {
       Birthdate: 'nullify',
       Description: 'redact',
     });
+  });
+});
+
+describe("everyPersonalField on a person's numbers held as numbers", () => {
+  /** Labelled as Setup labels a new field, which the detector reads too. */
+  const described = (fields: readonly NumberField[]) =>
+    fields.map(({ value: _value, name, ...held }) => ({
+      ...held,
+      name,
+      label: name.replace(/__c$/, '').replace(/_/g, ' '),
+    }));
+
+  it('lists each once, to be made up, and none of what counts, costs or refers to something', () => {
+    const fields = described([...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS]);
+    const named = detectPersonalData(new PIIDetector(), 'Contact', fields);
+    // The detector takes "Phone Count" for a phone, by its label.
+    expect(named.map((d) => d.field.name)).toContain('Phone_Count__c');
+
+    const computed = new Set(COMPUTED_NUMBERS.map((f) => f.name));
+    const all = everyPersonalField('Contact', fields, named).filter((d) => {
+      // A formula the detector names stays listed, and no masking writes it.
+      if (!computed.has(d.field.name)) return true;
+      expect(d.personalNumber, d.field.name).toBeUndefined();
+      return false;
+    });
+    expect(all.map((d) => d.field.name).sort()).toEqual(PERSONAL_NUMBERS.map((f) => f.name).sort());
+    for (const found of all) {
+      expect(found.personalNumber, found.field.name).toBe(true);
+      expect(suggestMaskingRule(found), found.field.name).toEqual({ ruleType: 'fake' });
+    }
+  });
+
+  it('leaves named a count the org classifies as personal, and a score of health', () => {
+    const count = field('Phone_Count__c', 'double', { label: 'Phone Count' });
+    const byOrg: PersonalDataField = {
+      field: count,
+      classification: 'PII',
+      detectedBy: 'classification',
+      pattern: 'org_classification',
+      orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+    };
+    const score = field('Health_Score__c', 'percent', { label: 'Health Score' });
+    const named = [byOrg, ...detectPersonalData(new PIIDetector(), 'Contact', [score])];
+    const all = everyPersonalField('Contact', [count, score], named);
+    expect(all.map((d) => [d.field.name, d.personalNumber])).toEqual([
+      ['Phone_Count__c', undefined],
+      ['Health_Score__c', undefined],
+    ]);
   });
 });
 

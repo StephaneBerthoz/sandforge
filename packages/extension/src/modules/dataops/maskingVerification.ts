@@ -65,6 +65,7 @@ import type {
 import {
   AUTO_PERSONAL_TEMPLATE_ID,
   NOT_ON_THIS_MACHINE,
+  personalNumberOf,
   phoneDigits,
   SUBJECT_PHONE_MATCH_DIGITS,
   TIED_PAST_BOUND,
@@ -77,6 +78,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { byIdReads } from './archivedActivities.js';
+import { numberAsTyped } from './madeUpNumbers.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from './RecordRemoval.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
@@ -466,18 +468,24 @@ interface Needles {
   name?: WordsAsWritten;
 }
 
-/** The addresses, numbers and full name a record's kept values give. */
+/** The addresses, numbers and full name a record's kept values give, a phone held as a number among them. */
 function needlesOf(
   kept: Readonly<Record<string, unknown>>,
   masked: ReadonlyArray<{ name: string; type: string }>,
 ): Needles {
   const needles: Needles = { emails: new Set(), phones: new Set() };
   for (const field of masked) {
-    const value = valueOf(kept, field.name);
+    const read = valueOf(kept, field.name);
+    const number =
+      personalNumberOf(field.name, field.type) === 'phone' ? numberAsTyped(read) : undefined;
+    const value = number ?? read;
     if (typeof value !== 'string' || !isFilledValue(value)) continue;
     const text = value.trim();
     const kind =
-      contactPointOf(field.name, field.type) ?? (EMAIL_VALUE.test(text) ? 'email' : undefined);
+      number !== undefined
+        ? 'phone'
+        : (contactPointOf(field.name, field.type) ??
+          (EMAIL_VALUE.test(text) ? 'email' : undefined));
     if (kind === 'email' && EMAIL_VALUE.test(text)) {
       const address = text.toLowerCase();
       if (!address.endsWith(WRITTEN_BY_A_MASKING)) needles.emails.add(address);

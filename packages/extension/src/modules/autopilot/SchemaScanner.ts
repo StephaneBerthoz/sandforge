@@ -112,6 +112,7 @@ export interface FieldDescribeResult {
   length?: number;
   precision?: number;
   scale?: number;
+  digits?: number;
   defaultValue: unknown;
   picklistValues?: Array<{ value: string; active: boolean; label: string }>;
 }

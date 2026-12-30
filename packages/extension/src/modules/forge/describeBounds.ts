@@ -11,6 +11,8 @@
  * alike — never read for themselves.
  */
 
+import { isNumberType, type NumberRoom } from '@sandforge/shared';
+
 /** The part of a describe's field these are read from, as jsforce gives it. */
 export interface DescribedFieldBounds {
   name: string;
@@ -101,6 +103,32 @@ function positive(value: number | null | undefined): number | undefined {
 }
 
 /**
+ * The digits a field of numbers takes, and of no other field: kept with what
+ * says a field personal, as `Mobile__c` is a phone number where it takes
+ * enough of them and no decimals (`personalNumberOf`), and with what says how
+ * long a number made up in its place may be.
+ */
+export function numberRoomOf(field: {
+  type?: string;
+  precision?: number | null;
+  scale?: number | null;
+  digits?: number | null;
+}): NumberRoom {
+  if (!isNumberType(field.type ?? '')) return {};
+  const precision = positive(field.precision);
+  const digits = positive(field.digits);
+  return {
+    ...(precision !== undefined ? { precision, ...scaleOf(field.scale) } : {}),
+    ...(digits !== undefined ? { digits } : {}),
+  };
+}
+
+/** The decimals a describe gives, when it gives them. */
+function scaleOf(scale: number | null | undefined): { scale?: number } {
+  return typeof scale === 'number' && scale >= 0 ? { scale } : {};
+}
+
+/**
  * The bounds of one field of a describe.
  *
  * @param controllers - The fields of the same describe others depend on
@@ -111,7 +139,6 @@ export function fieldBoundsOf(
   controllers: ReadonlySet<string>,
 ): FieldBounds {
   const precision = positive(field.precision);
-  const scale = typeof field.scale === 'number' && field.scale >= 0 ? field.scale : undefined;
   const digits = positive(field.digits);
   const entries = (field.picklistValues ?? []).filter(
     (p): p is { value: string; active?: unknown; validFor?: unknown } =>
@@ -125,8 +152,7 @@ export function fieldBoundsOf(
     }
   }
   return {
-    ...(precision !== undefined ? { precision } : {}),
-    ...(precision !== undefined && scale !== undefined ? { scale } : {}),
+    ...(precision !== undefined ? { precision, ...scaleOf(field.scale) } : {}),
     ...(digits !== undefined ? { digits } : {}),
     ...(field.unique === true ? { unique: true as const } : {}),
     ...(field.unique === true && typeof field.caseSensitive === 'boolean'

@@ -625,6 +625,14 @@ export {
   namesAPhone,
   takesText,
 } from './utils/contact-points.js';
+export {
+  countsOrMeasures,
+  isNumberType,
+  personalNumberOf,
+  wholeDigitsOf,
+  type NumberRoom,
+  type PersonalNumberKind,
+} from './utils/personal-numbers.js';
 export { HAND_WORK_OBJECTS, isHandWorkObject } from './utils/hand-work.js';
 export { picklistValuesRewritten } from './utils/picklist-values-rewritten.js';
 export {

@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from './FrozenDatasetAnonymizer.js';
 import { NonReidentificationControl } from './NonReidentificationControl.js';
+import { draftRules } from './rulesDraft.js';
 import { parsePseudonymRules, type RuleSchemaField } from './rulesFile.js';
+import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import {
+  IDENTITY_NUMBERS,
+  LOOK_ALIKES,
+  PERSONAL_NUMBERS,
+  PHONE_NUMBERS,
+  isFictional,
+  rowOf,
+} from '../../test/numberFields.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset } from './types.js';
 
@@ -524,6 +534,133 @@ describe('FrozenDatasetAnonymizer — a field the source holds unique', () => {
     expect(new Set(records.map((fields) => fields.Reference__c))).toEqual(
       new Set(['see [RECORD ID]']),
     );
+  });
+});
+
+describe("FrozenDatasetAnonymizer — a person's number held as a number", () => {
+  const FIELDS = [...PERSONAL_NUMBERS, ...LOOK_ALIKES];
+  const schema = new Map<string, RuleSchemaField[]>([
+    [
+      'Contact',
+      [
+        ...FIELDS.map(({ value: _value, ...held }) => held),
+        { name: 'Description', type: 'textarea', length: 32_000 },
+      ],
+    ],
+  ]);
+  const drafted = draftRules(
+    [{ objectApiName: 'Contact', fields: schema.get('Contact') ?? [], classified: new Map() }],
+    new PIIDetector(),
+  );
+
+  /** A dataset of one contact holding `fields`. */
+  function holding(...records: Array<Record<string, unknown>>): ExtractedDataset {
+    return {
+      ...makeExtracted(),
+      objects: [
+        {
+          objectApiName: 'Contact',
+          records: records.map((fields, i) => ({
+            referenceId: `Contact-${i + 1}`,
+            sourceId: CONTACT_ID,
+            fields,
+          })),
+        },
+      ],
+    };
+  }
+
+  function frozenWith(
+    source: ExtractedDataset,
+    given: Record<string, unknown>,
+    fields: ReadonlyMap<string, RuleSchemaField[]> = schema,
+  ) {
+    const ruled = parsePseudonymRules({ rulesVersion: '1.0.0', rules: given });
+    const frozen = new FrozenDatasetAnonymizer().anonymize({
+      extracted: source,
+      rules: ruled,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+      schema: fields,
+    });
+    const report = new NonReidentificationControl().run(source, frozen, ruled, { pseudonymizer });
+    return { report, records: frozen.objects[0].records.map((record) => record.fields) };
+  }
+
+  it('holds none of them with the rules the org drafts: a phone takes a number that rings nobody', () => {
+    const source = holding({
+      ...rowOf(FIELDS),
+      Description: 'Rings at 33612345678, card 4111111111111111.',
+    });
+    const { records, report } = frozenWith(source, Object.fromEntries(drafted.rules));
+    const [row] = records;
+
+    for (const { name } of PHONE_NUMBERS) expect(isFictional(row[name]), name).toBe(true);
+    for (const { name } of IDENTITY_NUMBERS) expect(row[name], name).toBe('');
+    for (const { name, value } of PERSONAL_NUMBERS) {
+      expect(JSON.stringify(row), name).not.toContain(String(value));
+    }
+    expect(report.checks.filter((check) => !check.passed)).toEqual([]);
+  });
+
+  it('leaves in the text of a record none of the numbers its fields held, and the control reads it so', () => {
+    const NIR = 185_077_512_345_678;
+    const source = holding({ NIR__c: NIR, Description: `Insured under ${NIR} since May.` });
+    const given = { ...Object.fromEntries(drafted.rules) };
+    const { records, report } = frozenWith(source, given);
+
+    expect(String(records[0].Description)).not.toContain(String(NIR));
+    expect(report.passed).toBe(true);
+
+    // The same dataset with the text as it was read is refused.
+    const ruled = parsePseudonymRules({ rulesVersion: '1.0.0', rules: given });
+    const asRead = {
+      datasetVersion: '1.0.0',
+      recordTypes: {},
+      personContactSidecar: [],
+      objects: [
+        {
+          objectApiName: 'Contact',
+          records: [
+            {
+              referenceId: 'Contact-1',
+              fields: { NIR__c: '', Description: `Insured under ${NIR} since May.` },
+            },
+          ],
+        },
+      ],
+    };
+    const refused = new NonReidentificationControl().run(source, asRead, ruled, { pseudonymizer });
+    expect(refused.passed).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain(String(NIR));
+  });
+
+  it('gives no two records one number of a unique field, and empties one with no room for any', () => {
+    const given = {
+      'Contact.Mobile__c': { generator: 'phoneE164' },
+      'Contact.Fax__c': { generator: 'phoneE164' },
+    };
+    const fields = new Map<string, RuleSchemaField[]>([
+      [
+        'Contact',
+        [
+          { name: 'Mobile__c', type: 'double', precision: 18, scale: 0, unique: true },
+          { name: 'Fax__c', type: 'double', precision: 8, scale: 0 },
+        ],
+      ],
+    ]);
+    const source = holding(
+      ...Array.from({ length: 2_000 }, (_, i) => ({
+        Mobile__c: 33_612_000_000 + i,
+        Fax__c: 12_345_678,
+      })),
+    );
+    const { records, report } = frozenWith(source, given, fields);
+
+    expect(records.every((row) => isFictional(row.Mobile__c))).toBe(true);
+    expect(new Set(records.map((row) => row.Mobile__c)).size).toBe(records.length);
+    expect(new Set(records.map((row) => row.Fax__c))).toEqual(new Set(['']));
+    expect(report.passed).toBe(true);
   });
 });
 

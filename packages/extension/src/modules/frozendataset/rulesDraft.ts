@@ -16,8 +16,9 @@
  *   data detector names gets the generator of what it holds — an email, a
  *   phone, a first or last name, a postal code generalized, a date kept to
  *   its month, a coordinate rounded — or is cleared; so does one the whole
- *   product takes for a person's name, an address part or a birthdate by its
- *   name (`everythingKindOf`): an assistant's name, a suffix, a `Ville__c`;
+ *   product takes for a person's name, an address part, a birthdate or a
+ *   person's number held as a number by its name (`everythingKindOf`): an
+ *   assistant's name, a suffix, a `Ville__c`, a `Mobile__c` of numbers;
  * - a company's name gets a made-up one;
  * - free text is redacted (`redact`): what nothing names personal;
  * - an amount, a number, a date, a checkbox or a picklist is proposed for
@@ -58,7 +59,12 @@ import {
   type RuleSchemaField,
 } from './rulesFile.js';
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
-import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  isOnlyACount,
+  isPersonalNumber,
+  type EveryPersonalFieldKind,
+} from '../dataops/everyPersonalField.js';
 import { saysFirstName } from '../dataops/firstNameFields.js';
 import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 
@@ -168,7 +174,7 @@ function personalGeneratorOf(
     return saysFirstName(field.name) ? 'firstName' : 'lastName';
   }
   if (contactPoint === 'email') return 'email';
-  if (contactPoint === 'phone') return 'phoneE164';
+  if (contactPoint === 'phone' || kind === 'phone_number') return 'phoneE164';
   if (text && /postal_?code|zip/i.test(field.name)) return 'postalCodeGeneralize';
   if (type === 'date' || type === 'datetime') return 'dateMonthStart';
   if (type === 'double' && /latitude|longitude/i.test(field.name)) return 'geoRound1';
@@ -207,13 +213,13 @@ export function draftRules(
       draft.refused.push({ objectApiName: object.objectApiName, message: object.refused });
     }
     const excluded = new Set(excludedFields?.[object.objectApiName] ?? []);
-    const named = new Set(
+    const named = new Map(
       detector
         .detectPII(
           object.objectApiName,
           object.fields.map((f) => ({ apiName: f.name, label: f.label ?? f.name, type: f.type })),
         )
-        .piiFields.map((p) => p.fieldApiName),
+        .piiFields.map((p) => [p.fieldApiName, p.pattern] as const),
     );
     for (const field of object.fields) {
       if (!loadWrites(field) || excluded.has(field.name)) continue;
@@ -230,10 +236,11 @@ export function draftRules(
           ? 'classification'
           : isAddressPart(field, kind)
             ? 'address'
-            : named.has(field.name) ||
+            : (named.has(field.name) && !isOnlyACount(named.get(field.name), field)) ||
                 contactPointOf(field.name, field.type) !== undefined ||
                 kind === 'person_name' ||
-                kind === 'birthdate'
+                kind === 'birthdate' ||
+                isPersonalNumber(kind)
               ? 'detector'
               : undefined;
       if (basis !== undefined) {

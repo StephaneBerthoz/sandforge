@@ -3,6 +3,7 @@ import {
   allowsControllingValue,
   controllersOf,
   fieldBoundsOf,
+  numberRoomOf,
   uniqueValueKey,
 } from './describeBounds.js';
 
@@ -141,5 +142,17 @@ describe('uniqueValueKey', () => {
     // Unsaid, the more careful: the row counts to be written.
     expect(uniqueValueKey({}, 'TAKEN')).not.toBe(uniqueValueKey({}, 'taken'));
     expect(uniqueValueKey({}, 'TAKEN')).toBe('TAKEN');
+  });
+});
+
+describe('numberRoomOf', () => {
+  it('gives the digits of a field of numbers, and nothing of an amount, a percentage or a text', () => {
+    const digits = { precision: 18, scale: 2, digits: 0 };
+    expect(numberRoomOf({ type: 'double', ...digits })).toEqual({ precision: 18, scale: 2 });
+    expect(numberRoomOf({ type: 'int', precision: 0, scale: 0, digits: 9 })).toEqual({ digits: 9 });
+    expect(numberRoomOf({ type: 'double' })).toEqual({});
+    for (const type of ['currency', 'percent', 'string', undefined]) {
+      expect(numberRoomOf({ ...digits, ...(type ? { type } : {}) }), type).toEqual({});
+    }
   });
 });

@@ -42,6 +42,7 @@ import {
   type CheckpointSpec,
   type Fabricated,
 } from '../../../test/replayOrgs.js';
+import { isFictional } from '../../../test/numberFields.js';
 
 vi.mock('../../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -1308,6 +1309,31 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     );
     expect(conversion.summary.masked.redactedFreeText).toEqual(['Contact.Description']);
     expect(conversion.summary.masked.fields).not.toContain('Contact.Description');
+  });
+
+  it('masks a mobile held as a number in the mode everything alone, and leaves a count of them', async () => {
+    const number = { type: 'double', precision: 18, scale: 0, createable: true, nillable: true };
+    const spec = partialCopy();
+    Object.assign(spec.objects[1]!.rows[0]!, { Mobile__c: 33_612_345_678, Phone_Count__c: 12 });
+    const target = scratchTarget().withObject('Contact', [
+      ...describedFields({ personAccounts: true, multiCurrency: true }).Contact,
+      ...['Mobile__c', 'Phone_Count__c'].map((name) => ({
+        ...number,
+        defaultedOnCreate: false,
+        name,
+      })),
+    ]);
+
+    const all = await converted(spec, target, { mask: true, anonymizationMode: 'everything' });
+    expect(isFictional(contactOf(all.conversion).Mobile__c)).toBe(true);
+    expect(contactOf(all.conversion).Phone_Count__c).toBe(12);
+    expect(all.conversion.summary.masked.fields).toContain('Contact.Mobile__c');
+    expect(all.conversion.summary.masked.fields).not.toContain('Contact.Phone_Count__c');
+
+    // The mode standard anonymizes what the detector names, which a mobile held so is not.
+    const standard = await converted(spec, target, { mask: true });
+    expect(contactOf(standard.conversion).Mobile__c).toBe(33_612_345_678);
+    expect(standard.conversion.summary.masked.fields).not.toContain('Contact.Mobile__c');
   });
 
   it('writes in a free text the name it writes on the record the text names, another contact or the account of its own, in the mode everything alone', async () => {

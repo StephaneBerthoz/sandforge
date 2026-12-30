@@ -16,6 +16,7 @@ import type { ForgeAnonymizationCategory, ForgeGraph, PiiClassification } from '
 import type {
   AnonymizationMethod,
   AutopilotAnonymizationRule,
+  NumberRoom,
   RunAnonymizationMode,
 } from '@sandforge/shared';
 import { FORGE_DEFAULT_ANONYMIZATION_RULES, holdsRecipients } from '@sandforge/shared';
@@ -39,6 +40,7 @@ import {
   everythingKindOf,
   everythingEmpties,
   isCustomAddressPart,
+  isPersonalNumber,
   namesAPerson,
   personalFieldsOfMode,
   shortTextsOf,
@@ -57,8 +59,11 @@ import { redactShortTexts, valuesOfTheRow } from '../dataops/valuesOfTheRow.js';
 import type { RequiredChoice } from './stages/requiredPicklists.js';
 import { DistinctPseudonyms, keyedFieldOf } from './uniquePersonalFields.js';
 
-/** PII field info for anonymization. */
-export interface PIIFieldInfo {
+/**
+ * PII field info for anonymization. With the digits a field of numbers takes:
+ * what tells a phone held as a number, and how long a made-up one may be.
+ */
+export interface PIIFieldInfo extends NumberRoom {
   /** Field API name. */
   name: string;
   /** Salesforce field type. */
@@ -189,7 +194,7 @@ export function shortTextsLine(ofWholeTables: boolean, ownersKept: boolean): str
 }
 
 /** A source field as the pass over short texts reads it: an executor's describe gives each. */
-export interface ShortTextField {
+export interface ShortTextField extends NumberRoom {
   name: string;
   type?: string;
   length?: number;
@@ -545,6 +550,9 @@ export class ForgeAnonymizer {
       if (kind === 'person_name' && field.name !== 'Suffix') return 'name';
       if (kind === 'company_name') return 'name';
       if (kind === 'address' && isCustomAddressPart(field.name)) return 'address';
+      if (kind === 'phone_number') return 'phone';
+      if (kind === 'identity_number') return 'ssn_id';
+      if (kind === 'account_number') return 'financial';
     }
     return this.categorizeField(field.name, field.type, field.classification);
   }
@@ -676,13 +684,28 @@ export class ForgeAnonymizer {
     const isOwn = ({ name }: PIIFieldInfo): boolean =>
       personaPartOf(objectApiName, name) === 'email';
     const emailFields = ofCategory('email').sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
-    const numberFields = NUMBER_METHODS.has(rules.phone) ? ofCategory('phone') : [];
+    // A person's number held as a number, whatever the method but one that
+    // empties it: none of the others writes a number.
+    const isHeldAsANumber = (field: PIIFieldInfo): boolean =>
+      everything === true && isPersonalNumber(this.everythingKind(objectApiName, field));
+    const heldAsNumbers = request.fields.filter(
+      (field) =>
+        isHeldAsANumber(field) &&
+        (field.required === true ||
+          rules[this.categoryOf(objectApiName, field, everything)] !== 'nullify'),
+    );
+    const numberFields = NUMBER_METHODS.has(rules.phone)
+      ? ofCategory('phone').filter((field) => !isHeldAsANumber(field))
+      : [];
     const uniqueFields = request.fields.filter((field) => field.unique === true);
     return anonymized.map((row, index) => {
       const original = request.records[index];
       const written: Record<string, unknown> = { ...row };
       for (const field of uniqueFields) {
         written[field.name] = this.unique(request.objectApiName, field, original[field.name], row);
+      }
+      for (const field of heldAsNumbers) {
+        written[field.name] = this.numberOver(objectApiName, field, original[field.name]);
       }
       for (const field of emailFields) {
         written[field.name] = this.addressesOver(
@@ -835,6 +858,29 @@ export class ForgeAnonymizer {
     if (typeof held !== 'string' || NUMBER_TYPES.has(field.type.toLowerCase())) return null;
     if (now === null || now === undefined || now === '') return null;
     return this.distinct.of(objectApiName, field.name, held, field.length, field.type);
+  }
+
+  /**
+   * The number written in place of a person's in a field of numbers, in the
+   * mode `everything`: made up, the same for the same number wherever the run
+   * meets it, and no other record's in a field the target holds unique. No
+   * method writes a number: such a field was copied as read where its name was
+   * none the detector reads, `Mobile__c`, and emptied otherwise. Empty where
+   * none fits the field, and an empty field stays so.
+   */
+  private numberOver(
+    objectApiName: string,
+    { name, type, precision, scale, digits, unique, required }: PIIFieldInfo,
+    held: unknown,
+  ): unknown {
+    if (!isHeld(held)) return held;
+    const takes = takesOf({ type, precision, scale, digits, unique, nillable: required !== true });
+    return (
+      this.apart.personalNumber(
+        { objectApiName, fieldApiName: name, method: 'fake', config: {}, ...takes },
+        held,
+      ) ?? null
+    );
   }
 
   /**

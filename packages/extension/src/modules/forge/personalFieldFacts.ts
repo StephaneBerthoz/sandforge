@@ -8,12 +8,22 @@
  * their type or by what they are, whatever that method.
  */
 
-import type { AnonymizationMethod, ForgeGraphNode, ForgePiiFieldFacts } from '@sandforge/shared';
+import type {
+  AnonymizationMethod,
+  ForgeGraphNode,
+  ForgePiiFieldFacts,
+  NumberRoom,
+} from '@sandforge/shared';
 
 import { takesNoText } from '../autopilot/SmartAnonymizer.js';
-import { everythingEmpties, everythingKindOf } from '../dataops/everyPersonalField.js';
+import {
+  everythingEmpties,
+  everythingKindOf,
+  isPersonalNumber,
+} from '../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
+import { numberRoomOf } from './describeBounds.js';
 import type {
   ForgeAnonymizationMethods,
   ForgeAnonymizer,
@@ -25,32 +35,39 @@ const COORDINATE = /(?:Latitude|Longitude)(?:__p?[cs])?$/;
 
 /**
  * What a node keeps of its personal fields: the type of each, that the source
- * requires it, and that it computes it. Nothing of a node with none.
+ * requires it, that it computes it, and the digits one of numbers takes.
+ * Nothing of a node with none.
  *
  * @param names - The node's personal fields (`piiFields`).
  * @param fields - The object's fields, as the source describes them.
  */
 export function personalFieldFactsOf(
   names: readonly string[],
-  fields: ReadonlyArray<{
-    name: string;
-    type: string;
-    nillable?: boolean;
-    createable?: boolean;
-    updateable?: boolean;
-  }>,
+  fields: ReadonlyArray<
+    {
+      name: string;
+      type: string;
+      nillable?: boolean;
+      createable?: boolean;
+      updateable?: boolean;
+    } & NumberRoom
+  >,
 ): Pick<ForgeGraphNode, 'piiFieldFacts'> {
   const personal = new Set(names);
   const facts = fields
     .filter((field) => personal.has(field.name))
-    .map(({ name, type, nillable, createable, updateable }): [string, ForgePiiFieldFacts] => [
-      name,
-      {
-        type,
-        ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}),
-        ...(createable === false && updateable === false ? { computed: true as const } : {}),
-      },
-    ]);
+    .map((field): [string, ForgePiiFieldFacts] => {
+      const { name, type, nillable, createable, updateable } = field;
+      return [
+        name,
+        {
+          type,
+          ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}),
+          ...(createable === false && updateable === false ? { computed: true as const } : {}),
+          ...numberRoomOf(field),
+        },
+      ];
+    });
   return facts.length > 0 ? { piiFieldFacts: Object.fromEntries(facts) } : {};
 }
 
@@ -79,7 +96,8 @@ export function optOutsOf(
  * that of its category, but `nullify` where the run empties the field
  * whatever the method, `redact` for a long text the mode `everything`
  * redacts where it stands, and `fake` where a field the source requires
- * takes a made-up value, or one value of its list, for being emptied.
+ * takes a made-up value, or one value of its list, for being emptied, and for
+ * a person's number held as a number, which the mode `everything` makes up.
  *
  * A graph that kept no type is read by the names alone: a long text it does
  * not tell is said by its category.
@@ -101,6 +119,7 @@ export function writtenMethodOf(
   const field: PIIFieldInfo = {
     name: fieldName,
     type: facts?.type ?? named,
+    ...numberRoomOf({ ...facts, type: facts?.type }),
     ...(classification ? { classification } : {}),
   };
   const category = anonymizer.categoryOf(node.objectApiName, field, everything);
@@ -108,6 +127,10 @@ export function writtenMethodOf(
   const chosen = methods[category] ?? usual;
   const kind = everything ? everythingKindOf(node.objectApiName, field) : undefined;
   if (kind === 'free_text') return { method: 'redact', userOverridden: false };
+  // Written as a made-up number, whichever method but emptying was chosen.
+  if (isPersonalNumber(kind) && chosen !== 'nullify') {
+    return { method: 'fake', userOverridden: false };
+  }
   const emptied =
     chosen === 'nullify' || takesNoText(field.type) || everythingEmpties(kind, fieldName);
   if (!emptied) return { method: chosen, userOverridden: chosen !== usual };

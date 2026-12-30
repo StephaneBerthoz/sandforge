@@ -232,6 +232,35 @@ describe('NonReidentificationControl — one failure per check', () => {
   });
 });
 
+describe('NonReidentificationControl — a phone held as a number', () => {
+  const ruled = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: { 'Account.Mobile__c': { generator: 'phoneE164' } },
+  });
+
+  function reportOf(held: number, written: unknown) {
+    const source = makeExtracted();
+    source.objects[0].records[0].fields = { Mobile__c: held };
+    return control.run(source, frozenWith({ Mobile__c: written }), ruled, { pseudonymizer });
+  }
+
+  it('refuses the number left as it was, and another that may ring someone', () => {
+    const kept = reportOf(33_612_345_678, 33_612_345_678);
+    expect(checkByName(kept, 'substitution')?.passed).toBe(false);
+    const rings = reportOf(33_612_345_678, 33_712_345_678);
+    expect(checkByName(rings, 'formats')?.violations).toMatchObject([
+      { field: 'Mobile__c', detail: 'format not conserved for phoneE164' },
+    ]);
+    expect(JSON.stringify([kept, rings])).not.toMatch(/33[67]12345678/);
+  });
+
+  it('takes one kept for fiction, one of too few digits to ring, and none', () => {
+    for (const written of [33_639_981_234, 639_981_234, 48_201_377, '']) {
+      expect(reportOf(33_612_345_678, written).passed, String(written)).toBe(true);
+    }
+  });
+});
+
 describe('NonReidentificationControl — a field that holds a list', () => {
   const listed = parsePseudonymRules({
     rulesVersion: '1.0.0',

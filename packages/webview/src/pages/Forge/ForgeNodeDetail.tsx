@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import { Shield, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
-import { apiNameWords } from '@sandforge/shared';
+import { apiNameWords, isNumberType } from '@sandforge/shared';
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import { cn } from '../../theme';
 import { slideUp, staggerContainer } from '../../motion/presets';
@@ -143,17 +143,19 @@ interface PreviewRow extends PreviewSample {
 /**
  * The node's personal fields as the run writes them: each one it anonymizes,
  * and each email or phone field it neutralizes. A field the run writes as the
- * source holds it has no row.
+ * source holds it has no row, a phone number held as a number among them when
+ * it is not anonymized: only a text is neutralized.
  */
 function previewRows(
-  node: Pick<ForgeGraphNode, 'piiFields' | 'anonymizeFields'>,
+  node: Pick<ForgeGraphNode, 'piiFields' | 'piiFieldFacts' | 'anonymizeFields'>,
   anonymize: boolean,
   keepContactPoints: boolean,
 ): PreviewRow[] {
   const fields = [...new Set([...node.piiFields, ...node.anonymizeFields])];
   const rows: PreviewRow[] = [];
   for (const field of fields) {
-    const kind = contactPointByName(field);
+    const holdsNumbers = isNumberType(node.piiFieldFacts?.[field]?.type ?? '');
+    const kind = holdsNumbers ? undefined : contactPointByName(field);
     if (anonymize && node.anonymizeFields.includes(field)) {
       const sample = ANONYMIZATION_PREVIEW.get(field) ??
         (kind ? ANONYMIZED[kind] : undefined) ?? { before: 'value', after: '***' };

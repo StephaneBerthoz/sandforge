@@ -31,7 +31,7 @@
  * replay does not write it. Pure: no org, no value read.
  */
 
-import type { OrgFieldClassification, RunAnonymizationMode } from '@sandforge/shared';
+import type { NumberRoom, OrgFieldClassification, RunAnonymizationMode } from '@sandforge/shared';
 import { type PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
 import {
   everythingFieldNames,
@@ -40,6 +40,7 @@ import {
 } from '../../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../../dataops/personalCheckboxes.js';
 import { holdsValue } from '../../dataops/personalDataFields.js';
+import { numberRoomOf } from '../../forge/describeBounds.js';
 import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
 import { personalFieldsWithKeys } from '../../forge/uniquePersonalFields.js';
 
@@ -60,8 +61,8 @@ const NOT_DETECTED_TYPES: ReadonlySet<string> = new Set([
   'multipicklist',
 ]);
 
-/** A field of the other org's describe that the records replayed hold. */
-export interface ReplayMaskedField {
+/** A field of the other org's describe that the records replayed hold, with the digits it takes where it holds numbers. */
+export interface ReplayMaskedField extends NumberRoom {
   name: string;
   type: string;
   createable: boolean;
@@ -207,6 +208,7 @@ export function replayMaskingOf(
         ...(field.unique === true ? { unique: true } : {}),
         ...(field.nillable === false ? { required: true as const } : {}),
         ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+        ...numberRoomOf(field),
       };
     }),
     classified: masked.filter((field) => byClassification.has(field.name)).map((f) => f.name),

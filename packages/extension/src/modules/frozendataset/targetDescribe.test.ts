@@ -40,6 +40,19 @@ describe('targetDescribeOf', () => {
     expect(fields[1]).not.toHaveProperty('externalId');
   });
 
+  it('keeps the digits a field of numbers takes, by which a mobile is told from a count, and none of another', () => {
+    const { fields } = targetDescribeOf(
+      described([
+        { name: 'Mobile__c', type: 'double', precision: 18, scale: 0, digits: 0 },
+        { name: 'Phone', type: 'phone', precision: 0, scale: 0, digits: 0 },
+      ]),
+    );
+
+    expect(fields[0]).toMatchObject({ precision: 18, scale: 0 });
+    expect(fields[0]).not.toHaveProperty('digits');
+    expect(fields[1]).not.toHaveProperty('precision');
+  });
+
   it('reads what the describe leaves out as the load takes it', () => {
     const { fields } = targetDescribeOf(described([{ name: 'LastName', type: 'string' }]));
 

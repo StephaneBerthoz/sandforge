@@ -20,6 +20,17 @@ import {
   withPersonalFields,
 } from './personalFields';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification';
+import {
+  COMPUTED_NUMBERS,
+  IDENTITY_NUMBERS,
+  LOOK_ALIKES,
+  PERSONAL_NUMBERS,
+  PHONE_NUMBERS,
+  isFictional,
+  numberField,
+  rowOf,
+  type NumberField,
+} from '../../test/numberFields';
 
 /** A field as a describe gives it. */
 function field(name: string, type: string, extra: Partial<FieldDescribeResult> = {}) {
@@ -851,10 +862,105 @@ describe('what a run writes over the values it anonymizes', () => {
         Patient_Balance__c: 52000,
       });
       for (const { name } of fields) {
+        // Four digits of a social security number are a person's: made up in
+        // the mode that anonymizes everything, and planned so.
+        if (framework === 'every_personal_field' && name === 'SSN_Last_4__c') {
+          expect(String(row[name])).toMatch(/^[1-9]\d{3}$/);
+          expect(row[name]).not.toBe(6789);
+          expect(planned[name]).toBe('fake');
+          continue;
+        }
         expect(row[name], `${framework} ${name}`).toBeNull();
         expect(planned[name], `${framework} ${name}`).toBe('nullify');
       }
     }
+  });
+
+  describe('a person’s number held as a number', () => {
+    /** The fields of the fixture, as a describe gives them. */
+    const described = (fields: readonly NumberField[]) =>
+      fields.map(({ name, type, value: _value, ...held }) => ({ ...custom(name, type), ...held }));
+    const FIELDS = [...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS];
+    const HELD = rowOf(FIELDS);
+
+    it('takes a made-up one where the run anonymizes everything, and what looks like it stays as read', () => {
+      const { row, planned, report } = written('every_personal_field', described(FIELDS), HELD);
+
+      for (const { name, value } of PERSONAL_NUMBERS) {
+        expect(typeof row[name], name).toBe('number');
+        expect(row[name], name).not.toBe(value);
+        expect(planned[name], name).toBe('fake');
+      }
+      for (const { name } of PHONE_NUMBERS) expect(isFictional(row[name]), name).toBe(true);
+      for (const { name, value } of IDENTITY_NUMBERS) {
+        expect(String(row[name]), name).toHaveLength(String(value).length);
+      }
+      expect(row).toMatchObject(rowOf([...LOOK_ALIKES, ...COMPUTED_NUMBERS]));
+      expect(Object.keys(planned).sort()).toEqual(PERSONAL_NUMBERS.map((f) => f.name).sort());
+      // The report names the fields it anonymized, and nothing they held.
+      expect(report.entries.map((e) => e.fieldApiName).sort()).toEqual(Object.keys(planned).sort());
+
+      // The same number, the same one made up, in another run of the plan too.
+      const again = written('every_personal_field', described(FIELDS), HELD).row;
+      expect(again).toEqual(row);
+    });
+
+    it('is given to no two records where the org holds the field unique, and never empty where it is required', () => {
+      const fields = described([
+        numberField('Mobile__c', 0, { unique: true, nillable: false }),
+        numberField('NIR__c', 0, { precision: 8, unique: true }),
+      ]);
+      const engine = new ComplianceEngine();
+      const rules = engine.generateRules(
+        engine.buildProfile(
+          'every_personal_field',
+          detectPersonalFields(
+            new PIIDetector(),
+            new Map([['Contact', { ...CONTACT, fields }]]),
+            undefined,
+            true,
+          ),
+        ),
+      );
+      const rows = Array.from({ length: 12_000 }, (_, i) => ({
+        Id: `003xx${i}`,
+        Mobile__c: 33_612_000_000 + i,
+        NIR__c: 10_000_000 + i,
+      }));
+      const written = new SmartAnonymizer(undefined, 'fit-salt').anonymize(rows, rules, 'Contact');
+
+      for (const name of ['Mobile__c', 'NIR__c'] as const) {
+        const values = written.map((row) => row[name]);
+        expect(values.every((value) => typeof value === 'number')).toBe(true);
+        expect(new Set(values).size, name).toBe(rows.length);
+      }
+    });
+
+    it('is emptied by the frameworks that name it, and by a rule that says to', () => {
+      const fields = described([
+        numberField('SSN__c', 185_077_512_345_678),
+        numberField('Mobile__c', 33_612_345_678),
+      ]);
+      const held = { SSN__c: 185_077_512_345_678, Mobile__c: 33_612_345_678 };
+      expect(written('gdpr', fields, held).row.SSN__c).toBeNull();
+
+      const engine = new ComplianceEngine();
+      const detected = detectPersonalFields(
+        new PIIDetector(),
+        new Map([['Contact', { ...CONTACT, fields }]]),
+        undefined,
+        true,
+      );
+      const rules = engine
+        .generateRules(engine.buildProfile('every_personal_field', detected))
+        .map((rule) => ({ ...rule, method: 'nullify' as const }));
+      const [row] = new SmartAnonymizer(undefined, 'fit-salt').anonymize(
+        [{ Id: '003xx000001', ...held }],
+        rules,
+        'Contact',
+      );
+      expect(row).toEqual({ Id: '003xx000001', SSN__c: null, Mobile__c: null });
+    });
   });
 
   it('writes no value longer than its field, and still a different one per record', () => {

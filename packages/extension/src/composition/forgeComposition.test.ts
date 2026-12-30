@@ -531,6 +531,48 @@ describe('initForgeComposition', () => {
     expect(contact?.anonymizeFields).not.toContain('Flag_4__c');
   });
 
+  it('names to anonymize everything a mobile held as a number by the digits the describe gives it, and no count', async () => {
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
+      const connection = fakeConnection(orgId);
+      return {
+        ...connection,
+        describe: vi.fn(async (objectApiName: string) => {
+          const described = DESCRIBES[objectApiName] as { fields: unknown[] };
+          const number = (name: string, precision: number, scale = 0) => ({
+            ...field(name, 'double'),
+            precision,
+            scale,
+          });
+          return objectApiName === 'Contact'
+            ? {
+                ...described,
+                fields: [
+                  ...described.fields,
+                  number('Mobile__c', 18),
+                  // Five digits dial nobody.
+                  number('Portable__c', 5),
+                  number('Mobile_Usage__c', 18),
+                ],
+              }
+            : described;
+        }),
+      } as unknown as Connection;
+    });
+    const { orchestrator } = await compose();
+
+    const graph = await orchestrator.discover({
+      ...SOQL_CONFIG,
+      anonymizePII: true,
+      anonymizationMode: 'everything',
+    });
+
+    const contact = graph.nodes.find((node) => node.objectApiName === 'Contact');
+    expect(contact?.anonymizeFields).toContain('Mobile__c');
+    expect(contact?.anonymizeFields).not.toContain('Portable__c');
+    expect(contact?.anonymizeFields).not.toContain('Mobile_Usage__c');
+    expect(contact?.piiFieldFacts?.Mobile__c).toEqual({ type: 'double', precision: 18, scale: 0 });
+  });
+
   it('holds an update to the date it is given, on the call sent to the target', async () => {
     const update = vi.fn(async (records: Array<{ Id: string }>, _options?: unknown) =>
       records.map(({ Id }) => ({ id: Id, success: true, errors: [] })),

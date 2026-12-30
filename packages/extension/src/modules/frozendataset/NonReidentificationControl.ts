@@ -38,6 +38,7 @@ import type {
 } from './DeterministicPseudonymizer.js';
 import { DatasetNames } from './datasetPeople.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
+import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { EMAIL_IN_TEXT, knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
@@ -93,6 +94,8 @@ export interface NonReidentificationControlOptions {
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
 /** One, or one for each a list held. */
 const E164_REGEX = /^\+3363998\d{4}(?:; \+3363998\d{4})*$/;
+/** The least number that rings someone, held as a number: nine digits, its 0 dropped. */
+const LEAST_PHONE_NUMBER = 100_000_000;
 const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invalid)*$/;
 
 /**
@@ -416,6 +419,25 @@ export class NonReidentificationControl {
               referenceId: sourceRecord.referenceId,
               field,
               detail: `${generator} left in the value more than it lets the dataset say`,
+            });
+            continue;
+          }
+          // A phone held as a number takes one kept for fiction, or one of
+          // too few digits to ring anyone, where its field has no room.
+          const asNumber = target.record.fields[field];
+          if (
+            generator === 'phoneE164' &&
+            typeof original === 'number' &&
+            typeof asNumber === 'number' &&
+            !isKeptForFiction(asNumber) &&
+            asNumber >= LEAST_PHONE_NUMBER
+          ) {
+            violations.push({
+              check: 'formats',
+              objectApiName: objectData.objectApiName,
+              referenceId: sourceRecord.referenceId,
+              field,
+              detail: `format not conserved for ${generator}`,
             });
             continue;
           }

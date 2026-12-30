@@ -44,6 +44,7 @@ import {
   type KnownValue,
 } from '../dataops/textRedaction.js';
 import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
+import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { DatasetNames } from './datasetPeople.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
@@ -64,6 +65,9 @@ import type {
 
 /** What a field takes for a value it held and what its generator wrote of it. */
 type OwnValue = (field: string, held: unknown, written: unknown) => unknown;
+
+/** What a field of numbers takes in place of the one it held: empty where none fits. */
+type NumberOver = (field: string, held: number) => number | '';
 
 /** Anonymization inputs. */
 export interface AnonymizeOptions {
@@ -145,17 +149,28 @@ export class FrozenDatasetAnonymizer {
     const names = new DatasetNames(extracted, rules, pseudonymizer);
     for (const objectData of extracted.objects) {
       const { objectApiName } = objectData;
-      const unique = new Map<string, FieldTakes | undefined>(
-        (options.schema?.get(objectApiName) ?? [])
-          .filter((f) => f.unique === true)
-          .map((f) => [f.name, takesOf(f).takes]),
+      const held = new Map<string, FieldTakes | undefined>(
+        (options.schema?.get(objectApiName) ?? []).map((f) => [f.name, takesOf(f).takes]),
       );
-      const own: OwnValue = (fieldApiName, held, written) => {
-        const takes = unique.get(fieldApiName);
-        if (!takes) return written;
-        const rule = { objectApiName, fieldApiName, method: 'fake' as const, config: {}, takes };
-        return apart.of(rule, held, written);
+      const ruleOn = (fieldApiName: string, takes: FieldTakes) => ({
+        objectApiName,
+        fieldApiName,
+        method: 'fake' as const,
+        config: {},
+        takes,
+      });
+      const own: OwnValue = (fieldApiName, read, written) => {
+        const takes = held.get(fieldApiName);
+        if (takes?.unique !== true) return written;
+        return apart.of(ruleOn(fieldApiName, takes), read, written);
       };
+      // A phone held as a number takes another number: the text the generator
+      // writes is no value of the field, and the load was refused for it.
+      const phoneNumber: NumberOver = (fieldApiName, read) =>
+        apart.personalNumber(
+          ruleOn(fieldApiName, { type: 'double', ...held.get(fieldApiName) }),
+          read,
+        ) ?? '';
       const lengths = new Map(
         (options.schema?.get(objectData.objectApiName) ?? [])
           .filter((f) => f.length !== undefined && f.length > 0)
@@ -171,6 +186,7 @@ export class FrozenDatasetAnonymizer {
           pseudonymizer,
           lengths,
           own,
+          phoneNumber,
           names,
         );
         // Its record type by name, beside the label: two of the object
@@ -212,6 +228,7 @@ export class FrozenDatasetAnonymizer {
    *
    * @param lengths - The most characters each text field of the object holds, by API name.
    * @param own - What a unique field takes in place of a value another record was given.
+   * @param phoneNumber - What a field of numbers takes in place of the phone it holds.
    * @param names - The people a redacted text may name besides the record's own.
    */
   private anonymizeRecordFields(
@@ -223,6 +240,7 @@ export class FrozenDatasetAnonymizer {
     pseudonymizer: DeterministicPseudonymizer,
     lengths: ReadonlyMap<string, number>,
     own: OwnValue,
+    phoneNumber: NumberOver,
     names: DatasetNames,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
@@ -257,6 +275,10 @@ export class FrozenDatasetAnonymizer {
       const generator = generatorOfValue(rules, objectApiName, field, value);
       if (generator === 'redact') {
         redacted.push(field);
+        continue;
+      }
+      if (generator === 'phoneE164' && typeof value === 'number') {
+        out[field] = phoneNumber(field, value);
         continue;
       }
       const written = pseudonymizer.pseudonymize(generator, value, lengths.get(field));
@@ -333,7 +355,8 @@ function isPersonalField(objectApiName: string, field: string, rules: PseudonymR
  * given; its address, of what its address became: its Mailing fields cleared
  * and generalized, a contact's description kept "she lives at 3 rue des
  * Lilas, 69003 Lyon"; its passport number, emptied with its field, of
- * `[REDACTED]`. A cleared value nothing names personal is left out: a status
+ * `[REDACTED]`; a mobile or a social security number held as a number, of the
+ * one its field takes. A cleared value nothing names personal is left out: a status
  * or a code would be taken out of every sentence that holds the word.
  *
  * Read too by the non-reidentification control, which holds a redacted text
@@ -346,7 +369,8 @@ export function knownValuesOf(
   rules: PseudonymRulesFile,
 ): Array<KnownValue & { field: string }> {
   const known: Array<KnownValue & { field: string }> = [];
-  for (const [field, value] of Object.entries(source)) {
+  for (const [field, held] of Object.entries(source)) {
+    const value = typeof held === 'number' ? numberAsTyped(held) : held;
     if (typeof value !== 'string' || value === '' || !(field in out)) continue;
     const generator = generatorOfValue(rules, objectApiName, field, value);
     // A kept value is the field's own words, and a redacted text is no value of
@@ -359,7 +383,7 @@ export function knownValuesOf(
       value.trim().length >= SHORTEST_PERSONAL_VALUE &&
       isPersonalField(objectApiName, field, rules);
     if (!named && !personal) continue;
-    const written = out[field];
+    const written = typeof out[field] === 'number' ? numberAsTyped(out[field]) : out[field];
     known.push({
       field,
       original: value,

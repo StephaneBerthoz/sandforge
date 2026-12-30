@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { COMPUTED_NUMBERS, LOOK_ALIKES, PERSONAL_NUMBERS } from '../../test/numberFields.js';
 import { realDescribe } from '../../test/realDescribes.js';
 import { previewPersonalFields } from './previewPersonalFields.js';
 
@@ -32,6 +33,15 @@ describe('previewPersonalFields', () => {
     for (const name of ['LastName', 'FirstName', 'Email', 'Birthdate']) {
       expect(contact, name).toContainEqual({ name });
     }
+  });
+
+  it('marks a mobile held as a number, which the mode everything alone replaces, and nothing that counts', () => {
+    const fields = [...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS];
+
+    const named = previewPersonalFields('Patient__c', fields);
+
+    expect(named.map(({ name }) => name)).toEqual(PERSONAL_NUMBERS.map(({ name }) => name));
+    expect(named).toContainEqual({ name: 'Mobile__c', everythingOnly: true });
   });
 
   it('names a field an admin added by its words, and nothing of an object that holds none', () => {

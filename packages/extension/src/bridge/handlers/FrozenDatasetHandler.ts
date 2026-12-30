@@ -80,6 +80,7 @@ import {
   type RunRemovalOutcome,
   type SweptRecords,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import { numberRoomOf } from '../../modules/forge/describeBounds.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import {
   datasetSince,
@@ -2114,6 +2115,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
             ...(typeof f.length === 'number' && f.length > 0 ? { length: f.length } : {}),
             ...(f.unique === true ? { unique: true } : {}),
+            ...numberRoomOf(f),
           })),
           childRelationships: (meta.childRelationships ?? []).map((cr) => ({
             childSObject: cr.childSObject,

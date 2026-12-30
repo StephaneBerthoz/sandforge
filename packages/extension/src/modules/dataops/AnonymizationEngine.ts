@@ -24,6 +24,7 @@ import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { addressOfASender, namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
 import { ownNamesOf } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
+import { numberAsTyped } from './madeUpNumbers.js';
 import { madeUpSender } from './senderNames.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
@@ -77,9 +78,14 @@ function knownValuesOf(
 ): KnownValue[] {
   return rules.flatMap((rule) => {
     if (rule.method === 'redact') return [];
-    const value = original[rule.fieldApiName];
-    if (typeof value !== 'string') return [];
     const field = rule.fieldApiName;
+    const made = masked[field];
+    if (everything && typeof made === 'number' && made !== original[field]) {
+      const typed = numberAsTyped(original[field]);
+      return typed === undefined ? [] : [{ original: typed, masked: String(made), field }];
+    }
+    const value = original[field];
+    if (typeof value !== 'string') return [];
     if (
       !isPersonNameField(field) &&
       !namesSomeoneWhole(rule.objectApiName, field) &&
@@ -129,6 +135,9 @@ function keptAtEnd(config: DataOpsAnonymizationRule['config'], length: number): 
 
 /** A value an Email field would hold: something, an @, something, and no space. */
 const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+$/;
+
+/** How many made-up values a field is offered before one in the layout of what it held (`maskedValues.ts`). */
+const DRAWN_BEFORE_ITS_LIKE = 3;
 
 /** The local part of an address, kept, at {@link NOWHERE}. */
 function undeliverable(address: string): string {
@@ -249,6 +258,9 @@ export class AnonymizationEngine {
     attempt: number,
     likeIt = false,
   ): string | number | undefined {
+    // A person's number has one layout: written like it, it is one more draw.
+    const number = this.numberFor(rule, read, attempt + (likeIt ? DRAWN_BEFORE_ITS_LIKE : 0));
+    if (number !== undefined) return number ?? undefined;
     return this.apartFor(rule).madeUp(rule, read, attempt, likeIt);
   }
 
@@ -328,7 +340,9 @@ export class AnonymizationEngine {
         if (!(rule.fieldApiName in copy)) continue;
         // Redact writes into a text what the other rules write in their
         // fields: it goes once they have, wherever the template lists it.
+        const number = this.numberFor(rule, record[rule.fieldApiName]);
         if (rule.method === 'redact') redacted.push(rule);
+        else if (number !== undefined) copy[rule.fieldApiName] = number;
         else {
           const written =
             this.senderOver(rule, record) ??
@@ -362,6 +376,19 @@ export class AnonymizationEngine {
       }
       return copy;
     });
+  }
+
+  /**
+   * What `fake` writes in a number field its name gives to a person's number,
+   * a mobile or a passport: a made-up number, the same for the same one, where
+   * the token it writes in a text has the org refuse the whole record.
+   * Undefined for any other field, and empty where none fits. Outside the
+   * mode `everything`, one the org holds unique takes any number of its own,
+   * as it did ({@link ValuesApart.of}).
+   */
+  private numberFor(rule: RuleOnItsField, held: unknown, attempt = 0): number | null | undefined {
+    if (rule.method !== 'fake' || (!this.everything && rule.takes?.unique)) return undefined;
+    return this.apartFor(rule).personalNumber(rule, held, this.everything, attempt);
   }
 
   /**

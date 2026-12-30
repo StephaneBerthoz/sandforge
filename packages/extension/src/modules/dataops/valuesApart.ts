@@ -15,12 +15,18 @@
  * in a text, an address no mail reaches in an email field, a number in a
  * number field, each within the field's length. Two values that differ by case
  * alone count as one: an org compares most unique fields that way.
+ *
+ * A number field its name gives to a person's number takes one made up
+ * whether the org holds it unique or not ({@link ValuesApart.personalNumber}):
+ * the same for the same number, whatever the field, and in a unique field no
+ * two the same.
  */
 
 import { createHmac } from 'node:crypto';
-import type { DataOpsAnonymizationRule } from '@sandforge/shared';
+import { personalNumberOf, type DataOpsAnonymizationRule } from '@sandforge/shared';
 import { DistinctPseudonyms } from '../forge/uniquePersonalFields.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
+import { numberInPlaceOf } from './madeUpNumbers.js';
 import { methodsThatDo } from './methodsThatDo.js';
 
 /** The most digits of a made-up number: every whole number of that many is exact. */
@@ -136,6 +142,43 @@ export class ValuesApart {
     if (madeUp === undefined) return takes.required ? written : null;
     if (counted && !(number && !fits)) this.count(rule, fits ? 'repeats' : 'too-long');
     return madeUp;
+  }
+
+  /**
+   * The number the field of `rule` takes in place of the person's it holds,
+   * `read`: never the one read, and the same for the same one in every field
+   * of the run. Of a field no two records may hold one number of, no other
+   * record's.
+   *
+   * @param apart - Whether an External ID is kept apart too, as {@link of} reads it.
+   * @param attempt - Another number for each, where the org refused the one before.
+   * @returns Null where no made-up one is left or fits the field, and
+   *   undefined for a field whose name gives it to no person's number, or
+   *   that holds none.
+   */
+  personalNumber(
+    rule: RuleOnItsField,
+    read: unknown,
+    apart = false,
+    attempt = 0,
+  ): number | null | undefined {
+    const { fieldApiName, takes = {} } = rule;
+    if (!holdsSomething(read)) return undefined;
+    const held = Number(read);
+    const kind = personalNumberOf(fieldApiName, takes.type ?? '', { digits: takes.digits });
+    if (kind === undefined || !Number.isFinite(held)) return undefined;
+    const once = takes.unique === true || (apart && takes.externalId === true);
+    for (let draw = 0; draw < DRAWS; draw++) {
+      // Drawn from the number, not from its field: held by two objects, it stays one.
+      const drawn = this.digest(`${kind}|${attempt * DRAWS + draw}|${held}`).readBigUInt64BE();
+      const madeUp = numberInPlaceOf(kind, held, takes.digits, drawn);
+      if (madeUp === null) break;
+      if (madeUp === held) continue;
+      if (!once || this.takenBy(rule, String(held), String(madeUp))) return madeUp;
+    }
+    // Few numbers are kept for fiction: the org refuses the record without one, or with another's.
+    if (takes.required !== true) return null;
+    return (this.madeUp(rule, held, attempt) as number | undefined) ?? null;
   }
 
   /**

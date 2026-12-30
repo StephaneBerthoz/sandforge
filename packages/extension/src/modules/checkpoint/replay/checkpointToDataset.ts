@@ -92,6 +92,7 @@ import { hiddenNamesAmong } from '../../dataops/hiddenNames.js';
 import { KeysHolding } from '../../dataops/keysHolding.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
 import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
+import { numberRoomOf } from '../../forge/describeBounds.js';
 import { isNotFound } from '../../forge/ForgeMetadataDiff.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
 import { inactiveOwnersAnswer } from '../../forge/stages/TargetHolds.js';
@@ -1498,6 +1499,7 @@ export async function checkpointToDataset(
             nillable: field.nillable,
             ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
             ...(field.label ? { label: field.label } : {}),
+            ...numberRoomOf(field),
           };
         }),
       classifications?.get(objectApiName)?.fields ?? new Map(),

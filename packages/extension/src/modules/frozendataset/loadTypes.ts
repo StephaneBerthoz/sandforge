@@ -24,6 +24,7 @@ import type {
   FrozenEmailsTiedLate,
   FrozenWrittenWithoutFields,
   LinkedWithoutField,
+  NumberRoom,
   RecordTypeGiven,
   SentAgainForALock,
   SyncObjectResult,
@@ -36,8 +37,11 @@ import type { PersonContactLink } from './types.js';
 
 export type { SafetyTier };
 
-/** Minimal target-org field describe consumed by the load phase. */
-export interface TargetFieldDescribe {
+/**
+ * Minimal target-org field describe consumed by the load phase, with the
+ * digits a field of numbers takes: what tells a phone held as a number.
+ */
+export interface TargetFieldDescribe extends NumberRoom {
   name: string;
   type: string;
   /**

@@ -6,6 +6,18 @@ import {
   shortTextsLine,
 } from './ForgeAnonymizer.js';
 import type { PIIFieldInfo } from './ForgeAnonymizer.js';
+import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import {
+  COMPUTED_NUMBERS,
+  IDENTITY_NUMBERS,
+  isFictional,
+  LOOK_ALIKES,
+  numberField,
+  PERSONAL_NUMBERS,
+  PHONE_NUMBERS,
+  rowOf,
+  type NumberField,
+} from '../../test/numberFields.js';
 import type {
   AnonymizationMethod,
   ForgeAnonymizationCategory,
@@ -786,6 +798,118 @@ describe('ForgeAnonymizer', () => {
         methods: { financial: 'redact', other: 'nullify' },
       });
       expect(rows[0].Ref__c).toBe('[REDACTED]');
+    });
+  });
+
+  describe('a person’s number held as a number, in the mode everything', () => {
+    /** What a run writes of a record that holds `fields`, each anonymized. */
+    const written = (
+      fields: readonly NumberField[],
+      over: Partial<Parameters<ForgeAnonymizer['anonymize']>[0]> = {},
+      by = new ForgeAnonymizer(undefined, 'run-key'),
+    ): Record<string, unknown> =>
+      by.anonymize({
+        objectApiName: 'Patient__c',
+        records: [rowOf(fields)],
+        sourceIds: ['a01000000000001'],
+        fields: [...fields],
+        methods: {},
+        everything: true,
+        ...over,
+      })[0];
+
+    it('writes a number made up in its place, of the digits the field takes', () => {
+      const row = written(PERSONAL_NUMBERS);
+      for (const { name, value, precision } of PERSONAL_NUMBERS) {
+        expect(typeof row[name], name).toBe('number');
+        expect(row[name], name).not.toBe(value);
+        expect(String(row[name]).length, name).toBeLessThanOrEqual(precision);
+      }
+      for (const { name } of PHONE_NUMBERS) expect(isFictional(row[name]), name).toBe(true);
+      for (const { name, value } of IDENTITY_NUMBERS) {
+        expect(String(row[name]), name).toHaveLength(String(value).length);
+      }
+      // With its country code where it had one and the field takes it.
+      expect(String(row.Mobile__c)).toHaveLength(11);
+      expect(String(row.Telephone__c)).toHaveLength(9);
+    });
+
+    it('selects those fields of a describe, and none that counts, costs, refers to a thing or is computed', () => {
+      const detector = new PIIDetector();
+      const run = runAnonymization(
+        true,
+        { nodes: [], edges: [], totalRecords: 0, estimatedSizeMB: 0, estimatedDurationSeconds: 0 },
+        {},
+        (fields) => personalFieldsByApiName(detector, fields),
+        'everything',
+      );
+      expect(
+        fieldsAnonymizedOn(
+          { ...run!, fields: { Patient__c: [] }, shown: { Patient__c: new Set() } },
+          'Patient__c',
+          [...LOOK_ALIKES, ...PERSONAL_NUMBERS, ...COMPUTED_NUMBERS],
+        ).sort(),
+      ).toEqual(PERSONAL_NUMBERS.map((field) => field.name).sort());
+    });
+
+    it('writes the same number for the same one, whatever the object, the field and the way a read gives it', () => {
+      const by = new ForgeAnonymizer(undefined, 'run-key');
+      const { Mobile__c } = written([numberField('Mobile__c', 33_612_345_678)], {}, by);
+      for (const held of ['33612345678.0', '3.3612345678E10', '33612345678']) {
+        const row = written([numberField('Phone_Number__c', held)], { objectApiName: 'Lead' }, by);
+        expect(row.Phone_Number__c, held).toBe(Mobile__c);
+      }
+    });
+
+    it('gives each record of a field held unique a number of its own, and leaves an empty one empty', () => {
+      const by = new ForgeAnonymizer(undefined, 'run-key');
+      for (const required of [undefined, true as const]) {
+        const field = {
+          ...numberField('Mobile__c', 0),
+          unique: true,
+          ...(required ? { required } : {}),
+        };
+        const rows = by.anonymize({
+          objectApiName: required ? 'Lead' : 'Contact',
+          records: Array.from({ length: 500 }, (_, i) => ({ Mobile__c: 33_612_345_000 + i })),
+          sourceIds: Array.from({ length: 500 }, (_, i) => `003${i}`),
+          fields: [field],
+          methods: {},
+          everything: true,
+        });
+        expect(new Set(rows.map((row) => row.Mobile__c)).size).toBe(500);
+        expect(rows.every((row) => isFictional(row.Mobile__c))).toBe(true);
+      }
+      const empty = { records: [{ Mobile__c: null }] };
+      expect(written([numberField('Mobile__c', 0)], empty)).toEqual({ Mobile__c: null });
+    });
+
+    it('empties it where Review empties its category, but for one the target requires', () => {
+      const fields = [numberField('Mobile__c', 33_612_345_678), numberField('NIR__c', 185_077_512)];
+      const methods = { phone: 'nullify', ssn_id: 'nullify' } as const;
+      expect(written(fields, { methods })).toEqual({ Mobile__c: null, NIR__c: null });
+      const required = fields.map((field) => ({ ...field, required: true as const }));
+      const row = written(fields, { methods, fields: required });
+      expect(isFictional(row.Mobile__c)).toBe(true);
+      expect(String(row.NIR__c)).toHaveLength(9);
+      // Any other method writes a text, which a number field refuses.
+      const redacted = written(fields, { methods: { phone: 'redact', ssn_id: 'hash' } });
+      expect(isFictional(redacted.Mobile__c)).toBe(true);
+      expect(typeof redacted.NIR__c).toBe('number');
+    });
+
+    it('replaces it in the texts of its record too', () => {
+      const row = written(PHONE_NUMBERS, {
+        records: [{ Mobile__c: 33_612_345_678, Notes__c: 'Call 33612345678 on Monday' }],
+        fields: [PHONE_NUMBERS[0], { name: 'Notes__c', type: 'textarea', length: 255 }],
+      });
+      expect(row.Notes__c).toMatch(/^Call .*\d on Monday$/);
+      expect(row.Notes__c).not.toContain('612345678');
+    });
+
+    it('is left to the mode standard as it was: emptied where the detector names it', () => {
+      const row = written(PERSONAL_NUMBERS, { everything: false });
+      for (const { name } of PERSONAL_NUMBERS) expect(row[name], name).toBeNull();
     });
   });
 

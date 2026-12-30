@@ -115,6 +115,8 @@ export interface SlicedOrgOptions {
         externalId?: boolean;
         nillable?: boolean;
         label?: string;
+        precision?: number;
+        scale?: number;
       }
     >
   >;

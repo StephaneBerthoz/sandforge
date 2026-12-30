@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { FIELDS_NOT_RECORDED, type ForgeGraph, type ForgeGraphNode } from '@sandforge/shared';
 
 import { realDescribe } from '../../test/realDescribes.js';
+import { fieldsNoNodeNamed } from './fieldsNoNodeNamed.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import {
   anonymizedFieldsOfGraph,
@@ -567,6 +568,58 @@ describe('verifyCloneMasking', () => {
       expect(found(name), name).not.toHaveProperty('alreadyFictional');
     }
     expect(found('Fax')).toMatchObject({ left: 0, alreadyFictional: 1 });
+    expect(verified.verdict).toBe('left');
+  });
+
+  it('counts as left a mobile held as a number that a copy holds as its source does, and none kept for fiction', async () => {
+    const number = { precision: 18, scale: 0 };
+    const fields = [
+      ...CONTACT_FIELDS,
+      { name: 'Mobile__c', type: 'double', ...number },
+      { name: 'Portable__c', type: 'double', ...number },
+      { name: 'NIR__c', type: 'double', ...number },
+      { name: 'Mobile_Usage__c', type: 'double', ...number },
+    ];
+    const source = sourceRows();
+    const target = targetRows();
+    const held = { Portable__c: 33_639_981_234, NIR__c: 185_077_512_345_678, Mobile_Usage__c: 12 };
+    Object.assign(source[SOURCE_1]!, { ...held, Mobile__c: 33_612_345_678 });
+    Object.assign(source[SOURCE_2]!, { Mobile__c: 33_698_765_432, Portable__c: 639_981_234 });
+    // The first as a version before 1.96.0 copied it, the second made up.
+    Object.assign(target[TARGET_1]!, { ...held, Mobile__c: 33_612_345_678 });
+    Object.assign(target[TARGET_2]!, { Mobile__c: 33_639_984_321, Portable__c: 639_981_234 });
+    const graph = {
+      nodes: [
+        {
+          objectApiName: 'Contact',
+          included: true,
+          fieldCount: fields.length,
+          piiFields: ['LastName'],
+          anonymizeFields: ['LastName'],
+        } as unknown as ForgeGraphNode,
+      ],
+      edges: [],
+      totalRecords: 2,
+      estimatedSizeMB: 0,
+      estimatedDurationSeconds: 0,
+    };
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source, { fields }), target: orgOf(target, { fields }) },
+      cloneOf({
+        mode: 'everything',
+        anonymized: { Contact: ['LastName'] },
+        notNamed: fieldsNoNodeNamed({ ...graph, leftAsChosen: true }, 'everything'),
+      }),
+      OPTIONS,
+    );
+
+    const found = (name: string) =>
+      verified.objects[0]!.fields.find((field) => field.fieldApiName === name);
+    expect(found('Mobile__c')).toMatchObject({ compared: 2, left: 1, leftIds: [TARGET_1] });
+    expect(found('NIR__c')).toMatchObject({ left: 1, leftIds: [TARGET_1] });
+    expect(found('Portable__c')).toMatchObject({ left: 0, alreadyFictional: 2 });
+    expect(found('Mobile_Usage__c')).toBeUndefined();
     expect(verified.verdict).toBe('left');
   });
 

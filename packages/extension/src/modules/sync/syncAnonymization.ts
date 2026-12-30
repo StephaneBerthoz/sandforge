@@ -42,7 +42,8 @@
  *   field's length, cut at a word, never within an address or a token;
  * - any other text the detector or the classification names: each digit and
  *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
- *   a number or a picklist: emptied;
+ *   a number or a picklist: emptied, but for a person's number held as one, a
+ *   mobile or a social security number: another made up (`personalNumber`);
  * - a checkbox that says something of a person, by its name, its label or the
  *   classification: unticked, but one that says what the person chose, an
  *   opt-out or a consent, which stays as read, and is said: unticked, the copy
@@ -74,6 +75,7 @@ import { createHmac } from 'node:crypto';
 import { syncMatchKeyOf } from '@sandforge/shared';
 import type {
   FieldMapping,
+  NumberRoom,
   PiiClassification,
   RunAnonymizationMode,
   SyncAnonymizationReport,
@@ -91,6 +93,7 @@ import {
 import {
   everythingEmpties,
   everythingKindOf,
+  isPersonalNumber,
   LISTED_ADDRESS_PART,
   namesSomeoneWhole,
   personalFieldsOfMode,
@@ -103,6 +106,7 @@ import {
   personalCheckboxesOf,
 } from '../dataops/personalCheckboxes.js';
 import { takesOf, type FieldTakes } from '../dataops/fieldTakes.js';
+import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import type { ValuesApart } from '../dataops/valuesApart.js';
 import { isFirstNameField } from '../dataops/firstNameFields.js';
@@ -110,6 +114,7 @@ import { redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
 import { namesInTextsLines } from '../dataops/namesInTexts.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
+import { numberRoomOf } from '../forge/describeBounds.js';
 import {
   DeterministicPseudonymizer,
   type PseudonymGenerator,
@@ -206,6 +211,8 @@ export type SyncFieldTreatment =
   | { generator: PseudonymGenerator }
   /** Written empty: a birthdate, a street, a city, a state, a country, a website, a number. */
   | 'empty'
+  /** A person's number held as a number: another made up in its place (`ValuesApart.personalNumber`). */
+  | 'number'
   /** A checkbox that says something of a person, unticked: it is never empty. */
   | 'untick'
   /** A long text, redacted where it stands. */
@@ -219,7 +226,10 @@ export interface SyncAnonymizedField {
   length?: number;
   /** Its type, where the target may not leave it empty: one made up is written there. */
   requiredAs?: string;
-  /** What the target takes in it, where it holds each value once: no two rows are given one. */
+  /**
+   * What the target takes in it, where it holds each value once, no two rows
+   * being given one, and where it holds a person's number, to make one up.
+   */
   takes?: FieldTakes;
 }
 
@@ -276,13 +286,15 @@ let categories: ForgeAnonymizer | undefined;
  */
 export function syncTreatmentOf(
   objectApiName: string,
-  field: { name: string; type?: string; compoundFieldName?: string },
+  field: { name: string; type?: string; compoundFieldName?: string } & NumberRoom,
   classification?: PiiClassification,
 ): SyncFieldTreatment {
   const type = (field.type ?? 'string').toLowerCase();
   if (isCheckbox({ type })) return 'untick';
   const { name, compoundFieldName } = field;
-  const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
+  const room = numberRoomOf({ ...field, type });
+  const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName, ...room });
+  if (isPersonalNumber(kind)) return 'number';
   if (everythingEmpties(kind, name)) return 'empty';
   if (kind === 'free_text') return 'redact';
   if (kind === 'email') return { generator: 'email' };
@@ -610,14 +622,15 @@ export function syncAnonymizedFieldsOf(
     }
     if (target.externalIds?.has(key))
       result.externalIds = [...(result.externalIds ?? []), field.name];
+    const treatment: SyncFieldTreatment = wholeNameKeys.has(key)
+      ? { generator: 'contractNumber' }
+      : syncTreatmentOf(objectApiName, field, classified.get(key));
     result.fields.push({
       name: field.name,
-      treatment: wholeNameKeys.has(key)
-        ? { generator: 'contractNumber' }
-        : syncTreatmentOf(objectApiName, field, classified.get(key)),
+      treatment,
       ...(field.length !== undefined ? { length: field.length } : {}),
       ...(field.nillable === false ? { requiredAs: field.type ?? 'string' } : {}),
-      ...(isKey(field) ? takesOf(field) : {}),
+      ...(isKey(field) || treatment === 'number' ? takesOf(field) : {}),
     });
   }
   return result;
@@ -649,7 +662,7 @@ function fit(value: unknown, length: number | undefined): unknown {
 /** What keeps apart the values an object's fields may hold once each (`ValuesApart`). */
 export interface SyncValuesApart {
   objectApiName: string;
-  apart: Pick<ValuesApart, 'of' | 'madeUp'>;
+  apart: Pick<ValuesApart, 'of' | 'madeUp' | 'personalNumber'>;
 }
 
 /**
@@ -675,6 +688,12 @@ function pseudonymIn(
           takes,
         }
       : undefined;
+  if (treatment === 'number') {
+    const rule = { objectApiName: '', fieldApiName: name, method: 'fake' as const, config: {} };
+    const apart = own?.apart ?? pseudonyms.valuesApart();
+    const number = apart.personalNumber(once ?? { ...rule, ...(takes ? { takes } : {}) }, held);
+    if (typeof number === 'number') return number;
+  }
   if (typeof treatment === 'string') {
     // Emptied, a field the target requires had the whole record refused.
     if (requiredAs === undefined) return null;
@@ -737,16 +756,19 @@ export function anonymizeSyncRow(
     }
     const now = pseudonymIn(field, held, pseudonyms, digest, own);
     row[key] = now;
-    if (typeof held === 'string') {
+    // A mobile held as a number is one the row's texts may say in digits.
+    const said = field.treatment === 'number' ? numberAsTyped(held) : held;
+    if (typeof said === 'string') {
+      const written = field.treatment === 'number' && now !== null ? String(now) : now;
       // Its field said: a short text looks for a first name otherwise.
       const value: KnownValue = {
-        original: held,
-        masked: typeof now === 'string' && now !== '' ? now : null,
+        original: said,
+        masked: typeof written === 'string' && written !== '' ? written : null,
         field: key,
       };
       known.push(value);
       if (field.treatment === 'empty') addresses.push(value);
-      else if (SHORT_TEXT_KNOWN.has(field.treatment.generator)) {
+      else if (field.treatment === 'number' || SHORT_TEXT_KNOWN.has(field.treatment.generator)) {
         knownToShort.push(value);
       }
     }

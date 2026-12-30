@@ -69,8 +69,11 @@ export function holdsRecipients(apiName: string): boolean {
  */
 export const VALIDATED_SENDER = 'ValidatedFromAddress';
 
-/** Words of an API name that give a field to phone numbers. */
-const PHONE_WORDS: ReadonlySet<string> = new Set([
+/**
+ * Words of an API name that give a field to phone numbers: a text's, and a
+ * number's, where the rest of the name leaves no doubt (`personal-numbers.ts`).
+ */
+export const PHONE_WORDS: ReadonlySet<string> = new Set([
   'phone',
   'phones',
   'telephone',

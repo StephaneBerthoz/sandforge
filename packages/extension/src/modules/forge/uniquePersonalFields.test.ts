@@ -713,6 +713,13 @@ describe('writtenFieldFacts', () => {
     });
   });
 
+  it('says the digits a field of numbers takes, and none of a text', () => {
+    const digits = { precision: 18, scale: 0 };
+    expect(writtenFieldFacts({ type: 'double', ...digits }, 'Mobile__c')).toEqual(digits);
+    expect(writtenFieldFacts({ type: 'int', digits: 9 }, 'Mobile__c')).toEqual({ digits: 9 });
+    expect(writtenFieldFacts({ type: 'string', precision: 0, digits: 0 }, 'Tel__c')).toEqual({});
+  });
+
   it('says the compound the source gives the field, whatever name it is written by', () => {
     expect(writtenFieldFacts({ compoundFieldName: 'BillingAddress' }, 'Town__c')).toEqual({
       compoundFieldName: 'BillingAddress',
@@ -740,6 +747,8 @@ describe('keyedFieldOf', () => {
       name: 'Site',
       type: '',
     });
+    const mobile = { name: 'Mobile__c', type: 'double', precision: 18, scale: 0 };
+    expect(keyedFieldOf({ ...mobile, digits: 0 })).toEqual(mobile);
   });
 });
 

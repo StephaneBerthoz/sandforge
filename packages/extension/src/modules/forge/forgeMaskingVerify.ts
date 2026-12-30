@@ -82,6 +82,7 @@ import {
   type MaskingToReadAs,
   type MaskingVerification,
   type MaskingVerifiedObject,
+  type NumberRoom,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 
@@ -96,6 +97,8 @@ import {
   isTypedByASender,
   namesSomeoneWhole,
 } from '../dataops/everyPersonalField.js';
+import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
+import { numberRoomOf } from './describeBounds.js';
 import { nameFieldsOf } from './namesOfTheRun.js';
 import {
   VERIFY_IDS_SHOWN,
@@ -293,8 +296,8 @@ function ofObject<T>(map: Readonly<Record<string, T>> | undefined, object: strin
   return key === undefined ? undefined : map[key];
 }
 
-/** A field of a describe, as far as it is read here. */
-interface VerifiedField {
+/** A field of a describe, as far as it is read here, with the digits it takes where it holds numbers. */
+interface VerifiedField extends NumberRoom {
   name: string;
   type: string;
   /** The org may not leave it empty: emptied, the run wrote a value of its own there. */
@@ -329,6 +332,7 @@ function fieldsOf(described: unknown): VerifiedField[] {
             ...(Array.isArray(referenceTo) && referenceTo.length > 0
               ? { referenceTo: referenceTo.map(String) }
               : {}),
+            ...numberRoomOf(field as Parameters<typeof numberRoomOf>[0]),
           },
         ]
       : [];
@@ -1364,6 +1368,7 @@ async function verifyValues(
           return redacted || typeof kept !== 'string' || !holdsWhatARedactionReplaces(kept);
         }
         if (as === 'unticked') return kept === false;
+        if (as === 'number' && typeof kept === 'number') return isKeptForFiction(kept);
         if (typeof kept !== 'string') return false;
         if (as === 'number') {
           return clone.mode === 'everything' ? keepsNoWord(kept) : keepsItsNumber(kept);
@@ -1379,8 +1384,9 @@ async function verifyValues(
       alreadyFictional: (rule, kept) =>
         plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase()) ===
           'number' &&
-        typeof kept === 'string' &&
-        isFictionalNumber(kept),
+        (typeof kept === 'number'
+          ? isKeptForFiction(kept)
+          : typeof kept === 'string' && isFictionalNumber(kept)),
       leavesLinks: ({ objectApiName, fieldApiName }) =>
         clone.mode === 'everything' &&
         plans.get(objectApiName)?.writtenAs.get(fieldApiName.toLowerCase()) === 'redacted',

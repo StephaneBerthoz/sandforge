@@ -636,6 +636,9 @@ export const forgeGraphNodeSchema = z.object({
         type: z.string().max(40),
         required: z.literal(true).optional(),
         computed: z.literal(true).optional(),
+        precision: z.number().int().nonnegative().optional(),
+        scale: z.number().int().nonnegative().optional(),
+        digits: z.number().int().nonnegative().optional(),
       }),
     )
     .refine((fields) => Object.keys(fields).length <= 500, 'Too many personal fields')

@@ -37,7 +37,12 @@ import {
 import { readRecordTypePicklists } from '../core/metadata/recordTypePicklists.js';
 import { orgCurrencyOf } from '../core/common/recordCurrencies.js';
 import { conditionHeaders } from '../core/common/updateUnlessChanged.js';
-import { controllersOf, fieldBoundsOf, type FieldBounds } from '../modules/forge/describeBounds.js';
+import {
+  controllersOf,
+  fieldBoundsOf,
+  numberRoomOf,
+  type FieldBounds,
+} from '../modules/forge/describeBounds.js';
 
 /**
  * The part of an object describe that Forge reads, kept once per org and
@@ -385,13 +390,15 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
                     nillable: f.nillable,
                     createable: f.createable,
                     updateable: f.updateable,
-                    // What says it personal besides: a key, the part of an address, a checkbox's label.
+                    // What says it personal besides: a key, the part of an address, a checkbox's
+                    // label, the digits a field of numbers takes.
                     ...(f.externalId ? { externalId: true } : {}),
                     ...(f.bounds.unique ? { unique: true } : {}),
                     ...(f.bounds.compoundFieldName
                       ? { compoundFieldName: f.bounds.compoundFieldName }
                       : {}),
                     ...(f.bounds.label ? { label: f.bounds.label } : {}),
+                    ...numberRoomOf({ ...f.bounds, type: f.type }),
                   })),
                   childRelationships: childrenIn(described),
                 };

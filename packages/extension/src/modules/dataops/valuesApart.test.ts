@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FieldTakes, RuleOnItsField } from './fieldTakes.js';
 import { layoutOf, ValuesApart } from './valuesApart.js';
+import { isFictional } from '../../test/numberFields.js';
 
 const KEY = 'k'.repeat(64);
 
@@ -200,6 +201,106 @@ describe('values kept apart where the org holds a field unique', () => {
     // Past the values it remembers, one it does not is still written as the method gives it.
     expect(apart.of(on, 'last', 'fake_last')).toBe('fake_last');
     expect(apart.of(on, 'last', `fake_${READ[0]}`)).not.toBe(`fake_${READ[0]}`);
+  });
+});
+
+describe("a person's number held as a number", () => {
+  const on = (fieldApiName: string, takes: FieldTakes): RuleOnItsField => ({
+    ...rule({}, 'fake'),
+    fieldApiName,
+    takes: { type: 'double', ...takes },
+  });
+
+  it('takes a made-up one, the same for the same number in every field of the run', () => {
+    const apart = new ValuesApart(KEY);
+    const mobile = apart.personalNumber(on('Mobile__c', { digits: 18 }), 33_612_345_678);
+    expect(isFictional(mobile)).toBe(true);
+    const lead = { ...on('Telephone__c', { digits: 18 }), objectApiName: 'Lead' };
+    // As a bulk read gives it: the same number.
+    for (const read of ['33612345678.0', '3.3612345678E10']) {
+      expect(apart.personalNumber(lead, read)).toBe(mobile);
+    }
+    expect(new ValuesApart('another key').personalNumber(lead, 33_612_345_678)).not.toBe(mobile);
+  });
+
+  it('is never the one read, where a rare draw gives it', () => {
+    const on3 = on('SSN__c', { digits: 1 });
+    for (let held = 0; held < 10; held++) {
+      for (let run = 0; run < 40; run++) {
+        const written = new ValuesApart(`${KEY}${run}`).personalNumber(on3, held);
+        expect(written).not.toBe(held);
+        expect(String(written)).toMatch(/^[1-9]$/);
+      }
+    }
+  });
+
+  it('has no more digits than the field takes, a card of sixteen among them', () => {
+    const apart = new ValuesApart(KEY);
+    const card = on('Card_Number__c', { digits: 16 });
+    for (let i = 0; i < 2_000; i++) {
+      const written = apart.personalNumber(card, 4_111_111_111_110_000 + i) ?? 0;
+      expect(BigInt(written).toString()).toHaveLength(16);
+    }
+  });
+
+  it('is given to no two records of a unique field, which is emptied once none is left', () => {
+    const apart = new ValuesApart(KEY);
+    const unique = on('Mobile__c', { digits: 18, unique: true });
+    const written = Array.from({ length: 12_000 }, (_, i) =>
+      apart.personalNumber(unique, 33_612_000_000 + i),
+    );
+    const given = written.filter((value) => value !== null);
+    expect(new Set(given).size).toBe(given.length);
+    expect(given.every(isFictional)).toBe(true);
+    expect(given.length).toBeGreaterThan(9_000);
+    expect(given.length).toBeLessThanOrEqual(10_000);
+  });
+
+  it('is never empty where the org requires one, no number for fiction left or fitting', () => {
+    const apart = new ValuesApart(KEY);
+    const required = on('Mobile__c', { digits: 18, unique: true, required: true });
+    const written = Array.from({ length: 12_000 }, (_, i) =>
+      apart.personalNumber(required, 33_612_000_000 + i),
+    );
+    expect(written.every((value) => typeof value === 'number')).toBe(true);
+    expect(new Set(written).size).toBe(written.length);
+
+    const short = on('Mobile__c', { digits: 8 });
+    expect(apart.personalNumber(short, 12_345_678)).toBeNull();
+    const kept = apart.personalNumber(on('Mobile__c', { digits: 8, required: true }), 12_345_678);
+    expect(String(kept)).toHaveLength(8);
+    expect(kept).not.toBe(12_345_678);
+  });
+
+  it('keeps an External ID apart in a run that masks everything', () => {
+    const apart = new ValuesApart(KEY);
+    const key = on('NIR__c', { digits: 1, externalId: true });
+    const written = [1, 2, 3, 4, 5, 6, 7, 8].map((held) => apart.personalNumber(key, held, true));
+    const given = written.filter((value) => value !== null);
+    expect(new Set(given).size).toBe(given.length);
+  });
+
+  it('is another at each attempt, where the org refused the one before', () => {
+    const apart = new ValuesApart(KEY);
+    const nir = on('NIR__c', { digits: 15 });
+    const written = [0, 1, 2, 3].map((n) =>
+      apart.personalNumber(nir, 185_077_512_345_678, false, n),
+    );
+    expect(new Set(written).size).toBe(4);
+  });
+
+  it('is said of no count, no amount, no text and no empty field', () => {
+    const apart = new ValuesApart(KEY);
+    for (const name of ['Phone_Count__c', 'Mobile_Usage__c', 'Passport_Fee__c', 'Amount__c']) {
+      expect(apart.personalNumber(on(name, { digits: 18 }), 33_612_345_678), name).toBeUndefined();
+    }
+    const mobile = on('Mobile__c', { digits: 18 });
+    for (const read of [null, undefined, '', true, 'see Rémi']) {
+      expect(apart.personalNumber(mobile, read), String(read)).toBeUndefined();
+    }
+    for (const type of ['string', 'phone', 'currency', 'percent']) {
+      expect(apart.personalNumber(on('Mobile__c', { type }), 33_612_345_678), type).toBeUndefined();
+    }
   });
 });
 

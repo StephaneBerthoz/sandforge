@@ -16,6 +16,16 @@ import {
   withShortTextsApart,
 } from './syncAnonymization.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
+import {
+  COMPUTED_NUMBERS,
+  isFictional,
+  LOOK_ALIKES,
+  numberField,
+  PERSONAL_NUMBERS,
+  PHONE_NUMBERS,
+  rowOf,
+  type NumberField,
+} from '../../test/numberFields.js';
 
 const SALT = 'a-team-salt-of-sixteen-characters';
 
@@ -1071,6 +1081,77 @@ describe('anonymizeSyncRow', () => {
       expect(row.Department, placeholder).toBe(placeholder);
       expect(row.Title, placeholder).toBe(placeholder.toLowerCase());
     }
+  });
+});
+
+describe('a person’s number held as a number', () => {
+  /** An object the target describes with `fields` beside a key. */
+  const targetOf = (fields: readonly NumberField[]) =>
+    targetWriteFieldsOf({
+      name: 'Patient__c',
+      fields: [
+        { name: 'Ext_Id__c', type: 'string', createable: true, externalId: true, length: 40 },
+        { name: 'Notes__c', type: 'textarea', createable: true, length: 255 },
+        ...fields,
+      ],
+    });
+  const config = contactConfig({ objectApiName: 'Patient__c', externalIdField: 'Ext_Id__c' });
+  const begin = () =>
+    SyncRunAnonymizer.begin(
+      {
+        mode: 'everything',
+        salt: async () => ({ salt: SALT, source: 'environment' as const }),
+      },
+      ['Patient__c'],
+    );
+
+  it('is replaced by one made up, the same from one run to the next, and named, and what counts or costs goes as read', async () => {
+    const target = targetOf([...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS]);
+    const read = (): Record<string, unknown> => ({
+      Ext_Id__c: 'P-1',
+      ...rowOf([...PERSONAL_NUMBERS, ...LOOK_ALIKES]),
+    });
+    const [first, second] = [read(), read()];
+    const run = await begin();
+    run.anonymize(config, target, 'Ext_Id__c', [first]);
+    (await begin()).anonymize(config, target, 'Ext_Id__c', [second]);
+
+    for (const { name, value } of PERSONAL_NUMBERS) {
+      expect(typeof first[name], name).toBe('number');
+      expect(first[name], name).not.toBe(value);
+    }
+    for (const { name } of PHONE_NUMBERS) expect(isFictional(first[name]), name).toBe(true);
+    expect(first).toMatchObject(rowOf(LOOK_ALIKES));
+    expect(second).toEqual(first);
+    expect(new Set(run.report(true).fields['Patient__c'])).toEqual(
+      new Set(['Notes__c', ...PERSONAL_NUMBERS.map((field) => field.name)]),
+    );
+  });
+
+  it('is left as read where the write matches on it, and named, and no other row’s in a field held unique', async () => {
+    const mobile = numberField('Mobile__c', 0, { externalId: true, unique: true });
+    const matched = syncAnonymizedFieldsOf(config, targetOf([mobile]), new Map(), 'Mobile__c');
+    expect(matched.matchedAsRead).toEqual(['Mobile__c']);
+    expect(matched.fields.map((field) => field.name)).toEqual(['Notes__c']);
+
+    const target = targetOf([numberField('Mobile__c', 0, { unique: true, nillable: false })]);
+    const rows = Array.from({ length: 1000 }, (_, at): Record<string, unknown> => ({
+      Mobile__c: 33_612_345_000 + at,
+    }));
+    (await begin()).anonymize(config, target, 'Ext_Id__c', rows);
+    expect(new Set(rows.map((row) => row.Mobile__c)).size).toBe(1000);
+    expect(rows.every((row) => isFictional(row.Mobile__c))).toBe(true);
+  });
+
+  it('is replaced in the texts of its row, and emptied where the value is no number', async () => {
+    const target = targetOf([numberField('Mobile__c', 0)]);
+    const rows: Record<string, unknown>[] = [
+      { Mobile__c: 33_612_345_678, Notes__c: 'Call 33612345678 on Monday' },
+      { Mobile__c: '06 12 34 56 78' },
+    ];
+    (await begin()).anonymize(config, target, 'Ext_Id__c', rows);
+    expect(rows[0].Notes__c).toBe(`Call ${String(rows[0].Mobile__c)} on Monday`);
+    expect(rows[1].Mobile__c).toBeNull();
   });
 });
 
