@@ -2619,6 +2619,27 @@ export interface UndoEstimateInput {
    * ({@link readBelowCost}). Absent, nothing is.
    */
   along?: ReadonlyArray<{ objectApiName: string; count: number }>;
+  /**
+   * What comes back with the records it brings back, per object
+   * (`SpooledUndoPlans.comesWithParent`): the emails among it are read for the
+   * task each names. Absent, none is.
+   */
+  comingAlong?: ReadonlyArray<{ objectApiName: string; count: number }>;
+}
+
+/**
+ * The reads of an undo that tell which tasks came back with the emails it
+ * brings back (`TasksBackWithEmails`), when it sends tasks of its own: per
+ * batch of the emails it sends, and of those that come back with a record.
+ */
+function tasksBackCost({ rewound, comingAlong = [] }: UndoEstimateInput): Cost {
+  const sent = (name: string): number =>
+    rewound.find(({ objectApiName }) => objectApiName === name)?.deleted ?? 0;
+  if (sent(TASK) === 0) return NOTHING;
+  const along =
+    comingAlong.find(({ objectApiName }) => objectApiName === EMAIL_MESSAGE)?.count ?? 0;
+  const batchCount = batches(sent(EMAIL_MESSAGE)) + batches(along);
+  return calls(batchCount * EMAIL_TASK_READS, SECONDS_PER_READ);
 }
 
 /**
@@ -2626,7 +2647,7 @@ export interface UndoEstimateInput {
  * journal says it did (`rewoundObjects`), each brick as `undoRewind` sends
  * it: the guard and the day's limits; the automation read; the removal of
  * what the rewind brought back; what it deleted brought back, saying back no
- * stamps; what its undeletes restamped of what it gives back, read before each
+ * stamps, and which tasks came back with its emails; what its undeletes restamped of what it gives back, read before each
  * give-back; what it wrote over given back, by chunks of 2,000; and one verify,
  * the records it gave back read again by their ids. What it brought back and
  * sent back the bricks read around their own writes, and are not read again.
@@ -2685,6 +2706,7 @@ export function undoEstimate(
     // Saying back no stamps — an undo taken up again plans only what the one
     // before left — it reads neither the clock nor its user.
     undeleteCost(input.rewound.map((object) => object.deleted)),
+    tasksBackCost(input),
     gives ? calls(UNDO_CLOCK_REQUESTS, SECONDS_PER_SMALL_CALL) : NOTHING,
     othersReadCost(
       input.rewound.flatMap(({ objectApiName, deleted, givenBack, givenBackHeld }) => {

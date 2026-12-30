@@ -682,6 +682,7 @@ export async function undoCheckpoint(
       objects: checkpoint.objects,
       rewound,
       along,
+      comingAlong: plans.comesWithParent.objects,
       automationRequests: 0,
     });
     // The read of the deliverability and the lease of its mute named apart

@@ -150,6 +150,8 @@ import { allKeepLastChange, readingByStamp } from '../../core/common/readByStamp
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import { typedGivenBack, typedNotes, type TypedSinceStop } from './typedSinceStop.js';
+import { emailsBeforeTheirTasks } from './broughtBackAlong.js';
+import { TasksBackWithEmails } from './tasksBackWithEmails.js';
 import { landedLate } from './undoUnderway.js';
 import { heldOnUndo, type HeldOnUndo } from './undoHeld.js';
 import { KeptByAnUndo } from './undoKept.js';
@@ -439,9 +441,11 @@ export function heldInPlaceOrder(plans: Pick<SpooledUndoPlans, 'bringBack' | 'he
   /** Of what is given back, the records held in place, given back between the two. */
   held: (key: string) => boolean;
 } {
-  const objects = plans.bringBack.objects
-    .filter(({ count: records }) => records > 0)
-    .map(({ objectApiName }) => objectApiName);
+  // The emails before the tasks: a task gone with its email comes back with
+  // it, and the org refuses one sent before it.
+  const objects = emailsBeforeTheirTasks(
+    plans.bringBack.objects.filter(({ count: records }) => records > 0),
+  ).map(({ objectApiName }) => objectApiName);
   const holders = new Set(plans.held.objects.flatMap(({ by }) => by));
   const first = objects.findIndex((objectApiName) => holders.has(objectApiName));
   const split = first < 0 || plans.held.keys.size === 0 ? objects.length : first;
@@ -1043,6 +1047,7 @@ async function undoFrom(
   // of them those it sent: brought back unless it left them.
   const carriesAlong = await parentsOf(plans.comesWithParent);
   const carrierSent = new RecordKeySet();
+  const emailTasks = await TasksBackWithEmails.of(org, plans);
   /**
    * Bring back the records of `objects`, in their order, a page at a time:
    * whether it went through. Once stopped, what it did not reach is left.
@@ -1076,7 +1081,8 @@ async function undoFrom(
           : await undeleteRunDeletions({
               org,
               plan: [{ objectApiName, ids: page }],
-              undelete: input.undelete,
+              undelete: emailTasks?.over(objectApiName, input.undelete) ?? input.undelete,
+              onAlreadyBack: (id) => emailTasks?.foundBack(id),
               others,
               ...(signal ? { signal } : {}),
             });
@@ -1084,7 +1090,8 @@ async function undoFrom(
           ...(undeleteLeft.get(objectApiName) ?? []),
           ...outcome.left,
         ]);
-        undeleted = mergedUndelete(undeleted, outcome);
+        const objects = emailTasks?.counted(outcome.objects) ?? outcome.objects;
+        undeleted = mergedUndelete(undeleted, { ...outcome, objects });
       }
     }
     return !(undeleted?.cancelled ?? false) && signal?.aborted !== true;
@@ -1540,12 +1547,13 @@ async function undoFrom(
     unanswered ||= mayPassByTheNextRun(err);
   };
   const relationsGone = await relationsGoneOf(org, plans, carrierSent, undeleted, notRead);
-  const cameBackAlong = await cameBackWith(
+  const neverSent = await cameBackWith(
     plans.comesWithParent,
     carrierSent,
     undeleted,
     relationsGone,
   );
+  const cameBackAlong = emailTasks?.among(neverSent) ?? neverSent;
   let status = withUndelete(
     withRestore(removalStatus(removed, outcome.cancelled), removed, restored),
     removed,
@@ -1649,7 +1657,7 @@ async function undoFrom(
       : {}),
     ...(cameBackAlong.length > 0 ? { cameBackAlong } : {}),
     restored: restored?.objects ?? [],
-    undeleted: withCameBack(undeleted?.objects ?? [], cameBackAlong),
+    undeleted: withCameBack(undeleted?.objects ?? [], neverSent),
     ...(files ? { files } : {}),
     residual,
     ...(held.length > 0 ? { held } : {}),

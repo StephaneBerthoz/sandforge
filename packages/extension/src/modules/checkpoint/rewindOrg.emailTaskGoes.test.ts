@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -28,6 +30,7 @@ import {
   sendsAnEmail,
   task,
 } from '../../test/rewindEmailOrg.js';
+import { rewindDirOf } from './OrgCheckpointStore.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -212,5 +215,63 @@ describe('an email and its tasks the rewind made again', () => {
     expect(undo.status).toBe('success');
     expect(tasksOf(undo)).toMatchObject({ planned: 2, deleted: 2, alreadyGone: 0 });
     expect(undo.deleted.every(({ alreadyGone }) => alreadyGone === 0)).toBe(true);
+  });
+});
+
+describe('the undo of a rewind made by 1.95.1, whose journal lists the task beside its email', () => {
+  /** As 1.95.1 kept it: the task sent on its own once its email was deleted, never named with it. */
+  function asSentOnItsOwn(t: EmailTaken, rewindId: string): void {
+    const file = join(rewindDirOf(t.folder, rewindId), 'journal.ndjson');
+    const lines = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const along = lines.findIndex(
+      (line) => line.kind === 'goingAlong' && line.objectApiName === 'Task',
+    );
+    expect(lines[along]).toMatchObject({ ids: [task(3)] });
+    const [{ at }] = lines.splice(along, 1);
+    const email = lines.findIndex(
+      (line) => line.kind === 'deleting' && line.objectApiName === EMAIL,
+    );
+    const { step } = lines[email];
+    lines.splice(email + 1, 0, {
+      ...{ kind: 'deleting', step, objectApiName: 'Task', ids: [task(3)], at },
+    });
+    writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+  }
+
+  it.each([
+    ['', false],
+    [', where a deleted email no longer tells its task', true],
+  ])('counts the task brought back, with its email%s', async (_, hidden) => {
+    const t = await anEmailTaken();
+    t.org.hidesTheTaskOfADeletedEmail = hidden;
+    sendsAnEmail(t.org);
+    const before = held(t.org);
+    const { rewindId } = await rewind(t);
+    asSentOnItsOwn(t, rewindId);
+
+    const undo = await undone(t, rewindId);
+
+    expect(undo.status).toBe('success');
+    expect(held(t.org).live).toEqual(before.live);
+    expect(tasksBroughtBack(undo)).toMatchObject({
+      ...{ planned: 1, undeleted: 1, alreadyBack: 0, refused: 0 },
+    });
+    expect(undo.cameBackAlong).toContainEqual({ objectApiName: 'Task', count: 1 });
+  });
+
+  it('says a task back already of one someone had brought back with its email before', async () => {
+    const t = await anEmailTaken();
+    sendsAnEmail(t.org);
+    const { rewindId } = await rewind(t);
+    asSentOnItsOwn(t, rewindId);
+    await t.org.undelete([email(2)]);
+
+    const undo = await undone(t, rewindId);
+
+    expect(undo.status).toBe('success');
+    expect(tasksBroughtBack(undo)).toMatchObject({ planned: 1, undeleted: 0, alreadyBack: 1 });
   });
 });

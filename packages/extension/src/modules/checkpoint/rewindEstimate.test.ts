@@ -1683,6 +1683,25 @@ describe('undoEstimate', () => {
     ).toBe(4);
   });
 
+  it('counts the reads of the tasks that come back with its emails, once it sends tasks of its own', () => {
+    const cost = (tasks: number, comingAlong = 0): number =>
+      undoEstimate({
+        objects: CHECKPOINT,
+        rewound: [
+          { objectApiName: 'EmailMessage', deleted: 250, broughtBack: 0, givenBack: 0 },
+          { objectApiName: 'Task', deleted: tasks, broughtBack: 0, givenBack: 0 },
+          { objectApiName: 'CaseComment', deleted: 200 - tasks, broughtBack: 0, givenBack: 0 },
+        ],
+        automationRequests: 0,
+        comingAlong: [{ objectApiName: 'EmailMessage', count: comingAlong }],
+      }).apiRequests;
+
+    // 250 sent, two batches; and 200 more that come back with their case.
+    expect(cost(200) - cost(0)).toBe(4);
+    expect(cost(200, 200) - cost(200)).toBe(2);
+    expect(cost(0, 200) - cost(0)).toBe(0);
+  });
+
   it('counts the reads of the tasks of the emails that go with their case, as of those it sends', () => {
     const cost = (objectApiName: string): number =>
       undoEstimate({
