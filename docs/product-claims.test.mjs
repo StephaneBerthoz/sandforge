@@ -6293,3 +6293,18 @@ test('the FAQ sends a target too small for the whole org to a sample that fits',
   assert.equal(en.forge.recordLimitSample, 'A sample that fits the target');
   assert.equal(en.forge.recordLimit, 'Records per object');
 });
+
+test('a row of the upgrading page that says "the same restore" stands under the restore it speaks of', () => {
+  // Rows added at the foot of another cut them off: "The same restore" read
+  // under a relation held back, and "The same undo" under a masking.
+  const page = read('docs', 'upgrading.md');
+  const cells = page
+    .slice(page.indexOf('\n## '), page.indexOf('\n## ', page.indexOf('\n## ') + 1))
+    .split('\n')
+    .map((line) => /^\| (.*?) +\| /.exec(line)?.[1] ?? '');
+  const cutOff = cells.flatMap((cell, at) => {
+    const named = /^the same (restore|undo|removal|rewind)\b/i.exec(cell)?.[1];
+    return named && !cells[at - 1].toLowerCase().includes(named) ? [cell.slice(0, 80)] : [];
+  });
+  assert.deepEqual(cutOff, []);
+});
