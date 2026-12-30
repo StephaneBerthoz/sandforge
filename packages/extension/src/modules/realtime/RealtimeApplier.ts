@@ -1091,8 +1091,7 @@ export class RealtimeApplier {
       }),
       fields: [
         ...this.writtenFieldsOf(changes, keys).filter((name) => fields.has(name)),
-        'CreatedDate',
-        'LastModifiedDate',
+        ...stampFieldsOf(fields),
       ],
       links: { contactWritten: () => undefined },
       query: (soql) => this.deps.target.query(soql),
@@ -1122,8 +1121,7 @@ export class RealtimeApplier {
       fields: [
         ...this.writtenFieldsOf(changes, keys).filter((name) => fields.has(name)),
         PERSON_ACCOUNT_FLAG,
-        'CreatedDate',
-        'LastModifiedDate',
+        ...stampFieldsOf(fields),
       ],
       say: this.say,
     });
@@ -1643,6 +1641,15 @@ function readAtOf({ toDelete }: DeletionsFound): Map<string, number> {
 function stampsAmong(fields: readonly DescribedField[]): string {
   const named = fields.some(({ name }) => name === MODIFIED_BY);
   return named ? `LastModifiedDate, ${MODIFIED_BY}` : 'LastModifiedDate';
+}
+
+/**
+ * What tells, of a record found otherwise than by its key, whether someone
+ * edited it since it was made: read without who did, an edit made in the
+ * second of the session's own write was taken for that write.
+ */
+function stampFieldsOf(fields: ReadonlyMap<string, DescribedField>): string[] {
+  return ['CreatedDate', 'LastModifiedDate', ...(fields.has(MODIFIED_BY) ? [MODIFIED_BY] : [])];
 }
 
 /** When a record was last edited, ISO. */

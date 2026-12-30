@@ -22,6 +22,8 @@ const BEFORE = '2026-10-13T08:00:00.000+0000';
 const COMMIT = Date.parse('2026-10-13T09:00:00.000Z');
 const AFTER = '2026-10-13T09:00:05.000+0000';
 const LATER = '2026-10-13T11:00:00.000+0000';
+const SESSION_USER = '005000000000002AAA';
+const COLLEAGUE = '005000000000003AAA';
 
 /** An org as a session reads it, whole records included. */
 function readerOf(org: PersonAccountOrg): OrgReader {
@@ -105,6 +107,7 @@ function applierOf(
     write: writerOf(target),
     conflictStrategy: over.strategy ?? 'newest_wins',
     ownWrites: over.ownWrites ?? new OwnWriteLedger(),
+    user: async () => SESSION_USER,
     ...(over.accounts ? { accountKey: over.accounts } : {}),
   });
 }
@@ -236,6 +239,31 @@ describe('RealtimeApplier — the contact of a person account', () => {
     ]);
     expect(next.results).toEqual([{ outcome: 'applied' }]);
     expect(target.held.get(account)).toMatchObject({ Phone: '02', Level__pc: 'Platinum' });
+  });
+
+  it('found by its account, keeps what a colleague edited in the second of the session’s write', async () => {
+    const target = new PersonAccountOrg().show('Contact', 'LastModifiedById');
+    target.now = BEFORE;
+    const account = target.hold('Account', { LastName: 'Lovelace', Number__c: 'A-2' });
+    target.now = LATER;
+    const contactId = String(target.held.get(account)?.PersonContactId);
+    const contact: Record<string, unknown> = target.held.get(contactId) ?? {};
+    contact.LastModifiedById = SESSION_USER;
+    const applier = applierOf(sourceOrg(), target, {
+      plan: planOf('Contact', 'Id'),
+      accounts: BY_NUMBER,
+      strategy: 'target_wins',
+    });
+    await applier.apply([change('UPDATE', { Level__c: 'Gold' })]);
+    // The session's own next write of it is no collision with the first.
+    const again = await applier.apply([change('UPDATE', { Level__c: 'Silver' })]);
+    expect(again.results).toEqual([{ outcome: 'applied' }]);
+    Object.assign(contact, { Level__c: 'Edited here', LastModifiedById: COLLEAGUE });
+
+    const { results } = await applier.apply([change('UPDATE', { Level__c: 'Platinum' })]);
+
+    expect(results).toEqual([{ outcome: 'kept-target' }]);
+    expect(contact).toMatchObject({ Level__c: 'Edited here' });
   });
 
   it('held for a decision, is written by its own Id once decided', async () => {

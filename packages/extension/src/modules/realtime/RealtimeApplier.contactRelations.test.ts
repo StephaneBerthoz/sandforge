@@ -29,6 +29,8 @@ const ALREADY_RELATED =
 const COMMIT = Date.parse('2026-12-27T10:00:00.000Z');
 const MADE = '2026-12-27T10:00:05.000+0000';
 const EDITED = '2026-12-27T11:00:00.000+0000';
+const SESSION_USER = '005000000000002AAA';
+const COLLEAGUE = '005000000000003AAA';
 
 const field = (name: string, createable: boolean, updateable: boolean): DescribedField => ({
   name,
@@ -45,6 +47,7 @@ const FIELDS: DescribedField[] = [
   field('Key__c', true, true),
   field('CreatedDate', false, false),
   field('LastModifiedDate', false, false),
+  field('LastModifiedById', false, false),
 ];
 
 type Row = Record<string, unknown>;
@@ -111,7 +114,10 @@ function writing(target: RelationsOrg) {
       const key = config.operation === 'update' ? 'Id' : String(config.externalIdField);
       const found = target.rows.find((row) => row[key] === record[key]);
       if (found) {
-        Object.assign(found, record, { LastModifiedDate: EDITED });
+        Object.assign(found, record, {
+          LastModifiedDate: EDITED,
+          LastModifiedById: SESSION_USER,
+        });
         return { id: String(found.Id), success: true, errors: [] };
       }
       return { success: false, errors: [ALREADY_RELATED] };
@@ -143,6 +149,7 @@ function applierOf(
     write,
     conflictStrategy,
     ownWrites: new OwnWriteLedger(),
+    user: async () => SESSION_USER,
   });
 }
 
@@ -189,7 +196,12 @@ describe('RealtimeApplier — the relation the platform makes with a contact and
       expect(calls[0].config).toMatchObject({ operation: 'update', externalIdField: 'Id' });
       expect(calls[0].records).toEqual([{ Id: TARGET, Roles: 'Decision Maker', Key__c: 'R-1' }]);
       expect(target.rows).toEqual([
-        platformMade({ Roles: 'Decision Maker', Key__c: 'R-1', LastModifiedDate: EDITED }),
+        platformMade({
+          Roles: 'Decision Maker',
+          Key__c: 'R-1',
+          LastModifiedDate: EDITED,
+          LastModifiedById: SESSION_USER,
+        }),
       ]);
       expect(written).toEqual([
         {
@@ -236,6 +248,24 @@ describe('RealtimeApplier — the relation the platform makes with a contact and
     expect(await applier.resolve(held[0], 'source_wins')).toMatchObject({ success: true });
     expect(calls[0].config.operation).toBe('update');
     expect(target.rows[0]).toMatchObject({ Id: TARGET, Roles: 'Decision Maker', Key__c: 'R-1' });
+  });
+
+  it('keeps what a colleague edited of it in the second of the session’s write', async () => {
+    const target = new RelationsOrg([platformMade()]);
+    const { write, calls } = writing(target);
+    const source = new RelationsOrg([sourceRelation()]);
+    const applier = applierOf(source, target, write, 'Id', 'target_wins');
+    await applier.apply([change('UPDATE', { Roles: 'Influencer' })]);
+    // The session's own next write of it is no collision with the first.
+    const again = await applier.apply([change('UPDATE', { Roles: 'Evaluator' })]);
+    expect(again.results).toEqual([{ outcome: 'applied' }]);
+    Object.assign(target.rows[0], { Roles: 'Executive Sponsor', LastModifiedById: COLLEAGUE });
+
+    const { results } = await applier.apply([change('UPDATE', { Roles: 'Decision Maker' })]);
+
+    expect(results).toEqual([{ outcome: 'kept-target' }]);
+    expect(calls).toHaveLength(2);
+    expect(target.rows[0]).toMatchObject({ Roles: 'Executive Sponsor' });
   });
 
   it('writes as before a relation the target holds none of, and one its key finds', async () => {
