@@ -395,6 +395,23 @@ describe('seedTargetOf', () => {
     expect(answers[1].error).toContain('A role is set by the account team.');
   });
 
+  it('holds an update to the date its records were read at, which the target checks for each', async () => {
+    const update = vi.fn(async (records: unknown[]) => records.map(() => ({ success: true })));
+    const target = seedTargetOf({ sobject: () => ({ update }) } as unknown as Connection);
+    const records = [{ Id: PLATFORM_ROLE, Role: 'Champion' }];
+
+    await target.update('org', 'OpportunityContactRole', records, { unmodifiedSince: NINE });
+
+    expect(update).toHaveBeenCalledWith(records, {
+      allOrNone: false,
+      headers: {
+        'Sforce-Duplicate-Rule-Header': 'allowSave=true',
+        'Sforce-Auto-Assign': 'FALSE',
+        'If-Unmodified-Since': new Date(NINE).toUTCString(),
+      },
+    });
+  });
+
   it('notes each update while it is out, for a rewind of the org to wait for', async () => {
     const orgId = '00D000000000001AAA';
     let seen: unknown[] = [];

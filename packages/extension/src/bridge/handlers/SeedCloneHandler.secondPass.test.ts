@@ -290,6 +290,102 @@ describe('SeedCloneHandler — the second pass', () => {
     ).toContain('Pass 2 (cycle FK update): 1/1 resolved');
   });
 
+  describe('while a colleague works in the target', () => {
+    const THE_COPY = '005000000000001AAA';
+    const COLLEAGUE = '005000000000002AAA';
+    /** The contact the colleague names, and when each account went in and was last changed. */
+    const THEIR_CONTACT = '003000000000099TGT';
+    const WENT_IN = '2026-12-30T10:00:00.000+0000';
+    const CHANGED = '2026-12-30T10:00:20.000+0000';
+    const rows = {
+      Account: [
+        { Id: ACME, Name: 'Acme', Key_Contact__c: DOE },
+        { Id: GLOBEX, Name: 'Globex', Key_Contact__c: SMITH },
+      ],
+      Contact: [
+        { Id: DOE, LastName: 'Doe', AccountId: ACME },
+        { Id: SMITH, LastName: 'Smith', AccountId: GLOBEX },
+      ],
+    };
+
+    /** The accounts of the target as it dates them, `changed` by the colleague before the second pass. */
+    async function copiedOver(changed: Record<string, Record<string, unknown>>): Promise<void> {
+      orgWithAccountsAndContacts();
+      const connection = await mockGetConn('tgt-org', {} as never, {} as never);
+      Object.assign(connection, {
+        soap: { getServerTimestamp: async () => ({ timestamp: '2026-12-30T10:01:00.000Z' }) },
+        query: vi.fn(async (soql: string) => ({
+          records: asTheClonesLeftThem(soql).map(({ Id }) => ({
+            Id,
+            CreatedDate: WENT_IN,
+            CreatedById: THE_COPY,
+            LastModifiedDate: changed[Id] ? CHANGED : WENT_IN,
+            LastModifiedById: changed[Id] ? COLLEAGUE : THE_COPY,
+            ...changed[Id],
+          })),
+          done: true,
+        })),
+      });
+      sourceRows(rows);
+      targetGivesIds(rows);
+      await previewed(ACCOUNTS_AND_CONTACTS);
+      await handler.handle(runOf(ACCOUNTS_AND_CONTACTS));
+    }
+    /** The update of `sent` accounts, held to the last change the target dates of them. */
+    const heldTo = (sent: Array<Record<string, unknown>>, at: string) => [
+      'Account',
+      sent,
+      {
+        ...SENT_AS_FORGE_SENDS,
+        headers: { ...SENT_AS_FORGE_SENDS.headers, 'If-Unmodified-Since': at },
+      },
+    ];
+
+    it('leaves the key contact they gave an account, names it, and gives the other its own', async () => {
+      await copiedOver({ [inTarget(ACME)]: { Key_Contact__c: THEIR_CONTACT } });
+
+      expect(targetUpdate.mock.calls).toEqual([
+        heldTo(
+          [{ Id: inTarget(GLOBEX), Key_Contact__c: inTarget(SMITH) }],
+          'Wed, 30 Dec 2026 10:00:00 GMT',
+        ),
+      ]);
+      const [response] = posted(deps, 'seed:clone:execute:response');
+      expect(response.payload as unknown).toMatchObject({
+        status: 'success',
+        // One is owed, and filled in: theirs is counted in neither.
+        secondPass: { owed: 1, filled: 1, samples: [] },
+        valuesSetSince: [
+          {
+            objectApiName: 'Account',
+            field: 'Key_Contact__c',
+            count: 1,
+            recordIds: [inTarget(ACME)],
+          },
+        ],
+      });
+    });
+
+    it('gives both theirs when they changed another field, no change after the read written over', async () => {
+      await copiedOver({ [inTarget(ACME)]: { Name: 'Acme France' } });
+
+      expect(targetUpdate.mock.calls).toEqual([
+        heldTo(
+          [
+            { Id: inTarget(ACME), Key_Contact__c: inTarget(DOE) },
+            { Id: inTarget(GLOBEX), Key_Contact__c: inTarget(SMITH) },
+          ],
+          'Wed, 30 Dec 2026 10:00:20 GMT',
+        ),
+      ]);
+      const [response] = posted(deps, 'seed:clone:execute:response');
+      expect(response.payload as unknown).toMatchObject({
+        secondPass: { owed: 2, filled: 2, samples: [] },
+      });
+      expect(response.payload as unknown).not.toHaveProperty('valuesSetSince');
+    });
+  });
+
   it("fills in an account's parent once it is in, and sends as read one outside the clone the target holds", async () => {
     // Written in one insert, a child named its parent's source id: refused,
     // or tied to a record the target held under that id.
