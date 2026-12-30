@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Play, RotateCcw, Trash2 } from 'lucide-react';
 import {
@@ -31,6 +31,7 @@ import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { takenOrDeleted } from '../../utils/runCheckpoint';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { depthKeyOf } from './useForgeForm';
 import type { ForgeRunConfig } from './useForgeForm';
 import { configSubject, inputModeKeyOf } from './forgeRunConfig';
@@ -199,6 +200,9 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
     runOutlivesWait: true,
   });
 
+  /** The removal as last asked: asked again as it was once its jobs have ended. */
+  const removalAsked = useRef<Record<string, unknown>>({});
+
   // Once a removal answered, its entry carries the mark: read the history again.
   const answered = removal.data;
   useEffect(() => {
@@ -276,13 +280,15 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
   const confirmRemoval = (): void => {
     if (!confirming) return;
     setRemovingId(confirming.forgeId);
-    removal.mutate({
+    const payload = {
       forgeId: confirming.forgeId,
       includeChanged,
       ...asked,
       ...(againAfter !== null ? { again: true } : {}),
       ...(muteAutomation ? { muteAutomation: true } : {}),
-    });
+    };
+    removalAsked.current = payload;
+    removal.mutate(payload);
     setConfirming(null);
   };
 
@@ -468,6 +474,14 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
             {...removalErrorShown(t, { ...removal, error: removal.error }, { org: org ?? '' })}
             module="forge"
             data-testid="forge-history-remove-error"
+          />
+        )}
+        {mine && (
+          <UnreadJobsEnded
+            jobs={removal.errorPayload?.unreadJobs}
+            orgName={org ?? ''}
+            act="removal"
+            onEnded={(jobs) => removal.mutate({ ...removalAsked.current, acceptUnreadJobs: jobs })}
           />
         )}
         {answer && (

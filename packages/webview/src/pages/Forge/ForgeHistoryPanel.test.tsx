@@ -1004,6 +1004,28 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     );
   });
 
+  it('asks the removal again as it was, once a job the org would not let be read is said to have ended', () => {
+    render(<ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />);
+    confirmRemoval({ includeChanged: true });
+    const asked = sent('forge:undo')?.payload;
+    answerRemoval('forge:undo:error', {
+      message: 'Bulk API job 750000000000001AAA could not be read back. Nothing was deleted.',
+      code: 'JOB_UNDERWAY',
+      retryable: false,
+      unreadJobs: ['750000000000001AAA'],
+    });
+    mockPostMessage.mockClear();
+
+    fireEvent.click(screen.getByTestId('unread-jobs-ended'));
+
+    expect(sent('forge:undo')?.payload).toEqual({
+      ...(asked as object),
+      includeChanged: true,
+      acceptUnreadJobs: ['750000000000001AAA'],
+    });
+    expect(screen.queryByTestId('unread-jobs')).toBeNull();
+  });
+
   it('shows a refusal of the whole removal under the run', () => {
     render(<ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />);
     confirmRemoval();

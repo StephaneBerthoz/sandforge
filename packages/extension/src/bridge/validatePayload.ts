@@ -662,7 +662,7 @@ export const syncEarlierCopiesPayloadSchema = z.object({
   configId: opaqueIdSchema.optional(),
 });
 /** Bulk API jobs the org cannot be asked about, which a person says have ended. */
-const acceptUnreadJobsSchema = z.array(z.string().regex(BULK_JOB_ID)).min(1).max(100);
+export const acceptUnreadJobsSchema = z.array(z.string().regex(BULK_JOB_ID)).min(1).max(100);
 export const syncRemovePayloadSchema = z.object({
   runId: opaqueIdSchema,
   includeChanged: z.boolean().optional(),

@@ -169,6 +169,13 @@ export interface ForgeUndoRequest extends BaseMessage {
      */
     includeChanged?: boolean;
     /**
+     * The jobs a refused removal named (`ForgeUndoErrorMessage`,
+     * `unreadJobs`) that the person says have ended. Kept on this machine,
+     * where every act that waits for them then takes it: none is taken for
+     * ended before it is priced to have.
+     */
+    acceptUnreadJobs?: string[];
+    /**
      * Sweep too, before the run's records go: delete what the target's
      * automation created during the run, as the run's user, that the run's
      * id map does not hold (`ForgeSweepListing`). Never done unasked. Asked
@@ -811,6 +818,8 @@ export interface ForgeUndoErrorMessage extends BaseMessage {
     code: string;
     retryable: boolean;
     writing?: ForgeRunWriting;
+    /** Of a removal that waits for Bulk API jobs the org would not let be read back (`JOB_UNDERWAY`), those. */
+    unreadJobs?: string[];
   } & RunRemovalRefusalFacts;
 }
 

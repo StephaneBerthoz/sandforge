@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
@@ -23,7 +24,8 @@ import { ForgeAbortedError, ForgeJournalRefusedError } from '../../modules/forge
 import type { ExecuteOptions, ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
 import { ForgeRunJournal, HISTORY_IDS_BOUND } from '../../modules/forge/ForgeRunJournal.js';
 import { memoryRunFile, type ForgeRunStore } from '../../modules/forge/ForgeRunStore.js';
-import { runsNotedIn } from '../../modules/forge/storageWritten.js';
+import { runsNotedIn, storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
+import { JOBS_SETTLED_FOLDER } from '../../modules/sync/settledJobs.js';
 import {
   externalIdKey,
   fingerprintFields,
@@ -1654,6 +1656,49 @@ describe('a run whose ids are in its journal', () => {
 
         expect(contactsOf(removals[0])).toHaveLength(contacts + 2);
         expect(contactsOf(removals[0])).toEqual(expect.arrayContaining(ALIKE));
+      });
+
+      it('removes nothing while the org will not let the job be read, names it, and goes at the word that it has ended', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 60 * 60_000 });
+        const entry = await closedDuringTheJob();
+        vi.useRealTimers();
+        vi.mocked(getJsforceConnection).mockImplementation(
+          async () =>
+            ({
+              query: vi.fn(async () => ({ records: [], done: true, totalSize: 0 })),
+              queryMore: vi.fn(),
+              identity: vi.fn(async () => ({ user_id: USER })),
+              bulk2: {
+                job: () => ({ check: () => Promise.reject(new Error('INSUFFICIENT_ACCESS')) }),
+              },
+            }) as never,
+        );
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(removals).toEqual([]);
+        expect(answerTo('wv-undo', 'forge:undo:error')).toMatchObject({
+          code: 'JOB_UNDERWAY',
+          message: expect.stringMatching(
+            new RegExp(
+              `^Bulk API job ${JOB}, .* could not be read back .* Nothing was deleted\\.$`,
+            ),
+          ),
+          unreadJobs: [JOB],
+        });
+        expect(stored()[0]?.undo).toBeUndefined();
+
+        await send('wv-undo-again', 'forge:undo', {
+          forgeId: entry.forgeId,
+          acceptUnreadJobs: [JOB],
+        });
+        rmSync(path.join(path.dirname(storageWrittenDirOf()), JOBS_SETTLED_FOLDER), {
+          recursive: true,
+          force: true,
+        });
+
+        expect(answerTo('wv-undo-again', 'forge:undo:error')).toBeUndefined();
+        expect(contactsOf(removals[0])).toHaveLength(contacts);
       });
 
       it('tells the sweep those records are the run’s, never its automation’s, and keeps nothing', async () => {

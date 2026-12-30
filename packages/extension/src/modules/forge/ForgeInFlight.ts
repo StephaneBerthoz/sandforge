@@ -514,6 +514,21 @@ export interface InFlightObjectRows {
   rows: number;
 }
 
+/** A Bulk API job a run had under way that could not be read back: see {@link InFlightReconciliation.jobsNotRead}. */
+export interface InFlightJobNotRead {
+  objectApiName: string;
+  jobId: string;
+  /** Its rows not mapped yet. */
+  rows: number;
+  /** Why it could not be read. */
+  reason: string;
+  /** Whether the org says it holds no such job. */
+  gone?: true;
+  /** When its call was sent, on the clock of the machine that sent it, and how far the org's runs ahead. */
+  sentAt: number;
+  ahead: number;
+}
+
 /** A Bulk API job a run had under way that the org has not ended yet: see {@link InFlightReconciliation.underway}. */
 export interface InFlightJobUnderway {
   objectApiName: string;
@@ -622,6 +637,8 @@ export interface InFlightReconciliation {
    * tell from them.
    */
   underway?: InFlightJobUnderway[];
+  /** The Bulk API jobs that could not be read back, their rows among the uncertain (`jobsStillWriting`). */
+  jobsNotRead?: InFlightJobNotRead[];
   /**
    * The calls the org may still be running, sent less than ten minutes
    * before they were looked for by the org's clock (`callStillRunning`): of
@@ -957,6 +974,15 @@ function reconcileByJob(
     }
     if (read.state === 'unread') {
       outcome.unread.push({ objectApiName, reason: read.reason });
+      (outcome.jobsNotRead ??= []).push({
+        objectApiName,
+        jobId: job.jobId,
+        rows: inJob.length,
+        reason: read.reason,
+        ...(read.gone ? { gone: true } : {}),
+        sentAt: call.at,
+        ahead: job.ahead,
+      });
       return { lines: [], taken: [] };
     }
     (outcome.underway ??= []).push({

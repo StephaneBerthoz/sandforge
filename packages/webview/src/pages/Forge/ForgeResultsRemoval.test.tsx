@@ -370,6 +370,28 @@ describe('ForgeResultsRemoval', () => {
     );
   });
 
+  it('asks the removal again as it was, once a job the org would not let be read is said to have ended', () => {
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    confirmRemoval({ includeChanged: true });
+    const asked = sentAll('forge:undo')[0]?.payload;
+    answer('forge:undo', 'forge:undo:error', {
+      message: 'Bulk API job 750000000000001AAA could not be read back. Nothing was deleted.',
+      code: 'JOB_UNDERWAY',
+      retryable: false,
+      unreadJobs: ['750000000000001AAA'],
+    });
+    expect(screen.getByTestId('unread-jobs').textContent).toContain('750000000000001AAA');
+
+    fireEvent.click(screen.getByTestId('unread-jobs-ended'));
+
+    expect(sentAll('forge:undo')[1]?.payload).toEqual({
+      ...(asked as object),
+      includeChanged: true,
+      acceptUnreadJobs: ['750000000000001AAA'],
+    });
+    expect(screen.queryByTestId('unread-jobs')).toBeNull();
+  });
+
   it('stops the removal from the card, naming the request the extension runs it under', () => {
     // Before, only Live Operations could stop it: the card said "Removing…" and nothing else.
     render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);

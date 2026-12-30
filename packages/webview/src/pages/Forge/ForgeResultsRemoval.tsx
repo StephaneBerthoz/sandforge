@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Trash2 } from 'lucide-react';
 import { forgeRunCountsLeft, forgeRunCreatedSome, orgDisplayName } from '@sandforge/shared';
@@ -8,6 +8,7 @@ import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { formatStoredDate } from '../../utils/formatters';
 import {
   ForgeRunRemovalConfirm,
@@ -74,6 +75,8 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
     timeoutMs: REMOVAL_TIMEOUT_MS,
     runOutlivesWait: true,
   });
+  /** The removal as last asked: asked again as it was once its jobs have ended. */
+  const removalAsked = useRef<Record<string, unknown>>({});
   const history = useBridgeMutation<{ history: ForgeExecutionResult[] }>('forge:history:list', {
     responseType: 'forge:history:list:response',
   });
@@ -122,12 +125,14 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
 
   const confirmRemoval = (): void => {
     if (!entry) return;
-    removal.mutate({
+    const payload = {
       forgeId: run.forgeId,
       includeChanged,
       ...asked,
       ...(muteAutomation ? { muteAutomation: true } : {}),
-    });
+    };
+    removalAsked.current = payload;
+    removal.mutate(payload);
     setConfirming(false);
   };
 
@@ -216,6 +221,12 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
           data-testid="forge-results-remove-error"
         />
       )}
+      <UnreadJobsEnded
+        jobs={removal.errorPayload?.unreadJobs}
+        orgName={org ?? ''}
+        act="removal"
+        onEnded={(jobs) => removal.mutate({ ...removalAsked.current, acceptUnreadJobs: jobs })}
+      />
       {awaitingEntry && history.error && (
         <div className="flex flex-col items-start gap-1.5">
           <ErrorBanner

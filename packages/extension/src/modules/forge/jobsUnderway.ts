@@ -8,9 +8,49 @@
  * org by then and 2 100 at the end of the job. What a removal finds of such a
  * job is said: it ends partial, it names the job, and played again once the
  * job has ended it takes what the job wrote.
+ *
+ * One the org would not let be read, as a job another user sent, may still be
+ * writing too: a removal took it for ended, and what it wrote after it stayed
+ * in the org. It is waited for as a rewind waits for one (`unansweredCalls`):
+ * until the org keeps no job of that day, or, once a person says it has ended
+ * or the org that it holds no such job, until it is priced to have.
  */
 import type { ForgeJobUnderway, ForgeUndoStatus } from '@sandforge/shared';
-import type { InFlightJobUnderway, InFlightReconciliation } from './ForgeInFlight.js';
+import { endsAt, LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
+import { jobPricedEnd } from '../sync/jobPricedEnd.js';
+import { jobSettled } from '../sync/settledJobs.js';
+import { JOB_KEPT_MS } from '../sync/unansweredCalls.js';
+import type {
+  InFlightJobNotRead,
+  InFlightJobUnderway,
+  InFlightReconciliation,
+} from './ForgeInFlight.js';
+
+/** What is known of a run's jobs once its calls were looked for. */
+type JobsFound = Pick<InFlightReconciliation, 'underway' | 'jobsNotRead'>;
+
+/** A job that could not be read back, while the org may still be running it. */
+function notReadYet(
+  { objectApiName, jobId, rows, reason, gone, sentAt, ahead }: InFlightJobNotRead,
+  now: number,
+): ForgeJobUnderway[] {
+  const settled = gone === true || jobSettled(jobId);
+  const ends = settled
+    ? jobPricedEnd({ at: new Date(sentAt).toISOString(), rows }, ahead)
+    : sentAt + ahead + JOB_KEPT_MS + LONGEST_CALL_MS;
+  const leftMs = ends - (now + ahead);
+  if (leftMs <= 0) return [];
+  return [
+    {
+      objectApiName,
+      jobId,
+      rows,
+      notRead: reason,
+      retryAt: endsAt(leftMs, now),
+      ...(settled ? { settled } : {}),
+    },
+  ];
+}
 
 /**
  * The jobs still to write, of what a removal, or its preview, found of the
@@ -18,13 +58,29 @@ import type { InFlightJobUnderway, InFlightReconciliation } from './ForgeInFligh
  * preview finds, is not one: the removal aborts it.
  */
 export function jobsStillWriting(
-  reconciled: Pick<InFlightReconciliation, 'underway'> | undefined,
+  reconciled: JobsFound | undefined,
+  now: number = Date.now(),
 ): ForgeJobUnderway[] {
-  return (reconciled?.underway ?? [])
+  const running = (reconciled?.underway ?? [])
     .filter(
       ({ state, graceLeftMs }) => state !== 'Open' || graceLeftMs === undefined || graceLeftMs > 0,
     )
     .map(({ graceLeftMs: _, ...job }: InFlightJobUnderway) => job);
+  return [...running, ...(reconciled?.jobsNotRead ?? []).flatMap((job) => notReadYet(job, now))];
+}
+
+/** The rows of those jobs, a job a removal aborts included: said with the job, not as out of reach. */
+export function rowsInJobs(reconciled: JobsFound | undefined, now: number = Date.now()): number {
+  return [
+    ...(reconciled?.underway ?? []),
+    ...(reconciled?.jobsNotRead ?? []).flatMap((job) => notReadYet(job, now)),
+  ].reduce((sum, { rows }) => sum + rows, 0);
+}
+
+/** Of `jobs`, those a person's word settles (`settleUnreadJobs`); no key when there is none. */
+export function unreadJobsIn(jobs: readonly ForgeJobUnderway[]): { unreadJobs?: string[] } {
+  const unread = jobs.filter(({ notRead, settled }) => notRead !== undefined && !settled);
+  return unread.length > 0 ? { unreadJobs: unread.map(({ jobId }) => jobId) } : {};
 }
 
 /** How a removal ended, once the jobs still writing are counted: records of the run come after it. */
@@ -43,14 +99,31 @@ export function removalStatusWithJobs(
  * @param again - How the removal is played again: "run this line again".
  */
 export function jobsStillWritingWords(jobs: readonly ForgeJobUnderway[], again: string): string[] {
-  return jobs.map(({ objectApiName, jobId, rows, state, processed, openUntil }) =>
-    state === 'Open'
+  return jobs.map((job) => {
+    const { objectApiName, jobId, rows, state, processed, openUntil } = job;
+    if (job.notRead !== undefined) return notReadWords(job, again);
+    return state === 'Open'
       ? `Bulk API job ${jobId} is still open, with ${rows} ${objectApiName} row(s) it may ` +
-        `write: ${again} ${openUntil !== undefined ? `from ${openUntil}` : 'an hour after it was opened'}, ` +
-        'which aborts it, or deletes what it wrote if it has ended.'
+          `write: ${again} ${openUntil !== undefined ? `from ${openUntil}` : 'an hour after it was opened'}, ` +
+          'which aborts it, or deletes what it wrote if it has ended.'
       : `Bulk API job ${jobId} is still writing ${rows} ${objectApiName} row(s)` +
-        `${processed !== undefined ? `, ${processed} processed so far` : ''}: ${again} once it ` +
-        'has ended, which deletes what it wrote.',
+          `${processed !== undefined ? `, ${processed} processed so far` : ''}: ${again} once it ` +
+          'has ended, which deletes what it wrote.';
+  });
+}
+
+/** The same, of a job that could not be read back. */
+function notReadWords(
+  { objectApiName, jobId, rows, notRead, retryAt, settled }: ForgeJobUnderway,
+  again: string,
+): string {
+  return (
+    `Bulk API job ${jobId}, sent with ${rows} ${objectApiName} row(s), could not be read back ` +
+    `(${notRead}), and ` +
+    (settled
+      ? `is priced to have ended by ${retryAt}: ${again} from then, with the sweep for what it wrote.`
+      : `may still be writing them: ${again} once the org answers for it, which deletes what it ` +
+        `wrote, or from ${retryAt}, when no job of that day is left, with the sweep for what it wrote.`)
   );
 }
 

@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
 import type {
@@ -66,6 +66,8 @@ import {
 import { fingerprintFields, rowFingerprint } from '../src/modules/forge/ForgeInFlight.js';
 import { insertCallsIn } from '../src/modules/forge/insertCallJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
+import { JOBS_SETTLED_FOLDER } from '../src/modules/sync/settledJobs.js';
 import { refusedSummary } from './runRefused.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
@@ -1283,13 +1285,16 @@ describe('sandforge-clone --remove', () => {
         store.flush();
         const journal = file(disk.text(), 'killed-in-its-job.ndjson');
         /** The job's state, and whether the org refused every row of it. */
-        const org = { state: 'InProgress', refusedAll: false };
+        const org = { state: 'InProgress', refusedAll: false, unread: false };
         const job = {
-          check: vi.fn(async () => ({
-            state: org.state,
-            numberRecordsProcessed: org.state === 'JobComplete' ? 2 : 1,
-            systemModstamp: '2026-10-01T10:00:20.000+0000',
-          })),
+          check: vi.fn(async () => {
+            if (org.unread) throw new Error('INSUFFICIENT_ACCESS: not your job');
+            return {
+              state: org.state,
+              numberRecordsProcessed: org.state === 'JobComplete' ? 2 : 1,
+              systemModstamp: '2026-10-01T10:00:20.000+0000',
+            };
+          }),
           getSuccessfulResults: vi.fn(async () => []),
           getAllResults: vi.fn(async () => ({
             successfulResults: org.refusedAll
@@ -1375,6 +1380,56 @@ describe('sandforge-clone --remove', () => {
         expect(printed).toContain('nothing left of the run to delete');
         expect(kept()).toMatchObject({ removalLeft: [] });
         expect(kept()).not.toHaveProperty('jobsUnderway');
+      });
+
+      it('names the job the org would not let be read and what settles it, and goes at the word that it has ended', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 3_600_000 });
+        const { journal, org } = killedInItsJob(true);
+        vi.useRealTimers();
+        org.unread = true;
+        const line = ['--remove', journal, '--target', 'TGT'];
+        vi.mocked(removeRunRecords).mockResolvedValueOnce({
+          ...TOOK_ALL,
+          gone: [],
+          preview: { objects: [], userNames: {} },
+        });
+
+        await run([...line, '--preview', '--json']);
+        const previewed = JSON.parse(stdout.join('')) as { notes: string[]; unreadJobs: unknown };
+        expect([process.exitCode, previewed.unreadJobs]).toEqual([3, [JOB]]);
+        expect(previewed.notes.join('\n')).toContain('could not be read back (INSUFFICIENT_ACCESS');
+        process.exitCode = undefined;
+        stdout.length = 0;
+        // A removal took the job for ended: a success, whatever it wrote after.
+        vi.mocked(removeRunRecords).mockResolvedValueOnce({ ...TOOK_ALL, gone: [TGT('001', 1)] });
+        expect(await run([...line, '--json'])).toBe(3);
+
+        const said = JSON.parse(stdout.join('')) as {
+          unreadJobs: string[];
+          result: { status: string; underway: unknown[]; mayHaveBeenWritten?: number };
+        };
+        expect(said.unreadJobs).toEqual([JOB]);
+        expect(said.result.status).toBe('partial');
+        expect(said.result.underway).toEqual([
+          expect.objectContaining({ objectApiName: 'Case', jobId: JOB, rows: 2 }),
+        ]);
+        expect(said.result.mayHaveBeenWritten).toBeUndefined();
+        expect(stderr.join('\n')).toContain(`--accept-unread-job ${JOB}`);
+
+        stdout.length = 0;
+        const code = await run([...line, '--json', '--accept-unread-job', JOB]);
+        rmSync(join(dirname(storageWrittenDirOf()), JOBS_SETTLED_FOLDER), {
+          recursive: true,
+          force: true,
+        });
+
+        expect(code).toBeUndefined();
+        const { result, ...rest } = JSON.parse(stdout.join('')) as {
+          result: Record<string, unknown>;
+        };
+        expect(result).toMatchObject({ status: 'success', mayHaveBeenWritten: 2 });
+        expect(result).not.toHaveProperty('underway');
+        expect(rest).not.toHaveProperty('unreadJobs');
       });
 
       it('says the same in its preview, on exit 3 as the removal', async () => {

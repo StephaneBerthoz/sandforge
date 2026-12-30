@@ -93,6 +93,7 @@ import {
   undeletableAsker,
 } from './HandlerTypes.js';
 import {
+  acceptUnreadJobsSchema,
   checkpointFirstPayloadSchema,
   sweptObjectsSchema,
   validatePayload,
@@ -129,6 +130,7 @@ import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { throttle } from '../../core/common/throttle.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import {
@@ -299,6 +301,7 @@ import {
 } from '../../modules/forge/ForgeRunSweep.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
+import { settleUnreadJobs } from '../../modules/sync/settledJobs.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
   inSweepWindow,
@@ -448,6 +451,7 @@ import { CALL_UNDERWAY } from '../../core/common/callStillRunning.js';
 import * as takingUp from '../../modules/forge/anonymizationTakenUp.js';
 import {
   JOB_UNDERWAY,
+  unreadJobsIn,
   jobsStillWriting,
   removalWaitsForJobs,
 } from '../../modules/forge/jobsUnderway.js';
@@ -730,7 +734,10 @@ const JOURNAL_GONE_MESSAGE =
 const RUN_NOT_IN_HISTORY = 'RUN_NOT_IN_HISTORY';
 
 /** What a removal refused names, for the page to say it in its language. */
-type ForgeUndoRefusalFacts = RunRemovalRefusalFacts & { writing?: ForgeRunWriting };
+type ForgeUndoRefusalFacts = RunRemovalRefusalFacts & {
+  writing?: ForgeRunWriting;
+  unreadJobs?: string[];
+};
 
 /** The code of a verification of the values of a run that did not anonymize. */
 export const NOT_ANONYMIZED = 'NOT_ANONYMIZED';
@@ -864,6 +871,7 @@ const undoPayloadSchema = z.object({
   // With the sweep, take too what it lists as made late, or tied to nothing of the run.
   sweepLate: z.boolean().optional(),
   sweepUntied: z.boolean().optional(),
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
 });
 // The run alone: what its removal deletes is read from the history, as the
 // removal reads it — every record it created, `again`.
@@ -6296,6 +6304,7 @@ export class ForgeHandler implements DomainHandler {
           journalId,
           removedBefore: (entry ?? kept)?.undo !== undefined,
           entry,
+          acceptUnreadJobs: parsed.acceptUnreadJobs,
         });
         if ('unread' in looked) {
           refuse(looked.unread, looked.code ?? 'IN_FLIGHT_UNREAD', looked.facts);
@@ -6309,7 +6318,10 @@ export class ForgeHandler implements DomainHandler {
         }
         const jobs = jobsStillWriting(reconciled);
         if (jobs.length > 0) {
-          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY, { jobsRunning: jobs });
+          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY, {
+            jobsRunning: jobs,
+            ...unreadJobsIn(jobs),
+          });
           return;
         }
         const held = heldByItsCalls('removal', reconciled, target, this.deps.orgManager);
@@ -6684,6 +6696,8 @@ export class ForgeHandler implements DomainHandler {
     removedBefore: boolean;
     retry?: true;
     entry?: ForgeExecutionResult;
+    /** The jobs a person says have ended: noted before the run's are read back. */
+    acceptUnreadJobs?: readonly string[];
   }): Promise<
     | { reconciled?: InFlightReconciliation; callsNotLookedFor?: number; journalRead?: true }
     | { unread: string; code?: string; facts?: RunRemovalRefusalFacts }
@@ -6712,6 +6726,7 @@ export class ForgeHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      await settleUnreadJobs(run.acceptUnreadJobs, jsforceBulk(conn));
       const heard = heardInEntry(run.entry);
       const reconciled = await journal.reconcile(journalId, inFlightTargetOf(conn), heard);
       for (const line of inFlightLines(reconciled, org, 'removal')) {

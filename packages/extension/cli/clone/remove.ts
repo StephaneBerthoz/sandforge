@@ -134,6 +134,8 @@ import {
 import {
   jobsStillWriting,
   jobsStillWritingWords,
+  rowsInJobs,
+  unreadJobsIn,
   removalStatusWithJobs,
 } from '../../src/modules/forge/jobsUnderway.js';
 import {
@@ -211,6 +213,9 @@ import { ACCEPT_NOT_VISIBLE, type RemoveArgs, parseRemoveArgs } from './args.js'
 import { saidLine, saidThrown } from '../saidLine.js';
 import { removalStop, removalUnconfirmed } from '../stagingGate.js';
 import { ownOptionWords } from '../relayWords.js';
+import { jsforceBulk } from '../../src/core/engine/jsforceBulk.js';
+import { settleUnreadJobs } from '../../src/modules/sync/settledJobs.js';
+import { unreadJobsLines } from '../removal/ownJobsUnread.js';
 import { unseenIn } from '../../src/core/metadata/readAs.js';
 import { journalCopiedFrom } from './copiedJournal.js';
 import {
@@ -971,13 +976,12 @@ export function otherPartsOf(
  * has ended, and of a call the org may still be running once it is over.
  */
 function outOfReachOf(summary: RunSummary, reconciled: InFlightReconciliation | undefined): number {
-  const underway = (reconciled?.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
   const { mayHaveBeenWritten, remapTable } = summary.result;
   const unnamed = mayHaveBeenWritten?.map(({ objectApiName, sourceIds }) => ({
     objectApiName,
     sourceIds: sourceIds.filter((id) => remapTable[id] === undefined),
   }));
-  return unreachableAfter(unnamed, reconciled) - underway - rowsUnderway(reconciled);
+  return unreachableAfter(unnamed, reconciled) - rowsInJobs(reconciled) - rowsUnderway(reconciled);
 }
 
 /**
@@ -1575,6 +1579,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // Told by the summary of the run alone: a copy of its journal names what
     // an earlier removal took, which the org no longer holds.
     const heard = runOfSummary(args.summaryPath)?.heard;
+    await settleUnreadJobs(args.acceptUnreadJobs, jsforceBulk(conn));
     for (const journal of withCallsOpen) {
       const found = await journalsHere
         .reconcileAt(journal, inFlightTargetOf(conn), heard)
@@ -1592,9 +1597,10 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // named none of 2 522 rows whose 2 520 records it named. A job the org
     // has not ended is said on its own line, with what it may still write:
     // live, the line said the rows of a job open, nothing processed, stayed.
-    const underway = (reconciled?.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
     const unnamed =
-      (reconciled ? unnamedUncertainRows(reconciled) : 0) - underway - rowsUnderway(reconciled);
+      (reconciled ? unnamedUncertainRows(reconciled) : 0) -
+      rowsInJobs(reconciled) -
+      rowsUnderway(reconciled);
     if (unnamed > 0) {
       say(
         `  the journal names none of the ${unnamed} row(s) that may be in ${args.target}: they ` +
@@ -1628,6 +1634,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const unreachable = outOfReachOf(summary, reconciled);
   /** The Bulk API jobs of the run the org has not ended: what they write is there after this removal. */
   const underway = jobsStillWriting(reconciled);
+  const unreadJobs = unreadJobsIn(underway);
   /** The same, for what this removal keeps: nothing is known of them without the run's journal. */
   const itsJobs = itsJournal !== undefined && existsSync(itsJournal) ? { jobs: underway } : {};
   /** The calls of the run the org may still be running: what they write is there after this removal. */
@@ -1738,6 +1745,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
               ...(relations ? { relations } : {}),
               ...(callsUnderway.length > 0 ? { callsUnderway } : {}),
             },
+            ...unreadJobs,
             ...(removalsFile ? { removalsFile } : {}),
             apiRequests: { sent: requestsSent() },
             elapsedMs: elapsedSince(t0),
@@ -1752,6 +1760,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       for (const line of heldByOtherPartsLines(keptForParts)) console.error(saidLine(line));
       for (const line of otherPartsLines()) console.error(saidLine(line));
       for (const line of jobsStillWritingWords(underway, AGAIN)) console.error(saidLine(line));
+      for (const line of unreadJobsLines(unreadJobs)) console.error(saidLine(line));
       for (const line of stillRunning) console.error(saidLine(line));
       return;
     }
@@ -1768,6 +1777,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(saidLine(line));
     for (const line of otherPartsLines()) console.log(saidLine(line));
     for (const line of jobsStillWritingWords(underway, AGAIN)) console.log(saidLine(line));
+    for (const line of unreadJobsLines(unreadJobs)) console.log(saidLine(line));
     for (const line of stillRunning) console.log(saidLine(line));
     if (removalsFile) {
       console.log(
@@ -2590,6 +2600,8 @@ export function clonePreviewJson(answer: {
   sent: number;
   /** With `--sweep`, what the sweep would take, as `--sweep-list` lists it. */
   sweepListing?: ForgeSweepListing;
+  /** The jobs of the run the org would not let be read, which `--accept-unread-job` settles. */
+  unreadJobs?: readonly string[];
 }): string {
   return `${JSON.stringify(
     {
@@ -2601,6 +2613,7 @@ export function clonePreviewJson(answer: {
       ...(answer.targetOrgId !== undefined ? { targetOrgId: answer.targetOrgId } : {}),
       includeChanged: answer.includeChanged,
       preview: answer.preview,
+      ...(answer.unreadJobs ? { unreadJobs: answer.unreadJobs } : {}),
       ...(answer.sweepListing ? { sweepListing: answer.sweepListing } : {}),
       refusals: answer.refusals.map(({ message }) => message),
       refusalCodes: answer.refusals.map(({ code }) => code),
@@ -2691,6 +2704,7 @@ async function previewRemoval(
           elapsedMs: elapsedSince(t0),
           sent: requestsSent(),
           ...(sweepListing ? { sweepListing } : {}),
+          ...unreadJobsIn(underway),
         }),
       );
       return;
@@ -2812,6 +2826,7 @@ async function previewRemoval(
   // What a job the org has not ended writes is there after a removal run now.
   const underway = jobsStillWriting(reconciled);
   notes.push(...jobsStillWritingWords(underway, 'run the removal again'));
+  notes.push(...unreadJobsLines(unreadJobsIn(underway)));
   const itsJobs = underway.length > 0 ? { underway } : {};
   /** Why a removal has nothing to take: while the org still writes for the run, that is not known. */
   const nothingToTake = (words: string): string[] =>

@@ -41,6 +41,24 @@ describe('the Bulk API jobs a clone left writing, as an environment reads them',
     ]);
   });
 
+  it('says of a job the org would not let be read which line takes the word that it has ended', () => {
+    const notRead = {
+      ...JOB,
+      processed: undefined,
+      notRead: 'INSUFFICIENT_ACCESS',
+      retryAt: '2026-12-30T10:10:00.000Z',
+    };
+
+    const [said] = withJobsStillWriting([], removal([notRead]));
+
+    expect(said.reason).toContain('could not be read back (INSUFFICIENT_ACCESS), and may still be');
+    expect(said.reason).toMatch(
+      /Once Bulk Data Load Jobs in the org's Setup says it has ended, .*clone.* --remove of the clone's run with --accept-unread-job 750000000000004AAA says so to every command of this machine\.$/,
+    );
+    const [settled] = withJobsStillWriting([], removal([{ ...notRead, settled: true }]));
+    expect(settled.reason).not.toContain('--accept-unread-job');
+  });
+
   it('adds nothing to a removal that found none, nor to an answer it cannot read them in', () => {
     expect(withJobsStillWriting([ACCOUNT], removal())).toEqual([ACCOUNT]);
     expect(withJobsStillWriting([ACCOUNT], removal([{ rows: 'many' }]))).toEqual([ACCOUNT]);

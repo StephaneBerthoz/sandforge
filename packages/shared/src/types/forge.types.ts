@@ -2130,8 +2130,9 @@ export interface ForgeRelationsGivenBack {
 }
 
 /**
- * A Bulk API job a run left that the org has not ended: what a removal finds
- * still writing, and takes once it is asked again after the job's end.
+ * A Bulk API job a run left that the org has not ended, or would not let be
+ * read back: what a removal finds still writing, and takes once it is asked
+ * again after the job's end.
  */
 export interface ForgeJobUnderway {
   objectApiName: string;
@@ -2145,6 +2146,18 @@ export interface ForgeJobUnderway {
   processed?: number;
   /** For a job still open, from when a removal aborts it if it is open still, ISO 8601. */
   openUntil?: string;
+  /**
+   * Why the org would not let the job be read back, as one another user sent:
+   * whether it has ended is not known.
+   */
+  notRead?: string;
+  /** Of a job not read back, from when it is waited for no longer, ISO 8601. */
+  retryAt?: string;
+  /**
+   * Of a job not read back, whether the org says it holds it no longer, or a
+   * person that it has ended: waited for until it is priced to have.
+   */
+  settled?: true;
 }
 
 /**

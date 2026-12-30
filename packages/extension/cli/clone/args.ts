@@ -79,6 +79,8 @@ import type { RunCheckpointRequest } from '@sandforge/shared';
 import type { FieldsSetAside } from '../anonymizationWords.js';
 import { ownOptionWords } from '../relayWords.js';
 import { refusedLine } from '../runRefused.js';
+import { ACCEPT_UNREAD_JOB } from '../../src/modules/sync/settledJobs.js';
+import { acceptedJobArgsOf, type AcceptedJobArgs } from '../unreadJobs.js';
 import { commandOf } from '../invocation.js';
 import { saidLine, saidLines } from '../saidLine.js';
 import {
@@ -1100,6 +1102,14 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          see a record that is there (NOT_VISIBLE_UNPROVEN);
                          without effect while the bin cannot be read. Not with
                          --preview or --sweep-list             (default: off)
+  --accept-unread-job <id>  say that a Bulk API job of the run has ended, one
+                         the org would not let be read back, which the removal
+                         names ("unreadJobs" with --json), once Bulk Data Load
+                         Jobs in the org's Setup shows it ended. Waited for
+                         otherwise as long as the org keeps a job, the removal
+                         partial, exit 3. What it wrote is left to --sweep.
+                         Repeated for each job. Not with --preview or
+                         --sweep-list
   --preview              say what the removal would do, and do nothing: per
                          object the records it would delete, those gone
                          already, those changed since the run, or by someone
@@ -3101,7 +3111,7 @@ function fileCopyArgs(args: readonly string[], anonymize: boolean): CliArgs['fil
 }
 
 /** What `--remove` was given. */
-export interface RemoveArgs extends StagingArgs {
+export interface RemoveArgs extends StagingArgs, AcceptedJobArgs {
   /** The summary a run printed with `--json`, saved to a file. */
   summaryPath: string;
   /** sf CLI alias of the org the run wrote to. */
@@ -3163,6 +3173,7 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--leave-undeletable',
   ACCEPT_STAGING,
   ACCEPT_NOT_VISIBLE,
+  ACCEPT_UNREAD_JOB,
   '--sweep',
   '--sweep-list',
   // Named here, not through SWEEP_CLASS_FLAGS, which is set further down.
@@ -3206,6 +3217,8 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
       if (args[i + 1] !== undefined && !args[i + 1].startsWith('--')) i++;
       continue;
     }
+    // Its value is read, and it may be given again, by `acceptedJobArgsOf`.
+    if (args[i - 1] === ACCEPT_UNREAD_JOB) continue;
     if (arg === '--dry-run') {
       // A removal that ignored it would delete for real: the word for a
       // removal that writes nothing is --preview.
@@ -3218,7 +3231,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     }
     if (!REMOVE_FLAGS.has(arg)) {
       process.stderr.write(
-        `--remove takes --target, --preview, --include-changed, --accept-automation, --mute-automation, --leave-undeletable, --accept-staging, --accept-not-visible, --sweep, --sweep-late, --sweep-untied, --sweep-list, --sweep-user, --json and --audit, not "${arg}". ` +
+        `--remove takes --target, --preview, --include-changed, --accept-automation, --mute-automation, --leave-undeletable, --accept-staging, --accept-not-visible, --accept-unread-job, --sweep, --sweep-late, --sweep-untied, --sweep-list, --sweep-user, --json and --audit, not "${arg}". ` +
           'Run with --help for usage.\n',
       );
       process.exit(2);
@@ -3281,6 +3294,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     leaveUndeletable: has('--leave-undeletable'),
     ...stagingArgsOf(args),
     ...(has(ACCEPT_NOT_VISIBLE) ? { acceptNotVisible: true as const } : {}),
+    ...acceptedJobArgsOf(args),
     sweep: has('--sweep'),
     sweepList: has('--sweep-list'),
     ...classes,
