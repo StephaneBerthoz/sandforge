@@ -1241,8 +1241,8 @@ describe('Autopilot bridge flow', () => {
         lastRequestOfType('autopilot:execute').id,
       );
 
+      const shown = (await screen.findByTestId('autopilot-execute-error')).textContent ?? '';
       expect(useAutopilotStore.getState().step).toBe('review');
-      const shown = screen.getByTestId('autopilot-execute-error').textContent ?? '';
       expect(shown).toContain(fr.common.refusal.guardMissing);
       expect(shown).not.toContain('infrastructure services missing');
     } finally {

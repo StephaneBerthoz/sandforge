@@ -27,6 +27,7 @@ import type {
 import { syncConfigNameTaken } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { formatStoredDate } from '../../utils/formatters';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /**
  * How a schedule's last result reads: its badge colour and its word. A run
@@ -488,6 +489,11 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
     undefined,
     { responseType: 'sync:config:list:response' },
   );
+  // The host answers a refused list, upsert, toggle or delete on
+  // `sync:schedule:error`. Nothing rendered it, so the request simply appeared
+  // to do nothing. A refused configuration list is shown the same way, rather
+  // than read as no configuration saved.
+  const shownError = useRefusalText(error ?? configsQuery.error);
   // A migration saved as a Sync configuration, from the Migration page in
   // this panel or another, is one more a schedule can run: the list is read
   // again rather than left as it was when this panel opened. So is one the
@@ -700,11 +706,6 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
     );
   }
 
-  // The host answers a refused list, upsert, toggle or delete on
-  // `sync:schedule:error`. Nothing rendered it, so the request simply appeared
-  // to do nothing. A refused configuration list is shown the same way, rather
-  // than read as no configuration saved.
-  const shownError = error ?? configsQuery.error;
   const errorBanner = shownError ? (
     <ErrorBanner message={shownError} code={null} data-testid="sync-schedule-error" />
   ) : null;

@@ -12,6 +12,7 @@ import { CDCMetricsDashboard } from './CDCMetricsDashboard';
 import { CDCEventFeed } from './CDCEventFeed';
 import { RealtimeSessionRuns } from './syncRemovalParts';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** The standard channel every object selected in Setup → Change Data Capture publishes on. */
 const STANDARD_CHANNEL = 'ChangeEvents';
@@ -57,7 +58,7 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
   const refused = useCDCLiveStore((s) => s.refused);
   const notes = useCDCLiveStore((s) => s.notes);
   const encryptedLeftOut = useCDCLiveStore((s) => s.encryptedLeftOut);
-  const error = useCDCLiveStore((s) => s.error);
+  const error = useRefusalText(useCDCLiveStore((s) => s.error));
   const sessionId = useCDCLiveStore((s) => s.sessionId);
   const watchedObjects = useCDCLiveStore((s) => s.watchedObjects);
   const autoSyncObjects = useCDCLiveStore((s) => s.autoSyncObjects);

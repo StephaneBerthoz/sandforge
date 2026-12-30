@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedKnowledgeOutcome, SeedKnowledgeStep, SeedObjectResult } from '@sandforge/shared';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
+import { RefusedText } from '../../../components/ui/RefusedText';
 import { useRunNoteText } from '../../../utils/useRunNotes';
 
 /** Props of a scenario's Knowledge results. */
@@ -25,7 +26,7 @@ const StepLine: React.FC<{
       <ul className="list-disc pl-4 text-(--sf-text-secondary)">
         {step.notDone.map(({ key, reason }) => (
           <li key={key} className="break-words">
-            <code>{key}</code>: {noteText(reason)}
+            <code>{key}</code>: <RefusedText text={noteText(reason)} />
           </li>
         ))}
       </ul>

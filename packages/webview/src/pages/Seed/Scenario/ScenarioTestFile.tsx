@@ -12,6 +12,9 @@ import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { Select } from '../../../components/ui/Select';
+import { RefusedText } from '../../../components/ui/RefusedText';
+import { useRefusalText } from '../../../hooks/useRefusalText';
+import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 
 /** A topic of the scenario, as the test file matches it to one of the agent's. */
 export interface ScenarioTopicName {
@@ -72,6 +75,7 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
   }, [givenTopics, packs.data, packId]);
 
   const read = agents.data?.agents;
+  const unreadable = useRefusalText(read?.kind === 'unreadable' ? read.message : undefined);
   const list: AgentDefinition[] = read?.kind === 'agents' ? read.agents : [];
   const [agentName, setAgentName] = useState('');
   const agent = list.find((a) => a.name === agentName) ?? list[0];
@@ -93,6 +97,7 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
   const write =
     useBridgeMutation<SeedScenarioTestFileResponse['payload']>('seed:scenario:test-file');
   const outcome = write.data?.runId === runId ? write.data.outcome : undefined;
+  const unavailable = useRefusalText(outcome?.kind === 'unavailable' ? outcome.message : undefined);
   const unmatched = topics.filter((topic) => !matches[topic.key]?.agentTopic);
   const project = agents.data?.project;
   const canWrite =
@@ -146,7 +151,7 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
         <div className="flex flex-col gap-2" data-testid="scenario-tests-no-agent">
           <p className="text-status-warning">
             {read.kind === 'unreadable'
-              ? t('seed.scenario.tests.unreadable', { message: read.message })
+              ? t('seed.scenario.tests.unreadable', { message: unreadable })
               : read.reason === 'no-agentforce'
                 ? t('seed.scenario.tests.noAgentforce')
                 : t('seed.scenario.tests.noAgent')}
@@ -310,7 +315,9 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
                   <p>{t('seed.scenario.tests.leftOut')}</p>
                   <ul className="list-disc pl-4">
                     {outcome.leftOut.map((left) => (
-                      <li key={left.test}>{left.message}</li>
+                      <li key={left.test}>
+                        <RefusedText text={left.message} />
+                      </li>
                     ))}
                   </ul>
                 </div>
@@ -346,7 +353,13 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
               <p>{t('seed.scenario.tests.refused')}</p>
               <ul className="list-disc pl-4">
                 {outcome.refusals.map((refusal) => (
-                  <li key={`${refusal.code}-${refusal.name}`}>{refusal.message}</li>
+                  <li key={`${refusal.code}-${refusal.name}`}>
+                    {refusal.code === 'choice-invalid' ? (
+                      <SchemaIssueText line={`${refusal.name}: ${refusal.message}`} />
+                    ) : (
+                      <RefusedText text={refusal.message} />
+                    )}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -364,7 +377,7 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
           )}
           {outcome.kind === 'unavailable' && (
             <p className="text-status-warning">
-              {t('seed.scenario.tests.unavailable', { message: outcome.message })}
+              {t('seed.scenario.tests.unavailable', { message: unavailable })}
             </p>
           )}
         </div>

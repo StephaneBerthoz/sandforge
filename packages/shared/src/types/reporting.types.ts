@@ -254,6 +254,8 @@ export interface ReportMetadata {
   orgId?: string;
   operationId?: string;
   module: string;
+  /** The saved configuration a Sync run ran, when it has a name. */
+  configuration?: string;
   duration?: number;
   recordCount?: number;
   exportedAs?: ExportFormat;

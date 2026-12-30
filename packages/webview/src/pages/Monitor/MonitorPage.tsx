@@ -50,6 +50,7 @@ import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
 import type {
+  JobInsight,
   SalesforceOrg,
   LiveOperationSnapshot,
   LiveOperationsChanged,
@@ -58,6 +59,7 @@ import type {
 } from '@sandforge/shared';
 import { bannerHintOf, registeredOrgType, orgDisplayName } from '@sandforge/shared';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
+import { jobInsightWords } from './jobInsightWords';
 
 /* Re-export so existing importers (`JobsTable`, `useMonitorPageData`) keep working. */
 export type { JobDisplayInfo } from './monitorUtils';
@@ -92,6 +94,18 @@ function orgBadgeStyle(org: SalesforceOrg): string {
     ORG_TYPE_STYLES[registeredOrgType(org.orgType, org.metadata?.edition)] ?? ORG_TYPE_STYLE_DEFAULT
   );
 }
+
+/** What an insight says of the org's jobs, then what it rests on. */
+const InsightText: React.FC<{ insight: JobInsight }> = ({ insight }) => {
+  const { t } = useTranslation();
+  const { title, detail } = jobInsightWords(t, insight);
+  return (
+    <>
+      <span className="text-sm font-medium text-text-primary">{title}</span>
+      <span className="text-xs text-text-primary ml-2">{detail}</span>
+    </>
+  );
+};
 
 /** Org card for the empty state — click to select. */
 const OrgSelectCard: React.FC<{ org: SalesforceOrg; onSelect: (id: string) => void }> = ({
@@ -705,8 +719,7 @@ export const MonitorPage: React.FC = () => {
             >
               <AlertTriangle className="w-4 h-4 text-status-error shrink-0" />
               <div className="flex-1 min-w-0">
-                <span className="text-sm font-medium text-text-primary">{insight.title}</span>
-                <span className="text-xs text-text-primary ml-2">{insight.detail}</span>
+                <InsightText insight={insight} />
               </div>
               {insight.type === 'stuck' && insight.affectedJobs.length > 0 && (
                 <Button
@@ -738,8 +751,7 @@ export const MonitorPage: React.FC = () => {
             >
               <Clock className="w-4 h-4 text-status-warning shrink-0" />
               <div className="flex-1 min-w-0">
-                <span className="text-sm font-medium text-text-primary">{insight.title}</span>
-                <span className="text-xs text-text-primary ml-2">{insight.detail}</span>
+                <InsightText insight={insight} />
               </div>
             </div>
           ))}

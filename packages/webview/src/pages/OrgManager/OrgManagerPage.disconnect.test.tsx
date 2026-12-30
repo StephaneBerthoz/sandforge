@@ -4,6 +4,7 @@ import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { sandboxOrg } from '../../hooks/testing/hostDouble';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { loadRefusalWords } from '../../utils/refusalWordsLoader';
 import { OrgManagerPage } from './OrgManagerPage';
 
 /*
@@ -46,7 +47,9 @@ const disconnectWith = (...boxes: string[]): void => {
 const said = (): string | undefined =>
   screen.queryByTestId('org-disconnect-error')?.textContent ?? undefined;
 
-beforeAll(() => {
+beforeAll(async () => {
+  // Fetched here, on real timers: the page is drawn under fake ones.
+  await loadRefusalWords();
   // jsdom draws no modal dialog of its own.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -163,6 +166,12 @@ describe('the checkpoints deleted with an org', () => {
       host.answerLast('checkpoint:delete', 'checkpoint:error', {
         message: 'The checkpoint was not deleted: a rewind is writing to uat.',
         code: 'RUN_WRITING',
+      });
+
+      // The words of the refusal came before: what is left is to say them.
+      await act(async () => {
+        await loadRefusalWords();
+        await vi.advanceTimersByTimeAsync(0);
       });
 
       expect(said()).toBe(

@@ -51,6 +51,8 @@
     "orgAutomation.flow",
     "reports.context.decisionCount",
     "reports.detailLine",
+    "reports.run.figure",
+    "reports.run.syncTitle",
     "runNotes.and",
     "runNotes.autopilot.valueChanged",
     "runReaction.jobErrors_one",

@@ -353,6 +353,16 @@ function computeJobInsights(
       recommendation:
         'Check the job in Setup > Apex Jobs first. If it is still at the same batch, abort ' +
         'it and re-run it once the cause is known.',
+      facts: {
+        type: 'stuck',
+        jobType: job.jobType,
+        jobId: job.id,
+        status: job.status,
+        done,
+        total,
+        stillMinutes: Math.floor(stillMs / 60_000),
+        boundMinutes: STALL_WINDOW_MS / 60_000,
+      },
     });
   }
 
@@ -389,6 +399,14 @@ function computeJobInsights(
       recommendation:
         `Open the most recent ${jobType} failure and read its extended status: ` +
         'a repeat at this rate is a defect or a data problem, not contention.',
+      facts: {
+        type: 'frequent_failures',
+        jobType,
+        failed: failed.length,
+        jobs: jobs.length,
+        errors: errorTotal,
+        threshold: REPEATED_FAILURE_THRESHOLD,
+      },
     });
   }
 
@@ -420,6 +438,28 @@ function computeJobInsights(
         'Keep this dashboard refreshing to measure progress, or check the job in Setup > Apex ' +
         `Jobs. A batch is called stuck only once its batch counter stays unchanged for ` +
         `${STALL_WINDOW_MS / 60_000}m of watching; a job without batch counters never is.`,
+      facts: {
+        type: 'long_running',
+        count: unfinished.length,
+        boundMinutes: UNFINISHED_AGE_MS / 60_000,
+        oldest: {
+          jobType: oldest.job.jobType,
+          jobId: oldest.job.id,
+          status: oldest.job.status,
+          ageMinutes: Math.floor(oldest.ageMs / 60_000),
+          ...(done === null || total === null || total <= 0
+            ? {}
+            : {
+                batches: {
+                  done,
+                  total,
+                  ...(oldest.stillMs === null || oldest.stillMs < 60_000
+                    ? {}
+                    : { stillMinutes: Math.floor(oldest.stillMs / 60_000) }),
+                },
+              }),
+        },
+      },
     });
   }
 

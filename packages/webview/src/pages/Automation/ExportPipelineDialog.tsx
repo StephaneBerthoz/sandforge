@@ -389,7 +389,9 @@ const Exported: React.FC<{
               {step.fate === 'refused' && step.refusal && (
                 <span className="text-text-secondary">
                   {t('automation.export.steps.refusedWhy')}
-                  <span className="block font-mono">{step.refusal}</span>
+                  <span className="block">
+                    <StepText text={step.refusal} />
+                  </span>
                 </span>
               )}
               {step.notes.map((code) => {

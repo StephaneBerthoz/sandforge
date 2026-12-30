@@ -64,6 +64,7 @@ import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { ConnectionHelp } from '../../components/ui/runReportParts';
 import { useRecoveryLeads } from '../Home/useRecoveryLeads';
 import { CliOrgPicker, cliOrgChoicesOf } from '../../components/org/CliOrgPicker';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** What the inline connect form submits for a new org. */
 interface ConnectOrgPayload {
@@ -925,6 +926,7 @@ export const OrgManagerPage: React.FC = () => {
   // answers `status: 'error'`; the host words both in English, for its log.
   const openOutcome = openMutation.data;
   const openAlias = orgDisplayName(openingOrg, '');
+  const notOpened = useRefusalText(openOutcome?.status === 'error' ? openOutcome.message : '');
   const openError =
     openMutation.errorCode === 'INVALID_INSTANCE_URL'
       ? t('org.openRefusedUrl', { alias: openAlias })
@@ -932,7 +934,7 @@ export const OrgManagerPage: React.FC = () => {
         ? t('org.openNotFound', { alias: openAlias })
         : (openMutation.error ??
           (openOutcome?.status === 'error'
-            ? t('org.openFailed', { alias: openAlias, reason: openOutcome.message })
+            ? t('org.openFailed', { alias: openAlias, reason: notOpened })
             : null));
 
   const disconnectMutate = disconnectMutation.mutate;

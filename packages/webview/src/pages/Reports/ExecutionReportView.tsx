@@ -5,6 +5,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { moduleName } from './moduleName';
+import { outcomeFieldWords, reportWords, secondsWords } from './reportWords';
 
 /** ExecutionReportView component props. */
 export interface ExecutionReportViewProps {
@@ -45,9 +46,11 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
                     <div className="flex items-center justify-between">
                       <div className="flex flex-col gap-1">
                         <span className="text-xs font-medium text-text-primary">
-                          {report.title}
+                          {reportWords(t, report).title}
                         </span>
-                        <span className="text-[10px] text-text-secondary">{report.summary}</span>
+                        <span className="text-[10px] text-text-secondary">
+                          {reportWords(t, report).summary}
+                        </span>
                       </div>
                       <Badge variant="info">{t(`reports.reportTypes.${report.type}`)}</Badge>
                     </div>
@@ -61,7 +64,7 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
           {selectedReport && (
             <div data-testid="report-detail">
               <Card>
-                <CardHeader title={selectedReport.title} />
+                <CardHeader title={reportWords(t, selectedReport).title} />
                 <CardBody>
                   <div className="flex flex-col gap-3">
                     {/* Metadata */}
@@ -78,7 +81,7 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
                       )}
                       {selectedReport.metadata.duration !== undefined && (
                         <span className="text-[10px] text-text-secondary">
-                          {(selectedReport.metadata.duration / 1000).toFixed(1)}s
+                          {secondsWords(selectedReport.metadata.duration)}
                         </span>
                       )}
                     </div>
@@ -87,7 +90,7 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
                     {selectedReport.sections.map((section, i) => (
                       <div key={i} className="flex flex-col gap-1">
                         <span className="text-xs font-medium text-text-primary">
-                          {section.title}
+                          {section.type === 'summary' ? t('reports.run.outcome') : section.title}
                         </span>
                         {section.type === 'table' && Array.isArray(section.content['rows']) && (
                           <div
@@ -119,7 +122,7 @@ export const ExecutionReportView: React.FC<ExecutionReportViewProps> = ({
                           <div className="flex flex-wrap gap-2">
                             {Object.entries(section.content).map(([k, v]) => (
                               <Badge key={k} variant="default">
-                                {k}: {String(v)}
+                                {outcomeFieldWords(t, k, v)}
                               </Badge>
                             ))}
                           </div>

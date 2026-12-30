@@ -24,6 +24,7 @@ import { startForgeRun } from './startForgeRun';
 import { mbOf } from './sampleWords';
 import { openSampleRoots } from './ReviewSampleRoots';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /**
  * The sentence each stop is said in, unless the run's checkpoint first has
@@ -330,7 +331,7 @@ export const ForgeRunGateNotice: React.FC<{
   const revealed = useForgeRunGateStore((s) => s.revealed);
   const markRevealed = useForgeRunGateStore((s) => s.markRevealed);
   const sampleOffer = useForgeRunGateStore((s) => s.sampleOffer);
-  const said = useForgeRunGateStore((s) => s.said);
+  const said = useRefusalText(useForgeRunGateStore((s) => s.said));
   const targetOrgId = useForgeStore((s) => s.config?.targetOrgId);
   const wholeOrg = useForgeStore((s) => clonesWholeOrg(s.config));
   const sampled = useForgeStore((s) => s.config?.sample !== undefined);

@@ -419,12 +419,15 @@ export function handlerErrorWords(
   return { code, words };
 }
 
+/** What the extension says of a request, or of the scenario in it, that breaks a rule of its schema. */
+const REFUSED_AS_IT_CAME: ReadonlySet<string> = new Set(['INVALID_PAYLOAD', 'SCENARIO_INVALID']);
+
 /** Where a request the extension refused as it came breaks a rule, and which: absent of any other error. */
 function payloadIssuesOf(
   code: string | null,
   payload: { issues?: unknown } | undefined,
 ): SchemaIssue[] | undefined {
-  const issues = code === 'INVALID_PAYLOAD' ? payload?.issues : undefined;
+  const issues = code !== null && REFUSED_AS_IT_CAME.has(code) ? payload?.issues : undefined;
   if (!Array.isArray(issues) || issues.length === 0) return undefined;
   return (issues as unknown[]).every(
     (issue) =>
@@ -444,6 +447,17 @@ async function refusedWords(issues: readonly SchemaIssue[]): Promise<string> {
   const { loadSchemaIssues } = await import('../utils/schemaIssuesLoader');
   const { refusedPayloadWords } = await loadSchemaIssues();
   return refusedPayloadWords(i18n.t, issues);
+}
+
+/** Whether the interface is in another language than the one the extension writes its refusals in. */
+const notInEnglish = (): boolean =>
+  i18n.isInitialized && (i18n.resolvedLanguage ?? i18n.language) !== 'en';
+
+/** A refusal no code and no page words, in the interface language when its sentence is known. */
+async function refusalSaid(message: string): Promise<string> {
+  const { loadRefusalWords } = await import('../utils/refusalWordsLoader');
+  const { refusalText } = await loadRefusalWords();
+  return refusalText(i18n.t, message);
 }
 
 /**
@@ -654,6 +668,8 @@ export function useMessageResponse<T>(
           };
           const issues = i18n.isInitialized ? payloadIssuesOf(code, payload) : undefined;
           if (issues) void refusedWords(issues).then(say, () => say(words));
+          else if (words === payload?.message && notInEnglish())
+            void refusalSaid(words).then(say, () => say(words));
           else say(words);
         };
         window.addEventListener('message', errorListener);

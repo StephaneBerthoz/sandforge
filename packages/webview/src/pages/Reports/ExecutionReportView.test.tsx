@@ -105,7 +105,7 @@ describe('ExecutionReportView', () => {
 
   it('should show summary section badges', () => {
     render(<ExecutionReportView reports={reports} selectedReportId="rpt-1" />);
-    expect(screen.getByText(/records: 500/)).toBeDefined();
+    expect(screen.getByText('Records: 500')).toBeDefined();
   });
 
   it('should show table section data', () => {

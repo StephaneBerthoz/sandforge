@@ -1,0 +1,273 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import { refusalWords } from '@sandforge/shared';
+import { neverClonedRootWords } from '../modules/forge/neverClonedRoot.js';
+
+/**
+ * What a module refuses is thrown in English, for the log and the command
+ * line, and a page reads it to say it in its own language
+ * (`refusal-words.ts`). A sentence written here that no wording holds would be
+ * shown in English to a reader of another language.
+ *
+ * The files read are those whose errors a page shows with no code beside them.
+ */
+const SRC = join(__dirname, '..');
+const SOURCES: readonly string[] = [
+  'bridge/handlers/AutopilotHandler.ts',
+  'bridge/handlers/CompareHandler.ts',
+  'bridge/handlers/ForgeHandler.ts',
+  'bridge/handlers/FrozenDatasetHandler.ts',
+  'bridge/handlers/MigrationHandler.ts',
+  'bridge/handlers/MonitorOpsHandler.ts',
+  'bridge/handlers/OrgHandler.ts',
+  'bridge/handlers/ReportsHandler.ts',
+  'bridge/handlers/SeedCloneHandler.ts',
+  'bridge/handlers/SeedOpsHandler.ts',
+  'bridge/handlers/SyncHistoryHandler.ts',
+  'bridge/handlers/SyncOpsHandler.ts',
+  'bridge/handlers/SyncScheduleHandler.ts',
+  'composition/autopilotComposition.ts',
+  'modules/agentforce/agentTestCases.ts',
+  'modules/autopilot/AutopilotExecutor.ts',
+  'modules/autopilot/SchemaScanner.ts',
+  'modules/compare/DataCompare.ts',
+  'modules/compare/MetadataDeployer.ts',
+  'modules/forge/ForgeOrchestrator.ts',
+  'modules/forge/GraphDiscoveryService.ts',
+  'modules/forge/WholeOrgDiscovery.ts',
+  'modules/forge/rehearsal/compositeCalls.ts',
+  'modules/forge/rehearsal/rehearse.ts',
+  'modules/forge/stages/ScopeResolver.ts',
+  'modules/frozendataset/CountingContract.ts',
+  'modules/frozendataset/CoverageMatrixSelector.ts',
+  'modules/frozendataset/FrozenDatasetExtractor.ts',
+  'modules/frozendataset/FrozenDatasetLoader.ts',
+  'modules/frozendataset/FrozenDatasetReader.ts',
+  'modules/frozendataset/SasPathGuard.ts',
+  'modules/frozendataset/SasReferenceIdMappingStore.ts',
+  'modules/frozendataset/configFile.ts',
+  'modules/frozendataset/datasetDigest.ts',
+  'modules/frozendataset/manifest.ts',
+  'modules/frozendataset/queryTemplates.ts',
+  'modules/frozendataset/rulesFile.ts',
+  'modules/frozendataset/selectionStore.ts',
+  'modules/seed/FakerFallback.ts',
+  'modules/seed/SeedTemplateManager.ts',
+  'modules/seed/scenario/scenarioRunSidecar.ts',
+  'modules/seed/scenario/scenarioTestFile.ts',
+  'modules/sync/SyncDelta.ts',
+  'modules/sync/SyncFiles.ts',
+  'modules/sync/SyncOrchestrator.ts',
+  'modules/sync/targetByKey.ts',
+];
+
+const BY_ITS_CODE = 'the page says it by its code, with what the refusal names beside it';
+const NEVER_MET = 'the extension broke a rule of its own: no reader can do anything about it';
+const BY_PAGE_ONLY = 'the page builds the request, and never this one';
+const CAUGHT = 'caught where it is thrown: another sentence says what came of it';
+const IN_PARTS = 'read whole below, or each of its forms has its wording';
+/** The errors a page is not to word, each with why. */
+const NOT_WORDED: Readonly<Record<string, string>> = {
+  'A clone of the whole org is discovered without a walk (WholeOrgDiscovery)': NEVER_MET,
+  'A clone of the whole org reached its write gate without what it measured of both orgs, which its gate weighs it on. Nothing was written.':
+    NEVER_MET,
+  'A preview writes nothing.': NEVER_MET,
+  "A read of a person account's contact names an account its call does not hold": NEVER_MET,
+  'A rehearsal call holds no row': NEVER_MET,
+  'A rehearsal call of □ Collections request(s) has no room for □ update(s): a call holds □ subrequests':
+    NEVER_MET,
+  'A removal of a replay reads no checkpoint': NEVER_MET,
+  'A sample was handed to a run whose config copies every record, or walks from a record: run it as its config says, or ask the sample in its config. Nothing was read or written.':
+    NEVER_MET,
+  'A simulation needs to look records up in the target org.': NEVER_MET,
+  'A simulation writes nothing: the write it reached was refused.': NEVER_MET,
+  'An update of □ names a record its call does not create': NEVER_MET,
+  'An update of □ names a record the run creates that its call does not hold': NEVER_MET,
+  'CompareHandler: composition-root services not injected. Wire ExtensionHandlersDeps.services in extension.ts.':
+    NEVER_MET,
+  'Forge rehearsal is not initialized': NEVER_MET,
+  'No repository root found above □': NEVER_MET,
+  'No root record IDs provided — empty selection refused': NEVER_MET,
+  'Not a SOQL datetime: "□".': NEVER_MET,
+  'Not a date: "□".': NEVER_MET,
+  'Not a record id to read after: "□".': NEVER_MET,
+  'Not a record id to resume after: □': NEVER_MET,
+  'Not a watermark: "□".': NEVER_MET,
+  'Not an org id a file of the sas can be named after: "□"': NEVER_MET,
+  'Plan generator not configured. Ensure ForgeOrchestrator was initialized with a planGenerator dependency.':
+    NEVER_MET,
+  'Query failed after retries': NEVER_MET,
+  'Row □ is not among the rows the run creates': NEVER_MET,
+  "SandForge's checkpoints are not set up in this window": NEVER_MET,
+  'Scheduled sync execution is not wired to the sync engine yet': NEVER_MET,
+  'SeedOpsHandler: composition-root services not injected. Wire ExtensionHandlersDeps.services in extension.ts.':
+    NEVER_MET,
+  'SyncOpsHandler: composition-root services not injected. Wire ExtensionHandlersDeps.services in extension.ts.':
+    NEVER_MET,
+  'The checkpoint of the replay was not read': NEVER_MET,
+  'The config asks a sample of the whole org, and the run was handed nothing to keep or take up its plan with: it would have copied every record. Nothing was read or written.':
+    NEVER_MET,
+  'This plan reads the parents its objects reference by id, and the run has no read by id.':
+    NEVER_MET,
+  'This session cannot copy files: it reads no file content or file storage. Nothing was read or written.':
+    NEVER_MET,
+  'asOf must be a strict ISO instant (e.g. 2026-08-03T09:44:52Z), got □': NEVER_MET,
+  "no reader of the target org's automation is set up": NEVER_MET,
+  'the checkpoints of this window are not open to the Seed page': NEVER_MET,
+  'the checkpoints of this window are not open to the Sync page': NEVER_MET,
+  'the run asks its source nothing': NEVER_MET,
+  'the run reads nothing of the source but its objects': NEVER_MET,
+  '□ row □ names a record the run creates that its call does not hold': NEVER_MET,
+  'Invalid token name □': NEVER_MET,
+  'Unresolved placeholder(s) after render: □': NEVER_MET,
+  'Another load was recorded since this one was shown: check what a reload replaces now.':
+    BY_ITS_CODE,
+  'No frozen dataset configuration saved — save the project configuration first (frozen:config:save: coverage axes, root object, budget, load rules).':
+    BY_ITS_CODE,
+  'No load into this org is recorded — run a load (frozen:load) into it before verifying.':
+    BY_ITS_CODE,
+  'No replay of this checkpoint into □ wrote its counting contract on this machine: replay it there, then verify.':
+    BY_ITS_CODE,
+  'No selection found in □ — run the coverage-matrix selection first (frozen:select).': BY_ITS_CODE,
+  'None of the □ root record(s) the selection kept could be read: deleted since, no longer seen by this user, or records of another org. Nothing was written, and a dataset frozen before is kept. Run the selection again.':
+    BY_ITS_CODE,
+  'Operation cancelled by user (confirmation declined).': BY_ITS_CODE,
+  'Operation cancelled by user (deployment confirmation declined).': BY_ITS_CODE,
+  'Refusing output path inside the repository: □ (repo root: □). Frozen-dataset exports, retained-ID lists and working manifests must live in a sas directory OUTSIDE the repo — versioning them would create a real↔anonymized correspondence table.':
+    BY_ITS_CODE,
+  'The dataset leaves □ required field(s) empty that the configuration does not cover. Nothing was written. Declare them all, then load again — records are never silently excluded:\n- □':
+    BY_ITS_CODE,
+  'The dataset names □ record type □ without its namespace — it was extracted before SandForge read one — and □. Extract the dataset again: a dataset extracted now names each record type with its namespace. Nothing was written.':
+    BY_ITS_CODE,
+  'The dataset\'s □ records name record type "□" by its label, which □ share in the source: which one each record had cannot be told, the dataset having been extracted before SandForge kept each record\'s record type by its name. Extract the dataset again. Nothing was written.':
+    BY_ITS_CODE,
+  'The frozen dataset at □ is not whole: its files hold fewer records than its manifest counts (□). Nothing was written. Put back the files it lost, or run the extraction again (frozen:extract).':
+    BY_ITS_CODE,
+  'The last load stopped part way — it was cancelled, or failed once it had written — and wrote no counting contract: the one in the sas counts an earlier load, and would judge this one by it. Reload the dataset, which deletes or finds again what the stopped load wrote, or delete what that load created before loading the dataset again; then verify. Loaded again without a reload, the dataset would go in beside what the stopped load wrote.':
+    BY_ITS_CODE,
+  'The last selection kept no root: every combination was uncovered, and the selection says why for each. Adjust the axes or the expected objects, then run the selection again.':
+    BY_ITS_CODE,
+  'The sas holds no mapping of the last load: nothing names the records to verify. Load the dataset again, then verify.':
+    BY_ITS_CODE,
+  'The scenario compiled to a template the seed refuses: □': BY_ITS_CODE,
+  "The selection kept was made in □, not in □, and its root records are that org's. Nothing was written. Run the selection again in □, or □":
+    BY_ITS_CODE,
+  'The selection kept was made of □ records, and rootObject is now □ in the configuration. Nothing was written. Run the selection again.':
+    BY_ITS_CODE,
+  'The target org was refreshed after the last load: the refresh deleted the records that load wrote. Load the dataset again, then verify.':
+    BY_ITS_CODE,
+  'This run is no longer in the Forge history.': BY_ITS_CODE,
+  'Volumetry budget exceeded: □ records measured for a budget of □. □Per-object counts: □':
+    BY_ITS_CODE,
+  '□ □ not in the target org, or the user SandForge connects as there may not see □ (□): untick □ to clone the others, or deploy □ to the target first (Compare, Deploy from Diff) and give that user access to □.':
+    BY_ITS_CODE,
+  'Cannot resolve root object for inputMode "□". Provide a valid recordId (for "record" mode) or soqlQuery (for "soql" mode).':
+    BY_PAGE_ONLY,
+  'Fields to clear must be named "ObjectApiName.FieldApiName"': BY_PAGE_ONLY,
+  'Seed has no dry run: remove "dryRun" from this request to run the seed.': BY_PAGE_ONLY,
+  'Discovery cancelled': CAUGHT,
+  'Forge execution finished with a failure status.': CAUGHT,
+  'Forge execution was aborted before it started. Nothing was written.': CAUGHT,
+  'Selection stopped': CAUGHT,
+  'The extraction ran out of time and stopped.': CAUGHT,
+  'The run was cancelled.': CAUGHT,
+  'The source answered a time that is not a date.': CAUGHT,
+  'the scan kept no connection to the target': CAUGHT,
+  'the source gave no way to its next page': CAUGHT,
+  '□ answered a SystemModstamp that is not a date.': CAUGHT,
+  'Cannot open Apex Jobs for "□": □.': IN_PARTS,
+  'Cannot open "□": □.': IN_PARTS,
+  'Discovery starts from □, and □': IN_PARTS,
+  'No frozen dataset at □: it holds no □.': IN_PARTS,
+  'Placeholder insert failed for required lookup □ on □: □. □': IN_PARTS,
+  '□ sync cancelled (confirmation declined).': IN_PARTS,
+};
+
+/** What `file` throws or sends as an error, each hole as □. */
+function errorsOf(file: string): string[] {
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(join(SRC, file), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const constants = new Map<string, ts.Expression>();
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (ts.isIdentifier(name) && initializer) constants.set(name.text, initializer);
+    }
+  }
+  const read = (node: ts.Expression): string => {
+    if (ts.isParenthesizedExpression(node)) return read(node.expression);
+    if (ts.isStringLiteralLike(node)) return node.text;
+    if (ts.isTemplateExpression(node)) {
+      return node.head.text + node.templateSpans.map((span) => `□${span.literal.text}`).join('');
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      return read(node.left) + read(node.right);
+    }
+    const constant = ts.isIdentifier(node) ? constants.get(node.text) : undefined;
+    return constant && ts.isStringLiteralLike(constant) ? constant.text : '□';
+  };
+  const found = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    const thrown =
+      (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) ||
+      (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword);
+    const said = thrown ? node.arguments?.[0] : undefined;
+    if (said) found.add(read(said));
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  // A code, or a sentence another file writes, is no sentence of this one.
+  return [...found].filter((text) => /[a-z]{2,} [a-z]/.test(text));
+}
+
+/** What a hole may hold: a name, a figure, which of the two orgs, what a sync is run by. */
+const HELD = ['Account', '3', '2,000', 'source', 'target'];
+
+/** Whether the page has its words for a sentence, whatever its holes hold. */
+function isWorded(said: string): boolean {
+  const holes = said.split('□').length - 1;
+  return Array.from({ length: HELD.length ** holes }).some((_, nth) => {
+    let left = nth;
+    const text = said.replace(/□/g, () => {
+      const held = HELD[left % HELD.length];
+      left = Math.floor(left / HELD.length);
+      return held;
+    });
+    return refusalWords(text) !== undefined;
+  });
+}
+
+describe('what a module refuses', () => {
+  it.each(SOURCES)('is worded for every language of the page: %s', (file) => {
+    expect(errorsOf(file).filter((said) => !isWorded(said) && !(said in NOT_WORDED))).toEqual([]);
+  });
+
+  it.each([
+    'Cannot open Apex Jobs for "Atlas": its instance URL is not a valid URL.',
+    'Cannot open Apex Jobs for "Atlas": its instance URL must use HTTPS, got "http:".',
+    'Cannot open "Atlas": its instance URL is not a valid URL.',
+    'Cannot open "Atlas": its instance URL must use HTTPS, got "http:".',
+    ...['User', 'ContentDocument', 'AccountHistory'].map(
+      (root) =>
+        `Discovery starts from ${root}, and ${neverClonedRootWords(root, { users: 'sandforge users' })}`,
+    ),
+    'No frozen dataset at /sas/frozen: it holds no manifest.json.',
+    'Placeholder insert failed for required lookup Contact.AccountId on Account: no id returned. Fix the target org configuration and retry.',
+    'Placeholder insert failed for required lookup Contact.AccountId on Account: UNABLE_TO_LOCK_ROW. Load again once what holds the record lets go of it.',
+    'Pipeline sync cancelled (confirmation declined).',
+    'Scheduled sync cancelled (confirmation declined).',
+  ])('is worded in each of its forms: %s', (said) => {
+    expect(refusalWords(said)).toHaveLength(1);
+  });
+
+  it('keeps no reason for an error no file throws any more', () => {
+    const thrown = new Set(SOURCES.flatMap(errorsOf));
+    expect(Object.keys(NOT_WORDED).filter((said) => !thrown.has(said))).toEqual([]);
+  });
+});

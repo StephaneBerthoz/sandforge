@@ -119,6 +119,20 @@ describe('what a step says, in the interface language', () => {
     expect(said).not.toContain('Turn off');
   });
 
+  it.each([
+    ['Pipeline sync cancelled (confirmation declined).', fr.refusals.syncDeclined],
+    [
+      'The seed was cancelled before it wrote anything. Nothing was written.',
+      fr.common.refusal.seedWriteDeclined,
+    ],
+    [
+      'Operation blocked by Production Guard: gelé.',
+      fr.common.refusal.guardBlocked.replace('{{reason}}', 'gelé.'),
+    ],
+  ])('says what refused a Seed or a Sync step before it started: %s', (text, said) => {
+    expect(inFrench(text)).toBe(said);
+  });
+
   it("gives an org's own words as they came, and says the rest", () => {
     expect(inFrench('socket hang up')).toBe('socket hang up');
     expect(inFrench('Pre-check "Gate" failed on uat: socket hang up.')).toBe(

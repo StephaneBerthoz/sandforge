@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { REFUSAL_WORDINGS, refusalWords } from './refusal-words.js';
+
+/** What a sentence is said by, or the sentence when it is not known. */
+const keysOf = (text: string): string[] => refusalWords(text)?.map(({ key }) => key) ?? [text];
+
+describe('refusalWords', () => {
+  it('knows a refusal by its sentence, with the counts and names it holds', () => {
+    expect(
+      refusalWords(
+        'The target holds more than 2,000 records of Account under the same few values of Site: match the object on a field each record holds a value of its own in.',
+      ),
+    ).toEqual([
+      {
+        key: 'refusals.sharedKey',
+        params: { number: '2,000', object: 'Account', field: 'Site' },
+      },
+    ]);
+  });
+
+  it('keeps what the org answered as it came, brackets and full stops with it', () => {
+    expect(
+      refusalWords(
+        'Contact: the files of its records could not all be looked up in the source (REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded. (15000)). Run it again, or turn the files off. Nothing was written.',
+      ),
+    ).toEqual([
+      {
+        key: 'refusals.filesUnread',
+        params: {
+          object: 'Contact',
+          why: 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded. (15000)',
+        },
+      },
+    ]);
+  });
+
+  it('tells each test a scenario left out when none is left to write', () => {
+    const [said] =
+      refusalWords(
+        'No test of the scenario is left to write: The case case-01 the test is about was not written by the run: the test is left out; "Refunds" is on no topic of the scenario, and no topic of the agent is chosen to decline it: the test is left out',
+      ) ?? [];
+    expect(said).toEqual({
+      key: 'refusals.noTestLeft',
+      params: {
+        tests: [
+          { key: 'refusals.caseNotWritten', params: { text: 'case-01' } },
+          { key: 'refusals.noGuardTopic', params: { text: 'Refunds' } },
+        ],
+      },
+    });
+  });
+
+  it('says one thing for what several modules word each their own way', () => {
+    expect(keysOf('Forge module is not initialized')).toEqual(['refusals.notReady']);
+    expect(keysOf('Plan generator not configured')).toEqual(['refusals.notReady']);
+    expect(keysOf('Unknown org: 6f1e')).toEqual(['refusals.orgGone']);
+    expect(keysOf('No registered org has the id "6f1e".')).toEqual(['refusals.orgGone']);
+  });
+
+  it('knows nothing of what an org answers', () => {
+    expect(refusalWords('No such column "Foo__c" on entity Account')).toBeUndefined();
+    expect(refusalWords('')).toBeUndefined();
+  });
+
+  it('reads each of its own sentences, whatever stands in it', () => {
+    const FILLED: Readonly<Record<string, string>> = {
+      number: '3',
+      max: '2,000',
+      over: '4',
+      objects: '12',
+      size: '41.2',
+      user: 'Ada',
+      lookup: 'Contact.AccountId',
+      quoted: 'Any',
+      _: 'Account',
+      tests: 'The case a the test is about was not written by the run: the test is left out',
+    };
+    for (const { keys, said } of REFUSAL_WORDINGS) {
+      const text = said
+        .replace(/\{\{(\w+)\??(?::\w+)?\}\}/g, (_, name: string) => FILLED[name] ?? 'Account')
+        .replace(/\[([^|\]]*)\|[^\]]*\]/g, '$1');
+      expect({ text, keys: keysOf(text) }).toEqual({ text, keys });
+    }
+  });
+});

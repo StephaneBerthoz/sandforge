@@ -584,7 +584,7 @@ describe('SeedRunRemoval', () => {
         code: 'NOT_KEPT',
         retryable: false,
       });
-      expect(screen.getByTestId('seed-sweep-error').textContent).toContain(
+      expect((await screen.findByTestId('seed-sweep-error')).textContent).toContain(
         fr.runRemoval.sync.notKept,
       );
     } finally {

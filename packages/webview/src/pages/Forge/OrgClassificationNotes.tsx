@@ -4,6 +4,7 @@ import type { ForgeGraph } from '@sandforge/shared';
 import { orgClassificationLabel, orgClassifiedFieldsOf } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatNumber } from '../../utils/formatters';
+import { useSayRefusal } from '../../hooks/useRefusalText';
 
 /** What is said of the classified fields the run copies as they are, by why it does. */
 const COPIED_TEXTS = [
@@ -56,6 +57,7 @@ export const OrgClassificationNotes: React.FC<{
   const { t } = useTranslation();
   const leftOut = useForgeStore((s) => s.config?.fieldExclusions);
   const read = graph?.classification;
+  const refusalSaid = useSayRefusal((read?.refused.length ?? 0) > 0);
   if (!graph || !read) return null;
   const classified = orgClassifiedFieldsOf(graph);
   // What the person chose is named apart, with what no classification names (`OptOutsLeft`).
@@ -138,7 +140,7 @@ export const OrgClassificationNotes: React.FC<{
         >
           {t('forgeRun.review.classification.refused', {
             objects: refusal.objects.join(', '),
-            message: refusal.message,
+            message: refusalSaid(refusal.message),
           })}
         </p>
       ))}

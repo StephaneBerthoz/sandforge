@@ -9,6 +9,7 @@ import type {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** Review's read of how the source org classifies the fields of the run's objects. */
 export interface ForgeClassificationState {
@@ -125,5 +126,6 @@ export function useForgeClassification(): ForgeClassificationState {
     ),
   );
 
-  return { pending: objects.length > 0, error };
+  const said = useRefusalText(error);
+  return { pending: objects.length > 0, error: said };
 }

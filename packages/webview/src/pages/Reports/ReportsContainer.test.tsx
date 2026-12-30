@@ -87,7 +87,7 @@ const report = (id: string) => ({
   title: `Sync — ${id}`,
   summary: 'completed · 120 processed',
   sections: [{ title: 'Outcome', type: 'summary', order: 0, content: { status: 'completed' } }],
-  metadata: { module: 'sync', duration: 9_000, recordCount: 120 },
+  metadata: { module: 'sync', configuration: id, duration: 9_000, recordCount: 120 },
   generatedAt: '2026-09-09T10:00:00.000Z',
 });
 
@@ -208,7 +208,7 @@ describe('ReportsContainer', () => {
     render(<ReportsContainer />);
 
     expect(screen.getByTestId('reports-kpi-row')).toBeDefined();
-    expect(screen.getAllByText(/Sync — sync-/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Sync: sync-/).length).toBeGreaterThan(0);
   });
 
   it('does not claim the feature is unwired when the read merely failed', () => {

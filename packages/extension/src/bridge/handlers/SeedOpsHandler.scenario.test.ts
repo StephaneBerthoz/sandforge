@@ -14,6 +14,7 @@ import type {
   AgentTestChoice,
   BaseMessage,
   ForgeTargetAutomation,
+  SchemaIssue,
   SeedExecutionResult,
   SeedScenarioPreparation,
   SeedScenarioTestFileOutcome,
@@ -22,6 +23,7 @@ import type {
 import {
   BUILT_IN_SCENARIO_PACKS,
   RETAIL_ORDERS_PACK,
+  schemaIssueWords,
   testingCenterTestSpecSchema,
 } from '@sandforge/shared';
 
@@ -349,6 +351,22 @@ describe('SeedOpsHandler — a scenario pack seeded, and its test file', () => {
     const [error] = posted<{ code: string }>('seed:error');
     expect(error.payload.code).toBe('INVALID_PAYLOAD');
     expect(executed).toHaveLength(0);
+    expect(getJsforceConnection).not.toHaveBeenCalled();
+  });
+
+  it('names each rule a pack breaks as it is compiled, for the page to say it in its language', async () => {
+    await handler.handle(
+      msg('seed:scenario:execute', {
+        orgId: ORG,
+        pack: RETAIL_ORDERS_PACK,
+        options: { caseStatus: { open: 'New', closed: 'Closed' }, customers: 1 },
+      }),
+    );
+
+    const [error] = posted<{ code: string; issues: SchemaIssue[] }>('seed:error');
+    expect(error.payload.code).toBe('SCENARIO_INVALID');
+    expect(error.payload.issues.map(({ path }) => path)).toEqual(['options.customers']);
+    expect(schemaIssueWords(error.payload.issues[0].message)).toHaveLength(1);
     expect(getJsforceConnection).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useFileSave } from '../../hooks/useFileSave';
 import { useTranslation } from 'react-i18next';
-import { localDay } from '@sandforge/shared';
+import { localDay, type ConfigProfileRefusal } from '@sandforge/shared';
 import {
   Check,
   Download,
@@ -16,6 +16,8 @@ import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { cn } from '../../theme';
+import { RefusedText } from '../../components/ui/RefusedText';
+import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
 
 /**
  * Available configuration categories for export/import.
@@ -45,6 +47,21 @@ function fileText(file: File): Promise<string> {
   });
 }
 
+/** Why a text is no profile: each rule it breaks, where, or that it is no JSON. */
+const ProfileRefused: React.FC<{ why: ConfigProfileRefusal }> = ({ why }) => {
+  if (!why.issues?.length)
+    return <SchemaIssueText line={why.error ?? ''} notJson={why.notJson ?? false} />;
+  return (
+    <>
+      {why.issues.map(({ path, message }) => (
+        <span key={`${path} ${message}`} className="block">
+          <SchemaIssueText line={`${path || '(root)'}: ${message}`} />
+        </span>
+      ))}
+    </>
+  );
+};
+
 /**
  * The Share setup section's body: export what SandForge saved, and import an
  * export, from a file or pasted in. Its heading is the section's.
@@ -60,10 +77,9 @@ export const ConfigProfilePanel: React.FC = () => {
   const [importFile, setImportFile] = useState<{ name: string; read: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [overwrite, setOverwrite] = useState(true);
-  const [validationResult, setValidationResult] = useState<{
-    valid: boolean;
-    error?: string;
-  } | null>(null);
+  const [validationResult, setValidationResult] = useState<
+    ({ valid: boolean } & ConfigProfileRefusal) | null
+  >(null);
 
   // Bridge queries/mutations
   const categoriesQuery = useBridgeQuery<{
@@ -78,19 +94,18 @@ export const ConfigProfilePanel: React.FC = () => {
     error?: string;
   }>('config:export', { responseType: 'config:export:response' });
 
-  const importMutation = useBridgeMutation<{
-    success: boolean;
-    categoriesImported: number;
-    entriesImported: number;
-    warnings: string[];
-    error?: string;
-  }>('config:import', { responseType: 'config:import:response' });
+  const importMutation = useBridgeMutation<
+    {
+      success: boolean;
+      categoriesImported: number;
+      entriesImported: number;
+      warnings: string[];
+    } & ConfigProfileRefusal
+  >('config:import', { responseType: 'config:import:response' });
 
-  const validateMutation = useBridgeMutation<{
-    valid: boolean;
-    categories?: string[];
-    error?: string;
-  }>('config:validate', { responseType: 'config:validate:response' });
+  const validateMutation = useBridgeMutation<
+    { valid: boolean; categories?: string[] } & ConfigProfileRefusal
+  >('config:validate', { responseType: 'config:validate:response' });
 
   /** Toggle a category in the selection set. */
   const toggleCategory = useCallback((key: CategoryKey) => {
@@ -400,9 +415,13 @@ export const ConfigProfilePanel: React.FC = () => {
               <AlertTriangle className="w-3.5 h-3.5" />
             )}
             <span>
-              {validationResult.valid
-                ? t('config.profiles.validProfile')
-                : (validationResult.error ?? t('config.profiles.invalidProfile'))}
+              {validationResult.valid ? (
+                t('config.profiles.validProfile')
+              ) : validationResult.error ? (
+                <ProfileRefused why={validationResult} />
+              ) : (
+                t('config.profiles.invalidProfile')
+              )}
             </span>
           </div>
         )}
@@ -425,7 +444,9 @@ export const ConfigProfilePanel: React.FC = () => {
                 {importMutation.data.warnings.map((w, i) => (
                   <div key={i} className="flex items-center gap-1 text-[10px] text-status-warning">
                     <AlertTriangle className="w-3 h-3" />
-                    <span>{w}</span>
+                    <span>
+                      <RefusedText text={w} />
+                    </span>
                   </div>
                 ))}
               </div>
@@ -435,7 +456,7 @@ export const ConfigProfilePanel: React.FC = () => {
 
         {importMutation.data && !importMutation.data.success && (
           <div className="mt-2 text-xs text-status-error" data-testid="import-error">
-            {importMutation.data.error}
+            <ProfileRefused why={importMutation.data} />
           </div>
         )}
       </div>

@@ -2186,6 +2186,15 @@ describe('MonitorOpsHandler', () => {
       expect(repeated!.affectedJobs).toEqual(['707x1', '707x2', '707x3']);
       expect(repeated!.title).toContain('BatchApex');
       expect(repeated!.detail).toContain('4');
+      // What the English says, for the page to say it in its own language.
+      expect(repeated!.facts).toEqual({
+        type: 'frequent_failures',
+        jobType: 'BatchApex',
+        failed: 3,
+        jobs: 4,
+        errors: 13,
+        threshold: 3,
+      });
     });
 
     /**
@@ -2251,6 +2260,16 @@ describe('MonitorOpsHandler', () => {
       expect(stuck[0].affectedJobs).toEqual(['707xSTALL']);
       expect(stuck[0].detail).toContain('3 of 10');
       expect(stuck[0].detail).toContain('1h01m');
+      expect(stuck[0].facts).toEqual({
+        type: 'stuck',
+        jobType: 'BatchApex',
+        jobId: '707xSTALL',
+        status: 'Processing',
+        done: 3,
+        total: 10,
+        stillMinutes: 61,
+        boundMinutes: 60,
+      });
     });
 
     /** Five hours in Processing, and it moved while watched: healthy volume. */
@@ -2383,6 +2402,13 @@ describe('MonitorOpsHandler', () => {
 
       expect(critical(payload)).toEqual([]);
       expect(unfinished(payload)?.affectedJobs).toEqual(['707xQ']);
+      // No batch counters: none is made up for the page.
+      expect(unfinished(payload)?.facts).toMatchObject({
+        type: 'long_running',
+        count: 1,
+        oldest: { jobType: 'Queueable', jobId: '707xQ', status: 'Processing' },
+      });
+      expect(unfinished(payload)?.facts).not.toHaveProperty('oldest.batches');
     });
 
     /** Every batch processed: the counter cannot move again, so its stillness proves nothing. */

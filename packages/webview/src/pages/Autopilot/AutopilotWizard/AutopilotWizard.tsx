@@ -25,6 +25,7 @@ import { Step1Connect } from './Step1_Connect';
 import { Step2Objects, pickableInTarget } from './Step2_Objects';
 import { Step4Review } from './Step4_Review';
 import { ModuleHowTo } from '../../../components/ui/ModuleHowTo';
+import { useRefusalText } from '../../../hooks/useRefusalText';
 
 /**
  * Steps definition for the Autopilot wizard: three. The compliance framework
@@ -428,6 +429,7 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
   const estimatedApiCalls = plan?.estimatedApiCalls ?? 0;
   const estimatedDurationMin = Math.ceil((plan?.estimatedDurationSec ?? 0) / 60);
   const lastError = errors.length > 0 ? errors[errors.length - 1] : null;
+  const reviewError = useRefusalText(planMutation.error ?? lastError);
 
   return (
     <div
@@ -567,7 +569,7 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
             }}
             planning={planMutation.loading}
             isExecuting={isExecuting}
-            error={planMutation.error ?? lastError}
+            error={reviewError}
             scope={plan?.scope}
             notCovered={plan?.anonymizationSummary.notCovered}
             copiedCheckboxes={plan?.anonymizationSummary.copiedCheckboxes}

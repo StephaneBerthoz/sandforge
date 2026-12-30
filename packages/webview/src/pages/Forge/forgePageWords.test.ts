@@ -29,11 +29,11 @@ describe('a cycle of the plan', () => {
     );
     await inFrench();
     expect(cycleWords(i18n.t, said)).toBe(
-      "Écrits dans cet ordre, puis un second passage remplit ce que l'insertion laisse vide : la référence de Opportunity vers Quote.",
+      "Écrits dans cet ordre, puis un second passage remplit ce que l'insertion laisse vide : le champ de référence de Opportunity vers Quote.",
     );
     expect(
       cycleWords(i18n.t, { ...said, leftEmpty: [{ object: 'Case', parent: 'Asset' }] }),
-    ).toContain("aucun ordre n'écrit Asset d'abord : la référence de Case vers Asset.");
+    ).toContain("aucun ordre n'écrit Asset d'abord : le champ de référence de Case vers Asset.");
   });
 
   it('that the run cannot break says which objects the org refuses', async () => {

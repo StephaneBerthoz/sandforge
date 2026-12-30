@@ -658,6 +658,7 @@ describe('the English a panel loads', () => {
       'pages/Forge/ForgeRecordAsApex.tsx',
       'pages/Forge/ForgeResults.tsx',
       'pages/Forge/ForgeReview.tsx',
+      'utils/refusalWords.ts',
       'utils/schemaIssueWords.ts',
     ]);
     expect(offenders).toEqual([]);

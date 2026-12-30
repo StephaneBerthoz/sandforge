@@ -73,6 +73,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { cn } from '../../theme';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /**
  * The parts of Review that open and close. Personal data keeps the id of the
@@ -262,11 +263,12 @@ export const ForgeReview: React.FC = () => {
   // loaded (useForgeStore's plan listener). After a discovery it is asked
   // here, and again when the files to copy change the order it says.
   useForgePlan();
-  const planError = useForgeStore((s) => s.planError);
+  const planError = useRefusalText(useForgeStore((s) => s.planError));
 
   const setMetadataDiffs = useForgeStore((s) => s.setMetadataDiffs);
   const [metadataPending, setMetadataPending] = useState(false);
   const [metadataError, setMetadataError] = useState<string | null>(null);
+  const metadataErrorSaid = useRefusalText(metadataError);
   /** How the source is read, read with the comparison of the two orgs. */
   const [readAs, setReadAs] = useState<ReadAs | undefined>(undefined);
   /** What the comparison sent each org beside the describes. */
@@ -274,6 +276,7 @@ export const ForgeReview: React.FC = () => {
   const metadataRequested = useRef(false);
   const [automation, setAutomation] = useState<ForgeTargetAutomation | null>(null);
   const [automationError, setAutomationError] = useState<string | null>(null);
+  const automationErrorSaid = useRefusalText(automationError);
   /** A read of the target's automation the user asked for is on its way. */
   const [automationReading, setAutomationReading] = useState(false);
   const gapsRead = useForgeGaps();
@@ -804,7 +807,7 @@ export const ForgeReview: React.FC = () => {
           >
             <ReviewMetadataTab
               pending={metadataPending}
-              error={metadataError}
+              error={metadataErrorSaid}
               onCompareAgain={compareMetadataAgain}
               requests={metadataRequests}
             />
@@ -819,7 +822,7 @@ export const ForgeReview: React.FC = () => {
           >
             <ReviewAutomationTab
               automation={automation}
-              error={automationError}
+              error={automationErrorSaid}
               leftOut={leftOut}
               onReadAgain={readAutomationAgain}
               readingAgain={automationReading}

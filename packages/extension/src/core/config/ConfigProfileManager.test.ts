@@ -181,6 +181,7 @@ describe('ConfigProfileManager', () => {
       const result = await manager.importProfile(JSON.stringify({ foo: 'bar' }));
       expect(result.success).toBe(false);
       expect(result.error).toContain('Invalid profile format');
+      expect(result.issues?.map(({ path }) => path)).toContain('version');
     });
 
     it('skips existing keys when overwrite is false', async () => {
@@ -552,12 +553,22 @@ describe('ConfigProfileManager', () => {
 
     it('rejects invalid JSON', () => {
       const result = manager.validateProfile('{broken');
-      expect(result.valid).toBe(false);
+      expect(result).toMatchObject({ valid: false, notJson: true });
+      expect(result.issues).toBeUndefined();
     });
 
     it('rejects missing required fields', () => {
       const result = manager.validateProfile(JSON.stringify({ version: '1.0.0' }));
       expect(result.valid).toBe(false);
+      expect(result.notJson).toBeUndefined();
+    });
+
+    it('says where each rule is broken, for a page to say it in its own language', () => {
+      const result = manager.validateProfile(
+        JSON.stringify({ version: '1.0.0', exportedAt: 'today', categories: [3], data: {} }),
+      );
+      expect(result.issues?.map(({ path }) => path)).toEqual(['categories.0']);
+      expect(result.error).toBe(result.issues?.map(({ message }) => message).join(', '));
     });
   });
 

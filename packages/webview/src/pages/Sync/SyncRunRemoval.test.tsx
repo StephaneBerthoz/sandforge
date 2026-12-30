@@ -427,7 +427,7 @@ describe('SyncRunRemoval', () => {
         removedAt: '2026-10-14T09:00:00.000Z',
         call: { objectApiName: 'Contact', rows: 20 },
       });
-      const said = screen.getByTestId('sync-removal-error').textContent ?? '';
+      const said = (await screen.findByTestId('sync-removal-error')).textContent ?? '';
       expect(said).toContain('Ce que cette exécution a créé a déjà été supprimé, le 2026-10-14');
       expect(said).toContain("L'appel de 20 lignes Contact pendant lequel");
       expect(said).not.toContain('deleted already');
@@ -1355,7 +1355,7 @@ describe('SyncRunRemoval', () => {
         code: 'ORG_GONE',
         retryable: false,
       });
-      expect(screen.getByTestId('sync-sweep-error').textContent).toContain(
+      expect((await screen.findByTestId('sync-sweep-error')).textContent).toContain(
         fr.runRemoval.sync.refusedOrgGone,
       );
     } finally {

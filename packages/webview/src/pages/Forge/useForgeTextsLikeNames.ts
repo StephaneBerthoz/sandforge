@@ -9,6 +9,7 @@ import type {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** What was read of one object: its counts, the org's refusal, or that a read took no more objects. */
 type ReadOfAnObject =
@@ -180,9 +181,10 @@ export function useForgeTextsLikeNames(
     }, []),
   );
 
+  const said = useRefusalText(error);
   return {
     pending,
-    error,
+    error: said,
     ...textsLikeNamesOf(graph, exclusions, readOf(sourceOrgId)),
   };
 }

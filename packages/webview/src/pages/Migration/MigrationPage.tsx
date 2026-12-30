@@ -27,6 +27,7 @@ import type { ObjectSetEntry } from '../Sync/ObjectSetEditor';
 import { configObjects, objectOfEntry, objectSetEntryOf } from '../Sync/objectSetEntries';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { orgOptionLabel } from '../../utils/orgFormatters';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** Response payload of `migration:import-sfdmu:response`. */
 type MigrationImportResult = MigrationImportSfdmuResponse['payload'];
@@ -335,7 +336,7 @@ export const MigrationPage: React.FC = () => {
     importMutation.data && !importMutation.data.success
       ? importFailureMessage(importMutation.data, t)
       : null;
-  const displayedError = importMutation.error ?? responseError;
+  const displayedError = useRefusalText(importMutation.error ?? responseError);
   const successResult =
     importMutation.data?.success && importMutation.data.config ? importMutation.data : null;
   /**

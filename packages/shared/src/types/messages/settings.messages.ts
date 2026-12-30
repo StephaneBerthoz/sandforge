@@ -8,6 +8,7 @@ import type {
   AnonymizationModeSetting,
   RunAnonymizationMode,
 } from '../../utils/anonymization-mode.js';
+import type { SchemaIssue } from '../../utils/schema-issue-words.js';
 
 /** Settings messages */
 export interface SettingsGetRequest extends BaseMessage {
@@ -242,6 +243,16 @@ export interface ConfigExportResponse extends BaseMessage {
   };
 }
 
+/** Why a text is no profile: its English, and what a page says it from. */
+export interface ConfigProfileRefusal {
+  /** The rules it breaks, or what the parser said, in English. */
+  error?: string;
+  /** Each rule it breaks, and where. */
+  issues?: SchemaIssue[];
+  /** True when the text is no JSON: `error` is the parser's. */
+  notJson?: true;
+}
+
 /** Request to import a configuration profile. */
 export interface ConfigImportRequest extends BaseMessage {
   type: 'config:import';
@@ -259,8 +270,7 @@ export interface ConfigImportResponse extends BaseMessage {
     categoriesImported: number;
     entriesImported: number;
     warnings: string[];
-    error?: string;
-  };
+  } & ConfigProfileRefusal;
 }
 
 /** Request to list available config categories and their counts. */
@@ -291,8 +301,7 @@ export interface ConfigValidateResponse extends BaseMessage {
   payload: {
     valid: boolean;
     categories?: string[];
-    error?: string;
-  };
+  } & ConfigProfileRefusal;
 }
 
 /**

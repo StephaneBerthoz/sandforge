@@ -98,6 +98,17 @@ describe('ReportsHandler', () => {
     expect(payload.reports).toHaveLength(2);
   });
 
+  it("gives the name of a Sync's configuration apart from the English title that holds it", async () => {
+    const { deps, posted } = makeDeps({ 'sync:history:all': [syncRun()] });
+
+    await new ReportsHandler(deps).handle(listMsg());
+
+    const { reports } = (
+      posted[0] as BaseMessage & { payload: { reports: { metadata: Record<string, unknown> }[] } }
+    ).payload;
+    expect(reports[0].metadata.configuration).toBe('Nightly refresh');
+  });
+
   it("types a Forge run as Forge's: the badge of its report said it was a seed", async () => {
     const { deps, posted } = makeDeps({
       'forge:history': [forgeRun()],

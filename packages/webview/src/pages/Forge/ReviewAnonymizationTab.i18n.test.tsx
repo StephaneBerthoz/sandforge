@@ -6,7 +6,8 @@ import { ReviewAnonymizationTab } from './ReviewAnonymizationTab';
 
 /* `t` echoes its key, so any label still hardcoded in the component shows up
    as English prose instead of a key. */
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { changeLanguage: vi.fn(), language: 'en' },

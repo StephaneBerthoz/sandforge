@@ -485,6 +485,7 @@ export class ReportsHandler implements DomainHandler {
       metadata: {
         module: 'sync',
         operationId: entry.id,
+        ...(entry.configSnapshot?.name ? { configuration: entry.configSnapshot.name } : {}),
         duration: result?.duration,
         recordCount: processed,
       },

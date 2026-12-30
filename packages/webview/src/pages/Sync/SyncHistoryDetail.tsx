@@ -33,6 +33,7 @@ import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import type { RewoundMark as RewoundMarkOf, SyncHistoryEntry } from '@sandforge/shared';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** Map sync status to badge variant. */
 const statusVariant: Record<string, BadgeVariant> = {
@@ -64,6 +65,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
   const noteText = useSyncNoteText();
   const runText = useRunNoteText();
   const { selectedEntry, clearSelection, rerun } = useSyncHistoryStore();
+  const why = useRefusalText(selectedEntry?.result.error);
 
   if (!selectedEntry) return null;
 
@@ -163,14 +165,14 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
         object showed "failure" and four zeroes, with its reason only in the
         output channel and a toast the user had already dismissed.
       */}
-      {result.error && (
+      {why && (
         <Card>
           <CardBody>
             <h5 className="mb-1 text-xs font-semibold text-status-error">
               {t('sync.history.failureReason')}
             </h5>
             <p className="text-[11px] text-text-primary" data-testid="history-failure-reason">
-              {runText(runFileStopWords(t, result.error))}
+              {runText(runFileStopWords(t, why))}
             </p>
           </CardBody>
         </Card>

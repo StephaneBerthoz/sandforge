@@ -18,6 +18,7 @@ import type { TrendSeries } from './TrendCharts';
 import type { JobDisplayInfo } from './MonitorPage';
 import type { OrgHealthStatus } from './HealthCheckPanel';
 import { formatRelativeTime, formatStoredDate } from '../../utils/formatters';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** Payload received from monitor:data message. */
 interface MonitorData {
@@ -442,9 +443,10 @@ export function useMonitorPageData(): MonitorPageData {
   const openApexJobsOutcome = openApexJobsMutation.data;
   // Two failures, one reading: a refusal answers on `monitor:error` (the
   // mutation's error), a browser that did not open answers `status: 'error'`.
-  const openApexJobsError =
+  const openApexJobsError = useRefusalText(
     openApexJobsMutation.error ??
-    (openApexJobsOutcome?.status === 'error' ? openApexJobsOutcome.message : null);
+      (openApexJobsOutcome?.status === 'error' ? openApexJobsOutcome.message : null),
+  );
   const openingApexJobs = openApexJobsMutation.loading;
 
   return {

@@ -10,6 +10,7 @@ import type {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** Where a rehearsal Review asked for stands. */
 export type ForgeRehearsalStatus = 'idle' | 'running' | 'done' | 'declined' | 'error';
@@ -90,8 +91,9 @@ export function useForgeRehearsal(): ForgeRehearsalState {
     }, []),
   );
 
+  const said = useRefusalText(error);
   return useMemo(
-    () => ({ status, progress, result, error, rehearse }),
-    [status, progress, result, error, rehearse],
+    () => ({ status, progress, result, error: said, rehearse }),
+    [status, progress, result, said, rehearse],
   );
 }

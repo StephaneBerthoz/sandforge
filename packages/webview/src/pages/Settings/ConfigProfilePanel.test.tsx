@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
 import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
 import { ConfigProfilePanel } from './ConfigProfilePanel';
 
 vi.mock('../../hooks/useBridgeQuery', () => ({
@@ -17,13 +18,15 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
 const mutations = vi.hoisted(() => new Map<string, ReturnType<typeof vi.fn>>());
 /** Why a request came to nothing, by message type: none unless set. */
 const failures = vi.hoisted(() => new Map<string, string>());
+/** What a request was answered, by message type: nothing unless set. */
+const answers = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock('../../hooks/useBridgeMutation', () => ({
   useBridgeMutation: (type: string) => {
     if (!mutations.has(type)) mutations.set(type, vi.fn());
     return {
       mutate: mutations.get(type),
-      data: null,
+      data: answers.get(type) ?? null,
       loading: false,
       error: failures.get(type) ?? null,
       reset: vi.fn(),
@@ -43,6 +46,56 @@ describe('ConfigProfilePanel', () => {
       );
     },
   );
+
+  describe('an export SandForge refuses, in French', () => {
+    beforeAll(async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+    });
+    afterEach(() => answers.clear());
+    afterAll(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    it('says where it is wrong and which rule it breaks', async () => {
+      answers.set('config:validate', {
+        valid: false,
+        error: 'Invalid input: expected string, received undefined',
+        issues: [
+          { path: 'version', message: 'Invalid input: expected string, received undefined' },
+        ],
+      });
+      render(<ConfigProfilePanel />);
+      const said = await screen.findByText(/Absent\. On y attend/);
+      expect(said.textContent).toMatch(/^version\s: /);
+      expect(document.body.textContent).not.toContain('Invalid input');
+    });
+
+    it('says a text that is no JSON is none', async () => {
+      answers.set('config:import', {
+        success: false,
+        categoriesImported: 0,
+        entriesImported: 0,
+        warnings: [],
+        error: 'Unexpected end of JSON input',
+        notJson: true,
+      });
+      render(<ConfigProfilePanel />);
+      expect(await screen.findByText(fr.schemaIssues.notJson)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('Unexpected end');
+    });
+
+    it('says what of an import was left out', async () => {
+      answers.set('config:import', {
+        success: true,
+        categoriesImported: 1,
+        entriesImported: 0,
+        warnings: ['Category "pipelines" has no data, skipped.'],
+      });
+      render(<ConfigProfilePanel />);
+      await waitFor(() => expect(document.body.textContent).toContain(fr.refusals.categoryEmpty));
+    });
+  });
 
   it('renders the panel', () => {
     render(<ConfigProfilePanel />);

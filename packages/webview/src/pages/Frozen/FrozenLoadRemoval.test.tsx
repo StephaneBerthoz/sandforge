@@ -801,7 +801,7 @@ describe('FrozenLoadRemoval', () => {
         code: 'NO_LOAD',
         retryable: false,
       });
-      expect(screen.getByTestId('frozen-sweep-error').textContent).toContain(
+      expect((await screen.findByTestId('frozen-sweep-error')).textContent).toContain(
         fr.frozen.refusal.noLoad.explanation,
       );
     } finally {
@@ -829,7 +829,7 @@ describe('FrozenLoadRemoval', () => {
         retryable: false,
       });
 
-      expect(screen.getByTestId('frozen-reload-sweep-error').textContent).toContain(
+      expect((await screen.findByTestId('frozen-reload-sweep-error')).textContent).toContain(
         fr.frozen.load.reloadConfirm.loadChanged,
       );
     } finally {
@@ -984,7 +984,7 @@ describe('FrozenLoadRemoval', () => {
         retryable: false,
       });
 
-      expect(screen.getByTestId('frozen-removal-error').textContent).toContain(
+      expect((await screen.findByTestId('frozen-removal-error')).textContent).toContain(
         fr.frozen.refusal.loadChanged.explanation,
       );
     } finally {

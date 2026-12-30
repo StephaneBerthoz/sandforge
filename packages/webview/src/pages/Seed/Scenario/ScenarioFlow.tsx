@@ -37,6 +37,7 @@ import { ScenarioTestFile } from './ScenarioTestFile';
 import { useScenarioSeed } from './useScenarioSeed';
 import type { ScenarioPicked } from './scenarioPacks';
 import { orgDisplayName } from '@sandforge/shared';
+import { useRefusalText } from '../../../hooks/useRefusalText';
 
 /** Props of a scenario's flow. */
 export interface ScenarioFlowProps {
@@ -101,6 +102,13 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
 
   const knowledge = preparation?.knowledge;
   const runInfo = result?.scenario;
+  const statusesFrom = preparation?.caseStatusFrom;
+  const statusesUnsaid = useRefusalText(
+    statusesFrom?.from === 'default' ? statusesFrom.reason : undefined,
+  );
+  const notKept = useRefusalText(
+    runInfo?.companion.kind === 'failed' ? runInfo.companion.message : undefined,
+  );
 
   const outcomeSpoken = result
     ? seedEndSpoken(t, result, seedPlannedOf(preparation?.objects ?? [], result), runOrgName)
@@ -223,7 +231,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                           closed: preparation.options.caseStatus.closed,
                         })
                       : t('seed.scenario.confirm.statusDefault', {
-                          reason: preparation.caseStatusFrom.reason,
+                          reason: statusesUnsaid,
                         })}
                   </p>
                   {preparation.knowledge.available ? (
@@ -507,7 +515,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                     {runInfo.companion.kind === 'none'
                       ? t('seed.scenario.results.noCase')
                       : t('seed.scenario.results.companionFailed', {
-                          message: noteText(runInfo.companion.message),
+                          message: noteText(notKept ?? ''),
                         })}
                   </p>
                 )}

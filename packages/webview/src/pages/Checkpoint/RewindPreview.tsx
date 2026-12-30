@@ -88,6 +88,7 @@ import {
   type RewindRow,
 } from './rewindPreviewFacts';
 import { RewindPlatformRows } from './RewindPlatformRows';
+import { RefusedText } from '../../components/ui/RefusedText';
 
 /** What `checkpoint:preview` answers. */
 type PreviewAnswer = CheckpointPreviewResponse['payload'];
@@ -2040,7 +2041,7 @@ const Unread: React.FC<{ diff: RewindDiff }> = ({ diff }) => {
           <li key={object.objectApiName}>
             <span className="font-mono">{object.objectApiName}</span>
             {' — '}
-            {object.reason}
+            <RefusedText text={object.reason} />
           </li>
         ))}
       </ul>

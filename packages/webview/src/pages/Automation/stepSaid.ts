@@ -7,6 +7,7 @@ import {
 } from '@sandforge/shared';
 import { formatNumber, localInstant } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
+import { refusalText } from '../../utils/refusalWords';
 import { removalReasonText } from '../../utils/removalReason';
 import { syncNoteText } from '../../utils/syncNotes';
 import { checkpointRefusalText } from '../Checkpoint/checkpointRefusal';
@@ -165,7 +166,9 @@ function saidElsewhere(t: TFunction, text: string): string | undefined {
     dataOpsReasonWords(text, t) ??
     checkpointRefusalText(t, { code: null, message: text }, { orgName: '', kind: 'rewind' });
   if (known !== undefined) return known;
-  return [removalReasonText(text, t), syncNoteText(t, text)].find((said) => said !== text);
+  return [removalReasonText(text, t), syncNoteText(t, text), refusalText(t, text)].find(
+    (said) => said !== text,
+  );
 }
 
 /** A text piece by piece, what no wording knows as it came. */

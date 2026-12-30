@@ -166,6 +166,8 @@ export class ConfigHandler implements DomainHandler {
         entriesImported: result.entriesImported,
         warnings: result.warnings,
         error: result.error,
+        issues: result.issues,
+        notJson: result.notJson,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] config:import:response (${result.entriesImported} entries)`);
@@ -203,6 +205,8 @@ export class ConfigHandler implements DomainHandler {
         valid: result.valid,
         categories: result.categories,
         error: result.error,
+        issues: result.issues,
+        notJson: result.notJson,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] config:validate:response`);

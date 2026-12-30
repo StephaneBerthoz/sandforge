@@ -35,6 +35,7 @@ import { buildMessage } from '../../bridge/messageHelpers';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { formatSizeMB, formatDurationSec, uiLocale } from '../../utils/formatters';
 import { cn } from '../../theme';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /**
  * Where a discovery stands, as its progress events say it: a walk from a
@@ -130,7 +131,7 @@ export const ForgeDiscovery: React.FC = () => {
 
   const [selectedNodeName, setSelectedNodeName] = useState<string | null>(null);
   /** The error the discovery ended on: the screen's, or a Clone directly's. */
-  const shownError = discoveryError ?? directDiscoveryError;
+  const shownError = useRefusalText(discoveryError ?? directDiscoveryError);
   /** A clone of the whole source org: its graph is large however many objects it holds. */
   const wholeOrg = clonesWholeOrg(config);
   /**

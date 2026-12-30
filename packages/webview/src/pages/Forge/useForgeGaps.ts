@@ -9,6 +9,7 @@ import type {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** What a read of the target's gaps came to, its gaps aside: those are in the store. */
 export interface ForgeGapsReadSummary {
@@ -94,5 +95,6 @@ export function useForgeGaps(): ForgeGapsRead {
     }, []),
   );
 
-  return useMemo(() => ({ pending, read, error, request }), [pending, read, error, request]);
+  const said = useRefusalText(error);
+  return useMemo(() => ({ pending, read, error: said, request }), [pending, read, said, request]);
 }

@@ -186,6 +186,47 @@ export interface CustomMetric {
 /** Job insight type produced by JobAnalyzer */
 export type JobInsightType = 'frequent_failures' | 'long_running' | 'high_consumer' | 'stuck';
 
+/** What an insight found, which a page says in its own language. */
+export type JobInsightFacts =
+  | {
+      type: 'stuck';
+      jobType: string;
+      jobId: string;
+      status: string;
+      done: number;
+      total: number;
+      /** How long its batches were watched without moving. */
+      stillMinutes: number;
+      /** From how long on a batch is called stuck. */
+      boundMinutes: number;
+    }
+  | {
+      type: 'frequent_failures';
+      jobType: string;
+      failed: number;
+      /** How many jobs were read. */
+      jobs: number;
+      /** The batch executions in error those failures report. */
+      errors: number;
+      /** From how many failures on they are a pattern. */
+      threshold: number;
+    }
+  | {
+      type: 'long_running';
+      count: number;
+      /** From how long after its submission on a job is told. */
+      boundMinutes: number;
+      /** The one submitted first. */
+      oldest: {
+        jobType: string;
+        jobId: string;
+        status: string;
+        ageMinutes: number;
+        /** Its batches, and how long they were watched without moving; absent of a job that counts none. */
+        batches?: { done: number; total: number; stillMinutes?: number };
+      };
+    };
+
 /** Insight about Apex job patterns */
 export interface JobInsight {
   type: JobInsightType;
@@ -194,6 +235,8 @@ export interface JobInsight {
   detail: string;
   affectedJobs: string[];
   recommendation: string;
+  /** What `title` and `detail` say in English. */
+  facts?: JobInsightFacts;
 }
 
 /** Async Apex job record from Salesforce */

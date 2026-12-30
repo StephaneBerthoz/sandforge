@@ -7,7 +7,7 @@
  */
 
 import * as z from 'zod';
-import type { ForgeTemplate } from '@sandforge/shared';
+import type { ConfigProfileRefusal, ForgeTemplate } from '@sandforge/shared';
 import type { ConfigStore } from '../storage/ConfigStore.js';
 import { revokeRewindGrantsOf } from '../../modules/automation/RewindGrants.js';
 import {
@@ -16,6 +16,7 @@ import {
   mergeTemplates,
   recordImportedTemplates,
 } from './importedForgeTemplates.js';
+import { extractErrorMessage } from '../common/extractErrorMessage.js';
 
 /** Categories of configuration that can be exported/imported. */
 export type ConfigCategory =
@@ -67,7 +68,7 @@ function isCurrentCategory(category: string): category is ConfigCategory {
 export type ConfigProfile = z.infer<typeof ConfigProfileSchema>;
 
 /** Result of an import operation. */
-export interface ImportResult {
+export interface ImportResult extends ConfigProfileRefusal {
   /** Whether the import succeeded. */
   success: boolean;
   /** Number of categories imported. */
@@ -76,8 +77,6 @@ export interface ImportResult {
   entriesImported: number;
   /** Warning messages (e.g. skipped entries). */
   warnings: string[];
-  /** Error message if the import failed. */
-  error?: string;
 }
 
 /** Result of an export operation. */
@@ -161,6 +160,27 @@ function templateLabel(template: ForgeTemplate): string {
   return typeof template.name === 'string' && template.name.length > 0
     ? template.name
     : template.id;
+}
+
+/** A text read as a profile, or why it is none. */
+function readProfile(
+  json: string,
+): { profile: ConfigProfile } | (ConfigProfileRefusal & { error: string }) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch (err: unknown) {
+    return { error: extractErrorMessage(err), notJson: true };
+  }
+  const read = ConfigProfileSchema.safeParse(parsed);
+  if (read.success) return { profile: read.data };
+  return {
+    error: read.error.issues.map((issue) => issue.message).join(', '),
+    issues: read.error.issues.map(({ path, message }) => ({
+      path: path.map(String).join('.'),
+      message,
+    })),
+  };
 }
 
 /**
@@ -251,20 +271,19 @@ export class ConfigProfileManager {
     const warnings: string[] = [];
 
     try {
-      const parsed: unknown = JSON.parse(json);
-      const validation = ConfigProfileSchema.safeParse(parsed);
-
-      if (!validation.success) {
+      const read = readProfile(json);
+      if ('error' in read) {
         return {
           success: false,
           categoriesImported: 0,
           entriesImported: 0,
           warnings: [],
-          error: `Invalid profile format: ${validation.error.issues.map((i) => i.message).join(', ')}`,
+          ...read,
+          ...(read.issues ? { error: `Invalid profile format: ${read.error}` } : {}),
         };
       }
 
-      const profile = validation.data;
+      const { profile } = read;
       const categories = profile.categories.filter(isCurrentCategory);
       let entriesImported = 0;
 
@@ -333,28 +352,12 @@ export class ConfigProfileManager {
    * @param json - The JSON to validate.
    * @returns Validation result with parsed categories.
    */
-  validateProfile(json: string): { valid: boolean; categories?: ConfigCategory[]; error?: string } {
-    try {
-      const parsed: unknown = JSON.parse(json);
-      const validation = ConfigProfileSchema.safeParse(parsed);
-
-      if (!validation.success) {
-        return {
-          valid: false,
-          error: validation.error.issues.map((i) => i.message).join(', '),
-        };
-      }
-
-      return {
-        valid: true,
-        categories: validation.data.categories.filter(isCurrentCategory),
-      };
-    } catch (err: unknown) {
-      return {
-        valid: false,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
+  validateProfile(
+    json: string,
+  ): { valid: boolean; categories?: ConfigCategory[] } & ConfigProfileRefusal {
+    const read = readProfile(json);
+    if ('error' in read) return { valid: false, ...read };
+    return { valid: true, categories: read.profile.categories.filter(isCurrentCategory) };
   }
 
   /**

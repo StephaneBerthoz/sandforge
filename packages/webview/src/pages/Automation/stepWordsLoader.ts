@@ -13,6 +13,7 @@ export const loadStepWords = loadOnce(
       'automationMute',
       'checkpoint',
       'dataops',
+      'refusals',
       'removalReasons',
       'runResults',
       'stepWords',

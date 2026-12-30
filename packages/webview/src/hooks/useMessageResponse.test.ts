@@ -614,6 +614,56 @@ describe('useMessageResponse', () => {
       }
     });
 
+    describe('with no code a page words', () => {
+      const GONE = 'Schedule not found: 6f1e';
+
+      it('says in the interface language what the extension wrote, and once', async () => {
+        vi.useRealTimers();
+        i18n.addResourceBundle('fr', 'translation', fr);
+        await i18n.changeLanguage('fr');
+        try {
+          const said: Array<string | null> = [];
+          const { result } = renderHook(() => {
+            const response = useMessageResponse<unknown>(optionsWithError);
+            if (said.at(-1) !== response.error) said.push(response.error);
+            return response;
+          });
+          act(() => {
+            result.current.setLoading(true);
+            result.current.listen('req-1');
+          });
+          act(() => simulateResponse('org:error', { message: GONE, code: 'NOT_FOUND' }, 'req-1'));
+          await waitFor(() => expect(result.current.loading).toBe(false));
+
+          expect(result.current.errorCode).toBe('NOT_FOUND');
+          expect(said).toEqual([null, fr.refusals.scheduleGone]);
+        } finally {
+          await i18n.changeLanguage('en');
+        }
+      });
+
+      it('leaves what an org answered, and the English of an English page, as it came', async () => {
+        vi.useRealTimers();
+        const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+        act(() => {
+          result.current.listen('req-1');
+        });
+        act(() => simulateResponse('org:error', { message: GONE }, 'req-1'));
+        expect(result.current.error).toBe(GONE);
+
+        await i18n.changeLanguage('fr');
+        try {
+          act(() => {
+            result.current.listen('req-2');
+          });
+          act(() => simulateResponse('org:error', { message: 'UNABLE_TO_LOCK_ROW' }, 'req-2'));
+          await waitFor(() => expect(result.current.error).toBe('UNABLE_TO_LOCK_ROW'));
+        } finally {
+          await i18n.changeLanguage('en');
+        }
+      });
+    });
+
     describe('of a request refused as it came', () => {
       const refused = {
         message: 'Invalid payload — config.objects.0.matchKey: Account is matched on Name twice…',

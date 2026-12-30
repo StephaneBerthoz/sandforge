@@ -35,6 +35,7 @@ import {
   readSeedTemplateFile,
   seedObjectNames,
   seedObjectRecords,
+  schemaIssueOf,
 } from '@sandforge/shared';
 import {
   isMuteRefusedError,
@@ -90,6 +91,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isNetworkError } from '../../core/common/isNetworkError.js';
 import {
+  payloadIssueList,
   validatePayload,
   opaqueIdSchema,
   seedExecutePayloadSchema,
@@ -1078,6 +1080,7 @@ export class SeedOpsHandler implements DomainHandler {
       sendHandlerError(this.deps, 'seed:scenario:execute', 'seed:error', msg, err, {
         code: 'SCENARIO_INVALID',
         retryable: false,
+        extraPayload: { issues: err.issues.map(schemaIssueOf) },
       });
       return;
     }
@@ -1092,7 +1095,11 @@ export class SeedOpsHandler implements DomainHandler {
         new Error(
           `The scenario compiled to a template the seed refuses: ${template.error.issues[0]?.message ?? 'invalid'}`,
         ),
-        { code: 'SCENARIO_INVALID', retryable: false },
+        {
+          code: 'SCENARIO_INVALID',
+          retryable: false,
+          extraPayload: { issues: payloadIssueList(template.error) },
+        },
       );
       return;
     }

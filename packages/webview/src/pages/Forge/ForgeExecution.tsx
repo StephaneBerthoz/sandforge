@@ -48,6 +48,7 @@ import { stoppedRunWords } from './stoppedRunWords';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 import { LeftOutByYou } from './LeftOutByYou';
+import { useRefusalText } from '../../hooks/useRefusalText';
 
 /**
  * What the top bar says: that the run is forging, or held paused; that it is
@@ -97,6 +98,7 @@ export const ForgeExecution: React.FC = () => {
   const graph = useForgeStore((s) => s.graph);
   const logs = useForgeStore((s) => s.logs);
   const runError = useForgeStore((s) => s.runError);
+  const runErrorSaid = useRefusalText(runError?.message);
   const targetOrgId = useForgeStore((s) => s.config?.targetOrgId);
   const anonymizes = useForgeStore((s) => s.config?.anonymizePII === true);
   const runClock = useForgeStore((s) => s.runClock);
@@ -319,7 +321,7 @@ export const ForgeExecution: React.FC = () => {
               <p data-testid="forge-execution-error-message">
                 {runError.cancelled
                   ? t('forgeRun.runCancelled')
-                  : t('forgeRun.runStoppedOn', { message: runError.message })}
+                  : t('forgeRun.runStoppedOn', { message: runErrorSaid })}
               </p>
             )}
             {runErrorHint && <ErrorExplanation hint={runErrorHint} />}

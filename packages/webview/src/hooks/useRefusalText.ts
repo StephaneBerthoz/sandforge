@@ -1,0 +1,36 @@
+import { useCallback } from 'react';
+import i18n from 'i18next';
+import { useTranslation } from 'react-i18next';
+import { useLoaded, type Thenable } from '../utils/loadOnce';
+import { loadRefusalWords } from '../utils/refusalWordsLoader';
+
+type RefusalWords = typeof import('../utils/refusalWords');
+
+/** Nothing is refused, or in the words the page speaks: no other is fetched. */
+const asItCame = (): Thenable<RefusalWords> => ({ then: () => undefined });
+
+/**
+ * How a refusal is said in the interface language, for a part that draws
+ * several: as the extension wrote it in English, until the words are in, and
+ * when they could not be fetched.
+ *
+ * @param any - Whether the part draws a refusal at all: its words are fetched then.
+ */
+export function useSayRefusal(any: boolean): (text: string) => string {
+  const { t } = useTranslation();
+  const wanted = any && (i18n.resolvedLanguage ?? i18n.language ?? 'en') !== 'en';
+  const words = useLoaded(wanted ? loadRefusalWords : asItCame);
+  return useCallback(
+    (text) => (wanted && words ? words.refusalText(t, text) : text),
+    [t, wanted, words],
+  );
+}
+
+/**
+ * A refusal in the interface language: see {@link useSayRefusal}. What is no
+ * refusal, nothing or an empty text, stays so.
+ */
+export function useRefusalText<T extends string | null | undefined>(text: T): T | string {
+  const say = useSayRefusal(Boolean(text));
+  return text ? say(text) : text;
+}
