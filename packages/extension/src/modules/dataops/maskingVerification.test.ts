@@ -957,6 +957,20 @@ describe('verifyMasking', () => {
     expect(JSON.stringify(verified)).not.toContain('not sent');
   });
 
+  it('keeps its verdict of the records masked when its bound left some tied to them unread, and says it stopped', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+    const task = { objectApiName: 'Task', read: 0, holding: 0, fields: [], unread: 'MAX_REQUESTS' };
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), {
+      ...OPTIONS,
+      readTied: async () => [task],
+    });
+
+    expect(verified.verdict).toBe('clean');
+    expect(verified.tied).toEqual([task]);
+    expect(verified.reads.stoppedAtBound).toBe(true);
+  });
+
   it('counts the records of a read the org refused as not read, under its code alone', async () => {
     const refusal = Object.assign(
       new Error("INVALID_FIELD: No such column 'jeanne.martinez@corp-sample.test'"),

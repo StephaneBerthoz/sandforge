@@ -364,10 +364,8 @@ describe('what a masking in slices sends its org', () => {
     async (_which, made, count) => {
       const { org, held } = made(count);
       const planned = (await run(org, '--dry-run')).plan!.requests;
-      const { set, counted, code } = await run(
-        org,
-        ...['--yes', '--max-requests', String(planned)],
-      );
+      const ran = await run(org, ...['--yes', '--max-requests', String(planned)]);
+      const { set, counted, code } = ran;
       expect(set).toMatchObject({ state: 'done', slicesLeft: false });
       expect(set).not.toHaveProperty('lateNotCounted');
       expect(code).toBeUndefined();
@@ -376,7 +374,7 @@ describe('what a masking in slices sends its org', () => {
 
       // Stopped at each request of the last check, before it or in it: the line says what makes it.
       let stops = 0;
-      for (let most = counted - 1; ; most--) {
+      for (let most = masksOn(ran) - 1; ; most--) {
         rmSync(store, { recursive: true, force: true });
         const again = made(count);
         const short = await run(again.org, '--yes', '--max-requests', String(most));

@@ -55,25 +55,24 @@ describe('verificationRequests', () => {
           { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
           { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
         ],
-        // No other object is tied to them here.
         childRelationships: [],
       },
       masked: ['Id', 'Description'],
       slices: [200, 200],
     };
-    // Of each two hundred: the cases, their roles, their contacts and their owners.
-    expect(verificationRequests([cases], { everyone: true })).toBe(2 * 4);
-    expect(verificationRequests([cases])).toBe(2);
-    expect(
-      verificationRequests([{ ...cases, masked: ['Id', 'Rank__c'] }], { everyone: true }),
-    ).toBe(2);
+    // The tasks, events and emails tied to them are read either way: what is asked besides is told apart.
+    const besides = (...objects: ObjectToVerify[]): number =>
+      verificationRequests(objects, { everyone: true }) - verificationRequests(objects);
+    // Of each two hundred, past the cases themselves: their roles, their contacts and their owners.
+    expect(besides(cases)).toBe(2 * 3);
+    expect(besides({ ...cases, masked: ['Id', 'Rank__c'] })).toBe(0);
     // One a role ties to a case may be past the filter of the contacts masked.
     const people = invoices({
       objectApiName: 'Contact',
       slices: [],
       where: "LastName LIKE 'Q%'",
     });
-    expect(verificationRequests([cases, people], { everyone: true })).toBe(2 * 4);
+    expect(besides(cases, people)).toBe(2 * 3);
   });
 
   it('counts the lines of field history over every record, two hundred at a time, where the object has one', () => {
