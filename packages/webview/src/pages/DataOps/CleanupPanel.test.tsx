@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import type { CleanupObjectResult, CleanupScanResult } from '@sandforge/shared';
 import { CleanupPanel, mergeObjectResults, parseStaleDays } from './CleanupPanel';
 
@@ -245,6 +246,38 @@ describe('CleanupPanel', () => {
       acceptAutomation: true,
       fromPage: true,
     });
+  });
+
+  it('keeps the keyboard on the line that says the records are being deleted until the outcome says how it went', async () => {
+    states['dataops:cleanup:scan'].data = scanned;
+    const panel = () => <CleanupPanel orgId="org-1" orgName="dev1" />;
+    const { rerender } = render(panel());
+    fireEvent.click(screen.getByTestId('cleanup-stale-delete'));
+    states.plan.data = {
+      objectApiName: 'Account',
+      dryRun: true,
+      plan: { objectApiName: 'Account', label: 'Account', records: 2 },
+      truncated: false,
+    };
+    rerender(panel());
+    pressFromTheKeyboard(screen.getByTestId('cleanup-delete-btn'));
+    states.remove.loading = true;
+    await confirmFromTheKeyboard('dev1');
+
+    expect(keyboardOn()).toBe('cleanup-deleting');
+    expect(screen.getByTestId('cleanup-deleting').textContent).toBe('Deleting these records…');
+
+    states.remove.loading = false;
+    states.remove.data = {
+      objectApiName: 'Account',
+      dryRun: false,
+      plan: { objectApiName: 'Account', label: 'Account', records: 2 },
+      truncated: false,
+      outcome: { status: 'success', done: 2, failed: 0, objects: [], errors: [] },
+    };
+    rerender(panel());
+    expect(screen.queryByTestId('cleanup-deleting')).toBeNull();
+    expect(keyboardOn()).toBe('removal-outcome');
   });
 
   it('reads what fires on the records the dry run says the delete takes itself, while its review counts what goes along', () => {

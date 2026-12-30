@@ -264,7 +264,7 @@ describe('MigrationPage — the file to import', () => {
     render(<MigrationPage />);
     const button = screen.getByTestId('migration-import-btn');
     expect(button.textContent).toBe('Importing…');
-    expect(button.hasAttribute('disabled')).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('should reset the form and the mutations when starting a new import', () => {

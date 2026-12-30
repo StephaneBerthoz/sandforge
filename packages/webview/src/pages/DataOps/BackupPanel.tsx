@@ -20,7 +20,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { restoreShortfallWords } from '../../utils/restoreEnded';
 import { BackupNotes } from './BackupNotes';
@@ -423,6 +423,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
   const questionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const restoring = useWorkFocus<HTMLDivElement>(isRestoring ? 'restoring' : null);
   const restoreResult = useOutcomeFocus<HTMLParagraphElement>(
     lastRestore && !isRestoring ? 'restored' : null,
   );
@@ -637,18 +638,28 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         </div>
       )}
 
-      {isRestoring && onStop && (
-        <RunStopControl onStop={onStop} requested={stopRequested} testId="restore-stop" />
-      )}
-
-      {isRestoring && restoreProgress && (
-        <div data-testid="restore-progress">
-          <ProgressBar
-            value={restoreProgress.completed}
-            max={restoreProgress.total}
-            label={t('dataops.restoreInProgress')}
-            showPercent
-          />
+      {isRestoring && (
+        <div
+          ref={restoring}
+          role="group"
+          aria-label={t('dataops.restoreInProgress')}
+          tabIndex={-1}
+          className="flex flex-col gap-3 focus:outline-hidden"
+          data-testid="restore-running"
+        >
+          {onStop && (
+            <RunStopControl onStop={onStop} requested={stopRequested} testId="restore-stop" />
+          )}
+          {restoreProgress && (
+            <div data-testid="restore-progress">
+              <ProgressBar
+                value={restoreProgress.completed}
+                max={restoreProgress.total}
+                label={t('dataops.restoreInProgress')}
+                showPercent
+              />
+            </div>
+          )}
         </div>
       )}
 

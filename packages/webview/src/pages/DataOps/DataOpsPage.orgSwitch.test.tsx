@@ -265,7 +265,7 @@ describe('DataOpsPage once another org is picked', () => {
 
     await pick('org-2');
     expect(screen.getByTestId('anonymize-elsewhere')).toHaveTextContent('uat');
-    expect(screen.getByTestId('apply-btn')).toBeDisabled();
+    expect(screen.getByTestId('apply-btn')).toHaveAttribute('aria-disabled', 'true');
 
     // Ended while the other org is shown, its result waits for its own org.
     host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import type { MutedAutomation, SubjectSearchResult } from '@sandforge/shared';
 import {
   SubjectRequestSection,
@@ -603,6 +604,46 @@ describe('SubjectRequestSection', () => {
       objects: [{ objectApiName: 'Contact', records: 2 }],
       erasure: true,
     });
+  });
+
+  it('keeps the keyboard on the line that says the person is being erased until the outcome says how it went', async () => {
+    states['dataops:dsr:search'].data = found;
+    states.review.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: true,
+      plan: [{ objectApiName: 'Contact', label: 'Contact', records: 2 }],
+    };
+    const panel = () => (
+      <SubjectRequestSection
+        orgId="org-1"
+        orgName="dev1"
+        objects={['Contact']}
+        onLogged={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel());
+    pressFromTheKeyboard(screen.getByTestId('dsr-erase-btn'));
+    // Its plan goes with the yes, and the button that asked with it.
+    states.review.data = null;
+    states.erase.loading = true;
+    await confirmFromTheKeyboard('dev1');
+
+    expect(screen.queryByTestId('dsr-plan')).toBeNull();
+    expect(keyboardOn()).toBe('dsr-erasing');
+    expect(screen.getByTestId('dsr-erasing').textContent).toBe("Erasing this person's records…");
+
+    states.erase.loading = false;
+    states.erase.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: false,
+      plan: [],
+      outcome: { status: 'success', done: 2, failed: 0, objects: [], errors: [] },
+    };
+    rerender(panel());
+    expect(screen.queryByTestId('dsr-erasing')).toBeNull();
+    expect(keyboardOn()).toBe('removal-outcome');
   });
 
   it('shows what the erasure did', () => {

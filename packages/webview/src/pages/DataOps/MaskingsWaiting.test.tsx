@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import i18n from '../../i18n';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import fr from '../../i18n/locales/fr.json';
 import type { ListedAnonymizationTemplate, MaskingWaiting } from '@sandforge/shared';
 import { MaskingsWaiting, type MaskingsWaitingProps } from './MaskingsWaiting';
@@ -407,6 +408,19 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(givenUp).toHaveTextContent('The masking is given up');
     expect(givenUp).toHaveTextContent(may);
     expect(givenUp).toHaveTextContent(back);
+  });
+
+  it('keeps the keyboard on the Abandon while it gives up, then on the line that says it is given up', async () => {
+    const { rerender } = render(panel());
+    pressFromTheKeyboard(screen.getByTestId('waiting-abandon-run-1'));
+    const confirmed = confirmFromTheKeyboard();
+    rerender(panel({ busy: true }));
+    await confirmed;
+    expect(keyboardOn()).toBe('waiting-abandon-run-1');
+
+    list = state({ maskings: [LEADS] });
+    rerender(panel());
+    expect(keyboardOn()).toBe('waiting-given-up');
   });
 
   it('gives up the one picked by its id, and says it once the list no longer holds it', () => {

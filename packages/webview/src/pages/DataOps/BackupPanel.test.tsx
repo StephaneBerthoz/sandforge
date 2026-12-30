@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '../../i18n';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import en from '../../i18n/locales/en.json';
 import { BackupPanel, isRestorable, type RestoreCounts } from './BackupPanel';
 import type { BackupSetSummary, BackupSummary } from '@sandforge/shared';
@@ -608,6 +609,68 @@ describe('BackupPanel', () => {
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
       expect(onRestore).toHaveBeenCalledWith('op-9', { rewriteAll: false, includeChanged: false });
       expect(screen.queryByTestId('danger-title')).toBeNull();
+    });
+
+    it('keeps the keyboard on the restore under way until its result says how it went', async () => {
+      const panel = (more: Partial<ComponentProps<typeof BackupPanel>> = {}) => (
+        <BackupPanel
+          orgName="dev1"
+          backups={[two]}
+          onRestore={vi.fn()}
+          onStop={vi.fn()}
+          {...more}
+        />
+      );
+      const { rerender } = render(panel());
+      pressFromTheKeyboard(screen.getByTestId('restore-btn-op-9'));
+      const confirmed = confirmFromTheKeyboard();
+      rerender(panel({ isRestoring: true }));
+      await confirmed;
+
+      expect(keyboardOn()).toBe('restore-running');
+      const running = screen.getByRole('group', { name: en.dataops.restoreInProgress });
+      expect(running.contains(screen.getByTestId('restore-stop'))).toBe(true);
+
+      rerender(panel({ isRestoring: true, restoreProgress: { completed: 1, total: 4 } }));
+      expect(keyboardOn()).toBe('restore-running');
+
+      rerender(panel({ lastRestore: { written: 4, unchanged: 0, failed: 0 } }));
+      expect(keyboardOn()).toBe('restore-result');
+    });
+
+    it('gives the keyboard back to its Restore when the question a refusal asked again is closed', async () => {
+      const panel = (more: Partial<ComponentProps<typeof BackupPanel>> = {}) => (
+        <BackupPanel
+          orgName="dev1"
+          backups={[two]}
+          onRestore={vi.fn()}
+          onStop={vi.fn()}
+          {...more}
+        />
+      );
+      const { rerender } = render(panel());
+      pressFromTheKeyboard(screen.getByTestId('restore-btn-op-9'));
+      const confirmed = confirmFromTheKeyboard();
+      rerender(panel({ isRestoring: true }));
+      await confirmed;
+
+      rerender(
+        panel({
+          restoreRefused: {
+            asked: {
+              id: 'op-9',
+              ofSet: false,
+              options: { rewriteAll: false, includeChanged: false },
+            },
+            erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+          },
+        }),
+      );
+      // The page drops the refusal once its question asks again.
+      rerender(panel());
+      fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+      await waitFor(() => expect(screen.queryByTestId('danger-title')).toBeNull());
+      expect(keyboardOn()).toBe('restore-btn-op-9');
     });
 
     it('restores nothing on Cancel', () => {

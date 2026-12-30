@@ -14,7 +14,7 @@ import type {
   MaskingUnanswered,
   SliceSetResult,
 } from '@sandforge/shared';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { SlicePlan, slicedObjects } from './SlicePlan';
@@ -812,6 +812,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   /** Whether Abandon asks to give up the run in slices left open. */
   const [askingAbandon, setAskingAbandon] = useState(false);
   const applyHeldId = useId();
+  const masking = useWorkFocus<HTMLDivElement>(isApplying ? 'masking' : null);
   const refusedLine = useOutcomeFocus<HTMLParagraphElement>(
     snapshotRefused && !isApplying ? 'refused' : null,
   );
@@ -1265,11 +1266,20 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                       </Button>
                     )}
                     {isApplying && onStop && (
-                      <RunStopControl
-                        onStop={onStop}
-                        requested={stopRequested}
-                        testId="anonymize-stop"
-                      />
+                      <div
+                        ref={masking}
+                        role="group"
+                        aria-label={t('dataops.slices.progress.label')}
+                        tabIndex={-1}
+                        className="focus:outline-hidden"
+                        data-testid="anonymize-running"
+                      >
+                        <RunStopControl
+                          onStop={onStop}
+                          requested={stopRequested}
+                          testId="anonymize-stop"
+                        />
+                      </div>
                     )}
                     {selectedTemplate.saved && onDeleteTemplate && (
                       <Button

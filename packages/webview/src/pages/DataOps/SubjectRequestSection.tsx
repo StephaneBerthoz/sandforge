@@ -27,6 +27,7 @@ import type {
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -235,6 +236,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     timeoutMs: WAIT_ON_A_PERSON_MS,
   });
   useActReport(erase.loading, onActChange);
+  const erasingLine = useWorkFocus<HTMLParagraphElement>(erase.loading ? 'erasing' : null);
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -660,6 +662,18 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             </div>
           )}
 
+          {/* The plan it was confirmed from is gone: what stands in its place says it runs. */}
+          {erase.loading && (
+            <p
+              ref={erasingLine}
+              role="status"
+              tabIndex={-1}
+              className="text-xs text-text-primary focus:outline-hidden"
+              data-testid="dsr-erasing"
+            >
+              {t('dataops.dsr.erasing')}
+            </p>
+          )}
           {erase.error && (
             <ErrorBanner
               message={erase.error}

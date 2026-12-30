@@ -1821,7 +1821,7 @@ describe('MonitorPage', () => {
     renderWithInsights([stalledInsight]);
 
     const button = openApexJobsButton();
-    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(button);
     expect(mockOpenApexJobsMutate).not.toHaveBeenCalled();
   });

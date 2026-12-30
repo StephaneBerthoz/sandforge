@@ -338,6 +338,21 @@ describe('useWorkFocus', () => {
     expect(document.activeElement).toBe(said('Removing'));
   });
 
+  it('gives it back to the button of the act when its refusal asked again by itself, and is closed', () => {
+    const { rerender } = render(<Act />);
+    const opener = button('Remove');
+    confirmAndLeave();
+    rerender(<Act button="disabled" work="Restoring" />);
+    questionLeft(opener);
+    expect(document.activeElement).toBe(said('Restoring'));
+
+    // The refusal: what was under way goes, and the question opens on no button.
+    rerender(<Act />);
+    questionAsked();
+    questionLeft(null);
+    expect(document.activeElement).toBe(button('Remove'));
+  });
+
   it('keeps an act confirmed by a question as that question’s, started as it closes', () => {
     const { rerender } = render(<Act />);
     const opener = button('Remove');

@@ -77,11 +77,32 @@ describe('Button', () => {
     expect(btn.disabled).toBe(true);
   });
 
-  it('should be disabled when loading', () => {
-    render(<Button loading>Loading</Button>);
+  it('answers no click while it loads, and keeps the keyboard of the press that started it', () => {
+    const handler = vi.fn();
+    const { rerender } = render(<Button onClick={handler}>Scan</Button>);
     const btn = screen.getByRole('button') as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-    expect(btn.querySelector('[role="status"]')).toBeDefined();
+    btn.focus();
+
+    // With another reason to be off beside it, as a page that is busy gives.
+    for (const disabled of [false, true]) {
+      rerender(
+        <Button loading disabled={disabled} onClick={handler}>
+          Scan
+        </Button>,
+      );
+      expect(btn.disabled).toBe(false);
+      expect(btn.getAttribute('aria-disabled')).toBe('true');
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+      expect(btn.querySelector('[role="status"]')).not.toBeNull();
+      expect(btn.className).toContain('opacity-50');
+      expect(document.activeElement).toBe(btn);
+      fireEvent.click(btn);
+    }
+    expect(handler).not.toHaveBeenCalled();
+
+    rerender(<Button onClick={handler}>Scan</Button>);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(btn);
   });
 
   it('should call onClick handler', () => {
@@ -118,22 +139,6 @@ describe('Button', () => {
       expect(btn.disabled).toBe(false);
       expect(btn.getAttribute('aria-disabled')).toBe('true');
       expect(btn.className).toContain('opacity-50');
-      fireEvent.click(btn);
-      expect(handler).not.toHaveBeenCalled();
-    });
-
-    it('does the same while it loads', () => {
-      const handler = vi.fn();
-      render(
-        <Button loading focusableWhenDisabled onClick={handler}>
-          Next
-        </Button>,
-      );
-      const btn = screen.getByRole('button') as HTMLButtonElement;
-
-      expect(btn.disabled).toBe(false);
-      expect(btn.getAttribute('aria-disabled')).toBe('true');
-      expect(btn.getAttribute('aria-busy')).toBe('true');
       fireEvent.click(btn);
       expect(handler).not.toHaveBeenCalled();
     });

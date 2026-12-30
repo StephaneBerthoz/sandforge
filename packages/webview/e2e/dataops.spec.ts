@@ -4,6 +4,7 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
   pressByKeyboard,
 } from './helpers/confirmByKeyboard';
 import { MOCK_ORGS } from './fixtures';
@@ -306,6 +307,10 @@ test.describe('DataOps — with a connected org', () => {
       acceptAutomation: true,
       fromPage: true,
     });
+    // The restore under way holds the keyboard, and the next Tab is its Stop.
+    await expectWorkFocused(page.getByTestId('restore-running'));
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('restore-stop')).toBeFocused();
     await respondToLast(page, 'dataops:rollback', 'dataops:rollback:response', {
       operationId: 'op-backup-1',
       totalRestored: 1500,
@@ -772,6 +777,7 @@ test.describe('DataOps — Compliance', () => {
       dryRun: false,
       acceptAutomation: true,
     });
+    await expectWorkFocused(page.getByTestId('dsr-erasing'));
     // Counted before the answer: the log was asked for on mount and after the
     // search, and an answer sent before the request it waits for is lost.
     const logsBeforeErasure = (await outgoing(page, 'dataops:dsr:log')).length;
@@ -1010,6 +1016,7 @@ test.describe('DataOps — Cleanup', () => {
     expect((remove.payload as Record<string, unknown>).acceptAutomation).toBe(true);
     // The page's: what refuses it names its confirmation, not the command line's flags.
     expect((remove.payload as Record<string, unknown>).fromPage).toBe(true);
+    await expectWorkFocused(page.getByTestId('cleanup-deleting'));
     await respondToLast(page, 'dataops:cleanup:delete', 'dataops:cleanup:delete:response', {
       objectApiName: 'Account',
       dryRun: false,

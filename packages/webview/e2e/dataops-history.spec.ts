@@ -5,6 +5,7 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
 } from './helpers/confirmByKeyboard';
 import { MOCK_ORGS } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
@@ -199,6 +200,7 @@ for (const theme of THEMES) {
       await confirmByKeyboard(page, 'DevSandbox');
       const [run] = await outgoing(page, 'dataops:anonymize');
       expect(run.payload).toMatchObject({ templateId: 'tpl-gdpr', purgeHistory: true });
+      await expectWorkFocused(page.getByTestId('anonymize-running'));
 
       await sendExtensionMessage(page, {
         type: 'dataops:anonymize:response',

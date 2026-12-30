@@ -26,10 +26,16 @@ export interface ButtonProps extends Omit<
 > {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /**
+   * What it was pressed for is under way: it ignores its clicks until then,
+   * and stays focusable. The Enter that started the work left the keyboard on
+   * it, and taking the `disabled` attribute handed the focus to the page for
+   * as long as the work lasted.
+   */
   loading?: boolean;
   icon?: React.ReactNode;
   /**
-   * Keep the button focusable while it is disabled or loading: it says so with
+   * Keep the button focusable while it is disabled too: it says so with
    * `aria-disabled` and ignores its clicks, instead of taking the `disabled`
    * attribute. A button that has the focus when it takes that attribute hands
    * the focus to the page, and the keyboard starts again from the top. For a
@@ -79,7 +85,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) => {
     /** Disabled or loading, and kept focusable: a click, Enter and Space included, does nothing. */
-    const focusableDisabled = (disabled || loading) && focusableWhenDisabled;
+    const focusableDisabled = loading || (disabled && focusableWhenDisabled);
     return (
       <m.button
         ref={ref}
@@ -91,7 +97,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           (disabled || loading) && 'opacity-50 cursor-not-allowed',
           className,
         )}
-        disabled={(disabled || loading) && !focusableWhenDisabled}
+        disabled={disabled && !focusableDisabled}
         aria-disabled={focusableDisabled || undefined}
         aria-busy={loading || undefined}
         onClick={focusableDisabled ? (event) => event.preventDefault() : onClick}

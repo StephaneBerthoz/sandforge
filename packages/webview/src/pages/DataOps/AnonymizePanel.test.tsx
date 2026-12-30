@@ -1,8 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import '../../i18n';
+import en from '../../i18n/locales/en.json';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { AnonymizePanel } from './AnonymizePanel';
 import type { ListedAnonymizationTemplate, RunNotice } from '@sandforge/shared';
+
+/** What a masking that wrote every record it went through says at its end. */
+const ENDED = {
+  processed: 2,
+  notMasked: 0,
+  nothingToMask: 0,
+  refused: 0,
+  wroteNothing: false,
+  refusals: [],
+};
 
 /** Templates the way `dataops:anonymization-templates:response` carries them. */
 const templates: ListedAnonymizationTemplate[] = [
@@ -325,8 +338,37 @@ describe('AnonymizePanel', () => {
 
       rerender(panel('uat'));
       expect(screen.getByTestId('anonymize-elsewhere').textContent).toContain('uat');
-      expect((screen.getByTestId('apply-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByTestId('apply-btn').getAttribute('aria-disabled')).toBe('true');
     });
+  });
+
+  it('keeps the keyboard on the masking under way until what it left says how it ended', async () => {
+    const panel = (more: Partial<ComponentProps<typeof AnonymizePanel>> = {}) => (
+      <AnonymizePanel
+        orgName="dev1"
+        templates={templates}
+        selectedTemplateId="tpl-1"
+        onApply={vi.fn()}
+        onStop={vi.fn()}
+        {...more}
+      />
+    );
+    const { rerender } = render(panel());
+    pressFromTheKeyboard(screen.getByTestId('apply-btn'));
+    const confirmed = confirmFromTheKeyboard('dev1');
+    rerender(panel({ isApplying: true }));
+    await confirmed;
+
+    expect(keyboardOn()).toBe('anonymize-running');
+    const running = screen.getByRole('group', { name: en.dataops.slices.progress.label });
+    expect(running.contains(screen.getByTestId('anonymize-stop'))).toBe(true);
+
+    // On its Stop, which goes with the run, the end has the keyboard all the same.
+    pressFromTheKeyboard(screen.getByTestId('anonymize-stop'));
+    rerender(panel({ isApplying: true, stopRequested: true }));
+    expect(keyboardOn()).toBe('anonymize-stop');
+    rerender(panel({ ended: ENDED }));
+    expect(keyboardOn()).toBe('anonymize-ended');
   });
 
   it('should not anonymize on the apply click alone', () => {

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Square } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 
 /** RunStopControl component props. */
 export interface RunStopControlProps {
@@ -18,7 +19,8 @@ export interface RunStopControlProps {
  * masking run — which goes out on `execution:abort`, as Live Operations'
  * Cancel does. The tab had none: a masking run started on the wrong template
  * overwrote every record of its object, and only closing VS Code stopped it.
- * Once sent, the button stays off and says what happens to what the run did.
+ * Once sent, the button stays off and says what happens to what the run did,
+ * and what says how the run ended takes the keyboard the button leaves with it.
  */
 export const RunStopControl: React.FC<RunStopControlProps> = ({ onStop, requested, testId }) => {
   const { t } = useTranslation();
@@ -30,7 +32,10 @@ export const RunStopControl: React.FC<RunStopControlProps> = ({ onStop, requeste
         icon={<Square className="w-3 h-3" />}
         disabled={requested}
         focusableWhenDisabled
-        onClick={onStop}
+        onClick={() => {
+          actStarted();
+          onStop();
+        }}
         data-testid={testId}
       >
         {t('common.stopRun')}

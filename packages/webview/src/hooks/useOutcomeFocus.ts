@@ -71,19 +71,20 @@ export function actStarted(): void {
  * The question has left the page. Once confirmed, the keyboard goes to what
  * already says how the act went, else to what says it is under way. It goes
  * back to `opener`, the button that asked, when nothing says either, or when
- * the question was closed and that button is still there to take it.
+ * the question was closed and that button is still there to take it: of a
+ * question an act refused asked again by itself, the button of that act.
  * Something else that took it as the question closed keeps it.
  */
 export function questionLeft(opener: HTMLElement | null): void {
   const confirmed = question === 'confirmed';
-  const { work = null, outcome = null } = awaited ?? {};
+  const { opener: first = null, work = null, outcome = null } = awaited ?? {};
   question = null;
   if (outcome) awaited = null;
   if (!nowhere(document.activeElement)) return;
-  const answers = opener !== null && opener.isConnected && !opener.matches(':disabled');
+  const back = [opener, first].find((one) => one?.isConnected && !one.matches(':disabled'));
   const said = [outcome, work].find((element) => element?.isConnected);
-  if (said && (confirmed || !answers)) said.focus({ preventScroll: true });
-  else if (answers) opener.focus();
+  if (said && (confirmed || back !== opener)) said.focus({ preventScroll: true });
+  else back?.focus();
 }
 
 /** Whether `element` is the one to go to of two drawn at once: the first on the page says it. */

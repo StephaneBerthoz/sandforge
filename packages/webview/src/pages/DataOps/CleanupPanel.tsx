@@ -18,6 +18,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -174,6 +175,7 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
     timeoutMs: WAIT_ON_A_PERSON_MS,
   });
   useActReport(remove.loading, onActChange);
+  const deletingLine = useWorkFocus<HTMLParagraphElement>(remove.loading ? 'deleting' : null);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [staleInput, setStaleInput] = useState(String(QUALITY_SCAN_DEFAULT_STALE_DAYS));
@@ -441,6 +443,17 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
                 </p>
               )}
             </>
+          )}
+          {remove.loading && (
+            <p
+              ref={deletingLine}
+              role="status"
+              tabIndex={-1}
+              className="text-xs text-text-primary focus:outline-hidden"
+              data-testid="cleanup-deleting"
+            >
+              {t('dataops.cleanupScan.deleting')}
+            </p>
           )}
           {remove.error && (
             <ErrorBanner

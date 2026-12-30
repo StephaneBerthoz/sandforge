@@ -12,6 +12,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { usePanelReturn } from '../../hooks/usePanelReturn';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -318,6 +319,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
     !busy &&
     !list.loading &&
     !maskings.some(({ id }) => id === givenUp.id);
+  const givenUpLine = useOutcomeFocus<HTMLParagraphElement>(isGivenUp ? givenUp : null);
   if (maskings.length === 0 && !isGivenUp && unread === null) return null;
   // One that another window or terminal still writes has not stopped: under a title of its own.
   const groups = [
@@ -359,7 +361,13 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
         </div>
       )}
       {isGivenUp && (
-        <p role="status" className="text-xs text-text-primary" data-testid="waiting-given-up">
+        <p
+          ref={givenUpLine}
+          role="status"
+          tabIndex={-1}
+          className="text-xs text-text-primary focus:outline-hidden"
+          data-testid="waiting-given-up"
+        >
           {t('dataops.waiting.givenUp')}
           {givenUp.unanswered && ` ${unansweredWords(t, givenUp.unanswered)}`}
         </p>
@@ -428,6 +436,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
                           variant="secondary"
                           size="sm"
                           disabled={busy}
+                          focusableWhenDisabled
                           onClick={() => setAsked({ id: one.id, act: 'resume' })}
                           aria-label={t('dataops.waiting.resumeOf', { objects: objectsOf(one) })}
                           data-testid={`waiting-resume-${one.id}`}
@@ -439,6 +448,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
                         variant="secondary"
                         size="sm"
                         disabled={busy}
+                        focusableWhenDisabled
                         onClick={() => setAsked({ id: one.id, act: 'abandon' })}
                         aria-label={t('dataops.waiting.abandonOf', { objects: objectsOf(one) })}
                         data-testid={`waiting-abandon-${one.id}`}

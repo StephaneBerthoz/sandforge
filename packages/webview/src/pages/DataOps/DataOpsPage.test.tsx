@@ -476,7 +476,7 @@ describe('DataOpsPage', () => {
       render(<DataOpsPage />);
       await openAnonymizeTab();
 
-      expect(screen.getByTestId('create-backup-btn').hasAttribute('disabled')).toBe(true);
+      expect(screen.getByTestId('create-backup-btn').getAttribute('aria-disabled')).toBe('true');
       fireEvent.click(screen.getByTestId('backup-stop'));
 
       expect(mockAbortMutate).toHaveBeenCalledWith({ operationId: 'req-backup-1' });
