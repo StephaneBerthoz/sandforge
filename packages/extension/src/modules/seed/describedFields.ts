@@ -5,7 +5,7 @@
  * command line read them the same way.
  */
 
-import type { DescribedSeedField, SeedObjectConfig } from '@sandforge/shared';
+import type { DescribedSeedField, FieldOnCreate, SeedObjectConfig } from '@sandforge/shared';
 import { accountNamesOf, integerDigitsOf, leftOutForAccountKind } from '@sandforge/shared';
 import { addressPicklistsOf, type AddressPicklist } from './addressPicklists.js';
 import { writtenAsPersons } from './seedRecordTypes.js';
@@ -21,6 +21,8 @@ export interface SeedDescribeField {
   autoNumber?: boolean;
   nillable?: boolean;
   defaultedOnCreate?: boolean;
+  /** The value the org gives the field of a record that leaves it out; null for none. */
+  defaultValue?: unknown;
   /** Whether the org refuses a value another record holds. */
   unique?: boolean;
   length?: number;
@@ -71,6 +73,11 @@ export interface DescribedFields {
    * lookups apart, as the wizard describes a field before giving it a rule.
    */
   required(objectApiName: string): Promise<DescribedSeedField[]>;
+  /**
+   * The fields a new record may give, lookups among them, each with whether
+   * the org refuses a record that leaves it empty.
+   */
+  onCreate(objectApiName: string): Promise<FieldOnCreate[]>;
   /**
    * The first three characters of the object's ids, which a relation's
    * parents named by id are checked against; undefined when the describe
@@ -203,6 +210,19 @@ export function describedFieldsOf(
             .map((f) => f.name),
         ),
       };
+    },
+    async onCreate(objectApiName) {
+      const { fields } = await describeOnce(objectApiName);
+      return fields
+        .filter((f) => f.createable === true)
+        .map((f) => ({
+          name: f.name,
+          label: f.name,
+          needsValue:
+            f.nillable === false &&
+            f.defaultedOnCreate !== true &&
+            (f.defaultValue ?? null) === null,
+        }));
     },
     async required(objectApiName) {
       const { fields } = await describeOnce(objectApiName);

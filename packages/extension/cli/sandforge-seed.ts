@@ -194,6 +194,7 @@ import {
   recordTypeArgOf,
   recordTypesOfEntry,
 } from './seedRecordTypeArgs.js';
+import { requiredLeftEmptyIn } from '../src/modules/seed/requiredLeftEmpty.js';
 import { blankFieldLines } from '../src/modules/seed/blankFields.js';
 import { seedObjectAccess, templateTheOrgTakes } from '../src/modules/seed/seedObjectAccess.js';
 import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
@@ -2817,6 +2818,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   // phone rule the drawn layout. Less those its user is exempt from, or its
   // mute lifts, as the panel names them; read off their formulas, never evaluated.
   const formRules = args.dryRun ? seedDryRunRules(conn, mute?.plan?.alsoLifts) : undefined;
+  const described = describedFieldsOf((objectApiName) => conn.sobject(objectApiName).describe());
+  const dryAnswer = requiredLeftEmptyIn(described);
   const insert = async (
     orgId: string,
     objectApiName: string,
@@ -2836,10 +2839,12 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
         log(`  [dry-run] ${objectApiName}: ${line}`);
       }
       // Answered record by record, as the REST path answers: rows placed by
-      // key under these are then planned as the run places them.
-      const ids = records.map(() => `dry-${dryIds++}`);
-      dryRoles?.inserted(objectApiName, records, ids);
-      return { successIds: ids, errors: [], rows: ids.map((id) => ({ id })) };
+      // key under these are then planned as the run places them, and a record
+      // the org would refuse for a required field left empty is refused.
+      const answer = await dryAnswer(objectApiName, records, () => `dry-${dryIds++}`);
+      const planned = records.filter((_, i) => answer.rows[i]?.id !== undefined);
+      dryRoles?.inserted(objectApiName, planned, answer.successIds);
+      return answer;
     }
     if (records.length > 0) wrote = true;
     const answer = await write(orgId, objectApiName, records, batchSize);
@@ -2851,7 +2856,6 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     return answer;
   };
 
-  const described = describedFieldsOf((objectApiName) => conn.sobject(objectApiName).describe());
   /** The id each case of a scenario became, by its row key. */
   const caseIds: Record<string, string> = {};
 

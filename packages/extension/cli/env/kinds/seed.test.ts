@@ -527,6 +527,44 @@ describe('what a seed’s dry run counts, as the plan reads it', () => {
     });
   });
 
+  /** A dry run of contacts, some of which leave their last name empty. */
+  const lacking = (created: number, failed: number) =>
+    answer({
+      operationId: 'x',
+      status: created === 0 ? 'failure' : 'partial',
+      objectResults: [
+        {
+          objectApiName: 'Contact',
+          recordsCreated: created,
+          recordsFailed: failed,
+          createdIds: [],
+          errors: Array.from(
+            { length: failed },
+            () => 'REQUIRED_FIELD_MISSING: Required fields would stay empty: [LastName]',
+          ),
+        },
+      ],
+      totalRecordsCreated: created,
+      totalRecordsFailed: failed,
+    });
+
+  it('says the records the org would refuse for a required field left empty', () => {
+    const count = seedDryRunCount(lacking(2, 3));
+    expect(count.notes).toEqual([
+      'Contact: 3 records would be refused, 3 × REQUIRED_FIELD_MISSING (LastName).',
+    ]);
+    expect(count).not.toHaveProperty('refusal');
+  });
+
+  it('is refused when the org would refuse every record of it', () => {
+    expect(seedDryRunCount(lacking(0, 1)).refusal).toBe(
+      'the org would refuse every record of the seed. Contact: 1 record would be refused, ' +
+        '1 × REQUIRED_FIELD_MISSING (LastName).',
+    );
+    // Counted before what its records hang from was written, it is not known.
+    expect(seedDryRunCount(lacking(0, 1), new Map([['Contact', 1]]))).not.toHaveProperty('refusal');
+  });
+
   it('is no refusal when its objects were skipped, finding no parent in the org yet', () => {
     const skipped = answer({
       operationId: 'x',

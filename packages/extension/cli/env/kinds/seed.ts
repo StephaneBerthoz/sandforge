@@ -39,6 +39,8 @@ import {
   seedDependencies,
   seedEntriesByObject,
   seedObjectRecords,
+  seedTemplateKeyIssues,
+  groupRecordErrors,
   type EnvDocumentPath,
   type EnvSeedDraw,
   type EnvSeedParents,
@@ -46,7 +48,6 @@ import {
   type EnvSeedRun,
   type SeedRelation,
   type SeedTemplate,
-  seedTemplateKeyIssues,
 } from '@sandforge/shared';
 import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
@@ -1053,14 +1054,22 @@ export function seedDryRunCount(
         }
       : { object: result.objectApiName, wouldCreate: result.recordsCreated };
   });
+  const refused = refusedRecordsWords(results.filter((r) => !drawn?.has(r.objectApiName)));
   // A seed past the target's storage, in the file's words beside the seed's:
-  // it named --fit share, which the file says as fit.
-  const said = answer.storage.refusal ?? answer.apiRequests.refusal ?? answer.emails.refusal;
+  // it named --fit share, which the file says as fit. Then one whose every
+  // record the org would refuse, whose run would write nothing and fail.
+  const said =
+    answer.storage.refusal ??
+    answer.apiRequests.refusal ??
+    answer.emails.refusal ??
+    (refused.length > 0 && answer.result.totalRecordsCreated === 0 && !drawn?.size
+      ? `the org would refuse every record of the seed. ${refused.join(' ')}`
+      : undefined);
   const refusal =
     said !== undefined && said === answer.storage.refusal
       ? `${said} ${SEED_FIT_IN_THE_FILE}`
       : said;
-  const notes = answer.result.objectResults.flatMap((result) => {
+  const notes = results.flatMap((result) => {
     const replaced = templateContactPointsNote(
       result.contactPointsReplaced ?? [],
       OF_AN_ENVIRONMENT,
@@ -1080,8 +1089,24 @@ export function seedDryRunCount(
     storageBytes: answer.storage.bytes,
     emails: answer.emails.checks.map((check) => ({ limit: check.limit, emails: check.emails })),
     ...(refusal !== undefined && said !== undefined ? { refusal, ...codedFor(said) } : {}),
-    ...(notes.length > 0 ? { notes } : {}),
+    ...(notes.length + refused.length > 0 ? { notes: [...notes, ...refused] } : {}),
   };
+}
+
+/** Per object, the records a run would be refused, by what would refuse them: a plan counted the others alone. */
+function refusedRecordsWords(results: SeedDryRunAnswer['result']['objectResults']): string[] {
+  return results
+    .filter(({ recordsFailed }) => recordsFailed > 0)
+    .map(({ objectApiName, recordsFailed, errors }) => {
+      const reasons = groupRecordErrors(errors).map(
+        ({ count, code, example, fields }) =>
+          `${count} × ${code ?? example}${fields.length > 0 ? ` (${fields.join(', ')})` : ''}`,
+      );
+      return (
+        `${objectApiName}: ${recordsFailed} ${recordsFailed === 1 ? 'record' : 'records'} would ` +
+        `be refused${reasons.length > 0 ? `, ${reasons.join('; ')}` : ''}.`
+      );
+    });
 }
 
 /**

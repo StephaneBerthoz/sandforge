@@ -475,3 +475,80 @@ describe('a template id that names no built-in template', () => {
     expect(stderr).toMatch(/^No template "nope"\. There is: .*\bprebuilt-minimal-demo\b/m);
   });
 });
+
+describe('a dry run whose records leave empty a field the org requires', () => {
+  let dir: string;
+  let stdout: string;
+  let stderr: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sf-seed-required-'));
+    stdout = '';
+    stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+    fakeOrg({ IsSandbox: true });
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A dry run of a template of these entries of Asset, each with the config of its rule on Name. */
+  const dryRunOf = (entries: Array<Record<string, unknown>>, ...extra: string[]): string[] => {
+    const file = join(dir, 'assets.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        name: 'Assets',
+        strategy: 'template',
+        objects: entries.map((config, insertOrder) => ({
+          objectApiName: 'Asset',
+          recordCount: 3,
+          fieldRules: [{ fieldApiName: 'Name', ruleType: 'static', config }],
+          excludedFields: [],
+          insertOrder,
+        })),
+      }),
+    );
+    return [
+      ...['node', 'sandforge-seed.ts', '--target', 'TGT', '--template-file', file],
+      ...['--locale', 'en_US', '--seed', '7', '--dry-run', ...extra],
+    ];
+  };
+
+  it('says the field, counts the records that would be refused, and ends on 1 as the run would', async () => {
+    await main(dryRunOf([{}]));
+
+    expect(stdout).toContain('Asset: 0 would be created, 3 would fail');
+    expect(stdout).toContain('3 × REQUIRED_FIELD_MISSING (Name)');
+    expect(stdout).toContain('REQUIRED_FIELD_MISSING: Required fields would stay empty: [Name]');
+    expect(stdout).toContain('Would create no record. 3 records would fail, as said above.');
+    expect(stdout).not.toContain('A real run would go');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('counts each when some would go in, and ends on 3 where a partial run fails the job', async () => {
+    await main(dryRunOf([{ staticValue: 'Pump' }, {}], '--json', '--fail-on-partial'));
+
+    const summary = JSON.parse(stdout) as {
+      wouldCreate: number;
+      result: { status: string; objectResults: Array<Record<string, unknown>> };
+    };
+    expect(summary.wouldCreate).toBe(3);
+    expect(summary.result.status).toBe('partial');
+    expect(
+      summary.result.objectResults.reduce((sum, entry) => sum + Number(entry['recordsFailed']), 0),
+    ).toBe(3);
+    expect(stderr).toContain('3 records would fail, as the JSON says.');
+    expect(process.exitCode).toBe(3);
+  });
+});
