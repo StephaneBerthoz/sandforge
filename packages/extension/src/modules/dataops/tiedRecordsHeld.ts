@@ -27,6 +27,7 @@ import {
   TIES,
   emailsAreWith,
   isAbsent,
+  isUnlisted,
   pointedAtBy,
   tiedBeside,
   type MaskedObject,
@@ -152,6 +153,10 @@ const isEmails = (one: MaskedObject): boolean =>
 /** Set once the bound came, or the verification was stopped: nothing more is read. */
 class Ended extends Error {}
 
+/** Why a read ended short, as a code: the bound of requests, or what the org refused. */
+const whyShort = (err: unknown): string =>
+  err instanceof Ended || err instanceof RequestBoundError ? TIED_PAST_BOUND : codeOf(err);
+
 /**
  * Read the records tied to those a masking masked. Those of an object the run
  * masks itself are verified with its own, but for the emails: it masks their
@@ -256,14 +261,16 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
         }
       }
     } catch (err: unknown) {
-      const bound = err instanceof Ended || err instanceof RequestBoundError;
-      tally.unread = bound ? TIED_PAST_BOUND : codeOf(err);
+      tally.unread = whyShort(err);
       if (isAbsent(objectApiName, tally.unread, look.masked)) tallies.delete(objectApiName);
     }
   };
 
-  /** The activities that name one of the people masked beside the first of them (Shared Activities). */
-  const alsoWith = async (activity: string): Promise<string[]> => {
+  /**
+   * The activities that name one of the people masked beside the first of them
+   * (Shared Activities), and why not all of them are known, where they are not.
+   */
+  const alsoWith = async (activity: string): Promise<{ ids: string[]; unread?: string }> => {
     const found = new Set<string>();
     const relation = `${activity}Relation`;
     const ids = idsOf(
@@ -276,10 +283,19 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
           if (typeof id === 'string') found.add(id);
         }
       }
-    } catch {
-      // Its own records are read all the same: these are those it names besides.
+    } catch (err: unknown) {
+      // Those that name one of them first are read all the same.
+      return { ids: [...found], unread: whyShort(err) };
     }
-    return [...found];
+    return { ids: [...found] };
+  };
+
+  /** Say of an object that not all its records were found; why it says itself, where it does. */
+  const saidShort = (objectApiName: string, unread: string | undefined): void => {
+    if (unread === undefined || isUnlisted(objectApiName, look.masked)) return;
+    const tally = tallies.get(objectApiName) ?? new TiedTally(objectApiName);
+    tally.unread ??= unread;
+    tallies.set(objectApiName, tally);
   };
 
   for (const objectApiName of TIED_OBJECTS) {
@@ -287,10 +303,9 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
     const by = TIES.filter((tie) => tie.objectApiName === objectApiName).map(
       ({ field, reaches }) => ({ field, ids: idsOf(reaches) }),
     );
-    if (objectApiName !== 'Case') {
-      by.push({ field: 'Id', ids: await alsoWith(objectApiName) });
-    }
-    await read(objectApiName, by);
+    const also = objectApiName === 'Case' ? { ids: [] } : await alsoWith(objectApiName);
+    await read(objectApiName, [...by, { field: 'Id', ids: also.ids }]);
+    saidShort(objectApiName, also.unread);
   }
 
   /** The emails the people masked are a relation of, whose addresses the relations hold too. */
@@ -314,13 +329,9 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
     { field: 'ActivityId', ids: idsRead('Task') },
     ...own.map(({ field, reaches }) => ({ field, ids: idsOf(reaches) })),
   ]);
-  // Relations or cases not read to the end name emails not found: said of the emails too.
-  const short = [EMAIL_RELATION, 'Case'].map((name) => tallies.get(name)?.unread).find(Boolean);
-  if (short !== undefined) {
-    const emails = tallies.get(EMAIL) ?? new TiedTally(EMAIL);
-    emails.unread ??= short;
-    tallies.set(EMAIL, emails);
-  }
+  // Relations, cases or tasks not read to the end name emails not found: said of the emails too.
+  const foundBy = [EMAIL_RELATION, 'Case', 'Task'];
+  saidShort(EMAIL, foundBy.map((name) => tallies.get(name)?.unread).find(Boolean));
   return [...tallies.values()]
     .map((tally) => tally.said(look.idsShown))
     .filter((one) => one.read > 0 || one.unread !== undefined);

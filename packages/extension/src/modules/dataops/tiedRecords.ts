@@ -73,17 +73,25 @@ const OF_EMAILS: ReadonlySet<string> = new Set(['emailmessage', 'emailmessagerel
 
 /**
  * Whether the org has no such object, by the code it refused a read of one
- * with. It answers the same of one the user may not read; the describes of the
- * people, the accounts and the cases masked tell the two apart: they list a
- * lookup at them of each object of the emails the org has.
+ * with. It answers the same of one the user may not read, which the describes
+ * of what is masked tell apart ({@link isUnlisted}).
  */
 export function isAbsent(
   objectApiName: string,
   code: string,
   masked: readonly MaskedObject[],
 ): boolean {
+  return NO_SUCH_OBJECT.has(code) && isUnlisted(objectApiName, masked);
+}
+
+/**
+ * Whether an object of the emails is one the org has none of, by the describes
+ * of the people, the accounts and the cases masked: they list a lookup at them
+ * of each the org has.
+ */
+export function isUnlisted(objectApiName: string, masked: readonly MaskedObject[]): boolean {
   const name = objectApiName.toLowerCase();
-  if (!OF_EMAILS.has(name) || !NO_SUCH_OBJECT.has(code)) return false;
+  if (!OF_EMAILS.has(name)) return false;
   const listed = masked
     .filter((m) => [PEOPLE, ABOUT].some((some) => some.has(m.objectApiName.toLowerCase())))
     .map(({ described }) => childrenOf(described));

@@ -164,6 +164,23 @@ describe('readTied', () => {
     const [task] = await readTied(org.look([{ ...masked[0]!, described }]));
 
     expect(task).toMatchObject({ objectApiName: 'Task', read: 1, holding: 1 });
+
+    // Refused, or past the bound, those it names besides are not known: said of the tasks, and
+    // of the emails they would have led to.
+    const email = { childSObject: 'EmailMessage', field: 'FromId' };
+    const childRelationships = [...described.childRelationships, email];
+    const refused = org.look([{ ...masked[0]!, described: { childRelationships } }]);
+    const withoutThem = await readTied({
+      ...refused,
+      query: (soql) =>
+        soql.includes('FROM TaskRelation')
+          ? Promise.reject(Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' }))
+          : refused.query(soql),
+    });
+    expect(withoutThem.map((one) => [one.objectApiName, one.read, one.unread])).toEqual([
+      ['Task', 0, 'INSUFFICIENT_ACCESS'],
+      ['EmailMessage', 0, 'INSUFFICIENT_ACCESS'],
+    ]);
   });
 
   it('follows the pages of a statement to its last record', async () => {
@@ -295,6 +312,27 @@ describe('readTied', () => {
     });
   });
 
+  it.each(['Case', 'EmailMessageRelation', 'Task'])(
+    'says that emails may be missing when the org refused the records of %s they are found by',
+    async (short) => {
+      const org = orgOf({
+        EmailMessage: [{ Id: '02s1', ActivityId: '00T1', TextBody: 'Hello' }],
+        Task: [{ Id: '00T1', WhoId: CONTACT }],
+      }).look(masked);
+      const tied = await readTied({
+        ...org,
+        describe: (name) =>
+          name === short
+            ? Promise.reject(Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' }))
+            : org.describe(name),
+      });
+      expect(tied.find((one) => one.objectApiName === 'EmailMessage')).toMatchObject({
+        read: short === 'Task' ? 0 : 1,
+        unread: 'INSUFFICIENT_ACCESS',
+      });
+    },
+  );
+
   it('says nothing of the emails of an org that has none, which the describe of the contacts lists none of', async () => {
     const org = orgOf({}).look(masked);
     const noEmails: TiedLook['describe'] = (name) =>
@@ -318,6 +356,14 @@ describe('readTied', () => {
     });
 
     expect(await readTied(with_())).toEqual([]);
+    // Nor when the cases they would be found by were refused.
+    const noCases: TiedLook['describe'] = (name) =>
+      name === 'Case'
+        ? Promise.reject(Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' }))
+        : noEmails(name);
+    expect(await readTied({ ...with_(), describe: noCases })).toMatchObject([
+      { objectApiName: 'Case', unread: 'INSUFFICIENT_ACCESS' },
+    ]);
     // One the org has and the user may not read is said.
     expect(await readTied(with_('EmailMessage', 'EmailMessageRelation'))).toMatchObject([
       { objectApiName: 'EmailMessageRelation', unread: 'NOT_FOUND' },

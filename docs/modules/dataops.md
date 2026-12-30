@@ -2212,7 +2212,10 @@ those values. It writes nothing.
   relations (`RelationAddress`) as well. Words that may be a name are listed to
   read again there too. What it did not read to the end -- past the bound of
   requests, or an object the org refuses to show -- is named, with the code,
-  but for the emails of an org that has none. It is under `tied` in `--json` and in the attestation, and changes neither the
+  but for the emails of an org that has none. So are the tasks when the org
+  shares activities and refuses whom else they name (`TaskRelation`), and the
+  emails when the relations, the cases or the tasks they are found by were not
+  all read. It is under `tied` in `--json` and in the attestation, and changes neither the
   verdict nor the exit code: these say whether the masking did what it was
   asked, and it was not asked for those records. The sentence of the verdict
   says both: no value left in the records masked, then what the others hold.
