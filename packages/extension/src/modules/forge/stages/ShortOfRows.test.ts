@@ -45,6 +45,32 @@ describe('ShortOfRows', () => {
     ]);
   });
 
+  it('adds the rows no read took, and tells apart a record whose rows were not counted', () => {
+    const org = target('order-1', 'order-2', 'order-3', 'line-1');
+    const short = new ShortOfRows(org.of);
+    short.read('OrderItem', [line(1, 'order-1'), line(2, 'order-1')]);
+    short.neverRead('order-1-in-target', 3);
+    short.neverRead('order-2-in-target', 1);
+    short.notCounted('order-3-in-target');
+
+    for (const n of [1, 2, 3]) short.gaveStatus('Order', `order-${n}-in-target`, 'Activated');
+
+    expect([...short.counted()]).toEqual([
+      [
+        'Order',
+        {
+          lacking: 'OrderItem',
+          records: 2,
+          named: [
+            { id: 'order-1-in-target', lacks: 4 },
+            { id: 'order-2-in-target', lacks: 1 },
+          ],
+          notCounted: 1,
+        },
+      ],
+    ]);
+  });
+
   it('looks at the rows of a page once the next one is read, when they were written', () => {
     const org = target('order-1');
     const short = new ShortOfRows(org.of);

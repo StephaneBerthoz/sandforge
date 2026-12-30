@@ -17,6 +17,8 @@ interface GivenShort {
   count: number;
   samples: ExecutionErrorSample[];
   named: StatusesGivenShort['named'];
+  /** Those the source would not count the rows of. */
+  notCounted: number;
 }
 
 /** A row, by its id in the source, and that of the record it goes under. */
@@ -51,6 +53,10 @@ export class ShortOfRows {
   /** Per record, by its id in the target, how many of its rows are not there: once the statuses start going back. */
   private byTarget?: Map<string, number>;
   private readonly given = new Map<string, GivenShort>();
+  /** Per record, by its id in the target, how many of its rows no read took. */
+  private readonly unread = new Map<string, number>();
+  /** The records, by their id in the target, whose rows the source would not count. */
+  private readonly uncounted = new Set<string>();
 
   /**
    * @param inTheTarget - The id in the target of a record of the source, once written or linked to.
@@ -82,6 +88,19 @@ export class ShortOfRows {
     if (typeof id === 'string' && typeof parent === 'string') this.kept.rowNotIn(id, parent);
   }
 
+  /**
+   * Count the rows of a record that no read took, of an object the run read
+   * for a part: `id` names the record in the target.
+   */
+  neverRead(id: string, rows: number): void {
+    this.unread.set(id, (this.unread.get(id) ?? 0) + rows);
+  }
+
+  /** Note a record, by its id in the target, whose rows the source would not count. */
+  notCounted(id: string): void {
+    this.uncounted.add(id);
+  }
+
   /** Keep, of the rows last read, those that are not in the target. */
   settle(): void {
     for (const [row, parent] of this.last) {
@@ -94,10 +113,13 @@ export class ShortOfRows {
   gaveStatus(objectApiName: string, id: string, status: string): void {
     const child = STATUS_NEEDS_CHILDREN[objectApiName];
     if (!child) return;
-    const count = this.shortByTarget().get(id);
-    if (count === undefined) return;
-    const of = this.given.get(objectApiName) ?? { count: 0, samples: [], named: [] };
+    const count = (this.shortByTarget().get(id) ?? 0) + (this.unread.get(id) ?? 0);
+    const uncounted = this.uncounted.has(id);
+    if (count === 0 && !uncounted) return;
+    const of = this.given.get(objectApiName) ?? { count: 0, samples: [], named: [], notCounted: 0 };
     this.given.set(objectApiName, of);
+    if (uncounted) of.notCounted++;
+    if (count === 0) return;
     of.count++;
     if (of.samples.length === NAMED) return;
     of.named.push({ id, lacks: count });
@@ -149,9 +171,14 @@ export class ShortOfRows {
    */
   counted(): Map<string, StatusesGivenShort> {
     return new Map(
-      [...this.given].map(([objectApiName, { count, named }]) => [
+      [...this.given].map(([objectApiName, { count, named, notCounted }]) => [
         objectApiName,
-        { lacking: STATUS_NEEDS_CHILDREN[objectApiName]?.object ?? '', records: count, named },
+        {
+          lacking: STATUS_NEEDS_CHILDREN[objectApiName]?.object ?? '',
+          records: count,
+          named,
+          ...(notCounted > 0 ? { notCounted } : {}),
+        },
       ]),
     );
   }

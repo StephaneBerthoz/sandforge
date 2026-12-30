@@ -38,6 +38,12 @@ export interface StatusesGivenShort {
   records: number;
   /** The first of them, by their id in the target, and how many rows each lacks. */
   named: Array<{ id: string; lacks: number }>;
+  /**
+   * How many more were given it whose rows the run read for a part and the
+   * source would not count: whether they are whole is not known. Absent when
+   * there are none.
+   */
+  notCounted?: number;
 }
 
 /** Rows of another object the platform will not delete under a record past Draft. */

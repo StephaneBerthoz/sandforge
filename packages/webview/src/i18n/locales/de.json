@@ -11378,6 +11378,8 @@
     "givenShort": {
       "records_one": "{{object}}: {{count}} Datensatz hat seinen Status zurück, ihm fehlen aber {{lacking}}-Datensätze, die er in der Quelle hat: {{ids}}.",
       "records_other": "{{object}}: {{count}} Datensätze haben ihren Status zurück, ihnen fehlen aber {{lacking}}-Datensätze, die sie in der Quelle haben: {{ids}}.",
+      "notCounted_one": "{{object}}: {{count}} Datensatz hat seinen Status zurück, und die Quell-Org hat nicht gesagt, wie viele {{lacking}}-Datensätze sie dazu hat: Dieser Lauf hat nur einen Teil davon gelesen. Vergleichen Sie ihn mit der Quelle.",
+      "notCounted_other": "{{object}}: {{count}} Datensätze haben ihren Status zurück, und die Quell-Org hat nicht gesagt, wie viele {{lacking}}-Datensätze sie dazu hat: Dieser Lauf hat nur einen Teil davon gelesen. Vergleichen Sie sie mit der Quelle.",
       "wayOut": "Sie sind nicht vollständig. Klären Sie zuerst, warum die fehlenden Datensätze ausgelassen wurden; setzen Sie dann in der Ziel-Org jeden auf Entwurf zurück, ergänzen Sie, was fehlt, und geben Sie ihm seinen Status wieder.",
       "wayOutClone": "Sie sind nicht vollständig. Klären Sie zuerst, warum die fehlenden Datensätze ausgelassen wurden. Löschen Sie dann, was dieser Klon erstellt hat, und klonen Sie erneut; oder setzen Sie in der Ziel-Org jeden auf Entwurf zurück, ergänzen Sie, was fehlt, und geben Sie ihm seinen Status wieder."
     },

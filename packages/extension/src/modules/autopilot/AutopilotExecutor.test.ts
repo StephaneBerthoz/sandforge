@@ -2047,6 +2047,102 @@ describe('AutopilotExecutor — records the platform owns or makes', () => {
       });
     });
 
+    describe('whose products the run read for a part', () => {
+      const update = async (_name: string, records: Record<string, unknown>[]) =>
+        written(...records.map((r) => String(r['Id'])));
+      const products = {
+        ...rows,
+        OrderItem: [
+          { Id: 'item1', OrderId: 'ordActive' },
+          { Id: 'item2', OrderId: 'ordActive' },
+          { Id: 'item3', OrderId: 'ordDraft' },
+        ],
+      };
+
+      /** The first product copied of the three the source holds, as the plan said. */
+      async function partOf(querySource: SoqlQuery, cut: 'cutShort' | 'byId' | 'whole') {
+        const waves = wavesOf('Order', 'OrderItem');
+        const plan: ExecutionPlan =
+          cut === 'cutShort'
+            ? {
+                ...waves,
+                scope: {
+                  maxDepth: 1,
+                  maxObjects: 10,
+                  selected: ['Order', 'OrderItem'] as ApiName[],
+                  parents: [],
+                  leftEmpty: [],
+                  standardNeeded: [],
+                  cutShort: [{ objectApiName: 'OrderItem' as ApiName, copied: 1, total: 3 }],
+                },
+              }
+            : waves;
+        const deps = makeDeps({
+          query: sourceOf(products),
+          queryByIds: async (_name, ids) => products.OrderItem.filter(({ Id }) => ids.includes(Id)),
+          remapper: new RecordIdRemapper(),
+          querySource,
+          queryTarget: async (soql) =>
+            soql === 'SELECT ApiName, StatusCode FROM OrderStatus' ? orderStatuses : [],
+          update,
+          batchSize: 200,
+        });
+        vi.mocked(deps.insert)
+          .mockResolvedValueOnce(written('801A', '801B'))
+          .mockResolvedValueOnce(written('802A'));
+        return new AutopilotExecutor(deps).execute(
+          plan,
+          [itemEdge],
+          [],
+          new Map([
+            ['Order', 2],
+            ['OrderItem', cut === 'whole' ? 3 : 1],
+          ]),
+          undefined,
+          cut === 'byId' ? new Map([['OrderItem', ['item1']]]) : undefined,
+        );
+      }
+      const held: SoqlQuery = async (soql) =>
+        soql.includes('GROUP BY OrderId') ? [{ OrderId: 'ordActive', held: 2 }] : [];
+
+      it.each(['cutShort', 'byId'] as const)(
+        'names it short of a product it never read (%s)',
+        async (cut) => {
+          const result = await partOf(held, cut);
+
+          expect(result.statuses).toEqual({
+            Order: {
+              applied: 1,
+              refusals: [],
+              givenShort: { lacking: 'OrderItem', records: 1, named: [{ id: '801A', lacks: 1 }] },
+            },
+          });
+        },
+      );
+
+      it('says that the source would not count them, rather than nothing', async () => {
+        const result = await partOf(async (soql) => {
+          if (soql.includes('GROUP BY OrderId')) throw new Error('QUERY_TIMEOUT');
+          return [];
+        }, 'cutShort');
+
+        expect(result.statuses?.['Order']?.givenShort).toEqual({
+          lacking: 'OrderItem',
+          records: 0,
+          named: [],
+          notCounted: 1,
+        });
+      });
+
+      it('asks the source nothing more when the run read them all', async () => {
+        const querySource = vi.fn(held);
+
+        await partOf(querySource, 'whole');
+
+        expect(querySource).not.toHaveBeenCalledWith(expect.stringContaining('GROUP BY OrderId'));
+      });
+    });
+
     it('says why a status was not applied, and leaves the order a draft', async () => {
       const update = vi.fn<NonNullable<AutopilotExecutorDeps['update']>>(async () => [
         refused('FIELD_INTEGRITY_EXCEPTION', 'Commande sans produit', ['Status']),

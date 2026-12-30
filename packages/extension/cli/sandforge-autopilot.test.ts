@@ -432,6 +432,31 @@ describe('sandforge-autopilot — the run summary', () => {
     );
   });
 
+  it('says of an order whose products the source would not count that it is to be compared', () => {
+    const lines = outcomeLines({
+      totalSuccess: 3,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Order', 'OrderItem'],
+      failedObjects: [],
+      skippedObjects: [],
+      statuses: {
+        Order: {
+          applied: 2,
+          refusals: [],
+          givenShort: { lacking: 'OrderItem', records: 0, named: [], notCounted: 2 },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      '      2 record(s) given their status, whose OrderItem records this run read a part of and ' +
+        'the source org would not count: compare them with the source.',
+    );
+    expect(lines.join()).not.toContain('without all of');
+  });
+
   it('counts the records the target refused a status or a lookup, once each, whatever reasons it gave', () => {
     // Summed by reason, one order refused for two read "refused 2".
     const two = [

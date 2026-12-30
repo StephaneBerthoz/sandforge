@@ -11378,6 +11378,8 @@
     "givenShort": {
       "records_one": "{{object}}: {{count}} record got its status back but lacks {{lacking}} records it has in the source: {{ids}}.",
       "records_other": "{{object}}: {{count}} records got their status back but lack {{lacking}} records they have in the source: {{ids}}.",
+      "notCounted_one": "{{object}}: {{count}} record got its status back, and the source org would not say how many {{lacking}} records it holds for it: this run read only part of them. Compare it with the source.",
+      "notCounted_other": "{{object}}: {{count}} records got their status back, and the source org would not say how many {{lacking}} records it holds for them: this run read only part of them. Compare them with the source.",
       "wayOut": "They are not whole. Settle first why the missing records were left out; then, in the target org, set each one back to a draft, add what it lacks and give it its status again.",
       "wayOutClone": "They are not whole. Settle first why the missing records were left out. Then delete what this clone created and clone again; or, in the target org, set each one back to a draft, add what it lacks and give it its status again."
     },

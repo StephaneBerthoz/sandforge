@@ -2746,7 +2746,13 @@ export function outcomeLines(
     reasons(statuses.refusals);
     // Activated all the same: the refused product alone was named.
     const short = statuses.givenShort;
-    if (short) {
+    if (short?.notCounted) {
+      lines.push(
+        `      ${short.notCounted} record(s) given their status, whose ${short.lacking} records ` +
+          'this run read a part of and the source org would not count: compare them with the source.',
+      );
+    }
+    if (short && short.records > 0) {
       const named = short.named.map(({ id, lacks }) => `${id} lacks ${lacks}`).join(', ');
       const more = short.records - short.named.length;
       lines.push(

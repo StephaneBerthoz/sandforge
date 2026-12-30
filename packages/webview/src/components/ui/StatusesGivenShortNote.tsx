@@ -23,6 +23,7 @@ export const StatusesGivenShortNote: React.FC<StatusesGivenShortNoteProps> = ({
 }) => {
   const { t } = useTranslation();
   if (entries.length === 0) return null;
+  const short = entries.filter(({ records }) => records > 0);
   return (
     <div
       className="rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
@@ -30,7 +31,7 @@ export const StatusesGivenShortNote: React.FC<StatusesGivenShortNoteProps> = ({
       data-testid={testId}
     >
       <ul className="flex flex-col gap-0.5">
-        {entries.map(({ objectApiName, lacking, records, named }) => (
+        {short.map(({ objectApiName, lacking, records, named }) => (
           <li key={objectApiName}>
             {t('runResults.givenShort.records', {
               object: objectApiName,
@@ -42,8 +43,22 @@ export const StatusesGivenShortNote: React.FC<StatusesGivenShortNoteProps> = ({
             })}
           </li>
         ))}
+        {entries.map(
+          ({ objectApiName, lacking, notCounted = 0 }) =>
+            notCounted > 0 && (
+              <li key={`${objectApiName}:notCounted`}>
+                {t('runResults.givenShort.notCounted', {
+                  object: objectApiName,
+                  count: notCounted,
+                  lacking,
+                })}
+              </li>
+            ),
+        )}
       </ul>
-      <p>{t(removable ? 'runResults.givenShort.wayOutClone' : 'runResults.givenShort.wayOut')}</p>
+      {short.length > 0 && (
+        <p>{t(removable ? 'runResults.givenShort.wayOutClone' : 'runResults.givenShort.wayOut')}</p>
+      )}
     </div>
   );
 };

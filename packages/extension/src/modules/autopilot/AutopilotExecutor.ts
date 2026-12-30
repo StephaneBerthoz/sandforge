@@ -104,6 +104,7 @@ import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { sayNotSent } from './autopilotRunStatus.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
+import { RowsNeverRead } from './rowsNeverRead.js';
 import { namesAUser } from '../forge/stages/usersInLookups.js';
 import { EVENT_RELATION } from '../../core/common/calendarRows.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
@@ -1249,6 +1250,8 @@ interface DeferredStatus {
   objectApiName: string;
   /** Target id of the record written. */
   id: string;
+  /** Source id of the record read. */
+  sourceId: string;
   status: string;
 }
 
@@ -1283,7 +1286,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly contactsCreated = new ContactsCreated();
   /** The target's clock, asked once a run that fills relations the target held. */
   private targetClock?: OrgClock;
-  /** The updates sent after the waves' inserts, which no object's own count holds. */
+  /** The calls sent after the waves' inserts, which no object's own count holds. */
   private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
@@ -1330,6 +1333,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       .map((name) => this.deps.remapper.getTargetId(name, sourceId))
       .find((id) => id !== undefined),
   );
+  /** Counts, of those products, the ones the run never read: see `RowsNeverRead`. */
+  private readonly neverRead = new RowsNeverRead(this.shortOfRows);
   /** The target's lookups per object, kept for the run. */
   private readonly lookupsByObject = new Map<string, Promise<readonly DescribedLookup[] | null>>();
   /** Source record type → target record type, when both orgs said. */
@@ -3252,6 +3257,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   ): Promise<void> {
     const mappings: Array<[string, string]> = [];
     this.shortOfRows.read(objectApiName, batch);
+    this.neverRead.read(objectApiName, batch);
 
     // The standard price book is matched, never inserted — mapped already.
     let rows = batch;
@@ -3522,7 +3528,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         }
         const status = drafts.get(index);
         if (status && outcome.id) {
-          this.deferredStatuses.push({ objectApiName, id: outcome.id, status });
+          const { id } = outcome;
+          this.deferredStatuses.push({ objectApiName, id, sourceId: sourceId ?? '', status });
         }
         // Only a record the run wrote owes a lookup: one the target already
         // held is linked to, and never written to.
@@ -4923,6 +4930,18 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     for (const entry of this.deferredStatuses) {
       byObject.set(entry.objectApiName, [...(byObject.get(entry.objectApiName) ?? []), entry]);
     }
+    if (!this.stopped()) {
+      const { querySource } = this.deps;
+      await this.neverRead.count(
+        this.deferredStatuses,
+        (object) => this.readInPart(object as ApiName),
+        querySource &&
+          ((soql) => {
+            this.updateCalls++;
+            return querySource(soql);
+          }),
+      );
+    }
     for (const [objectApiName, entries] of byObject) {
       let applied = 0;
       let leftDraft = 0;
@@ -4972,6 +4991,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
     this.deferredStatuses.length = 0;
     return outcomes;
+  }
+
+  /**
+   * Whether the run read an object of its plan for a part: cut at what a run
+   * copies of one, held to the ids a fitted plan kept or to those another
+   * object names, or left before its end by a write that threw.
+   */
+  private readInPart(objectApiName: ApiName): boolean {
+    return (
+      this.parentIds.has(objectApiName) ||
+      this.notWritten.has(objectApiName) ||
+      this.scope?.cutShort?.some((cut) => cut.objectApiName === objectApiName) === true
+    );
   }
 
   /** Note records, by target id, that a stop left with a lookup empty or at a draft status. */

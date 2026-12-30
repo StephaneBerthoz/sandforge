@@ -11378,6 +11378,8 @@
     "givenShort": {
       "records_one": "{{object}}: {{count}} registro recuperou seu status, mas faltam a ele registros de {{lacking}} que tem na origem: {{ids}}.",
       "records_other": "{{object}}: {{count}} registros recuperaram seu status, mas faltam a eles registros de {{lacking}} que têm na origem: {{ids}}.",
+      "notCounted_one": "{{object}}: {{count}} registro recuperou seu status, e a org de origem não disse quantos registros de {{lacking}} tem para ele: esta execução leu só uma parte. Confira-o com a origem.",
+      "notCounted_other": "{{object}}: {{count}} registros recuperaram seu status, e a org de origem não disse quantos registros de {{lacking}} tem para eles: esta execução leu só uma parte. Confira-os com a origem.",
       "wayOut": "Eles não estão completos. Resolva primeiro por que os registros que faltam ficaram de fora; depois, na org de destino, volte cada um para rascunho, adicione o que falta e devolva o status dele.",
       "wayOutClone": "Eles não estão completos. Resolva primeiro por que os registros que faltam ficaram de fora. Depois exclua o que esta clonagem criou e clone de novo; ou, na org de destino, volte cada um para rascunho, adicione o que falta e devolva o status dele."
     },
