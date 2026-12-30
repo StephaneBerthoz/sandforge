@@ -53,7 +53,7 @@ describe('loadWriters, the calls noted while they are out', () => {
     const answer = async (rows: readonly unknown[]): Promise<unknown[]> => {
       seen.push(
         callsOutIn(ORG).map(({ by, doing, objectApiName, rows: sent }) =>
-          [by, doing, objectApiName, sent].join(' '),
+          [by, doing, sent, objectApiName].join(' '),
         ),
       );
       if (lost) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
@@ -84,10 +84,10 @@ describe('loadWriters, the calls noted while they are out', () => {
     await load.insert(ORG, 'Account', [{ Name: 'Example' }], () => undefined);
 
     expect(seen).toEqual([
-      ['load update Order 1'],
-      ['load delete Contact 1'],
-      ['load update Contract 1'],
-      ['load insert Task 1'],
+      ['load update 1 Order'],
+      ['load delete 1 Contact'],
+      ['load update 1 Contract'],
+      ['load insert 1 Task'],
       [],
     ]);
     expect(callsOutIn(ORG)).toEqual([]);

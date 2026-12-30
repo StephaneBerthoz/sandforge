@@ -2100,8 +2100,9 @@ export class BulkDataWriter {
       // line refused then keeps it from going again, and the call is broken,
       // which its first send may have written.
       const ids = deletedIds(operation, batch);
-      const say = (again?: SentAgainOfItself): CallLine =>
-        calls?.sending(objectName, operation, batch.length, ids, again);
+      const say = async (again?: SentAgainOfItself): Promise<void> => {
+        await calls?.sending(objectName, operation, batch.length, ids, again);
+      };
       const retryResult = await (once ? this.onceOp : this.retryOp).execute(async () => {
         await say();
         return tellingSendsAgain(
