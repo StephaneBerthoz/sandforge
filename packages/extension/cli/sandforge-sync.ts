@@ -700,7 +700,8 @@ Delete what a run created:
                          is named only once one of them is gone ("gone"): the
                          org may have made it anew. A job not read back is
                          named under jobsUnanswered, one the org cannot be
-                         asked about until --accept-unread-job settles it.
+                         asked about under unreadJobs too, by its id, until
+                         --accept-unread-job settles it.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org; elsewhere,
                          --accept-unread-call and --accept-unread-job alone
@@ -4197,8 +4198,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             target: args.target,
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
-            ...jobsJson(jobs),
-            ...waited,
+            ...jobsJson(jobs, waited),
             apiRequests: { sent: requestsSent() },
             result: {
               status,

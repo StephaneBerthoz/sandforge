@@ -2132,6 +2132,8 @@ describe('sandforge-seed --remove', () => {
         await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
         expect(exit.stderr()).toContain(unreadLine());
         expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
+        // The ids to give --accept-unread-job, under the key every removal names them by.
+        expect(JSON.parse(stdout).unreadJobs).toEqual([JOB]);
         expect(vi.mocked(listSweep).mock.calls[0][1].calledObjects).toEqual(['Task']);
         expect(readFileSync(runFile, 'utf8')).toBe(before);
 
@@ -2141,6 +2143,7 @@ describe('sandforge-seed --remove', () => {
         ).rejects.toThrow('exit 3');
         expect(JSON.parse(stdout)).toMatchObject({
           jobsUnanswered: [{ job: JOB, state: 'unread' }],
+          unreadJobs: [JOB],
           result: { status: 'partial' },
         });
         expect(JSON.parse(stdout)).not.toHaveProperty('jobsSettled');

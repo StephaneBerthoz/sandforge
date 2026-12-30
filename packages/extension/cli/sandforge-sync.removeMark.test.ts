@@ -297,6 +297,7 @@ describe('sandforge-sync --remove, a job the org can no longer be asked about', 
     );
     expect(JSON.parse(stdout)).toMatchObject({
       jobsUnanswered: [{ job: JOB, state: 'unread' }],
+      unreadJobs: [JOB],
       result: { status: 'partial' },
     });
 

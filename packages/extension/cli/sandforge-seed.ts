@@ -571,8 +571,8 @@ Delete what a run created:
                          --json named under inFlightCall, until --sweep-list
                          or --sweep finds nothing of it left in its window; a
                          job not read back, under jobsUnanswered, one the org
-                         cannot be asked about until --accept-unread-job
-                         settles it. The id of a run whose file the bound on
+                         cannot be asked about under unreadJobs too, by its
+                         id, until --accept-unread-job settles it. The id of a run whose file the bound on
                          the runs' files dropped, its records still in the
                          org, is refused (NOT_KEPT, exit 2) with what it left
                          and the sandforge cleanup line that lists them,

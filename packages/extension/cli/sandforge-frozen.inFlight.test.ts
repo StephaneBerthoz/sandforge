@@ -1038,6 +1038,13 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         killedJournal(dir, JOB_LINES);
         withTheJob(undefined);
 
+        // The step before it gives the id to name, apart from a job that still runs.
+        expect(await remove('--sweep-list', '--json')).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({
+          jobsUnanswered: [{ ...UNANSWERED, state: 'unread' }],
+          unreadJobs: [JOB],
+        });
+
         expect(await remove('--accept-unread-job', JOB, '--json')).toBe(0);
 
         expect(JSON.parse(stdout)).toMatchObject({ jobsSettled: [{ job: JOB }] });

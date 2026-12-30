@@ -2,7 +2,8 @@
  * What the removal of a run of `sandforge seed` or `sandforge sync` says of
  * the Bulk API jobs its file names that no line of it answers, once it read
  * each back by its id (`answerJobsInFlight`): a line per job, and the jobs
- * still unanswered under one `--json` key, `jobsUnanswered`.
+ * still unanswered under one `--json` key, `jobsUnanswered`, the ids of those
+ * the org could not be asked about under `unreadJobs` too.
  *
  * A job the run opened and never closed — the run killed as it uploaded —
  * stays `Open` on the org's side: it writes nothing unless it is closed, and
@@ -174,19 +175,33 @@ export interface JobSettled {
 
 /**
  * The jobs of a removal's `--json`: those still unanswered under
- * `jobsUnanswered`, and those this command settled under `jobsSettled`, as
- * a call it settled says `settled` and `by`; nothing when neither is.
+ * `jobsUnanswered`, the ids of those the org could not be asked about, which
+ * `--accept-unread-job` settles, under `unreadJobs`, as every removal and
+ * undo names them, and those this command settled under `jobsSettled`, as a
+ * call it settled says `settled` and `by`; nothing when none is.
+ *
+ * @param own - Of a Sync run, the jobs that deleted records of the target or
+ *   wrote them over, which the org could not be asked about either.
  */
-export function jobsJson(answered: readonly JobAnswered[]): {
+export function jobsJson(
+  answered: readonly JobAnswered[],
+  own: { readonly unreadJobs?: readonly string[] } = {},
+): {
   jobsUnanswered?: JobUnanswered[];
+  unreadJobs?: string[];
   jobsSettled?: JobSettled[];
 } {
   const left = jobsUnanswered(answered);
+  const unread = new Set([
+    ...left.flatMap(({ job, state }) => (state === 'unread' ? [job] : [])),
+    ...(own.unreadJobs ?? []),
+  ]);
   const settled = answered.flatMap(({ job, objectApiName, rows, at, settled: by }) =>
     by !== undefined ? [{ job, objectApiName, rows, at, by }] : [],
   );
   return {
     ...(left.length > 0 ? { jobsUnanswered: left } : {}),
+    ...(unread.size > 0 ? { unreadJobs: [...unread] } : {}),
     ...(settled.length > 0 ? { jobsSettled: settled } : {}),
   };
 }

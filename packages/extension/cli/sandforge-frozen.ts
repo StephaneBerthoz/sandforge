@@ -628,7 +628,9 @@ ${checkpointFirstHelp({
                          the calls of the other loads of the sas the step does
                          not read, each with its load ("otherLoadCalls"); and the
                          loads' Bulk API jobs by their ids, those no answer came for
-                         ("jobsUnanswered") and those the step settled
+                         ("jobsUnanswered"), of these the ids of those the org
+                         could not be asked about, which --accept-unread-job
+                         settles ("unreadJobs"), and those the step settled
                          ("jobsSettled"). A load says them too of the calls it left
   --draft                with rules: draft the rules file from the source org — a rule
                          for each field a load writes of the objects the selection's
@@ -3591,8 +3593,8 @@ export async function runFrozen(
    * The calls under `inFlightCall`, `otherCalls` and `unrecordedCalls`, as
    * `remove` said them; a call this step settled at your word, under
    * `inFlightCall` with `settled` and `by`, when it names no other; and the
-   * Bulk API jobs still unanswered under `jobsUnanswered`, those settled under
-   * `jobsSettled`.
+   * Bulk API jobs still unanswered under `jobsUnanswered`, those the word
+   * settles under `unreadJobs` too, and those settled under `jobsSettled`.
    */
   const callsJson = () => {
     const said = loadCalls

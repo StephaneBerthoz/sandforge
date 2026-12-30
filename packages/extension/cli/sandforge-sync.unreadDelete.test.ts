@@ -4,7 +4,15 @@
  * about that job: it names the job, and the word that settles it
  * (`--accept-unread-job`), as a rewind does.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -176,6 +184,30 @@ describe('sandforge-sync --remove, a job of the run the org cannot be asked abou
     });
     expect(told.json).not.toHaveProperty('unreadJobs');
     expect(org.all('Contact')).toHaveLength(2);
+  });
+
+  it('is named beside a job of the run that created records, which the org cannot be asked about either', async () => {
+    const created = fakeId('750', 3);
+    const at = new Date(Date.now() - 30 * 60_000).toISOString();
+    const sending = { object: 'Account', rows: 5, at };
+    appendFileSync(
+      join(dir, 'run-1.ndjson'),
+      [{ sending }, { sending: { ...sending, job: created } }]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(''),
+    );
+
+    const { exit, json } = await remove('--json');
+
+    expect(exit).toBe(3);
+    expect(json.jobsUnanswered).toMatchObject([{ job: created, state: 'unread' }]);
+    expect(json.unreadJobs).toEqual([created, JOB]);
+
+    // Both ids given back as they are named: nothing is left to wait for.
+    const words = (json.unreadJobs as string[]).flatMap((job) => ['--accept-unread-job', job]);
+    const told = await remove(...words, '--json');
+    expect(told).toMatchObject({ exit: 0, json: { result: { status: 'success' } } });
+    expect(told.json).not.toHaveProperty('unreadJobs');
   });
 
   it('is named by the preview too, with the word to give the removal', async () => {

@@ -141,6 +141,19 @@ describe('jobsUnanswered', () => {
     expect(jobsJson(answered).jobsUnanswered).toHaveLength(3);
   });
 
+  it('names under unreadJobs those a person’s word settles, beside the ones the run deleted or wrote over with', () => {
+    const answered = [
+      job({ state: 'running' }, false),
+      job({ state: 'unread', reason: 'INVALIDJOB' }, false),
+    ];
+    const OTHER = '750000000000009AAA';
+
+    expect(jobsJson(answered).unreadJobs).toEqual([JOB]);
+    expect(jobsJson(answered, { unreadJobs: [OTHER, JOB] }).unreadJobs).toEqual([JOB, OTHER]);
+    expect(jobsJson([], { unreadJobs: [OTHER] })).toEqual({ unreadJobs: [OTHER] });
+    expect(jobsJson([job({ state: 'running' }, false)], {})).not.toHaveProperty('unreadJobs');
+  });
+
   it('names under jobsSettled a job the person settled, apart from those still unanswered', () => {
     expect(
       jobsJson([{ ...job({ state: 'unread', reason: 'NOT_FOUND' }, true), settled: 'accepted' }]),
