@@ -1224,16 +1224,43 @@ const PARTS: readonly Said[] = [
       ],
       ["'lookup-filter': 'a lookup filter'", 'a lookup filter of the target', 'refusedByFilter'],
       [
-        "'the target, the owner being inactive there'",
+        "'inactive-owner': 'the owner being inactive there'",
         'the target, the owner being inactive there,',
         'refusedForOwner',
       ],
+      [
+        "'invalid-email': 'the email address being none it takes'",
+        'the target, the email address being none it takes,',
+        'refusedForEmail',
+      ],
+      // Several refused fields of the same rows.
+      [
+        '`${said} of the target`',
+        'a validation rule, a restricted picklist or a lookup filter of the target',
+        'refusedByRule',
+        'refusedByPicklist',
+        'refusedByFilter',
+      ],
+      [
+        "`the target, ${why.join(' and ')},`",
+        'the target, the owner being inactive there and the email address being none it takes,',
+        'refusedForOwner',
+        'refusedForEmail',
+      ],
+      [
+        '`${rules} or ${itself}`',
+        'a restricted picklist or a lookup filter of the target or the target, the email address ' +
+          'being none it takes,',
+        'refusedByPicklist',
+        'refusedByFilter',
+        'refusedForEmail',
+      ],
     ] as const
-  ).map(([source, refuser, key]): Said => [
+  ).map(([source, refuser, ...keys]): Said => [
     REFUSERS,
     source,
     `Writing 2 Task records again without the fields ${refuser} refused...`,
-    [key],
+    keys,
   ]),
   [
     REFUSERS,

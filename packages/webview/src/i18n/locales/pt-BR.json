@@ -862,6 +862,7 @@
         "refusedByPicklist": "por uma lista de opções restrita",
         "refusedByFilter": "por um filtro de pesquisa",
         "refusedForOwner": "por um proprietário inativo no destino",
+        "refusedForEmail": "por um endereço de e-mail que o destino não aceita",
         "otherForm": "ou com outra forma de um endereço ou número que não chega a ninguém",
         "sentOnTheirOwn": "{{number}} contatos de contas pessoais enviados separadamente, pois o destino não gravou nenhum com sua conta",
         "readById": "{{number}} lidos por ID, porque {{apiNames}} não pode ser gravado sem eles",

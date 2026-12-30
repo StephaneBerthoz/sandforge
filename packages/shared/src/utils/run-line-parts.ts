@@ -11,6 +11,39 @@
 
 import { partsIn, wording, type LineParts, type Wording } from './wordings.js';
 
+/** The rules of the target a field of a row may be refused by. */
+const BY_ITS_RULES = [
+  ['monitor.liveOps.part.refusedByRule', 'a validation rule'],
+  ['monitor.liveOps.part.refusedByPicklist', 'a restricted picklist'],
+  ['monitor.liveOps.part.refusedByFilter', 'a lookup filter'],
+] as const;
+/** What the target refuses a field for itself, by no rule of its own. */
+const FOR_ITSELF = [
+  ['monitor.liveOps.part.refusedForOwner', 'the owner being inactive there'],
+  ['monitor.liveOps.part.refusedForEmail', 'the email address being none it takes'],
+] as const;
+
+/** Every choice of some of `items`, in their order, none of them among it. */
+const choicesOf = <T>(items: readonly T[]): T[][] =>
+  items.reduce<T[][]>((made, item) => [...made, ...made.map((some) => [...some, item])], [[]]);
+
+/** What refused the fields of the same rows, one or several at once: a key for each. */
+function refusers(): Wording[] {
+  return choicesOf(BY_ITS_RULES).flatMap((rules) =>
+    choicesOf(FOR_ITSELF).flatMap((itself) => {
+      const keys = [...rules, ...itself].map(([key]) => key);
+      if (keys.length === 0) return [];
+      const named = rules.map(([, words]) => words);
+      const last = named.pop();
+      const byRules =
+        named.length > 0 ? `${named.join(', ')} or ${last} of the target` : `${last} of the target`;
+      const why = `the target, ${itself.map(([, words]) => words).join(' and ')},`;
+      const said = [...(last ? [byRules] : []), ...(itself.length > 0 ? [why] : [])];
+      return [wording(keys, `${said.join(' or ')} refused`)];
+    }),
+  );
+}
+
 const PARTS: readonly Wording[] = [
   // What a write came to.
   wording('monitor.liveOps.part.succeeded', '{{number}} succeeded'),
@@ -221,13 +254,7 @@ const PARTS: readonly Wording[] = [
   ),
 
   // What refused the fields rows are written again without.
-  wording('monitor.liveOps.part.refusedByRule', 'a validation rule of the target refused'),
-  wording('monitor.liveOps.part.refusedByPicklist', 'a restricted picklist of the target refused'),
-  wording('monitor.liveOps.part.refusedByFilter', 'a lookup filter of the target refused'),
-  wording(
-    'monitor.liveOps.part.refusedForOwner',
-    'the target, the owner being inactive there, refused',
-  ),
+  ...refusers(),
   wording(
     'monitor.liveOps.part.otherForm',
     'or with another form of an address or a number that reaches no one',

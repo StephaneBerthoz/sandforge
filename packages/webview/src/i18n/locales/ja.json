@@ -801,6 +801,7 @@
         "refusedByPicklist": "制限付き選択リストによる拒否",
         "refusedByFilter": "参照フィルターによる拒否",
         "refusedForOwner": "ターゲットで無効な所有者のため",
+        "refusedForEmail": "ターゲットが受け付けないメールアドレスのため",
         "otherForm": "または誰にも届かないアドレスや番号を別の形式にして",
         "sentOnTheirOwn": "ターゲットが取引先とともに書き込まなかったため単独で送信した個人取引先の取引先責任者 {{number}} 件",
         "readById": "{{apiNames}} の書き込みに必要なため ID で読み取り {{number}} 件",

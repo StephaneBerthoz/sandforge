@@ -862,6 +862,7 @@
         "refusedByPicklist": "by a restricted picklist",
         "refusedByFilter": "by a lookup filter",
         "refusedForOwner": "for an owner inactive in the target",
+        "refusedForEmail": "for an email address the target does not take",
         "otherForm": "or with another form of an address or a number that reaches no one",
         "sentOnTheirOwn": "{{number}} contacts of person accounts sent on their own, the target having written none with their account",
         "readById": "{{number}} read by id because {{apiNames}} cannot be written without them",
