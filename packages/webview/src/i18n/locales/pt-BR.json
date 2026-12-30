@@ -4588,6 +4588,8 @@
     "waiting": {
       "title": "Mascaramentos que pararam antes do fim",
       "intro": "Os registros que cada um deixou mantêm seus valores até que ele seja retomado. Mascarar outra coisa não muda nada neles.",
+      "onTitle": "Mascaramentos ainda em andamento",
+      "onIntro": "Os registros que cada um ainda não mascarou mantêm seus valores até lá.",
       "unread": "Não foi possível ler se algum mascaramento parou antes do fim e deixou registros com seus valores: {{error}}",
       "objectsNotKept": "Objetos não guardados",
       "filter": "Filtro: {{where}}",

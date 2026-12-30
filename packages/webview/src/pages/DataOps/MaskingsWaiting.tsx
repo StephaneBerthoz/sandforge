@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -300,6 +300,12 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
     !list.loading &&
     !maskings.some(({ id }) => id === givenUp);
   if (maskings.length === 0 && !isGivenUp && unread === null) return null;
+  // One that another window or terminal still writes has not stopped: under a title of its own.
+  const groups = [
+    maskings.filter((one) => !one.goesOn),
+    maskings.filter((one) => one.goesOn === true),
+  ].filter((group) => group.length > 0);
+  const onlyGoOn = groups.length === 1 && groups[0]?.[0]?.goesOn === true;
 
   const objectsOf = (one: MaskingWaiting): string =>
     one.objects.join(', ') || t('dataops.waiting.objectsNotKept');
@@ -311,10 +317,12 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
       data-testid="maskings-waiting"
     >
       <h3 id={headingId} className="text-xs font-semibold text-text-primary">
-        {t('dataops.waiting.title')}
+        {t(onlyGoOn ? 'dataops.waiting.onTitle' : 'dataops.waiting.title')}
       </h3>
       {maskings.length > 0 && (
-        <p className="text-xs text-text-secondary">{t('dataops.waiting.intro')}</p>
+        <p className="text-xs text-text-secondary">
+          {t(onlyGoOn ? 'dataops.waiting.onIntro' : 'dataops.waiting.intro')}
+        </p>
       )}
       {unread !== null && (
         <div className="flex flex-col items-start gap-2" data-testid="waiting-unread">
@@ -336,76 +344,88 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
           {t('dataops.waiting.givenUp')}
         </p>
       )}
-      <ul className="flex flex-col gap-2">
-        {maskings.map((one) => {
-          const why = whyNotResumed(one);
-          return (
-            <li
-              key={one.id}
-              className="flex flex-wrap items-start justify-between gap-2 border-t border-subtle pt-2 text-xs text-text-primary"
-              data-testid={`waiting-${one.id}`}
-            >
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-medium break-words">{objectsOf(one)}</span>
-                <span className="break-words" data-testid="waiting-filter">
-                  {one.where !== undefined
-                    ? t('dataops.waiting.filter', { where: one.where })
-                    : t(
-                        one.filterUnknown
-                          ? 'dataops.waiting.filterUnknown'
-                          : 'dataops.waiting.noFilter',
+      {groups.map((group, index) => (
+        <Fragment key={group[0]?.id}>
+          {index > 0 && (
+            <>
+              <h4 className="text-xs font-semibold text-text-primary">
+                {t('dataops.waiting.onTitle')}
+              </h4>
+              <p className="text-xs text-text-secondary">{t('dataops.waiting.onIntro')}</p>
+            </>
+          )}
+          <ul className="flex flex-col gap-2">
+            {group.map((one) => {
+              const why = whyNotResumed(one);
+              return (
+                <li
+                  key={one.id}
+                  className="flex flex-wrap items-start justify-between gap-2 border-t border-subtle pt-2 text-xs text-text-primary"
+                  data-testid={`waiting-${one.id}`}
+                >
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-medium break-words">{objectsOf(one)}</span>
+                    <span className="break-words" data-testid="waiting-filter">
+                      {one.where !== undefined
+                        ? t('dataops.waiting.filter', { where: one.where })
+                        : t(
+                            one.filterUnknown
+                              ? 'dataops.waiting.filterUnknown'
+                              : 'dataops.waiting.noFilter',
+                          )}
+                    </span>
+                    <span data-testid="waiting-left">
+                      {one.left === undefined
+                        ? t(
+                            counts.loading && isToCount(one)
+                              ? 'dataops.waiting.counting'
+                              : 'dataops.waiting.leftUnknown',
+                          )
+                        : t('dataops.waiting.left', {
+                            count: one.left,
+                            formatted: formatNumber(one.left),
+                          })}
+                    </span>
+                    <span className="text-text-secondary">
+                      {one.templateName !== undefined
+                        ? t('dataops.waiting.template', { name: one.templateName })
+                        : t('dataops.waiting.templateGone')}
+                      {stoppedWords(t, one)}
+                    </span>
+                    {why !== undefined && <span data-testid="waiting-why">{t(why)}</span>}
+                  </div>
+                  {!one.goesOn && (
+                    <div className="flex flex-wrap gap-2">
+                      {one.resume && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setAsked({ id: one.id, act: 'resume' })}
+                          aria-label={t('dataops.waiting.resumeOf', { objects: objectsOf(one) })}
+                          data-testid={`waiting-resume-${one.id}`}
+                        >
+                          {t('dataops.waiting.resume')}
+                        </Button>
                       )}
-                </span>
-                <span data-testid="waiting-left">
-                  {one.left === undefined
-                    ? t(
-                        counts.loading && isToCount(one)
-                          ? 'dataops.waiting.counting'
-                          : 'dataops.waiting.leftUnknown',
-                      )
-                    : t('dataops.waiting.left', {
-                        count: one.left,
-                        formatted: formatNumber(one.left),
-                      })}
-                </span>
-                <span className="text-text-secondary">
-                  {one.templateName !== undefined
-                    ? t('dataops.waiting.template', { name: one.templateName })
-                    : t('dataops.waiting.templateGone')}
-                  {stoppedWords(t, one)}
-                </span>
-                {why !== undefined && <span data-testid="waiting-why">{t(why)}</span>}
-              </div>
-              {!one.goesOn && (
-                <div className="flex flex-wrap gap-2">
-                  {one.resume && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setAsked({ id: one.id, act: 'resume' })}
-                      aria-label={t('dataops.waiting.resumeOf', { objects: objectsOf(one) })}
-                      data-testid={`waiting-resume-${one.id}`}
-                    >
-                      {t('dataops.waiting.resume')}
-                    </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setAsked({ id: one.id, act: 'abandon' })}
+                        aria-label={t('dataops.waiting.abandonOf', { objects: objectsOf(one) })}
+                        data-testid={`waiting-abandon-${one.id}`}
+                      >
+                        {t('dataops.waiting.abandon')}
+                      </Button>
+                    </div>
                   )}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setAsked({ id: one.id, act: 'abandon' })}
-                    aria-label={t('dataops.waiting.abandonOf', { objects: objectsOf(one) })}
-                    data-testid={`waiting-abandon-${one.id}`}
-                  >
-                    {t('dataops.waiting.abandon')}
-                  </Button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </Fragment>
+      ))}
       {chosen?.resume && asked?.act === 'resume' && (
         <ResumeOne
           key={chosen.id}

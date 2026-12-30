@@ -4588,6 +4588,8 @@
     "waiting": {
       "title": "Maskierungen, die vor dem Ende gestoppt haben",
       "intro": "Die Datensätze, die jede übrig ließ, behalten ihre Werte, bis sie fortgesetzt wird. Etwas anderes zu maskieren ändert daran nichts.",
+      "onTitle": "Maskierungen, die noch laufen",
+      "onIntro": "Die Datensätze, die jede noch nicht maskiert hat, behalten bis dahin ihre Werte.",
       "unread": "Ob eine Maskierung vor dem Ende gestoppt hat und Datensätze mit ihren Werten übrig ließ, konnte nicht gelesen werden: {{error}}",
       "objectsNotKept": "Objekte nicht festgehalten",
       "filter": "Gefiltert nach: {{where}}",

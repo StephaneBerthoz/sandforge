@@ -4588,6 +4588,8 @@
     "waiting": {
       "title": "Enmascaramientos que se detuvieron antes del final",
       "intro": "Los registros que dejó cada uno conservan sus valores hasta que se reanude. Enmascarar otra cosa no cambia nada en ellos.",
+      "onTitle": "Enmascaramientos aún en curso",
+      "onIntro": "Los registros que cada uno todavía no ha enmascarado conservan sus valores hasta entonces.",
       "unread": "No se pudo leer si algún enmascaramiento se detuvo antes del final y dejó registros con sus valores: {{error}}",
       "objectsNotKept": "Objetos no conservados",
       "filter": "Filtro: {{where}}",

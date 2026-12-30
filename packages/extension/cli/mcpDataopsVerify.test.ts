@@ -112,10 +112,13 @@ describe('the verification dataops_verify answers', () => {
       },
       { id: 'run-2', objects: ['Lead'], goesOn: true },
     ]);
-    const last = attested?.lines.at(-1);
-    expect(last).toContain('1 masking(s) of the org stopped before their end');
-    expect(last).toContain('run-1');
-    expect(last).not.toContain('run-2');
+    const [stopped, on] = attested?.lines.slice(-2) ?? [];
+    expect(stopped).toContain('1 masking(s) of the org stopped before their end');
+    expect(stopped).toContain('run-1');
+    expect(stopped).not.toContain('run-2');
+    expect(on).toContain('1 masking(s) of the org go on in another process');
+    expect(on).toContain('run run-2 (Lead, with a template deleted since, still going on)');
+    expect(on).not.toContain('run-1');
     expect(JSON.stringify(attested)).not.toContain('Example');
   });
 

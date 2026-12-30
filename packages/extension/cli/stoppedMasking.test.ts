@@ -195,15 +195,44 @@ describe('the maskings that wait, each with its lines', () => {
     );
   });
 
-  it('says, after a verification, that what those that stopped left keeps its values', () => {
+  const GOES_ON: MaskingWaiting = { ...WAITS, id: 'run-2', setId: 'set-2', goesOn: true };
+
+  it('says one another process still writes apart from those that wait, and never as stopped', () => {
+    expect(othersWaitingLines([GOES_ON, WAITS], { org: 'ORG' })).toEqual([
+      'Another masking of ORG stopped before its end, and waits:',
+      ...waitingLines([WAITS], { org: 'ORG' }),
+      'A masking of ORG goes on in another process:',
+      ...waitingLines([GOES_ON], { org: 'ORG' }),
+    ]);
+    const several = [GOES_ON, { ...GOES_ON, id: 'run-3', setId: 'set-3' }];
+    expect(othersWaitingLines(several, { org: 'ORG' })[0]).toBe(
+      '2 maskings of ORG go on in another process:',
+    );
+  });
+
+  it('leaves out the one its refusal said goes on, by its run or by its set, and calls no other what it named', () => {
+    expect(othersWaitingLines([GOES_ON], { org: 'ORG' }, ['run-2'])).toEqual([]);
+    expect(othersWaitingLines([GOES_ON], { org: 'ORG' }, ['set-2'])).toEqual([]);
+    expect(othersWaitingLines([WAITS], { org: 'ORG' }, ['run-1'])).toEqual([
+      'A masking of ORG stopped before its end, and waits:',
+      ...waitingLines([WAITS], { org: 'ORG' }),
+    ]);
+    const both = [WAITS, { ...WAITS, id: 'run-3' }];
+    expect(othersWaitingLines(both, { org: 'ORG' }, ['run-1', 'run-3'])[0]).toBe(
+      '2 maskings of ORG stopped before their end, and wait:',
+    );
+  });
+
+  it('says, after a verification, what those that stopped, and those that go on, leave with its values', () => {
     expect(leftBesideLines([], { org: 'ORG' })).toEqual([]);
-    expect(leftBesideLines([{ ...WAITS, goesOn: true }], { org: 'ORG' })).toEqual([]);
-    const lines = leftBesideLines([WAITS, { ...WAITS, id: 'run-2', goesOn: true }], { org: 'ORG' });
-    expect(lines[0]).toBe(
+    expect(leftBesideLines([WAITS, GOES_ON], { org: 'ORG' })).toEqual([
       'A masking of ORG stopped before its end, and what it left keeps its values, ' +
         'whatever is found here:',
-    );
-    expect(lines.slice(1)).toEqual(waitingLines([WAITS], { org: 'ORG' }));
+      ...waitingLines([WAITS], { org: 'ORG' }),
+      'A masking of ORG goes on in another process, and what it has not masked yet keeps its ' +
+        'values, whatever is found here:',
+      ...waitingLines([GOES_ON], { org: 'ORG' }),
+    ]);
     expect(leftBesideLines([WAITS, { ...WAITS, id: 'run-2' }], { org: 'ORG' })[0]).toMatch(
       /^2 maskings of ORG stopped before their end, and what they left keeps its values/,
     );

@@ -130,11 +130,12 @@ export function notGivenUp(
   said: { orgName: string; ways: WaitingWays; of: (one: KeptMasking) => MaskingWaiting },
 ): { code: string; message: string } {
   if ('several' in found) {
+    const on = found.several.some((one) => one.goesOn !== undefined);
     return {
       code: SEVERAL_MASKINGS_STOPPED,
       message:
-        `${found.several.length} maskings of this template stopped before their end on ` +
-        `${said.orgName}: ${maskingsInWords(found.several.map(said.of))}. Say which one to give ` +
+        `${found.several.length} maskings of this template stopped before their end` +
+        `${on ? ', or still go on,' : ''} on ${said.orgName}: ${maskingsInWords(found.several.map(said.of))}. Say which one to give ` +
         `up: ${said.ways.giveUp}. Nothing was given up.`,
     };
   }
@@ -553,7 +554,7 @@ function askedWithoutFilter(
   return sameObjects(named, objects) || sameObjects(named, others) ? {} : { objects: [...objects] };
 }
 
-/** One, in a sentence: its run, its objects, whether it has a filter, and what it left. */
+/** One, in a sentence: its run, its objects, whether it has a filter, what it left, and that it goes on. */
 function namedInWords(one: MaskingWaiting): string {
   const of = one.setId !== undefined ? `set ${one.setId}` : `run ${one.id}`;
   const held =
@@ -562,7 +563,9 @@ function namedInWords(one: MaskingWaiting): string {
       : one.filterUnknown
         ? ', whose filter was not kept'
         : '';
-  const left = one.left !== undefined ? `, ${one.left} record(s) left` : '';
+  const left =
+    (one.left !== undefined ? `, ${one.left} record(s) left` : '') +
+    (one.goesOn ? ', still going on' : '');
   return (
     `${of} (${one.objects.join(', ') || 'objects not kept'}${held}, with ` +
     `${one.templateName ?? 'a template deleted since'}${left})`

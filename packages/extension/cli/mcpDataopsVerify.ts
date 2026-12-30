@@ -38,14 +38,28 @@ function leftSaidOf(one: MaskingWaiting): MaskingLeftSaid {
   };
 }
 
-/** Those that stopped, in a line: their records keep their values, whatever the verification found. */
+/**
+ * Those that stopped, in a line, then those another process still writes:
+ * their records keep their values, whatever the verification found.
+ */
 function leftLines(waiting: readonly MaskingWaiting[]): string[] {
   const stopped = waiting.filter((one) => !one.goesOn);
-  if (stopped.length === 0) return [];
+  const on = waiting.filter((one) => one.goesOn);
   return [
-    `${stopped.length} masking(s) of the org stopped before their end, and what they left keeps ` +
-      `its values, whatever is found here: ${maskingsInWords(stopped)}. A person carries each on, ` +
-      `or gives it up: ${commandOf('dataops')} anonymize, with --resume or --abandon <its id>.`,
+    ...(stopped.length > 0
+      ? [
+          `${stopped.length} masking(s) of the org stopped before their end, and what they left ` +
+            `keeps its values, whatever is found here: ${maskingsInWords(stopped)}. A person ` +
+            `carries each on, or gives it up: ${commandOf('dataops')} anonymize, with --resume or ` +
+            '--abandon <its id>.',
+        ]
+      : []),
+    ...(on.length > 0
+      ? [
+          `${on.length} masking(s) of the org go on in another process, and what they have not ` +
+            `masked yet keeps its values, whatever is found here: ${maskingsInWords(on)}.`,
+        ]
+      : []),
   ];
 }
 

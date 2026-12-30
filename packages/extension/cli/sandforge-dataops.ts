@@ -155,6 +155,7 @@ import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
   giveUpQuestion,
+  namedToGiveUp,
   othersWaitingLines,
   recognizedSinceLines,
   resumedStoppedWhen,
@@ -399,8 +400,9 @@ most --max-requests requests, its connection among them (default: 1000; 8 at
 least, exit 2 below), and the attestation --out writes
 holds counts and names, never a value nor a record Id: the SHA-256 of its JSON
 is in its Markdown. After its verdict it lists the maskings of the org that
-stopped before their end (waiting under --json): what they left keeps its values,
-whatever was found, and changes no exit code. Exit codes of verify, and of a
+stopped before their end, and those another process still writes (waiting under
+--json, goesOn on the latter): what they left, or have not masked yet, keeps its
+values, whatever was found, and changes no exit code. Exit codes of verify, and of a
 --verify that ran: 0 no value left and every record read; 1 values left,
 records not read or not kept, a run that did not say all it left, or the
 verification refused (a backup no masking kept: only a run's own snapshot, or
@@ -2408,7 +2410,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     emit('abandon', refusedJson(refusalsAnswered(answer)));
     if (failed(answer)) {
       failOn(answer);
-      for (const line of othersWaitingLines(handler.waiting.saidOn(args.org), waitingOf)) log(line);
+      const waiting = handler.waiting.saidOn(args.org);
+      for (const line of othersWaitingLines(waiting, waitingOf, namedToGiveUp(found))) log(line);
     } else for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
     return;
   }
@@ -2612,11 +2615,15 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   /** Why a resume finds nothing to carry on, as its line and its dry run say it. */
   const notResumed = (): RunRefusal =>
     resumeRefusal((coverage.payload ?? {}) as CoveredLastRun, args);
+  /** The run of this line no resume carries on, which its refusal says. */
+  const { resumeRefusedRun } = coverage.payload ?? {};
+  const refusedRun = typeof resumeRefusedRun === 'string' ? [resumeRefusedRun] : [];
   /** The maskings of the org that wait, but for the one of this line, each with its lines. */
   const waitingBeside = (waiting = coverage.payload?.waiting): string[] =>
     othersWaitingLines(
       ((waiting ?? []) as MaskingWaiting[]).filter(({ id }) => id !== checkpoint?.id),
       waitingOf,
+      refusedRun,
     );
 
   /** In a dry run, what a run would be refused for its bound, once the plan is whole. */
@@ -2757,13 +2764,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   if (args.mode === 'resume' && !checkpoint) {
     const refused = notResumed();
     // Never to be resumed, what the store kept of the run is of no use.
-    const { resumeGone, resumeRefusedRun } = coverage.payload ?? {};
-    if (resumeGone === true) {
+    if (coverage.payload?.resumeGone === true) {
       await send('dataops:anonymize', { ...scope, abandon: true, abandonRun: resumeRefusedRun });
     }
     emit('resume', refusedJson([refused]));
     fail(refused.message);
-    for (const line of othersWaitingLines(handler.waiting.saidOn(args.org), waitingOf)) log(line);
+    for (const line of waitingBeside(handler.waiting.saidOn(args.org))) log(line);
     return;
   }
   /** A resume of a set of slices: its slices left, each backed up just before it is masked. */

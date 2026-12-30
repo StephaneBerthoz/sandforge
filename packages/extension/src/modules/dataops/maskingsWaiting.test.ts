@@ -349,6 +349,27 @@ describe('the masking a request gives up', () => {
     });
   });
 
+  it('names among several the one another process still writes as going on, never as stopped', () => {
+    const several = [{ id: 'run-2' }, { id: 'run-1', goesOn: 'run-1' }].map((one) => ({
+      ...one,
+      named: true,
+      orgId: 'UAT',
+      templateId: 'tpl-1',
+      objects: ['Contact'],
+    }));
+    const said = {
+      orgName: 'UAT',
+      ways: waitingWays('page', false),
+      of: waiting.said.bind(waiting),
+    };
+    expect(notGivenUp({ several }, {}, said).message).toBe(
+      '2 maskings of this template stopped before their end, or still go on, on UAT: run run-2 ' +
+        '(Contact, whose filter was not kept, with GDPR), run run-1 (Contact, whose filter was ' +
+        'not kept, with GDPR, still going on). Say which one to give up: Abandon, beside it on ' +
+        'this tab. Nothing was given up.',
+    );
+  });
+
   it('is none of another object or filter, and the refusal names those that wait', () => {
     const lead = { ...asked, objects: ['Lead'] };
     const found = waiting.toGiveUp(lead);

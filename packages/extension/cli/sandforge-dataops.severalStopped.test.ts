@@ -1,13 +1,15 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   utimesSync,
+  writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,7 +48,10 @@ const validateConnection = vi.hoisted(() => vi.fn());
 import { typedWord } from './invocation.js';
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
+import { openMasking } from '../src/test/openMasking.js';
 import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { main } from './sandforge-dataops';
 
 /*
@@ -225,6 +230,7 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
     const said = stdout + stderr;
     expect(said).toContain('2 maskings of this template stopped before their end on ORG');
     expect(said).toContain('Nothing was given up.');
+    expect(said).toContain('2 maskings of ORG stopped before their end, and wait:');
     const lines = said.split('\n').filter((line) => /--abandon \S+/.test(line));
     const ids = lines.flatMap((line) => /--abandon (cli-\S+)/.exec(line)?.[1] ?? []);
     expect(new Set(ids).size).toBe(2);
@@ -249,6 +255,67 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
     const said = stdout + stderr;
     expect(said).toContain('There is nothing to resume');
     expect(said).toContain('Another masking of ORG stopped before its end, and waits:');
+  });
+
+  describe('while a set of slices of the leads is masked in another terminal', () => {
+    /** Where the run of the other terminal noted itself. */
+    const note = join(storageWrittenDirOf(), '00D000000000001.ndjson');
+
+    /** Open the set of that run, which a process alive that is not this one writes. */
+    const goingOn = (): void => {
+      openMasking(fileConfigStore(join(store, 'snapshots.json')), store, {
+        orgId: 'ORG',
+        organizationId: '00D000000000001AAA',
+        objectApiName: 'Lead',
+        field: 'Email',
+        lastId: '00Q000000000001AAA',
+        lastActivityAt: new Date().toISOString(),
+      });
+      mkdirSync(storageWrittenDirOf(), { recursive: true });
+      writeFileSync(
+        note,
+        `${JSON.stringify({
+          at: new Date().toISOString(),
+          begunMB: 0,
+          run: 'set-1',
+          pid: process.ppid,
+          host: hostname(),
+          action: 'anonymize_execute',
+          side: 'terminal',
+        })}\n`,
+      );
+    };
+
+    afterEach(() => {
+      rmSync(note, { force: true });
+    });
+
+    it('refuses to give it up, and names it as no other, nor as one that stopped', async () => {
+      goingOn();
+
+      expect(await run('--abandon', 'set-1', '--yes')).toBe(1);
+
+      const said = stdout + stderr;
+      expect(said).toContain('Masking run set-1 is still going on');
+      expect(said).not.toContain('stopped before');
+      expect(said).not.toMatch(/another masking/i);
+    });
+
+    it('lists it apart from the one that waits, which alone has lines to end it', async () => {
+      await stopped(CONTACTS_A, FIRST_A.Id);
+      goingOn();
+
+      expect(await run('--abandon', 'nothing-here', '--yes')).toBe(1);
+
+      const said = stdout + stderr;
+      expect(said).toMatch(
+        /Another masking of ORG stopped before its end, and waits:\n {2}run \S+, stopped/,
+      );
+      expect(said).toMatch(
+        /A masking of ORG goes on in another process:\n {2}set set-1 goes on: Lead/,
+      );
+      expect(said).not.toContain('--abandon set-1');
+    });
   });
 
   it('ends the masking that stopped with a run of every record of its object, and says it', async () => {

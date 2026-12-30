@@ -4588,6 +4588,8 @@
     "waiting": {
       "title": "Masquages arrêtés avant la fin",
       "intro": "Les enregistrements que chacun a laissés gardent leurs valeurs jusqu’à sa reprise. Masquer autre chose n’y change rien.",
+      "onTitle": "Masquages encore en cours",
+      "onIntro": "Les enregistrements que chacun n’a pas encore masqués gardent leurs valeurs jusque-là.",
       "unread": "Impossible de lire si un masquage s’est arrêté avant la fin en laissant des enregistrements avec leurs valeurs : {{error}}",
       "objectsNotKept": "Objets non conservés",
       "filter": "Filtre : {{where}}",

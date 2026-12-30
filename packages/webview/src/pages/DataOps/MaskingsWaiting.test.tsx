@@ -403,10 +403,26 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(screen.queryAllByTestId(/^waiting-resume-/)).toHaveLength(0);
   });
 
-  it('offers neither on one that still writes', () => {
+  it('offers neither on one that still writes, which it never titles as stopped', () => {
     list = state({ maskings: [{ ...CONTACTS, resume: undefined, goesOn: true }] });
     render(panel());
     expect(screen.getByTestId('waiting-why')).toHaveTextContent('It still writes');
     expect(screen.queryByTestId('waiting-abandon-run-1')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Maskings still going on' })).toBeVisible();
+    expect(screen.queryByText('Maskings that stopped before their end')).toBeNull();
+  });
+
+  it('lists one that still writes after those that stopped, under a title of its own', () => {
+    list = state({
+      maskings: [{ ...LEADS, id: 'run-9', resume: undefined, goesOn: true }, CONTACTS],
+    });
+    render(panel());
+    const region = screen.getByRole('region', { name: 'Maskings that stopped before their end' });
+    const [stopped, on] = within(region).getAllByRole('list');
+    expect(within(stopped).getByTestId('waiting-run-1')).toBeVisible();
+    expect(within(stopped).queryByTestId('waiting-run-9')).toBeNull();
+    expect(within(on).getByTestId('waiting-run-9')).toBeVisible();
+    expect(within(region).getByRole('heading', { name: 'Maskings still going on' })).toBeVisible();
+    expect(region).toHaveTextContent('has not masked yet keep their values until it does');
   });
 });

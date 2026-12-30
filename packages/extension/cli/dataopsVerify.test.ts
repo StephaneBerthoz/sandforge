@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 
 import { FIELDS_NOT_RECORDED, type MaskingVerification } from '@sandforge/shared';
@@ -45,6 +45,8 @@ import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
 import { askedOfMasking } from '../src/modules/dataops/maskingLine.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
+import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { main, parseArgs } from './sandforge-dataops';
 import {
@@ -560,6 +562,45 @@ describe('sandforge dataops verify', () => {
     expect(said.waiting).toEqual([
       expect.objectContaining({ id: 'run-stopped', objects: ['Lead'], where: "LastName = 'A'" }),
     ]);
+  });
+
+  it('says on the screen the masking another process still writes, as its JSON does', async () => {
+    orgOf(contactsOf(2));
+    const snapshot = await maskAll();
+    openMasking(fileConfigStore(join(store, 'snapshots.json')), store, {
+      orgId: 'ORG',
+      organizationId: '00D000000000001AAA',
+      objectApiName: 'Lead',
+      field: 'Email',
+      lastId: '00Q000000000001AAA',
+      lastActivityAt: new Date().toISOString(),
+    });
+    mkdirSync(storageWrittenDirOf(), { recursive: true });
+    const note = join(storageWrittenDirOf(), '00D000000000001.ndjson');
+    writeFileSync(
+      note,
+      `${JSON.stringify({
+        at: new Date().toISOString(),
+        begunMB: 0,
+        run: 'set-1',
+        pid: process.ppid,
+        host: hostname(),
+        action: 'anonymize_execute',
+        side: 'terminal',
+      })}\n`,
+    );
+    try {
+      stdout = '';
+      expect(await run('verify', '--org', 'ORG', '--backup', snapshot)).toBeUndefined();
+
+      expect(stdout).toContain('No value left');
+      expect(stdout).toMatch(
+        /A masking of ORG goes on in another process, and what it has not masked yet keeps its values, whatever is found here:\n {2}set set-1 goes on: Lead/,
+      );
+      expect(stdout).not.toContain('stopped before');
+    } finally {
+      rmSync(note, { force: true });
+    }
   });
 
   it('refuses a backup no masking kept, and ends 1', async () => {

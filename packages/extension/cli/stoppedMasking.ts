@@ -12,7 +12,7 @@ import {
   type MaskingWaiting,
 } from '@sandforge/shared';
 
-import type { KeptMasking } from '../src/modules/dataops/maskingsWaiting.js';
+import type { KeptMasking, ToGiveUp } from '../src/modules/dataops/maskingsWaiting.js';
 import { NOTHING_TO_RESUME } from '../src/modules/dataops/resumeOffer.js';
 import { stoppedWhen } from '../src/modules/dataops/stoppedRun.js';
 import { setReached } from '../src/modules/dataops/slices/backupSet.js';
@@ -181,33 +181,80 @@ export function waitingLines(waiting: readonly MaskingWaiting[], of: WaitingOf):
   });
 }
 
-/** {@link waitingLines} under what they are; none when none waits. */
-export function othersWaitingLines(
-  waiting: readonly MaskingWaiting[] | undefined,
-  of: WaitingOf,
-): string[] {
-  if (waiting === undefined || waiting.length === 0) return [];
-  const one = waiting.length === 1;
+/** {@link waitingLines} of those that go on, under a title of their own; none when none does. */
+function goingOnLines(on: readonly MaskingWaiting[], of: WaitingOf, and = ''): string[] {
+  if (on.length === 0) return [];
+  const one = on.length === 1;
   return [
-    `${one ? 'Another masking' : `${waiting.length} other maskings`} of ${of.org} stopped before ` +
-      `${one ? 'its' : 'their'} end, and ${one ? 'waits' : 'wait'}:`,
-    ...waitingLines(waiting, of),
+    `${one ? 'A masking' : `${on.length} maskings`} of ${of.org} ${one ? 'goes' : 'go'} on in ` +
+      `another process${and}:`,
+    ...waitingLines(on, of),
   ];
 }
 
 /**
+ * {@link waitingLines} under what they are: those that stopped, then those
+ * another process still writes; none when there are none. Under one title, one
+ * that ran in another terminal was said to have stopped, and to wait.
+ *
+ * @param said - The maskings the line named, by their run or their set, which
+ *   what refused it says already: one that goes on is left out, and those that
+ *   stopped are not called others.
+ */
+export function othersWaitingLines(
+  waiting: readonly MaskingWaiting[] | undefined,
+  of: WaitingOf,
+  said: readonly string[] = [],
+): string[] {
+  const all = waiting ?? [];
+  const isSaid = ({ id, setId }: MaskingWaiting): boolean =>
+    said.includes(id) || (setId !== undefined && said.includes(setId));
+  const on = goingOnLines(
+    all.filter((one) => one.goesOn && !isSaid(one)),
+    of,
+  );
+  const stopped = all.filter((one) => !one.goesOn);
+  if (stopped.length === 0) return on;
+  const one = stopped.length === 1;
+  const others = !stopped.some(isSaid);
+  const what = one
+    ? `${others ? 'Another' : 'A'} masking`
+    : `${stopped.length}${others ? ' other' : ''} maskings`;
+  return [
+    `${what} of ${of.org} stopped before ${one ? 'its' : 'their'} end, and ` +
+      `${one ? 'waits' : 'wait'}:`,
+    ...waitingLines(stopped, of),
+    ...on,
+  ];
+}
+
+/** The maskings a giving up came to, by their runs and their sets: those its refusal says. */
+export function namedToGiveUp(found: ToGiveUp): string[] {
+  const named = 'given' in found ? [found.given] : 'several' in found ? found.several : [];
+  return named.flatMap(({ id, set }) => (set ? [id, set.setId] : [id]));
+}
+
+/**
  * {@link waitingLines} after a verification, which read the records of one
- * masking: what each that stopped left keeps its values, whatever it found.
+ * masking: what each that stopped left keeps its values, whatever it found,
+ * and so does what one that goes on has still to come to.
  */
 export function leftBesideLines(waiting: readonly MaskingWaiting[], of: WaitingOf): string[] {
+  const found = 'keeps its values, whatever is found here';
+  const on = goingOnLines(
+    waiting.filter((one) => one.goesOn),
+    of,
+    `, and what ${waiting.filter((one) => one.goesOn).length === 1 ? 'it has' : 'they have'} not ` +
+      `masked yet ${found}`,
+  );
   const stopped = waiting.filter((one) => !one.goesOn);
-  if (stopped.length === 0) return [];
+  if (stopped.length === 0) return on;
   const one = stopped.length === 1;
   return [
     `${one ? 'A masking' : `${stopped.length} maskings`} of ${of.org} stopped before ` +
-      `${one ? 'its' : 'their'} end, and what ${one ? 'it' : 'they'} left keeps its values, ` +
-      'whatever is found here:',
+      `${one ? 'its' : 'their'} end, and what ${one ? 'it' : 'they'} left ${found}:`,
     ...waitingLines(stopped, of),
+    ...on,
   ];
 }
 

@@ -1714,11 +1714,13 @@ until it is resumed.
   no longer be resumed -- its template's rules changed, its template was
   deleted, nothing kept of it says where it stopped, the backup its resume
   reads is no longer kept -- says why, and offers **Abandon** alone. One that another window or command line of this machine
-  masks now is said to go on, with neither: it is waited for, or stopped there,
-  and refused to whoever resumes it or gives it up meanwhile. Home shows them
+  masks now is listed apart, under **Maskings still going on**, with neither:
+  it is waited for, or stopped there, and refused to whoever resumes it or
+  gives it up meanwhile. Home shows them
   for every org. On the command line, the end of a run, its dry run, a
   `--resume` that finds nothing and `verify` list them, each with the line that
-  masks the rest and the line that gives it up (`waiting` in `--json`); the plan
+  masks the rest and the line that gives it up (`waiting` in `--json`), and apart
+  those that go on in another process (`goesOn`), with no line; the plan
   of an environment names those of its mask resource's store, and the MCP
   server's `dataops_verify` gives them without the text of their filter
 - **`--resume` takes the one its line names**: the same template, object and
@@ -2144,8 +2146,9 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
 ```
 
 - **The maskings that wait.** After its verdict, `verify` lists the maskings of
-  the org that stopped before their end (`waiting` in `--json`): what they left
-  keeps its values, whatever the verdict on this one. They change neither the
+  the org that stopped before their end (`waiting` in `--json`), then those
+  another process still writes (`goesOn` there): what they left, or have not
+  masked yet, keeps its values, whatever the verdict on this one. They change neither the
   verdict nor the exit code ([Several maskings may wait](#several-maskings-may-wait))
 - **`verify --backup <id>`** takes the snapshot a run printed, or its set of
   slices; `--out` writes the attestation, Markdown for a `.md` file, JSON for

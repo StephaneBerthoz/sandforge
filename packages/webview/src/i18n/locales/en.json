@@ -4588,6 +4588,8 @@
     "waiting": {
       "title": "Maskings that stopped before their end",
       "intro": "The records each of them left keep their values until it is resumed. Masking anything else changes nothing of them.",
+      "onTitle": "Maskings still going on",
+      "onIntro": "The records each of them has not masked yet keep their values until it does.",
       "unread": "Whether a masking stopped before its end, and left records with their values, could not be read: {{error}}",
       "objectsNotKept": "Objects not kept",
       "filter": "Filter: {{where}}",
