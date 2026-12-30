@@ -14,8 +14,12 @@
  * by its words in their order (`RunFullNames`), as is any name of a run in the
  * mode `standard`, which reads no text for the names of its other records.
  *
- * A link is another's words, which the run leaves as they are, and no name is
- * found in one: "www.martinez-plomberie.example", on the case of Ana Martinez.
+ * A run that anonymizes everything reads the names a text writes otherwise
+ * than by its letters, in the encoded words of an email, cut in two or run
+ * together (`textAsRead.ts`), and so are they read here. The first and the
+ * last name of someone side by side in a link are theirs too; the last name
+ * alone is another's, which the run leaves:
+ * "www.martinez-plomberie.example", on the case of Ana Martinez.
  *
  * Two other things are read apart, for someone to look at: the names whoever
  * wrote in gave, in the texts the run leaves them in, a person's now and then
@@ -40,6 +44,9 @@ import {
   wordsOfAFirstName,
   wordsOfALastName,
 } from '../dataops/runNames.js';
+import { isFullName } from '../dataops/namesInLinks.js';
+import { loginsIn } from '../dataops/namesRunTogether.js';
+import { readingsOf, wordsJoined } from '../dataops/textAsRead.js';
 import { linesReadIn, type NameFound } from '../dataops/textRedaction.js';
 import { linksOf, wordsOfLinks } from '../dataops/webAddresses.js';
 
@@ -97,16 +104,26 @@ export const isALastKey = (key: string): boolean => key.startsWith(LAST);
 /**
  * The keys of the names found in a text: a last name alone by the words that
  * stand there, "Lopez" of Ana Garcia Lopez. The first name beside it of
- * someone the run does not hold is no name of the run's.
+ * someone the run does not hold is no name of the run's, and two names run
+ * together are read apart ({@link PeopleOfTheRun.foundIn}).
  */
 const keysOf = (found: readonly NameFound[], text: string): string[] =>
-  found.flatMap(({ replacement, alone, last, beside, start, end }) => {
+  found.flatMap(({ replacement, alone, last, beside, together, start, end }) => {
+    if (together !== undefined) return [];
     if (alone !== undefined) return [aloneKey(alone)];
     if (last !== undefined) return [LAST + nameWordsOf(text.slice(start, end))];
     return !beside && replacement.startsWith(MARK)
       ? [replacement.slice(MARK.length).replaceAll(BETWEEN, ' ')]
       : [];
   });
+
+/** How a run read its texts for names, where not as each does by itself. */
+interface HowTextsAreRead {
+  /** What no name is looked for in: the links of a text; its addresses too for a caller that looks for them as such. */
+  apart?: Apart;
+  /** Whether every form a text writes a name in is read, its links among them: what a run that reads its texts for names does. */
+  everyForm?: boolean;
+}
 
 /** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
 export class PeopleOfTheRun {
@@ -124,19 +141,27 @@ export class PeopleOfTheRun {
   private readonly indexed = new Set<string>();
   private readonly keys = new Set<string>();
 
+  private readonly apart: Apart;
+  private readonly everyForm: boolean;
+
   /**
    * @param everything - Whether the run read its texts for the names of its other records.
    * @param most - The most people looked for as the run looks for them; those
    *   past it are looked for by their full name in its order alone.
-   * @param apart - What no name is looked for in: the links of a text; its
-   *   addresses too for a caller that looks for them as such.
    */
   constructor(
     private readonly everything: boolean,
     most = Infinity,
-    private readonly apart: Apart = linksOf,
+    { apart = linksOf, everyForm = everything }: HowTextsAreRead = {},
   ) {
     this.index = new RunNames(most);
+    this.apart = apart;
+    this.everyForm = everyForm;
+  }
+
+  /** The ways a text of the run reads: by its lines, as the run reads it, its markup saying nothing of a name. */
+  private readingsOf(text: string): string[] {
+    return this.everyForm ? readingsOf(text) : linesReadIn(text);
   }
 
   /** How many names whoever wrote in gave are looked for in the texts about their message alone. */
@@ -236,22 +261,43 @@ export class PeopleOfTheRun {
    */
   foundIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return this.inOrder.foundIn(text);
-    const rest = withoutThem(text, this.apart(text));
-    const found = this.inOrder.foundIn(rest);
+    const found = new Set<string>();
+    const take = (keys: Iterable<string>): void => {
+      for (const key of keys) found.add(key);
+    };
     const around = this.index.around(record);
-    // A rich text by its lines, as the run reads it: its markup says nothing of a name.
-    for (const lines of linesReadIn(text)) {
-      for (const key of keysOf(around.foundIn(lines, this.apart(lines)), lines)) found.add(key);
-    }
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
-    for (const key of own?.foundIn(rest) ?? []) found.add(key);
+    const takeInOrder = (words: string): void => {
+      take(this.inOrder.foundIn(words));
+      take(own?.foundIn(words) ?? []);
+    };
+    takeInOrder(withoutThem(text, this.apart(text)));
+    /** The two names of someone, side by side in words. */
+    const takeBoth = (words: string): void =>
+      take(keysOf(around.foundIn(words, []).filter(isFullName), words));
+    for (const lines of this.readingsOf(text)) {
+      const names = around.foundIn(lines, this.apart(lines));
+      take(keysOf(names, lines));
+      if (!this.everyForm) continue;
+      takeInOrder(withoutThem(lines, this.apart(lines)));
+      for (const { together } of names) if (together !== undefined) takeBoth(together);
+      for (const words of wordsJoined(lines)) {
+        takeInOrder(words);
+        takeBoth(words);
+      }
+      for (const { login } of loginsIn(lines, linksOf(lines))) {
+        const { together, last } = around.loginOf?.(login) ?? {};
+        if (together !== undefined) takeBoth(together);
+        else if (last !== undefined) found.add(LAST + last);
+      }
+    }
     return found;
   }
 
   /**
    * The names a text may hold, by their keys, where the words say something
    * else as well and the run leaves them (`RunNames.doubtsIn`), and those its
-   * links hold. None of a run that read no text for the names of its other
+   * links hold, a last name alone among them. None of a run that read no text for the names of its other
    * records: each full name is looked for there as it is written, whatever its
    * words say.
    *
@@ -259,7 +305,7 @@ export class PeopleOfTheRun {
    */
   doubtsIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return new Set();
-    const doubts = linesReadIn(text).flatMap((lines) =>
+    const doubts = this.readingsOf(text).flatMap((lines) =>
       keysOf(this.index.doubtsIn(lines, record, this.apart(lines)), lines),
     );
     const links = linksOf(text).map(([start, end]) => text.slice(start, end));
@@ -280,7 +326,7 @@ export class PeopleOfTheRun {
    */
   sendersApartIn(text: string, record: Row = {}): Set<string> {
     const apart = new Set<string>();
-    for (const lines of linesReadIn(text)) {
+    for (const lines of this.readingsOf(text)) {
       const held = this.senders.foundIn(lines);
       if (held.length === 0) continue;
       const looked = this.index.around(record).foundIn(lines, []);

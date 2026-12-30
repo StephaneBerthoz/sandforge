@@ -76,19 +76,20 @@ describe('PeopleOfTheRun', () => {
     expect(run.foundIn('<td>Rose</td><td>Waters</td>').size).toBe(0);
   });
 
-  it('finds no name in a link, which the run leaves as it is, and gives apart those a link holds', () => {
+  it('finds the two names of someone in a link, and gives apart a last name alone, which the run leaves', () => {
     const run = new PeopleOfTheRun(true);
     run.addPerson(CONTACT, 'Jörg', 'Lindqvist');
-    for (const [link, held] of [
-      ['www.lindqvist-plomberie.example', [lastKeyOf('Lindqvist')]],
-      ['https://social.example/in/j%C3%B6rg-lindqvist-4a1', [key('Jörg Lindqvist')]],
-      ['https://social.example/in/lindqvist.jorg?of=8', [key('Jörg Lindqvist')]],
-      ['https://social.example/%E0%A4%A', []],
-      ['https://shop.example/parcel/42', []],
+    const both = [key('Jörg Lindqvist')];
+    for (const [link, held, left] of [
+      ['www.lindqvist-plomberie.example', [lastKeyOf('Lindqvist')], []],
+      ['https://social.example/in/j%C3%B6rg-lindqvist-4a1', both, both],
+      ['https://social.example/in/lindqvist.jorg?of=8', both, both],
+      ['https://social.example/%E0%A4%A', [], []],
+      ['https://shop.example/parcel/42', [], []],
     ] as const) {
       const rich = `<p>Voir <a href="${link.startsWith('www') ? `https://${link}` : link}">ici</a></p>`;
       for (const text of [`Voir ${link}`, rich]) {
-        expect([...run.foundIn(text, CASE)], text).toEqual([]);
+        expect([...run.foundIn(text, CASE)], text).toEqual(left);
         expect([...run.doubtsIn(text, CASE)], text).toEqual(held);
       }
     }
@@ -99,6 +100,32 @@ describe('PeopleOfTheRun', () => {
     // Two links side by side name no one between them.
     const two = 'https://a.example/jorg https://lindqvist.example/';
     expect([...run.doubtsIn(two, { Id: CASE.Id })]).toEqual([]);
+  });
+
+  it('finds a name in every form a run that anonymizes everything reads one in', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Jörg', 'Lindqvist');
+    const both = [key('Jörg Lindqvist')];
+    for (const [text, held] of [
+      ['=?UTF-8?Q?J=C3=B6rg_Lindqvist?=', both],
+      ['<p>J&ouml;rg Lind&shy;qvist</p>', both],
+      ['Jörg Lind-\nqvist', both],
+      ['JorgLindqvist', both],
+      ['lindqvistjorg', both],
+      ['jorg_lindqvist', both],
+      ['login: jlindqvist', [lastKeyOf('Lindqvist')]],
+      ['https://git.example/jlindqvist', [lastKeyOf('Lindqvist')]],
+      ['jlindqvist', []],
+      ['Lindqvistson', []],
+    ] as const) {
+      expect([...run.foundIn(text, { Id: '500000000000002AAA' })], text).toEqual(held);
+    }
+    // The rules someone wrote read none of them, nor does what verifies them.
+    const byRules = new PeopleOfTheRun(true, Infinity, { everyForm: false });
+    byRules.addPerson(CONTACT, 'Jörg', 'Lindqvist');
+    for (const text of ['Jörg Lind\u00adqvist', 'JorgLindqvist', 'login: jlindqvist']) {
+      expect([...byRules.foundIn(text)], text).toEqual([]);
+    }
   });
 
   it('reads a link as any other words in a run of the mode standard', () => {

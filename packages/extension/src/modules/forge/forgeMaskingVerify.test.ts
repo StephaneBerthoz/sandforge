@@ -1451,18 +1451,14 @@ describe('verifyCloneMasking', () => {
       });
     });
 
-    it('counts no name within a link the run leaves, and lists it to read again', async () => {
+    it('counts no last name alone within a link, which the run leaves, and lists it to read again', async () => {
       const again = [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [pair.target] }];
-      for (const text of [
-        'Site : www.martinez-plomberie.example',
-        'https://social.example/in/jeanne-martinez',
-      ]) {
-        expect(await verified(text, text), text).toEqual({
-          elsewhere: [],
-          toReadAgain: again,
-          verdict: 'clean',
-        });
-      }
+      const text = 'Site : www.martinez-plomberie.example';
+      expect(await verified(text, text)).toEqual({
+        elsewhere: [],
+        toReadAgain: again,
+        verdict: 'clean',
+      });
       const beside = 'Mme Martinez, www.martinez-plomberie.example';
       expect(await verify(beside, beside)).toEqual(left);
       expect(await verified(beside, 'Mme Lane, www.martinez-plomberie.example')).toEqual({
@@ -1470,6 +1466,30 @@ describe('verifyCloneMasking', () => {
         toReadAgain: again,
         verdict: 'clean',
       });
+    });
+
+    it.each([
+      ['in a link', 'https://social.example/in/jeanne-martinez'],
+      ['escaped in a link', 'https://crm.example/?name=Jeanne%20Martinez&n=2'],
+      ['in the encoded words of an email', 'De : =?UTF-8?Q?Jeanne_Martinez?='],
+      ['cut in two', 'Vu avec Jeanne Marti\u00adnez'],
+      ['run together', 'Fichier JeanneMartinez reçu'],
+      ['joined by an underscore', 'CV_Jeanne_Martinez.pdf'],
+      ['in a login', 'Compte bloqué, login : jmartinez'],
+    ])('counts the name of someone else left %s, which the run writes over', async (_how, text) => {
+      expect(await verified(text, text)).toMatchObject({ elsewhere: left, verdict: 'left' });
+      const written = text
+        .replace(/jeanne/i, 'Avery')
+        .replace(/jmartinez/, 'alane')
+        .replace(/marti\u00ad?nez/i, 'Lane');
+      expect(await verified(text, written)).toEqual({
+        elsewhere: [],
+        toReadAgain: undefined,
+        verdict: 'clean',
+      });
+      // A run of the mode standard reads none of them, and is asked for none.
+      const standard = await verified(text, text, { mode: 'standard' });
+      expect(standard).toEqual({ elsewhere: [], toReadAgain: undefined, verdict: 'clean' });
     });
 
     it('counts a last name left beside one the run wrote over another', async () => {

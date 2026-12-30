@@ -99,6 +99,7 @@ import { feedNotFollowed, feedOf } from './maskingFeed.js';
 import { countFeedLeft, countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { withPlainSeparators, wordsOf } from './textRedaction.js';
+import { readingsOf } from './textAsRead.js';
 import { linksOf } from './webAddresses.js';
 import type { MaskedAndRead, TiedLook } from './tiedRecordsHeld.js';
 import type { WordsAsWritten } from './wordsAsWritten.js';
@@ -373,11 +374,14 @@ export interface VerifyOptions {
    */
   alreadyFictional?: (rule: MaskingRuleKept, kept: unknown) => boolean;
   /**
-   * Whether the links of a field's text were left as they were by its rule (a
-   * redaction, the default): the full name of the record within one is for
-   * someone to read again, and no value the masking missed.
+   * Whether what wrote the texts read every form one writes a name or an
+   * address in (`textAsRead.ts`), its links among them: a clone that
+   * anonymizes everything. None given, a masking of the recognized personal
+   * fields did, and one of rules someone wrote did not: the full name of the
+   * record within a link its redaction left is for someone to read again, and
+   * no value the masking missed.
    */
-  leavesLinks?: (rule: MaskingRuleKept) => boolean;
+  readsEveryForm?: boolean;
   /**
    * Told the encrypted fields of an object the user reads masked, before its
    * records are read: what they answer is a mask, and no text to look in.
@@ -524,35 +528,51 @@ function needlesOf(
   return needles;
 }
 
+/** Whether a text holds one of some addresses, in lower case. */
+const holdsAnAddress = (text: string, addresses: ReadonlySet<string>): boolean =>
+  Array.from(text.matchAll(EMAILS_IN_TEXT)).some(([address]) =>
+    addresses.has(address.replace(/\.+$/, '').toLowerCase()),
+  );
+
+/** Whether a text holds one of some numbers, by their last digits. */
+const holdsANumber = (text: string, numbers: ReadonlySet<string>): boolean =>
+  Array.from(text.matchAll(NUMBERS_IN_TEXT)).some(([number]) => {
+    const digits = phoneDigits(number);
+    return (
+      digits.length >= SUBJECT_PHONE_MATCH_DIGITS &&
+      numbers.has(digits.slice(-SUBJECT_PHONE_MATCH_DIGITS))
+    );
+  });
+
+/** How the links of a text, and what it writes otherwise than by its letters, are read. */
+interface HowItIsRead {
+  /** Whether its rule left its links as they were: the name in one is told apart. */
+  leavesLinks: boolean;
+  /**
+   * Whether every form of an address and of a number is ({@link readingsOf}).
+   * The name in a link is then left to those who look for the people of the
+   * run, which counts it.
+   */
+  everyForm: boolean;
+}
+
 /** What of a record's kept values a text holds, if any, and whether its links alone hold its name. */
 function foundIn(
   text: string,
   needles: Needles,
-  leavesLinks: boolean,
+  { leavesLinks, everyForm }: HowItIsRead,
 ): { found: MaskingFoundAs[]; inALink: boolean } {
   const found: MaskingFoundAs[] = [];
-  if (needles.emails.size > 0) {
-    for (const match of text.matchAll(EMAILS_IN_TEXT)) {
-      if (needles.emails.has(match[0].replace(/\.+$/, '').toLowerCase())) {
-        found.push('email');
-        break;
-      }
-    }
+  const isContactSought = needles.emails.size > 0 || needles.phones.size > 0;
+  const texts = everyForm && isContactSought ? [text, ...readingsOf(text, needles.emails)] : [text];
+  if (needles.emails.size > 0 && texts.some((read) => holdsAnAddress(read, needles.emails))) {
+    found.push('email');
   }
-  if (needles.phones.size > 0) {
-    for (const match of text.matchAll(NUMBERS_IN_TEXT)) {
-      const digits = phoneDigits(match[0]);
-      if (
-        digits.length >= SUBJECT_PHONE_MATCH_DIGITS &&
-        needles.phones.has(digits.slice(-SUBJECT_PHONE_MATCH_DIGITS))
-      ) {
-        found.push('phone');
-        break;
-      }
-    }
+  if (needles.phones.size > 0 && texts.some((read) => holdsANumber(read, needles.phones))) {
+    found.push('phone');
   }
   if (!needles.name) return { found, inALink: false };
-  const links = leavesLinks ? linksOf(text) : [];
+  const links = leavesLinks || everyForm ? linksOf(text) : [];
   let inALink = false;
   for (const { index } of needles.name.in(withPlainSeparators(text))) {
     inALink = links.some(([start, end]) => start <= index && index < end);
@@ -561,7 +581,7 @@ function foundIn(
       break;
     }
   }
-  return { found, inALink };
+  return { found, inALink: inALink && !everyForm };
 }
 
 /** One object as it is counted while it is read. */
@@ -604,7 +624,9 @@ export async function verifyMasking(
   const maxRequests = options.maxRequests ?? VERIFY_MAX_REQUESTS;
   const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
   const writesItSo = options.asItsRuleWrites ?? asItsRuleWrites;
-  const leavesLinks = options.leavesLinks ?? (({ method }) => method === 'redact');
+  const isOfAClone = toVerify.from === 'clone';
+  const everyForm =
+    options.readsEveryForm ?? (!isOfAClone && toVerify.template?.id === AUTO_PERSONAL_TEMPLATE_ID);
   let calls = 0;
   let stoppedAtBound = false;
   const requests = (): number => options.sent?.() ?? calls;
@@ -671,6 +693,7 @@ export async function verifyMasking(
               .filter((r) => r.objectApiName.toLowerCase() === object.toLowerCase())
               .map((r) => r.fieldApiName),
           (object, id) => others?.masked(object, id),
+          everyForm,
         );
 
   // The people first: what each is named now tells a name left from one the masking wrote.
@@ -981,7 +1004,10 @@ export async function verifyMasking(
             const rule = tally.fields.has(field.name)
               ? masked.find(({ name }) => name === field.name)?.rule
               : undefined;
-            const { found, inALink } = foundIn(value, needles, !!rule && leavesLinks(rule));
+            const { found, inALink } = foundIn(value, needles, {
+              leavesLinks: !isOfAClone && rule?.method === 'redact',
+              everyForm,
+            });
             // The full name of a person of the masking, or the first name of
             // one the record is about.
             const looked =
@@ -1053,7 +1079,7 @@ export async function verifyMasking(
           query: counted,
           room: () => maxRequests - requests(),
           lookupsOf: (described) => people?.lookupsOf(described) ?? [],
-          held: heldInTied(tookAway, people),
+          held: heldInTied(tookAway, people, everyForm),
           idsShown,
           ...(options.signal ? { signal: options.signal } : {}),
         })
@@ -1158,12 +1184,16 @@ export async function verifyMasking(
  * away: an address or a number of any of them, and the name of one, as their
  * own texts are read for it.
  */
-function heldInTied(tookAway: Needles, people: KeptPeople | undefined): TiedLook['held'] {
+function heldInTied(
+  tookAway: Needles,
+  people: KeptPeople | undefined,
+  everyForm: boolean,
+): TiedLook['held'] {
   const written = new Map<unknown, ReadonlySet<string>>();
   return (row, field, described) => {
     const text = valueOf(row, field);
     if (typeof text !== 'string' || text === '') return { found: [], doubt: false };
-    const { found } = foundIn(text, tookAway, false);
+    const { found } = foundIn(text, tookAway, { leavesLinks: false, everyForm });
     let someoneWrites = written.get(described);
     if (!someoneWrites) written.set(described, (someoneWrites = fieldsSomeoneWrites(described)));
     // A field nobody writes gives the name the record it points at holds now.

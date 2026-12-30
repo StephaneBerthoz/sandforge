@@ -11,7 +11,7 @@
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { partsOfAMessage } from './mimeBodies.js';
 import { underscoredIn, wordsJoinedIn } from './namesInLinks.js';
-import { linesReadIn } from './textRedaction.js';
+import { EMAIL_IN_TEXT, linesReadIn } from './textRedaction.js';
 import { linksOf } from './webAddresses.js';
 import { joinedRead } from './wordsCut.js';
 
@@ -48,10 +48,15 @@ export function asItReads(text: string): string {
   return readings.length === 0 ? text : [text, ...readings].join(PARTED);
 }
 
-/** The words of the links of a text and of what an underscore joins, each by itself: "in lindqvist astrid". */
+/**
+ * The words of the links of a text and of what an underscore joins, each by
+ * itself: "in lindqvist astrid". Those of an address are its own, looked for
+ * as one.
+ */
 export function wordsJoined(text: string): string[] {
   const words: string[] = [];
-  wordsJoinedIn(text, [...linksOf(text), ...underscoredIn(text)], (said) => {
+  const read = text.replace(EMAIL_IN_TEXT, (address) => '|'.repeat(address.length));
+  wordsJoinedIn(read, [...linksOf(read), ...underscoredIn(read)], (said) => {
     words.push(said);
     return [];
   });

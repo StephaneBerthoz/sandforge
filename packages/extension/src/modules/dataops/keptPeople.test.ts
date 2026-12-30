@@ -173,6 +173,20 @@ describe('KeptPeople.heldIn', () => {
     expect(held.heldIn('Martinez, www.example.com', { Id: CONTACT })).toBe(true);
   });
 
+  it('reads the full name a link holds where the masking read it there, and no last name alone', () => {
+    const held = new KeptPeople(undefined, true);
+    held.takeFrom('Contact', { Id: CONTACT, FirstName: 'Jeanne', LastName: 'Martinez' }, NAMES);
+    for (const [text, isLeft] of [
+      ['https://www.example.com/in/jeanne-martinez', true],
+      ['https://www.example.com/?of=Jeanne%20Martinez', true],
+      ['JeanneMartinez', true],
+      ['Site : www.martinez-plomberie.example', false],
+      ['JEANNE.MARTINEZ@corp-sample.test', false],
+    ] as const) {
+      expect(held.heldIn(text, { Id: CONTACT }), text).toBe(isLeft);
+    }
+  });
+
   it('looks past its bound for a first and a last name in that order alone', () => {
     const held = new KeptPeople(1);
     held.takeFrom('Contact', { Id: CONTACT, FirstName: 'Paul', LastName: 'Okafor' }, NAMES);

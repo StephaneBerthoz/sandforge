@@ -75,11 +75,12 @@ export class CompaniesOfTheRun {
         (kept, { masked }) => (masked ? kept.split(masked).join(' ') : kept),
         text,
       );
-      return companies.filter((company) => namesCompany(rest, company));
+      return companies.filter((company) => namesCompany(rest, company, true));
     };
     const named = left();
     if (named.length === 0) return false;
-    if (held === undefined || named.some((company) => namesCompany(held, company))) return true;
+    if (held === undefined || named.some((company) => namesCompany(held, company, true)))
+      return true;
     return companies.every(({ masked }) => masked) || (() => left().length > 0);
   }
 }

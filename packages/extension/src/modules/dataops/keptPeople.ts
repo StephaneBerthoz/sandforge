@@ -115,10 +115,14 @@ export class KeptPeople {
   /** The objects whose records are people it holds the names of, in lower case. */
   private readonly persons = new Set<string>();
 
-  /** @param most - The most people looked for so; those past it, by their first and last name in that order. */
-  constructor(most: number = RUN_NAMES_MOST) {
+  /**
+   * @param most - The most people looked for so; those past it, by their first and last name in that order.
+   * @param everyForm - Whether the masking read every form a text writes a
+   *   name in, its links among them, and is verified so.
+   */
+  constructor(most: number = RUN_NAMES_MOST, everyForm = false) {
     // An address kept is looked for as one, and a link is another's words.
-    this.people = new PeopleOfTheRun(true, most, linksAndAddressesOf);
+    this.people = new PeopleOfTheRun(true, most, { apart: linksAndAddressesOf, everyForm });
   }
 
   /** Whether it holds no one. */
@@ -297,14 +301,16 @@ export class KeptPeople {
  *
  * @param rulesOf - The fields the masking's rules name on an object.
  * @param named - Told each record whose first and last name it anonymized.
+ * @param everyForm - As {@link KeptPeople} takes it.
  */
 export async function keptPeople(
   kept: KeptValues,
   parts: ReadonlyArray<{ objectApiName: string; snapshotId: string }>,
   rulesOf: (objectApiName: string) => readonly string[],
   named?: (objectApiName: string, id: string) => void,
+  everyForm = false,
 ): Promise<KeptPeople> {
-  const people = new KeptPeople();
+  const people = new KeptPeople(RUN_NAMES_MOST, everyForm);
   for (const part of parts) {
     const ruled = rulesOf(part.objectApiName);
     const batches = await kept(part.snapshotId, part.objectApiName, KEPT_BATCH);

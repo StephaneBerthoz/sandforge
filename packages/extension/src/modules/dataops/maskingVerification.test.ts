@@ -1,3 +1,4 @@
+import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 import { describe, it, expect } from 'vitest';
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
@@ -770,6 +771,46 @@ describe('verifyMasking', () => {
       left,
     );
     expect((await verified('https://social.example/in/someone-else')).toReadAgain).toBeUndefined();
+  });
+
+  it('counts what a text writes otherwise than by its letters, of a masking of the recognized fields alone', async () => {
+    const kept: BackupRecord[] = [
+      { ...KEPT[0]!, Description: 'x' },
+      { ...KEPT[1]!, Email: 'zq7@corp-sample.test', Description: 'x' },
+    ];
+    const verified = async (Description: string, id = AUTO_PERSONAL_TEMPLATE_ID) => {
+      const rows = maskedRows();
+      rows[ID_2]!.Description = Description;
+      const org = orgOf(rows, { 'run-1-snapshot': kept });
+      const rules = [
+        ...RULES,
+        { objectApiName: 'Contact', fieldApiName: 'Description', method: 'redact', config: {} },
+      ];
+      const masking = { ...snapshotOf(kept, rules), template: { id, name: 'Any' } };
+      const { objects, verdict } = await verifyMasking(org, masking, OPTIONS);
+      return { as: objects[0]!.elsewhere.map((found) => found.as), verdict };
+    };
+    for (const [text, as] of [
+      ['https://crm.example/?email=zq7%40corp-sample.test', 'email'],
+      ['<p>zq7&#64;corp-sample.test</p>', 'email'],
+      ['Contact : zq7 (at) corp-sample.test', 'email'],
+      ['zq7 at corp-sample.test', 'email'],
+      ['Tel. 415&nbsp;555&nbsp;0199', 'phone'],
+      ['https://social.example/in/paul-okafor', 'name'],
+      [`De : =?UTF-8?B?${Buffer.from('Paul Okafor').toString('base64')}?=`, 'name'],
+      ['PaulOkafor', 'name'],
+    ] as const) {
+      expect(await verified(text), text).toEqual({ as: [as], verdict: 'left' });
+      // Rules someone wrote read none of them, and write what they wrote.
+      expect(await verified(text, 'tpl-by-hand'), text).toEqual({ as: [], verdict: 'clean' });
+    }
+    for (const text of [
+      'https://crm.example/?email=robin.hale%40example.invalid',
+      'https://social.example/in/robin-hale',
+      'arrive (at) noon, 3 @ 5 EUR',
+    ]) {
+      expect(await verified(text), text).toEqual({ as: [], verdict: 'clean' });
+    }
   });
 
   it('lists to read again a last name that may be the one written over another in the same text', async () => {

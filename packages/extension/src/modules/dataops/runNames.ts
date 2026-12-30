@@ -112,6 +112,7 @@ import {
   withPlainSeparators,
   REDACTED_VALUE_TOKEN,
   type KnownValue,
+  type LoginHeld,
   type NamedInText,
   type NameFound,
   type NamesAround,
@@ -967,23 +968,25 @@ export class RunNames {
 
   /**
    * What a login made of the names of someone it holds becomes, "zquorvath"
-   * or "zelmirande.quorvath" run together; undefined for any other.
+   * or "zelmirandequorvath", and whose it is; undefined for any other.
    *
    * @param login - Its letters, as the text writes them.
    * @param about - As {@link foundIn} takes it.
    */
-  loginOf(login: string, about: ReadonlySet<string> = new Set()): string | undefined {
+  loginOf(login: string, about: ReadonlySet<string> = new Set()): LoginHeld | undefined {
     const word = folded(login);
     if (((this.everywhere.begins.get(word) ?? 0) & TOGETHER) !== 0) {
       const both = togetherIn(this.everywhere, word, login, about);
-      if (both) return both.replacement;
+      if (both) return both;
     }
     const theirs = [...about].flatMap((id) => this.lasts.of(id));
     for (const name of namesOfALogin(word)) {
       const held =
         theirs.find(({ last }) => last.replaceAll(' ', '') === name.last) ??
         this.lasts.named(name.last);
-      if (held && !held.titled) return loginWritten(login, name, held.written, held.initials);
+      if (!held || held.titled) continue;
+      const replacement = loginWritten(login, name, held.written, held.initials);
+      return { replacement, last: held.last };
     }
     return undefined;
   }

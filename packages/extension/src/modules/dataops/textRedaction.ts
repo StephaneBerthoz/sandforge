@@ -219,7 +219,16 @@ export interface NamesAround {
    * What a login becomes where it is made of the names of someone the run
    * copies, "zquorvath"; undefined for any other.
    */
-  loginOf?: (login: string) => string | undefined;
+  loginOf?: (login: string) => LoginHeld | undefined;
+}
+
+/** A login made of the names of someone: what it becomes, and whose it is. */
+export interface LoginHeld {
+  replacement: string;
+  /** Of the last name with an initial, "zquorvath", its words, folded. */
+  last?: string;
+  /** Of the two names run together, as {@link NameFound.together} gives them. */
+  together?: string;
 }
 
 /** What redact needs besides the text. */
@@ -1519,7 +1528,7 @@ function changesIn(
   }
   if (known.forms.login || (known.encoded && links.length > 0)) {
     for (const { start, end, login } of loginsIn(text, links)) {
-      const written = ownLogin(login, known.together) ?? known.names?.loginOf?.(login);
+      const written = ownLogin(login, known.together) ?? known.names?.loginOf?.(login)?.replacement;
       if (written !== undefined) add(start, end - start, 1, written);
     }
   }

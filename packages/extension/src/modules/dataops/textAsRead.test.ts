@@ -65,5 +65,8 @@ describe('wordsJoined', () => {
     expect(
       wordsJoined('Voir https://x.example/in/zelie-quorvath et cv_zelie_quorvath, demain'),
     ).toEqual(['https://x example/in/zelie quorvath', 'cv zelie quorvath']);
+    expect(wordsJoined('https://x.example/?to=zelie.quorvath@acme.example&n=2')).toEqual([
+      `https://x example/?to=${'|'.repeat(27)}&n=2`,
+    ]);
   });
 });

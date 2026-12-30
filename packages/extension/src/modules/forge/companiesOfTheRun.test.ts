@@ -33,6 +33,8 @@ describe('CompaniesOfTheRun', () => {
     ['LUMIERE FICTIVE SAS a signé', true],
     ['Lumiere Fictive a signé', true],
     ['Lumiere Fictive S.A.S.U. a signé', true],
+    ['Soci&eacute;t&eacute; Lumi&egrave;re Fictive SAS', true],
+    ['=?UTF-8?Q?Lumiere_Fictive_SAS?=', true],
     ['une lumiere fictive', false],
     ['Lumiere Fictivement', false],
     ['https://files.example/Lumiere-Fictive/42', false],

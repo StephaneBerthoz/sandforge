@@ -22,6 +22,7 @@ import type { MaskingPeopleNotRead } from '@sandforge/shared';
 import { PeopleOfTheCopies, type PeopleOfTheCopiesRead } from '../forge/peopleOfTheCopies.js';
 import { KeptPeople } from './keptPeople.js';
 import type { PointingField } from './peoplePointedAt.js';
+import { RUN_NAMES_MOST } from './runNames.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -44,7 +45,8 @@ export function pointingFieldsOf(described: unknown): PointingField[] {
 
 /** The people a masking left as they are: see the module's comment. */
 export class PeopleAMaskingLeft {
-  private readonly names = new KeptPeople();
+  /** Of a masking of the recognized personal fields alone, which reads every form of a name. */
+  private readonly names = new KeptPeople(RUN_NAMES_MOST, true);
 
   private readonly people: PeopleOfTheCopies;
 
