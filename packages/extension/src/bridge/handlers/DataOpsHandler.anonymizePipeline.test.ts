@@ -444,7 +444,7 @@ describe('DataOpsHandler.anonymizeForPipeline', () => {
 
       await expect(mask({ templateId: 'tpl-deleted' })).rejects.toMatchObject({
         code: PIPELINE_MASKING_REFUSAL.templateMissing,
-        message: expect.stringContaining('tpl-deleted: it was deleted on the DataOps page'),
+        message: expect.stringContaining('tpl-deleted: deleted since, or for DataOps alone.'),
       });
       expect(getJsforceConnection).not.toHaveBeenCalled();
 

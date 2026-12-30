@@ -4891,7 +4891,7 @@
       "seedTemplateInvalid": "このステップの Seed テンプレートはもう有効ではありません。Seed ページで開いて保存し直してください。",
       "seedTemplateUsesAi": "この Seed テンプレートには AI ルールがあり、実行のたびに誰も見ていないまま項目名を Anthropic に送信します。Seed ページでそれらの項目に Faker ルールを設定してください。",
       "anonymizeNeedsTemplate": "このステップがマスクに使うマスキングテンプレートを選択してください。",
-      "anonymizeTemplateMissing": "このステップのマスキングテンプレートはもう保存されていません。別のテンプレートを選択してください。",
+      "anonymizeTemplateMissing": "このステップが指定する ID には、パイプラインで使えるマスキングテンプレートがありません。その後削除されたか、DataOps 専用のものです。別のテンプレートを選択してください。",
       "anonymizeFilterNeedsObject": "条件は 1 つのオブジェクトの行を絞り込みます。オブジェクトを選択するか、条件を削除してください。",
       "checkpointRefusedOnProduction": "SandForge は本番組織のチェックポイントを作成しません。Sandbox、スクラッチ組織、Developer Edition を選択してください。",
       "checkpointNeedsObjects": "保存するオブジェクトの API 参照名を入力するか、ユーザーが作業するすべてのオブジェクトを保存してください。",

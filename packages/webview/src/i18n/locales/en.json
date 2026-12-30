@@ -5533,7 +5533,7 @@
       "seedTemplateInvalid": "The Seed template this step seeds with no longer validates: open it on the Seed page and save it again.",
       "seedTemplateUsesAi": "This Seed template has AI rules, which send field names to Anthropic on each run with nobody there to see it: give those fields Faker rules on the Seed page.",
       "anonymizeNeedsTemplate": "Choose the masking template this step masks with.",
-      "anonymizeTemplateMissing": "The masking template this step masks with is no longer saved: choose another.",
+      "anonymizeTemplateMissing": "No masking template a pipeline can use is under the id this step names: deleted since, or for DataOps alone. Choose another.",
       "anonymizeFilterNeedsObject": "A condition filters the rows of one object: choose the object, or remove the condition.",
       "checkpointRefusedOnProduction": "SandForge takes no checkpoint of a production org: choose a sandbox, a scratch org or a Developer Edition.",
       "checkpointNeedsObjects": "List the API names of the objects to take, or take everything people work in.",

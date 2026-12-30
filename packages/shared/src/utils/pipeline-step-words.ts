@@ -709,11 +709,11 @@ const STEP_WORDINGS: readonly Wording[] = [
   wording(
     ['stepWords.at', 'automation.runnability.anonymizeTemplateMissing'],
     STEP +
-      ': No masking template is shipped or saved under {{id}}: it was deleted on the DataOps page. Choose another',
+      ': No masking template a pipeline can use is under {{id}}: deleted since, or for DataOps alone. Choose another',
   ),
   wording(
     'automation.runnability.anonymizeTemplateMissing',
-    'No masking template is shipped or saved under {{id}}: it was deleted on the DataOps page. Choose another',
+    'No masking template a pipeline can use is under {{id}}: deleted since, or for DataOps alone. Choose another',
   ),
   wording(
     'stepWords.mask.notOne',

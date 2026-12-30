@@ -400,7 +400,13 @@ describe('the Anonymize step', () => {
 
   it.each([
     [{ orgId: 'org-dev' }, 'names no masking template'],
-    [{ orgId: 'org-dev', templateId: 'tpl-gone' }, 'No masking template is shipped or saved'],
+    [{ orgId: 'org-dev', templateId: 'tpl-gone' }, 'a pipeline can use is under tpl-gone'],
+    // Shipped, and never deleted: DataOps alone masks with it.
+    [
+      { orgId: 'org-dev', templateId: 'tpl-auto-personal' },
+      'No masking template a pipeline can use is under tpl-auto-personal: deleted since, or for ' +
+        'DataOps alone. Choose another.',
+    ],
     [{ ...MASK, where: "Title = 'X'" }, 'filters the rows of one object'],
     [{ ...MASK, orgId: 'org-prod' }, 'a pipeline never masks one'],
     [{ ...MASK, orgId: 'org-uat' }, 'put an Approval step before it'],

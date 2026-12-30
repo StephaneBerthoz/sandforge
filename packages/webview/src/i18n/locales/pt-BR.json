@@ -5533,7 +5533,7 @@
       "seedTemplateInvalid": "O modelo de Seed desta etapa não é mais válido: abra-o na página Seed e salve-o de novo.",
       "seedTemplateUsesAi": "Este modelo de Seed tem regras de IA, que enviam nomes de campos à Anthropic a cada execução sem ninguém para ver: dê a esses campos regras Faker na página Seed.",
       "anonymizeNeedsTemplate": "Escolha o modelo de mascaramento com o qual esta etapa mascara.",
-      "anonymizeTemplateMissing": "O modelo de mascaramento desta etapa não está mais salvo: escolha outro.",
+      "anonymizeTemplateMissing": "Nenhum modelo de mascaramento que um pipeline possa usar tem o identificador que esta etapa indica: foi excluído depois ou é só do DataOps. Escolha outro.",
       "anonymizeFilterNeedsObject": "Uma condição filtra as linhas de um único objeto: escolha o objeto, ou remova a condição.",
       "checkpointRefusedOnProduction": "O SandForge não cria ponto de verificação de uma org de produção: escolha uma sandbox, uma scratch org ou uma Developer Edition.",
       "checkpointNeedsObjects": "Informe os nomes de API dos objetos a guardar, ou guarde tudo aquilo em que as pessoas trabalham.",

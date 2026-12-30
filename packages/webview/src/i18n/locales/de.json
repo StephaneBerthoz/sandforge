@@ -5533,7 +5533,7 @@
       "seedTemplateInvalid": "Die Seed-Vorlage dieses Schritts ist nicht mehr gültig: Öffnen Sie sie auf der Seed-Seite und speichern Sie sie erneut.",
       "seedTemplateUsesAi": "Diese Seed-Vorlage hat KI-Regeln, die bei jedem Lauf Feldnamen an Anthropic senden, ohne dass jemand es sieht: Geben Sie diesen Feldern auf der Seed-Seite Faker-Regeln.",
       "anonymizeNeedsTemplate": "Wählen Sie die Maskierungsvorlage, mit der dieser Schritt maskiert.",
-      "anonymizeTemplateMissing": "Die Maskierungsvorlage dieses Schritts ist nicht mehr gespeichert: Wählen Sie eine andere.",
+      "anonymizeTemplateMissing": "Unter der ID, die dieser Schritt nennt, gibt es keine Maskierungsvorlage, die eine Pipeline verwenden kann: Sie wurde inzwischen gelöscht oder ist DataOps vorbehalten. Wählen Sie eine andere.",
       "anonymizeFilterNeedsObject": "Eine Bedingung filtert die Zeilen eines einzigen Objekts: Wählen Sie das Objekt, oder entfernen Sie die Bedingung.",
       "checkpointRefusedOnProduction": "SandForge erstellt keinen Prüfpunkt einer Produktions-Org: Wählen Sie eine Sandbox, eine Scratch-Org oder eine Developer Edition.",
       "checkpointNeedsObjects": "Geben Sie die API-Namen der zu sichernden Objekte an, oder sichern Sie alles, womit gearbeitet wird.",

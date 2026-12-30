@@ -52,6 +52,19 @@ describe('what a step of a pipeline says', () => {
     ]);
   });
 
+  it('reads the template a masking step cannot use, deleted or for DataOps alone', () => {
+    expect(
+      said(
+        'Anonymize step "Mask": No masking template a pipeline can use is under ' +
+          'tpl-auto-personal: deleted since, or for DataOps alone. Choose another. Nothing was ' +
+          'masked.',
+      ),
+    ).toEqual([
+      'stepWords.at+automation.runnability.anonymizeTemplateMissing',
+      'stepWords.nothingMasked',
+    ]);
+  });
+
   it("keeps an org's own words", () => {
     expect(said('INVALID_SESSION_ID: Session expired or invalid')).toEqual([
       'INVALID_SESSION_ID: Session expired or invalid',

@@ -158,7 +158,7 @@ export const PIPELINE_MASKING_REFUSAL = {
   filterNeedsObject: 'MASKING_FILTER_NEEDS_OBJECT',
   /** The object or the condition is not one the page's request takes. */
   invalid: 'INVALID_PAYLOAD',
-  /** No template is shipped or saved under the id: the page's code. */
+  /** No template a pipeline masks with is under the id, the automatic one's included: the page's code. */
   templateMissing: 'TEMPLATE_NOT_FOUND',
   /** A field the template names is not one the org shows the user SandForge connects as. */
   fieldsUnseen: 'MASKING_FIELDS_UNSEEN',
@@ -209,7 +209,7 @@ export function pipelineMaskingTierRefusal(
  * page is read, with a snapshot always: refused, before the org is read, for
  * retries, a condition with no object, an object or a condition the page's
  * request would not take, or a template neither shipped nor saved.
- * @param exists - Whether a template is shipped or saved under an id
+ * @param exists - Whether a template a pipeline masks with is under an id
  */
 export function pipelineMaskingAsked(
   request: Pick<
@@ -263,8 +263,8 @@ export function pipelineMaskingAsked(
     return {
       refusal: pipelineMaskingRefusal(
         PIPELINE_MASKING_REFUSAL.templateMissing,
-        `No masking template is shipped or saved under ${parsed.data.templateId}: it was ` +
-          'deleted on the DataOps page. Choose another. Nothing was masked.',
+        `No masking template a pipeline can use is under ${parsed.data.templateId}: deleted ` +
+          'since, or for DataOps alone. Choose another. Nothing was masked.',
       ),
     };
   }

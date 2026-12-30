@@ -5533,7 +5533,7 @@
       "seedTemplateInvalid": "La plantilla de Seed de este paso ya no es válida: ábrala en la página Seed y guárdela de nuevo.",
       "seedTemplateUsesAi": "Esta plantilla de Seed tiene reglas de IA, que envían nombres de campos a Anthropic en cada ejecución sin nadie que lo vea: dé a esos campos reglas Faker en la página Seed.",
       "anonymizeNeedsTemplate": "Elija la plantilla de enmascaramiento con la que este paso enmascara.",
-      "anonymizeTemplateMissing": "La plantilla de enmascaramiento de este paso ya no está guardada: elija otra.",
+      "anonymizeTemplateMissing": "Ninguna plantilla de enmascaramiento que un pipeline pueda usar tiene el identificador que nombra este paso: se eliminó después o es solo para DataOps. Elija otra.",
       "anonymizeFilterNeedsObject": "Una condición filtra las filas de un solo objeto: elija el objeto, o quite la condición.",
       "checkpointRefusedOnProduction": "SandForge no crea ningún punto de control de una org de producción: elija un sandbox, una scratch org o una Developer Edition.",
       "checkpointNeedsObjects": "Indique los nombres API de los objetos que guardar, o guarde todo aquello con lo que se trabaja.",
