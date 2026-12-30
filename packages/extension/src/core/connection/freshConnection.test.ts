@@ -1,10 +1,9 @@
 import { EventEmitter } from 'node:events';
-import type { ClientRequest } from 'node:http';
 import type { Socket } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { ORG_HOST } from '../../test/companyProxy.js';
 import { holdsBehindAnInspectingProxy } from '../../test/inspectedConnections.js';
-import { holdsNoEarlierAnswer, onceItLeaves } from './freshConnection.js';
+import { holdsNoEarlierAnswer, onceItLeaves, type CallMade } from './freshConnection.js';
 import { proxiedConnection } from './proxiedConnection.js';
 
 describe('a connection of the panel', () => {
@@ -54,7 +53,7 @@ describe('when a call leaves', () => {
     const request = Object.assign(new EventEmitter(), { protocol });
     const given = Object.assign(new EventEmitter(), socket);
     const leaves = vi.fn();
-    onceItLeaves(request as unknown as ClientRequest, leaves);
+    onceItLeaves(request as unknown as CallMade, leaves);
     request.emit('socket', given);
     return [undefined, ...events].map((event) => {
       if (event !== undefined) given.emit(event);

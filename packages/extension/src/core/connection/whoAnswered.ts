@@ -27,7 +27,6 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe } from 'node:diagnostics_channel';
-import type { ClientRequest } from 'node:http';
 import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 import type { TLSSocket } from 'node:tls';
@@ -42,7 +41,7 @@ import {
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
-import { holdsNoEarlierAnswer, onceItLeaves } from './freshConnection.js';
+import { holdsNoEarlierAnswer, onceItLeaves, type CallMade } from './freshConnection.js';
 import { goesAgainUnsent, goesTwice, sendingAgain } from './sentAgain.js';
 
 type Transport = Connection['_transport'];
@@ -111,7 +110,7 @@ function hearAnswers(): void {
     const call = calls.getStore();
     if (call === undefined) return;
     call.left ??= false;
-    onceItLeaves((message as { request: ClientRequest }).request, () => {
+    onceItLeaves((message as { request: CallMade }).request, () => {
       call.left = true;
     });
   });
