@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { Connection } from 'jsforce';
-import type { ExtensionToWebViewType, PayloadOf } from '@sandforge/shared';
+import type { ConnectionTold, ExtensionToWebViewType, PayloadOf } from '@sandforge/shared';
 import {
   guardTierOf,
   isDevelopmentOrg,
@@ -48,6 +48,7 @@ import { validatePayload } from '../validatePayload.js';
 import {
   PRODUCTION_GUARD_MISSING,
   buildResponse,
+  connectionToldOf,
   sendHandlerError,
   type DomainHandler,
   type HandlerDeps,
@@ -145,15 +146,28 @@ const RECOVERY_TYPES = new Set([
 
 /** A refusal or a failure, by the code the page translates, and the step it is of. */
 class Refused extends Error {
+  /** @param threw - What it was refused for, when a connection failed: the page words that one. */
   constructor(
     readonly code: RecoveryErrorCode,
     message: string,
     readonly retryable = false,
     readonly step?: RecoveryStepId,
+    readonly threw?: unknown,
   ) {
     super(message);
     this.name = 'Refused';
   }
+}
+
+/**
+ * What the page words the connection that failed by, `threw` being its error,
+ * or one made of a call that found no way to the org: "not connected:
+ * reconnect it" sent the person to a reconnection the same certificate, proxy
+ * or network failed.
+ */
+function connectionTold(threw: unknown): ConnectionTold {
+  const told = connectionToldOf(threw);
+  return told.code === undefined ? { ...connectionToldOf(orgNotReachedOf(threw)), ...told } : told;
 }
 
 /**
@@ -1164,6 +1178,7 @@ export class RecoveryHandler implements DomainHandler {
           : `${orgName} was not reached. ${why.said} ${why.fix} Nothing was read or written.`,
         true,
         step,
+        err,
       );
     }
     const guarded = await m.guardUsersOrg(conn, { orgName, registered });
@@ -1174,6 +1189,7 @@ export class RecoveryHandler implements DomainHandler {
         refusal.message,
         refusal.code === 'ORG_UNTYPED',
         step,
+        refusal.threw,
       );
     }
     return {
@@ -1216,13 +1232,18 @@ export class RecoveryHandler implements DomainHandler {
     return new Error(extractErrorMessage(err).replaceAll(file, basename(file)));
   }
 
-  /** Answer `msg` on the domain's error channel, by the code the page translates. */
+  /**
+   * Answer `msg` on the domain's error channel, by the code the page
+   * translates: a connection's own, when one failed.
+   */
   private fail(msg: InboundRequest, err: unknown, step?: RecoveryStepId): void {
     const refused =
-      err instanceof Refused ? err : new Refused('FAILED', extractErrorMessage(err), true, step);
+      err instanceof Refused
+        ? err
+        : new Refused('FAILED', extractErrorMessage(err), true, step, err);
     const message = refused.message.trim() === '' ? refused.code : refused.message;
     const at = refused.step ?? step;
-    // Its words alone: a connection error's own fields are no part of what the page reads.
+    const { code = refused.code, ...told } = connectionTold(refused.threw);
     sendHandlerError(
       this.deps,
       msg.type,
@@ -1230,9 +1251,9 @@ export class RecoveryHandler implements DomainHandler {
       msg,
       new Error(message.slice(0, MESSAGE_MAX)),
       {
-        code: refused.code,
+        code,
         retryable: refused.retryable,
-        ...(at !== undefined ? { extraPayload: { step: at } } : {}),
+        extraPayload: { ...told, ...(at !== undefined ? { step: at } : {}) },
       },
     );
   }

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
+import { panelWordingOf } from '../utils/error-hints.js';
 import {
+  CONNECTION_ERROR_CODES,
   RECOVERY_MARKABLE_STEPS,
   RECOVERY_PREPARATION_IDS,
   RECOVERY_REASONS,
@@ -400,6 +402,19 @@ describe('what the page asks of the audits', () => {
 });
 
 describe('recoveryErrorPayloadSchema', () => {
+  it('takes a connection that failed under its own code, with what the page words it by', () => {
+    expect(
+      refusalsOf(recoveryErrorPayloadSchema, {
+        code: 'CERTIFICATE_NOT_TRUSTED',
+        message: 'CERTIFICATE_NOT_TRUSTED: "UAT" was not reached.',
+        retryable: true,
+        orgId: 'entry-uat',
+        connection: { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+      }),
+    ).toEqual([]);
+    expect(CONNECTION_ERROR_CODES.filter((code) => panelWordingOf(code) === undefined)).toEqual([]);
+  });
+
   it('names an error by its code, which the page translates', () => {
     expect(
       refusalsOf(recoveryErrorPayloadSchema, {

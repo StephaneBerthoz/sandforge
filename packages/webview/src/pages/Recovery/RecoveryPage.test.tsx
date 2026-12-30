@@ -6,6 +6,7 @@ import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 import {
   fakeHost,
   productionOrg,
@@ -164,6 +165,14 @@ describe('RecoveryPage', () => {
     expect(error).not.toHaveTextContent('The org UAT is not connected');
     fireEvent.click(screen.getByTestId('recovery-status-error-retry'));
     expect(host.current?.sent('recovery:status')).toHaveLength(2);
+  });
+
+  it('says of an org a certificate kept it from what to do about it, not to reconnect it', () => {
+    useOrgStore.setState({ orgs: [uatOrg()], selectedOrgId: 'org-uat' });
+    render(<RecoveryPage />);
+    act(() => host.current?.fail('recovery:status', CERTIFICATE_REFUSED));
+
+    expect(screen.getByTestId('recovery-status-error')).toHaveTextContent(CERTIFICATE_REFUSED_SAID);
   });
 
   it('speaks the language of the panel', async () => {

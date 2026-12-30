@@ -595,7 +595,8 @@ export type RecoveryUsersList = z.infer<typeof recoveryUsersListSchema>;
  * not a sandbox, scratch org or Developer Edition — refused before anything is
  * read —, an org that changed between a simulation and its run, a handoff
  * note to open again that is no longer on this machine, a stop, a file the
- * disk did not take, said by `why` and `path`, or a failure.
+ * disk did not take, said by `why` and `path`, or a failure. A connection
+ * that failed goes under its own code: see {@link CONNECTION_ERROR_CODES}.
  */
 export const RECOVERY_ERROR_CODES = [
   'INVALID_PAYLOAD',
@@ -612,12 +613,36 @@ export const RECOVERY_ERROR_CODES = [
 export type RecoveryErrorCode = (typeof RECOVERY_ERROR_CODES)[number];
 
 /**
+ * The codes of a connection that failed, which every page words the same way
+ * (`panelWordingOf`): the network, a proxy, a certificate or Salesforce, which
+ * no reconnection sets right, and a session or a scratch org that ended.
+ */
+export const CONNECTION_ERROR_CODES = [
+  'ORG_AUTH_EXPIRED',
+  'ORG_TEMPORARILY_UNREACHABLE',
+  'ORG_NOT_REACHED',
+  'ORG_UNAVAILABLE',
+  'ORG_ADDRESS_EMPTY',
+  'ORG_ANSWERED_PAGE',
+  'SCRATCH_ORG_EXPIRED',
+  'PROXY_REFUSED',
+  'PROXY_NOT_REACHED',
+  'PROXY_ADDRESS_UNREADABLE',
+  'PROXY_NOT_TLS',
+  'CERTIFICATE_NOT_TRUSTED',
+  'CERTIFICATE_EXPIRED',
+  'CERTIFICATE_WRONG_NAME',
+  'TLS_FAILED',
+] as const;
+
+/**
  * `recovery:error`: the code, the English for the log, the step it is of,
  * when one, with `SAVE_REFUSED` why the disk refused which file, by its name
- * alone, and with `INVALID_PAYLOAD` where the request broke which rule.
+ * alone, with `INVALID_PAYLOAD` where the request broke which rule, and of a
+ * connection that failed what the page words it by ({@link ConnectionTold}).
  */
 export const recoveryErrorPayloadSchema = z.strictObject({
-  code: z.enum(RECOVERY_ERROR_CODES),
+  code: z.enum([...RECOVERY_ERROR_CODES, ...CONNECTION_ERROR_CODES]),
   message: z.string().min(1).max(4_000),
   retryable: z.boolean(),
   step: z.enum(RECOVERY_STEP_IDS).optional(),
@@ -627,6 +652,17 @@ export const recoveryErrorPayloadSchema = z.strictObject({
     .array(z.strictObject({ path: z.string().max(1_000), message: z.string().max(4_000) }))
     .max(3)
     .optional(),
+  orgId: z.string().min(1).optional(),
+  connection: z
+    .strictObject({
+      org: z.string().optional(),
+      proxy: z.string().optional(),
+      why: z.string().optional(),
+      status: z.number().int().optional(),
+    })
+    .optional(),
+  said: z.string().max(4_000).optional(),
+  sessionEnded: z.literal(true).optional(),
 });
 
 export type RecoveryErrorPayload = z.infer<typeof recoveryErrorPayloadSchema>;

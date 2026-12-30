@@ -42,6 +42,7 @@ import {
 
 import { refusedByProxy } from '../../core/common/orgNotReached.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -1082,6 +1083,68 @@ describe('RecoveryHandler — the audits and the note', () => {
       `UAT was not reached. ${refused.said} ${refused.fix} Nothing was read or written.`,
     );
     expect(await ask(new Error('ORG_AUTH_EXPIRED: the session ended'))).toContain('reconnect it');
+  });
+
+  it('answers a proxy that refused the connection, or the first call of it, under its own code', async () => {
+    const told = async (failure: Error, connected = false): Promise<unknown> => {
+      if (connected) {
+        const { conn } = connectionTo(usersTestOrg(acmeSetup()));
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          ...conn,
+          query: () => Promise.reject(failure),
+        } as unknown as Connection);
+      } else {
+        vi.mocked(getJsforceConnection).mockRejectedValue(failure);
+      }
+      const deps = depsOf();
+      await handlerOf(deps).handle(
+        request('recovery:audit', {
+          orgId: 'entry-uat',
+          asked: { deliverability: true, schedules: false, endpoints: false },
+          save: false,
+        }),
+      );
+      return errorOf(deps);
+    };
+    const refused = refusedByProxy(403, 'acme.my.salesforce.com', undefined);
+    const proxy = { code: 'PROXY_REFUSED', connection: { status: 403 }, retryable: true };
+
+    expect(await told(new Error('Connection failed', { cause: refused }))).toMatchObject(proxy);
+    expect(await told(refused, true)).toMatchObject(proxy);
+  });
+
+  it('answers a connection that failed under its own code, with what the page words it by', async () => {
+    const certificate = new OrgConnectionError(
+      'CERTIFICATE_NOT_TRUSTED',
+      'entry-uat',
+      '"UAT" was not reached.',
+      undefined,
+      { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+    );
+    vi.mocked(getJsforceConnection).mockRejectedValue(certificate);
+    const deps = depsOf();
+    const handler = handlerOf(deps);
+    const ask = {
+      orgId: 'entry-uat',
+      asked: { deliverability: true, schedules: false, endpoints: false },
+      save: false,
+    };
+    await handler.handle(request('recovery:audit', ask));
+    expect(errorOf(deps)).toMatchObject({
+      code: 'CERTIFICATE_NOT_TRUSTED',
+      connection: { org: 'UAT', why: 'SELF_SIGNED_CERT_IN_CHAIN' },
+      orgId: 'entry-uat',
+      retryable: true,
+    });
+
+    vi.mocked(getJsforceConnection).mockRejectedValue(
+      new OrgConnectionError('ORG_AUTH_EXPIRED', 'entry-uat', 'expired', undefined, {
+        org: 'UAT',
+      }),
+    );
+    await handler.handle(request('recovery:audit', ask));
+    // Its Reconnect is offered on that org.
+    expect(errorOf(deps)).toMatchObject({ code: 'ORG_AUTH_EXPIRED', sessionEnded: true });
   });
 
   it('refuses an org it cannot reach as not connected, retryable', async () => {

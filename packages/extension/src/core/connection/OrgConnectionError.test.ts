@@ -1,5 +1,6 @@
+import { CONNECTION_ERROR_CODES } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { OrgConnectionError } from './OrgConnectionError';
+import { OrgConnectionError, type OrgConnectionErrorCode } from './OrgConnectionError';
 import { sendHandlerError } from '../../bridge/handlers/HandlerTypes';
 
 describe('OrgConnectionError', () => {
@@ -10,6 +11,27 @@ describe('OrgConnectionError', () => {
     expect(err.code).toBe('ORG_AUTH_EXPIRED');
     expect(err.orgId).toBe('org-1');
     expect(err).toBeInstanceOf(Error);
+  });
+
+  it('has no code a page that answers under it does not know', () => {
+    const codes: Record<OrgConnectionErrorCode, true> = {
+      ORG_AUTH_EXPIRED: true,
+      ORG_TEMPORARILY_UNREACHABLE: true,
+      ORG_NOT_REACHED: true,
+      ORG_UNAVAILABLE: true,
+      ORG_ADDRESS_EMPTY: true,
+      ORG_ANSWERED_PAGE: true,
+      SCRATCH_ORG_EXPIRED: true,
+      PROXY_REFUSED: true,
+      PROXY_NOT_REACHED: true,
+      PROXY_ADDRESS_UNREADABLE: true,
+      PROXY_NOT_TLS: true,
+      CERTIFICATE_NOT_TRUSTED: true,
+      CERTIFICATE_EXPIRED: true,
+      CERTIFICATE_WRONG_NAME: true,
+      TLS_FAILED: true,
+    };
+    expect([...CONNECTION_ERROR_CODES].sort()).toEqual(Object.keys(codes).sort());
   });
 
   it('is made again whole, as another error', () => {

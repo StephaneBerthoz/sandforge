@@ -166,6 +166,8 @@ export interface UsersGuardRefusal {
   code: 'PRODUCTION' | 'ORG_UNTYPED' | 'OTHER_SESSION';
   /** What lifts an `ORG_UNTYPED`: a session to renew, an org to wait for, a permission to give. */
   cause?: UntypedCause;
+  /** What the org, or the way to it, threw as it was typed: a page words a connection by it. */
+  threw?: unknown;
   message: string;
 }
 
@@ -235,6 +237,7 @@ export async function guardUsersOrg(
         refusal: {
           code: 'ORG_UNTYPED',
           cause,
+          threw: reached.err,
           message:
             `${untypedWords(orgName, reached.err, cause)} SandForge sets up the users of no org ` +
             `it cannot tell from a production one. ${NOTHING_READ}`,
