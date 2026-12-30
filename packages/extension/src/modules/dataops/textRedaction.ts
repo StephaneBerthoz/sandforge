@@ -812,10 +812,7 @@ function knownOf({
 export function namesCompany(written: string, { original, short }: KnownValue): boolean {
   const whole = original.trim();
   const { text } = readable(written);
-  const apart = [...linksOf(text)];
-  for (const { index, found } of matchesOf(EMAIL_IN_TEXT, text)) {
-    apart.push([index, index + found.length]);
-  }
+  const apart = linksAndAddressesOf(text);
   const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
   if (whole.length >= 3 && !isPlaceholder(whole)) {
     for (const { index } of wordsOf(whole).in(text)) if (stands(index)) return true;
@@ -875,12 +872,21 @@ function numberReplacement(
   return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
 }
 
-/** Where the links of a text stand, start and end: their digits are their own, never a phone. */
-function linksOf(text: string): Array<[number, number]> {
+/** Where the links of a text stand, start and end: their digits are their own, never a phone, and so are their words. */
+export function linksOf(text: string): Array<[number, number]> {
   return [...matchesOf(LINK_IN_TEXT, text)].map(({ index, found }) => [
     index,
     index + found.length,
   ]);
+}
+
+/** Where no name is looked for in a text, start and end: its links and its addresses, in order, none within another. */
+export function linksAndAddressesOf(text: string): Array<[number, number]> {
+  const links = linksOf(text);
+  const addresses = [...matchesOf(EMAIL_IN_TEXT, text)]
+    .map(({ index, found }): [number, number] => [index, index + found.length])
+    .filter(([start, end]) => !links.some(([from, to]) => from < end && start < to));
+  return [...links, ...addresses].sort((a, b) => a[0] - b[0]);
 }
 
 /**
@@ -1161,7 +1167,7 @@ export function knownValuesLeftIn<V extends KnownValue>(text: string, values: re
 }
 
 /** A redacted text as redact reads it, what the record's values became taken out. */
-export function withoutPseudonyms(text: string, values: readonly KnownValue[]): string {
+function withoutPseudonyms(text: string, values: readonly KnownValue[]): string {
   let rest = text;
   for (const value of values) {
     if (typeof value.masked === 'string' && value.masked !== '') {
@@ -1169,6 +1175,38 @@ export function withoutPseudonyms(text: string, values: readonly KnownValue[]): 
     }
   }
   return readable(rest).text;
+}
+
+/** A sign no text has, in place of a space written in a link. */
+const SPACE_IN_A_LINK = '\u0001';
+
+/**
+ * A redacted text as its names are read again ({@link namesReadIn}): what the
+ * record's values became taken out, but in its links and its addresses, which
+ * redact kept or replaced whole. Each runs as far as it did before redact
+ * wrote in it something with a space, a record id's token or a made-up full
+ * name: cut there, its end would read as a text of its own.
+ *
+ * @param values - The record's values, each with what it became; none, nothing is taken out.
+ */
+export function asRedactReadIt(
+  text: string,
+  written: readonly KnownValue[],
+  values: readonly KnownValue[] = written,
+): string {
+  let read = readable(text).text;
+  for (const each of [RECORD_ID_TOKEN, ...written.map(({ masked }) => masked ?? '')]) {
+    if (/\s/.test(each)) read = read.split(each).join(each.replace(/\s/g, SPACE_IN_A_LINK));
+  }
+  const between = (part: string): string =>
+    withoutPseudonyms(part.replaceAll(SPACE_IN_A_LINK, ' '), values);
+  let rest = '';
+  let at = 0;
+  for (const [start, end] of linksAndAddressesOf(read)) {
+    rest += between(read.slice(at, start)) + read.slice(start, end);
+    at = end;
+  }
+  return rest + between(read.slice(at));
 }
 
 /**
@@ -1394,6 +1432,26 @@ export function redactText(text: string, options: RedactionOptions): string {
   if (tags.length > 0 && known.named.length > 0) redacted = read();
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;
+}
+
+/**
+ * The names of `names` a text holds where redact looks for them: out of its
+ * links and its addresses, and each part of a rich text by itself, with what
+ * stands before it on its line. Read again so, a text redact wrote holds none.
+ */
+export function namesReadIn(text: string, names: NamesAround): NameFound[] {
+  const found: NameFound[] = [];
+  redactText(text, {
+    names: {
+      companies: [],
+      foundIn: (...read) => {
+        found.push(...names.foundIn(...read));
+        return [];
+      },
+    },
+    digest: () => '0'.repeat(64),
+  });
+  return found;
 }
 
 /**

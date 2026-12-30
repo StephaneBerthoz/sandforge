@@ -370,6 +370,75 @@ describe('NonReidentificationControl — a redacted text', () => {
     ]);
   });
 
+  describe('of a case whose web form gives a name', () => {
+    const wroteIn = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Case.SuppliedName': { generator: 'lastName' },
+        'Case.Description': { generator: 'redact' },
+      },
+    });
+
+    /** A case of Jean Dupont's as the rules write it, or as given, and what the control says of it. */
+    function controlled(Description: string, written?: string) {
+      const extracted: ExtractedDataset = {
+        ...makeExtracted(),
+        objects: [
+          {
+            objectApiName: 'Case',
+            records: [
+              {
+                referenceId: 'Case-000001',
+                sourceId: to18('500A000000aaaaA'),
+                fields: { SuppliedName: 'Jean Dupont', Description },
+              },
+            ],
+          },
+        ],
+      };
+      const frozen = new FrozenDatasetAnonymizer().anonymize({
+        extracted,
+        rules: wroteIn,
+        pseudonymizer,
+        datasetVersion: '1.0.0',
+      });
+      const { fields } = frozen.objects[0].records[0];
+      if (written !== undefined) fields.Description = written;
+      const report = control.run(extracted, frozen, wroteIn, { pseudonymizer });
+      return {
+        text: String(fields.Description),
+        left: report.checks.flatMap(({ violations }) => violations.map(({ detail }) => detail)),
+      };
+    }
+
+    it.each([
+      'Bonjour, voir www.dupont-plomberie.example. Cordialement',
+      'Mon profil : https://linkedin.example/in/dupont',
+      '<p>Voir <a href="https://x.example/dupont">Dupont</a>, merci</p>',
+      `https://org.example/lightning/r/Case/${VALID_ID}/view?for=dupont`,
+      'https://linkedin.example/in/jean-dupont?of=dupont',
+      'Ecrire à jean.dupont@acme.example',
+    ])(
+      'passes what redact wrote, a link that holds the last name left as every link: %s',
+      (text) => {
+        // One such case among thousands refused the whole extraction.
+        expect(controlled(text).left).toEqual([]);
+      },
+    );
+
+    it('leaves the link as it was, and takes the name out beside it', () => {
+      const { text } = controlled('M. Dupont, www.dupont-plomberie.example');
+      expect(text).toMatch(/^M\. (?!Dupont)\p{L}+, www\.dupont-plomberie\.example$/u);
+    });
+
+    it('still fails the last name left beside such a link', () => {
+      const text = 'M. Dupont, www.dupont-plomberie.example';
+      expect(controlled(text, text).left).toEqual([
+        'transversal leak: original value of "SuppliedName" left in the redacted text "Description"',
+      ]);
+    });
+  });
+
   it('reads a redacted text of 100,000 characters with no address in it in one pass', () => {
     const extracted = makeExtracted();
     const free = `${'texte'.repeat(20_000)}!`;

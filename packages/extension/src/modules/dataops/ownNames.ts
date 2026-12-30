@@ -16,7 +16,7 @@
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { RunNames } from './runNames.js';
-import { withoutPseudonyms, type KnownValue, type NamesAround } from './textRedaction.js';
+import { asRedactReadIt, namesReadIn, type KnownValue, type NamesAround } from './textRedaction.js';
 
 /** The id the record stands under, of the length of one: whom its texts are about. */
 const ITS_ID = 'the-own-record!';
@@ -52,22 +52,25 @@ export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefin
 /**
  * The values of the record that make a name a redacted text still holds, as
  * {@link ownNamesOf} finds it. What the record's values became is set aside
- * first, as for the values looked for one by one (`knownValuesLeftIn`).
+ * first, as for the values looked for one by one (`knownValuesLeftIn`); and
+ * the text is read as redact reads it ({@link namesReadIn}), which leaves a
+ * link as it was: "www.dupont-plomberie.example", on the case of Jean Dupont.
  *
  * @returns The first and last names, and the names whole, of which one is left; as given.
  */
 export function ownNamesLeftIn<V extends KnownValue>(text: string, values: readonly V[]): V[] {
-  const rest = withoutPseudonyms(text, values);
+  const rest = asRedactReadIt(text, values);
+  const whole = asRedactReadIt(text, values, []);
   const areLeft = (some: readonly V[]): boolean => {
     const names = ownNamesOf(some);
     if (!names) return false;
     const isIn = (read: string, isAlone: boolean): boolean =>
-      names
-        .foundIn(read, [])
-        .some(({ alone, last, beside }) => !alone && !beside && (last !== undefined) === isAlone);
+      namesReadIn(read, names).some(
+        ({ alone, last, beside }) => !alone && !beside && (last !== undefined) === isAlone,
+      );
     // A last name alone is one by what stands beside it: "Mme Ashfield long
     // call" says no Mme Long once the name it was given is out of it.
-    return isIn(rest, false) || (isIn(rest, true) && isIn(text, true));
+    return isIn(rest, false) || (isIn(rest, true) && isIn(whole, true));
   };
   const parts = values.filter((value) => isFirst(value) || isLast(value));
   return [
