@@ -25,6 +25,7 @@ import {
   useForgeClassification,
 } from './useForgeClassification';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -163,6 +164,17 @@ describe('useForgeClassification', () => {
     fromExtension('forge:classification:error', requests()[0].id, { message: 'TIMEOUT' });
     expect(result.current).toEqual({ pending: false, error: 'TIMEOUT' });
     expect(requests()).toHaveLength(1);
+  });
+
+  it('says in the words of the page that a certificate kept the read from the org', () => {
+    const { result } = renderHook(() => useForgeClassification());
+
+    fromExtension('forge:classification:error', requests()[0].id, CERTIFICATE_REFUSED);
+
+    expect(result.current.error).toBe(CERTIFICATE_REFUSED_SAID);
+    expect(useForgeStore.getState().graph?.classification?.refused).toEqual([
+      { objectApiName: 'Contact', message: CERTIFICATE_REFUSED_SAID },
+    ]);
   });
 
   it('takes no answer to another request', () => {

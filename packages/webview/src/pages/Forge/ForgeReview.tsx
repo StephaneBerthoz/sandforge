@@ -75,6 +75,7 @@ import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { cn } from '../../theme';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 
 /**
  * The parts of Review that open and close. Personal data keeps the id of the
@@ -362,10 +363,13 @@ export const ForgeReview: React.FC = () => {
 
   useMessageListener<BaseMessage & { payload: { message: string } }>(
     'forge:automation:error',
-    useCallback((msg) => {
-      setAutomationError(msg.payload.message);
-      setAutomationReading(false);
-    }, []),
+    useCallback(
+      (msg) => {
+        setAutomationError(codedErrorWords(msg.payload, t) ?? msg.payload.message);
+        setAutomationReading(false);
+      },
+      [t],
+    ),
   );
 
   /**
@@ -427,13 +431,16 @@ export const ForgeReview: React.FC = () => {
     BaseMessage & { payload: { message: string; readAs?: ReadAs; requests?: MetadataRequests } }
   >(
     'forge:metadata-diff:error',
-    useCallback((msg) => {
-      setMetadataError(msg.payload.message);
-      if (msg.payload.readAs !== undefined) setReadAs(msg.payload.readAs);
-      // What this comparison had sent, or nothing: never an earlier answer's.
-      setMetadataRequests(msg.payload.requests);
-      setMetadataPending(false);
-    }, []),
+    useCallback(
+      (msg) => {
+        setMetadataError(codedErrorWords(msg.payload, t) ?? msg.payload.message);
+        if (msg.payload.readAs !== undefined) setReadAs(msg.payload.readAs);
+        // What this comparison had sent, or nothing: never an earlier answer's.
+        setMetadataRequests(msg.payload.requests);
+        setMetadataPending(false);
+      },
+      [t],
+    ),
   );
 
   /** The gaps that will refuse rows with no decision taken yet, counted on their row. */

@@ -4,6 +4,7 @@ import { useForgeStore } from '../../stores/useForgeStore';
 import { adoptDiscoveredGraph, sendDiscovery } from './directRun';
 import { objectsToClassify } from './useForgeClassification';
 import i18n from '../../i18n';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 
 /** The id each request is sent under, by its type. */
 const SENT_AS: Record<string, string> = {
@@ -412,6 +413,14 @@ describe('directRun — a Clone directly that anonymizes, and how the source org
     });
   });
 
+  it('names the objects a certificate kept unread in the words of the page', () => {
+    extensionSays('forge:classification:error', CERTIFICATE_REFUSED, CLASSIFICATION);
+
+    expect(useForgeStore.getState().graph?.classification?.refused).toEqual([
+      { objectApiName: 'Contact', message: CERTIFICATE_REFUSED_SAID },
+    ]);
+  });
+
   it('takes no answer to another read, nor one that comes once it was left', () => {
     const answer = { objects: [], requests: 1, refused: [] };
     extensionSays('forge:classification:response', answer, 'wv-classification-other');
@@ -498,6 +507,12 @@ describe('directRun — the answer to a Clone directly, page or no page', () => 
     expect(state.directDiscoveryError).toBe('INVALID_SESSION_ID: session expired');
     expect(state.directDiscoveryId).toBeNull();
     expect(state.phase).toBe('discovery');
+  });
+
+  it('says in the words of the page that a certificate kept its discovery from the org', () => {
+    extensionSays('forge:discover:error', CERTIFICATE_REFUSED);
+
+    expect(useForgeStore.getState().directDiscoveryError).toBe(CERTIFICATE_REFUSED_SAID);
   });
 
   it('starts nothing for a Clone directly left before its discovery answered', () => {

@@ -16,6 +16,7 @@ import type {
 import { useForgeRunGateStore } from './runGate';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { nextScreenTakesTheKeyboard, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 
 /* ---- Mocks ---- */
 
@@ -950,6 +951,16 @@ describe('ForgeReview', () => {
       );
       expect(screen.queryByTestId('metadata-loading')).toBeNull();
     });
+
+    it('says in the words of the page that a certificate kept the comparison from an org', () => {
+      render(<ForgeReview />);
+      fireEvent.click(screen.getByTestId('tab-metadata'));
+      sendFromExtension('forge:metadata-diff:error', CERTIFICATE_REFUSED);
+
+      const said = screen.getByTestId('metadata-error').textContent;
+      expect(said).toContain(CERTIFICATE_REFUSED_SAID);
+      expect(said).not.toContain('was not reached');
+    });
   });
 
   describe('gaps channel', () => {
@@ -1278,6 +1289,13 @@ describe('ForgeReview', () => {
         'Target automation reader not configured',
       );
       expect(screen.getByTestId('review-row-automation-state').textContent).toBe('Failed');
+    });
+
+    it('says in the words of the page that a certificate kept the read from the target', () => {
+      render(<ForgeReview />);
+      fireEvent.click(screen.getByTestId('tab-automation'));
+      sendFromExtension('forge:automation:error', CERTIFICATE_REFUSED);
+      expect(screen.getByTestId('automation-error').textContent).toBe(CERTIFICATE_REFUSED_SAID);
     });
 
     it('reads the target again when asked, and shows the bypass held once that read lands', () => {

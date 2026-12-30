@@ -13,6 +13,8 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
+import '../../i18n';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 import { useRecordPreview } from './useRecordPreview';
 
 const GONE = '500AB00000AAAAAAAA';
@@ -29,9 +31,8 @@ function asked(): Array<BaseMessage & { payload: { recordId: string; orgId: stri
     .filter((message) => message.type === 'forge:preview');
 }
 
-/** The extension answering the preview `request` that the record is not there. */
-function notThere(request: BaseMessage): void {
-  const payload = { code: 'RECORD_NOT_FOUND', orgName: 'DEV', message: '', retryable: false };
+/** The extension answering the preview `request` with an error. */
+function refused(request: BaseMessage, payload: Record<string, unknown>): void {
   const data = {
     id: 'ext-1',
     type: 'forge:preview:error',
@@ -43,6 +44,10 @@ function notThere(request: BaseMessage): void {
     window.dispatchEvent(new MessageEvent('message', { data }));
   });
 }
+
+/** The extension answering the preview `request` that the record is not there. */
+const notThere = (request: BaseMessage): void =>
+  refused(request, { code: 'RECORD_NOT_FOUND', orgName: 'DEV', message: '', retryable: false });
 
 describe('useRecordPreview', () => {
   beforeEach(() => {
@@ -84,6 +89,14 @@ describe('useRecordPreview', () => {
     expect(asked().map(({ payload }) => payload.recordId)).toEqual([GONE, THERE]);
     expect(result.current.previewNotInSource).toBe(false);
     expect(result.current.previewLoading).toBe(true);
+  });
+
+  it('says in the words of the page that a certificate kept the record from being read', () => {
+    const { result } = previewing(THERE);
+    refused(asked()[0]!, CERTIFICATE_REFUSED);
+
+    expect(result.current.previewError).toBe(CERTIFICATE_REFUSED_SAID);
+    expect(result.current.previewNotInSource).toBe(false);
   });
 
   it('asks the source picked while the one before was answering', () => {

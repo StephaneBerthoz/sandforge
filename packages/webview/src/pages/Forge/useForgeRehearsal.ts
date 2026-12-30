@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   BaseMessage,
   ForgeRehearsal,
@@ -11,6 +12,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 
 /** Where a rehearsal Review asked for stands. */
 export type ForgeRehearsalStatus = 'idle' | 'running' | 'done' | 'declined' | 'error';
@@ -38,6 +40,7 @@ export interface ForgeRehearsalState {
  * rehearsal asked before would put that run's verdicts on this one.
  */
 export function useForgeRehearsal(): ForgeRehearsalState {
+  const { t } = useTranslation();
   const setGaps = useForgeStore((s) => s.setGaps);
   const asked = useRef<string | null>(null);
   const [status, setStatus] = useState<ForgeRehearsalStatus>('idle');
@@ -81,14 +84,17 @@ export function useForgeRehearsal(): ForgeRehearsalState {
 
   useMessageListener<BaseMessage & { payload: { message: string; code?: string } }>(
     'forge:rehearse:error',
-    useCallback((msg) => {
-      if (asked.current === null || msg.correlationId !== asked.current) return;
-      // Declined at its question, the rehearsal sent nothing: said as such,
-      // never as a failure.
-      setStatus(msg.payload.code === 'REHEARSAL_DECLINED' ? 'declined' : 'error');
-      setError(msg.payload.message);
-      setProgress(null);
-    }, []),
+    useCallback(
+      (msg) => {
+        if (asked.current === null || msg.correlationId !== asked.current) return;
+        // Declined at its question, the rehearsal sent nothing: said as such,
+        // never as a failure.
+        setStatus(msg.payload.code === 'REHEARSAL_DECLINED' ? 'declined' : 'error');
+        setError(codedErrorWords(msg.payload, t) ?? msg.payload.message);
+        setProgress(null);
+      },
+      [t],
+    ),
   );
 
   const said = useRefusalText(error);

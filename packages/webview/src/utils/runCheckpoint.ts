@@ -3,7 +3,7 @@ import {
   type RunCheckpointEstimate,
   type RunCheckpointInfo,
 } from '@sandforge/shared';
-import { connectionFactsOf, saidFacts } from './connectionWords';
+import { connectionFactsOf, endedSessionWords, saidFacts } from './connectionWords';
 
 /**
  * What refused a checkpoint a run was to take first, by the take's code, in
@@ -67,6 +67,28 @@ export function panelRefusalWords(
         )} `
       : '';
   return `${t(worded.explanationKey, saidFacts(worded.vars ?? {}))} ${why}${t(worded.actionKey)}`;
+}
+
+/**
+ * What an error says that the panel has words for by its code, an org not
+ * reached or a session that ended above all, in the interface language;
+ * undefined for any other, whose words are the host's. For the parts that hear
+ * their errors themselves: the hook that sends a request says the same
+ * (`handlerErrorWords`), and these showed the host's English, its code first.
+ *
+ * @param payload - The error's payload, read as the untrusted field of a message it is.
+ * @param t - Translates a key in the interface language.
+ */
+export function codedErrorWords(
+  payload: unknown,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | undefined {
+  const told = Object(payload) as Record<string, unknown>;
+  const { code } = told;
+  return (
+    panelRefusalWords(typeof code === 'string' ? code : undefined, told, t) ??
+    endedSessionWords(told, t)
+  );
 }
 
 /** Whether `value` is a list of objects, each named with why. */

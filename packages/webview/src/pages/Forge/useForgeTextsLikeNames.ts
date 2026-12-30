@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   BaseMessage,
   ForgeConfig,
@@ -10,6 +11,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 
 /** What was read of one object: its counts, the org's refusal, or that a read took no more objects. */
 type ReadOfAnObject =
@@ -120,6 +122,7 @@ export function useForgeTextsLikeNames(
   wait: boolean,
   unread: readonly string[] = NO_OBJECTS,
 ): ForgeTextsLikeNamesState {
+  const { t } = useTranslation();
   const sourceOrgId = useForgeStore((s) => s.config?.sourceOrgId ?? '');
   const anonymizes = useForgeStore((s) => s.config?.anonymizePII === true);
   const exclusions = useForgeStore((s) => s.config?.fieldExclusions);
@@ -173,12 +176,15 @@ export function useForgeTextsLikeNames(
 
   useMessageListener<BaseMessage & { payload: { message: string } }>(
     'forge:texts-like-names:error',
-    useCallback((msg) => {
-      if (asked.current === null || msg.correlationId !== asked.current.id) return;
-      asked.current = null;
-      setError(msg.payload.message);
-      setPending(false);
-    }, []),
+    useCallback(
+      (msg) => {
+        if (asked.current === null || msg.correlationId !== asked.current.id) return;
+        asked.current = null;
+        setError(codedErrorWords(msg.payload, t) ?? msg.payload.message);
+        setPending(false);
+      },
+      [t],
+    ),
   );
 
   const said = useRefusalText(error);

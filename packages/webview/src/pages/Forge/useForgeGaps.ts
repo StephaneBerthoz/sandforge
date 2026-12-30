@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   BaseMessage,
   ForgeConfig,
@@ -10,6 +11,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 
 /** What a read of the target's gaps came to, its gaps aside: those are in the store. */
 export interface ForgeGapsReadSummary {
@@ -49,6 +51,7 @@ export interface ForgeGapsRead {
  * that run's gaps on this one.
  */
 export function useForgeGaps(): ForgeGapsRead {
+  const { t } = useTranslation();
   const setGaps = useForgeStore((s) => s.setGaps);
   const asked = useRef<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -88,11 +91,14 @@ export function useForgeGaps(): ForgeGapsRead {
 
   useMessageListener<BaseMessage & { payload: { message: string } }>(
     'forge:gaps:error',
-    useCallback((msg) => {
-      if (asked.current === null || msg.correlationId !== asked.current) return;
-      setError(msg.payload.message);
-      setPending(false);
-    }, []),
+    useCallback(
+      (msg) => {
+        if (asked.current === null || msg.correlationId !== asked.current) return;
+        setError(codedErrorWords(msg.payload, t) ?? msg.payload.message);
+        setPending(false);
+      },
+      [t],
+    ),
   );
 
   const said = useRefusalText(error);

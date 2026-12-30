@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   BaseMessage,
   ForgeClassificationResponse,
@@ -10,6 +11,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useRefusalText } from '../../hooks/useRefusalText';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 
 /** Review's read of how the source org classifies the fields of the run's objects. */
 export interface ForgeClassificationState {
@@ -80,6 +82,7 @@ export function objectsToClassify(
  * object put back in the run after it is read all the same.
  */
 export function useForgeClassification(): ForgeClassificationState {
+  const { t } = useTranslation();
   const config = useForgeStore((s) => s.config);
   const graph = useForgeStore((s) => s.graph);
   const apply = useForgeStore((s) => s.applyOrgClassification);
@@ -118,11 +121,12 @@ export function useForgeClassification(): ForgeClassificationState {
         const { objects: notRead } = asked.current;
         asked.current = null;
         setFailed((before) => [...before, ...notRead]);
-        setError(msg.payload.message);
+        const said = codedErrorWords(msg.payload, t) ?? msg.payload.message;
+        setError(said);
         // Of no object read: Review opened again reads them again.
-        apply(classificationNotRead(notRead, msg.payload.message), []);
+        apply(classificationNotRead(notRead, said), []);
       },
-      [apply],
+      [apply, t],
     ),
   );
 

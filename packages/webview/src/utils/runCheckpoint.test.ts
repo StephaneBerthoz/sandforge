@@ -8,7 +8,14 @@ import fr from '../i18n/locales/fr.json';
 import ja from '../i18n/locales/ja.json';
 import ptBR from '../i18n/locales/pt-BR.json';
 import {
+  CERTIFICATE_REFUSED,
+  CERTIFICATE_REFUSED_SAID,
+  SESSION_ENDED,
+  SESSION_ENDED_SAID,
+} from '../test/orgNotReached';
+import {
   checkpointRefusalWords,
+  codedErrorWords,
   panelRefusalWords,
   runCheckpointEstimateOf,
   runCheckpointOf,
@@ -45,6 +52,27 @@ const PLANNED: RunCheckpointEstimate = {
   notHeld: [],
   keepDays: 7,
 };
+
+describe('codedErrorWords', () => {
+  it('says an org not reached, and a session that ended after what was not done', () => {
+    expect(codedErrorWords(CERTIFICATE_REFUSED, t)).toBe(CERTIFICATE_REFUSED_SAID);
+    expect(codedErrorWords(SESSION_ENDED, t)).toBe(SESSION_ENDED_SAID);
+  });
+
+  it('says nothing of an error with no words of the panel, whatever it holds', () => {
+    for (const payload of [
+      undefined,
+      null,
+      'CERTIFICATE_NOT_TRUSTED',
+      {},
+      { code: 7, message: 'no' },
+      { code: 'PLAN_ERROR', message: 'Contact was not described.' },
+      { code: 'PLAN_ERROR', message: 'no', sessionEnded: true },
+    ]) {
+      expect(codedErrorWords(payload, t)).toBeUndefined();
+    }
+  });
+});
 
 describe('runCheckpointOf', () => {
   it('reads a checkpoint taken, and one deleted as the run wrote nothing', () => {

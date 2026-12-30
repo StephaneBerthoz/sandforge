@@ -25,6 +25,7 @@ import {
   useForgeTextsLikeNames,
 } from './useForgeTextsLikeNames';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -229,5 +230,14 @@ describe('useForgeTextsLikeNames', () => {
     fromExtension('forge:texts-like-names:error', requests()[0].id, { message: 'TIMEOUT' });
     expect(result.current).toMatchObject({ pending: false, error: 'TIMEOUT', fields: [] });
     expect(requests()).toHaveLength(1);
+  });
+
+  it('says in the words of the page that a certificate kept the read from the org', () => {
+    run('org-certificate', graphOf(node('Case')));
+    const { result } = renderHook(() => useForgeTextsLikeNames(false));
+
+    fromExtension('forge:texts-like-names:error', requests()[0].id, CERTIFICATE_REFUSED);
+
+    expect(result.current.error).toBe(CERTIFICATE_REFUSED_SAID);
   });
 });

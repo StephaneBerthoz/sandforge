@@ -20,6 +20,7 @@ import {
   requestClassification,
 } from './useForgeClassification';
 import { recordNotThereWords } from './recordNotThereWords';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 import i18n from '../../i18n';
 
 /**
@@ -153,6 +154,15 @@ function startDirectRun(): void {
   awaitDirectClassification(requestClassification(config.sourceOrgId, objects));
 }
 
+/** What an error says, in the interface language when the panel has words for it: `''` for one that says nothing. */
+function saidOf(payload: unknown): string {
+  const { message } = Object(payload) as { message?: unknown };
+  return (
+    codedErrorWords(payload, (key, options) => i18n.t(key, options)) ??
+    (typeof message === 'string' ? message : '')
+  );
+}
+
 /**
  * Take what the source org answered a Clone directly of how it classifies
  * its fields, and start the run. A read that failed whole starts it too, as
@@ -167,8 +177,7 @@ function takeDirectClassification(type: string, correlationId: unknown, payload:
   if (type === 'forge:classification:response') {
     store.applyOrgClassification(payload as ForgeClassificationResult, objects);
   } else {
-    const said = (payload as { message?: unknown } | undefined)?.message;
-    const read = classificationNotRead(objects, typeof said === 'string' ? said : '');
+    const read = classificationNotRead(objects, saidOf(payload));
     // Of no object read: Review, should the run come back to it, reads them.
     store.applyOrgClassification(read, []);
   }
@@ -223,9 +232,7 @@ function takeDiscoveryMessage(event: MessageEvent): void {
     const stoppedKey =
       typeof payload.code === 'string' ? STOPPED_DISCOVERY_KEYS.get(payload.code) : undefined;
     const notThere = recordNotThereWords(payload);
-    const message = stoppedKey
-      ? i18n.t(stoppedKey)
-      : (notThere ?? (typeof payload.message === 'string' ? payload.message : ''));
+    const message = stoppedKey ? i18n.t(stoppedKey) : (notThere ?? saidOf(payload));
     // The graph of an earlier record is none of this one's: kept under the
     // error, it offered a run of a record that is not there.
     if (notThere !== undefined && data.correlationId === store.discoveryId) {

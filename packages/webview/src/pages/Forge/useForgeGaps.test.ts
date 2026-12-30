@@ -22,6 +22,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { useForgeGaps } from './useForgeGaps';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -161,5 +162,14 @@ describe('useForgeGaps', () => {
       error: 'Target gap reader not configured',
       read: null,
     });
+  });
+
+  it('says in the words of the page that a certificate kept the read from the org', () => {
+    const { result } = renderHook(() => useForgeGaps());
+    act(() => result.current.request(CONFIG, GRAPH));
+
+    fromExtension('forge:gaps:error', requests()[0].id, CERTIFICATE_REFUSED);
+
+    expect(result.current.error).toBe(CERTIFICATE_REFUSED_SAID);
   });
 });

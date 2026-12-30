@@ -58,6 +58,7 @@ import { muteRefusalWords } from '../utils/muteRefusal';
 import { callsHoldWords } from '../utils/callsRunning';
 import { runWritingSentence } from '../utils/runWritingWords';
 import {
+  codedErrorWords,
   panelRefusalWords,
   runCheckpointEstimateOf,
   runCheckpointOf,
@@ -2363,7 +2364,9 @@ function takePlanMessage(event: MessageEvent): void {
   if (data.type === 'forge:plan:error') {
     const payload = (data.payload ?? {}) as { message?: unknown };
     useForgeStore.setState({
-      planError: typeof payload.message === 'string' ? payload.message : '',
+      planError:
+        codedErrorWords(payload, (key, options) => i18n.t(key, options)) ??
+        (typeof payload.message === 'string' ? payload.message : ''),
       ...withPersonalFieldsReadEnded(store),
     });
     return;

@@ -22,6 +22,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { useForgeRehearsal } from './useForgeRehearsal';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { CERTIFICATE_REFUSED, CERTIFICATE_REFUSED_SAID } from '../../test/orgNotReached';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -175,5 +176,14 @@ describe('useForgeRehearsal', () => {
     });
     expect(result.current.status).toBe('error');
     expect(result.current.error).toBe('composite refused');
+  });
+
+  it('says in the words of the page that a certificate kept it from the org', () => {
+    const { result } = renderHook(() => useForgeRehearsal());
+    act(() => result.current.rehearse());
+
+    fromExtension('forge:rehearse:error', requests()[0].id, CERTIFICATE_REFUSED);
+
+    expect(result.current).toMatchObject({ status: 'error', error: CERTIFICATE_REFUSED_SAID });
   });
 });

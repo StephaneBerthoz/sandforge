@@ -2,6 +2,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import en from '../i18n/locales/en.json';
 import { runElapsedSeconds, settledPercent, useForgeStore } from './useForgeStore';
 import { wholeOrgDryRun } from '../pages/Forge/testing/wholeOrg';
+import {
+  CERTIFICATE_REFUSED,
+  CERTIFICATE_REFUSED_SAID,
+  SESSION_ENDED,
+  SESSION_ENDED_SAID,
+} from '../test/orgNotReached';
 import type { ForgeGap } from '@sandforge/shared';
 import type {
   ForgeConfig,
@@ -2585,6 +2591,17 @@ describe('the plan of the run under review, taken by the store', () => {
 
     expect(getState().plan).toEqual(plan);
     expect(getState().planError).toBeNull();
+  });
+
+  it('says in the words of the page that an org kept the plan from being made', () => {
+    getState().setPhase('review');
+    getState().awaitPlan('wv-plan-1', false);
+    post('forge:plan:error', CERTIFICATE_REFUSED);
+    expect(getState().planError).toBe(CERTIFICATE_REFUSED_SAID);
+
+    getState().awaitPlan('wv-plan-1', false);
+    post('forge:plan:error', SESSION_ENDED);
+    expect(getState().planError).toBe(SESSION_ENDED_SAID);
   });
 
   it('takes the personal fields a starter template’s graph comes back with', () => {

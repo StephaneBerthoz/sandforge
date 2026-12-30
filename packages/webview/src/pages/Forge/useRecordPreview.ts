@@ -4,6 +4,7 @@ import type { BaseMessage, ForgePreviewErrorMessage } from '@sandforge/shared';
 import { useSendMessage, useMessageListener } from '../../hooks/useMessageBus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { extractRecordId } from '../../utils/recordId';
+import { codedErrorWords } from '../../utils/runCheckpoint';
 import type { RecordPreview } from './forgeUtils';
 
 /** Return type for the useRecordPreview hook. */
@@ -121,7 +122,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
           );
           return;
         }
-        setPreviewError(message);
+        setPreviewError(codedErrorWords(msg.payload, t) ?? message);
       },
       [isStaleResponse, t],
     ),
