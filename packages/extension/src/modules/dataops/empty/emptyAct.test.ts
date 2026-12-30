@@ -20,7 +20,7 @@ import {
 } from '../../../test/memoryEmptyOrg.js';
 import type { MaskingsTold } from '../maskingsTold.js';
 import type { FixtureObject } from '../../../test/emptyFixtureOrg.js';
-import { orgStamp } from '../../../test/memoryRemovalOrg.js';
+import { MEMORY_ORG_USER, orgStamp } from '../../../test/memoryRemovalOrg.js';
 import { ProductionGuard } from '../../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../../core/precheck/consultProductionGuard.js';
 import type { OrgLockOutcome } from '../../checkpoint/OrgCheckpointStore.js';
@@ -1030,6 +1030,83 @@ describe('a cancel, and its resume', () => {
     expect(org.live('Contact')).toEqual([]);
     const resent = org.sent.slice(sentBefore).flatMap((sent) => sent.ids);
     expect(resent).not.toContain(SALES.contactAlone);
+  });
+
+  /** This machine's clock, a minute behind the org's, which a day between two attempts moves with it. */
+  const onClockOf = (org: MemoryEmptyOrg, extra: Partial<EmptyActContext> = {}): EmptyActContext =>
+    contextOf(org, { now: () => new Date(org.nowMs - 60_000), ...extra });
+
+  /** An emptying of the accounts, their contacts and their cases, stopped once the cases were deleted. */
+  const stoppedAfterCases = async (
+    org: MemoryEmptyOrg,
+    deleteMode: 'recycle' | 'hard' = 'recycle',
+  ): Promise<string> => {
+    const stop = new AbortController();
+    const kept = await previewed(
+      onClockOf(org),
+      { mode: 'objects', objects: ['Account', 'Contact', 'Case'] },
+      deleteMode,
+    );
+    org.beforeDelete = (_via, objectApiName) => {
+      if (objectApiName === 'Case') stop.abort();
+    };
+    const answer = await runEmptyAct(onClockOf(org, { signal: stop.signal }), {
+      confirmed: kept,
+      accord: {},
+      acceptNoUndo: true,
+    });
+    org.beforeDelete = undefined;
+    if (!answer.ran) throw new Error(answer.refusal.message);
+    expect(answer.result.status).toBe('cancelled');
+    return answer.result.runId;
+  };
+
+  it.each([
+    { on: 'Account', id: SALES.account2, by: fakeId('005', 77), said: '1 person other than the' },
+    {
+      on: 'Account',
+      id: SALES.account2,
+      by: MEMORY_ORG_USER,
+      said: '1 person, the user SandForge',
+    },
+    { on: 'Opportunity', id: SALES.opportunity1, by: fakeId('005', 77), said: '1 person other' },
+  ])('asks again, taken up a day later, over the $on $by changed in between', async (each) => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const resumeRunId = await stoppedAfterCases(org);
+    org.advance(3 * 60 * 60_000);
+    org.memory.edit(each.on, each.id, { Name: 'Typed' }, each.by);
+    org.advance(20 * 60 * 60_000);
+    const sentBefore = org.sent.length;
+
+    const refused = await runEmptyAct(onClockOf(org), { resumeRunId, accord: {} });
+
+    expect(!refused.ran && refused.refusal.code).toBe('PEOPLE_ACTIVE');
+    expect(!refused.ran && refused.refusal.message).toContain(each.said);
+    expect(!refused.ran && refused.refusal.message).toContain('undo the emptying');
+    expect(org.sent).toHaveLength(sentBefore);
+
+    const resumed = await runEmptyAct(onClockOf(org), {
+      resumeRunId,
+      accord: {},
+      acceptPeopleActive: true,
+    });
+    expect(resumed.ran && resumed.result.status).toBe('success');
+    expect(org.live(each.on)).not.toContain(each.id);
+    await undoEmptyAct(onClockOf(org), { runId: resumeRunId, accord: {} });
+    const back = org.memory.all(each.on).find(({ Id }) => Id === each.id);
+    expect(back?.Name).toBe('Typed');
+  });
+
+  it('asks about nobody when nothing changed since but what its own deletes set off', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const resumeRunId = await stoppedAfterCases(org);
+    org.memory.edit('Account', SALES.account1, { Name: 'Rolled up' }, MEMORY_ORG_USER);
+    org.memory.edit('Account', SALES.account2, { Name: 'By the platform' }, AUTOMATED_PROCESS_USER);
+    org.advance(20 * 60 * 60_000);
+
+    const resumed = await runEmptyAct(onClockOf(org), { resumeRunId, accord: {} });
+
+    expect(resumed.ran && resumed.result.status).toBe('success');
   });
 
   it('brings back with Undo what a run stopped part way had deleted', async () => {

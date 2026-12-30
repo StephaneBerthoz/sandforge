@@ -157,6 +157,12 @@ const headSchema = z.object({
       datedBy: changeColumnSchema.optional(),
     }),
   ),
+  /**
+   * The objects whose records go along with those its passes delete: who
+   * changed them is asked too as it is taken up. Absent from a journal begun
+   * before it was kept.
+   */
+  along: z.array(objectSchema).optional(),
   /** Of the objects going along, those whose records past Draft are set back to Draft first. */
   toDraftAlong: z.array(
     z.object({ objectApiName: objectSchema, condition: z.string().optional() }),

@@ -19,6 +19,7 @@
  * - someone other than the user changed records of these objects in the last
  *   hour (`PEOPLE_ACTIVE`), as a rewind held to it refuses — unless their
  *   work is accepted to go, which covers the people the preview named alone;
+ *   taken up, a run looks back to its own read (`changedWhileStopped.ts`);
  * - records no undo would bring back, not accepted (`NO_UNDO`), as a rewind
  *   asks it;
  * - more requests, or Bulk API batches, than the org has left today;
@@ -97,7 +98,13 @@ import { alongRequestsOf, tellingWhatComesAlong } from '../comesAlong.js';
 import { maskingsNotified, tellingMaskings, type MaskingsTold } from '../maskingsTold.js';
 import { accessNarrowedSince, emptyAccessOf } from './emptyAccess.js';
 import {
+  changedWhileStopped,
+  changedWhileStoppedRefusal,
+  changesNotRead,
+} from './changedWhileStopped.js';
+import {
   ACTIVE_WINDOW_MS,
+  NOTHING_DELETED,
   NOTHING_READ,
   emptyPermissionsOf,
   guardConnectionOf,
@@ -132,9 +139,6 @@ import { emptyPasses } from './emptyRun.js';
 import type { EmptyScopeRequest } from './emptyScope.js';
 import { undoAddsOf, undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
 import { emptyingToUndo } from './emptyUndoAhead.js';
-
-/** What refuses a run once it stands before its first delete. */
-const NOTHING_DELETED = 'Nothing was deleted.';
 
 /** The question an emptying puts to Production Guard. */
 export interface EmptyGuardQuestion {
@@ -240,7 +244,8 @@ export interface EmptyRunAsk {
   /**
    * Empty although people other than the user changed records of these
    * objects in the last hour: those the preview confirmed named — someone it
-   * did not name refuses the run all the same —, or, taking up a run, whoever.
+   * did not name refuses the run all the same —, or, taking up a run, whoever
+   * changed some since that run read the org (`changedWhileStopped.ts`).
    */
   acceptPeopleActive?: boolean;
   checkpointFirst?: boolean;
@@ -329,13 +334,20 @@ async function automatedProcessOf(org: EmptyOrg): Promise<string[]> {
   }
 }
 
+/** Whether a preview counted records of an object, or could not count them. */
+const holds = (counted: { records?: number }): boolean =>
+  counted.records === undefined || counted.records > 0;
+
+/** The objects whose records go along with those a preview deletes, those it counted none of left out. */
+function objectsGoingAlong(preview: EmptyPreview): string[] {
+  return preview.along.filter((along) => holds(along.records)).map((along) => along.objectApiName);
+}
+
 /** The objects a preview deletes records of: emptied and going along, those it counted none of left out. */
 function objectsGoing(preview: EmptyPreview): string[] {
-  const holds = (counted: { records?: number }): boolean =>
-    counted.records === undefined || counted.records > 0;
   return [
     ...preview.passes.filter((pass) => holds(pass.records)).map((pass) => pass.objectApiName),
-    ...preview.along.filter((along) => holds(along.records)).map((along) => along.objectApiName),
+    ...objectsGoingAlong(preview),
   ];
 }
 
@@ -1078,6 +1090,8 @@ export async function runEmptyAct(
   let resumeEstimate: number | undefined;
   /** The org's clock as this read it: what someone changes from then on stays. */
   let foundAt: string;
+  /** Of a run taken up, the objects it could not read who changed since: see `changesNotRead`. */
+  let notToldOf: string[] = [];
   if (confirmed) {
     // The dry run read again: refused past what it showed.
     read = await readTheOrg(context, confirmed.request, deleteMode);
@@ -1154,17 +1168,15 @@ export async function runEmptyAct(
     }
     const writing = await context.runWriting?.(organizationId);
     if (writing !== undefined) refusals.push({ code: 'RUN_WRITING', message: writing });
-    const objects = head.passes.map((pass) => pass.objectApiName);
     const userId = await org.userId();
     foundAt = await org.serverTime();
-    const people = await peopleActiveIn(
-      org,
-      objects,
-      [userId, ...(await automatedProcessOf(org))],
-      new Date(Date.parse(foundAt) - ACTIVE_WINDOW_MS).toISOString(),
-    );
-    const busy = peopleActiveRefusal(orgName, people, {
-      ...(ask.acceptPeopleActive === true ? { accepted: true as const } : {}),
+    const own = [userId, ...(await automatedProcessOf(org))] as const;
+    const clocks = { at: foundAt, now: now() };
+    const meanwhile = await changedWhileStopped(org, resumed as EmptyJournal, clocks, own);
+    notToldOf = changesNotRead(meanwhile);
+    const busy = changedWhileStoppedRefusal(orgName, meanwhile, {
+      hard: deleteMode === 'hard',
+      accepted: ask.acceptPeopleActive === true,
       voice: peopleVoiceOf(context),
     });
     if (busy) refusals.push(busy);
@@ -1314,6 +1326,7 @@ export async function runEmptyAct(
           ...(pass.rows !== undefined ? { rows: pass.rows } : {}),
           ...(pass.datedBy !== undefined ? { datedBy: pass.datedBy } : {}),
         })),
+        along: objectsGoingAlong(going as EmptyPreview),
         toDraftAlong: (going as EmptyPreview).toDraftAlong,
         beforeParent: (going as EmptyPreview).beforeParent,
         ...(deleteMode === 'recycle' ? { undoLost: journalUndoLostOf(going as EmptyPreview) } : {}),
@@ -1392,7 +1405,7 @@ export async function runEmptyAct(
           ? { offered: true }
           : { offered: false, why: 'nothingDeleted' },
       ...(resumed ? { resumed: true as const } : {}),
-      notes: [...notices.map(({ message }) => message), ...muteNotes],
+      notes: [...notices.map(({ message }) => message), ...notToldOf, ...muteNotes],
       ...(mutedAutomation ? { mutedAutomation } : {}),
       ...(info ? { checkpoint: info } : {}),
       ...(removedRuns.length > 0 ? { removedRuns } : {}),

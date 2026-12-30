@@ -3925,8 +3925,9 @@ export const TOOLS: readonly ServedTool[] = [
       'without acceptEmails when the org delivers every email what still runs sends, or would ' +
       'not say whether it does, without acceptNoUndo when Undo could not bring back some ' +
       'records, without acceptPeopleActive while someone else changed records of these objects ' +
-      'in the last hour, without acceptStaging in a sandbox marked Staging, whose whole is never ' +
-      "emptied, past the day's API requests or Bulk API batches, and on a production org, always.",
+      'in the last hour, or anyone since the run it takes up read the org, without ' +
+      'acceptStaging in a sandbox marked Staging, whose whole is never emptied, past the ' +
+      "day's API requests or Bulk API batches, and on a production org, always.",
     readOnly: false,
     destructive: true,
     args: z

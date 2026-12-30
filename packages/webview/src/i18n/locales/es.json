@@ -15544,7 +15544,7 @@
       "description": "Elimina lo que la ejecución detenida aún no había alcanzado, tal como mostró su simulación, y vuelve a leer al empezar lo que {{org}} ejecuta.",
       "button": "Reanudar el vaciado",
       "acceptAutomation": "Dejar que se ejecute lo que {{org}} ejecuta cuando se eliminan los registros",
-      "acceptPeopleActive": "Reanudar aunque otros hayan cambiado registros de estos objetos en {{org}} en la última hora: su trabajo también se elimina"
+      "acceptPeopleActive": "Reanudar aunque otros hayan cambiado registros de estos objetos en {{org}} desde que el vaciado los leyó, o en la última hora: su trabajo también se elimina"
     },
     "undo": {
       "title": "¿Recuperar lo que {{runId}} eliminó de {{org}}?",

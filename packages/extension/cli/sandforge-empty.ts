@@ -192,7 +192,9 @@ Options:
                          people the dry run named: anyone at work since
                          refuses the run all the same. What they change once
                          the run has read the org stays, counted refused,
-                         unless it goes along with a record deleted
+                         unless it goes along with a record deleted. With
+                         --resume, it covers whoever changed some since that
+                         run read the org
   --accept-staging       empty the objects picked, or take up a run of some,
                          although the sandbox is marked Staging in the
                          extension: STAGING_UNCONFIRMED, exit 1, without it.
@@ -249,11 +251,11 @@ what Change Data Capture publishes of it, which nothing refuses.
 It is refused, exit 1, before anything is deleted, every refusal said: a
 production org; another act of this machine writing to the org; the org's last
 emptying stopped part way (resume or undo it first); someone else changing
-records of these objects in the last hour, unless --accept-people-active
-accepts that it is lost; more requests or batches than the
-org has left today; the automation, emails and mute, as every DataOps act asks
-them; a checkpoint refused; and the org changed since the dry run beyond what
-it showed.
+records of these objects in the last hour, or since the run a --resume takes up
+read the org, unless --accept-people-active accepts that it is lost; more
+requests or batches than the org has left today; the automation, emails and
+mute, as every DataOps act asks them; a checkpoint refused; and the org changed
+since the dry run beyond what it showed.
 
 A sandbox marked Staging in the extension on this machine is never emptied
 whole, here as in the panel: --whole-org and a --resume of such a run are

@@ -15544,7 +15544,7 @@
       "description": "Il supprime ce que l'exécution arrêtée n'avait pas encore atteint, tel que sa simulation l'a montré, et relit au départ ce que {{org}} exécute.",
       "button": "Reprendre le vidage",
       "acceptAutomation": "Laisser s'exécuter ce que {{org}} exécute quand les enregistrements sont supprimés",
-      "acceptPeopleActive": "Reprendre même si d'autres ont modifié des enregistrements de ces objets dans {{org}} dans la dernière heure : leur travail est perdu aussi"
+      "acceptPeopleActive": "Reprendre même si d'autres ont modifié des enregistrements de ces objets dans {{org}} depuis que le vidage les a lus, ou dans la dernière heure : leur travail est perdu aussi"
     },
     "undo": {
       "title": "Rendre ce que {{runId}} a supprimé de {{org}} ?",

@@ -15544,7 +15544,7 @@
       "description": "Es löscht, was der angehaltene Lauf noch nicht erreicht hatte, wie seine Simulation es zeigte, und liest beim Start erneut, was {{org}} ausführt.",
       "button": "Leeren fortsetzen",
       "acceptAutomation": "Ausführen lassen, was {{org}} beim Löschen der Datensätze ausführt",
-      "acceptPeopleActive": "Fortsetzen, auch wenn andere in der letzten Stunde Datensätze dieser Objekte in {{org}} geändert haben: Deren Arbeit geht ebenfalls verloren"
+      "acceptPeopleActive": "Fortsetzen, auch wenn andere Datensätze dieser Objekte in {{org}} geändert haben, seit das Leeren sie gelesen hat, oder in der letzten Stunde: Deren Arbeit geht ebenfalls verloren"
     },
     "undo": {
       "title": "Zurückholen, was {{runId}} aus {{org}} gelöscht hat?",

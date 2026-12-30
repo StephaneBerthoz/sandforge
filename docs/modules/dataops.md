@@ -3366,7 +3366,14 @@ it deleted. What was made in the org since the simulation is left, and a table
 emptied since has nothing left to delete. An object that holds more records
 made before the simulation than it counted — brought back from the recycle bin
 since — ends the run there, **partial** when it deleted anything, and closes it
-too: simulate again, then empty what is left. The journals are kept in
+too: simulate again, then empty what is left.
+What people changed in between is asked about first: a run is not
+taken up while records of its objects, or of those going along, were changed
+since it read the org, or in the last hour, by someone else, or by its own user
+later than a minute after its last call, unless that work is accepted to go
+(`PEOPLE_ACTIVE`; the box beside **Resume**, `--accept-people-active` with
+`--resume`). An Undo brings those records back as they were left, but not those
+deleted for good. The journals are kept in
 `empty/` under the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by
 default), where the panel and the command line both read them. Without its
 journal there, an emptying is not undone from this machine: one that another

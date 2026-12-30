@@ -15544,7 +15544,7 @@
       "description": "It deletes what the stopped run had not reached yet, as its simulation showed, and reads what {{org}} runs again as it starts.",
       "button": "Resume the emptying",
       "acceptAutomation": "Let what {{org}} runs as the records are deleted fire",
-      "acceptPeopleActive": "Take it up even if others changed records of these objects in {{org}} in the last hour: their work is deleted too"
+      "acceptPeopleActive": "Take it up even if others changed records of these objects in {{org}} since the emptying read them, or in the last hour: their work is deleted too"
     },
     "undo": {
       "title": "Bring back what {{runId}} deleted from {{org}}?",

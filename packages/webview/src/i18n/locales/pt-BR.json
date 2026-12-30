@@ -15544,7 +15544,7 @@
       "description": "Ele exclui o que a execução parada ainda não tinha alcançado, como sua simulação mostrou, e lê de novo, ao começar, o que {{org}} executa.",
       "button": "Retomar o esvaziamento",
       "acceptAutomation": "Deixar executar o que {{org}} executa quando os registros são excluídos",
-      "acceptPeopleActive": "Retomar mesmo que outras pessoas tenham alterado registros destes objetos em {{org}} na última hora: o trabalho delas também é excluído"
+      "acceptPeopleActive": "Retomar mesmo que outras pessoas tenham alterado registros destes objetos em {{org}} desde que o esvaziamento os leu, ou na última hora: o trabalho delas também é excluído"
     },
     "undo": {
       "title": "Trazer de volta o que {{runId}} excluiu de {{org}}?",

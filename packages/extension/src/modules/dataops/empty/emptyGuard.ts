@@ -64,7 +64,7 @@ import type { EmptyMode } from './emptyScope.js';
 export const NOTHING_READ = 'No record was read or deleted.';
 
 /** What a refusal once the org was read says. */
-const NOTHING_DELETED = 'Nothing was deleted.';
+export const NOTHING_DELETED = 'Nothing was deleted.';
 
 /** The connection the guards and the user's permissions are read through: queries alone. */
 export function guardConnectionOf(
@@ -296,18 +296,26 @@ export interface PeopleActiveOrg {
  * found nobody. One that keeps no last change is said so in our words, not
  * in the org's of a column nobody picked. `LastModifiedDate` is the column
  * the statement already filters on: an object that answers it gives it.
+ *
+ * @param itsUser - The user the emptying deletes as, counted too for what it
+ *   changed from `from` on: a run taken up asks it so.
  */
 export async function peopleActiveIn(
   org: PeopleActiveOrg,
   objects: readonly string[],
   own: readonly string[],
   since: string,
+  itsUser?: { userId: string; from: string },
 ): Promise<PeopleActive> {
   const ownKeys = own.filter((id) => USER_ID.test(id)).map((id) => id.slice(0, 15));
+  const others = `LastModifiedById NOT IN (${ownKeys.map((key) => `'${key}'`).join(', ')})`;
+  const itsKey = itsUser && USER_ID.test(itsUser.userId) ? itsUser.userId.slice(0, 15) : undefined;
   const notOwn =
-    ownKeys.length > 0
-      ? ` AND LastModifiedById NOT IN (${ownKeys.map((key) => `'${key}'`).join(', ')})`
-      : '';
+    ownKeys.length === 0
+      ? ''
+      : itsUser && itsKey !== undefined
+        ? ` AND (${others} OR (LastModifiedById = '${itsKey}' AND LastModifiedDate >= ${itsUser.from}))`
+        : ` AND ${others}`;
   const who = new Map<string, DataOpsEmptyPersonActive>();
   const unread: string[] = [];
   let atLeast = false;
@@ -420,9 +428,9 @@ export type PeopleActiveVoice = 'flags' | 'page';
  * The refusal of an emptying while people are at work, unless their work is
  * accepted to go. `accepted` is the people an acceptance covers — those the
  * preview the run acts on named, by their key — or `true`, whoever is at work:
- * a dry run asked with the acceptance, or the resume of a run, which has no
- * preview. Someone the acceptance does not cover refuses the run all the
- * same: it never takes the work of a person nobody was shown.
+ * a dry run asked with the acceptance. Someone the acceptance does not cover
+ * refuses the run all the same: it never takes the work of a person nobody
+ * was shown. A run taken up has words of its own (`changedWhileStopped.ts`).
  *
  * Named by how many they are and when the last of them changed a record,
  * never by who: the command line's output and the audit trail keep the
