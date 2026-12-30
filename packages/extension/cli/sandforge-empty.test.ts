@@ -485,7 +485,8 @@ describe('sandforge-empty: the dry run', () => {
       '--json',
     );
 
-    expect(code).toBe(0);
+    // An account a case names stays: it ends as the emptying does, below.
+    expect(code).toBe(3);
     const answer = JSON.parse(stdout) as {
       tool: string;
       dryRun: boolean;
@@ -502,14 +503,52 @@ describe('sandforge-empty: the dry run', () => {
     expect(stderr).toContain('Emptied, in the order the run deletes them:');
     expect(stderr).toContain('Going along, deleted by the org with a record emptied:');
     // Its last lines, on stderr beside the JSON: what it would do, and the line that does it.
-    expect(stderr.trimEnd().split('\n').slice(-4)).toEqual([
+    expect(stderr.trimEnd().split('\n').slice(-5)).toEqual([
       'Dry run: nothing was written to DEV.',
       expect.stringMatching(/^Would delete [\d,]+ records? in \d+ objects?, to the recycle bin\.$/),
       'A real run would go. To run it:',
       `  ${commandOf('empty')} --target DEV --objects Account --accept-no-undo --json --yes`,
+      'The emptying would end partial, exit 3: Account: 1 would stay, kept by Case.AccountId.',
     ]);
+    expect(answer).toMatchObject({ wouldEnd: 'partial' });
     expect(h.org.sent).toEqual([]);
     expect(journals(h)).toEqual([]);
+
+    const line = ['--target', 'DEV', '--objects', 'Account', '--accept-no-undo'];
+    const emptied = await h.run(...line, '--yes', '--json');
+    expect(emptied.code).toBe(3);
+    expect(JSON.parse(emptied.stdout)).toMatchObject({ result: { status: 'partial' } });
+    expect(h.org.live('Account')).toEqual([SALES.account2]);
+
+    // Its undo as well, by what no undelete brings back: 0 when nothing stays deleted.
+    const { runId } = (JSON.parse(emptied.stdout) as { result: DataOpsEmptyRunResult }).result;
+    const undo = ['--target', 'DEV', '--undo', runId];
+    const dry = await h.run(...undo, '--dry-run', '--json');
+    const undone = await h.run(...undo, '--yes', '--json');
+    expect(dry.code).toBe(undone.code);
+  });
+
+  it('ends its dry run in failure, exit 1, when every record it would send is kept, as the emptying does', async () => {
+    const h = harness();
+    const { memory } = h.org;
+    memory.trash('Account', SALES.account1);
+
+    const line = ['--target', 'DEV', '--objects', 'Account', '--accept-no-undo'];
+    const dry = await h.run(...line, '--dry-run', '--json');
+    const emptied = await h.run(...line, '--yes', '--json');
+
+    expect([dry.code, emptied.code]).toEqual([1, 1]);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ wouldEnd: 'failure' });
+    expect(JSON.parse(emptied.stdout)).toMatchObject({
+      result: { runId: '', status: 'failure', totals: { deleted: 0, refused: 1 } },
+    });
+    expect(emptied.stderr).toContain('  Account: 1 kept by Case.AccountId');
+    expect(emptied.stderr).not.toContain('holds nothing');
+    expect(h.org.live('Account')).toEqual([SALES.account2]);
+    expect(dry.stderr).not.toContain('hold no record to delete');
+    expect(dry.stderr.trimEnd().split('\n').at(-1)).toBe(
+      'The emptying would end in failure, exit 1: Account: 1 would stay, kept by Case.AccountId.',
+    );
   });
 
   it('exits 1 when a run would be refused, every refusal named with its code', async () => {

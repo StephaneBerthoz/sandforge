@@ -326,6 +326,96 @@ describe('sandforge-clone --remove --preview', () => {
     expect(printed.join('\n')).not.toContain('without --preview');
   });
 
+  describe('ends as the removal that follows it, its last line saying what stays and why', () => {
+    /** Printed on the terminal by `line`, and the code it ended on. */
+    async function ended(...line: string[]): Promise<{ code: number; last: string }> {
+      const printed: string[] = [];
+      vi.spyOn(console, 'log').mockImplementation((said: string) => {
+        printed.push(said);
+      });
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+        throw new Error(`exit ${code}`);
+      }) as never);
+      process.exitCode = undefined;
+      const thrown = await main(argv('--remove', file, '--target', 'TGT', ...line)).then(
+        () => undefined,
+        (err: unknown) => Number(/^exit (\d+)$/.exec((err as Error).message)?.[1]),
+      );
+      const code = thrown ?? Number(process.exitCode ?? 0);
+      process.exitCode = undefined;
+      return { code, last: printed.at(-1) ?? '' };
+    }
+
+    // Live, "toDelete 0, keptDependents 1, heldBy [Opportunity]" ended the
+    // preview on 0, and the removal of the same line on 3.
+    it('an account of the run an opportunity made since hangs from', async () => {
+      org = new MemoryRemovalOrg({
+        Account: [
+          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: false },
+          { childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true },
+        ],
+      });
+      vi.mocked(removalOrg).mockReturnValue(org);
+      const at = orgStamp(Date.now() - 10 * 60_000 - 30_000);
+      org.add('Account', { Id: TGT_ACCOUNT }, at);
+      for (const id of TGT_CONTACTS) org.add('Contact', { Id: id, AccountId: TGT_ACCOUNT }, at);
+      org.add(
+        'Opportunity',
+        { Id: fakeId('006', 1), AccountId: TGT_ACCOUNT, CreatedById: COLLEAGUE },
+        orgStamp(Date.now() - 60_000),
+      );
+
+      const preview = await ended('--preview');
+
+      expect(preview).toEqual({
+        code: 3,
+        last:
+          'a removal now would end partial, exit 3: 1 record(s) would stay (Account: 1 kept for ' +
+          'records that stay (Opportunity))',
+      });
+      expect(org.all('Contact')).toHaveLength(2);
+      expect((await ended()).code).toBe(preview.code);
+      expect(org.all('Account')).toHaveLength(1);
+    });
+
+    it('a contact someone changed since, taken with --include-changed', async () => {
+      org.edit('Contact', TGT_CONTACTS[1] ?? '', { LastName: 'Renamed' }, COLLEAGUE);
+
+      const preview = await ended('--preview');
+      const all = await ended('--preview', '--include-changed');
+
+      expect(preview).toEqual({
+        code: 3,
+        last: expect.stringContaining('Contact: 1 kept, changed since the run'),
+      });
+      expect(all).toEqual({ code: 0, last: expect.stringMatching(/done in \d+ms$/) });
+      expect((await ended()).code).toBe(preview.code);
+    });
+
+    it('records found neither in the org nor in its recycle bin', async () => {
+      for (const id of TGT_CONTACTS) {
+        org.trash('Contact', id);
+        org.purge(id);
+      }
+
+      const preview = await ended('--preview');
+
+      expect(preview).toEqual({
+        code: 3,
+        last: expect.stringContaining('2 record(s) would stay (Contact: 2 not visible)'),
+      });
+      expect((await ended()).code).toBe(preview.code);
+    });
+
+    it('nothing: both end on 0', async () => {
+      const preview = await ended('--preview');
+
+      expect(preview.code).toBe(0);
+      expect(preview.last).not.toContain('would');
+      expect((await ended()).code).toBe(0);
+    });
+  });
+
   it('counts the records changed since among those to delete with --include-changed', async () => {
     org.edit('Contact', TGT_CONTACTS[1] ?? '', { LastName: 'Renamed' }, COLLEAGUE);
 
@@ -477,7 +567,8 @@ describe('sandforge-clone --remove --preview', () => {
     expect(refused.refusalCodes).toEqual(['UNDELETABLE_NOT_LEFT']);
     expect(refused.preview.undeletable).toEqual([{ objectApiName: 'Contact', records: 2 }]);
     expect(left).toMatchObject({ refusals: [], refusalCodes: [] });
-    expect(process.exitCode).toBeUndefined();
+    // The removal deletes the rest, leaves those, and ends partial.
+    expect(process.exitCode).toBe(3);
   });
 
   it('refuses an org that is not the one the run wrote to, exit 1, having read none of the run', async () => {

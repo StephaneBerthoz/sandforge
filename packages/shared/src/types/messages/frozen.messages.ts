@@ -408,6 +408,12 @@ export interface FrozenRemoveSweepRequest extends BaseMessage {
      * (`FrozenReloadSweepListing`), whichever of them `loadedAt` names.
      */
     reload?: boolean;
+    /**
+     * What the sweep would be asked to take, for each listing to say how it
+     * would end (`ForgeSweepListing.wouldEnd`), what hangs from the records it
+     * takes read too. Absent, no listing says it.
+     */
+    take?: { includeChanged?: boolean; sweepLate?: boolean; sweepUntied?: boolean };
     /** A replay's load, read from the mapping of the checkpoint's replays. */
     replay?: FrozenReplayRef;
   };

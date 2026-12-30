@@ -13659,6 +13659,7 @@
     },
     "note": {
       "nothingLeft": "L'org ne contient plus rien de ce que la simulation supprimerait : rien n'a été envoyé.",
+      "allKept": "Rien n'a été envoyé : l'org refuserait de supprimer chaque enregistrement demandé à ce vidage, et ils restent. Videz d'abord ce qui les retient, ou dans le même vidage.",
       "jobsRunning_one": "L'org exécutait encore {{formatted}} job Bulk API après dix minutes : ce qui était mis en sourdine a tout de même été rétabli, et ce que ce job supprime désormais exécute l'automatisation de l'org.",
       "jobsRunning_other": "L'org exécutait encore {{formatted}} jobs Bulk API après dix minutes : ce qui était mis en sourdine a tout de même été rétabli, et ce que ces jobs suppriment désormais exécute l'automatisation de l'org.",
       "sinceUnread": "Impossible de lire si des enregistrements {{object}} ont été créés après la simulation : {{reason}}",
@@ -13683,6 +13684,10 @@
       "parentsUnread": "Impossible de lire si les enregistrements {{object}} que l'org dit absents de la corbeille sont revenus avec leur parent ({{reason}}) : ils sont comptés comme non revenus."
     },
     "said": {
+      "keptBy": "Retenus par les enregistrements qui les désignent dans {{lookups}}, que ce vidage ne vide pas.",
+      "keptByBlockers": "Retenus par ce qui les bloque.",
+      "leftActivated": "Laissés activés, ce qui refuse leur suppression.",
+      "directRelation": "Supprimés seulement avec leur contact.",
       "fileNotForGood": "Un fichier n'est jamais supprimé définitivement : il faudrait un job Bulk API, et aucun fichier n'a jamais été envoyé ainsi. Non envoyé.",
       "jobNotHandedOver": "Non supprimé définitivement : le job n'a pas été transmis — {{why}}",
       "changedUnread": "Non supprimé définitivement : impossible de lire si quelqu'un l'a modifié depuis le premier envoi de sa suppression — {{why}}",

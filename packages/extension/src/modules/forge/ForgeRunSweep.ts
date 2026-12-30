@@ -71,6 +71,7 @@ import type {
   ForgeSweepResult,
   ForgeSweepUnread,
   ForgeSweepWindow,
+  ForgeSweepWouldEnd,
   ForgeTargetAutomation,
   ForgeUndoStatus,
   ForgeUnendedRun,
@@ -2102,17 +2103,42 @@ export async function listSweep(
   org: SweepOrg,
   input: SweepInput,
   removalSpans: readonly ForgeRemovalSpan[] = [],
+  take?: SweepTake,
 ): Promise<ForgeSweepListing> {
-  const [listing] = await listSweeps(org, [{ input, removalSpans }]);
+  const [listing] = await listSweeps(org, [{ input, removalSpans }], take);
   return listing;
 }
 
-/** {@link listSweep} of the sweeps made in one go ({@link SweepsInOneGo}), each listing in its place. */
+/** What a sweep is asked to take beside what is tied to the run and unchanged since. */
+export type SweepTake = Partial<Pick<SweepOptions, 'includeChanged' | 'sweepLate' | 'sweepUntied'>>;
+
+/**
+ * {@link listSweep} of the sweeps made in one go ({@link SweepsInOneGo}), each
+ * listing in its place.
+ *
+ * @param take - What the sweeps would be asked to take, for each listing to
+ *   say how its own would end (`ForgeSweepListing.wouldEnd`): what hangs from
+ *   the records it takes is read too, as the sweep reads it before it deletes.
+ */
 export async function listSweeps(
   org: SweepOrg,
   sweeps: ReadonlyArray<{ input: SweepInput; removalSpans?: readonly ForgeRemovalSpan[] }>,
+  take?: SweepTake,
 ): Promise<ForgeSweepListing[]> {
   const among = new SweepsInOneGo();
+  if (take) {
+    const asked = sweeps.map(({ input, removalSpans = [] }) =>
+      sweepParts(org, input, { includeChanged: false, ...take, removalSpans, among }),
+    );
+    const listings: ForgeSweepListing[] = [];
+    for (const parts of asked) {
+      await parts.ask();
+      const listing = listedAsAsked(parts);
+      if (!listing) throw new Error('The sweep was stopped before it had read what it would take.');
+      listings.push(listing);
+    }
+    return listings;
+  }
   const reads = sweeps.map(({ input, removalSpans = [] }) => {
     const read = onceOnly(async () =>
       readSweep(org, input, (await withGivenBackSpans(org, { removalSpans })).removalSpans),
@@ -2126,6 +2152,58 @@ export async function listSweeps(
     listings.push((await reading.finish(await among.besides(read))).listing);
   }
   return listings;
+}
+
+/**
+ * What a sweep found once asked, with how it would end; undefined for one
+ * stopped before it had read.
+ *
+ * @param runGoes - For the preview of the removal it goes with, once read: as
+ *   {@link sweepEndWith} takes it. Without it, the run's records go, but for
+ *   those that one the sweep keeps holds.
+ */
+export function listedAsAsked(
+  parts: Pick<SweepParts, 'listing' | 'wouldEnd' | 'foreseen'>,
+  runGoes?: (key: string) => boolean,
+): ForgeSweepListing | undefined {
+  const { listing } = parts;
+  const wouldEnd = runGoes ? sweepEndWith(parts, runGoes) : parts.wouldEnd;
+  return listing && { ...listing, ...(wouldEnd ? { wouldEnd } : {}) };
+}
+
+/**
+ * How a sweep would end with the removal it goes with, that removal's preview
+ * read: a record a flow made above one of the run that stays, the household
+ * account of its contact, stays with it, and so does one it points at by a
+ * lookup the org refuses the delete for.
+ *
+ * @param runGoes - Whether the removal takes the record of the run of that
+ *   key (`takenByRemoval`).
+ */
+export function sweepEndWith(
+  parts: Pick<SweepParts, 'foreseen'>,
+  runGoes: (key: string) => boolean,
+): ForgeSweepWouldEnd {
+  return endOfSweep(parts.foreseen(runGoes));
+}
+
+/** How a sweep ends, `result` what it says of itself: its status, and per object what it keeps. */
+function endOfSweep({
+  status,
+  objects,
+}: Pick<ForgeSweepResult, 'status' | 'objects'>): ForgeSweepWouldEnd {
+  const kept = objects
+    .filter((object) => object.keptChanged + (object.keptDependents ?? 0) + object.refused > 0)
+    .map((object) => ({
+      objectApiName: object.objectApiName,
+      keptChanged: object.keptChanged,
+      ...(object.keptChangedDuring ? { keptChangedDuring: object.keptChangedDuring } : {}),
+      ...(object.keptDependents ? { keptDependents: object.keptDependents } : {}),
+      ...(object.heldBy ? { heldBy: object.heldBy } : {}),
+      ...(object.heldUnread ? { heldUnread: object.heldUnread } : {}),
+      ...(object.refused > 0 ? { refused: object.refused } : {}),
+    }));
+  return { status, ...(kept.length > 0 ? { kept } : {}) };
 }
 
 /** `read`, made once however often it is asked. */
@@ -2202,6 +2280,19 @@ function sweepLeftOf(
   return left;
 }
 
+/** Of one object's records, `found`, a sweep has deleted and kept none yet. */
+function notSwept(objectApiName: string, found: number): ForgeSweepObjectResult {
+  return {
+    objectApiName,
+    found,
+    deleted: 0,
+    alreadyGone: 0,
+    keptChanged: 0,
+    refused: 0,
+    reasons: [],
+  };
+}
+
 /** Where a sweep stands with one object's records. */
 interface ObjectSweep {
   result: ForgeSweepObjectResult;
@@ -2276,6 +2367,13 @@ export interface SweepParts {
    * preview with `--sweep` kept the run's records for a task the sweep takes.
    */
   readonly wouldTake: SweptRecords;
+  /**
+   * How the sweep would end, the org refusing nothing, and what it would keep
+   * of what it takes, once `ask` has read it: a preview of the removal, or
+   * the list of its sweep, ends as the sweep would. Undefined before, and for
+   * a sweep stopped before it had read.
+   */
+  readonly wouldEnd?: ForgeSweepWouldEnd;
   /**
    * The ids of what the sweep takes, as the org wrote them, filled by
    * `first` before the removal's first write: a record among them under a
@@ -2389,6 +2487,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   const readAbove = new Set<string>();
   /** What they hang from, once there is one: it stays with them. */
   let above: KeptAbove | undefined;
+  /** How it would end, once `ask` has read it. */
+  let wouldEnd: ForgeSweepWouldEnd | undefined;
   /** Whether the sweep keeps the record as changed since the run. */
   const keptAsChanged = (row: SweepRow, { lastWrite = Number.NaN }: SweepFindings): boolean =>
     !options.includeChanged && changedSince(row, lastWrite, options.removalSpans);
@@ -2485,11 +2585,68 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
    * Count a record kept for what stays under it: never sent, nor let go along
    * with the run's record it hangs from, which then holds that record.
    */
-  const keepForItsHolders = ({ result: counts }: ObjectSweep, id: string): void => {
+  const keepForItsHolders = (
+    { result: counts }: Pick<ObjectSweep, 'result'>,
+    id: string,
+  ): void => {
     counts.keptDependents = (counts.keptDependents ?? 0) + 1;
     if (heldUnread.has(id)) counts.heldUnread = (counts.heldUnread ?? 0) + 1;
     counts.heldBy = [...new Set([...(counts.heldBy ?? []), ...(heldUnder.get(id) ?? [])])];
   };
+
+  /**
+   * Count in `result` a record the sweep keeps, as changed since the run or
+   * for what stays under it — never sent then, nor let go along with the
+   * run's record it hangs from, which it holds; false for one it sends.
+   */
+  const countKept = (
+    result: ForgeSweepObjectResult,
+    row: SweepRow,
+    findings: SweepFindings,
+  ): boolean => {
+    if (keptAsChanged(row, findings)) {
+      result.keptChanged++;
+      if (row.changedBy === 'someone') {
+        result.keptChangedDuring = (result.keptChangedDuring ?? 0) + 1;
+      }
+      return true;
+    }
+    if (!heldUnder.has(row.id)) return false;
+    keepForItsHolders({ result }, row.id);
+    return true;
+  };
+  /** Count in `result` a record above one of the run that stays, with what of the run hangs from it. */
+  const keepAbove = (
+    result: ForgeSweepObjectResult,
+    id: string,
+    runGoes: (key: string) => boolean,
+  ): void => {
+    const under = new Set(
+      (found?.links?.pointers ?? [])
+        .filter(({ from, to, cascade }) => cascade && to === recordKey(id) && !runGoes(from))
+        .map(({ from }) => from),
+    );
+    const holders = input.created
+      .filter(({ ids }) => ids.some((created) => under.has(recordKey(created))))
+      .map(({ objectApiName }) => objectApiName);
+    result.keptDependents = (result.keptDependents ?? 0) + 1;
+    if (holders.length > 0) {
+      result.heldBy = [...new Set([...(result.heldBy ?? []), ...holders])];
+    }
+  };
+  /** How it would end: each record it takes sent, but for those it keeps, and none refused. */
+  const endOf = (findings: SweepFindings, left: ForgeSweepLeftClass[]): ForgeSweepWouldEnd => {
+    const objects = [...taking].map(([objectApiName, rows]) => {
+      const result = notSwept(objectApiName, rows.length);
+      result.deleted = rows.filter((row) => !countKept(result, row, findings)).length;
+      return result;
+    });
+    return endOfSweep({
+      status: sweepStatus(objects, false, false, askedAndLeft({ left }, options)),
+      objects,
+    });
+  };
+
   /**
    * Keep, of what is still to go, what the records of `staying` hang from:
    * the task someone wrote on while the network was down stayed, then went
@@ -2698,6 +2855,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
         state = 'refused';
         const { refusal, refusalReasons } = listing;
         refused = { refusal, ...(refusalReasons ? { refusalReasons } : {}) };
+        wouldEnd = { status: 'refused' };
         return;
       }
       const untiedTaken = options.sweepUntied === true && listing.untied?.refusal === undefined;
@@ -2719,6 +2877,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
         state = 'cancelled';
         return;
       }
+      const left = sweepLeftOf(listing, options);
+      wouldEnd = endOf(findings, left);
       if (options.approve && taking.size > 0) {
         const answer = await options.approve(listing);
         if (answer !== undefined) {
@@ -2727,7 +2887,6 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
           return;
         }
       }
-      const left = sweepLeftOf(listing, options);
       if (left.length > 0) base = { ...base, left };
       const created = new Set(input.created.flatMap(({ ids }) => ids.map(recordKey)));
       const over = overTheRuns(findings.links ?? { candidates: [], pointers: [] }, (key) =>
@@ -2791,6 +2950,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       return found && !found.stopped ? found.listing : undefined;
     },
 
+    get wouldEnd() {
+      return wouldEnd;
+    },
+
     get takes() {
       return state === 'asked' ? [...taking.keys()] : [];
     },
@@ -2811,15 +2974,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       for (const { objectApiName } of order) {
         const all = rows.get(objectApiName) ?? [];
         const sweep: ObjectSweep = {
-          result: {
-            objectApiName,
-            found: all.length,
-            deleted: 0,
-            alreadyGone: 0,
-            keptChanged: 0,
-            refused: 0,
-            reasons: [],
-          },
+          result: notSwept(objectApiName, all.length),
           refused: new Map(),
           limited: new Set(),
           later: [],
@@ -2829,17 +2984,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
         sweeps.push(sweep);
         const before: string[] = [];
         for (const row of all) {
-          if (keptAsChanged(row, findings)) {
-            sweep.result.keptChanged++;
-            if (row.changedBy === 'someone') {
-              sweep.result.keptChangedDuring = (sweep.result.keptChangedDuring ?? 0) + 1;
-            }
-            continue;
-          }
-          if (heldUnder.has(row.id)) {
-            keepForItsHolders(sweep, row.id);
-            continue;
-          }
+          if (countKept(sweep.result, row, findings)) continue;
           if (row.changedBy === 'automation' && !options.includeChanged) {
             sweep.result.redatedByAutomation = redatedAlso(
               sweep.result.redatedByAutomation,
@@ -2946,21 +3091,14 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
         rows.filter(({ id }) => !goes.has(recordKey(id)));
       const objects = [...taking].map(([objectApiName, all]): ForgeSweepObjectResult => {
         const stays = left(all);
-        const keptChanged = stays.filter((row) => keptAsChanged(row, findings)).length;
-        const keptDependents = stays.filter(
-          (row) =>
-            heldUnder.has(row.id) || (over.has(recordKey(row.id)) && !keptAsChanged(row, findings)),
-        ).length;
-        return {
-          objectApiName,
-          found: all.length,
-          deleted: all.length - stays.length,
-          alreadyGone: 0,
-          keptChanged,
-          ...(keptDependents > 0 ? { keptDependents } : {}),
-          refused: stays.length - keptChanged - keptDependents,
-          reasons: [],
-        };
+        const counts = notSwept(objectApiName, all.length);
+        counts.deleted = all.length - stays.length;
+        for (const row of stays) {
+          if (countKept(counts, row, findings)) continue;
+          if (over.has(recordKey(row.id))) keepAbove(counts, row.id, runGoes);
+          else counts.refused++;
+        }
+        return counts;
       });
       const { left: listed, ...rest } = base;
       const leftClasses = (listed ?? []).flatMap((kept) => {

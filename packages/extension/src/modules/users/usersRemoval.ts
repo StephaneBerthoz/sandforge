@@ -408,6 +408,18 @@ function keptOf(
   ];
 }
 
+/**
+ * How a removal ends by what it keeps of the users, and by what nobody can
+ * tell the run gave them: a removal's rule, and its preview's, which ended a
+ * success over a profile the removal it read for would keep.
+ */
+function endedKeeping(
+  users: readonly Pick<UsersRemoveAnswer['users'][number], 'kept'>[],
+  { read }: RemovalRead,
+): 'partial' | 'success' {
+  return users.some((user) => (user.kept?.length ?? 0) > 0) || read.untold ? 'partial' : 'success';
+}
+
 /** The changes a removal would make of a user, in the order it makes them. */
 function toUndoOf({ undo }: Removing): UsersChange[] {
   return [
@@ -421,7 +433,7 @@ function toUndoOf({ undo }: Removing): UsersChange[] {
 /**
  * What a removal of the run would do now, nothing written, its file as it
  * was: per user what it would undo and what it would keep, or why it would
- * be refused.
+ * be refused; its status, the one that removal would end on.
  */
 export async function previewUsersRemoval(input: UsersRemoveInput): Promise<UsersRemoveAnswer> {
   const { org } = input;
@@ -429,21 +441,22 @@ export async function previewUsersRemoval(input: UsersRemoveInput): Promise<User
   const requests = (): number => org.requests() - startedRequests;
   const found = await readRemoval(input, input.now ?? (() => new Date()), requests);
   if ('refused' in found) return { ...found.refused, preview: true };
+  const users = found.removing.map((one) => {
+    const toUndo = toUndoOf(one);
+    const kept = keptOf(one, found);
+    return {
+      username: one.user.applied.username,
+      userId: one.user.applied.userId,
+      undone: [],
+      ...(toUndo.length > 0 ? { toUndo } : {}),
+      ...(kept.length > 0 ? { kept } : {}),
+    };
+  });
   return {
     org: input.organization,
     run: input.run,
-    status: 'success',
-    users: found.removing.map((one) => {
-      const toUndo = toUndoOf(one);
-      const kept = keptOf(one, found);
-      return {
-        username: one.user.applied.username,
-        userId: one.user.applied.userId,
-        undone: [],
-        ...(toUndo.length > 0 ? { toUndo } : {}),
-        ...(kept.length > 0 ? { kept } : {}),
-      };
-    }),
+    status: endedKeeping(users, found),
+    users,
     ...(found.read.said !== undefined ? { cutShort: found.read.said } : {}),
     apiRequests: requests(),
     preview: true,
@@ -723,11 +736,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     };
   });
   const keptCount = users.reduce((sum, user) => sum + (user.kept?.length ?? 0), 0);
-  let status: UsersRemoveAnswer['status'] = cancelled
-    ? 'cancelled'
-    : keptCount > 0 || read.untold
-      ? 'partial'
-      : 'success';
+  let status: UsersRemoveAnswer['status'] = cancelled ? 'cancelled' : endedKeeping(users, found);
   const { record } = read;
   const journaled: UsersRunRecord = {
     ...record,

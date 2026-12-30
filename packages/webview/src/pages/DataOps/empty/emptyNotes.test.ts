@@ -23,6 +23,7 @@ const notice = (code: string, params?: RunNotice['params']): RunNotice => ({
 const count = { count: 12_000, formatted: 12_000 };
 /** Each code, with what its words hold. */
 const NOTICES: readonly RunNotice[] = [
+  notice('EMPTY_ALL_KEPT'),
   notice('EMPTY_DRAFTS_SAID', {
     object: 'Order',
     records: `${ORDER} (Activated)`,

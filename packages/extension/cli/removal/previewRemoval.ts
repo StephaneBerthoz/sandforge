@@ -29,7 +29,10 @@ import {
 } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { previewUnreadOf } from '../../src/modules/forge/removalWrites.js';
 import { datesIn } from '../../src/modules/forge/movedDates.js';
+import { takenByRemoval } from '../../src/modules/forge/previewedRemoval.js';
+import { removalStatusWithSweep } from '../../src/modules/forge/removalOutcome.js';
 import {
+  listedAsAsked,
   sweepParts,
   type SweepInput,
   type SweepParts,
@@ -39,6 +42,7 @@ import {
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
 } from '../../src/modules/forge/ForgeRunGate.js';
+import { previewedSyncStatus } from '../../src/modules/sync/previewedSyncRemoval.js';
 import { previewSyncRun, type GivenBackPreview } from '../../src/modules/sync/SyncRunRemoval.js';
 import {
   syncRemovalPlan,
@@ -81,6 +85,7 @@ import { withUpsertsLookedFor } from '../../src/modules/sync/upsertsMadeAnew.js'
 import { bringBackSteps } from '../../src/modules/sync/relationsMadeAgain.js';
 import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations.js';
 import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
+import { previewStaysLine } from './previewStays.js';
 import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
 import { lessWhatIsInBin } from './deletesInBin.js';
@@ -458,9 +463,11 @@ function backOf(
  * would meet is said; an org that is not the one the run wrote to is
  * refused, exit 1, as the removal refuses it, under `OTHER_ORG`. It ends on 1
  * as soon as the removal would be refused, as every dry run (`dryRunExit`),
- * and on 3 while the org may still be running a delete or an update of the
- * run, whose records the removal leaves for the next one, ending so itself, or
- * while a call of the run stays named that the removal would not settle.
+ * and on 3 as the removal does (`previewedSyncStatus`): it would leave a record
+ * of the run, its sweep some of what it is asked to take, a call of the run
+ * would stay named after it, or the org may still be running a delete or an
+ * update of the run, whose records it leaves for the next one. Its last line
+ * then says how many stay, and why.
  *
  * With `--sweep`, what the sweep would take is listed as `--sweep-list` lists
  * it, and what fires as its records go is read with the run's own: previewed
@@ -516,8 +523,18 @@ export async function previewRemoval(
   ): void => {
     // A call of the run whose rows no file names stays so but for a sweep that
     // looks for them: the removal ends on 3 for it, and so does this.
-    const leaves = calls.deleting.length + calls.overwriting.length > 0 || callStays;
-    endWith(dryRunExit(refusals, leaves ? PARTIAL_EXIT : DONE_EXIT));
+    const leavesCalls = calls.deleting.length + calls.overwriting.length > 0 || callStays;
+    const own = removalStatusWithSweep(previewedSyncStatus(preview), sweepListing?.wouldEnd);
+    const status = own === 'success' && leavesCalls ? 'partial' : own;
+    endWith(dryRunExit(refusals, status === 'success' ? DONE_EXIT : PARTIAL_EXIT));
+    const stays =
+      refusals.length > 0
+        ? undefined
+        : previewStaysLine(status, {
+            ...preview,
+            sweep: sweepListing?.wouldEnd,
+            also: leavesCalls ? ['the org may still run a call of the run, or have run it'] : [],
+          });
     if ((back?.giveBack.length ?? 0) > 0) notes.push(PREVIEW_GIVEN_BACK_UNREAD);
     if ((back?.bringBack.length ?? 0) > 0) notes.push(PREVIEW_BACK_UNREAD);
     const writes = {
@@ -547,6 +564,7 @@ export async function previewRemoval(
           ...waited(),
         }),
       );
+      if (stays) say(stays);
       return;
     }
     say('');
@@ -557,6 +575,7 @@ export async function previewRemoval(
     const next = left ? previewNextLine(refusals) : undefined;
     if (next) say(next);
     say(`\ndone in ${elapsedSince(t0)}ms`);
+    if (stays) say(stays);
   };
 
   say(`${command.name} --remove  ${args.summaryPath}  --preview  of ${args.target}`);
@@ -642,7 +661,8 @@ export async function previewRemoval(
       },
     );
     await parts.ask();
-    ({ listing: sweepListing, wouldTake } = parts);
+    ({ wouldTake } = parts);
+    sweepListing = listedAsAsked(parts);
   }
   if (sweepListing) {
     say('');
@@ -652,21 +672,16 @@ export async function previewRemoval(
    * Judge the calls of the run by what the sweep would leave of them, as the
    * removal does once it is through.
    *
-   * @param stays - Whether the removal would leave a record of the run in the org.
+   * @param runGoes - Whether the removal takes the record of the run of a key.
    */
-  const foreseeCalls = async (stays: (objectApiName: string, key: string) => boolean) => {
+  const foreseeCalls = async (runGoes: (key: string) => boolean) => {
     if (!parts || !call) return;
-    const going = new Set(
-      run.created.flatMap(({ objectApiName, ids }) =>
-        ids.map((id) => id.slice(0, 15)).filter((key) => !stays(objectApiName, key)),
-      ),
-    );
     const judged = await callAfterSweep({
       store: subject.runs ?? subject.callStore,
       run,
       call,
       listing: parts.listing,
-      sweep: parts.foreseen((key) => going.has(key)),
+      sweep: parts.foreseen(runGoes),
       clock,
       foreseen: true,
       by: 'sweep',
@@ -729,7 +744,7 @@ export async function previewRemoval(
   // Nothing of the run left to delete nor to give back: the sweep goes alone,
   // or the records brought back.
   if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {
-    await foreseeCalls(() => false);
+    await foreseeCalls(takenByRemoval(run.created, {}));
     if (!backLeft) notes.push('nothing left of the run to delete');
     answer({ planned: 0, objects: [], userNames: {}, ...backOf(back, calls), ...ahead }, refusals);
     return;
@@ -779,11 +794,9 @@ export async function previewRemoval(
   }
   notes.push(...(read.notes ?? []));
   const undeletable = read.outcome.undeletable ?? [];
-  const noDelete = new Set(undeletable.map(({ objectApiName }) => objectApiName));
-  await foreseeCalls(
-    (objectApiName, key) =>
-      noDelete.has(objectApiName) || read.outcome.previewKept?.has(key) === true,
-  );
+  const runGoes = takenByRemoval(run.created, read.outcome);
+  await foreseeCalls(runGoes);
+  if (parts) sweepListing = listedAsAsked(parts, runGoes);
   if (undeletable.length > 0 && !args.leaveUndeletable) {
     const named = undeletable.map((o) => `${o.objectApiName} (${o.records} records)`).join(', ');
     refusals.push({

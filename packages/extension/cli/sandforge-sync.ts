@@ -133,6 +133,7 @@ import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { bringBackCounts, bringBackLines } from './removal/bringBackLines.js';
 import { previewRemoval } from './removal/previewRemoval.js';
+import { sweepListLeaves, sweepListStaysLine } from './removal/previewStays.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
 import { earlierRunsBeside, notToldApartLines, writtenAgainLines } from './removal/runsBeside.js';
 import {
@@ -725,12 +726,14 @@ Delete what a run created:
                          target runs as it writes, and what a removal would
                          be refused for (refusalCodes with --json). It writes
                          nothing and asks nothing; exit 1 as soon as the
-                         removal would be refused, 3 while the org may still
-                         delete or write records for the run, which it would
-                         leave to the next ("underway" and "retryAt" with
-                         --json), or while a call of the run would stay named
-                         after it ("inFlightCall", with --sweep judged by what
-                         its sweep would leave), 0 when it would go
+                         removal would be refused, 3 when it would leave
+                         records, or would not give or bring some back, its
+                         last line saying how many and why, while the org may
+                         still delete or write records for the run ("underway"
+                         and "retryAt" with --json), or while a call of the run
+                         would stay named after it ("inFlightCall", with --sweep
+                         judged by what its sweep would leave), 0 when nothing
+                         would stay
   --include-changed      delete also the records changed since the run, or by
                          someone else while it was still writing, which are
                          kept otherwise, and give back their values from
@@ -931,8 +934,8 @@ an External ID, say), or a summary or a file --remove or --verify cannot read a
 run from; 3 the removal left records of the run in the target, or a call it
 stopped during unsettled or a Bulk API job of it unanswered, or its sweep was
 refused or did not delete all it was asked to (a --sweep-untied refused
-included), or its preview says the org may still be running a call of the
-run, or the run was partial — records refused, or an object read up to
+included), or its preview, or --sweep-list, says it would end so, the org
+maybe still running a call of the run, or the run was partial — records refused, or an object read up to
 --max-records-per-object, a dry run's read among them — and --fail-on-partial
 was given, or --verify found the run partial; 4 --verify found no two readings
 that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or
@@ -4277,6 +4280,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       dates.reading(sweepOrgOf(conn, 'sandforge sync --sweep-list')),
       await sweepInput(),
       earlier?.removalSpans ?? [],
+      { includeChanged: args.includeChanged, ...sweepClassOptions(args) },
     ),
   });
   let createdLeft: boolean | undefined;
@@ -4342,9 +4346,12 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     } else {
       say(`\ndone in ${elapsedSince(t0)}ms`);
     }
-    // A list a sweep would be refused for ends as that sweep does, as the
-    // clone's: ending 0, it read as an empty list to a script.
-    if (listing.refusal !== undefined) process.exit(RECORDS_LEFT_EXIT);
+    // A list a sweep would be refused for, or would leave some of, ends as
+    // that sweep does, as the clone's: ending 0, it read as a list of what
+    // would go.
+    const stays = sweepListStaysLine(listing);
+    if (stays) say(stays);
+    if (sweepListLeaves(listing)) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 

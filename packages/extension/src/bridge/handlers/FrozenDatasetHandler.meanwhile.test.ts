@@ -354,6 +354,8 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     const swept = await preview({ sweep: true });
     expect(of(swept, 'Contact')).toMatchObject({ toDelete: 6, keptDependents: 0 });
     expect(of(swept, 'Account')).toMatchObject({ toDelete: 3, keptDependents: 0 });
+    expect(swept.sweepEnd).toEqual({ status: 'success' });
+    expect(alone).not.toHaveProperty('sweepEnd');
     expect(org.deletes).toEqual([]);
 
     await remove({ sweep: true });

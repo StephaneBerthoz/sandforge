@@ -514,6 +514,8 @@ describe('the file a run of sandforge-sync keeps', () => {
     expect(JSON.parse(stdout)).toMatchObject({
       preview: { bringBack: [{ objectApiName: 'Contact', upTo: 1, notComingBack: 1 }] },
     });
+    expect(process.exitCode).toBe(3);
+    process.exitCode = undefined;
     stdout = '';
 
     // Partial: the org said the one was gone for good.

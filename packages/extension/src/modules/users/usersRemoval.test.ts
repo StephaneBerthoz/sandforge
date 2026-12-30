@@ -137,6 +137,9 @@ describe('the preview of a removal', () => {
     const paul = answer.users.find((user) => user.userId === ACME.users.paul);
     expect(paul?.toUndo).toEqual([{ what: 'active', from: true, to: false }]);
     expect(paul?.kept?.[0]?.why).toContain('--include-changed');
+    // It ends as the removal it reads for does, which keeps the profile.
+    expect(answer.status).toBe('partial');
+    expect((await remove(org, store)).status).toBe('partial');
 
     const none = await preview(org, store, 7);
     expect(none).toMatchObject({ status: 'failure', users: [], preview: true });

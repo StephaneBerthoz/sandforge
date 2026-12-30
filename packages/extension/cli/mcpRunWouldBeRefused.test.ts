@@ -85,6 +85,52 @@ describe('a call whose run would be refused', () => {
   });
 });
 
+describe('what the exit line of a call that only says what a run would do says', () => {
+  const removal = (...flags: string[]) => ({
+    script: 'sandforge-clone',
+    args: ['--remove', 'run.json', ...flags],
+  });
+
+  it('says a run that would leave records left none yet, and nothing of one that did', () => {
+    const wouldLeave = /^read through, nothing written: the run it is of would leave records/;
+    expect(readThroughWords(removal('--preview', '--json'), 3, {})).toMatch(wouldLeave);
+    expect(readThroughWords(removal('--sweep-list'), 3, {})).toMatch(wouldLeave);
+    expect(readThroughWords(removal('--yes'), 3, {})).toBeUndefined();
+  });
+
+  it('leaves done to the words of every call', () => {
+    expect(readThroughWords(removal('--preview', '--json'), 0, {})).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'an emptying',
+      { script: 'sandforge-empty', args: ['--target', 'SB', '--objects', 'Account', '--dry-run'] },
+      { action: 'empty', dryRun: true, wouldEnd: 'failure' },
+    ],
+    [
+      'the undo of an emptying',
+      { script: 'sandforge-empty', args: ['--target', 'SB', '--undo', 'em-1', '--dry-run'] },
+      { runId: 'em-1', dryRun: true, preview: { runId: 'em-1', wouldEnd: 'failure' } },
+    ],
+    [
+      'a rewind',
+      { script: 'sandforge-checkpoint', args: ['rewind', '--org', 'SB', '--dry-run', '--json'] },
+      { command: 'rewind', refusals: [], wouldEnd: 'failure' },
+    ],
+  ])(
+    'says of %s nothing refuses that it would fail, and names no refusal',
+    (_what, run, answer) => {
+      const words = readThroughWords(run, 1, answer);
+
+      expect(words).toMatch(/nothing refuses the run .* it would change nothing in the org/);
+      expect(words).not.toContain('would be refused');
+      // Refused besides, it is: a refusal is what an agent answers first.
+      expect(readThroughWords(run, 1, { ...answer, ...REFUSALS })).toContain('would be refused');
+    },
+  );
+});
+
 describe('a dry run whose records would all fail', () => {
   const SEED = {
     script: 'sandforge-seed',

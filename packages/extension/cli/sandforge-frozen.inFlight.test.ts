@@ -231,7 +231,12 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
   it('names in its preview the call the load stopped during, with the words of Seed and Sync', async () => {
     killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, { at: CALL_AT, object: 'Contact', sending: 3 }]);
 
-    expect(await remove('--preview')).toBe(0);
+    // As the removal without a sweep ends, which leaves it named.
+    expect(await remove('--preview')).toBe(3);
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end partial, exit 3: a call of the load no answer came for would stay ' +
+        'named',
+    );
 
     expect(stdout).toContain('Account: 1 to delete');
     expect(stdout).toContain(`${CALL_LINE}\n`);
@@ -242,7 +247,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
   it('gives the call under inFlightCall with --json, its line on stderr', async () => {
     killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, { at: CALL_AT, object: 'Contact', sending: 3 }]);
 
-    expect(await remove('--preview', '--json')).toBe(0);
+    expect(await remove('--preview', '--json')).toBe(3);
 
     expect(JSON.parse(stdout)).toMatchObject({ preview: true, inFlightCall: CALL });
     expect(stderr).toContain(`${CALL_LINE}\n`);
@@ -354,7 +359,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         { at: CALL_AT, object: 'Contact', sending: 3 },
       ]);
 
-      expect(await remove('--preview', '--json')).toBe(0);
+      expect(await remove('--preview', '--json')).toBe(3);
 
       expect(JSON.parse(stdout)).toMatchObject({ preview: true, inFlightCall: CALL });
       expect(stderr).toContain('Account: 1 to delete');
@@ -367,7 +372,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     const first = { at: '2026-10-02T09:00:01.000Z', object: 'Account', sending: 1 };
     killedJournal(dir, [first], '2026-10-02T09:00:00.000Z');
 
-    expect(await remove('--preview', '--json')).toBe(0);
+    expect(await remove('--preview', '--json')).toBe(3);
 
     expect(JSON.parse(stdout)).toMatchObject({
       inFlightCall: CALL,
@@ -388,7 +393,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
   it('says the call of a load killed during its first, which no removal reads, and the word that settles it', async () => {
     const journal = killedJournal(dir, [{ at: CALL_AT, object: 'Contact', sending: 3 }]);
 
-    expect(await remove('--preview', '--json')).toBe(0);
+    expect(await remove('--preview', '--json')).toBe(3);
 
     expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to delete.');
     expect(stderr).toContain(
@@ -929,7 +934,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       });
 
       it('is named by the removal, and settled once its sweep took what it left', async () => {
-        expect(await remove('--preview', '--json')).toBe(0);
+        expect(await remove('--preview', '--json')).toBe(3);
         expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: BROKE });
         expect(stderr).toContain(
           '  a call of 3 Contact row(s) broke once it was out, its answer never back: ',
@@ -1327,7 +1332,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
       // The first load next: its call its own, and the last's, taken back
       // whole, said beside it with the word that settles it.
-      expect(await remove('--preview', '--json')).toBe(0);
+      expect(await remove('--preview', '--json')).toBe(3);
 
       expect(JSON.parse(stdout)).toMatchObject({
         inFlightCall: FIRST_CALL,
@@ -1377,7 +1382,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       await remove('--yes');
 
       expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
-      expect(await remove('--preview', '--json')).toBe(0);
+      expect(await remove('--preview', '--json')).toBe(3);
 
       expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: FIRST_CALL });
       expect(JSON.parse(stdout)).not.toHaveProperty('otherLoadCalls');

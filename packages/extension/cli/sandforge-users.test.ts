@@ -1537,7 +1537,8 @@ describe('a removal', () => {
     paul.profileId = ACME.profiles.standard;
 
     const line = ['remove', '--org', 'uat', '--run', '1'];
-    expect(await run(...line, '--preview', '--accept-automation')).toBe(0);
+    // The profile changed since stays: the removal ends partial, and its preview says so by its exit.
+    expect(await run(...line, '--preview', '--accept-automation')).toBe(3);
     const goes = [
       '  jane.qa@acme.com.uat: group QA_Team taken back, permission set QA_Tools taken back, frozen',
       '  paul.qa@acme.com.uat: permission set group Support_Bundle taken back, deactivated',
@@ -1549,14 +1550,19 @@ describe('a removal', () => {
         'Standard User: its profile was changed since the run, to Standard User: ' +
         '--include-changed puts Standard Platform User back\n',
     );
-    expect(stdout).toContain('Run 1 of the users of uat can be undone. Nothing was written.');
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'Run 1 of the users of uat can be undone, in part. Nothing was written. A removal now would ' +
+        'end partial, exit 3: 1 change(s) would be kept (paul.qa@acme.com.uat: profile Standard ' +
+        'Platform User in place of Standard User: its profile was changed since the run, to ' +
+        'Standard User: --include-changed puts Standard Platform User back)',
+    );
 
-    expect(await run(...line, '--preview', '--accept-automation', '--json')).toBe(0);
+    expect(await run(...line, '--preview', '--accept-automation', '--json')).toBe(3);
     const json = answer();
     expect(usersRemoveAnswerSchema.parse(json)).toEqual(json);
     expect(json).toMatchObject({
       preview: true,
-      status: 'success',
+      status: 'partial',
       users: [
         {
           username: 'jane.qa@acme.com.uat',
@@ -1588,6 +1594,11 @@ describe('a removal', () => {
     expect(await run(...line, '--accept-automation')).toBe(0);
     expect(stdout).toContain('Nothing was written.');
     expect(org.writes).toHaveLength(writes);
+
+    // Told to put the changed profile back too, nothing stays: 0, as the removal, which ends on 3 without.
+    expect(await run(...line, '--preview', '--accept-automation', '--include-changed')).toBe(0);
+    expect(stdout).toContain('Run 1 of the users of uat can be undone. Nothing was written.');
+    expect(await run(...line, '--yes', '--accept-automation')).toBe(3);
   });
 
   it('previews what a removal would be refused for, writing nothing, and says when nothing refuses it', async () => {

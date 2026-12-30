@@ -287,7 +287,8 @@ written is said apart, never refused (unanswered with --json): remove reads it.
 
 Exit codes:
   0  plan: a run would go; apply: every user set up, an address awaiting its
-     owner included, said; remove: everything put back
+     owner included, said; remove: everything put back, or, with --preview, that
+     everything would be
   1  refused before its first write, every refusal said (the plan, the dry run
      and the apply alike), or the org could not be reached, or stopped
      answering before the first write
@@ -297,7 +298,7 @@ Exit codes:
      taken since, a deactivation it will not do —, the user named in the org's
      code and words, the others set up; a run stopped part way; or a removal
      kept something, said why, or could not tell what a run stopped during a
-     call had given
+     call had given; or a --preview of a removal that would end so
   130  Ctrl-C (143 SIGTERM, 129 SIGHUP): the run ends after the step under
      way, its file saying what it holds, for remove to undo
 `;
@@ -933,6 +934,35 @@ function removalPreviewLines(answer: UsersRemoveAnswer, alias: string): string[]
   return lines;
 }
 
+/** The most changes kept the last line of a preview names; each is on a line of its own above. */
+const KEPT_NAMED = 5;
+
+/**
+ * What a preview nothing refuses ends on: that the run can be undone, and,
+ * as the removal it reads for would end partial, how much of it that removal
+ * would keep, and why.
+ */
+function removalPreviewEnd(answer: UsersRemoveAnswer, alias: string): string {
+  const can = `Run ${answer.run} of the users of ${alias} can be undone`;
+  if (answer.status === 'success') return `${can}. Nothing was written.`;
+  const kept = answer.users.flatMap((user) =>
+    (user.kept ?? []).map((each) => `${user.username}: ${changeWords(each.change)}: ${each.why}`),
+  );
+  const more = kept.length - KEPT_NAMED;
+  const named = [
+    ...kept.slice(0, KEPT_NAMED),
+    ...(more > 0 ? [`and ${more} more, said above`] : []),
+  ];
+  const why =
+    kept.length > 0
+      ? `${kept.length} change(s) would be kept (${named.join('; ')})`
+      : 'what the run gave cannot all be told, as said above';
+  return (
+    `${can}, in part. Nothing was written. A removal now would end partial` +
+    `${relayedBy() === undefined ? ', exit 3' : ''}: ${why}`
+  );
+}
+
 /** The lines of a removal. */
 function removeLines(answer: UsersRemoveAnswer, alias: string): string[] {
   const lines = [`removal of run ${answer.run} of the users of ${alias}: ${answer.status}`];
@@ -1198,7 +1228,7 @@ async function remove(args: UsersArgs): Promise<void> {
     if (args.preview || refusals.length > 0) {
       const answer: UsersRemoveAnswer = {
         ...found,
-        status: refusals.length > 0 ? 'failure' : 'success',
+        status: refusals.length > 0 ? 'failure' : found.status,
         apiRequests: reached.typingRequests + org.requests() + automationRequestsOf(automation),
         ...(refusals.length > 0 ? { refusals } : {}),
         ...(args.preview ? { preview } : {}),
@@ -1209,12 +1239,10 @@ async function remove(args: UsersArgs): Promise<void> {
           for (const line of removalPreviewLines(answer, args.org)) say(line);
         }
         for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
-        if (refusals.length === 0) {
-          say(`Run ${run} of the users of ${args.org} can be undone. Nothing was written.`);
-        }
+        if (refusals.length === 0) say(removalPreviewEnd(answer, args.org));
       }
       if (args.json) printAnswer(answer);
-      endWith(dryRunExit(refusals));
+      endWith(dryRunExit(refusals, statusExit(found.status, undefined)));
       return;
     }
     for (const line of removalPreviewLines(found, args.org)) say(line);

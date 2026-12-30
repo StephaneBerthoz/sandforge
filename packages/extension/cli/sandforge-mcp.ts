@@ -4672,8 +4672,8 @@ function resultPartsOf(
   after: (answer: unknown) => string[] = () => [],
 ): ResultParts {
   const answer = answerOf(ran.stdout);
-  // A dry run that says its run would be refused, or would fail, has not
-  // failed: it answers.
+  // A dry run that says its run would be refused, would fail or would leave
+  // records has not failed: it answers.
   const readThrough = readThroughWords(run, ran.code, answer);
   const isAnswer = ANSWERED.has(ran.code) || readThrough !== undefined;
   const words = readThrough ?? exitWords(leftRecords(ran.code, answer) ? PARTIAL_EXIT : ran.code);

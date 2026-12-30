@@ -14,6 +14,16 @@ describe('emptyingReasonWords', () => {
     ).toEqual({ key: 'dataopsEmpty.said.relationsFirstLost', params: { count: 1200 } });
   });
 
+  it('names the lookups that keep the records of an emptying that sent nothing', () => {
+    expect(emptyingReasonWords('kept by Case.AccountId, Lead__c.Account__c')).toEqual({
+      key: 'dataopsEmpty.said.keptBy',
+      params: { lookups: 'Case.AccountId, Lead__c.Account__c' },
+    });
+    expect(emptyingReasonWords('kept by what blocks them')?.key).toBe(
+      'dataopsEmpty.said.keptByBlockers',
+    );
+  });
+
   it('gives those every delete gives', () => {
     expect(
       emptyingReasonWords('Status set to Draft for the delete, then back to Activated.'),

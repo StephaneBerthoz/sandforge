@@ -336,6 +336,20 @@ function previewedLostOf(journal: EmptyJournal): DataOpsEmptyUndoLost[] {
 }
 
 /**
+ * What no undo of `journal` brings back, by what the run's preview said, once
+ * the run went through every pass: no undelete names it, and it stays deleted.
+ */
+export async function lostForGoodOf(journal: EmptyJournal): Promise<DataOpsEmptyUndoLost[]> {
+  return (await undoStartOf(journal)).wentThrough ? previewedLostOf(journal) : [];
+}
+
+/** How an undo ends, by what is back in the org and by what is not: its preview's rule too. */
+export function undoStatusOf(back: number, left: number): 'success' | 'partial' | 'failure' {
+  if (left === 0) return 'success';
+  return back > 0 ? 'partial' : 'failure';
+}
+
+/**
  * The calls an undo of `journal` sends past its reads: {@link UNDO_CALLS_PER_BATCH}
  * for each 200 ids of each page it reads — what the journal names deleted,
  * what a call it answers nowhere was sent, and of a pass an unended attempt
@@ -726,13 +740,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
     ) +
     previewedLost.length +
     leftInDraft;
-  const status: DataOpsEmptyStatus = cancelled
-    ? 'cancelled'
-    : left === 0
-      ? 'success'
-      : back > 0
-        ? 'partial'
-        : 'failure';
+  const status: DataOpsEmptyStatus = cancelled ? 'cancelled' : undoStatusOf(back, left);
   return {
     status,
     objects: objects.filter((o) => o.planned > 0),

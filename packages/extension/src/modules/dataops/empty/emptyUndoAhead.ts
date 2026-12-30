@@ -14,7 +14,7 @@ import { maskingsAhead } from '../maskingsAhead.js';
 import type { EmptyActContext } from './emptyAct.js';
 import { guardConnectionOf, guardEmpty } from './emptyGuard.js';
 import { EmptyJournalDamaged, type EmptyJournal } from './emptyJournal.js';
-import { undoAddsOf, undoPagesOf } from './emptyUndo.js';
+import { lostForGoodOf, undoAddsOf, undoPagesOf, undoStatusOf } from './emptyUndo.js';
 
 /** The emptying an undo takes back, or why it takes back none. */
 export type EmptyingToUndo =
@@ -97,11 +97,17 @@ export async function previewUndoEmpty(
     },
   });
   const objects = await undoAddsOf(journal);
+  const previewedLost = await lostForGoodOf(journal);
+  const wouldEnd = undoStatusOf(
+    objects.reduce((sum, object) => sum + object.records, 0),
+    previewedLost.length,
+  );
   const sent = context.requestsSent?.();
   return {
     preview: {
       runId,
       objects,
+      ...(wouldEnd !== 'success' ? { previewedLost, wouldEnd } : {}),
       ...(maskings ? { maskings } : {}),
       ...(sent !== undefined ? { requestsSent: sent - sentBefore } : {}),
     },

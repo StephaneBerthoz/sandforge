@@ -81,6 +81,7 @@ import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemov
 import { datesIn } from '../src/modules/forge/movedDates.js';
 import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
 import { previewRemoval } from './removal/previewRemoval.js';
+import { sweepListLeaves, sweepListStaysLine } from './removal/previewStays.js';
 import {
   subjectOfRunFile,
   subjectOfSummary,
@@ -603,11 +604,13 @@ Delete what a run created:
                          which gives the codes under "refusalCodes", in the
                          order of "refusals".
                          It writes nothing, to the org or beside the summary,
-                         and asks nothing; it exits 1 as soon as the removal
-                         would be refused, 3 while a call of the run would
-                         stay named after it ("inFlightCall" with --json; with
-                         --sweep, judged by what its sweep would leave), and 0
-                         when it would go.
+                         and asks nothing; it exits as the removal would: 1
+                         as soon as it would be refused, 3 when it would leave
+                         records, a call the org may still be running, or one
+                         that would stay named after it ("inFlightCall" with
+                         --json; with --sweep, judged by what its sweep would
+                         leave), its last line saying how many and why, 0 when
+                         none stays.
                          It reads what hangs from the records, as the removal
                          does, and counts apart those it would keep for
                          records that stay; it cannot know what the target's
@@ -815,8 +818,8 @@ Relations (with --object; the options after a --relation apply to it):
 
 Exit codes: 0 the run finished, some of its records refused included (read the
 summary for per-object failures), or the removal deleted every record it set out
-to, or a dry run or a preview whose run or removal would go, or --verify
-found what the run wrote as it wrote it; 1 the run or the removal could not be
+to, or a dry run whose run would go, or a preview whose removal would leave
+nothing, or --verify found what the run wrote as it wrote it; 1 the run or the removal could not be
 started, or its dry run or preview says it would be refused, either was refused
 before it wrote or deleted anything — a production org among the reasons; for the run, more data
 storage than the org has left, more emails or API requests than it has left
@@ -831,8 +834,9 @@ run id a run keeps already, or a summary or a file --remove or --verify cannot
 read a run from; 3 the removal left records of the run in the org, or keeps of
 it a REST call no sweep settled or a Bulk API job not read back (inFlightCall,
 jobsUnanswered), or its sweep was refused or did not delete all it was asked to
-(a --sweep-untied refused included), or the run was partial, or would be by its
-dry run, and --fail-on-partial was given, or --verify found the run partial; 4 --verify
+(a --sweep-untied refused included), or its preview, or --sweep-list, says it
+would end so, or the run was partial, or would be by its dry run, and
+--fail-on-partial was given, or --verify found the run partial; 4 --verify
 found no two readings that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM
 (a CI job cancelled or timed out), 129 a SIGHUP: its file keeps what it
 created. A stop that comes once its last record is in cuts nothing: it says so,
@@ -3883,6 +3887,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge seed --sweep-list'))),
       await sweepInput(),
       earlier?.removalSpans ?? [],
+      { includeChanged: args.includeChanged, ...sweepClassOptions(args) },
     ),
   });
   let createdLeft: boolean | undefined;
@@ -3946,9 +3951,12 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     } else {
       say(`\ndone in ${elapsedSince(t0)}ms`);
     }
-    // A list a sweep would be refused for ends as that sweep does, as the
-    // clone's: ending 0, it read as an empty list to a script.
-    if (listing.refusal !== undefined) process.exit(RECORDS_LEFT_EXIT);
+    // A list a sweep would be refused for, or would leave some of, ends as
+    // that sweep does, as the clone's: ending 0, it read as a list of what
+    // would go.
+    const stays = sweepListStaysLine(listing);
+    if (stays) say(stays);
+    if (sweepListLeaves(listing)) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 

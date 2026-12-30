@@ -13659,6 +13659,7 @@
     },
     "note": {
       "nothingLeft": "La org ya no contiene nada de lo que la simulación eliminaría: no se envió nada.",
+      "allKept": "No se envió nada: la org rechazaría eliminar cada registro que se pide a este vaciado, y se quedan. Vacíe primero lo que los retiene, o en el mismo vaciado.",
       "jobsRunning_one": "La org seguía ejecutando {{formatted}} trabajo de Bulk API pasados diez minutos: lo silenciado se restableció de todos modos, y lo que ese trabajo elimine desde ahora ejecuta la automatización de la org.",
       "jobsRunning_other": "La org seguía ejecutando {{formatted}} trabajos de Bulk API pasados diez minutos: lo silenciado se restableció de todos modos, y lo que esos trabajos eliminen desde ahora ejecuta la automatización de la org.",
       "sinceUnread": "No se pudo leer si se crearon registros {{object}} después de la simulación: {{reason}}",
@@ -13683,6 +13684,10 @@
       "parentsUnread": "No se pudo leer si los registros {{object}} que la org dice que no están en la papelera volvieron con su padre ({{reason}}): se cuentan como no recuperados."
     },
     "said": {
+      "keptBy": "Retenidos por los registros que los nombran en {{lookups}}, que este vaciado no vacía.",
+      "keptByBlockers": "Retenidos por lo que los bloquea.",
+      "leftActivated": "Dejados activados, lo que impide eliminarlos.",
+      "directRelation": "Se eliminan solo con su contacto.",
       "fileNotForGood": "Un archivo nunca se elimina para siempre: hace falta un trabajo de Bulk API, y nunca se ha enviado un archivo así. No enviado.",
       "jobNotHandedOver": "No eliminado para siempre: el trabajo no se entregó — {{why}}",
       "changedUnread": "No eliminado definitivamente: no se pudo leer si alguien lo modificó desde el primer envío de su eliminación — {{why}}",

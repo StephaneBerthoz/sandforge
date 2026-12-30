@@ -1378,8 +1378,8 @@ function leftOver(object: SyncRestoreObjectResult): number {
 export function withUndelete(
   status: ForgeUndoStatus,
   deleted: readonly ForgeUndoObjectResult[],
-  restored: SyncRestoreOutcome | undefined,
-  undeleted: SyncUndeleteOutcome | undefined,
+  restored: Pick<SyncRestoreOutcome, 'objects' | 'cancelled'> | undefined,
+  undeleted: Pick<SyncUndeleteOutcome, 'objects' | 'cancelled'> | undefined,
 ): ForgeUndoStatus {
   if (!undeleted || status === 'cancelled') return status;
   if (undeleted.cancelled) return 'cancelled';
@@ -1405,7 +1405,7 @@ export function withUndelete(
 export function withRestore(
   status: ForgeUndoStatus,
   deleted: readonly ForgeUndoObjectResult[],
-  restored: SyncRestoreOutcome | undefined,
+  restored: Pick<SyncRestoreOutcome, 'objects' | 'cancelled'> | undefined,
 ): ForgeUndoStatus {
   if (!restored || status === 'cancelled') return status;
   if (restored.cancelled) return 'cancelled';

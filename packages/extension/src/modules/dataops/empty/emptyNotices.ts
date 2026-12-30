@@ -17,6 +17,14 @@ export const nothingLeft = (): RunNotice => ({
   message: 'The org holds nothing the simulation would delete any more: nothing was sent.',
 });
 
+/** Records of objects not emptied keep every record the emptying is asked for. */
+export const everyRecordKept = (): RunNotice => ({
+  code: 'EMPTY_ALL_KEPT',
+  message:
+    'Nothing was sent: the org would refuse the delete of every record this emptying is ' +
+    'asked for, and they stay. Empty what keeps them first, or in the same run.',
+});
+
 /** The org was still deleting as the mute was given back. */
 export const jobsStillRunning = (count: number): RunNotice => ({
   code: 'EMPTY_JOBS_RUNNING',

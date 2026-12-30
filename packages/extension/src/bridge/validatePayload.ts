@@ -1846,6 +1846,14 @@ export const frozenRemoveSweepPayloadSchema = z.object({
   loadedAt: z.string().min(1).max(64),
   // Listed for a reload's purge: the sweep of each load it replaces.
   reload: z.boolean().optional(),
+  // What it would be asked to take, for the list to say how it would end.
+  take: z
+    .object({
+      includeChanged: z.boolean().optional(),
+      sweepLate: z.boolean().optional(),
+      sweepUntied: z.boolean().optional(),
+    })
+    .optional(),
   replay: frozenReplayRefSchema.optional(),
 });
 // What the target runs as a load's removal takes it back: the load, named as for its removal.

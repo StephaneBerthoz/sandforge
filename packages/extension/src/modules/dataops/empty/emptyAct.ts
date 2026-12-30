@@ -117,8 +117,9 @@ import {
   type EmptyJournalStore,
   type EmptyRunState,
 } from './emptyJournal.js';
-import { jobsStillRunning, nothingLeft } from './emptyNotices.js';
+import { jobsStillRunning } from './emptyNotices.js';
 import { callsUnderway } from './emptyCalls.js';
+import { sentNothing, sentNothingNotices } from './emptyForetold.js';
 import type { EmptyOrg } from './emptyOrg.js';
 import {
   pricedWithReads,
@@ -903,22 +904,6 @@ async function gateRefusals(
 
 // ─── The run ─────────────────────────────────────────────────────────────────
 
-/** The result of a run that found nothing to delete: no journal is kept of it. */
-function nothingToDelete(now: Date): DataOpsEmptyRunResult {
-  const at = now.toISOString();
-  return {
-    runId: '',
-    status: 'success',
-    hard: false,
-    passes: [],
-    totals: { deleted: 0, gone: 0, refused: 0, notReached: 0 },
-    undo: { offered: false, why: 'nothingDeleted' },
-    notes: [nothingLeft().message],
-    startedAt: at,
-    finishedAt: at,
-  };
-}
-
 /** A request as the journal writes it: its lists copied. */
 function journalRequestOf(request: EmptyScopeRequest): EmptyJournalHead['request'] {
   return {
@@ -1106,7 +1091,11 @@ export async function runEmptyAct(
       read.preview.total.uncounted.length === 0 &&
       changes.length === 0
     ) {
-      return { ran: true, result: nothingToDelete(now()), notices: [nothingLeft()] };
+      return {
+        ran: true,
+        result: sentNothing(read.preview, now()),
+        notices: sentNothingNotices(read.preview),
+      };
     }
     answer = await readDataOpsAct({
       act: 'empty',

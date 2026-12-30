@@ -23,7 +23,7 @@ import { keptAgainstTheEnd } from './duplicateRecordSets.js';
  * Records of a removal's objects that may be left in the org: kept, refused,
  * or out of the sight of the user it ran as — never taken for removed.
  */
-function leftInOrg(object: ForgeUndoObjectResult): number {
+export function leftInOrg(object: ForgeUndoObjectResult): number {
   return keptAgainstTheEnd(object) + object.refused + (object.notVisible ?? 0);
 }
 

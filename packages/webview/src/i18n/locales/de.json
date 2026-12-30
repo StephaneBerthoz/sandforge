@@ -13659,6 +13659,7 @@
     },
     "note": {
       "nothingLeft": "Die Org enthält nichts mehr, was die Simulation löschen würde: Nichts wurde gesendet.",
+      "allKept": "Nichts wurde gesendet: Die Org würde das Löschen jedes Datensatzes verweigern, um den es bei diesem Leeren geht, und sie bleiben. Leeren Sie zuerst, was sie festhält, oder im selben Lauf.",
       "jobsRunning_one": "Nach zehn Minuten lief in der Org noch {{formatted}} Bulk-API-Job: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was der Job ab jetzt löscht, löst die Automatisierung der Org aus.",
       "jobsRunning_other": "Nach zehn Minuten liefen in der Org noch {{formatted}} Bulk-API-Jobs: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was die Jobs ab jetzt löschen, löst die Automatisierung der Org aus.",
       "sinceUnread": "Ob nach der Simulation {{object}}-Datensätze angelegt wurden, konnte nicht gelesen werden: {{reason}}",
@@ -13683,6 +13684,10 @@
       "parentsUnread": "Ob die {{object}}-Datensätze, die laut Org nicht im Papierkorb sind, mit ihrem übergeordneten Datensatz zurückkamen, konnte nicht gelesen werden ({{reason}}): Sie zählen als nicht zurückgeholt."
     },
     "said": {
+      "keptBy": "Festgehalten von den Datensätzen, die in {{lookups}} auf sie verweisen und die dieses Leeren nicht leert.",
+      "keptByBlockers": "Festgehalten von dem, was sie blockiert.",
+      "leftActivated": "Aktiviert gelassen, was ihr Löschen verhindert.",
+      "directRelation": "Werden nur mit ihrem Kontakt gelöscht.",
       "fileNotForGood": "Eine Datei wird nie endgültig gelöscht: Dafür braucht es einen Bulk-API-Job, und so wurde noch nie eine Datei gesendet. Nicht gesendet.",
       "jobNotHandedOver": "Nicht endgültig gelöscht: Der Job wurde nicht übergeben — {{why}}",
       "changedUnread": "Nicht endgültig gelöscht: Ob jemand ihn geändert hat, seit seine Löschung zum ersten Mal gesendet wurde, konnte nicht gelesen werden — {{why}}",

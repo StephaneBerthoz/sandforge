@@ -64,6 +64,12 @@ const REASONS: readonly SaidReason[] = [
       'an account while one of its contacts is related to another. Undo does not bring them back.',
   ],
 
+  // What every record of an emptying that sent nothing is kept by.
+  ['dataopsEmpty.said.keptByBlockers', 'kept by what blocks them'],
+  ['dataopsEmpty.said.keptBy', /^kept by (?<lookups>\w+\.\w+(?:, \w+\.\w+)*)$/],
+  ['dataopsEmpty.said.leftActivated', 'left activated, which refuses its delete'],
+  ['dataopsEmpty.said.directRelation', 'deleted only with their contact'],
+
   // An undo.
   [
     'dataopsEmpty.said.goneFromBin',

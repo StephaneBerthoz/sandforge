@@ -24,6 +24,7 @@ import type {
   ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepListing,
+  ForgeSweepWouldEnd,
   ForgeSweepResult,
   ForgeUndoMark,
   ForgeUndoObjectResult,
@@ -1921,6 +1922,12 @@ export interface FrozenRemovalPreview {
   leftBy?: string;
   /** Records the load created that no removal takes: the platform deletes none of them. */
   keptByThePlatform?: Array<{ objectApiName: string; count: number }>;
+  /**
+   * How the sweep asked with it would end, what the removal keeps of the load
+   * known: the list of that sweep, read alone, takes it that all goes. Absent
+   * without a sweep.
+   */
+  sweepEnd?: ForgeSweepWouldEnd;
   /** What a removal run now would be refused for, each in its own words. */
   refusals: string[];
   /**

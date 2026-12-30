@@ -1160,7 +1160,9 @@ describe('sandforge checkpoint replay', () => {
     );
     rmSync(mapping);
 
-    expect(await run(world, ...of(world, '--remove', '--preview'))).toBe(0);
+    // The call stays named: the preview ends as the removal does.
+    expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(3);
+    expect(await run(world, ...of(world, '--remove', '--preview'))).toBe(3);
     const word = `--accept-unread-call Contact@${sentAt}`;
     expect(stdout + stderr).toContain(`${word} settles the call at your word, deleting nothing`);
     expect(stdout + stderr).not.toContain('.load-1796119200000.ndjson');

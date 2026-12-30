@@ -75,7 +75,12 @@ import {
   removalStatusWithSweep,
 } from '../../src/modules/forge/removalOutcome.js';
 import {
+  previewedRemovalStatus,
+  takenByRemoval,
+} from '../../src/modules/forge/previewedRemoval.js';
+import {
   SWEEP_LOOK_BOUND,
+  listedAsAsked,
   listSweep,
   sweepAuditDetails,
   sweepAuditObjects,
@@ -193,6 +198,7 @@ import {
   keptLines,
 } from '../removal/keptWords.js';
 import { heldByAutomationNotes, heldCounted, previewObjectLines } from '../removal/previewWords.js';
+import { previewStaysLine, sweepListLeaves, sweepListStaysLine } from '../removal/previewStays.js';
 import { givenBackHere } from '../removal/givenBackHere.js';
 import { reasonLines } from '../removal/reasonLines.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
@@ -1960,6 +1966,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
         ...(args.sweepUser !== undefined ? { user: args.sweepUser } : {}),
       }),
       earlier?.removalSpans ?? [],
+      { includeChanged: args.includeChanged, ...sweepClassOptions(args) },
     );
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone. Said
@@ -1994,9 +2001,11 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     } else {
       console.log(`\ndone in ${elapsedSince(t0)}ms`);
     }
-    // A list a sweep would be refused for ends as that sweep does: ending 0,
-    // it read as an empty list to a script.
-    if (listing.refusal !== undefined) process.exit(RECORDS_LEFT_EXIT);
+    // A list a sweep would be refused for, or would leave some of, ends as
+    // that sweep does: ending 0, it read as a list of what would go.
+    const stays = sweepListStaysLine(listing);
+    if (stays) say(stays);
+    if (sweepListLeaves(listing)) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
   const runUserId = summary.result.runUserId;
@@ -2678,13 +2687,31 @@ async function previewRemoval(
     /** Whether a removal has anything to do: its notes say why otherwise. */
     left = true,
   ) => {
-    // The removal's dry run: its code is the removal's own, 1 once refused.
+    // The removal's dry run: its code is the removal's own, 1 once refused,
+    // and 3 once it would leave any record of the run, as the removal ends.
     const others = preview.otherPartsLeft ?? preview.otherPartsUnread;
-    const leaves = itsCalls !== undefined || underway.length > 0 || others !== undefined;
-    endWith(dryRunExit(refusals, leaves ? RECORDS_LEFT_EXIT : DONE_EXIT));
+    const { objects, relations } = preview;
+    const own = removalStatusWithCalls(
+      removalStatusWithJobs(previewedRemovalStatus(objects, relations), underway),
+      itsCalls?.callsUnderway ?? [],
+    );
+    const status = statusBeside(removalStatusWithSweep(own, sweepListing?.wouldEnd), others);
+    endWith(dryRunExit(refusals, status === 'success' ? DONE_EXIT : RECORDS_LEFT_EXIT));
+    const stays =
+      refusals.length > 0
+        ? undefined
+        : previewStaysLine(status, {
+            objects,
+            ...(relations ? { relations } : {}),
+            sweep: sweepListing?.wouldEnd,
+            also: [
+              ...(underway.length > 0 || itsCalls ? ['the org may still write for the run'] : []),
+              ...(others ? ['another part of the run holds records, or may'] : []),
+            ],
+          });
     const writes = {
       bringsBack: false,
-      givesBack: preview.relations !== undefined,
+      givesBack: relations !== undefined,
       deletes: preview.planned > 0 || args.sweep,
     };
     if (writes.givesBack || writes.deletes) notes.push(previewUnreadOf(writes));
@@ -2706,6 +2733,7 @@ async function previewRemoval(
           ...unreadJobsIn(underway),
         }),
       );
+      if (stays) say(stays);
       return;
     }
     say('');
@@ -2713,6 +2741,7 @@ async function previewRemoval(
     const next = left ? previewNextLine(refusals) : undefined;
     if (next) say(next);
     say(`\ndone in ${elapsedSince(t0)}ms`);
+    if (stays) say(stays);
   };
 
   // The flag that changes what the plan below counts, named with it: a preview
@@ -2941,8 +2970,9 @@ async function previewRemoval(
   // finds it before its first delete; nothing is deleted. What it takes holds
   // no record of the run back.
   let wouldTake: SweepParts['wouldTake'] | undefined;
+  let parts: SweepParts | undefined;
   if (args.sweep) {
-    const parts = sweepParts(
+    parts = sweepParts(
       givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge clone --remove --preview --sweep'))),
       await cliSweepInput(
         conn,
@@ -2963,7 +2993,8 @@ async function previewRemoval(
       },
     );
     await parts.ask();
-    ({ listing: sweepListing, wouldTake } = parts);
+    ({ wouldTake } = parts);
+    sweepListing = listedAsAsked(parts);
   }
   if (sweepListing) {
     say('');
@@ -3093,6 +3124,7 @@ async function previewRemoval(
     process.exit(stopExitCode(stoppedBy ?? 'SIGINT'));
   }
   const undeletable = outcome.undeletable ?? [];
+  if (parts) sweepListing = listedAsAsked(parts, takenByRemoval(created, outcome));
   if (undeletable.length > 0 && !args.leaveUndeletable) {
     const named = undeletable.map((o) => `${o.objectApiName} (${o.records} records)`).join(', ');
     refusals.push({

@@ -440,6 +440,13 @@ export interface DataOpsEmptyUndoPreview {
   runId: string;
   /** Per object, the records the run deleted of it, which the undo sets out to bring back. */
   objects: Array<{ objectApiName: string; records: number }>;
+  /**
+   * What the preview the run acted on said no undo would bring back, once the
+   * run went through every pass, and how the undo would end for it, whatever
+   * the recycle bin still holds: absent when there is none.
+   */
+  previewedLost?: DataOpsEmptyUndoLost[];
+  wouldEnd?: Exclude<DataOpsEmptyStatus, 'success' | 'cancelled'>;
   /** What it would do to the maskings left stopped on the org; absent when nothing. */
   maskings?: MaskingsAhead;
   /** Every request the preview sent the org, counted as sent; absent where nothing counts them. */

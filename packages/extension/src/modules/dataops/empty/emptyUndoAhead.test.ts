@@ -44,7 +44,10 @@ describe('what the undo of an emptying would bring back', () => {
   });
 
   /** An emptying of the accounts, their contacts gone along with them. */
-  async function emptied(deleteMode: 'recycle' | 'hard' = 'recycle'): Promise<EmptyJournal> {
+  async function emptied(
+    deleteMode: 'recycle' | 'hard' = 'recycle',
+    more: Pick<EmptyJournal['head'], 'undoLost'> = {},
+  ): Promise<EmptyJournal> {
     const at = new Date(org.nowMs);
     const journal = await store.begin(EMPTY_ORG_ID, {
       runId: newEmptyRunId(at),
@@ -58,6 +61,7 @@ describe('what the undo of an emptying would bring back', () => {
       passes: [{ objectApiName: 'Account', records: 2 }],
       toDraftAlong: [],
       beforeParent: [],
+      ...more,
     });
     await journal.attempt(false, at);
     for (const id of [SALES.account1, SALES.account2]) org.memory.trash('Account', id);
@@ -124,6 +128,25 @@ describe('what the undo of an emptying would bring back', () => {
     expect(set()).toEqual(before);
     expect(await listed()).toEqual([]);
     expect((await journal.state()).undone).toBeFalsy();
+  });
+
+  it('says what stays deleted whatever the bin holds, as the preview of the emptying did, and that the undo would end partial', async () => {
+    const lost = { objectApiName: 'Case', field: 'AccountId', parent: 'Account' };
+    const journal = await emptied('recycle', {
+      undoLost: [
+        { ...lost, reason: 'restricted', records: 1 },
+        { objectApiName: 'Attachment', reason: 'notRestorable', records: 0 },
+      ],
+    });
+
+    expect(await previewOf(journal.head.runId)).toEqual({
+      preview: {
+        runId: journal.head.runId,
+        objects: [{ objectApiName: 'Account', records: 2 }],
+        previewedLost: [{ ...lost, reason: 'restricted', records: { records: 1 } }],
+        wouldEnd: 'partial',
+      },
+    });
   });
 
   it('names no masking where none is left stopped, and asks the recycle bin nothing', async () => {

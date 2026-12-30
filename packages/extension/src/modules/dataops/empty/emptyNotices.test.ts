@@ -3,6 +3,7 @@ import {
   backInDraft,
   backWithParentUnread,
   draftsUnread,
+  everyRecordKept,
   jobsStillRunning,
   journalNotWritten,
   madeSinceUnread,
@@ -27,6 +28,7 @@ describe('what an emptying says beside its counts', () => {
     expect(
       [
         nothingLeft(),
+        everyRecordKept(),
         jobsStillRunning(2),
         madeSinceUnread('Case', 'QUERY_TIMEOUT'),
         journalNotWritten('ENOSPC'),
@@ -43,6 +45,7 @@ describe('what an emptying says beside its counts', () => {
         undefined,
         'The org holds nothing the simulation would delete any more: ',
       ],
+      ['EMPTY_ALL_KEPT', undefined, 'Nothing was sent: the org would refuse the delete of every r'],
       [
         'EMPTY_JOBS_RUNNING',
         { count: 2, formatted: 2 },

@@ -97,12 +97,18 @@ export function cleanupVerdict(
   };
 }
 
-/** What an emptying's dry run ends on: its line takes `--yes`, which stands for the question it asks nowhere. */
+/**
+ * What an emptying's dry run ends on: its line takes `--yes`, which stands for
+ * the question it asks nowhere.
+ *
+ * @param leaves - What it would leave of what it sends, and how it would end for it.
+ */
 export function emptyVerdict(
   words: readonly string[],
   target: string,
   preview: Pick<DataOpsEmptyPreview, 'total' | 'deleteMode'>,
   refusals: readonly RunRefusal[],
+  leaves?: string,
 ): DryRunVerdict {
   const { records, objects, uncounted, atLeast } = preview.total;
   const nothing = records === 0 && uncounted.length === 0 && atLeast !== true;
@@ -116,11 +122,14 @@ export function emptyVerdict(
         `, ${preview.deleteMode === 'hard' ? 'for good' : 'to the recycle bin'}.`,
     refusals,
     refusalsSaidAbove: true,
-    ...(nothing
+    // It holds some, each kept: that is no org with nothing to delete.
+    ...(nothing && leaves !== undefined ? { fails: true } : {}),
+    ...(nothing && leaves === undefined
       ? {
           nothingToDo: ['A real run would delete nothing: these objects hold no record to delete.'],
         }
       : {}),
+    ...(leaves !== undefined ? { leaves } : {}),
     realRun: { tool: 'empty', words: realRunWords(words, { add: ['--yes'] }) },
   };
 }

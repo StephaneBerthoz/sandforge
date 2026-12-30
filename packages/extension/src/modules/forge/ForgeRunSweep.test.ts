@@ -24,10 +24,12 @@ import {
   SWEEP_OBJECT_BOUND,
   SWEEP_SIDE_OBJECTS,
   listSweep,
+  listedAsAsked,
   sweepAuditDetails,
   sweepAuditObjects,
   sweepAutomationOf,
   sweepCountsOf,
+  sweepEndWith,
   sweepFoundCount,
   sweepFoundObjects,
   sweepMarkOf,
@@ -39,6 +41,7 @@ import {
   type SweepOrg as CountingOrg,
   type SweepTies,
 } from './ForgeRunSweep.js';
+import { takenByRemoval } from './previewedRemoval.js';
 
 /** A fake record id: the object's prefix, then a counter. */
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -147,6 +150,63 @@ function input(overrides: Partial<SweepInput> = {}): SweepInput {
 }
 
 const NO_SPANS = { includeChanged: false, removalSpans: [] };
+
+describe('how a sweep says it would end, before it deletes anything', () => {
+  /** What the list of a sweep asked so says, and what that sweep then does. */
+  async function listedThenSwept(
+    org: TiedOrg,
+    take: Partial<Pick<SweepOptions, 'includeChanged' | 'sweepLate' | 'sweepUntied'>> = {},
+    asked: SweepInput = input(),
+  ) {
+    const listing = await listSweep(org, asked, [], take);
+    const swept = await sweepRunRecords(org, asked, { ...NO_SPANS, ...take });
+    return { wouldEnd: listing.wouldEnd, swept };
+  }
+
+  it('is a success when it would take all it is asked to, as the sweep then ends', async () => {
+    const org = orgAfterRun();
+    org.add('Task', onCase(1, 'Welcome call'));
+
+    const { wouldEnd, swept } = await listedThenSwept(org);
+
+    expect(wouldEnd).toEqual({ status: 'success' });
+    expect(swept.status).toBe('success');
+  });
+
+  it('is partial for a record someone changed since, which it keeps, and a success once it is included', async () => {
+    const org = orgAfterRun();
+    org.add('Task', onCase(1, 'Welcome call'));
+    org.add('Task', onCase(2, 'Call back', RUN_USER, DURING, { at: LONG_AFTER, by: COLLEAGUE }));
+
+    expect((await listSweep(org, input(), [], { includeChanged: true })).wouldEnd).toEqual({
+      status: 'success',
+    });
+    const { wouldEnd, swept } = await listedThenSwept(org);
+
+    expect(wouldEnd).toEqual({
+      status: 'partial',
+      kept: [{ objectApiName: 'Task', keptChanged: 1 }],
+    });
+    expect(swept).toMatchObject({ status: wouldEnd?.status, objects: [{ keptChanged: 1 }] });
+  });
+
+  it('says it would be refused, when the run was not dated', async () => {
+    const org = orgAfterRun();
+    const undated = input({ writtenBetween: undefined });
+
+    const { wouldEnd, swept } = await listedThenSwept(org, {}, undated);
+
+    expect(wouldEnd).toEqual({ status: 'refused' });
+    expect(swept.status).toBe('refused');
+  });
+
+  it('says nothing of it in a list nobody asked it of, which reads no more than it did', async () => {
+    const org = orgAfterRun();
+    org.add('Task', onCase(1, 'Welcome call'));
+
+    expect(await listSweep(org, input())).not.toHaveProperty('wouldEnd');
+  });
+});
 
 describe('sweepWindowOf', () => {
   it('runs from a second before the first write to a minute after the last, to the second', () => {
@@ -4130,8 +4190,17 @@ describe('what a sweep does of a record a record of the run hangs from', () => {
       keptDependents: 1,
       refused: 0,
     });
+    // What a preview of the removal ends on, that sweep asked: the account, and why it stays.
+    const end = listedAsAsked(parts, () => false)?.wouldEnd;
+    expect(end?.kept?.find((o) => o.objectApiName === 'Account')).toEqual({
+      objectApiName: 'Account',
+      keptChanged: 0,
+      keptDependents: 1,
+      heldBy: ['Contact'],
+    });
     await parts.first();
     await parts.afterRemoval();
+    expect(end?.status).toBe(parts.result().status);
 
     expect(org.ids('Contact')).toEqual([CONTACT]);
     expect(accounts(parts)).toMatchObject({ deleted: 0, keptDependents: 1, heldBy: ['Contact'] });
@@ -4228,8 +4297,6 @@ describe('what a sweep says it would leave, before it deletes', () => {
     { objectApiName: 'Contact', ids: [CONTACT] },
     { objectApiName: 'Account', ids: [ACCOUNT] },
   ];
-  const keyOf = (value: string): string => value.slice(0, 15);
-  const RUN_KEYS = new Set([CASE, CONTACT, ACCOUNT].map(keyOf));
   /** Per object, what of it stays, among what it takes and what it leaves by class. */
   const leaves = ({ objects, left }: ForgeSweepResult) => ({
     kept: objects
@@ -4259,8 +4326,16 @@ describe('what a sweep says it would leave, before it deletes', () => {
       previewOnly: true,
       previewHeld: true,
     });
-    const foreseen = asked.foreseen((key) => RUN_KEYS.has(key) && !previewKept?.has(key));
+    const runGoes = takenByRemoval(RUN, { previewKept });
+    const foreseen = asked.foreseen(runGoes);
     expect(org.deletes).toEqual([]);
+    expect(sweepEndWith(asked, runGoes)).toEqual({
+      status: foreseen.status,
+      // Refused by the org for the case that points at it, and stays.
+      ...(stays.kept.length > 0
+        ? { kept: [{ objectApiName: 'Asset', keptChanged: 0, refused: 1 }] }
+        : {}),
+    });
 
     const parts = sweepParts(org, tiedInput(), { ...NO_SPANS, includeChanged });
     await removeRunRecords(org, RUN, {

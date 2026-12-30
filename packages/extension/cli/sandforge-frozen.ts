@@ -187,6 +187,13 @@ import {
   settleLoadCall,
   type LoadCalls,
 } from './frozenInFlight.js';
+import {
+  frozenPreviewEnd,
+  frozenSweepListEnd,
+  listedSweeps,
+  previewLeavesCalls,
+  type PreviewEnd,
+} from './frozenPreviewEnd.js';
 import { acceptLoadJobs, loadJobLines, type LoadJobWords } from './frozenJobs.js';
 import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
 import { orgClockNow } from './unreadJobs.js';
@@ -580,8 +587,9 @@ ${checkpointFirstHelp({
                          would be refused for, that automation without
                          --accept-automation included. It deletes nothing, writes
                          nothing to the sas and asks nothing; it exits 1 as soon as
-                         the removal would be refused, 0 when it would go, and 3 while
-                         the org may still be running a call of the sas's loads. It
+                         the removal would be refused, 3 when it would leave
+                         records or a call the org may still be running, its last
+                         line saying how many and why, 0 when none would stay. It
                          reads what hangs from the records too, as the
                          removal does, and counts apart those it would keep for
                          records that stay; not what the target's automation does
@@ -671,7 +679,7 @@ written; stopped once it is over, a load is recorded among the loads into the
 target, its checkpoint settled, before the command ends.
 
 Exit codes: 0 the step finished — a removal with nothing to delete included, and a
-dry run or a preview whose step would go —, and verify's verdict is PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
+dry run whose load would go, a preview whose removal would leave nothing —, and verify's verdict is PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
 included, and for select, extract and load a sas inside any other (SAS_PATH_REFUSED),
 nothing made there —, verify's verdict is FAILED, a dry run says
 the load would be refused, or a preview the removal, a load was refused before it wrote for its production
@@ -696,8 +704,8 @@ the sweep of a reload did not delete all it was asked to, or a removal left reco
 of the load, its sweep did not delete all it was asked to, or it leaves open a call or
 a Bulk API job no answer came for, which it names with what settles it — of the load,
 or, with no load left to delete, of any load of the sas into the target —, or the org may
-still be running a call of one of them, ten minutes at most, which remove, its --preview
-and its --sweep-list say; 4 verify's
+still be running a call of one of them, ten minutes at most, or its --preview, or
+--sweep-list, says it would end so; 4 verify's
 verdict is UNSTABLE: no two readings agreed; 130 Ctrl-C stopped the step, 143 a
 SIGTERM, 129 a SIGHUP; one that comes once the step is through cuts nothing, and
 it ends with the code of its work. A load is judged by its own report, which ends partial on a verification
@@ -1292,6 +1300,13 @@ export function removalAsked(
     ...(args.sweepUntied ? { sweepUntied: true } : {}),
     ...(args.muteAutomation ? { muteAutomation: true } : {}),
   };
+}
+
+/** What a sweep is asked to take, for its list to say how it would end. */
+function sweepTakeOf(
+  args: Pick<CliArgs, 'includeChanged' | 'sweepLate' | 'sweepUntied'>,
+): Record<string, true> {
+  return removalAsked({ ...args, sweep: false, muteAutomation: false });
 }
 
 /** What a removal would run into, as `removalAutomation` is asked it. */
@@ -3584,8 +3599,8 @@ export async function runFrozen(
       : undefined;
   /** What refused the step itself before its first write, with its code. */
   let stepRefused: RunRefusal | undefined;
-  /** Whether a --sweep-list said the sweep it lists would be refused, for one load or another. */
-  let sweepListRefused = false;
+  /** How a removal's preview, or its --sweep-list, ends: as the removal, or the sweep, would. */
+  let readEnd: PreviewEnd = { exit: DONE_EXIT };
   /** What a dry run or a preview asked to mute says a real step's mute would do. */
   let dryRunMute: FrozenAnswerContext['mute'];
   /** What the dry run of a load ends on. */
@@ -3727,16 +3742,22 @@ export async function runFrozen(
   // with errors, exited 0: only an error message failed the step. A dry run
   // a load would be refused after fails it too, and so does the preview of a
   // removal that would be: by what the handler read, or for what fires.
-  // Nor is a removal, its preview or its list all of it while the org may still
-  // be running a call.
-  const ended =
-    sweepListRefused || (args.step === 'remove' && callRunning)
-      ? PARTIAL_EXIT
-      : frozenStepExit(args.step, posted);
+  if (args.step === 'remove' && args.preview) {
+    readEnd = frozenPreviewEnd(posted, loadCalls?.calls, {
+      sweep: args.sweep,
+      running: callRunning,
+      of: words.run,
+    });
+  }
+  // Nor is a removal, or its list, all of it while the org may still be running
+  // a call.
+  const running = args.step === 'remove' && callRunning ? PARTIAL_EXIT : DONE_EXIT;
+  const ended = worstExit([readEnd.exit, running, frozenStepExit(args.step, posted)]);
   const wouldRefuseIt = [...refusals, ...previewedRefusals(posted), ...removalRefusals];
   endWith(dryRunExit(args.preview ? wouldRefuseIt : refusals, failed ? FAILED_EXIT : ended));
   if (args.json) await emit();
   else log(`done in ${elapsedSince(t0)}ms`);
+  if (readEnd.line !== undefined && !failed && wouldRefuseIt.length === 0) log(readEnd.line);
   if (interrupted) {
     const what = { load: words.run, remove: 'removal', verify: 'verification' }[
       args.step as string
@@ -3895,17 +3916,15 @@ export async function runFrozen(
   async function removalSweepObjects(loadedAt: string): Promise<string[] | undefined> {
     log(`reading what a sweep of ${args.target} would delete…`);
     const before = posted.length;
-    await send('frozen:remove:sweep', { targetOrgId, loadedAt, ...sourceOf('removal') });
+    await send('frozen:remove:sweep', {
+      targetOrgId,
+      loadedAt,
+      take: sweepTakeOf(args),
+      ...sourceOf('removal'),
+    });
     const answered = posted.slice(before);
     if (answered.some((m) => m.type === 'frozen:remove:sweep:error')) return undefined;
-    const listed = answered.filter((m) => m.type === 'frozen:remove:sweep:response').at(-1)
-      ?.payload as
-      | { listing?: ForgeSweepListing; otherLoads?: FrozenReloadSweepListing[] }
-      | undefined;
-    const listings = [
-      ...(listed?.listing ? [listed.listing] : []),
-      ...(listed?.otherLoads ?? []).map(({ listing }) => listing),
-    ];
+    const listings = listedSweeps(answered);
     return [...new Set(listings.flatMap((listing) => sweepTakenObjects(listing, args)))];
   }
 
@@ -4783,8 +4802,9 @@ export async function runFrozen(
             `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to delete.`,
           );
           await sayLoadCalls(undefined);
-          // A preview, or a sweep's list, says them and ends as done: it settles nothing.
-          callsLeftOpen = !args.preview && !args.sweepList && anyCallOpen(loadCalls?.calls);
+          // A preview, or a sweep's list, ends as the removal would, which leaves them too.
+          const leaves = args.preview || args.sweepList ? previewLeavesCalls : anyCallOpen;
+          callsLeftOpen = leaves(loadCalls?.calls);
           if (callsLeftOpen) log(callsLeftOpenLine());
           return 'ended';
         }
@@ -4836,19 +4856,14 @@ export async function runFrozen(
           await send('frozen:remove:sweep', {
             targetOrgId,
             loadedAt: records.loadedAt,
+            take: sweepTakeOf(args),
             ...sourceOf('removal'),
           });
-          // A list a sweep would be refused for ends as that sweep does, as
-          // the clone's: ending 0, it read as an empty list to a script.
-          const listed = posted.filter((m) => m.type === 'frozen:remove:sweep:response').at(-1)
-            ?.payload as
-            | { listing?: ForgeSweepListing; otherLoads?: FrozenReloadSweepListing[] }
-            | undefined;
-          sweepListRefused = [
-            listed?.listing,
-            ...(listed?.otherLoads ?? []).map(({ listing }) => listing),
-          ].some((listing) => listing?.refusal !== undefined);
-          await sayLoadCalls(records.loadedAt, listed?.listing);
+          // A list a sweep would be refused for, or would leave some of, ends as
+          // that sweep does, as the clone's: ending 0, it read as a list of what
+          // would go.
+          readEnd = frozenSweepListEnd(posted);
+          await sayLoadCalls(records.loadedAt, listedSweeps(posted)[0]);
           break;
         }
         for (const line of removalPlanLines(records, args.target ?? '', words)) log(line);

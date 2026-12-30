@@ -389,6 +389,30 @@ describe('sandforge-sync --remove --preview', () => {
     expect(JSON.parse(stdout).result).toMatchObject({ status: 'success', planned: 0 });
   });
 
+  it('ends on 3 for a record it wrote over that someone changed since, as the removal ends, and on 0 with --include-changed', async () => {
+    const runId = await runThatWroteOver();
+    target.edit('Account', HELD, { Name: 'Theirs' }, fakeId('005', 77));
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+
+    expect(process.exitCode).toBe(3);
+    // Its last line, once done.
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end partial, exit 3: 1 record(s) would keep what the run wrote ' +
+        '(Account: 1)',
+    );
+    process.exitCode = undefined;
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--include-changed'));
+    expect(process.exitCode).toBeUndefined();
+
+    stdout = '';
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    expect(JSON.parse(stdout).result.status).toBe('partial');
+  });
+
   /** The run above, killed as it deleted two contacts: the org never answered that call. */
   async function killedAsItDeleted(): Promise<string> {
     const runId = await runThatWroteOver();
@@ -472,7 +496,7 @@ describe('sandforge-sync --remove --preview', () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it('ends on 0 once what that call deleted is back, though ten minutes have not gone by', async () => {
+  it('leaves the call out once what it deleted is back, though ten minutes have not gone by', async () => {
     const runId = await killedAsItDeleted();
     for (const id of CONTACTS) target.trash('Contact', id);
     // Someone changed the account the run made: a removal leaves it, and has
@@ -494,7 +518,12 @@ describe('sandforge-sync --remove --preview', () => {
     expect(preview.planned).toBe(1);
     expect(preview).not.toHaveProperty('bringBack');
     expect(notes.join('\n')).not.toContain('the run was deleting as it stopped');
-    expect(process.exitCode).toBeUndefined();
+    // For the account changed since alone, which the removal keeps again.
+    expect(process.exitCode).toBe(3);
+    expect(stderr).toContain(
+      'a removal now would end in failure, exit 3: 1 record(s) would stay (Account: 1 kept, ' +
+        'changed since the run)',
+    );
   });
 
   it('counts to give back what an update of the run that got no answer wrote once the run had ended, and says so', async () => {

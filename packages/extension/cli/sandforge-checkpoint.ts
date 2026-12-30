@@ -138,6 +138,7 @@ import {
   type BoundWords,
   type RewindAccepted,
 } from '../src/modules/checkpoint/rewindBounds.js';
+import { foretoldRewindStatus, rewindStaysOf } from '../src/modules/checkpoint/rewindForetold.js';
 import {
   actEmailsGate,
   actSendersOf,
@@ -180,6 +181,8 @@ import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { relayedBy } from './relayWords.js';
+import { rewindStaysLine } from './rewindStays.js';
 import { rewindVerdict } from './moduleVerdicts.js';
 import { madeUpLines, remadeRequiredLines } from './remadeRequiredLines.js';
 import { lostSessionFirst } from './lostSession.js';
@@ -300,7 +303,8 @@ preview:
   --fail-on-change               exit 3 when the org differs from the checkpoint
 rewind:
   --dry-run                      the preview, then stop: exit 1 when a rewind with these flags
-                                 would be refused, which a preview, given none, does not judge
+                                 would be refused, which a preview, given none, does not judge;
+                                 exit 3 when it would leave records that still differ
   --accept-automation            rewind even when the org runs flows, Apex triggers, processes or
                                  workflow rules as records are updated, deleted or brought back;
                                  without it such a rewind writes nothing, exit 1
@@ -704,7 +708,8 @@ JSON (--json), one value on stdout:
                      what it writes, differs the whole diff's (preview previews that rewind)
   rewind --dry-run   as preview, with wouldBeRefused: ["refused (CODE): message"] and
                      wouldBeRefusedCodes: ["CODE"], one for each refusal a rewind with these
-                     flags would meet, in order; asked to mute, emails and deliverability are
+                     flags would meet, in order; wouldEnd: "partial" or "failure" when it is known
+                     to leave records that still differ; asked to mute, emails and deliverability are
                      of what still runs, with mutedAutomation and mutePlan
   rewind             {checkpoint: {id, name, takenAt, org}, rewindId, status, deleted, givenBack,
                       broughtBack, recreated (each {planned, done, left}), cannotUndo: [{object,
@@ -793,7 +798,7 @@ terminal; 3 done with records refused or left, or its verification PARTIAL.
 Exit codes: 0 done (take: every record of its objects is kept; rewind and undo: read again, the
 org matches among the objects and fields compared — with --object, among the objects named,
 whatever still differs in the others; preview and list answered, rewind --dry-run whose rewind
-would go;
+would go and is known to leave nothing that differs;
 delete: every checkpoint named is deleted; export: the file is written; import: the checkpoint is
 kept, or was already); 1 refused before it read or wrote, or a rewind --dry-run or a take
 --estimate whose rewind or take would be (a production org,
@@ -811,7 +816,7 @@ done; 2 a bad command line, a --checkpoint name several checkpoints
 have, an --object the checkpoint does not hold,
 rewind or undo with --yes and no checkpoint named, or a question with no terminal (give
 --yes; import's key: --key-env); 3 partial (rewind and undo: records still differ, each said
-with why; undo: records someone changed before it wrote them, kept as they made them; with
+with why; rewind --dry-run: the rewind is known to leave some, said last; undo: records someone changed before it wrote them, kept as they made them; with
 --fail-on-change, the org differs: records to delete, give back, bring back or make again,
 links between files and records to remove, put back or give their sharing back, records the rewind
 cannot undo or the checkpoint does not hold although they are dated before it, files added or
@@ -5292,21 +5297,26 @@ async function rewind(
     // refused for its automation, and for its emails only once
     // --accept-automation was given, live.
     for (const each of refused.slice(preview.refusal ? 1 : 0)) say(wouldBeRefused(each));
-    answerJson(found());
-    sayDryRunVerdict(
-      rewindVerdict(
-        context.typed,
-        args.org,
-        checkpoint,
-        previewTotals(preview.diff),
-        writes,
-        preview.diff.unread.map((each) => each.objectApiName),
-        refused,
-        remadeRefused(preview.diff.objects),
-      ),
-      say,
+    // Ended as the rewind would, by what it is known to leave differing: said
+    // whole in the lines above, it ended 0 where the rewind ends partial.
+    const read = { diff: preview.diff, ...(counted ? { plan: counted.plan } : {}), writes };
+    const wouldEnd = foretoldRewindStatus(read);
+    const leaves = rewindStaysLine(wouldEnd, rewindStaysOf(read));
+    answerJson({ ...found(), ...(wouldEnd !== 'success' ? { wouldEnd } : {}) });
+    const verdict = rewindVerdict(
+      context.typed,
+      args.org,
+      checkpoint,
+      previewTotals(preview.diff),
+      writes,
+      preview.diff.unread.map((each) => each.objectApiName),
+      refused,
+      remadeRefused(preview.diff.objects),
     );
-    endWith(dryRunExit(refused));
+    sayDryRunVerdict({ ...verdict, ...(leaves !== undefined ? { leaves } : {}) }, say);
+    // Relayed, the verdict is not said: its reader runs another line.
+    if (leaves !== undefined && refused.length === 0 && relayedBy() !== undefined) say(leaves);
+    endWith(dryRunExit(refused, resultExitCode(wouldEnd)));
     return;
   }
   // Asked whatever it found, refused or with nothing to write too: the

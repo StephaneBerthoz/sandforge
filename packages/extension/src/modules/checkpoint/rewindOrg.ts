@@ -351,6 +351,7 @@ import { addOutsideWent } from './outsideWent.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount, remakeUnasked, type RemakeUnasked } from './rewindBounds.js';
 import { countedJobs } from './rewindCalls.js';
+import { rewindEndedLeaving, type LeftDiffering } from './rewindForetold.js';
 import { classFileOf, recreatable, rewindDiff, type RewindClass } from './rewindDiff.js';
 import {
   actDeliverability,
@@ -524,7 +525,7 @@ export const DELETED_BEFORE_MASKING_WORDS =
  * Why a rewind leaves as it is what the preview named it cannot take back,
  * by class: kept, with why.
  */
-const LEFT_AS_IT_IS: Readonly<Partial<Record<RewindClass, string>>> = {
+const LEFT_WORDS: Readonly<Record<LeftDiffering, string>> = {
   convertedLead:
     "Left converted: Salesforce can't unconvert a lead, and refuses any update of a converted one.",
   activatedContract:
@@ -540,6 +541,7 @@ const LEFT_AS_IT_IS: Readonly<Partial<Record<RewindClass, string>>> = {
   outOfReach: OUT_OF_REACH_WORDS,
   deletedBeforeMasking: DELETED_BEFORE_MASKING_WORDS,
 };
+const LEFT_AS_IT_IS: Readonly<Partial<Record<RewindClass, string>>> = LEFT_WORDS;
 
 /** Which brick acts on the records of each class, whose refusal the verify quotes. */
 const BRICK_OF: Readonly<Partial<Record<RewindClass, Brick>>> = {
@@ -2507,9 +2509,7 @@ class Rewind {
         // Something changed as it read the org: what it read no longer holds.
         status: residual.some((entry) => entry.reason === 'changedDuringRewind')
           ? 'unstable'
-          : residual.length > 0 || unread.length > 0
-            ? 'partial'
-            : 'success',
+          : rewindEndedLeaving(residual.length + unread.length, true),
         tally: {
           deleted: setsLeft ? [setsLeft] : [],
           restored: [],
@@ -2652,11 +2652,7 @@ class Rewind {
       ? 'cancelled'
       : writtenOver.length > 0 || residual.some((entry) => entry.reason === 'changedDuringRewind')
         ? 'unstable'
-        : residual.length > 0 || unread.length > 0
-          ? did
-            ? 'partial'
-            : 'failure'
-          : 'success';
+        : rewindEndedLeaving(residual.length + unread.length, did);
 
     const files = this.filesOf(residual, tallies);
     // Through with no record and no file's link written, it has nothing an

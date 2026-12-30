@@ -79,6 +79,12 @@ export interface DryRunVerdict {
   notKnown?: string;
   /** Whether the lines just above end on the refusals, whose codes alone are said again. */
   refusalsSaidAbove?: boolean;
+  /**
+   * How a real run that nothing refuses would end when it would leave some of
+   * what it is asked to take, how much and why: said last, as the dry run
+   * ends on the code that run would.
+   */
+  leaves?: string;
 }
 
 /** The objects a count names one by one; the rest are counted. */
@@ -226,6 +232,18 @@ export function realRunLine({ tool, words }: DryRunVerdict['realRun']): string {
  * lifts a refusal is named by the refusal's own words, for a person to decide.
  */
 export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
+  const refused = verdict.refusals.length + (verdict.alsoRefused ?? []).length > 0;
+  return [
+    ...verdictLines(verdict),
+    // Refused, or stopped short, the run it is of would not get to what it leaves.
+    ...(verdict.leaves !== undefined && !refused && verdict.unfinished === undefined
+      ? [verdict.leaves]
+      : []),
+  ];
+}
+
+/** {@link dryRunVerdictLines}, but for what the real run would leave. */
+function verdictLines(verdict: DryRunVerdict): string[] {
   const lines = ['', `${verdict.label ?? 'Dry run'}: nothing was written to ${verdict.target}.`];
   // Under --json what fails is in the document on stdout, and no line above
   // these, on stderr, says it.

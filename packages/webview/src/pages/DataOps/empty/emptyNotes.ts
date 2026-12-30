@@ -6,6 +6,7 @@ import { emptyRefusedWords } from './emptyRefusal';
 
 /** What an emptying or its undo notes beside its counts, by its code. */
 export const EMPTY_NOTICE_KEYS: Readonly<Record<string, string>> = {
+  EMPTY_ALL_KEPT: 'dataopsEmpty.note.allKept',
   EMPTY_DRAFTS_SAID: 'dataopsEmpty.note.drafts',
   EMPTY_JOBS_RUNNING: 'dataopsEmpty.note.jobsRunning',
   EMPTY_JOURNAL_UNWRITTEN: 'dataopsEmpty.note.journalUnwritten',

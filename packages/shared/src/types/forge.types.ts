@@ -2456,6 +2456,34 @@ export interface ForgeSweepListing {
    * did not mute.
    */
   muted?: Pick<MutedAutomation, 'silenced' | 'stillRan'>;
+  /**
+   * How a sweep asked as the list was would end, the org refusing nothing.
+   * Absent from a list read without saying what the sweep would take.
+   */
+  wouldEnd?: ForgeSweepWouldEnd;
+}
+
+/** How a sweep would end, read before it deletes anything, and what it would keep of what it takes. */
+export interface ForgeSweepWouldEnd {
+  /** As {@link ForgeSweepResult.status} would say it. */
+  status: ForgeSweepResult['status'];
+  /**
+   * Per object, what it would keep, changed since the run or with records that
+   * stay under it, and what the org would refuse it for a record of the run
+   * that stays and points at it (`refused`). Absent when none.
+   */
+  kept?: Array<
+    Pick<
+      ForgeSweepObjectResult,
+      | 'objectApiName'
+      | 'keptChanged'
+      | 'keptChangedDuring'
+      | 'keptDependents'
+      | 'heldBy'
+      | 'heldUnread'
+    > &
+      Partial<Pick<ForgeSweepObjectResult, 'refused'>>
+  >;
 }
 
 /**

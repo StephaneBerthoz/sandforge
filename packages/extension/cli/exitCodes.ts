@@ -6,7 +6,8 @@
  *   1  it could not start, was refused before it wrote, or produced only failures;
  *      of a dry run or a removal's preview, a real run would be refused
  *   2  a bad command line, or a question with no terminal to answer it (--yes)
- *   3  partial: records were left behind, refused or not checked
+ *   3  partial: records were left behind, refused or not checked; of a dry run
+ *      or a removal's preview, a real run would leave some
  *   4  unstable: no two readings of a verification agreed
  *   129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it (stopSignals.ts)
  *

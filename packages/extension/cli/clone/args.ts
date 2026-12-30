@@ -1125,10 +1125,12 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          "refusalCodes", in the order of "refusals". It reads the records and what
                          hangs from them, as the removal reads them, and
                          writes nothing: not to the org, not beside the
-                         summary. It exits 1 as soon as the removal would be
-                         refused, 3 while the target may still be running a
-                         call of the run ("underway", "callsUnderway" with
-                         --json), and 0 when it would go. With --sweep, it
+                         summary. It exits as the removal would: 1 as soon as
+                         it would be refused, 3 when it would leave records,
+                         or a call of the run the target may still be running
+                         ("underway", "callsUnderway" with --json), its last
+                         line saying how many and why, and 0 when nothing
+                         would stay. With --sweep, it
                          lists what the sweep would delete, and reads what
                          fires on it with the run's own.
                          Not with --sweep-list or --audit.
@@ -1345,7 +1347,8 @@ Exit codes:
      API job of the run had not ended, or a call of it may still be running,
      which the removal names, its preview included: run the line again once
      the job has ended, or from the time it says, and it deletes what they
-     wrote; or the sweep was refused, or did not delete all it was asked to (a
+     wrote; or the preview says the removal would leave some of these, or
+     --sweep-list that the sweep would; or the sweep was refused, or did not delete all it was asked to (a
      --sweep-untied refused included); or --verify found the run partial
   4  --verify found no two readings that agreed
   130  Ctrl-C stopped the clone: the summary says what it created by then

@@ -11,17 +11,21 @@
  */
 
 import { z } from 'zod';
-import { FAILED_EXIT } from './exitCodes.js';
+import { FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { NO_TERMINAL_EXIT } from './prompt.js';
 
 /** The flags by which a command says what its run would do, and does nothing. */
 const SAYS_ONLY: ReadonlySet<string> = new Set(['--dry-run', '--preview', '--estimate']);
+
+/** The list of a sweep, which ends as the sweep would and is refused as itself. */
+const LISTS = '--sweep-list';
 
 const said = z.array(z.unknown()).min(1);
 
 /** What a refusal keeps a report from being: the call's own, or an error it stopped on. */
 const NOT_THROUGH = { refused: z.undefined().optional(), error: z.undefined().optional() };
 
+/** A report that names what would refuse the run. */
 const refusedSchema = z.union([
   // A clone, a seed, an emptying; the preview of a removal, a replay.
   z.object({ ...NOT_THROUGH, wouldBeRefused: said }),
@@ -56,6 +60,13 @@ const failingSchema = z.object({
   ]),
 });
 
+/** A report of an act that nothing refuses, and that would do nothing but fail. */
+const changesNothingSchema = z.union([
+  // An emptying, a rewind; the undo of an emptying, which says it in its preview.
+  z.object({ ...NOT_THROUGH, wouldEnd: z.literal('failure') }),
+  z.object({ ...NOT_THROUGH, preview: z.object({ wouldEnd: z.literal('failure') }) }),
+]);
+
 const WOULD_BE_REFUSED_WORDS =
   'read through, nothing written: the run it is of would be refused, for each reason said below';
 
@@ -64,10 +75,24 @@ const WOULD_FAIL_WORDS =
   'reason said below';
 
 /**
+ * What it says where nothing refuses that act, and it would do nothing but
+ * fail. Told of a refusal, an agent looks for the parameter that lifts it, and
+ * there is none.
+ */
+const WOULD_CHANGE_NOTHING_WORDS =
+  'read through, nothing written: nothing refuses the run it is of, but it would change nothing ' +
+  'in the org and end in failure, each record it would leave said below with why';
+
+/** What it says where nothing refuses that run, and it would leave records: none was yet. */
+const WOULD_LEAVE_WORDS =
+  'read through, nothing written: the run it is of would leave records, or could not check them, ' +
+  'each said with why';
+
+/**
  * What the exit line of a call says, in the place of a failure's, when it went
- * through and its answer says the run it is of would be refused, or would
- * lose every record: the call answers a report and no error. Nothing for any
- * other.
+ * through and its answer says the run it is of would be refused, would lose
+ * every record or would leave some: the call answers a report and no error.
+ * Nothing for any other.
  *
  * @param run - The script and the line the call ran.
  * @param code - The code it ended on: one stopped part way is no report.
@@ -82,7 +107,12 @@ export function readThroughWords(
     const planned = run.args[0] === 'plan' && code === NO_TERMINAL_EXIT;
     return planned && planSchema.safeParse(answer).success ? WOULD_BE_REFUSED_WORDS : undefined;
   }
-  if (code !== FAILED_EXIT || !run.args.some((word) => SAYS_ONLY.has(word))) return undefined;
+  const saysOnly = run.args.some((word) => SAYS_ONLY.has(word));
+  if (code === PARTIAL_EXIT) {
+    return saysOnly || run.args.includes(LISTS) ? WOULD_LEAVE_WORDS : undefined;
+  }
+  if (code !== FAILED_EXIT || !saysOnly) return undefined;
   if (refusedSchema.safeParse(answer).success) return WOULD_BE_REFUSED_WORDS;
+  if (changesNothingSchema.safeParse(answer).success) return WOULD_CHANGE_NOTHING_WORDS;
   return failingSchema.safeParse(answer).success ? WOULD_FAIL_WORDS : undefined;
 }

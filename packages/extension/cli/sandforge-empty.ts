@@ -71,6 +71,7 @@ import {
   DATAOPS_AUTOMATION_SWITCHES,
 } from './dataOpsAutomationCli.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { emptyStaysLine, undoLeavesLine } from './emptyStays.js';
 import { emptyVerdict } from './moduleVerdicts.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
 import { unreadJobsLines } from './removal/ownJobsUnread.js';
@@ -103,6 +104,7 @@ import {
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { maskingsAheadLines } from '../src/modules/dataops/maskingsAhead.js';
 import { copySandboxRefusal } from '../src/modules/dataops/empty/emptyCopySandbox.js';
+import { emptyStaysOf, foretoldEmptyStatus } from '../src/modules/dataops/empty/emptyForetold.js';
 import type { EmptyMode } from '../src/modules/dataops/empty/emptyScope.js';
 import {
   defaultEmptyRoot,
@@ -266,10 +268,12 @@ Journals are kept in empty/ under the folder SANDFORGE_JOURNAL_DIR names
 emptying alone.
 
 Exit codes:
-  0  emptied, or a dry run nothing would refuse
+  0  emptied, or a dry run of an emptying nothing would refuse and that would
+     leave nothing of what it sends
   1  refused before anything was deleted, or nothing went through
   2  a bad command line
-  3  partial: records the org refused, each said with why
+  3  partial: records the org refused, each said with why; or a dry run of an
+     emptying, or of an undo, that would leave some, said last with why
   130, 143, 129  a Ctrl-C, a SIGTERM or a SIGHUP stopped it before its next
      call or job: --resume takes it up, --undo brings back what it deleted
 `;
@@ -941,7 +945,13 @@ function accessLines(answer: EmptyPreviewAnswer): string[] {
  * @param staging - Whether the org is a sandbox marked Staging.
  */
 export function runLines(target: string, result: DataOpsEmptyRunResult, staging = false): string[] {
-  if (result.runId === '') return result.notes;
+  if (result.runId === '') {
+    const kept = result.passes.map(
+      ({ objectApiName, refused, reasons }) =>
+        `  ${objectApiName}: ${refused > 0 ? `${count(refused)} ` : ''}${reasons.join('; ')}`,
+    );
+    return [...result.notes, ...kept];
+  }
   const lines = [
     `${result.resumed ? 'took up' : 'emptied'} ${target}: ${result.runId}, ${result.status}` +
       (result.hard ? ', for good' : ''),
@@ -1027,6 +1037,9 @@ export function undoPreviewLines(target: string, preview: DataOpsEmptyUndoPrevie
     'not read by this dry run: which of them are still in the recycle bin, and what the org runs ' +
       'as they come back, which the undo reads, and refuses for, before its first write',
     `${commandOf('empty')} --target ${target} --undo ${preview.runId} --yes brings them back`,
+    ...(preview.wouldEnd !== undefined
+      ? [undoLeavesLine(preview.wouldEnd, preview.previewedLost ?? [])]
+      : []),
   ];
 }
 
@@ -1360,7 +1373,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
           preview,
           ...apiRequestsJson(undefined, { connection: connecting(), dryRun: requestsSent }),
         });
-        endWith(DONE_EXIT);
+        endWith(emptyExitCode(preview.wouldEnd ?? 'success'));
         return;
       }
       // What a run taken up has left to delete is counted as it goes: the
@@ -1476,13 +1489,17 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     };
     const estimate = preview.preview.cost.api.estimate;
     if (args.dryRun) {
+      const wouldEnd = foretoldEmptyStatus(preview.preview);
+      const leaves = emptyStaysLine(wouldEnd, emptyStaysOf(preview.preview));
       for (const each of refusals) say(`  ${wouldBeRefusedLine(each)}`);
       // Relayed, the verdict below is not said: its reader runs another line.
       if (refusals.length === 0 && relayedBy() !== undefined) {
         say('  a real run would not be refused');
+        if (leaves !== undefined) say(`  ${leaves}`);
       }
       answerJson({
         ...summary,
+        ...(wouldEnd !== 'success' ? { wouldEnd } : {}),
         ...apiRequestsJson(estimate, { connection: connecting(), dryRun: preview.requestsSent }),
         ...(refusals.length > 0
           ? {
@@ -1491,8 +1508,9 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
             }
           : {}),
       });
-      sayDryRunVerdict(emptyVerdict(argv.slice(2), args.target, preview.preview, refusals), say);
-      endWith(dryRunExit(refusals));
+      const words = argv.slice(2);
+      sayDryRunVerdict(emptyVerdict(words, args.target, preview.preview, refusals, leaves), say);
+      endWith(dryRunExit(refusals, emptyExitCode(wouldEnd)));
       return;
     }
     if (refusals.length > 0) {

@@ -1,6 +1,7 @@
 import type { ForgeUndoObjectResult, FrozenRemovalPreviewObject } from '@sandforge/shared';
 import type { RemovalPreviewObject } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { DELETES_ALONE, previewUnreadOf } from '../../src/modules/forge/removalWrites.js';
+import type { PreviewedObject as PreviewedStay } from '../../src/modules/forge/previewedRemoval.js';
 import {
   heldLines,
   keepAutomationsLines,
@@ -63,6 +64,17 @@ export function lastChangedByLines(
   return [`      last changed by: ${by.map(([user, n]) => `${named(user)} ${n}`).join(' · ')}`];
 }
 
+/** Of one object of a preview, the records a removal would leave in the org, each count with why. */
+export function stayWords(o: PreviewedStay, of = 'run'): string[] {
+  return [
+    o.notVisible > 0 ? `${o.notVisible} not visible` : '',
+    ...keptAsChangedWords(o, of),
+    keptForThoseThatStay(o),
+    o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
+    o.unread > 0 ? `${o.unread} left, not read` : '',
+  ].filter(Boolean);
+}
+
 /** The lines a preview says of each object, and what keeps a record it reads as the automation's. */
 export function previewObjectLines(
   objects: readonly PreviewedObject[],
@@ -89,11 +101,7 @@ export function previewObjectLines(
         ? `${o.changedSince} of them changed since the ${of}`
         : '',
       o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
-      o.notVisible > 0 ? `${o.notVisible} not visible` : '',
-      ...keptAsChangedWords(o, of),
-      keptForThoseThatStay(o),
-      o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
-      o.unread > 0 ? `${o.unread} left, not read` : '',
+      ...stayWords(o, of),
     ].filter(Boolean);
     return [
       `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,

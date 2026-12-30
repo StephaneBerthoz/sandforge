@@ -13659,6 +13659,7 @@
     },
     "note": {
       "nothingLeft": "The org holds nothing the simulation would delete any more: nothing was sent.",
+      "allKept": "Nothing was sent: the org would refuse to delete every record this emptying is asked for, and they stay. Empty what keeps them first, or in the same run.",
       "jobsRunning_one": "The org was still running {{formatted}} Bulk API job after ten minutes: what was muted was given back all the same, and what the job deletes from now on runs the org's automation.",
       "jobsRunning_other": "The org was still running {{formatted}} Bulk API jobs after ten minutes: what was muted was given back all the same, and what the jobs delete from now on runs the org's automation.",
       "sinceUnread": "Whether {{object}} records were made after the simulation could not be read: {{reason}}",
@@ -13683,6 +13684,10 @@
       "parentsUnread": "Whether the {{object}} records the org answered were not in the recycle bin came back with their parent could not be read ({{reason}}): they are counted as not back."
     },
     "said": {
+      "keptBy": "Kept by the records that name them in {{lookups}}, which this emptying does not empty.",
+      "keptByBlockers": "Kept by what blocks them.",
+      "leftActivated": "Left activated, which refuses its delete.",
+      "directRelation": "Deleted only with their contact.",
       "fileNotForGood": "A file is never deleted for good: that takes a Bulk API job, which no file was ever sent by. Not sent.",
       "jobNotHandedOver": "Not deleted for good: the job was not handed over — {{why}}",
       "changedUnread": "Not deleted for good: whether someone changed it since its delete first went could not be read — {{why}}",

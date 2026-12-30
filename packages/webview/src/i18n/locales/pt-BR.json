@@ -13659,6 +13659,7 @@
     },
     "note": {
       "nothingLeft": "A org não contém mais nada do que a simulação excluiria: nada foi enviado.",
+      "allKept": "Nada foi enviado: a org recusaria excluir cada registro pedido a este esvaziamento, e eles ficam. Esvazie primeiro o que os retém, ou no mesmo esvaziamento.",
       "jobsRunning_one": "A org ainda executava {{formatted}} trabalho da Bulk API depois de dez minutos: o que estava silenciado foi restabelecido mesmo assim, e o que esse trabalho excluir de agora em diante executa a automação da org.",
       "jobsRunning_other": "A org ainda executava {{formatted}} trabalhos da Bulk API depois de dez minutos: o que estava silenciado foi restabelecido mesmo assim, e o que esses trabalhos excluírem de agora em diante executa a automação da org.",
       "sinceUnread": "Não foi possível ler se registros de {{object}} foram criados depois da simulação: {{reason}}",
@@ -13683,6 +13684,10 @@
       "parentsUnread": "Não foi possível ler se os registros de {{object}} que a org diz não estarem na lixeira voltaram com o pai ({{reason}}): eles contam como não trazidos de volta."
     },
     "said": {
+      "keptBy": "Retidos pelos registros que os apontam em {{lookups}}, que este esvaziamento não esvazia.",
+      "keptByBlockers": "Retidos pelo que os bloqueia.",
+      "leftActivated": "Deixados ativados, o que impede a exclusão deles.",
+      "directRelation": "Excluídos somente com o seu contato.",
       "fileNotForGood": "Um arquivo nunca é excluído de vez: isso exige um trabalho da Bulk API, e nenhum arquivo jamais foi enviado assim. Não enviado.",
       "jobNotHandedOver": "Não excluído de vez: o trabalho não foi entregue — {{why}}",
       "changedUnread": "Não excluído em definitivo: não foi possível ler se alguém o alterou desde o primeiro envio da exclusão dele — {{why}}",

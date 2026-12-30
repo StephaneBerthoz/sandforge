@@ -141,6 +141,7 @@ function wouldSweep(ids: string[]): void {
       handWork: [],
     },
     wouldTake: new Set(ids),
+    foreseen: () => ({ status: 'success', objects: [], unread: [], handWork: [] }),
   } as unknown as SweepParts);
 }
 
@@ -765,7 +766,51 @@ describe('sandforge-seed --remove --preview', () => {
     );
 
     expect(JSON.parse(stdout)).toMatchObject({ refusals: [], refusalCodes: [] });
-    expect(process.exitCode).toBeUndefined();
+    // The removal leaves the accounts, and ends partial.
+    expect(process.exitCode).toBe(3);
+  });
+
+  it('ends as the removal that follows it, a contact changed since kept, its last line saying so', async () => {
+    org.edit('Contact', C2, { Title: 'Changed since' }, COLLEAGUE);
+
+    await main(argv('--remove', file, '--target', 'TGT', '--preview'));
+
+    expect(process.exitCode).toBe(3);
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end partial, exit 3: 1 record(s) would stay (Contact: 1 kept, changed ' +
+        'since the run)',
+    );
+    process.exitCode = undefined;
+
+    await main(argv('--remove', file, '--target', 'TGT'));
+
+    expect(process.exitCode).toBe(3);
+    expect(org.all('Contact')).toHaveLength(1);
+    expect(org.all('Account')).toHaveLength(1);
+  });
+
+  it('ends on 3 when its sweep would leave some of what it is asked to take, and says which', async () => {
+    const task = fakeId('00T', 1);
+    wouldSweep([task]);
+    const parts = vi.mocked(sweepParts).getMockImplementation()?.({} as never, {} as never, {
+      includeChanged: false,
+      removalSpans: [],
+    });
+    vi.mocked(sweepParts).mockReturnValue({
+      ...parts,
+      foreseen: () => ({
+        status: 'partial',
+        objects: [{ objectApiName: 'Task', keptChanged: 1, refused: 0 }],
+      }),
+    } as unknown as SweepParts);
+
+    await main(argv('--remove', file, '--target', 'TGT', '--preview', '--sweep'));
+
+    expect(process.exitCode).toBe(3);
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end partial, exit 3: 1 record(s) its sweep finds would stay (Task: 1 ' +
+        'kept, changed since the run)',
+    );
   });
 
   it('counts the records changed since to delete with --include-changed', async () => {

@@ -2306,9 +2306,14 @@ describe('sandforge-checkpoint rewind', () => {
 
       const kept = await h.run('rewind', '--org', 'DEV-SB', '--dry-run', '--json');
 
-      expect(kept.code, kept.stderr).toBe(0);
+      // The account stays, and the rewind ends partial for it: so does its dry run.
+      expect(kept.code, kept.stderr).toBe(3);
       const answer = JSON.parse(kept.stdout) as Record<string, unknown>;
-      expect(answer).toMatchObject({ toDelete: 0, differs: true });
+      expect(answer).toMatchObject({ toDelete: 0, differs: true, wouldEnd: 'partial' });
+      expect(kept.stderr.trimEnd().split('\n').at(-1)).toBe(
+        'The rewind would end partial, exit 3, as the org would still differ: Account 1 kept for ' +
+          'records outside that hang from them.',
+      );
       expect(answer).not.toHaveProperty('wouldBeRefusedCodes');
       expect(answer).not.toHaveProperty('objects');
       expect(answer.kept).toEqual([
@@ -2340,6 +2345,11 @@ describe('sandforge-checkpoint rewind', () => {
       expect(deletes.stderr).toContain(
         "  what DEV-SB runs as a rewind writes (updates, deletes, records brought back):\n    Account: 1 flow(s) or rule(s): 'Account gone'",
       );
+      expect(stateOf(h.org)).toEqual(before);
+
+      const line = ['rewind', '--org', 'DEV-SB', '--checkpoint', 'Accounts'];
+      const rewound = await h.run(...line, '--yes', '--json');
+      expect(rewound.code, rewound.stderr).toBe(3);
       expect(stateOf(h.org)).toEqual(before);
     });
 
@@ -2430,14 +2440,18 @@ describe('sandforge-checkpoint rewind', () => {
 
     const dry = await h.run('rewind', '--org', 'DEV-SB', '--dry-run', '--json');
 
-    expect(dry.code, dry.stderr).toBe(0);
+    expect(dry.code, dry.stderr).toBe(3);
     expect(JSON.parse(dry.stdout)).toMatchObject({ differs: true });
     expect(dry.stderr).toContain('could not be read: Case — ');
     expect(dry.stderr).not.toContain('would change nothing');
-    expect(dry.stderr.trimEnd().split('\n').at(-1)).toBe(
+    expect(dry.stderr.trimEnd().split('\n').slice(-2)).toEqual([
       "What a rewind to 'Before' would do is not known: Case could not be read, as said above. " +
         'Nothing else would change. Run the dry run again once it can be read.',
-    );
+      'The rewind would end partial, exit 3, as the org would still differ: Case could not be read.',
+    ]);
+    // As the rewind ends, which reads it no better.
+    const line = ['rewind', '--org', 'DEV-SB', '--checkpoint', 'Before'];
+    expect((await h.run(...line, '--yes', '--json')).code).toBe(3);
   });
 
   describe('--dry-run --mute-automation', () => {
@@ -3284,7 +3298,8 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
       ['preview', '--org', 'DEV-SB', '--object', 'Contact'],
     ]) {
       const { code, stdout, stderr } = await h.run(...command);
-      expect(code, stderr).toBe(0);
+      // The rewind would leave them differing: its dry run ends as it would.
+      expect(code, stderr).toBe(command[0] === 'rewind' ? 3 : 0);
       const lines = stdout.split('\n');
       const counts = lines.indexOf('  0 to delete · 0 to give back · 0 to bring back');
       expect(counts, stdout).toBeGreaterThan(0);

@@ -38,6 +38,25 @@ const IN_PLACE: ReadonlyArray<
     'core/removal/deletePass.ts',
     [FIRST.slice(1), ' Undo does not bring them back.'],
   ],
+  ['kept by what blocks them', 'keptByBlockers', 'modules/dataops/empty/emptyForetold.ts', []],
+  [
+    'kept by Case.AccountId, Lead__c.Account__c',
+    'keptBy',
+    'modules/dataops/empty/emptyForetold.ts',
+    ['kept by '],
+  ],
+  [
+    'left activated, which refuses its delete',
+    'leftActivated',
+    'modules/dataops/empty/emptyForetold.ts',
+    [],
+  ],
+  [
+    'deleted only with their contact',
+    'directRelation',
+    'modules/dataops/empty/emptyForetold.ts',
+    [],
+  ],
   [
     'No longer in the recycle bin, nor in the org: emptied from the bin, or pushed out of it.',
     'goneFromBin',

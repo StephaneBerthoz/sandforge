@@ -168,7 +168,8 @@ describe('sandforge frozen remove, of records someone changed as they were loade
     changed('Contact', CONTACTS[0], '10:04:00', COLLEAGUE);
 
     const said = await remove('--preview');
-    expect(said.code).toBe(0);
+    // As the removal of the same line ends, run next.
+    expect(said.code).toBe(3);
     expect(said.said).toContain('1 kept, changed by someone else while the load was still writing');
     expect(said.said).toContain('  Account: 2 to delete, 1 kept for records that stay (Contact)');
 
