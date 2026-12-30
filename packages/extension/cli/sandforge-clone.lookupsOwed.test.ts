@@ -84,8 +84,8 @@ const ROWS: Record<string, FakeRow[]> = {
   ],
 };
 
-/** An org holding `tables`, that keeps what it is sent; `network` may break an update. */
-function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network = { cut: false }) {
+/** An org holding `tables`, that keeps what it is sent; the network may cut an update: the code it fails with. */
+function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network: { cut?: string } = {}) {
   const updated: Array<Record<string, unknown>> = [];
   const inserted: string[] = [];
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
@@ -102,7 +102,7 @@ function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network = { c
       },
       update: async (records: FakeRow[]) => {
         if (network.cut) {
-          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          throw Object.assign(new Error('no network'), { code: network.cut });
         }
         return records.map((record) => {
           updated.push(record);
@@ -129,7 +129,7 @@ function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network = { c
     request: async () => ({}),
     metadata: { read: async () => [] },
   };
-  return { conn: conn as unknown as Connection, updated, inserted, network };
+  return { conn: conn as unknown as Connection, updated, inserted, network, tables };
 }
 
 describe('sandforge clone, the network gone as it sets its last lookup', () => {
@@ -191,7 +191,7 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
   };
 
   it('waits, names the contact and its lookup, and gives the line that sets it, which does', async () => {
-    target.network.cut = true;
+    target.network.cut = 'ECONNRESET';
     const summary = join(dir, 'summary.json');
 
     expect(await clone('--summary', summary)).toBe(0);
@@ -217,7 +217,7 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
     ]);
 
     // The network back, the line given sets the lookup and writes nothing else.
-    target.network.cut = false;
+    target.network.cut = undefined;
     target.inserted.length = 0;
     said.length = 0;
     expect(await clone('--resume', journal)).toBe(0);
@@ -230,4 +230,37 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
     expect(await clone('--resume', journal)).toBe(1);
     expect(said.join('\n')).toContain('refused (RESUME_UNAVAILABLE)');
   });
+
+  it.each([
+    ['in its summary', []],
+    ['with --json', ['--json']],
+  ])(
+    'names the lookup it owes when a long cut stops it, and one set by hand before it is taken up, %s',
+    async (_, mode) => {
+      // No call reaches the target: the run stops, and says how it goes on.
+      target.network.cut = 'ENOTFOUND';
+      expect(await clone(...mode)).toBe(1);
+
+      const owed = `still to set: Contact.ReportsToId on 1 record(s): ${REPORT_THERE}`;
+      const journal = journalSaid();
+      expect(said.slice(-2)).toEqual([
+        owed,
+        expect.stringContaining(`--resume ${typedWord(journal)} writes what is left`),
+      ]);
+
+      // Someone gives the contact another manager before the network is back.
+      target.network.cut = undefined;
+      const report = target.tables['Contact'].find(({ Id }) => Id === REPORT_THERE);
+      Object.assign(report ?? {}, { ReportsToId: '003000000000777AAA' });
+      said.length = 0;
+      expect(await clone('--resume', journal, ...mode)).toBe(0);
+
+      expect(target.updated).toEqual([]);
+      expect(said).toContain(
+        'set to another record since the run left it empty, and left as it is: ' +
+          `Contact.ReportsToId on 1 record(s): ${REPORT_THERE}`,
+      );
+      expect(said).not.toContain(owed);
+    },
+  );
 });

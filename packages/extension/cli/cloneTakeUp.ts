@@ -16,7 +16,11 @@ import {
 } from '../src/modules/forge/forgeAborted.js';
 import { uncertainRows, type InFlightReconciliation } from '../src/modules/forge/ForgeInFlight.js';
 import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
-import { lookupsOwedIn, recordsOwing } from '../src/modules/forge/stages/lookupsOwed.js';
+import {
+  lookupsOwedIn,
+  lookupsSetSinceIn,
+  recordsOwing,
+} from '../src/modules/forge/stages/lookupsOwed.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { wroteSome } from '../src/modules/forge/wroteSome.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
@@ -232,6 +236,59 @@ export function targetLostLine(lost: unknown, target: string, journal: string | 
   );
 }
 
+type Reports = ExecutionSummary['errors'];
+
+/**
+ * The orders and contracts a run leaves drafts, counted by object: those the
+ * target holds so, and those it never said of.
+ */
+function draftsIn(errors: Reports): { still: string; perhaps: string } {
+  const counted = (of: (report: Reports[number]) => number): string =>
+    errors
+      .filter((report) => report.leftDraft === true && of(report) > 0)
+      .map((report) => `${report.objectApiName}: ${String(of(report))}`)
+      .join(', ');
+  return {
+    still: counted(({ failedCount, perhapsDraft = 0 }) => failedCount - perhapsDraft),
+    perhaps: counted(({ perhapsDraft = 0 }) => perhapsDraft),
+  };
+}
+
+/** A lookup a run left, and how many records it is of, the first named. */
+const lookupOf = (lookup: ReturnType<typeof lookupsOwedIn>[number]): string =>
+  `${lookup.objectApiName}.${lookup.field} on ${String(lookup.count)} record(s): ` +
+  recordsOwing(lookup);
+
+/**
+ * The lookups an earlier part of the run left empty and someone set since, a
+ * line each: they stay as that person set them. Under `--json`, the summary
+ * alone said so, and the screen that all went in.
+ */
+export function setSinceLines(errors: Reports): string[] {
+  return lookupsSetSinceIn(errors).map(
+    (lookup) =>
+      `set to another record since the run left it empty, and left as it is: ${lookupOf(lookup)}`,
+  );
+}
+
+/**
+ * What a run that stopped part way leaves undone of the records it wrote, a
+ * line each: the lookups it still owes, and the drafts. Said above the line
+ * that says how it goes on, which spoke of "what is left" and named none.
+ */
+export function leftAtTheStop(
+  { errors }: Pick<ExecutionSummary, 'errors'>,
+  target: string,
+): string[] {
+  const { still, perhaps } = draftsIn(errors);
+  return [
+    ...lookupsOwedIn(errors).map((lookup) => `still to set: ${lookupOf(lookup)}`),
+    ...(still ? [`still in Draft in ${target}: ${still}`] : []),
+    ...(perhaps ? [`with their status, or still in Draft, ${target} did not say: ${perhaps}`] : []),
+    ...setSinceLines(errors),
+  ];
+}
+
 /** The files a run copies, by what it names them. */
 const FILES: ReadonlySet<string> = new Set(['ContentDocument', 'Attachment']);
 
@@ -251,14 +308,7 @@ export function leftToTakeUp(
   const again = `The same line with --resume ${typedWord(journal ?? 'its journal')}`;
   const files = cutShort.filter((object) => FILES.has(object));
   const records = cutShort.filter((object) => !FILES.has(object));
-  /** The orders and contracts left drafts, counted by object as `of` counts a report's. */
-  const drafts = (of: (report: (typeof errors)[number]) => number): string =>
-    errors
-      .filter((report) => report.leftDraft === true && of(report) > 0)
-      .map((report) => `${report.objectApiName}: ${String(of(report))}`)
-      .join(', ');
-  const still = drafts(({ failedCount, perhapsDraft = 0 }) => failedCount - perhapsDraft);
-  const perhaps = drafts(({ perhapsDraft = 0 }) => perhapsDraft);
+  const { still, perhaps } = draftsIn(errors);
   return [
     ...(records.length > 0
       ? [

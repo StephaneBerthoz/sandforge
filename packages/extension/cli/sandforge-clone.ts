@@ -85,8 +85,10 @@ import {
   journalNotBegun,
   journalStopOf,
   journalStoppedLine,
-  stoppedByJournal,
+  leftAtTheStop,
   leftToTakeUp,
+  setSinceLines,
+  stoppedByJournal,
   targetLostLine,
   uncertainRetryAt,
 } from './cloneTakeUp.js';
@@ -591,9 +593,9 @@ import {
 } from './clone/dryRunRefusals.js';
 import { cloneDryRunVerdict } from './clone/verdict.js';
 import { windowToVerify } from './clone/windowToVerify.js';
+import { writtenByThePlatform } from './clone/writtenByThePlatform.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
-import { writtenByThePlatform } from './clone/writtenByThePlatform.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 import { cloneErrorLines, sayPartialClone } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
@@ -2561,6 +2563,7 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
       ...(e.lookupsOwed ? { lookupsOwed: e.lookupsOwed } : {}),
       // Lost by an earlier part of a run taken up, and counted by this one in nothing.
       ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
+      ...(e.lookupsSetSince ? { lookupsSetSince: e.lookupsSetSince } : {}),
     })),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).
@@ -4397,10 +4400,10 @@ const NOT_JUDGED_WORDS: Readonly<Record<ForgeRehearsal['notJudgedWhy'][number]['
     parent_refused: 'a record it names was refused',
     beyond_a_call: 'the records it needs are more, or deeper, than one call holds',
     call_budget: 'the calls ran out before its turn',
+    platform_record: 'a record it names is one the platform writes, whose id no call knows',
   };
 
 /**
-    platform_record: 'a record it names is one the platform writes, whose id no call knows',
  * What a rehearsal says before its first call: the records it creates, of
  * those the run would, the updates it makes of them, and the calls it costs.
  * Exported so it can be tested.
@@ -4445,11 +4448,11 @@ export function rehearsalLines(
       `${rehearsal.notJudged} not judged${updates} ` +
       `(${rehearsal.calls} call(s), every write rolled back)`,
   ];
+  const { parts } = writtenByThePlatform(rehearsal.writtenByThePlatform, false);
+  if (parts.length > 0) lines.push(`  linked, not sent: ${parts.join('; ')}`);
   for (const gap of rehearsal.gaps) {
     const code = typeof gap.detail?.statusCode === 'string' ? gap.detail.statusCode : gap.value;
     const field = gap.field ? `.${gap.field}` : '';
-  const { parts } = writtenByThePlatform(rehearsal.writtenByThePlatform, false);
-  if (parts.length > 0) lines.push(`  linked, not sent: ${parts.join('; ')}`);
     const value = gap.kind === 'picklist_value_refused' && gap.value ? ` "${gap.value}"` : '';
     const recordType = gap.recordType ? ` (record type ${gap.recordType})` : '';
     const runRows = gap.detail?.rowsOfTheRun;
@@ -8412,6 +8415,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           console.log(saidLine(line));
       }
       if (unkept) process.stderr.write(`${refusedLine(unkept)}\n`);
+      for (const line of leftAtTheStop(partial, args.target)) say(line);
       say(
         byTheUser
           ? interruptedLine(args.summary)
@@ -8440,6 +8444,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       saidLine(journalCutLine(args.target, journalPath, journalStore.unwritten, unkeptSaid())),
     );
   if (journalPath) for (const line of left) say(line);
+  for (const line of setSinceLines(summary.errors)) say(line);
 
   // The run's entry, as the panel records a run that ended: per object what it
   // created, updated and lost, what it carried from the source, the contact

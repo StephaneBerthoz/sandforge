@@ -9,6 +9,7 @@ import {
   journalNotBegun,
   journalStopOf,
   journalStoppedLine,
+  leftAtTheStop,
   leftToTakeUp,
   removalNotKept,
   stoppedByJournal,
@@ -94,6 +95,40 @@ describe('how a clone whose rows were not all sent goes on', () => {
       'Contact 003A, 003B and 3 more: ReportsToId is not set, the call that sets it having failed ' +
         `each time it was sent to TGT. ${again} sets it.`,
     ]);
+  });
+
+  it('names what a run that stopped leaves undone of the records it wrote, a line for each lookup, and the drafts', () => {
+    const lookup = (objectApiName: string, field: string, count: number, recordIds: string[]) => ({
+      objectApiName,
+      field,
+      count,
+      recordIds,
+    });
+    const errors = [
+      {
+        ...orders,
+        objectApiName: '__pass2__',
+        lookupsOwed: [
+          lookup('Account', 'Primary__c', 1, ['001A']),
+          lookup('Contact', 'ReportsToId', 5, ['003A', '003B']),
+        ],
+      },
+      { ...orders, failedCount: 5, leftDraft: true, perhapsDraft: 3 },
+      {
+        ...orders,
+        objectApiName: 'Contact',
+        lookupsSetSince: [lookup('Contact', 'A__c', 1, ['003C'])],
+      },
+    ];
+    expect(leftAtTheStop({ errors }, 'TGT')).toEqual([
+      'still to set: Account.Primary__c on 1 record(s): 001A',
+      'still to set: Contact.ReportsToId on 5 record(s): 003A, 003B and 3 more',
+      'still in Draft in TGT: Order: 2',
+      'with their status, or still in Draft, TGT did not say: Order: 3',
+      'set to another record since the run left it empty, and left as it is: ' +
+        'Contact.A__c on 1 record(s): 003C',
+    ]);
+    expect(leftAtTheStop({ errors: [orders] }, 'TGT')).toEqual([]);
   });
 
   it('names the orders and contracts left as drafts, and what gives them their status back', () => {

@@ -1649,15 +1649,21 @@ export interface ForgeExecutionError {
    * every other report.
    */
   refusedEarlier?: { rows: number; codes: string[] };
+  /**
+   * The lookups an earlier part of the run left owed and someone set to
+   * another record since: left as they are, and owed no more. Absent when
+   * there are none.
+   */
+  lookupsSetSince?: ForgeLookupsOwed[];
 }
 
-/** The lookups of one field a run could not set and still owes. */
+/** The lookups of one field a run could not set, and the records they are of. */
 export interface ForgeLookupsOwed {
   /** API name of the object of the records. */
   objectApiName: string;
   /** API name of the lookup. */
   field: string;
-  /** How many records it is not set on. */
+  /** How many records it was not set on. */
   count: number;
   /** The first of those records, by their ids in the target. */
   recordIds: string[];
@@ -4015,14 +4021,14 @@ export interface ForgeExecutionResult {
    * Absent when there were none, and from runs recorded before it was kept.
    */
   writtenByThePlatformCount?: number;
+  /** The same, per object. */
+  writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
   /**
    * Records this run created. The graph's per-node counts are never filled
    * in by a run, so without this the results read zero whatever was written.
    * Optional for runs recorded before it.
    */
   createdCount?: number;
-  /** The same, per object. */
-  writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
   /**
    * Records an upsert matched by their external id and wrote over — the
    * target held them before the run. Absent when the run upserted none; the

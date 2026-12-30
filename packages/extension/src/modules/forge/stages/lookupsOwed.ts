@@ -43,13 +43,28 @@ export class LookupsOwed {
   }
 }
 
+/** The lookups the reports of a run name under `kind`, added up. */
+function namedIn<K extends 'lookupsOwed' | 'lookupsSetSince'>(
+  kind: K,
+  reports: ReadonlyArray<Partial<Record<K, readonly ForgeLookupsOwed[]>>> | undefined,
+): ForgeLookupsOwed[] {
+  const named = new LookupsOwed();
+  for (const report of reports ?? []) report[kind]?.forEach((one) => named.addAll(one));
+  return named.list();
+}
+
 /** The lookups the reports of a run say it owes, added up. */
 export function lookupsOwedIn(
   reports: ReadonlyArray<{ lookupsOwed?: readonly ForgeLookupsOwed[] }> | undefined,
 ): ForgeLookupsOwed[] {
-  const owed = new LookupsOwed();
-  for (const { lookupsOwed = [] } of reports ?? []) lookupsOwed.forEach((one) => owed.addAll(one));
-  return owed.list();
+  return namedIn('lookupsOwed', reports);
+}
+
+/** The lookups the reports of a run say someone set since a part of it left them owed, added up. */
+export function lookupsSetSinceIn(
+  reports: ReadonlyArray<{ lookupsSetSince?: readonly ForgeLookupsOwed[] }> | undefined,
+): ForgeLookupsOwed[] {
+  return namedIn('lookupsSetSince', reports);
 }
 
 /** The records a lookup is owed on, in words: their ids, and how many more there are. */

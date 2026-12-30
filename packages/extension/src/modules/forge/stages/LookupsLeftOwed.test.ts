@@ -136,6 +136,9 @@ describe('the updates of a job lost once sent, looked at before they go by REST'
         messages: ['Set to another record since the run left it empty: left as it is.'],
       },
     ]);
+    expect(errors.flatMap(({ lookupsSetSince = [] }) => lookupsSetSince)).toEqual([
+      { objectApiName: 'Account', field: 'ParentId', count: 1, recordIds: [OTHER_CHILD] },
+    ]);
   });
 
   it('gives back those the target does not say of, and why', async () => {

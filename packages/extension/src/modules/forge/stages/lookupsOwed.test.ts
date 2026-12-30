@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LookupsOwed, lookupsOwedIn, RECORDS_NAMED, recordsOwing } from './lookupsOwed.js';
+import {
+  LookupsOwed,
+  lookupsOwedIn,
+  lookupsSetSinceIn,
+  RECORDS_NAMED,
+  recordsOwing,
+} from './lookupsOwed.js';
 
 describe('the lookups a run still owes', () => {
   it('counts them by object and field, the id of the record left out', () => {
@@ -34,6 +40,20 @@ describe('the lookups a run still owes', () => {
     ).toEqual([{ ...lookup, count: 2, recordIds: ['001A', '001B'] }]);
     expect(lookupsOwedIn([{}])).toEqual([]);
     expect(lookupsOwedIn(undefined)).toEqual([]);
+  });
+
+  it('adds up those someone set since apart from those still owed', () => {
+    const lookup = { objectApiName: 'Account', field: 'ParentId', count: 1 };
+    const reports = [
+      { lookupsSetSince: [{ ...lookup, recordIds: ['001A'] }] },
+      { lookupsOwed: [{ ...lookup, recordIds: ['001B'] }] },
+      { lookupsSetSince: [{ ...lookup, recordIds: ['001C'] }] },
+    ];
+    expect(lookupsSetSinceIn(reports)).toEqual([
+      { ...lookup, count: 2, recordIds: ['001A', '001C'] },
+    ]);
+    expect(lookupsOwedIn(reports)).toEqual([{ ...lookup, recordIds: ['001B'] }]);
+    expect(lookupsSetSinceIn(undefined)).toEqual([]);
   });
 
   it('names one record without saying how many more there are', () => {

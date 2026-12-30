@@ -1820,8 +1820,9 @@ export interface ExecutionObjectError {
   perhapsDraft?: number;
   /** Those left drafts because the run excludes what their status needs: see `ForgeExecutionError.leftDraftAsAsked`. */
   leftDraftAsAsked?: boolean;
-  /** The lookups the second pass still owes: see `ForgeExecutionError.lookupsOwed`. */
+  /** The lookups the second pass still owes, and those someone set since: see `ForgeExecutionError`. */
   lookupsOwed?: ForgeLookupsOwed[];
+  lookupsSetSince?: ForgeLookupsOwed[];
   /** The rows the earlier parts of the run lost: see `ForgeExecutionError.refusedEarlier`. */
   refusedEarlier?: RowsLost;
 }

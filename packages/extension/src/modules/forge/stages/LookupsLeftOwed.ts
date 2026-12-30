@@ -194,5 +194,6 @@ function setByOthersNote(lookup: ReturnType<LookupsOwed['list']>[number]): Execu
         messages: ['Set to another record since the run left it empty: left as it is.'],
       },
     ],
+    lookupsSetSince: [lookup],
   };
 }
