@@ -130,6 +130,10 @@ const NUMBER_BEFORE = /\d(?:er|st|nd|rd|th|\.)?[^\S\r\n]+(?:de[^\S\r\n]+)?$/iu;
 const PHONE_AFTER =
   /^[^\S\r\n]*[:,(-]?[^\S\r\n]*\(?(?:\+[^\S\r\n]?\d(?:[ .()/-]{0,2}\d){7}|\d(?:[ .()/-]{0,2}\d){8}|(?!20\d\d[ .-]20)\d{4}[ .-]\d{4}(?!\d)|\d{2}(?:[ .-]\d{2}){3}(?!\d))/u;
 
+/** A day or an hour right after whom one calls: "Rappeler Petit 12/03", "Bonjour Petit, 14h30". */
+const WHEN_AFTER =
+  /^[^\S\r\n]*[:,(-]?[^\S\r\n]*(?:\d{1,2}(?:[/.-]\d{1,2}){1,2}(?:[/.-]?\d{2,4})?|\d{4}(?:-\d{2}){2}|\d{1,2}[^\S\r\n]?(?:h(?:\d{2})?|:\d{2}|[ap]\.?m))(?![\p{L}\p{N}])/iu;
+
 /** What stands before a month, a day or a season: "in May", "depuis Mars", "im Mai". */
 const BEFORE_A_DATE =
   /(?<![\p{L}\p{M}])(?:in|by|since|until|till|before|after|during|early|mid|late|next|last|this|every|on|en|depuis|fin|d[ée]but|mi|avant|apr[èe]s|courant|d[èe]s|le|ce|cet|cette|chaque|im|am|seit|bis|ab|vor|nach|n[äa]chste[nr]?|letzte[nr]?|desde|hasta|em|at[ée])[^\S\r\n]+$/iu;
@@ -191,6 +195,8 @@ function wordSays(there: LastNameThere, beside: Beside): SaysThere {
   const place = isAPlaceToo(last);
   if (PHONE_AFTER.test(after) && hasItsCapital(name, words)) return 'person';
   if (words.length === 1) {
+    const isCalled = WHEN_AFTER.test(after) && isCalledBefore(before) && !isOfTheCalendar(last);
+    if (isCalled && hasItsCapital(name, words)) return 'person';
     if (NUMBER_AFTER.test(after)) return 'word';
     if (isOfTheCalendar(last) && (NUMBER_BEFORE.test(before) || BEFORE_A_DATE.test(before))) {
       return 'word';
