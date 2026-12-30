@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RunNames, type NameWritten } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
-import { redactText } from './textRedaction.js';
+import { namesCompany, redactText } from './textRedaction.js';
 
 const digest = (): string => 'a'.repeat(64);
 
@@ -773,6 +773,32 @@ describe('RunNames, the companies a record is tied to', () => {
     expect(read(names, text, { AccountId: ACCOUNT })).toBe(text);
     expect(read(names, `For ${name}`, { AccountId: ACCOUNT })).toBe('For fake_ab12');
   });
+
+  it.each([
+    ['Total', 'le total du devis, TOTAL', 'Devis Total 2027', 'Devis fake_ab12 2027'],
+    ['Express', 'livraison express, Éxpress', 'Express rappelle', 'fake_ab12 rappelle'],
+    ['GO', 'go, on y va: Go', 'Contrat GO', 'Contrat fake_ab12'],
+    ['Le Monde', 'tout le monde, LE MONDE', 'Abonnement Le  Monde', 'Abonnement fake_ab12'],
+    ['Service Client', 'votre service client', 'Service Client, 2', 'fake_ab12, 2'],
+  ])(
+    'finds a company whose whole name any text says, %s, as its record writes it alone',
+    (name, says, names, written) => {
+      const run = acme(name);
+      const options = { names: run.around({ AccountId: ACCOUNT }), digest };
+      for (const machines of [false, true]) {
+        expect(redactText(says, { ...options, machines })).toBe(says);
+        expect(redactText(names, { ...options, machines })).toBe(written);
+      }
+      expect(redactShortText(says, options)).toBe(says);
+      // Two letters are too few for a text of one line.
+      expect(redactShortText(names, options)).toBe(name.length > 2 ? written : names);
+      const [company] = options.names.companies;
+      expect([says, names].map((text) => namesCompany(text, company!, true))).toEqual([
+        false,
+        name.length > 2,
+      ]);
+    },
+  );
 
   it('takes the longest name of two companies that begin alike, and no part of a person', () => {
     const names = acme('Quenneville SA');

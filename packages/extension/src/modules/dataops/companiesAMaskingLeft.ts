@@ -19,7 +19,7 @@ import type { MaskingPeopleNotRead } from '@sandforge/shared';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { namesCompanyAsIs } from '../forge/companiesOfTheRun.js';
 import { AccountsOfRecords, lookupsAtCompanies } from './companiesOfTheRows.js';
-import { shortNameOf } from './companyShortNames.js';
+import { asATextNames } from './companyShortNames.js';
 import type { KeptValues } from './keptPeople.js';
 import { codeOf } from './maskingVerification.js';
 import { pointingFieldsOf, type PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
@@ -38,10 +38,11 @@ const KEPT_BATCH = 200;
 const AT_AN_ACCOUNT = [{ name: 'AccountId', referenceTo: [ACCOUNT] }];
 
 /** A company as a text is read for it. */
-function companyNamed(original: string): KnownValue {
-  const short = shortNameOf(original);
-  return { original, masked: null, ...(short ? { short } : {}) };
-}
+const companyNamed = (original: string): KnownValue => ({
+  original,
+  masked: null,
+  ...asATextNames(original),
+});
 
 /** How the records others point at are read in the org. */
 export interface CompaniesAMaskingLeftReads {

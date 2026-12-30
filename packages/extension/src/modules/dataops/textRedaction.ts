@@ -167,6 +167,11 @@ export interface KnownValue {
    * read for it too, with its capitals (`shortNameOf`).
    */
   short?: string;
+  /**
+   * Of a company whose name any text says, "Express": a text is read for it as
+   * it is written alone, its capitals included (`asATextNames`).
+   */
+  asWritten?: true;
 }
 
 /** A name found in a text: where it stands, and what takes its place. */
@@ -846,8 +851,8 @@ export function isContactPointValue(value: string): boolean {
 }
 
 /** A value as its words are looked for in a text read with plain separators ({@link withPlainSeparators}). */
-export function wordsOf(original: string): WordsAsWritten {
-  return new WordsAsWritten(withPlainSeparators(original));
+export function wordsOf(original: string, asWritten = false): WordsAsWritten {
+  return new WordsAsWritten(withPlainSeparators(original), asWritten);
 }
 
 /**
@@ -976,7 +981,8 @@ function knownOf({
       known.phones.set(key, { prefix, replacement });
     }
     if (isLookedForAsWritten(original)) {
-      known.words.push({ words: wordsOf(original), replacement, saysAWord: saysAWordOf(value) });
+      const words = wordsOf(original, value.asWritten);
+      known.words.push({ words, replacement, saysAWord: saysAWordOf(value) });
     }
   }
   return known;
@@ -991,7 +997,7 @@ function knownOf({
  */
 export function namesCompany(
   written: string,
-  { original, short }: KnownValue,
+  { original, short, asWritten }: KnownValue,
   encoded = false,
 ): boolean {
   const whole = original.trim();
@@ -999,7 +1005,7 @@ export function namesCompany(
   const apart = linksAndAddressesOf(text);
   const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
   if (whole.length >= 3 && !isPlaceholder(whole)) {
-    for (const { index } of wordsOf(whole).in(text)) if (stands(index)) return true;
+    for (const { index } of wordsOf(whole, asWritten).in(text)) if (stands(index)) return true;
   }
   return short !== undefined && shortNamesIn(text, short, encoded).some(([at]) => stands(at));
 }

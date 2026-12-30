@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { saysACompany, shortNameOf, shortNamesIn } from './companyShortNames.js';
+import { asATextNames, saysACompany, shortNameOf, shortNamesIn } from './companyShortNames.js';
 
 /** A text with each short name of the company written "X". */
 function without(text: string, name: string): string {
@@ -233,4 +233,20 @@ describe('saysACompany', () => {
     'reads none in the words of any text, nor in three letters: %s',
     (name) => expect(saysACompany(name)).toBe(false),
   );
+});
+
+describe('asATextNames', () => {
+  it('reads for a name of its own whatever its case, for one any text says as its record writes it', () => {
+    expect(asATextNames('Quorvath Reliures SARL')).toEqual({ short: 'Quorvath Reliures' });
+    expect(asATextNames('Quorvath')).toEqual({});
+    expect(asATextNames('Company 7')).toEqual({});
+    // Someone's own business, "MARIE MARTIN" in the signature of an email.
+    expect(asATextNames('Marie Martin')).toEqual({});
+    for (const name of ['Total', 'Express', 'GO', 'Service Client', 'Le Monde', 'Black Box']) {
+      expect(asATextNames(name), name).toEqual({ asWritten: true });
+    }
+    // Its legal form is said nowhere else.
+    expect(asATextNames('Total SE')).toEqual({});
+    expect(asATextNames('Le Monde SAS')).toEqual({ short: 'Le Monde' });
+  });
 });

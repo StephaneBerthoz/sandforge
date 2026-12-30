@@ -70,7 +70,7 @@ import {
   maySayTheVerb,
 } from './commonWordNames.js';
 import { civilityBefore, mayBeAnHonorific } from './civilities.js';
-import { shortNameOf } from './companyShortNames.js';
+import { asATextNames } from './companyShortNames.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
@@ -917,8 +917,7 @@ export class RunNames {
     }
     const masked = written();
     if (masked === name) return;
-    const short = shortNameOf(name);
-    this.companies.set(key, { original: name, masked, ...(short ? { short } : {}) });
+    this.companies.set(key, { original: name, masked, ...asATextNames(name) });
   }
 
   /** Whether it holds nothing to look for. */

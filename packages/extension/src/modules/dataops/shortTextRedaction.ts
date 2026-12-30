@@ -195,7 +195,7 @@ const isGivenName = once(
 const holdsPlaceholder = once(({ original }) => isPlaceholder(original));
 
 /** A value as its words are looked for. */
-const wordsIn = once(({ original }) => wordsOf(original));
+const wordsIn = once(({ original, asWritten }) => wordsOf(original, asWritten));
 
 /** Whether a value is of several words, "Marie Dupont": what a link that holds it is about. */
 const isOfSeveralWords = once(({ original }) => /\S\s+\S/.test(original.trim()));

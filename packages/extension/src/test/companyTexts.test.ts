@@ -532,11 +532,10 @@ const ENGINES: ReadonlyArray<{
 type Text = Parameters<typeof textSaying>[0];
 const at = ({ object, record }: Pick<Text, 'object' | 'record'>): string =>
   companyRecordId(object, record);
-/** What was written of each text, by the field that holds it. */
+const nameOf = ({ object, record, field }: Text): string => `${object} ${record}, ${field}`;
+/** What was written of each text, by the record and the field that hold it. */
 const read = (written: Written, texts: readonly Text[]): Record<string, unknown> =>
-  Object.fromEntries(
-    texts.map((text) => [`${text.object}.${text.field}`, written.get(at(text))?.[text.field]]),
-  );
+  Object.fromEntries(texts.map((text) => [nameOf(text), written.get(at(text))?.[text.field]]));
 const isLong = ({ object, field }: Text): boolean =>
   COMPANY_FIELDS[object].some(({ name, type }) => name === field && type === 'textarea');
 
@@ -546,7 +545,7 @@ describe.each(ENGINES)('the texts that quote a company, read by $engine', (engin
   const saying = (texts: readonly Text[], name?: string): Record<string, string> =>
     Object.fromEntries(
       texts.map((text) => [
-        `${text.object}.${text.field}`,
+        nameOf(text),
         overALongText !== undefined && isLong(text) ? overALongText : textSaying(text, name),
       ]),
     );

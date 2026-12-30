@@ -1307,7 +1307,9 @@ mask:
   with it, and, since 1.96.0, in a run that anonymizes everything, "LUMIERE
   FICTIVE", all in capitals, where that name has two words or more, one of them
   no word of any text: "TOUT LE MONDE" stays for Le Monde SAS; by its whole name alone where the rest is short or any text says
-  it, "Orange SA", "Total SE" or "Air SAS". So is, since 1.96.0, the company of an
+  it, "Orange SA", "Total SE" or "Air SAS". Where any text says the whole name
+  too, "Total", "Express" or "Le Monde", it is found, since 1.96.0, as its record
+  writes it alone, capitals included: "livraison express" stays. So is replaced, since 1.96.0, the company of an
   account the run does not copy, which takes a made-up name. One the record is
   not tied to stays: a campaign, which no lookup ties to an account, keeps the
   company its name quotes, "Lumiere Fictive fair", in every module. A name made of two words a sentence

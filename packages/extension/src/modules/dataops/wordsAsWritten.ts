@@ -16,7 +16,9 @@
  *   2019"; "Pate" and "Pâté" —: it is found with its own accents, whatever its
  *   case, or with none and a capital, "Cote" or "COTE", never with others. Of
  *   two words or more it is the value whatever its accents and its case;
- * - it is found whole, never by one of its words: "Jean" is another person.
+ * - it is found whole, never by one of its words: "Jean" is another person;
+ * - one that any text says, the company "Express" (`asATextNames`), is found
+ *   as it is written alone, its case and its accents, spaces of any width.
  *
  * Pure: a value and a text in, where it stands out.
  */
@@ -97,6 +99,9 @@ function patternOf(value: string): RegExp {
   return new RegExp(String.raw`(?<![\p{L}\p{N}])${words}(?![\p{L}\p{N}])`, 'giu');
 }
 
+/** A stretch with its letters in one form, and one space for several. */
+const asOneLine = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
+
 /** A value of the record, read once for every text it is looked for in: see the module's comment. */
 export class WordsAsWritten {
   private readonly value: string;
@@ -109,9 +114,16 @@ export class WordsAsWritten {
 
   private pattern: RegExp | undefined;
 
-  /** @param value - Its spaces and hyphens written as such (`withPlainSeparators`). */
-  constructor(value: string) {
+  /** What a stretch is to be, of a value found as it is written alone. */
+  private readonly only: string | undefined;
+
+  /**
+   * @param value - Its spaces and hyphens written as such (`withPlainSeparators`).
+   * @param asWritten - Whether it is found as it is written alone.
+   */
+  constructor(value: string, asWritten = false) {
     this.value = value.trim();
+    this.only = asWritten ? asOneLine(this.value) : undefined;
     this.start = /[\p{L}\p{N}]+/u.exec(withoutAccents(this.value))?.[0] ?? '';
     this.several = /[\p{L}\p{N}][\s-]+[\p{L}\p{N}]/u.test(this.value);
   }
@@ -143,6 +155,7 @@ export class WordsAsWritten {
     if (this.value === '') return;
     this.pattern ??= patternOf(this.value);
     for (const { index, 0: found } of text.matchAll(this.pattern)) {
+      if (this.only !== undefined && asOneLine(found) !== this.only) continue;
       yield { index, found, isWritten: this.several || this.isWritten(found) };
     }
   }

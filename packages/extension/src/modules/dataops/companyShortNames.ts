@@ -20,6 +20,10 @@
  *   a word alone is not, nor one of ordinary words alone, "Le Monde", "Black
  *   Box": in a text in capitals, any word is written so.
  *
+ * The whole name of a company is looked for whatever its case, but where any
+ * text says it, "Total", "Express", "Le Monde": it is then read as its record
+ * writes it, capitals included ({@link asATextNames}).
+ *
  * A legal form written after it in a text goes with it, whichever it is:
  * "Lumiere Fictive S.A.S." leaves no "S.A.S." behind the name written there.
  *
@@ -170,7 +174,7 @@ const WORDS_OF_A_TEXT = `
   opdracht prijs verkoop verlenging vraag
 `;
 
-/** Words a line begins with or a proper noun says, a company named by one all the same: goods, colours, places, software, first names. */
+/** Words a line begins with, a company named by one all the same: goods, colours, what is outdoors, vehicles. */
 const WORDS_OF_ANY_LINE = `
   black white blue green yellow orange pink brown gold silver grey gray purple noir noire blanc
   blanche bleu bleue vert verte jaune rouge rose schwarz weiss blau grun gelb braun rojo azul verde
@@ -188,6 +192,10 @@ const WORDS_OF_ANY_LINE = `
   expert foundation association club auto moto velo avion train bateau voiture camion route rail car
   cars truck boat ship plane bike wheel motor engine fuel solar electric vie monde univers plaisir
   avenir horizon relais voyage
+`;
+
+/** Words a proper noun says, a company named by one all the same: places, first names, software. */
+const NAMES_OF_ANY_LINE = `
   europe europa africa afrique asia asie america amerique france francia frankreich germany
   deutschland allemagne spain espagne espana italy italie italia belgium belgique belgien suisse
   schweiz switzerland austria autriche england britain ireland irlande scotland portugal poland
@@ -294,7 +302,8 @@ const WORDS_OF_A_PHRASE = `
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 const OF_A_TEXT = setOf(WORDS_OF_A_TEXT);
-const OF_ANY_LINE = setOf(WORDS_OF_ANY_LINE);
+const NAMES = setOf(NAMES_OF_ANY_LINE);
+const OF_ANY_LINE = setOf(WORDS_OF_ANY_LINE + NAMES_OF_ANY_LINE);
 const OF_A_PHRASE = setOf(WORDS_OF_A_PHRASE);
 
 /** Whether a word, without its case nor its accents, is one a sales or a support team writes in any text: "service", "order". */
@@ -329,14 +338,18 @@ export function saysACompany(name: string): boolean {
 /**
  * Whether every word of a name is one any text says, "Le Monde", "Black Box",
  * or a letter alone. A number is its own, "Studio 54".
+ *
+ * @param names - Whether a place and a first name are such words, "Marie
+ *   Martin", as in a text in capitals.
  */
-function saysAPhrase(name: string): boolean {
+function saysAPhrase(name: string, names: boolean): boolean {
   return wordsOf(name).every(
     (word) =>
-      OF_A_TEXT.has(word) ||
-      OF_ANY_LINE.has(word) ||
-      OF_A_PHRASE.has(word) ||
-      /^\p{L}$/u.test(word),
+      (names || !NAMES.has(word)) &&
+      (OF_A_TEXT.has(word) ||
+        OF_ANY_LINE.has(word) ||
+        OF_A_PHRASE.has(word) ||
+        /^\p{L}$/u.test(word)),
   );
 }
 
@@ -360,6 +373,19 @@ export function shortNameOf(name: string): string | undefined {
     rest = left;
   }
   return rest !== name.trim() && saysWho(rest) ? rest : undefined;
+}
+
+/**
+ * How a text tied to a company is read for its name, beside the whole of it:
+ * without its legal form where the rest says the company ({@link shortNameOf});
+ * and, where any text says the whole, as its record writes it alone.
+ */
+export function asATextNames(name: string): { short?: string; asWritten?: true } {
+  const short = shortNameOf(name);
+  return {
+    ...(short === undefined ? {} : { short }),
+    ...(saysACompany(name) && !saysAPhrase(name, false) ? {} : { asWritten: true as const }),
+  };
 }
 
 /** Where a legal form written just after a name ends, or where the name does. */
@@ -414,7 +440,7 @@ export function shortNamesIn(
     capitals &&
     !alone &&
     new RegExp(inCapitals(words[0]), 'u').test(text) &&
-    !saysAPhrase(short);
+    !saysAPhrase(short, true);
   if (!inThem && !text.includes(words[0])) return [];
   const written = [words.map(literal), ...(inThem ? [words.map(inCapitals)] : [])];
   const pattern = new RegExp(

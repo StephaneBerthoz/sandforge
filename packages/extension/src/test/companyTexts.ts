@@ -7,7 +7,7 @@
  * to it, the rest of the text as it was.
  *
  * Beside them, what is to stay: a word any text says, which an account is named
- * by with its legal form, the name of a company the record is not tied to, and
+ * by, with its legal form or without, the name of a company the record is not tied to, and
  * a campaign, which no lookup ties to an account.
  *
  * Lives under `src/test/`: a helper, not a suite.
@@ -139,9 +139,12 @@ export const COMPANY = 'Quorvath Reliures SARL';
 const SHORT = 'Quorvath Reliures';
 /** An account whose name without its legal form is a word of any text. */
 const WORD = 'Global SAS';
+/** One whose whole name is. */
+const WHOLE_WORD = 'Express';
 
 const QUORVATH = companyRecordId('Account', 1);
 const GLOBAL = companyRecordId('Account', 2);
+const EXPRESS = companyRecordId('Account', 3);
 
 /** A text of the table: what it says around the company's name, `{}`. */
 interface CompanyText {
@@ -200,6 +203,9 @@ export const TEXTS_THAT_STAY: ReadonlyArray<Omit<CompanyText, 'as'>> = [
   { object: 'Case', record: 2, field: 'Subject', says: 'Global roaming ne répond plus' },
   // Tied to another account: whose name it is, nothing says.
   { object: 'Case', record: 2, field: 'Description', says: `Même panne chez ${SHORT}.` },
+  // The word Express, its account, is written with its capital.
+  { object: 'Case', record: 3, field: 'Subject', says: 'Livraison express demandée' },
+  { object: 'Case', record: 3, field: 'Description', says: 'Un envoi express, puis un EXPRESS.' },
   // No lookup of a campaign leads to an account.
   { object: 'Campaign', record: 1, field: 'Name', says: `Salon ${SHORT}` },
 ];
@@ -222,13 +228,18 @@ export function companyRecords(): Record<string, CompanyRow[]> {
   const contact = companyRecordId('Contact', 1);
   const deal = companyRecordId('Opportunity', 1);
   return {
-    Account: [row('Account', 1, { Name: COMPANY }), row('Account', 2, { Name: WORD })],
+    Account: [
+      row('Account', 1, { Name: COMPANY }),
+      row('Account', 2, { Name: WORD }),
+      row('Account', 3, { Name: WHOLE_WORD }),
+    ],
     Contact: [row('Contact', 1, { FirstName: 'Idalie', LastName: 'Vrel', AccountId: QUORVATH })],
     Lead: [row('Lead', 1, { FirstName: 'Tibor', LastName: 'Ostmark', Company: COMPANY })],
     Opportunity: [row('Opportunity', 1, { AccountId: QUORVATH })],
     Case: [
       row('Case', 1, { AccountId: QUORVATH, ContactId: contact }),
       row('Case', 2, { AccountId: GLOBAL, ContactId: null }),
+      row('Case', 3, { AccountId: EXPRESS, ContactId: null }),
     ],
     Contract: [row('Contract', 1, { AccountId: QUORVATH })],
     Campaign: [row('Campaign', 1, { ParentId: null })],

@@ -25,7 +25,7 @@ import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
-import { shortNameOf } from './companyShortNames.js';
+import { asATextNames, shortNameOf } from './companyShortNames.js';
 import { everythingKindOf } from './everyPersonalField.js';
 import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
 import { lookupsAtAccounts, type PointingField } from './peoplePointedAt.js';
@@ -360,11 +360,10 @@ export class CompaniesOfTheRows {
     const ahead = this.reads.engine.anonymizeAhead({ ...row }, [...rules], masked?.lengths);
     const written = ahead['Name'];
     if (written === name) return null;
-    const short = shortNameOf(name);
     return {
       original: name,
       masked: typeof written === 'string' && written !== '' ? written : null,
-      ...(short ? { short } : {}),
+      ...asATextNames(name),
     };
   }
 }
