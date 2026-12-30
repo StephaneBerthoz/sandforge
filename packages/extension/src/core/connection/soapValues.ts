@@ -1,7 +1,15 @@
 /**
- * The values of a record as a call of the SOAP API carries them: the text of a
- * tag, read as XML writes the type of its field, and beside them the fields
- * the record empties.
+ * The values of a record as a call of the SOAP API carries them, so that what
+ * the record holds in the end is what the same call through REST would leave.
+ *
+ * REST takes the values as JSON, each read by the type of its field; the SOAP
+ * API as the text of a tag, read as XML writes that type. The two part on a
+ * date with its time, whose offset goes without a colon in one and with it in
+ * the other; on what JSON makes a null of; on a text of spaces alone, which
+ * the platform keeps as nothing; and on a value that is not of the type of its
+ * field. REST refuses that one for its record alone, where the SOAP API
+ * refuses the two hundred records of the call: such a record goes through
+ * REST.
  */
 
 import * as z from 'zod';
@@ -51,18 +59,54 @@ export function soapFieldsOf(described: unknown): SoapFields {
 // eslint-disable-next-line no-control-regex
 const NOT_IN_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/u;
 
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const WHOLE_NUMBER = /^[+-]?\d+$/;
 /** Up to its offset, which REST gives without a colon. */
 const MOMENT = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)(?:Z|([+-]\d\d):?(\d\d))$/;
 
-/** Whether a value empties its field. */
-export function empties(value: unknown): boolean {
-  return value === null || value === '';
+/** How XML writes the types that are not texts. */
+const WRITTEN_AS: Readonly<Record<string, RegExp>> = {
+  boolean: /^(?:true|false)$/,
+  int: WHOLE_NUMBER,
+  long: WHOLE_NUMBER,
+  double: NUMBER,
+  currency: NUMBER,
+  percent: NUMBER,
+  date: /^\d{4}-\d\d-\d\d$/,
+  datetime: MOMENT,
+  time: /^\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?$/,
+};
+
+/**
+ * A record as JSON writes it, which is what REST is sent: a date by its text,
+ * a number that is none as a null, and neither the `attributes` of a record
+ * read from an org nor its `type`, which the client keeps for itself.
+ */
+export function asJsonWrites(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const written = Object.entries(row).filter(
+    ([field, value]) => field !== 'attributes' && field !== 'type' && value !== undefined,
+  );
+  return Object.fromEntries(
+    written.map(([field, value]) => {
+      if (typeof value === 'number') return [field, Number.isFinite(value) ? value : null];
+      if (typeof value !== 'object' || value === null) return [field, value];
+      return [field, JSON.parse(JSON.stringify(value)) as unknown];
+    }),
+  );
 }
 
-/** Whether a value goes into a tag as it is: a text, a number, a yes or no, or nothing. */
-export function carriedInXml(value: unknown): boolean {
-  if (typeof value === 'string') return !NOT_IN_XML.test(value);
-  return value === null || ['number', 'boolean', 'undefined'].includes(typeof value);
+/** Whether a value empties its field: a null, or a text of white space alone, which the platform keeps as nothing. */
+export function empties(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && /^[\t\n\r ]*$/.test(value));
+}
+
+/** Whether a tag carries `value` for a field of `type`; a text where the type is not known. */
+export function carriedInXml(value: unknown, type?: string): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string' && NOT_IN_XML.test(value)) return false;
+  if (!['string', 'number', 'boolean'].includes(typeof value)) return false;
+  const form = type === undefined ? undefined : WRITTEN_AS[type];
+  return form === undefined || empties(value) || form.test(String(value));
 }
 
 /** `value` as the text of a tag; a carriage return, which a reader of XML would drop, by its number. */

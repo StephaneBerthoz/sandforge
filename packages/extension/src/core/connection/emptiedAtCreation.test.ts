@@ -159,12 +159,12 @@ describe('emptiedInVain', () => {
         { name: 'LastName', type: 'string', updateable: true, nillable: false },
       ],
     });
-    const row = { ContactId: null, Vip__c: null, Phone: null, LastName: '', OwnerId: null };
+    const row = { ContactId: null, Vip__c: null, Phone: null, LastName: ' ', OwnerId: null };
     expect(emptiedInVain(row, fields)).toEqual(['ContactId', 'Vip__c', 'LastName', 'OwnerId']);
     expect(emptiedInVain({ ContactId: CONTACT, Vip__c: false, LastName: 'x' }, fields)).toEqual([]);
     expect(emptiedInVain(row)).toEqual(['OwnerId']);
     expect(without(row, ['ContactId', 'Vip__c'])).toEqual({
-      ...{ Phone: null, LastName: '', OwnerId: null },
+      ...{ Phone: null, LastName: ' ', OwnerId: null },
     });
   });
 });

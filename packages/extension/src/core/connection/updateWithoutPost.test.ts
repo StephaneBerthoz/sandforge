@@ -10,6 +10,7 @@ import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import { tellingSendsAgain } from '../engine/sameSentTwice.js';
 import {
   ANSWER_NOT_READ,
+  callsOf,
   fitsSoap,
   savedOf,
   updateEnvelope,
@@ -183,12 +184,35 @@ describe('fitsSoap', () => {
       { Id: ID, LastName: 'a\u0001b' },
       { Id: ID, LastName: 'half a pair \uD83D' },
       { Id: ID, Account: { Key__c: '1' } },
+      { Id: ID, Account__r: null },
       { Id: ID, 'Last Name': 'x' },
       { LastName: 'x' },
     ]) {
       expect(fitsSoap('Contact', [row])).toBe(false);
     }
     expect(fitsSoap('Contact><x', [{ Id: ID }])).toBe(false);
+  });
+
+  it('leaves to REST a value that is not of the type of its field, where the type is known', () => {
+    const row = { Id: ID, Birthdate: '31/01/1990' };
+    const fields = soapFieldsOf({ fields: [{ name: 'Birthdate', type: 'date' }] });
+    expect(fitsSoap('Contact', [row])).toBe(true);
+    expect(fitsSoap('Contact', [row], 'Id', fields)).toBe(false);
+    expect(fitsSoap('Contact', [{ Id: ID, Birthdate: '1990-01-31' }], 'Id', fields)).toBe(true);
+  });
+});
+
+describe('callsOf', () => {
+  const rows = [ID, OTHER, ID].map((Id) => ({ Id, Description: '&&&&' }));
+
+  it('cuts the rows where a call would pass its size, in their order, one at least in each', () => {
+    const one = '<m:sObjects></m:sObjects>'.length + 130;
+    expect(callsOf('Contact', rows)).toEqual([rows]);
+    expect(callsOf('Contact', rows, undefined, 2 * one + 60)).toEqual([
+      rows.slice(0, 2),
+      [rows[2]],
+    ]);
+    expect(callsOf('Contact', rows, undefined, 1)).toEqual(rows.map((row) => [row]));
   });
 });
 
@@ -207,6 +231,16 @@ describe('savedOf', () => {
         errors: [{ statusCode: 'INVALID_EMAIL_ADDRESS', message: 'invalid', fields: ['Email'] }],
       },
     ]);
+  });
+
+  it('reads an error of no field in particular, its tag empty', () => {
+    const error = { statusCode: 'UNKNOWN_EXCEPTION', message: 'x' };
+    const nil = { $: { 'xsi:nil': 'true' } };
+    for (const fields of [nil, '', [nil], undefined]) {
+      expect(
+        savedOf({ result: { id: nil, success: 'false', errors: { ...error, fields } } }, 1),
+      ).toEqual([{ id: null, success: false, errors: [{ ...error, fields: [] }] }]);
+    }
   });
 
   it('takes an answer that does not say what became of each row as one that may have written them', () => {
@@ -474,6 +508,27 @@ describe('UpdatesWithoutPost', () => {
     // The one REST took after all makes the post the first call asked Salesforce not to.
     expect([...updates.made.of('Contact').keys()]).toEqual([OTHER]);
     expect(updates.made.of('Contact').get(OTHER)?.why).toEqual(new Set(['duplicate']));
+  });
+
+  it('does not call refused a row sent again whose answer was lost: it may be written', async () => {
+    const ruled =
+      '<result><errors><message>Use one of these records?</message>' +
+      '<statusCode>DUPLICATES_DETECTED</statusCode></errors><id xsi:nil="true"/>' +
+      '<success>false</success></result>';
+    const upserted = (fails: OrgSays['fails']): Promise<unknown> => {
+      const { conn } = orgAnswering(() => updated(ruled), { fails });
+      return new UpdatesWithoutPost(conn, followed).upsert('Contact', 'Key__c', [
+        { Key__c: 'K', LastName: 'x' },
+      ]);
+    };
+    const lost = await upserted({ code: 'ECONNRESET', message: 'read ECONNRESET' }).catch(
+      (err: unknown) => err,
+    );
+    expect(whatTheWriteLeft(lost)).toBe('may-have-written');
+    // One the org refused whole wrote nothing: the first answer stands.
+    expect(await upserted({ errorCode: 'INVALID_FIELD', message: 'No such column' })).toMatchObject(
+      [{ success: false, errors: [{ statusCode: 'DUPLICATES_DETECTED' }] }],
+    );
   });
 
   it('goes through REST for a session the SOAP API does not take', async () => {

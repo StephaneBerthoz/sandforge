@@ -19,8 +19,9 @@
  * What cannot go that way goes through REST, as every update went before, and
  * leaves its posts, which the run then counts, or deletes when asked to: an
  * object the org does not follow (nothing to keep out), a row that holds a
- * character XML does not carry or a record named by a key — that row alone,
- * the others of its call going with no post —, and an object the SOAP API
+ * character XML does not carry, a value that is not of the type of its field
+ * or a record named by a key — that row alone, the others of its call going
+ * with no post —, and an object the SOAP API
  * takes no call of — a session of a kind it does not take, an org that closed
  * it (`soapRefusal.ts`). A call it refused for a reason of the moment is sent
  * to it again, then goes through REST alone. The log says how many records of
@@ -54,7 +55,14 @@ import { emptiedInVain, refusedEmpty, RowsHeld, without } from './emptiedAtCreat
 import { PostsMade } from './postsMade.js';
 import { resending, updatedSince } from './sentAgain.js';
 import { codeOfRefusal, soapRefusalOf } from './soapRefusal.js';
-import { carriedInXml, empties, escapedInXml, textInXml, type SoapFields } from './soapValues.js';
+import {
+  asJsonWrites,
+  carriedInXml,
+  empties,
+  escapedInXml,
+  textInXml,
+  type SoapFields,
+} from './soapValues.js';
 
 type Row = Record<string, unknown>;
 
@@ -96,13 +104,20 @@ export function fitsSoap(
   objectApiName: string,
   rows: readonly Row[],
   externalIdField = 'Id',
+  fields?: SoapFields,
 ): boolean {
   return (
     API_NAME.test(objectApiName) &&
     rows.every(
       (row) =>
         names(row[externalIdField]) &&
-        Object.entries(row).every(([field, value]) => API_NAME.test(field) && carriedInXml(value)),
+        Object.entries(row).every(
+          ([field, value]) =>
+            // A relation is no field, and cannot be named empty.
+            API_NAME.test(field) &&
+            !field.endsWith('__r') &&
+            carriedInXml(value, typeOf(fields, field)),
+        ),
     )
   );
 }
@@ -123,6 +138,38 @@ function recordInXml(objectApiName: string, row: Row, fields?: SoapFields): stri
       .join('') +
     '</m:sObjects>'
   );
+}
+
+/** The most bytes of records in a call: the fifty megabytes the SOAP API takes, less room for its headers. */
+const CALL_MAX_BYTES = 49 * 1024 * 1024;
+
+/**
+ * `rows` in as many calls as their size takes, in their order. A text of
+ * markup is up to five times as long in XML, and a call REST takes was
+ * refused whole there.
+ */
+export function callsOf(
+  objectApiName: string,
+  rows: readonly Row[],
+  fields?: SoapFields,
+  max = CALL_MAX_BYTES,
+): Row[][] {
+  const atMost = rows
+    .flatMap((row) => Object.entries(row))
+    .reduce((sum, [field, value]) => sum + 5 * String(value).length + 2 * field.length + 100, 0);
+  if (atMost <= max) return [[...rows]];
+  const calls: Row[][] = [];
+  let left = 0;
+  for (const row of rows) {
+    const size = Buffer.byteLength(recordInXml(objectApiName, row, fields));
+    if (calls.length === 0 || size > left) {
+      calls.push([]);
+      left = max;
+    }
+    calls[calls.length - 1].push(row);
+    left -= size;
+  }
+  return calls;
 }
 
 /**
@@ -183,7 +230,7 @@ const answerSchema = z
           success: z.union([z.literal('true'), z.literal('false')]),
           created: z.union([z.literal('true'), z.literal('false')]).optional(),
           errors: several(
-            z.object({ statusCode: textOf, message: textOf, fields: several(z.string()) }).loose(),
+            z.object({ statusCode: textOf, message: textOf, fields: several(textOf) }).loose(),
           ),
         })
         .loose(),
@@ -204,7 +251,11 @@ export function savedOf(answer: unknown, sent: number): UpdateSaved[] {
     id: typeof id === 'string' ? id : null,
     success: success === 'true',
     ...(created !== undefined ? { created: created === 'true' } : {}),
-    errors: errors.map(({ statusCode, message, fields }) => ({ statusCode, message, fields })),
+    errors: errors.map(({ statusCode, message, fields }) => ({
+      ...{ statusCode, message },
+      // One of no field in particular may come with an empty tag.
+      fields: fields.filter((field) => field !== ''),
+    })),
   }));
 }
 
@@ -291,7 +342,9 @@ const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
 /** Why a record of an object the org follows went through REST, as the log says it. */
 const POSTED_FOR: Readonly<Record<Exclude<PostMadeFor, 'refused'>, string>> = {
-  character: 'a value of theirs holds a character XML does not carry, or names a record by its key',
+  character:
+    'a value of theirs holds a character XML does not carry, is not of the type of its field, or ' +
+    'names a record by its key',
   held:
     'a value of theirs is written only if nobody changed them since it was read, which REST ' +
     'alone checks',
@@ -381,7 +434,7 @@ export class UpdatesWithoutPost {
       rows.length > 0 &&
       !this.byRest.has(objectApiName) &&
       (await this.follows(objectApiName)) &&
-      rows.some((row) => fitsSoap(objectApiName, [row], externalIdField))
+      rows.some((row) => fitsSoap(objectApiName, [asJsonWrites(row)], externalIdField))
     );
   }
 
@@ -587,13 +640,13 @@ export class UpdatesWithoutPost {
   /** Send with no post the `rows` that can go so, and the others through `byRest`. */
   private async write(
     objectApiName: string,
-    rows: readonly Row[],
+    given: readonly Row[],
     key: Pick<CallShape, 'externalIdField'>,
     byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
   ): Promise<UpdateSaved[]> {
-    if (!(await this.follows(objectApiName))) return byRest(rows);
+    if (!(await this.follows(objectApiName))) return byRest(given);
     if (this.byRest.has(objectApiName)) {
-      return this.withPosts(objectApiName, rows, 'refused', byRest);
+      return this.withPosts(objectApiName, given, 'refused', byRest);
     }
     const fields = await this.options.fieldsOf?.(objectApiName).catch(() => undefined);
     const shape: CallShape = {
@@ -602,13 +655,26 @@ export class UpdatesWithoutPost {
       // As the call through REST asks it.
       assigns: this.headers()[AUTO_ASSIGN_HEADER] === 'TRUE',
     };
-    const fits = rows.map((row) => fitsSoap(objectApiName, [row], key.externalIdField));
+    const rows = given.map(asJsonWrites);
+    const fits = rows.map((row) => fitsSoap(objectApiName, [row], key.externalIdField, fields));
     const others = rows.filter((_, at) => !fits[at]);
     if (others.length === rows.length) {
       return this.withPosts(objectApiName, rows, 'character', byRest);
     }
-    const carried = rows.filter((_, at) => fits[at]);
-    const first = (await this.withNoPost(objectApiName, carried, shape, byRest)).values();
+    const [call, ...more] = callsOf(
+      objectApiName,
+      rows.filter((_, at) => fits[at]),
+      fields,
+    );
+    const answers = await this.withNoPost(objectApiName, call, shape, byRest);
+    for (const part of more) {
+      const said = await orRefused(part, async () => {
+        await tellOneMoreSend();
+        return this.withNoPost(objectApiName, part, shape, byRest);
+      });
+      answers.push(...said);
+    }
+    const first = answers.values();
     const then = (
       others.length === 0
         ? []
