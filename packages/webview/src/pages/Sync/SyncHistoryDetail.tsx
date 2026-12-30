@@ -9,7 +9,6 @@ import { Icon } from '../../components/ui/Icon';
 import { formatStoredDate, formatNumber } from '../../utils/formatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
 import { useRunErrorText } from './useRunErrorText';
-import { runFileStopWords } from '../../utils/runFileStop';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
@@ -261,7 +260,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                 )}
                 {(obj.notSent ?? 0) > 0 && (
                   <span className="text-status-warning">
-                    {t('sync.history.notSentCount')}: {obj.notSent}
+                    {withColon(t('sync.history.notSentCount'))} {formatNumber(obj.notSent ?? 0)}
                   </span>
                 )}
               </div>

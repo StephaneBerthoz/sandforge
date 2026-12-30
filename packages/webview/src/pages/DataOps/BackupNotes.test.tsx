@@ -68,7 +68,7 @@ describe('BackupNotes', () => {
     );
 
     expect(screen.getByTestId('backup-not-kept-op-1-Contact').textContent).toContain(
-      "could not be read (INVALID_FIELD: No such column 'PermissionsViewEncryptedData'.). A restore",
+      "could not be read (INVALID_FIELD: No such column 'PermissionsViewEncryptedData'). A restore",
     );
   });
 

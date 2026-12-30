@@ -37,7 +37,6 @@ import { formatNumber, formatSeconds } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
 import { useRunNoteText } from '../../../utils/useRunNotes';
-import { rowNoteText } from '../../../utils/rowNote';
 import { withColon } from '../../../i18n/typography';
 
 /** Page size for ID mapping tables. */

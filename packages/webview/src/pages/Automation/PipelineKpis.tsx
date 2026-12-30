@@ -15,6 +15,7 @@ import { slideUp, staggerContainer } from '../../motion/presets';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import type { TriggerSandbox } from './TriggerConfigPanel';
 import { runnerBadgeWords } from './pipelineOutside';
+import { withColon } from '../../i18n/typography';
 
 /** What starts the pipeline next, as the extension says of its saved triggers. */
 export type NextRun =
@@ -163,7 +164,7 @@ export const PipelineKpis: React.FC<PipelineKpisProps> = ({
           ref={lastRun}
           tabIndex={-1}
           role="group"
-          aria-label={`${t('automation.kpi.lastRun')}: ${lastValue}`}
+          aria-label={`${withColon(t('automation.kpi.lastRun'))} ${lastValue}`}
           variants={slideUp}
           data-testid="automation-kpi-last-run"
         >

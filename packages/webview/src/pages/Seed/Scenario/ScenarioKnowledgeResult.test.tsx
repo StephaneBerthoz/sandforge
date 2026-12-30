@@ -128,8 +128,8 @@ describe('ScenarioKnowledgeResult — what a scenario did with its articles', ()
       );
       await screen.findByText(/Laissé en brouillon/);
       expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-        'refund: Laissé en brouillon : INSUFFICIENT_ACCESS: No right.',
-        "closed-1: Pas lié : son article refund n'a pas été écrit.",
+        'refund\u00a0: Laissé en brouillon : INSUFFICIENT_ACCESS: No right.',
+        "closed-1\u00a0: Pas lié : son article refund n'a pas été écrit.",
       ]);
     } finally {
       await i18n.changeLanguage('en');

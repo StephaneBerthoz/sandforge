@@ -116,7 +116,7 @@ describe('Step1_Connect', () => {
       <Step1Connect
         orgs={[
           { ...mockOrgs[0], sandboxType: 'Full' },
-          { ...mockOrgs[1], orgType: 'Production', safetyTier: OrgSafetyTier.CRITICAL },
+          { ...mockOrgs[1], orgType: 'Production', metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' } },
         ]}
         sourceOrgId=""
         targetOrgId=""

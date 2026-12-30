@@ -9,7 +9,6 @@ import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
 import { cn } from '../../../theme';
 import type { ScenarioSaveOutcome } from './useScenarioSeed';
 import type { ScenarioSource } from './scenarioPacks';
-import { withColon } from '../../../i18n/typography';
 
 /** Props of a pack's review. */
 export interface ScenarioReviewProps {

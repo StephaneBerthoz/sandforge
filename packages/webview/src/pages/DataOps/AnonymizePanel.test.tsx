@@ -520,7 +520,7 @@ describe('AnonymizePanel', () => {
     );
 
     const line = screen.getByTestId('anonymize-snapshot-refused').textContent;
-    expect(line).toContain("(INVALID_FIELD: No such column 'PermissionsViewEncryptedData'.)");
+    expect(line).toContain("(INVALID_FIELD: No such column 'PermissionsViewEncryptedData')");
     expect(line).not.toMatch(/SELECT|\^|Row:/);
     expect(line).toContain('Apply again once the org answers');
   });

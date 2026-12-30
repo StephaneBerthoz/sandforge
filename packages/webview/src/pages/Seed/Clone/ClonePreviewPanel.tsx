@@ -290,7 +290,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                       className="text-status-warning"
                       data-testid="clone-preview-held-for-lookups-count"
                     >
-                      {t('seed.clone.preview.heldForLookups')}:{' '}
+                      {withColon(t('seed.clone.preview.heldForLookups'))}{' '}
                       {formatNumber(
                         (obj.heldForLookups ?? []).reduce((sum, { records }) => sum + records, 0),
                       )}

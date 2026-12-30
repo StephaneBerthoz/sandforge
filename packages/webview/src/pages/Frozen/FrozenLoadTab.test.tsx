@@ -1454,9 +1454,9 @@ describe('FrozenLoadTab', () => {
               .getAllByRole('listitem')
               .map((line) => line.textContent),
           ).toEqual([
-            'EmailMessageRelation: 1 tâche supprimée par la plateforme quand le chargement a ' +
+            'EmailMessageRelation\u00a0: 1 tâche supprimée par la plateforme quand le chargement a ' +
               "rattaché son e-mail : celle qu'elle a écrite à la place a reçu ce qu'elle contenait.",
-            'EmailMessageRelation: 1 liée sans Status : la cible a refusé la mise à jour. STATUS: no',
+            'EmailMessageRelation\u00a0: 1 liée sans Status : la cible a refusé la mise à jour. STATUS: no',
           ]),
         );
       } finally {

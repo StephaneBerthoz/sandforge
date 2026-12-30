@@ -22,15 +22,16 @@ const EXTENSION = join(SRC, '..', '..', 'extension');
 /** Files whose sentences are not read on a page in the interface language, and why. */
 const NOT_A_PAGE: Record<string, string> = {
   'components/ui/JsonViewer.tsx': 'JSON, as JSON is written',
-  'i18n/typography.ts': 'the function that writes the colon',
-  'pages/Autopilot/ControlPanel/NodeDetail.tsx':
+  'pages/Autopilot/ControlPanel/NodeRefusals.tsx':
     "an org's code and words, handed to translateError",
   'pages/Autopilot/autopilotRun.ts': "an org's error, kept with its object",
+  'pages/DataOps/readRefused.ts': "an org's refusal, its code first, as the org writes it",
   'pages/Forge/ForgeResults.tsx': 'the lines of the report copied in English',
   'pages/Forge/forgeDirectRelationsReport.ts': 'the lines of the report copied in English',
   'pages/Forge/forgeResultsExport.ts': 'the lines of the report copied in English',
+  'pages/Frozen/FrozenConfigFile.tsx': 'the lines the extension wrote, handed to SchemaIssueText',
   'pages/Reports/LineageGraph.tsx': 'a margin handed to the drawing of the graph',
-  'pages/Reports/auditTrailExport.ts': 'a CSV file',
+  'pages/Seed/Scenario/ScenarioReview.tsx': "the schema's lines, handed to SchemaIssueText",
   'stores/useForgeStore.ts': "a line of the run's log for an event that came with no sentence",
   'utils/issueUrl.ts': 'the English of an issue on GitHub',
 };
@@ -46,8 +47,9 @@ function sourceFiles(dir: string, acc: string[] = []): string[] {
 }
 
 const UNIT_AFTER = /^\s?(?:%|(?:ms|min|s|h|[KMG]B)\b)/;
+/** `line` is what SchemaIssueText is handed, and words. */
 const IN_A_STYLE =
-  /^(?:style|className|key|d|viewBox|points|transform|gridTemplate\w*|width|height|left|top|minWidth|maxWidth)$/;
+  /^(?:style|line|className|key|d|viewBox|points|transform|gridTemplate\w*|width|height|left|top|minWidth|maxWidth)$/;
 
 /** Whether a node sits in a style, a class or a key, which no one reads. */
 function unread(node: ts.Node): boolean {
@@ -131,8 +133,12 @@ describe('a label and its colon, a figure and its unit', () => {
     expect(found).toEqual([]);
   });
 
-  it('are excused in files that exist', () => {
-    expect(Object.keys(NOT_A_PAGE).filter((name) => !existsSync(join(SRC, name)))).toEqual([]);
+  it('are excused in files that exist, and that write one', () => {
+    const idle = Object.keys(NOT_A_PAGE).filter((name) => {
+      const file = join(SRC, name);
+      return !existsSync(file) || finishedByHand(name, readFileSync(file, 'utf8')).length === 0;
+    });
+    expect(idle).toEqual([]);
   });
 });
 
@@ -159,7 +165,7 @@ function textsOf(panel: string, host: string): Texts {
 
 /** What keeps its own colon in a French sentence: a key of a file, a code of an org, a command. */
 const AS_WRITTEN =
-  /Developer: Reload Window|\b[A-Z][A-Z_]{3,}:|\bresources:|\bapproved: true|Sforce-Auto-Assign:/g;
+  /Developer: Reload Window|\b[A-Z][A-Z_]{3,}:|\bresources:|\bapproved: true|Sforce-Auto-Assign:|\banonymize: false|\bschedules: false/g;
 
 describe('the texts of a language that sets its colon or its units apart', () => {
   it('put a space before a colon and the other high marks in French', () => {

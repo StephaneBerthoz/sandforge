@@ -165,8 +165,10 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
       certificateNotTrusted.named.replace('{{org}}', 'UAT'),
       certificateNotTrusted.action,
     ].join(' ');
-    expect(await screen.findAllByText(said, { exact: false })).toHaveLength(2);
+    expect(await screen.findByText(said, { exact: false })).toBeTruthy();
     const gone = screen.getByTestId('live-op-gone');
+    // Quoted in brackets there, it gives up its own full stop.
+    expect(gone).toHaveTextContent(`${said.replace(/\.$/, '')}), `);
     expect(gone).toHaveTextContent(fr.runNotes.connection.target.thenResume);
     expect(gone).not.toHaveTextContent('could no longer be written');
     expect(screen.getByText('INSUFFICIENT_ACCESS: no access to Lead')).toBeTruthy();

@@ -146,7 +146,6 @@ import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { operationText } from '../../utils/operationWords';
 import { useRunNoteText, useRunTitleText } from '../../utils/useRunNotes';
-import { rowNoteText } from '../../utils/rowNote';
 import { withColon } from '../../i18n/typography';
 
 /**

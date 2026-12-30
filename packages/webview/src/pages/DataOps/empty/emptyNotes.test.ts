@@ -246,7 +246,7 @@ describe('hardUnreadWords', () => {
       "INVALID_FIELD: \nSELECT PermissionsBulkApiHardDelete FROM UserPermissionAccess\n       ^\nERROR at Row:1:Column:8\nNo such column 'PermissionsBulkApiHardDelete'.";
     expect(hardUnreadWords(refused, t)).toBe(
       'Greyed out: whether you have Bulk API Hard Delete could not be read ' +
-        "(INVALID_FIELD: No such column 'PermissionsBulkApiHardDelete'.).",
+        "(INVALID_FIELD: No such column 'PermissionsBulkApiHardDelete').",
     );
   });
 });

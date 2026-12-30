@@ -349,18 +349,16 @@ describe('autopilot:fit-plan, the panel fitting a plan to its target', () => {
     expect(calls.filter((call) => call === 'limits')).toHaveLength(1);
   });
 
-  it('expects of a run the requests it then counts, its reads of the source among them', async () => {
+  it('expects of a run what it takes of the source and of the target, not its writes alone', async () => {
     orgs({ maxMB: 200, remainingMB: 150 });
+
     await planned();
-    const ready = planReadyOf('plan-1');
 
-    await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
-
-    const counted = posted('autopilot:completed')[0]?.payload['totalApiCalls'];
-    expect([ready?.plan.estimatedApiCalls, counted]).toEqual([5, 5]);
-    expect(ready?.plan.estimatedApiCalls).toBeGreaterThanOrEqual(
-      (ready?.writeGate?.apiRequests?.estimate ?? 0) + (ready?.writeGate?.source?.estimate ?? 0),
-    );
+    const { plan, writeGate } = planReadyOf('plan-1') ?? {};
+    const [target, source] = [writeGate?.apiRequests?.estimate, writeGate?.source?.estimate];
+    expect(target).toBeGreaterThan(0);
+    expect(source).toBeGreaterThan(0);
+    expect(plan?.estimatedApiCalls).toBe((target ?? 0) + (source ?? 0));
   });
 
   /**

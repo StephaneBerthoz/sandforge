@@ -8,6 +8,7 @@ import {
   type QueryFn,
 } from './AutopilotExecutor.js';
 import { autopilotWrites } from './autopilotWrites.js';
+import { DependencyGraphBuilder } from './DependencyGraphBuilder.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
@@ -138,6 +139,28 @@ describe('AutopilotExecutor — an object whose trigger passes a Salesforce limi
     expect(result.lookups).toEqual({ Account: { filled: 119, refusals: [] } });
     expect(result.smallerCalls?.map(({ write }) => write)).toEqual(['insert', 'update']);
     expect(result.apiCallsUsed).toBe(org.rest.length + 1);
+  });
+
+  it('takes the calls its graph expected: each batch read, written, then given its links', async () => {
+    const parent = {
+      name: 'ParentId',
+      type: 'reference',
+      nillable: true,
+      referenceTo: ['Account'],
+      relationshipName: 'Parent',
+    };
+    const graph = new DependencyGraphBuilder().build(
+      new Map([['Account', { name: 'Account', fields: [parent] }]]),
+      new Map([['Account', 250]]),
+      200,
+    );
+
+    const result = await copy(accounts(250), limitTriggerOrg({ above: 500 }), {}, undefined, [
+      PARENT_ID,
+    ]);
+
+    expect(result.apiCallsUsed).toBe(6);
+    expect(graph.stats.totalEstimatedApiCalls).toBe(6);
   });
 
   it('sends no smaller call past what its gate allows, and says why the records were refused', async () => {

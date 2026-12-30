@@ -27,7 +27,6 @@ import {
   type ExportLauncherChoice,
   type ExportSaveProgress,
 } from './usePipelineExport';
-import { withColon } from '../../i18n/typography';
 
 /** Props for {@link ExportPipelineDialog}. */
 export interface ExportPipelineDialogProps {

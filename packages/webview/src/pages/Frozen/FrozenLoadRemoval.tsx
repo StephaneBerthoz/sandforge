@@ -24,7 +24,7 @@ import {
   aliasWordOf,
   ALIAS_PLACEHOLDER,
 } from '@sandforge/shared';
-import { formatStoredDate } from '../../utils/formatters';
+import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { ActNotesPart } from '../../components/ui/ActNotesPart';
