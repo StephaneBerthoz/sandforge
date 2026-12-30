@@ -5,16 +5,18 @@ import {
   backAfterRemoval,
   forgeOtherPartsLeft,
   forgeRemovalPlanCountsLeft,
+  forgeRewoundRun,
   forgeRunCountsLeft,
   forgeRunHasLeft,
   orgDisplayName,
+  rewoundNow,
   saysRunFileStop,
 } from '@sandforge/shared';
 import type {
   ForgeRemovalPlan,
   ForgeUndoResult,
   RewoundMark as RewoundMarkOf,
-  RewoundRun,
+  RewoundNow,
 } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
@@ -48,7 +50,7 @@ import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
 import { rootsChosenWords } from './sampleRootsWords';
 import { resumeFromHistory, retryFromHistory } from './goingOn';
-import { retryOffered, stoppedPartWay } from './runLeft';
+import { retryInHistory, stoppedPartWay } from './runLeft';
 
 /** Map a run's outcome to its i18n key. */
 const STATUS_KEYS: Record<ForgeExecutionResult['status'], string> = {
@@ -77,36 +79,6 @@ function stoppedByItsJournal(run: ForgeExecutionResult): boolean {
   return (run.errors ?? []).some(({ samples }) =>
     samples.some(({ messages }) => messages.some(saysRunFileStop)),
   );
-}
-
-/**
- * A run as a rewind's mark reads it: the target it wrote to, from its start
- * to its record, and the objects it created records of — those its graph set
- * out to clone, for a run recorded before it kept them. Nothing for a run
- * that wrote nothing, or whose target or date is not known.
- */
-function rewoundRunOf(run: ForgeExecutionResult | ForgeRemovalPlan): RewoundRun | undefined {
-  const ended = Date.parse(run.timestamp);
-  if (!run.targetOrgId || !Number.isFinite(ended)) return undefined;
-  let objects: string[];
-  if ('objects' in run) {
-    objects = run.objects.map((object) => object.objectApiName);
-  } else {
-    if ((run.createdCount ?? run.idRemapCount) === 0 && !run.updatedCount) return undefined;
-    const created = run.idRemapCreated ?? [];
-    objects = (created.length > 0 ? created : run.graph.nodes).map(
-      (object) => object.objectApiName,
-    );
-  }
-  const duration = Number.isFinite(run.duration) && run.duration > 0 ? run.duration : 0;
-  const taken = 'checkpoint' in run && run.checkpoint?.state === 'taken' ? run.checkpoint : null;
-  return {
-    orgId: run.targetOrgId,
-    startedAt: new Date(ended - duration).toISOString(),
-    endedAt: run.timestamp,
-    objects,
-    ...(taken ? { checkpointId: taken.checkpointId } : {}),
-  };
 }
 
 /** What `forge:undo` answers. */
@@ -164,11 +136,12 @@ export interface ForgeHistoryPanelProps {
  * tables reading each object after the last record it wrote, a run from a
  * record reading its records again and linking to those it wrote — and the
  * execution screen follows it. Any other that left something to write, by a
- * stop or a refusal, offers its retry as its results do (`retryOffered`): the
+ * stop or a refusal, offers its retry as its results do (`retryInHistory`): the
  * last of a clone's runs alone, between its two orgs, with what it was asked
- * beside its config. Either refused comes back to the run's results, which say
- * why. A run whose ids were kept in a journal that is gone says so, and offers
- * neither a retry nor a removal.
+ * beside its config; the one before it once the last was taken back, or what of
+ * that one to delete first. Either refused comes back to the run's results,
+ * which say why. A run whose ids were kept in a journal that is gone says so,
+ * and offers neither a retry nor a removal.
  */
 export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
   entries,
@@ -223,9 +196,23 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
   const markOf = useRewoundMarks(entries.length === 0 && olderRuns.length === 0);
   /** The mark of the rewind that took a run back, when one did. */
   const marked = (run: ForgeExecutionResult | ForgeRemovalPlan): RewoundMarkOf | undefined => {
-    const facts = rewoundRunOf(run);
+    const facts = forgeRewoundRun(run);
     return facts ? markOf(facts) : undefined;
   };
+  /**
+   * What the rewinds that stand took back of a run, for what would go on from
+   * it: read once a run, each line of the history asking it of the others.
+   */
+  const rewoundAway = useMemo(() => {
+    const read = new Map<ForgeExecutionResult, RewoundNow | undefined>();
+    return (run: ForgeExecutionResult): RewoundNow | undefined => {
+      if (!read.has(run)) {
+        const facts = forgeRewoundRun(run);
+        read.set(run, facts && rewoundNow(markOf(facts)));
+      }
+      return read.get(run);
+    };
+  }, [markOf]);
   /**
    * Whether an undo brought back what the run's removal found gone, and the
    * records it created can be counted for a removal of them all again.
@@ -514,12 +501,28 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
         const removalBlock = removalOf(entry);
         // Rewound since, what it wrote is not in the org to go on from; the
         // rewind undone, it is again.
-        const rewound = marked(entry);
-        const takenBack = rewound !== undefined && rewound.undoneAt === undefined;
+        const takenBack = rewoundAway(entry) !== undefined;
         /** What is left of it can be written from here: between its two orgs, while both are registered. */
-        const retry = !takenBack && retryOffered(entry, entries);
+        const onward = retryInHistory(entry, entries, rewoundAway);
+        const retry = onward?.offers === 'retry';
         const orgsHere = Boolean(orgLabel(entry.sourceOrgId) && orgLabel(entry.targetOrgId));
         const retryHintId = `forge-history-retry-hint-${entry.forgeId}`;
+        /** What that retry goes without, or why there is none. */
+        const retryHint = !onward
+          ? undefined
+          : !orgsHere
+            ? t('forge.history.retryOrgGone')
+            : onward.offers === 'deleteFirst'
+              ? t('forge.history.retryLaterDeleted', {
+                  date: shown(onward.run.timestamp) ?? t('common.dateUnknown'),
+                })
+              : entry.choices
+                ? undefined
+                : t(
+                    entry.config?.anonymizePII
+                      ? 'forge.history.retryAsDefault'
+                      : 'forge.history.retryAsDefaultAsIs',
+                  );
 
         return (
           <div
@@ -638,7 +641,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                   data-testid={`forge-history-retry-${entry.forgeId}`}
                   onClick={() => retryFromHistory(entry)}
                   title={t('forge.history.retryHint')}
-                  aria-describedby={entry.choices ? undefined : retryHintId}
+                  aria-describedby={retryHint ? retryHintId : undefined}
                   className={cn(
                     'shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium',
                     'border border-forge/30 bg-forge/5 text-hue-forge',
@@ -670,20 +673,13 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                 {t('forge.history.reuse')}
               </button>
             </div>
-            {/* What the retry above goes without, or why there is none. */}
-            {retry && (!orgsHere || !entry.choices) && (
+            {retryHint && (
               <p
                 id={retryHintId}
                 data-testid={retryHintId}
                 className="text-[10px] text-text-secondary"
               >
-                {t(
-                  !orgsHere
-                    ? 'forge.history.retryOrgGone'
-                    : entry.config?.anonymizePII
-                      ? 'forge.history.retryAsDefault'
-                      : 'forge.history.retryAsDefaultAsIs',
-                )}
+                {retryHint}
               </p>
             )}
             {rewoundOf(entry)}

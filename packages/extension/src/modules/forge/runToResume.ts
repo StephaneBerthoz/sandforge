@@ -9,9 +9,10 @@
  * writes the records a second time under another.
  */
 import {
-  forgeRemovedInItsLine,
+  forgeCutInItsLine,
   forgeWentOnSince,
   type ForgeExecutionResult,
+  type ForgeRewoundOf,
   type ForgeRunWriting,
 } from '@sandforge/shared';
 
@@ -21,6 +22,7 @@ import type {
   ForgeRunResumeHead,
 } from './ForgeRunJournal.js';
 import type { JournalBusy } from './journalBusy.js';
+import { ONCE_ITS_RECORDS_WENT, takenOn } from './runToRetry.js';
 
 /** The head of a journal that says what its run was started with, which the extension runs again. */
 export type ResumableHead = ForgeRunResumeHead & {
@@ -47,7 +49,7 @@ export type ResumeRefusalCode =
   | 'RESUME_UNAVAILABLE'
   /** A later run took it up or retried it, or it ended: that run is the one to look at. */
   | 'RESUME_ENDED'
-  /** Its records were deleted: the clone is run again. */
+  /** Its records were deleted or rewound: the clone is run again. */
   | 'RESUME_REMOVED'
   /** The org it wrote to is registered no more: added again, it is taken up. */
   | 'ORG_NOT_FOUND'
@@ -101,6 +103,8 @@ export interface ResumeSources {
   journal?: Pick<ForgeRunJournal, 'lastEnd' | 'head'>;
   /** Why the journal is not to be written now: a run at work holds it. */
   busy(journalId: string): JournalBusy | undefined;
+  /** What the rewinds of an org did of the runs that wrote to it, by the ledger of this machine. */
+  rewoundIn?(orgId: string): Promise<ForgeRewoundOf>;
 }
 
 /**
@@ -110,7 +114,7 @@ export interface ResumeSources {
  */
 export async function runToResume(
   forgeId: string,
-  { history, journal, busy }: ResumeSources,
+  { history, journal, busy, rewoundIn }: ResumeSources,
 ): Promise<RunToResume | ResumeRefused> {
   const entry = history.find((e) => e.forgeId === forgeId);
   if (!entry) {
@@ -137,9 +141,10 @@ export async function runToResume(
       'or written.',
     targetOrgId,
   };
+  const rewound = targetOrgId ? await rewoundIn?.(targetOrgId) : undefined;
   // Before its journal, which a part that ended took with it: read first, a
   // run taken up to its end was told that its journal was gone.
-  if (forgeWentOnSince(entry, history)) return ended;
+  if (forgeWentOnSince(entry, history, rewound)) return ended;
   // Asked from the history or Live Operations, neither of which opens the
   // run's results, the refusal sent the user to a Retry neither offered.
   if (!entry.journalId || !journal) {
@@ -159,14 +164,14 @@ export async function runToResume(
     );
   }
   if (end.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) return ended;
-  const removed = forgeRemovedInItsLine(entry, history);
+  const removed = forgeCutInItsLine(entry, history, rewound);
   if (removed !== undefined) {
     return {
       code: 'RESUME_REMOVED',
       refused:
         `The records ${removed === entry ? 'this run created' : 'a part of this run created'} ` +
-        `were deleted on ${removed.undo?.removedAt}: there is nothing to resume against. Run ` +
-        'the clone again from Review. Nothing was read or written.',
+        `were ${takenOn(removed, rewound)}: there is nothing to resume against. ${ONCE_ITS_RECORDS_WENT} ` +
+        'Nothing was read or written.',
       targetOrgId,
     };
   }

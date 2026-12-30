@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { format } from 'date-fns';
 import type {
   BaseMessage,
   ForgeExecutionResult,
@@ -2158,8 +2159,14 @@ describe('ForgeHistoryPanel — running the failures of a run again', () => {
     expect(retry('forge-since')).toBeTruthy();
   });
 
-  /** The ledger's answer: the run's org rewound since, that rewind undone when told so. */
-  function rewound(undoneAt?: string): void {
+  /**
+   * The ledger's answer: the run's org rewound since, to a checkpoint of that
+   * morning or the one taken when told, that rewind undone when told so.
+   */
+  function rewound(
+    undoneAt?: string,
+    [readFrom, takenAt] = ['2026-03-01T08:00:00.000Z', '2026-03-01T08:05:00.000Z'],
+  ): void {
     const request = sent('checkpoint:rewinds');
     if (!request) throw new Error("no 'checkpoint:rewinds' was sent");
     const of = {
@@ -2185,8 +2192,8 @@ describe('ForgeHistoryPanel — running the failures of a run again', () => {
                   checkpointName: 'Sprint start',
                   mode: 'everything',
                   objects: ['Account', 'Contact'],
-                  readFrom: '2026-03-01T08:00:00.000Z',
-                  takenAt: '2026-03-01T08:05:00.000Z',
+                  readFrom,
+                  takenAt,
                   startedAt: '2026-03-02T10:00:00.000Z',
                   endedAt: '2026-03-02T10:10:00.000Z',
                   totals: { deleted: 425, restored: 0, undeleted: 0, recreated: 0 },
@@ -2213,5 +2220,85 @@ describe('ForgeHistoryPanel — running the failures of a run again', () => {
     show([PARTIAL]);
     rewound('2026-03-02T14:00:00.000Z');
     expect(retry()).toBeTruthy();
+  });
+
+  describe('gone on with since, by a run then taken back', () => {
+    /** Its retry, an hour later, which left something too. */
+    const SINCE: ForgeExecutionResult = {
+      ...PARTIAL,
+      forgeId: 'forge-since',
+      retryOf: 'forge-record',
+      timestamp: '2026-03-01T10:24:00.000Z',
+    };
+    const hint = (): string | undefined =>
+      screen.queryByTestId('forge-history-retry-hint-forge-record')?.textContent ?? undefined;
+    const DELETE_FIRST =
+      `The run of ${format(new Date(SINCE.timestamp), 'yyyy-MM-dd HH:mm')} went on from this one, ` +
+      'and records of this clone were deleted or rewound since: that run cannot be gone on with. ' +
+      'Delete what is left of its records, from its line: the failures of this run can then be ' +
+      'run again from here.';
+
+    it('offers the retry of the first run once a rewind took the later one back, until it is undone', () => {
+      // The first run named the later one, whose records were gone: neither
+      // had a retry, and the configuration used again wrote it all twice.
+      const between: [string, string] = ['2026-03-01T10:00:00.000Z', '2026-03-01T10:05:00.000Z'];
+      const { unmount } = render(
+        <ForgeHistoryPanel entries={[SINCE, PARTIAL]} error={null} onReuseConfig={vi.fn()} />,
+      );
+      expect(retry()).toBeNull();
+      rewound(undefined, between);
+      expect(retry('forge-since')).toBeNull();
+      expect(hint()).toBeUndefined();
+      fireEvent.click(retry()!);
+      expect(sent('forge:execute')?.payload).toMatchObject({ retryOf: 'forge-record' });
+      unmount();
+
+      mockPostMessage.mockClear();
+      show([SINCE, PARTIAL]);
+      rewound('2026-03-02T14:00:00.000Z', between);
+      expect(retry()).toBeNull();
+      expect(retry('forge-since')).toBeTruthy();
+    });
+
+    it('says what of the later run to delete first, when a rewind or a deletion may have left some of it', () => {
+      const undo = {
+        removedAt: '2026-03-02T09:00:00.000Z',
+        deleted: 3,
+        alreadyGone: 0,
+        kept: 1,
+        refused: 0,
+      };
+      const { unmount } = render(
+        <ForgeHistoryPanel
+          entries={[{ ...SINCE, undo }, PARTIAL]}
+          error={null}
+          onReuseConfig={vi.fn()}
+        />,
+      );
+      expect(retry()).toBeNull();
+      expect(hint()).toBe(DELETE_FIRST);
+      unmount();
+
+      // A checkpoint taken from the results of the run as it ended, and the
+      // retry asked at once: by their dates, both read as rewound in part.
+      mockPostMessage.mockClear();
+      const atOnce = { ...SINCE, timestamp: '2026-03-01T09:28:00.000Z' };
+      const taken: [string, string] = ['2026-03-01T09:24:20.000Z', '2026-03-01T09:25:00.000Z'];
+      const second = render(
+        <ForgeHistoryPanel entries={[atOnce, PARTIAL]} error={null} onReuseConfig={vi.fn()} />,
+      );
+      rewound(undefined, taken);
+      expect(retry()).toBeNull();
+      expect(retry('forge-since')).toBeNull();
+      expect(hint()).toContain('Delete what is left of its records');
+      second.unmount();
+
+      // What was left of it deleted, the first run is the one to go on from.
+      mockPostMessage.mockClear();
+      show([{ ...atOnce, undo: { ...undo, kept: 0, alreadyGone: 1 } }, PARTIAL]);
+      rewound(undefined, taken);
+      expect(retry()).toBeTruthy();
+      expect(hint()).toBeUndefined();
+    });
   });
 });

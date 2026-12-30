@@ -42,16 +42,19 @@ describe('ForgeGoingOnNotice', () => {
     expect(notice.textContent).toContain('Below are the results of the run it was to go on from.');
   });
 
-  it.each(['RETRY_UNAVAILABLE', 'RETRIED_SINCE', 'RETRY_ROOTS_GONE', 'RESUME_UNAVAILABLE'])(
-    'says %s in the language of the page alone, with its way out',
-    (code) => {
-      refuse({ code, message: 'The host says it in English.' });
-      render(<ForgeGoingOnNotice runId="forge-1" />);
+  it.each([
+    'RETRY_UNAVAILABLE',
+    'RETRIED_SINCE',
+    'RETRIED_SINCE_DELETED',
+    'RETRY_ROOTS_GONE',
+    'RESUME_UNAVAILABLE',
+  ])('says %s in the language of the page alone, with its way out', (code) => {
+    refuse({ code, message: 'The host says it in English.' });
+    render(<ForgeGoingOnNotice runId="forge-1" />);
 
-      expect(screen.queryByTestId('forge-going-on-said')).toBeNull();
-      expect(screen.getByTestId('error-hint')).toBeTruthy();
-    },
-  );
+    expect(screen.queryByTestId('forge-going-on-said')).toBeNull();
+    expect(screen.getByTestId('error-hint')).toBeTruthy();
+  });
 
   it('sends a guard’s refusal back to these results, never to Review, with the reason it gave', () => {
     refuse({ code: 'GUARD_BLOCKED', message: 'Operation blocked by Production Guard: PRD.' });

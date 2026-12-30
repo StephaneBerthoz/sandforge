@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { ForgeExecutionResult, ForgeRemovalPlan } from '../types/forge.types.js';
 import {
+  forgeCutInItsLine,
   forgeLineOfRuns,
   forgeOtherPartsLeft,
   forgeRemovedInItsLine,
+  forgeRewoundRun,
   forgeRunInLine,
   forgeWentOnSince,
 } from './forge-other-parts.js';
@@ -159,11 +161,85 @@ describe('forgeWentOnSince', () => {
     expect(forgeWentOnSince(first, [{ ...again, ...undone(1) }, first])?.forgeId).toBe('again');
   });
 
+  it('leaves out a run a rewind took back whole, and keeps one it took back in part', () => {
+    const rewound = (whole: boolean) => (run: ForgeExecutionResult) =>
+      run.forgeId === 'again' ? { whole, at: '2026-01-04T00:00:00.000Z' } : undefined;
+    expect(forgeWentOnSince(first, [again, first], rewound(true))).toBeUndefined();
+    expect(forgeWentOnSince(first, [again, first], rewound(false))?.forgeId).toBe('again');
+    // Taken back in part, it is no run to go on from: one of its line that is comes first.
+    const other = entry('other', [ID(3)], { ...at(1), retryOf: 'first' });
+    expect(forgeWentOnSince(first, [again, other, first], rewound(false))?.forgeId).toBe('other');
+  });
+
+  it('leaves out a run built on records gone since, once it holds none of its own', () => {
+    // The last one created nothing: there is nothing of it to delete, and it
+    // can be retried no more, the records it links to being gone.
+    const history = [{ ...last, createdCount: 0 }, { ...again, ...undone(0) }, first];
+    expect(forgeWentOnSince(first, history)).toBeUndefined();
+    const lost = { mayHaveBeenWritten: [{ objectApiName: 'Case', sourceIds: ['k'] }] };
+    expect(forgeWentOnSince(first, [{ ...last, ...lost }, ...history.slice(1)])?.forgeId).toBe(
+      'last',
+    );
+    // Recorded before runs named what they created: its count alone says it.
+    const counted = { idRemapCreated: undefined, idRemapCount: 2 };
+    expect(forgeWentOnSince(first, [{ ...last, ...counted }, ...history.slice(1)])?.forgeId).toBe(
+      'last',
+    );
+  });
+
   it('reads a history whose runs name each other, or one that is gone', () => {
     const round = entry('round', [], { ...at(2), retryOf: 'loop' });
     const loop = entry('loop', [], { ...at(3), retryOf: 'round' });
     expect(forgeWentOnSince(first, [round, loop, first])).toBeUndefined();
     expect(forgeWentOnSince({ forgeId: 'gone' }, [again])).toBeUndefined();
     expect(forgeWentOnSince({ forgeId: 'first' }, [again])?.forgeId).toBe('again');
+  });
+});
+
+describe('forgeCutInItsLine', () => {
+  const first = entry('first', [ID(1)]);
+  const again = entry('again', [ID(2)], { retryOf: 'first' });
+  const undo = {
+    removedAt: '2026-01-04T00:00:00.000Z',
+    deleted: 1,
+    alreadyGone: 0,
+    kept: 1,
+    refused: 0,
+  };
+
+  it('names the run whose records were deleted or rewound since, the run asked about or one before it', () => {
+    expect(forgeCutInItsLine(again, [again, first])).toBeUndefined();
+    expect(forgeCutInItsLine(again, [again, { ...first, undo }])?.forgeId).toBe('first');
+    const rewound = (of: string) => (run: ForgeExecutionResult) =>
+      run.forgeId === of ? { whole: false, at: '2026-01-04T00:00:00.000Z' } : undefined;
+    expect(forgeCutInItsLine(again, [again, first], rewound('first'))?.forgeId).toBe('first');
+    expect(forgeCutInItsLine(first, [again, first], rewound('again'))).toBeUndefined();
+  });
+});
+
+describe('forgeRewoundRun', () => {
+  const ran = entry('ran', [ID(1)], {
+    timestamp: '2026-01-01T10:00:00.000Z',
+    duration: 60_000,
+    createdCount: 1,
+  });
+
+  it('is its target, its span, what it created records of and the checkpoint it took first', () => {
+    expect(forgeRewoundRun(ran)).toEqual({
+      orgId: 'org-dev',
+      startedAt: '2026-01-01T09:59:00.000Z',
+      endedAt: '2026-01-01T10:00:00.000Z',
+      objects: ['Account'],
+    });
+    const checkpoint = { state: 'taken', checkpointId: 'ck-1' };
+    expect(forgeRewoundRun({ ...ran, checkpoint } as ForgeExecutionResult)?.checkpointId).toBe(
+      'ck-1',
+    );
+  });
+
+  it('is nothing of a run that wrote nothing, or whose org or date is not known', () => {
+    for (const change of [{ createdCount: 0 }, { targetOrgId: undefined }, { timestamp: 'x' }]) {
+      expect(forgeRewoundRun({ ...ran, ...change })).toBeUndefined();
+    }
   });
 });

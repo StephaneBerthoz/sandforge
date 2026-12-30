@@ -142,6 +142,26 @@ describe('what a run is taken up from', () => {
     });
   });
 
+  it('is refused for a run a rewind took back since, and goes when it took back the retry of it alone', async () => {
+    const taken =
+      (forgeId: string): ResumeSources['rewoundIn'] =>
+      async () =>
+      (of) =>
+        of.forgeId === forgeId ? { whole: true, at: '2026-01-04T00:00:00.000Z' } : undefined;
+    expect(await runToResume('cut', sources([run()], { rewoundIn: taken('cut') }))).toMatchObject({
+      code: 'RESUME_REMOVED',
+      refused: expect.stringContaining('were rewound on 2026-01-04T00:00:00.000Z'),
+    });
+    const since = run({
+      forgeId: 'since',
+      retryOf: 'cut',
+      timestamp: '2026-01-03T00:00:00.000Z',
+    });
+    expect(
+      await runToResume('cut', sources([since, run()], { rewoundIn: taken('since') })),
+    ).not.toHaveProperty('refused');
+  });
+
   /*
    * A resume that goes to its end takes the journal with it, and a retry
    * writes one of its own: the first read as a journal lost, the second as a

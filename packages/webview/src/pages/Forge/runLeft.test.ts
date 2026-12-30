@@ -10,7 +10,7 @@ import {
   graphAsRan,
   isRunNote,
   leftToWrite,
-  retryOffered,
+  retryInHistory,
   stoppedPartWay,
 } from './runLeft';
 import {
@@ -160,7 +160,7 @@ describe('what a run left to write', () => {
 
 describe('the retry the history offers', () => {
   it('is offered of a partial run that kept what it wrote', () => {
-    expect(retryOffered(PARTIAL, [PARTIAL])).toBe(true);
+    expect(retryInHistory(PARTIAL, [PARTIAL])).toEqual({ offers: 'retry' });
   });
 
   it.each<[string, Partial<ForgeExecutionResult>]>([
@@ -176,7 +176,7 @@ describe('the retry the history offers', () => {
     ['its records were deleted', { undo: REMOVED }],
   ])('is not when %s', (_why, fields) => {
     const run: ForgeExecutionResult = { ...PARTIAL, ...fields };
-    expect(retryOffered(run, [run])).toBe(false);
+    expect(retryInHistory(run, [run])).toBeUndefined();
   });
 
   it('is offered of the last run of a clone alone: from an earlier one, what the later wrote goes in twice', () => {
@@ -186,14 +186,35 @@ describe('the retry the history offers', () => {
       retryOf: 'forge-1',
       timestamp: '2026-10-01T09:00:00.000Z',
     };
-    expect(retryOffered(PARTIAL, [retry, PARTIAL])).toBe(false);
-    expect(retryOffered(retry, [retry, PARTIAL])).toBe(true);
+    expect(retryInHistory(PARTIAL, [retry, PARTIAL])).toBeUndefined();
+    expect(retryInHistory(retry, [retry, PARTIAL])).toEqual({ offers: 'retry' });
   });
 
   it('is not of a run built on one whose records were deleted since', () => {
     const removed: ForgeExecutionResult = { ...PARTIAL, undo: REMOVED };
     const retry = { ...PARTIAL, forgeId: 'forge-2', retryOf: 'forge-1' };
-    expect(retryOffered(retry, [retry, removed])).toBe(false);
+    expect(retryInHistory(retry, [retry, removed])).toBeUndefined();
+  });
+
+  it('comes back to the run before once the later one is gone, and waits while some of it may be left', () => {
+    const at = '2026-10-02T09:00:00.000Z';
+    const retry: ForgeExecutionResult = {
+      ...PARTIAL,
+      forgeId: 'forge-2',
+      retryOf: 'forge-1',
+      timestamp: '2026-10-01T09:00:00.000Z',
+    };
+    const runs = [retry, PARTIAL];
+    const taken = (whole: boolean) => (run: ForgeExecutionResult) =>
+      run.forgeId === 'forge-2' ? { whole, at } : undefined;
+    expect(retryInHistory(PARTIAL, runs, taken(true))).toEqual({ offers: 'retry' });
+    expect(retryInHistory(retry, runs, taken(true))).toBeUndefined();
+    expect(retryInHistory(PARTIAL, runs, taken(false))).toEqual({
+      offers: 'deleteFirst',
+      run: retry,
+    });
+    const some = { ...retry, undo: { ...REMOVED, kept: 1 } };
+    expect(retryInHistory(PARTIAL, [some, PARTIAL])).toEqual({ offers: 'deleteFirst', run: some });
   });
 });
 

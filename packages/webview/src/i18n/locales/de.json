@@ -7059,6 +7059,7 @@
       "retryAsDefault": "Aufgezeichnet, bevor Läufe die Auswahl neben ihrer Konfiguration behielten: Von hier aus wiederholt, kopiert er keine Datei, schaltet keine Automatisierung stumm und ersetzt personenbezogene Daten mit den Standardmethoden.",
       "retryAsDefaultAsIs": "Aufgezeichnet, bevor Läufe die Auswahl neben ihrer Konfiguration behielten: Von hier aus wiederholt, kopiert er keine Datei und schaltet keine Automatisierung stumm. Personenbezogene Daten kopiert er so, wie die Quelle sie enthält, wie beim ersten Mal.",
       "retryOrgGone": "Die Org, aus der dieser Lauf gelesen hat, oder die, in die er geschrieben hat, ist nicht mehr registriert: Fügen Sie sie auf der Seite Organisationen erneut hinzu, um den Rest auszuführen.",
+      "retryLaterDeleted": "Der Lauf vom {{date}} hat diesen weitergeführt, und seitdem wurden Datensätze dieses Klons gelöscht oder zurückgesetzt: Er kann nicht mehr weitergeführt werden. Löschen Sie in seiner Zeile, was von seinen Datensätzen übrig ist: Danach lassen sich die Fehlgeschlagenen dieses Laufs von hier aus wiederholen.",
       "reuseHint": "Füllt das Formular mit den Einstellungen dieses Laufs. Orgs werden nicht wiederhergestellt — wählen Sie sie aus und starten Sie dann die Ermittlung.",
       "noConfig": "Vor der Speicherung von Konfigurationen aufgezeichnet — es gibt nichts zu übernehmen.",
       "loadError": "Der Verlauf der Läufe konnte nicht geladen werden.",
@@ -12991,11 +12992,15 @@
     },
     "retryUnavailable": {
       "explanation": "Die Datensätze, die dieser Lauf erstellt hat, oder die eines Laufs, an den er anschließt, wurden seitdem gelöscht: Es gibt nichts mehr, woran sich anschließen ließe. Es wurde nichts geschrieben.",
-      "action": "Starten Sie das Klonen erneut aus der Überprüfung. Bietet der Verlauf noch an, Datensätze eines Laufs dieses Klons zu löschen, löschen Sie sie zuerst: Der Klon würde sie ein zweites Mal schreiben."
+      "action": "Bietet der Verlauf an, die Fehlgeschlagenen eines früheren Laufs dieses Klons zu wiederholen, tun Sie das. Löschen Sie andernfalls die Datensätze dieses Klons, deren Löschung der Verlauf noch anbietet, und starten Sie ihn dann erneut aus der Überprüfung: Neben ihnen würde der Klon sie ein zweites Mal schreiben."
     },
     "runWentOnSince": {
       "explanation": "Ein späterer Lauf hat diesen bereits weitergeführt, oder dieser ist bis zum Ende gelaufen: Ihn noch einmal weiterzuführen, würde Datensätze ein zweites Mal schreiben. Es wurde nichts geschrieben.",
       "action": "Öffnen Sie den Verlauf: Was noch zu schreiben bleibt, falls etwas bleibt, wird beim letzten Lauf dieses Klons angeboten."
+    },
+    "retriedSinceDeleted": {
+      "explanation": "Ein späterer Lauf hat diesen weitergeführt, und seitdem wurden Datensätze dieses Klons gelöscht oder zurückgesetzt. Ein Teil dessen, was er geschrieben hat, ist vielleicht noch in der Org: Die Fehlgeschlagenen dieses Laufs zu wiederholen, würde es ein zweites Mal schreiben. Es wurde nichts geschrieben.",
+      "action": "Löschen Sie unter Verlauf, was von den Datensätzen der Läufe nach diesem übrig ist, den neuesten zuerst. Danach lassen sich die Fehlgeschlagenen dieses Laufs in seiner Zeile wiederholen."
     },
     "retryOtherOrg": {
       "explanation": "Der zu wiederholende Lauf hat in eine andere Org geschrieben als die auf dieser Seite gewählte. Es wurde nichts geschrieben.",

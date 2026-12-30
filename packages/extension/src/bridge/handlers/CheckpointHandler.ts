@@ -3978,32 +3978,42 @@ export class CheckpointHandler implements DomainHandler {
     );
     if (parsed === null) return;
     try {
-      const store = await this.openedStore();
-      const { readRewindLedgers } = await import('../../modules/checkpoint/rewindLedger.js');
       const orgIds = parsed?.orgIds ?? this.deps.orgManager.getAllOrgs().map((org) => org.id);
-      const was = orgIds.map((orgId) => ({ orgId, ids: this.organizationIdsOf(orgId) }));
-      const reads = await readRewindLedgers(
-        store.root,
-        was.flatMap(({ ids }) => ids),
-      );
-      const rewinds: CheckpointRewindListed[] = [];
-      for (const [organizationId, read] of reads) {
-        for (const line of read.unreadable) {
-          this.deps.log(
-            `[WARN] Line ${line} of the rewind ledger of ${organizationId} does not parse: left out`,
-          );
-        }
-        for (const record of read.records) {
-          const of = was.filter(({ ids }) =>
-            ids.some((id) => sameOrganization(id, record.organizationId)),
-          );
-          rewinds.push({ ...record, orgIds: of.map(({ orgId }) => orgId) });
-        }
-      }
+      const rewinds = await this.rewindsOf(orgIds);
       this.respond(msg, 'checkpoint:rewinds:response', { rewinds });
     } catch (err: unknown) {
       this.fail(msg, err, 'REWINDS_ERROR');
     }
+  }
+
+  /**
+   * The rewinds and the undos the ledgers of the registered orgs named keep,
+   * each with the orgs of these it is of: what the histories mark their runs
+   * by, and what a retry of a clone reads of the runs it goes on from.
+   */
+  async rewindsOf(orgIds: readonly string[]): Promise<CheckpointRewindListed[]> {
+    const store = await this.openedStore();
+    const { readRewindLedgers } = await import('../../modules/checkpoint/rewindLedger.js');
+    const was = orgIds.map((orgId) => ({ orgId, ids: this.organizationIdsOf(orgId) }));
+    const reads = await readRewindLedgers(
+      store.root,
+      was.flatMap(({ ids }) => ids),
+    );
+    const rewinds: CheckpointRewindListed[] = [];
+    for (const [organizationId, read] of reads) {
+      for (const line of read.unreadable) {
+        this.deps.log(
+          `[WARN] Line ${line} of the rewind ledger of ${organizationId} does not parse: left out`,
+        );
+      }
+      for (const record of read.records) {
+        const of = was.filter(({ ids }) =>
+          ids.some((id) => sameOrganization(id, record.organizationId)),
+        );
+        rewinds.push({ ...record, orgIds: of.map(({ orgId }) => orgId) });
+      }
+    }
+    return rewinds;
   }
 
   /**

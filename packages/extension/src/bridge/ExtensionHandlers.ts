@@ -438,6 +438,7 @@ export class ExtensionHandlers {
     // each naming its own mark, which its handler compares above; Sync's and
     // Seed's are told by their run files.
     this.forgeHandler.setBeforeRunCheckpoints(this.beforeRunCheckpoints);
+    this.forgeHandler.setRewindsKept((orgIds) => this.checkpointHandler.rewindsOf(orgIds));
     this.autopilotHandler.setBeforeRunCheckpoints(this.beforeRunCheckpoints);
     this.frozenHandler.setBeforeRunCheckpoints(this.beforeRunCheckpoints);
     this.syncHandler.setBeforeRunCheckpoints(this.beforeRunCheckpoints);

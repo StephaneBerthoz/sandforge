@@ -278,6 +278,43 @@ describe('forge:execute, retrying a run', () => {
     expect(refusedWith('RETRY_UNAVAILABLE')).toContain('a run it was built on');
   });
 
+  it('goes from the first run once a rewind of the target took back the retry of it, as the ledger says', async () => {
+    data.set('forge:history', [
+      pastRun({
+        forgeId: 'forge-later',
+        retryOf: 'forge-partial',
+        timestamp: '2026-09-24T10:00:00.000Z',
+      }),
+      pastRun(),
+    ]);
+    const rewind = {
+      kind: 'rewind' as const,
+      rewindId: 'rw-20260924-120000-aaaa',
+      checkpointId: 'ck-20260924-090000-aaaa',
+      checkpointName: 'Between the two',
+      organizationId: '00D000000000001EAA',
+      mode: 'everything' as const,
+      objects: ['Account'],
+      readFrom: '2026-09-24T09:00:00.000Z',
+      takenAt: '2026-09-24T09:05:00.000Z',
+      startedAt: '2026-09-24T12:00:00.000Z',
+      endedAt: '2026-09-24T12:10:00.000Z',
+      status: 'success' as const,
+      totals: { deleted: 2, restored: 0, undeleted: 0, recreated: 0 },
+      orgIds: ['tgt-org'],
+    };
+    // A ledger that cannot be read says of no run that a rewind took it back.
+    handler.setRewindsKept(() => Promise.reject(new Error('EACCES: permission denied')));
+    await retry('forge-partial', 'wv-unread');
+    expect(refusedWith('RETRIED_SINCE')).toContain('2026-09-24T10:00:00.000Z');
+
+    const asked = vi.fn(() => Promise.resolve([rewind]));
+    handler.setRewindsKept(asked);
+    await retry('forge-partial');
+    expect(asked).toHaveBeenCalledWith(['tgt-org']);
+    expect(execute.mock.calls[0][2]).toMatchObject({ writtenBefore: WRITTEN });
+  });
+
   it('refuses a retry of a run that wrote to another org', async () => {
     data.set('forge:history', [pastRun({ targetOrgId: 'other-org' })]);
     await retry('forge-partial');

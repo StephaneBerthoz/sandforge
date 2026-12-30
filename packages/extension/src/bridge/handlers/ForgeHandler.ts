@@ -302,6 +302,7 @@ import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
 import type { RunsDuring } from '../../modules/forge/runsBesideCalls.js';
 import { clonesOn } from './clonesOn.js';
+import { rewoundRunsIn, type RewindsKept } from './rewoundRuns.js';
 import { runsDuringCalls } from './runsDuringCalls.js';
 import {
   listSweep,
@@ -1821,6 +1822,10 @@ export class ForgeHandler implements DomainHandler {
    * refused at its write gate, nothing written: the option promised a rewind.
    */
   private beforeRunCheckpoints?: BeforeRunCheckpoints;
+  /** The rewinds this machine keeps of the orgs; none until set. */
+  private rewindsKept?: RewindsKept;
+  /** What they did of the runs a retry or a resume is asked of. */
+  private readonly rewoundIn = (orgId: string) => rewoundRunsIn(orgId, this.rewindsKept);
   private rehearser?: ForgeRehearser;
   /** The operation of the rehearsal under way, when one is: one at a time. */
   private rehearseOperationId: string | null = null;
@@ -2032,6 +2037,11 @@ export class ForgeHandler implements DomainHandler {
   /** Inject what a run takes a checkpoint of what it writes before its first write through. */
   setBeforeRunCheckpoints(checkpoints: BeforeRunCheckpoints): void {
     this.beforeRunCheckpoints = checkpoints;
+  }
+
+  /** Inject where the rewinds of the orgs are read, which the history marks its runs by. */
+  setRewindsKept(rewinds: RewindsKept): void {
+    this.rewindsKept = rewinds;
   }
 
   /** Inject where a verification of a run's values is held for its attestation. */
@@ -2735,6 +2745,7 @@ export class ForgeHandler implements DomainHandler {
         withIdsOf: (run) => this.withIdsOf(run),
         lookForLostCalls: (run) => this.lostCallsLookedFor(run),
         replacedSince: (run) => orgReplacedSince(this.deps, run),
+        rewoundIn: this.rewoundIn,
       });
       if ('refused' in base) {
         const { refused, code, ...waitsFor } = base;
@@ -7025,6 +7036,7 @@ export class ForgeHandler implements DomainHandler {
       history: this.loadHistory(),
       journal: this.runJournal,
       busy: (journalId) => this.journalBusy(journalId, 'resume'),
+      rewoundIn: this.rewoundIn,
     });
     if ('refused' in found) {
       refuse(found.code, found.refused, found.targetOrgId, found.writing);

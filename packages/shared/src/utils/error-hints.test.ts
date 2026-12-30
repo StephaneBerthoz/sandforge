@@ -239,6 +239,13 @@ const REFUSALS: ReadonlyArray<{
     severity: 'info',
   },
   {
+    message:
+      'The run of 2026-10-02T08:00:00.000Z went on from the run to retry, and records of this clone were deleted or rewound since.',
+    code: 'RETRIED_SINCE_DELETED',
+    hint: 'retriedSinceDeleted',
+    severity: 'warning',
+  },
+  {
     message: 'The run to retry wrote to another org than this one.',
     code: 'RETRY_OTHER_ORG',
     hint: 'retryOtherOrg',

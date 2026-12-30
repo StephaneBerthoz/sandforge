@@ -7059,6 +7059,7 @@
       "retryAsDefault": "Registrada antes de que las ejecuciones guardaran lo elegido junto a su configuración: ejecutada de nuevo desde aquí, no copia ningún archivo, no silencia ninguna automatización y sustituye los datos personales con los métodos predeterminados.",
       "retryAsDefaultAsIs": "Registrada antes de que las ejecuciones guardaran lo elegido junto a su configuración: ejecutada de nuevo desde aquí, no copia ningún archivo ni silencia ninguna automatización. Copia los datos personales tal como los tiene el origen, igual que la primera vez.",
       "retryOrgGone": "La org que leyó esta ejecución, o aquella en la que escribió, ya no está registrada: vuelva a añadirla en la página Organizaciones para ejecutar lo que queda.",
+      "retryLaterDeleted": "La ejecución del {{date}} continuó esta, y desde entonces se eliminaron registros de esta clonación, con una eliminación o un retroceso: ya no se puede continuar. Elimine desde su línea lo que queda de sus registros: los fallidos de esta ejecución podrán entonces reintentarse desde aquí.",
       "reuseHint": "Rellena el formulario con los ajustes de esta ejecución. Las orgs no se restauran: elíjalas y luego inicie el descubrimiento.",
       "noConfig": "Registrada antes de que se guardaran las configuraciones: no hay nada que rellenar.",
       "loadError": "No se pudo cargar el historial de ejecuciones.",
@@ -12991,11 +12992,15 @@
     },
     "retryUnavailable": {
       "explanation": "Los registros que creó esta ejecución, o los de una ejecución de la que es la continuación, se eliminaron desde entonces: ya no queda nada que continuar. No se escribió nada.",
-      "action": "Vuelva a ejecutar la clonación desde la revisión. Si el Historial todavía ofrece eliminar registros de una ejecución de esta clonación, elimínelos antes: la clonación los escribiría por segunda vez."
+      "action": "Si el Historial ofrece reintentar los fallidos de una ejecución anterior de esta clonación, hágalo. Si no, elimine los registros de esta clonación que el Historial todavía ofrece eliminar y vuelva a ejecutarla desde la revisión: junto a ellos, la clonación los escribiría por segunda vez."
     },
     "runWentOnSince": {
       "explanation": "Una ejecución posterior ya continuó esta, o esta llegó a su fin: continuarla de nuevo escribiría registros por segunda vez. No se escribió nada.",
       "action": "Abra el Historial: lo que queda por escribir, si queda algo, se ofrece en la última ejecución de esta clonación."
+    },
+    "retriedSinceDeleted": {
+      "explanation": "Una ejecución posterior continuó esta, y desde entonces se eliminaron registros de esta clonación, con una eliminación o un retroceso. Parte de lo que escribió quizá siga en la org: reintentar los fallidos de esta lo escribiría por segunda vez. No se escribió nada.",
+      "action": "En Historial, elimine lo que queda de los registros de las ejecuciones que siguieron a esta, la más reciente primero. Los fallidos de esta podrán entonces reintentarse desde su línea."
     },
     "retryOtherOrg": {
       "explanation": "La ejecución que se reintenta escribió en otra org que la elegida en esta página. No se escribió nada.",

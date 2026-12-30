@@ -7059,6 +7059,7 @@
       "retryAsDefault": "Exécution enregistrée avant la conservation des choix faits à côté de la configuration : relancée d'ici, elle ne copie aucun fichier, ne met aucune automatisation en sourdine et remplace les données personnelles par les méthodes par défaut.",
       "retryAsDefaultAsIs": "Exécution enregistrée avant la conservation des choix faits à côté de la configuration : relancée d'ici, elle ne copie aucun fichier et ne met aucune automatisation en sourdine. Elle copie les données personnelles telles que la source les contient, comme la première fois.",
       "retryOrgGone": "L'org que cette exécution a lue, ou celle où elle a écrit, n'est plus enregistrée : ajoutez-la de nouveau depuis la page Organisations pour lancer ce qu'il en reste.",
+      "retryLaterDeleted": "L'exécution du {{date}} a continué celle-ci, et des enregistrements de ce clonage ont été supprimés depuis, par une suppression ou un retour arrière : elle ne peut plus être continuée. Supprimez ce qui reste de ses enregistrements, depuis sa ligne : les échecs de cette exécution pourront alors être relancés d'ici.",
       "reuseHint": "Réinjecte les réglages de cette exécution dans le formulaire. Les orgs ne sont pas restaurées — choisissez-les, puis lancez la découverte.",
       "noConfig": "Exécution enregistrée avant la conservation des configurations — rien à réinjecter.",
       "loadError": "Impossible de charger l'historique des exécutions.",
@@ -12991,11 +12992,15 @@
     },
     "retryUnavailable": {
       "explanation": "Les enregistrements créés par cette exécution, ou par une exécution dont elle est la suite, ont été supprimés depuis : il ne reste rien à continuer. Rien n'a été écrit.",
-      "action": "Relancez le clonage depuis la revue. Si l'Historique propose encore de supprimer des enregistrements d'une exécution de ce clonage, supprimez-les d'abord : le clonage les écrirait une seconde fois."
+      "action": "Si l'Historique propose de relancer les échecs d'une exécution antérieure de ce clonage, faites-le. Sinon, supprimez les enregistrements de ce clonage que l'Historique propose encore de supprimer, puis relancez-le depuis la revue : à côté d'eux, le clonage les écrirait une seconde fois."
     },
     "runWentOnSince": {
       "explanation": "Une exécution ultérieure a déjà continué celle-ci, ou celle-ci est allée à son terme : la continuer encore écrirait des enregistrements une seconde fois. Rien n'a été écrit.",
       "action": "Ouvrez l'Historique : ce qu'il reste à écrire, s'il en reste, est proposé sur la dernière exécution de ce clonage."
+    },
+    "retriedSinceDeleted": {
+      "explanation": "Une exécution ultérieure a continué celle-ci, et des enregistrements de ce clonage ont été supprimés depuis, par une suppression ou un retour arrière. Une partie de ce qu'elle a écrit est peut-être encore dans l'org : relancer les échecs de celle-ci l'écrirait une seconde fois. Rien n'a été écrit.",
+      "action": "Dans l'Historique, supprimez ce qui reste des enregistrements des exécutions qui ont suivi celle-ci, la plus récente d'abord. Les échecs de celle-ci pourront alors être relancés depuis sa ligne."
     },
     "retryOtherOrg": {
       "explanation": "L'exécution à relancer a écrit dans une autre org que celle choisie sur cette page. Rien n'a été écrit.",

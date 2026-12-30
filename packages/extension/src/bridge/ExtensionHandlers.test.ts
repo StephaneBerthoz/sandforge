@@ -727,6 +727,17 @@ describe('ExtensionHandlers', () => {
       vi.restoreAllMocks();
     });
 
+    it('gives Forge the rewinds of an org as the Checkpoints’ own handler reads them', async () => {
+      const own = handlers as unknown as {
+        checkpointHandler: Pick<CheckpointHandler, 'rewindsOf'>;
+        forgeHandler: { rewindsKept?: CheckpointHandler['rewindsOf'] };
+      };
+      const read = vi.spyOn(own.checkpointHandler, 'rewindsOf').mockResolvedValue([]);
+      expect(await own.forgeHandler.rewindsKept?.(['org-x'])).toEqual([]);
+      expect(read).toHaveBeenCalledWith(['org-x']);
+      vi.restoreAllMocks();
+    });
+
     it('routes its requests to the checkpoints kept on this machine', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'sandforge-handlers-checkpoints-'));
       try {

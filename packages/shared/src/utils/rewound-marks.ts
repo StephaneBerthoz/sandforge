@@ -81,6 +81,13 @@ export interface RewoundMark {
   leftSome: boolean;
   /** When an undo took the rewind back, on this machine's clock: the run's records came back. */
   undoneAt?: string;
+  /**
+   * The run had ended as the take of every rewind that covers it began, by
+   * the clocks as they read, within the margin: the checkpoint most likely
+   * holds all it wrote, and the rewind kept it. So reads a run whose
+   * checkpoint was taken from its results, seconds after it ended.
+   */
+  endedBeforeTheTake?: true;
   /** The objects the run wrote that the checkpoint did not hold, as the run names them: not rewound. */
   outside: string[];
   /**
@@ -233,6 +240,9 @@ export function rewoundMarkOf(
     covering[covering.length - 1];
   if (chosen === undefined) return undefined;
   const { rewind, bounds, kind, outside, notPicked, undo } = chosen;
+  const endedBeforeTheTake =
+    kept.length > 0 &&
+    kept.every((each) => end < each.bounds.t0 && each.rewind.checkpointId !== run.checkpointId);
   return {
     kind,
     rewindId: rewind.rewindId,
@@ -244,9 +254,39 @@ export function rewoundMarkOf(
       rewind.status === 'failure' ||
       (rewind.status === 'unstable' && rewind.stillDiffers !== false),
     ...(undo ? { undoneAt: undo.undoneAt } : {}),
+    ...(endedBeforeTheTake ? { endedBeforeTheTake: true as const } : {}),
     outside,
     ...(notPicked.length > 0 ? { notPicked } : {}),
   };
+}
+
+/** What the rewinds that stand did of a run: took back all it wrote, or part of it. */
+export interface RewoundNow {
+  /** Nothing it wrote is left in the org. */
+  whole: boolean;
+  /** When the rewind ended, on this machine's clock. */
+  at: string;
+}
+
+/**
+ * What the rewinds of its org did of a run, for what would go on from it: a
+ * retry of it, or of the run it went on from. Nothing of one no rewind took
+ * back, of one whose rewind was undone, and of one that had ended as the
+ * checkpoint began, whose records the rewind kept. In part whenever some of
+ * its records may be left: written again beside them, they are there twice.
+ *
+ * @param mark - The run's mark ({@link rewoundMarkOf}).
+ */
+export function rewoundNow(mark: RewoundMark | undefined): RewoundNow | undefined {
+  if (mark === undefined || mark.undoneAt !== undefined || mark.endedBeforeTheTake) {
+    return undefined;
+  }
+  const whole =
+    mark.kind === 'rewound' &&
+    !mark.leftSome &&
+    mark.outside.length === 0 &&
+    mark.notPicked === undefined;
+  return { whole, at: mark.at };
 }
 
 /**

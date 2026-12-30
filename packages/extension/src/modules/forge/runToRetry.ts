@@ -11,11 +11,12 @@
  * others before anything is written.
  */
 import {
+  forgeCutInItsLine,
   forgeLineOfRuns,
-  forgeRemovedInItsLine,
   forgeWentOnSince,
   type ForgeCallUnderway,
   type ForgeExecutionResult,
+  type ForgeRewoundOf,
   type ForgeRunWriting,
 } from '@sandforge/shared';
 
@@ -68,9 +69,11 @@ export type RetryRefusalCode =
   | 'RETRY_SOURCE_CHANGED'
   /** Retried or taken up since: what is left is that run's, whose failures are run again. */
   | 'RETRIED_SINCE'
+  /** So it was, by a run deleted or rewound in part since: the rest of that one is deleted first. */
+  | 'RETRIED_SINCE_DELETED'
   /** Recorded before runs kept what they wrote. */
   | 'NOT_RECORDED'
-  /** Its records were deleted: the clone is run again. */
+  /** Its records were deleted or rewound: an earlier run of the clone is retried, or it is run again. */
   | 'RETRY_UNAVAILABLE'
   /** Which records its query chose is kept nowhere: deleted first, it is run again. */
   | 'RETRY_ROOTS_GONE'
@@ -103,6 +106,8 @@ export interface RetrySources {
   lookForLostCalls(run: ForgeExecutionResult): Promise<LostCallsLookedFor>;
   /** Which of the orgs the run ran with, the one it wrote to first, is another org since: refreshed or replaced. */
   replacedSince?(run: ForgeExecutionResult): 'target' | 'source' | undefined;
+  /** What the rewinds of an org did of the runs that wrote to it, by the ledger of this machine. */
+  rewoundIn?(orgId: string): Promise<ForgeRewoundOf>;
 }
 
 /** The refusal of a retry whose lost calls were not looked for, under the code of what it waits for. */
@@ -118,6 +123,16 @@ function notLookedFor(looked: Exclude<LostCallsLookedFor, { entry: unknown }>): 
 const DELETED_FIRST =
   'Delete the records it created, in Forge → History, then run the clone again from Review: run ' +
   'again without that, the clone writes them a second time. Nothing was read or written.';
+
+/**
+ * What to do once the records of a run went, a later part of a clone maybe:
+ * run again from Review at once, the clone wrote those of the runs before it
+ * a second time.
+ */
+export const ONCE_ITS_RECORDS_WENT =
+  'Run the failures of an earlier run of this clone again, where Forge → History offers it. ' +
+  'Otherwise delete the records of this clone it still offers to delete, then run it again from ' +
+  'Review.';
 
 /**
  * Why a retry of a clone from the records a query chose is refused: the
@@ -138,14 +153,21 @@ export function targetUnreadForRetry(org: string, why: string): string {
   );
 }
 
+/** How the records of a run were taken from the org, and when: by its removal, or by a rewind. */
+export function takenOn(run: ForgeExecutionResult, rewound?: ForgeRewoundOf): string {
+  return run.undo ? `deleted on ${run.undo.removedAt}` : `rewound on ${rewound?.(run)?.at}`;
+}
+
 /**
  * What the run `forgeId` left in `targetOrgId`, for a retry of it, or why it
  * cannot be retried.
  *
- * A run whose records were removed, or one built on such a run by an
- * earlier retry, left nothing to link to: a retry of it would write the
+ * A run whose records were removed or rewound, or one built on such a run by
+ * an earlier retry, left nothing to link to: a retry of it would write the
  * rows it failed against records that are gone. A run of another target, or
- * one recorded before runs kept their ids, says nothing of this target.
+ * one recorded before runs kept their ids, says nothing of this target. One a
+ * later run went on from is retried once the records of that one are gone,
+ * deleted or rewound, and not while some may be left.
  *
  * Of a clone from the records a query chose, the roots it wrote under too
  * ({@link rootsOfTheRunRetried}): the retry writes those, not what its query
@@ -181,16 +203,27 @@ export async function runToRetry(
         'records a second time. Nothing was read or written.',
     };
   }
-  const run = forgeRemovedInItsLine(entry, history);
-  if (run?.undo) {
+  const rewound = await sources.rewoundIn?.(targetOrgId);
+  const gone = forgeCutInItsLine(entry, history, rewound);
+  if (gone) {
     return {
       code: 'RETRY_UNAVAILABLE',
       refused:
-        `The records ${run === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
-        `were deleted on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
+        `The records ${gone === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
+        `were ${takenOn(gone, rewound)}: there is nothing to retry against. ${ONCE_ITS_RECORDS_WENT}`,
     };
   }
-  const since = forgeWentOnSince(entry, history);
+  const since = forgeWentOnSince(entry, history, rewound);
+  if (since && forgeCutInItsLine(since, history, rewound)) {
+    return {
+      code: 'RETRIED_SINCE_DELETED',
+      refused:
+        `The run to retry was gone on with since, by the run of ${since.timestamp}, and records of ` +
+        'this clone were deleted or rewound since: retried from here, what is left of that one ' +
+        'would be written a second time. Delete what is left of its records, from its line in ' +
+        'Forge → History, then run the failures of this one again. Nothing was read or written.',
+    };
+  }
   if (since) {
     return {
       code: 'RETRIED_SINCE',

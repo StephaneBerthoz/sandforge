@@ -1294,6 +1294,10 @@ const WENT_ON_SINCE: HintKeys = [
   'errors.runWentOnSince.explanation',
   'errors.runWentOnSince.action',
 ];
+const WENT_ON_AND_DELETED: HintKeys = [
+  'errors.retriedSinceDeleted.explanation',
+  'errors.retriedSinceDeleted.action',
+];
 const TARGET_REPLACED: HintKeys = [
   'errors.resumeTargetChanged.explanation',
   'errors.resumeTargetChanged.action',
@@ -1352,6 +1356,8 @@ const FORGE_REFUSALS: Readonly<Record<string, ForgeRefusal>> = {
   // Gone on with since by a later run, or at its end: that one is to go on from.
   RETRIED_SINCE: { keys: WENT_ON_SINCE, severity: 'info' },
   RESUME_ENDED: { keys: WENT_ON_SINCE, severity: 'info' },
+  // Gone on with since by one deleted or rewound in part: what is left of it goes first.
+  RETRIED_SINCE_DELETED: { keys: WENT_ON_AND_DELETED, severity: 'warning' },
   // An org of it refreshed or replaced since: the one it wrote to holds
   // nothing of it, and the one it read is not the one the rest is in.
   RETRY_TARGET_CHANGED: { keys: TARGET_REPLACED, severity: 'warning' },

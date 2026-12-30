@@ -334,12 +334,15 @@ export {
   type ForgeRunObjectRecords,
 } from './utils/forge-run-records.js';
 export {
+  forgeCutInItsLine,
   forgeLineOfRuns,
   forgeOtherPartsLeft,
   forgeRemovedInItsLine,
+  forgeRewoundRun,
   forgeRunInLine,
   forgeWentOnSince,
   type ForgePartLeft,
+  type ForgeRewoundOf,
 } from './utils/forge-other-parts.js';
 export { heldUnreadOf, type KeptForWhatHangs } from './utils/held-unread.js';
 export { runsInItsLine, type RunInLine } from './utils/runs-in-its-line.js';
@@ -347,8 +350,10 @@ export {
   REWOUND_MARGIN_MS,
   backAfterRemoval,
   rewoundMarkOf,
+  rewoundNow,
   type RewoundMark,
   type RewoundMarkKind,
+  type RewoundNow,
   type RewoundRun,
 } from './utils/rewound-marks.js';
 export {

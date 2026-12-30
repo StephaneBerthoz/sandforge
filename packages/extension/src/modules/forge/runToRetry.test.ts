@@ -198,6 +198,70 @@ describe('what a retry is built on', () => {
       written: { a: 'A' },
     });
   });
+
+  describe('once a later run went on from it, and was taken back', () => {
+    const later = run({
+      forgeId: 'again',
+      retryOf: 'last',
+      timestamp: '2026-01-03T00:00:00.000Z',
+      idRemapTable: { a: 'A', '003000000000002SRC': '003000000000002TGT' },
+      idRemapCreated: [{ objectApiName: 'Contact', sourceIds: ['003000000000002SRC'] }],
+      createdCount: 1,
+    });
+    /** The rewinds of the target, one of which took the later run back. */
+    const rewound =
+      (whole: boolean): RetrySources['rewoundIn'] =>
+      async (orgId) =>
+      ({ forgeId }) =>
+        orgId === 'tgt' && forgeId === 'again'
+          ? { whole, at: '2026-01-04T00:00:00.000Z' }
+          : undefined;
+    const undo = {
+      removedAt: '2026-01-04T00:00:00.000Z',
+      deleted: 1,
+      alreadyGone: 0,
+      kept: 1,
+      refused: 0,
+    };
+
+    /*
+     * The first run named the later one, whose records a rewind had deleted:
+     * neither was retried, and the clone run again wrote it all twice.
+     */
+    it('goes from the first run when a rewind took the later one back, which is refused itself', async () => {
+      const history = [later, run()];
+      expect(
+        await runToRetry('last', 'tgt', sources(history, { rewoundIn: rewound(true) })),
+      ).toMatchObject({ written: { a: 'A' } });
+      const refused = await runToRetry(
+        'again',
+        'tgt',
+        sources(history, { rewoundIn: rewound(true) }),
+      );
+      expect(refused).toEqual({
+        code: 'RETRY_UNAVAILABLE',
+        refused: expect.stringContaining('were rewound on 2026-01-04T00:00:00.000Z'),
+      });
+      expect('refused' in refused && refused.refused).toContain(
+        'Run the failures of an earlier run of this clone again, where Forge → History offers it',
+      );
+    });
+
+    it.each([
+      ['rewound in part', later, rewound(false)],
+      ['deleted in part', { ...later, undo }, undefined],
+    ] as const)(
+      'asks for the rest of a later run %s to be deleted first',
+      async (_how, since, of) => {
+        const base = await runToRetry('last', 'tgt', sources([since, run()], { rewoundIn: of }));
+        expect(base).toEqual({
+          code: 'RETRIED_SINCE_DELETED',
+          refused: expect.stringContaining('the run of 2026-01-03T00:00:00.000Z'),
+        });
+        expect('refused' in base && base.refused).toContain('Delete what is left of its records');
+      },
+    );
+  });
 });
 
 describe('the rows a retry may write twice', () => {

@@ -7059,6 +7059,7 @@
       "retryAsDefault": "Registrada antes de as execuções guardarem as escolhas feitas ao lado da configuração: executada de novo daqui, ela não copia nenhum arquivo, não silencia nenhuma automação e substitui os dados pessoais pelos métodos padrão.",
       "retryAsDefaultAsIs": "Registrada antes de as execuções guardarem as escolhas feitas ao lado da configuração: executada de novo daqui, ela não copia nenhum arquivo e não silencia nenhuma automação. Ela copia os dados pessoais como a origem os guarda, como da primeira vez.",
       "retryOrgGone": "A org que esta execução leu, ou a em que ela gravou, não está mais registrada: adicione-a de novo na página Organizações para executar o que falta.",
+      "retryLaterDeleted": "A execução de {{date}} continuou esta, e desde então registros desta clonagem foram excluídos, por uma exclusão ou um retrocesso: ela não pode mais ser continuada. Exclua, na linha dela, o que resta de seus registros: os que falharam nesta execução poderão então ser repetidos daqui.",
       "reuseHint": "Preenche o formulário com os ajustes desta execução. As orgs não são restauradas — escolha-as e inicie a descoberta.",
       "noConfig": "Registrada antes de as configurações serem guardadas — não há nada a preencher.",
       "loadError": "Não foi possível carregar o histórico de execuções.",
@@ -12991,11 +12992,15 @@
     },
     "retryUnavailable": {
       "explanation": "Os registros que esta execução criou, ou os de uma execução que ela continua, foram excluídos desde então: não resta nada a continuar. Nada foi gravado.",
-      "action": "Execute a clonagem de novo a partir da revisão. Se o Histórico ainda oferecer excluir registros de uma execução desta clonagem, exclua-os antes: a clonagem os gravaria uma segunda vez."
+      "action": "Se o Histórico oferecer repetir os que falharam em uma execução anterior desta clonagem, faça isso. Caso contrário, exclua os registros desta clonagem que o Histórico ainda oferece excluir e execute-a de novo a partir da revisão: ao lado deles, a clonagem os gravaria uma segunda vez."
     },
     "runWentOnSince": {
       "explanation": "Uma execução posterior já continuou esta, ou esta chegou ao fim: continuá-la de novo gravaria registros uma segunda vez. Nada foi gravado.",
       "action": "Abra o Histórico: o que falta gravar, se faltar algo, é oferecido na última execução desta clonagem."
+    },
+    "retriedSinceDeleted": {
+      "explanation": "Uma execução posterior continuou esta, e desde então registros desta clonagem foram excluídos, por uma exclusão ou um retrocesso. Parte do que ela gravou talvez ainda esteja na org: repetir os que falharam nesta a gravaria uma segunda vez. Nada foi gravado.",
+      "action": "Em Histórico, exclua o que resta dos registros das execuções que vieram depois desta, a mais recente primeiro. Os que falharam nesta poderão então ser repetidos na linha dela."
     },
     "retryOtherOrg": {
       "explanation": "A execução a repetir gravou em outra org que não a escolhida nesta página. Nada foi gravado.",

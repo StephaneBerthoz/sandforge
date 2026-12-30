@@ -8,8 +8,10 @@ import type { ForgeExecutionResult, ForgeRemovalPlan } from '../types/forge.type
 import {
   forgeRemovalPlanCountsLeft,
   forgeRunCountsLeft,
+  forgeRunCreatedSome,
   removalTookAll,
 } from './forge-run-records.js';
+import type { RewoundNow, RewoundRun } from './rewound-marks.js';
 import { runsInItsLine, type RunInLine } from './runs-in-its-line.js';
 
 /** A part of a run, and how many of its records a removal would still take. */
@@ -83,21 +85,97 @@ export function forgeRemovedInItsLine<
 }
 
 /**
+ * A run as a rewind's mark reads it: the target it wrote to, from its start
+ * to its record, and the objects it created records of — those its graph set
+ * out to clone, for a run recorded before it kept them. Nothing for a run
+ * that wrote nothing, or whose target or date is not known.
+ */
+export function forgeRewoundRun(
+  run: ForgeExecutionResult | ForgeRemovalPlan,
+): RewoundRun | undefined {
+  const ended = Date.parse(run.timestamp);
+  if (!run.targetOrgId || !Number.isFinite(ended)) return undefined;
+  let objects: string[];
+  if ('objects' in run) {
+    objects = run.objects.map((object) => object.objectApiName);
+  } else {
+    if ((run.createdCount ?? run.idRemapCount) === 0 && !run.updatedCount) return undefined;
+    const created = run.idRemapCreated ?? [];
+    objects = (created.length > 0 ? created : run.graph.nodes).map(
+      (object) => object.objectApiName,
+    );
+  }
+  const duration = Number.isFinite(run.duration) && run.duration > 0 ? run.duration : 0;
+  const taken = 'checkpoint' in run && run.checkpoint?.state === 'taken' ? run.checkpoint : null;
+  return {
+    orgId: run.targetOrgId,
+    startedAt: new Date(ended - duration).toISOString(),
+    endedAt: run.timestamp,
+    objects,
+    ...(taken ? { checkpointId: taken.checkpointId } : {}),
+  };
+}
+
+/** What the rewinds of its target did of a run (`rewoundNow`), as the ledger this machine keeps says. */
+export type ForgeRewoundOf = (run: ForgeExecutionResult) => RewoundNow | undefined;
+
+/** Where no rewind is known of. */
+const NONE_REWOUND: ForgeRewoundOf = () => undefined;
+
+/**
+ * The entry of `history` in the line of runs `entry` was built on whose
+ * records a removal or a rewind took, whole or in part: what goes on from
+ * `entry` would link to records that are gone. Undefined when none was.
+ */
+export function forgeCutInItsLine(
+  entry: ForgeExecutionResult,
+  history: readonly ForgeExecutionResult[],
+  rewound: ForgeRewoundOf = NONE_REWOUND,
+): ForgeExecutionResult | undefined {
+  return forgeLineOfRuns(entry, history).find(
+    (run) => run !== undefined && (run.undo !== undefined || rewound(run) !== undefined),
+  );
+}
+
+/** Whether a run created no record, as far as it is known: a call never answered may have. */
+function createdNothing(run: ForgeExecutionResult): boolean {
+  if ((run.mayHaveBeenWritten ?? []).some(({ sourceIds }) => sourceIds.length > 0)) return false;
+  return run.idRemapCreated === undefined
+    ? (run.createdCount ?? run.idRemapCount) === 0
+    : !forgeRunCreatedSome(run);
+}
+
+/**
  * The run of `history` that went on from `run` last, a retry of it or the part
  * that took it up, or one built on those: what is left of the clone is that
  * one's to write. Run again from `run`, the records it wrote since go in a
  * second time. Undefined when none did, or when the records of each that did
- * were deleted since.
+ * were deleted since, or taken back by a rewind.
+ *
+ * One that can be gone on with comes first. Where none can, records of their
+ * line being gone ({@link forgeCutInItsLine}), the last that has some of its
+ * own left is named: they are to delete before `run` is gone on from. Such a
+ * one that created none holds nothing, and is left out: `run` named it, and
+ * neither of the two was ever retried again.
  */
-export function forgeWentOnSince<
-  Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf' | 'timestamp' | 'undo'>,
->(run: Pick<Run, 'forgeId'>, history: readonly Run[]): Run | undefined {
-  return history
-    .filter(
-      (entry) =>
-        entry.forgeId !== run.forgeId &&
-        !removalTookAll(entry.undo) &&
-        forgeLineOfRuns(entry, history).some((part) => part?.retryOf === run.forgeId),
-    )
-    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+export function forgeWentOnSince(
+  run: Pick<ForgeExecutionResult, 'forgeId'>,
+  history: readonly ForgeExecutionResult[],
+  rewound: ForgeRewoundOf = NONE_REWOUND,
+): ForgeExecutionResult | undefined {
+  const later = history.filter(
+    (entry) =>
+      entry.forgeId !== run.forgeId &&
+      forgeLineOfRuns(entry, history).some((part) => part?.retryOf === run.forgeId) &&
+      !removalTookAll(entry.undo) &&
+      rewound(entry)?.whole !== true,
+  );
+  const cut = (entry: ForgeExecutionResult): boolean =>
+    forgeCutInItsLine(entry, history, rewound) !== undefined;
+  const last = (runs: readonly ForgeExecutionResult[]): ForgeExecutionResult | undefined =>
+    [...runs].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+  return (
+    last(later.filter((entry) => !cut(entry))) ??
+    last(later.filter((entry) => cut(entry) && !createdNothing(entry)))
+  );
 }

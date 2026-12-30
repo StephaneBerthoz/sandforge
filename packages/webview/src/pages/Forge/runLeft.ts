@@ -4,12 +4,13 @@
  * history offered none: a window reloaded, or the results left, took the
  * retry of a partial run away, and cloning it again wrote it twice.
  */
-import { forgeRemovedInItsLine, forgeWentOnSince } from '@sandforge/shared';
+import { forgeCutInItsLine, forgeWentOnSince } from '@sandforge/shared';
 import type {
   ForgeExecutionError,
   ForgeExecutionResult,
   ForgeGraph,
   ForgeNodeStatus,
+  ForgeRewoundOf,
 } from '@sandforge/shared';
 
 /**
@@ -67,29 +68,49 @@ export function leftToWrite(run: ForgeExecutionResult): boolean {
   );
 }
 
+/** What the history says of a retry of a run that left something to write. */
+export type RetryInHistory =
+  /** Offered: what is left is written from here. */
+  | { offers: 'retry' }
+  /**
+   * Not while `run`, which went on from it, may have records left: it can be
+   * gone on with no more, records of its line having been deleted or rewound,
+   * and what is left of it would be written a second time.
+   */
+  | { offers: 'deleteFirst'; run: ForgeExecutionResult };
+
 /**
- * Whether the history offers a retry of `run`: something is left to write, and
- * what a retry links to is kept — its ids and its graph with the relations it
- * orders its writes by —, no record of its line deleted. Of the runs of one
- * clone, the last alone: retried from an earlier one, what the later wrote
- * goes in twice. A run taken up where it stopped is offered that instead.
+ * The retry the history offers of `run`, or what is to do first: something is
+ * left to write, and what a retry links to is kept — its ids and its graph
+ * with the relations it orders its writes by —, no record of its line deleted
+ * or rewound. Of the runs of one clone, the last alone: retried from an
+ * earlier one, what the later wrote goes in twice, unless its records are
+ * gone too. A run taken up where it stopped is offered that instead.
  *
  * @param runs - The entries of the history.
+ * @param rewound - What the rewinds of the target did of each.
  */
-export function retryOffered(
+export function retryInHistory(
   run: ForgeExecutionResult,
   runs: readonly ForgeExecutionResult[],
-): boolean {
-  return (
-    leftToWrite(run) &&
-    run.resumable !== true &&
-    run.config !== undefined &&
-    run.idRemapTable !== undefined &&
-    run.journalGone !== true &&
-    forgeRemovedInItsLine(run, runs) === undefined &&
-    run.graph.withoutEdges !== true &&
-    forgeWentOnSince(run, runs) === undefined
-  );
+  rewound?: ForgeRewoundOf,
+): RetryInHistory | undefined {
+  if (
+    !leftToWrite(run) ||
+    run.resumable === true ||
+    run.config === undefined ||
+    run.idRemapTable === undefined ||
+    run.journalGone === true ||
+    run.graph.withoutEdges === true ||
+    forgeCutInItsLine(run, runs, rewound) !== undefined
+  ) {
+    return undefined;
+  }
+  const since = forgeWentOnSince(run, runs, rewound);
+  if (since === undefined) return { offers: 'retry' };
+  return forgeCutInItsLine(since, runs, rewound) === undefined
+    ? undefined
+    : { offers: 'deleteFirst', run: since };
 }
 
 /** How `run` left an object of its graph, from what its entry says of it. */

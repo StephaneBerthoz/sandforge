@@ -7059,6 +7059,7 @@
       "retryAsDefault": "Recorded before runs kept the choices made beside their configuration: run again from here, it copies no file, mutes no automation and replaces personal data by the default methods.",
       "retryAsDefaultAsIs": "Recorded before runs kept the choices made beside their configuration: run again from here, it copies no file and mutes no automation. It copies personal data as the source holds it, as the run did.",
       "retryOrgGone": "The org this run read, or the one it wrote to, is no longer registered: add it again on the Organizations page to run what is left of it.",
+      "retryLaterDeleted": "The run of {{date}} went on from this one, and records of this clone were deleted or rewound since: that run cannot be gone on with. Delete what is left of its records, from its line: the failures of this run can then be run again from here.",
       "reuseHint": "Refills the form with this run's settings. Orgs are not restored — pick them, then start discovery.",
       "noConfig": "Recorded before run configurations were kept — nothing to refill.",
       "loadError": "Run history could not be loaded.",
@@ -12991,11 +12992,15 @@
     },
     "retryUnavailable": {
       "explanation": "The records this run created, or those of a run it was built on, were deleted since: there is nothing left to go on from. Nothing was written.",
-      "action": "Run the clone again from Review. If History still offers to delete records of a run of this clone, delete them first: the clone would write them a second time."
+      "action": "If History offers to run the failures of an earlier run of this clone again, do that. Otherwise delete the records of this clone that History still offers to delete, then run it again from Review: beside them, the clone would write them a second time."
     },
     "runWentOnSince": {
       "explanation": "A later run already went on from this one, or this one went to its end: going on from it again would write records a second time. Nothing was written.",
       "action": "Open History: what is left to write, if anything, is offered on the latest run of this clone."
+    },
+    "retriedSinceDeleted": {
+      "explanation": "A later run went on from this one, and records of this clone were deleted or rewound since. Some of what that run wrote may still be in the org: running the failures of this one again would write it a second time. Nothing was written.",
+      "action": "In History, delete what is left of the records of the runs that came after this one, the latest first. The failures of this one can then be run again from its line."
     },
     "retryOtherOrg": {
       "explanation": "The run to retry wrote to another org than the one chosen on this page. Nothing was written.",
