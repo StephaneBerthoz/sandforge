@@ -9,6 +9,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { ReviewMetadataTab } from './ReviewMetadataTab';
 import type { MetadataDiffEntry } from '../../stores/useForgeStore';
 
@@ -366,6 +367,34 @@ describe('ReviewMetadataTab', () => {
 
       fireEvent.click(screen.getByTestId('diff-0-compare-again'));
       expect(again).toHaveBeenCalledTimes(1);
+    });
+
+    describe('hands the keyboard of Compare again', () => {
+      const unreadable: MetadataDiffEntry = {
+        objectApiName: 'Case',
+        fieldApiName: '',
+        issue: 'unreadable',
+        severity: 'warning',
+        details: 'x',
+        unreadIn: 'source',
+        orgError: 'timeout',
+      };
+
+      it.each<[string, MetadataDiffEntry[], string | null, string]>([
+        ['that no difference is left', [], null, 'no-diffs'],
+        ['why it failed', [], 'the org did not answer', 'metadata-error'],
+        ['the object to compare again', [unreadable], null, 'diff-0-compare-again'],
+      ])('to the line that says it compares, then to %s', async (_what, left, error, there) => {
+        mockDiffs = [unreadable];
+        const { rerender } = render(<ReviewMetadataTab onCompareAgain={vi.fn()} />);
+        pressFromTheKeyboard(screen.getByTestId('diff-0-compare-again'));
+        rerender(<ReviewMetadataTab onCompareAgain={vi.fn()} pending />);
+        expect(await keyboardWentOnTo()).toBe('metadata-loading');
+
+        mockDiffs = left;
+        rerender(<ReviewMetadataTab onCompareAgain={vi.fn()} error={error} />);
+        expect(await keyboardWentOnTo()).toBe(there);
+      });
     });
 
     it("copies for the target's admin the grants the differences ask", async () => {

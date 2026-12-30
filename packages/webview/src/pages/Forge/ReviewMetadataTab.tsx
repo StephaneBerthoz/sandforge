@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { isCustomFieldName, type UnreadCode } from '@sandforge/shared';
 import { useForgeStore, type MetadataDiffEntry } from '../../stores/useForgeStore';
 import { Button } from '../../components/ui/Button';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 import { withFieldExcluded } from '../../utils/forgeGapDecisions';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 
@@ -228,7 +229,12 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
   if (error) {
     return (
       <div data-testid="review-metadata-tab" className="py-4">
-        <p data-testid="metadata-error" className="text-xs text-status-error text-center">
+        <p
+          role="alert"
+          tabIndex={-1}
+          data-testid="metadata-error"
+          className="text-xs text-status-error text-center focus:outline-hidden"
+        >
           {error}
         </p>
         <RequestsLine requests={requests} />
@@ -241,7 +247,13 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
   if (pending) {
     return (
       <div data-testid="review-metadata-tab" className="py-4">
-        <p data-testid="metadata-loading" className="text-xs text-text-secondary text-center">
+        <p
+          ref={keyboardGoesOn}
+          role="status"
+          tabIndex={-1}
+          data-testid="metadata-loading"
+          className="text-xs text-text-secondary text-center focus:outline-hidden"
+        >
           {t('forgeRun.review.diffsLoading', 'Comparing metadata schemas...')}
         </p>
       </div>
@@ -251,7 +263,12 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
   if (diffs.length === 0) {
     return (
       <div data-testid="review-metadata-tab" className="py-4">
-        <p data-testid="no-diffs" className="text-xs text-text-secondary text-center">
+        <p
+          role="status"
+          tabIndex={-1}
+          data-testid="no-diffs"
+          className="text-xs text-text-secondary text-center focus:outline-hidden"
+        >
           {t('forgeRun.review.noDiffs', 'No metadata differences detected.')}
         </p>
         <RequestsLine requests={requests} />
@@ -307,6 +324,7 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
     if (diff.issue === 'unreadable' && onCompareAgain) {
       return (
         <Button
+          ref={keyboardGoesOn}
           variant="secondary"
           size="sm"
           data-testid={`diff-${idx}-compare-again`}
