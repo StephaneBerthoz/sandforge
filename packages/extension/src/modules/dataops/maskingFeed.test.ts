@@ -138,6 +138,23 @@ describe('deleteTrackedPosts', () => {
     });
   });
 
+  it('says kept for its comments no post it was asked to delete and the org refused, whose reason is that refusal', async () => {
+    const refused = {
+      followed: true,
+      posts: POSTS,
+      undeletable: [4, 1].map((n) => idOf('0D5', n)),
+    };
+    expect(
+      await deleteTrackedPosts(fakeOrg(refused), NAME, [C1, C2], { commented: true }),
+    ).toMatchObject({
+      ...{ deleted: 1, refused: 2, left: 2, commented: 0, errors: ['insufficient access rights'] },
+    });
+    // Not asked for, the one commented on is kept for its comments, and the other for the refusal.
+    expect(await deleteTrackedPosts(fakeOrg(refused), NAME, [C1, C2])).toMatchObject({
+      ...{ deleted: 1, refused: 1, left: 2, commented: 1 },
+    });
+  });
+
   it('deletes two hundred posts a call, and gives back the records a stop came before', async () => {
     const { posts, parents } = manyPosts(450);
     const org = fakeOrg({ followed: true, posts });

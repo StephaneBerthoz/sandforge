@@ -230,6 +230,28 @@ describe('HistoryPurge over a feed', () => {
     expect(purge.requestsFor('Contact', 1)).toBe(3);
   });
 
+  it('gives the refusal of the org, or the right it takes, as what keeps a post it was asked to delete', async () => {
+    const asked = { deletes: true, commentedPosts: true };
+    const left = async (options: Parameters<typeof fakeOrg>[0]) => {
+      const org = fakeOrg({ noHistory: true, followed: true, posts: POSTS, ...options });
+      const read = await readMaskingHistory(org, [target], { count: false });
+      const purge = historyPurgeOf(org, read, asked)!;
+      purge.add('Contact', [C1, C2]);
+      await purge.flushAll();
+      return purge;
+    };
+    const refused = await left({ undeletable: [idOf('0D5', 4)] });
+    expect(refused.result()[0]).toMatchObject({ deleted: 2, refused: 1, left: 1 });
+    expect(refused.sentence()).toContain(
+      '1 refused by the org, 1 left holding a value of a masked field. Deleting a post someone ' +
+        'else made takes',
+    );
+    expect(refused.sentence()).not.toContain('people commented on');
+    const [mayNot] = (await left({ postsDeletable: false })).result();
+    expect(mayNot).toMatchObject({ left: 3, notDeletable: true });
+    expect(mayNot).not.toHaveProperty('commented');
+  });
+
   describe('of records whose posts or lines the org would not read', () => {
     const TIMEOUT = 'QUERY_TIMEOUT';
     const purgeOver = async (refused: Parameters<typeof fakeOrg>[0]) => {

@@ -358,7 +358,10 @@ export interface PostsPurged {
    * after; or, when that count failed, those no delete answered it deleted.
    */
   left: number;
-  /** Of those left, the ones people commented on. */
+  /**
+   * Of those left, the ones kept because people commented on them; none when
+   * those were asked for too: one left then, the org refused.
+   */
   commented: number;
   /** The comments that went with the posts deleted. */
   commentsDeleted: number;
@@ -499,7 +502,7 @@ export async function deleteTrackedPosts(
     const kept: PostsCounted = { rows: 0, commented: 0, withOtherFields: 0, fields: [] };
     countIn(kept, left);
     purged.left += kept.rows;
-    purged.commented += kept.commented;
+    if (options.commented !== true) purged.commented += kept.commented;
   }
   return purged;
 }

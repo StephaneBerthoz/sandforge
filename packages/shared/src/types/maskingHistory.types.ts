@@ -117,7 +117,11 @@ export interface MaskingHistoryRunObject {
    * before it, so those left are the ones the run made.
    */
   notDeletable?: true;
-  /** Of the posts left, those kept because people commented on them. */
+  /**
+   * Of the posts left, those people commented on, which an act asked to delete
+   * the history keeps for that. Absent when none is, and of an act asked for
+   * those too, or whose user may delete no post: it is not what keeps them.
+   */
   commented?: number;
   /** Of the posts left, those the run itself made as it wrote. Absent when it made none. */
   made?: number;

@@ -376,7 +376,9 @@ export class HistoryPurge {
       // Of records none of which was read, none left would say more than is known.
       const known = work.read || waiting.length + unread.length === 0;
       const left = known ? { left: done.left } : {};
-      const commented = done.commented > 0 ? { commented: done.commented } : {};
+      // Where the user may delete no post, their comments keep none of them.
+      const forComments = !(counts && this.deletes) && done.commented > 0;
+      const commented = forComments ? { commented: done.commented } : {};
       const why = [...done.errors, ...work.why];
       const words = why.length > 0 ? { unread: why.join(' ') } : {};
       if (counts) {

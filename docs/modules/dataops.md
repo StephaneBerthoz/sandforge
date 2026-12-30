@@ -2207,7 +2207,8 @@ the field history, with the same choice.
   comments (cannot be undone)**, `--purge-commented-posts` beside
   `--purge-history`, or `purgeCommentedPosts: true` beside
   `purgeHistory: true`, deletes them with their comments. Without it, the run
-  says how many it kept, and they still say the value
+  says how many it kept, and they still say the value; with it, one that is
+  left is one the org refused to delete, and is said so
 - **Who may delete them.** A user deletes a post made under their own name;
   one made by someone else takes **Modify All Data** or **Moderate Chatter**.
   Salesforce says it post by post, as they are deleted: those it refuses are
