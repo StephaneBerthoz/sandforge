@@ -816,7 +816,7 @@ describe('settling the call once a sweep looked through its window', () => {
     });
     expect(twice.line).toContain(
       'Contact record(s) at most, created between 2026-10-14 07:52 UTC, when it first went, ' +
-        'and the ten minutes after 2026-10-14 08:00 UTC; once you have, ',
+        'and ten minutes after 2026-10-14 08:00 UTC; once you have, ',
     );
     // Undated, the run's records check nothing, and settle nothing.
     const undated = await settleCoveredCall({

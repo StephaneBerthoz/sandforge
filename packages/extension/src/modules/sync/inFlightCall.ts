@@ -948,7 +948,7 @@ export async function settleCoveredCall(input: {
       `${call.objectApiName} record(s) at most, created ` +
       (call.firstAt === undefined
         ? 'in the'
-        : `between ${minuteOf(call.firstAt)}, when it first went, and the`) +
+        : `between ${minuteOf(call.firstAt)}, when it first went, and`) +
       ` ten minutes after ${minuteOf(call.at)}; once you have, ${accepting}`,
     unchecked: 'unplaced',
   });
