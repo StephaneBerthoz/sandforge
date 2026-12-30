@@ -16,15 +16,14 @@
 import { PRICEBOOK_ENTRY_OBJECT, isPricebookEntry } from '@sandforge/shared';
 
 import type { SoqlQuery } from '../../core/common/platformRecords.js';
-import { PRICE_AMOUNT, StandardAmounts } from '../../core/common/standardPriceAmounts.js';
+import {
+  HELD_TO_THE_STANDARD_PRICE,
+  PRICE_AMOUNT,
+  StandardAmounts,
+} from '../../core/common/standardPriceAmounts.js';
 import type { ValuesNotPutBack } from './putBackWithout.js';
 
 type Row = Record<string, unknown>;
-
-/** Why such a price keeps the amount of the org, in the command line's words. */
-const AT_THE_ORGS =
-  'it uses the standard price (UseStandardPrice), which the org holds at another amount, and ' +
-  'Salesforce takes no other';
 
 /** A record by its first fifteen characters, as `restoreDiff` keys it. */
 const keyOf = (row: Row): string => String(row.Id).slice(0, 15);
@@ -88,7 +87,7 @@ export class RestorePrices {
     }
     const kept = rows.filter((row) => taken.has(row));
     for (const row of kept) {
-      values.leave(objectApiName, row, [PRICE_AMOUNT], 'standardPrice', AT_THE_ORGS);
+      values.leave(objectApiName, row, [PRICE_AMOUNT], 'standardPrice', HELD_TO_THE_STANDARD_PRICE);
     }
     return kept.length;
   }

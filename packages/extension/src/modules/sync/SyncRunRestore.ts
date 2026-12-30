@@ -62,6 +62,7 @@ import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/For
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
 import { changedSinceRead, type ChangedSince, type ReadRecord } from './changedSinceRead.js';
 import { laterStands } from './keptLines.js';
+import { PricesGivenBack } from './pricesGivenBack.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
 import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
 import { byAPerson, type WrittenOverChanges } from './writtenOverChanges.js';
@@ -78,9 +79,16 @@ export interface BackupReader {
 
 /** What a restore of a run's records is given. */
 export interface SyncRestoreInput {
-  org: Pick<RemovalOrg, 'query' | 'update' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>;
+  org: Pick<RemovalOrg, 'query' | 'update' | 'serverTime'> &
+    Partial<Pick<RemovalOrg, 'userId' | 'describe'>>;
   /** What the run wrote over and a removal puts back now (`syncRestorePlan`). */
   plan: readonly SyncRunOverwritten[];
+  /**
+   * Whether the plan holds every record to give back, and not a part of an
+   * object's: a price held to its product's standard one is then given back
+   * but for an amount the org would refuse (`PricesGivenBack`).
+   */
+  wholePlan?: true;
   backups: BackupReader;
   /**
    * When the run last wrote, on this machine's clock (`SyncRunKept.lastWriteAt`):
@@ -991,17 +999,19 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         notReached: items.filter((item) => !outcomes.has(item) && !done.has(item)),
       };
     };
-    for (let at = 0; at < updates.length; at += RECORDS_PER_CALL) {
-      const items = updates
-        .slice(at, at + RECORDS_PER_CALL)
-        .map((record): Unsettled => ({ record, leftOut: [], given: false }));
+    const prices = new PricesGivenBack(org, input.wholePlan === true);
+    const calls = await prices.calls(objectApiName, updates, RECORDS_PER_CALL);
+    for (const [at, call] of calls.entries()) {
+      const items: Unsettled[] = [];
+      for (const given of await prices.settled(objectApiName, call)) {
+        const item: Unsettled = { ...given, given: false };
+        if (Object.keys(item.record).length > 1) items.push(item);
+        else settled(item, false);
+      }
       const sent = await sendAsRead(items, ({ record }) => record, true);
       for (const [item, answer] of sent.answers) answered(item, answer);
       if (sent.notReached.length > 0) {
-        stopped([
-          ...sent.notReached.map(({ record }) => record),
-          ...updates.slice(at + RECORDS_PER_CALL),
-        ]);
+        stopped([...sent.notReached.map(({ record }) => record), ...calls.slice(at + 1).flat()]);
         break;
       }
     }

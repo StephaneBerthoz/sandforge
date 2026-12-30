@@ -15600,6 +15600,7 @@
     },
     "valueNotTaken": "{{fields}}: el valor anterior ya no se acepta ({{why}}) — queda como lo escribió la ejecución",
     "valueNotTakenRewind": "{{fields}}: el valor del punto de control ya no se acepta ({{why}}) — queda como está",
+    "heldToTheStandardPrice": "usa el precio estándar, que en la org tiene otro importe, y Salesforce no acepta ningún otro",
     "encrypted": "{{fields}}: no conservados, cifrados — el usuario de la ejecución no tiene el permiso Ver datos cifrados y leyó enmascarados sus valores anteriores; quedan como los escribió la ejecución",
     "encryptedUnread": "{{fields}}: no conservados, cifrados — no se pudo leer si el usuario de la ejecución tiene el permiso Ver datos cifrados ({{why}}), y sus valores anteriores quizá eran máscaras; quedan como los escribió la ejecución",
     "valuesUnread": "No se pudieron leer los valores anteriores a la ejecución: {{why}}",

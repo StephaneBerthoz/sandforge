@@ -46,6 +46,11 @@ export const PRICE_AMOUNT = 'UnitPrice';
 /** Whether a price takes the amount of its product's standard one. */
 export const AT_THE_STANDARD_PRICE = 'UseStandardPrice';
 
+/** Why such a price keeps the amount the org holds it at, in the command line's words. */
+export const HELD_TO_THE_STANDARD_PRICE =
+  'it uses the standard price (UseStandardPrice), which the org holds at another amount, and ' +
+  'Salesforce takes no other';
+
 /** Prices named in one query by their id. */
 const PRICES_PER_QUERY = 200;
 

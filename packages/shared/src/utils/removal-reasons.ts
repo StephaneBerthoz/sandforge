@@ -346,6 +346,12 @@ const REASONS: readonly SaidReason[] = [
     'removalReasons.valueNotTakenRewind',
     "{{fields}}: the checkpoint's value is no longer taken ({{why}}) — left as it is",
   ],
+  // The reason of that one, of a price's amount.
+  [
+    'removalReasons.heldToTheStandardPrice',
+    'it uses the standard price (UseStandardPrice), which the org holds at another amount, and ' +
+      'Salesforce takes no other',
+  ],
   [
     'removalReasons.encrypted',
     "{{fields}}: not kept, encrypted — the run's user lacks View Encrypted Data, and read their " +

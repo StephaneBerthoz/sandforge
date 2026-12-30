@@ -15600,6 +15600,7 @@
     },
     "valueNotTaken": "{{fields}} : la valeur d'avant n'est plus acceptée ({{why}}) — laissé tel que l'exécution l'a écrit",
     "valueNotTakenRewind": "{{fields}} : la valeur du point de contrôle n'est plus acceptée ({{why}}) — laissé tel quel",
+    "heldToTheStandardPrice": "il utilise le prix standard, dont le montant est différent dans l'org, et Salesforce n'en accepte pas d'autre",
     "encrypted": "{{fields}} : pas gardés, chiffrés — l'utilisateur de l'exécution n'a pas « Afficher les données chiffrées » (View Encrypted Data) et a lu leurs valeurs d'avant masquées ; laissés tels que l'exécution les a écrits",
     "encryptedUnread": "{{fields}} : pas gardés, chiffrés — impossible de lire si l'utilisateur de l'exécution a « Afficher les données chiffrées » (View Encrypted Data) ({{why}}), et leurs valeurs d'avant étaient peut-être des masques ; laissés tels que l'exécution les a écrits",
     "valuesUnread": "Les valeurs d'avant l'exécution n'ont pas pu être lues : {{why}}",

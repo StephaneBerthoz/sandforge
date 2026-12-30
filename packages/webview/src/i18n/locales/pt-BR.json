@@ -15600,6 +15600,7 @@
     },
     "valueNotTaken": "{{fields}}: o valor anterior não é mais aceito ({{why}}) — fica como a execução o gravou",
     "valueNotTakenRewind": "{{fields}}: o valor do ponto de verificação não é mais aceito ({{why}}) — fica como está",
+    "heldToTheStandardPrice": "ele usa o preço padrão, que tem outro valor na org, e o Salesforce não aceita nenhum outro",
     "encrypted": "{{fields}}: não guardados, criptografados — o usuário da execução não tem “Ver dados criptografados” e leu mascarados os valores anteriores; ficam como a execução os gravou",
     "encryptedUnread": "{{fields}}: não guardados, criptografados — não foi possível ler se o usuário da execução tem “Ver dados criptografados” ({{why}}), e os valores anteriores talvez fossem máscaras; ficam como a execução os gravou",
     "valuesUnread": "Não foi possível ler os valores anteriores à execução: {{why}}",

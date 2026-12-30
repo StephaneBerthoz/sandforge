@@ -15600,6 +15600,7 @@
     },
     "valueNotTaken": "{{fields}}: Der frühere Wert wird nicht mehr angenommen ({{why}}) — bleibt, wie der Lauf ihn schrieb",
     "valueNotTakenRewind": "{{fields}}: Der Wert des Prüfpunkts wird nicht mehr angenommen ({{why}}) — bleibt, wie er ist",
+    "heldToTheStandardPrice": "er verwendet den Standardpreis, der in der Org einen anderen Betrag hat, und Salesforce nimmt keinen anderen an",
     "encrypted": "{{fields}}: nicht behalten, verschlüsselt — dem Benutzer des Laufs fehlt „Verschlüsselte Daten anzeigen“ (View Encrypted Data), er las die früheren Werte maskiert; bleiben, wie der Lauf sie schrieb",
     "encryptedUnread": "{{fields}}: nicht behalten, verschlüsselt — ob der Benutzer des Laufs „Verschlüsselte Daten anzeigen“ (View Encrypted Data) hat, konnte nicht gelesen werden ({{why}}), und die früheren Werte waren vielleicht Masken; bleiben, wie der Lauf sie schrieb",
     "valuesUnread": "Die Werte vor dem Lauf konnten nicht gelesen werden: {{why}}",

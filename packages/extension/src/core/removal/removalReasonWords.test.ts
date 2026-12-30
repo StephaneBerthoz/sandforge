@@ -13,6 +13,7 @@ import { fieldsLeftWords } from '../../modules/sync/SyncRunRestore.js';
 import { readUnansweredCalls } from '../../modules/sync/unansweredCalls.js';
 import { sentencesOf } from '../../test/sentencesOf.js';
 import { notSplitNote, smallerCallsNote, type SmallerCalls } from '../common/governorLimit.js';
+import { HELD_TO_THE_STANDARD_PRICE } from '../common/standardPriceAmounts.js';
 import { lockResendNote } from './deleteRecords.js';
 import { KEPT_IN_BIN_WORDS, NOT_UNDELETABLE_WORDS } from './recycleBin.js';
 
@@ -48,6 +49,7 @@ const [NOT_COUNTED] =
 
 /** The reasons a function writes, each with its key and what the page is given. */
 const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object]> = [
+  [HELD_TO_THE_STANDARD_PRICE, 'heldToTheStandardPrice', {}],
   [
     lockResendNote(['deleted', 'gone', 'refused', 'refused'])[0],
     'lockResent',

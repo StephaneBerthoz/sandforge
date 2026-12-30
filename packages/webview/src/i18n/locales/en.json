@@ -15600,6 +15600,7 @@
     },
     "valueNotTaken": "{{fields}}: the value from before is no longer taken ({{why}}) — left as the run wrote it",
     "valueNotTakenRewind": "{{fields}}: the checkpoint's value is no longer taken ({{why}}) — left as it is",
+    "heldToTheStandardPrice": "it uses the standard price, which the org holds at another amount, and Salesforce takes no other",
     "encrypted": "{{fields}}: not kept, encrypted — the run's user lacks View Encrypted Data, and read their values from before masked; left as the run wrote them",
     "encryptedUnread": "{{fields}}: not kept, encrypted — whether the run's user has View Encrypted Data could not be read ({{why}}), and their values from before may have been masks; left as the run wrote them",
     "valuesUnread": "The values from before the run could not be read: {{why}}",

@@ -631,6 +631,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             restored = await restoreOverwrites({
               org: told.org,
               plan: back,
+              wholePlan: true,
               backups,
               ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
               ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
