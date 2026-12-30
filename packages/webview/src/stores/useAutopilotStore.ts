@@ -119,8 +119,6 @@ export interface AutopilotRunUnderWay {
   sentAt: number;
   /** When it announced its first object, its checks and questions behind it; absent before. */
   startedAt?: number;
-  /** The objects its stop cut short or came before, drawn as skipped; absent before a stop. */
-  cutShort?: readonly string[];
 }
 
 /** Default live stats values */

@@ -230,6 +230,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     status: AutopilotNodeRunStatus;
     /** The node's wave, 0-based. */
     wave: number;
+    /** Set once the run was asked to stop: the call under way ends, and no wave begins after it. */
+    stopAsked?: true;
     /** Records written. */
     recordCount?: number;
     /** Records refused. */

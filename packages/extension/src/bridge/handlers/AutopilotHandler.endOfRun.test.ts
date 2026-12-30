@@ -146,6 +146,7 @@ type NodeProgress = {
   refusals?: Array<{ statusCode: string; count: number }>;
   elapsedMs?: number;
   mayHaveWritten?: true;
+  stopAsked?: true;
 };
 
 describe('AutopilotHandler — the status each node of a run ends on', () => {
@@ -529,6 +530,44 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
     expect(settled['Account']).toMatchObject({ status: 'completed', recordCount: 1 });
     expect(settled['Contact']).toMatchObject({ status: 'stopped', recordCount: 1, notSent: 1 });
     expect(settled['Lead']).toMatchObject({ status: 'stopped', recordCount: 0, notSent: 2 });
+  });
+
+  it('says of each object settled after the stop that it was asked, the one whose call was on its way included', async () => {
+    const rows = {
+      Account: [{ Id: 'acc1', Name: 'Acme' }],
+      Contact: [{ Id: 'con1', LastName: 'Doe', AccountId: 'acc1' }],
+    };
+    const registry = new BackgroundOperationRegistry();
+    handler.setRegistry(registry);
+    const { running, result } = await startRun({
+      id: 'exec-call',
+      plan: planOf(['Account'], ['Contact']),
+      rows,
+      edges: [lookup('Account', 'Contact', 'AccountId')],
+      batchSize: 1,
+      query: async (...read) => sourceOf(rows)(...read),
+      insert: (objectApiName, records) => {
+        // Asked while the target holds the accounts' call: it ends, written.
+        registry.abort('exec-call');
+        return records.map((_, i) => ({ id: `${objectApiName}T${i}`, success: true, errors: [] }));
+      },
+    });
+    await running;
+
+    expect(result()).toMatchObject({ stopped: true, totalSuccess: 1, stoppedObjects: ['Contact'] });
+    const postToWebview = deps.broker.postToWebview as Mock<(message: BaseMessage) => void>;
+    const said = postToWebview.mock.calls.flatMap(([message]) => {
+      if (message.type !== 'autopilot:node-progress') return [];
+      const { payload } = message as BaseMessage & { payload: NodeProgress };
+      return [[payload.objectName, payload.status, payload.stopAsked ?? false]];
+    });
+    expect(said).toEqual([
+      ['Account', 'processing', false],
+      ['Contact', 'processing', false],
+      ['Account', 'completed', true],
+      ['Account', 'completed', true],
+      ['Contact', 'stopped', true],
+    ]);
   });
 
   it('tells the page the orders it activated short of a product the target refused', async () => {

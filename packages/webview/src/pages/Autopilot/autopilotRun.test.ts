@@ -172,6 +172,21 @@ describe('the progress of an Autopilot run', () => {
     expect(currentWave()).toBe(1);
   });
 
+  it('stays at the wave whose last call was on its way when the stop was asked, once that call has ended it', () => {
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    expect(currentWave()).toBe(1);
+
+    // Asked during the call of the campaigns, which ends and settles the wave.
+    progress('Campaign', 'completed', 0, { recordCount: 1, stopAsked: true });
+    expect(currentWave()).toBe(1);
+
+    // The end of the run settles each again, and the contacts it never sent.
+    progress('Account', 'completed', 0, { recordCount: 4, stopAsked: true });
+    progress('Campaign', 'completed', 0, { recordCount: 1, stopAsked: true });
+    progress('Contact', 'stopped', 1, { recordCount: 0, notSent: 3, stopAsked: true });
+    expect(currentWave()).toBe(1);
+  });
+
   it('is done with an object the user skipped, and not with one the stop cut short', () => {
     announceFiveWaves();
     progress('Account', 'completed', 0, { recordCount: 4 });

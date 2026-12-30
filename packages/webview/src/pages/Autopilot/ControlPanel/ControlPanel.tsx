@@ -196,8 +196,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
    * Stop the run. The run had pause and skip and no way to end it: a run
    * started on the wrong objects wrote wave after wave until it was done.
    * `execution:abort` reaches the run through the registry, as Live
-   * Operations' Cancel does; the batch in flight is answered, and nothing is
-   * written after it.
+   * Operations' Cancel does; the batch in flight is answered, and none is
+   * sent after it.
    */
   const handleStop = (): void => {
     if (!runOperationId) return;

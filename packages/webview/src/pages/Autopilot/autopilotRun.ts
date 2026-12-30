@@ -130,14 +130,11 @@ const SETTLED: ReadonlySet<AutopilotNodeStatus> = new Set(['completed', 'failed'
  * not done with, and the last once it is done with them all. A message says
  * its own object's wave, counted from 0: shown as it came, the first wave read
  * "0 / 2", and a run of two waves ended on "1 / 2".
- *
- * An object a stop cut short is drawn as skipped, and the run is not done with
- * it: taken for one, a run stopped in its first wave of five ended on "5 / 5".
  */
 function waveUnderWay(): number {
-  const { plan, graph, run } = useAutopilotStore.getState();
+  const { plan, graph } = useAutopilotStore.getState();
   const waves = plan?.waves ?? [];
-  const left = new Set<string>(run?.cutShort);
+  const left = new Set<string>();
   for (const node of graph?.nodes ?? []) {
     if (!SETTLED.has(node.status)) left.add(node.objectApiName);
   }
@@ -146,16 +143,13 @@ function waveUnderWay(): number {
 }
 
 /**
- * Keep that the stop cut an object short, or came before it. One the run was
- * done with already is not: the emails that wait for their task are said
- * stopped once their own wave is written.
+ * Whether the run had been asked to stop when it said this: no wave begins
+ * after it. The call on its way ends, and may settle the last object of its
+ * wave: the next wave, taken for the one under way, was said until the end of
+ * a run that never began it.
  */
-function noteCutShort(objectName: string): void {
-  const { graph, run, setRun } = useAutopilotStore.getState();
-  const node = graph?.nodes.find(({ objectApiName }) => objectApiName === objectName);
-  if (!run || !node || SETTLED.has(node.status)) return;
-  setRun({ ...run, cutShort: [...(run.cutShort ?? []), objectName] });
-}
+const saidAfterTheStop = ({ payload }: AutopilotNodeProgress): boolean =>
+  payload.stopAsked === true || payload.status === 'stopped';
 
 /** Where a node of the run got to, on the graph and in the run's figures. */
 export function applyNodeProgress(msg: AutopilotNodeProgress): void {
@@ -165,7 +159,6 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
   if (store.run && store.run.startedAt === undefined) {
     store.setRun({ ...store.run, startedAt: Date.now() });
   }
-  if (msg.payload.status === 'stopped') noteCutShort(msg.payload.objectName);
   store.updateNodeStatus(msg.payload.objectName, mappedStatus);
   // When the node settled, as the host stamped the message: what the
   // compliance report's timeline says, and nothing else.
@@ -225,7 +218,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     0,
   );
   store.updateLiveStats({
-    currentWave: waveUnderWay(),
+    ...(saidAfterTheStop(msg) ? {} : { currentWave: waveUnderWay() }),
     recordsProcessed,
     ...(msg.payload.apiCallsUsed !== undefined
       ? { apiCallsUsed: store.liveStats.apiCallsUsed + msg.payload.apiCallsUsed }

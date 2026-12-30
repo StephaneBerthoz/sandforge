@@ -317,7 +317,8 @@ describe('ControlPanel', () => {
       render(<ControlPanel runOperationId="exec-1" notWritten={['Contact', 'Case']} />);
 
       expect(screen.getByTestId('control-stopped').textContent).toBe(
-        'Run stopped: nothing was written after the stop. Not written, or not whole: Contact, Case.',
+        'Run stopped: no other record was sent after the stop, and any call already on its way ran to its end. ' +
+          'Not written, or not whole: Contact, Case.',
       );
     });
 

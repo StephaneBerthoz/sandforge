@@ -1766,6 +1766,18 @@ export class AutopilotHandler implements DomainHandler {
         }
       }
 
+      /** What an object settled on, and whether the run was asked to stop by then, wherever from. */
+      const settledOn = (
+        name: string,
+        status: AutopilotNodeRunStatus,
+        wave: number,
+        extra: Partial<AutopilotNodeProgress['payload']>,
+      ): void =>
+        this.sendNodeProgress(msg, name, status, wave, {
+          ...extra,
+          ...(abortController.signal.aborted ? { stopAsked: true } : {}),
+        });
+
       /*
        * Forward each node as it settles, while the run is still going.
        *
@@ -1879,7 +1891,7 @@ export class AutopilotHandler implements DomainHandler {
             name,
           );
           if (event.type === 'node-completed') {
-            this.sendNodeProgress(msg, name, 'completed', waveOf.get(name) ?? 0, {
+            settledOn(name, 'completed', waveOf.get(name) ?? 0, {
               recordCount: event.successCount,
               failureCount: event.failureCount,
               linkedCount: event.linkedCount,
@@ -1888,7 +1900,7 @@ export class AutopilotHandler implements DomainHandler {
               ...took,
             });
           } else {
-            this.sendNodeProgress(msg, name, 'failed', waveOf.get(name) ?? 0, {
+            settledOn(name, 'failed', waveOf.get(name) ?? 0, {
               // The records written before it failed are real work, and the
               // reconciliation loop below reports none of them.
               recordCount: event.partialSuccessCount,
@@ -2023,13 +2035,13 @@ export class AutopilotHandler implements DomainHandler {
             ...(lookups ? { lookupsFilled: lookups.filled, lookupRefusals: lookups.refusals } : {}),
           };
           if (completedSet.has(name)) {
-            this.sendNodeProgress(msg, name, 'completed', wave.order, {
+            settledOn(name, 'completed', wave.order, {
               recordCount: scanResult.recordCounts.get(name) ?? 0,
               failureCount: 0,
               ...settled,
             });
           } else if (failedSet.has(name)) {
-            this.sendNodeProgress(msg, name, 'failed', wave.order, {
+            settledOn(name, 'failed', wave.order, {
               ...settled,
               // The Salesforce message is the only actionable part; the generic
               // line is a fallback for a failure the executor could not
@@ -2048,7 +2060,7 @@ export class AutopilotHandler implements DomainHandler {
               skipped: 'counted',
               ...(notSent > 0 ? { notSent } : {}),
             });
-            this.sendNodeProgress(msg, name, 'skipped', wave.order, {
+            settledOn(name, 'skipped', wave.order, {
               recordCount: 0,
               failureCount: 0,
               ...(notSent > 0 ? { notSent } : {}),
@@ -2065,7 +2077,7 @@ export class AutopilotHandler implements DomainHandler {
               failed: outcome?.failed ?? 0,
               ...(notSent > 0 ? { notSent } : {}),
             });
-            this.sendNodeProgress(msg, name, 'stopped', wave.order, {
+            settledOn(name, 'stopped', wave.order, {
               ...settled,
               recordCount: outcome?.written ?? 0,
               failureCount: outcome?.failed ?? 0,
