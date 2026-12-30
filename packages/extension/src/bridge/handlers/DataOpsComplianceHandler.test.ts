@@ -1243,6 +1243,36 @@ describe('DataOpsComplianceHandler', () => {
     });
   });
 
+  it('leaves a contact someone edited while the erasure waited for its answer, and says so', async () => {
+    janeWithATask();
+    const { requestId } = await searchJane();
+    const answers = org.query.getMockImplementation()!;
+    org.query.mockImplementation(async (soql) =>
+      soql.startsWith('SELECT Id, LastModifiedDate, LastModifiedById FROM Contact WHERE Id IN')
+        ? {
+            totalSize: 1,
+            records: [
+              {
+                Id: janeRecord.Id,
+                LastModifiedDate: new Date().toISOString(),
+                LastModifiedById: '005000000000002AAA',
+              },
+            ],
+          }
+        : answers(soql),
+    );
+
+    await eraseJane(requestId, false);
+
+    expect(org.destroy).not.toHaveBeenCalled();
+    expect(answer<{ outcome: unknown }>('dataops:dsr:erase:response').outcome).toMatchObject({
+      status: 'failure',
+      done: 0,
+      failed: 1,
+      errors: [{ message: expect.stringContaining('Someone changed this record in the org') }],
+    });
+  });
+
   it('leaves the call of an erasure no answer came of noted, which a rewind of the org waits for', async () => {
     janeWithATask();
     const { requestId } = await searchJane();

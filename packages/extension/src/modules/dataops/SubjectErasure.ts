@@ -11,7 +11,7 @@ import type { ObjectFieldDefinitions, ToolingRead } from '../../core/precheck/fi
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
 import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
-import { leftAsChanged } from '../../core/common/changedSinceSent.js';
+import { leftWithWhatItHangsFrom } from '../../core/common/changedSinceSent.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { KeptAbove, type AboveOrg } from '../../core/removal/keptAbove.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
@@ -337,7 +337,9 @@ async function deletedUnlessAbove(
   const changed: string[] = [];
   const counts = await deleteRecords(conn, objectApiName, going, signal, (sent, rows) => {
     for (const [at, id] of sent.entries()) {
-      if (leftAsChanged((rows[at] as { errors?: unknown } | undefined)?.errors)) changed.push(id);
+      if (leftWithWhatItHangsFrom((rows[at] as { errors?: unknown } | undefined)?.errors)) {
+        changed.push(id);
+      }
     }
   });
   if (changed.length > 0) await above.leave(objectApiName, changed);

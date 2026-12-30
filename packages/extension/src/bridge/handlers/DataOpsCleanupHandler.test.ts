@@ -70,8 +70,13 @@ const accountDescribe = {
 };
 
 const stale = ['001000000000001AAA', '001000000000002AAA'];
+/** The user the cleanup runs as, and someone who works in the org beside. */
+const USER = '005000000000001AAA';
+const COLLEAGUE = '005000000000002AAA';
 
 function accountOrg() {
+  /** Who edits the first account once the recommendation has read it. */
+  const edited: { by?: string } = {};
   const destroy = vi.fn(async (ids: string[]) => ids.map((id) => ({ success: true, id })));
   const query = vi.fn(async (soql: string) => {
     if (soql === 'SELECT COUNT() FROM Account') return { totalSize: 10, records: [] };
@@ -80,6 +85,19 @@ function accountOrg() {
     }
     if (soql.startsWith('SELECT COUNT() FROM Contact')) return { totalSize: 5, records: [] };
     if (soql.includes('GROUP BY Name')) return { totalSize: 0, records: [] };
+    // Read again right before their delete.
+    if (soql.startsWith('SELECT Id, LastModifiedDate, LastModifiedById FROM Account WHERE Id IN')) {
+      const records = stale.map((Id, at) => ({
+        Id,
+        ...(at === 0 && edited.by !== undefined
+          ? { LastModifiedDate: new Date().toISOString(), LastModifiedById: edited.by }
+          : { LastModifiedDate: '2020-01-01T08:00:00.000+0000', LastModifiedById: USER }),
+      }));
+      return { totalSize: 2, records };
+    }
+    if (soql.startsWith('SELECT Id, UserType FROM User')) {
+      return { totalSize: 1, records: [{ Id: COLLEAGUE, UserType: 'Standard' }] };
+    }
     if (soql.startsWith('SELECT Id FROM Account')) {
       return { totalSize: 2, records: stale.map((Id) => ({ Id })) };
     }
@@ -111,9 +129,14 @@ function accountOrg() {
       query,
       limitInfo: {},
       sobject: vi.fn(() => ({ destroy })),
+      soap: {
+        getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
+        getUserInfo: async () => ({ userId: USER }),
+      },
     },
     query,
     destroy,
+    edited,
   };
 }
 
@@ -225,6 +248,23 @@ describe('DataOpsCleanupHandler', () => {
       outcome: 'success',
       guard: 'allowed',
       objects: [{ objectApiName: 'Account', deleted: 2 }],
+    });
+  });
+
+  it('leaves a record someone edited since the recommendation was read, and says so', async () => {
+    org.edited.by = COLLEAGUE;
+
+    await handler.handle(deleteStale(false));
+
+    expect(org.destroy).toHaveBeenCalledTimes(1);
+    expect(org.destroy).toHaveBeenCalledWith([stale[1]]);
+    expect(answer('dataops:cleanup:delete:response')).toMatchObject({
+      outcome: {
+        status: 'partial',
+        done: 1,
+        failed: 1,
+        errors: [{ message: expect.stringContaining('Someone changed this record in the org') }],
+      },
     });
   });
 

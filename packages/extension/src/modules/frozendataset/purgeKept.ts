@@ -8,7 +8,7 @@
  * not sent again, and what it hangs from stays (`keptAbove.ts`).
  */
 
-import { leftAsChanged } from '../../core/common/changedSinceSent.js';
+import { leftWithWhatItHangsFrom } from '../../core/common/changedSinceSent.js';
 import { KeptAbove } from '../../core/removal/keptAbove.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { PurgeReport, TargetOrgAccess } from './loadTypes.js';
@@ -59,7 +59,7 @@ export class PurgeKept {
     ids: readonly string[],
     outcomes: readonly OperationOutcome[],
   ): Promise<void> {
-    const left = ids.filter((_, at) => leftAsChanged(outcomes[at]?.errors));
+    const left = ids.filter((_, at) => leftWithWhatItHangsFrom(outcomes[at]?.errors));
     for (const id of left) this.changed.add(id);
     if (left.length > 0) await this.above.leave(objectApiName, left);
   }

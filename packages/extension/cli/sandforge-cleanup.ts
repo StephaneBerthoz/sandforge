@@ -74,9 +74,10 @@ import {
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
 import { isArticleVersionObject } from '../src/core/common/articleReads.js';
-import { CHANGED_SINCE_SENT } from '../src/core/common/changedSinceSent.js';
+import { leftWithWhatItHangsFrom } from '../src/core/common/changedSinceSent.js';
 import { refusalWords } from '../src/core/common/refusalWords.js';
 import { KeptAbove } from '../src/core/removal/keptAbove.js';
+import { unlessChanged, whenAndWho } from '../src/core/removal/unlessChanged.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { auditCleanupRun } from './cleanupAudit.js';
@@ -421,16 +422,6 @@ type DeleteAnswer = {
   errors?: Array<{ statusCode?: string; message?: string } | string>;
 };
 
-/** Whether the record stays as someone changed it between two sends of its delete. */
-function leftAsChanged({ success, errors }: DeleteAnswer): boolean {
-  return (
-    !success &&
-    (errors ?? []).some(
-      (error) => typeof error !== 'string' && error.statusCode === CHANGED_SINCE_SENT,
-    )
-  );
-}
-
 /** What the target said of a record it refused to delete: its answers come in the order sent. */
 function refusedRecord(id: string, answer: DeleteAnswer): RefusedRecord {
   const error = answer.errors?.[0];
@@ -673,6 +664,21 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     describe: (objectName) => conn.describe(objectName),
     describeGlobal: () => conn.describeGlobal(),
   });
+  // Read, then asked about, then deleted object after object: what someone
+  // changed meanwhile went with the rest. Each delete reads its records again.
+  const looked = unlessChanged(
+    {
+      query: async (soql: string) => conn.query(soql),
+      destroy: (objectName: string, ids: string[]): Promise<unknown> => {
+        const send = (): Promise<unknown> => conn.sobject(objectName).destroy(ids);
+        const call = { doing: 'delete', objectApiName: objectName, rows: ids.length } as const;
+        return callsOut ? callsOut.through(call, send) : send();
+      },
+      ...whenAndWho(conn),
+      userId: async () => userId,
+    },
+    { from: t0 },
+  );
   try {
     for (const outcome of objects) {
       const objectName = outcome.objectApiName;
@@ -734,9 +740,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         if (part.length === 0) continue;
       }
       try {
-        const send = (): Promise<unknown> => conn.sobject(objectName).destroy(part);
-        const call = { doing: 'delete', objectApiName: objectName, rows: part.length } as const;
-        const answer = await (callsOut ? callsOut.through(call, send) : send());
+        const answer = await looked.destroy(objectName, part);
         const answers = (Array.isArray(answer) ? answer : [answer]) as DeleteAnswer[];
         answers.forEach((each, i) => {
           if (each.success) outcome.deleted++;
@@ -744,7 +748,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         });
         await above.leave(
           objectName,
-          part.filter((_, index) => answers[index] && leftAsChanged(answers[index])),
+          part.filter((_, index) => leftWithWhatItHangsFrom(answers[index]?.errors)),
         );
       } catch (err: unknown) {
         // The object's delete ends there: the next call would most likely

@@ -26,7 +26,7 @@
  * in the run's file with what the run deleted, for its removal to make again.
  */
 
-import { leftAsChanged } from '../../core/common/changedSinceSent.js';
+import { leftAsChanged, leftWithWhatItHangsFrom } from '../../core/common/changedSinceSent.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting } from '../../core/common/governorLimit.js';
@@ -509,7 +509,7 @@ export class DeletionsCarried {
       const { outcomes, notes } = await this.deps.write(objectApiName, ids);
       this.settle(objectApiName, sent, outcomes, taken);
       this.say(objectApiName, ...notes);
-      const changed = ids.filter((_, at) => leftAsChanged(outcomes[at]?.errors));
+      const changed = ids.filter((_, at) => leftWithWhatItHangsFrom(outcomes[at]?.errors));
       if (changed.length > 0) await this.above.leave(objectApiName, changed);
     } catch (err: unknown) {
       if (err instanceof WriteCancelledError) {

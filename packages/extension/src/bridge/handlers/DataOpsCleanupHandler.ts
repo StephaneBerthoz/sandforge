@@ -13,6 +13,7 @@ import {
   validatePayload,
 } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { unlessChanged, whenAndWho } from '../../core/removal/unlessChanged.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { resolveRecommendation, scanCleanup } from '../../modules/dataops/CleanupScanner.js';
 import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
@@ -263,6 +264,7 @@ export class DataOpsCleanupHandler implements DomainHandler {
     const { orgId, recommendation, dryRun } = parsed;
     try {
       const session = await this.session(orgId, 'dataops:cleanup:delete');
+      const readFrom = Date.now();
       const resolved = await resolveRecommendation(
         session,
         parsed.objectApiName,
@@ -389,7 +391,10 @@ export class DataOpsCleanupHandler implements DomainHandler {
               runId: msg.id,
               orgId: async () => runOrgIdOf(orgId, this.deps.orgManager),
             });
-            const counts = await deleteRecords(noted, object.name, ids, signal);
+            // Read, then asked about, then deleted: what someone changed
+            // meanwhile stays.
+            const looked = unlessChanged({ ...noted, ...whenAndWho(conn) }, { from: readFrom });
+            const counts = await deleteRecords(looked, object.name, ids, signal);
             onObject(object.name, counts);
             return [{ objectApiName: object.name, counts }];
           },

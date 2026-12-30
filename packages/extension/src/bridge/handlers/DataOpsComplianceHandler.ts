@@ -47,6 +47,7 @@ import {
   validatePayload,
 } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { unlessChanged, whenAndWho } from '../../core/removal/unlessChanged.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
@@ -552,6 +553,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
       }
 
       const { session, tooling } = await this.reads(orgId, 'dataops:dsr:erase');
+      const readFrom = Date.now();
       const prepared = await prepareErasure(session, this.detector, mode, parsed.records, tooling);
       const plan = prepared.map((p) => p.plan);
       // What the erasure writes itself — not what the org deletes along with
@@ -801,11 +803,14 @@ export class DataOpsComplianceHandler implements DomainHandler {
           origin: 'dataops:dsr:erase',
           run: async (onObject, signal) => {
             await keptOfErasure({ kind: 'erasing', objects: actingObjects, run: erasure });
+            const told = tellingWhatItSends(
+              historyWrittenSession(writing, purge ? [purge, elsewhere] : [elsewhere]),
+              sent,
+            );
             const done = await runErasure(
-              tellingWhatItSends(
-                historyWrittenSession(writing, purge ? [purge, elsewhere] : [elsewhere]),
-                sent,
-              ),
+              // Read, then asked about, then deleted: what someone changed
+              // meanwhile stays, and what it hangs from.
+              unlessChanged({ ...told, ...whenAndWho(conn) }, { from: readFrom }),
               engine,
               prepared,
               onObject,

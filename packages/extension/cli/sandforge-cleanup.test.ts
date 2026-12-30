@@ -842,6 +842,109 @@ describe('sandforge-cleanup', () => {
       ).toEqual(['failure', 'success']);
     });
 
+    describe('a record someone changes once the cleanup found it', () => {
+      const USER = '005000000000001AAA';
+      const COLLEAGUE = '005000000000002AAA';
+      const ACCOUNT = '001000000000001AAA';
+      const OTHER_ACCOUNT = '001000000000002AAA';
+      const CONTACT = '003000000000001AAA';
+      const OTHER_CONTACT = '003000000000002AAA';
+
+      /** An org that deletes an account with its contacts, whose first contact `by` edits as the accounts are found. */
+      function editedBy(by: string): TiedTargetOrg {
+        const target = tiedTargetOrg(USER);
+        const made = new Date(Date.now() - 60 * 60_000).toISOString();
+        const row = (Id: string, more: Record<string, unknown> = {}) => ({
+          Id,
+          CreatedById: USER,
+          CreatedDate: made,
+          LastModifiedDate: made,
+          LastModifiedById: USER,
+          ...more,
+        });
+        target.shape('Organization', { fields: ['Id', 'IsSandbox', 'OrganizationType'] });
+        target.shape('User', { fields: ['Id', 'Username', 'UserType'] });
+        target.shape('Account', {
+          children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+        });
+        target.shape('Contact', { references: { AccountId: ['Account'] } });
+        target.add('Organization', { Id: '00D000000000001AAA', IsSandbox: true });
+        target.add(
+          'User',
+          { Id: USER, Username: 'user@example.com', UserType: 'Standard' },
+          { Id: COLLEAGUE, Username: 'colleague@example.com', UserType: 'Standard' },
+        );
+        target.add('Account', row(ACCOUNT), row(OTHER_ACCOUNT));
+        target.add(
+          'Contact',
+          row(CONTACT, { AccountId: ACCOUNT }),
+          row(OTHER_CONTACT, { AccountId: OTHER_ACCOUNT }),
+        );
+        // The delete of a contact dates its account anew, as the user it ran as.
+        target.hooks.onDestroy = (object, { AccountId }) => {
+          if (object !== 'Contact') return;
+          const at = new Date().toISOString();
+          Object.assign(target.row('Account', String(AccountId)) ?? {}, {
+            LastModifiedDate: at,
+            LastModifiedById: USER,
+          });
+        };
+        vi.mocked(loadOrg).mockResolvedValue({
+          alias: 'TGT',
+          username: 'user@example.com',
+          instanceUrl: 'https://tgt.example.com',
+          accessToken: 'token',
+        });
+        const { query } = target.conn;
+        vi.mocked(makeConn).mockReturnValue({
+          ...target.conn,
+          query: async (soql: string) => {
+            if (soql.includes(' FROM Account WHERE CreatedDate ')) {
+              const at = new Date().toISOString();
+              Object.assign(target.row('Contact', CONTACT) ?? {}, {
+                LastModifiedDate: at,
+                LastModifiedById: by,
+              });
+            }
+            return query(soql);
+          },
+        } as unknown as Connection);
+        return target;
+      }
+
+      it('is left, with the account it hangs from, said so, and exits 3', async () => {
+        const target = editedBy(COLLEAGUE);
+
+        await run(argv('--since', '2026-11-01', '--json'));
+
+        expect(process.exitCode).toBe(3);
+        process.exitCode = undefined;
+        expect(target.ids('Contact')).toEqual([CONTACT]);
+        expect(target.ids('Account')).toEqual([ACCOUNT]);
+        const answer = JSON.parse(stdout) as { objects: CleanupObject[] };
+        expect(answer).toMatchObject({ found: 4, deleted: 2, failed: 1, kept: 1 });
+        expect(
+          answer.objects.find(({ objectApiName }) => objectApiName === 'Contact'),
+        ).toMatchObject({
+          deleted: 1,
+          failed: 1,
+          reasons: [
+            expect.stringMatching(/^Someone changed this record in the org after it was read/),
+          ],
+        });
+      });
+
+      it('goes when the user the cleanup runs as dated it so, which nothing tells from its own deletes', async () => {
+        const target = editedBy(USER);
+
+        await run(argv('--since', '2026-11-01', '--json'));
+
+        expect(process.exitCode ?? 0).toBe(0);
+        process.exitCode = undefined;
+        expect([...target.ids('Contact'), ...target.ids('Account')]).toEqual([]);
+      });
+    });
+
     describe('a record someone changed as its delete waited to go again', () => {
       const USER = '005000000000001AAA';
       const ACCOUNT = '001000000000001AAA';
@@ -1040,6 +1143,10 @@ describe('sandforge-cleanup', () => {
       });
       for (const Id of ACCOUNTS) target.add('Account', { Id });
       target.add('Entitlement', { Id: ENTITLEMENT, AccountId: ACCOUNTS[0] });
+      // Made an hour before the cleanup reads them: nobody has changed them since.
+      const made = new Date(Date.now() - 60 * 60_000).toISOString();
+      for (const Id of ACCOUNTS) target.touch('Account', Id, made);
+      target.touch('Entitlement', ENTITLEMENT, made);
       const conn = {
         query: async (soql: string) => {
           if (soql.includes(' FROM User ')) return { records: [{ Id: '005000000000001AAA' }] };
