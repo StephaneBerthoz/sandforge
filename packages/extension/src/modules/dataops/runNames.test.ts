@@ -766,6 +766,9 @@ describe('RunNames, two names in a row', () => {
     ['Waters, Marie Martin', 'Waters, Robin Hartley'],
     ['Pierre Waters\nMarie Martin', 'Alex Ashfield\nRobin Hartley'],
     ['MARTIN Marie\nPaul Martin', 'Hartley Robin\nCasey Hartley'],
+    // The full name of someone else right after a last name with its title.
+    ['Mme Waters Paul Martin', 'Mme Ashfield Casey Hartley'],
+    ['Mme Waters\u00a0MARTIN Paul', 'Mme Ashfield\u00a0Hartley Casey'],
   ])(
     'replaces what is said again right after a name, and the name a line says: %j',
     (text, out) => {
@@ -780,6 +783,8 @@ describe('RunNames, two names in a row', () => {
     ['WATERS PIERRE-MARIE', 'WATERS PIERRE-MARIE'],
     ['Waters, Marie', 'Ashfield, Robin'],
     ['Waters\nMarie', 'Ashfield\nRobin'],
+    ['Mme Waters Tor', 'Mme Ashfield [REDACTED]'],
+    ['Mme Waters Paul', 'Mme Ashfield [REDACTED]'],
   ])('leaves a word that says something else after a name: %j', (text, out) => {
     expect(read(people(), text)).toBe(out);
   });

@@ -1197,8 +1197,7 @@ export class RunNames {
     start: number,
     everyForm: boolean,
   ): boolean {
-    let at = next;
-    while (at < read.count && read.starts[at] < start) at++;
+    const at = read.pastOf(next, start);
     return (
       read.starts[at] === start &&
       held.some((names) => names.matchAt(names.everywhere, read, at, about, { everyForm }))
