@@ -637,6 +637,35 @@ describe('AnonymizePanel', () => {
       expect(screen.queryByTestId('anonymize-values-ahead')).toBeNull();
     });
 
+    it('says, before Apply and in its confirmation, the emails no one may change and that it will be refused for them', () => {
+      const emails = {
+        objectApiName: 'EmailMessage',
+        count: 0,
+        neverChanged: 2,
+        backedUp: 0,
+        truncated: false,
+      };
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{
+            ...coverage,
+            objects: [emails],
+            nothingToChange: { code: 'RECORDS_NEVER_CHANGED', message: 'Nothing was masked.' },
+          }}
+          onApply={vi.fn()}
+        />,
+      );
+      const said = 'There is nothing else to mask: Apply will be refused';
+      expect(screen.getByTestId('anonymize-never-changed').textContent).toContain(said);
+
+      fireEvent.click(screen.getByTestId('apply-btn'));
+      expect(screen.getByTestId('confirm-never-changed').textContent).toContain(said);
+      expect(screen.getByTestId('confirm-never-changed').textContent).toContain('2 EmailMessage');
+    });
+
     it('sets, before Apply, each object’s rows in the org against those the latest backup holds', () => {
       render(
         <AnonymizePanel

@@ -3944,6 +3944,7 @@
       "sampled_other": "{{formatted}} registros en la muestra",
       "sampleRefused": "La org rechazó la muestra, así que lo listado sale solo de los nombres y tipos de los campos: {{message}}",
       "none": "Ningún campo de este objeto contiene datos personales, ni por su nombre, ni por su tipo, ni por los valores de la muestra.",
+      "neverChanged": "Salesforce no permite a nadie modificar un correo enviado o recibido: una regla sobre estos campos enmascara solo los borradores. Los demás conservan lo que contienen hasta que se eliminen, en la pestaña {{tab}}, o hasta que se vuelva a hacer la copia, anonimizada.",
       "field": "Campo",
       "holdsColumn": "Contiene",
       "foundFrom": "Detectado por",
@@ -4327,13 +4328,18 @@
       "pastBound": "antes se alcanzó el límite de solicitudes",
       "together": "La plantilla {{name}} enmascara {{objects}} en la misma ejecución que las personas que nombran, y encuentra esos nombres en sus textos.",
       "togetherAfter": "La plantilla {{name}} enmascara {{objects}} en la misma ejecución que las personas que nombran, y encuentra esos nombres en sus textos. Las personas que esta ejecución enmascaró ya tienen otro nombre: restaure primero los valores que conservó o los nombres quedarán en esos textos.",
-      "emails": "Salesforce no permite a nadie modificar un correo enviado o recibido: elimine esos correos (EmailMessage, en la pestaña {{tab}}) o vuelva a hacer la copia, anonimizada.",
+      "emails": "Salesforce no permite a nadie modificar un correo enviado o recibido: elimine los correos de la org, todos (EmailMessage, en la pestaña {{tab}}), o vuelva a hacer la copia, anonimizada.",
       "found": {
         "none": "Ningún registro de otro objeto está vinculado a ellos.",
         "title": "Vinculados a ellos y no enmascarados por esta ejecución:",
         "object": "{{object}}: {{read}} leídos, {{holding}} aún contienen un nombre, una dirección o un número que el enmascaramiento quitó.",
         "unread": "{{object}}: no leídos hasta el final ({{why}}), así que puede haber más."
       }
+    },
+    "neverChanged": {
+      "counted": "No enmascarados: {{counts}}, que Salesforce no permite a nadie modificar y que conservan lo que contienen.",
+      "others": "De {{objects}}, la org respondió que nadie puede modificar estos registros: elimine los registros del objeto, todos, en la pestaña {{tab}}, o vuelva a hacer la copia, anonimizada.",
+      "nothing": "No hay nada más que enmascarar: Aplicar se rechazará y no enmascarará nada."
     },
     "history": {
       "title": "Historial de campos",

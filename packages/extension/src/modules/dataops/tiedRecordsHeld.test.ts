@@ -187,6 +187,30 @@ describe('readTied', () => {
     expect(org.asked.some((soql) => / FROM Task /.test(soql))).toBe(false);
   });
 
+  it('reads the emails sent or received beside the drafts a masking of the emails wrote alone', async () => {
+    const org = orgOf({
+      EmailMessage: [
+        { Id: '02s1', ActivityId: null, ToAddress: 'jeanne@corp-sample.test' },
+        { Id: '02s2', ToAddress: 'jeanne@corp-sample.test' },
+      ],
+      EmailMessageRelation: ['02s1', '02s2'].map((EmailMessageId, n) => ({
+        Id: `0Mr${n}`,
+        RelationId: CONTACT,
+        EmailMessageId,
+      })),
+    });
+    const drafts = { objectApiName: 'EmailMessage', ids: ['02s2'] };
+
+    const tied = await readTied(org.look([...masked, drafts]));
+
+    expect(tied.find((one) => one.objectApiName === 'EmailMessage')).toMatchObject({
+      read: 1,
+      holding: 1,
+      neverChanged: true,
+      fields: [{ fieldApiName: 'ToAddress', as: 'email', records: 1, ids: ['02s1'] }],
+    });
+  });
+
   it('says what the bound of requests left unread, and what the org refused, never that it holds nothing', async () => {
     const rows = {
       Task: [{ Id: '00T1', WhoId: CONTACT, Description: 'Jeanne Martinez' }],

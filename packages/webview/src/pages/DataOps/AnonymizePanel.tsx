@@ -41,6 +41,7 @@ import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './Da
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser';
 import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
+import { NeverChanged } from './NeverChanged';
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
 import { MaskingEnded } from './MaskingEnded';
@@ -1083,6 +1084,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 )}
                 {/* Before Apply, which masks every row for good. */}
                 {selectedCoverage && <RestoreCoverage coverage={selectedCoverage} />}
+                <NeverChanged
+                  objects={selectedCoverage?.objects}
+                  nothingElse={selectedCoverage?.nothingToChange !== undefined}
+                  testId="anonymize-never-changed"
+                />
                 {/* What it is not asked to mask, and which names these people too. */}
                 {!ended?.tied && (
                   <TiedRecords tied={selectedCoverage?.tied} testId="anonymize-tied" />
@@ -1527,6 +1533,13 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 where the user confirms it. The host decides: a preview can
                 be out of date once the user has given the access it asks for. */}
               {refusal && <ApplyRefusedFor gaps={refusal} testId="confirm-fields-not-found" />}
+              {confirming === 'apply' && (
+                <NeverChanged
+                  objects={selectedCoverage?.objects}
+                  nothingElse={selectedCoverage?.nothingToChange !== undefined}
+                  testId="confirm-never-changed"
+                />
+              )}
               {orgId && confirming !== null && (
                 <DataOpsAutomation
                   orgId={orgId}

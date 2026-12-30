@@ -30,6 +30,9 @@
  *   update of a row in `refuse` is refused with its words, one whose values
  *   `rule` does not take with those it answers, as a validation rule's, and one
  *   that sends a value of `notTaken` with its error, which names the field.
+ * - An update of an email sent or received, whose `Status` is not a draft's, is
+ *   refused `INVALID_OPERATION`, as is one of the relation of an email, though
+ *   the describe of both says they may be changed.
  * - A value longer than its field's `length` in `facts` is refused
  *   `STRING_TOO_LONG`, an empty one of a field that may not be empty
  *   `REQUIRED_FIELD_MISSING`, each naming the field, and one another row holds
@@ -187,6 +190,9 @@ function keeping(soql: string): (row: SlicedRow) => boolean {
   if (/\bIsArchived = true\b/.test(where)) conditions.push((row) => row.IsArchived === true);
   const status = /\bPublishStatus = '(\w+)'/.exec(where)?.[1];
   if (status !== undefined) conditions.push((row) => row.PublishStatus === status);
+  const [, not, email] = /\bStatus (!?)= '(\d)'/.exec(where) ?? [];
+  if (email !== undefined) conditions.push((row) => (row.Status === email) !== (not === '!'));
+  if (/\bId = null\b/.test(where)) conditions.push(() => false);
   const after = /\bId > '(\w+)'/.exec(where)?.[1];
   if (after !== undefined) conditions.push((row) => row.Id > after);
   const until = /\bId <= '(\w+)'/.exec(where)?.[1];
@@ -559,6 +565,12 @@ export class SlicedOrg {
     return undefined;
   }
 
+  /** Whether Salesforce lets no one change a row, whatever its describe says. */
+  private neverChanges(row: SlicedRow): boolean {
+    if (this.objectApiName === 'EmailMessageRelation') return true;
+    return this.objectApiName === 'EmailMessage' && row.Status !== '5';
+  }
+
   private write(
     kind: 'update' | 'upsert',
     batch: Array<Record<string, unknown>>,
@@ -596,6 +608,12 @@ export class SlicedOrg {
       }
       if (condition && Date.parse(String(row.LastModifiedDate)) > condition.unmodifiedSince) {
         return { success: false, errors: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }] };
+      }
+      if (this.neverChanges(row)) {
+        const errors = [
+          { statusCode: 'INVALID_OPERATION', message: 'operation is not allowed', fields: [] },
+        ];
+        return { success: false, errors };
       }
       const told = this.options.refuses?.(sent);
       if (told) {

@@ -3944,6 +3944,7 @@
       "sampled_other": "{{formatted}} registros na amostra",
       "sampleRefused": "A org recusou a amostra, então o que está listado vem apenas dos nomes e tipos dos campos: {{message}}",
       "none": "Nenhum campo deste objeto contém dados pessoais, nem pelo nome, nem pelo tipo, nem pelos valores da amostra.",
+      "neverChanged": "O Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: uma regra sobre estes campos mascara apenas os rascunhos. Os outros mantêm o que contêm até serem excluídos, na aba {{tab}}, ou até a cópia ser refeita, anonimizada.",
       "field": "Campo",
       "holdsColumn": "Contém",
       "foundFrom": "Detectado por",
@@ -4327,13 +4328,18 @@
       "pastBound": "o limite de solicitações veio antes",
       "together": "O modelo {{name}} mascara {{objects}} na mesma execução que as pessoas que eles citam, e encontra esses nomes em seus textos.",
       "togetherAfter": "O modelo {{name}} mascara {{objects}} na mesma execução que as pessoas que eles citam, e encontra esses nomes em seus textos. As pessoas que esta execução mascarou já têm outro nome: restaure primeiro os valores que ela guardou, ou os nomes ficam nesses textos.",
-      "emails": "O Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: exclua esses e-mails (EmailMessage, na aba {{tab}}) ou refaça a cópia, anonimizada.",
+      "emails": "O Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: exclua os e-mails da org, todos (EmailMessage, na aba {{tab}}), ou refaça a cópia, anonimizada.",
       "found": {
         "none": "Nenhum registro de outro objeto está ligado a eles.",
         "title": "Ligados a eles e não mascarados por esta execução:",
         "object": "{{object}}: {{read}} lidos, {{holding}} ainda contêm um nome, um endereço ou um número que o mascaramento tirou.",
         "unread": "{{object}}: não lidos até o fim ({{why}}), portanto outros podem conter algum."
       }
+    },
+    "neverChanged": {
+      "counted": "Não mascarados: {{counts}}, que o Salesforce não deixa ninguém alterar e que mantêm o que contêm.",
+      "others": "De {{objects}}, a org respondeu que ninguém pode alterar estes registros: exclua os registros do objeto, todos, na aba {{tab}}, ou refaça a cópia, anonimizada.",
+      "nothing": "Não há mais nada a mascarar: Aplicar será recusado e não mascarará nada."
     },
     "history": {
       "title": "Histórico de campos",

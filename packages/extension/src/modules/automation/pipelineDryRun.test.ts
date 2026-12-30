@@ -367,6 +367,27 @@ describe('applyDryRun', () => {
     ).toEqual(['Diff', 'Differs']);
   });
 
+  it('says of a masking the emails no one may change, which its run leaves, and what can be done of them', async () => {
+    const flows = runners({
+      previewMasking: vi.fn(async () => ({
+        objects: [
+          { objectApiName: 'EmailMessage', records: 1, neverChanged: 2, fields: ['FromName'] },
+        ],
+        records: 1,
+      })),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    const text = said(run)['Mask'].text;
+    expect(text).toContain('Would mask 1 record in dev: 1 of EmailMessage (FromName)');
+    expect(text).toContain(
+      'EmailMessage: not masked: 2 email record(s) sent or received, which Salesforce lets no one ' +
+        'change. Salesforce lets no one change an email sent or received: delete the emails of ' +
+        'the org, all of them',
+    );
+  });
+
   it('passes the simulation the saved configuration, and the masking preview the step as its run would ask it', async () => {
     const flows = runners();
 

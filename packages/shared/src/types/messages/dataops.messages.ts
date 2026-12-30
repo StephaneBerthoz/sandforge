@@ -395,6 +395,12 @@ export interface AnonymizeCoverageObject {
    * Absent for any other object.
    */
   archived?: number | null;
+  /**
+   * Rows the run is asked for that Salesforce lets no one change, whatever its
+   * describe says, the emails sent or received: not among `count`, and not
+   * sent. Absent when there are none.
+   */
+  neverChanged?: number;
   /** Rows of it the latest backup holds: 0 when it holds none, or there is no backup. */
   backedUp: number;
   /** Whether the backup stopped at its cap of rows per object while the object held more. */
@@ -554,6 +560,11 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * words. `unread` says why the org would not say whether it does.
      */
     encryptedNotKept?: { fields: string[]; message: string; unread?: string };
+    /**
+     * Why a run is refused before it writes when every record it is asked for
+     * is one no one may change (`neverChanged`), and what can be done.
+     */
+    nothingToChange?: { code: string; message: string };
     /** Of the automatic template, the rules the run would mask with, drawn from the org. */
     automatic?: AutomaticMaskingPlan;
     /**
@@ -1242,6 +1253,12 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       failedIds?: string[];
       /** Of those refused, the ones a resume would have refused again, for what they were refused for. */
       failedToStay?: number;
+      /**
+       * Of `notMasked`, those Salesforce lets no one change: the emails sent or
+       * received, which were not sent, and the records refused for it, which are
+       * among `failed`. No resume masks them. Absent when there are none.
+       */
+      neverChanged?: number;
     }>;
     message: string;
     /** Why the org refused them, per object: the first ten, as it worded them. */

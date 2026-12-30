@@ -66,6 +66,19 @@ describe('the records a resume would have refused again', () => {
     expect(refusedToStay([of, tally()])).toBe(1);
   });
 
+  it('are not those no one may change: a resume does not have them, and they are named all the same', () => {
+    const of = tally();
+
+    expect(noteRefused(of, '0D5000000000001AAA', [refusal('INVALID_OPERATION')])).toBe(false);
+    expect(noteRefused(of, '0D5000000000002AAA', [refusal('DUPLICATE_VALUE')])).toBe(true);
+
+    expect(of).toMatchObject({
+      refusedForGood: 1,
+      refusedToStay: 1,
+      refusedIds: ['0D5000000000001AAA', '0D5000000000002AAA'],
+    });
+  });
+
   it('are kept with where the run stopped, those of the run before it where it reached none', () => {
     const progress = { objectApiName: 'Contact', done: true, refused: ['003000000000001AAA'] };
     const refused = { ...tally(), refused: 1 };

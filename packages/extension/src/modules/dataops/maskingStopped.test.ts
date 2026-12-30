@@ -223,6 +223,9 @@ describe('a masking that ended by itself', () => {
     expect(why([REFUSED])).toBe('refused by the org');
     expect(why([LEADS])).toBe('not reached');
     expect(why([{ ...DONE, total: 5, notInSnapshot: 2 }])).toBe('left without a copy');
+    expect(why([{ ...DONE, total: 5, neverChanged: 2 }])).toBe(
+      'left as Salesforce lets no one change them',
+    );
     expect(why([{ ...KEPT, total: 3, refused: 0, done: true }])).toBe(
       'masked but for a value the org took no other of',
     );

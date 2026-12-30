@@ -62,6 +62,18 @@ describe('inventoryPersonalData', () => {
     expect(objects[0]).toMatchObject({ status: 'scanned', sampled: 3 });
   });
 
+  it('says of the emails that a rule reaches the drafts alone, and nothing of an object whose records change', async () => {
+    const describe = async (name: string) => ({ ...contactDescribe, name });
+    const { query } = org();
+    const { objects } = await inventoryPersonalData({ describe, query }, new PIIDetector(), {
+      orgId: 'org-1',
+      objects: ['EmailMessage', 'Contact'],
+    });
+
+    expect(objects[0]).toHaveProperty('neverChanged', true);
+    expect(objects[1]).not.toHaveProperty('neverChanged');
+  });
+
   it('lists, asked for everything, the name parts, the address parts and the long text the detector leaves, each with its rule', async () => {
     const fields = [
       ...contactDescribe.fields,

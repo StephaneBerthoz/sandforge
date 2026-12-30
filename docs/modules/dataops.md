@@ -651,6 +651,17 @@ mask:
   `MASKING_MASKS_NOTHING`. A resume is held to the same check, and
   `sandforge dataops anonymize` ends on exit code 1. An object with no record
   holds nothing to mask, and refuses nothing
+- **Emails sent or received are left, and said.** Salesforce lets no one change
+  an email once it was sent or received, though it says of each of its fields
+  that they may be: a rule on `EmailMessage` masks the drafts alone. The
+  restore check, a dry run and a pipeline's simulation count the others
+  (`neverChanged` under `--json`); the run does not send them, ends partial,
+  exit code 3, and says what is left to do: delete the emails of the org, all of
+  them, on **Emptying** or with `sandforge empty`, or make the copy again,
+  anonymized. A run with nothing else to mask is refused before it writes,
+  under `RECORDS_NEVER_CHANGED`, exit code 1. Records of another object the org
+  refuses the same way (`INVALID_OPERATION`) are counted so too. No resume is
+  kept for any of them, which would be refused for good
 - **A run that stops before the end says what it left.** A cancel -- the
   Masking tab's **Stop the run** while the run masks, or Live Operations',
   where it is listed -- honoured between two batches, or before the first
@@ -1539,9 +1550,10 @@ under `--json`). The line that masks them follows.
   otherwise: restore the values that run kept first, then mask everything in
   one run
 - **Emails**: Salesforce lets no one change an email that was sent or received.
-  Delete those emails, on **Emptying** or with
-  `sandforge empty --target <alias> --objects EmailMessage`, or make the copy
-  again, anonymized
+  Delete the emails of the org, all of them, on **Emptying** or with
+  `sandforge empty --target <alias> --objects EmailMessage`, whose `--dry-run`
+  says what goes with them and `--yes` deletes them, or make the copy again,
+  anonymized
 - **What it counts.** One or two counts an object, before the run writes when
   it is held to a filter, as it ends otherwise; the counts of the preview serve
   the run that follows it within the hour. A record two lookups reach may be
@@ -2408,6 +2420,8 @@ one person's records, export them, and erase them.
   when its country, its length and its check digits hold, a card number only
   when it passes the Luhn check: a product code or an id of the same shape in
   a case's subject is neither
+- Of the emails it says that a rule on their fields masks the drafts alone, as
+  Salesforce lets no one change an email sent or received
 - Checkboxes and lookups are left out (they hold a flag or a pointer, not a
   value), and so are the values the org writes itself, such as a photo URL.
   In the mode `everything`, the checkboxes that say something of a person,
@@ -2971,8 +2985,9 @@ object the org would not read (`SNAPSHOT_NOT_TAKEN`), one it would not count
 `--max-requests` that does not reach the first (`MAX_REQUESTS_TOO_LOW`), a field
 history that cannot be deleted (`HISTORY_NOT_DELETABLE`), a field the org does
 not show the user (`MASKING_FIELDS_UNSEEN`) or it may not edit
-(`CRUD_FLS_DENIED`), an object no rule masks (`MASKING_MASKS_NOTHING`), and
-another masking of the org under way on this machine (`MASKING_UNDER_WAY`,
+(`CRUD_FLS_DENIED`), an object no rule masks (`MASKING_MASKS_NOTHING`), nothing
+to mask but emails sent or received (`RECORDS_NEVER_CHANGED`), and another
+masking of the org under way on this machine (`MASKING_UNDER_WAY`,
 which `--accept-other-masking` accepts), named under `otherMaskings`.
 A real run gives its code under `refused` and on its line
 `refused (CODE): …`, whether it is refused before its question or as it

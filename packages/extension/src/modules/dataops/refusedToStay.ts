@@ -15,6 +15,7 @@ import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
+import { salesforceNeverTakes } from './neverChanged.js';
 
 /** The codes of a refusal that says nothing of what was sent: the record was held, or the org was short. */
 const OF_THE_MOMENT: ReadonlySet<string> = new Set([
@@ -36,15 +37,26 @@ export function comesAgain(detail: SaveErrorDetail): boolean {
   );
 }
 
-/** Note a record the org refused of an object, named by its Id, and whether it would be again. */
+/**
+ * Note a record the org refused of an object, named by its Id, and whether it
+ * would be again.
+ *
+ * @returns Whether a resume has it to try again: not one no one may change,
+ *   which no change of the org's nor of the rules would let it mask.
+ */
 export function noteRefused(
   tally: MaskingTally,
   id: unknown,
   errors: readonly unknown[] | undefined,
-): void {
+): boolean {
   if (typeof id === 'string') tally.refusedIds = firstNamed([...(tally.refusedIds ?? []), id]);
   const details = (errors ?? []).map(saveErrorDetail);
+  if (salesforceNeverTakes(details)) {
+    tally.refusedForGood = (tally.refusedForGood ?? 0) + 1;
+    return false;
+  }
   if (details.some(comesAgain)) tally.refusedToStay = (tally.refusedToStay ?? 0) + 1;
+  return true;
 }
 
 /** How many records of a run a resume would have refused again, for what the org refused them for. */

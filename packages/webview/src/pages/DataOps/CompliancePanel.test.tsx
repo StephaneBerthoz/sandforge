@@ -226,6 +226,18 @@ describe('CompliancePanel', () => {
     expect(screen.getAllByTestId('inventory-field-Email').length).toBeGreaterThan(0);
   });
 
+  it('says under the emails that a rule on their fields masks the drafts alone', () => {
+    inventory.data = answer([
+      { ...contact, objectApiName: 'EmailMessage', label: 'Email', neverChanged: true },
+    ]);
+
+    render(<CompliancePanel orgId="org-1" orgName="dev1" />);
+
+    const said = screen.getByTestId('inventory-never-changed').textContent;
+    expect(said).toContain('a rule on these fields masks the drafts alone');
+    expect(said).toContain('in the Emptying tab');
+  });
+
   it('names apart the fields the org classifies that the connected user cannot see, and how to reach them', () => {
     inventory.data = {
       ...answer([

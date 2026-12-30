@@ -304,6 +304,11 @@ const InventoryObject: React.FC<{ object: PiiInventoryObjectResult }> = ({ objec
           })}
         </p>
       )}
+      {object.neverChanged && object.fields.length > 0 && (
+        <p className="text-xs text-status-warning" data-testid="inventory-never-changed">
+          {t('dataops.inventory.neverChanged', { tab: t('dataops.emptying') })}
+        </p>
+      )}
       {object.fields.length === 0 ? (
         <p className="text-xs text-text-secondary" data-testid="inventory-none">
           {t('dataops.inventory.none')}

@@ -95,6 +95,10 @@ import {
 } from '../../../src/modules/dataops/slices/setReach.js';
 import { bytesWords, diskNeeded } from '../../../src/modules/dataops/slices/slicePlan.js';
 import { slicesReachedWords } from '../../../src/modules/dataops/slices/slicesReached.js';
+import {
+  neverChangedLine,
+  neverChangedWays,
+} from '../../../src/modules/dataops/neverChangedWords.js';
 import { VERIFY_MAX_REQUESTS } from '../../../src/modules/dataops/maskingVerification.js';
 import { verificationShort } from '../../maskingRequests.js';
 import type { RunnableScript } from '../../scriptRunner.js';
@@ -482,6 +486,8 @@ const coverageSchema = z.object({
         count: countSchema.nullable(),
         // Of a task or an event, those of the count the org archived.
         archived: countSchema.nullable().optional(),
+        // Of the emails, those sent or received, which no one may change: not in the count.
+        neverChanged: countSchema.optional(),
         // How a run in slices cuts it: planned when asked, or when it holds
         // more than a snapshot does.
         slicePlan: z
@@ -538,6 +544,8 @@ const coverageSchema = z.object({
   waiting: z.array(z.custom<MaskingWaiting>(isMaskingWaiting)).optional(),
   // The encrypted fields its run is refused over: no snapshot can keep their values.
   encryptedNotKept: z.object({ message: z.string() }).loose().optional(),
+  // Why its run is refused whose every record is one no one may change.
+  nothingToChange: z.object({ code: z.string(), message: z.string() }).loose().optional(),
   // What field history keeps of the fields a run writes.
   history: z
     .array(
@@ -730,6 +738,8 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
       missingFieldLine(missing.objectApiName, missing.fieldApiName),
     );
   }
+  const nothingToChange = coverage.data.nothingToChange;
+  if (nothingToChange !== undefined) refuse(nothingToChange.code, nothingToChange.message);
   const encrypted = coverage.data.encryptedNotKept?.message;
   if (encrypted !== undefined) refuse(SNAPSHOT_NOT_TAKEN, encrypted);
   // A run asked to delete the field history of what it masks, where the user
@@ -761,6 +771,10 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
         const archived = archivedWords(object.archived);
         return archived ? [`${object.objectApiName}: ${archived}`] : [];
       }),
+      // The refusal of a run with nothing else to mask says them, and what can be done.
+      ...(nothingToChange === undefined
+        ? neverChangedNotes(coverage.data.objects, answer.org)
+        : []),
       // A fixed value in a field the org holds unique goes on one record alone.
       ...coverage.data.objects.flatMap((object) =>
         valuesAheadLines(object.objectApiName, object.otherValues),
@@ -771,6 +785,20 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
       ...maskingsLeftNotes(coverage.data),
     ],
   };
+}
+
+/** What a plan says of the records no one may change, by object, then what can be done of them. */
+function neverChangedNotes(
+  objects: ReadonlyArray<{ objectApiName: string; neverChanged?: number | undefined }>,
+  alias: string,
+): string[] {
+  const never = objects.flatMap(({ objectApiName, neverChanged: records = 0 }) =>
+    records > 0 ? [{ objectApiName, records }] : [],
+  );
+  return [
+    ...never.map((o) => `${o.objectApiName}: ${neverChangedLine(o.objectApiName, o.records)}`),
+    ...neverChangedWays(never, { onPage: false, alias }),
+  ];
 }
 
 /**
@@ -846,6 +874,8 @@ const resultSchema = z
             notInSnapshot: countSchema.optional(),
             // Among those, the ones the user the run writes as created.
             createdByRunUser: countSchema.optional(),
+            // Among those not masked, those no one may change.
+            neverChanged: countSchema.optional(),
           })
           .loose(),
       )
@@ -890,6 +920,8 @@ export interface MaskRunCount {
     notInSnapshot?: number;
     /** Among those, the ones the user the run writes as created. */
     createdByRunUser?: number;
+    /** Among `notMasked`, those no one may change: no run after masks them. */
+    neverChanged?: number;
   }>;
   /**
    * The snapshot of their values before, taken before the first write; of a
@@ -998,6 +1030,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     notMasked: object.notMasked,
     ...(object.notInSnapshot ? { notInSnapshot: object.notInSnapshot } : {}),
     ...(object.createdByRunUser ? { createdByRunUser: object.createdByRunUser } : {}),
+    ...(object.neverChanged ? { neverChanged: object.neverChanged } : {}),
   }));
   const error = postedError(answer.posted);
   const missing = (data.fieldsNotFound ?? []).map((m) =>

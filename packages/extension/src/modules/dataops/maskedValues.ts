@@ -30,6 +30,7 @@ import { namesTheField } from '../forge/uniqueRefusal.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
 import { firstNamed } from './heldBySnapshot.js';
 import { contactFieldHeldIn } from './personAccountMasking.js';
+import { salesforceNeverTakes } from './neverChanged.js';
 import { comesAgain } from './refusedToStay.js';
 import { methodsThatDo } from './methodsThatDo.js';
 import { madeUpWhereRequired } from './requiredValues.js';
@@ -173,6 +174,8 @@ export class MaskedValues {
     details: readonly SaveErrorDetail[],
     row: Row,
   ): Map<string, { by: MaskedValueRefusal; detail: SaveErrorDetail }> | undefined {
+    // No value of a record no one may change would be taken.
+    if (salesforceNeverTakes(details)) return undefined;
     const on = new Map<string, { by: MaskedValueRefusal; detail: SaveErrorDetail }>();
     for (const detail of details) {
       const about = comesAgain(detail) ? this.aboutFields(detail, row) : [];

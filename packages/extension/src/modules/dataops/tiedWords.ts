@@ -12,6 +12,8 @@ import type {
 } from '@sandforge/shared';
 import { TIED_PAST_BOUND } from '@sandforge/shared';
 
+import { emailsWay, type SaidWhere } from './neverChangedWords.js';
+
 /** What a value of the people masked was found as, in words. */
 const FOUND_AS: Readonly<Record<MaskingFoundAs, string>> = {
   email: 'email address',
@@ -43,17 +45,6 @@ export function tiedCounts(tied: readonly MaskingTiedObject[]): string {
     .join(', ');
 }
 
-/** The way out of emails, which Salesforce lets no one change. */
-export function emailsWay(onPage: boolean): string {
-  return (
-    'Salesforce lets no one change an email sent or received: delete those emails ' +
-    (onPage
-      ? '(EmailMessage, on the Emptying tab)'
-      : '(sandforge empty --target <alias> --objects EmailMessage)') +
-    ', or make the copy again, anonymized'
-  );
-}
-
 /**
  * What takes away what those records hold: a masking of every object at once,
  * which finds in their texts the names of the people it masks; and, for the
@@ -64,14 +55,14 @@ export function emailsWay(onPage: boolean): string {
  */
 export function tiedWays(
   tied: readonly MaskingTiedObject[],
-  { onPage, after }: { onPage: boolean; after: boolean },
+  { after, ...where }: SaidWhere & { after: boolean },
 ): string[] {
   const maskable = tied.filter((one) => !one.neverChanged).map((one) => one.objectApiName);
   const ways: string[] = [];
   if (maskable.length > 0) {
-    const together = onPage
+    const together = where.onPage
       ? 'the template Recognized personal fields'
-      : 'sandforge dataops anonymize --org <alias> --anonymize-everything, with no --object';
+      : `sandforge dataops anonymize --org ${where.alias ?? '<alias>'} --anonymize-everything, with no --object`;
     ways.push(
       `${listed(maskable)} ${maskable.length > 1 ? 'are' : 'is'} masked in one run with the ` +
         `people they name, those names found in their texts too, by ${together}` +
@@ -81,7 +72,7 @@ export function tiedWays(
           : ''),
     );
   }
-  if (tied.some((one) => one.neverChanged)) ways.push(emailsWay(onPage));
+  if (tied.some((one) => one.neverChanged)) ways.push(emailsWay(where));
   return ways;
 }
 
@@ -91,10 +82,10 @@ export function tiedWays(
  */
 export function tiedSentence(
   tied: readonly MaskingTiedObject[] | undefined,
-  { onPage, after = true }: { onPage: boolean; after?: boolean },
+  { after = true, ...where }: SaidWhere & { after?: boolean },
 ): string {
   if (tied === undefined || tied.length === 0) return '';
-  const ways = tiedWays(tied, { onPage, after });
+  const ways = tiedWays(tied, { ...where, after });
   return (
     ` Not masked: records of other objects tied to these, which keep what they hold, a name or ` +
     `an address of the people masked among it: ${tiedCounts(tied)}.` +
@@ -103,12 +94,15 @@ export function tiedSentence(
 }
 
 /** What a dry run says of them, a line each; none when none is tied. */
-export function tiedLines(tied: readonly MaskingTiedObject[] | undefined): string[] {
+export function tiedLines(
+  tied: readonly MaskingTiedObject[] | undefined,
+  alias?: string,
+): string[] {
   if (tied === undefined || tied.length === 0) return [];
   return [
     `  not masked: records of other objects tied to these, which keep what they hold, a name or ` +
       `an address of the people masked among it: ${tiedCounts(tied)}`,
-    ...tiedWays(tied, { onPage: false, after: false }).map((way) => `    ${way}`),
+    ...tiedWays(tied, { onPage: false, alias, after: false }).map((way) => `    ${way}`),
   ];
 }
 

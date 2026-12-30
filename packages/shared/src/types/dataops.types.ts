@@ -356,6 +356,12 @@ export interface PiiInventoryObjectScan {
    * they are while it unticks the others. Absent when there is none.
    */
   optOuts?: string[];
+  /**
+   * Salesforce lets no one change the records of the object but its drafts,
+   * whatever it says of its fields: the emails sent or received. A rule on
+   * them masks the drafts alone.
+   */
+  neverChanged?: true;
 }
 
 /** An object an inventory could not read at all. */

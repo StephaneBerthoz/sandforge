@@ -6,6 +6,7 @@
 
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { neverChangedWhere, onesThatChange } from './neverChanged.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 
 /** The rules a run masks by: its template's, or those drawn from the org. */
@@ -61,7 +62,8 @@ export function filterOf(payload: { where?: string }): string | undefined {
 /**
  * The rows of one object a masking run holds to: the request's filter, which
  * goes with one object alone; the person accounts, for Account planned for
- * them (`personRowsOnly`); every row otherwise.
+ * them (`personRowsOnly`); every row otherwise. Of the emails, the drafts
+ * alone: no one may change the others (`neverChanged.ts`).
  */
 export function whereOfObject(
   payload: { objects?: readonly string[]; where?: string },
@@ -69,5 +71,14 @@ export function whereOfObject(
   objectName: string,
 ): string | undefined {
   if (personRowsOnly(payload, template, objectName)) return PERSON_ROWS;
-  return filterOf(payload);
+  return onesThatChange(objectName, rulesOfObject(template, objectName), filterOf(payload));
+}
+
+/** The rows of one object the same request asks for that no one may change; undefined where none is told apart. */
+export function neverChangedOfObject(
+  payload: { objects?: readonly string[]; where?: string },
+  template: RuledBy,
+  objectName: string,
+): string | undefined {
+  return neverChangedWhere(objectName, rulesOfObject(template, objectName), filterOf(payload));
 }

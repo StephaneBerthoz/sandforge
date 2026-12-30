@@ -102,6 +102,15 @@ export interface MaskingTally extends ReadBackCount {
   refusedIds?: string[];
   /** Of those rows, the ones a resume would have refused again (`refusedToStay.ts`). */
   refusedToStay?: number;
+  /** Of those rows, the ones no one may change (`neverChanged.ts`): no resume has them to try again. */
+  refusedForGood?: number;
+  /** Rows no one may change that the run counted apart, and sent the org none of. */
+  neverChanged?: number;
+}
+
+/** Rows a run was asked for that no one may change, told before it wrote or by the org's refusal. */
+export function neverChangedOf(tally: MaskingTally): number {
+  return (tally.neverChanged ?? 0) + (tally.refusedForGood ?? 0);
 }
 
 /** Rows written back whose every value but one or more is masked: they still hold those. */
@@ -140,18 +149,23 @@ export function notReached(tally: MaskingTally): number {
 /**
  * Rows of an object that may still hold an original value: refused, never
  * reached, sent in a call whose answer never came back, left for want of a
- * copy, or written but for a field the org took no other value in.
+ * copy, written but for a field the org took no other value in, or that no one
+ * may change.
  */
 export function notMasked(tally: MaskingTally): number {
-  return leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally);
+  return (
+    leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally) + neverChangedOf(tally)
+  );
 }
 
 /**
  * Of those, the rows a resume masks: not the ones its snapshot holds no copy
- * of, nor those written but for a field, which it would mask a second time.
+ * of, nor those written but for a field, which it would mask a second time,
+ * nor those the org would refuse for good.
  */
 function leftToResume(tally: MaskingTally): number {
-  return tally.refused + tally.unanswered + notReached(tally) + cameSince(tally);
+  const refused = tally.refused - (tally.refusedForGood ?? 0);
+  return refused + tally.unanswered + notReached(tally) + cameSince(tally);
 }
 
 /** Of those, the rows that came while the run went: the org refused none, and none was missed. */
@@ -252,9 +266,9 @@ export function ranSentence(
   );
 }
 
-/** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field. */
+/** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field, nor those no one may change. */
 export function stillToMask(tallies: readonly MaskingTally[]): number {
-  return tallies.reduce((sum, t) => sum + notMasked(t) - keepAValue(t), 0);
+  return tallies.reduce((sum, t) => sum + notMasked(t) - keepAValue(t) - neverChangedOf(t), 0);
 }
 
 /** How many rows of every object a resume of the run would mask. */
@@ -302,7 +316,7 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
  * each of them masked but for a field. So is a run that left rows for want
  * of a copy alone, one that left none but could not keep it with its
  * snapshot or tell whether any came, and one that left only those that came
- * while it went.
+ * while it went, or that no one may change and it did not send.
  *
  * @param unkept - What the run left could not be kept with its snapshot, or not told whole.
  */
@@ -314,7 +328,9 @@ export function maskingStatus(
   const { recordsFailed, recordsNotMasked } = maskingTotals(tallies);
   if (recordsNotMasked === 0) return unkept ? 'partial' : 'success';
   if (doneWith(tallies) > 0) return 'partial';
-  if (tallies.every((t) => leftToResume(t) === cameSince(t))) return 'partial';
+  if (recordsFailed === 0 && tallies.every((t) => leftToResume(t) === cameSince(t))) {
+    return 'partial';
+  }
   return cancelled && recordsFailed === 0 ? 'partial' : 'failure';
 }
 
@@ -382,6 +398,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   keepAValueIds?: string[];
   failedIds?: string[];
   failedToStay?: number;
+  neverChanged?: number;
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -416,6 +433,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
       : {}),
     ...(t.refused > 0 && t.refusedIds ? { failedIds: t.refusedIds } : {}),
     ...(t.refusedToStay ? { failedToStay: t.refusedToStay } : {}),
+    ...(neverChangedOf(t) > 0 ? { neverChanged: neverChangedOf(t) } : {}),
   }));
 }
 
@@ -423,14 +441,15 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
  * Per object, what the audit trail keeps of a masking run: the rows masked as
  * updated, the rows the org refused as failed, and the rows the run never
  * reached — a cancel, the API limit or the failure it ended on kept them from
- * the org — or left for want of a copy, or created too late, as not sent. An
+ * the org — or left for want of a copy, or created too late, or that no one may
+ * change, as not sent. An
  * object with no row to mask, and none left, is left out.
  */
 export function maskingAuditCounts(tallies: readonly MaskingTally[]): AuditObjectCounts[] {
   return tallies
     .filter((t) => t.total > 0 || t.masked + notMasked(t) > 0)
     .map((t) => {
-      const left = notReached(t) + (t.notInSnapshot ?? 0) + cameSince(t);
+      const left = notReached(t) + (t.notInSnapshot ?? 0) + cameSince(t) + (t.neverChanged ?? 0);
       return {
         ...emptyCounts(t.objectApiName),
         updated: t.masked,

@@ -298,6 +298,7 @@ import {
 } from '../../modules/dataops/heldBySnapshot.js';
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
 import { approximateCount } from '../../modules/dataops/orgFigures.js';
+import { neverChangedSentence } from '../../modules/dataops/neverChangedWords.js';
 import { tiedSentence } from '../../modules/dataops/tiedWords.js';
 import { otherObjectsSentence } from '../../modules/dataops/otherObjectsWords.js';
 import { TiedCounts } from './tiedCounts.js';
@@ -447,6 +448,14 @@ import {
   type PipelineMaskingRequest,
 } from './anonymizePipeline.js';
 import { SENT_TWICE_MESSAGE, SentTwiceError } from './sentTwice.js';
+import {
+  countedOf,
+  countNeverChanged,
+  neverChangedCounts,
+  nothingToChange,
+  saidWhereOf,
+} from './neverChangedCounts.js';
+import { everyRow } from './wholeSnapshot.js';
 import {
   BackupSetStore,
   backupSetSummaryOf,
@@ -1039,38 +1048,6 @@ function selectsOf(fields: ReadonlyMap<string, readonly string[]>): Map<string, 
     selects.set(objectApiName, names.map((name) => assertSoqlIdentifier(name)).join(', '));
   }
   return selects;
-}
-
-/**
- * Every row `soql` selects, page after page, through the recycle bin when
- * `scanAll` says so.
- *
- * @throws {BackupNotWholeError} When the org stops before it says the read
- *   is done: some rows would be missing.
- */
-async function everyRow(
-  conn: Connection,
-  soql: string,
-  scanAll: boolean,
-  objectApiName: string,
-): Promise<BackupRecord[]> {
-  const options: QueryOptions = {
-    headers: {},
-    maxFetch: 10_000,
-    autoFetch: false,
-    scanAll,
-    responseTarget: 'QueryResult',
-  };
-  let page: QueryResult<BackupRecord> = await conn.query<BackupRecord>(soql, options);
-  const rows = [...page.records];
-  while (!page.done) {
-    if (!page.nextRecordsUrl) {
-      throw endedBeforeDone(objectApiName, rows.length);
-    }
-    page = await conn.queryMore<BackupRecord>(page.nextRecordsUrl, options);
-    rows.push(...page.records);
-  }
-  return rows;
 }
 
 /** Whether the org refused an update of a row because the row was deleted since it was read. */
@@ -5121,9 +5098,12 @@ export class DataOpsHandler implements DomainHandler {
       if (objectRules.length === 0 && personRules.length === 0) continue;
       const objectApiName = sanitizeSoqlObjectName(objectName);
       const where = whereOfObject(payload, template, objectName);
+      const count = (of?: string) => this.countRows(conn, objectApiName, undefined, of);
       let total: number;
+      let never: { neverChanged?: number };
       try {
-        total = await this.countRows(conn, objectApiName, undefined, where);
+        total = await count(where);
+        never = await countNeverChanged(payload, template, objectName, count);
       } catch (err: unknown) {
         const { onCommandLine } = this;
         throw countGaveUp(err, { orgId: payload.orgId, objectApiName, onCommandLine });
@@ -5141,12 +5121,15 @@ export class DataOpsHandler implements DomainHandler {
           refused: 0,
           unanswered: 0,
           done: total === 0,
+          ...never,
         },
         progress: { objectApiName, done: total === 0, refused: [] },
       });
     }
     const uncovered = await this.uncoveredBy(described, template, planned, work);
     if (uncovered) throw refused(uncovered.code, uncovered.message);
+    const alone = nothingToChange(work.map(countedOf), { onPage: false });
+    if (alone) throw refused(alone.code, alone.message);
     const counted = work.filter((w) => w.tally.total > 0);
     const denials = await maskingWritesDenied(
       described,
@@ -5205,6 +5188,7 @@ export class DataOpsHandler implements DomainHandler {
         objectApiName: w.tally.objectApiName,
         records: w.tally.total,
         ...(archived !== undefined ? { archived } : {}),
+        ...(w.tally.neverChanged ? { neverChanged: w.tally.neverChanged } : {}),
         fields: [...new Set(rules.map((rule) => rule.fieldApiName))].filter((f) => f !== 'Id'),
       });
     }
@@ -6270,9 +6254,9 @@ export class DataOpsHandler implements DomainHandler {
         const progress = copyOf(from ?? { objectApiName: safeObj, done: false, refused: [] });
         let toRead = 0;
         /** Count the rows past `afterId`, or say why the run ends on a count the org gave up. */
-        const countOrStop = async (afterId: string | undefined): Promise<number> => {
+        const countOrStop = async (afterId?: string, rows = objectWhere): Promise<number> => {
           try {
-            const counted = await this.countRows(conn, safeObj, afterId, objectWhere);
+            const counted = await this.countRows(conn, safeObj, afterId, rows);
             noteApiUsage(`dataops:anonymize count ${safeObj}`);
             return counted;
           } catch (err: unknown) {
@@ -6281,7 +6265,7 @@ export class DataOpsHandler implements DomainHandler {
             // the plan's: the org's own figure stands in for one it gave up,
             // said to be approximate.
             const figure =
-              sliceSize !== undefined && afterId === undefined && objectWhere === undefined
+              sliceSize !== undefined && afterId === undefined && rows === undefined
                 ? await approximateCount(conn, safeObj, err, this.deps.log)
                 : undefined;
             if (figure !== undefined) {
@@ -6332,6 +6316,9 @@ export class DataOpsHandler implements DomainHandler {
           refused: 0,
           unanswered: 0,
           done: total === 0,
+          ...(await countNeverChanged(payload, template, objectName, (rows) =>
+            countOrStop(undefined, rows),
+          )),
         };
         takeUpKept({ tally, progress });
         tallies.push(tally);
@@ -6432,6 +6419,13 @@ export class DataOpsHandler implements DomainHandler {
           authored: true,
         });
       };
+      // A resume goes on: it ends what the run before it left with nothing to mask.
+      const saidWhere = saidWhereOf(replies.voice, this.onCommandLine, payload.orgId);
+      const alone = resumed ? undefined : nothingToChange(work.map(countedOf), saidWhere);
+      if (alone) {
+        refuseBeforeWrite(alone.code, alone.message);
+        return;
+      }
       // The snapshot of a field the user reads masked would keep the mask as
       // its value, which a restore writes over the field.
       if (payload.snapshot === true || sliceSize !== undefined) {
@@ -7446,8 +7440,8 @@ export class DataOpsHandler implements DomainHandler {
               }
               tally.refused++;
               const id = batch[i]?.Id;
-              noteRefused(tally, id, r.errors);
-              if (typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
+              const again = noteRefused(tally, id, r.errors);
+              if (again && typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
               refusals.add(safeObj, r.errors);
             });
             // Its lines of field history are deleted once this write is over.
@@ -7843,8 +7837,9 @@ export class DataOpsHandler implements DomainHandler {
         people.notReadSentence(copies?.snapshotId ?? sliceSet?.setId) +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '') +
-        tiedSentence(tied, { onPage: replies.voice === 'page' }) +
-        otherObjectsSentence(automatic, { onPage: replies.voice === 'page', tied }) +
+        neverChangedSentence(tallies, saidWhere) +
+        tiedSentence(tied, saidWhere) +
+        otherObjectsSentence(automatic, { ...saidWhere, tied }) +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
       const result: MaskingResult = {
         templateId: payload.templateId,
@@ -8101,9 +8096,12 @@ export class DataOpsHandler implements DomainHandler {
         const objectApiName = sanitizeSoqlObjectName(objectName);
         const where = whereOfObject(parsed, template, objectName);
         let count: number | null = null;
+        let never: { neverChanged?: number } = {};
         let figure: number | undefined;
+        const counted = (of?: string) => this.countRows(conn, objectApiName, undefined, of);
         try {
-          count = await this.countRows(conn, objectApiName, undefined, where);
+          never = await countNeverChanged(parsed, template, objectName, counted);
+          count = await counted(where);
         } catch (err: unknown) {
           this.deps.log(
             `[WARN] dataops:anonymize:coverage: ${objectApiName} not counted: ${extractErrorMessage(err)}`,
@@ -8126,6 +8124,7 @@ export class DataOpsHandler implements DomainHandler {
         objects.push({
           objectApiName,
           count,
+          ...never,
           ...(archived !== undefined ? { archived } : {}),
           backedUp: filtered ? 0 : (held?.recordCount ?? 0),
           truncated: !filtered && held?.truncated === true,
@@ -8220,7 +8219,7 @@ export class DataOpsHandler implements DomainHandler {
         const diskFree = await this.freeBytes();
         // Once the coverage read all it reads: a command's run sends it first.
         planOnce = async () => {
-          const readsLimits = 1;
+          const readsLimits = 1 + (template ? neverChangedCounts(parsed, template, planned) : 0);
           const before =
             requests.sent() + readsLimits + (command ? 0 : AUTOMATION_READ_ABOUT - ahead.length);
           const run = { size, pageSize, resumes: openSet !== undefined, before };
@@ -8262,6 +8261,9 @@ export class DataOpsHandler implements DomainHandler {
         plan.verify = verificationRequests(toVerify, { everyone, tied });
       }
       const waiting = this.waiting.saidOn(parsed.orgId);
+      const voice = this.onCommandLine ? undefined : 'page';
+      const said = saidWhereOf(voice, this.onCommandLine, parsed.orgId);
+      const alone = asResume ? undefined : nothingToChange(objects, said);
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
         ...(waiting.length > 0 ? { waiting } : {}),
@@ -8274,6 +8276,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
         ...(encrypted !== undefined ? { encryptedNotKept: encrypted } : {}),
+        ...(alone ? { nothingToChange: alone } : {}),
         ...(automatic ? { automatic } : {}),
         ...(tied.length > 0 ? { tied } : {}),
       });

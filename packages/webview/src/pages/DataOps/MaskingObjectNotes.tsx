@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { maskedValueLines } from './maskedValueLines';
+import { neverChangedLines } from './neverChangedLines';
 
 /** Of a masking, a phone or email field the org refused as the template writes it. */
 interface ContactPointWritten {
@@ -61,7 +62,7 @@ export function readMaskingObjectNotes(
  * The phones and emails the org refused as the template masks them: how many
  * records hold a number or an address of no one there instead, and how many
  * nothing; any other field whose value it did not take, and the method that
- * field takes. Then the records of the backup the run no longer found, and the
+ * field takes; the records no one may change. Then the records of the backup the run no longer found, and the
  * objects whose people it was refused, whose names may stay in the texts.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
@@ -90,6 +91,7 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
   const lines = [
     ...contactPoints,
     ...maskedValueLines(t, said.objects),
+    ...neverChangedLines(t, said.objects),
     ...leftSince,
     ...namesNotRead,
   ];

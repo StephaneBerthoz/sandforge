@@ -3944,6 +3944,7 @@
       "sampled_other": "{{formatted}} enregistrements échantillonnés",
       "sampleRefused": "L'org a refusé l'échantillon : ce qui est listé vient seulement des noms et des types des champs. {{message}}",
       "none": "Aucun champ de cet objet ne contient de données personnelles, ni par son nom, ni par son type, ni par les valeurs de l'échantillon.",
+      "neverChanged": "Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : une règle sur ces champs ne masque que les brouillons. Les autres gardent ce qu'ils contiennent tant qu'ils ne sont pas supprimés, dans l'onglet {{tab}}, ou que la copie n'est pas refaite, anonymisée.",
       "field": "Champ",
       "holdsColumn": "Contient",
       "foundFrom": "Repéré par",
@@ -4327,13 +4328,18 @@
       "pastBound": "la limite de requêtes a été atteinte avant",
       "together": "Le modèle {{name}} masque {{objects}} dans la même exécution que les personnes qu'ils nomment, et trouve ces noms dans leurs textes.",
       "togetherAfter": "Le modèle {{name}} masque {{objects}} dans la même exécution que les personnes qu'ils nomment, et trouve ces noms dans leurs textes. Les personnes que cette exécution a masquées portent désormais un autre nom : restaurez d'abord les valeurs qu'elle a conservées, sinon les noms restent dans ces textes.",
-      "emails": "Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : supprimez ces e-mails (EmailMessage, dans l'onglet {{tab}}), ou refaites la copie, anonymisée.",
+      "emails": "Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : supprimez les e-mails de l'org, tous (EmailMessage, dans l'onglet {{tab}}), ou refaites la copie, anonymisée.",
       "found": {
         "none": "Aucun enregistrement d'un autre objet ne leur est lié.",
         "title": "Liés à eux, et non masqués par cette exécution :",
         "object": "{{object}} : {{read}} lus, {{holding}} contiennent encore un nom, une adresse ou un numéro que le masquage a retiré.",
         "unread": "{{object}} : pas lus jusqu'au bout ({{why}}), d'autres peuvent donc en contenir."
       }
+    },
+    "neverChanged": {
+      "counted": "Non masqués : {{counts}}, que Salesforce ne laisse personne modifier et qui gardent ce qu'ils contiennent.",
+      "others": "Pour {{objects}}, l'org a répondu que personne ne peut modifier ces enregistrements : supprimez les enregistrements de l'objet, tous, dans l'onglet {{tab}}, ou refaites la copie, anonymisée.",
+      "nothing": "Il n'y a rien d'autre à masquer : Appliquer sera refusé et ne masquera rien."
     },
     "history": {
       "title": "Historique des champs",

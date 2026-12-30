@@ -3944,6 +3944,7 @@
       "sampled_other": "{{formatted}} records sampled",
       "sampleRefused": "The org refused the sample, so what is listed comes from field names and types alone: {{message}}",
       "none": "No field of this object holds personal data, by its name, its type or the values sampled.",
+      "neverChanged": "Salesforce lets no one change an email sent or received: a rule on these fields masks the drafts alone. The others keep what they hold until they are deleted, in the {{tab}} tab, or until the copy is made again, anonymized.",
       "field": "Field",
       "holdsColumn": "Holds",
       "foundFrom": "Found from",
@@ -4327,13 +4328,18 @@
       "pastBound": "the bound of requests came first",
       "together": "The template {{name}} masks {{objects}} in one run with the people they name, and finds those names in their texts.",
       "togetherAfter": "The template {{name}} masks {{objects}} in one run with the people they name, and finds those names in their texts. The people this run masked are named otherwise by now: restore the values it kept first, or the names stay in those texts.",
-      "emails": "Salesforce lets no one change an email sent or received: delete those emails (EmailMessage, in the {{tab}} tab), or make the copy again, anonymized.",
+      "emails": "Salesforce lets no one change an email sent or received: delete the emails of the org, all of them (EmailMessage, in the {{tab}} tab), or make the copy again, anonymized.",
       "found": {
         "none": "No record of another object is tied to them.",
         "title": "Tied to them, and not masked by this run:",
         "object": "{{object}}: {{read}} read, {{holding}} still holding a name, an address or a number the masking took away.",
         "unread": "{{object}}: not read to the end ({{why}}), so more may hold one."
       }
+    },
+    "neverChanged": {
+      "counted": "Not masked: {{counts}}, which Salesforce lets no one change, and which keep what they hold.",
+      "others": "Of {{objects}}, the org answered that no one may change these records: delete the records of the object, all of them, in the {{tab}} tab, or make the copy again, anonymized.",
+      "nothing": "There is nothing else to mask: Apply will be refused, and will mask nothing."
     },
     "history": {
       "title": "Field history",

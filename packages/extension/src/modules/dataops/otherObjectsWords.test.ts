@@ -30,7 +30,7 @@ describe('otherObjectsWords', () => {
     expect(line).toContain(
       'sandforge dataops anonymize --org <alias> --object <ApiName> --anonymize-everything',
     );
-    expect(emails).toContain('sandforge empty --target <alias> --objects EmailMessage');
+    expect(emails).toContain('sandforge empty --target <alias> --objects EmailMessage --dry-run');
     expect(rest).toEqual([]);
   });
 

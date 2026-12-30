@@ -394,4 +394,43 @@ describe('the tally of a masking run', () => {
     expect(maskingTotals([stopped]).recordsNotMasked).toBe(8);
     expect(rowsToResume([stopped])).toBe(5);
   });
+
+  describe('of records no one may change', () => {
+    // One draft masked; two emails counted apart, and sent to no one.
+    const emails = tallyOf('EmailMessage', { total: 1, masked: 1, neverChanged: 2 });
+    // Two posts the org was sent, and refused for good; one it had no lock for.
+    const posts = tallyOf('FeedItem', { total: 3, refused: 3, refusedForGood: 2 });
+
+    it('counts them as not masked, and gives no resume what the org would refuse for good', () => {
+      expect(maskingTotals([emails, posts])).toEqual({
+        recordsProcessed: 1,
+        recordsFailed: 3,
+        recordsNotMasked: 5,
+      });
+      expect(rowsToResume([emails])).toBe(0);
+      expect(rowsToResume([posts])).toBe(1);
+      expect(stillToMask([emails, posts])).toBe(1);
+      expect(leftByObject([emails, posts])).toBe('EmailMessage 2, FeedItem 3');
+      expect(maskingResultObjects([emails, posts])).toMatchObject([
+        { total: 1, failed: 0, notMasked: 2, neverChanged: 2 },
+        { total: 3, failed: 3, notMasked: 3, neverChanged: 2 },
+      ]);
+      expect(maskingResultObjects([tallyOf('Contact')])[0]).not.toHaveProperty('neverChanged');
+    });
+
+    it('ends partial when it masked the others, a failure when the org refused all it was sent', () => {
+      expect(maskingStatus([emails], false)).toBe('partial');
+      expect(maskingStatus([tallyOf('EmailMessage', { neverChanged: 2 })], false)).toBe('partial');
+      const all = { total: 2, refused: 2, refusedForGood: 2 };
+      expect(maskingStatus([tallyOf('FeedItem', all)], false)).toBe('failure');
+    });
+
+    it('records those it sent the org none of as not sent', () => {
+      expect(maskingAuditCounts([emails, posts])).toMatchObject([
+        { objectApiName: 'EmailMessage', updated: 1, failed: 0, notSent: 2 },
+        { objectApiName: 'FeedItem', updated: 0, failed: 3 },
+      ]);
+      expect(maskingAuditCounts([posts])[0]).not.toMatchObject({ notSent: expect.any(Number) });
+    });
+  });
 });

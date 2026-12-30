@@ -148,7 +148,8 @@ export function whyRecordsLeft(
   if (limit) return `stopped at ${limit.usagePercent}% of the org's API requests`;
   if (maskingTotals(tallies).recordsFailed > 0) return 'refused by the org';
   if (rowsToResume(tallies) > 0) return 'not reached';
-  return keptAValue(tallies) > 0
-    ? 'masked but for a value the org took no other of'
+  if (keptAValue(tallies) > 0) return 'masked but for a value the org took no other of';
+  return tallies.some((t) => (t.neverChanged ?? 0) > 0)
+    ? 'left as Salesforce lets no one change them'
     : 'left without a copy';
 }

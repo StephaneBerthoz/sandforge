@@ -101,6 +101,8 @@ export interface PipelineMaskingPreview {
     records: number;
     /** Of a task or an event, those of `records` the org archived; null when it would not say. */
     archived?: number | null;
+    /** Of the emails, those sent or received, which no one may change: not among `records`. */
+    neverChanged?: number;
     fields: string[];
   }>;
   /** The rows of every object together: what the run's snapshot would hold before its first write. */

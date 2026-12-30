@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   filterOf,
+  neverChangedOfObject,
   personRowsOnly,
   rulesOfObject,
   sameObject,
@@ -39,6 +40,22 @@ describe('the rows of an object a masking holds to', () => {
     );
     expect(filterOf({ where: '  ' })).toBeUndefined();
     expect(filterOf({})).toBeUndefined();
+  });
+});
+
+describe('of the emails, the rows a masking holds to', () => {
+  const ON_EMAILS = { rules: [rule('EmailMessage.FromName'), rule('Contact.Email')] };
+
+  it('are the drafts, under its filter: the others are told apart, for no one may change them', () => {
+    const asked = { objects: ['EmailMessage'], where: "Subject LIKE 'A%'" };
+    expect(whereOfObject(asked, ON_EMAILS, 'EmailMessage')).toBe(
+      "(Subject LIKE 'A%') AND Status = '5'",
+    );
+    expect(neverChangedOfObject(asked, ON_EMAILS, 'EmailMessage')).toBe(
+      "(Subject LIKE 'A%') AND Status != '5'",
+    );
+    expect(whereOfObject({}, ON_EMAILS, 'emailmessage')).toBe("Status = '5'");
+    expect(neverChangedOfObject({}, ON_EMAILS, 'Contact')).toBeUndefined();
   });
 });
 

@@ -17,6 +17,7 @@ import type { DescribedField } from './DataQualityScanner.js';
 import { addressPartsOf, everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import { hiddenNamesOf } from './hiddenNames.js';
+import { masksDraftsAlone } from './neverChanged.js';
 import type { OrgSession } from './RecordRemoval.js';
 import {
   choicesLeftOf,
@@ -215,6 +216,7 @@ async function inventoryObject(
     ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
     ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
     ...(optOuts.length > 0 ? { optOuts } : {}),
+    ...(masksDraftsAlone(objectApiName) ? { neverChanged: true as const } : {}),
   };
 }
 

@@ -145,12 +145,16 @@ function textsOf(described: unknown): string[] {
   });
 }
 
+const isEmails = (one: MaskedObject): boolean =>
+  one.objectApiName.toLowerCase() === EMAIL.toLowerCase();
+
 /** Set once the bound came, or the verification was stopped: nothing more is read. */
 class Ended extends Error {}
 
 /**
  * Read the records tied to those a masking masked. Those of an object the run
- * masks itself are verified with its own.
+ * masks itself are verified with its own, but for the emails: it masks their
+ * drafts alone, and those sent or received keep what they hold.
  *
  * @returns Each object with a record tied, or that could not be read; never
  *   throws for what the org refuses.
@@ -162,6 +166,7 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
   });
   const tallies = new Map<string, TiedTally>();
   const beside = tiedBeside(look.masked);
+  const itsOwn = new Set(look.masked.filter(isEmails).flatMap((one) => one.ids));
   const idsOf = (reaches: (masked: MaskedObject) => boolean): string[] =>
     look.masked.filter(reaches).flatMap((one) => one.ids);
 
@@ -216,7 +221,7 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
         for await (const rows of pagesOf(objectApiName, columns, source)) {
           for (const row of rows) {
             const id = String(row.Id);
-            if (tally.has(id)) continue;
+            if (tally.has(id) || itsOwn.has(id)) continue;
             tally.take(
               id,
               texts.map((field) => [field, look.held(row, field, described)]),
@@ -272,25 +277,23 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
     },
     ['EmailMessageId'],
   );
-  if (beside.includes(EMAIL)) {
-    const idsRead = (name: string): string[] => [
-      ...(tallies.get(name)?.ids ?? []),
-      ...idsOf((one) => one.objectApiName.toLowerCase() === name.toLowerCase()),
-    ];
-    const own = TIES.filter((tie) => tie.objectApiName === EMAIL && tie.field !== 'ParentId');
-    await read(EMAIL, [
-      { field: 'Id', ids: [...related] },
-      { field: 'ParentId', ids: idsRead('Case') },
-      { field: 'ActivityId', ids: idsRead('Task') },
-      ...own.map(({ field, reaches }) => ({ field, ids: idsOf(reaches) })),
-    ]);
-    // Relations or cases not read to the end name emails not found: said of the emails too.
-    const short = [EMAIL_RELATION, 'Case'].map((name) => tallies.get(name)?.unread).find(Boolean);
-    if (short !== undefined) {
-      const emails = tallies.get(EMAIL) ?? new TiedTally(EMAIL);
-      emails.unread ??= short;
-      tallies.set(EMAIL, emails);
-    }
+  const idsRead = (name: string): string[] => [
+    ...(tallies.get(name)?.ids ?? []),
+    ...idsOf((one) => one.objectApiName.toLowerCase() === name.toLowerCase()),
+  ];
+  const own = TIES.filter((tie) => tie.objectApiName === EMAIL && tie.field !== 'ParentId');
+  await read(EMAIL, [
+    { field: 'Id', ids: [...related] },
+    { field: 'ParentId', ids: idsRead('Case') },
+    { field: 'ActivityId', ids: idsRead('Task') },
+    ...own.map(({ field, reaches }) => ({ field, ids: idsOf(reaches) })),
+  ]);
+  // Relations or cases not read to the end name emails not found: said of the emails too.
+  const short = [EMAIL_RELATION, 'Case'].map((name) => tallies.get(name)?.unread).find(Boolean);
+  if (short !== undefined) {
+    const emails = tallies.get(EMAIL) ?? new TiedTally(EMAIL);
+    emails.unread ??= short;
+    tallies.set(EMAIL, emails);
   }
   return [...tallies.values()]
     .map((tally) => tally.said(look.idsShown))
@@ -335,13 +338,11 @@ export function tiedRequests(
   }
   const relations = statements(emailsAreWith);
   if (relations > 0) sent += 1 + relations;
-  if (beside.includes(EMAIL)) {
-    const own = TIES.filter((tie) => tie.objectApiName === EMAIL).reduce(
-      (sum, tie) => sum + statements(tie.reaches),
-      0,
-    );
-    const emails = pages(EMAIL) + pages('Case') + pages('Task') + own;
-    if (emails > 0 || relations > 0) sent += 1 + emails;
-  }
+  const own = TIES.filter((tie) => tie.objectApiName === EMAIL).reduce(
+    (sum, tie) => sum + statements(tie.reaches),
+    0,
+  );
+  const emails = pages(EMAIL) + pages('Case') + pages('Task') + own;
+  if (emails > 0 || relations > 0) sent += 1 + emails;
   return sent;
 }

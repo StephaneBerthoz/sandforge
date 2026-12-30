@@ -26,6 +26,7 @@ import type { PipelineSeedPreview } from '../../bridge/handlers/seedPipeline.js'
 import { dataOpsBackupPayloadSchema } from '../../bridge/validatePayload.js';
 import { archivedWords } from '../dataops/archivedActivities.js';
 import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
+import { neverChangedLine, neverChangedWays } from '../dataops/neverChangedWords.js';
 import { tiedSentence } from '../dataops/tiedWords.js';
 import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
@@ -505,6 +506,10 @@ function dryAnonymize(runners: PipelineStepRunners) {
         },
         context.signal,
       );
+      const never = preview.objects.map(({ objectApiName, neverChanged = 0 }) => ({
+        objectApiName,
+        records: neverChanged,
+      }));
       const masked = preview.objects
         .filter((o) => o.records > 0)
         .map((o) => {
@@ -518,6 +523,13 @@ function dryAnonymize(runners: PipelineStepRunners) {
       const history = historyPlanWords(preview.history, purgeHistory, HISTORY_SETUP_WAY);
       const after =
         (history ? ` ${history}` : '') +
+        never
+          .filter((o) => o.records > 0)
+          .map((o) => ` ${o.objectApiName}: ${neverChangedLine(o.objectApiName, o.records)}.`)
+          .join('') +
+        neverChangedWays(never, { onPage: false })
+          .map((way) => ` ${way}.`)
+          .join('') +
         (preview.records > 0 ? tiedSentence(preview.tied, { onPage: false, after: false }) : '') +
         (verify
           ? ' Once it ended, the step would verify the masking against that snapshot: a value ' +

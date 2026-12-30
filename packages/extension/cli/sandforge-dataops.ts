@@ -76,6 +76,7 @@ import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHa
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
 import { otherObjectsWords } from '../src/modules/dataops/otherObjectsWords.js';
+import { neverChangedLine, neverChangedWays } from '../src/modules/dataops/neverChangedWords.js';
 import { tiedLines } from '../src/modules/dataops/tiedWords.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
@@ -485,6 +486,14 @@ recognized that names no object takes the tasks and the events, and names the
 org's other objects that hold records and a personal field, the largest first
 (otherObjects of automatic under --json), which it leaves: 25 describes and one read
 of the org's figures, sent by no command given --max-requests.
+
+Salesforce lets no one change an email sent or received, whatever its describe
+says of its fields: a masking of EmailMessage takes the drafts alone. The dry run
+and the end of the run count the others (neverChanged under --json), and say what
+can be done: delete the emails of the org, or make the copy again, anonymized. The
+run exits 3 for them, and one asked for nothing else is refused before it writes
+(RECORDS_NEVER_CHANGED, exit 1). A record of another object the org refuses the
+same way (INVALID_OPERATION) is said so too, and no resume is kept for it.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -1010,6 +1019,8 @@ interface ResultObject {
   keepAValue?: number;
   /** Of those refused, the ones a resume would have refused again. */
   failedToStay?: number;
+  /** Of those not masked, the ones no one may change, which no resume masks. */
+  neverChanged?: number;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -1074,6 +1085,7 @@ export function resultLines(
         `masked ${o.processed - (o.nothingToMask ?? 0)}  ` +
         `refused ${o.failed}  still original ${o.notMasked}` +
         (o.keepAValue ? `, ${o.keepAValue} of them masked but for a field` : '') +
+        (o.neverChanged ? `, ${o.neverChanged} of them no one may change` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
@@ -1115,7 +1127,8 @@ export function resultLines(
  * What a run that left records says of --resume: that it masks them, unless
  * the org would refuse each of them again for the reason it gave, which the
  * message says with what lets it take them. Nothing where a resume masks
- * none: a record masked but for one field is not masked a second time.
+ * none: a record masked but for one field is not masked a second time, and one
+ * no one may change is not masked at all.
  * Exported so it can be tested.
  *
  * @param left - The records the run left that its snapshot holds.
@@ -1123,7 +1136,7 @@ export function resultLines(
 export function resumeOfferLines(left: number, objects: readonly ResultObject[]): string[] {
   const sum = (of: (object: ResultObject) => number): number =>
     objects.reduce((total, object) => total + of(object), 0);
-  const toResume = left - sum(({ keepAValue = 0 }) => keepAValue);
+  const toResume = left - sum(({ keepAValue = 0, neverChanged = 0 }) => keepAValue + neverChanged);
   if (toResume <= 0) return [];
   const again = 'the same line with --resume, in place of the snapshot it does not take again.';
   return toResume <= sum(({ failedToStay = 0 }) => failedToStay)
@@ -1397,6 +1410,8 @@ interface CoveredObject {
   count: number | null;
   /** Of a task or an event, those of `count` the org archived; null when it would not say. */
   archived?: number | null;
+  /** Those the line asks for that no one may change, not among `count`. */
+  neverChanged?: number;
   /** How a run in slices cuts it: planned when asked, or when it holds more than a snapshot does. */
   slicePlan?: SlicePlanObject;
   /** The fields whose rule the org does not take on every record, a fixed value in a unique one among them. */
@@ -1550,10 +1565,12 @@ function rulesByObject(plan: AutomaticMaskingPlan): string[] {
  *
  * @param plan - The coverage's plan; none for a template of its own rules.
  * @param tied - The records tied to those it masks, where they were said before it.
+ * @param alias - The alias of the org, which the lines it gives name.
  */
 export function automaticPlanLines(
   plan: AutomaticMaskingPlan | undefined,
   tied?: readonly MaskingTiedObject[],
+  alias?: string,
 ): string[] {
   if (plan === undefined) return [];
   const lines = [
@@ -1624,7 +1641,8 @@ export function automaticPlanLines(
         'the detector alone named them',
     );
   }
-  for (const line of otherObjectsWords(plan, { onPage: false, tied })) lines.push(`    ${line}`);
+  for (const line of otherObjectsWords(plan, { onPage: false, alias, tied }))
+    lines.push(`    ${line}`);
   return lines;
 }
 
@@ -1638,12 +1656,14 @@ export function automaticPlanLines(
  * run. Exported so it can be tested.
  *
  * @param inSlices - Of a run asked in slices: where its snapshots go.
+ * @param alias - The alias of the org, which the lines it gives name.
  */
 export function dryRunLines(
   template: Listed,
   coverage: Record<string, unknown>,
   preview: Record<string, unknown>,
   inSlices?: { store: string },
+  alias?: string,
 ): string[] {
   const lines = ['dry run — nothing is written'];
   const counted = (coverage.objects as CoveredObject[] | undefined) ?? [];
@@ -1663,6 +1683,7 @@ export function dryRunLines(
     const rows = o.count === null ? 'an unknown number of' : String(o.count);
     const archived = archivedWords(o.archived);
     lines.push(`  ${o.objectApiName}: ${rows} record(s) to mask${archived ? `, ${archived}` : ''}`);
+    if (o.neverChanged) lines.push(`    ${neverChangedLine(o.objectApiName, o.neverChanged)}`);
     const sliced = inSlices !== undefined ? o.slicePlan : undefined;
     if (o.count === null) {
       lines.push(
@@ -1744,7 +1765,12 @@ export function dryRunLines(
       `  a run takes a snapshot of these ${total} record(s) first, and writes nothing without it`,
     );
   }
-  if (total > 0) lines.push(...tiedLines(coverage.tied as MaskingTiedObject[] | undefined));
+  if (total > 0) {
+    // With nothing to mask, the refusal a run ends on says what can be done.
+    const never = counted.map((o) => ({ ...o, records: o.neverChanged ?? 0 }));
+    for (const way of neverChangedWays(never, { onPage: false, alias })) lines.push(`  ${way}`);
+    lines.push(...tiedLines(coverage.tied as MaskingTiedObject[] | undefined, alias));
+  }
   const checkpoint = coverage.checkpoint as ResumeOffered | undefined;
   if (checkpoint) {
     lines.push(
@@ -2609,8 +2635,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const historyRefused = historyRefusedLine(history, args.purgeHistory);
   /** The encrypted fields a run is refused over, no snapshot able to keep their values. */
   const encrypted = coverage.payload?.encryptedNotKept as { message: string } | undefined;
+  /** Why a run is refused whose every record is one no one may change. */
+  const nothingToChange = coverage.payload?.nothingToChange as RunRefusal | undefined;
   /** What stops a run before it writes, whatever the org runs: each under its code. */
   const coverageRefused: RunRefusal[] = [
+    ...(nothingToChange !== undefined ? [nothingToChange] : []),
     // A resume of whole objects keeps no value first: the run it resumes did.
     ...(encrypted !== undefined && (!args.resume || openSet !== undefined)
       ? [{ code: SNAPSHOT_NOT_TAKEN, message: encrypted.message }]
@@ -2724,6 +2753,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       coverage.payload ?? {},
       preview.payload ?? {},
       args.slices ? { store: args.storeDir } : undefined,
+      args.org,
     )) {
       log(line);
     }
@@ -2732,6 +2762,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
       coverage.payload?.tied as MaskingTiedObject[] | undefined,
+      args.org,
     )) {
       log(line);
     }
@@ -2823,6 +2854,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       fail(message);
       return;
     }
+    if (nothingToChange !== undefined) {
+      emit('run', refusedJson([nothingToChange]));
+      fail(refusedLine(nothingToChange));
+      return;
+    }
     log(
       object !== undefined
         ? 'Nothing to mask: no record of the object is under the filter.'
@@ -2839,6 +2875,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   // What the automatic template masks with, drawn from the org, said before the question.
   for (const line of automaticPlanLines(
     coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
+    undefined,
+    args.org,
   )) {
     log(line);
   }

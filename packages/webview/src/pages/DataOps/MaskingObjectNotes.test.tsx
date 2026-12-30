@@ -32,6 +32,20 @@ describe('MaskingObjectNotes', () => {
     ]);
   });
 
+  it('counts the records no one may change, and says what is left to do of them', () => {
+    const answer = {
+      objects: [{ objectApiName: 'EmailMessage', total: 1, notMasked: 2, neverChanged: 2 }],
+    };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+
+    const [counted, way] = [...screen.getByTestId('anonymize-object-notes').children].map(
+      (line) => line.textContent,
+    );
+    expect(counted).toContain('Not masked: 2 EmailMessage');
+    expect(way).toContain('delete the emails of the org, all of them');
+  });
+
   it('says how many records of the backup of an object had left the org, or the filter', () => {
     const answer = {
       objects: [

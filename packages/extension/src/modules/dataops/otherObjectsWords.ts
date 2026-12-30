@@ -7,11 +7,14 @@
 import type { AutomaticMaskingPlan, MaskingTiedObject } from '@sandforge/shared';
 import { TIED_PAST_BOUND } from '@sandforge/shared';
 
-import { emailsWay } from './tiedWords.js';
+import { emailsWay, type SaidWhere } from './neverChangedWords.js';
 
 /** What masks one of them, for whoever reads it: one object a run, on the command line alone. */
-const ONE_BY_ONE =
-  'sandforge dataops anonymize --org <alias> --object <ApiName> --anonymize-everything';
+const oneByOne = (alias = '<alias>'): string =>
+  `sandforge dataops anonymize --org ${alias} --object <ApiName> --anonymize-everything`;
+
+/** Where they are said, and the records tied to those masked that are said beside them. */
+type SaidBeside = SaidWhere & { tied?: readonly MaskingTiedObject[] | undefined };
 
 /**
  * What is said of them, a sentence each: which hold records and a personal
@@ -23,7 +26,7 @@ const ONE_BY_ONE =
  */
 export function otherObjectsWords(
   plan: AutomaticMaskingPlan | undefined,
-  { onPage, tied = [] }: { onPage: boolean; tied?: readonly MaskingTiedObject[] | undefined },
+  { tied = [], ...where }: SaidBeside,
 ): string[] {
   if (plan === undefined) return [];
   const saidBeside = new Set(tied.map((one) => one.objectApiName.toLowerCase()));
@@ -46,12 +49,12 @@ export function otherObjectsWords(
   }
   if (others.some((one) => !one.neverChanged) || notRead > 0) {
     words.push(
-      `${onPage ? 'From the command line, one of them is' : 'One of them is'} masked by ` +
-        `${ONE_BY_ONE}. Read first the fields its dry run lists: a package may keep its ` +
+      `${where.onPage ? 'From the command line, one of them is' : 'One of them is'} masked by ` +
+        `${oneByOne(where.alias)}. Read first the fields its dry run lists: a package may keep its ` +
         'settings in a long text',
     );
   }
-  if (others.some((one) => one.neverChanged)) words.push(emailsWay(onPage));
+  if (others.some((one) => one.neverChanged)) words.push(emailsWay(where));
   if (plan.otherObjectsUnread !== undefined) {
     words.push(
       'The other objects of this org that hold personal fields were not looked for ' +
@@ -65,7 +68,7 @@ export function otherObjectsWords(
 /** The same as a run says it once it ended, begun with a space; empty where there is none. */
 export function otherObjectsSentence(
   plan: AutomaticMaskingPlan | undefined,
-  options: { onPage: boolean; tied?: readonly MaskingTiedObject[] | undefined },
+  options: SaidBeside,
 ): string {
   return otherObjectsWords(plan, options)
     .map((sentence) => ` ${sentence}.`)

@@ -3944,6 +3944,7 @@
       "sampled_other": "{{formatted}} Datensätze in der Stichprobe",
       "sampleRefused": "Die Org hat die Stichprobe verweigert, daher stammt das Aufgeführte nur aus Feldnamen und -typen: {{message}}",
       "none": "Kein Feld dieses Objekts enthält personenbezogene Daten, weder nach Name noch nach Typ noch nach den Werten der Stichprobe.",
+      "neverChanged": "Salesforce lässt niemanden eine gesendete oder empfangene E-Mail ändern: Eine Regel für diese Felder maskiert nur die Entwürfe. Die anderen behalten ihren Inhalt, bis sie auf der Registerkarte „{{tab}}“ gelöscht werden oder die Kopie erneut erstellt wird, anonymisiert.",
       "field": "Feld",
       "holdsColumn": "Enthält",
       "foundFrom": "Erkannt an",
@@ -4327,13 +4328,18 @@
       "pastBound": "die Grenze der Anfragen kam vorher",
       "together": "Die Vorlage {{name}} maskiert {{objects}} im selben Lauf wie die Personen, die sie nennen, und findet diese Namen in ihren Texten.",
       "togetherAfter": "Die Vorlage {{name}} maskiert {{objects}} im selben Lauf wie die Personen, die sie nennen, und findet diese Namen in ihren Texten. Die von diesem Lauf maskierten Personen heißen inzwischen anders: Stellen Sie zuerst die aufbewahrten Werte wieder her, sonst bleiben die Namen in diesen Texten.",
-      "emails": "Salesforce lässt niemanden eine gesendete oder empfangene E-Mail ändern: Löschen Sie diese E-Mails (EmailMessage, auf der Registerkarte „{{tab}}“), oder erstellen Sie die Kopie erneut, anonymisiert.",
+      "emails": "Salesforce lässt niemanden eine gesendete oder empfangene E-Mail ändern: Löschen Sie die E-Mails der Org, alle (EmailMessage, auf der Registerkarte „{{tab}}“), oder erstellen Sie die Kopie erneut, anonymisiert.",
       "found": {
         "none": "Kein Datensatz eines anderen Objekts ist mit ihnen verknüpft.",
         "title": "Mit ihnen verknüpft und von diesem Lauf nicht maskiert:",
         "object": "{{object}}: {{read}} gelesen, {{holding}} enthalten noch einen Namen, eine Adresse oder eine Nummer, die die Maskierung entfernt hat.",
         "unread": "{{object}}: nicht bis zum Ende gelesen ({{why}}), weitere können also etwas enthalten."
       }
+    },
+    "neverChanged": {
+      "counted": "Nicht maskiert: {{counts}}, die Salesforce niemanden ändern lässt und die ihren Inhalt behalten.",
+      "others": "Bei {{objects}} hat die Org geantwortet, dass niemand diese Datensätze ändern darf: Löschen Sie die Datensätze des Objekts, alle, auf der Registerkarte „{{tab}}“, oder erstellen Sie die Kopie erneut, anonymisiert.",
+      "nothing": "Es gibt nichts anderes zu maskieren: Anwenden wird abgelehnt und maskiert nichts."
     },
     "history": {
       "title": "Feldverlauf",

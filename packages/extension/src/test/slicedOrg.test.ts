@@ -157,6 +157,37 @@ describe('SlicedOrg', () => {
     ]);
   });
 
+  it('lets no one change an email sent or received, nor the relation of one, as Salesforce does', async () => {
+    const email = (n: number, Status: string) => ({
+      Id: `02s${String(n).padStart(12, '0')}AAA`,
+      Subject: `Letter ${n}`,
+      Status,
+    });
+    const org = new SlicedOrg([email(1, '3'), email(2, '5')], { objectApiName: 'EmailMessage' });
+    const conn = connectionOf(org);
+    const relation = { Id: '0B6000000000001AAA', RelationType: 'ToAddress' };
+    const relations = new SlicedOrg([relation], { objectApiName: 'EmailMessageRelation' });
+    const refused = { statusCode: 'INVALID_OPERATION', message: 'operation is not allowed' };
+
+    expect(
+      await conn
+        .sobject('EmailMessage')
+        .update([1, 2].map((n) => ({ Id: email(n, '').Id, Subject: 'Masked' }))),
+    ).toMatchObject([{ success: false, errors: [refused] }, { success: true }]);
+    expect(
+      await connectionOf(relations).sobject('EmailMessageRelation').update([relation]),
+    ).toMatchObject([{ success: false, errors: [refused] }]);
+    const count = async (where: string): Promise<unknown> =>
+      (
+        (await conn.query(`SELECT COUNT() FROM EmailMessage WHERE ${where}`)) as {
+          totalSize: number;
+        }
+      ).totalSize;
+    expect(await count("Status = '5'")).toBe(1);
+    expect(await count("(Subject LIKE 'Letter%') AND Status != '5'")).toBe(1);
+    expect(await count('Id = null')).toBe(0);
+  });
+
   it('says its clock, its limits, its own figure of the rows, and its usage as jsforce keeps it', async () => {
     const org = new SlicedOrg([1, 2, 3].map(contact), {
       now: () => Date.parse('2026-11-14T10:00:00.000Z'),

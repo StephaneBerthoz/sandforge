@@ -103,6 +103,7 @@ import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, worstExit } from '
 import type { CommandRunner } from '../scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { keptForThoseThatStay } from '../removal/keptWords.js';
+import { neverChangedShort } from '../../src/modules/dataops/neverChangedWords.js';
 import {
   deleteEnvCheckpoint,
   envCheckpointStoreOf,
@@ -1714,8 +1715,8 @@ async function runReplayStep(
 /**
  * How a masking ended: applied once it went through every record and left
  * no value as it was; partial when it left some, refused by the org, or left
- * as they are because its snapshot holds no copy of them, which it says; as
- * every run ends otherwise, a field the org does not show the user among them,
+ * as they are because its snapshot holds no copy of them or because no one may
+ * change them, which it says; as every run ends otherwise, a field the org does not show the user among them,
  * which the script refuses before it writes.
  *
  * Asked to verify itself, it is partial too when its verification found a
@@ -1727,7 +1728,9 @@ async function runReplayStep(
 function maskEnd(
   code: number,
   masking: MaskRunCount | undefined,
-  verify: { asked: boolean; found?: EnvStepVerification } = { asked: false },
+  verify: { asked: boolean; found?: EnvStepVerification },
+  /** sf CLI alias of the org, which the lines it gives name. */
+  alias: string,
 ): ReturnType<typeof runEnd> {
   const verified = verify.asked && masking?.wentThrough === true;
   const ran = verified && code === FAILED_EXIT && masking?.refusal === undefined ? DONE_EXIT : code;
@@ -1737,7 +1740,9 @@ function maskEnd(
   const objects = masking?.objects ?? [];
   const noCopy = objects.reduce((sum, object) => sum + (object.notInSnapshot ?? 0), 0);
   const own = objects.reduce((sum, object) => sum + (object.createdByRunUser ?? 0), 0);
-  const left = objects.reduce((sum, object) => sum + object.notMasked, 0) - noCopy;
+  const never = objects.map((o) => ({ objectApiName: o.object, records: o.neverChanged ?? 0 }));
+  const neverChanged = never.reduce((sum, { records }) => sum + records, 0);
+  const left = objects.reduce((sum, object) => sum + object.notMasked, 0) - noCopy - neverChanged;
   if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
     shorts.push(
       masking?.short ??
@@ -1754,6 +1759,7 @@ function maskEnd(
           : ': the next apply masks them'),
     );
   }
+  if (neverChanged > 0) shorts.push(neverChangedShort(never, { onPage: false, alias }));
   if (masking?.leftNotKept) {
     shorts.push(
       'what it left could not be kept with its snapshot, whose verification says incomplete, as ' +
@@ -2305,10 +2311,15 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         const masking = outcome.masking;
         const ended =
           resource.kind === 'mask'
-            ? maskEnd(outcome.code, masking, {
-                asked: resource.run.verify === true,
-                ...(outcome.verification !== undefined ? { found: outcome.verification } : {}),
-              })
+            ? maskEnd(
+                outcome.code,
+                masking,
+                {
+                  asked: resource.run.verify === true,
+                  ...(outcome.verification !== undefined ? { found: outcome.verification } : {}),
+                },
+                target.alias,
+              )
             : verifiedEnd(runEnd(outcome.code, outcome.count, outcome.planned), outcome.verified);
         const endedAt = await deps.orgNow();
         current = await deps.store.update(current, (s) =>

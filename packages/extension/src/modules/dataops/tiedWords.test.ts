@@ -61,7 +61,7 @@ describe('the words of tied records', () => {
     expect(lines[0]).toContain('12 Task');
     expect(lines[1]).toContain('--anonymize-everything, with no --object');
     expect(lines[1]).toContain('Task and Case are masked in one run with the people they name');
-    expect(lines[2]).toContain('sandforge empty --target <alias> --objects EmailMessage');
+    expect(lines[2]).toContain('sandforge empty --target <alias> --objects EmailMessage --dry-run');
     expect(tiedLines([])).toEqual([]);
     expect(tiedLines(undefined)).toEqual([]);
   });
