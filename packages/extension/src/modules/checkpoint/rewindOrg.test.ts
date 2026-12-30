@@ -2622,6 +2622,25 @@ describe('rewindOrgOf', () => {
       'destroy Account',
     ]);
   });
+
+  it('holds an update to the date it is given', async () => {
+    const update = vi.fn().mockResolvedValue([]);
+    const org = rewindOrgOf({ sobject: () => ({ update }) } as never);
+    const records = [{ Id: account(1), Name: 'As it was' }];
+
+    await org.update('Account', records, {
+      unmodifiedSince: Date.parse('2026-10-22T14:00:05.000Z'),
+    });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      records,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'If-Unmodified-Since': 'Thu, 22 Oct 2026 14:00:05 GMT',
+        }) as unknown,
+      }),
+    );
+  });
 });
 
 /**

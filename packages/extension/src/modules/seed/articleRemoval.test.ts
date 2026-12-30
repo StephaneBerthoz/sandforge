@@ -1,5 +1,6 @@
+import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { removeRunRecords, type RemovalOrg } from '../forge/ForgeRunRemoval';
+import { removalOrg, removeRunRecords, type RemovalOrg } from '../forge/ForgeRunRemoval';
 import { previewSyncRun, removeSyncRun } from '../sync/SyncRunRemoval';
 import type { SyncRunKept, SyncRunRemovalState } from '../sync/SyncRunCreations';
 import { ARTICLE, ARTICLE_VERSION, MemoryKnowledgeOrg } from '../../test/memoryKnowledgeOrg';
@@ -392,6 +393,26 @@ describe('articleStatusFilters', () => {
 });
 
 describe('withArticleRemoval', () => {
+  it('holds an update to the date it is given: the status given back to an order someone changed since is refused', async () => {
+    const update = vi.fn().mockResolvedValue([]);
+    const conn = { sobject: () => ({ update }) } as unknown as Connection;
+    const org = withArticleRemoval(removalOrg(conn, 'Seed removal'), { includeChanged: false });
+    const records = [{ Id: '801000000000001AAA', Status: 'Activated' }];
+
+    await org.update('Order', records, {
+      unmodifiedSince: Date.parse('2026-11-05T09:00:07.000Z'),
+    });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      records,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'If-Unmodified-Since': 'Thu, 05 Nov 2026 09:00:07 GMT',
+        }) as unknown,
+      }),
+    );
+  });
+
   /** An org that records what reaches it. */
   function recordingOrg(describes: Record<string, unknown>): RemovalOrg & {
     bulk: Array<{ objectApiName: string; ids: readonly string[] }>;

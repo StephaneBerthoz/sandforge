@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Connection } from 'jsforce';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -15,6 +16,7 @@ import {
   type MaskingJournalsDeps,
 } from './maskingWriteAhead.js';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
+import { orgSession } from './RecordRemoval.js';
 import { BackupSetStore, type BackupSet, type BackupSlice } from './slices/backupSet.js';
 import { RefusedRows } from './slices/refusedRows.js';
 import { RUN_FORGOTTEN, RunsPutBack, tellingRuns } from './restoredRuns.js';
@@ -219,6 +221,23 @@ describe('a masking run that stopped, once its records are put back', () => {
     await told.org.update('Contact', [{ Id: idOf(300), Email: 'a@example.com' }]);
     await told.undelete([idOf(7)]);
     expect(calls).toEqual(['undelete 2 kept', 'update Contact 1 kept', 'undelete 1 forgotten']);
+  });
+
+  it('is told of an update held to a date, which goes to the org with it', async () => {
+    const update = vi.fn().mockResolvedValue([]);
+    const conn = { sobject: () => ({ update }) } as unknown as Connection;
+    const told = tellingRuns(putBack(), orgSession(conn, 'removal'), async () => []);
+    const records = [{ Id: idOf(300), Email: 'a@example.com' }];
+
+    await told.org.update('Contact', records, {
+      unmodifiedSince: Date.parse('2026-11-05T09:00:07.000Z'),
+    });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith(records, {
+      headers: expect.objectContaining({
+        'If-Unmodified-Since': 'Thu, 05 Nov 2026 09:00:07 GMT',
+      }) as unknown,
+    });
   });
 
   it('is told by a rewind of a record it makes again, before it goes: a run done with its object forgets its place', async () => {

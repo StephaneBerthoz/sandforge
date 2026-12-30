@@ -531,6 +531,33 @@ describe('initForgeComposition', () => {
     expect(contact?.anonymizeFields).not.toContain('Flag_4__c');
   });
 
+  it('holds an update to the date it is given, on the call sent to the target', async () => {
+    const update = vi.fn(async (records: Array<{ Id: string }>, _options?: unknown) =>
+      records.map(({ Id }) => ({ id: Id, success: true, errors: [] })),
+    );
+    vi.mocked(getJsforceConnection).mockImplementation(
+      async (orgId: string) =>
+        ({ ...fakeConnection(orgId), sobject: () => ({ update }) }) as unknown as Connection,
+    );
+    const { orchestrator } = await compose();
+    const { executor } = (orchestrator as unknown as { deps: { executor: ForgeExecutor } }).deps;
+    const deps = (executor as unknown as { deps: ForgeExecutorDeps }).deps;
+    const records = [{ Id: '07k000000000801AAA', Roles: 'Decision Maker' }];
+
+    await deps.updateRecords?.('tgt', 'AccountContactRelation', records, {
+      unmodifiedSince: Date.parse('2026-11-05T09:00:07.000Z'),
+    });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      records,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'If-Unmodified-Since': 'Thu, 05 Nov 2026 09:00:07 GMT',
+        }) as unknown,
+      }),
+    );
+  });
+
   it("keeps the target's assignment rules off on every write of a run, and applies them on the run that asks", async () => {
     // Forge sets the owners: REST applies the target's active assignment
     // rules to a case, a lead or an account written without saying otherwise.

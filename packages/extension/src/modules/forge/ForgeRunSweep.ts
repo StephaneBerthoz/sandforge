@@ -103,6 +103,7 @@ import {
   takenAlong,
   withGivenBackSpans,
   type DeleteOutcome,
+  type ReadsOrg,
   type RecordKeys,
   type RemovalOrg,
 } from './ForgeRunRemoval.js';
@@ -593,7 +594,7 @@ interface SweepFindings {
    * The org the order of the deletes is read from: the describes the sweep
    * already read, so nothing more is read once the sweep was asked.
    */
-  ordering?: RemovalOrg;
+  ordering?: ReadsOrg;
   /**
    * Of the duplicate record sets found ({@link DUPLICATE_SET_OBJECT}), by id,
    * the keys of the records found that their items name: a set one of which
@@ -1871,14 +1872,8 @@ async function findTied(
     // the sweep was asked, it reads nothing more before its first delete.
     findings.ordering = {
       query: (soql) => org.query(soql),
-      queryDeleted: (soql) => org.queryDeleted(soql),
       describe: async (name) => (await describes.now(name)) ?? org.describe(name),
       describeGlobal: () => org.describeGlobal(),
-      destroy: (objectApiName, ids) => org.destroy(objectApiName, ids),
-      update: (objectApiName, records, condition) =>
-        org.update(objectApiName, records, condition),
-      serverTime: () => org.serverTime(),
-      userId: () => org.userId(),
     };
     return findings;
   };

@@ -548,6 +548,9 @@ export type RemovalOrg = Pick<
   readonly dates?: DatesOfRemoval;
 };
 
+/** What only reads that org: nothing given it can write. */
+export type ReadsOrg = Pick<RemovalOrg, 'query' | 'describe' | 'describeGlobal'>;
+
 /** `options` with the spans `org` says of the rewinds that gave records of the run back. */
 export async function withGivenBackSpans<T extends { removalSpans?: readonly ForgeRemovalSpan[] }>(
   org: Pick<RemovalOrg, 'givenBackSpans'>,
@@ -4993,7 +4996,7 @@ export interface SweptReading {
  * hangs from would take it along with the part removed.
  */
 export function sweptHeldCheck(
-  org: RemovalOrg,
+  org: ReadsOrg,
   reading: SweptReading,
 ): (
   objectApiName: string,
@@ -5271,7 +5274,7 @@ class DependentsCheck {
   private readonly goesWith = new Map<string, string>();
 
   constructor(
-    private readonly org: RemovalOrg,
+    private readonly org: ReadsOrg,
     private readonly context: DependentsContext,
   ) {}
 
