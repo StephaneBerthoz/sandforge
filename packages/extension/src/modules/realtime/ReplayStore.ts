@@ -11,8 +11,8 @@ const REPLAY_KEY_PREFIX = 'realtime:replay:';
 const REPLAY_CATEGORY = 'realtime';
 
 /**
- * Prefix, beside a channel's position, of when the channel was first listened
- * to with no change yet. A channel name starts with `/`, never with it.
+ * Prefix, beside a channel's position, of until when the channel is known to
+ * have had no change past it. A channel name starts with `/`, never with it.
  */
 const SINCE_PREFIX = 'since:';
 
@@ -79,8 +79,9 @@ export class ReplayStore {
   }
 
   /**
-   * When `channel` was first listened to with no position to resume from,
-   * epoch milliseconds, or `undefined` when it never was.
+   * Until when `channel` is known to have had no change but those done with:
+   * when it was first listened to, or last ({@link quietUntil}), epoch
+   * milliseconds; `undefined` when it never was.
    */
   since(channel: string): number | undefined {
     return this.read(this.keyOf(channel))[`${SINCE_PREFIX}${channel}`];
@@ -93,6 +94,17 @@ export class ReplayStore {
    */
   markSince(channel: string, at: number): void {
     if (this.since(channel) !== undefined) return;
+    this.write(this.keyOf(channel), { [`${SINCE_PREFIX}${channel}`]: at });
+  }
+
+  /**
+   * Note that `channel` was listened to up to `at`, each change of it done
+   * with: what comes next is looked for from then. Looked for from its first
+   * listening, or from a change more than three days old, a quiet channel was
+   * said to have lost changes it had been there to receive.
+   */
+  quietUntil(channel: string, at: number): void {
+    if (at <= (this.since(channel) ?? 0)) return;
     this.write(this.keyOf(channel), { [`${SINCE_PREFIX}${channel}`]: at });
   }
 

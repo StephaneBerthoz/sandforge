@@ -16,6 +16,7 @@ function fakeStreaming(answer: (subscribe: BayeuxMessage) => BayeuxMessage) {
   let extension: BayeuxExtension | undefined;
   const sent: BayeuxMessage[] = [];
   const listeners = new Map<string, (message: unknown) => void>();
+  const network = new Map<string, () => void>();
   const disconnect = vi.fn();
   const streaming: StreamingClientFactory = {
     createClient(extensions) {
@@ -28,9 +29,10 @@ function fakeStreaming(answer: (subscribe: BayeuxMessage) => BayeuxMessage) {
               extension?.outgoing(
                 { channel: '/meta/subscribe', subscription: channel },
                 (outgoing) => {
+                  if (outgoing === null) return;
                   sent.push(outgoing);
                   extension?.incoming(answer(outgoing), (incoming) => {
-                    if (incoming.successful) onAccepted();
+                    if (incoming?.successful) onAccepted();
                     else onRefused({ message: 'Faye trims the answer' });
                   });
                 },
@@ -39,6 +41,9 @@ function fakeStreaming(answer: (subscribe: BayeuxMessage) => BayeuxMessage) {
             },
           };
         },
+        on(event, listener) {
+          network.set(event, listener);
+        },
         disconnect,
       };
     },
@@ -46,10 +51,12 @@ function fakeStreaming(answer: (subscribe: BayeuxMessage) => BayeuxMessage) {
   /** Deliver a message from the server, through the extension. */
   const deliver = (message: BayeuxMessage): void => {
     extension?.incoming(message, (incoming) => {
-      listeners.get(incoming.channel)?.(incoming.data);
+      if (incoming) listeners.get(incoming.channel)?.(incoming.data);
     });
   };
-  return { streaming, sent, deliver, disconnect };
+  /** What Faye says of its network. */
+  const say = (event: 'transport:down' | 'transport:up'): void => network.get(event)?.();
+  return { streaming, sent, deliver, disconnect, say };
 }
 
 const accept = (subscribe: BayeuxMessage): BayeuxMessage => ({
@@ -138,6 +145,52 @@ describe('fayeTransport', () => {
     expect(down).toHaveBeenCalledWith('403::Handshake denied');
   });
 
+  it('says the org answers no more, then that it does, and nothing of its first answer', () => {
+    const { streaming, say } = fakeStreaming(accept);
+    const transport = fayeTransport(streaming);
+    const network: boolean[] = [];
+    transport.onNetwork((answers) => network.push(answers));
+
+    say('transport:up');
+    expect(network).toEqual([]);
+    say('transport:down');
+    say('transport:up');
+    expect(network).toEqual([false, true]);
+
+    transport.disconnect();
+    say('transport:down');
+    expect(network).toEqual([false, true]);
+  });
+
+  it('dates the last answer of the org, whatever it answers', async () => {
+    const { streaming, deliver } = fakeStreaming(accept);
+    let now = 1_000;
+    const transport = fayeTransport(streaming, () => now);
+    expect(transport.heardAt()).toBeUndefined();
+
+    await transport.subscribe('/data/LeadChangeEvent', -1, () => {});
+    expect(transport.heardAt()).toBe(1_000);
+    now = 2_000;
+    deliver({ channel: '/meta/connect', successful: true });
+    expect(transport.heardAt()).toBe(2_000);
+  });
+
+  it('once closed, hands no change on and asks for nothing: the connection opened since does', async () => {
+    const { streaming, sent, deliver, disconnect, say } = fakeStreaming(accept);
+    const transport = fayeTransport(streaming);
+    const received: unknown[] = [];
+    await transport.subscribe('/data/LeadChangeEvent', -1, (m) => received.push(m));
+    transport.disconnect();
+
+    deliver({ channel: '/data/LeadChangeEvent', data: { event: { replayId: 77 } } });
+    void transport.subscribe('/data/ContactChangeEvent', -1, () => {});
+    expect(received).toEqual([]);
+    expect(sent).toHaveLength(1);
+    // Ignored by a client that was shaking hands, the disconnect is said again.
+    say('transport:up');
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  });
+
   it('disconnects the client it opened', () => {
     const { streaming, disconnect } = fakeStreaming(accept);
     fayeTransport(streaming).disconnect();
@@ -156,6 +209,7 @@ describe('fayeTransport', () => {
         said.push('choose a transport');
         return {
           subscribe: () => ({ then: () => undefined }),
+          on: () => undefined,
           disconnect: vi.fn(),
         };
       },

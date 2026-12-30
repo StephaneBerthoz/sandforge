@@ -61,6 +61,8 @@ describe('RealtimeHandler — a person account made in the source', () => {
         handlers.set(channel, onMessage);
       },
       onDown: () => undefined,
+      onNetwork: () => undefined,
+      heardAt: () => undefined,
       disconnect: vi.fn(),
     };
     const broker = createMockBroker();

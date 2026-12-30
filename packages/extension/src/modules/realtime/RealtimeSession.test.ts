@@ -32,6 +32,8 @@ function fakeTransport(refused: Record<string, string> = {}) {
     onDown: (listener) => {
       down = listener;
     },
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: vi.fn(),
   };
   return {

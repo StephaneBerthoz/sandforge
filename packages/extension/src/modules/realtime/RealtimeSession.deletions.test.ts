@@ -180,6 +180,8 @@ async function running(rows: ReadonlyArray<readonly [name: string, row: MemoryRo
   const transport: CometdTransport = {
     subscribe: async (channel, _from, onMessage) => void handlers.set(channel, onMessage),
     onDown: () => undefined,
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: () => undefined,
   };
   const batches: FeedEvent[][] = [];

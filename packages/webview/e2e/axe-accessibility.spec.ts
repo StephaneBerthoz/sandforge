@@ -11563,7 +11563,7 @@ for (const theme of STATE_THEMES) {
               reason: '403::User not allowed to subscribe CDC without required permissions',
             },
           ],
-          notes: ['Lead: the org no longer holds the point the last session stopped at.'],
+          notes: ['Lead: the org no longer holds the point it was last read to.'],
           encryptedLeftOut: [{ objectApiName: 'Lead', fields: ['Tax_Id__c'] }],
         },
       });

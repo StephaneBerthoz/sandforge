@@ -4,6 +4,7 @@ import type {
   UIConflict,
   ConflictType,
   RealTimeApplyObject,
+  RealTimeCut,
   RealTimeEventOutcome,
   RealTimeEventPart,
   RealTimeFieldLeftOut,
@@ -146,6 +147,8 @@ export interface CDCLiveState {
    * reported them.
    */
   encryptedLeftOut: EncryptedLeftOut[];
+  /** The last cut of the session's connection to its source org, over or not, as the host reported it. */
+  cut: RealTimeCut | null;
   /** Why the session could not start, or stopped working, in the host's words. */
   error: string | null;
   /** Id of the `realtime:start` awaiting its answer; an error naming it ends the wait. */
@@ -309,6 +312,7 @@ const initialState = {
   refused: [] as RefusedObject[],
   notes: [] as string[],
   encryptedLeftOut: [] as EncryptedLeftOut[],
+  cut: null as RealTimeCut | null,
   error: null as string | null,
   pendingStartId: null as string | null,
   keepContactPoints: false,
@@ -424,7 +428,14 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
 
   startStream(): void {
     const state = get();
-    set({ status: 'connecting', refused: [], notes: [], encryptedLeftOut: [], error: null });
+    set({
+      status: 'connecting',
+      refused: [],
+      notes: [],
+      encryptedLeftOut: [],
+      cut: null,
+      error: null,
+    });
     const id = sendBridgeMessage('realtime:start', {
       sourceOrgId: state.sourceOrgId ?? '',
       targetOrgId: state.targetOrgId ?? '',
@@ -567,6 +578,7 @@ function handleExtensionMessage(event: MessageEvent): void {
         refused: started?.refused ?? [],
         notes: started?.notes ?? [],
         encryptedLeftOut: started?.encryptedLeftOut ?? [],
+        cut: null,
         error: (opened ? undefined : said(started)) ?? started?.error ?? null,
         pendingStartId: null,
       });
@@ -663,6 +675,7 @@ function handleExtensionMessage(event: MessageEvent): void {
       if (response.status) {
         useCDCLiveStore.setState({
           status: response.status,
+          cut: response.cut ?? null,
           // The host's words on a session that went wrong, then what kept its
           // connection from being opened again, and nothing once it works.
           error: [response.error, said(response)].filter(Boolean).join(' ') || null,

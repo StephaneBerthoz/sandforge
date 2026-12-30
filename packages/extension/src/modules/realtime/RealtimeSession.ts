@@ -1,11 +1,13 @@
 import type {
   ConflictStrategy,
   FieldResolution,
+  RealTimeCut,
   RealTimeEventResult,
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
+import { watchSleep } from '../../core/common/sleepWatch.js';
 import { CdcSubscription, nothingSubscribed, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
@@ -20,6 +22,7 @@ import { heldAfter, LaterWrites, type WrittenChange } from './laterWrites.js';
 import { SessionTally } from './sessionTally.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { batchOrder, type BatchPart } from './batchOrder.js';
+import { answersLater } from './answersLater.js';
 import type {
   Applied,
   FoundDeletions,
@@ -70,6 +73,8 @@ export interface SessionSnapshot {
   refused: Array<{ objectApiName: string; reason: string }>;
   notes: string[];
   error?: string;
+  /** The last cut of its connection to the source org, over or not. */
+  cut?: RealTimeCut;
 }
 
 /** Where a session's news goes. */
@@ -115,9 +120,9 @@ type SettlePart = (
 export interface RealtimeSessionDeps {
   /** A new CometD connection to the source org, with credentials fresh enough to use. */
   openTransport: () => Promise<CometdTransport>;
-  /** Resume points of the source org's channels, and when a quiet one was first listened to. */
+  /** Resume points of the source org's channels, and until when each was listened to. */
   replayStore: Pick<ReplayStore, 'get' | 'save'> &
-    Partial<Pick<ReplayStore, 'since' | 'markSince'>>;
+    Partial<Pick<ReplayStore, 'since' | 'markSince' | 'quietUntil'>>;
   sink: RealtimeSink;
   log: (message: string) => void;
   now?: () => number;
@@ -128,9 +133,17 @@ export interface RealtimeSessionDeps {
 /**
  * Pauses between attempts to reconnect a session whose connection the org
  * closed for good — an access token that expired under a long session is the
- * usual cause, and a new connection carries a fresh one.
+ * usual cause, and a new connection carries a fresh one. As many refusals of
+ * the org as there are pauses end it; an org that is not reached ends nothing,
+ * and is asked again at the last pause until it answers.
  */
 const RECONNECT_DELAYS_MS = [2_000, 10_000, 30_000];
+
+/**
+ * How long the source org stays silent before the page is told: longer than
+ * the client waits to ask it again (five seconds), which mends most cuts.
+ */
+const CUT_SAID_AFTER_MS = 8_000;
 
 /** How far back the per-minute rate looks. */
 const RATE_WINDOW_MS = 60_000;
@@ -148,6 +161,8 @@ export class RealtimeSession {
   private readonly say: Say;
   private state: SessionState = 'disconnected';
   private subscription: CdcSubscription | undefined;
+  /** The connection of {@link subscription}. */
+  private transport: CometdTransport | undefined;
   private watched: string[] = [];
   private refused: Array<{ objectApiName: string; reason: string }> = [];
   private notes: string[] = [];
@@ -160,6 +175,17 @@ export class RealtimeSession {
   /** What its deletions leave its removal unable to undo: see {@link sayDeletions}. */
   private deletionNotes: string[] = [];
   private error: string | undefined;
+  /** The last cut of its connection to the source org that the page was told of. */
+  private cut: RealTimeCut | undefined;
+  /** When the org last answered before it fell silent, while it is; the page may not know yet. */
+  private silentSince: number | undefined;
+  private cutTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether its connection is being opened, and opened again after it was lost. */
+  private opening = false;
+  private reopening = false;
+  /** Whether what already listened may have missed changes while the rest of it opened. */
+  private missedOpening = false;
+  private unwatchSleep: () => void = () => {};
   /** What the last attempt to reopen its connection failed on: see {@link lostTo}. */
   private notReopenedFor: unknown;
   private stopped = false;
@@ -238,16 +264,21 @@ export class RealtimeSession {
     let outcome: SubscribeOutcome;
     try {
       outcome = await Promise.race([
-        this.open(this.config.watchedObjects),
+        this.openFirst(this.config.watchedObjects),
         this.halted.then(nothingSubscribed),
       ]);
     } catch (err: unknown) {
       if (this.stopped) return nothingSubscribed();
       this.state = 'error';
       this.error = extractErrorMessage(err);
+      this.closeSubscription();
+      this.answersAgain();
       throw err;
     }
     if (this.stopped) return nothingSubscribed();
+    // Cut before it listened, it missed nothing.
+    this.answersAgain();
+    this.cut = undefined;
     this.watched = outcome.subscribed;
     this.refused = outcome.refused;
     this.notes = outcome.notes;
@@ -257,6 +288,11 @@ export class RealtimeSession {
       this.closeSubscription();
     } else {
       this.state = 'syncing';
+      this.unwatchSleep = watchSleep(
+        (awakeUntil) => this.woke(awakeUntil),
+        () => this.now(),
+      );
+      if (this.missedOpening) void this.reopen();
     }
     return outcome;
   }
@@ -272,6 +308,8 @@ export class RealtimeSession {
     this.stopped = true;
     this.halt();
     this.state = 'disconnected';
+    this.unwatchSleep();
+    this.answersAgain();
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
     this.closeSubscription();
@@ -300,6 +338,7 @@ export class RealtimeSession {
       refused: this.refused,
       notes: [...this.notes, ...this.limitNotes, ...this.priceNotes(), ...this.deletionNotes],
       ...(this.error ? { error: this.error } : {}),
+      ...(this.cut ? { cut: this.cut } : {}),
     };
   }
 
@@ -594,36 +633,140 @@ export class RealtimeSession {
   private closeSubscription(): void {
     this.subscription?.close();
     this.subscription = undefined;
+    this.transport = undefined;
+  }
+
+  /**
+   * The first opening. Closed by the org as it opens, it is asked once more:
+   * the session its connection ran on has most often ended, and the next
+   * connection carries a new one.
+   */
+  private async openFirst(objects: readonly string[]): Promise<SubscribeOutcome> {
+    try {
+      return await this.open(objects);
+    } catch (err: unknown) {
+      if (this.stopped || !(err instanceof ConnectionClosed)) throw err;
+      this.closeSubscription();
+      return this.open(objects);
+    }
   }
 
   private async open(objects: readonly string[]): Promise<SubscribeOutcome> {
-    const transport = await this.deps.openTransport();
-    if (this.stopped) {
-      // Stopped while it opened: nothing holds this connection but here.
-      transport.disconnect();
-      return nothingSubscribed();
+    this.opening = true;
+    this.missedOpening = false;
+    try {
+      const transport = await this.deps.openTransport();
+      if (this.stopped) {
+        // Stopped while it opened: nothing holds this connection but here.
+        transport.disconnect();
+        return nothingSubscribed();
+      }
+      this.transport = transport;
+      // Refused as it opens, nothing it asked is ever answered.
+      const refused = new Promise<never>((_, reject) => {
+        transport.onDown((reason) => {
+          if (this.transport !== transport) return;
+          if (this.opening) {
+            const said = this.say(SESSION_TEXTS.notReopened, { reason });
+            reject(new ConnectionClosed(reason, said));
+          } else void this.reopen(reason);
+        });
+      });
+      refused.catch(() => undefined);
+      transport.onNetwork((answers) => {
+        if (this.transport === transport) this.network(answers);
+      });
+      this.subscription = new CdcSubscription({
+        transport,
+        replayStore: this.deps.replayStore,
+        onEvent: (event) => this.receive(event),
+        onUnreadable: (channel, reason) => this.deps.log(`[WARN] realtime ${channel}: ${reason}`),
+        now: () => this.now(),
+        say: this.say,
+      });
+      return await Promise.race([this.subscription.open(objects), refused]);
+    } finally {
+      this.opening = false;
     }
-    transport.onDown((reason) => {
-      void this.reconnect(reason);
-    });
-    this.subscription = new CdcSubscription({
-      transport,
-      replayStore: this.deps.replayStore,
-      onEvent: (event) => this.receive(event),
-      onUnreadable: (channel, reason) => this.deps.log(`[WARN] realtime ${channel}: ${reason}`),
-      now: () => this.now(),
-      say: this.say,
-    });
-    return this.subscription.open(objects);
   }
 
-  /** A connection the org closed for good is reopened, from the stored resume points. */
-  private async reconnect(reason: string): Promise<void> {
-    if (this.stopped || this.state !== 'syncing') return;
+  /**
+   * The source org stopped answering, or answers again. What it sent in
+   * between went to a connection nobody read, so the session listens again
+   * from its resume points as soon as it does.
+   */
+  private network(answers: boolean): void {
+    if (this.stopped) return;
+    if (this.opening && this.subscription?.listening) this.missedOpening = true;
+    if (!answers) this.silent();
+    else if (!this.opening) void this.reopen();
+    // Opened again, it is silent until it listens; at its start, it misses nothing.
+    else if (!this.reopening) this.answersAgain();
+  }
+
+  /** Whether the page was told of a cut that is not over. */
+  private get cutSaid(): boolean {
+    return this.cut !== undefined && this.cut.backAt === undefined;
+  }
+
+  /** Nothing comes from the org any more: the page is told once that has lasted. */
+  private silent(): void {
+    if (this.cutSaid) return;
+    this.silentSince ??= this.transport?.heardAt() ?? this.now();
+    this.cutTimer ??= setTimeout(() => this.sayCut(), CUT_SAID_AFTER_MS);
+  }
+
+  /** Tell the page since when the org has been silent, the session connecting again. */
+  private sayCut(): void {
+    if (this.stopped || this.silentSince === undefined) return;
     this.state = 'connecting';
-    this.notReopenedFor = undefined;
-    this.error = this.say(SESSION_TEXTS.reconnecting, { reason });
+    this.cut = { since: new Date(this.silentSince).toISOString() };
     this.deps.sink.status(this.snapshot());
+  }
+
+  /** The org answers, or is asked no more: since when it was silent, if it was. */
+  private answersAgain(): number | undefined {
+    clearTimeout(this.cutTimer);
+    this.cutTimer = undefined;
+    const since = this.silentSince;
+    this.silentSince = undefined;
+    return since;
+  }
+
+  /**
+   * This machine slept: whatever the connection says, it is opened again. Dead
+   * most often, it would be found so only once an answer is late, minutes on.
+   */
+  private woke(awakeUntil: number): void {
+    if (this.stopped || this.reopening || this.opening) return;
+    this.silentSince ??= Math.min(this.transport?.heardAt() ?? awakeUntil, awakeUntil);
+    this.sayCut();
+    void this.reopen();
+  }
+
+  /**
+   * Open again a connection the org closed for good (`reason`), or one that
+   * was cut and answers again, from the stored resume points.
+   */
+  private async reopen(reason?: string): Promise<void> {
+    if (this.stopped || this.reopening || !this.running) return;
+    this.reopening = true;
+    try {
+      await this.openAgain(reason);
+    } finally {
+      this.reopening = false;
+    }
+  }
+
+  /** See {@link reopen}. */
+  private async openAgain(reason: string | undefined): Promise<void> {
+    this.notReopenedFor = undefined;
+    this.silent();
+    if (reason !== undefined) {
+      this.state = 'connecting';
+      this.error = this.say(SESSION_TEXTS.reconnecting, { reason });
+      this.deps.sink.status(this.snapshot());
+    }
     this.closeSubscription();
     // What was received and not processed is replayed by the new subscription.
     if (this.flushTimer) clearTimeout(this.flushTimer);
@@ -631,8 +774,12 @@ export class RealtimeSession {
     await this.flushing;
     this.buffer = [];
 
-    for (const delay of RECONNECT_DELAYS_MS) {
-      await new Promise((resolve) => setTimeout(resolve, delay));
+    let refusal = reason;
+    // An org that answers again is asked at once, one that refused after a pause.
+    const pauses = reason === undefined ? [0, ...RECONNECT_DELAYS_MS] : RECONNECT_DELAYS_MS;
+    for (let attempt = 0, refusals = 0; refusals < RECONNECT_DELAYS_MS.length; attempt++) {
+      const pause = pauses[Math.min(attempt, pauses.length - 1)];
+      if (pause > 0) await new Promise((resolve) => setTimeout(resolve, pause));
       if (this.stopped) return;
       try {
         const outcome = await this.open(this.watched);
@@ -640,23 +787,51 @@ export class RealtimeSession {
         // nothing more. Its status, pushed once the next session ran, went
         // for that session's.
         if (this.stopped) return;
-        if (outcome.subscribed.length > 0) {
-          this.watched = outcome.subscribed;
-          this.notes = [...this.notes, ...outcome.notes];
-          this.state = 'syncing';
-          this.error = undefined;
-          this.deps.sink.status(this.snapshot());
+        if (outcome.subscribed.length > 0 && !this.missedOpening) {
+          this.listensAgain(outcome);
           return;
         }
-        this.closeSubscription();
+        if (outcome.subscribed.length === 0) {
+          refusals++;
+          refusal ??= outcome.refused[0]?.reason;
+        }
       } catch (err: unknown) {
         this.notReopenedFor = err;
         this.deps.log(`[WARN] realtime reconnect failed: ${extractErrorMessage(err)}`);
+        if (!answersLater(err)) {
+          refusals++;
+          refusal ??= err instanceof ConnectionClosed ? err.reason : extractErrorMessage(err);
+        }
       }
+      if (this.stopped) return;
+      this.closeSubscription();
     }
-    if (this.stopped) return;
+    this.unwatchSleep();
+    this.answersAgain();
     this.state = 'error';
-    this.error = this.say(SESSION_TEXTS.notReopened, { reason });
+    this.error = this.say(SESSION_TEXTS.notReopened, { reason: refusal ?? '' });
+    this.deps.sink.status(this.snapshot());
+  }
+
+  /** It listens again: the page is told, but of a silence it never heard of that cost nothing. */
+  private listensAgain({ subscribed, refused, notes }: SubscribeOutcome): void {
+    const cutSaid = this.cutSaid;
+    const since = this.answersAgain();
+    const missed = refused.length > 0 || notes.length > 0;
+    const told = this.state === 'connecting';
+    this.watched = subscribed;
+    this.refused = [...this.refused, ...refused];
+    this.notes = [...new Set([...this.notes, ...notes])];
+    this.state = 'syncing';
+    this.error = undefined;
+    if (!told && !missed) return;
+    if (since !== undefined && (cutSaid || missed)) {
+      this.cut = {
+        since: new Date(since).toISOString(),
+        backAt: new Date(this.now()).toISOString(),
+        ...(missed ? { missed: true } : {}),
+      };
+    }
     this.deps.sink.status(this.snapshot());
   }
 
@@ -821,6 +996,21 @@ export class RealtimeSession {
       this.deps.log(`[WARN] realtime batch: ${objectApiName}: ${extractErrorMessage(err)}`);
       return new Set();
     }
+  }
+}
+
+/** The org closed a connection as it opened, or refused it. */
+class ConnectionClosed extends Error {
+  /**
+   * @param reason - The org's own words.
+   * @param message - What the page says.
+   */
+  constructor(
+    readonly reason: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ConnectionClosed';
   }
 }
 

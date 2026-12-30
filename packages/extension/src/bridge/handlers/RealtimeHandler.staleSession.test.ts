@@ -77,6 +77,8 @@ function fakeTransport() {
     onDown: (listener) => {
       down = listener;
     },
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: vi.fn(),
   };
   return {

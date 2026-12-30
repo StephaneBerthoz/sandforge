@@ -69,6 +69,20 @@ describe('ReplayStore', () => {
     expect(next.since('/data/ContactChangeEvent')).toBeUndefined();
   });
 
+  it('remembers until when a channel was listened to, never an earlier moment', () => {
+    const store = new ReplayStore(memoryConfigStore(), 'org-a', 'org-b');
+    store.markSince('/data/LeadChangeEvent', 1_000);
+    store.quietUntil('/data/LeadChangeEvent', 5_000);
+    store.quietUntil('/data/LeadChangeEvent', 3_000);
+    expect(store.since('/data/LeadChangeEvent')).toBe(5_000);
+
+    // One with a point to resume from, beside it.
+    store.save(new Map([['/data/CaseChangeEvent', 7]]));
+    store.quietUntil('/data/CaseChangeEvent', 6_000);
+    expect(store.since('/data/CaseChangeEvent')).toBe(6_000);
+    expect(store.get('/data/CaseChangeEvent')).toBe(7);
+  });
+
   it('keeps the points of each target apart, and those of a session that writes nothing', () => {
     // Shared by every session of the source org, a watch-only session or one
     // writing to another org moved the points on past changes the first

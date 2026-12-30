@@ -600,17 +600,32 @@ Before execution, the Review step shows:
   changes made while nothing was listening are replayed; an object a session
   only watches resumes where the last session that only watched it stopped,
   and watching it uses up none of the changes a target is owed. An
-  object that had no change yet resumes from when a session first listened to
+  object that had no change yet resumes from when a session last listened to
   it. What was received and not yet written when a session stopped is replayed
   too. The org keeps change events for three days: a resume point it no longer
-  holds is replaced by every change it still holds, and the tab says so. A
-  sandbox refresh forgets the stored points.
+  holds is replaced by every change it still holds, and the tab says so, unless
+  a session listened to the object since, which lost nothing. A sandbox refresh
+  forgets the stored points.
+- **A cut** -- When the source org stops answering, because the network is down
+  or this machine slept, the session goes on asking until it answers, however
+  long that takes, and **Stop** stays offered. After a few seconds the tab turns
+  to **Connecting** and says since when the org has not answered. Salesforce
+  leaves a request open for close to two minutes when nothing changes, so a
+  connection that dies without a word is noticed at the next answer due; a
+  machine that wakes opens it again at once. Once the org answers, the session
+  listens again from its stored points and the tab says from when to when it was
+  cut: the changes made meanwhile are taken from those Salesforce keeps, or some
+  may be missing since that moment, and the lines below it name the objects. A
+  cut shorter than those few seconds is caught up the same way, and nothing is
+  said of it. The target being cut alone is no such thing: the session goes on
+  listening, and the changes it cannot write are shown as failed.
 - **One session at a time** -- It runs in the extension, not in the panel:
   closing the panel does not stop it, reopening the tab finds it, Live
   Operations lists it and its Cancel stops it. A second start is refused
   while a session runs, or while one is being started. A connection the org
-  closes -- an expired session -- is reopened from the stored points, three
-  times at most, before the session stops in error with the org's answer.
+  closes -- an expired session -- is reopened from the stored points. An org
+  that refuses it three times ends the session in error, with its answer; one
+  that is not reached is asked again until it is.
 - The feed says what became of each change: written, not written (with the
   target's refusal), watched only, target edit kept, held for a decision,
   nothing to write, deletion left alone, a copy of an event or the row of a

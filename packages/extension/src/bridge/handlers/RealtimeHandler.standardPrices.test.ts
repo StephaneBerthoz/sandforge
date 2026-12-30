@@ -110,6 +110,8 @@ async function session(target: FollowingPricesTarget) {
       publish = onMessage;
     },
     onDown: () => {},
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: () => {},
   };
   const handler = new RealtimeHandler(deps, {

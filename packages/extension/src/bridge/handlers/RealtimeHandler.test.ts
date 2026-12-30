@@ -81,6 +81,7 @@ function memoryReader(
 function fakeTransport(refused: Record<string, string> = {}) {
   const handlers = new Map<string, (message: unknown) => void>();
   let down: ((reason: string) => void) | undefined;
+  let network: ((answers: boolean) => void) | undefined;
   const transport: CometdTransport = {
     subscribe: vi.fn(async (channel: string, _from: number, onMessage: (m: unknown) => void) => {
       if (refused[channel]) throw new SubscriptionRefused(channel, refused[channel]);
@@ -89,12 +90,18 @@ function fakeTransport(refused: Record<string, string> = {}) {
     onDown: (listener) => {
       down = listener;
     },
+    onNetwork: (listener) => {
+      network = listener;
+    },
+    heardAt: () => undefined,
     disconnect: vi.fn(),
   };
   return {
     transport,
     send: (channel: string, message: unknown) => handlers.get(channel)?.(message),
     goDown: (reason: string) => down?.(reason),
+    /** The org answers no more, or answers again. */
+    answers: (again: boolean) => network?.(again),
   };
 }
 
@@ -192,7 +199,7 @@ function setup(
       ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
     );
   const ofType = (type: string) => posted().filter((m) => m.type === type);
-  return { handler, access, transport, writes, neutralizers, configStore, ofType };
+  return { handler, access, transport, writes, neutralizers, configStore, posted, ofType };
 }
 
 let requestCounter = 0;
@@ -609,6 +616,74 @@ describe('RealtimeHandler', () => {
       expect(writes).toHaveLength(1);
       await handler.dispose();
       tracker.dispose();
+    });
+  });
+
+  describe('its connection to the source cut', () => {
+    it('tells the page, with the orgs it runs between, and a page opened again', async () => {
+      const { handler, transport, ofType } = setup();
+      await handler.handle(start());
+      const since = new Date().toISOString();
+
+      transport.answers(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const cut = { status: 'connecting', cut: { since }, targetOrgId: 'org-target' };
+      expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject(cut);
+      await handler.handle(request('realtime:status'));
+      expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject(cut);
+
+      transport.answers(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject({
+        status: 'syncing',
+        cut: { since, backAt: new Date().toISOString() },
+      });
+      await handler.dispose();
+    });
+
+    it('stops as asked while it is cut', async () => {
+      const { handler, transport, ofType } = setup();
+      await handler.handle(start());
+      transport.answers(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const { sessionId } = ofType('realtime:status:response').at(-1)?.payload ?? {};
+
+      await handler.handle(request('realtime:stop', { sessionId }));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ofType('realtime:stopped')[0].payload).toMatchObject({ sessionId, success: true });
+      expect(transport.transport.disconnect).toHaveBeenCalledTimes(1);
+      expect(ofType('realtime:status:response')).toHaveLength(1);
+    });
+
+    it('says so after its start is answered, when it was cut as the answer was made ready', async () => {
+      const { handler, access, transport, posted, ofType } = setup();
+      const source = access.reader('org-source');
+      let describe: () => void = () => {};
+      vi.mocked(access.reader).mockImplementationOnce(() => ({
+        ...source,
+        describe: async (objectApiName) => {
+          await new Promise<void>((resolve) => {
+            describe = resolve;
+          });
+          return source.describe(objectApiName);
+        },
+      }));
+      const answered = handler.handle(start());
+      await vi.advanceTimersByTimeAsync(0);
+      transport.answers(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      describe();
+      await answered;
+
+      expect(ofType('realtime:started')[0].payload).toMatchObject({ success: true });
+      // The page takes its start's answer for "syncing": the cut comes after it.
+      const types = posted().map(({ type }) => type);
+      expect(types.lastIndexOf('realtime:status:response')).toBeGreaterThan(
+        types.indexOf('realtime:started'),
+      );
+      expect(ofType('realtime:status:response').at(-1)?.payload.status).toBe('connecting');
+      await handler.dispose();
     });
   });
 

@@ -10,6 +10,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { CDCSubscriptionPanel } from './CDCSubscriptionPanel';
 import { CDCMetricsDashboard } from './CDCMetricsDashboard';
 import { CDCEventFeed } from './CDCEventFeed';
+import { RealtimeCut } from './RealtimeCut';
 import { RealtimeSessionRuns } from './syncRemovalParts';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { useRefusalText } from '../../hooks/useRefusalText';
@@ -58,6 +59,7 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
   const refused = useCDCLiveStore((s) => s.refused);
   const notes = useCDCLiveStore((s) => s.notes);
   const encryptedLeftOut = useCDCLiveStore((s) => s.encryptedLeftOut);
+  const cut = useCDCLiveStore((s) => s.cut);
   const error = useRefusalText(useCDCLiveStore((s) => s.error));
   const sessionId = useCDCLiveStore((s) => s.sessionId);
   const watchedObjects = useCDCLiveStore((s) => s.watchedObjects);
@@ -162,6 +164,13 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
       )}
       {(objects.length > 0 || running) && <CDCSubscriptionPanel objects={objects} />}
 
+      {running && cut && (
+        <RealtimeCut
+          cut={cut}
+          connecting={status === 'connecting'}
+          org={nameOf(sessionSourceOrgId, 'sync.realtime.theSource')}
+        />
+      )}
       {error && (
         <ErrorBanner
           message={t('sync.realtime.sessionError', { message: error })}

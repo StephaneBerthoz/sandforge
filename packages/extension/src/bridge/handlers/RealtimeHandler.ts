@@ -52,7 +52,11 @@ import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { targetWriteFieldsOf } from '../../modules/sync/targetWriteFields.js';
 import { applyPlanFor } from '../../modules/realtime/applyPlan.js';
 import { REALTIME_CLIENT_ID, changeEventChannel } from '../../modules/realtime/changeEvent.js';
-import { fayeTransport, type CometdTransport } from '../../modules/realtime/cometdTransport.js';
+import {
+  fayeTransport,
+  type CometdTransport,
+  type FayeClientLike,
+} from '../../modules/realtime/cometdTransport.js';
 import { readApiBudget } from '../../modules/forge/ForgeRunGate.js';
 import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn } from '../../modules/forge/movedDates.js';
@@ -163,9 +167,10 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           const client = streaming.createClient(extensions);
           return {
             subscribe: (channel, onMessage) => client.subscribe(channel, onMessage),
-            // Faye's client has `disconnect`; the typing jsforce ships for it
-            // leaves the method out.
-            disconnect: () => (client as unknown as { disconnect?: () => void }).disconnect?.(),
+            // Faye's client has `on` and `disconnect`; the typing jsforce
+            // ships for it leaves both methods out.
+            on: (event, listener) => (client as unknown as FayeClientLike).on(event, listener),
+            disconnect: () => (client as unknown as FayeClientLike).disconnect(),
           };
         },
       });
@@ -1068,6 +1073,9 @@ export class RealtimeHandler implements DomainHandler {
           ...(snapshot.error ? { error: snapshot.error } : {}),
         }),
       );
+      // Cut while its answer was made ready: the answer took its place on the page.
+      const now = session.snapshot();
+      if (now.status === 'connecting') this.pushStatus(now, asked);
     } catch (err: unknown) {
       refuse(extractErrorMessage(err), connectionToldOf(err));
     } finally {

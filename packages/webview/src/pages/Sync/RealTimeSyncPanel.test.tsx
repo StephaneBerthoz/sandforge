@@ -472,6 +472,58 @@ describe('RealTimeSyncPanel', () => {
     );
   });
 
+  it('says since when the source org has not answered, Stop still offered, then what the cut cost', () => {
+    useOrgStore.setState({ orgs: [developerOrg({ id: 'org-src-001', alias: 'DEV-SB' })] });
+    const today = (time: string): string => {
+      const at = new Date();
+      const [hours, minutes] = time.split(':').map(Number);
+      at.setHours(hours, minutes, 0, 0);
+      return at.toISOString();
+    };
+    useCDCLiveStore.setState({
+      status: 'connecting',
+      sessionId: 'session-1',
+      sessionSourceOrgId: 'org-src-001',
+      sessionTargetOrgId: 'org-tgt-001',
+      watchedObjects: ['Lead'],
+      cut: { since: today('9:02') },
+    });
+    render(<RealTimeSyncPanel {...orgs} />);
+
+    expect(screen.getByTestId('realtime-cut').textContent).toMatch(
+      /^Connecting again to DEV-SB: no answer since 9:02\sAM\. The changes made there meanwhile are taken once it answers: Salesforce keeps them for three days\.$/u,
+    );
+    fireEvent.click(screen.getByTestId('cdc-stop-btn'));
+    expect(sentTypes()).toContain('realtime:stop');
+
+    act(() => {
+      useCDCLiveStore.setState({
+        status: 'syncing',
+        cut: { since: today('9:02'), backAt: today('9:05') },
+      });
+    });
+    expect(screen.queryByTestId('realtime-cut')).toBeNull();
+    expect(screen.getByTestId('realtime-cut-back').textContent).toMatch(
+      /^The connection to DEV-SB was cut \(9:02\sAM – 9:05\sAM\)\. The changes made there meanwhile are taken from those Salesforce keeps\.$/u,
+    );
+
+    act(() => {
+      useCDCLiveStore.setState({
+        cut: { since: today('9:02'), backAt: today('9:05'), missed: true },
+        notes: ['Lead: Changes older than that were not received.'],
+      });
+    });
+    expect(screen.getByTestId('realtime-cut-back').textContent).toMatch(
+      /Some of the changes made there since 9:02\sAM may be missing: the lines below say of which objects\.$/u,
+    );
+
+    // Once it is stopped, nothing is connecting nor was.
+    act(() => {
+      useCDCLiveStore.setState({ status: 'disconnected', sessionId: null });
+    });
+    expect(screen.queryByTestId('realtime-cut-back')).toBeNull();
+  });
+
   it('shows why a session stopped working, and what it settled for', () => {
     useCDCLiveStore.setState({
       status: 'error',

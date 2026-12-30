@@ -276,6 +276,23 @@ export interface RealTimeOutcomesMessage extends BaseMessage {
   };
 }
 
+/**
+ * A cut of a session's connection to its source org: the network between them,
+ * or this machine asleep. Its dates are ISO.
+ */
+export interface RealTimeCut {
+  /** When the source org last answered before it. */
+  since: string;
+  /** When the session listened again; absent while it is connecting again. */
+  backAt?: string;
+  /**
+   * Set when changes made meanwhile may be missing: the org no longer holds
+   * them all, or refused an object as the session listened again. The notes
+   * and the refusals of the status say of which objects.
+   */
+  missed?: true;
+}
+
 /** Response containing the current real-time sync status. */
 export interface RealTimeStatusResponse extends BaseMessage {
   type: 'realtime:status:response';
@@ -287,6 +304,8 @@ export interface RealTimeStatusResponse extends BaseMessage {
     refused?: Array<{ objectApiName: string; reason: string }>;
     notes?: string[];
     error?: string;
+    /** The last cut of its connection to the source org, over or not; absent when there was none. */
+    cut?: RealTimeCut;
     /** The encrypted fields the session's changes go without, per object, as `realtime:started` says them. */
     encryptedLeftOut?: Array<{ objectApiName: string; fields: string[]; encryptedUnread?: string }>;
     /**

@@ -13,12 +13,12 @@ export const SESSION_TEXTS = {
   // Its notes.
   objectNote: '{object}: {note}',
   replayedSinceListened:
-    '{object}: no change had come since it was first listened to, more than three days ago, so ' +
+    '{object}: no change had come when it was last listened to, more than three days ago, so ' +
     'every change the org still holds is replayed. Changes older than that were not received; a ' +
     'Sync run brings the target up to date.',
   replayedAllHeld:
-    '{object}: the org no longer holds the point the last session stopped at (replay id ' +
-    '{replayId}), so every change it still holds — up to three days — is replayed instead. ' +
+    '{object}: the org no longer holds the point it was last read to (replay id {replayId}), ' +
+    'so every change it still holds — up to three days — is replayed instead. ' +
     'Changes older than that were not received; a Sync run brings the target up to date.',
   notComingBackOne:
     '{object}: 1 record was deleted before a record it hangs from or names, which the session ' +

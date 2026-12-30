@@ -19,6 +19,8 @@ function mockTransport(
   const transport: CometdTransport = {
     subscribe,
     onDown: vi.fn(),
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: vi.fn(),
   };
   const send = (channel: string, message: unknown): void => handlers.get(channel)?.(message);
@@ -199,7 +201,7 @@ describe('CdcSubscription', () => {
 
     expect(subscribe.mock.calls.map(([, from]) => from)).toEqual([-2]);
     expect(outcome.notes).toEqual([
-      'Lead: no change had come since it was first listened to, more than three days ago, so ' +
+      'Lead: no change had come when it was last listened to, more than three days ago, so ' +
         'every change the org still holds is replayed. Changes older than that were not ' +
         'received; a Sync run brings the target up to date.',
     ]);
@@ -251,6 +253,93 @@ describe('CdcSubscription', () => {
     expect(outcome.notes[0]).toContain('up to three days');
   });
 
+  it('says nothing lost of a channel whose last change is older than what the org holds, listened to since', async () => {
+    // The org drops a change after three days, and refuses its replay id: all
+    // it held was said to be what was left of a channel nothing changed in.
+    const now = 1_790_000_000_000;
+    const refused = '400::The replayId {12} you provided was invalid.';
+    const { transport, subscribe, send } = mockTransport((_channel, from) =>
+      from === 12 ? refused : undefined,
+    );
+    const onEvent = vi.fn();
+    const replayStore = { get: () => 12, since: () => now - 60 * 60_000 };
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore,
+      onEvent,
+      onUnreadable: vi.fn(),
+      now: () => now,
+    });
+
+    expect((await subscription.open(['Lead'])).notes).toEqual([]);
+    expect(subscribe.mock.calls.map(([, from]) => from)).toEqual([12, -2]);
+    const made = (replayId: number, commitTimestamp: number): unknown => ({
+      event: { replayId },
+      payload: {
+        ...leadUpdate.payload,
+        ChangeEventHeader: { ...leadUpdate.payload.ChangeEventHeader, commitTimestamp },
+      },
+    });
+    // One it was there to receive is not handed on again, one made since is.
+    send('/data/LeadChangeEvent', made(40, now - 5 * 60 * 60_000));
+    send('/data/LeadChangeEvent', made(41, now - 60_000));
+    expect(onEvent.mock.calls.map(([event]) => event.replayId)).toEqual([41]);
+  });
+
+  describe('until when a channel is known to have had no other change', () => {
+    const LEADS = '/data/LeadChangeEvent';
+    const NOW = 1_790_000_000_000;
+
+    /** A subscription to Lead, closed once the org last answered at `heardAt`. */
+    async function closed(options: {
+      stored?: number;
+      since?: number;
+      heardAt?: number;
+      received?: boolean;
+      doneWith?: number;
+    }): Promise<ReturnType<typeof vi.fn>> {
+      let point = options.stored;
+      const { transport, send } = mockTransport();
+      transport.heardAt = () => options.heardAt;
+      const quietUntil = vi.fn();
+      const subscription = new CdcSubscription({
+        transport,
+        replayStore: { get: () => point, since: () => options.since, quietUntil },
+        onEvent: vi.fn(),
+        onUnreadable: vi.fn(),
+        now: () => NOW,
+      });
+      await subscription.open(['Lead']);
+      if (options.received) send(LEADS, leadUpdate);
+      point = options.doneWith ?? point;
+      subscription.close();
+      return quietUntil;
+    }
+
+    it('is the org’s last answer, when it had none', async () => {
+      const heardAt = NOW + 60_000;
+      expect(await closed({ heardAt })).toHaveBeenCalledExactlyOnceWith(LEADS, heardAt);
+      expect(await closed({})).not.toHaveBeenCalled();
+    });
+
+    it('is that too when each it had is done with, and is not said when one is not', async () => {
+      const heardAt = NOW + 60_000;
+      const received = { heardAt, received: true };
+      expect(await closed({ ...received, doneWith: 5 })).toHaveBeenCalledTimes(1);
+      expect(await closed(received)).not.toHaveBeenCalled();
+      expect(await closed({ ...received, stored: 4 })).not.toHaveBeenCalled();
+    });
+
+    it('waits for what the org replays: it is not known yet right after it is asked', async () => {
+      const soon = NOW + 60_000;
+      const later = NOW + 20 * 60_000;
+      expect(await closed({ stored: 4, heardAt: soon })).not.toHaveBeenCalled();
+      expect(await closed({ stored: 4, heardAt: later })).toHaveBeenCalledTimes(1);
+      expect(await closed({ since: NOW - 1, heardAt: soon })).not.toHaveBeenCalled();
+      expect(await closed({ since: NOW - 1, heardAt: later })).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('says its notes in the language it is given', async () => {
     const { transport } = mockTransport((channel, from) =>
       channel === '/data/LeadChangeEvent' && from === 12
@@ -274,7 +363,9 @@ describe('CdcSubscription', () => {
 
     expect(notes).toEqual([
       expect.stringMatching(/^Lead : l'org ne conserve plus le point .* \(replay id 12\)/),
-      expect.stringMatching(/^Account : aucune modification n'était arrivée depuis/),
+      expect.stringMatching(
+        /^Account : aucune modification n'était arrivée lors de la dernière écoute/,
+      ),
     ]);
   });
 

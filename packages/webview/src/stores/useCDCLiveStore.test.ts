@@ -348,6 +348,24 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
   });
 
+  it('knows the last cut of the session’s connection from its status, and none for the next session', () => {
+    const since = '2026-09-23T12:00:00.000Z';
+    const session = { sessionId: 'session-1', watchedObjects: ['Lead'] };
+    fromHost('realtime:status:response', { ...session, status: 'connecting', cut: { since } });
+    expect(useCDCLiveStore.getState()).toMatchObject({ status: 'connecting', cut: { since } });
+
+    const over = { since, backAt: '2026-09-23T12:03:00.000Z' };
+    fromHost('realtime:status:response', { ...session, status: 'syncing', cut: over });
+    expect(useCDCLiveStore.getState()).toMatchObject({ status: 'syncing', cut: over });
+
+    useCDCLiveStore.getState().startStream();
+    expect(useCDCLiveStore.getState().cut).toBeNull();
+    // Cut as it started, then started: nothing was missed.
+    fromHost('realtime:status:response', { ...session, status: 'connecting', cut: { since } });
+    fromHost('realtime:started', { success: true, ...session });
+    expect(useCDCLiveStore.getState()).toMatchObject({ status: 'syncing', cut: null });
+  });
+
   /** What the host says a session writes: Lead by its Id, held on a collision. */
   const LEAD_APPLIED = {
     objectApiName: 'Lead',

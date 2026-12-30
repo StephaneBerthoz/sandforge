@@ -200,6 +200,8 @@ describe('a record a rule refuses for its address with its error at the top of t
         handlers.set(channel, onMessage);
       },
       onDown: () => undefined,
+      onNetwork: () => undefined,
+      heardAt: () => undefined,
       disconnect: vi.fn(),
     };
     const handler = new RealtimeHandler(deps, {

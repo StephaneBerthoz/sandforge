@@ -161,6 +161,8 @@ function fakeTransport() {
     onDown: (listener) => {
       down = listener;
     },
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: vi.fn(),
   };
   return {
@@ -1147,7 +1149,7 @@ describe('the stream of a source org, over its connection', () => {
     streaming: {
       createClient: (extensions: (typeof read)[]) => {
         [read] = extensions;
-        return { subscribe: async () => undefined };
+        return { subscribe: async () => undefined, on: () => undefined };
       },
     },
   };

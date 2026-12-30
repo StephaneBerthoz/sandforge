@@ -300,6 +300,8 @@ async function running(
       hear = onMessage;
     },
     onDown: () => undefined,
+    onNetwork: () => undefined,
+    heardAt: () => undefined,
     disconnect: () => undefined,
   };
   const access: RealtimeOrgAccess = {
