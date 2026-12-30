@@ -162,6 +162,22 @@ describe('leaveOutRootsNotRead', () => {
       }
     });
 
+    it('refuses a clone of a tracked change alone, which ended as one that succeeds', async () => {
+      const { run } = runOf([A], {
+        config: { ...ofEvents.config, rootObjectApiName: 'FeedItem' },
+        roots: named(A),
+      });
+
+      expect(
+        await stopOf(
+          leaveOutRootsNotRead(run, 'FeedItem', [{ Id: A, Type: 'TrackedChange' }], vi.fn()),
+        ),
+      ).toEqual({
+        code: 'NO_ROOTS',
+        roots: { objectApiName: 'FeedItem', notCloned: 'platform' },
+      });
+    });
+
     it('goes on with an event read beside a copy that is no root', async () => {
       const { run, forgotten } = runOf([A, B], { ...ofEvents, roots: named(A) });
 

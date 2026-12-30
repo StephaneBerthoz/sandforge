@@ -3,6 +3,7 @@ import type {
   ForgeExecutionError,
   ForgeExecutionResult,
   ForgeNodeStatus,
+  ForgeRunRoots,
   ForgeSampleDraw,
   ForgeSampleWindow,
   MaskingToReadAs,
@@ -67,6 +68,13 @@ export function rootCopyOf(
   return label ? { targetId, objectApiName, label } : { targetId, objectApiName };
 }
 
+/** What a root no run writes is, in the file's words. */
+const NOT_CLONED: Record<NonNullable<ForgeRunRoots['notCloned']>[number]['why'], string> = {
+  copy: "a copy in an invitee's calendar",
+  series: 'the row of a whole series',
+  platform: 'a record Salesforce writes itself',
+};
+
 /**
  * The roots of a clone from records with their copies, as a CSV file: one
  * line per root, its object, its id in the source, the id of its copy in the
@@ -90,12 +98,7 @@ export function rootsCsv(
       unanswered ? [] : [[id, reason] as const],
     ),
   );
-  const notCloned = new Map(
-    (roots.notCloned ?? []).map(({ id, why }) => [
-      id,
-      why === 'copy' ? "a copy in an invitee's calendar" : 'the row of a whole series',
-    ]),
-  );
+  const notCloned = new Map((roots.notCloned ?? []).map(({ id, why }) => [id, NOT_CLONED[why]]));
   const rows: Array<Array<string | number | undefined>> = roots.ids.map((root) => {
     const { source, target } = root;
     const left = notCloned.get(source);

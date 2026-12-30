@@ -98,8 +98,9 @@ export interface ForgeRootsResultProps {
  * and when; how many it wrote of those it read, those an earlier part of it
  * wrote among them, linked to a record the target held, and refused, each
  * with its reason; those it stopped before or set aside; those the source no longer
- * holds, which are no failure; those no run writes, the copies of an event and
- * the row of a series, with what to clone instead; then what reading what they reach sent the
+ * holds, which are no failure; those no run writes, the copies of an event,
+ * the row of a series and what Salesforce writes itself, with what to clone
+ * instead; then what reading what they reach sent the
  * source, and per object how its records came in: as roots, under a record
  * of the clone, or named by one — a parent read by id brings its other
  * children, which "read under" says. Given `onExport`, it offers the roots
@@ -120,6 +121,7 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
   const notWritten = roots.failed.filter((failure) => failure.unanswered);
   const copies = (roots.notCloned ?? []).filter((root) => root.why === 'copy');
   const series = (roots.notCloned ?? []).filter((root) => root.why === 'series');
+  const byThePlatform = (roots.notCloned ?? []).filter((root) => root.why === 'platform');
   const objects = (readByObject ?? [])
     .map((object) => ({ object, words: objectWords(t, object) }))
     .filter((entry): entry is { object: ForgeReadRecords; words: string } => !!entry.words);
@@ -201,6 +203,17 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
             })}
           </p>
           <RootIds roots={series} />
+        </div>
+      )}
+      {byThePlatform.length > 0 && (
+        <div data-testid="forge-roots-result-by-the-platform">
+          <p>
+            {t('forgeRun.rootsResult.byThePlatform', {
+              count: byThePlatform.length,
+              formatted: n(byThePlatform.length),
+            })}
+          </p>
+          <RootIds roots={byThePlatform} />
         </div>
       )}
       {refused.length > 0 && (

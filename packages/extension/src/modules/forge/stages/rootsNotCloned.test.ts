@@ -25,6 +25,23 @@ describe('rootsNotCloned', () => {
     expect(rootsNotCloned('Case', ROWS, [EVENT, COPY, SERIES])).toEqual([]);
   });
 
+  it('names the rows Salesforce writes itself, of any object, and none it takes from a run', () => {
+    const post = { Id: EVENT, Type: 'TextPost' };
+    expect(
+      rootsNotCloned('FeedItem', [post, { Id: COPY, Type: 'TrackedChange' }], [EVENT, COPY]),
+    ).toEqual([{ id: COPY, why: 'platform' }]);
+    expect(
+      rootsNotCloned(
+        'TaskRelation',
+        [
+          { Id: EVENT, IsWhat: false },
+          { Id: COPY, IsWhat: true },
+        ],
+        [EVENT, COPY],
+      ),
+    ).toEqual([{ id: COPY, why: 'platform' }]);
+  });
+
   it('names none that is no root, and one given by its 15 characters', () => {
     expect(rootsNotCloned('Event', ROWS, [EVENT])).toEqual([]);
     expect(rootsNotCloned('Event', ROWS, [COPY.slice(0, 15)])).toEqual([{ id: COPY, why: 'copy' }]);
@@ -34,8 +51,11 @@ describe('rootsNotCloned', () => {
 describe('noClonableRootStop', () => {
   const copy: RootNotCloned = { id: COPY, why: 'copy' };
   const series: RootNotCloned = { id: SERIES, why: 'series' };
+  const tracked: RootNotCloned = { id: COPY, why: 'platform' };
 
-  it.each<[string, string, RootNotCloned[], number, string, 'copy' | 'series' | 'both']>([
+  it.each<
+    [string, string, RootNotCloned[], number, string, 'copy' | 'series' | 'platform' | 'both']
+  >([
     [
       'one copy',
       'Event',
@@ -77,6 +97,16 @@ describe('noClonableRootStop', () => {
         'themselves: the rows of the same subject and start with IsChild = false; and from the ' +
         'occurrences of the series: the rows whose RecurrenceActivityId names it. Nothing was written.',
       'both',
+    ],
+    [
+      'a tracked change',
+      'FeedItem',
+      [tracked],
+      0,
+      'The FeedItem record to clone is a record Salesforce writes itself, which no run writes: ' +
+        'there is nothing to clone. Start from the record it goes with: the one a tracked change ' +
+        'is on, or the task, the event or the email of a relation. Nothing was written.',
+      'platform',
     ],
   ])(
     'says %s, what to start from, and that nothing was written',

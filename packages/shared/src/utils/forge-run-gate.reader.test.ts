@@ -78,7 +78,7 @@ const stopSchema = z.object({
       fits: z.number().int().min(1).max(FORGE_ROOTS_MAX).optional(),
       ordered: z.literal(true).optional(),
       named: z.literal(true).optional(),
-      notCloned: z.enum(['copy', 'series', 'both']).optional(),
+      notCloned: z.enum(['copy', 'series', 'platform', 'both']).optional(),
       plan: z.enum(['gone', 'otherOrg', 'otherQuery', 'changed']).optional(),
     })
     .optional(),
@@ -338,7 +338,7 @@ const drawStop = object({
       fits: sometimes(field([1, 200, 2_000], [0, 2_001]), 0.5),
       ordered: sometimes(field([true], [false]), 0.5),
       named: sometimes(field([true], [false]), 0.5),
-      notCloned: sometimes(field(['copy', 'series', 'both'], ['event']), 0.5),
+      notCloned: sometimes(field(['copy', 'series', 'platform', 'both'], ['event']), 0.5),
       plan: sometimes(field(['gone', 'otherOrg', 'otherQuery', 'changed'], ['otherSha']), 0.5),
     }),
     0.35,

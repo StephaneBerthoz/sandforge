@@ -10262,6 +10262,24 @@ describe('ForgeExecutor', () => {
         });
       });
 
+      it.each([false, true])(
+        'refuses a clone of a tracked change alone, a dry run (%s) too, which wrote nothing and ended without a failure',
+        async (dryRun) => {
+          const { orgDeps, inserted } = orgs();
+          const alone = { rootRecordId: CHANGE, rootObjectApiName: 'FeedItem', dryRun };
+
+          await expect(
+            new ForgeExecutor(orgDeps).execute(graph(), 'src', 'tgt', onProgress, alone),
+          ).rejects.toMatchObject({
+            stop: {
+              code: 'NO_ROOTS',
+              roots: { objectApiName: 'FeedItem', notCloned: 'platform' },
+            },
+          });
+          expect(inserted).toEqual({});
+        },
+      );
+
       it('reads nothing that hangs from a tracked change it leaves out', async () => {
         // A comment cannot go in without the feed item it answers.
         const { orgDeps, inserted } = orgs();

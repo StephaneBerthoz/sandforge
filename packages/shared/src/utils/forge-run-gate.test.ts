@@ -59,7 +59,7 @@ describe('forge run gate stops', () => {
         forgeRunGateStopOf({ code: 'NO_ROOTS', roots: { objectApiName: 'Case', named: true } }),
       ).toEqual({ code: 'NO_ROOTS', roots: { objectApiName: 'Case', named: true } });
       // There, and none a run writes: neither a query nor an id is to check.
-      for (const notCloned of ['copy', 'series', 'both'] as const) {
+      for (const notCloned of ['copy', 'series', 'platform', 'both'] as const) {
         const stop = { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned } };
         expect(forgeRunGateStopOf(stop)).toEqual(stop);
       }

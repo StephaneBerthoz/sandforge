@@ -3830,13 +3830,15 @@ export interface ForgeRunRoots {
    */
   outsideFilter?: string[];
   /**
-   * Of the roots read, the rows of a calendar no run writes, each with which
-   * it is: the copy of an event in the calendar of a user it invites (`copy`),
-   * which is cloned by its event, or the row of a whole series of events or
-   * tasks (`series`), which is cloned by its occurrences. Not written, nothing
-   * read under them, and not in `failed`. Absent when there were none.
+   * Of the roots read, those no run writes, each with which it is: the copy of
+   * an event in the calendar of a user it invites (`copy`), which is cloned by
+   * its event, the row of a whole series of events or tasks (`series`), which
+   * is cloned by its occurrences, or another Salesforce writes itself
+   * (`platform`), a tracked change or the relation of a task with what it is
+   * about. Not written, nothing read under them, and not in `failed`. Absent
+   * when there were none.
    */
-  notCloned?: Array<{ id: string; why: 'copy' | 'series' }>;
+  notCloned?: Array<{ id: string; why: 'copy' | 'series' | 'platform' }>;
   written: number;
   linked: number;
   /**

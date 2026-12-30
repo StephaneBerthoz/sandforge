@@ -595,6 +595,7 @@ describe('ForgeRunGateNotice', () => {
         { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'copy' } },
         { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'series' } },
         { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'both' } },
+        { code: 'NO_ROOTS', roots: { objectApiName: 'FeedItem', notCloned: 'platform' } },
         { code: 'ROOTS_PLAN_MISMATCH', roots: { objectApiName: 'Case', plan: 'otherQuery' } },
         { code: 'ROOTS_PLAN_GONE', roots: { objectApiName: 'Case', plan: 'gone' } },
         { code: 'SAMPLE_DRAW_INVALID', sample: { requests: 0 } },
@@ -607,7 +608,7 @@ describe('ForgeRunGateNotice', () => {
         said.add(reason);
         unmount();
       }
-      expect(said.size).toBe(10);
+      expect(said.size).toBe(11);
       act(() =>
         useForgeRunGateStore
           .getState()

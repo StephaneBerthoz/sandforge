@@ -288,11 +288,12 @@ export interface ForgeRunGateStop {
      * Of a run that starts from no record it may write (`NO_ROOTS`), what each
      * record it was to clone is: the copy of an event in the calendar of a
      * user it invites (`copy`), the row of a whole series of events or tasks
-     * (`series`), or some of each (`both`). They are in the source, and there
-     * is no query nor filter to check: the clone starts from the events
-     * themselves, or from the occurrences.
+     * (`series`), some of each (`both`), or another record Salesforce writes
+     * itself (`platform`). They are in the source, and there is no query nor
+     * filter to check: the clone starts from the events themselves, from the
+     * occurrences, or from the record each goes with.
      */
-    notCloned?: 'copy' | 'series' | 'both';
+    notCloned?: 'copy' | 'series' | 'platform' | 'both';
   };
   /**
    * For a sample of the whole org stopped at its gate, what the page names of
@@ -541,7 +542,9 @@ const readStop = shape({
       fits: optional(whole(within(1, FORGE_ROOTS_MAX))),
       ordered: optional(oneOf([true])),
       named: optional(oneOf([true])),
-      notCloned: optional(oneOf<'copy' | 'series' | 'both'>(['copy', 'series', 'both'])),
+      notCloned: optional(
+        oneOf<'copy' | 'series' | 'platform' | 'both'>(['copy', 'series', 'platform', 'both']),
+      ),
       plan: optional(oneOf<RootsGatePlanRefusal>(['gone', 'otherOrg', 'otherQuery', 'changed'])),
     }),
   ),

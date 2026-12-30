@@ -562,8 +562,10 @@ object they reach is read from its whole table, nor held to 200 rows.
   goes to the record written.
 - **A root no run writes.** The copy of an event in an invitee's calendar, and
   the row of a whole series, are left out when a clone starts from them too
-  ([below](#events-the-users-they-invite-and-series)): out of the scope as the
-  others, each named in the result with which it is
+  ([below](#events-the-users-they-invite-and-series)), and so is another record
+  Salesforce writes itself: a tracked change, the relation of a task or an event
+  with what it is about, an email's with an address alone. Each is out of the scope
+  as the others, and named in the result with which it is
   (`ForgeRunRoots.notCloned`, `stages/rootsNotCloned.ts`). A run that read no
   other root is refused before the write, a dry run too (`NO_ROOTS`, its
   `roots.notCloned` saying which they are).

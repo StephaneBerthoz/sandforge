@@ -587,6 +587,12 @@ describe('what a clone from records says of its roots', () => {
         'from the occurrences of the series: the rows whose RecurrenceActivityId names it',
     );
     expect(lines.at(-1)).toBe('roots written: 34 of 37');
+    const ofTheFeed = summary({ notCloned: [{ id: ROWS.retail, why: 'platform' }] });
+    expect(rootsLines(ofTheFeed, at)).toContain(
+      `roots no run writes: 1 (${ROWS.retail}), a record Salesforce writes itself, not cloned. ` +
+        'Start from the record it goes with: the one a tracked change is on, or the task, the ' +
+        'event or the email of a relation',
+    );
   });
 
   it('says what a dry run would write, the plan it kept, and a plan too old that was read again', () => {

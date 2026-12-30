@@ -175,6 +175,25 @@ describe('ForgeRootsResult', () => {
     expect(screen.queryByTestId('forge-roots-result-not-written')).toBeNull();
   });
 
+  it('names the records Salesforce writes itself that it did not clone, and what to start from', () => {
+    const notCloned = [{ id: '0D5S00000000001AAA', why: 'platform' as const }];
+    render(
+      <ForgeRootsResult
+        roots={{ ...ROOTS, objectApiName: 'FeedItem', notCloned }}
+        simulated
+        source="SRC"
+      />,
+    );
+
+    const theirs = screen.getByTestId('forge-roots-result-by-the-platform');
+    expect(theirs.querySelector('p')?.textContent).toBe(
+      i18n.t('forgeRun.rootsResult.byThePlatform', { count: 1, formatted: '1' }),
+    );
+    expect(theirs.textContent).toContain('0D5S00000000001AAA');
+    expect(screen.queryByTestId('forge-roots-result-copies')).toBeNull();
+    expect(screen.queryByTestId('forge-roots-result-series')).toBeNull();
+  });
+
   it('says of a clone taken up the roots its earlier part wrote, written like the others and never refused', () => {
     render(
       <ForgeRootsResult roots={{ ...ROOTS, writtenEarlier: 30 }} simulated={false} source="SRC" />,

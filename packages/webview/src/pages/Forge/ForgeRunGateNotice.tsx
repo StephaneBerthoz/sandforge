@@ -80,9 +80,10 @@ const CANNOT_FIT_KEYS: Partial<Record<WholeOrgSampleLimit, string>> = {
 };
 
 /** The sentence of a clone whose every record is a row of a calendar no run writes, by which. */
-const NOT_CLONED_KEYS: Record<'copy' | 'series' | 'both', string> = {
+const NOT_CLONED_KEYS: Record<'copy' | 'series' | 'platform' | 'both', string> = {
   copy: 'forgeRun.gate.noRootsCopies',
   series: 'forgeRun.gate.noRootsSeries',
+  platform: 'forgeRun.gate.noRootsOfThePlatform',
   both: 'forgeRun.gate.noRootsCopiesAndSeries',
 };
 
@@ -141,8 +142,8 @@ function sentenceOf(
   if (stop.code === 'AUTOMATION_DECLINED' && muteOffered) {
     return 'forgeRun.gate.automationDeclinedMute';
   }
-  // The records are there, copies of an event or rows of a series: neither a
-  // query nor a filter is to check.
+  // The records are there, copies of an event, rows of a series or others
+  // Salesforce writes itself: neither a query nor a filter is to check.
   if (stop.code === 'NO_ROOTS' && stop.roots?.notCloned) {
     return NOT_CLONED_KEYS[stop.roots.notCloned];
   }

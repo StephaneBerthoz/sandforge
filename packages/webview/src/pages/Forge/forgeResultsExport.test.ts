@@ -749,12 +749,14 @@ describe('the roots of a clone from records with their copies, as a CSV file', (
       notCloned: [
         { id: '00U000000000001AAA', why: 'copy' },
         { id: '00U000000000002AAA', why: 'series' },
+        { id: '00U000000000003AAA', why: 'platform' },
       ],
-      ids: [{ source: '00U000000000001AAA' }, { source: '00U000000000002AAA' }],
+      ids: [1, 2, 3].map((n) => ({ source: `00U00000000000${n}AAA` })),
     };
     expect(rootsCsv({ roots: ofEvents })?.split('\n').slice(1)).toEqual([
       '"Event","00U000000000001AAA","","not cloned","a copy in an invitee\'s calendar"',
       '"Event","00U000000000002AAA","","not cloned","the row of a whole series"',
+      '"Event","00U000000000003AAA","","not cloned","a record Salesforce writes itself"',
     ]);
   });
 

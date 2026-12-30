@@ -2264,7 +2264,7 @@ export function rootsLines(
         'written, nor what is under them',
     );
   }
-  for (const why of ['copy', 'series'] as const) {
+  for (const why of ['copy', 'series', 'platform'] as const) {
     const ids = (roots.notCloned ?? []).flatMap((root) => (root.why === why ? [root.id] : []));
     if (ids.length === 0) continue;
     lines.push(
