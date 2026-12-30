@@ -9,6 +9,7 @@ import type {
   ForgeSweepResult,
 } from '@sandforge/shared';
 
+import { takesChanged } from '../../core/engine/sameSentTwice.js';
 import { cpuTimer } from '../../test/cpuTime.js';
 import { sweepOrgOf } from '../../bridge/handlers/removalSweep.js';
 import { observeOrgReaction, orgReactionLines } from '../audit/orgReaction.js';
@@ -2374,10 +2375,11 @@ class TiedOrg implements CountingOrg {
   async describeGlobal(): Promise<unknown> {
     this.events.push('reads');
     return {
-      sobjects: [...this.rows.keys()].map((name) => ({
+      sobjects: [...this.rows].map(([name, [row]]) => ({
         name,
         // Every object a real org lists is labelled.
         label: name,
+        keyPrefix: row?.Id.slice(0, 3) ?? null,
         queryable: true,
         deletable: true,
         createable: true,
@@ -3819,6 +3821,154 @@ describe('what a sweep keeps for what someone hung under what it takes', () => {
       // The task is a colleague's, made under the case as the run wrote.
       heldBy: ['Task', 'FeedItem', 'FeedComment'],
     });
+  });
+});
+
+describe('what a sweep keeps for what someone changed as its delete waited to go again', () => {
+  const MADE_CONTACT = id('003', 2);
+  const TASK_UNDER_IT = id('00T', 9);
+
+  /**
+   * The org of {@link tiedOrg}, where the case's flow made a contact too, and
+   * a task on it, which the org takes along with the contact. The delete of
+   * the task went out and lost its answer; someone changed the task before it
+   * went again: the org is answered for so from its `from`th delete, those
+   * before refused, and unless the sweep takes what changed.
+   */
+  function changedAsItWaited(lookup: Record<string, string>, from = 1): TiedOrg {
+    const org = tiedOrg();
+    org.shape('Case', {
+      children: [
+        { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+        { childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true },
+        { childSObject: 'Contact', field: 'Source_Case__c' },
+      ],
+    });
+    org.shape('Contact', { references: { AccountId: ['Account'], Source_Case__c: ['Case'] } });
+    org.add('Contact', recWith(MADE_CONTACT, 'Made by the flow', RUN_USER, at(1), lookup));
+    org.add('Task', recWith(TASK_UNDER_IT, 'Call them', RUN_USER, at(2), { WhoId: MADE_CONTACT }));
+    const changed = {
+      statusCode: 'CHANGED_SINCE_SENT',
+      message: 'This record was changed in the org before its call could go again',
+    };
+    const refused = { statusCode: 'DELETE_FAILED', message: 'not now' };
+    const destroy = org.destroy.bind(org);
+    let asked = 0;
+    org.destroy = async (objectApiName: string, ids: string[]): Promise<unknown> => {
+      if (!ids.includes(TASK_UNDER_IT) || takesChanged()) return destroy(objectApiName, ids);
+      asked++;
+      const others = ids.filter((recordId) => recordId !== TASK_UNDER_IT);
+      const answers = (await destroy(objectApiName, others)) as unknown[];
+      return ids.map((recordId) =>
+        recordId === TASK_UNDER_IT
+          ? { id: recordId, success: false, errors: [asked >= from ? changed : refused] }
+          : answers[others.indexOf(recordId)],
+      );
+    };
+    return org;
+  }
+
+  const of = (parts: { result(): ForgeSweepResult }, objectApiName: string) =>
+    parts.result().objects.find((o) => o.objectApiName === objectApiName);
+
+  it('keeps the contact the task hangs from, which its delete would take along, and ends partial', async () => {
+    const org = changedAsItWaited({ Source_Case__c: CASE });
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+
+    await parts.first();
+    // The removal between the two parts is told neither goes.
+    expect([...parts.automationMade]).not.toContain(TASK_UNDER_IT);
+    expect([...parts.automationMade]).not.toContain(MADE_CONTACT);
+    await parts.afterRemoval();
+
+    expect(org.ids('Task')).toContain(TASK_UNDER_IT);
+    expect(org.ids('Contact')).toContain(MADE_CONTACT);
+    expect(deletedIds(org)).not.toContain(MADE_CONTACT);
+    expect(of(parts, 'Contact')).toMatchObject({
+      found: 1,
+      deleted: 0,
+      refused: 0,
+      keptDependents: 1,
+      heldBy: ['Task'],
+    });
+    expect(of(parts, 'Task')).toMatchObject({
+      refused: 1,
+      reasons: [expect.stringMatching(/^CHANGED_SINCE_SENT: /)],
+    });
+    expect(parts.result().status).toBe('partial');
+  });
+
+  it('keeps it once the removal is through, where both were left to go with a record of the run that stayed', async () => {
+    const org = changedAsItWaited({ AccountId: ACCOUNT });
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+
+    await parts.first();
+    await parts.afterRemoval();
+
+    expect(org.ids('Task')).toContain(TASK_UNDER_IT);
+    expect(org.ids('Contact')).toContain(MADE_CONTACT);
+    expect(of(parts, 'Contact')).toMatchObject({ deleted: 0, keptDependents: 1, heldBy: ['Task'] });
+    expect(of(parts, 'Task')).toMatchObject({ refused: 1 });
+  });
+
+  it('keeps it when what the org refused goes once more, and the task was changed by then', async () => {
+    const org = changedAsItWaited({ Source_Case__c: CASE }, 2);
+    org.refusals.set(MADE_CONTACT, 'not now');
+    org.freedOnRetry.add(MADE_CONTACT);
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+
+    await parts.first();
+    expect(of(parts, 'Contact')).toMatchObject({ refused: 1 });
+    await parts.afterRemoval();
+
+    expect(org.ids('Task')).toContain(TASK_UNDER_IT);
+    expect(org.ids('Contact')).toContain(MADE_CONTACT);
+    // Counted once: kept, no longer refused.
+    expect(of(parts, 'Contact')).toMatchObject({
+      deleted: 0,
+      refused: 0,
+      keptDependents: 1,
+      heldBy: ['Task'],
+    });
+  });
+
+  it('keeps all it has still to delete when the org would not say what the task hangs from, and says why', async () => {
+    const org = changedAsItWaited({ Source_Case__c: CASE });
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+    await parts.ask();
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (soql.includes(' FROM Task WHERE Id IN ')) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    };
+
+    await parts.first();
+    await parts.afterRemoval();
+
+    expect(org.ids('Contact')).toContain(MADE_CONTACT);
+    expect(org.ids('Task')).toContain(TASK_UNDER_IT);
+    expect(of(parts, 'Contact')).toMatchObject({ deleted: 0, keptDependents: 1, heldUnread: 1 });
+    expect(of(parts, 'Contact')?.reasons.join()).toContain('QUERY_TIMEOUT');
+  });
+
+  it('reads nothing more, and keeps nothing for it, when nobody changed anything', async () => {
+    const org = changedAsItWaited({ Source_Case__c: CASE }, 99);
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+    await parts.ask();
+    const reads = org.queries.length;
+
+    await parts.first();
+
+    expect(org.queries.length).toBe(reads);
+  });
+
+  it('takes the two when what changed since is asked for', async () => {
+    const org = changedAsItWaited({ Source_Case__c: CASE });
+
+    await sweepRunRecords(org, tiedInput(), { ...NO_SPANS, includeChanged: true });
+
+    expect(org.ids('Task')).not.toContain(TASK_UNDER_IT);
+    expect(org.ids('Contact')).not.toContain(MADE_CONTACT);
   });
 });
 

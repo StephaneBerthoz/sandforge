@@ -92,6 +92,7 @@ import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import type { CompositeReader } from '../checkpoint/compositeQueries.js';
 import { takingChanged } from '../../core/engine/sameSentTwice.js';
+import { KeptAbove } from '../../core/removal/keptAbove.js';
 import { lockResendNote } from '../../core/removal/deleteRecords.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
@@ -2368,6 +2369,12 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   const heldUnread = new Set<string>();
   /** Per object, why what hangs from its records could not be read. */
   const unreadWhy = new Map<string, string>();
+  /** By id, what a delete that went again left as someone changed it meanwhile, with its object. */
+  const changedMeanwhile = new Map<string, string>();
+  /** Of these, the ones what they hang from was read for. */
+  const readAbove = new Set<string>();
+  /** What they hang from, once there is one: it stays with them. */
+  let above: KeptAbove | undefined;
   /** Whether the sweep keeps the record as changed since the run. */
   const keptAsChanged = (row: SweepRow, { lastWrite = Number.NaN }: SweepFindings): boolean =>
     !options.includeChanged && changedSince(row, lastWrite, options.removalSpans);
@@ -2461,6 +2468,61 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   };
 
   /**
+   * Count a record kept for what stays under it: never sent, nor let go along
+   * with the run's record it hangs from, which then holds that record.
+   */
+  const keepForItsHolders = ({ result: counts }: ObjectSweep, id: string): void => {
+    counts.keptDependents = (counts.keptDependents ?? 0) + 1;
+    if (heldUnread.has(id)) counts.heldUnread = (counts.heldUnread ?? 0) + 1;
+    counts.heldBy = [...new Set([...(counts.heldBy ?? []), ...(heldUnder.get(id) ?? [])])];
+  };
+  /**
+   * Keep, of what is still to go, what the records left as changed hang from:
+   * the task someone wrote on while the network was down stayed, then went
+   * with the contact of the sweep it hung from, which a later call deleted,
+   * and the sweep ended a success. Nothing is read while none was left so.
+   */
+  const holdWhatTheChangedHangFrom = async (): Promise<void> => {
+    const left = [...changedMeanwhile].filter(([id]) => !readAbove.has(id));
+    if (!found || left.length === 0) return;
+    const findings = found;
+    above ??= new KeptAbove(findings.ordering ?? org);
+    for (const objectApiName of new Set(left.map(([, name]) => name))) {
+      const ids = left.flatMap(([id, name]) => (name === objectApiName ? [id] : []));
+      await above.leave(objectApiName, ids);
+      for (const id of ids) readAbove.add(id);
+    }
+    const taken = new Set<string>();
+    const held = new Set(heldUnder.keys());
+    for (const [objectApiName, rows] of taking) {
+      for (const row of rows) {
+        if (held.has(row.id) || changedMeanwhile.has(row.id)) continue;
+        if (keptAsChanged(row, findings)) continue;
+        const holders = gone.has(row.id) ? undefined : above.holdersOf(row.id);
+        if (!holders) {
+          taken.add(row.id);
+          continue;
+        }
+        heldUnder.set(row.id, holders);
+        if (above.unread === undefined) continue;
+        heldUnread.add(row.id);
+        unreadWhy.set(objectApiName, above.unread);
+      }
+    }
+    holdSetsOfWhatStays(findings, taking, taken);
+    for (const sweep of sweeps) {
+      for (const { id } of taking.get(sweep.result.objectApiName) ?? []) {
+        if (held.has(id) || !heldUnder.has(id)) continue;
+        sweep.refused.delete(id);
+        sweep.limited.delete(id);
+        sweep.later = sweep.later.filter((later) => later !== id);
+        automationMade.delete(id);
+        keepForItsHolders(sweep, id);
+      }
+    }
+  };
+
+  /**
    * Count a record found gone at its delete, and apart, one the sweep left to
    * go in cascade with a record of the run: live, a contact role made by hand
    * went with the run's contact the removal deleted, and the sweep said
@@ -2483,6 +2545,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       if (outcome.kind === 'refused') {
         sweep.refused.set(id, outcome.reason);
         if (outcome.limit || outcome.changed) sweep.limited.add(id);
+        if (outcome.changed) {
+          changedMeanwhile.set(id, sweep.result.objectApiName);
+          automationMade.delete(id);
+        }
         return;
       }
       sweep.refused.delete(id);
@@ -2493,8 +2559,9 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
     });
   };
   /**
-   * Delete `ids` of one object, a call at a time; false when a stop came
-   * first. Sent once the run's records are deleted (`after`), what goes is
+   * Delete `ids` of one object, a call at a time, but those a record left as
+   * changed by a call before hangs from; false when a stop came first. Sent
+   * once the run's records are deleted (`after`), what goes is
    * counted so: records that records of the run pointed at (`pointedAt`), or
    * records that hung from one of them and were still there (`under`).
    */
@@ -2503,9 +2570,13 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
     ids: readonly string[],
     after?: 'pointedAt' | 'under',
   ): Promise<boolean> => {
-    for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
+    let toGo = [...ids];
+    while (toGo.length > 0) {
       if (stopped()) return false;
-      const batch = ids.slice(at, at + RECORDS_PER_CALL);
+      await holdWhatTheChangedHangFrom();
+      toGo = toGo.filter((id) => !heldUnder.has(id));
+      const batch = toGo.splice(0, RECORDS_PER_CALL);
+      if (batch.length === 0) break;
       const before = sweep.result.deleted;
       // A call the target's automation refuses for a limit goes again
       // smaller, within the smaller calls the removal allows itself.
@@ -2746,15 +2817,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
             }
             continue;
           }
-          // Kept for what stays under it: never sent, nor let go along with
-          // the run's record it hangs from, which then holds that record.
-          const holders = heldUnder.get(row.id);
-          if (holders) {
-            sweep.result.keptDependents = (sweep.result.keptDependents ?? 0) + 1;
-            if (heldUnread.has(row.id)) {
-              sweep.result.heldUnread = (sweep.result.heldUnread ?? 0) + 1;
-            }
-            sweep.result.heldBy = [...new Set([...(sweep.result.heldBy ?? []), ...holders])];
+          if (heldUnder.has(row.id)) {
+            keepForItsHolders(sweep, row.id);
             continue;
           }
           if (row.changedBy === 'automation' && !options.includeChanged) {
@@ -2777,6 +2841,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
           return deleted() > 0;
         }
       }
+      // Before the removal deletes the run's records: what stays holds them.
+      await holdWhatTheChangedHangFrom();
       state = 'first';
       return deleted() > 0;
     },

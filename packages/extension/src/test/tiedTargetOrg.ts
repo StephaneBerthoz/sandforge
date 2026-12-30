@@ -309,9 +309,11 @@ function connOf(
     describeGlobal: async () => {
       org.events.push('reads');
       return {
-        sobjects: [...org.rows.keys()].map((name) => ({
+        sobjects: [...org.rows].map(([name, [row]]) => ({
           name,
           label: name,
+          // Told by the ids of its rows; an object without any gives none.
+          keyPrefix: row?.Id.slice(0, 3) ?? null,
           queryable: true,
           deletable: true,
           createable: true,
