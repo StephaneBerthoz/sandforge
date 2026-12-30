@@ -2566,9 +2566,8 @@ export function jsonResult(
       failedCount: e.failedCount,
       attemptedCount: e.attemptedCount,
       samples: e.samples,
-      // What tells the rows of a report apart, as the audit trail tells them:
-      // reference data unmatched by name, counted neither written nor failed,
-      // and an object skipped whole, whose count may be none for want of a
+      // What tells the rows of a report apart, as the audit trail does: reference data unmatched by
+      // name, neither written nor failed, and an object skipped whole, its count none for want of a
       // read. Left out, a CI job read either as the rows the run held back.
       ...(e.referenceData === true ? { referenceData: true } : {}),
       ...(e.skipped === true ? { skipped: true } : {}),
@@ -7549,9 +7548,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         checkpointFailed = beforeRunFailedWords(err).replace(/ Nothing was written\.$/, '');
       }
     }
-    // Priced with what the command sent the target before this gate, as
-    // counted, as a clone of the whole org and a seed are: the price of the
-    // writes alone was under what its summary's `sent` then said.
+    // Priced with what the command sent the target before this gate, as a clone of the whole org and
+    // a seed are: the price of the writes alone was under what its summary's `sent` then said.
     const gate = forgeWriteBudgetOf({
       plan,
       updatedAfterInsert: [...updatedNames],
