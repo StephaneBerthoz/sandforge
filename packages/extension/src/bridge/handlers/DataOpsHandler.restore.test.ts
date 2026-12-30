@@ -1115,6 +1115,43 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(callsOutIn('org-1')).toEqual([]);
     });
 
+    it('are noted once what others change in their account is read, one deleted as the restore of a Sync run’s backup reads the org', async () => {
+      const org = await backedUp(['Account', 'Contact']);
+      const day = (n: number): string => `2026-10-0${n}T00:00:00.000Z`;
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
+      handler.setSyncRuns({
+        get: async () => ({ startedAt: day(1), lastWriteAt: day(2), created: [] }) as never,
+      });
+      for (const { rows } of org.objects) for (const row of rows) row.LastModifiedDate = day(2);
+      const calls: Array<[when: string, out: number]> = [];
+      const { connection } = org;
+      const query = connection.query as (soql: string, options?: object) => Promise<unknown>;
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...connection,
+        identity: async () => ({ user_id: '005000000000001AAA' }),
+        query: async (soql: string, options?: object) => {
+          if (soql.includes(' NOT IN (')) calls.push(['read', callsOutIn('org-1').length]);
+          const answer = await query(soql, options);
+          // Whether it changed since the run is told by then.
+          if (soql.includes('LastModifiedDate') && soql.includes(' FROM Contact ')) {
+            org.delete('Contact', contactId(1));
+          }
+          return answer;
+        },
+      } as never);
+      org.afterUndelete = () => void calls.push(['undelete', callsOutIn('org-1').length]);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.undeleted).toEqual(['Contact']);
+      expect(calls).toEqual([
+        ['read', 0],
+        ['undelete', 1],
+      ]);
+      expect(callsOutIn('org-1')).toEqual([]);
+    });
+
     it('are counted when bringing them back was all the restore had to do', async () => {
       const org = await backedUp(['Contact', 'Account']);
       for (const n of [1, 2, 4]) org.delete('Contact', contactId(n));

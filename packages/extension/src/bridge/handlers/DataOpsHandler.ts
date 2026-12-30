@@ -3661,8 +3661,8 @@ export class DataOpsHandler implements DomainHandler {
           log: (line) => this.deps.log(line),
           before: comingBack.before,
           through: (objectApiName, ids, send) =>
-            this.journals.calls.broughtBack({ ...restoring, objectApiName }, ids, () =>
-              writes.bringingBack(objectApiName, send),
+            writes.bringingBack(objectApiName, () =>
+              this.journals.calls.broughtBack({ ...restoring, objectApiName }, ids, send),
             ),
           back: (safeObj, ids) => {
             fromTheBin.came(safeObj, ids);

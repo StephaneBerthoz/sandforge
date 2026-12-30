@@ -337,11 +337,12 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         const { others } = input;
         const bring = (): Promise<unknown> => input.undelete(back);
         const send = (): Promise<unknown> =>
-          others ? others.around({ objectApiName, does: 'undelete' }, bring) : bring();
-        const undelete = (): Promise<unknown> =>
           noted
-            ? noted({ doing: 'undelete', objectApiName: object, rows: back.length }, send)
-            : send();
+            ? noted({ doing: 'undelete', objectApiName: object, rows: back.length }, bring)
+            : bring();
+        // Noted once that is read, as it goes: killed at the read, it never left.
+        const undelete = (): Promise<unknown> =>
+          others ? others.around({ objectApiName, does: 'undelete' }, send) : send();
         // It gives a contact role back to its opportunity, a lookup it cleared
         // to the record that held it: those are dated anew, another run's too.
         const answer = await (dates ? dates.undeleting(objectApiName, back, undelete) : undelete());

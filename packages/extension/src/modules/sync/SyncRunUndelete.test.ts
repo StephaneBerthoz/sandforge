@@ -5,6 +5,7 @@ import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 import type { CallGoing } from './callsOut';
 import type { NotedCall } from './sessionCallsOut';
+import { OthersMeanwhile } from '../forge/changedMeanwhile';
 import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -42,6 +43,36 @@ describe('undeleteRunDeletions', () => {
 
     expect(calls).toEqual([{ doing: 'undelete', objectApiName: 'Contact', rows: 2 }]);
     expect(outcome.objects[0].undeleted).toBe(2);
+  });
+
+  it('notes an undelete once what others change is read, right before it goes: a run killed at that read leaves no call to wait for', async () => {
+    const org = target();
+    const order: string[] = [];
+    const noted: NotedCall = (_call, send) => {
+      order.push('noted');
+      return send();
+    };
+
+    await undeleteRunDeletions({
+      org: Object.assign(org, { noted }),
+      plan: [{ objectApiName: 'Contact', ids: [C1] }],
+      undelete: (ids) => {
+        order.push('sent');
+        return org.undelete(ids);
+      },
+      others: new OthersMeanwhile({
+        reads: async (reads) => {
+          order.push('read');
+          return reads.map(() => ({ rows: [] }));
+        },
+        own: [fakeId('005', 1)],
+        objects: () => ['Account'],
+        since: Date.now(),
+        now: () => Date.now(),
+      }),
+    });
+
+    expect(order).toEqual(['read', 'noted', 'sent']);
   });
 
   it('brings back from the recycle bin what the run deleted, and counts what it could not', async () => {
