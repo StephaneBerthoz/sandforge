@@ -79,6 +79,7 @@ import { unmatchedWritesOf, type UnmatchedWrites } from './unmatchedWrites.js';
 import { writerCallsNoted } from './writerCallsOut.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import {
   CHANGED_EACH_TIME,
   conditionHeaders,
@@ -375,6 +376,12 @@ export interface DeleteOptions {
   over?: (destroy: DestroyCall) => DestroyCall;
 }
 
+/** What is known of a call the connection sends again of itself, the network having broken it. */
+export interface SentAgainOfItself {
+  /** Whether the answer of a send before was lost: the org may have carried it out, or be at it. */
+  readonly answerLost: boolean;
+}
+
 export interface WriterCalls {
   /**
    * Before a call of `rows` of `objectName` that writes records — an insert,
@@ -413,12 +420,16 @@ export interface WriterCalls {
    *   the writer waits for before the call goes — each try of a REST call,
    *   before a Bulk API job is created —; nothing for a hook that keeps none.
    * @param ids - Of a delete, the records it is sent, in their order.
+   * @param again - Given when the call the last line named goes again of
+   *   itself, the network having broken it (`sameSentTwice.ts`): this line
+   *   dates it by that send, from which the org may run it ten minutes more.
    */
   sending(
     objectName: string,
     operation: BulkOperation,
     rows: number,
     ids?: readonly string[],
+    again?: SentAgainOfItself,
   ): CallLine;
   /**
    * The call {@link sending} announced is a Bulk API job, which the org has
@@ -539,10 +550,10 @@ function bothCalls(
       (await more.before?.(objectName, operation, rows, externalIdField, leaving)),
     ...(leaves ? { leaves } : {}),
     // The call goes once each hook's line is written.
-    sending: (objectName, operation, rows, ids) =>
+    sending: (objectName, operation, rows, ids, again) =>
       bothLines(
-        own.sending(objectName, operation, rows, ids),
-        more.sending(objectName, operation, rows, ids),
+        own.sending(objectName, operation, rows, ids, again),
+        more.sending(objectName, operation, rows, ids, again),
       ),
     opened: (objectName, operation, rows, jobId) =>
       bothLines(
@@ -577,8 +588,13 @@ function deletedByTheTryBefore(outcome: OperationOutcome | undefined): boolean {
   const errors = outcome?.errors ?? [];
   return (
     errors.some((error) => /ENTITY_IS_DELETED|entity is deleted/i.test(error)) ||
-    refusedForALock(errors, outcome?.errorDetails)
+    refusedAsLocked(outcome)
   );
+}
+
+/** Whether the org refused the row for a lock another call held on its record. */
+function refusedAsLocked(outcome: OperationOutcome | undefined): boolean {
+  return refusedForALock(outcome?.errors ?? [], outcome?.errorDetails);
 }
 
 /**
@@ -640,6 +656,12 @@ export function syncWriterCalls(
   const deleting = new Map<string, readonly string[]>();
   /** Of these, the ones sent again: a try before got no answer. */
   const deletingAgain = new Set<string>();
+  /**
+   * And those the connection sent again of itself, an answer lost: it told
+   * apart what a send before deleted (`doneBefore.ts`), not what one holds
+   * locked as it deletes it.
+   */
+  const heldByASend = new Set<string>();
   const calls: WriterCalls = {
     ...(overwrites
       ? {
@@ -649,7 +671,7 @@ export function syncWriterCalls(
         }
       : {}),
     // Each line handed back to the writer, which sends the call once it is written.
-    sending: (objectName, operation, rows, ids) => {
+    sending: (objectName, operation, rows, ids, again) => {
       if (creates(operation)) {
         return recorder.sending?.(
           objectName,
@@ -659,6 +681,11 @@ export function syncWriterCalls(
       }
       const named = ids && recorder.deleting?.(objectName, ids);
       if (named === undefined) return recorder.writing?.(objectName, rows);
+      if (again) {
+        if (again.answerLost) heldByASend.add(objectName);
+        return named;
+      }
+      heldByASend.delete(objectName);
       const before = deleting.get(objectName);
       if (before?.length === ids?.length && before?.[0] === ids?.[0]) deletingAgain.add(objectName);
       else deletingAgain.delete(objectName);
@@ -698,6 +725,7 @@ export function syncWriterCalls(
       } else if (named) {
         deleting.delete(objectName);
         const again = deletingAgain.delete(objectName);
+        const held = heldByASend.delete(objectName);
         const gone = new Set(unmatched?.ids.map((id) => id.slice(0, 15)));
         recorder.deleteAnswered?.(
           objectName,
@@ -705,7 +733,8 @@ export function syncWriterCalls(
             (id, at) =>
               outcomes[at]?.success !== true &&
               !gone.has(id.slice(0, 15)) &&
-              !(again && deletedByTheTryBefore(outcomes[at])),
+              !(again && deletedByTheTryBefore(outcomes[at])) &&
+              !(held && refusedAsLocked(outcomes[at])),
           ),
         );
       } else if (outcomes.length > 0) {
@@ -2067,9 +2096,18 @@ export class BulkDataWriter {
       // sends the same rows. Each try goes once its line is on the disk: a
       // run killed as the call went names it, and the next run of the
       // configuration is refused rather than copying its rows again.
+      // Sent again by the connection within a try, it is said again too: a
+      // line refused then keeps it from going again, and the call is broken,
+      // which its first send may have written.
+      const ids = deletedIds(operation, batch);
+      const say = (again?: SentAgainOfItself): CallLine =>
+        calls?.sending(objectName, operation, batch.length, ids, again);
       const retryResult = await (once ? this.onceOp : this.retryOp).execute(async () => {
-        await calls?.sending(objectName, operation, batch.length, deletedIds(operation, batch));
-        return call(batch, condition);
+        await say();
+        return tellingSendsAgain(
+          (answerLost) => say({ answerLost }),
+          () => call(batch, condition),
+        );
       });
       // Its line refused, the try was not sent: no call goes after it, and
       // the hooks told of it before are told it wrote nothing — left counted,

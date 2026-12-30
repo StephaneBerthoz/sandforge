@@ -22,6 +22,7 @@
 import type { DataOpsEmptyRefusal } from '@sandforge/shared';
 import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
+import { tellingSendsAgain } from '../../../core/engine/sameSentTwice.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import { sendNoted, type CallsOut } from '../../sync/callsOut.js';
 import {
@@ -40,6 +41,11 @@ import type {
 /** A record by its first fifteen characters. */
 function keyOf(id: string): string {
   return id.slice(0, 15);
+}
+
+/** Whether `call` was sent `ids`, told by the first of them and by how many they are. */
+function sentThe(call: UnansweredCall | undefined, ids: readonly string[]): boolean {
+  return call !== undefined && call.ids.length === ids.length && call.ids[0] === ids[0];
 }
 
 /** The calls of a run, as the lines of its journal are read one after the other. */
@@ -76,7 +82,10 @@ export class JournaledCalls {
     if (line.draftCall !== undefined) this.readDraft(line.objectApiName, line.draftCall);
     if (line.call === undefined) return;
     const { at, ids = [], job, broke, settled } = line.call;
-    if (at !== undefined) {
+    if (at !== undefined && this.going?.job === undefined && sentThe(this.going, ids)) {
+      // The same call, gone again: it may run ten minutes from then.
+      this.going!.at = at;
+    } else if (at !== undefined) {
       // Calls go one at a time: the one before was answered, though no line
       // says yet what it deleted.
       this.going = { objectApiName: line.objectApiName, ids: [...ids], at };
@@ -96,7 +105,8 @@ export class JournaledCalls {
     objectApiName: string,
     { at, ids = [], broke, answered }: EmptyDraftCall,
   ): void {
-    if (at !== undefined) {
+    if (at !== undefined && this.draft && sentThe(this.draft, ids)) this.draft.at = at;
+    else if (at !== undefined) {
       this.draft = { objectApiName, ids: [...ids], at };
       this.drafts.push(this.draft);
     }
@@ -169,6 +179,7 @@ export interface CallNaming {
 
 /** `org` with each delete named by `naming` before it goes, and a job by its id before the org has its data. */
 export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDeletes {
+  // Written anew each time the network breaks the call and it goes again, dated by that send.
   const go = async (objectApiName: string, ids: readonly string[]): Promise<void> => {
     await naming.write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
     naming.callsOut?.goes({ doing: 'delete', objectApiName, rows: ids.length });
@@ -207,12 +218,14 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
     ids: readonly string[],
     send: () => Promise<unknown>,
   ): Promise<unknown> => {
-    await write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
+    const go = (): Promise<void> =>
+      write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
+    await go();
     /** Not written, the call stays without an answer: the undo waits for it. */
     const ended = (how: EmptyDraftCall): Promise<void> =>
       write(objectApiName, how).catch(() => undefined);
     try {
-      const answer = await send();
+      const answer = await tellingSendsAgain(go, send);
       await ended({ answered: true });
       return answer;
     } catch (err: unknown) {
@@ -246,7 +259,10 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
     destroy: async (objectApiName, ids) => {
       await go(objectApiName, ids);
       try {
-        const answer = await org.destroy(objectApiName, ids);
+        const answer = await tellingSendsAgain(
+          () => go(objectApiName, ids),
+          () => org.destroy(objectApiName, ids),
+        );
         naming.callsOut?.answered(objectApiName);
         return answer;
       } catch (err: unknown) {

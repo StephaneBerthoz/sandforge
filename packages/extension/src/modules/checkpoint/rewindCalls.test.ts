@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
 import {
   CallNaming,
   countedJobs,
@@ -188,6 +189,34 @@ describe('naming the calls', () => {
     expect(answered).toHaveBeenCalledTimes(3);
     expect(over.version).toBe('60.0');
     expect(names.unanswered).toBe(false);
+  });
+
+  it('names one again each time the network breaks it and it goes again: its last line dates it', async () => {
+    const { lines, names } = naming();
+    const under = org();
+    const lost = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    under.destroy.mockImplementationOnce(() => {
+      let sends = 0;
+      return sendUntilAnswered(
+        async () => {
+          if (++sends < 3) throw lost;
+          expect(lines).toEqual([{ call }, { call }, { call }]);
+          return [];
+        },
+        { sameTwice: true, wait: async () => undefined },
+      );
+    });
+
+    await names.over(under).destroy('Account', [ID(1), ID(2)]);
+
+    expect(lines).toEqual([{ call }, { call }, { call }]);
+    // One call all the same, with the records an update or an undelete dates anew.
+    const update = { doing: 'update', objectApiName: 'Account', rows: 1 };
+    const accounts = { objectApiName: 'Account', ids: [ID(1)] };
+    const sent = { kind: 'wrote', call: update };
+    expect(leftOf([{ kind: 'givingBack', ...accounts }, sent, sent])).toEqual([
+      { ...update, at: AT(3), wrote: [accounts] },
+    ]);
   });
 
   it('names a job by its Id before the org has its records', async () => {

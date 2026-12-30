@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import { BulkDataWriter, syncWriterCalls, type BulkDataWriterDeps } from './BulkDataWriter.js';
 import { nodeSyncRunCreations, syncRestorePlan } from './SyncRunCreations.js';
+import { callsOutIn } from './callsOut.js';
 import { syncOverwriteKeeper } from './syncOverwrites.js';
 import { restCallsOpen } from './inFlightCall.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -266,6 +267,81 @@ describe('a run over a connection that drops', () => {
     expect(first.errors[0]).toContain(MAY_HAVE_BEEN_DONE);
     expect(org.calls.filter((call) => call.startsWith('PATCH'))).toHaveLength(4);
   });
+
+  /**
+   * Send `write` through a writer whose calls the run's file and the notes
+   * keep, every answer of the org lost, the clock going on with each wait:
+   * what the file and the notes then hold, and when the call last went.
+   */
+  async function neverAnswered(write: (writer: BulkDataWriter) => Promise<unknown>) {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    org.drops = Array<Drop>(9).fill('before');
+    const to = await writerTo(org);
+    const soon = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((then: () => void, ms = 0) => {
+      if (ms >= 1_000 && ms <= 8_000) vi.setSystemTime(Date.now() + ms);
+      return soon(then, ms);
+    }) as typeof setTimeout);
+    const dir = mkdtempSync(join(tmpdir(), 'sync-broken-'));
+    const orgId = `00D${String(Date.now()).slice(-12)}AAA`;
+    const runs = nodeSyncRunCreations(dir);
+    const recorder = runs.recorder({
+      runId: 'run-broken',
+      configId: 'cfg-1',
+      configName: 'Accounts',
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+      targetOrganizationId: orgId,
+    });
+    recorder.note('Account', ['001000000000003AAA']);
+    recorder.toDelete?.('Account', [A, B]);
+    const keeper = syncOverwriteKeeper({
+      query: async () => [A, B].map((Id) => ({ Id, ParentId: null })),
+      backup: { id: 'sync-before-run-broken', keep: async () => undefined },
+      recorder,
+    });
+    const writer = new BulkDataWriter({
+      connection: to.conn,
+      bulkExecutor: new BulkApiExecutor(10_000),
+      bulkManager: new BulkApiManager(),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      calls: syncWriterCalls(recorder, keeper),
+      onProgress: () => undefined,
+      log: () => undefined,
+    });
+    const began = Date.now();
+    try {
+      await write(writer);
+      await recorder.flush();
+      const run = await runs.get('run-broken');
+      const noted = callsOutIn(orgId);
+      return { run, noted, waited: Date.now() - began, now: Date.now() };
+    } finally {
+      vi.useRealTimers();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it.each([
+    ['deletesOpen', (writer: BulkDataWriter) => writer.delete('Account', [A, B], 200)],
+    ['overwritesOpen', (writer: BulkDataWriter) => writer.update('Account', rows, 200)],
+  ] as const)(
+    'dates a call never answered by its last send in the run’s file (%s) and in the notes',
+    async (kept, write) => {
+      const { run, noted, waited, now } = await neverAnswered(write);
+
+      // Three times again, two seconds then four then eight apart, half of each left to chance.
+      expect(waited).toBeGreaterThanOrEqual(7_000);
+      expect(run?.[kept]).toEqual([
+        { objectApiName: 'Account', ids: [A, B], at: expect.any(String) },
+      ]);
+      expect(noted).toHaveLength(1);
+      for (const { at } of [...(run?.[kept] ?? []), ...noted]) {
+        expect(now - Date.parse(at)).toBeLessThan(1_000);
+      }
+    },
+  );
 
   it('counts deleted, for what takes them back, the records of a removal whose answer was lost', async () => {
     const org = new DroppingOrg({ Id: A }, { Id: B });

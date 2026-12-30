@@ -1755,6 +1755,29 @@ describe('syncWriterCalls', () => {
     ]);
   });
 
+  it('takes back no record the org answers is locked of a delete the connection sent again, its answer lost: the send before holds it', () => {
+    const { said, calls } = naming();
+    const ids = ['001000000000001AAA', '001000000000002AAA'];
+    const answers = [
+      // The connection looked: someone else had deleted this one before.
+      { success: false, errors: ['ENTITY_IS_DELETED: entity is deleted'] },
+      { success: false, errors: ['UNABLE_TO_LOCK_ROW: unable to obtain exclusive access'] },
+    ];
+
+    for (const answerLost of [true, false]) {
+      calls.sending('Account', 'delete', 2, ids);
+      calls.sending('Account', 'delete', 2, ids, { answerLost });
+      calls.answered('Account', 'delete', answers);
+    }
+
+    expect(said.filter((line) => line.startsWith('deleting'))).toHaveLength(4);
+    expect(said.filter((line) => line.startsWith('deleteAnswered'))).toEqual([
+      `deleteAnswered Account ${ids[0]}`,
+      // The first never reached the org: another call held the lock.
+      `deleteAnswered Account ${ids.join(',')}`,
+    ]);
+  });
+
   it('names the records of a delete before it goes, and those the org did not delete once it answered', () => {
     const { said, calls } = naming();
 

@@ -96,15 +96,28 @@ export function takesChanged(): boolean {
   return taken.getStore() === true;
 }
 
+/**
+ * Told that a call goes again, and whether the answer of a send before was
+ * lost; awaited before it goes. One that rejects keeps the call from going.
+ */
+export type TellingAgain = (answerLost: boolean) => void | PromiseLike<unknown>;
+
 /** Told each time a call made within goes again: see {@link tellingSendsAgain}. */
-const sentAgainTo = new AsyncLocalStorage<() => void>();
+const sentAgainTo = new AsyncLocalStorage<TellingAgain>();
 
 /**
  * Do `work`, telling `again` as each call the network broke within it goes
- * again: how long the org may run it counts from its last send.
+ * again: how long the org may run it counts from its last send. Within
+ * another, both are told, the outer one first: a run's own file, then what
+ * notes the call for the others.
  */
-export function tellingSendsAgain<T>(again: () => void, work: () => T): T {
-  return sentAgainTo.run(again, work);
+export function tellingSendsAgain<T>(again: TellingAgain, work: () => T): T {
+  const outer = sentAgainTo.getStore();
+  const both: TellingAgain = async (answerLost) => {
+    await outer?.(answerLost);
+    await again(answerLost);
+  };
+  return sentAgainTo.run(outer ? both : again, work);
 }
 
 /** Whether the calls made here go again by their sender: see {@link sentAgainByItsSender}. */
@@ -227,7 +240,12 @@ export async function sendUntilAnswered<T>(
       how.waiting?.(err, delay, resends);
       await wait(delay);
       if (how.stopped?.() === true) throw thrownAfter(lost, err);
-      sentAgainTo.getStore()?.();
+      try {
+        await sentAgainTo.getStore()?.(lost !== undefined);
+      } catch {
+        // Not named again, it does not go: how it ended is what its last send came to.
+        throw thrownAfter(lost, err);
+      }
       how.goesAgain?.(err);
     }
   }

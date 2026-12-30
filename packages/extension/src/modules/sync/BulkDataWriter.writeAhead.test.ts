@@ -22,6 +22,8 @@ import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { MAY_HAVE_BEEN_DONE } from '../../core/engine/brokenCall.js';
+import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
 import { answeredInOrder } from './callPlaces.js';
 import { earlierRunsOpen } from './earlierRunOpen.js';
@@ -407,6 +409,47 @@ describe('a Sync run whose file refuses the line of a call', () => {
 
     expect(org.gestures).toEqual([]);
     expect(recorder.overwrittenCount?.()).toBe(0);
+  });
+
+  it('sends no update again whose line the disk refused, and keeps its records for written over: its first send may have done it', async () => {
+    let writings = 0;
+    const disk = refusingDisk((line) => line.includes('"writing"') && ++writings > 1);
+    const org = orgAnswering();
+    const recorder = recorderOver(disk);
+    const ids = ['003000000000001AAA', '003000000000002AAA'];
+    const lost = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    let sends = 0;
+    const send = async (): Promise<never> => {
+      sends++;
+      throw lost;
+    };
+    const update = (): Promise<never> =>
+      sendUntilAnswered(send, { sameTwice: true, wait: async () => undefined });
+    const writer = writerOver(
+      { ...org, connection: { sobject: () => ({ update }) } as unknown as Connection },
+      disk,
+      10_000,
+      recorder,
+      syncOverwriteKeeper({
+        query: async () => ids.map((Id) => ({ Id, LastName: 'Before' })),
+        backup: { id: 'sync-before-run-1', keep: async () => undefined },
+        recorder,
+      }),
+    );
+    recorder.note('Account', ['001000000000001AAA']);
+
+    const rows = ids.map((Id) => ({ Id, LastName: 'After' }));
+    const outcomes = await writer.update('Contact', rows, 200);
+
+    expect(sends).toBe(1);
+    expect(outcomes.map(({ errors }) => errors[0])).toEqual([
+      expect.stringContaining(MAY_HAVE_BEEN_DONE),
+      expect.stringContaining(MAY_HAVE_BEEN_DONE),
+    ]);
+    expect(recorder.overwrittenCount?.()).toBe(2);
+    // Nor does any call go after it.
+    await expect(writer.update('Contact', rows, 200)).rejects.toThrow(WriteCancelledError);
+    expect(sends).toBe(1);
   });
 
   it('counts no record written over by a job aborted because its line naming it by its id was refused', async () => {

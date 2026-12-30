@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { sendUntilAnswered } from '../../../core/engine/sameSentTwice.js';
 import type { BulkDeleteAnswer } from '../../../core/removal/deleteRecords.js';
 import { CallsOut, callsOutIn } from '../../sync/callsOut.js';
 import type { UnansweredCall } from '../../sync/unansweredCalls.js';
@@ -235,6 +236,50 @@ describe('the calls a journal names', () => {
     await org.update('Order', draft);
     expect(await draftsLeft()).toEqual([call]);
     expect((await read()).left).toEqual([]);
+  });
+
+  it('are dated by their last send, the network having broken those before, a delete and an update to Draft alike', async () => {
+    let clock = AT.getTime();
+    const lost = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const neverAnswered = (): Promise<never> =>
+      sendUntilAnswered(() => Promise.reject(lost), {
+        sameTwice: true,
+        wait: async () => void (clock += 5_000),
+      });
+    const callsOut = new CallsOut(
+      { orgId: ORG, runId: 'empty-1', by: 'empty' },
+      { now: () => new Date(clock) },
+    );
+    const org = namedDeletes(
+      { query: vi.fn(), update: neverAnswered, destroy: neverAnswered },
+      {
+        write: (object, call) => journal.call(object, call),
+        now: () => new Date(clock),
+        onBroken: vi.fn(),
+        callsOut,
+        drafting: {
+          statusOf: () => 'Draft',
+          write: (object, call) => journal.draftCall(object, call),
+        },
+      },
+    );
+
+    await expect(org.update('Order', [{ Id: id(9), Status: 'Draft' }])).rejects.toBe(lost);
+    const drafted = new Date(clock).toISOString();
+    await expect(org.destroy('Contact', [id(1), id(2)])).rejects.toBe(lost);
+    const deleted = new Date(clock).toISOString();
+
+    expect(deleted).toBe('2026-11-12T10:00:30.000Z');
+    const calls = new JournaledCalls();
+    for await (const line of journal.lines()) calls.read(line);
+    expect(calls.drafting()).toEqual([{ objectApiName: 'Order', ids: [id(9)], at: drafted }]);
+    // One call, sent four times: its records are counted once.
+    expect(calls.left()).toEqual([{ objectApiName: 'Contact', ids: [id(1), id(2)], at: deleted }]);
+    expect(
+      callsOutIn(ORG)
+        .map(({ at }) => at)
+        .sort(),
+    ).toEqual([drafted, deleted]);
   });
 
   it('sends nothing the journal would not name', async () => {

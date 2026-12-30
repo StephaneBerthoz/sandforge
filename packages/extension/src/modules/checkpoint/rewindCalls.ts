@@ -19,6 +19,7 @@
 import * as z from 'zod';
 
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
@@ -288,7 +289,12 @@ export class CallNaming {
       }
     }
     try {
-      const sent = (): Promise<T> => send(noted);
+      // Named again as it goes again, the network having broken it: its last line dates it.
+      const sent = (): Promise<T> =>
+        tellingSendsAgain(
+          () => this.write({ call }),
+          () => send(noted),
+        );
       const answer = await (noted ? noted.sent(sent) : sent());
       noted?.answered();
       this.answered();

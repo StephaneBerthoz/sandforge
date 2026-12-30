@@ -31,8 +31,9 @@ export function writerCallsNoted(calls: WriterCalls, callsOut: CallsOut | undefi
   if (!callsOut) return calls;
   return {
     ...calls,
-    sending: (objectApiName, operation, rows, ids) =>
-      onceWritten(calls.sending(objectApiName, operation, rows, ids), () =>
+    // Said again as the network breaks it and it goes again, its note is dated by that send.
+    sending: (objectApiName, operation, rows, ...more) =>
+      onceWritten(calls.sending(objectApiName, operation, rows, ...more), () =>
         callsOut.goes({ doing: doingOf(operation), objectApiName, rows }),
       ),
     opened: (objectApiName, operation, rows, jobId) =>
@@ -66,8 +67,8 @@ export function everyCallNoted(callsOut: CallsOut): WriterCalls {
 export function changesNoted(callsOut: CallsOut): WriterCalls {
   const noted = everyCallNoted(callsOut);
   return {
-    sending: (objectApiName, operation, rows, ids) =>
-      operation === 'insert' ? undefined : noted.sending(objectApiName, operation, rows, ids),
+    sending: (objectApiName, operation, rows, ...more) =>
+      operation === 'insert' ? undefined : noted.sending(objectApiName, operation, rows, ...more),
     opened: (objectApiName, operation, rows, jobId) =>
       operation === 'insert' ? undefined : noted.opened?.(objectApiName, operation, rows, jobId),
     broken: (objectApiName, operation, rows) => {

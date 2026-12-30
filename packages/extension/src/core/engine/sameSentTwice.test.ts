@@ -7,6 +7,7 @@ import {
   sendUntilAnswered,
   sentAgainByItsSender,
   sentSince,
+  tellingSendsAgain,
   type SentBefore,
 } from './sameSentTwice.js';
 
@@ -167,5 +168,39 @@ describe('sentAgainByItsSender', () => {
       return goesAgainByItsSender();
     });
     expect([goesAgainByItsSender(), known]).toEqual([false, true]);
+  });
+});
+
+describe('what is told of a call that goes again', () => {
+  it('is said to all who hold it, the outer first, before it goes, and whether an answer was lost', async () => {
+    const { send, wait } = aCall([unreachable, lost]);
+    const told: string[] = [];
+    const telling = (who: string) => async (answerLost: boolean) => {
+      await Promise.resolve();
+      told.push(`${who} ${answerLost} after ${send.mock.calls.length}`);
+    };
+
+    await tellingSendsAgain(telling('run'), () =>
+      tellingSendsAgain(telling('note'), () => sendUntilAnswered(send, { sameTwice: true, wait })),
+    );
+
+    expect(told).toEqual([
+      'run false after 1',
+      'note false after 1',
+      'run true after 2',
+      'note true after 2',
+    ]);
+  });
+
+  it('keeps the call from going when it cannot be written, which then ends as its last send did', async () => {
+    const { send, wait } = aCall([lost]);
+    const full = () => Promise.reject(new Error('no space left'));
+
+    const thrown: unknown = await tellingSendsAgain(full, () =>
+      sendUntilAnswered(send, { sameTwice: true, wait }),
+    ).catch((err: unknown) => err);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(whatTheWriteLeft(thrown)).toBe('may-have-written');
   });
 });
