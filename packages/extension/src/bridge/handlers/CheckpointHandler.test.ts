@@ -3046,6 +3046,54 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     expect(stateOf(h.org).live).toEqual(atCheckpoint.live);
   });
 
+  it('answers with what it wrote, object by object, and its undo, when the org refuses every call after its first delete', async () => {
+    const h = harness();
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const preview = await previewed(h, checkpointId, 'wv-preview-1');
+    /** The calls the org still answers once a delete is through; none, once they are spent. */
+    let left = Number.POSITIVE_INFINITY;
+    h.org.beforeDelete = () => {
+      h.org.beforeDelete = undefined;
+      left = 1;
+    };
+    const org = h.org as unknown as Record<string, (...sent: unknown[]) => Promise<unknown>>;
+    for (const call of ['request', 'query', 'update', 'create', 'destroy', 'undelete']) {
+      const answers = org[call].bind(h.org);
+      org[call] = async (...sent) => {
+        if (left-- <= 0) {
+          throw Object.assign(new Error('TotalRequests Limit exceeded.'), {
+            errorCode: 'REQUEST_LIMIT_EXCEEDED',
+          });
+        }
+        return answers(...sent);
+      };
+    }
+
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, preview));
+
+    const result = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+    expect(result).toMatchObject({
+      status: 'partial',
+      deleted: [{ objectApiName: 'Case', deleted: 1 }],
+      unread: expect.arrayContaining([
+        expect.objectContaining({
+          objectApiName: 'Case',
+          reason: expect.stringContaining('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.'),
+        }),
+      ]),
+      undo: { until: expect.any(String) },
+    });
+    expect(h.trail()[0]).toMatchObject({
+      action: 'checkpoint_rewind',
+      outcome: 'partial',
+      objects: expect.arrayContaining([
+        expect.objectContaining({ objectApiName: 'Case', deleted: 1 }),
+      ]),
+    });
+  });
+
   it('rewinds from the preview it answered, as read, once told to: the org is not read again before the first pass', async () => {
     const run = async (fromPreview: boolean): Promise<number> => {
       const h = harness();
