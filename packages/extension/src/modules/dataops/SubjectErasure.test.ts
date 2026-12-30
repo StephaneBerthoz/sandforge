@@ -102,6 +102,49 @@ describe('prepareErasure', () => {
     expect(contact.plan.fields?.map((f) => f.fieldApiName)).not.toContain('Title');
   });
 
+  it('plans to overwrite every part of an address, the town and the postal code beside the street', async () => {
+    // The street went, and the town, the postal code and the coordinates said
+    // where the person lives on a record said erased.
+    const part = (name: string, type: string, extra: object = {}) => ({
+      name,
+      label: name,
+      type,
+      updateable: true,
+      nillable: true,
+      ...extra,
+    });
+    const describe = {
+      ...contactDescribe,
+      fields: [
+        ...contactDescribe.fields,
+        part('MailingStreet', 'textarea'),
+        part('MailingCity', 'string'),
+        part('MailingPostalCode', 'string'),
+        part('MailingCountryCode', 'picklist'),
+        part('MailingLatitude', 'double'),
+        part('MailingGeocodeAccuracy', 'picklist'),
+        part('Home_City__c', 'string'),
+        part('City_Count__c', 'double'),
+        part('Sales_Country__c', 'picklist'),
+        part('Billing_Zip__c', 'string', { updateable: false, createable: false }),
+      ],
+    };
+    const [contact] = await prepareErasure(org(describe), new PIIDetector(), 'anonymize', targets);
+
+    const planned = new Map(contact.plan.fields?.map((f) => [f.fieldApiName, f.method]));
+    expect([...planned.keys()].filter((name) => /Mailing|City|Country|Zip/.test(name))).toEqual([
+      'MailingStreet',
+      'MailingCity',
+      'MailingPostalCode',
+      'MailingCountryCode',
+      'MailingLatitude',
+      'Home_City__c',
+    ]);
+    expect(planned.get('MailingCity')).toBe('fake');
+    expect(planned.get('MailingCountryCode')).toBe('nullify');
+    expect(planned.get('Home_City__c')).toBe('nullify');
+  });
+
   it('plans to overwrite a text that writes an address in a link, and says so before it runs', async () => {
     const note = {
       name: 'Note__c',

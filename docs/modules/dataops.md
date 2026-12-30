@@ -3049,7 +3049,9 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     name, by type, or by an email address or social security number in their
     values; a text its API name gives to a phone number or an email address,
     `Tel__c`, and a Number field that holds a person's number, `Mobile__c` or
-    `NIR__c`, as the inventory lists them; the checkboxes that say something of
+    `NIR__c`, as the inventory lists them; since 1.96.0, the parts of an
+    address down to its city, its country and its coordinates, in the
+    [languages read](../mcp.md#what-a-clone-replaces-and-what-it-leaves); the checkboxes that say something of
     them, unticked; and those the org classifies as
     personal, as the inventory reads them — and the person's name (the name
     field where it can be written, an account's; else first, middle and last

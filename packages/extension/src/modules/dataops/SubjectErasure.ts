@@ -21,6 +21,7 @@ import type { DescribedObject } from './DataQualityScanner.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { copiesErased } from './erasedCopies.js';
 import { erasingAnotherWay } from './erasureRefused.js';
+import { addressPartsOf } from './everyPersonalField.js';
 import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
 import { DeletedBefore, deletePlanSaid, mayHoldBack, planDelete } from './deleteBlockers.js';
@@ -77,8 +78,9 @@ export interface PreparedErasure {
  * The plan of an anonymizing erasure of one object: read the records, let the
  * detector name the fields that hold personal data — on these very records,
  * by name, type and value —, add those their API name alone gives to a person,
- * those the org classifies as personal, the checkboxes that say something of
- * the person, and the person's name.
+ * those the org classifies as personal, the parts of an address the detector
+ * leaves, the checkboxes that say something of the person, and the person's
+ * name.
  */
 async function prepareAnonymization(
   conn: Pick<OrgSession, 'query'>,
@@ -111,7 +113,9 @@ async function prepareAnonymization(
     object.fields,
     classification?.fields,
   );
-  detected.push(...unticked);
+  // The detector names a street: the town, the postal code and the country
+  // beside it, and a `Strasse__c`, said where the person lives once erased.
+  detected.push(...addressPartsOf(object.name, object.fields, detected), ...unticked);
   const erasure = planErasure(object, detected);
   const written = erasure.fields.map((e) => e.field.name);
   const [never, records] = [true, false].map((keeps) =>
