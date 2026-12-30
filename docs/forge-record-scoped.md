@@ -578,10 +578,11 @@ object they reach is read from its whole table, nor held to 200 rows.
   `forge-roots/<fingerprint>.json` under the extension's storage, for a day;
   the command line in the file `--roots-plan` names. A run given the plan
   writes those ids and reads no query: one deleted since is said gone, never
-  failed; a plan of another org, query or records, or whose ids no longer
-  give its SHA-256, is refused (`ROOTS_PLAN_MISMATCH`), and one not there
-  (`ROOTS_PLAN_GONE`); a plan a day old has the query read again, and the
-  result says what it held (`roots.readAgain`). The roots go into the
+  failed; a plan of another org, whatever its alias, of another query or other
+  records, or whose ids no longer give its SHA-256, is refused
+  (`ROOTS_PLAN_MISMATCH`), and one not there (`ROOTS_PLAN_GONE`); a plan a day
+  old has the query read again, and the result says what it held
+  (`roots.readAgain`). The roots go into the
   journal on a line of their own (`ForgeRunStore.nameRoots`, read back by
   `ForgeRunJournalRead.roots`): a resume writes them and reads no query, and
   `--roots-plan` does not go with `--resume`. A retry writes the roots of the

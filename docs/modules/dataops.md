@@ -920,6 +920,14 @@ mask:
   another program holds it, or its rights refuse it -- may be sound: it stays,
   with the run's note, and once it opens the resume starts from where the run
   stopped
+- **It is of the org, whatever alias names it.** A masking, its set of slices
+  and its backup are of the org they masked, told by its Organization Id: on
+  the command line, `--resume`, `--abandon`, `--restore` and `sandforge dataops
+  verify` find them under another alias of it. A sandbox refreshed since is another org,
+  whose records hold their values again: resuming there is refused
+  (`NOTHING_TO_RESUME`), as it would leave unmasked what the run had masked
+  before it stopped, and Apply, or the same line without `--resume`, masks
+  every record; a run in slices is given up first
 - **Several may wait.** Masking something else ends none of them: see
   [Several maskings may wait](#several-maskings-may-wait)
 - **One masking of an org at a time, on a machine.** A masking notes that it
