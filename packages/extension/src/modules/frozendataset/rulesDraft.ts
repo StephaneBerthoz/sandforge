@@ -175,7 +175,7 @@ function personalGeneratorOf(
   }
   if (contactPoint === 'email') return 'email';
   if (contactPoint === 'phone' || kind === 'phone_number') return 'phoneE164';
-  if (text && /postal_?code|zip/i.test(field.name)) return 'postalCodeGeneralize';
+  if (text && /postal_?code|code_?postal|zip/i.test(field.name)) return 'postalCodeGeneralize';
   if (type === 'date' || type === 'datetime') return 'dateMonthStart';
   if (type === 'double' && /latitude|longitude/i.test(field.name)) return 'geoRound1';
   return 'clear';

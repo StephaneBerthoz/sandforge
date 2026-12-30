@@ -281,6 +281,7 @@ describe('draftRules', () => {
             field('Ville__c', 'string', { label: 'Ville' }),
             field('Adresse__c', 'textarea', { label: 'Adresse' }),
             field('Zip__c', 'string', { label: 'Zip' }),
+            field('Code_Postal__c', 'string', { label: 'Code postal' }),
             field('Date_Naissance__c', 'date', { label: 'Date de naissance' }),
             field('Department', 'string'),
           ],
@@ -316,10 +317,9 @@ describe('draftRules', () => {
     expect(ruleOf('Contact.Street__c')).toEqual({ generator: 'clear', basis: 'address' });
     expect(ruleOf('Contact.Ville__c')).toEqual({ generator: 'clear', basis: 'address' });
     expect(ruleOf('Contact.Adresse__c')).toEqual({ generator: 'clear', basis: 'address' });
-    expect(ruleOf('Contact.Zip__c')).toEqual({
-      generator: 'postalCodeGeneralize',
-      basis: 'address',
-    });
+    for (const key of ['Contact.Zip__c', 'Contact.Code_Postal__c']) {
+      expect(ruleOf(key), key).toEqual({ generator: 'postalCodeGeneralize', basis: 'address' });
+    }
     expect(ruleOf('Contact.Date_Naissance__c')).toEqual({
       generator: 'dateMonthStart',
       basis: 'detector',
@@ -336,6 +336,7 @@ describe('draftRules', () => {
       'Account.PersonAssistantName',
       'Contact.Adresse__c',
       'Contact.AssistantName',
+      'Contact.Code_Postal__c',
       'Contact.Date_Naissance__c',
       'Contact.Spouse_Name__c',
       'Contact.Street__c',

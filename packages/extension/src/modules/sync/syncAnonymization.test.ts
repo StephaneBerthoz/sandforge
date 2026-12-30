@@ -200,6 +200,11 @@ describe('syncTreatmentOf', () => {
     expect(syncTreatmentOf('Contact', { name: 'MailingPostalCode', type: 'string' })).toEqual({
       generator: 'postalCodeGeneralize',
     });
+    for (const name of ['Code_Postal__c', 'CodePostal__c', 'Code_Postal_Facturation__c']) {
+      expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
+        generator: 'postalCodeGeneralize',
+      });
+    }
     expect(syncTreatmentOf('Contact', { name: 'MailingLatitude', type: 'double' })).toEqual({
       generator: 'geoRound1',
     });

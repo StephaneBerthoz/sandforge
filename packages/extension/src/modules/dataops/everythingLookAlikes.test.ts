@@ -118,6 +118,7 @@ const THINGS = `
   Invoice__c: Vendor_Code__c Bank_Name__c Cost_Center_Name__c Ledger_Account_Name__c
   Site__c: Latitude_Precision__c:double Street_Count__c:double City_Tax_Rate__c:double
     City_Population__c:double Zip_File_Size__c:double Country__c:picklist
+    Code_Postal_Count__c:double Code_Postal_Valide__c:picklist Code_Promo__c
   Delivery__c: Address_Type__c:picklist Address_Status__c:picklist Address_Verified__c:picklist
     Order_State__c:picklist Current_State__c:picklist Sales_Country__c:picklist
     Phone_Country_Code__c:picklist Country_Count__c:double
@@ -150,6 +151,7 @@ const PEOPLE = `
     Home_Country__c Billing_State__c:picklist Shipping_Country__c:picklist
     Delivery_Country__c:picklist Geo_Latitude__c:double Geo_Longitude__c:double Postal_Code__c:double
     Zip_Code__c:double Street_Number__c:double Home_State__c:picklist Ville__c:picklist
+    Code_Postal__c Code_Postal__c:double Code_Postal_Facturation__c
     Mailing_Country_Code__c:picklist Residence_City_2__c:combobox Nom_complet__c Nom_du_conjoint__c Nom_de_jeune_fille__c
     Nom_d_usage__c Nom_marital__c Nom_Prenom__c Date_de_naissance__c:date Adresse_domicile__c
     Vollstaendiger_Name__c Name_des_Ehepartners__c Geburtsname__c Geburtsdatum__c:date

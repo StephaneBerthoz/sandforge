@@ -669,11 +669,23 @@ describe('isAddressPartNamed', () => {
       'AdditionalPostalCode',
       'Home__Street__s',
       'Home__CountryCode__s',
+      'Code_Postal__c',
+      'CodePostal__pc',
+      'Code_Postal_Facturation__c',
     ]) {
-      expect(isAddressPartNamed(name)).toBe(true);
+      expect(isAddressPartNamed(name), name).toBe(true);
     }
-    for (const name of ['Description', 'Department', 'StatusCode', 'Cityscape__c', 'Title']) {
-      expect(isAddressPartNamed(name)).toBe(false);
+    for (const name of [
+      'Description',
+      'Department',
+      'StatusCode',
+      'Cityscape__c',
+      'Title',
+      'Code_Promo__c',
+      'Code_Postalisation__c',
+      'Compte_Postal__c',
+    ]) {
+      expect(isAddressPartNamed(name), name).toBe(false);
     }
   });
 
@@ -684,6 +696,9 @@ describe('isAddressPartNamed', () => {
       ['Home_Country_Code__c', 'combobox'],
       ['Geo_Latitude__c', 'double'],
       ['Delivery_Postal_Code__c', 'double'],
+      ['Code_Postal__c', 'double'],
+      ['Code_Postal_Livraison__c', 'double'],
+      ['Code_Postal_2__c', 'picklist'],
       ['Street_No__c', 'double'],
       ['City_2__c', 'picklist'],
       ['City_Name__c', 'picklist'],
@@ -702,6 +717,8 @@ describe('isAddressPartNamed', () => {
     }
     for (const [name, type] of [
       ['Street_Count__c', 'double'],
+      ['Code_Postal_Count__c', 'double'],
+      ['Code_Postal_Valide__c', 'picklist'],
       ['Address_Type__c', 'picklist'],
       ['Address_Verified__c', 'picklist'],
       ['City_Tax_Rate__c', 'double'],

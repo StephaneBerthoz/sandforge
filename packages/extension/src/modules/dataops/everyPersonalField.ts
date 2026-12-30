@@ -278,7 +278,7 @@ export function isCustomAddressPart(fieldName: string): boolean {
 
 /** Words of a custom text field's API name that give it to an address. */
 const ADDRESS_WORDS =
-  /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|adresse|ville)(?:_|$)/i;
+  /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|code_?postal|adresse|ville)(?:_|$)/i;
 
 /**
  * The words before a state or a country that say someone's: alone, a state is
@@ -292,10 +292,11 @@ const WHOSE_PLACE =
  * its number aside: `Billing_City__c`, `Home_Country__c`, `Geo_Latitude__c`,
  * `Street_Number__c`. A list or a number is a part of one by it alone:
  * `Address_Type__c` and `Street_Count__c` say something of an address, and
- * nothing of where it is.
+ * nothing of where it is. In French, whose comes last: `Code_Postal_Livraison__c`.
  */
 const ADDRESS_LAST_WORD = new RegExp(
   '(?:^|_)(?:address|adresse|street(?:_(?:number|no|nr))?|zip(?:_?code)?|postal_?code|postcode|' +
+    'code_?postal(?:_(?:facturation|livraison|domicile|residence))?|' +
     `(?:city|ville)(?:_(?:code|name))?|latitude|longitude|${WHOSE_PLACE}_(?:state|country)(?:_?code)?)` +
     String.raw`(?:_?\d+)?$`,
   'i',

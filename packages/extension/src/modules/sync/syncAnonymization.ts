@@ -251,7 +251,8 @@ const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
 const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'currency', 'percent']);
 
 /** An address's postal code, standard or custom. */
-const POSTAL_CODE = /PostalCode(?:__p?s)?$|(?:^|_)(?:zip|postal_?code|postcode)(?:_|$)/i;
+const POSTAL_CODE =
+  /PostalCode(?:__p?s)?$|(?:^|_)(?:zip|postal_?code|postcode|code_?postal)(?:_|$)/i;
 
 /** An address's coordinates. */
 const COORDINATE = /(?:Latitude|Longitude)(?:__p?[cs])?$/i;
