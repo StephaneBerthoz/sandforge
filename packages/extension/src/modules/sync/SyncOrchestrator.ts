@@ -5478,6 +5478,7 @@ export class SyncOrchestrator {
     const persons = await this.personContactsTied(objectConfig, relations.prepared, run, true);
     const personsSaid = await persons.simulated();
     const emails = await this.emailRelationsTied(
+      config,
       objectConfig,
       persons.prepared,
       run,
@@ -6291,7 +6292,13 @@ export class SyncOrchestrator {
       written,
     );
     // And the relations of emails go tied to a record the target holds, or not.
-    const emails = await this.emailRelationsTied(objectConfig, persons.prepared, run, leftOut);
+    const emails = await this.emailRelationsTied(
+      config,
+      objectConfig,
+      persons.prepared,
+      run,
+      leftOut,
+    );
     // Of the emails they tie, the tasks of those an earlier run copied are noted first.
     if (run.lateTies && writesEmailRelations(objectConfig)) {
       await run.lateTies.about(emails.prepared, (id) => run.links.targetOf(id));
@@ -7061,6 +7068,7 @@ export class SyncOrchestrator {
    * see `tieEmailRelations`. The rows of another object are left as they are.
    */
   private async emailRelationsTied(
+    { mode }: Pick<SyncConfig, 'mode'>,
     config: SyncObjectConfig,
     prepared: PreparedObject,
     run: RunContext,
@@ -7078,6 +7086,7 @@ export class SyncOrchestrator {
       links: run.links,
       leftOut,
       simulated,
+      delta: mode === 'delta',
       target: target && target.creatable.size > 0 ? target : null,
       ...(query ? { query } : {}),
       ...(run.contactPoints ? { contactPoints: run.contactPoints } : {}),

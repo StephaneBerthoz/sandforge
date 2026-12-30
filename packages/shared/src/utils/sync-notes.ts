@@ -25,6 +25,12 @@ const LINKED_TO_A_RELATION =
   '{{count}} record(s) would be linked to the relation the target holds of their contact with ' +
   'its account, not inserted';
 const LEFT_WITHOUT = '{{count}} record(s) an earlier run of this configuration left without ';
+const NO_ADDRESS =
+  '{{count}} email relation[|s] not written: [its|their] email in the target does not hold ' +
+  '[its|their] address, and Salesforce takes no new one on an email already saved — the ' +
+  "address was left out of the run or of the dataset, the run's user may not read or write " +
+  'it, or the target held [that email|those emails] before; put that right, delete [that ' +
+  'email|those emails] from the target, then run again';
 const KEEPS_ITS_VALUE = 'it keeps its own value of {{kept}}, which the source holds another of.';
 const CURRENCIES = 'runResults.currencies';
 
@@ -395,13 +401,11 @@ const SENTENCES: readonly Wording[] = [
       "contact, lead or user named, and the platform writes [it|them], from the email's addresses",
   ),
   wording(
-    'syncNotes.emailRelationsNoAddress',
-    '{{count}} email relation[|s] not written: [its|their] email in the target does not hold ' +
-      '[its|their] address, and Salesforce takes no new one on an email already saved — the ' +
-      "address was left out of the run or of the dataset, the run's user may not read or write " +
-      'it, or the target held [that email|those emails] before; put that right, delete [that ' +
-      'email|those emails] from the target, then run again',
+    'syncNotes.emailRelationsNoAddressDelta',
+    `${NO_ADDRESS} in full, as a delta run reads only what changed: "Run full next time" ` +
+      'beside the configuration, or its mode set to full',
   ),
+  wording('syncNotes.emailRelationsNoAddress', NO_ADDRESS),
   wording(
     'syncNotes.underTrackedChanges',
     '{{count}} left out: {{field}} names a tracked change, which the platform writes itself',

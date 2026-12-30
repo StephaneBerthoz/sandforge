@@ -3,10 +3,12 @@ import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import { DataSync } from './DataSync.js';
 import { ConflictResolver } from './ConflictResolver.js';
+import { SyncConfigStore } from './SyncConfigStore.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
+import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { EmailTarget, type Inserted, RefusingInvalid } from '../../test/emailTarget.js';
 import { selectRows } from '../../test/fakeSoql.js';
 
@@ -144,7 +146,7 @@ function orchestrator(
   return new SyncOrchestrator({
     dataSync: new DataSync({
       insert: async (object, records) => target.insert(object, records),
-      update: unused,
+      update: async (object, records) => target.update(object, records),
       upsert: unused,
       delete: unused,
       describeTargetFields,
@@ -162,6 +164,26 @@ function orchestrator(
   });
 }
 
+/** A ConfigStore holding JSON copies in memory, as the file-backed one does. */
+function memoryConfigStore(): ConfigStore {
+  const data = new Map<string, { value: string; category: string }>();
+  return {
+    get: (key: string) => {
+      const entry = data.get(key);
+      return entry ? JSON.parse(entry.value) : undefined;
+    },
+    set: (key: string, value: unknown, category = 'general') => {
+      data.set(key, { value: JSON.stringify(value), category });
+    },
+    getByCategory: (category: string) =>
+      Object.fromEntries(
+        [...data]
+          .filter(([, entry]) => entry.category === category)
+          .map(([key, entry]) => [key, JSON.parse(entry.value)]),
+      ),
+  } as unknown as ConfigStore;
+}
+
 const LEFT =
   "1 email relation left out: the platform writes them itself, from the email's addresses";
 const UNTIED =
@@ -172,6 +194,10 @@ const NOT_WRITTEN =
   'Salesforce takes no new one on an email already saved — the address was left out of the run or ' +
   "of the dataset, the run's user may not read or write it, or the target held that email before; " +
   'put that right, delete that email from the target, then run again';
+/** The same of a configuration that reads only what changed: run again as it is, it reads neither. */
+const NOT_WRITTEN_BY_A_DELTA =
+  `${NOT_WRITTEN} in full, as a delta run reads only what changed: "Run full next time" beside ` +
+  'the configuration, or its mode set to full';
 
 describe('SyncOrchestrator — the relations of an email', () => {
   it('ties the email to the contact the run wrote, and says the one it cannot tie', async () => {
@@ -294,6 +320,70 @@ describe('SyncOrchestrator — the relations of an email', () => {
       expect(relationsOf(result)).toMatchObject({ success: 1, failed: 0 });
       expect(relationsOf(result)?.errors).toContain(NOT_WRITTEN);
     });
+  });
+
+  it('of a delta configuration, is had by the way out it names: the address readable, the email deleted, then a full run', async () => {
+    const STAMP = '2026-10-13T09:00:00.000Z';
+    const delta: SyncConfig = {
+      ...CONFIG,
+      mode: 'delta',
+      objects: [
+        { name: 'Contact', matchKey: ['LastName'] },
+        { name: 'Case', matchKey: ['Subject'] },
+        { name: 'EmailMessage', matchKey: ['Subject'] },
+        {
+          name: 'EmailMessageRelation',
+          matchKey: ['EmailMessageId', 'RelationType', 'RelationId'],
+        },
+      ].map(({ name, matchKey }, order) =>
+        objectConfig(name, order, { operation: 'upsert', matchKey }),
+      ),
+    };
+    const store = new SyncConfigStore(memoryConfigStore());
+    store.save(delta);
+    const target = new EmailTarget();
+    /** The addresses the user of the run may not read in the source. */
+    let hidden: readonly string[] = ['ToAddress'];
+    const pass = async () => {
+      const { objectResults } = await orchestrator(target, sourceRows(), {
+        // Nothing of the source changes: a read of what did gives nothing.
+        querySource: async (_org, { objectApiName }, read) =>
+          read?.changedSince === undefined
+            ? sourceRows()[objectApiName].map((row) =>
+                Object.fromEntries(Object.entries(row).filter(([name]) => !hidden.includes(name))),
+              )
+            : [],
+        deltaStore: store.deltaStore(),
+        deltaReads: {
+          latestModstamp: async () => STAMP,
+          deletedRows: async () => ({ records: [], truncated: false }),
+          heldInSource: async () => new Set(),
+          targetIdsByKey: async () => new Map(),
+        },
+      }).execute(delta);
+      return objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    };
+
+    const first = await pass();
+
+    expect(first).toMatchObject({ failed: 0, delta: { read: 'full', reason: 'first_run' } });
+    expect(first?.errors).toContain(NOT_WRITTEN_BY_A_DELTA);
+    expect(target.tied()).toEqual([]);
+
+    hidden = [];
+    target.tables['EmailMessage'].length = 0;
+    target.tables['EmailMessageRelation'].length = 0;
+    // As it is, it reads neither the email nor its relations again.
+    expect((await pass())?.delta).toMatchObject({ read: 'delta', changed: 0 });
+    expect(target.tables['EmailMessage']).toEqual([]);
+
+    // What "Run full next time" does.
+    store.clearDelta(delta.id);
+    const full = await pass();
+
+    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][0]['Id'])}`]);
+    expect(full).toMatchObject({ failed: 0, delta: { read: 'full', reason: 'reset' } });
+    expect(JSON.stringify(full)).not.toContain('not written');
   });
 
   it('ties it to the contact of a person account the run does not read, which came with the account', async () => {

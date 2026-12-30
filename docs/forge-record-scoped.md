@@ -1015,11 +1015,14 @@ lacks the address for one of three reasons:
 - the target held the email before, with other addresses: a run that makes the
   addresses unreachable ties no email the target holds with the ones people read.
 
-Put that right, delete that email from the target, then run again. A dry run may
-not count them all, the emails not being in the target yet. An address of the
-email the target does not show the run's user is not said to be missing: the
-relation is sent, and Salesforce answers. A call it refuses for one address goes
-again in halves, and the relation at fault fails alone.
+Put that right, delete that email from the target, then run again. A Sync set to
+delta reads only what changed, so it reads neither the email nor its relations
+again: have its next run read everything, with **Run full next time** on the
+**Saved** tab, or with its mode set to full in its file. A dry run may not count
+them all, the emails not being in the target yet. An address of the email the
+target does not show the run's user is not said to be missing: the relation is
+sent, and Salesforce answers. A call it refuses for one address goes again in
+halves, and the relation at fault fails alone.
 
 A relation read without its own address, `RelationAddress` being left out of the
 run or emptied by a dataset's rule, goes by the `Email` of the contact, the lead

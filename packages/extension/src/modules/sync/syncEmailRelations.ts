@@ -72,6 +72,9 @@ export function leavesOutTheirAddress(
  *
  * @param input.simulated - Set when nothing is written: what the target's
  *   emails hold is not known before they are.
+ * @param input.delta - Set when the configuration reads only what its source
+ *   changed, whatever this run reads: what is said of a relation not sent has
+ *   the next one read everything.
  * @param input.contactPoints - What makes the addresses of the run
  *   unreachable: the target's email holds those of its list so made.
  */
@@ -84,6 +87,7 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
   query?: (soql: string) => Promise<readonly unknown[]>;
   contactPoints?: ContactPointNeutralizer;
   simulated?: boolean;
+  delta?: boolean;
 }): Promise<{ prepared: P; linked: Map<string, string>; said?: EmailRelationsSaid }> {
   const { config, prepared, links, leftOut, target, contactPoints } = input;
   const linked = new Map<string, string>();
@@ -130,7 +134,9 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
         places.map((at) => sent[at]),
         input.simulated,
       );
-      for (const [k, why] of settled.untied) leave(places[k], why);
+      for (const [k, why] of settled.untied) {
+        leave(places[k], input.delta ? { ...why, again: 'full' } : why);
+      }
       for (const [k, id] of settled.held) {
         const at = places[k];
         const sourceId = prepared.sourceIds[at];

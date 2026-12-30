@@ -326,10 +326,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       wordsOf(
         leftToThePlatformNote(1, emailRelationUntied('target')),
         leftToThePlatformNote(3, emailRelationUntied('address')),
+        leftToThePlatformNote(1, { ...emailRelationUntied('address'), again: 'full' }),
       ),
     ).toEqual([
       { key: 'syncNotes.emailRelationsNoMatch', params: { count: 1 } },
       { key: 'syncNotes.emailRelationsNoAddress', params: { count: 3 } },
+      { key: 'syncNotes.emailRelationsNoAddressDelta', params: { count: 1 } },
     ]);
 
     const fields = ['IsActive', 'Roles'];

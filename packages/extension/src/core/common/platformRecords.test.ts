@@ -1335,6 +1335,11 @@ describe('RowsLeftToThePlatform', () => {
     expect(leftToThePlatformSummary(1, why)).toBe(
       'RelationAddress not held by the email in the target (1 record)',
     );
+    // A run that reads only what changed reads neither the email nor the relation again.
+    expect(leftToThePlatformNote(2, { ...why, again: 'full' })).toBe(
+      `${leftToThePlatformNote(2, why)} in full, as a delta run reads only what changed: ` +
+        '"Run full next time" beside the configuration, or its mode set to full',
+    );
     expect(leftToThePlatformReason(why)).toBe(
       'Not written: the email in the target does not hold the address of the email relation, and ' +
         'Salesforce takes no new one on an email already saved. The address (FromAddress, ' +

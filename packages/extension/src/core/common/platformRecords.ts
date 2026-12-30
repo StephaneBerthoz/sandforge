@@ -243,6 +243,12 @@ export interface LeftToThePlatform {
    * whose address the target's email does not hold, which nothing writes.
    */
   readonly untied?: EmailRelationMissing;
+  /**
+   * Set on a relation whose address the target's email does not hold, in a run
+   * that reads only what its source changed: running it again reads neither
+   * the email nor the relation, so what to do says to run it in full.
+   */
+  readonly again?: 'full';
 }
 
 /** How many rows of one object a copy left to the platform, for one reason. */
@@ -391,6 +397,11 @@ export class RowsLeftToThePlatform {
   }
 }
 
+/** How a run that reads only what changed is had to read the rest. */
+const IN_FULL =
+  ' in full, as a delta run reads only what changed: "Run full next time" beside the ' +
+  'configuration, or its mode set to full';
+
 /**
  * What an object's last word says of `count` of its rows left to the
  * platform: `1 tracked change left out: the platform writes them itself`, or
@@ -412,7 +423,7 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
       `does not hold ${its} address, and Salesforce takes no new one on an email already saved — ` +
       "the address was left out of the run or of the dataset, the run's user may not read or " +
       `write it, or the target held ${emails} before; put that right, delete ${emails} from the ` +
-      'target, then run again'
+      `target, then run again${why.again === 'full' ? IN_FULL : ''}`
     );
   }
   if (why.untied) {
