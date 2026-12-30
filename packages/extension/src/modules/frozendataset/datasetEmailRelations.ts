@@ -56,6 +56,22 @@ export function leaveOutUntiedRelations(
 }
 
 /**
+ * How many relations of the emails of a dataset name somebody and give no
+ * address, emptied by a rule: the load looks for theirs by whom they name.
+ */
+export function relationsWithoutAddress(
+  objects: ReadonlyArray<{
+    readonly objectApiName: string;
+    readonly records: readonly DatasetRecord[];
+  }>,
+): number {
+  return objects
+    .filter(({ objectApiName }) => objectApiName === EMAIL_RELATION)
+    .flatMap(({ records }) => records)
+    .filter(({ fields }) => holds(fields[TIED_TO]) && !holds(fields[RELATION_ADDRESS])).length;
+}
+
+/**
  * Whether a record is a relation tied to somebody whose type the dataset does
  * not carry, noted as left out when it is. The target takes none without which
  * address of the email it is of, and a type given to all of them alike would

@@ -6,10 +6,10 @@
  * email carries, by address alone, and looks nobody up. A relation sent for an
  * email already in ties the relation of its address to the record it names; one
  * of an address the email ties already is added beside, whoever that one is of.
- * It takes no address the email does not hold: a relation that gives such a
- * one, or none, has every relation of its call refused with it, in the words
- * of `refusesWith`, or, giving none for a record without an address, for the
- * name of that record.
+ * A relation that gives no address goes by the one of the record it names. It
+ * takes no address the email does not hold: a relation of such a one has every
+ * relation of its call refused with it, in the words of `refusesWith`, or,
+ * giving none for a record without an address, for the name of that record.
  *
  * It writes the tasks of an email itself: one with an email related to
  * anything but a case, whose copy may then not name another; and, as a call
@@ -156,13 +156,11 @@ export class EmailTarget {
   /** What every relation of a call is answered, when the email of one does not hold the address it goes by. */
   private refusedTogether(rows: readonly Record<string, unknown>[]): Inserted | undefined {
     for (const row of rows) {
-      const named = Object.values(this.tables)
-        .flat()
-        .find((each) => each['Id'] === row['RelationId']);
+      const named = this.named(row);
       const email = this.tables['EmailMessage'].some(({ Id }) => Id === row['EmailMessageId']);
       if (!named || !email || this.ofItsAddress(row).length > 0) continue;
       const field = String(row['RelationType']);
-      const unnamed = said(row['RelationAddress']) === '' && said(named['Email']) === '';
+      const unnamed = this.addressOf(row) === '';
       const { statusCode, message, names } = unnamed
         ? {
             statusCode: 'INVALID_EMAIL_ADDRESS',
@@ -181,9 +179,21 @@ export class EmailTarget {
     return undefined;
   }
 
+  /** The record a relation names, where the target holds it. */
+  private named(row: Readonly<Record<string, unknown>>): FakeRow | undefined {
+    return Object.values(this.tables)
+      .flat()
+      .find((each) => each['Id'] === row['RelationId']);
+  }
+
+  /** The address a relation goes by: its own, or, giving none, that of the record it names. */
+  private addressOf(row: Readonly<Record<string, unknown>>): string {
+    return said(row['RelationAddress']) || said(this.named(row)?.['Email']);
+  }
+
   /** The relations the email of `row` holds of its address, as the same recipient; none of a row without one. */
   private ofItsAddress(row: Readonly<Record<string, unknown>>): FakeRow[] {
-    const address = said(row['RelationAddress']);
+    const address = this.addressOf(row);
     if (address === '') return [];
     return this.tables['EmailMessageRelation'].filter(
       (each) =>
@@ -280,7 +290,7 @@ export class EmailTarget {
     if (typeof named !== 'string' || named === '') {
       return refused('INVALID_OPERATION: operation is not allowed');
     }
-    if (!Object.values(this.tables).some((rows) => rows.some((each) => each['Id'] === named))) {
+    if (!this.named(row)) {
       return refused('INVALID_CROSS_REFERENCE_KEY: invalid cross reference id');
     }
     const ofIt = this.ofItsAddress(row);

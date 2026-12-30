@@ -5,6 +5,7 @@ import { DataSync } from './DataSync.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
+import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { EmailTarget, type Inserted, RefusingInvalid } from '../../test/emailTarget.js';
 import { selectRows } from '../../test/fakeSoql.js';
@@ -448,6 +449,37 @@ describe('SyncOrchestrator — the relations of an email', () => {
     const [kim, lee] = target.tables['Contact'].map(({ Id: id }) => String(id));
     expect(target.tied()).toEqual([`ToAddress ${kim}`, `ToAddress ${lee}`]);
     expect(result.totalFailed).toBe(0);
+  });
+
+  it('ties the email by the address of its contact when the user leaves out that of the relation', async () => {
+    const target = new EmailTarget();
+    const held: SyncCountedWrite[] = [];
+
+    const result = await orchestrator(target, sourceRows(), {
+      countSource: async (_org, { objectApiName }) => sourceRows()[objectApiName].length,
+      writeGate: {
+        hold: async (counted: SyncCountedWrite) => {
+          held.push(counted);
+          return { answer: { go: true } };
+        },
+      } as unknown as SyncWriteGate,
+    }).execute({
+      ...CONFIG,
+      objects: CONFIG.objects.map((object) =>
+        object.objectApiName === 'EmailMessageRelation'
+          ? { ...object, excludedFields: ['RelationAddress'] }
+          : object,
+      ),
+    });
+
+    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][0]['Id'])}`]);
+    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    expect(result.totalFailed).toBe(0);
+    expect(JSON.stringify(result.objectResults)).not.toContain('not written');
+    // Its gate counts the reads that find that address.
+    expect(held[0].objects.filter(({ addressLeftOut }) => addressLeftOut)).toEqual([
+      expect.objectContaining({ objectApiName: 'EmailMessageRelation' }),
+    ]);
   });
 
   it('leaves them all to the platform when the user leaves out whom they are tied to', async () => {

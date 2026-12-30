@@ -160,6 +160,7 @@ import {
 } from './namedPersonContacts.js';
 import {
   emailRelationNotes,
+  leavesOutTheirAddress,
   tieEmailRelations,
   withEmailRelations,
   writesEmailRelations,
@@ -1608,6 +1609,7 @@ function countedWriteOf(
         ? { lookupsAsked: true as const }
         : {}),
       ...(past.createOnly?.has(name) ? { createOnlyRead: past.createOnly.get(name) } : {}),
+      ...(leavesOutTheirAddress(objectConfig) ? { addressLeftOut: true as const } : {}),
     };
   });
   // An object the target will take no record of is counted apart: its rows

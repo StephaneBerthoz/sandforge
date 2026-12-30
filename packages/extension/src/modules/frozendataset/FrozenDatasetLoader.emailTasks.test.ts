@@ -183,6 +183,23 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     expect(loadRecordsInfo(kept).linked).toBe(0);
   });
 
+  it('ties them by the address of each when a rule empties that of the relations', async () => {
+    const source = tiedEmail();
+    for (const relation of source.EmailMessageRelation) relation['RelationAddress'] = null;
+    const target = new EmailTarget();
+    const { loader, options } = setup(datasetOf(source), target);
+
+    const report = await loader.load(options());
+
+    expect(target.tied()).toHaveLength(2);
+    expect(tasksHeld(target)).toEqual(HELD_AS_IN_THE_SOURCE);
+    expect(target.sent['EmailMessageRelation'].map((row) => row['RelationAddress'])).toEqual([
+      'kim@example.com',
+      'lee@example.com',
+    ]);
+    expect(report.status).toBe('completed');
+  });
+
   it('are named by the journal of a load, for a removal of one killed part way to delete them', async () => {
     const target = new EmailTarget();
     const { loader, options, mappingStore } = setup(datasetOf(tiedEmail()), target);

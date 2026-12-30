@@ -1017,6 +1017,12 @@ the target, then run again. A dry run may not count them all, the emails not
 being in the target yet. A call Salesforce refuses all the same for one address
 goes again in halves, and the relation at fault fails alone.
 
+A relation read without its own address, `RelationAddress` being left out of the
+run or emptied by a dataset's rule, goes by the `Email` of the contact, the lead
+or the user it names in the target: it is tied where the email holds that
+address, and is not written where the email holds another, or where that record
+has none.
+
 A user, whom no run copies, is tied to the one the target holds under the same
 id, as two sandboxes of one production do; a clone that keeps the owners
 (`--owners same`) ties one the target holds under another id to its active user

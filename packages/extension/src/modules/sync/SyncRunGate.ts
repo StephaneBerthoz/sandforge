@@ -177,6 +177,11 @@ export interface SyncCountedObject {
    * updates, or of those `refused` for one (`createOnlyReadOf`).
    */
   createOnlyRead?: 'each' | 'refused';
+  /**
+   * Set on the relations of emails when the run leaves out the address of
+   * each: it asks the target for that of whom they name (`settlingReads`).
+   */
+  addressLeftOut?: true;
 }
 
 /** Most values of a key's first field one read of the target names (`keyBatches`). */
@@ -708,11 +713,12 @@ export function syncRequestsPastTheGate(
   requests += Math.ceil((counted.personContactsLinked ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   requests += Math.ceil((counted.personContactsNamed ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   // Whom the relations of emails name, and those the target holds of them.
-  requests += emailRelationReads(creating(EMAIL_RELATION)?.rows ?? 0);
+  const { rows: ties = 0, addressLeftOut } = creating(EMAIL_RELATION) ?? {};
+  requests += emailRelationReads(ties, addressLeftOut ? ties : 0);
   // The tasks the platform writes for the run's emails, found and given their fields.
   requests += emailTaskRequestsOf(counted.objects, counted.emailsCopied);
   // Those of the emails an earlier run copied that this one ties, put right.
-  requests += lateTieRequests(counted.emailsTiedLate ?? 0, creating(EMAIL_RELATION)?.rows ?? 0);
+  requests += lateTieRequests(counted.emailsTiedLate ?? 0, ties);
   const given = emailTaskCallsOf(counted.objects, counted.emailsCopied);
   if (given.length > 0) {
     overwritten = true;

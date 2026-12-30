@@ -4,6 +4,7 @@ import { emailRelationUntied } from '../../core/common/emailRelations.js';
 import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import {
   emailRelationNotes,
+  leavesOutTheirAddress,
   tieEmailRelations,
   withEmailRelations,
   writesEmailRelations,
@@ -55,6 +56,16 @@ describe('writesEmailRelations', () => {
     expect(writesEmailRelations({ ...INSERT, operation: 'upsert' })).toBe(true);
     expect(writesEmailRelations({ ...INSERT, operation: 'update' })).toBe(false);
     expect(writesEmailRelations({ ...INSERT, objectApiName: 'TaskRelation' })).toBe(false);
+  });
+});
+
+describe('leavesOutTheirAddress', () => {
+  it('is for the writes that create them without the field, the user having left it out', () => {
+    const without = { ...INSERT, excludedFields: ['RelationAddress'] };
+    expect(leavesOutTheirAddress(without)).toBe(true);
+    expect(leavesOutTheirAddress({ ...without, excludedFields: ['RelationType'] })).toBe(false);
+    expect(leavesOutTheirAddress({ ...without, operation: 'update' })).toBe(false);
+    expect(leavesOutTheirAddress({ ...without, objectApiName: 'EmailMessage' })).toBe(false);
   });
 });
 

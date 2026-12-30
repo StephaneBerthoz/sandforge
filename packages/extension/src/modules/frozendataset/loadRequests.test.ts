@@ -35,13 +35,16 @@ describe('the API requests of a Frozen load', () => {
   });
 
   it('counts, of the relations of emails, the reads that settle them with the target', () => {
-    expect(
-      loadRequestsEstimate({
-        inserts: [{ objectApiName: 'EmailMessageRelation', rows: 450 }],
-        threshold: 10_000,
-      }),
-      // Those of the emails, and the addresses of the emails, three reads each.
-    ).toBe(3 + 1 + 3 + (3 + 3) + RUN_READS);
+    const input = {
+      inserts: [{ objectApiName: 'EmailMessageRelation', rows: 450 }],
+      threshold: 10_000,
+    };
+    // Those of the emails, and the addresses of the emails, three reads each.
+    const settled = 3 + 1 + 3 + (3 + 3) + RUN_READS;
+    expect(loadRequestsEstimate(input)).toBe(settled);
+    // And that of whom 201 of them name without an address, by each of the
+    // three objects they can be of.
+    expect(loadRequestsEstimate({ ...input, relationsWithoutAddress: 201 })).toBe(settled + 2 + 2);
   });
 
   it('counts the reads and the updates of the tasks the target writes for the emails', () => {

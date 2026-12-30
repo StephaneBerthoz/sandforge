@@ -472,6 +472,33 @@ describe('the relations of an email a clone writes', () => {
     },
   );
 
+  it('ties the contacts of an email whose relations the run reads without their address, by that of each contact', async () => {
+    const tables = source();
+    tables['Contact'].push({
+      Id: '003SRC000000003AAA',
+      LastName: 'Max',
+      Email: 'moved@example.com',
+    });
+    tables['EmailMessageRelation'].push(
+      relation(5, 'CcAddress', '003SRC000000003AAA', 'max@example.com'),
+    );
+
+    const { summary, target, line } = await run({
+      tables,
+      options: { fieldExclusions: { EmailMessageRelation: ['RelationAddress'] } },
+    });
+
+    const [kim, lee] = target.tables['Contact'].map((row) => String(row['Id']));
+    expect(target.sent['EmailMessageRelation'].map((row) => row['RelationAddress'])).toEqual([
+      'kim@example.com.invalid',
+      'lee@example.com.invalid',
+    ]);
+    expect(target.tied()).toEqual([`CcAddress ${lee}`, `ToAddress ${kim}`]);
+    expect(summary.failedCount).toBe(0);
+    // The one whose contact has another address now, which the email does not hold.
+    expect(line).toContain('1 email relation not written: its email in the target');
+  });
+
   it('ties two contacts of one address, each by a relation of its own', async () => {
     const tables = source();
     tables['Contact'][1]['Email'] = 'kim@example.com';

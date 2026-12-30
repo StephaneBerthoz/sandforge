@@ -22,6 +22,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import {
   EMAIL_RELATION,
+  RELATION_ADDRESS,
   emailRelationReads,
   readsOfRelations,
 } from '../../core/common/emailRelations.js';
@@ -113,17 +114,26 @@ function rowsOf({ rows, counted, mayAdd = 0 }: ObjectAtTheGate): number {
  * target refuses first: it keeps none of a relation's last change, which two
  * of the three sets of columns ask for (`WRITTEN_DATE_COLUMNS`).
  */
-function emailRelationReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): number {
+function emailRelationReadsOf(
+  object: ObjectAtTheGate,
+  objects: ObjectsAtTheGate,
+  { fieldExclusions }: Pick<WriteAtTheGate['config'], 'fieldExclusions'>,
+): number {
   const written = rowsOf(object);
+  const addressLeftOut = fieldExclusions[EMAIL_RELATION]?.includes(RELATION_ADDRESS) === true;
   const copied = new Set(objects.flatMap(({ rows }) => rows.map((row) => row['Id'])));
   const tying = object.counted
-    ? emailRelationReads(written)
+    ? emailRelationReads(written, addressLeftOut ? written : 0)
     : readsOfRelations(object.rows, copied);
   return tying + 2 * listsOf(written) + lateTieRequestsOf(objects);
 }
 
 /** The reads that find what the platform wrote with the rows of an object, and the calls that complete it. */
-function platformReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): number {
+function platformReadsOf(
+  object: ObjectAtTheGate,
+  objects: ObjectsAtTheGate,
+  config: Pick<WriteAtTheGate['config'], 'fieldExclusions'>,
+): number {
   const { objectApiName, rows, counted, leftOut } = object;
   const written = rowsOf(object);
   if (objectApiName === ACCOUNT) {
@@ -132,7 +142,7 @@ function platformReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): nu
     return persons > 0 ? 1 + listsOf(persons) : 0;
   }
   if (objectApiName === EMAIL_MESSAGE) return emailTaskRequestsOf(objects);
-  if (objectApiName === EMAIL_RELATION) return emailRelationReadsOf(object, objects);
+  if (objectApiName === EMAIL_RELATION) return emailRelationReadsOf(object, objects, config);
   // Which statuses of the target are drafts.
   if (STATUS_LIFECYCLES[objectApiName] !== undefined) return written > 0 ? 1 : 0;
   const byThePlatform = leftOut?.byThePlatform ?? 0;
@@ -259,7 +269,7 @@ export async function readsOfTheWrite(
   let writes = false;
   let names = false;
   for (const object of objects) {
-    reads += platformReadsOf(object, objects);
+    reads += platformReadsOf(object, objects, run.config);
     const written = rowsOf(object);
     if (written === 0) continue;
     writes = true;

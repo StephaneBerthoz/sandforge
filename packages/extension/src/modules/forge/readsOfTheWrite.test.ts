@@ -142,6 +142,7 @@ describe('what a clone reads of its target as it writes', () => {
       rows: named.map((RelationId, at) => ({
         EmailMessageId: `02s${String(at % 2).padStart(12, '0')}AAA`,
         RelationId,
+        RelationAddress: `person${at}@example.com`,
       })),
     });
     const contacts = rows('Contact', 1, { Id: copied });
@@ -161,6 +162,13 @@ describe('what a clone reads of its target as it writes', () => {
       counted: { rows: 201 },
     };
     expect(await readsOf([counted])).toBe(2 * 3 + 8);
+    // Without their address, that of whom they name is read: the contact's, then
+    // at most that of each object they can name.
+    const without = relations(copied);
+    delete without.rows[0]['RelationAddress'];
+    const config = { ...PLAIN, fieldExclusions: { EmailMessageRelation: ['RelationAddress'] } };
+    expect(await readsOf([contacts, without], { run: { config } })).toBe(1 + 3 + 1 + 1 + 1);
+    expect(await readsOf([counted], { run: { config } })).toBe(2 * 3 + 8 + 4);
     // Those of an address alone go with the email: none is looked for.
     expect(await readsOf([{ ...relations(), leftOut: { byThePlatform: 4 } }])).toBe(0);
   });

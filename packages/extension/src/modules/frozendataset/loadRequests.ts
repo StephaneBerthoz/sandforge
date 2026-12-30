@@ -35,6 +35,8 @@ export interface LoadRequestsInput {
   purged?: ReadonlyArray<{ objectApiName: string; rows: number; deletes: boolean }>;
   /** Whether the load looks for the dataset's emails in the target by a key, and ties those it finds. */
   emailsKeyed?: boolean;
+  /** Of the relations of emails it inserts, those that give no address, whose people it looks for in the target. */
+  relationsWithoutAddress?: number;
   /** Records past which the writer sends an object as one Bulk API job. */
   threshold: number;
   /** Whether a duplicate rule watches each object, as the read of the target's automation found the rules. */
@@ -91,7 +93,7 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
     importRequestsEstimate(inserted, path) +
     importRequestsEstimate(relations, path) +
     relationReads +
-    settlingReads(ties) +
+    settlingReads(ties, input.relationsWithoutAddress) +
     emailTaskRequestsOfThePlan(inserted) +
     (input.emailsKeyed ? lateTieRequests(Math.min(rowsOf(EMAIL_MESSAGE), ties), ties) : 0) +
     importRequestsEstimate(

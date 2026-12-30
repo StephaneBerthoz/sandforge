@@ -135,7 +135,7 @@ describe('settleEmailRelations', () => {
       const rows = [
         elsewhere(),
         relation({ RelationType: 'CcAddress' }),
-        relation({ RelationId: LEE, RelationAddress: null }),
+        relation({ RelationId: LEE, RelationAddress: 'lee@example.com' }),
         relation(),
       ];
 
@@ -293,6 +293,97 @@ describe('settleEmailRelations', () => {
     });
   });
 
+  describe('of a relation that gives no address, its field out of the run', () => {
+    const LEE = '003000000000002AAA';
+    const LEAD = '00Q000000000001AAA';
+    const without = (over: Record<string, unknown> = {}) =>
+      relation({ RelationAddress: undefined, ...over });
+
+    /** A target whose email lists `ToAddress`, and holds a relation of each; `people` are the `Email` of its records. */
+    const holding = (ToAddress: readonly string[], people: Record<string, string | null>) =>
+      vi.fn<SoqlQuery>(async (soql) => {
+        if (soql.includes('FROM EmailMessageRelation')) {
+          return ToAddress.map((address, at) => ({
+            ...relation({ RelationId: null, RelationAddress: address }),
+            Id: `0CZ${at}`,
+          }));
+        }
+        if (soql.includes('FROM EmailMessage ')) return [{ Id: EMAIL, ToAddress: null }];
+        return Object.entries(people).flatMap(([Id, Email]) =>
+          soql.includes(`'${Id}'`) ? [{ Id, Email }] : [],
+        );
+      });
+
+    it('takes that of whom it names, as the email holds it, and asks for each object once', async () => {
+      const query = holding(['Kim@example.com', 'lee@example.com.test'], {
+        [CONTACT]: 'kim@example.com',
+        [LEE]: 'kim@example.com',
+        [LEAD]: 'lee@example.com.invalid',
+      });
+      const rows = [without(), without({ RelationId: LEE }), without({ RelationId: LEAD })];
+
+      expect(await settleEmailRelations(query, rows)).toEqual({
+        held: new Map(),
+        untied: new Map(),
+      });
+      expect(rows.map((row) => row['RelationAddress'])).toEqual([
+        'Kim@example.com',
+        'Kim@example.com',
+        'lee@example.com.test',
+      ]);
+      expect(query.mock.calls.slice(1).map(([soql]) => soql)).toEqual([
+        `SELECT Id, Email FROM Contact WHERE Id IN ('${CONTACT}', '${LEE}')`,
+        `SELECT Id, Email FROM Lead WHERE Id IN ('${LEAD}')`,
+      ]);
+    });
+
+    it('is not sent where the email does not hold it, nor where whom it names has none', async () => {
+      const query = holding(['kim@example.com'], { [CONTACT]: 'moved@example.com', [LEE]: null });
+
+      const { untied } = await settleEmailRelations(query, [
+        without(),
+        without({ RelationId: LEE }),
+      ]);
+
+      expect([...untied].sort(([a], [b]) => a - b)).toEqual([
+        [0, emailRelationUntied('address')],
+        [1, emailRelationUntied('address')],
+      ]);
+    });
+
+    it.each([
+      ['does not answer for whom it names', async () => []],
+      [
+        'does not let their address be read',
+        async () => Promise.reject(new Error("No such column 'Email' on entity 'Contact'")),
+      ],
+    ])('goes as read where the target %s, for it to answer', async (_, people) => {
+      const query = holding(['kim@example.com'], {});
+      const row = without();
+
+      const { untied } = await settleEmailRelations(
+        (soql) => (soql.includes('FROM Contact') ? people() : query(soql)),
+        [row],
+      );
+
+      expect(untied.size).toBe(0);
+      expect(row).toEqual(without());
+    });
+
+    it('asks nobody’s address of one the target ties already, nor in a simulation', async () => {
+      const tiedAlready = vi.fn<SoqlQuery>(async () => [{ ...relation(), Id: '0CZ1' }]);
+      const query = holding([], {});
+
+      const { held } = await settleEmailRelations(tiedAlready, [without()]);
+      const { untied } = await settleEmailRelations(query, [without()], true);
+
+      expect(held).toEqual(new Map([[0, '0CZ1']]));
+      expect(untied.size).toBe(0);
+      expect(tiedAlready).toHaveBeenCalledTimes(1);
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('takes the relation the email holds of an address for one by that address alone, once a record had its own', async () => {
     const query = target(
       { ...relation({ RelationId: null }), Id: '0CZ1' },
@@ -438,14 +529,17 @@ describe('untiedRelations', () => {
 
 describe('the reads that settle relations', () => {
   it('are none for no relation, and one a statement of 200 past them', () => {
-    expect([0, 200, 201].map(settlingReads)).toEqual([0, 2, 4]);
-    expect([0, 200, 201].map(emailRelationReads)).toEqual([0, 5, 8]);
+    expect([0, 200, 201].map((relations) => settlingReads(relations))).toEqual([0, 2, 4]);
+    expect([0, 200, 201].map((relations) => emailRelationReads(relations))).toEqual([0, 5, 8]);
+    // Whom those without an address name, by the three objects they can be of.
+    expect(settlingReads(201, 201)).toBe(4 + 4);
   });
 
   it('are, of relations in hand, those of whom they name beside the records the run copies', () => {
     const relations = Array.from({ length: 201 }, (_, i) => ({
       EmailMessageId: '02s000000000001AAA',
       RelationId: `003${String(i).padStart(12, '0')}AAA`,
+      RelationAddress: 'kim@example.com',
     }));
     const contacts = new Set(relations.map((row) => row.RelationId));
 
@@ -454,5 +548,9 @@ describe('the reads that settle relations', () => {
     expect(readsOfRelations(relations, contacts)).toBe(1 + 1);
     expect(readsOfRelations(relations, new Set())).toBe(1 + 1 + 2);
     expect(readsOfRelations([{ ...relations[0], RelationId: null }], new Set())).toBe(1);
+    // Without their address, that of whom each names is asked for, copied or not.
+    const without = relations.map((row) => ({ ...row, RelationAddress: undefined }));
+    expect(readsOfRelations(without, contacts)).toBe(1 + 1 + 2);
+    expect(readsOfRelations(without, new Set())).toBe(1 + 1 + 2 + 2);
   });
 });

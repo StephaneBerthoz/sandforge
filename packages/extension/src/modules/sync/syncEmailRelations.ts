@@ -11,6 +11,7 @@
 import type { SyncObjectConfig, SyncObjectResult } from '@sandforge/shared';
 import {
   EMAIL_RELATION,
+  RELATION_ADDRESS as ADDRESS,
   TIED_TO,
   settleEmailRelations,
   untiedRelations,
@@ -28,9 +29,6 @@ import type { TargetWriteFields } from './targetWriteFields.js';
 
 /** The lookup of a relation at its email. */
 const EMAIL = 'EmailMessageId';
-
-/** The address a relation is of. */
-const ADDRESS = 'RelationAddress';
 
 /** The rows a write is handed, as `SyncOrchestrator` prepares them. */
 interface PreparedRows {
@@ -56,6 +54,13 @@ export function writesEmailRelations(
     config.objectApiName === EMAIL_RELATION &&
     (config.operation === 'insert' || config.operation === 'upsert')
   );
+}
+
+/** Whether a run leaves out the address of the relations it creates: it looks for theirs by whom they name. */
+export function leavesOutTheirAddress(
+  config: Pick<SyncObjectConfig, 'objectApiName' | 'operation' | 'excludedFields'>,
+): boolean {
+  return writesEmailRelations(config) && config.excludedFields.includes(ADDRESS);
 }
 
 /**

@@ -10,11 +10,13 @@
  * that address to it rather than add a second; a second record of the same
  * address has a relation of its own.
  *
- * It takes no address it does not hold: a relation that gives another one, or
- * none, would have it added to the email's own, which an org does only as it
- * makes the email. It then refuses every relation of the call for that one:
- * eight of the nine of a real clone were lost, the email's recipients having
- * been left out of the copy.
+ * It takes no address it does not hold: a relation that gives another one
+ * would have it added to the email's own, which an org does only as it makes
+ * the email. It then refuses every relation of the call for that one: eight of
+ * the nine of a real clone were lost, the email's recipients having been left
+ * out of the copy. A relation that gives none goes by the `Email` of the
+ * record it names, and is refused with the others of its call where the email
+ * does not hold that one, or where the record has none.
  */
 
 import type { EmailRelationMissing } from '@sandforge/shared';
@@ -89,6 +91,55 @@ export interface RelationToTie {
 }
 
 /**
+ * What the target answers of the contacts, the leads and the users of `ids`,
+ * their `fields`: each statement's ids, and the rows it gave. One it refuses
+ * is given nothing of.
+ */
+async function* answersAbout(
+  query: SoqlQuery,
+  ids: Iterable<string>,
+  fields: string,
+): AsyncGenerator<{ asked: readonly string[]; rows: Awaited<ReturnType<SoqlQuery>> }> {
+  const byObject = new Map<string, string[]>();
+  for (const id of new Set(ids)) {
+    const objectApiName = TIED_OBJECTS[id.slice(0, 3)];
+    if (objectApiName === undefined || !SALESFORCE_ID.test(id)) continue;
+    const all = byObject.get(objectApiName);
+    if (all) all.push(id);
+    else byObject.set(objectApiName, [id]);
+  }
+  for (const [objectApiName, all] of byObject) {
+    for (let i = 0; i < all.length; i += ID_CHUNK) {
+      const asked = all.slice(i, i + ID_CHUNK);
+      const inList = asked.map((id) => `'${id}'`).join(', ');
+      let rows: Awaited<ReturnType<SoqlQuery>>;
+      try {
+        rows = await query(`SELECT ${fields} FROM ${objectApiName} WHERE Id IN (${inList})`);
+      } catch {
+        continue;
+      }
+      yield { asked, rows };
+    }
+  }
+}
+
+/**
+ * The `Email` the target holds of each contact, lead or user of `ids`, by the
+ * key of its id: blank of one that has none, nothing of one the target does
+ * not answer for.
+ */
+async function addressesOfThem(
+  query: SoqlQuery,
+  ids: Iterable<string>,
+): Promise<ReadonlyMap<string, string>> {
+  const addresses = new Map<string, string>();
+  for await (const { rows } of answersAbout(query, ids, 'Id, Email')) {
+    for (const row of rows) addresses.set(idKey(row['Id']), text(row['Email']));
+  }
+  return addresses;
+}
+
+/**
  * Tie each relation to a record the target holds, and say which cannot be,
  * by the index of each: not sent, they are the platform's as those by
  * address alone are.
@@ -108,8 +159,7 @@ export async function untiedRelations(
   carried = true,
 ): Promise<Map<number, LeftToThePlatform>> {
   const untied = new Map<number, LeftToThePlatform>();
-  /** The source's ids with no copy, by the object they are of. */
-  const asked = new Map<string, Set<string>>();
+  /** The source's ids with no copy. */
   const toAsk = new Map<number, string>();
   relations.forEach(({ sent, read }, index) => {
     if (!carried) {
@@ -119,27 +169,18 @@ export async function untiedRelations(
     const named = text(sent[TIED_TO]);
     const source = typeof read === 'string' ? read : '';
     if (named !== '' && idKey(sent[TIED_TO]) !== idKey(source)) return;
-    const objectApiName = TIED_OBJECTS[source.slice(0, 3)];
-    if (objectApiName === undefined || !query || !SALESFORCE_ID.test(source)) {
+    if (TIED_OBJECTS[source.slice(0, 3)] === undefined || !SALESFORCE_ID.test(source) || !query) {
       if (named === '') untied.set(index, EMAIL_RELATION_UNTIED);
       return;
     }
     toAsk.set(index, source);
-    asked.set(objectApiName, (asked.get(objectApiName) ?? new Set()).add(source));
   });
   const lacking = new Set<string>();
-  for (const [objectApiName, ids] of asked) {
-    const all = [...ids];
-    for (let i = 0; i < all.length; i += ID_CHUNK) {
-      const chunk = all.slice(i, i + ID_CHUNK);
-      const inList = chunk.map((id) => `'${id}'`).join(', ');
-      try {
-        const rows = await query?.(`SELECT Id FROM ${objectApiName} WHERE Id IN (${inList})`);
-        const held = new Set((rows ?? []).map((row) => idKey(row['Id'])));
-        for (const id of chunk) if (!held.has(idKey(id))) lacking.add(id);
-      } catch {
-        // Not read: each goes as read, and the target says what it makes of it.
-      }
+  if (query) {
+    // One not answered about goes as read, and the target says what it makes of it.
+    for await (const { asked, rows } of answersAbout(query, toAsk.values(), 'Id')) {
+      const held = new Set(rows.map((row) => idKey(row['Id'])));
+      for (const id of asked) if (!held.has(idKey(id))) lacking.add(id);
     }
   }
   for (const [index, source] of toAsk) {
@@ -156,22 +197,24 @@ function readsByObject(records: number): number {
 
 /**
  * The most requests settling so many relations sends the target: the
- * relations it holds of their emails, and the addresses of those emails. A
- * list of addresses hidden from the user of the run takes up to four more,
- * once, which no estimate can foresee.
+ * relations it holds of their emails, the addresses of those emails, and the
+ * `Email` of whom those `withoutAddress` name. A list of addresses hidden from
+ * the user of the run takes up to four more, once, which no estimate can
+ * foresee.
  */
-export function settlingReads(relations: number): number {
-  return 2 * Math.ceil(relations / ID_CHUNK);
+export function settlingReads(relations: number, withoutAddress = 0): number {
+  return 2 * Math.ceil(relations / ID_CHUNK) + readsByObject(withoutAddress);
 }
 
 /** {@link settlingReads}, and those of whom the relations name, asked first whether the target holds them. */
-export function emailRelationReads(relations: number): number {
-  return settlingReads(relations) + readsByObject(relations);
+export function emailRelationReads(relations: number, withoutAddress = 0): number {
+  return settlingReads(relations, withoutAddress) + readsByObject(relations);
 }
 
 /**
  * {@link emailRelationReads} for relations in hand, as the source holds them:
- * of the records the run copies, `copied`, the target is asked nothing.
+ * of the records the run copies, `copied`, the target is asked nothing but the
+ * `Email` of those a relation without an address names.
  */
 export function readsOfRelations(
   relations: readonly Readonly<Record<string, unknown>>[],
@@ -188,6 +231,7 @@ export function readsOfRelations(
     if (objectApiName === undefined) continue;
     ask(RELATION_ADDRESS, row[EMAIL]);
     if (!copied.has(named)) ask(objectApiName, named);
+    if (text(row[RELATION_ADDRESS]) === '') ask(`${objectApiName}.Email`, named);
   }
   return [...asked.values()].reduce((sum, { size }) => sum + Math.ceil(size / ID_CHUNK), 0);
 }
@@ -331,16 +375,18 @@ export function hasTheListOf(
  * sent; and, of the others, the address each goes with. That is the one the
  * target's email holds, which the platform then ties, under the ending the
  * email's went in with when a rule of the target refused the first; a second
- * record of the same address goes with it too. An email already saved takes no
- * other: a relation whose address it does not hold — left out of the copy,
- * hidden from the user of the run, or written otherwise by an earlier one — is
- * not to be sent, as the platform would refuse it, and every other of its call
- * with it. The email's own list is read of those the relations it holds do not
- * tell of: one whose relation was deleted lists it all the same. A list the
- * target did not let be read tells nothing: the relation goes as read, and one
- * refused is told from the others of its call. One by address alone, which a
- * rewind makes again, is the one the email holds of that address, and is not
- * to be sent where it holds none.
+ * record of the same address goes with it too. One that gives none, its field
+ * out of the run, is looked for by the `Email` of whom it names in the target.
+ *
+ * An email already saved takes no other: a relation whose address it does not
+ * hold — left out of the copy, hidden from the user of the run, or written
+ * otherwise by an earlier one — is not to be sent, as the platform would
+ * refuse it, and every other of its call with it. The email's own list is read
+ * of those the relations it holds do not tell of: one whose relation was
+ * deleted lists it all the same. What the target does not let be read tells
+ * nothing: the relation goes as read, and one refused is told from the others
+ * of its call. One by address alone, which a rewind makes again, is the one
+ * the email holds of that address, and is not to be sent where it holds none.
  *
  * @param simulated - Set when nothing is written: the emails the run would
  *   write are not in the target, nor their addresses, so no relation is said
@@ -388,9 +434,13 @@ export async function settleEmailRelations(
       }
     }
   }
+  /** The `Email` of whom a relation that gives no address names, by its index. */
+  const own = new Map<number, string>();
   /** Give a relation the address its email holds of its own; false when it holds none. */
-  const addressed = (row: Record<string, unknown>): boolean => {
-    const address = byAddress.give(placesOf(row));
+  const addressed = (row: Record<string, unknown>, index: number): boolean => {
+    const address = byAddress.give(
+      placesOf({ ...row, [RELATION_ADDRESS]: own.get(index) ?? row[RELATION_ADDRESS] }),
+    );
     if (address === undefined) return false;
     if (text(row[RELATION_ADDRESS]) !== text(address)) row[RELATION_ADDRESS] = address;
     return true;
@@ -399,15 +449,36 @@ export async function settleEmailRelations(
   const lacking = new Map<number, string>();
   /** One of another kind than an email's own, or of no email, goes as read: the target answers it. */
   const address = (row: Record<string, unknown>, index: number): void => {
-    if (addressed(row) || !isRecipient(row) || text(row[EMAIL]) === '') return;
+    if (addressed(row, index) || !isRecipient(row) || text(row[EMAIL]) === '') return;
     lacking.set(index, String(row[EMAIL]));
   };
+  const toTie = new Map<number, Record<string, unknown>>();
+  /** Of those, the ones to be told by the `Email` of whom they name. */
+  const without = new Map<number, string>();
   payloads.forEach((row, index) => {
     if (text(row[TIED_TO]) === '') return;
     const id = tied.get(place(row, idKey(row[TIED_TO])));
-    if (id !== undefined) settled.held.set(index, id);
-    else address(row, index);
+    if (id !== undefined) {
+      settled.held.set(index, id);
+      return;
+    }
+    toTie.set(index, row);
+    if (!simulated && text(row[RELATION_ADDRESS]) === '' && isRecipient(row)) {
+      without.set(index, String(row[TIED_TO]));
+    }
   });
+  const theirs = await addressesOfThem(query, without.values());
+  for (const [index, named] of without) {
+    const theirOwn = theirs.get(idKey(named));
+    if (theirOwn) {
+      own.set(index, theirOwn);
+      continue;
+    }
+    // Of nobody the target tells of, it goes as read.
+    toTie.delete(index);
+    if (theirOwn === '') settled.untied.set(index, emailRelationUntied('address'));
+  }
+  for (const [index, row] of toTie) address(row, index);
   // Of the addresses no record takes, once those are given.
   payloads.forEach((row, index) => {
     if (text(row[TIED_TO]) !== '') return;
@@ -431,7 +502,7 @@ export async function settleEmailRelations(
   }
   for (const [index, email] of lacking) {
     const isRead = read.get(idKey(email))?.has(listOf(payloads[index]) ?? '') === true;
-    if (isRead && !addressed(payloads[index])) {
+    if (isRead && !addressed(payloads[index], index)) {
       settled.untied.set(index, emailRelationUntied('address'));
     }
   }

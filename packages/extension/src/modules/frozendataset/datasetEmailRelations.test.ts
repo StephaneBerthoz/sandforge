@@ -5,6 +5,7 @@ import {
   leaveOutUntiedRelations,
   leaveOutUntypedRelation,
   relationsToSend,
+  relationsWithoutAddress,
   takeAsSettled,
   tiesAnEmail,
 } from './datasetEmailRelations.js';
@@ -72,6 +73,20 @@ describe('leaveOutUntypedRelation', () => {
     expect(leaveOutUntypedRelation(RELATION, record({ RelationId: '' }), left)).toBe(false);
     expect(leaveOutUntypedRelation('TaskRelation', record({ RelationId: 'c1' }), left)).toBe(false);
     expect(left.counts()).toEqual([]);
+  });
+});
+
+describe('relationsWithoutAddress', () => {
+  it('counts those that name somebody and give no address, emptied or left out', () => {
+    const records = [
+      { RelationId: 'Contact-000001', RelationAddress: 'kim@example.com' },
+      { RelationId: 'Contact-000001', RelationAddress: '' },
+      { RelationId: 'Contact-000002' },
+      { RelationId: null },
+    ].map((fields, i) => ({ referenceId: `r${i}`, fields }));
+
+    expect(relationsWithoutAddress([{ objectApiName: RELATION, records }])).toBe(2);
+    expect(relationsWithoutAddress([{ objectApiName: 'TaskRelation', records }])).toBe(0);
   });
 });
 

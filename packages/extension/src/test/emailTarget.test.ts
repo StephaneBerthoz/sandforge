@@ -116,6 +116,28 @@ describe('EmailTarget', () => {
     expect(target.tables['EmailMessage'][0]['ToAddress']).toBe('kim@example.com; lee@example.com');
   });
 
+  it('takes the relation that gives no address by that of the record it names, where the email holds it', () => {
+    const { target, contact, email } = sent();
+    const [kim, lee] = target.insert('Contact', [
+      { LastName: 'Kim', Email: 'KIM@example.com' },
+      { LastName: 'Lee', Email: 'lee@example.com' },
+    ]);
+    const relation = { EmailMessageId: email, RelationType: 'ToAddress' };
+    target.insert('EmailMessageRelation', [
+      { ...relation, RelationId: contact, RelationAddress: 'kim@example.com' },
+    ]);
+
+    const results = target.insert('EmailMessageRelation', [
+      { ...relation, RelationId: kim.id },
+      { ...relation, RelationId: lee.id },
+    ]);
+
+    expect(results.map(({ success }) => success)).toEqual([true, true]);
+    // A second one of an address tied already, then the one the platform wrote.
+    expect(target.tables['EmailMessageRelation']).toHaveLength(4);
+    expect(target.tied()).toEqual([contact, kim.id, lee.id].map((id) => `ToAddress ${id}`).sort());
+  });
+
   it('refuses a relation that names nobody, somebody or an email it does not hold', () => {
     const { target, contact, email } = sent();
 

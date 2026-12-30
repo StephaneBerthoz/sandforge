@@ -988,6 +988,10 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(syncRequestsPastTheGate({ objects: [relations] }, {})).toBe(
       SENT_AGAIN + (2 + 2) + 2 + 2,
     );
+    // Their address left out of the run, that of whom they name is read too.
+    expect(syncRequestsPastTheGate({ objects: [{ ...relations, addressLeftOut: true }] }, {})).toBe(
+      SENT_AGAIN + (2 + 2) + 2 + 2 + (2 + 2),
+    );
     // An update creates no relation: nothing is looked up.
     const updated = { ...relations, operation: 'update' as const, overwriteKey: ID };
     const others = { ...updated, objectApiName: 'Case' };

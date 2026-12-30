@@ -361,6 +361,7 @@ import {
   loadRequestsEstimate,
   type LoadRequestsInput,
 } from '../../modules/frozendataset/loadRequests.js';
+import { relationsWithoutAddress } from '../../modules/frozendataset/datasetEmailRelations.js';
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import {
   loadPreviewRuns,
@@ -2735,6 +2736,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         run:
           loadRequestsEstimate({
             inserts: rows,
+            relationsWithoutAddress: relationsWithoutAddress(input.dataset.objects),
             ...(input.purged ? { purged: input.purged } : {}),
             ...(input.config.identityKeys?.[EMAIL_MESSAGE] ? { emailsKeyed: true } : {}),
             threshold: robustnessConfigOf(this.deps).bulk.threshold,
