@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useForgeRehearsal, type ForgeRehearsalState } from './useForgeRehearsal';
-import { heldButton } from '../../utils/heldButton';
+import { heldButton } from '../../hooks/useOutcomeFocus';
 
 /** Rows counted by object, as a line lists them: `Task (1), Contact (2)`. */
 const listed = (objects: ReadonlyArray<{ objectApiName: string; rows: number }>): string =>

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader2, Sparkles, Settings } from 'lucide-react';
 import type { ForgePlanProblem } from '@sandforge/shared';
 import { cn } from '../../theme';
-import { heldButton } from '../../utils/heldButton';
+import { heldButton } from '../../hooks/useOutcomeFocus';
 import type { ForgeAIPlanState } from './useForgeAIPlan';
 
 /** The sentence each kind of problem is said in. */

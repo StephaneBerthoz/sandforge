@@ -16,7 +16,7 @@ import type { ForgeTemplatesManager } from './useForgeTemplates';
 import { depthKeyOf } from './useForgeForm';
 import type { TemplateTargetOutcome } from './useForgeForm';
 import { configSubject, inputModeKeyOf } from './forgeRunConfig';
-import { heldButton } from '../../utils/heldButton';
+import { heldButton } from '../../hooks/useOutcomeFocus';
 import { starterTemplateKeys } from './forgeUtils';
 import type { TemplateFileRefusal } from './forgeTemplateFile';
 import { readTemplateFile } from './forgeTemplateRead';

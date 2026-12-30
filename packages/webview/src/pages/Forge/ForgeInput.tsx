@@ -36,7 +36,7 @@ import { ForgeOptionToggles } from './ForgeOptionToggles';
 import { starterTemplateKeys } from './forgeUtils';
 import { TemplateChoiceNote } from './TemplateChoiceNote';
 import { CarriedChoicesNote } from './CarriedChoicesNote';
-import { heldButton } from '../../utils/heldButton';
+import { heldButton } from '../../hooks/useOutcomeFocus';
 import { extractRecordId } from '../../utils/recordId';
 import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';

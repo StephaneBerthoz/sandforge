@@ -13,9 +13,8 @@ import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
-import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { actStarted, heldButton, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
-import { heldButton } from '../../utils/heldButton';
 
 /** The save dialog waits on a person, and a deep clone is read after it. */
 const SAVE_THE_CLASS_MS = 1_800_000;

@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sprout } from 'lucide-react';
 import { cn } from '../../theme';
-import { heldButton } from '../../utils/heldButton';
+import { heldButton } from '../../hooks/useOutcomeFocus';
 import { orgFailureWords } from '../../utils/orgFailure';
 import { NEW_CLI_ORG_KIND_KEYS, type NewCliOrg, type NewCliOrgImport } from './useNewCliOrgImport';
 
