@@ -775,7 +775,7 @@ const STEP_WORDINGS: readonly Wording[] = [
   ),
   wording(
     'stepWords.mask.namesNotRead',
-    'Yet the org refused to give, in {{names}}, whom the texts it masked are about: their names may stay in those texts, which a verification of the masking finds',
+    'Yet the run could not tell, in {{names}}, whom the texts it masked are about: names may stay in those texts, which a verification of the masking finds',
   ),
   // The field history of what it masks.
   wording(

@@ -27,7 +27,8 @@
  * {@link PEOPLE_MOST} at once, and never written, said nor logged. A read that
  * failed for a reason that may pass, a connection dropped, is asked again, and
  * then fails the run as the read of a page does, whose resume masks the rows.
- * One the org refuses stops nothing: the run ends partial, naming the object
+ * One the org refuses stops nothing, nor do accounts masked before this run
+ * whose names it no longer knows: the run ends partial, naming the object
  * ({@link PeopleOfTheRows.notRead}), and the verification of the masking finds
  * what the texts kept.
  */
@@ -38,6 +39,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { askedAgain, mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import type { AccountsBefore } from './accountsBefore.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { rowsById } from './archivedActivities.js';
 import { isFilledValue } from './personalDataFields.js';
@@ -90,6 +92,8 @@ export interface PeopleReads {
    * template.
    */
   automatic?: object;
+  /** The accounts masked before this run, which carries another on. */
+  accountsBefore?: AccountsBefore | undefined;
   /** What the log names the run by. */
   about: string;
   log: (line: string) => void;
@@ -183,6 +187,9 @@ export class PeopleOfTheRows {
   /** The objects the org refused a read of, for the companies the texts are about. */
   private readonly refusedForCompanies = new Set<string>();
 
+  /** Why the names some accounts had before they were masked are not known; undefined where they are. */
+  private namesLost: string | undefined;
+
   private readonly companies: CompaniesOfTheRows;
 
   constructor(private readonly reads: PeopleReads) {
@@ -206,6 +213,15 @@ export class PeopleOfTheRows {
       },
       notGiven: (name, err) => {
         if (!this.refusedForCompanies.has(name)) this.leftOut(name, err);
+      },
+      before: reads.accountsBefore,
+      lost: (why) => {
+        if (this.namesLost !== undefined) return;
+        this.namesLost = why;
+        reads.log(
+          `[WARN] ${reads.about}: the names accounts had before they were masked are not all ` +
+            `known, which the texts tied to them may still say: ${why}`,
+        );
       },
     });
   }
@@ -236,28 +252,41 @@ export class PeopleOfTheRows {
     });
   }
 
-  /** The objects the org refused to give the lookups or the people of, whose names may stay in texts. */
-  get notRead(): string[] {
+  /** The objects the org refused to give the lookups or the people of. */
+  private get refused(): string[] {
     return [...new Set([...this.refusedObjects, ...this.notGiven, ...this.refusedForCompanies])];
+  }
+
+  /** Those, and the accounts where some were masked before by a name no longer known: names of theirs may stay in texts. */
+  get notRead(): string[] {
+    return [...new Set([...this.refused, ...(this.namesLost === undefined ? [] : ['Account'])])];
   }
 
   /**
    * What the run says of those objects, and what takes the names out; nothing
-   * when the org refused none.
+   * when it knew them all.
    *
    * @param keptIn - The backup that holds the values it wrote over, their names among them.
    */
   notReadSentence(keptIn: string | undefined): string {
-    const named = this.notRead.join(', ');
-    if (named === '') return '';
+    const readThem =
+      'ead those texts, or mask their fields with a method that replaces them whole, Nullify ' +
+      'or Constant.';
+    const lost =
+      this.namesLost === undefined
+        ? ''
+        : ' The texts of records tied to accounts masked before may still say the names those ' +
+          `accounts had, which this run does not know: ${this.namesLost}. R${readThem}`;
+    const named = this.refused.join(', ');
+    if (named === '') return lost;
     return (
       ` The org refused to give, in ${named}, whom the texts of this masking are about: their ` +
       'names may stay in those texts. ' +
       (keptIn === undefined
-        ? 'No snapshot kept those names to look for: read those texts, or mask their fields with ' +
-          'a method that replaces them whole, Nullify or Constant.'
+        ? `No snapshot kept those names to look for: r${readThem}`
         : `Verify the masking to find them. To take them out, restore ${keptIn}, let the user ` +
-          `this run connects as read ${named}, and mask again.`)
+          `this run connects as read ${named}, and mask again.`) +
+      lost
     );
   }
 

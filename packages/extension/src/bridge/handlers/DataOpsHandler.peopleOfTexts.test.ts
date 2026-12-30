@@ -30,6 +30,7 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 
 const caseId = (n: number): string => `500${String(n).padStart(12, '0')}AAA`;
 const contactId = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+const accountId = (n: number): string => `001${String(n).padStart(12, '0')}AAA`;
 
 /** `count` contacts, each of a name no other holds. */
 const contactsOf = (count: number): SlicedRow[] =>
@@ -72,6 +73,7 @@ type Usage = { apiUsage: { used: number; limit: number } };
 class CasesAndContacts {
   readonly cases: SlicedOrg;
   readonly contacts: SlicedOrg;
+  readonly accounts: SlicedOrg;
   /** The contact roles of the cases: none. */
   readonly roles = new SlicedOrg([], {
     objectApiName: 'CaseContactRole',
@@ -83,12 +85,20 @@ class CasesAndContacts {
   /** What the org last said of its API requests of the day. */
   usage: Usage | undefined;
 
-  constructor(contacts: readonly SlicedRow[], cases: readonly SlicedRow[]) {
+  constructor(
+    contacts: readonly SlicedRow[],
+    cases: readonly SlicedRow[],
+    accounts: readonly SlicedRow[] = [],
+  ) {
     this.cases = new SlicedOrg(cases, {
       objectApiName: 'Case',
       types: { Description: 'textarea' },
     });
     this.contacts = new SlicedOrg(contacts, { objectApiName: 'Contact' });
+    this.accounts = new SlicedOrg(accounts, {
+      objectApiName: 'Account',
+      fields: ['Id', 'Name', 'CreatedDate'],
+    });
   }
 
   /** The requests the org received: every one but those of the login host. */
@@ -102,7 +112,7 @@ class CasesAndContacts {
 
   get connection(): Record<string, unknown> {
     type Calls = Record<string, (...args: unknown[]) => unknown>;
-    const connection = asOneOrg([this.cases, this.contacts, this.roles]);
+    const connection = asOneOrg([this.cases, this.contacts, this.roles, this.accounts]);
     const { query, describe } = connection as Calls;
     connection.query = async (soql: string, options?: unknown) => {
       this.soql.push(soql);
@@ -113,12 +123,12 @@ class CasesAndContacts {
       const described = (await describe(name)) as { fields: Array<{ name: string }> };
       return {
         ...described,
-        keyPrefix: name === 'Case' ? '500' : '003',
-        fields: described.fields.map((field) =>
-          /^(?:ContactId|Met__c)$/.test(field.name)
-            ? { ...field, type: 'reference', referenceTo: ['Contact'] }
-            : field,
-        ),
+        keyPrefix: { Case: '500', Account: '001' }[name] ?? '003',
+        fields: described.fields.map((field) => {
+          const [, to] = /^(Contact|Met|Account)(?:Id|__c)$/.exec(field.name) ?? [];
+          if (to === undefined) return field;
+          return { ...field, type: 'reference', referenceTo: [to === 'Met' ? 'Contact' : to] };
+        }),
       };
     };
     Object.defineProperty(connection, 'limitInfo', { get: () => this.usage });
@@ -354,6 +364,98 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         expect(written).toEqual(subjectsOf(org));
       },
     );
+  });
+
+  describe('tied to an account a run masked before it stopped', () => {
+    const COMPANIES = ['Account', 'Contact'];
+    let companies: string;
+
+    beforeEach(async () => {
+      settings = { 'backup.maxRecordsPerObject': 100 };
+      await send('dataops:anonymization-template:save', {
+        name: 'companies',
+        rules: [
+          { fieldPattern: 'Account.Name', ruleType: 'fake', config: {} },
+          { fieldPattern: 'Contact.Title', ruleType: 'redact', config: {} },
+          { fieldPattern: 'Contact.LastName', ruleType: 'fake', config: {} },
+        ],
+      });
+      const { template } = last('dataops:anonymization-template:save:response') ?? {};
+      companies = (template as { id: string }).id;
+    });
+
+    /** Accounts, and a contact of each whose title names it. */
+    function orgOfCompanies(count: number): CasesAndContacts {
+      const CreatedDate = '2020-01-01T00:00:00.000Z';
+      const accounts = Array.from({ length: count }, (_, i) => ({
+        Id: accountId(i + 1),
+        Name: `Quorvath${lettersOf(i)} Reliures SARL`,
+        CreatedDate,
+      }));
+      const contacts = accounts.map(({ Id, Name }, i) => ({
+        Id: contactId(i + 1),
+        LastName: `Quenneville${lettersOf(i)}`,
+        Title: `Buyer of ${Name.replace(' SARL', '')}`,
+        AccountId: Id,
+        CreatedDate,
+      }));
+      const org = new CasesAndContacts(contacts, [], accounts);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      return org;
+    }
+    const titlesOf = (org: CasesAndContacts): string[] =>
+      org.contacts.rows.map(({ Title }) => String(Title));
+
+    /** A run stopped once its accounts are masked and no contact is, then its resume, in another window. */
+    async function resumed(org: CasesAndContacts, how: Record<string, unknown>) {
+      const what = { templateId: companies, objects: COMPANIES, ...how };
+      org.before = (soql) => {
+        if (/FROM Contact WHERE .*ORDER BY Id|FROM Contact ORDER BY Id/.test(soql)) {
+          registry.abort('run-1');
+        }
+      };
+      expect(await mask(what)).toMatchObject({ cancelled: true });
+      expect(org.accounts.rows.filter(({ Name }) => /Quorvath/.test(String(Name)))).toEqual([]);
+      expect(titlesOf(org).filter((title) => !/Quorvath/.test(title))).toEqual([]);
+      org.before = () => undefined;
+      handler = newHandler(config, keys);
+      await send('dataops:anonymize:coverage', {
+        orgId: 'org-1',
+        templateId: companies,
+        objects: COMPANIES,
+      });
+      const { checkpoint: kept } = last('dataops:anonymize:coverage:response') ?? {};
+      // A resume of whole objects takes no snapshot: it holds to the one of the run before.
+      const again = { ...what, snapshot: how.slices, resumeFrom: (kept as { id: string }).id };
+      return mask(again, 'run-2');
+    }
+
+    it.each([
+      ['in slices', 250, { snapshot: true, slices: true }],
+      ['of whole objects whose values were kept first', 80, { snapshot: true }],
+    ])('%s: its resume writes the name now on the account', async (_what, count, how) => {
+      const org = orgOfCompanies(count);
+
+      const answer = await resumed(org, how);
+
+      expect(answer).toMatchObject({ status: 'success' });
+      expect(answer).not.toHaveProperty('namesNotRead');
+      const names = org.accounts.rows.map(({ Name }) => `Buyer of ${String(Name)}`);
+      expect(titlesOf(org)).toEqual(names);
+    });
+
+    it('that kept no value: its resume ends partial, and says the names it does not know', async () => {
+      const org = orgOfCompanies(3);
+
+      const answer = await resumed(org, {});
+
+      expect(answer).toMatchObject({ status: 'partial', namesNotRead: ['Account'] });
+      expect(answer?.message).toContain(
+        'which this run does not know: the run this one carries on kept no copy of them. Read ' +
+          'those texts, or mask their fields with a method that replaces them whole',
+      );
+      expect(answer?.message).not.toContain('refused to give');
+    });
   });
 
   describe('reworked by someone once the run has read them', () => {

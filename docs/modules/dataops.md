@@ -1070,8 +1070,15 @@ mask:
   hundred a request, then each person and each account once, and leaves the name of anyone its
   own filter leaves as they are, but for the automatic template, which looks
   for them too. It holds in memory the names of the accounts it masked, for
-  the titles of their contacts: a run resumed after its accounts were masked
-  no longer has them, and **Verify** counts the titles that kept one. These requests are in the ones the plan counts, and under
+  the titles of their contacts, 200,000 at most. A run resumed after its
+  accounts were masked reads them in the values that were kept first, in the
+  snapshot or the slices, a request more for two hundred accounts. Where none
+  were kept, where they no longer read whole, or past those 200,000, it
+  cannot tell what the titles call those accounts: it ends partial, exit
+  code 3, and names `Account` in `namesNotRead`. A run begun again from the
+  first record, over accounts an earlier one masked, takes the names it finds
+  there for the real ones: resume the earlier run, or restore its values
+  first. These requests are in the ones the plan counts, and under
   `--max-requests`. A first name the run leaves is read as well,
   a request more for two hundred people whose own texts it redacts, and stays
   there: "Marie Dupont called" becomes "Marie Oakdale called" where the last

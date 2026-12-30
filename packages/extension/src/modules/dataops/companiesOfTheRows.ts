@@ -17,13 +17,17 @@
  * before the accounts (`textsFirst`). Those of the people go after them, a
  * contact's title: the names the accounts had are held for them, as many as a
  * run holds, for the time of the run and never written, said nor logged. A run
- * resumed once its accounts are masked knows them no more, and the
- * verification of the masking finds what the texts kept.
+ * resumed once its accounts are masked reads them in the values that were kept
+ * (`accountsBefore.ts`). Where none were, where they no longer read whole, or
+ * past the names a run holds, it does not know what the texts call those
+ * accounts: it says so ({@link CompaniesOfTheRowsReads.lost}).
  */
 
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import type { AccountsBefore } from './accountsBefore.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { asATextNames, shortNameOf } from './companyShortNames.js';
 import { everythingKindOf } from './everyPersonalField.js';
@@ -211,6 +215,13 @@ export interface MaskedAccounts {
 const overItsName = (rules: readonly DataOpsAnonymizationRule[]): DataOpsAnonymizationRule[] =>
   rules.filter(({ fieldApiName, method }) => fieldApiName === 'Name' && method !== 'redact');
 
+/** Whether the filter of the accounts reads a field the run writes: one it masked may be out of it since. */
+const readsWhatItWrites = ({ select, where = '' }: MaskedAccounts): boolean =>
+  select
+    .split(',')
+    .map((field) => field.trim())
+    .some((field) => field !== 'Id' && new RegExp(`\\b${field}\\b`, 'i').test(where));
+
 /** Whether an object is the accounts, and rules write over their name. */
 export function masksACompany(
   objectApiName: string,
@@ -231,7 +242,22 @@ export interface CompaniesOfTheRowsReads extends CompaniesReads {
   everyone: boolean;
   /** Told that the org did not give an account it was asked the name of, by a read it answered or not. */
   notGiven: (objectApiName: string, err: unknown) => void;
+  /** The accounts masked before this run, which carries another on; undefined where none were. */
+  before?: AccountsBefore | undefined;
+  /** Told that a text is tied to an account whose name before it was masked is not known, and why. */
+  lost: (why: string) => void;
 }
+
+/** A person, whose account is named after them: no company. */
+const isAPerson = (row: Row): boolean =>
+  row['IsPersonAccount'] === true || Boolean(row['LastName']);
+
+/** A company as a text is read for it, by the name it had, and what is written of it. */
+const companyNamed = (original: string, written: unknown): KnownValue => ({
+  original,
+  masked: typeof written === 'string' && written !== '' ? written : null,
+  ...asATextNames(original),
+});
 
 /** The companies of a masking's records: see the module's comment. */
 export class CompaniesOfTheRows {
@@ -243,7 +269,20 @@ export class CompaniesOfTheRows {
   /** Those read by their ids; null for one no text is read for. */
   private readonly read = new Map<string, KnownValue | null>();
 
-  constructor(private readonly reads: CompaniesOfTheRowsReads) {
+  /** The names the accounts had before the run this one carries on masked them. */
+  private was: Promise<ReadonlyMap<string, string>> | undefined;
+
+  /** Those it masks that the run this one carries on may have masked already: named as they were, or not. */
+  private readonly doubtful = new Set<string>();
+
+  /** Why some of the names the accounts had are not known; undefined where they all are. */
+  private lost: string | undefined;
+
+  /** @param most - The names it holds of accounts at most, those of this run and those of the one it carries on apart. */
+  constructor(
+    private readonly reads: CompaniesOfTheRowsReads,
+    private readonly most = RUN_NAMES_MOST,
+  ) {
     this.accounts = new AccountsOfRecords(reads);
   }
 
@@ -257,15 +296,53 @@ export class CompaniesOfTheRows {
     if (objectApiName.toLowerCase() !== 'account') return;
     const masked = await this.reads.masked();
     if (!masked) return;
+    const was = await this.namesBefore();
     for (const row of rows) {
       const id = row['Id'];
       if (!mayBeAnId(id) || this.before.has(idKey(id))) continue;
-      if (this.before.size >= RUN_NAMES_MOST) return;
-      this.before.set(
-        idKey(id),
-        this.companyOf(row, overItsName(masked.rulesOf({ ...row })), masked),
-      );
+      if (this.before.size >= this.most) {
+        this.lost ??= this.tooMany();
+        return;
+      }
+      const key = idKey(id);
+      const rules = overItsName(masked.rulesOf({ ...row }));
+      this.before.set(key, this.companyOf(row, rules, masked, was.get(key)));
+      if (this.reads.before?.again && !was.has(key) && !isAPerson(row)) this.doubtful.add(key);
     }
+  }
+
+  private tooMany(): string {
+    return `a run holds the names of ${this.most} accounts at most`;
+  }
+
+  /** The names the accounts had before the run this one carries on, read once, no person's among them. */
+  private namesBefore(): Promise<ReadonlyMap<string, string>> {
+    this.was ??= (async () => {
+      const was = new Map<string, string>();
+      const { before } = this.reads;
+      if (!before) return was;
+      if (!before.kept) {
+        this.lost ??= 'the run this one carries on kept no copy of them';
+        return was;
+      }
+      try {
+        for await (const batch of before.kept()) {
+          for (const row of batch) {
+            const { Id, Name } = row;
+            if (!mayBeAnId(Id) || typeof Name !== 'string' || isAPerson(row)) continue;
+            if (was.size >= this.most) {
+              this.lost ??= this.tooMany();
+              return was;
+            }
+            was.set(idKey(Id), Name);
+          }
+        }
+      } catch (err: unknown) {
+        this.lost ??= extractErrorMessage(err);
+      }
+      return was;
+    })();
+    return this.was;
   }
 
   /** The lookups of an object that say which companies its records are tied to. */
@@ -281,7 +358,10 @@ export class CompaniesOfTheRows {
     const fields = (await this.reads.describe(objectApiName))?.fields ?? [];
     const masked = await this.reads.masked();
     const besides = this.reads.everyone && (!masked || Boolean(masked.where?.trim()));
-    const { through, accounts } = readsOfCompanies(fields, (masked ? 1 : 0) + (besides ? 1 : 0));
+    // Of a run that carries on one that masked accounts, what those are named now.
+    const asNamed = masked && this.reads.before?.kept ? 1 : 0;
+    const lists = asNamed + (masked ? 1 : 0) + (besides ? 1 : 0);
+    const { through, accounts } = readsOfCompanies(fields, lists);
     return through + accounts;
   }
 
@@ -310,6 +390,16 @@ export class CompaniesOfTheRows {
         .filter(([key]) => !this.before.has(key) && !this.read.has(key))
         .map(([, id]) => id);
     const masked = await this.reads.masked();
+    if (masked) await this.readMaskedBefore(unknown());
+    const { lost } = this;
+    const unsure = lost === undefined ? [] : unknown();
+    /** The companies among those read now. */
+    const companies = new Set<string>();
+    const take = (row: Row, rules: readonly DataOpsAnonymizationRule[]): void => {
+      const key = idKey(String(row['Id']));
+      if (!isAPerson(row)) companies.add(key);
+      this.read.set(key, this.companyOf(row, rules, masked));
+    };
     let wanted = unknown();
     if (masked && wanted.length > 0) {
       const filter = masked.where?.trim() ? `(${assertSoqlWhere(masked.where.trim())}) AND ` : '';
@@ -318,34 +408,75 @@ export class CompaniesOfTheRows {
         wanted,
         (listed) => `SELECT ${masked.select} FROM ${ACCOUNT} WHERE ${filter}Id IN (${listed})`,
       );
-      for (const row of read) {
-        const rules = overItsName(masked.rulesOf({ ...row }));
-        this.read.set(idKey(String(row['Id'])), this.companyOf(row, rules, masked));
-      }
+      for (const row of read) take(row, overItsName(masked.rulesOf({ ...row })));
     }
     wanted = unknown();
-    if (wanted.length === 0) return;
-    if (this.reads.everyone) {
-      const described = await this.reads.describe(ACCOUNT);
-      if (!described) return;
-      const persons = described.fields.some(({ name }) => name === 'IsPersonAccount');
-      const select = ['Id', 'Name', ...(persons ? ['IsPersonAccount'] : [])].join(', ');
-      const read = await this.reads.rows(
-        ACCOUNT,
-        wanted,
-        (listed) => `SELECT ${select} FROM ${ACCOUNT} WHERE Id IN (${listed})`,
-      );
-      const rule: DataOpsAnonymizationRule = {
-        objectApiName: ACCOUNT,
-        fieldApiName: 'Name',
-        method: 'fake',
-        config: {},
-      };
-      for (const row of read) this.read.set(idKey(String(row['Id'])), this.companyOf(row, [rule]));
-      if (unknown().length > 0) this.reads.notGiven(ACCOUNT, RECORD_NOT_VISIBLE);
-    }
+    if (wanted.length > 0 && this.reads.everyone && !(await this.readOthers(wanted, take))) return;
+    const left = unknown();
+    if (this.reads.everyone && left.length > 0) this.reads.notGiven(ACCOUNT, RECORD_NOT_VISIBLE);
     // Left as it is by the run, or not given: not asked for again.
-    for (const id of unknown()) this.read.set(idKey(id), null);
+    for (const id of left) this.read.set(idKey(id), null);
+    if (lost === undefined) return;
+    // Known by the name they have now, which is made up where they were masked;
+    // or out of a filter that reads what was written over.
+    const isUnknown =
+      unsure.some((id) => companies.has(idKey(id))) ||
+      ids.some((id) => this.doubtful.has(idKey(id))) ||
+      (left.length > 0 &&
+        !this.reads.everyone &&
+        masked !== undefined &&
+        readsWhatItWrites(masked));
+    if (isUnknown) this.reads.lost(lost);
+  }
+
+  /**
+   * Those the run this one carries on masked: named in the texts by what they
+   * were, and by the name the org holds of them now where one is written.
+   */
+  private async readMaskedBefore(ids: readonly string[]): Promise<void> {
+    const was = await this.namesBefore();
+    const masked = ids.filter((id) => was.has(idKey(id)));
+    if (masked.length === 0) return;
+    const read = await this.reads.rows(
+      ACCOUNT,
+      masked,
+      (listed) => `SELECT Id, Name FROM ${ACCOUNT} WHERE Id IN (${listed})`,
+    );
+    for (const { Id, Name } of read) {
+      const key = idKey(String(Id));
+      const original = was.get(key);
+      // Not masked yet, or put back since: read as any other is.
+      if (original === undefined || original === Name) continue;
+      this.read.set(key, companyNamed(original, Name));
+    }
+  }
+
+  /**
+   * Read the names of accounts the run does not mask, each made up another.
+   *
+   * @returns False when the org refused to describe the accounts.
+   */
+  private async readOthers(
+    wanted: readonly string[],
+    take: (row: Row, rules: readonly DataOpsAnonymizationRule[]) => void,
+  ): Promise<boolean> {
+    const described = await this.reads.describe(ACCOUNT);
+    if (!described) return false;
+    const persons = described.fields.some(({ name }) => name === 'IsPersonAccount');
+    const select = ['Id', 'Name', ...(persons ? ['IsPersonAccount'] : [])].join(', ');
+    const read = await this.reads.rows(
+      ACCOUNT,
+      wanted,
+      (listed) => `SELECT ${select} FROM ${ACCOUNT} WHERE Id IN (${listed})`,
+    );
+    const rule: DataOpsAnonymizationRule = {
+      objectApiName: ACCOUNT,
+      fieldApiName: 'Name',
+      method: 'fake',
+      config: {},
+    };
+    for (const row of read) take(row, [rule]);
+    return true;
   }
 
   /** The company an account is, with what the run writes over its name; null for a person, or a name it keeps. */
@@ -353,17 +484,11 @@ export class CompaniesOfTheRows {
     row: Row,
     rules: readonly DataOpsAnonymizationRule[],
     masked?: Pick<MaskedAccounts, 'lengths'>,
+    name: unknown = row['Name'],
   ): KnownValue | null {
-    const name = row['Name'];
-    if (rules.length === 0 || row['IsPersonAccount'] === true || row['LastName']) return null;
+    if (rules.length === 0 || isAPerson(row)) return null;
     if (typeof name !== 'string' || name.trim() === '') return null;
     const ahead = this.reads.engine.anonymizeAhead({ ...row }, [...rules], masked?.lengths);
-    const written = ahead['Name'];
-    if (written === name) return null;
-    return {
-      original: name,
-      masked: typeof written === 'string' && written !== '' ? written : null,
-      ...asATextNames(name),
-    };
+    return ahead['Name'] === name ? null : companyNamed(name, ahead['Name']);
   }
 }

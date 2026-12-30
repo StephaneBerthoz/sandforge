@@ -500,7 +500,9 @@ file was lost or cut short since stops the run before it writes that object
 (SNAPSHOT_DAMAGED, exit 1), and a --resume that has it left to mask before it
 writes at all: the same line without --resume masks every record again. When the
 org refuses to say whom a text it redacts is about, the contact of a case, that
-person's name may stay in the text: the run names the object under --json
+person's name may stay in the text; so may the name of a company, in the texts
+of its contacts, when a --resume goes on once the accounts are masked and no
+snapshot kept the names they had. The run names the object under --json
 (namesNotRead) and exits 3. A production org is refused before anything is read
 (PRODUCTION_TARGET); a dry run reads it, and says a run would be refused there.
 A --restore into a production org is refused too (PRODUCTION_TARGET), before any

@@ -1220,9 +1220,11 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     lateNotCounted?: string[];
     /**
-     * The objects the org refused to give the run whom its texts are about in,
-     * the contact of a case among them: their names may stay in those texts,
-     * and the run ends partial for it, even with every record masked.
+     * The objects in which the run could not tell whom its texts are about:
+     * the org refused to give the contact of a case, or, of a run carried on
+     * once its accounts were masked, the names those had were not kept. Names
+     * may stay in those texts, and the run ends partial for it, even with
+     * every record masked.
      */
     namesNotRead?: string[];
     /**

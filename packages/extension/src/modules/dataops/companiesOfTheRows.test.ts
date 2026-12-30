@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
+import type { AccountsBefore } from './accountsBefore.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { PeopleOfTheRows, textsFirst, type MaskedObject } from './peopleOfTheRows.js';
 import {
   AccountsOfRecords,
+  CompaniesOfTheRows,
   lookupsAtCompanies,
   masksACompany,
   namesItsCompany,
@@ -49,7 +51,12 @@ const rule = (
 function runOver(
   rows: Record<string, Row[]>,
   objects: ReadonlyArray<{ rules: DataOpsAnonymizationRule[]; where?: string }>,
-  { everyone = false, refuse }: { everyone?: boolean; refuse?: RegExp } = {},
+  {
+    everyone = false,
+    refuse,
+    before,
+    from,
+  }: { everyone?: boolean; refuse?: RegExp; before?: AccountsBefore; from?: string } = {},
 ) {
   const soql: string[] = [];
   const query = vi.fn(async (statement: string) => {
@@ -65,6 +72,7 @@ function runOver(
     return { totalSize: records.length, records, done: true };
   });
   const engine = new AnonymizationEngine(undefined, 'the key of a run', everyone);
+  if (from !== undefined) expect(engine.continueFrom(from)).toBe(true);
   const people = new PeopleOfTheRows({
     objects: objects.map(({ rules, where }) => ({
       objectApiName: rules[0]!.objectApiName,
@@ -80,6 +88,7 @@ function runOver(
     conn: { query, queryMore: vi.fn() } as never,
     engine,
     ...(everyone ? { automatic: {} } : {}),
+    accountsBefore: before,
     about: 'run-1',
     log: vi.fn(),
   });
@@ -95,7 +104,7 @@ function runOver(
     return masked;
   };
   const accounts = (): string[] => soql.filter((each) => / FROM Account /.test(each));
-  return { people, mask, soql, accounts };
+  return { people, mask, soql, accounts, engine };
 }
 
 const NAMES = { rules: [rule('Account', 'Name', 'fake')] };
@@ -223,6 +232,195 @@ describe('the companies of the texts a masking redacts', () => {
     expect(await reads([{ rules: [rule('Campaign', 'Name', 'redact')] }, NAMES], 'Campaign')).toBe(
       0,
     );
+  });
+});
+
+describe('the companies of a run that carries on one whose accounts are masked', () => {
+  /** What a run kept of accounts before it wrote them, in batches of two. */
+  const keptOf = (accounts: readonly Row[], fails?: string): AccountsBefore => ({
+    async *kept() {
+      for (let at = 0; at < accounts.length; at += 2) yield accounts.slice(at, at + 2);
+      if (fails !== undefined) throw new Error(fails);
+    },
+  });
+  /** The org once a run masked its accounts, what it held before, and what a resume carries on from. */
+  async function maskedAccounts(more: { everyone?: boolean; where?: string } = {}) {
+    const org = orgOf();
+    org.Contact!.push({
+      Id: id('003', 2),
+      Title: 'Chez Northwind Traders',
+      LastName: 'Y',
+      AccountId: NORTHWIND,
+    });
+    if (!more.everyone) {
+      const [Title, LastName] = ['Jean Roy lui-même', 'Z'];
+      org.Contact!.push({ Id: id('003', 3), Title, LastName, AccountId: PERSON });
+    }
+    const before = structuredClone(org.Account!);
+    const { where, ...how } = more;
+    const objects = [{ ...NAMES, ...(where ? { where } : {}) }, TITLES];
+    const first = runOver(org, objects, how);
+    await first.mask('Account');
+    org.Account![2]!['Name'] = 'Jean Roy';
+    const resume = (more: Parameters<typeof runOver>[2]) =>
+      runOver(org, objects, { ...how, from: first.engine.namesGiven(), ...more });
+    return { org, before, resume };
+  }
+
+  it.each([{ everyone: false }, { everyone: true }])(
+    'take the name now on their account, by the one it had in the values kept (%o)',
+    async (how) => {
+      const { org, before, resume } = await maskedAccounts(how);
+      const run = resume({ before: keptOf(before) });
+      const titles = (await run.mask('Contact')).map(({ Title }) => Title);
+
+      const [quorvath, northwind] = org.Account!.map(({ Name }) => String(Name));
+      expect(quorvath).not.toContain('Quorvath');
+      expect(titles).toEqual([
+        `Gérante de ${quorvath}`,
+        `Chez ${northwind}`,
+        ...(how.everyone ? [] : ['Jean Roy lui-même']),
+      ]);
+      expect(run.people.notRead).toEqual([]);
+      expect(run.people.notReadSentence('run-1-snapshot')).toBe('');
+    },
+  );
+
+  it('are found where the run is filtered by what it wrote over', async () => {
+    const where = "Type != 'Partner'";
+    const { org, before, resume } = await maskedAccounts({ where });
+    // Out of the filter since: read by its Id alone.
+    org.Account![0]!['Type'] = 'Partner';
+    const run = resume({ before: keptOf(before) });
+    const [first] = await run.mask('Contact');
+
+    expect(first!['Title']).toBe(`Gérante de ${String(org.Account![0]!['Name'])}`);
+    expect(run.people.notRead).toEqual([]);
+  });
+
+  it.each([
+    ['none was kept', {}, 'the run this one carries on kept no copy of them'],
+    ['they no longer read whole', keptOf([], 'its file is cut short'), 'its file is cut short'],
+  ] as const)('are said not known where %s', async (_what, before, why) => {
+    const { resume } = await maskedAccounts();
+    const run = resume({ before });
+    await run.mask('Contact');
+
+    expect(run.people.notRead).toEqual(['Account']);
+    const said =
+      ' The texts of records tied to accounts masked before may still say the names those ' +
+      `accounts had, which this run does not know: ${why}. Read those texts, or mask their ` +
+      'fields with a method that replaces them whole, Nullify or Constant.';
+    expect(run.people.notReadSentence('run-1-snapshot')).toBe(said);
+    expect(run.people.notReadSentence(undefined)).toBe(said);
+  });
+
+  it('are said not known of an account out of the filter, where it reads a field written over', async () => {
+    const reads = async (where: string) => {
+      const { org, resume } = await maskedAccounts({ where });
+      org.Account!.splice(0, 2);
+      const run = resume({ before: {} });
+      await run.mask('Contact');
+      return run.people.notRead;
+    };
+
+    expect(await reads("Name LIKE 'Q%'")).toEqual(['Account']);
+    expect(await reads("Type != 'Partner'")).toEqual([]);
+  });
+
+  it('are not said where no text is tied to a company masked before', async () => {
+    const { org, before, resume } = await maskedAccounts();
+    org.Contact!.splice(0, 2);
+    const persons = resume({ before: {} });
+    await persons.mask('Contact');
+    expect(persons.people.notRead).toEqual([]);
+
+    // One masked by this run is known as it was.
+    org.Account = before;
+    const its = resume({ before: {} });
+    org.Contact = orgOf().Contact!;
+    await its.mask('Account');
+    const [contact] = await its.mask('Contact');
+    expect(contact!['Title']).toBe(`Gérante de ${String(org.Account![0]!['Name'])}`);
+    expect(its.people.notRead).toEqual([]);
+  });
+
+  it('are said not known of an account masked twice, where the run may have written it before', async () => {
+    const { org, before, resume } = await maskedAccounts();
+    const again = resume({ before: { again: true } });
+    await again.mask('Account');
+    await again.mask('Contact');
+    expect(again.people.notRead).toEqual(['Account']);
+
+    org.Contact = orgOf().Contact!;
+    const known = resume({ before: { ...keptOf(before), again: true } });
+    await known.mask('Account');
+    const [contact] = await known.mask('Contact');
+    expect(contact!['Title']).toBe(`Gérante de ${String(org.Account![0]!['Name'])}`);
+    expect(known.people.notRead).toEqual([]);
+  });
+
+  it('count one request more for the names their accounts have now', async () => {
+    const { before, resume } = await maskedAccounts();
+
+    expect(await resume({}).people.readsPerBatch('Contact')).toBe(2);
+    expect(await resume({ before: keptOf(before) }).people.readsPerBatch('Contact')).toBe(3);
+    expect(await resume({ before: {} }).people.readsPerBatch('Contact')).toBe(2);
+  });
+});
+
+describe('the accounts past those a run holds the names of', () => {
+  const account = (n: number): Row => ({ Id: id('001', n), Name: `Quorvath Reliures ${n}` });
+  const of = (more: { before?: AccountsBefore; most: number }) => {
+    const { before, most } = more;
+    const lost = vi.fn();
+    const masked = async () => ({
+      select: 'Id, Name',
+      rulesOf: () => [rule('Account', 'Name', 'constant')],
+      lengths: new Map<string, number>(),
+    });
+    const companies = new CompaniesOfTheRows(
+      {
+        engine: new AnonymizationEngine(undefined, 'the key of a run'),
+        everyone: false,
+        masked,
+        describe: async (name) => ({ fields: FIELDS[name]! }),
+        rows: async (_name, ids) => ids.map((Id) => ({ Id, Name: 'Masked' })),
+        notGiven: vi.fn(),
+        before,
+        lost,
+      },
+      most,
+    );
+    const originals = async (n: number) => {
+      const row = { Id: id('003', n), AccountId: id('001', n) };
+      return (await companies.of('Contact', [row]))(row).map(({ original }) => original);
+    };
+    return { companies, lost, originals };
+  };
+
+  it('are said not known, once a text is tied to one of them', async () => {
+    const { companies, lost, originals } = of({ most: 2 });
+    await companies.take('Account', [1, 2, 3].map(account));
+
+    expect(await originals(2)).toEqual(['Quorvath Reliures 2']);
+    expect(lost).not.toHaveBeenCalled();
+    await originals(3);
+    expect(lost).toHaveBeenCalledWith('a run holds the names of 2 accounts at most');
+  });
+
+  it('are said not known of those kept by the run it carries on', async () => {
+    const before = {
+      async *kept() {
+        yield [1, 2, 3].map(account);
+      },
+    };
+    const { lost, originals } = of({ before, most: 2 });
+
+    expect(await originals(2)).toEqual(['Quorvath Reliures 2']);
+    expect(lost).not.toHaveBeenCalled();
+    await originals(3);
+    expect(lost).toHaveBeenCalledWith('a run holds the names of 2 accounts at most');
   });
 });
 

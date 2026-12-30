@@ -1786,9 +1786,10 @@ function maskEnd(
   if (masking?.namesNotRead) {
     const objects = masking.namesNotRead.join(', ');
     shorts.push(
-      `the org refused to give, in ${objects}, whom the texts it masked are about, whose names ` +
-        `may stay in those texts: restore its snapshot ${masking.snapshotId ?? ''}, let the user ` +
-        `it connects as read ${objects}, and apply again`,
+      `the run could not tell, in ${objects}, whom the texts it masked are about, and names may ` +
+        `stay in those texts: restore its snapshot ${masking.snapshotId ?? ''}, let the user it ` +
+        `connects as read ${objects}, and apply again; or mask those fields with a method that ` +
+        'replaces them whole, nullify or constant',
     );
   }
   if (masking?.historyToDelete) {

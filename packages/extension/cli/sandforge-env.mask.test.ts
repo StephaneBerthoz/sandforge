@@ -756,9 +756,9 @@ describe('a mask resource', () => {
 
   it.each([
     [
-      'the org refused to say whom the texts are about, and says what takes their names out',
+      'could not tell whom the texts are about, and says what takes their names out',
       { namesNotRead: ['Case'] },
-      /^the org refused to give, in Case, whom the texts it masked are about, whose names may stay in those texts: restore its snapshot \S+, let the user it connects as read Case, and apply again$/,
+      /^the run could not tell, in Case, whom the texts it masked are about, and names may stay in those texts: restore its snapshot \S+, let the user it connects as read Case, and apply again; or mask those fields with a method that replaces them whole, nullify or constant$/,
     ],
     [
       'left some of the history it was asked to delete, and says what deletes it',

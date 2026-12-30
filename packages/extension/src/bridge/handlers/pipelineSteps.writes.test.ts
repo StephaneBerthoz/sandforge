@@ -773,7 +773,7 @@ describe('the Anonymize step', () => {
     expect(result.output).toMatchObject({ lateNotCounted: ['Contact', 'Lead'] });
   });
 
-  it('fails, every record masked, when the org refused to say whom the masked texts are about', async () => {
+  it('fails, every record masked, when the run could not tell whom the masked texts are about', async () => {
     const flows = runners({
       anonymize: vi.fn(async () => ({
         operationId: 'op',
@@ -785,8 +785,8 @@ describe('the Anonymize step', () => {
 
     expect(result.status).toBe('failed');
     expect(result.error).toContain(
-      'Yet the org refused to give, in Case, whom the texts it masked are about: their names ' +
-        'may stay in those texts, which a verification of the masking finds.',
+      'Yet the run could not tell, in Case, whom the texts it masked are about: names may stay ' +
+        'in those texts, which a verification of the masking finds.',
     );
     expect(result.output).toMatchObject({ namesNotRead: ['Case'] });
   });
