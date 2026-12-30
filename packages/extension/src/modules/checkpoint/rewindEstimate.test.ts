@@ -1682,6 +1682,24 @@ describe('undoEstimate', () => {
       undoEstimate({ objects: CHECKPOINT, rewound: [], automationRequests: 7 }).apiRequests,
     ).toBe(4);
   });
+
+  it('counts the reads of the tasks of the emails that go with their case, as of those it sends', () => {
+    const cost = (objectApiName: string): number =>
+      undoEstimate({
+        objects: CHECKPOINT,
+        rewound: [{ objectApiName: 'Case', deleted: 0, broughtBack: 1, givenBack: 0 }],
+        automationRequests: 0,
+        along: [{ objectApiName, count: 250 }],
+        relationships: new Map(
+          ['Case', 'CaseComment', 'EmailMessage'].map((name) => [
+            name,
+            { dependents: 1, cascades: 1, cascadeChildren: [] },
+          ]),
+        ),
+      }).apiRequests;
+
+    expect(cost('EmailMessage') - cost('CaseComment')).toBe(4);
+  });
 });
 
 /** An org's limits, every request it is sent recorded. */

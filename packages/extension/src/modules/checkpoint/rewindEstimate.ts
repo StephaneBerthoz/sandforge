@@ -818,6 +818,12 @@ const EMAIL_TASK_READS = 2;
  */
 const EMAIL_HELD_READS = 2;
 
+/** What those reads cost of the records of an object, sent or gone along: nothing but of emails. */
+const emailsHeldCost = (objectApiName: string | undefined, batchCount: number): Cost =>
+  objectApiName === EMAIL_MESSAGE
+    ? calls(batchCount * EMAIL_HELD_READS, SECONDS_PER_READ)
+    : NOTHING;
+
 /**
  * What a rewind's bring back costs (`rewindOrg`): per batch of 200 of an
  * object, the undelete's own three requests, the children the recycle bin
@@ -1261,10 +1267,7 @@ export function removalCost(
         calls(1, SECONDS_PER_SMALL_CALL),
         calls(batchCount, SECONDS_PER_READ),
         calls(dependentReads, SECONDS_PER_DEPENDENTS_READ),
-        calls(
-          objectApiName === EMAIL_MESSAGE ? batchCount * EMAIL_HELD_READS : 0,
-          SECONDS_PER_READ,
-        ),
+        emailsHeldCost(objectApiName, batchCount),
         toDraftCost(objectApiName, batchCount, dependentReads),
         deletesCost(records, objectApiName),
       );
@@ -1278,7 +1281,8 @@ export function removalCost(
  * recycle bin what came back with the records it removes: per object, its
  * describe, unless the removal described it for its own records, and the
  * reads of what depends on its records, each relationship asked once
- * whether anything points through it past one batch, then read per batch.
+ * whether anything points through it past one batch, then read per batch, and
+ * of emails the tasks that go with them ({@link EMAIL_HELD_READS}).
  * What goes along a level further down is read too, uncounted: what came
  * with it is not known before.
  *
@@ -1298,6 +1302,7 @@ export function readBelowCost(
         return sum(
           calls(described.has(objectApiName) ? 0 : 1, SECONDS_PER_DESCRIBE_CALL),
           calls(anyPointing + dependents * batches(count), SECONDS_PER_DEPENDENTS_READ),
+          emailsHeldCost(objectApiName, batches(count)),
         );
       }),
   );

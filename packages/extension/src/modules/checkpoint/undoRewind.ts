@@ -1222,8 +1222,9 @@ async function undoFrom(
   // The task an email names goes with it too, though no journal of a version
   // before this one names it, and one of this version may not: the org gives
   // it back with the email alone, so one older than the rewind that an email
-  // the rewind brought back names came back with it. Read as someone's, such
-  // a task kept its email in the org, live, whatever undo was asked again.
+  // the rewind brought back names came back with it, whether the email came
+  // back on its own or with its case. Read as someone's, such a task kept its
+  // email in the org, live, whatever undo was asked again.
   const emails = plans.remove.objects.some((each) => each.objectApiName === EMAIL_MESSAGE);
   /** By their ids, the tasks no line names that go with the email beside each. */
   const tasksAlong = new Map<string, string>();
@@ -1231,7 +1232,8 @@ async function undoFrom(
   const cameWithItsEmail = (row: Readonly<Record<string, unknown>>): boolean => {
     const { Id: id, [EMAIL_TASK_FIELD]: email, CreatedDate: made } = row;
     if (typeof id !== 'string' || typeof email !== 'string') return false;
-    if (!plans.remove.has(email) || plans.remade.keys.has(email)) return false;
+    if (plans.remade.keys.has(email)) return false;
+    if (!plans.remove.has(email) && !along.keys.has(email)) return false;
     return Date.parse(String(made)) + ORG_DATE_GRAIN_MS <= rewindBegan;
   };
   /** Read once the sweep is through, as the removal reads what hangs from its records. */
@@ -1481,8 +1483,15 @@ async function undoFrom(
     }))
     .filter(({ count }) => count > 0);
   const wentAlong: ForgeUndoObjectResult[] = [];
+  /** The emails that stayed: left by the removal, or with the record they were to go with. */
+  const emailsLeft = new RecordKeySet();
+  for await (const page of tasksAlong.size > 0 ? along.pages(EMAIL_MESSAGE) : []) {
+    for (const { id, parent } of page) if (left.has(parent)) emailsLeft.add(id);
+  }
   /** The tasks no line names whose email went, taken along with it. */
-  const tasksGone = [...tasksAlong.values()].filter((email) => !left.has(email)).length;
+  const tasksGone = [...tasksAlong.values()].filter(
+    (email) => !left.has(email) && !emailsLeft.has(email),
+  ).length;
   const withTasks = along.objects.some((each) => each.objectApiName === TASK);
   const alongObjects = [
     ...along.objects,

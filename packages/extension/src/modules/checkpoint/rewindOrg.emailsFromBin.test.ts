@@ -25,9 +25,11 @@ import {
   EmailOrg,
   anEmail,
   email,
+  kase,
   relation,
   task,
 } from '../../test/rewindEmailOrg.js';
+import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { rewindDirOf } from './OrgCheckpointStore.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -249,12 +251,29 @@ describe('an email deleted since the checkpoint, its task gone with it', () => {
 });
 
 describe('a case deleted since the checkpoint, with its email and that email’s task', () => {
+  /** An email on a case, the task it names of a contact alone: only the email takes it along. */
+  const emailOnACase = (org: Taken['org']): void => {
+    anEmail(org);
+    org.edit('Task', task(1), { WhatId: null }, MEMORY_ORG_USER);
+  };
+
+  /** That case deleted by hand, with all it takes. */
+  async function caseDeleted(): Promise<Taken> {
+    const t = await taken(emailOnACase, new EmailOrg(), EMAIL_OBJECTS);
+    clock.now = SINCE;
+    t.org.trash('Case', kase(1), COLLEAGUE);
+    expect(liveIds(t.org, 'Task')).toEqual([]);
+    return t;
+  }
+
+  const tasksGone = (undo: Awaited<ReturnType<typeof undone>>) =>
+    undo.deleted.find(({ objectApiName }) => objectApiName === 'Task');
+
   it('comes back with both, and goes back with both as the rewind is undone', async () => {
-    const t = await taken(anEmail, new EmailOrg(), EMAIL_OBJECTS);
+    const t = await taken(emailOnACase, new EmailOrg(), EMAIL_OBJECTS);
     const { live } = held(t.org);
     clock.now = SINCE;
-    // The task hangs from a contact alone: only its email takes it along.
-    t.org.trash('Case', t.org.all('Case')[0].Id, COLLEAGUE);
+    t.org.trash('Case', kase(1), COLLEAGUE);
     const before = held(t.org);
     const { rewindId, status } = await back(t);
     expect(status).toBe('success');
@@ -265,6 +284,57 @@ describe('a case deleted since the checkpoint, with its email and that email’s
 
     expect(undo.status).toBe('success');
     expect(held(t.org).bin).toEqual(before.bin);
+    expect(tasksGone(undo)).toMatchObject({ planned: 2, deleted: 2 });
+  });
+
+  it('stays with both when someone changed that task since the rewind', async () => {
+    const t = await caseDeleted();
+    const { rewindId } = await back(t);
+    clock.now += 60_000;
+    t.org.edit('Task', task(1), { Notes__c: 'Called back' }, COLLEAGUE);
+
+    const undo = await undone(t, rewindId);
+
+    expect(t.org.all('Task').find(({ Id }) => Id === task(1))).toMatchObject({
+      Notes__c: 'Called back',
+    });
+    expect(liveIds(t.org, EMAIL)).toEqual([email(1)]);
+    expect(liveIds(t.org, 'Case')).toEqual([kase(1)]);
+    expect(undo.status).toBe('failure');
+    expect(undo.deleted.find(({ objectApiName }) => objectApiName === 'Case')).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: [EMAIL, 'Task'],
+    });
+    expect(undo.held).toEqual([
+      expect.objectContaining({ objectApiName: 'Case', count: 1, ids: [kase(1)] }),
+    ]);
+    expect(tasksGone(undo)).toBeUndefined();
+  });
+
+  it('goes back with both, the task counted, from a journal that never named it', async () => {
+    const t = await caseDeleted();
+    const { rewindId } = await back(t);
+    // As a version before kept it: what came back with the case, but for the
+    // task its email took along, which no relationship lists.
+    journalOf(t, rewindId, (lines) =>
+      lines.flatMap((line) => {
+        if (line.kind !== 'withParent' || line.objectApiName !== 'Task') return [line];
+        const [ids, parents] = [line.ids as string[], line.parents as string[]];
+        const kept = ids.flatMap((id, at) => (id === task(1) ? [] : [[id, parents[at]]]));
+        expect(kept).toHaveLength(ids.length - 1);
+        return kept.length === 0
+          ? []
+          : [{ ...line, ids: kept.map(([id]) => id), parents: kept.map(([, parent]) => parent) }];
+      }),
+    );
+
+    const undo = await undone(t, rewindId);
+
+    expect(undo.status).toBe('success');
+    expect(liveIds(t.org, 'Task')).toEqual([]);
+    expect(tasksGone(undo)).toMatchObject({ planned: 2, deleted: 2 });
+    expect(undo.wentAlong).toContainEqual({ objectApiName: 'Task', count: 2 });
   });
 });
 

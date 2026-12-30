@@ -5813,10 +5813,10 @@ class DependentsCheck {
       }
     }
     await this.heldBelow(goingAlong, verdict, below);
+    if (objectApiName === EMAIL_MESSAGE) await this.emailsOfTasksHeld(candidates, verdict);
     // What goes along is read for what stays under it alone: the rules below
     // are the removal's own records'.
     if (below > 0) return verdict;
-    if (objectApiName === EMAIL_MESSAGE) await this.emailsOfTasksHeld(candidates, verdict);
     await this.lockedPastDraft(objectApiName, candidates, verdict);
     if (isPricebookEntry(objectApiName)) await this.standardPricesHeld(candidates, verdict);
     if (objectApiName === SELLING_MODEL_OPTION_OBJECT) {
@@ -6861,8 +6861,10 @@ class DependentsCheck {
    * "Deleting an EmailMessage record automatically deletes the associated
    * Task" (Salesforce Help, knowledge article 000384885), the one the email
    * names, and no relationship lists it. A task someone changed since the run
-   * was kept, and went with its email all the same. Refused the read, the
-   * emails are sent; cut by the network, they are kept, their tasks unknown.
+   * was kept, and went with its email all the same; that of an email that goes
+   * along with a case went with both, what was typed on it lost without a
+   * word. Refused the read, the emails are sent; cut by the network, they are
+   * kept, their tasks unknown.
    */
   private async emailsOfTasksHeld(
     candidates: readonly string[],

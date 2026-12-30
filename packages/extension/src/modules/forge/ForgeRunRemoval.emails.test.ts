@@ -163,6 +163,41 @@ describe('the emails of a run whose task someone changed since', () => {
   });
 });
 
+describe('an email that goes along with a case of a run', () => {
+  /** The case of the run, with an email no list of the run's names, made as it wrote, on no task of the case. */
+  const madeUnderTheCase = (changed: Record<string, unknown> = {}): EmailOrg => {
+    const org = emailsOfTheRun();
+    org.add('Task', { Id: task(3), WhatId: null, ...changed }, minutesAgo(10));
+    org.add('EmailMessage', { Id: email(3), ParentId: CASE, ActivityId: task(3) }, minutesAgo(10));
+    return org;
+  };
+
+  it('stays with the case when someone changed the task it names since', async () => {
+    const org = madeUnderTheCase(CHANGED);
+
+    const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
+
+    expect([idsOf(org, 'Task'), idsOf(org, 'EmailMessage'), idsOf(org, 'Case')]).toEqual([
+      [task(3)],
+      [email(3)],
+      [CASE],
+    ]);
+    expect(saidOf(objects, 'Case')).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: ['EmailMessage', 'Task'],
+    });
+  });
+
+  it('goes with the case and that task when nobody changed it', async () => {
+    const org = madeUnderTheCase();
+
+    await removeRunRecords(org, PLAN, OPTIONS);
+
+    expect([...org.all('Task'), ...org.all('EmailMessage'), ...org.all('Case')]).toEqual([]);
+  });
+});
+
 describe('an email of a run that names a task of another org', () => {
   it('stays, named with why, and the emails its call had refused go', async () => {
     const org = emailsOfTheRun({}, RefusingOrg);
