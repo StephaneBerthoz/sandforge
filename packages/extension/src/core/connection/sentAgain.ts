@@ -8,7 +8,8 @@
  * the words of its module, and none went back to it. Sent twice, they come to
  * what they come to sent once (`sameSentTwice.ts`), so they go again here;
  * so do an article published and a file linked to a record, which the org
- * holds once. An insert of anything else does not, nor an upsert, whose
+ * holds once, and a read that goes by POST, as a composite of queries does:
+ * jsforce sends it once, and a sweep left five objects unread for one. An insert of anything else does not, nor an upsert, whose
  * second answer says "updated" of a record the first one created: they go
  * again only when nothing of them was sent, their connection having failed
  * first.
@@ -44,6 +45,7 @@ import {
   touchedSince,
 } from './changedSince.js';
 import { deletedAgain, isUndelete, undeletedAgain } from './deletedAgain.js';
+import { readsByPost } from './writeTaken.js';
 import {
   answerOf,
   BY_THEIR_IDS,
@@ -339,13 +341,17 @@ async function updatedAgain(
   return { ...answer, body: JSON.stringify(knownSince(rows, found, before, answers)) };
 }
 
-/** Whether `request` does no more sent twice than once: see the module's comment. */
-export function goesTwice(request: Request): boolean {
+/**
+ * Whether `request` does no more sent twice than once: see the module's
+ * comment. A read whose sender asks for one send goes once, as jsforce has it.
+ */
+export function goesTwice(request: Request, options?: Options): boolean {
   const { method, url } = request;
   if (method === 'PATCH' || method === 'DELETE') {
     return BY_THEIR_IDS.test(url) || isPublication(request);
   }
-  return isUndelete(request) || isLinking(request);
+  if (isUndelete(request) || isLinking(request)) return true;
+  return options?.retry?.maxRetries !== 0 && readsByPost(request);
 }
 
 /**
@@ -379,6 +385,7 @@ async function sentAgain(
   }
   if (request.method === 'DELETE') return deletedAgain(carry, request, options, before);
   if (isUndelete(request)) return undeletedAgain(carry, request, options, before);
+  if (readsByPost(request)) return carry(request, options);
   if (!before.answerLost) return carry(request, options);
   return request.method === 'PATCH'
     ? publishedAgain(carry, request, options)

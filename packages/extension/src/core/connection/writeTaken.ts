@@ -70,6 +70,25 @@ function asksToWrite({ method, url, body }: SentCall): boolean {
   return !READS_BY_POST.test(path);
 }
 
+/** The SOAP calls that read and leave nothing under way: a `retrieve` of the Metadata API opens a job. */
+const SOAP_READ_ALONE = /Body[^>]*>\s*<(?:\w+:)?(?:get|describe|query|read|list|check)/i;
+
+/**
+ * Whether `call` goes by POST and only reads: a composite of reads, the
+ * records of a list of ids, a question to the SOAP API. Sent twice, it comes to
+ * what it comes to sent once.
+ */
+export function readsByPost(call: SentCall): boolean {
+  const path = String(call.url).split('?')[0] ?? '';
+  if (String(call.method ?? 'GET').toUpperCase() !== 'POST') return false;
+  if (path.includes('/services/Soap/')) return SOAP_READ_ALONE.test(String(call.body));
+  if (isComposite(path)) {
+    const parts = partsOf(call.body, 'compositeRequest');
+    return parts.length > 0 && parts.every(({ method }) => (method ?? 'GET') === 'GET');
+  }
+  return READS_BY_POST.test(path);
+}
+
 /**
  * Whether the org wrote what `call` asks. A call whose records it refused
  * one by one wrote nothing, nor did a composite call rolled back, each part

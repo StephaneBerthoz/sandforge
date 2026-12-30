@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { Connection } from 'jsforce';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { proxiedConnection } from './proxiedConnection.js';
-import { wroteToTheOrg, type SentCall } from './writeTaken.js';
+import { readsByPost, wroteToTheOrg, type SentCall } from './writeTaken.js';
 
 /*
  * The calls are jsforce's own, sent to a stand-in of the org: their method,
@@ -181,5 +181,44 @@ describe('a call an org answered', () => {
     expect(wroteToTheOrg(call, answered(400, 400))).toBe(false);
     expect(wroteToTheOrg(call, answered(200, 400))).toBe(false);
     expect(wroteToTheOrg(call, { statusCode: 200, body: 'not JSON' })).toBe(false);
+  });
+});
+
+describe('a call that goes by POST and only reads', () => {
+  const composite = (methods: readonly string[], url = '/composite') =>
+    conn.request({
+      method: 'POST',
+      url,
+      body: JSON.stringify({ compositeRequest: methods.map((method) => ({ method, url: API })) }),
+    });
+
+  it.each<readonly [string, () => unknown]>([
+    ['a composite of queries', () => composite(['GET', 'GET'])],
+    ['one of the Tooling API', () => composite(['GET'], '/tooling/composite')],
+    [
+      'records retrieved by their ids',
+      () => conn.sobject('Account').retrieve([ID, ID], { fields: ['Id'] }),
+    ],
+    ['the clock of the org', () => conn.soap.getServerTimestamp()],
+    ['the user who runs', () => conn.soap.getUserInfo()],
+    ['metadata read', () => conn.metadata.read('CustomObject', ['Account'])],
+  ])('is %s', async (_case, ask) => {
+    expect(readsByPost(await callOf(ask))).toBe(true);
+  });
+
+  it.each<readonly [string, () => unknown]>([
+    ['a query, which goes by GET', () => conn.query('SELECT Id FROM Account')],
+    ['a composite that writes one record among its reads', () => composite(['GET', 'PATCH'])],
+    ['a composite that asks nothing', () => composite([])],
+    ['a record created', () => conn.sobject('Account').create([{ Name: 'Northwind' }])],
+    ['records taken out of the recycle bin', () => conn.soap.undelete([ID])],
+    ['a retrieval of metadata, which opens a job', () => conn.metadata.retrieve({})],
+    ['a deployment that only checks', () => conn.metadata.deploy('UEs=', { checkOnly: true })],
+    [
+      'an ingest job opened',
+      () => conn.bulk2.createJob({ operation: 'insert', object: 'Account' }).open(),
+    ],
+  ])('is not %s', async (_case, ask) => {
+    expect(readsByPost(await callOf(ask))).toBe(false);
   });
 });

@@ -249,7 +249,7 @@ export function sayingWhoAnswered<C extends object>(
     // Before the call: read as it is, the address sends it to the user as if
     // it were a host, or throws out of reach of whoever waits for the answer.
     if (proxy?.unreadable === true) throw proxyUnreadable(proxy);
-    const send = goesTwice(request)
+    const send = goesTwice(request, options)
       ? again
       : goesAgainUnsent(request, options)
         ? untilItLeaves

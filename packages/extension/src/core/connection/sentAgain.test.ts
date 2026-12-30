@@ -15,6 +15,7 @@ import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import { fillingIn, sendUntilAnswered, sentSince } from '../engine/sameSentTwice.js';
 import { mayHoldWhatWasSent } from '../common/changedSinceSent.js';
+import { compositeConnectionOf, compositeReader } from '../../modules/checkpoint/compositeQueries.js';
 
 const A = '001000000000001AAA';
 const B = '001000000000002AAA';
@@ -426,5 +427,63 @@ describe('an update or a delete the network breaks', () => {
     expect(waits).toHaveLength(1);
     expect(answer).toMatchObject({ success: false });
     expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+});
+
+describe('a read that goes by POST, which the network breaks', () => {
+  let close: (() => void) | undefined;
+  beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    close?.();
+  });
+
+  async function connectedTo(org: DroppingOrg): Promise<Connection> {
+    const to = await connectionTo(org);
+    ({ close } = to);
+    return to.conn;
+  }
+  /** Two queries, which go in one composite. */
+  const twoReads = (conn: Connection) => {
+    const reader = compositeReader(compositeConnectionOf(conn));
+    return Promise.all(
+      [A, B].map(async (id) => {
+        const { records } = await reader
+          .lane({ oneRow: true })
+          .query(`SELECT Id FROM Account WHERE Id = '${id}'`);
+        return records.map((row) => row['Id']);
+      }),
+    );
+  };
+
+  it.each<Drop>(['before', 'after', 'unavailable'])(
+    'is asked again, a composite of queries dropped %s: none of them is left without its answer',
+    async (drop) => {
+      const org = new DroppingOrg({ Id: A }, { Id: B });
+      org.drops = [drop, drop];
+      expect(await twoReads(await connectedTo(org))).toEqual([[A], [B]]);
+      expect(org.calls.filter((call) => call === 'POST composite')).toHaveLength(3);
+    },
+  );
+
+  it('fails once it was asked four times in vain', async () => {
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    org.drops = Array<Drop>(4).fill('before');
+    await expect(twoReads(await connectedTo(org))).rejects.toThrow('socket hang up');
+    expect(org.drops).toEqual([]);
+  });
+
+  it('goes once where its sender asks for one send', async () => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = ['before'];
+    const conn = await connectedTo(org);
+    const url = '/services/data/v66.0/query?q=x';
+    const body = JSON.stringify({ compositeRequest: [{ method: 'GET', url, referenceId: 'q' }] });
+    const asked = conn.request(
+      { method: 'POST', url: '/composite', body },
+      { retry: { maxRetries: 0 } } as Parameters<Connection['request']>[1],
+    );
+    await expect(asked).rejects.toThrow('socket hang up');
+    expect(org.calls).toEqual(['POST composite']);
   });
 });

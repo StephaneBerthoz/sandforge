@@ -119,7 +119,9 @@ export class DroppingOrg {
     const [status, body] =
       method === 'GET'
         ? this.read(url, request.headers.authorization)
-        : this.write(
+        : url.pathname.endsWith('/composite')
+          ? this.together(JSON.parse(text) as Row, request.headers.authorization)
+          : this.write(
             method,
             url,
             text === '' ? {} : JSON.parse(text),
@@ -166,6 +168,20 @@ export class DroppingOrg {
       .filter((row) => !soql.includes('IsDeleted = true') || row['IsDeleted'] === true)
       .map((row) => Object.fromEntries(fields.map((field) => [field, row[field] ?? null])));
     return [200, { totalSize: records.length, done: true, records }];
+  }
+
+  /** A composite of reads, each answered at its place, dropped as a write is. */
+  private together(body: Row, signedAs?: string): [number, unknown?] {
+    this.calls.push('POST composite');
+    const drop = this.drops.shift();
+    if (drop === 'unavailable') return [503, '<html><body>Service Unavailable</body></html>'];
+    if (drop !== undefined) return [0];
+    const parts = body['compositeRequest'] as Array<{ url: string; referenceId: string }>;
+    const compositeResponse = parts.map(({ url, referenceId }) => {
+      const [httpStatusCode, answer] = this.read(new URL(url, 'https://org'), signedAs);
+      return { httpStatusCode, referenceId, httpHeaders: {}, body: answer };
+    });
+    return [200, { compositeResponse }];
   }
 
   /** The SOAP API, whose undelete is served, and who the session is ({@link WHO}). */
