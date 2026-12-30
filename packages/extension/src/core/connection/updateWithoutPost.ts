@@ -19,9 +19,10 @@
  * What cannot go that way goes through REST, as every update went before, and
  * leaves its posts, which the run then counts, or deletes when asked to: an
  * object the org does not follow (nothing to keep out), a row that holds a
- * character XML does not carry, a value that is not of the type of its field
- * or a record named by a key — that row alone, the others of its call going
- * with no post —, and an object the SOAP API
+ * character XML does not carry, a value that is not of the type of its field,
+ * a record named by a key or an empty value under what is no field, a relation
+ * for one — that row alone, the others of its call going with no post —, and
+ * an object the SOAP API
  * takes no call of — a session of a kind it does not take, an org that closed
  * it (`soapRefusal.ts`). A call it refused for a reason of the moment is sent
  * to it again, then goes through REST alone. The log says how many records of
@@ -99,6 +100,10 @@ const names = (value: unknown): boolean =>
 const typeOf = (fields: SoapFields | undefined, field: string): string | undefined =>
   fields?.get(field.toLowerCase())?.type;
 
+/** Whether a call can name `field` empty: of an object whose fields are known, one of them, a relation being none. */
+const canBeNamedEmpty = (field: string, fields?: SoapFields): boolean =>
+  field === 'Id' || !fields?.size || fields.has(field.toLowerCase());
+
 /** Whether every row can go through the SOAP API: fields by name, values it carries. */
 export function fitsSoap(
   objectApiName: string,
@@ -113,9 +118,9 @@ export function fitsSoap(
         names(row[externalIdField]) &&
         Object.entries(row).every(
           ([field, value]) =>
-            // A relation is no field, and cannot be named empty.
             API_NAME.test(field) &&
             !field.endsWith('__r') &&
+            (!empties(value) || canBeNamedEmpty(field, fields)) &&
             carriedInXml(value, typeOf(fields, field)),
         ),
     )
@@ -343,8 +348,8 @@ const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 /** Why a record of an object the org follows went through REST, as the log says it. */
 const POSTED_FOR: Readonly<Record<Exclude<PostMadeFor, 'refused'>, string>> = {
   character:
-    'a value of theirs holds a character XML does not carry, is not of the type of its field, or ' +
-    'names a record by its key',
+    'a value of theirs holds a character XML does not carry, is not of the type of its field, ' +
+    'names a record by its key, or empties what the org does not list as a field',
   held:
     'a value of theirs is written only if nobody changed them since it was read, which REST ' +
     'alone checks',

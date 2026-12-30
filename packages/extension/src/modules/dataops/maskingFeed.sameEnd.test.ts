@@ -76,6 +76,8 @@ interface Sent {
   key?: string;
   org?: Partial<RestAndSoapOptions>;
   headers?: Record<string, string>;
+  /** Whether its record goes through REST all the same, and makes a post: none of the others does. */
+  posts?: true;
 }
 
 /** A row to create, under a key of its own. */
@@ -126,6 +128,8 @@ describe('what is written with no post holds what REST would have written', () =
       'one with no seconds',
       [{ Id: HELD, Seen__c: '2026-01-31T10:00Z' }],
       { Seen__c: '2026-01-31T10:00:00.000Z' },
+      // XML has no such form: whether to take it is left to REST, for its record alone.
+      { posts: true },
     ],
     [
       'one held as a date of the program',
@@ -144,7 +148,12 @@ describe('what is written with no post holds what REST would have written', () =
     ['several values of a list', [{ Id: HELD, Topics__c: 'A;B & C' }], { Topics__c: 'A;B & C' }],
     ['a latitude', [{ Id: HELD, Place__Latitude__s: -48.8566 }], { Place__Latitude__s: -48.8566 }],
     ['a content in base 64', [{ Id: HELD, Body__c: 'YQ+/Yg==' }], { Body__c: 'YQ+/Yg==' }],
-    ['a control character', [{ Id: HELD, NextStep: 'a\u0001b' }], { NextStep: 'a\u0001b' }],
+    [
+      'a control character',
+      [{ Id: HELD, NextStep: 'a\u0001b' }],
+      { NextStep: 'a\u0001b' },
+      { posts: true },
+    ],
     [
       'a character of two halves',
       [{ Id: HELD, NextStep: 'Zoé 山田 🙂' }],
@@ -154,8 +163,14 @@ describe('what is written with no post holds what REST would have written', () =
       'a record named by its key',
       [{ Id: HELD, Account: { Ext__c: 'A-1' } }],
       { AccountId: '001000000000001AAA' },
+      { posts: true },
     ],
-    ['a relation named empty', [{ Id: HELD, Account: null, NextStep: 'x' }], { NextStep: 'x' }],
+    [
+      'a relation named empty',
+      [{ Id: HELD, Account: null, NextStep: 'x' }],
+      { NextStep: 'x' },
+      { posts: true },
+    ],
     [
       'a record as an org gives it',
       [
@@ -199,6 +214,20 @@ describe('what is written with no post holds what REST would have written', () =
     expect(soap.answers).toEqual(rest.answers);
     expect(soap.records).toEqual(rest.records);
     expect(soap.records[0]).toMatchObject(expected);
+    expect(soap.posts).toEqual(sent?.posts ? [HELD] : []);
+  });
+
+  it('a relation named empty: its record alone makes a post, not the others of its call', async () => {
+    const rows = [
+      { Id: HELD, Account: null, NextStep: 'x' },
+      { Id: OTHER, NextStep: 'y', AccountId: null },
+    ];
+    const rest = await sentBy('rest', rows);
+    const soap = await sentBy('soap', rows);
+    expect(soap.answers).toEqual(rest.answers);
+    expect(soap.records).toEqual(rest.records);
+    expect(soap.calls).toEqual(['soap update 1', 'rest update 1']);
+    expect(soap.posts).toEqual([HELD]);
   });
 
   it('a record created: what the row leaves empty is empty, a default of the org’s left aside', async () => {

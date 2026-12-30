@@ -53,7 +53,15 @@ describe('CloneWrittenOver', () => {
 
   it('creates a record that leaves a field empty no record is created with, and empties it in one held', async () => {
     const orgs = writtenOverOrgs(1);
-    const over = CloneWrittenOver.of(orgs.target as never as Connection, UPSERTS, () => {});
+    // An org lists the record type among the fields of an object that has some.
+    const target = orgs.target as unknown as Connection;
+    const described = target.describe.bind(target);
+    const recordType = { name: 'RecordTypeId', type: 'reference' };
+    const describe = async (name: string): Promise<unknown> => {
+      const of = await described(name);
+      return { ...of, fields: [...of.fields, recordType] };
+    };
+    const over = CloneWrittenOver.of(Object.assign(target, { describe }), UPSERTS, () => {});
     const outcomes = await over!.upsert('Contact', 'Key__c', [
       { Key__c: 'K-1', LastName: 'Lee', RecordTypeId: null },
       { Key__c: 'K-new', LastName: 'Lee', RecordTypeId: null },

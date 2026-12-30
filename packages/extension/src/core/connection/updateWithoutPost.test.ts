@@ -201,6 +201,19 @@ describe('fitsSoap', () => {
     expect(fitsSoap('Contact', [row], 'Id', fields)).toBe(false);
     expect(fitsSoap('Contact', [{ Id: ID, Birthdate: '1990-01-31' }], 'Id', fields)).toBe(true);
   });
+
+  it('leaves to REST a value named empty under what is no field of the object, where its fields are known', () => {
+    const fields = soapFieldsOf({
+      fields: ['Id', 'AccountId', 'Key__c'].map((name) => ({ name, type: 'string' })),
+    });
+    const relation = { Id: ID, Account: null };
+    expect(fitsSoap('Contact', [relation])).toBe(true);
+    expect(fitsSoap('Contact', [relation], 'Id', new Map())).toBe(true);
+    expect(fitsSoap('Contact', [relation], 'Id', fields)).toBe(false);
+    expect(fitsSoap('Contact', [{ Id: ID, accountid: null }], 'Id', fields)).toBe(true);
+    // No Id to write is what an upsert by a key says of its record.
+    expect(fitsSoap('Contact', [{ Id: null, Key__c: 'a' }], 'Key__c', fields)).toBe(true);
+  });
 });
 
 describe('callsOf', () => {
