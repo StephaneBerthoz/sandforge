@@ -1164,7 +1164,9 @@ export class RunNames {
           ...(alone ? { alone } : {}),
           ...(match.together ? { together: match.together } : {}),
         });
-        const again = this.saidAgain(read, at, match, held, about);
+        const again =
+          this.lastOfAnother(read, match, held, about) ??
+          this.saidAgain(read, at, match, held, about);
         if (again && !apart.some(([from, to]) => from < again.end && again.start < to)) {
           found.push(again);
           return read.pastOf(match.end, again.end) - 1;
@@ -1233,6 +1235,40 @@ export class RunNames {
       read.starts[at] === start &&
       held.some((names) => names.matchAt(names.everywhere, read, at, about, { everyForm }))
     );
+  }
+
+  /**
+   * The last name of someone else right after a full name that ends by the
+   * first one of the two: in "Dupont, Marie Martin", or "Bonjour Dupont\nMarie
+   * Martin", Marie may be of either, and one of the two last names stayed. None
+   * where a name begins by it, as a list goes on: "Dupont, Marie Martin, Paul".
+   */
+  private lastOfAnother(
+    read: WordsOfText,
+    { end: at, last, called, alone }: Match,
+    held: readonly RunNames[],
+    about: ReadonlySet<string>,
+  ): NameFound | undefined {
+    if (!last || !called || alone !== undefined || read.endsThere(at)) return undefined;
+    const from = at - called.words.length;
+    if (read.name(from, called.words.length) !== called.words.join(' ')) return undefined;
+    const matchFrom = (start: number): Match | undefined =>
+      longestOf(held, (names) => names.matchAt(names.everywhere, read, start, about));
+    const theirs = matchFrom(from);
+    if (!theirs?.last || theirs.end <= at) return undefined;
+    const { last: name, written } = theirs.last;
+    if (name === last.last) return undefined;
+    const start = theirs.end - name.split(' ').length;
+    if (start < at || read.name(start, theirs.end - start) !== name) return undefined;
+    // "Dupont, Marie M. Martin": the title says who comes next.
+    if (isATitle(read.plain.slice(read.starts[at], read.starts[start]).trim())) return undefined;
+    if ((matchFrom(start)?.end ?? 0) > theirs.end) return undefined;
+    return {
+      start: read.starts[at],
+      end: read.ends[theirs.end - 1],
+      replacement: written || REDACTED_VALUE_TOKEN,
+      last: name,
+    };
   }
 
   /**
@@ -1529,10 +1565,6 @@ export class RunNames {
         const first = read.name(from, length);
         const kept = first === undefined ? undefined : person(looked, `${first}|${last}`, about);
         if (!kept || !isName(from, length, at, from + length, kept)) continue;
-        // "Dupont, Marie Martin" is Marie Martin's, after someone else.
-        const goesOn = join === 'space' && !read.endsThere(from);
-        const key = `${first}|${last}`;
-        if (!goesOn && isWithAnotherLast(looked, read, from + length, key, about)) continue;
         let end = from + length;
         const aList = join === 'comma' && isFirstNameToo(last) && read.goesOnAsAList(end);
         if (aList && !doubtful) continue;
@@ -1553,28 +1585,6 @@ export class RunNames {
     if (best || !everyForm || (bits & TOGETHER) === 0) return best;
     return togetherAt(looked, read, at, about);
   }
-}
-
-/**
- * Whether a first name that ends before a word has another last name of the
- * run right after it: "Marie Martin" after "Dupont,".
- *
- * @param key - The name it would make with the last name before it, "marie|dupont".
- */
-function isWithAnotherLast(
-  looked: Looked,
-  read: WordsOfText,
-  at: number,
-  key: string,
-  about: ReadonlySet<string>,
-): boolean {
-  if (read.joinAfter(at - 1) !== 'space') return false;
-  const first = key.slice(0, key.indexOf('|') + 1);
-  let isWith = false;
-  eachLast(looked, read, at, (last) => {
-    isWith ||= first + last !== key && person(looked, first + last, about) !== undefined;
-  });
-  return isWith;
 }
 
 /** What the first of those asked that has an answer gives. */

@@ -784,11 +784,20 @@ describe('RunNames, two names in a row', () => {
     ['Bonjour Waters\nPierre Waters\nBuyer', 'Bonjour Ashfield\nAlex Ashfield\nBuyer'],
     ['Marie Waters Marie', 'Robin Ashfield Robin'],
     ['Will\nROSE WILL', 'Drew\nPenrose Drew'],
-    // The last name of someone else ends the line: the next line says who it names.
-    ['Seen with Waters\nMarie Martin', 'Seen with Waters\nRobin Hartley'],
-    ['Waters, Marie Martin', 'Waters, Robin Hartley'],
+    // A first name between two last names it goes with: either may be its own, and none stays.
+    ['Seen with Waters\nMarie Martin', 'Seen with Ashfield\nRobin Hartley'],
+    ['Waters, Marie Martin', 'Ashfield, Robin Hartley'],
+    ['WATERS Marie Martin called', 'Ashfield Robin Hartley called'],
+    ['Waters, Marie M. Martin called', 'Ashfield, Robin M. Hartley called'],
+    ['Seen with Waters\nPaul Martin', 'Seen with Waters\nCasey Hartley'],
     ['Pierre Waters\nMarie Martin', 'Alex Ashfield\nRobin Hartley'],
     ['MARTIN Marie\nPaul Martin', 'Hartley Robin\nCasey Hartley'],
+    // A list, a last name first: the next line begins by that of another, who may have the same first name.
+    ['Waters, Marie\nMartin, Marie', 'Ashfield, Robin\nHartley, Robin'],
+    ['Martin, Marie\nWaters, Pierre', 'Hartley, Robin\nAshfield, Alex'],
+    ['Waters\nMarie\nMartin\nPaul', 'Ashfield\nRobin\nHartley\nCasey'],
+    ['Waters, Marie MARTIN Paul', 'Ashfield, Robin Hartley Casey'],
+    ['Waters, Marie Martin, Paul', 'Ashfield, Robin Hartley, Casey'],
     // The full name of someone else right after a last name with its title.
     ['Mme Waters Paul Martin', 'Mme Ashfield Casey Hartley'],
     ['Mme Waters\u00a0MARTIN Paul', 'Mme Ashfield\u00a0Hartley Casey'],
