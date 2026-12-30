@@ -38,9 +38,9 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
   );
   const some = (figure: number) => ({ count: figure, formatted: formatNumber(figure) });
   const copies = [
-    ...(said.copies > 0 ? [t('dataops.snapshot.copies', some(said.copies))] : []),
-    ...(said.copiesLeft > 0 ? [t('dataops.snapshot.copiesLeft', some(said.copiesLeft))] : []),
-    ...(said.copiesUnread > 0 ? [t('dataops.snapshot.copiesUnread', some(said.copiesUnread))] : []),
+    ...(said.copies > 0 ? [t('eventCopies.notWritten', some(said.copies))] : []),
+    ...(said.copiesLeft > 0 ? [t('eventCopies.left', some(said.copiesLeft))] : []),
+    ...(said.copiesUnread > 0 ? [t('eventCopies.unread', some(said.copiesUnread))] : []),
   ];
   const namesNotRead =
     said.namesNotRead.length > 0

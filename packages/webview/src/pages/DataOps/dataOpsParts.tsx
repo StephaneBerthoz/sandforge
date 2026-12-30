@@ -56,13 +56,15 @@ const LoadedEmptyPanel = lazyPart(() =>
 );
 
 const LoadedAnonymizePanel = lazyPart(() =>
-  // A masking's line and resource of sandforge.yaml, copied under its run, and
-  // the step it is at, in the words Live Operations has for it.
-  withEnglish(() => import('./AnonymizePanel'), ['adminCopy', 'asCode', 'monitor'])().then(
-    (module) => ({
-      default: module.AnonymizePanel,
-    }),
-  ),
+  // A masking's line and resource of sandforge.yaml, copied under its run, the
+  // step it is at, in the words Live Operations has for it, and what it says of
+  // the copies of an event it leaves to Salesforce.
+  withEnglish(
+    () => import('./AnonymizePanel'),
+    ['adminCopy', 'asCode', 'eventCopies', 'monitor'],
+  )().then((module) => ({
+    default: module.AnonymizePanel,
+  })),
 );
 
 // Why the org refused records of a restore: what the first paint draws none of.

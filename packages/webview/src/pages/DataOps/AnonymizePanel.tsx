@@ -532,9 +532,8 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
       )}
       {copies.length > 0 && (
         <span className="text-xs text-text-primary" data-testid="restore-coverage-copies">
-          {t('dataops.coverage.copies', { objects: copies.join(', ') })}
-          {coverage.objects.some((o) => o.copiesUnderFilter) &&
-            ` ${t('dataops.coverage.copiesUnderFilter')}`}
+          {t('eventCopies.counted', { objects: copies.join(', ') })}
+          {coverage.objects.some((o) => o.copiesUnderFilter) && ` ${t('eventCopies.underFilter')}`}
         </span>
       )}
       {short.length > 0 && (
@@ -1126,7 +1125,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         formatted: formatNumber(keepAValue),
                       })}`}
                     {copiesLeft > 0 &&
-                      ` ${t('dataops.resumeCopiesLeft', {
+                      ` ${t('eventCopies.resume', {
                         count: copiesLeft,
                         formatted: formatNumber(copiesLeft),
                       })}`}
