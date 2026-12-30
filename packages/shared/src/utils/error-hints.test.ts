@@ -143,7 +143,8 @@ const REFUSALS: ReadonlyArray<{
     severity: 'warning',
   },
   {
-    message: 'Duplicate forge operation: forge:src:tgt:001:Account:1',
+    message:
+      'The same run was sent again while it was still under way, or within a minute of writing its records. It was refused so that they are not written twice: this one wrote nothing.',
     code: 'DUPLICATE',
     hint: 'duplicateRun',
     severity: 'warning',
