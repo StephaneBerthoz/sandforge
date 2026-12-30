@@ -1100,7 +1100,9 @@ export class RunNames {
       const lastAlone = { start, end, replacement: match.replacement, last: last?.last ?? '' };
       const beside = partsBeside(read.plain, start, end, last?.initials).filter(
         ({ start: from, end: to }) =>
-          isFree(from, to) && !apart.some(([a, b]) => a < to && from < b),
+          isFree(from, to) &&
+          !apart.some(([a, b]) => a < to && from < b) &&
+          !this.beginsAName(read, match.end, from, about, everyForm),
       );
       const all = [lastAlone, ...beside.map((part) => ({ ...part, beside: true as const }))];
       found.push(...all.sort((a, b) => a.start - b.start));
@@ -1128,6 +1130,29 @@ export class RunNames {
     const whole = this.wholeText(read, text, about);
     if (!whole || whole.replacement === text.slice(whole.start, whole.end)) return found;
     return apart.some(([from, to]) => from < whole.end && whole.start < to) ? found : [whole];
+  }
+
+  /**
+   * Whether the first name after a last name found alone is that of someone
+   * the run holds, whose last name follows it: "Mme Lindqvist Marie Dupont"
+   * names two people, and taking "Marie" for the first one's left "Dupont".
+   *
+   * @param next - The word after the last name found alone.
+   * @param start - Where the first name starts.
+   */
+  private beginsAName(
+    read: WordsOfText,
+    next: number,
+    start: number,
+    about: ReadonlySet<string>,
+    everyForm: boolean,
+  ): boolean {
+    let at = next;
+    while (at < read.count && read.starts[at] < start) at++;
+    return (
+      read.starts[at] === start &&
+      this.matchAt(this.everywhere, read, at, about, { everyForm }) !== undefined
+    );
   }
 
   /**

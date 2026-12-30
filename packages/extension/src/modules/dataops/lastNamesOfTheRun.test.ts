@@ -397,6 +397,25 @@ describe('the first name of someone the run does not hold, beside a last name of
     expect(read(names, 'Tor Lindqvist, Astrid et Lindqvist')).toBe('Sam Birch, Grace et Ashfield');
   });
 
+  it('is that of someone else the run holds, where their last name follows it', () => {
+    const names = naming('Astrid', 'Lindqvist');
+    names.addPerson({ id: OTHER, first: 'Marie', last: 'Dupont' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    for (const [text, expected] of [
+      ['Vu Mme Lindqvist Marie Dupont hier', 'Vu Mme Ashfield Sam Birch hier'],
+      ['Mme Lindqvist\u00a0Marie Dupont', 'Mme Ashfield\u00a0Sam Birch'],
+      ['Mme Lindqvist Marie', 'Mme Ashfield [REDACTED]'],
+      ['Mme Lindqvist Marie Durand', 'Mme Ashfield [REDACTED] Durand'],
+      ['Mme Lindqvist Marie, Dupont', 'Mme Ashfield [REDACTED], Dupont'],
+    ]) {
+      expect(read(names, text), text).toBe(expected);
+    }
+    // On a record about her, her last name needs no civility.
+    expect(read(names, 'Vu Lindqvist Marie Dupont')).toBe('Vu Ashfield Sam Birch');
+  });
+
   it('is no civility, no thing, no verb and no town', () => {
     const names = naming('Astrid', 'Lindqvist');
     for (const text of [

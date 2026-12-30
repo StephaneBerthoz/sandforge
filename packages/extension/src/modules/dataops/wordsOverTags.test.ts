@@ -47,6 +47,10 @@ describe('a name the tags of a rich text cut', () => {
     ['<b>Jean</b> <i>Pierre</i> Vasseur', '<b>Hugo Marchetti</b><i></i>'],
     ['Astrid Lind<b>qvist</b> ok', 'Nora Keller<b></b> ok'],
     [
+      '<b>Mme Vasseur</b> Astrid <span class=SpellE>Lindqvist</span>',
+      '<b>Mme Marchetti</b> Nora <span class=SpellE>Keller</span>',
+    ],
+    [
       'Astrid <a href="mailto:lindqvist@acme.example">Lindqvist</a>',
       'Nora <a href="mailto:redacted-aaaaaaaa@example.invalid">Keller</a>',
     ],
