@@ -99,6 +99,53 @@ describe('wordsOfPicklist', () => {
     expect(words.has(wordKey('GOLD'))).toBe(true);
   });
 
+  const kept = (value: string): boolean =>
+    wordsOfPicklist({ type: 'picklist', picklistValues: [value] }).size === 1;
+
+  it.each([
+    // Opening hours.
+    '0800-1700',
+    '09.00-17.30 24/7',
+    '0800-1200 24/7',
+    // Ranges of amounts, of postal codes, of months.
+    '0-9 999 999',
+    '0-1 499 999 EUR',
+    '050 000-100 000',
+    '01000-19999',
+    '01/2024-12/2025',
+    // Series.
+    '0 12 24 36 48',
+    '0-12-24-36-48',
+    '01-02-03-04',
+    '05-10-15-20-25',
+    '100-200-3000',
+    '250-500-1000',
+    '+10 000 000',
+  ])('holds the hours, the range or the series a describe lists: %s', (value) => {
+    expect(kept(value)).toBe(true);
+  });
+
+  it.each([
+    '+33 1 23 45 67 89',
+    '0033 1 23 45 67 89',
+    '01 23 45 67 89',
+    '01-23-45-67-89',
+    'Desk 01.23.45.67.89',
+    '06 06 06 06 06',
+    '0 800 123 456',
+    '0800 100 200',
+    '020 7946 0958',
+    '01632 960 001',
+    '030/12345678',
+    '02/123.45.67 88',
+    '0221-1234 567',
+    '(415) 555-0100',
+    '415-555-0100',
+    'desk@acme.example',
+  ])('holds no value that is written to reach someone, listed or not: %s', (value) => {
+    expect(kept(value)).toBe(false);
+  });
+
   it('holds none when the describe lists none', () => {
     expect(wordsOfPicklist({ type: 'picklist' }).size).toBe(0);
   });
