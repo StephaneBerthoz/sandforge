@@ -928,7 +928,10 @@ mask:
   but for his last name after a title such as Mr, "M. Roy", replaced in any. For that a run masks the objects with a text to redact
   before the people, reads the lookups of the rows that hold a text, two
   hundred a request, then each person once, and leaves the name of anyone its
-  own filter leaves as they are. A read the connection dropped is asked
+  own filter leaves as they are. A first name the run leaves is read as well,
+  a request more for two hundred people whose own texts it redacts, and stays
+  there: "Marie Dupont called" becomes "Marie Oakdale called" where the last
+  name alone is masked. A read the connection dropped is asked
   again, then stops the run where **Resume** takes it up. One the org refuses
   leaves those names in the texts: the run ends partial, exit code 3, and
   names the objects (`namesNotRead`), and **Verify** counts what stayed. Then

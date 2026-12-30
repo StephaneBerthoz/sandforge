@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { AnonymizationEngine } from './AnonymizationEngine.js';
@@ -323,6 +323,69 @@ describe('PeopleOfTheRows', () => {
     expect(org.soql).toEqual([
       `SELECT Id, ReportsToId FROM Contact WHERE Id IN ('${REMI}', '${DEAN}')`,
     ]);
+  });
+
+  describe('where the template masks the last name alone of the people whose texts it redacts', () => {
+    const rules = [
+      { ...rule('Contact', 'LastName', 'constant'), config: { constantValue: 'Oakdale' } },
+      rule('Contact', 'Description', 'redact'),
+    ];
+    const contacts: Row[] = [
+      {
+        Id: REMI,
+        LastName: 'Dupont',
+        Description: 'Marie Dupont a appelé pour Marie. Mme Dupont rappellera Will Müller.',
+      },
+      { Id: WILL, LastName: 'Müller', Description: null },
+    ];
+    const contactOrg = (refuse?: RegExp): ReturnType<typeof orgOf> => {
+      const org = orgOf([], refuse);
+      org.rows.Contact = [
+        { Id: REMI, FirstName: 'Marie', LastName: 'Dupont' },
+        { Id: WILL, FirstName: 'Will', LastName: 'Müller' },
+      ];
+      return org;
+    };
+    beforeEach(() => {
+      DESCRIBED.Contact!.fields.push({ name: 'FirstName' });
+    });
+    afterEach(() => {
+      DESCRIBED.Contact!.fields.pop();
+    });
+
+    it('keeps the first name the run keeps, read once for the rows', async () => {
+      const org = contactOrg();
+      const { subjects, people, asked } = peopleOf(org, [{ objectApiName: 'Contact', rules }]);
+
+      expect(await people.readsPerBatch('Contact')).toBe(1 + 1 + 1);
+      const [written] = await subjects(contacts, 'Contact', rules);
+      await subjects(contacts, 'Contact', rules);
+
+      expect(written).toBe(
+        'Marie Oakdale a appelé pour Marie. Mme Oakdale rappellera Will Oakdale.',
+      );
+      expect(org.soql.filter((soql) => soql.includes('FirstName'))).toEqual([
+        `SELECT Id, FirstName FROM Contact WHERE Id IN ('${REMI}', '${WILL}')`,
+      ]);
+      // The first names once, the lookups of each page.
+      expect(asked).toHaveBeenCalledTimes(3);
+    });
+
+    it('takes the last names all the same where the org refuses the first ones, and names the object', async () => {
+      const { subjects, people } = peopleOf(contactOrg(/SELECT Id, FirstName FROM/), [
+        { objectApiName: 'Contact', rules },
+      ]);
+      const [written] = await subjects(contacts, 'Contact', rules);
+      expect(written).toMatch(/Oakdale a appelé pour Marie\. Mme Oakdale rappellera/);
+      expect(people.notRead).toEqual(['Contact']);
+    });
+
+    it('masks nothing once the run is to stop before that read', async () => {
+      const org = contactOrg();
+      const { people } = peopleOf(org, [{ objectApiName: 'Contact', rules }], () => true);
+      expect(await people.of('Contact', contacts, () => rules)).toBeUndefined();
+      expect(org.soql).toEqual([]);
+    });
   });
 
   it('masks the texts all the same where the org refuses who they are about, names the object, and stops asking', async () => {

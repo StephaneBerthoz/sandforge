@@ -86,6 +86,8 @@ interface People extends MaskedObject {
   prefix?: string | null | undefined;
   /** The other first names of theirs it masks, the one they prefer. */
   others: readonly string[];
+  /** Whether it leaves their first name as it is, which the rows it masks are read without. */
+  keepsFirstName: boolean;
 }
 
 /** Whether rules mask the last name of a record, by which its person is named with their first name or without. */
@@ -202,9 +204,9 @@ export class PeopleOfTheRows {
     }
     // Of an object that is people itself, those of the rows, as they are read.
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
-    if (own) this.take(own, rows);
     let lookups: Map<string, Row>;
     try {
+      if (own) this.take(own, await this.withFirstNames(own, rows));
       lookups = await this.lookupsOf(objectApiName, texts, people);
       await this.read(
         people,
@@ -222,22 +224,26 @@ export class PeopleOfTheRows {
 
   /**
    * The most requests the reads of {@link of} send for the rows of one
-   * statement: their lookups, then the people each may point at.
+   * statement: their lookups, then the people each may point at; and, of
+   * people whose first name the run leaves, that name.
    *
-   * @returns None for an object with no text to redact, or no lookup at a person.
+   * @returns None for an object with no text to redact, or no lookup at a
+   *   person and no such name.
    */
   async readsPerBatch(objectApiName: string): Promise<number> {
     const entry = this.reads.objects.find((each) => sameName(each.objectApiName, objectApiName));
     const masked = entry && (await this.asked(objectApiName, entry.masked));
     if (!masked?.rules.some(({ method }) => method === 'redact')) return 0;
     const people = await this.peopleObjects();
+    const own = people.find((each) => sameName(each.objectApiName, objectApiName));
+    const ofTheirOwn = own?.keepsFirstName ? 1 : 0;
     const at = await this.lookupsAt(objectApiName, people);
-    if (at.length === 0) return 0;
+    if (at.length === 0) return ofTheirOwn;
     // Every id goes to an object whose ids start as the org did not say.
     const reads = people.map(({ objectApiName: name, prefix }) =>
       prefix ? at.filter(({ to }) => to.some((each) => sameName(each, name))).length : at.length,
     );
-    return reads.reduce((sum, each) => sum + each, 1);
+    return reads.reduce((sum, each) => sum + each, 1 + ofTheirOwn);
   }
 
   /** The objects of the run whose records are people. */
@@ -253,9 +259,11 @@ export class PeopleOfTheRows {
         if (!masked || !masksAPerson(fields)) continue;
         const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
         if (!described) continue;
+        const select = withTheirFirstName(masked.select, described.fields);
         people.push({
           ...masked,
-          select: withTheirFirstName(masked.select, described.fields),
+          select,
+          keepsFirstName: select !== masked.select,
           objectApiName,
           where,
           prefix: described.keyPrefix,
@@ -336,6 +344,26 @@ export class PeopleOfTheRows {
       );
     }
     for (const key of wanted.keys()) this.known.add(key);
+  }
+
+  /**
+   * Rows that are people, with the first name each holds where the run leaves
+   * it as it is and reads none: known by their last name alone, "Marie
+   * Dupont" on Marie's own record lost a first name the run keeps.
+   */
+  private async withFirstNames(people: People, rows: readonly Row[]): Promise<readonly Row[]> {
+    if (!people.keepsFirstName) return rows;
+    const ids = rows.map(({ Id }) => Id).filter(mayBeAnId);
+    const wanted = ids.filter((id) => !this.known.has(idKey(id)));
+    if (wanted.length === 0) return rows;
+    const from = assertSoqlIdentifier(people.objectApiName);
+    const read = await this.inParts(
+      people.objectApiName,
+      wanted,
+      (part) => `SELECT Id, FirstName FROM ${from} WHERE Id IN (${listed(part)})`,
+    );
+    const firsts = new Map(read.map((row) => [idKey(String(row['Id'])), row['FirstName']]));
+    return rows.map((row) => ({ ...row, FirstName: firsts.get(idKey(String(row['Id']))) }));
   }
 
   /** Take the names of people as the org holds them, with what the run writes over them. */
