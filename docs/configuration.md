@@ -44,7 +44,7 @@ In-app, press `Ctrl+K` for the command palette and `G` + a letter to jump betwee
 
 A tab can go on to another page than its own: a step of **Back into service** opens Checkpoints in the same tab. Its title then names both, `SandForge: Back into service › Checkpoints`, and the top of the page offers **Back to Back into service**. The command of the tab's module, and its entry in the launcher, bring it back too, unless the page shown has a run under way or holds something you changed: it then stays, and a notice says so. The tab always comes back from Settings and Organizations.
 
-After you confirm a removal, an emptying, a cleanup, a rewind or a masking, the keyboard goes to the line that says how it went, or to the error, unless you have moved it meanwhile. Cancel and `Escape` give it back to the button that asked.
+While a run you started goes on, the keyboard stays on the title or the line that says so, and on **Stop** once you press it. When the run ends, it goes to the line that says how it went, or to the error, unless you have moved it meanwhile. This holds for a seed, a clone, a sync, a CSV import, a frozen load, an Autopilot run, a pipeline and a deployment; for a checkpoint, its replay and its rewind; for a masking, an erasure, a restore, a cleanup and an emptying; for the users set up after a refresh; and for the deletion of what a run created. Cancel and `Escape` give the keyboard back to the button that asked.
 
 ## Languages
 
