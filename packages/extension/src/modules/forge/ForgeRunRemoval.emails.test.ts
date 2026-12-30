@@ -93,6 +93,17 @@ function emailsOfTheRun<Org extends MemoryRemovalOrg = EmailOrg>(
   return org;
 }
 
+/** `org`, its network cut each time `asked`, an email, is asked which task it names. */
+function cutAtTheTaskOf(asked: string, org: EmailOrg): EmailOrg {
+  const query = org.query.bind(org);
+  org.query = async (soql) => {
+    const cut = /^SELECT Id, ActivityId FROM EmailMessage/.test(soql) && soql.includes(asked);
+    if (cut) throw new Error('socket hang up');
+    return query(soql);
+  };
+  return org;
+}
+
 const CHANGED = { LastModifiedDate: minutesAgo(3), LastModifiedById: COLLEAGUE };
 const idsOf = (org: MemoryRemovalOrg, object: string) => org.all(object).map((row) => row.Id);
 const saidOf = <T extends { objectApiName: string }>(objects: readonly T[], name: string) =>
@@ -136,12 +147,7 @@ describe('the emails of a run whose task someone changed since', () => {
   });
 
   it('stay when the network cuts the read of the tasks they name', async () => {
-    const org = emailsOfTheRun(CHANGED);
-    const query = org.query.bind(org);
-    org.query = async (soql) => {
-      if (/^SELECT Id, ActivityId FROM EmailMessage/.test(soql)) throw new Error('socket hang up');
-      return query(soql);
-    };
+    const org = cutAtTheTaskOf(email(1), emailsOfTheRun(CHANGED));
 
     const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
 
@@ -187,6 +193,19 @@ describe('an email that goes along with a case of a run', () => {
       keptDependents: 1,
       heldBy: ['EmailMessage', 'Task'],
     });
+  });
+
+  it('stays with the case when the network cuts the read of the task it names', async () => {
+    const org = cutAtTheTaskOf(email(3), madeUnderTheCase(CHANGED));
+
+    const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
+
+    expect([idsOf(org, 'Task'), idsOf(org, 'EmailMessage'), idsOf(org, 'Case')]).toEqual([
+      [task(3)],
+      [email(3)],
+      [CASE],
+    ]);
+    expect(saidOf(objects, 'Case')).toMatchObject({ deleted: 0, keptDependents: 1, heldUnread: 1 });
   });
 
   it('goes with the case and that task when nobody changed it', async () => {
