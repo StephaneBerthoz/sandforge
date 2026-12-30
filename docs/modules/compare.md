@@ -166,7 +166,11 @@ read from either org -- nor a record's id.
   request each), for the objects both orgs hold that a clone of the whole org
   writes: the org's bookkeeping, setup and logs, which lead the raw figures,
   are left out, and so are the objects only one org holds, which **Objects**
-  lists. An org's figure equals a `SELECT COUNT()` on an org at rest, and may
+  lists. The figure of Event counts the copies in invitees' calendars, and
+  those of Event and Task the rows of series, which a clone leaves out, so
+  after one the target may show fewer
+  ([events and who they invite](../forge-record-scoped.md#events-the-users-they-invite-and-series)).
+  An org's figure equals a `SELECT COUNT()` on an org at rest, and may
   lag behind a write: it is marked ≈. Each object the source holds records of
   and the target none comes first, counted again in both orgs by
   `SELECT COUNT()`, the 25 with the most records; past them, or where an org
