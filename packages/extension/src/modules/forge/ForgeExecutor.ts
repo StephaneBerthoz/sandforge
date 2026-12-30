@@ -330,7 +330,6 @@ import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { rowsSent, type CalendarRowsNotSent } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import type { SendTasks } from '../../core/common/emailTasks.js';
 import { asThePlatformMade } from '../../core/common/fillWhereLeft.js';
 import { OwnRecords, takenOf } from '../../core/common/ownRecords.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
@@ -464,7 +463,7 @@ import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { changedAsItWroteLine } from './journalChanges.js';
 import { targetClock } from './journalClock.js';
-import { ownRecordsOfTheRun } from './ownRecordsOfTheRun.js';
+import { ownRecordsOfTheRun, updateOfTasks } from './ownRecordsOfTheRun.js';
 import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
 import { readsBesideFiles, requestsLeftToFinish, sentOfTheWholeOrg } from './leftToFinish.js';
 import type { LeftToFinish, WholeOrgSent } from './leftToFinish.js';
@@ -15323,27 +15322,10 @@ export class ForgeExecutor {
       withItsEmail: (sourceId) => keepWithTheirRecord(state, sourceId),
       insert: (records) => insertRecords(targetOrgId, TASK, records),
       // The run undoes here what its own relations did: a stop waits for it.
-      ...this.updateOfTasks(state, () => false),
+      ...updateOfTasks(this.deps, this.ownRecords(state), state, () => false),
       ...(deleteRecords ? { remove: (ids) => deleteRecords(targetOrgId, TASK, ids) } : {}),
     });
     state.errors.push(...errors);
-  }
-
-  /** Gives tasks Salesforce wrote the source's words, less where someone typed since; absent where the run updates nothing. */
-  private updateOfTasks(state: ExecutionState, stopped: () => boolean): { update?: SendTasks } {
-    const { updateRecords: update } = this.deps;
-    if (!update) return {};
-    const { taskUpdates } = state.batchWriter;
-    return {
-      update: (records, asLeft) =>
-        this.ownRecords(state).update(
-          TASK,
-          records,
-          (rows, condition) =>
-            taskUpdates.sendAll(update, state.targetOrgId, rows, { stopped, condition }),
-          { asLeft },
-        ),
-    };
   }
 
   /**
@@ -15365,7 +15347,7 @@ export class ForgeExecutor {
       {
         withItsEmail: (sourceId) => keepWithTheirRecord(state, sourceId),
         owe: (updates) => this.oweToTheSecondPass(state, updates),
-        ...this.updateOfTasks(state, stopped),
+        ...updateOfTasks(this.deps, this.ownRecords(state), state, stopped),
         gave: (row, sent) =>
           state.contactPoints?.wrote(TASK, row.cleaned, { sent, writable: target.updatable }),
         stopped,

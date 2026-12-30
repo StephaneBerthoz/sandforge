@@ -4,9 +4,13 @@
  * One a run: it says at the end what the run left, and keeps in the journal who
  * had changed a record before the run wrote to it again (`ChangedBefore`).
  */
+import type { SendTasks } from '../../core/common/emailTasks.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import { OwnRecords } from '../../core/common/ownRecords.js';
+import { TASK } from '../../core/common/platformRecords.js';
 import { ChangedBefore, linesOf } from './changedBefore.js';
+import type { ForgeExecutorDeps } from './ForgeExecutor.js';
+import type { BatchWriter } from './stages/BatchWriter.js';
 import { rowsHeldBy } from './stages/PagedRows.js';
 
 /** What of a clone's run tells them: its target, when it began, its journal, and how many it may keep in memory. */
@@ -35,4 +39,30 @@ export function ownRecordsOfTheRun(
     user,
     new ChangedBefore(startedAt, linesOf(store), config.stream?.summaryBound),
   );
+}
+
+/**
+ * Gives the tasks Salesforce wrote with the run's emails the source's words,
+ * less where someone typed since; nothing where the run updates nothing.
+ */
+export function updateOfTasks(
+  { updateRecords: update }: Pick<ForgeExecutorDeps, 'updateRecords'>,
+  own: OwnRecords,
+  {
+    targetOrgId,
+    batchWriter,
+  }: { targetOrgId: string; batchWriter: Pick<BatchWriter, 'taskUpdates'> },
+  stopped: () => boolean,
+): { update?: SendTasks } {
+  if (!update) return {};
+  return {
+    update: (records, asLeft) =>
+      own.update(
+        TASK,
+        records,
+        (rows, condition) =>
+          batchWriter.taskUpdates.sendAll(update, targetOrgId, rows, { stopped, condition }),
+        { asLeft },
+      ),
+  };
 }
