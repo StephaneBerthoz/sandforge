@@ -82,6 +82,7 @@ function takeBackWords(row: InventoryRow): string {
   const take = row.takeBack;
   if (take.none === 'running') return 'not while it runs';
   if (take.none === 'beforeRefresh') return 'nothing to delete';
+  if (take.none === 'production') return 'in the org itself';
   if (take.none === 'nextMute') return 'the next run that mutes this org';
   const ways = [
     ...(take.page ? [PAGE_WORDS[take.page]] : []),

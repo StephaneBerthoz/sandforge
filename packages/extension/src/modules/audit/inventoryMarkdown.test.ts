@@ -101,6 +101,16 @@ describe('inventoryMarkdownOf', () => {
     expect(text).not.toMatch(/\b[0-9a][0-9A-Za-z]{14}(?:[0-9A-Za-z]{3})?\b/);
   });
 
+  it('says an Autopilot run into a production org is deleted in the org itself', () => {
+    const takeBack = { none: 'production' as const };
+    const text = inventoryMarkdownOf(
+      inventory({ rows: [{ ...seed, module: 'autopilot', takeBack }], notTracked: [], unread: [] }),
+      'PROD',
+    );
+
+    expect(text).toContain('| in the org itself |');
+  });
+
   it('keeps a pipe or a final backslash of a run inside its cell', () => {
     const text = inventoryMarkdownOf(
       inventory({ rows: [{ ...seed, runId: 'a|b\\' }], notTracked: [], unread: [] }),

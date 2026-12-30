@@ -7,7 +7,12 @@ import type {
   SalesforceOrg,
   SyncHistoryEntry,
 } from '@sandforge/shared';
-import { aliasWordOf, leftOutAsEmptyTable, objectsBeyondTheGraph } from '@sandforge/shared';
+import {
+  aliasWordOf,
+  isDevelopmentOrg,
+  leftOutAsEmptyTable,
+  objectsBeyondTheGraph,
+} from '@sandforge/shared';
 
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError } from './HandlerTypes.js';
@@ -276,6 +281,7 @@ export class ReportsHandler implements DomainHandler {
         (name): name is string => name !== undefined && name !== '',
       ),
       lineAlias: aliasWordOf(org),
+      production: !isDevelopmentOrg(org),
     };
     const journalRoot = this.options.journalRoot ?? journalRootOf();
     return readOrgInventory(inventoryOrg, {

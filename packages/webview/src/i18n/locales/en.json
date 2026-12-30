@@ -6312,7 +6312,8 @@
       "none": {
         "running": "Nothing of it is deleted while it runs.",
         "nextMute": "No command takes them back: the next run that mutes this org's automation does.",
-        "beforeRefresh": "Nothing of it is left."
+        "beforeRefresh": "Nothing of it is left.",
+        "production": "SandForge does not delete an Autopilot run's records in a production org: delete them in the org itself."
       },
       "localCopies": "Copies of this org's records kept on this machine — checkpoints: {{nCheckpoints}}, rewind journals: {{nRewinds}}, snapshots: {{nSnapshots}}, backups: {{nBackups}}, environment snapshots: {{nEnvironments}}.",
       "openCopies": "Open DataOps",
@@ -9224,7 +9225,8 @@
       "cutShortUnanswered_one": "The org never answered a call with records of {{objects}}: what it wrote of them is not known.",
       "cutShortUnanswered_other": "The org never answered calls with records of {{objects}}: what it wrote of them is not known.",
       "cutShortLeftTitle": "Written, and left unfinished:",
-      "deleteFromTerminal": "To delete what this run created, run this in a terminal. It counts the records and deletes none; the same line without --preview deletes them:"
+      "deleteFromTerminal": "To delete what this run created, run this in a terminal. It counts the records and deletes none; the same line without --preview deletes them:",
+      "deleteInOrg": "What this run created stays in {{org}} until you delete it in the org itself."
     },
     "anonMethod": {
       "fake": "Fake",
@@ -11000,7 +11002,8 @@
       "clone": "The last clone of these records between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. A run inserts them again, and each is then there twice.",
       "unread": "Counted from what that run kept: {{target}} could not be asked which are still there ({{reason}}).",
       "deleteFirst": "To leave no second copy, remove that run from the history first, which deletes the records it created.",
-      "deleteFirstFromTerminal": "To leave no second copy, delete the records of that run first, from a terminal:"
+      "deleteFirstFromTerminal": "To leave no second copy, delete the records of that run first, from a terminal:",
+      "deleteFirstInOrg": "To leave no second copy, delete those records in {{target}} itself first."
     },
     "listPricesLeftOut_one": "{{count}} order product goes in without the list price that was read: it takes the amount of the price it points to in the target org, as Salesforce requires.",
     "listPricesLeftOut_other": "{{count}} order products go in without the list price that was read: each takes the amount of the price it points to in the target org, as Salesforce requires.",

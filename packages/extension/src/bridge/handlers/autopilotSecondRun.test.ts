@@ -200,6 +200,26 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
     );
   });
 
+  it('gives a production org no line that deletes, which refuses there: the plan, the question and the end say it is deleted in the org', async () => {
+    ORGS['tgt']!.orgType = 'Production';
+    try {
+      await run('first');
+      const end = answered('autopilot:completed', 'run-first');
+      expect(end).toMatchObject({ deleteInOrg: true });
+      expect(end).not.toHaveProperty('takeBack');
+
+      questions = [];
+      const plan = await run('second');
+      expect(plan?.['earlierCopies']).toMatchObject({ asked: true });
+      expect(plan?.['earlierCopies']).not.toHaveProperty('takeBack');
+      const asked = questions.find((question) => 'earlierCopies' in question);
+      expect(asked).toBeDefined();
+      expect(asked).not.toHaveProperty('earlierCopies.takeBack');
+    } finally {
+      ORGS['tgt']!.orgType = 'Sandbox';
+    }
+  });
+
   it('gives no such line of a run that created nothing', async () => {
     vi.mocked(executePlan as () => Promise<unknown>).mockResolvedValueOnce({
       totalSuccess: 0,
@@ -215,6 +235,7 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
 
     expect(answered('autopilot:completed', 'run-first')).toBeDefined();
     expect(answered('autopilot:completed', 'run-first')).not.toHaveProperty('takeBack');
+    expect(answered('autopilot:completed', 'run-first')).not.toHaveProperty('deleteInOrg');
   });
 
   it('goes on once confirmed, and asks nothing once the copies are gone from the target', async () => {

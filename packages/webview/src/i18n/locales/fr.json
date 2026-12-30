@@ -6312,7 +6312,8 @@
       "none": {
         "running": "Jamais supprimé tant que l'exécution est en cours.",
         "nextMute": "Aucune commande ne les retire : la prochaine exécution qui met en sourdine l'automatisation de cette org le fait.",
-        "beforeRefresh": "Il n'en reste rien."
+        "beforeRefresh": "Il n'en reste rien.",
+        "production": "SandForge ne supprime pas les enregistrements d'une exécution d'Autopilot dans une org de production : supprimez-les depuis l'org elle-même."
       },
       "localCopies": "Copies des enregistrements de cette org gardées sur cette machine — points de contrôle : {{nCheckpoints}}, journaux de retour arrière : {{nRewinds}}, instantanés : {{nSnapshots}}, sauvegardes : {{nBackups}}, instantanés d'environnement : {{nEnvironments}}.",
       "openCopies": "Ouvrir DataOps",
@@ -9224,7 +9225,8 @@
       "cutShortUnanswered_one": "L'org n'a jamais répondu à un appel portant des enregistrements de {{objects}} : ce qu'elle en a écrit n'est pas connu.",
       "cutShortUnanswered_other": "L'org n'a jamais répondu à des appels portant des enregistrements de {{objects}} : ce qu'elle en a écrit n'est pas connu.",
       "cutShortLeftTitle": "Écrits, et laissés inachevés :",
-      "deleteFromTerminal": "Pour supprimer ce que cette exécution a créé, lancez cette ligne dans un terminal. Elle compte les enregistrements et n'en supprime aucun ; la même ligne sans --preview les supprime :"
+      "deleteFromTerminal": "Pour supprimer ce que cette exécution a créé, lancez cette ligne dans un terminal. Elle compte les enregistrements et n'en supprime aucun ; la même ligne sans --preview les supprime :",
+      "deleteInOrg": "Ce que cette exécution a créé reste dans {{org}} tant que vous ne le supprimez pas depuis l'org elle-même."
     },
     "anonMethod": {
       "fake": "Fictif",
@@ -11000,7 +11002,8 @@
       "clone": "Le dernier clonage de ces enregistrements entre ces deux orgs, démarré le {{date}}, a créé des enregistrements encore présents dans {{target}} : {{objects}}. Une exécution les insère à nouveau : chacun y sera alors en double.",
       "unread": "Compté d'après ce que cette exécution a conservé : impossible de demander à {{target}} lesquels y sont encore ({{reason}}).",
       "deleteFirst": "Pour ne pas laisser de seconde copie, supprimez d'abord, depuis l'historique, les enregistrements que cette exécution a créés.",
-      "deleteFirstFromTerminal": "Pour ne pas laisser de seconde copie, supprimez d'abord les enregistrements de cette exécution, depuis un terminal :"
+      "deleteFirstFromTerminal": "Pour ne pas laisser de seconde copie, supprimez d'abord les enregistrements de cette exécution, depuis un terminal :",
+      "deleteFirstInOrg": "Pour ne pas laisser de seconde copie, supprimez d'abord ces enregistrements dans {{target}}, depuis l'org elle-même."
     },
     "listPricesLeftOut_one": "{{count}} produit de commande est écrit sans le prix catalogue lu : il prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
     "listPricesLeftOut_other": "{{count}} produits de commande sont écrits sans le prix catalogue lu : chacun prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",

@@ -6312,7 +6312,8 @@
       "none": {
         "running": "No se elimina nada de ella mientras se ejecuta.",
         "nextMute": "Ningún comando las retira: lo hace la próxima ejecución que silencie la automatización de esta org.",
-        "beforeRefresh": "No queda nada de ella."
+        "beforeRefresh": "No queda nada de ella.",
+        "production": "SandForge no elimina los registros de una ejecución de Autopilot en una org de producción: elimínelos en la propia org."
       },
       "localCopies": "Copias de los registros de esta org guardadas en este equipo — puntos de control: {{nCheckpoints}}, diarios de retroceso: {{nRewinds}}, instantáneas: {{nSnapshots}}, respaldos: {{nBackups}}, instantáneas de entorno: {{nEnvironments}}.",
       "openCopies": "Abrir DataOps",
@@ -9224,7 +9225,8 @@
       "cutShortUnanswered_one": "La org nunca respondió a una llamada con registros de {{objects}}: no se sabe cuáles escribió.",
       "cutShortUnanswered_other": "La org nunca respondió a unas llamadas con registros de {{objects}}: no se sabe cuáles escribió.",
       "cutShortLeftTitle": "Escritos, y dejados sin terminar:",
-      "deleteFromTerminal": "Para eliminar lo que creó esta ejecución, ejecute esta línea en una terminal. Cuenta los registros y no elimina ninguno; la misma línea sin --preview los elimina:"
+      "deleteFromTerminal": "Para eliminar lo que creó esta ejecución, ejecute esta línea en una terminal. Cuenta los registros y no elimina ninguno; la misma línea sin --preview los elimina:",
+      "deleteInOrg": "Lo que creó esta ejecución se queda en {{org}} hasta que lo elimine en la propia org."
     },
     "anonMethod": {
       "fake": "Ficticio",
@@ -11000,7 +11002,8 @@
       "clone": "La última clonación de estos registros entre estas dos orgs, iniciada el {{date}}, creó registros que siguen en {{target}}: {{objects}}. Una ejecución los inserta de nuevo y cada uno queda entonces por duplicado.",
       "unread": "Contado según lo que guardó esa ejecución: no se pudo preguntar a {{target}} cuáles siguen ahí ({{reason}}).",
       "deleteFirst": "Para no dejar una segunda copia, quite primero esa ejecución desde el historial, lo que elimina los registros que creó.",
-      "deleteFirstFromTerminal": "Para no dejar una segunda copia, elimine primero los registros de esa ejecución desde una terminal:"
+      "deleteFirstFromTerminal": "Para no dejar una segunda copia, elimine primero los registros de esa ejecución desde una terminal:",
+      "deleteFirstInOrg": "Para no dejar una segunda copia, elimine primero esos registros en la propia org {{target}}."
     },
     "listPricesLeftOut_one": "{{count}} producto de pedido se escribe sin el precio de lista leído: toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",
     "listPricesLeftOut_other": "{{count}} productos de pedido se escriben sin el precio de lista leído: cada uno toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",

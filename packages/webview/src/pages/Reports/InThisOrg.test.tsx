@@ -288,6 +288,31 @@ describe('InThisOrg', () => {
     expect(screen.getByTestId('in-this-org-summary').textContent).toContain('runs: 1, records: 2.');
   });
 
+  it('says of an Autopilot run into a production org that it is deleted in the org itself, with no line', () => {
+    render(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            rows: [
+              {
+                ...cliSeed,
+                kind: 'autopilot',
+                module: 'autopilot',
+                runId: 'panel-1',
+                takeBack: { none: 'production' },
+              },
+            ],
+          }),
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('in-this-org-row-autopilot-none').textContent).toBe(
+      "SandForge does not delete an Autopilot run's records in a production org: delete them in the org itself.",
+    );
+    expect(screen.queryByTestId('in-this-org-row-autopilot-line')).toBeNull();
+  });
+
   it('lists the runs no store keeps the ids of, and the stores it could not read', () => {
     render(
       <InThisOrg

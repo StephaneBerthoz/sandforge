@@ -6312,7 +6312,8 @@
       "none": {
         "running": "Nichts davon wird gelöscht, solange er läuft.",
         "nextMute": "Kein Befehl nimmt sie zurück: Das tut der nächste Lauf, der die Automatisierung dieser Org stummschaltet.",
-        "beforeRefresh": "Davon ist nichts verblieben."
+        "beforeRefresh": "Davon ist nichts verblieben.",
+        "production": "SandForge löscht die Datensätze eines Autopilot-Laufs nicht in einer Produktionsorg: Löschen Sie sie in der Org selbst."
       },
       "localCopies": "Kopien der Datensätze dieser Org auf diesem Rechner — Prüfpunkte: {{nCheckpoints}}, Journale von Zurücksetzungen: {{nRewinds}}, Snapshots: {{nSnapshots}}, Sicherungen: {{nBackups}}, Umgebungs-Snapshots: {{nEnvironments}}.",
       "openCopies": "DataOps öffnen",
@@ -9224,7 +9225,8 @@
       "cutShortUnanswered_one": "Die Org hat auf einen Aufruf mit Datensätzen von {{objects}} nie geantwortet: Was sie davon geschrieben hat, ist nicht bekannt.",
       "cutShortUnanswered_other": "Die Org hat auf Aufrufe mit Datensätzen von {{objects}} nie geantwortet: Was sie davon geschrieben hat, ist nicht bekannt.",
       "cutShortLeftTitle": "Geschrieben und unvollendet gelassen:",
-      "deleteFromTerminal": "Um zu löschen, was dieser Lauf erstellt hat, führen Sie diese Zeile in einem Terminal aus. Sie zählt die Datensätze und löscht keinen; dieselbe Zeile ohne --preview löscht sie:"
+      "deleteFromTerminal": "Um zu löschen, was dieser Lauf erstellt hat, führen Sie diese Zeile in einem Terminal aus. Sie zählt die Datensätze und löscht keinen; dieselbe Zeile ohne --preview löscht sie:",
+      "deleteInOrg": "Was dieser Lauf erstellt hat, bleibt in {{org}}, bis Sie es in der Org selbst löschen."
     },
     "anonMethod": {
       "fake": "Fiktiv",
@@ -11000,7 +11002,8 @@
       "clone": "Der letzte Klon dieser Datensätze zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Ein Lauf fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
       "unread": "Gezählt nach dem, was dieser Lauf aufbewahrt hat: {{target}} konnte nicht gefragt werden, welche noch vorhanden sind ({{reason}}).",
       "deleteFirst": "Um keine zweite Kopie zu hinterlassen, entfernen Sie zuerst diesen Lauf im Verlauf: Das löscht die Datensätze, die er erstellt hat.",
-      "deleteFirstFromTerminal": "Um keine zweite Kopie zu hinterlassen, löschen Sie zuerst die Datensätze dieses Laufs in einem Terminal:"
+      "deleteFirstFromTerminal": "Um keine zweite Kopie zu hinterlassen, löschen Sie zuerst die Datensätze dieses Laufs in einem Terminal:",
+      "deleteFirstInOrg": "Um keine zweite Kopie zu hinterlassen, löschen Sie diese Datensätze zuerst in {{target}} selbst."
     },
     "listPricesLeftOut_one": "{{count}} Auftragsprodukt wird ohne den gelesenen Listenpreis geschrieben: Es übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt.",
     "listPricesLeftOut_other": "{{count}} Auftragsprodukte werden ohne den gelesenen Listenpreis geschrieben: Jedes übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt.",

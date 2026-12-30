@@ -22,6 +22,14 @@ describe('EarlierCopiesNotice', () => {
     expect(said).toContain('remove that run from the history first');
   });
 
+  it('sends an Autopilot run that has no line to the org itself, never to a history it is not in', () => {
+    render(<EarlierCopiesNotice copies={copies} run="autopilot" target="PROD" testId="copies" />);
+
+    const said = screen.getByTestId('copies').textContent;
+    expect(said).toContain('delete those records in PROD itself first');
+    expect(said).not.toContain('history');
+  });
+
   it('gives the line that deletes what an Autopilot run created, and says when the counts are not the org’s', () => {
     render(
       <EarlierCopiesNotice

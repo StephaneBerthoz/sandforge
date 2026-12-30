@@ -383,6 +383,18 @@ describe('ControlPanel', () => {
       );
     });
 
+    it('says, where no line deletes it, that what the run created stays until it is deleted in the org', () => {
+      Object.assign(mockStoreState, { executionStatus: 'completed', targetOrgId: 'PROD' });
+      const { rerender } = render(<ControlPanel runOperationId="exec-1" />);
+      expect(screen.queryByTestId('control-delete-in-org')).toBeNull();
+
+      rerender(<ControlPanel runOperationId="exec-1" deleteInOrg />);
+      expect(screen.getByTestId('control-delete-in-org').textContent).toBe(
+        'What this run created stays in PROD until you delete it in the org itself.',
+      );
+      expect(screen.queryByTestId('control-take-back')).toBeNull();
+    });
+
     it.each([
       [
         'beside the objects not written whole',

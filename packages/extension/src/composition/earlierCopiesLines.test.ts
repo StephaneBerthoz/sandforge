@@ -53,6 +53,17 @@ describe('earlierCopiesQuestionLines', () => {
     expect(lines[2]).toContain('npx sandforge sync --remove r.ndjson --target DEV --preview');
   });
 
+  it('sends an Autopilot run that has no such line to the org itself, never to a history it is not in', () => {
+    const lines = earlierCopiesQuestionLines(
+      { org: 'PROD', module: 'autopilot', earlierCopies },
+      saidAt,
+    );
+
+    expect(lines.at(-1)).toBe(
+      'To leave no second copy, cancel, then delete those records in PROD itself.',
+    );
+  });
+
   it('says of an Autopilot run which of those before it could not be read, after the copies of another', () => {
     const earlierRunsUnread = { path: '/runs/r.ndjson', reason: 'EACCES: permission denied' };
     const said =

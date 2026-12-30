@@ -381,9 +381,12 @@ export interface AutopilotCompleted extends BaseMessage {
     diedWith?: string;
     /**
      * The command line that deletes the records the run created, for a
-     * terminal. Absent when it created none, or when they could not be kept.
+     * terminal. Absent when it created none, when they could not be kept, and
+     * in a production org, where the command refuses to delete.
      */
     takeBack?: string;
+    /** Set when the run wrote and no line deletes it: it is deleted in the org itself. */
+    deleteInOrg?: true;
     totalRecords: number;
     totalSuccessCount: number;
     totalFailureCount: number;

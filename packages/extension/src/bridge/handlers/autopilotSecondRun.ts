@@ -5,6 +5,7 @@
  * In a module of its own so that the handler only calls it.
  */
 
+import { isDevelopmentOrg } from '@sandforge/shared';
 import { countInTargetOver } from '../../core/common/earlierCopies.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import {
@@ -75,9 +76,13 @@ export class AutopilotSecondRun {
     return organizationIdNowOf(this.deps, orgId) ?? orgId;
   }
 
-  /** The line that deletes what the run of `file` created, by the target's alias. */
-  private takeBackLine(file: string, targetOrgId: string): string {
+  /**
+   * The line that deletes what the run of `file` created, by the target's
+   * alias; none in a production org, where the command refuses to delete.
+   */
+  private takeBackLine(file: string, targetOrgId: string): string | undefined {
     const org = this.deps.orgManager.getOrg(targetOrgId);
+    if (!isDevelopmentOrg(org)) return undefined;
     const name = org?.alias || org?.username || targetOrgId;
     return `npx sandforge sync --remove ${quoted(file)} --target ${quoted(name)} --preview`;
   }
@@ -134,7 +139,7 @@ export class AutopilotSecondRun {
    * in the log. Told once, however many ways the run ends by.
    *
    * @returns The line that deletes what the run created in the org it was
-   *   given; none when its file does not hold it.
+   *   given; none when its file does not hold it, nor in a production org.
    */
   async end(
     kept: AutopilotRunKeeper | undefined,

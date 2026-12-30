@@ -2339,7 +2339,7 @@ export class AutopilotHandler implements DomainHandler {
         status,
         // What a run that died was cut by: what it wrote is in the target.
         ...(result.fatalError !== undefined ? { diedWith: result.fatalError } : {}),
-        ...(takeBack !== undefined ? { takeBack } : {}),
+        ...(takeBack !== undefined ? { takeBack } : wrote ? { deleteInOrg: true } : {}),
         totalRecords: result.totalSuccess + result.totalFailure + result.totalSkipped,
         totalSuccessCount: result.totalSuccess,
         totalFailureCount: result.totalFailure,

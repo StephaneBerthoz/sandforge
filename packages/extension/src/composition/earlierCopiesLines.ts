@@ -57,15 +57,27 @@ export function earlierCopiesQuestionLines(
       ),
     );
   }
-  lines.push(
-    takeBack === undefined
-      ? vscode.l10n.t(
-          'To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.',
-        )
-      : vscode.l10n.t(
-          'To leave no second copy, cancel, then delete the records of that run from a terminal: {0}',
-          takeBack,
-        ),
-  );
+  if (takeBack !== undefined) {
+    lines.push(
+      vscode.l10n.t(
+        'To leave no second copy, cancel, then delete the records of that run from a terminal: {0}',
+        takeBack,
+      ),
+    );
+  } else if (module === 'autopilot') {
+    // An Autopilot run is in no history a page removes it from.
+    lines.push(
+      vscode.l10n.t(
+        'To leave no second copy, cancel, then delete those records in {0} itself.',
+        org,
+      ),
+    );
+  } else {
+    lines.push(
+      vscode.l10n.t(
+        'To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.',
+      ),
+    );
+  }
   return [...lines, ...unreadRuns];
 }

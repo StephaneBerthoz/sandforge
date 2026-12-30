@@ -47,7 +47,11 @@ export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
         </p>
       )}
       {copies.takeBack === undefined ? (
-        <p className="text-text-secondary">{t('runResults.earlierCopies.deleteFirst')}</p>
+        <p className="text-text-secondary">
+          {run === 'autopilot'
+            ? t('runResults.earlierCopies.deleteFirstInOrg', { target })
+            : t('runResults.earlierCopies.deleteFirst')}
+        </p>
       ) : (
         <p className="text-text-secondary">
           {t('runResults.earlierCopies.deleteFirstFromTerminal')}{' '}

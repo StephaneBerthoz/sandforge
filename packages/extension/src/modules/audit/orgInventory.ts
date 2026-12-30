@@ -135,6 +135,8 @@ export interface InventoryOrg {
   names: readonly string[];
   /** What the lines to copy name the org by: its own alias, or `<alias>`, never a username. */
   lineAlias: string;
+  /** Whether it is a production org, where no command line deletes; absent where nobody asked. */
+  production?: boolean;
 }
 
 /** Where the stores are read from. */
@@ -534,28 +536,31 @@ function runFileRow(
           ? { none: 'beforeRefresh' }
           : panel && module !== 'autopilot'
             ? { page: module }
-            : {
-                command: {
-                  // An Autopilot run's file is a Sync run's, whose removal
-                  // reads it: of the panel too, no page of which deletes it.
-                  tool: module === 'autopilot' ? 'sync' : module,
-                  // A removal says first what it would take, a Sync run's
-                  // what it gives back and brings back too. A run whose
-                  // call is all it left is offered the listing of what its
-                  // user created in the call's window, which deletes
-                  // nothing, --sweep taking then what
-                  // it ties to the run: once nothing of the call is left
-                  // there, it is settled in the run's file, which names it
-                  // no more.
-                  words: [
-                    '--remove',
-                    file,
-                    '--target',
-                    context.org.lineAlias,
-                    callAlone ? '--sweep-list' : '--preview',
-                  ],
+            : context.org.production && !callAlone
+              ? // Its command refuses to delete there; a listing, which deletes nothing, runs.
+                { none: 'production' }
+              : {
+                  command: {
+                    // An Autopilot run's file is a Sync run's, whose removal
+                    // reads it: of the panel too, no page of which deletes it.
+                    tool: module === 'autopilot' ? 'sync' : module,
+                    // A removal says first what it would take, a Sync run's
+                    // what it gives back and brings back too. A run whose
+                    // call is all it left is offered the listing of what its
+                    // user created in the call's window, which deletes
+                    // nothing, --sweep taking then what
+                    // it ties to the run: once nothing of the call is left
+                    // there, it is settled in the run's file, which names it
+                    // no more.
+                    words: [
+                      '--remove',
+                      file,
+                      '--target',
+                      context.org.lineAlias,
+                      callAlone ? '--sweep-list' : '--preview',
+                    ],
+                  },
                 },
-              },
     ids,
     ...(ended !== undefined ? { until: { at: ended, clock: 'machine' as const } } : {}),
   };

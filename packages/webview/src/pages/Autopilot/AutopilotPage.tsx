@@ -400,6 +400,7 @@ export const AutopilotPage: React.FC = () => {
               notWritten={cutBeforeItsEnd ? (outcome?.notWritten ?? []) : undefined}
               diedWith={outcome?.diedWith}
               takeBack={outcome?.takeBack}
+              deleteInOrg={outcome?.deleteInOrg}
               leftByStop={cutBeforeItsEnd ? outcome?.leftByStop : undefined}
               emailsHeldForTheirTask={cutBeforeItsEnd ? outcome?.emailsHeldForTheirTask : undefined}
               mutedAutomation={outcome?.mutedAutomation}

@@ -710,6 +710,7 @@ describe('ReportsHandler — in this org', () => {
       refreshedTo?: string;
       /** When the refresh was seen. */
       refreshedAt?: string;
+      orgType?: string;
       connect?: () => Promise<{
         query: (
           soql: string,
@@ -725,6 +726,7 @@ describe('ReportsHandler — in this org', () => {
       orgId: registryId,
       alias: 'TGT',
       username: 'admin@example.com.test',
+      orgType: over.orgType ?? 'Sandbox',
     };
     const deps = {
       nextId: () => 'resp-1',
@@ -799,6 +801,24 @@ describe('ReportsHandler — in this org', () => {
     expect(sent).not.toContain(fakeId('001', 1));
     expect(sent).not.toContain(fakeId('003', 1));
     expect(sent).not.toContain('admin@example.com.test');
+  });
+
+  it('gives an Autopilot run the line that deletes it, but in a production org, where that line refuses to', async () => {
+    const file = runFile(join(dir, 'storage'), 'autopilot-runs', 'panel-1', { targetOrgId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const line = {
+      command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--preview'] },
+    };
+    for (const [orgType, takeBack] of [
+      ['Sandbox', line],
+      ['Production', { none: 'production' }],
+    ] as const) {
+      const { handler, posted } = windowOf(ORG, { orgType });
+      await handler.handle(ask('reports:inventory', { orgId: ORG }));
+      const { inventory } = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
+      expect(inventory.rows.map((row) => row.takeBack)).toEqual([takeBack]);
+    }
   });
 
   it('answers from a folder no repository holds, as an editor opened from the desktop starts in', async () => {

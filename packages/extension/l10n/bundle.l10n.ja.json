@@ -504,5 +504,6 @@
   "Counted from what that run kept: {0} could not be asked which are still there ({1}).": "その実行が保存した内容から数えました: どれがまだ残っているかを {0} に確認できませんでした ({1})。",
   "What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.": "以前の Autopilot の実行が作成した内容を {0} で読み取れませんでした ({1})。これらのレコードがすでにコピーされているかどうかはわかりません。コピー済みの場合、この実行はそれらを再び挿入するため、それぞれ二重になります。",
   "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "2 つ目のコピーを残さないためには、キャンセルしてから、結果または履歴で、その実行が作成したレコードを削除してください。",
-  "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "2 つ目のコピーを残さないためには、キャンセルしてから、ターミナルでその実行のレコードを削除してください: {0}"
+  "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "2 つ目のコピーを残さないためには、キャンセルしてから、ターミナルでその実行のレコードを削除してください: {0}",
+  "To leave no second copy, cancel, then delete those records in {0} itself.": "2 つ目のコピーを残さないためには、キャンセルしてから、{0} の組織で直接それらのレコードを削除してください。"
 }

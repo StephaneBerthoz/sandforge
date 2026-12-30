@@ -2113,6 +2113,28 @@ describe('readOrgInventory: the Autopilot copies', () => {
     expect(notTracked).toEqual([]);
   });
 
+  it('gives none in a production org, where its command refuses to delete, but the listing, which deletes nothing', async () => {
+    runFile(storage, 'autopilot-runs', 'panel-1', target, accounts);
+    const cut = runFile(storage, 'autopilot-runs', 'panel-2', target, [], {
+      ended: false,
+      lines: [{ sending: { object: 'Account', rows: 3, at: '2026-12-01T10:03:00.000Z' } }],
+    });
+
+    const { rows } = await read({ panelStorage: storage }, { ...org(), production: true });
+
+    expect(new Map(rows.map((row) => [row.runId, row.takeBack]))).toEqual(
+      new Map([
+        ['panel-1', { none: 'production' }],
+        [
+          'panel-2',
+          {
+            command: { tool: 'sync', words: ['--remove', cut, '--target', 'TGT', '--sweep-list'] },
+          },
+        ],
+      ]),
+    );
+  });
+
   it('offers one stopped during its first call the listing of what its user created then', async () => {
     const file = runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, [], {
       ended: false,

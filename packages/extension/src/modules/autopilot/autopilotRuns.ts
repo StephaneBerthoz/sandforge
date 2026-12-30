@@ -185,7 +185,10 @@ function runsBetween(
         isOne(run.sourceOrgId, pair.source, pair.registered?.source) &&
         isOne(run.targetOrganizationId ?? run.targetOrgId, pair.target, pair.registered?.target),
     )
-    .map((run) => ({ run, startedAt: run.startedAt, takeBack: pair.takeBack(run.runId) }));
+    .map((run) => {
+      const takeBack = pair.takeBack(run.runId);
+      return { run, startedAt: run.startedAt, ...(takeBack !== undefined ? { takeBack } : {}) };
+    });
 }
 
 /** The two orgs a run goes between, by their Organization ids where they are known. */
@@ -199,8 +202,8 @@ export interface AutopilotPair {
    * said of it: the target holds none of its records.
    */
   registered?: { source?: string; target?: string };
-  /** The line that deletes what a run of the store created. */
-  takeBack: (runId: string) => string;
+  /** The line that deletes what a run of the store created; none where the command refuses to. */
+  takeBack: (runId: string) => string | undefined;
 }
 
 /** What a run about to write is told of those before it; empty when there is nothing to say. */

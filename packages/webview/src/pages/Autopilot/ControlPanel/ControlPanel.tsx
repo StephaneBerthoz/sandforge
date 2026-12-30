@@ -64,6 +64,8 @@ export interface ControlPanelProps {
   diedWith?: string;
   /** Once the run ended, the command line that deletes what it created. */
   takeBack?: string;
+  /** Set when the run wrote and no line deletes it: it is deleted in the org itself. */
+  deleteInOrg?: boolean;
   /**
    * What such a run wrote and left unfinished, per object: records that
    * keep a lookup empty, records left a draft.
@@ -117,6 +119,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   notWritten,
   diedWith,
   takeBack,
+  deleteInOrg = false,
   leftByStop = [],
   emailsHeldForTheirTask = 0,
   mutedAutomation,
@@ -555,13 +558,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <div className="px-4 py-2 border-b border-(--sf-border)">
           <RewoundMark mark={rewound} testId="control-rewound" />
         </div>
+      ) : takeBack !== undefined ? (
+        <p className="px-4 py-2 text-xs text-text-secondary border-b border-(--sf-border)">
+          {t('autopilot.control.deleteFromTerminal')}{' '}
+          <code className="wrap-anywhere select-text" data-testid="control-take-back">
+            {takeBack}
+          </code>
+        </p>
       ) : (
-        takeBack !== undefined && (
-          <p className="px-4 py-2 text-xs text-text-secondary border-b border-(--sf-border)">
-            {t('autopilot.control.deleteFromTerminal')}{' '}
-            <code className="wrap-anywhere select-text" data-testid="control-take-back">
-              {takeBack}
-            </code>
+        // With a checkpoint, its rewind above is the way back.
+        deleteInOrg &&
+        !runEnd?.checkpoint && (
+          <p
+            className="px-4 py-2 text-xs text-text-secondary border-b border-(--sf-border)"
+            data-testid="control-delete-in-org"
+          >
+            {t('autopilot.control.deleteInOrg', { org: orgDisplayName(target, targetOrgId ?? '') })}
           </p>
         )
       )}
