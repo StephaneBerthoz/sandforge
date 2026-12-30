@@ -7,7 +7,7 @@ import {
   type RecordErrorGroup,
 } from '@sandforge/shared';
 import { runFileStopWords } from '../../utils/runFileStop';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 import { ErrorExplanation } from './ErrorExplanation';
 
 /** Groups shown open; the others are one click away. */

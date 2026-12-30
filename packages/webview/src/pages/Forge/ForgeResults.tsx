@@ -141,7 +141,7 @@ import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { operationText } from '../../utils/operationWords';
-import { useRunNoteText, useRunTitleText } from '../../utils/rowNote';
+import { useRunNoteText, useRunTitleText } from '../../utils/useRunNotes';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal

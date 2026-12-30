@@ -6,7 +6,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
 import { formatStoredDate } from '../../utils/formatters';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';

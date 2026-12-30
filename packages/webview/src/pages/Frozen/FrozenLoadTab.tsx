@@ -91,7 +91,7 @@ import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { operationText } from '../../utils/operationWords';
 import { orgsToPick } from '../../utils/orgFormatters';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 

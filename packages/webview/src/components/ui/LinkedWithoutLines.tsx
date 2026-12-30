@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LinkedWithoutField } from '@sandforge/shared';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 
 /** Props for {@link LinkedWithoutLines}. */
 export interface LinkedWithoutLinesProps {

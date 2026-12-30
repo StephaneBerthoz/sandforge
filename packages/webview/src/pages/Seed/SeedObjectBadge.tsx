@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedObjectResult } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 
 /**
  * How many of the object's records the run linked to one the platform wrote

@@ -17,7 +17,7 @@ import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { formatNumber } from '../../../utils/formatters';
 import { CSV_IMPORT_MAX_COLUMNS, orgDisplayName } from '@sandforge/shared';
-import { useRunNoteText } from '../../../utils/rowNote';
+import { useRunNoteText } from '../../../utils/useRunNotes';
 import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
 import { CsvValidationPanel, EXPECTED_KEYS } from './CsvValidationPanel';

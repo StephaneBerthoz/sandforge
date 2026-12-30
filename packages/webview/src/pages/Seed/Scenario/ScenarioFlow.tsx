@@ -17,7 +17,7 @@ import { Select } from '../../../components/ui/Select';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
-import { useRunNoteText } from '../../../utils/rowNote';
+import { useRunNoteText } from '../../../utils/useRunNotes';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
 import { SeedContactPointRulesNotice } from '../SeedContactPointRulesNotice';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadge';

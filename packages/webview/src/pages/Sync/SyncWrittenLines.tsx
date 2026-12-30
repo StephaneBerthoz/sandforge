@@ -16,7 +16,7 @@ import { PartSuspense } from '../../components/ui/PartSuspense';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { lazyPart } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 import { runTimeText } from '../../utils/runTime';
 
 /*

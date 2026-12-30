@@ -6,7 +6,7 @@ import { PartSuspense } from '../../components/ui/PartSuspense';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { unansweredSentence } from '../../utils/unansweredRun';
 import { readCutOf } from './SyncReadCutLine';

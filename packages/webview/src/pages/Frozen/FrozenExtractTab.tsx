@@ -43,10 +43,25 @@ const LoadedFrozenAsCode = lazyPart(() =>
 );
 import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
-import { lazyPart } from '../../utils/loadOnce';
+import { lazyPart, loadOnce, useLoaded } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { orgsToPick } from '../../utils/orgFormatters';
-import { useRunNoteText } from '../../utils/rowNote';
+
+/*
+ * What says a finding or a reason in the language of the page. Fetched here by
+ * the first of them drawn: `useRunNotes`, which the results pages share, is two
+ * files more for the tab to fetch before its first paint.
+ */
+const loadRunNotes = loadOnce(
+  withEnglish(() => import('../../utils/runNotes'), ['runNotes', 'runResults-written']),
+);
+
+/** A line the control or the selection wrote, as it came until its words are in. */
+const LineSaid: React.FC<{ text: string }> = ({ text }) => {
+  const { t } = useTranslation();
+  const notes = useLoaded(loadRunNotes);
+  return <>{notes ? notes.runNoteText(t, text) : text}</>;
+};
 
 /** Draft row for one coverage axis. */
 interface AxisDraft {
@@ -172,7 +187,6 @@ export interface FrozenExtractTabProps {
  */
 export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchStatus }) => {
   const { t } = useTranslation();
-  const noteText = useRunNoteText();
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
   const orgs = useOrgStore((s) => s.orgs);
   const status = useFrozenStore((s) => s.status);
@@ -394,7 +408,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
       object: v.objectApiName,
       referenceId: v.referenceId,
       field: v.field ?? '',
-      detail: noteText(v.detail),
+      detail: v.detail,
     })),
   );
 
@@ -808,7 +822,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                   <ul className="mt-1 flex flex-col gap-0.5">
                     {selection.uncovered.map((u) => (
                       <li key={u.combinationKey} className="text-[11px] text-text-secondary">
-                        {u.combinationKey} — {noteText(u.reason)}
+                        {u.combinationKey} — <LineSaid text={u.reason} />
                       </li>
                     ))}
                   </ul>
@@ -991,7 +1005,11 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                     { key: 'object', header: t('frozen.control.object'), sortable: true },
                     { key: 'referenceId', header: 'referenceId' },
                     { key: 'field', header: t('frozen.control.field') },
-                    { key: 'detail', header: t('frozen.control.detail') },
+                    {
+                      key: 'detail',
+                      header: t('frozen.control.detail'),
+                      render: (row) => <LineSaid text={String(row.detail)} />,
+                    },
                   ]}
                   data={failedViolations}
                   keyExtractor={(row) => row.key as string}

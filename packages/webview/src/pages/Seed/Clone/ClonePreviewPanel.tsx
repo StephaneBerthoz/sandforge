@@ -15,7 +15,7 @@ import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { ClonePicklistValues } from './ClonePicklistValues';
 import { isCalendarObject, invitesNoUser } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
-import { useRunNoteText } from '../../../utils/rowNote';
+import { useRunNoteText } from '../../../utils/useRunNotes';
 import { ArrowDown } from 'lucide-react';
 
 /** Large clone threshold for showing a performance warning. */

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeDirectRelations as DirectRelationsSaid } from '@sandforge/shared';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 
 /** Props for {@link ForgeDirectRelations}. */
 export interface ForgeDirectRelationsProps {

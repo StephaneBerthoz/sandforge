@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedObjectResult } from '@sandforge/shared';
-import { useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/useRunNotes';
 import { SeedLimitNote } from './SeedLimitNote';
 
 /** What an object's card says of how the run wrote it, its errors aside. */

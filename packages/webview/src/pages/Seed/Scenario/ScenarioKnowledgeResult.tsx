@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedKnowledgeOutcome, SeedKnowledgeStep, SeedObjectResult } from '@sandforge/shared';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
-import { useRunNoteText } from '../../../utils/rowNote';
+import { useRunNoteText } from '../../../utils/useRunNotes';
 
 /** Props of a scenario's Knowledge results. */
 export interface ScenarioKnowledgeResultProps {

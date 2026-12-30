@@ -4,7 +4,7 @@ import type { AutopilotRefusal } from '@sandforge/shared';
 import { translateError } from '@sandforge/shared';
 import { ErrorExplanation } from '../../../components/ui/ErrorExplanation';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
-import { useRunNoteText } from '../../../utils/rowNote';
+import { useRunNoteText } from '../../../utils/useRunNotes';
 import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
 
 /**
