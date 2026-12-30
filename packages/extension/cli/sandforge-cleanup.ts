@@ -642,7 +642,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // What a record left as changed hangs from: deleted next, its account took
   // along the contact the cleanup had just said it left.
   const above = new KeptAbove({
-    query: (soql) => conn.query(soql),
+    query: async (soql) => conn.query(soql),
     describe: (objectName) => conn.describe(objectName),
     describeGlobal: () => conn.describeGlobal(),
   });
