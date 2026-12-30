@@ -111,7 +111,9 @@ describe('personContactsMet', () => {
 
     expect(said).toEqual([
       {
-        error: expect.stringMatching(/^C'est le contact d'un compte personnel.* Cochez Auto-Sync/),
+        error: expect.stringMatching(
+          /^C'est le contact d'un compte personnel.* Cochez aussi « Synchronisation automatique »/,
+        ),
       },
       { error: expect.stringMatching(/^C'est le contact d'un compte personnel.* dit pourquoi/) },
       {

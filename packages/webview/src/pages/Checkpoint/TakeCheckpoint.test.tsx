@@ -1036,7 +1036,7 @@ describe('TakeCheckpoint — View All and Modify All per object', () => {
       expect(items[2]).toContain(`Case a ${formatNumber(600_000)} enregistrements`);
       expect(items[2]).toContain(`la limite de ${formatNumber(500_000)}`);
       // The limit that holds the cases with the 2,424 records the take keeps.
-      expect(items[2]).toContain(`Enregistrements au plus à ${formatNumber(602_424)} ou plus`);
+      expect(items[2]).toContain(`« Enregistrements au plus » à ${formatNumber(602_424)} ou plus`);
     } finally {
       await act(() => i18n.changeLanguage('en'));
     }

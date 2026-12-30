@@ -61,7 +61,7 @@ describe('a refusal of a checkpoint, on a page in French', () => {
   it('says what the org runs as the rewind writes, its count and its objects as the page writes them', () => {
     const said = checkpointRefusalText(t, AUTOMATION, { orgName: ORG, kind: 'rewind' });
     expect(said).toMatch(
-      /^DEV-SB : 1\s200 Flows, triggers ou règles de Case et Order s'exécutent quand le retour arrière/,
+      /^DEV-SB : 1\s200 Flows, déclencheurs ou règles de Case et Order s'exécutent quand le retour arrière/,
     );
     expect(said).toMatch(/Aucun enregistrement n'a été écrit\.$/);
     expect(said).not.toContain('refused');
@@ -200,7 +200,7 @@ describe('a refusal of a checkpoint, on a page in French', () => {
       { orgName: ORG, kind: 'rewind' },
     );
     expect(said).toContain('Something of a later version.');
-    expect(said).toContain('Flows, triggers ou règles');
+    expect(said).toContain('Flows, déclencheurs ou règles');
     expect(checkpointRefusalText(t, later, { orgName: ORG })).toBeUndefined();
     expect(checkpointErrorText(t, later.message, later.code, { orgName: ORG })).toBe(later.message);
   });

@@ -167,9 +167,9 @@ describe('removalReasonText', () => {
       'delete them too, or Salesforce refuses it while they are there.';
     const known =
       'Gardé : des enregistrements de Order que ce retour arrière laisse tels quels en ' +
-      "dépendent : sa suppression les emporterait, ou Salesforce la refuse tant qu'ils sont là.";
+      "dépendent : sa suppression les supprimerait aussi, ou Salesforce la refuse tant qu'ils sont là.";
     expect(removalReasonText(`${left} Rewind Order with it to put it back.`, t)).toBe(
-      `${known} Ramenez Order en arrière avec lui pour le remettre.`,
+      `${known} Incluez Order dans le retour arrière pour le remettre en place.`,
     );
     expect(
       removalReasonText(left.replace('Order', 'an object this rewind was not limited to'), t),
@@ -197,8 +197,8 @@ describe('removalReasonText', () => {
         t,
       ),
     ).toBe(
-      'LOCKED: no — Contact : remis une fois partis les enregistrements Case et Order qui en ' +
-        'dépendent et que le retour arrière supprime, car ils figeaient certaines de ses valeurs',
+      'LOCKED: no — Contact : valeurs rendues une fois supprimés les enregistrements Case et Order ' +
+        "qui en dépendent et que le retour arrière supprime, car ils figeaient certaines d'entre elles",
     );
   });
 

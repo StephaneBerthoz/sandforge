@@ -736,7 +736,7 @@ describe('ReviewMetadataTab', () => {
         });
         const french = render(<ReviewMetadataTab requests={SENT} />);
         expect(screen.getByTestId('metadata-requests').textContent).toBe(
-          "21 requêtes envoyées en plus des describes : 20 vers l'org cible, pour les champs que son describe omet (FieldDefinition) et pour qui peut créer un objet que l'utilisateur avec lequel le clonage écrit ne peut pas créer (EntityDefinition), et 1 vers l'org source, pour View All Data.",
+          "21 requêtes envoyées en plus des descriptions d'objets (describe) : 20 vers l'org cible, pour les champs que sa description de l'objet omet (FieldDefinition) et pour qui peut créer un objet que l'utilisateur avec lequel le clonage écrit ne peut pas créer (EntityDefinition), et 1 vers l'org source, pour « Afficher toutes les données ».",
         );
         french.unmount();
         await act(async () => {
@@ -745,7 +745,7 @@ describe('ReviewMetadataTab', () => {
         });
         render(<ReviewMetadataTab requests={SENT} />);
         expect(screen.getByTestId('metadata-requests').textContent).toBe(
-          'describe とは別に 21 件のリクエストを送信しました。ターゲット組織に 20 件（describe に含まれない項目の FieldDefinition と、クローンで書き込むユーザーが作成できないオブジェクトを作成できるユーザーの EntityDefinition のため）、ソース組織に 1 件（View All Data のため）。',
+          '記述情報 (describe) の取得とは別に 21 件の要求を送信しました。ターゲット組織に 20 件（記述情報に含まれない項目を調べる FieldDefinition と、クローンが書き込みに使うユーザーが作成できないオブジェクトを作成できるユーザーを調べる EntityDefinition）、ソース組織に 1 件（「すべてのデータの参照」権限の確認）。',
         );
       } finally {
         await act(async () => {

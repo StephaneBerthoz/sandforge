@@ -293,7 +293,7 @@ describe('RewindRun', () => {
         },
       });
       const said = screen.getByTestId('checkpoint-run-error').textContent;
-      expect(said).toContain('2 Flows, triggers ou règles de Case');
+      expect(said).toContain('2 Flows, déclencheurs ou règles de Case');
       expect(said).toContain('Flow « Case touch » sur Case');
       expect(said).toContain('Laisser DEV-SB envoyer ces e-mails');
       expect(said).not.toContain('Rewind refused');

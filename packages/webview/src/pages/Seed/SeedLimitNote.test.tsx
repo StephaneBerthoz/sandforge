@@ -85,7 +85,7 @@ describe('SeedLimitNote', () => {
       const said = screen.getByTestId('seed-limit-note').textContent;
       expect(said).toContain('Invoice__c — ');
       expect(said).toContain("L'exécution les a renvoyés par 50 à la fois");
-      expect(said).toContain('Retirez ensuite ce que cette exécution a créé');
+      expect(said).toContain('Supprimez ensuite ce que cette exécution a créé');
     } finally {
       await i18n.changeLanguage('en');
     }

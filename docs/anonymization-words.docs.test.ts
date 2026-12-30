@@ -397,7 +397,7 @@ const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> 
     'Dans un texte, le prénom ou le nom de famille seul d’une personne que l’enregistrement ne concerne pas (sauf un nom de famille précédé d’une civilité comme « Mme ») et le nom d’une personne que l’exécution ne copie pas et vers qui aucun de ses enregistrements ne pointe sont copiés tels quels',
   ],
   de: [
-    'in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert oder auf die seine Datensätze verweisen',
+    'in einem einzeiligen Text, E-Mail-Adressen, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert oder auf die seine Datensätze verweisen',
     'In einem Text bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht (mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“) und der Name einer Person, die der Lauf nicht kopiert und auf die keiner seiner Datensätze verweist, unverändert',
   ],
   es: [

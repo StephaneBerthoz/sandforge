@@ -904,7 +904,7 @@ describe('RewindPreview', () => {
       // see: the contrary of the English.
       const label = screen.getByTestId('checkpoint-preview-accept-unseen').closest('label');
       expect(label).toHaveTextContent(
-        'Löschungen erlauben, die Datensätze mitlöschen, deren Sichtbarkeit für den Benutzer nicht nachgewiesen ist (ohne „Alle Daten anzeigen“ und „Alle Daten ändern“)',
+        'Löschungen erlauben, die Datensätze mitlöschen, deren Sichtbarkeit für den Benutzer nicht nachgewiesen ist (ohne „Alle Daten anzeigen“ und „Alle Daten modifizieren“)',
       );
       expect(label?.textContent).not.toMatch(/nachweislich nicht/);
     } finally {

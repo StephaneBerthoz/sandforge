@@ -872,7 +872,7 @@ describe('ForgeRunRemovalResult in another language', () => {
       'listitem',
     );
     expect(reasons.map((reason) => reason.textContent)).toEqual([
-      "Refusés d'abord, renvoyés une fois le reste parti : 1 supprimé et 2 encore refusés.",
+      "Refusés d'abord, renvoyés une fois le reste supprimé : 1 supprimé et 2 encore refusés.",
       "Pas repassé à Draft pour la suppression, et toujours Activated : l'org l'a refusé — " +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
       'DELETE_FAILED: a Case still names it in AccountId',

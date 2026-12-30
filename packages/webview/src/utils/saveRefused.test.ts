@@ -18,7 +18,7 @@ const MESSAGE = "EACCES: permission denied, open '/nightly.sh'";
 describe('saveRefusedWords', () => {
   it('says the refusal in the reader’s language, with what to do and none of the disk’s English', () => {
     const said = saveRefusedWords({ message: MESSAGE, why: 'denied', path: '/nightly.sh' }, t);
-    expect(said).toContain('votre utilisateur ne peut pas écrire /nightly.sh');
+    expect(said).toContain("vous n'avez pas le droit d'écrire /nightly.sh");
     expect(said).toContain('votre dossier personnel');
     expect(said).not.toContain('EACCES');
   });

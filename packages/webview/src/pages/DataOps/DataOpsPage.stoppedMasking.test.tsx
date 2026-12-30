@@ -199,7 +199,7 @@ describe('DataOpsPage once a masking stopped part way', () => {
 
     const said = screen.getByTestId('dataops-error');
     expect(said).toHaveTextContent(
-      "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. L'exécution run-1 " +
+      "« Reprendre » n’est pas proposé pour la dernière exécution de ce modèle. L'exécution run-1 " +
         'est encore écrite par le processus 4242',
     );
     expect(said).not.toHaveTextContent('No resume carries on');

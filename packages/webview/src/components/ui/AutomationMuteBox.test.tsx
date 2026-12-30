@@ -592,9 +592,9 @@ describe('AutomationMuteBox', () => {
       expect(screen.getByTestId('mute-no-right').textContent).toBe(
         "Rendre muettes les automatisations n'est pas proposé : cela attribue des ensembles " +
           "d'autorisations à l'utilisateur sous lequel l'exécution écrit dans dev, pour cette " +
-          'exécution seulement, et cet utilisateur ne peut pas en attribuer (il faut Attribuer ' +
-          "des ensembles d'autorisations ou Gérer les utilisateurs). Un administrateur peut " +
-          "donner à cet utilisateur Attribuer des ensembles d'autorisations.",
+          'exécution seulement, et cet utilisateur ne peut pas en attribuer (il faut « Attribuer ' +
+          "des ensembles d'autorisations » ou « Gérer les utilisateurs »). Un administrateur peut " +
+          "donner à cet utilisateur « Attribuer des ensembles d'autorisations ».",
       );
     });
   });

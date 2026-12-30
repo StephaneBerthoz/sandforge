@@ -646,7 +646,7 @@ describe('useMessageResponse', () => {
         expect(result.current.errorCode).toBe('TRANSFORM_RULE_NO_FIELD');
         expect(result.current.error).toBe(
           'La règle Majuscules sur Account ne nomme aucun champ : ouvrez la configuration et ' +
-            "choisissez son champ. Sans champ, elle modifierait chaque champ de chaque enregistrement, types d'enregistrement et champs de recherche compris. Rien n'a été lu ni écrit.",
+            "choisissez son champ. Sans champ, elle modifierait chaque champ de chaque enregistrement, types d'enregistrement et champs de référence compris. Rien n'a été lu ni écrit.",
         );
       } finally {
         vi.useRealTimers();

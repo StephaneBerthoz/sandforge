@@ -73,8 +73,8 @@ describe('syncNoteText', () => {
     ).toBe(
       '3 enregistrements Account que la source a supprimés sont gardés dans la cible : des ' +
         "enregistrements Case ne seraient pas tous écrits ; la lecture de Task s'est arrêtée à " +
-        "la borne de l'exécution. Un enregistrement qui y est encore rattaché serait supprimé " +
-        'avec. À faire : corrigez ce qui refuse ces enregistrements ; relevez cette borne ' +
+        "la limite de l'exécution. Un enregistrement qui y est encore rattaché serait supprimé " +
+        'avec. À faire : corrigez ce qui refuse ces enregistrements ; relevez cette limite ' +
         '(sandforge.sync.maxRecordsPerObject, --max-records-per-object en ligne de commande ; ' +
         "50000 au plus) pour que l'exécution lise Task en entier. Relancez ensuite : les " +
         'suppressions sont cherchées de nouveau.',

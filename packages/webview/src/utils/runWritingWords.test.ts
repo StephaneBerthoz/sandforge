@@ -42,8 +42,12 @@ describe('runWritingWords, on a page in French', () => {
   it('tells a removal under way from a run', () => {
     const run = { removes: true, since: '2026-11-14T14:02:00.000Z', pid: 7, host: 'pc' } as const;
 
-    expect(writing({ by: 'commandLine', ...run })).toMatch(/^un retrait de cette exécution/);
-    expect(writing({ by: 'editor', ...run })).toMatch(/^un retrait de cette exécution/);
+    expect(writing({ by: 'commandLine', ...run })).toMatch(
+      /^une suppression de ce que cette exécution a créé est en cours/,
+    );
+    expect(writing({ by: 'editor', ...run })).toMatch(
+      /^une suppression de ce que cette exécution a créé est en cours/,
+    );
   });
 
   it('says it alone as a sentence of its own', () => {

@@ -109,7 +109,7 @@ describe('RequiredInTarget', () => {
     render(<RequiredInTarget required={REQUIRED} target="QA" />);
 
     expect(screen.getByRole('alert').textContent).toContain(
-      "Champs que QA exige et que ce run n'écrit pas",
+      "Champs que QA exige et que cette exécution n'écrit pas",
     );
   });
 });

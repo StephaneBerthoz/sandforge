@@ -335,7 +335,7 @@ describe('JobsTable — job times', () => {
   it('should render the elapsed time in French when the interface is French', () => {
     renderIn('fr', new Date(Date.now() - 5 * 60_000).toISOString());
 
-    expect(screen.getByTestId('job-created-j1').textContent).toBe('il y a 5min');
+    expect(screen.getByTestId('job-created-j1').textContent).toBe('il y a 5 min');
   });
 
   it('says a creation date that is not a date is unknown, in the interface language', () => {

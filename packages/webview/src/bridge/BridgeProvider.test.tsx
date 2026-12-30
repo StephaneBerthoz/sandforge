@@ -298,7 +298,7 @@ describe('BridgeProvider', () => {
     expect(said('MASKING_STARTS_OVER')[1]).toContain('relancez-le');
     expect(said('DUPLICATE_SETS_WRITTEN', { count: 1, formatted: 1 })[0]).toBe('DataOps');
     expect(said('DUPLICATE_ITEMS_WRITTEN', { count: 2, formatted: 2 })[1]).toContain(
-      'règles de doublons',
+      'règles de duplication',
     );
     expect(said('DUPLICATES_UNREAD')[1]).toContain("n'a pas pu être lu");
 

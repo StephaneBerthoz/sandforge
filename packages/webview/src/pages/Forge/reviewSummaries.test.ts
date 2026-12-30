@@ -200,7 +200,7 @@ describe('what is left to decide', () => {
     );
     await i18n.changeLanguage('ja');
     expect(leftToDecide(i18n.t as TFunction, { ...nothingLeft, undecided: 1 })).toBe(
-      '決定が 1 件残っています。',
+      '判断が 1 件残っています。',
     );
   });
 
@@ -252,7 +252,7 @@ describe('the line of each row', () => {
     );
     await i18n.changeLanguage('ja');
     expect(gapsRowSaid(i18n.t as TFunction, { ...read, undecided: 1 }).summary).toBe(
-      '1 件の差異が、決定されるまで行を拒否します。',
+      '1 件の差異が、それぞれ判断されるまで行を拒否します。',
     );
   });
 

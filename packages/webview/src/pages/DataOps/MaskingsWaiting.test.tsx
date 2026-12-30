@@ -343,7 +343,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
       expect(
         screen.getByText(
           "L’exécution de ce masquage ne peut pas être reprise. Son journal n'a pas été lu " +
-            "(EACCES) : on ne sait donc pas où elle s'est arrêtée. Appliquer masque de nouveau " +
+            "(EACCES) : on ne sait donc pas où elle s'est arrêtée. « Appliquer » masque de nouveau " +
             'chaque enregistrement de ses objets.',
         ),
       ).toBeInTheDocument();

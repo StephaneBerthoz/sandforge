@@ -41,11 +41,11 @@ describe('why no resume carries a masking on, on the page', () => {
         t,
       ),
     ).toBe(
-      'Reprendre n’est pas proposé pour la dernière exécution de ce modèle. Son instantané ' +
+      '« Reprendre » n’est pas proposé pour la dernière exécution de ce modèle. Son instantané ' +
         'm1-snapshot ne rend plus les valeurs des enregistrements restant à masquer : son ' +
         `fichier contient ${(1200).toLocaleString('fr')} Contact sur les ` +
         `${(2500).toLocaleString('fr')} qu'il avait gardés. Rien ne pourrait les rendre une ` +
-        'fois écrasées. Appliquer masque de nouveau chaque enregistrement de ses objets.',
+        'fois écrasées. « Appliquer » masque de nouveau chaque enregistrement de ses objets.',
     );
 
     const at = '2026-10-05T10:20:30.000Z';
@@ -88,7 +88,7 @@ describe('why no resume carries a masking on, on the page', () => {
     await i18n.changeLanguage('fr');
     const here = `${HEAD} while it goes on here: its end says where it stopped. The resume masked nothing.`;
     expect(resumeRefusedWords('NOTHING_TO_RESUME', here, t)).toBe(
-      "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. Elle est encore en cours ici : sa fin dira où elle s'est arrêtée.",
+      "« Reprendre » n’est pas proposé pour la dernière exécution de ce modèle. Elle est encore en cours ici : sa fin dira où elle s'est arrêtée.",
     );
     expect(resumeRefusedWords('QUERY_ERROR', here, t)).toBeUndefined();
     expect(resumeRefusedWords('SNAPSHOT_DAMAGED', 'Snapshot m1 is short.', t)).toBeUndefined();

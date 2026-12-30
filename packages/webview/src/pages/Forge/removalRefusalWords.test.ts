@@ -26,7 +26,7 @@ describe('removalRefusalWords, on a page in French', () => {
   });
 
   it.each([
-    ['NOT_KEPT', "Ce que cette exécution a créé n'est plus conservé"],
+    ['NOT_KEPT', 'SandForge ne garde plus la liste de ce que cette exécution a créé'],
     ['RUNNING', "L'exécution écrit encore"],
     ['ORG_GONE', "n'est plus connectée : reconnectez-la"],
     ['DUPLICATE', 'est déjà en cours de suppression'],
@@ -50,7 +50,7 @@ describe('removalRefusalWords, on a page in French', () => {
       `Ce que cette exécution a créé a déjà été supprimé, le ${on(AT)}.`,
     );
     expect(words('ALREADY_REMOVED', { removedAt: AT, setsKept: true })).toContain(
-      "les ensembles d'enregistrements en doublon",
+      "les ensembles d'enregistrements en double",
     );
     const call = { objectApiName: 'Contact', rows: 1200 };
     const named = words(
@@ -64,7 +64,7 @@ describe('removalRefusalWords, on a page in French', () => {
 
   it('says what the other parts of a clone still hold, and where that goes', () => {
     const held =
-      "Ce clonage s'est fait en plusieurs parties, l'une ayant repris ou réessayé l'autre : les " +
+      "Ce clonage s'est fait en plusieurs parties, l'une ayant repris ou relancé l'autre : les " +
       'autres ont encore 3 enregistrements dans DEV. Supprimez-les depuis la partie qui les a ' +
       "écrits, sur sa propre ligne de l'historique.";
     expect(words('NOTHING_TO_REMOVE', { otherPartsHold: 3 })).toBe(
@@ -79,9 +79,9 @@ describe('removalRefusalWords, on a page in French', () => {
     const said = words('NOTHING_TO_REMOVE', {
       accepted: [{ objectApiName: 'Contact', at: AT, settledAt: '2026-11-14T15:30:00.000Z' }],
     });
-    expect(said).toContain("ne nomme rien qu'elle ait créé à supprimer");
+    expect(said).toContain("cette exécution n'a créé aucun enregistrement à supprimer");
     expect(said).toContain(
-      `Un appel de Contact, parti le ${on(AT)}, a été tranché sur votre accord le ${on('2026-11-14T15:30:00.000Z')}`,
+      `Un appel de Contact, parti le ${on(AT)}, a été réglé avec votre accord le ${on('2026-11-14T15:30:00.000Z')}`,
     );
   });
 
@@ -102,7 +102,7 @@ describe('removalRefusalWords, on a page in French', () => {
       /^Le job Bulk API 750000000000001AAA, de 2\s100 lignes Contact, n'est pas terminé dans DEV\./,
     );
     expect(said).toContain(
-      `Le job Bulk API 750000000000002AAA est encore ouvert dans DEV, avec 1 ligne Case qu'il peut écrire. Un retrait fait à partir du ${on(AT)} l'abandonne`,
+      `Le job Bulk API 750000000000002AAA est encore ouvert dans DEV, avec 1 ligne Case qu'il peut écrire. Une suppression lancée à partir du ${on(AT)} l'abandonne`,
     );
     expect(said).toContain("Rien n'a été supprimé. Attendez la fin du job");
   });
@@ -113,7 +113,7 @@ describe('removalRefusalWords, on a page in French', () => {
     });
     expect(said).toMatch(/^10 lignes Contact sont parties dans des appels/);
     expect(said).toContain("Rien n'a été supprimé");
-    expect(said).toContain('Demandez de nouveau le retrait à partir du ');
+    expect(said).toContain('Demandez de nouveau la suppression à partir du ');
     // Of a refusal that names no call, the banner keeps the sentence and its hint.
     expect(words('CALL_UNDERWAY')).toBeUndefined();
   });
@@ -122,7 +122,7 @@ describe('removalRefusalWords, on a page in French', () => {
     const said = words('NOTHING_TO_REMOVE', {
       jobsUnread: [{ jobId: '750000000000002AAA', objectApiName: 'Case', rows: 12 }],
     });
-    expect(said).toContain("ne nomme rien qu'elle ait créé à supprimer");
+    expect(said).toContain("cette exécution n'a créé aucun enregistrement à supprimer");
     expect(said).toContain("de 12 lignes Case, n'a pas pu être relu");
   });
 

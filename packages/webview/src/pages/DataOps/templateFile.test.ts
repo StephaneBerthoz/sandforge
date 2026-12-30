@@ -68,7 +68,7 @@ describe('why a file is not a masking template', () => {
     ).toBe(
       'rules.json n’est pas un modèle de masquage que SandForge peut importer. Règle 2 (Contact.Phone) : ' +
         `${fr.dataops.templateEditor.truncateLengthMissing.replace('{{max}}', '255')} ` +
-        'Règle 4 (contact.email) : la règle 1 masque déjà ce champ, et un champ ne prend qu’une règle.',
+        'Règle 4 (contact.email) : la règle 1 masque déjà ce champ, et un champ n’accepte qu’une règle.',
     );
   });
 

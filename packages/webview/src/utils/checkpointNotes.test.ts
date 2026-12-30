@@ -181,7 +181,7 @@ describe('leftOutWords', () => {
     );
     await i18n.changeLanguage('fr');
     expect(leftOutWords(t, { ...invoice, objectApiName: 'ApprovalSubmission' })).toBe(
-      'Laissé de côté : seule Salesforce crée ses enregistrements, comme les approbations, les ' +
+      'Laissé de côté : seul Salesforce crée ses enregistrements, comme les approbations, les ' +
         'insights Einstein, les informations de nettoyage Data.com et les factures, et aucune ' +
         "autorisation ne permet à un utilisateur d'en créer un.",
     );

@@ -120,7 +120,7 @@ describe('FrozenKeptWithoutARule', () => {
     try {
       render(<FrozenKeptWithoutARule fields={['Case.Status']} />);
       expect(screen.getByTestId('frozen-kept-without-rule-clear').textContent).toContain(
-        'Effacer ceux-ci',
+        'Vider ceux-ci',
       );
     } finally {
       await i18n.changeLanguage('en');

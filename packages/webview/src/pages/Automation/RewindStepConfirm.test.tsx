@@ -501,7 +501,7 @@ describe('StepConfigPanel, a Rewind step', () => {
       }
     }
     expect(de.automation.rewindAccept.acceptUnseen).toBe(
-      'Löschungen erlauben, die Datensätze mitlöschen, deren Sichtbarkeit für den Benutzer nicht nachgewiesen ist (ohne „Alle Daten anzeigen“ und „Alle Daten ändern“)',
+      'Löschungen erlauben, die Datensätze mitlöschen, deren Sichtbarkeit für den Benutzer nicht nachgewiesen ist (ohne „Alle Daten anzeigen“ und „Alle Daten modifizieren“)',
     );
   });
 

@@ -34,7 +34,7 @@ describe('maskingStoppedWords', () => {
     expect(maskingStoppedWords({ maskingStopped: STOPPED }, t)).toBe(
       "Le masquage de DevSandbox s'est arrêté : la session avec l'org a expiré. 200 " +
         "enregistrements masqués. 1 n'avait rien à masquer. 630 gardent leurs valeurs " +
-        "d'origine (Lead 630). Reconnectez l'org depuis la page Organisations : Reprendre ne " +
+        "d'origine (Lead 630). Reconnectez l'org depuis la page Organisations : « Reprendre » ne " +
         'masque ensuite que ce qui reste.',
     );
   });
@@ -46,7 +46,7 @@ describe('maskingStoppedWords', () => {
     );
     await i18n.changeLanguage('fr');
     expect(maskingStoppedWords({ maskingStopped: { ...stopped, butForAField: 3 } }, t)).toContain(
-      "(Lead 630). 3 d'entre eux sont masqués sauf un champ.",
+      "(Lead 630). 3 d'entre eux sont masqués, à un champ près.",
     );
   });
 

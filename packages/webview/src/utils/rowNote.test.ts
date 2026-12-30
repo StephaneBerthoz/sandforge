@@ -78,7 +78,7 @@ describe('rowNoteText', () => {
       ),
     ).toBe(
       'CODE: Refused — La règle de validation No_Example de la cible a refusé la ligne sans ' +
-        "nommer de champ. Elle lit Email, que l'exécution a rendu injoignable. Aucune des autres " +
+        "nommer de champ. Elle lit ce que l'exécution a rendu injoignable : Email. Aucune des autres " +
         "formes qui ne joignent personne n'a été acceptée, et la cible exige Email.",
     );
   });

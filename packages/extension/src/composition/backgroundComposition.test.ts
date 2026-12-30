@@ -448,8 +448,8 @@ describe('production confirmation modal (localized)', () => {
     expect(check.blockedReason).toBe(
       'SandForge ne déploie des métadonnées que vers une sandbox, une scratch org ou une org ' +
         "Developer Edition, pas vers l'org de production « Acme Prod » : faites-y passer la " +
-        'modification par votre processus de mise en production, un change set ou un ' +
-        'déploiement depuis le contrôle de version.',
+        'modification par votre processus de mise en production, un ensemble de modifications (change ' +
+        'set) ou un déploiement depuis le contrôle de version.',
     );
   });
 

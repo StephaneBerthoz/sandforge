@@ -161,7 +161,7 @@ describe('emptyNotesWords', () => {
         [notice('MASKING_SET_MASKS_AGAIN', { set: 'set-1', count: 2, formatted: 2 })],
         t,
       ),
-    ).toEqual([expect.stringContaining('Le masquage en tranches set-1 est encore ouvert')]);
+    ).toEqual([expect.stringContaining('Le masquage par tranches set-1 est encore ouvert')]);
   });
 
   it("shows the extension's sentence for a code it does not know, and nothing for none", () => {
@@ -226,7 +226,8 @@ describe('emptyReasonText', () => {
 describe('hardUnreadWords', () => {
   it('says once that the permission was not read, whoever said it', async () => {
     await i18n.changeLanguage('fr');
-    const said = 'Grisé : impossible de lire si vous avez Bulk API Hard Delete (QUERY_TIMEOUT).';
+    const said =
+      "Grisé : impossible de lire si vous avez l'autorisation Bulk API Hard Delete (QUERY_TIMEOUT).";
     expect(hardUnreadWords('QUERY_TIMEOUT', t)).toBe(said);
     expect(
       hardUnreadWords(

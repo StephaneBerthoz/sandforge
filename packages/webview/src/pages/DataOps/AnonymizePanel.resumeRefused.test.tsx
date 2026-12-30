@@ -71,8 +71,8 @@ describe('AnonymizePanel, a run no resume carries on', () => {
     await i18n.changeLanguage('fr');
     const { rerender } = render(panel({ resumeRefused: REASON }));
     expect(screen.getByTestId('resume-refused').textContent).toBe(
-      "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. Son journal n'a pas " +
-        "été lu (EACCES) : on ne sait donc pas où elle s'est arrêtée. Appliquer masque de " +
+      "« Reprendre » n’est pas proposé pour la dernière exécution de ce modèle. Son journal n'a pas " +
+        "été lu (EACCES) : on ne sait donc pas où elle s'est arrêtée. « Appliquer » masque de " +
         'nouveau chaque enregistrement de ses objets.',
     );
 

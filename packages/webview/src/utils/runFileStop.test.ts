@@ -36,7 +36,7 @@ describe('runFileStopWords', () => {
 
     expect(words).toBe(
       "L'appel n'est pas parti, ni aucun après lui : le fichier de cette machine qui garde ce " +
-        "que l'exécution écrit n'a plus pris de ligne. Votre utilisateur ne peut pas y écrire " +
+        "que l'exécution écrit n'a plus accepté de ligne. Vous n'avez pas le droit d'y écrire " +
         '(EACCES). Le fichier : /r/j.ndjson',
     );
   });

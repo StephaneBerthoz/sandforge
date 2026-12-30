@@ -51,7 +51,7 @@ describe('SeedContactPointRulesNotice', () => {
     await i18n.changeLanguage('fr');
     rerender(notice({ ...RULES }));
     expect(said()).toContain('1 règle de validation de dev1 peut refuser un e-mail');
-    expect(said()).toContain('Lit Email, que le run écrit injoignable');
+    expect(said()).toContain("Lit ce que l'exécution rend injoignable (Email)");
   });
 
   it('draws nothing for a run that meets no such rule, or before anything is read', () => {

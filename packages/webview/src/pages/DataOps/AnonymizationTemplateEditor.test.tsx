@@ -387,7 +387,7 @@ describe('AnonymizationTemplateEditor', () => {
     editor({ initialRules: [rule('Contact.MailingPostalCode', 'truncate')] });
 
     expect(screen.getByTestId('template-rule-0').textContent).toContain(
-      "Tronquer a besoin du nombre de caractères qu'il conserve",
+      "« Tronquer » a besoin du nombre de caractères qu'il conserve",
     );
     expect(screen.getByText('Caractères conservés')).toBeDefined();
   });

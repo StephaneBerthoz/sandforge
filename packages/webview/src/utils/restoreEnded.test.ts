@@ -46,7 +46,7 @@ describe('restoreEndedWords', () => {
     await i18n.changeLanguage('fr');
     const said = words({ ...ENDED, written: 1, cancelled: true });
     expect(said).toContain(
-      'Vous avez arrêté la restauration de uat avant la fin : la même restauration remet le reste.',
+      'Vous avez arrêté la restauration de uat avant la fin : relancez la même restauration pour remettre le reste.',
     );
     expect(said).toContain('1 enregistrement réécrit.');
     // Its page lists nothing of it: it is not sent there.

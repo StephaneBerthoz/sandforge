@@ -1458,14 +1458,14 @@ describe('FrozenLoadTab', () => {
           .map((li) => li.textContent);
         const notInTarget = (object: string): string =>
           `${object} : absent de l'org cible, ou invisible pour l'utilisateur qui charge. ` +
-          "Déployez-le dans la cible, ou donnez à cet utilisateur la lecture sur l'objet, puis " +
+          'Déployez-le dans la cible, ou donnez à cet utilisateur le droit de lecture sur cet objet, puis ' +
           'chargez à nouveau ; ou laissez-le de côté dans la configuration (excludedObjects) et ' +
           'extrayez à nouveau.';
         expect(lines).toEqual([
           `${notInTarget('Invoice__c')} L'org cible a répondu : sObject type 'Invoice__c' is not supported.`,
           "ErrorLog__c : non créable dans l'org cible, 2 enregistrements du jeu de données non " +
-            "chargés. Donnez à l'utilisateur qui charge la création sur l'objet dans un ensemble " +
-            "d'autorisations, là où la plateforme laisse un utilisateur le créer ; sinon " +
+            "chargés. Donnez le droit de création sur cet objet, dans un ensemble d'autorisations, à " +
+            "l'utilisateur qui charge, là où la plateforme laisse un utilisateur le créer ; sinon " +
             'laissez-le de côté dans la configuration (excludedObjects) et extrayez à nouveau.',
           notInTarget('Older__c'),
         ]);

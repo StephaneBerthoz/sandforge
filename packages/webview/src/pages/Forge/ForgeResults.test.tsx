@@ -1151,7 +1151,7 @@ describe('ForgeResults', () => {
           'Seconde passe',
         ]);
         expect(screen.getByTestId('forge-errors-totals').textContent).toBe(
-          '2 objets · 3 enregistrements · 1 lien laissé vide par la seconde passe · ' +
+          '2 objets · 3 enregistrements · 1 champ de référence laissé vide par la seconde passe · ' +
             "2 parents récupérés hors du clone n'ont pas été copiés",
         );
       } finally {

@@ -92,7 +92,9 @@ describe('RewoundMark', () => {
     });
     render(<RewoundMark mark={MARK} testId="mark" />);
 
-    expect(screen.getByTestId('mark').textContent).toContain('retour arrière à « Before UAT »');
+    expect(screen.getByTestId('mark').textContent).toMatch(
+      /^Retour arrière fait le \S+ \S+ à « Before UAT »$/,
+    );
   });
 
   it('says it in a word where a line has no room', () => {

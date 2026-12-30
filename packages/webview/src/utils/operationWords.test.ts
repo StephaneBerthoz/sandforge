@@ -40,7 +40,7 @@ describe('operationText', () => {
         "à ceux qu'elle a écrasés ou supprimés (3)",
     );
     expect(operationText(i18n.t, 'Taking the checkpoint first (40%)')).toBe(
-      "Prise du point de contrôle d'abord (40 %)",
+      "Création du point de contrôle d'abord (40 %)",
     );
 
     await i18n.changeLanguage('ja');

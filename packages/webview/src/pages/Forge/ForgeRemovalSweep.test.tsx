@@ -505,7 +505,7 @@ describe('ForgeSweepListingView', () => {
       const said = (name: string) =>
         screen.getByTestId(`forge-sweep-unread-${name}`).textContent?.replace(/\s/g, ' ');
       expect(said('ContentDocumentLink')).toBe(
-        "Non examiné, ContentDocumentLink : il ne garde ni créateur ni date de création qui diraient ce que l'utilisateur de l'exécution a créé dans la fenêtre : ses enregistrements partent avec ceux auxquels ils appartiennent.",
+        "Non examiné, ContentDocumentLink : il ne garde ni créateur ni date de création qui diraient ce que l'utilisateur de l'exécution a créé dans la plage horaire de celle-ci : ses enregistrements sont supprimés avec ceux auxquels ils appartiennent.",
       );
       expect(said('Order')).toContain("l'org ne permet pas de l'interroger");
       expect(said('Quote')).toContain("l'org ne permet pas de supprimer ses enregistrements");
@@ -544,7 +544,7 @@ describe('ForgeSweepListingView', () => {
       [{ code: 'userUntold' }, "l'exécution n'a rien créé"],
       [{ code: 'severalUsers', users: 2 }, 'ont été créés par 2 utilisateurs différents'],
       [{ code: 'userUnread', said: 'QUERY_TIMEOUT' }, "l'exécution a écrit (QUERY_TIMEOUT)"],
-      [{ code: 'userGone' }, 'ni dans sa corbeille pour le dire. Rien'],
+      [{ code: 'userGone' }, 'ni dans sa corbeille pour le dire. Le balayage'],
       [{ code: 'userGone', said: 'NO_ACCESS' }, 'ni dans sa corbeille pour le dire (NO_ACCESS)'],
       [{ code: 'idsGone' }, 'étaient gardés dans son journal'],
       [{ code: 'guardBlocked', said: 'une production' }, "l'a refusé : une production"],
@@ -650,9 +650,9 @@ describe('ForgeSweepListingView', () => {
       const view = <ForgeSweepListingView listing={listing} ticks={{}} onTicksChange={vi.fn()} />;
       const named =
         'Une exécution commencée le 2026-12-29 13:21 (restauration) a été arrêtée avant ' +
-        "de dire sa fin : elle compte jusqu'au 2026-12-29 13:56, car elle a pu écrire jusque-là. " +
+        "de signaler sa fin : elle compte jusqu'au 2026-12-29 13:56, car elle a pu écrire jusque-là. " +
         'Une exécution commencée le 2026-12-29 13:50 (retour arrière) ' +
-        "n'a pas dit sa fin : elle écrit peut-être encore, et compte jusqu'au 2026-12-29 14:10 au plus. " +
+        "n'a pas signalé sa fin : elle écrit peut-être encore, et compte jusqu'au 2026-12-29 14:10 au plus. " +
         "Une exécution commencée le 2026-12-29 14:20 (annulation d'un retour arrière) a été arrêtée " +
         "en cours de route, et une autre l'a terminée le 2026-12-29 14:21 : elle compte jusqu'au " +
         '2026-12-29 14:30, car son dernier appel a pu écrire jusque-là.';

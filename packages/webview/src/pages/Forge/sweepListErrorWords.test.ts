@@ -20,9 +20,9 @@ describe('sweepListErrorWords, on a page in French', () => {
   });
 
   it.each([
-    ['NOT_KEPT', "Ce que cette exécution a créé n'est plus conservé"],
+    ['NOT_KEPT', 'SandForge ne garde plus la liste de ce que cette exécution a créé'],
     ['ORG_GONE', "n'est plus connectée : reconnectez-la"],
-    ['RUN_NOT_IN_HISTORY', 'Retirez ses enregistrements sans le balayage.'],
+    ['RUN_NOT_IN_HISTORY', 'Supprimez ses enregistrements sans le balayage.'],
     ['NOT_RECORDED', 'avant que Forge garde'],
     ['JOURNAL_GONE', 'étaient gardés dans son journal'],
     ['TIMEOUT', "l'org a mis trop de temps à répondre"],

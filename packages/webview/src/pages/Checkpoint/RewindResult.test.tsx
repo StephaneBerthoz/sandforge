@@ -1145,7 +1145,7 @@ describe('RewindResult in another language', () => {
     );
     expect(screen.getByTestId('checkpoint-result-residual-kept-Case').textContent).toContain(
       "Gardé : des enregistrements qu'il ne supprime pas en dépendent (Task et Event), et sa " +
-        'suppression les emporterait.',
+        'suppression les supprimerait aussi.',
     );
     expect(screen.getByTestId('checkpoint-result-residual-refused-Contact').textContent).toContain(
       'DELETE_FAILED: a Case still names it',
