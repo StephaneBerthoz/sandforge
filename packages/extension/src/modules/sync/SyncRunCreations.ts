@@ -2912,6 +2912,21 @@ export class SyncRunCreations {
     return removal ? asMadeAgain({ ...run, removal }) : run;
   }
 
+  /**
+   * What the runs' files are now, none of them read: the same as long as no
+   * run is added, goes on or is removed. A run's file is only ever added to.
+   *
+   * @param except - A run whose file is left out: the caller's own.
+   */
+  async stamp(except?: string): Promise<string> {
+    const own = except === undefined ? undefined : path.basename(this.runPath(except));
+    return (await this.deps.listFiles(this.dir))
+      .flatMap(({ name, size }) => (name.endsWith('.ndjson') && name !== own ? [[name, size]] : []))
+      .map((file) => file.join(' '))
+      .sort()
+      .join('\n');
+  }
+
   /** Every run kept, newest first. A file that names no run is left out. */
   async list(): Promise<SyncRunKept[]> {
     const runs: SyncRunKept[] = [];

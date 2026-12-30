@@ -461,6 +461,42 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     ]);
   });
 
+  it('knows the records a run copies while the session goes on, with those of the runs before it', async () => {
+    const { handler, transport, runs, sent, ofType } = setup({
+      targetRows: [{ Id: TARGET_LEAD, Ext__c: 'made up', Title: 'Old' }],
+    });
+    await handler.handle(start());
+    // A first record created: the session has read the runs kept so far, none.
+    const other = leadChange(8, 'CREATE', { Ext__c: 'K2', Title: 'New' });
+    other.payload.ChangeEventHeader.recordIds = [fakeId('00Q', 9)];
+    transport.send('/data/LeadChangeEvent', other);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(sent).toEqual(['upsert K2']);
+
+    // A run of the Sync page copies the lead meanwhile, its key anonymized.
+    const during = runs.recorder({
+      runId: 'sync-1',
+      configId: 'config-1',
+      configName: 'Leads',
+      sourceOrgId: 'org-source',
+      targetOrgId: 'org-target',
+    });
+    during.notAsRead?.('Lead', { anonymized: ['Ext__c'] });
+    during.note('Lead', [TARGET_LEAD]);
+    during.copies?.('Lead', [[SOURCE_LEAD, TARGET_LEAD]]);
+    await during.end({ status: 'success' });
+    transport.send(
+      '/data/LeadChangeEvent',
+      leadChange(9, 'CREATE', { Ext__c: 'K1', Title: 'New' }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(sent).toEqual(['upsert K2']);
+    expect(ofType('realtime:events-batch').at(-1)?.payload.events).toMatchObject([
+      { outcome: 'failed', error: expect.stringContaining('anonymized its Ext__c') },
+    ]);
+  });
+
   it('writes no second record of one a run that anonymizes nothing copied, its email made unreachable', async () => {
     const byEmail = LEAD_FIELDS.map((each) =>
       each.name === 'Ext__c' ? { ...each, type: 'email', length: 80 } : each,
