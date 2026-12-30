@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { runLineKeys, runOperationKeys, runOperationWords } from '@sandforge/shared';
+import { keyOfPart, NOTES_WRITTEN } from '../../test/runLineNotes.js';
 
 const SRC = path.join(__dirname, '..', '..');
 const HANDLERS = 'bridge/handlers';
 const FORGE = 'modules/forge';
 const STAGES = 'modules/forge/stages';
 const LOADER = 'modules/frozendataset/FrozenDatasetLoader.ts';
+const VERIFIER = 'modules/frozendataset/PostLoadVerifier.ts';
 const TAKE = 'modules/checkpoint/takeCheckpoint.ts';
 const REWIND = 'modules/checkpoint/rewindOrg.ts';
 const UNDO = 'modules/checkpoint/undoCheckpoint.ts';
@@ -135,6 +137,12 @@ const RUNS: readonly Line[] = [
   ],
   [
     `${HANDLERS}/CheckpointHandler.ts`,
+    "`Pipeline '${origin.pipeline}': rewinding ${",
+    "Pipeline 'Nightly': rewinding UAT to 'Before the demo'",
+    'checkpoint.pipelineRewind',
+  ],
+  [
+    `${HANDLERS}/CheckpointHandler.ts`,
     '`Taking a checkpoint of ${',
     'Taking a checkpoint of UAT',
     'checkpoint.take',
@@ -250,6 +258,12 @@ const STEPS: readonly Line[] = [
     '`Exported ${objectApiName} (${',
     'Exported Contact (831 records)',
     'dataops.step.kept',
+  ],
+  [
+    `${HANDLERS}/DataOpsHandler.ts`,
+    '`Backing up ${safeObj} ${named}`',
+    'Backing up Contact slice 2 of about 4',
+    'dataops.step.backingUpSlice',
   ],
   [
     `${HANDLERS}/DataOpsHandler.ts`,
@@ -531,6 +545,37 @@ const STEPS: readonly Line[] = [
     'frozen.phase.persist',
   ],
   [LOADER, "'Sas artifacts written'", 'Sas artifacts written', 'frozen.phase.persist'],
+  [VERIFIER, "'Measuring org state'", 'Measuring org state', 'frozen.phase.verify'],
+  ...(
+    [
+      ["'passed'", 'passed', 'verified'],
+      ["'not fully checked'", 'not fully checked', 'notFullyVerified'],
+      ["'partial'", 'partial', 'verifiedInPart'],
+      ["'failed'", 'failed', 'notVerified'],
+      ["'unstable'", 'unstable', 'verifiedUnstable'],
+    ] as const
+  ).map(([written, verdict, key]): Line => [
+    VERIFIER,
+    written,
+    `Post-load verification: ${verdict} (2 measurement(s))`,
+    `frozen.step.${key}`,
+  ]),
+  [
+    'modules/frozendataset/datasetSince.ts',
+    "'The dataset was extracted again since this load: the load is verified by its counting ' +",
+    'The dataset was extracted again since this load: the load is verified by its counting contract ' +
+      "alone, its presence keys and person accounts are not checked, and the new dataset's manifest " +
+      'is left as it is. Load the new dataset to verify it.',
+    'frozen.step.extractedSince',
+  ],
+  [
+    'modules/frozendataset/datasetSince.ts',
+    "'The dataset this load wrote is no longer in its folder — an extraction started there ' +",
+    'The dataset this load wrote is no longer in its folder — an extraction started there since did ' +
+      'not end, or the dataset was moved: the load is verified by its counting contract alone, and ' +
+      'its presence keys and person accounts are not checked.',
+    'frozen.step.datasetGone',
+  ],
   ...(
     [
       ['completed', 'loaded'],
@@ -851,6 +896,7 @@ const PLATFORM = 'core/common/platformRecords.ts';
 const PLATFORM_NOTES = `${STAGES}/platformNotes.ts`;
 const LOCKS = `${STAGES}/lockedSends.ts`;
 const REFUSERS = `${STAGES}/BatchWriter.ts`;
+const UNIQUES = `${FORGE}/uniquePersonalFields.ts`;
 const CLEANUP = `${HANDLERS}/DataOpsCleanupHandler.ts`;
 
 /** Where a part of a line is written, the words of it the source holds, a line that says it, and its keys. */
@@ -862,6 +908,181 @@ const heldBack = (why: string): string => `Held back Task, nothing written, 4 fa
 
 /** What a line says after its first words. */
 const PARTS: readonly Said[] = [
+  // What the rows of a clone go without, are read again for, or are linked to.
+  [
+    CLONE,
+    "'the standard price of its product, which it may not go without, changed since the sample'",
+    'Completed PricebookEntry: 4 succeeded, 0 failed, 2 left aside: the standard price of its ' +
+      'product, which it may not go without, changed since the sample',
+    ['succeeded', 'failed', 'leftAside', 'asideStandardPrice'],
+  ],
+  [
+    CLONE,
+    '`under the ${parent} records read after it`',
+    'dry-run Product2: 3 more record(s) would be inserted, under the PricebookEntry records read ' +
+      'after it',
+    ['toInsert', 'underReadAfter'],
+  ],
+  [
+    CLONE,
+    '`which the ${objectApiName} records read after it cannot be written without`',
+    'dry-run Product2: 3 more record(s) would be inserted, which the Quote records read after it ' +
+      'cannot be written without',
+    ['toInsert', 'neededReadAfter'],
+  ],
+  [
+    CLONE,
+    "'named by records read after the catalog'",
+    'dry-run Product2: 1 more record(s) would be inserted, named by records read after the catalog',
+    ['toInsert', 'namedAfterCatalog'],
+  ],
+  [
+    CLONE,
+    "'named by its own records read before them'",
+    'dry-run Product2: 1 more record(s) would be inserted, named by its own records read before them',
+    ['toInsert', 'namedByItsOwn'],
+  ],
+  [
+    CLONE,
+    "'for what the catalog read again brought'",
+    'dry-run Product2: 1 more record(s) would be inserted, for what the catalog read again brought',
+    ['toInsert', 'broughtByCatalog'],
+  ],
+  [
+    CLONE,
+    'which the platform fills (the owner with the user the run writes as): ${fields}`',
+    'Completed Case: 4 succeeded, 0 failed, written without a lookup naming a record the target ' +
+      'does not hold, which the platform fills (the owner with the user the run writes as): ' +
+      'OwnerId on 3, Reviewer__c on 1',
+    ['succeeded', 'failed', 'withoutLookupFilled', 'fieldOnRows', 'fieldOnRows'],
+  ],
+  [
+    CLONE,
+    '`, written without ${fields}: the target holds no record of these ids, outside the run`',
+    'Completed Case: 4 succeeded, 0 failed, written without WhatId on 3, Ref__c on 1: the target ' +
+      'holds no record of these ids, outside the run',
+    ['succeeded', 'failed', 'withoutLookup', 'fieldOnRows', 'idsNotHeld'],
+  ],
+  [
+    CLONE,
+    '`, written without ${fields}: the record it names is held back by the run`',
+    'Completed Task: 4 succeeded, 0 failed, written without WhatId on 162: the record it names is ' +
+      'held back by the run',
+    ['succeeded', 'failed', 'withoutLookup', 'namesHeldBack'],
+  ],
+  [
+    CLONE,
+    'the target holds their owner inactive`',
+    'Completed Case: 4 succeeded, 0 failed, written with the user the run writes as for owner on ' +
+      '2: the target holds their owner inactive',
+    ['succeeded', 'failed', 'withRunUser'],
+  ],
+  [
+    CLONE,
+    "`${count} linked without the source's ${field}: the target's record keeps its own`",
+    "Completed OpportunityTeamMember: 0 succeeded, 0 failed, 3 linked without the source's " +
+      "TeamMemberRole: the target's record keeps its own",
+    ['succeeded', 'failed', 'linkedKeepsOwn'],
+  ],
+  [
+    CLONE,
+    '`${count} linked whose ${field} was not read: the platform writes the record with the ` +',
+    'Simulated OpportunitySplit: 0 would be inserted, 3 linked whose SplitNote was not read: the ' +
+      'platform writes the record with the opportunity, which a dry run does not write',
+    ['toInsert', 'linkedUnread'],
+  ],
+  [
+    CLONE,
+    "'amount as read, not converted',",
+    'Completed PricebookEntry: 4 succeeded, 0 failed, 3 GBP → USD, 1 EUR → USD: no price in the ' +
+      'currency written in the source for the same product and price book, written in it at its ' +
+      'amount as read, not converted',
+    ['succeeded', 'failed', 'pricesAsRead'],
+  ],
+  [
+    CLONE,
+    "`prices written in the target's one currency, which it did not say: ${counted(unread)}, at ` +",
+    "Completed PricebookEntry: 4 succeeded, 0 failed, prices written in the target's one currency, " +
+      'which it did not say: 3 GBP, 1 EUR, at their amount as read, not converted',
+    ['succeeded', 'failed', 'pricesOneCurrency'],
+  ],
+  [
+    `${STAGES}/simulatedPrices.ts`,
+    'the prices the target holds already could not be read ` +',
+    'dry-run PricebookEntry: the prices the target holds already could not be read (QUERY_TIMEOUT: ' +
+      'too long), so one of them is counted among the records to insert, where the run links it',
+    ['pricesHeldUnread'],
+  ],
+  [
+    `${STAGES}/simulatedPrices.ts`,
+    '${linked.size} fewer would be inserted, linked to the ` +',
+    'dry-run PricebookEntry: 2 fewer would be inserted, linked to the prices the target holds of ' +
+      'the same products in the same price book, which keep their amount',
+    ['pricesLinked'],
+  ],
+  [
+    `${STAGES}/simulatedPrices.ts`,
+    "`same price book, which keep${one ? 's its' : ' their'} amount`",
+    'dry-run PricebookEntry: 1 fewer would be inserted, linked to the price the target holds of ' +
+      'the same product in the same price book, which keeps its amount',
+    ['pricesLinked'],
+  ],
+  [
+    UNIQUES,
+    '`the value the run wrote in ${fields}, anonymized or cut`',
+    'dry-run Contact: 2 would be refused, the value the run wrote in Email__c, Ref__c, anonymized ' +
+      'or cut, meeting one the target would hold in a field it keeps unique: a row is linked to ' +
+      'the record holding its value only by a field written as read',
+    ['refusedAsUnique'],
+  ],
+  [
+    UNIQUES,
+    '`the contact point the run drew in ${fields}`',
+    'dry-run Contact: 1 would be refused, the contact point the run drew in Email__c, meeting one ' +
+      'the target would hold in a field it keeps unique: a row is linked to the record holding its ' +
+      'value only by a field written as read',
+    ['drawnAsUnique'],
+  ],
+  [
+    UNIQUES,
+    '`the phone number kept for fiction in ${fields}, written as read`',
+    'dry-run Contact: 1 would be refused, the phone number kept for fiction in Phone__c, written ' +
+      'as read, meeting one the target would hold in a field it keeps unique: the run replaces the ' +
+      'names, so nothing tells whether the record holding it is the same person’s',
+    ['fictionalAsUnique'],
+  ],
+
+  // What a frozen load says of the contacts, the roles and the verdict of a load.
+  [
+    LOADER,
+    '`${linked} linked to the contact the platform wrote with ` +',
+    'Contact: 5 inserted, 2 reused, 0 duplicates skipped, 0 failed, 2 linked to the contact the ' +
+      'platform wrote with their person account, 1 sent as a contact of its own: the target holds ' +
+      "its account as a business account, 3 not written: a person account's contact goes in with " +
+      'its account',
+    ['contactsLinked', 'contactsOfTheirOwn', 'contactsNotWritten'],
+  ],
+  ...(
+    [
+      ["'the load was cancelled before the update'", ['rolesLeft', 'cancelledBeforeUpdate']],
+      ["'no answer came for it'", ['rolesLeft', 'noAnswer']],
+      ["outcome.errors.join('; ') || 'refused'", ['rolesLeftRefused']],
+    ] as const
+  ).map(([written, parts]): Said => [
+    LOADER,
+    written,
+    'OpportunityContactRole: 0 inserted, 3 reused, 0 duplicates skipped, 0 failed, 3 written by ' +
+      'the platform with their opportunity, for its contact, 2 of them left as it wrote them, ' +
+      `without the fields of the source's role: ${written.replace(/^.*\|\| /, '').replaceAll("'", '')}`,
+    ['withRole', ...parts],
+  ]),
+  [
+    VERIFIER,
+    '`; the verdict could not be written into the manifest: ${verdict.manifestNotWritten}`',
+    'Post-load verification: passed (2 measurement(s)); the verdict could not be written into the ' +
+      'manifest: EACCES: permission denied',
+    ['verdictNotKept'],
+  ],
   [
     CLONE,
     '`${carry.succeeded} succeeded`',
@@ -1028,6 +1249,26 @@ const PARTS: readonly Said[] = [
     '`; cancelled with ${',
     'Pass 2 (cycle FK update): 3/4 resolved; cancelled with 1 not sent',
     ['cancelledNotSent'],
+  ],
+  [
+    `${STAGES}/CycleFkPatcher.ts`,
+    "'1 lookup set to another record since, left as it is'",
+    'Pass 2 (cycle FK update): 3/4 resolved; 1 lookup set to another record since, left as it is',
+    ['lookupsSetSince'],
+  ],
+  [
+    `${STAGES}/CycleFkPatcher.ts`,
+    'lookups set to another record since, left as they are`',
+    'Pass 2 (cycle FK update): 3/6 resolved; 2 lookups set to another record since, left as ' +
+      'they are; cancelled with 1 not sent',
+    ['lookupsSetSince', 'cancelledNotSent'],
+  ],
+  [
+    `${STAGES}/StatusRestorer.ts`,
+    '`; ${String(count)} given another status since, left as ${',
+    'Restored the status of 2/3 Order records written as drafts; 1 given another status since, ' +
+      'left as it is',
+    ['statusSetSince'],
   ],
   [
     CLONE,
@@ -1473,6 +1714,7 @@ describe('what the runs of the modules and their steps say', () => {
   it('leave the panel no wording that nothing writes any more', () => {
     const said = new Set([
       ...LINES.map(([, , , key]) => `monitor.liveOps.${key}`),
+      ...NOTES_WRITTEN.flatMap(([, parts]) => parts.map(keyOfPart)),
       ...PARTS.flatMap(([, , , parts]) => parts.map((part) => `monitor.liveOps.part.${part}`)),
     ]);
     expect([...said].sort()).toEqual([...runLineKeys()].sort());

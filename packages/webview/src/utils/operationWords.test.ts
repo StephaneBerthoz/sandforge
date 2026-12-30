@@ -137,6 +137,22 @@ describe('operationText', () => {
         expect(said).not.toMatch(/succeeded|failed|not sent|held back|cancelled|resolved/);
       });
 
+      it.each([
+        'Completed CaseTeamMember: 3 succeeded, 2 failed, 2 of them held back, naming a user the ' +
+          'target has nobody for (--owners same finds one of the same username, --owner-map ' +
+          'gives another)',
+        'Completed Order__c: 3 succeeded, 0 failed, picklist values not written as read: Status__c ' +
+          'on 1 row: "Old" not allowed for record type Retail, replaced by "New", the default of ' +
+          'record type Retail',
+        "Completed Event: 4 succeeded, 0 failed, 1 copy in an invitee's calendar left out: the " +
+          'platform makes one for each user invited in the target',
+      ])('says to its end, leaving no word of English, "%s"', (line) => {
+        const said = operationText(i18n.t, line).replace(/--owners same|--owner-map/g, '');
+        expect(said).not.toMatch(
+          /\b(of|the|them|held|naming|values|written|replaced|default|copy|platform|invited)\b/,
+        );
+      });
+
       it('says why an object was skipped, each reason in its own words', () => {
         const reasons = [
           '(parent failed)',

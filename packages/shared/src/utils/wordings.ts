@@ -93,11 +93,13 @@ const ONE_NAME: ReadonlySet<string> = new Set(['org', 'user']);
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** What holds the Id of one Bulk API job, and no other word. */
-const JOB_ID = 'job';
-
 /** What holds a date and its hour, as a machine writes them. */
 const INSTANT = 'until';
+
+/** One or several of what a pattern holds, set apart by commas. */
+function several(one: string): string {
+  return `${one}(?:, ${one})*`;
+}
 
 const AN_ID = '(?:[a-z0-9]{15}|[a-z0-9]{18})';
 
@@ -107,26 +109,46 @@ const SHAPED: Readonly<Record<string, string>> = {
   flags: '[^()]+',
   /** A name given in quotes, which holds none. */
   quoted: '[^"]+',
+  /** A value given in quotes, which may be blank, and several of them with their quotes. */
+  quotedValue: '[^"]*',
+  quotedValues: several('"[^"]*"'),
   /** A field with its object before it, as in `Contact.AccountId`. */
   lookup: '\\w+\\.\\w+',
   /** The id of one record, and of several, set apart by commas. */
   recordId: AN_ID,
-  recordIds: `${AN_ID}(?:, ${AN_ID})*`,
+  recordIds: several(AN_ID),
   /** A whole address, which holds no space. */
   url: '[^\\s,]+',
   /** An instant to the minute, as in `2026-12-14 22:15 UTC`, or a day alone. */
   date: '\\d{4}-\\d\\d-\\d\\d(?: \\d\\d:\\d\\d UTC)?',
   /** The status of an HTTP answer, with its standard words. */
   httpStatus: 'HTTP \\d{3}(?: [a-z ]+)?',
+  /** Objects with how many records of each, as in `Case (3), Task (1)`. */
+  counted: several('\\w+ \\(\\d+\\)'),
+  /** Prices by the currencies they go from and to, as in `4 GBP → USD`, or by their own, as in `2 EUR`. */
+  pairs: several('\\d+ \\w+ → \\w+'),
+  prices: several('\\d+ \\w+'),
+  /** A record type by its API name, its label after it. */
+  typeName: '\\w+(?: \\([^)]*\\))?',
 };
+
+/** What holds one word: the Id of a Bulk API job, an API name, the code of a currency. */
+const ONE_WORD: ReadonlySet<string> = new Set([
+  API_NAME,
+  'job',
+  'parentName',
+  'dated',
+  'currency',
+  'into',
+]);
 
 /** What one name of a wording may hold, as a pattern. */
 function heldPattern(name: string, bracketed: boolean): string {
   if (bracketed) return '(?: \\(.+?\\))?';
   if (NUMBERS.has(name)) return '\\d+(?:,\\d{3})*';
   if (ONE_NAME.has(name)) return '(?:(?![.:;](?:\\s|$)).)+?';
-  if (name === API_NAME || name === JOB_ID) return '\\w+';
-  if (API_NAMES.has(name)) return '\\w+(?:, \\w+)*';
+  if (ONE_WORD.has(name)) return '\\w+';
+  if (API_NAMES.has(name)) return several('\\w+');
   if (name === INSTANT) return '\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z';
   return SHAPED[name] ?? (FREE_TEXT.has(name) ? '.+?' : '[^;]+?');
 }
@@ -291,6 +313,22 @@ export interface LineParts {
   asWritten?: string;
 }
 
+/** What sets a note that opens on its count apart from an org's own words before it. */
+const BEFORE_A_COUNT = /[,;] (?=\d)/g;
+
+/**
+ * Where the target's own words end in what follows them: they hold commas and
+ * brackets as a line does, and stop at the first note a wording recognizes, or
+ * with the line.
+ */
+function endOfTheirWords(text: string, wordings: readonly Wording[]): number {
+  for (const { index } of text.matchAll(BEFORE_A_COUNT)) {
+    const next = text.slice(index + 2);
+    if (readersOf(wordings, {}, NEXT).some(({ opening }) => opening.test(next))) return index;
+  }
+  return text.length;
+}
+
 /** The end of a line as it was written, without what set it apart from the part before it. */
 function asItWasWritten(text: string): string {
   const bare = text.replace(/^[\s,;:.—]+/, '').trim();
@@ -317,8 +355,14 @@ export function partsIn(text: string, wordings: readonly Wording[]): LineParts {
       const match = reader.opening.exec(next);
       if (!match) continue;
       const { rest, ...params } = match.groups ?? {};
-      parts.push(...reader.wording.keys.map((key) => ({ key, params })));
       after = rest;
+      if (reader.wording.said.endsWith('{{refusal}}')) {
+        const theirs = `${params['refusal']}${rest}`;
+        const end = endOfTheirWords(theirs, wordings);
+        params['refusal'] = theirs.slice(0, end);
+        after = theirs.slice(end);
+      }
+      parts.push(...reader.wording.keys.map((key) => ({ key, params })));
       break;
     }
     if (after === undefined) return { parts, asWritten: asItWasWritten(left) };

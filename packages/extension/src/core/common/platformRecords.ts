@@ -505,7 +505,7 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
   if (why.untied === 'address') {
     const emails = count === 1 ? 'that email' : 'those emails';
     return (
-      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} not written: ${its} email in the target ` +
+      `${count} ${several(count, why.rows)} not written: ${its} email in the target ` +
       `does not hold ${its} address, and Salesforce takes no new one on an email already saved — ` +
       "the address was left out of the run or of the dataset, the run's user may not read or " +
       `write it, or the target held ${emails} before; put that right, delete ${emails} from the ` +
@@ -523,7 +523,7 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
         ? ' — extract the dataset again, with rules that keep EmailMessageRelation.RelationType'
         : '';
     return (
-      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} tied to nobody: ${missing}, ` +
+      `${count} ${several(count, why.rows)} tied to nobody: ${missing}, ` +
       `and the platform writes ${them}${from}${again}`
     );
   }

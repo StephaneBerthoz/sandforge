@@ -7,7 +7,8 @@
  * here with it: `runWords.test.ts`, in the extension, reads both.
  */
 
-import { runLinePartKeys, runLineParts } from './run-line-parts.js';
+import { PRICES_SWAPPED } from './run-line-notes.js';
+import { runLinePartKeys, runLineParts, runLinePartWordings } from './run-line-parts.js';
 import {
   countOf,
   NUMBERS,
@@ -64,6 +65,10 @@ const RUNS: readonly Wording[] = [
     'monitor.liveOps.checkpoint.pipeline',
     "Pipeline '{{pipeline}}': taking a checkpoint of {{label}}",
   ),
+  wording(
+    'monitor.liveOps.checkpoint.pipelineRewind',
+    "Pipeline '{{pipeline}}': rewinding {{label}} to '{{name}}'",
+  ),
   wording('monitor.liveOps.checkpoint.take', 'Taking a checkpoint of {{label}}'),
   wording('monitor.liveOps.checkpoint.undo', "Undoing the rewind of {{label}} to '{{name}}'"),
   wording('monitor.liveOps.checkpoint.rewind', "Rewinding {{label}} to '{{name}}'"),
@@ -93,6 +98,10 @@ const STEPS: readonly Wording[] = [
   // A backup's, a restore's and a masking's.
   wording('monitor.liveOps.dataops.step.read', 'Reading {{apiName}} ({{done}} of {{of}} records)'),
   wording('monitor.liveOps.dataops.step.kept', 'Exported {{apiName}} ({{done}} records)'),
+  wording(
+    'monitor.liveOps.dataops.step.backingUpSlice',
+    'Backing up {{apiName}} slice {{at}} of about {{number}}',
+  ),
   wording(
     'monitor.liveOps.dataops.step.keptSlice',
     'Backed up {{apiName}} slice {{at}} ({{done}} records)',
@@ -183,6 +192,31 @@ const STEPS: readonly Wording[] = [
   wording('monitor.liveOps.frozen.step.loadedWithErrors', 'Load completed-with-errors'),
   wording('monitor.liveOps.frozen.step.loadedInPart', 'Load partial'),
   wording('monitor.liveOps.frozen.step.notLoaded', 'Load [failed|failure]'),
+  // The check of a load by its counting contract, twice the same.
+  wording('monitor.liveOps.frozen.phase.verify', 'Measuring org state'),
+  ...(
+    [
+      ['monitor.liveOps.frozen.step.verified', 'passed'],
+      ['monitor.liveOps.frozen.step.notFullyVerified', 'not fully checked'],
+      ['monitor.liveOps.frozen.step.verifiedInPart', 'partial'],
+      ['monitor.liveOps.frozen.step.notVerified', 'failed'],
+      ['monitor.liveOps.frozen.step.verifiedUnstable', 'unstable'],
+    ] as const
+  ).flatMap(([key, verdict]) =>
+    opening(key, `Post-load verification: ${verdict} ({{number}} measurement(s))`),
+  ),
+  wording(
+    'monitor.liveOps.frozen.step.extractedSince',
+    'The dataset was extracted again since this load: the load is verified by its counting ' +
+      'contract alone, its presence keys and person accounts are not checked, and the new ' +
+      "dataset's manifest is left as it is. Load the new dataset to verify it.",
+  ),
+  wording(
+    'monitor.liveOps.frozen.step.datasetGone',
+    'The dataset this load wrote is no longer in its folder — an extraction started there since ' +
+      'did not end, or the dataset was moved: the load is verified by its counting contract ' +
+      'alone, and its presence keys and person accounts are not checked.',
+  ),
 
   // A checkpoint's, as it is taken, rewound to and undone.
   wording(
@@ -309,32 +343,7 @@ const STEPS: readonly Wording[] = [
     'monitor.liveOps.forge.step.prices.added',
     'Added {{done}} standard price book [entry|entries] the custom prices depend on',
   ),
-  wording(
-    'monitor.liveOps.forge.step.prices.replaced',
-    '{{pairs}}: price(s) in a currency the target does not hold active replaced by the ' +
-      "source's own price in the currency written, for the same product and price book",
-  ),
-  wording(
-    'monitor.liveOps.forge.step.prices.converted',
-    '{{pairs}}: no price in the currency written in the source for the same product and price ' +
-      "book, written in it at the amount converted at the source's rates",
-  ),
-  wording(
-    'monitor.liveOps.forge.step.prices.replacedForLines',
-    "{{pairs}}: price(s) replaced by the source's own price in the currency of the record their " +
-      'lines belong to, for the same product and price book',
-  ),
-  wording(
-    'monitor.liveOps.forge.step.prices.convertedForLines',
-    '{{pairs}}: no price in the currency of the record their lines belong to in the source for ' +
-      'the same product and price book, written in it at its amount converted',
-  ),
-  wording(
-    'monitor.liveOps.forge.step.prices.leftForLines',
-    '{{pairs}}: no price in the currency of the record their lines belong to in the source for ' +
-      'the same product and price book, and the price goes in another currency for other lines: ' +
-      'the target refuses the lines of a record in it',
-  ),
+  ...PRICES_SWAPPED,
   wording(
     'monitor.liveOps.forge.step.drafts',
     'Set {{done}} {{parent}} [record|records] back to {{status}} to write {{apiName}} under ' +
@@ -343,6 +352,10 @@ const STEPS: readonly Wording[] = [
   wording(
     'monitor.liveOps.forge.step.statuses',
     'Restored the status of {{done}}/{{of}} {{apiName}} records written as drafts',
+  ),
+  wording(
+    'monitor.liveOps.forge.step.statuses',
+    'Restored the status of {{done}}/{{of}} {{apiName}} records written as drafts; {{why}}',
   ),
   wording(
     'monitor.liveOps.forge.step.published',
@@ -466,5 +479,10 @@ export function runOperationKeys(): string[] {
 
 /** Those, and the keys of the parts of a line. */
 export function runLineKeys(): string[] {
-  return [...runOperationKeys(), ...runLinePartKeys()];
+  return [...new Set([...runOperationKeys(), ...runLinePartKeys()])];
+}
+
+/** The words a run, its steps and the parts of a line are recognized by: see {@link runLinePartWordings}. */
+export function runLineWordings(): string[] {
+  return [...OPERATIONS.map(({ said }) => said), ...runLinePartWordings()];
 }

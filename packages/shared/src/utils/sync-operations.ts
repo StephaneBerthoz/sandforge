@@ -68,3 +68,8 @@ export function syncOperationWords(text: string): SyncNoteWords | undefined {
 export function syncOperationKeys(): string[] {
   return OPERATIONS.flatMap(({ keys }) => keys).sort();
 }
+
+/** The words a Sync and its steps are recognized by, for the test that holds the lines written to them. */
+export function syncOperationWordings(): string[] {
+  return OPERATIONS.map(({ said }) => said);
+}

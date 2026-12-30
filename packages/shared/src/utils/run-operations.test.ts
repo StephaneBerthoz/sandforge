@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { runLineKeys, runOperationKeys, runOperationWords } from './run-operations.js';
+import {
+  runLineKeys,
+  runLineWordings,
+  runOperationKeys,
+  runOperationWords,
+} from './run-operations.js';
 
 const LIVE = 'monitor.liveOps';
 
@@ -103,5 +108,17 @@ describe('runLineKeys', () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toEqual(expect.arrayContaining(runOperationKeys()));
     expect(keys).toContain(`${LIVE}.part.notSent`);
+  });
+});
+
+describe('runLineWordings', () => {
+  it('gives the words of a line, of a step and of the notes after them, in English', () => {
+    expect(runLineWordings()).toEqual(
+      expect.arrayContaining([
+        'Copying files: {{done}} of {{of}} copied so far',
+        '{{number}} succeeded',
+        '{{number}} left aside',
+      ]),
+    );
   });
 });

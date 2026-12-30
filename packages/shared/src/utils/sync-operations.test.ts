@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { syncOperationKeys, syncOperationWords } from './sync-operations.js';
+import { syncOperationKeys, syncOperationWordings, syncOperationWords } from './sync-operations.js';
 
 const LIVE = 'monitor.liveOps.sync';
 
@@ -52,5 +52,11 @@ describe('syncOperationKeys', () => {
     const keys = syncOperationKeys();
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain(`${LIVE}.checkpoint`);
+  });
+});
+
+describe('syncOperationWordings', () => {
+  it('gives the words a sync says itself by, in English', () => {
+    expect(syncOperationWordings()).toContain('Sync {{count}} object(s)');
   });
 });

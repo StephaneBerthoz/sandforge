@@ -9,6 +9,7 @@
  * the run wrote it, with what follows it.
  */
 
+import { LINE_NOTES } from './run-line-notes.js';
 import { partsIn, wording, type LineParts, type Wording } from './wordings.js';
 
 /** The rules of the target a field of a row may be refused by. */
@@ -45,6 +46,7 @@ function refusers(): Wording[] {
 }
 
 const PARTS: readonly Wording[] = [
+  ...LINE_NOTES,
   // What a write came to.
   wording('monitor.liveOps.part.succeeded', '{{number}} succeeded'),
   wording(
@@ -112,7 +114,7 @@ const PARTS: readonly Wording[] = [
   ),
   wording(
     'monitor.liveOps.part.othersLeft',
-    'the others left as the target holds them ({{refusal}})',
+    'the others left as [the target holds them|they are] ({{refusal}})',
   ),
   wording(
     'monitor.liveOps.part.keepsOwn',
@@ -368,11 +370,6 @@ const PARTS: readonly Wording[] = [
     '{{number}} record(s) left in place of a load recorded before loads kept what they created: ' +
       'it may have linked them',
   ),
-  wording('monitor.liveOps.part.keptByPlatform', 'kept, the platform does not delete them'),
-  wording(
-    'monitor.liveOps.part.keptUnderDeactivated',
-    'kept, as records of an object it deactivates hang from them',
-  ),
   wording(
     'monitor.liveOps.part.sharedKey',
     '{{apiName}}: {{number}} records share an identity key the target holds fewer records of: ' +
@@ -388,6 +385,11 @@ const PARTS: readonly Wording[] = [
  */
 export function runLineParts(text: string): LineParts {
   return partsIn(text, PARTS);
+}
+
+/** The words each part of a line is recognized by, for the test that holds the lines written to them. */
+export function runLinePartWordings(): string[] {
+  return PARTS.map(({ said }) => said);
 }
 
 /** The keys the panel must hold words under for the parts of a line. */

@@ -118,6 +118,56 @@ describe('partsIn', () => {
     expect(partsIn('(left out of this run: Name is gone)', PARTS).asWritten).toBe('Name is gone');
   });
 
+  it('tells a list from the words after it by its form, a comma between two of its items or not', () => {
+    const notes = [
+      wording('counted', 'kept as in the target: {{counted}}'),
+      wording('converted', 'converted {{pairs}}'),
+      wording('replaced', '{{apiName}} {{quotedValues}} sent as "{{quotedValue}}"'),
+      wording('typed', 'written under {{typeName}}'),
+      ...PARTS,
+    ];
+    const told = (line: string) => partsIn(line, notes);
+    expect(
+      told(
+        'kept as in the target: Case (3), Task (1), converted 4 GBP → USD, 1 JPY → USD, 2 failed',
+      ),
+    ).toEqual({
+      parts: [
+        { key: 'counted', params: { counted: 'Case (3), Task (1)' } },
+        { key: 'converted', params: { pairs: '4 GBP → USD, 1 JPY → USD' } },
+        { key: 'failed', params: { number: '2' } },
+      ],
+    });
+    expect(
+      told('Rating "Hot, very", "Warm" sent as "", written under Partner (Partner, EU), 1 failed')
+        .parts,
+    ).toEqual([
+      {
+        key: 'replaced',
+        params: { apiName: 'Rating', quotedValues: '"Hot, very", "Warm"', quotedValue: '' },
+      },
+      { key: 'typed', params: { typeName: 'Partner (Partner, EU)' } },
+      { key: 'failed', params: { number: '1' } },
+    ]);
+  });
+
+  it('gives a note the words of the org to their end, up to the next note that opens on a count', () => {
+    const notes = [wording('unread', 'the {{apiName}} records not read: {{refusal}}'), ...PARTS];
+    const told = (line: string) => partsIn(line, notes);
+    expect(told('the Case records not read: timed out, 2 tries; retry later, 3 failed')).toEqual({
+      parts: [
+        { key: 'unread', params: { apiName: 'Case', refusal: 'timed out, 2 tries; retry later' } },
+        { key: 'failed', params: { number: '3' } },
+      ],
+    });
+    expect(told('the Case records not read: no answer after 2 tries, at all').parts).toEqual([
+      {
+        key: 'unread',
+        params: { apiName: 'Case', refusal: 'no answer after 2 tries, at all' },
+      },
+    ]);
+  });
+
   it('knows no part in words that only begin as one', () => {
     expect(partsIn('3 failed on Account', PARTS)).toEqual({
       parts: [],

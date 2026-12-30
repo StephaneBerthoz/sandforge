@@ -600,6 +600,7 @@ export { syncNoteKeys, syncNoteWords } from './utils/sync-notes.js';
 export { stepPieces, stepWordings, stepWordKeys } from './utils/pipeline-step-words.js';
 export {
   runLineKeys,
+  runLineWordings,
   runOperationKeys,
   runOperationWords,
   type RunOperationPart,
@@ -610,7 +611,11 @@ export {
   runReactionReasonWords,
   type RunReactionReasonWords,
 } from './utils/run-reaction-reasons.js';
-export { syncOperationKeys, syncOperationWords } from './utils/sync-operations.js';
+export {
+  syncOperationKeys,
+  syncOperationWordings,
+  syncOperationWords,
+} from './utils/sync-operations.js';
 export { linkedPastCopies } from './utils/sync-linked-copies.js';
 export {
   backupShortWords,
