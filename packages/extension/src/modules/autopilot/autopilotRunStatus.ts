@@ -92,9 +92,7 @@ export function recordsOfRun(
 ): number {
   const wentThrough = result.totalSuccess + result.totalFailure + result.totalSkipped;
   const cut =
-    result.stopped === true ||
-    result.fatalError !== undefined ||
-    result.totalNotSent !== undefined;
+    result.stopped === true || result.fatalError !== undefined || result.totalNotSent !== undefined;
   return cut ? wentThrough + (result.totalLinked ?? 0) + (result.totalNotSent ?? 0) : wentThrough;
 }
 
