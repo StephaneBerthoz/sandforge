@@ -498,6 +498,17 @@ describe('translateError in Forge', () => {
     expect(result?.vars?.sourceRefId).toBe('003ABC123');
   });
 
+  it('explains a lookup left empty at a record the run says it did not write, its object known or not', () => {
+    for (const named of ['Contact', 'record']) {
+      const result = forge(
+        `Lookup 'WhoId' left empty: the ${named} it points at (source 003ABC123) was not written by this run.`,
+      );
+      expect(result?.code).toBe('CYCLE_FK_UNRESOLVED');
+      expect(result?.explanationKey).toBe('errors.cycleFkUnresolved.explanation');
+      expect(result?.vars).toEqual({ fieldName: 'WhoId', sourceRefId: '003ABC123' });
+    }
+  });
+
   it('explains an object the run held back over a record type the running user cannot use', () => {
     const result = forge(
       'RECORD_TYPE_UNAVAILABLE: 2 Case records use record type Partner_Case (Partner Case), ' +

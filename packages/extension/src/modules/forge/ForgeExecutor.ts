@@ -7113,8 +7113,11 @@ export class ForgeExecutor {
     // at a record outside the clone are said, never owed: see
     // `sayLookupsOutsideTheClone`.
     state.pendingFkUpdates.push(...this.owedNowWritten(state));
-    await state.secondPass?.end(state, onProgress, (owed) =>
-      this.keepLookupsInTheClone(state, owed, new Map()),
+    await state.secondPass?.end(
+      state,
+      onProgress,
+      (owed) => this.keepLookupsInTheClone(state, owed, new Map()),
+      this.toldOfRefusedLookups(state).leftOut,
     );
     const pass2Error = state.secondPassInStore
       ? await this.secondPassFromTheJournal(state)
@@ -17981,17 +17984,22 @@ export class ForgeExecutor {
    * those a lookup filter left empty, and the account of a contact, whose
    * relations not written yet are held back. Of those it neither took nor
    * refused, what the journal keeps (`ForgeRunStore.leftOwed`), and what the
-   * target holds of those a Bulk API job was lost with.
+   * target holds of those a Bulk API job was lost with. And why the record a
+   * lookup left empty names was not written.
    */
   private toldOfRefusedLookups(
     state: ExecutionState,
-  ): Pick<CycleFkPatchInput, 'onRefusedByFilter' | 'onRefused' | 'onLeftOwed' | 'lookAt'> {
+  ): Pick<
+    CycleFkPatchInput,
+    'onRefusedByFilter' | 'onRefused' | 'onLeftOwed' | 'lookAt' | 'leftOut'
+  > {
     const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
     return {
       onLeftOwed: leftOwedIn(state.store),
       lookAt: lostUpdatesIn(org, state.errors),
       onRefusedByFilter: (...lookup) => this.noteLeftEmptyByFilter(state, ...lookup),
       onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
+      leftOut: (owed) => state.notWritten.leftEmptyAt(owed, this.objectPointedAt(state, owed)),
     };
   }
 

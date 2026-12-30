@@ -12455,9 +12455,10 @@ describe('ForgeExecutor', () => {
 
       const pass2 = summary.errors.find((e) => e.objectApiName === '__pass2__');
       expect(pass2?.failedCount).toBe(1);
-      expect(pass2?.samples[0].messages[0]).toContain(
-        `Cycle FK 'Primary_Contact__c' could not be resolved — referenced parent (source ${CONTACT_ID}) was not cloned`,
-      );
+      expect(pass2?.samples[0].messages).toEqual([
+        `Lookup 'Primary_Contact__c' left empty: the Contact it points at (source ${CONTACT_ID}) was not written by this run.`,
+        `Contact ${CONTACT_ID}: INVALID_EMAIL_ADDRESS: bad`,
+      ]);
       expect(summary.errors.some((e) => e.stage === 'scope' && e.objectApiName === 'Account')).toBe(
         false,
       );

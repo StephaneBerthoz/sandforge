@@ -215,6 +215,12 @@ export interface CycleFkPatchInput {
    * the sample left out by design.
    */
   outsideTheSample?: (update: PendingFkUpdate) => boolean;
+  /**
+   * What to say of a lookup whose record the run did not write, when it knows
+   * why: the record, and what the target refused it with. Absent, or without
+   * an answer, the lookup is said to name a record that was not cloned.
+   */
+  leftOut?: (update: PendingFkUpdate) => string[] | undefined;
   /** Told of each lookup left empty for {@link outsideTheSample}. */
   onLeftOutsideTheSample?: (objectApiName: string, field: string) => void;
 }
@@ -551,7 +557,7 @@ export class CycleFkPass {
       if (this.unresolved.length < 3) {
         this.unresolved.push({
           recordSummary: `${upd.objectApiName} source=${upd.sourceId ?? '?'} target=${upd.newId} ${upd.fieldName}=<source ${upd.sourceRefId}>`,
-          messages: [
+          messages: input.leftOut?.(upd) ?? [
             `Cycle FK '${upd.fieldName}' could not be resolved — referenced parent (source ${upd.sourceRefId}) was not cloned`,
           ],
         });

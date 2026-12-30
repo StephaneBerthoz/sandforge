@@ -361,3 +361,69 @@ describe('ForgeExecutor, a row the target may take without the parent it refused
     expect(org.sent('PricebookEntry', 'UnitPrice')).toHaveLength(5);
   });
 });
+
+describe('ForgeExecutor, a lookup left empty at a parent the target refused', () => {
+  /** Three contacts, the first refused for a field the target requires, and a case and a task of it. */
+  const leftEmptyAt = async (dryRun: boolean) => {
+    const fields: Record<string, FieldInfo[]> = {
+      Contact: [idField, textField('LastName'), textField('Region__c')],
+      Case: [idField, textField('Subject'), lookupField('ContactId', 'Contact')],
+      Task: [
+        idField,
+        textField('Subject'),
+        { ...lookupField('WhoId', 'Contact'), referenceTo: ['Contact', 'Lead'] },
+      ],
+    };
+    // Only the target requires the region, which the first contact leaves empty.
+    const target: Record<string, FieldInfo[]> = {
+      ...fields,
+      Contact: [idField, textField('LastName'), textField('Region__c', required)],
+    };
+    const org = keptTargetOrg(
+      fields,
+      {
+        Contact: [1, 2, 3].map((at) => ({
+          Id: contact(at),
+          LastName: `Person ${at}`,
+          Region__c: at === 1 ? null : 'EMEA',
+        })),
+        Case: [{ Id: id('500', 1), Subject: 'A case', ContactId: contact(1) }],
+        Task: [{ Id: id('00T', 1), Subject: 'A task', WhoId: contact(1) }],
+      },
+      { insert: without({ Contact: ['Region__c'] }) },
+    );
+    const deps = {
+      ...org.deps,
+      describeFields: async (orgId: string, object: string) =>
+        (orgId === 'tgt' ? target : fields)[object] ?? [idField],
+    };
+    const summary = await new ForgeExecutor(deps).execute(
+      graphOf(
+        [graphNode('Contact'), graphNode('Case', 1), graphNode('Task', 1)],
+        [graphEdge('Contact', 'Case'), graphEdge('Contact', 'Task')],
+      ),
+      'src',
+      'tgt',
+      () => undefined,
+      // As a clone from a record runs: what the graph leaves out goes empty.
+      { dryRun, referenceFallback: 'nullify' },
+    );
+    return summary.errors.find((e) => e.objectApiName === '__pass2__');
+  };
+
+  it.each([
+    ['the run', false],
+    ['its dry run', true],
+  ])('says in %s which record it named and what refused that one', async (_which, dryRun) => {
+    const pass = await leftEmptyAt(dryRun);
+
+    expect(pass?.failedCount).toBe(2);
+    expect(pass?.samples.map(({ messages }) => messages)).toEqual(
+      ['ContactId', 'WhoId'].map((field) => [
+        `Lookup '${field}' left empty: the Contact it points at (source ${contact(1)}) was not ` +
+          'written by this run.',
+        `Contact ${contact(1)}: REQUIRED_FIELD_MISSING: Required fields are missing: [Region__c]`,
+      ]),
+    );
+  });
+});

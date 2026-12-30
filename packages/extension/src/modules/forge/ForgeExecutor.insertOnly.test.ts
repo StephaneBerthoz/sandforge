@@ -348,22 +348,33 @@ describe('ForgeExecutor, the second pass of a dry run', () => {
   const ELSEWHERE = id('a02', 7);
 
   it.each([
-    ['a record the target refuses', NOTE],
-    ['a record not read, of an object the target refuses whole', ELSEWHERE],
-  ])('counts the lookup at %s, as its run does', async (_at, firstNote) => {
+    [
+      'a record the target refuses',
+      NOTE,
+      [
+        `Lookup 'First_Note__c' left empty: the Note__c it points at (source ${NOTE}) was not written by this run.`,
+        `Note__c ${NOTE}: REQUIRED_FIELD_MISSING: Required fields are missing: [Reason__c]`,
+      ],
+    ],
+    [
+      'a record not read, of an object the target refuses whole',
+      ELSEWHERE,
+      [expect.stringContaining('was not cloned')],
+    ],
+  ])('counts the lookup at %s, as its run does', async (_at, firstNote, messages) => {
     const run = await secondPassOf(false, firstNote, 'refused');
     const dryRun = await secondPassOf(true, firstNote, 'refused');
 
     expect(countsOf(run, '__pass2__', 'insert')).toEqual([{ failedCount: 1, attemptedCount: 1 }]);
     expect(countsOf(dryRun, '__pass2__', 'insert')).toEqual(countsOf(run, '__pass2__', 'insert'));
-    expect(
-      dryRun.errors.find(({ objectApiName }) => objectApiName === '__pass2__')?.samples,
-    ).toEqual([
-      {
-        recordSummary: expect.stringContaining(`First_Note__c=<source ${firstNote}>`),
-        messages: [expect.stringContaining('was not cloned')],
-      },
-    ]);
+    for (const { errors } of [run, dryRun]) {
+      expect(errors.find(({ objectApiName }) => objectApiName === '__pass2__')?.samples).toEqual([
+        {
+          recordSummary: expect.stringContaining(`First_Note__c=<source ${firstNote}>`),
+          messages,
+        },
+      ]);
+    }
   });
 
   it('counts none at a record outside the clone, which both say is left empty', async () => {

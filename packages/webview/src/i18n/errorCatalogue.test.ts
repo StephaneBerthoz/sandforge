@@ -61,6 +61,7 @@ const MESSAGE_SAMPLES: readonly string[] = [
   'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: ParentRollup: execution of AfterInsert caused by: System.DmlException: Update failed. First exception on row 0 with id 001000000000009AAA; first error: UNABLE_TO_LOCK_ROW, unable to obtain exclusive access to this record: []',
   "Cycle FK 'PrimaryContactId' could not be resolved — referenced parent (source 003ABC123) was not cloned",
   "Cycle FK 'ParentId' could not be resolved",
+  "Lookup 'WhoId' left empty: the Contact it points at (source 003ABC123) was not written by this run.",
   'no parent in cache and not the root',
   'Written with the lookup empty: the InsurancePolicy record it points at is not in the clone.',
   'Object is not in the target org, or the user the run writes as cannot see it: none of its records can be written there',

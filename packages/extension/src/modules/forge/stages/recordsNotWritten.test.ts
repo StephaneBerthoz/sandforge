@@ -127,6 +127,27 @@ describe('RecordsNotWritten', () => {
     );
   });
 
+  it('says why a lookup stays empty at a record it knows the refusal of, its object known or not', () => {
+    const notWritten = new RecordsNotWritten(true, (object) => object === 'Asset');
+    notWritten.noteOne(PRODUCT, REFUSED);
+    const owed = { fieldName: 'Product__c', sourceRefId: PRODUCT };
+
+    expect(notWritten.leftEmptyAt(owed, 'Product2')).toEqual([
+      `Lookup 'Product__c' left empty: the Product2 it points at (source ${PRODUCT}) was not written by this run.`,
+      `Product2 ${PRODUCT}: ${REFUSED}`,
+    ]);
+    expect(notWritten.leftEmptyAt(owed, undefined)).toEqual([
+      `Lookup 'Product__c' left empty: the record it points at (source ${PRODUCT}) was not written by this run.`,
+      `${PRODUCT}: ${REFUSED}`,
+    ]);
+    // One an earlier part of the run left out, then one nothing is known of.
+    expect(notWritten.leftEmptyAt({ ...owed, sourceRefId: PRICE }, 'Asset')?.[1]).toBe(
+      `Asset ${PRICE}: refused or held back by an earlier part of this run`,
+    );
+    expect(notWritten.leftEmptyAt({ ...owed, sourceRefId: PRICE }, 'Product2')).toBeUndefined();
+    expect(notWritten.leftEmptyAt({ ...owed, sourceRefId: PRICE }, undefined)).toBeUndefined();
+  });
+
   it('keeps for a clone of the whole org the records it knows a reason of alone', () => {
     const notWritten = new RecordsNotWritten(true);
 

@@ -1023,7 +1023,8 @@ const FORGE_MESSAGES: ReadonlyArray<{
   // to the target — which a retry writes and links. Raising the depth, as the
   // hint once said, reaches no record already in the clone.
   {
-    match: /Cycle FK '([^']+)'.*?source ([0-9A-Za-z]+)/,
+    match:
+      /(?:Cycle FK|Lookup) '([^']+)' (?:could not be resolved|left empty: the \w+ it points at).*?source ([0-9A-Za-z]+)/,
     build: (m) => ({
       code: 'CYCLE_FK_UNRESOLVED',
       explanationKey: 'errors.cycleFkUnresolved.explanation',

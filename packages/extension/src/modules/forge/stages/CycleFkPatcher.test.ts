@@ -811,6 +811,34 @@ describe('patchCycleFkUpdates', () => {
       );
     });
 
+    it('says of one whose record was refused what refused it, and nothing more of one it knows no reason of', async () => {
+      const refused = [
+        "Lookup 'Case__c' left empty: the Case it points at (source 500OLD1) was not written by this run.",
+        'Case 500OLD1: DUPLICATE_VALUE: held already',
+      ];
+      const error = await patchCycleFkUpdates(
+        makeInput({
+          pendingFkUpdates: [
+            makePending({ fieldName: 'Case__c', sourceRefId: '500OLD1' }),
+            makePending({ fieldName: 'Case__c', newId: '001NEW2', sourceRefId: '500OLD2' }),
+          ],
+          leftOut: ({ sourceRefId }) => (sourceRefId === '500OLD1' ? refused : undefined),
+        }),
+      );
+
+      expect(error?.failedCount).toBe(2);
+      expect(error?.samples).toEqual([
+        {
+          recordSummary: 'Account source=001OLD1 target=001NEW1 Case__c=<source 500OLD1>',
+          messages: refused,
+        },
+        {
+          recordSummary: 'Account source=001OLD1 target=001NEW2 Case__c=<source 500OLD2>',
+          messages: [expect.stringContaining("Cycle FK 'Case__c' could not be resolved")],
+        },
+      ]);
+    });
+
     it('reports one whose record was never written as any lookup left unresolved', async () => {
       const input = makeInput({
         pendingFkUpdates: [makePending({ fieldName: 'Case__c', insertOnly: true })],

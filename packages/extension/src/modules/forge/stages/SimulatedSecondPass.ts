@@ -260,14 +260,16 @@ export class SimulatedSecondPass {
    *   apart, and counted by neither. An opportunity's contact its primary
    *   contact role gives it is not, as a run finds it filled in
    *   (`InsertOnlyLookups.ts`).
+   * @param leftOut - What the run says of a lookup at a record it did not write.
    */
   async end(
     run: SimulatedRun,
     onProgress: (event: ForgeProgressEvent) => void,
     inTheClone: (owed: readonly PendingFkUpdate[]) => PendingFkUpdate[],
+    leftOut?: CycleFkPatchInput['leftOut'],
   ): Promise<void> {
     await this.settle(run);
-    if (this.input) this.input.deferUnresolved = false;
+    if (this.input) Object.assign(this.input, { deferUnresolved: false, leftOut });
     const left = inTheClone(this.stillPending).filter(
       ({ objectApiName, fieldName, newId }) =>
         !isPrimaryContact(objectApiName, fieldName) || !this.givenTheirContact.has(newId),

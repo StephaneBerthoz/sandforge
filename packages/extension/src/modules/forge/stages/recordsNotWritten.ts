@@ -13,6 +13,7 @@ import { PRICEBOOK_ENTRY_PRODUCT_FIELD, isRequiredLookup } from '@sandforge/shar
 
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { ParentsBroughtAlong } from './ParentsBroughtAlong.js';
+import type { PendingFkUpdate } from './BatchWriter.js';
 import { REFUSED_EARLIER } from './refusedEarlier.js';
 
 /** The reasons kept: past them, a row held back names its parent's object alone. */
@@ -124,10 +125,33 @@ export class RecordsNotWritten {
   }
 
   /** What kept a record out, when it is known. */
-  private whyOf(objectApiName: string, sourceId: string): string | undefined {
+  private whyOf(objectApiName: string | undefined, sourceId: string): string | undefined {
     const why = this.why.get(sourceId);
     if (why !== undefined || this.why.has(sourceId)) return why;
-    return this.leftEarlier(objectApiName, sourceId) ? REFUSED_EARLIER : undefined;
+    const earlier = objectApiName !== undefined && this.leftEarlier(objectApiName, sourceId);
+    return earlier ? REFUSED_EARLIER : undefined;
+  }
+
+  /**
+   * What the second pass says of a lookup it leaves empty, when it knows why
+   * the record the lookup names did not go in: the record, and what kept it
+   * out, as a row held back for it says them. It said "Cycle FK 'ContactId'
+   * could not be resolved" of the case of a refused contact, and left whoever
+   * read it to look for the refusal. Nothing when no reason is known.
+   *
+   * @param parentObject - The object of the record named, when the run can tell it.
+   */
+  leftEmptyAt(
+    { fieldName, sourceRefId }: Pick<PendingFkUpdate, 'fieldName' | 'sourceRefId'>,
+    parentObject: string | undefined,
+  ): string[] | undefined {
+    const why = this.whyOf(parentObject, sourceRefId);
+    if (why === undefined) return undefined;
+    return [
+      `Lookup '${fieldName}' left empty: the ${parentObject ?? 'record'} it points at ` +
+        `(source ${sourceRefId}) was not written by this run.`,
+      `${parentObject === undefined ? '' : `${parentObject} `}${sourceRefId}: ${why}`,
+    ];
   }
 
   /**

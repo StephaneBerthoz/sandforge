@@ -774,8 +774,12 @@ the InsurancePolicy record it points at is not in the clone.`, per lookup and
 object, with how many rows went so), so the results page, the audit trail and
 the clone command count no failed row for it, and the run's status does not
 change. A lookup at a record the run read and could not write — refused, held
-back, or of an object whose read failed — is reported in `__pass2__` as
-before.
+back, or of an object whose read failed — is reported in `__pass2__`, and
+counts as failed. Its report names that record and, when the run knows it, what
+kept it out: `Lookup 'ContactId' left empty: the Contact it points at (source
+003…) was not written by this run.`, then `Contact 003…:` and what the target
+answered of it, as a row held back for that contact says it. Without a reason
+it knows, it reads `Cycle FK 'ContactId' could not be resolved`.
 
 ## A record whose required parent was not read
 
