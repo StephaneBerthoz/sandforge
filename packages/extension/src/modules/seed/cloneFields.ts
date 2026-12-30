@@ -26,6 +26,9 @@ export interface CloneField {
   readonly autoNumber?: boolean;
 }
 
+/** What a copy asks of a field of the target: its name, and whether its user creates with it. */
+export type TargetFieldTaken = Pick<CloneField, 'name' | 'createable'>;
+
 /** An object as an org lists it. */
 export interface CloneListedObject {
   readonly name: string;
@@ -69,7 +72,7 @@ export function holdsAValueSet(field: CloneField): boolean {
  */
 export function fieldsACloneReads(
   source: readonly CloneField[],
-  target?: readonly CloneField[],
+  target?: readonly TargetFieldTaken[],
 ): string[] {
   const inTarget = new Map((target ?? []).map((field) => [field.name, field]));
   const names = new Set<string>(['Id']);

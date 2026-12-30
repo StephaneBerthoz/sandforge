@@ -191,6 +191,8 @@ export interface FitRecordsInput {
   mode: AutopilotFitMode;
   /** The most records the run may write (`--max-total`); absent when no bound holds it. */
   maxRecords?: number;
+  /** Whether the run reads a row and does not write it: it then takes nothing of what bounds the fit. */
+  notWritten?: (objectApiName: ApiName, row: FitRow) => boolean;
   /** Reads the parents the rows kept name. Not asked of a plan that has none. */
   walk: (kept: ReadonlyMap<ApiName, readonly FitRow[]>) => Promise<FitWalk>;
 }
@@ -226,6 +228,8 @@ interface FitTable {
   followers: number[];
   /** Positions of the person accounts, or the contacts of person accounts. */
   persons: ReadonlySet<number>;
+  /** Positions of the rows the run does not write. */
+  unwritten: ReadonlySet<number>;
 }
 
 /** A lookup filled on a row: which, the record it names, and its position in its table; -1 when it was not read. */
@@ -436,6 +440,9 @@ async function tablesOf(input: FitRecordsInput): Promise<FitTable[]> {
           ? rows.flatMap((row, index) => (row[PERSON_ACCOUNT_FLAG] === true ? [index] : []))
           : [],
       ),
+      unwritten: new Set(
+        rows.flatMap((row, index) => (input.notWritten?.(name, row) === true ? [index] : [])),
+      ),
     };
     for (const [index, row] of rows.entries()) {
       if (index % ROWS_A_TURN === ROWS_A_TURN - 1) await yieldToEventLoop();
@@ -620,9 +627,10 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     let bytes = 0;
     for (const table of tables) {
       const kept = choice.kept.get(table.name);
-      const size = kept?.size ?? 0;
+      let size = kept?.size ?? 0;
       let personAccounts = 0;
       for (const index of table.persons) if (kept?.has(index)) personAccounts++;
+      for (const index of table.unwritten) if (kept?.has(index)) size--;
       rows.set(table.name, size);
       bytes += countedStorageBytes(table.name, { rows: size, personAccounts });
     }

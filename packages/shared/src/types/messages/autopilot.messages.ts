@@ -159,6 +159,14 @@ export interface AutopilotPlanReady extends BaseMessage {
      */
     picklistValues?: AutopilotPlanPicklists;
     /**
+     * The relations of emails the run leaves out for want of an address: the
+     * emails go in without the list theirs is of, hidden from the user of the
+     * source, closed to that of the target, or emptied by the anonymization.
+     * Counted in none of the records of `plan`, `graph` or `writeGate`. Absent
+     * when there are none, or when they could not be counted.
+     */
+    emailRelationsWithoutAddress?: number;
+    /**
      * Of a plan that anonymizes every personal field, the texts of one line
      * its run reads for the personal data they hold, whose names it reads
      * first, and the requests to the source that takes, counted in

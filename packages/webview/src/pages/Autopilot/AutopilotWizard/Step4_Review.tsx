@@ -139,6 +139,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const validationRules = useAutopilotStore((s) => s.validationRules);
   const requiredInTarget = useAutopilotStore((s) => s.requiredInTarget);
   const picklistValues = useAutopilotStore((s) => s.picklistValues);
+  const emailRelationsLeftOut = useAutopilotStore((s) => s.emailRelationsLeftOut);
   const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
   const earlierCopies = useAutopilotStore((s) => s.earlierCopies);
   const runsUnread = useAutopilotStore((s) => s.earlierRunsUnread);
@@ -381,11 +382,13 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         </div>
       )}
       {/* What the last run left of these records, which this one makes again,
-          and the picklist values the target does not take. */}
+          the email relations it leaves out, and the picklist values the target
+          does not take. */}
       <PlanNotesPart
         earlierCopies={earlierCopies}
         runsUnread={runsUnread}
         picklists={picklistValues}
+        emailRelationsLeftOut={emailRelationsLeftOut}
         target={targetName}
       />
       {/* What the target requires that records of the run go without, and all

@@ -6,7 +6,7 @@
  */
 
 import { RECIPIENTS } from '../../core/common/emailRelations.js';
-import { fieldsACloneReads, type CloneField } from './cloneFields.js';
+import { fieldsACloneReads, type CloneField, type TargetFieldTaken } from './cloneFields.js';
 
 /**
  * The lists of addresses the emails of a copy go in without: hidden from the
@@ -18,7 +18,7 @@ import { fieldsACloneReads, type CloneField } from './cloneFields.js';
  */
 export function emailListsLeftOut(
   source: readonly CloneField[],
-  target: readonly CloneField[],
+  target: readonly TargetFieldTaken[],
 ): string[] {
   if (target.length === 0) return [];
   const read = new Set(fieldsACloneReads(source, target));

@@ -924,6 +924,23 @@ describe('AutopilotOrchestrator grappe bracketing', () => {
     expect(completed.payload.operationId).toBe(started.payload.operationId);
   });
 
+  it('counts among its records none of the email relations its plan counts apart', async () => {
+    const { orchestrator, events } = bracketed(10_000);
+
+    await orchestrator.executePlan(
+      mockPlan(),
+      mockGraph(),
+      [],
+      counts(),
+      undefined,
+      undefined,
+      undefined,
+      { relationsLeftOut: { count: 500, lists: ['ToAddress'] } },
+    );
+
+    expect(events[0].payload).toMatchObject({ totalRecords: 11_500 });
+  });
+
   it('emits nothing below the threshold', async () => {
     const { orchestrator, events } = bracketed(50_000);
 

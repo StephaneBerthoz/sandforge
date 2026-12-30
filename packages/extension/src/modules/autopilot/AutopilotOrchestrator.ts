@@ -25,6 +25,7 @@ import type {
   ForgeTargetAutomation,
   MutePlan,
 } from '@sandforge/shared';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { writeOrderOf } from '../../core/common/insertionOrder.js';
 import type { FitBudget } from '../forge/fitBudget.js';
 import type {
@@ -32,7 +33,9 @@ import type {
   AutopilotConnection,
   SchemaScanResult,
   ScanOptions,
+  FitRow,
 } from './SchemaScanner.js';
+import { relationLeftOut } from './planEmailRelations.js';
 import {
   chooseFitRecords,
   fitLookupsOf,
@@ -142,6 +145,11 @@ export interface AutopilotFitAsk {
   describeLookups?: DescribeLookups;
   /** The most records the run may write in all, beside what the org allows. */
   maxRecords?: number;
+  /**
+   * The lists of addresses the emails of the plan go in without, whose
+   * relations the run does not write: they take nothing of what bounds the fit.
+   */
+  addressListsLeftOut?: readonly string[];
   /** Batch size for API call estimation of the plan fitted. */
   batchSize?: number;
   /** Told what the fit reads, for whoever waits on it. */
@@ -412,6 +420,9 @@ export class AutopilotOrchestrator {
     const writes = fitWritesOf(order, fitLookups);
     const room = fitRoomOf(ask.automation, ask.mutePlan, writes);
     const rows = await schemaScanner.readFitRows(counted, scan, onProgress);
+    const lists = ask.addressListsLeftOut ?? [];
+    const leftOut = (objectApiName: ApiName, row: FitRow): boolean =>
+      objectApiName === EMAIL_RELATION && relationLeftOut(lists, row);
 
     const chosen = await chooseFitRecords({
       order: order.filter((name) => selected.includes(name)),
@@ -434,6 +445,7 @@ export class AutopilotOrchestrator {
       room,
       mode,
       ...(maxRecords !== undefined ? { maxRecords } : {}),
+      ...(lists.length > 0 ? { notWritten: leftOut } : {}),
       walk: (kept) => schemaScanner.walkFrom(counted, scan, kept, onProgress),
     });
 
@@ -452,7 +464,13 @@ export class AutopilotOrchestrator {
     if (chosen.cannotFit !== undefined) return { ...answer, cannotFit: chosen.cannotFit };
     if (chosen.heldBy === 'whole') return answer;
 
-    const fittedScan = fittedScanOf(scan, chosen, report);
+    const relations = chosen.kept.get(EMAIL_RELATION as ApiName) ?? [];
+    const fittedScan: SchemaScanResult = {
+      ...fittedScanOf(scan, chosen, report),
+      ...(lists.length > 0
+        ? { relationsLeftOut: relations.filter((row) => relationLeftOut(lists, row)).length }
+        : {}),
+    };
     const fittedGraph = this.buildGraph(fittedScan, ask.batchSize);
     return {
       ...answer,
@@ -522,7 +540,9 @@ export class AutopilotOrchestrator {
       runId?: string;
     } = {},
   ): Promise<ExecutionResult> {
-    const totalRecords = Array.from(recordCounts.values()).reduce((s, c) => s + c, 0);
+    const totalRecords =
+      Array.from(recordCounts.values()).reduce((s, c) => s + c, 0) -
+      (options.relationsLeftOut?.count ?? 0);
     const grappeActive = this.isGrappeActive(totalRecords);
     // One id for the run: the closing event names the run the opening one
     // started, not a second one minted when the executor returns.

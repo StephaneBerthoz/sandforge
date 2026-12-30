@@ -46,6 +46,28 @@ describe('autopilotSourceReads', () => {
     expect(reads('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(9 + 3);
   });
 
+  it('counts the relations of emails read and not written, which the plan does not count among its records', () => {
+    const counts = new Map([
+      ['EmailMessage', 450],
+      ['EmailMessageRelation', 450],
+      ['Task', 450],
+    ]);
+    const plan = planOf(...counts.keys());
+    const whole = autopilotWritePlan(plan, counts);
+    const some = autopilotWritePlan(plan, counts, new Map(), 300);
+    const none = autopilotWritePlan(plan, counts, new Map(), 450);
+
+    expect(some.objects.map(({ objectApiName, rows }) => [objectApiName, rows])).toEqual([
+      ['EmailMessage', 450],
+      ['Task', 450],
+      ['EmailMessageRelation', 150],
+    ]);
+    expect([whole.totalRows, some.totalRows, none.totalRows]).toEqual([1_350, 1_050, 900]);
+    expect(some.storageBytes).toBeLessThan(whole.storageBytes);
+    // The run reads every one of them all the same, and asks whom the emails are tied to.
+    expect([whole, some, none].map((of) => autopilotSourceReads(of))).toEqual([12, 12, 12]);
+  });
+
   it('counts besides them the reads of the names, of a plan that reads its texts for them', async () => {
     const plan = autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]]));
     const left = async () => ({ remaining: 5, max: 15_000 });

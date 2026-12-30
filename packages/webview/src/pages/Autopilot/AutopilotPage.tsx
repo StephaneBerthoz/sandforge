@@ -117,6 +117,7 @@ export const AutopilotPage: React.FC = () => {
         earlierRunsUnread?: EarlierRunsUnread;
         requiredInTarget?: AutopilotPlanRequiredFields;
         picklistValues?: AutopilotPlanPicklists;
+        emailRelationsWithoutAddress?: number;
         oneLineTexts?: AutopilotOneLineTexts;
       };
     }
@@ -131,6 +132,9 @@ export const AutopilotPage: React.FC = () => {
       .setEarlierCopies(msg.payload.earlierCopies ?? null, msg.payload.earlierRunsUnread ?? null);
     useAutopilotStore.getState().setRequiredInTarget(msg.payload.requiredInTarget ?? null);
     useAutopilotStore.getState().setPicklistValues(msg.payload.picklistValues ?? null);
+    useAutopilotStore
+      .getState()
+      .setEmailRelationsLeftOut(msg.payload.emailRelationsWithoutAddress ?? 0);
     useAutopilotStore.getState().setOneLineTexts(msg.payload.oneLineTexts ?? null);
     useAutopilotStore.getState().setStep('review');
   });

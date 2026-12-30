@@ -114,6 +114,25 @@ export const AUTOPILOT_FIT_CODES = {
 } as const;
 
 /**
+ * What a plan writes, of which of its records it writes again, and what it
+ * reads of its source beside and does not write.
+ */
+export interface AutopilotWritePlan extends WritePlan {
+  /**
+   * The relations of emails the run leaves out for want of an address
+   * (`relationsWithoutAddress`): in none of the counts, read all the same.
+   * Absent when there are none.
+   */
+  relationsLeftOut?: number;
+  /**
+   * The updates of its own records once they are in, at most: of a cycle of
+   * lookups, those that waited; of orders and contracts, their status; of who
+   * an event invites, the invitation. Absent when there are none.
+   */
+  updatedAfter?: ReadonlyArray<{ rows: number }>;
+}
+
+/**
  * The records a plan writes, per object, and the data storage they take: the
  * plan's counts, as a run of whole tables counts before it reads anything,
  * sized as Forge sizes them (`countedStorageBytes`) — a person account at
@@ -127,11 +146,14 @@ export const AUTOPILOT_FIT_CODES = {
  * @param recordCounts - The records of each, as the scan counted them.
  * @param personAccounts - Of the accounts and contacts, how many are person
  *   accounts or their contacts, as the scan counted them.
+ * @param relationsLeftOut - Of the relations of emails, how many the run does
+ *   not write, their email going in without their address.
  */
 export function autopilotWritePlan(
   plan: Pick<ExecutionPlan, 'waves'> & Partial<Pick<ExecutionPlan, 'cycleResolutions'>>,
   recordCounts: ReadonlyMap<string, number>,
   personAccounts: ReadonlyMap<string, number> = new Map(),
+  relationsLeftOut = 0,
 ): AutopilotWritePlan {
   const inACycle = new Set<string>(plan.cycleResolutions?.flatMap(({ objects }) => objects));
   const written = writePlanOf(
@@ -143,7 +165,9 @@ export function autopilotWritePlan(
           objectApiName,
           rows: [],
           counted: {
-            rows: recordCounts.get(objectApiName) ?? 0,
+            rows:
+              (recordCounts.get(objectApiName) ?? 0) -
+              (objectApiName === EMAIL_RELATION ? relationsLeftOut : 0),
             ...(persons !== undefined ? { personAccounts: persons } : {}),
           },
         };
@@ -156,17 +180,11 @@ export function autopilotWritePlan(
       Object.hasOwn(FLAGS_THE_PLATFORM_LEAVES, objectApiName),
     ].flatMap((updated) => (updated && rows > 0 ? [{ rows }] : [])),
   );
-  return { ...written, ...(updatedAfter.length > 0 ? { updatedAfter } : {}) };
-}
-
-/** What a plan writes, and of which of its records it writes again. */
-export interface AutopilotWritePlan extends WritePlan {
-  /**
-   * The updates of its own records once they are in, at most: of a cycle of
-   * lookups, those that waited; of orders and contracts, their status; of who
-   * an event invites, the invitation. Absent when there are none.
-   */
-  updatedAfter?: ReadonlyArray<{ rows: number }>;
+  return {
+    ...written,
+    ...(updatedAfter.length > 0 ? { updatedAfter } : {}),
+    ...(relationsLeftOut > 0 ? { relationsLeftOut } : {}),
+  };
 }
 
 /** The objects a plan writes, each once, in the order of its waves. */
@@ -309,13 +327,18 @@ export async function autopilotApiCheck(
  *   first write, of a plan that reads its texts for them
  *   (`plannedOneLineTexts`): none for any other.
  */
-export function autopilotSourceReads(plan: Pick<WritePlan, 'objects'>, namesAhead = 0): number {
+export function autopilotSourceReads(
+  { objects, relationsLeftOut = 0 }: Pick<AutopilotWritePlan, 'objects' | 'relationsLeftOut'>,
+  namesAhead = 0,
+): number {
   const readsOf = (rows: number): number => Math.ceil(Math.max(0, rows) / IDS_PER_READ);
-  const rowsOf = (name: string): number =>
-    plan.objects.find(({ objectApiName }) => objectApiName === name)?.rows ?? 0;
+  const read = new Map(objects.map(({ objectApiName, rows }) => [objectApiName, rows]));
+  const rowsOf = (name: string): number => read.get(name) ?? 0;
+  // Those it leaves out are told as they are read, among the others.
+  if (relationsLeftOut > 0) read.set(EMAIL_RELATION, rowsOf(EMAIL_RELATION) + relationsLeftOut);
   // Whom its emails are tied to is asked as they go, before their tasks.
   const tied = rowsOf(EMAIL_RELATION) > 0 && rowsOf(TASK) > 0 ? rowsOf(EMAIL_MESSAGE) : 0;
-  return plan.objects.reduce((sum, { rows }) => sum + readsOf(rows), namesAhead + readsOf(tied));
+  return [...read.values()].reduce((sum, rows) => sum + readsOf(rows), namesAhead + readsOf(tied));
 }
 
 /** The source a plan reads, as its gate holds it: see {@link AutopilotGateInput.source}. */
@@ -347,7 +370,8 @@ export interface AutopilotSource {
  *   lookups past a cut of a dry run, which the panel does not read, and the
  *   records that leave empty a field the target requires, with the lookups of
  *   those under the ones it leaves out, and the records of a dry run read for the picklist values the target
- *   does not take, both of which the panel counts with the scan's.
+ *   does not take, both of which the panel counts with the scan's, as it does
+ *   the count of the email relations the run leaves out.
  */
 export function sourceReadBeforeOf(
   scan: number | undefined,
@@ -357,7 +381,14 @@ export function sourceReadBeforeOf(
     lookups = 0,
     required = 0,
     picklists = 0,
-  }: { recordTypes?: number; lookups?: number; required?: number; picklists?: number } = {},
+    emailRelations = 0,
+  }: {
+    recordTypes?: number;
+    lookups?: number;
+    required?: number;
+    picklists?: number;
+    emailRelations?: number;
+  } = {},
 ):
   | {
       scan?: number;
@@ -366,6 +397,7 @@ export function sourceReadBeforeOf(
       lookups?: number;
       required?: number;
       picklists?: number;
+      emailRelations?: number;
     }
   | undefined {
   const read = {
@@ -375,6 +407,7 @@ export function sourceReadBeforeOf(
     ...(lookups > 0 ? { lookups } : {}),
     ...(required > 0 ? { required } : {}),
     ...(picklists > 0 ? { picklists } : {}),
+    ...(emailRelations > 0 ? { emailRelations } : {}),
   };
   return Object.keys(read).length > 0 ? read : undefined;
 }
@@ -385,7 +418,7 @@ export function sourceReadBeforeOf(
  * say.
  */
 export async function autopilotSourceApiCheck(
-  plan: Pick<WritePlan, 'objects'>,
+  plan: Pick<AutopilotWritePlan, 'objects' | 'relationsLeftOut'>,
   readApiBudget: () => Promise<ApiBudget>,
   namesAhead = 0,
 ): Promise<ApiBudgetCheck> {
@@ -478,7 +511,7 @@ export interface AutopilotCheckpointFirst {
 
 /** What a plan is held to at its gate: see {@link gateAutopilotWrite}. */
 export interface AutopilotGateInput {
-  plan: WritePlan;
+  plan: AutopilotWritePlan;
   storage: DataStorage | { unread: string };
   readApiBudget: () => Promise<ApiBudget>;
   confirmAboveRecords: number;

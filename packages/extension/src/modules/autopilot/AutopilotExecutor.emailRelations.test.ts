@@ -8,13 +8,14 @@ import type {
 import {
   AutopilotExecutor,
   type AutopilotExecutorDeps,
+  type AutopilotRunOptions,
   type ExecutionResult,
   type InsertFn,
   type QueryFn,
 } from './AutopilotExecutor.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import { SmartAnonymizer } from './SmartAnonymizer.js';
-import { autopilotRunStatus } from './autopilotRunStatus.js';
+import { autopilotRunStatus, recordsOfRun } from './autopilotRunStatus.js';
 import { leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import type { FakeRow } from '../../test/fakeSoql.js';
 import { EmailTarget, OWN_SENDER } from '../../test/emailTarget.js';
@@ -102,8 +103,17 @@ async function copy(
   target = new EmailTarget(),
   rules: AutopilotAnonymizationRule[] = [],
   rows = ROWS,
+  /** How the run goes: what each read of an object meets, records a call, objects skipped, its options. */
+  run: {
+    beforeRead?: (objectApiName: string, afterId: string | undefined) => void;
+    batchSize?: number;
+    signal?: AbortSignal;
+    skip?: string;
+    options?: AutopilotRunOptions;
+  } = {},
 ) {
   const query: QueryFn = async (objectApiName, afterId, limit) => {
+    run.beforeRead?.(objectApiName, afterId);
     const list = rows[objectApiName] ?? [];
     const start = afterId === undefined ? 0 : list.findIndex((row) => row['Id'] === afterId) + 1;
     return list.slice(start, start + limit).map((row) => ({ ...row }));
@@ -124,17 +134,22 @@ async function copy(
     queryTarget: async (soql) => target.query(soql),
     anonymizer: new SmartAnonymizer(),
     remapper: new RecordIdRemapper(),
-    batchSize: 200,
+    batchSize: run.batchSize ?? 200,
   };
   const edges = [
     edge('EmailMessage', 'EmailMessageRelation', 'EmailMessageId', true),
     ...(objects.includes('Contact') ? [edge('Contact', 'EmailMessageRelation', 'RelationId')] : []),
   ];
-  const result = await new AutopilotExecutor(deps).execute(
+  const executor = new AutopilotExecutor(deps);
+  if (run.skip !== undefined) executor.skip(run.skip);
+  const result = await executor.execute(
     planOf(objects),
     edges,
     rules,
     new Map(objects.map((name) => [name, rows[name].length])),
+    run.signal,
+    undefined,
+    run.options,
   );
   return { target, result, said: saidOf(result) };
 }
@@ -299,5 +314,82 @@ describe('AutopilotExecutor — the relations of an email', () => {
     expect(target.sent['EmailMessageRelation']).toBeUndefined();
     expect(said[1]).toMatch(/^2 email relations tied to nobody/);
     expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  /*
+   * The plan counts apart the relations of a list of addresses that stays out
+   * of the emails: one contact, one email, two of its three relations. A run
+   * that ends short counts out of those four, where it counted five.
+   */
+  describe('of a list the plan counts apart, in a run that ends short', () => {
+    const ALL = ['Contact', 'EmailMessage', 'EmailMessageRelation'];
+    const options: AutopilotRunOptions = { relationsLeftOut: { count: 1, lists: ['CcAddress'] } };
+    const withoutCc = {
+      ...ROWS,
+      EmailMessage: ROWS['EmailMessage'].map(({ CcAddress: _hidden, ...email }) => email),
+    };
+    const RELATION = 'EmailMessageRelation';
+    const LIMIT = 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.';
+
+    it('gives none of them as kept from the target by a stop that came before them', async () => {
+      const stop = new AbortController();
+      const { result } = await copy(ALL, new EmailTarget(), [], withoutCc, {
+        beforeRead: (name) => name === 'EmailMessage' && stop.abort(),
+        signal: stop.signal,
+        options,
+      });
+
+      expect(result.stopped).toBe(true);
+      expect(result.objectOutcomes?.[RELATION]).toMatchObject({ written: 0, notSent: 2 });
+      expect(result.totalNotSent).toBe(2);
+      expect(recordsOfRun(result)).toBe(4);
+    });
+
+    it('takes off no second time the one the run had read when it stopped', async () => {
+      const [from, to, cc] = ROWS[RELATION];
+      const stop = new AbortController();
+      const target = new EmailTarget();
+      target.tables['Contact'].push({ Id: GONE, LastName: 'Gone' } satisfies FakeRow);
+      const { result, said } = await copy(
+        ALL,
+        target,
+        [],
+        { ...withoutCc, [RELATION]: [cc, from, to] },
+        {
+          beforeRead: (name) => name === RELATION && stop.abort(),
+          batchSize: 1,
+          signal: stop.signal,
+          options,
+        },
+      );
+
+      expect(said).toEqual([expect.stringMatching(/^1 email relation not written/)]);
+      expect(result.objectOutcomes?.[RELATION]).toMatchObject({ written: 0, notSent: 2 });
+    });
+
+    it.each([
+      ['the first read of them', undefined, 2],
+      ['a read after the first', '0CZSRC000000001AAA', 1],
+    ])('gives none of them as kept from it by %s that threw', async (_, after, notSent) => {
+      const { result } = await copy(ALL, new EmailTarget(), [], withoutCc, {
+        beforeRead: (name, afterId) => {
+          if (name === RELATION && afterId === after) throw new Error(LIMIT);
+        },
+        batchSize: 1,
+        options,
+      });
+
+      expect(result.objectOutcomes?.[RELATION]).toMatchObject({ notSent, threw: LIMIT });
+    });
+
+    it('counts none of them skipped with their object', async () => {
+      const { result } = await copy(ALL, new EmailTarget(), [], withoutCc, {
+        skip: RELATION,
+        options,
+      });
+
+      expect(result.totalSkipped).toBe(2);
+      expect(recordsOfRun(result)).toBe(4);
+    });
   });
 });

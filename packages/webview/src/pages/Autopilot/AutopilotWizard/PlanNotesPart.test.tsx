@@ -30,6 +30,7 @@ describe('PlanNotesPart', () => {
             },
           ],
         }}
+        emailRelationsLeftOut={2}
         target="QA"
       />,
     );
@@ -41,6 +42,25 @@ describe('PlanNotesPart', () => {
       'could not be read, in /runs/old.ndjson (EACCES)',
     );
     expect(screen.getByTestId('step4-picklists').textContent).toContain('Case.Level__c');
+    expect(screen.getByTestId('step4-email-relations-left-out').textContent).toMatch(
+      /^Email relations not written, .*: 2\./,
+    );
+  });
+
+  it('says the email relations left out of a plan with no other note', async () => {
+    render(
+      <PlanNotesPart
+        earlierCopies={null}
+        runsUnread={null}
+        picklists={null}
+        emailRelationsLeftOut={1}
+        target="QA"
+      />,
+    );
+
+    expect((await screen.findByTestId('step4-email-relations-left-out')).textContent).toContain(
+      ': 1.',
+    );
   });
 
   it('says in the interface language why the runs before it could not be read', async () => {
@@ -54,6 +74,7 @@ describe('PlanNotesPart', () => {
           reason: '2 files, old.ndjson the first: it does not read as the file of a run',
         }}
         picklists={null}
+        emailRelationsLeftOut={0}
         target="QA"
       />,
     );
@@ -67,7 +88,13 @@ describe('PlanNotesPart', () => {
 
   it('is nothing for a plan with no note', () => {
     const { container } = render(
-      <PlanNotesPart earlierCopies={null} runsUnread={null} picklists={null} target="QA" />,
+      <PlanNotesPart
+        earlierCopies={null}
+        runsUnread={null}
+        picklists={null}
+        emailRelationsLeftOut={0}
+        target="QA"
+      />,
     );
 
     expect(container.innerHTML).toBe('');

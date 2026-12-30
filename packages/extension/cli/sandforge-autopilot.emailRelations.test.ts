@@ -1,0 +1,247 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
+// What the target runs, as the reader Forge's clone command reads it with
+// would answer it: nothing, here.
+vi.mock('./sandforge-clone.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({
+    read: async (_org: string, objects: string[]) => ({
+      objectsRead: objects,
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 4,
+    }),
+  }),
+}));
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { main } from './sandforge-autopilot';
+import { EMAIL_ORG_ROWS, emailOrg } from '../src/test/emailOrg';
+import { fitConnection } from '../src/test/fitOrg';
+import { describeOf } from '../src/test/largeOrg';
+
+/*
+ * A target that closes a list of the addresses of an email to the user of the
+ * run: each email goes in without it, and Salesforce takes no relation of an
+ * address its email does not hold. The plan and its dry run counted those
+ * relations among the records to write, and the run wrote none.
+ */
+
+const argv = (...rest: string[]) => [
+  'node',
+  'sandforge-autopilot.ts',
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  ...['Contact', 'EmailMessage', 'EmailMessageRelation'].flatMap((name) => ['--object', name]),
+  ...rest,
+];
+
+/** The two orgs, the target closing `closed` to its user; `refused` is what the source answers no count of. */
+function orgs(closed: readonly string[], refused?: RegExp) {
+  const source = fitConnection(emailOrg(EMAIL_ORG_ROWS));
+  const answered = source.conn.query;
+  source.conn.query = async (soql: string) => {
+    if (refused?.test(soql)) throw new Error('QUERY_TIMEOUT');
+    return answered(soql);
+  };
+  const inTarget = emailOrg({}, closed);
+  const target = fitConnection(inTarget);
+  let made = 0;
+  const targetConn = {
+    ...target.conn,
+    query: async (soql: string) =>
+      soql.includes('FROM Organization')
+        ? { records: [{ Id: '00D000000000001AAA', IsSandbox: true }], totalSize: 1, done: true }
+        : target.conn.query(soql),
+    request: async () => ({
+      DataStorageMB: { Max: 200, Remaining: 150 },
+      DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+    }),
+    sobject: (name: string) => ({
+      describe: async () => describeOf(inTarget, name),
+      create: async (records: unknown[]) =>
+        records.map(() => ({
+          id: `${name === 'Contact' ? '003' : '02s'}TGT${String(++made).padStart(9, '0')}AAA`,
+          success: true,
+          errors: [],
+        })),
+    }),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) => (session.alias === 'SRC' ? source.conn : targetConn) as never,
+  );
+  return source;
+}
+
+/** What the dry run prints under `--json`, as far as these tests read it. */
+interface Printed {
+  graph: {
+    nodes: Array<{ objectApiName: string; recordCount: number }>;
+    stats: { totalRecords: number };
+  };
+  plan: { totalRecords: number };
+  writeGate: {
+    records: number;
+    storage: { estimateMB: number };
+    refusalCodes: string[];
+    sourceApiRequests?: { estimate: number };
+    sourceRequestsRead?: { emailRelations?: number };
+  };
+  emailRelationsWithoutAddress?: number;
+  emailRelationsNotCounted?: string;
+}
+
+describe('sandforge-autopilot — the email relations its run leaves out for want of an address', () => {
+  let out: string[];
+  let journals: string | undefined;
+
+  beforeEach(() => {
+    journals = process.env['SANDFORGE_JOURNAL_DIR'];
+    process.env['SANDFORGE_JOURNAL_DIR'] = mkdtempSync(join(tmpdir(), 'autopilot-relations-'));
+    out = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    process.env['SANDFORGE_JOURNAL_DIR'] = journals;
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  const dryRun = async (...flags: string[]): Promise<Printed> => {
+    out = [];
+    await main(argv('--dry-run', '--json', ...flags));
+    return JSON.parse(out.join('')) as Printed;
+  };
+
+  it('counts them apart, off the records to write, their object and the storage they take', async () => {
+    orgs([]);
+    const all = await dryRun();
+    expect(all).toMatchObject({ plan: { totalRecords: 8 }, writeGate: { records: 8 } });
+    expect(all).not.toHaveProperty('emailRelationsWithoutAddress');
+
+    orgs(['ToAddress']);
+    const plan = await dryRun();
+
+    expect(plan.emailRelationsWithoutAddress).toBe(2);
+    expect(plan.plan.totalRecords).toBe(6);
+    expect(plan.graph.stats.totalRecords).toBe(6);
+    expect(
+      plan.graph.nodes.find(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
+        ?.recordCount,
+    ).toBe(3);
+    expect(plan.writeGate.records).toBe(6);
+    expect(plan.writeGate.storage.estimateMB).toBeLessThan(all.writeGate.storage.estimateMB);
+    // The run reads them all the same, and their count is said beside.
+    expect(plan.writeGate.sourceApiRequests).toEqual(all.writeGate.sourceApiRequests);
+    expect(plan.writeGate.sourceRequestsRead).toMatchObject({ emailRelations: 1 });
+  });
+
+  it('says them in the lines of the plan, and leaves them out of its verdict', async () => {
+    orgs(['ToAddress']);
+
+    await main(argv('--dry-run'));
+
+    const printed = out.join('');
+    expect(printed).toMatch(/plan: \d wave\(s\), 6 record\(s\)\n/);
+    expect(printed).toContain('write gate: 6 record(s) to write to TGT');
+    expect(printed).toContain(
+      '  2 email relations not written: their email in the target does not hold their address',
+    );
+    expect(printed).toContain('the read of the email relations');
+    expect(printed).toContain('Would copy 6 records in 3 objects');
+  });
+
+  it('holds --max-total to the records it writes', async () => {
+    orgs(['ToAddress']);
+
+    expect((await dryRun('--max-total', '6')).writeGate.refusalCodes).toEqual([]);
+    expect((await dryRun('--max-total', '5')).writeGate.refusalCodes).toEqual([
+      'MAX_TOTAL_EXCEEDED',
+    ]);
+  });
+
+  it('counts them again of the records a fit keeps', async () => {
+    orgs(['ToAddress']);
+
+    const plan = await dryRun('--fit-cap', 'EmailMessageRelation=4');
+
+    const left = plan.emailRelationsWithoutAddress ?? 0;
+    expect(left).toBeGreaterThan(0);
+    expect(
+      plan.graph.nodes.map(({ objectApiName, recordCount }) => [objectApiName, recordCount]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['EmailMessage', 2],
+        ['EmailMessageRelation', 4 - left],
+      ]),
+    );
+    expect(plan.plan.totalRecords).toBe(7 - left);
+    expect(plan.writeGate.records).toBe(7 - left);
+  });
+
+  it('fits the plan to the records it writes: one that fits without them is not cut', async () => {
+    orgs(['ToAddress']);
+    const fitted = async (...flags: string[]) => {
+      const plan = await dryRun('--fit', 'share', ...flags);
+      const { refusalCodes, records, sourceRequestsRead } = plan.writeGate;
+      return { refusalCodes, records, counts: sourceRequestsRead?.emailRelations };
+    };
+
+    // Eight records in the source, six of them written.
+    expect(await fitted('--max-total', '6')).toEqual({ refusalCodes: [], records: 6, counts: 1 });
+    const cut = await fitted('--max-total', '5');
+    expect(cut).toMatchObject({ refusalCodes: [], counts: 1 });
+    expect(cut.records).toBeLessThanOrEqual(5);
+  });
+
+  it('counts them among the records to write where the source refused to count them, and says so', async () => {
+    orgs(['ToAddress'], /RelationType IN/);
+
+    const plan = await dryRun();
+    expect(plan.writeGate.records).toBe(8);
+    expect(plan).not.toHaveProperty('emailRelationsWithoutAddress');
+    expect(plan.emailRelationsNotCounted).toBe('QUERY_TIMEOUT');
+
+    out = [];
+    await main(argv('--dry-run'));
+    expect(out.join('')).toContain(
+      '  the email relations that go in with no address could not be counted (QUERY_TIMEOUT): ' +
+        'they are among the records above, and the run writes none of them',
+    );
+  });
+
+  it('counts, in a run the source stops answering, no more records than its plan had to write', async () => {
+    // The page of the relations the run reads, not the plan's count of them.
+    orgs(['ToAddress'], /^SELECT (?!COUNT).*FROM EmailMessageRelation .*ORDER BY Id/);
+
+    await main(argv('--json'));
+
+    const { result } = JSON.parse(out.join('')) as {
+      result: { totalSuccess: number; totalNotSent?: number };
+    };
+    // Six to write: the contact and the two emails went in, three relations did not.
+    expect(result).toMatchObject({ totalSuccess: 3, totalNotSent: 3 });
+  });
+});

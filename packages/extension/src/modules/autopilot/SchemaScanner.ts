@@ -38,6 +38,7 @@ import {
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../forge/queryAllPages.js';
 import { CURRENCY_FIELD, readRunCurrencies } from '../../core/common/recordCurrencies.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { logger } from '../../logger.js';
 
@@ -181,6 +182,12 @@ export interface SchemaScanResult {
    * none does.
    */
   namingCutShort?: FitParentNaming[];
+  /**
+   * On a plan fitted to the target's storage, of the relations of emails it
+   * keeps, those its run leaves out for want of an address, counted from the
+   * rows the fit read (`planEmailRelations.ts`). Absent of any other plan.
+   */
+  relationsLeftOut?: number;
 }
 
 /**
@@ -800,7 +807,8 @@ export class SchemaScanner {
    * row a run would copy, to the same bound and in the same order of the
    * ids, with its lookups at the objects of the plan — those between selected
    * objects a scan never reads — and `IsPersonAccount` where the source
-   * describes it, which sizes it exactly. A price book says which is the
+   * describes it, which sizes it exactly. A relation of an email says of
+   * which address it is, as some are not written. A price book says which is the
    * standard one, which a run matches in the target and every price stands
    * on. A table too wide to name its lookups in one query is read by groups
    * of columns.
@@ -840,6 +848,9 @@ export class SchemaScanner {
           : []),
         ...(name === PRICEBOOK_OBJECT && has.has(STANDARD_PRICEBOOK_FLAG)
           ? [STANDARD_PRICEBOOK_FLAG]
+          : []),
+        ...(name === EMAIL_RELATION && has.has('RelationId') && has.has('RelationType')
+          ? ['RelationId', 'RelationType']
           : []),
       ];
       const planned = scan.recordCounts.get(name) ?? 0;

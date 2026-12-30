@@ -165,6 +165,7 @@ const INITIAL_STATE = {
   requiredInTarget: null as AutopilotPlanRequiredFields | null,
   /** The picklist values of the plan the target does not take, or null. */
   picklistValues: null as AutopilotPlanPicklists | null,
+  emailRelationsLeftOut: 0,
   oneLineTexts: null as AutopilotOneLineTexts | null,
   executionStatus: 'idle' as ExecutionStatus,
   selectedNodeName: null as string | null,
@@ -250,6 +251,8 @@ export interface AutopilotState {
   requiredInTarget: AutopilotPlanRequiredFields | null;
   /** The picklist values of the plan's records its run will not write as read. */
   picklistValues: AutopilotPlanPicklists | null;
+  /** The relations of emails its run leaves out for want of an address, in none of the plan's counts. */
+  emailRelationsLeftOut: number;
   /**
    * Of a plan under review that anonymizes everything, the texts of one line
    * its run reads and whose names it reads first; null for any other.
@@ -313,6 +316,8 @@ export interface AutopilotState {
   setRequiredInTarget: (requiredInTarget: AutopilotPlanRequiredFields | null) => void;
   /** The picklist values the plan's run will not write as read, from the same message. */
   setPicklistValues: (picklistValues: AutopilotPlanPicklists | null) => void;
+  /** The relations of emails the plan's run leaves out, from the same message. */
+  setEmailRelationsLeftOut: (emailRelationsLeftOut: number) => void;
   /** Keep the texts of one line the plan under review said its run reads. */
   setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
   /** Set the execution status */
@@ -455,6 +460,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setPicklistValues(picklistValues: AutopilotPlanPicklists | null): void {
     set({ picklistValues });
+  },
+  setEmailRelationsLeftOut(emailRelationsLeftOut: number): void {
+    set({ emailRelationsLeftOut });
   },
   setRequiredInTarget(requiredInTarget: AutopilotPlanRequiredFields | null): void {
     set({ requiredInTarget });

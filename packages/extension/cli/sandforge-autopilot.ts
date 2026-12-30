@@ -186,6 +186,11 @@ import { contactPointsOfRun } from '../src/modules/autopilot/keptContactPoints.j
 import { withArchivedActivities } from '../src/modules/dataops/archivedActivities.js';
 import { valuesSetSinceLines } from './valuesSetSince.js';
 import {
+  relationsLeftOutLines,
+  relationsWithoutAddress,
+  withoutRelations,
+} from '../src/modules/autopilot/planEmailRelations.js';
+import {
   readRequiredInTarget,
   requiredInTargetLines,
   writtenWithout,
@@ -1071,9 +1076,23 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     ),
     checkboxesCopied,
   );
+  // The relations of emails its run leaves out for want of an address, which
+  // the plan counted among the records to write: counted before it runs, and
+  // again of what a fit keeps.
+  const countRelationsLeftOut = () =>
+    relationsWithoutAddress(
+      {
+        source: sourceConn,
+        targetFields: async (objectApiName) => (await describeTarget(objectApiName)).fields,
+      },
+      { plan, scan, rules },
+    );
+  let relationsLeftOut = await countRelationsLeftOut();
+  let relationsRequests = relationsLeftOut.requests;
   /** What the plan writes and in what order, and what it copies of each object. */
   const sayThePlan = (): void => {
-    log(`plan: ${plan.waves.length} wave(s), ${plan.totalRecords} record(s)`);
+    const { totalRecords } = withoutRelations({ plan, graph }, relationsLeftOut.count).plan;
+    log(`plan: ${plan.waves.length} wave(s), ${totalRecords} record(s)`);
     plan.waves.forEach((wave, index) => {
       log(`  wave ${index + 1}: ${wave.objects.join(', ')}`);
     });
@@ -1090,7 +1109,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // The records the plan writes and the data storage they take, held to
   // --max-total and to what the target has left, as a clone is. With
   // --plan-only, what a real run would meet there.
-  let writePlan = autopilotWritePlan(plan, recordCounts, scan.personAccounts);
+  const writePlanNow = () =>
+    autopilotWritePlan(plan, recordCounts, scan.personAccounts, relationsLeftOut.count);
+  let writePlan = writePlanNow();
   /** What the target says of its storage, or why it said nothing. */
   const readStorage = async (): Promise<DataStorage | { unread: string }> => {
     try {
@@ -1159,6 +1180,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   for (const line of personAccountLines(scan.personAccounts)) log(line);
   for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
   for (const line of emailTasksPlanLines(writePlan.objects)) log(line);
+  for (const line of relationsLeftOutLines(relationsLeftOut)) log(line);
   for (const line of pricesPlanLines(writePlan.objects)) log(line);
   if (mute) for (const line of muteLines(mute.muted, args.target)) log(`  ${line}`);
   // The checkpoint asked first, scoped from the objects the plan writes and
@@ -1235,6 +1257,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           ...(mute?.plan ? { mutePlan: mute.plan } : {}),
           describeLookups: async (objectApiName) => (await describeTarget(objectApiName)).lookups,
           maxRecords: args.maxTotal,
+          addressListsLeftOut: relationsLeftOut.lists,
           batchSize: args.batchSize,
           onProgress: (line) => log(`  ${line}`),
         });
@@ -1261,7 +1284,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     if (fit?.fitted) {
       ({ scan, graph, plan } = fit.fitted);
       recordCounts = countsOf(graph.nodes);
-      writePlan = autopilotWritePlan(plan, recordCounts, scan.personAccounts);
+      relationsLeftOut = await countRelationsLeftOut();
+      relationsRequests += relationsLeftOut.requests;
+      writePlan = writePlanNow();
       storage = await readStorage();
       check = storageCheckOf(writePlan, storage);
       budget = undefined;
@@ -1298,6 +1323,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       for (const line of personAccountLines(scan.personAccounts)) log(line);
       for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
       for (const line of emailTasksPlanLines(writePlan.objects)) log(line);
+      for (const line of relationsLeftOutLines(relationsLeftOut)) log(line);
       for (const line of pricesPlanLines(writePlan.objects)) log(line);
     }
   }
@@ -1481,6 +1507,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     lookups: pastTheCut?.requests,
     required: required?.requests,
     picklists: required?.picklistRequests,
+    emailRelations: relationsRequests,
   });
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
@@ -1654,8 +1681,16 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             tool: 'sandforge-autopilot',
             planOnly: true,
             anonymizationMode: modeOfCompliance(args.compliance),
-            graph,
-            plan,
+            // The records it writes: of the relations of emails, those left out
+            // for want of an address are counted beside, absent when none is,
+            // and why they could not be, when the source would not say.
+            ...withoutRelations({ graph, plan }, relationsLeftOut.count),
+            ...(relationsLeftOut.count > 0
+              ? { emailRelationsWithoutAddress: relationsLeftOut.count }
+              : {}),
+            ...(relationsLeftOut.unread !== undefined
+              ? { emailRelationsNotCounted: relationsLeftOut.unread }
+              : {}),
             // The texts of one line a run that anonymizes every personal field
             // reads, whose names it reads first and what that takes of the
             // source, counted in `sourceApiRequests`: absent under any other
@@ -1926,6 +1961,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         // What tells the encrypted fields read masked, and the texts of one line
         // of a run that anonymizes everything.
         sourceDescribes: scan.objectDescribes,
+        ...(relationsLeftOut.count > 0 ? { relationsLeftOut } : {}),
         // And of whom its records point at, of an object the plan leaves out.
         describeSource: async (objectApiName) =>
           (await (sourceConn as unknown as AutopilotConnection).describe(objectApiName)).fields,
@@ -2593,6 +2629,7 @@ export function sourceReadsLine(
     lookups = 0,
     required = 0,
     picklists = 0,
+    emailRelations = 0,
   } = readBefore;
   const parts = [
     ...(scan > 0 ? ['the scan'] : []),
@@ -2601,12 +2638,13 @@ export function sourceReadsLine(
     ...(lookups > 0 ? ['the read of the lookups past a cut'] : []),
     ...(required > 0 ? ['the read of the records a required field leaves out'] : []),
     ...(picklists > 0 ? ['the read of the picklist values'] : []),
+    ...(emailRelations > 0 ? ['the read of the email relations'] : []),
   ];
   if (parts.length === 0) return line;
   const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  const requests = scan + fit + recordTypes + lookups + required + picklists + emailRelations;
   return (
-    `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups + required + picklists} request(s) of ` +
-    `${source} to make the plan`
+    `${line}; beside them, ${who} read ${requests} request(s) of ` + `${source} to make the plan`
   );
 }
 
