@@ -171,34 +171,58 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
   const idsOf = (reaches: (masked: MaskedObject) => boolean): string[] =>
     look.masked.filter(reaches).flatMap((one) => one.ids);
 
-  /** The rows a lookup of an object finds, each statement read to its last page. */
+  /** The rows of one statement and of those that go on past it, by Id, a page at a time. */
+  const statementPages = async function* (
+    head: string,
+    { after, to }: { after?: string | undefined; to?: string } = {},
+  ): AsyncGenerator<Row[]> {
+    let past = after;
+    for (;;) {
+      const answer = await ask(
+        head +
+          (past === undefined ? '' : ` AND Id > '${past}'`) +
+          (to === undefined ? '' : ` AND Id <= '${to}'`) +
+          ` ORDER BY Id LIMIT ${RECORDS_PER_PAGE}`,
+      );
+      const page = answer.records.filter(
+        (row): row is Row => typeof (row as { Id?: unknown } | null)?.Id === 'string',
+      );
+      if (page.length > 0) yield page;
+      const last = page.at(-1)?.Id;
+      const more = answer.totalSize > answer.records.length || page.length >= RECORDS_PER_PAGE;
+      if (!more || typeof last !== 'string' || last === past) return;
+      past = last;
+    }
+  };
+
+  /**
+   * The rows a lookup of an object finds, a page at a time: two hundred people
+   * may have as many emails as the org holds, and their texts are looked at,
+   * then let go, before the next page is asked for. Those of an object too
+   * wide for one statement are given whole, its other columns read between the
+   * first and the last Id of the page.
+   */
   const pagesOf = async function* (
     objectApiName: string,
     columns: readonly string[],
     { field, ids }: TiedBy,
   ): AsyncGenerator<Row[]> {
+    const [first = [], ...others] = readGroups(columns);
     for (const list of idLists(ids, RECORDS_PER_CALL)) {
-      /** Rows of a wide object come back a group of columns at a time. */
-      const rows = new Map<string, Record<string, unknown>>();
-      for (const group of columns.length > 0 ? readGroups(columns) : [[]]) {
-        let after: string | undefined;
-        for (;;) {
-          const answer = await ask(
-            `SELECT ${['Id', ...group].join(', ')} FROM ${objectApiName} WHERE ${field} IN (${list})` +
-              (after === undefined ? '' : ` AND Id > '${after}'`) +
-              ` ORDER BY Id LIMIT ${RECORDS_PER_PAGE}`,
-          );
-          const page = answer.records.filter(
-            (row): row is Row => typeof (row as { Id?: unknown } | null)?.Id === 'string',
-          );
-          for (const row of page) rows.set(String(row.Id), { ...rows.get(String(row.Id)), ...row });
-          const last = page.at(-1)?.Id;
-          const more = answer.totalSize > answer.records.length || page.length >= RECORDS_PER_PAGE;
-          if (!more || typeof last !== 'string' || last === after) break;
-          after = last;
+      const of = (group: readonly string[]): string =>
+        `SELECT ${['Id', ...group].join(', ')} FROM ${objectApiName} WHERE ${field} IN (${list})`;
+      let after: string | undefined;
+      for await (const page of statementPages(of(first))) {
+        const rows = new Map(page.map((row) => [String(row.Id), { ...row }]));
+        const to = String(page.at(-1)?.Id);
+        for (const group of others) {
+          for await (const more of statementPages(of(group), { after, to })) {
+            for (const row of more) Object.assign(rows.get(String(row.Id)) ?? {}, row);
+          }
         }
+        yield [...rows.values()];
+        after = to;
       }
-      yield [...rows.values()];
     }
   };
 

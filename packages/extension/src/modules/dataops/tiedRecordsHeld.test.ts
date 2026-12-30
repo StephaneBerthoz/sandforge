@@ -46,14 +46,15 @@ function orgOf(rows: Record<string, Row[]>, options: { page?: number; room?: num
       asked.push(soql);
       left.room -= 1;
       const read =
-        /^SELECT (.+) FROM (\w+) WHERE (?:\()?(\w+) IN \((.+?)\)(?: AND Id > '(\w+)')?\)?(?: AND IsDeleted = false)? ORDER BY Id LIMIT 2000$/.exec(
+        /^SELECT (.+) FROM (\w+) WHERE (?:\()?(\w+) IN \((.+?)\)(?: AND Id > '(\w+)')?(?: AND Id <= '(\w+)')?\)?(?: AND IsDeleted = false)? ORDER BY Id LIMIT 2000$/.exec(
           soql,
         );
       if (!read) throw new Error(`Not a statement this org reads: ${soql}`);
-      const [, columns, object, field, list, after] = read;
+      const [, columns, object, field, list, after, last] = read;
       const ids = new Set([...list!.matchAll(/'(\w+)'/g)].map((m) => m[1]!));
       const found = (rows[object!] ?? [])
         .filter((row) => ids.has(String(row[field!])) && (after === undefined || row.Id > after))
+        .filter((row) => last === undefined || row.Id <= last)
         .sort((a, b) => a.Id.localeCompare(b.Id));
       const records = found
         .slice(0, options.page ?? 2_000)
@@ -63,6 +64,7 @@ function orgOf(rows: Record<string, Row[]>, options: { page?: number; room?: num
     room: () => left.room,
     lookupsOf: () => [],
     held: (row, field) => {
+      if (field === 'Description') asked.push(`look ${String(row.Id)}`);
       const text = String(row[field] ?? '');
       const found: MaskingFoundAs[] = [
         ...(text.includes('jeanne@corp-sample.test') ? ['email' as const] : []),
@@ -176,6 +178,56 @@ describe('readTied', () => {
 
     expect(task).toMatchObject({ read: 5, holding: 5 });
     expect(task!.fields[0]!.ids).toHaveLength(1);
+  });
+
+  it('looks at the records of a page before it asks for the next: none waits in memory for the last', async () => {
+    const tasks = [0, 1, 2, 3].map((i) => ({ Id: `00T${i}`, WhoId: CONTACT }));
+    const org = orgOf({ Task: tasks }, { page: 2 });
+
+    await readTied(org.look(masked));
+
+    const steps = org.asked.filter((step) => /^look | FROM Task /.test(step));
+    expect(steps.map((step) => step.replace(/^SELECT.*Id > '(\w+)'.*$/, 'after $1'))).toEqual([
+      expect.stringMatching(/^SELECT /),
+      'look 00T0',
+      'look 00T1',
+      'after 00T1',
+      'look 00T2',
+      'look 00T3',
+    ]);
+  });
+
+  it('reads the other columns of a wide object for the records of each page, and looks at them whole', async () => {
+    const wide = Array.from({ length: 450 }, (_, i) => ({ name: `Note${i}__c`, type: 'textarea' }));
+    const tasks = [0, 1, 2].map((i) => ({
+      Id: `00T${i}`,
+      WhoId: CONTACT,
+      Note449__c: 'Jeanne Martinez',
+    }));
+    const org = orgOf({ Task: tasks }, { page: 2 });
+    const look = org.look(masked);
+
+    const [task] = await readTied({
+      ...look,
+      describe: async (name) => ({
+        name,
+        fields: name === 'Task' ? [...FIELDS.Task!, ...wide] : (FIELDS[name] ?? []),
+      }),
+      held: (row, field, described) => {
+        if (field === 'Description') expect(row).toHaveProperty('Note449__c', 'Jeanne Martinez');
+        return look.held(row, field, described);
+      },
+    });
+
+    expect(task).toMatchObject({
+      read: 3,
+      holding: 3,
+      fields: [{ fieldApiName: 'Note449__c', as: 'name', records: 3 }],
+    });
+    // The second page is asked for once the first was looked at, its other columns by its Ids.
+    const second = org.asked.findIndex((step) => /Description.* AND Id > '00T1'/.test(step));
+    expect(org.asked.slice(0, second)).toContain('look 00T1');
+    expect(org.asked.slice(0, second).join()).toMatch(/Note449__c.* AND Id <= '00T1'/);
   });
 
   it('reads the emails, the cases and the tasks of nothing it masks itself', async () => {
@@ -311,7 +363,7 @@ describe('tiedRequests', () => {
     await readTied(org.look([{ objectApiName: 'Contact', ids }]));
 
     const announced = tiedRequests([{ objectApiName: 'Contact', rows: 450 }], counts);
-    expect(announced).toBe(org.asked.length);
+    expect(announced).toBe(org.asked.filter((step) => !step.startsWith('look ')).length);
   });
 
   it('announces nothing where no object is tied', () => {
