@@ -26,6 +26,9 @@ import { syncConfigSchema } from './sync-config.schema.js';
  *
  * What the product keeps in its own store is not held to them: it was read
  * through the schemas as it was saved.
+ *
+ * Each file's schema is built as a file is read: built as this module loads,
+ * they would all come with the page that reads one kind of file alone.
  */
 
 /** A key of a file refused, by where it stands and in words. */
@@ -232,21 +235,22 @@ const RULE_KEYS: Readonly<Record<FieldRuleType, ReadonlyArray<keyof FieldRuleCon
  * writes beside it — its id, its version, its dates — and `referenceField`,
  * which every reference rule was saved with until no run was found to read it.
  */
-const seedTemplateFileSchema = seedConfigSchema.extend({
-  id: z.unknown(),
-  version: z.unknown(),
-  createdAt: z.unknown(),
-  updatedAt: z.unknown(),
-  objects: z.array(
-    seedObjectConfigSchema.extend({
-      fieldRules: z.array(
-        fieldRuleSchema.extend({
-          config: fieldRuleConfigSchema.extend({ referenceField: z.unknown() }),
-        }),
-      ),
-    }),
-  ),
-});
+const seedTemplateFileSchema = () =>
+  seedConfigSchema.extend({
+    id: z.unknown(),
+    version: z.unknown(),
+    createdAt: z.unknown(),
+    updatedAt: z.unknown(),
+    objects: z.array(
+      seedObjectConfigSchema.extend({
+        fieldRules: z.array(
+          fieldRuleSchema.extend({
+            config: fieldRuleConfigSchema.extend({ referenceField: z.unknown() }),
+          }),
+        ),
+      }),
+    ),
+  });
 
 const SEED_PLACES: Places = {
   '': 'a seed template',
@@ -276,7 +280,7 @@ function ruleTypeAt(file: unknown, at: ReadonlyArray<string | number>): FieldRul
  * @param file - The file as it was parsed, before a schema dropped its keys.
  */
 export function seedTemplateKeyIssues(file: unknown): UnreadKeyIssue[] {
-  const unread = unreadKeysIn(seedTemplateFileSchema, file).map(
+  const unread = unreadKeysIn(seedTemplateFileSchema(), file).map(
     ({ at, key, takes, goesIn }): UnreadKeyIssue => {
       const type = at.at(-1) === 'config' ? ruleTypeAt(file, at) : undefined;
       if (type === undefined) {
@@ -340,14 +344,15 @@ function staticRulesOfAnotherKind(file: unknown): UnreadKeyIssue[] {
  * A configuration's file: its schema, with the keys the product writes beside
  * it, and those it refuses with a reason of their own.
  */
-const syncConfigFileSchema = syncConfigSchema.extend({
-  id: z.unknown(),
-  createdAt: z.unknown(),
-  updatedAt: z.unknown(),
-  dryRun: z.unknown(),
-  preScript: z.unknown(),
-  postScript: z.unknown(),
-});
+const syncConfigFileSchema = () =>
+  syncConfigSchema.extend({
+    id: z.unknown(),
+    createdAt: z.unknown(),
+    updatedAt: z.unknown(),
+    dryRun: z.unknown(),
+    preScript: z.unknown(),
+    postScript: z.unknown(),
+  });
 
 const SYNC_PLACES: Places = {
   '': 'a Sync configuration',
@@ -361,7 +366,7 @@ const SYNC_PLACES: Places = {
 
 /** The keys of a Sync configuration's file that no run reads. */
 export function syncConfigKeyIssues(file: unknown): UnreadKeyIssue[] {
-  return issuesOf(syncConfigFileSchema, file, SYNC_PLACES);
+  return issuesOf(syncConfigFileSchema(), file, SYNC_PLACES);
 }
 
 // ─── A clone's template ──────────────────────────────────────────────────────
@@ -378,22 +383,24 @@ const FORGE_PLACES: Places = {
  * A template's file: its schema, with the orgs its configuration may name. A
  * clone runs between the orgs of its command line or of its page.
  */
-const forgeTemplateFileSchema = forgeTemplateSchema.extend({
-  config: forgeTemplateSchema.shape.config.extend({
-    sourceOrgId: z.unknown(),
-    targetOrgId: z.unknown(),
-  }),
-});
+const forgeTemplateFileSchema = () =>
+  forgeTemplateSchema.extend({
+    config: forgeTemplateSchema.shape.config.extend({
+      sourceOrgId: z.unknown(),
+      targetOrgId: z.unknown(),
+    }),
+  });
 
 /** The keys of a clone template's file that no run reads. */
 export function forgeTemplateKeyIssues(file: unknown): UnreadKeyIssue[] {
-  return issuesOf(forgeTemplateFileSchema, file, FORGE_PLACES);
+  return issuesOf(forgeTemplateFileSchema(), file, FORGE_PLACES);
 }
 
 // ─── A masking template ──────────────────────────────────────────────────────
 
 /** A rule's file: its schema, with the description a saved template keeps of each. */
-const maskingRuleFileSchema = savedTemplateRuleSchema.safeExtend({ description: z.unknown() });
+const maskingRuleFileSchema = () =>
+  savedTemplateRuleSchema.safeExtend({ description: z.unknown() });
 
 /**
  * The keys of a masking template's rule that no run reads: a setting written
@@ -401,7 +408,7 @@ const maskingRuleFileSchema = savedTemplateRuleSchema.safeExtend({ description: 
  * A salt is said for what it is: a file that holds one hands it on.
  */
 export function maskingRuleKeyIssues(rule: unknown): UnreadKeyIssue[] {
-  return issuesOf(maskingRuleFileSchema, rule, { '': 'a masking rule' }).map((issue) => {
+  return issuesOf(maskingRuleFileSchema(), rule, { '': 'a masking rule' }).map((issue) => {
     const key = String(issue.path.at(-1));
     if (!/salt/i.test(key)) return issue;
     const message = `A template carries no salt: the run draws its key as it starts. Take ${key} out of the file.`;
