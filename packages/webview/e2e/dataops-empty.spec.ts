@@ -4,6 +4,7 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
 } from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, createMockOrg } from './fixtures';
 import {
@@ -401,6 +402,11 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
     await previewObjects(page);
     await askByKeyboard(page, page.getByTestId('empty-preview-empty'));
     await confirmByKeyboard(page, EMPTY_ORG.alias);
+    // The heading of the emptying under way has the keyboard: its Stop is the next Tab.
+    await expect(page.getByTestId('empty-outcome-title')).toHaveText(`Emptying ${EMPTY_ORG.alias}`);
+    await expectWorkFocused(page.getByTestId('empty-outcome-title'));
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('empty-outcome-stop')).toBeFocused();
     await respondToLast(page, 'dataops:empty:run', 'dataops:empty:run:response', {
       operationId: 'r',
       result: runResult(),
@@ -435,6 +441,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
       acceptAutomation: true,
       fromPage: true,
     });
+    await expectWorkFocused(page.getByTestId('empty-outcome-title'));
     await respondToLast(page, 'dataops:empty:undo', 'dataops:empty:undo:response', {
       operationId: 'u',
       result: undoResult(),

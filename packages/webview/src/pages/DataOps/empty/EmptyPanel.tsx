@@ -15,6 +15,7 @@ import {
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useLatestRef } from '../../../hooks/useLatestRef';
+import { actStarted, useWorkFocus } from '../../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useNotificationStore } from '../../../stores/useNotificationStore';
@@ -321,6 +322,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
   /** The undo as last asked: asked again as it was once its jobs have ended. */
   const undoAsked = useRef<Record<string, unknown>>({});
   const previewStop = useEmptyStop(preview.loading ? preview.requestId : null);
+  const readingLine = useWorkFocus<HTMLSpanElement>(preview.loading ? asked : null);
   const actRequest = shown === 'undo' ? undo : run;
   const actStop = useEmptyStop(actRequest.loading ? actRequest.requestId : null);
   const busy = preview.loading || run.loading || undo.loading;
@@ -360,6 +362,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
     preview.mutate(payload);
   };
   const startPreview = (mode: DataOpsEmptyMode): void => {
+    actStarted();
     setBoxes(NO_BOXES);
     setMute(false);
     askPreview(mode, false);
@@ -371,6 +374,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
     askPreview(asked.mode, checked);
   };
   const readAgain = (): void => {
+    actStarted();
     if (asked) askPreview(asked.mode, mute);
   };
 
@@ -563,7 +567,13 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
       </Button>
       {preview.loading && asked?.mode === mode && (
         <>
-          <span role="status" className="text-text-secondary" data-testid="empty-preview-reading">
+          <span
+            ref={readingLine}
+            role="status"
+            tabIndex={-1}
+            className="text-text-secondary focus:outline-hidden"
+            data-testid="empty-preview-reading"
+          >
             {t('dataopsEmpty.preview.reading', { org: orgName })}
           </span>
           <Button
@@ -571,6 +581,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
             size="sm"
             onClick={previewStop.stop}
             disabled={previewStop.requested}
+            focusableWhenDisabled
             data-testid="empty-preview-stop"
           >
             {t('dataopsEmpty.preview.stop')}

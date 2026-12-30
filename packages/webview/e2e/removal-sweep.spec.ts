@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
-import { confirmByKeyboard, expectOutcomeFocused } from './helpers/confirmByKeyboard';
+import {
+  confirmByKeyboard,
+  expectOutcomeFocused,
+  expectWorkFocused,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
 import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
@@ -563,6 +567,7 @@ for (const theme of THEMES) {
       await expectNoViolation(page);
 
       await confirmByKeyboard(page, QA_SANDBOX.alias);
+      await expectWorkFocused(page.getByTestId('frozen-removal-removing'));
       await answerAll(bridge, FROZEN.removal.request, FROZEN.removal.response, {
         result: {
           status: 'partial',

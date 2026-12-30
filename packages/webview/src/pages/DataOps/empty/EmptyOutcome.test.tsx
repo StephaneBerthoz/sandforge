@@ -72,7 +72,10 @@ describe('EmptyOutcome', () => {
 
   it('says a stop asked for, and asks it no more', () => {
     renderOutcome({ state: { ...ended, loading: true }, stopRequested: true });
-    expect(screen.getByTestId('empty-outcome-stop')).toBeDisabled();
+    // Off, and still under the keyboard that pressed it: the emptying goes on.
+    const stop = screen.getByTestId('empty-outcome-stop');
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
+    expect(stop).toBeEnabled();
     expect(screen.getByTestId('empty-outcome-stopping')).toHaveTextContent('dev');
   });
 

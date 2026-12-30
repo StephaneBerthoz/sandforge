@@ -4,7 +4,7 @@ import type { OrgCheckpoint, RewindDiff, RewindResult as RewindOutcome } from '@
 import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
@@ -106,6 +106,7 @@ export const RewindRun: React.FC<RewindRunProps> = ({
   const headingId = useId();
   const kind: RunKind = run.kind;
   const phase = state.loading ? 'running' : state.result ? 'done' : 'ended';
+  useWorkFocus(state.loading ? kind : null, headingRef);
   // Its end first: it says how what was confirmed went, and is not scrolled to.
   useOutcomeFocus(state.loading ? null : phase, headingRef);
   useFocusOnChange(headingRef, phase, { onMount: true });
@@ -217,7 +218,10 @@ export const RewindRun: React.FC<RewindRunProps> = ({
       aria-labelledby={headingId}
       data-testid="checkpoint-run"
     >
+      {/* A heading of its own for each phase: the end takes the keyboard to a
+          new one, which a screen reader reads out. */}
       <h2
+        key={phase}
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
@@ -297,6 +301,7 @@ const Running: React.FC<RunningProps> = ({
           variant="secondary"
           onClick={onStop}
           disabled={stopRequested}
+          focusableWhenDisabled
           data-testid="checkpoint-run-stop"
         >
           {kind === 'rewind' ? t('checkpoint.run.stop') : t('checkpoint.run.stopUndo')}

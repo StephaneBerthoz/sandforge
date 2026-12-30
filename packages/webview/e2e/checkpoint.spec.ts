@@ -951,6 +951,8 @@ for (const theme of THEMES) {
       );
       expect(abort.payload).toEqual({ operationId: started.id });
       await expect(page.getByText(`Stopping before its next call to ${ORG}…`)).toBeVisible();
+      // Pressed, it says it is off and keeps the keyboard until the rewind has stopped.
+      await expect(page.getByTestId('checkpoint-run-stop')).toBeFocused();
       await expectReadable(page, theme);
 
       await host.answer('checkpoint:rewind', {

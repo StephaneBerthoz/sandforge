@@ -160,9 +160,14 @@ describe('RewindRun', () => {
 
   it('stops the rewind before its next call to the org, as Live Operations’ Cancel does', () => {
     renderRun();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop the rewind' }));
+    const stop = screen.getByRole('button', { name: 'Stop the rewind' });
+    act(() => stop.focus());
+    fireEvent.click(stop);
     expect(host.current?.lastPayload('execution:abort')).toEqual({ operationId: 'req-rewind-1' });
-    expect(screen.getByRole('button', { name: 'Stop the rewind' })).toBeDisabled();
+    // Off, and still under the keyboard that pressed it: the rewind goes on.
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
+    expect(stop).toBeEnabled();
+    expect(stop).toHaveFocus();
     expect(screen.getByText('Stopping before its next call to DEV-SB…')).toBeInTheDocument();
   });
 
@@ -175,6 +180,18 @@ describe('RewindRun', () => {
     expect(screen.getByRole('progressbar', { name: 'Progress of the undo' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stop the undo' }));
     expect(host.current?.lastPayload('execution:abort')).toEqual({ operationId: 'req-rewind-1' });
+  });
+
+  it('has a heading of its own say the end, which takes the keyboard from the one under way', () => {
+    // The same heading said both: it had the focus already, and a screen
+    // reader read nothing as the rewind ended.
+    const { rerender } = renderRun();
+    const underWay = screen.getByRole('heading', { level: 2 });
+    expect(underWay).toHaveFocus();
+    rerender({ ...RUNNING, loading: false, result: rewindResult() });
+    const ended = screen.getByRole('heading', { level: 2 });
+    expect(ended).not.toBe(underWay);
+    expect(ended).toHaveFocus();
   });
 
   it('says what the rewind did once it answers, and hands its Undo to the page with what Undo could not bring back', () => {

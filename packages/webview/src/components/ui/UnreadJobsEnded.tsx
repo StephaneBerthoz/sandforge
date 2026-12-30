@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { Button } from './Button';
 
 /** What the page goes on with once the person has said the jobs ended. */
@@ -65,7 +66,10 @@ export const UnreadJobsEnded: React.FC<UnreadJobsEndedProps> = ({
       <Button
         variant="secondary"
         size="sm"
-        onClick={() => onEnded(ids)}
+        onClick={() => {
+          actStarted();
+          onEnded(ids);
+        }}
         data-testid="unread-jobs-ended"
       >
         {t(ACT_KEYS[act])}

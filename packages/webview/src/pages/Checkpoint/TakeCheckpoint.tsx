@@ -1192,6 +1192,7 @@ const TakeRun: React.FC<TakeRunProps> = ({ step, processed, total, stopRequested
           variant="secondary"
           onClick={onStop}
           disabled={stopRequested}
+          focusableWhenDisabled
           data-testid="checkpoint-take-stop"
         >
           {t('checkpoint.take.stop')}

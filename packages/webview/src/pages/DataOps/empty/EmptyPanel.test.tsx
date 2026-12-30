@@ -4,6 +4,11 @@ import '@testing-library/jest-dom/vitest';
 import '../../../i18n';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { EmptyPanel } from './EmptyPanel';
+import {
+  confirmFromTheKeyboard,
+  keyboardOn,
+  pressFromTheKeyboard,
+} from '../../../test/keyboardFocus';
 import { RUN_ID, previewAnswer, runResultOf, scopeAnswer } from './testing/emptyAnswers';
 
 interface HookState {
@@ -318,6 +323,40 @@ describe('EmptyPanel', () => {
       acceptAutomation: true,
       fromPage: true,
     });
+  });
+
+  it('keeps the keyboard on what is under way — the preview, the emptying, its undo — then on its end', async () => {
+    const panel = <EmptyPanel orgId="org-1" orgName="dev" />;
+    const { rerender } = render(panel);
+    const answered = (type: string, state: Partial<HookState>): void => {
+      hooks[type] = { ...idle(), ...state };
+      rerender(<EmptyPanel orgId="org-1" orgName="dev" />);
+    };
+    fireEvent.click(screen.getByTestId('empty-pick-option-Account'));
+    pressFromTheKeyboard(screen.getByTestId('empty-objects-preview'));
+    answered('dataops:empty:preview', { loading: true, requestId: 'req-p' });
+    expect(keyboardOn()).toBe('empty-preview-reading');
+    answered('dataops:empty:preview', { data: previewAnswer() });
+    expect(document.activeElement).toBe(screen.getByTestId('empty-preview').querySelector('h3'));
+
+    // What asks goes with the preview as it is confirmed, the emptying drawn behind it.
+    pressFromTheKeyboard(screen.getByTestId('empty-preview-empty'));
+    hooks['dataops:empty:run'] = { ...idle(), loading: true, requestId: 'req-r' };
+    await confirmFromTheKeyboard('dev');
+    expect(keyboardOn()).toBe('empty-outcome-title');
+    expect(document.activeElement).toHaveTextContent('Emptying dev');
+    answered('dataops:empty:run', { data: { operationId: 'r', result: runResultOf() } });
+    expect(keyboardOn()).toBe('empty-outcome-title');
+    expect(document.activeElement).not.toHaveTextContent('Emptying dev');
+
+    pressFromTheKeyboard(screen.getByTestId('empty-result-undo'));
+    hooks['dataops:empty:undo'] = { ...idle(), loading: true, requestId: 'req-u' };
+    await confirmFromTheKeyboard('dev');
+    expect(keyboardOn()).toBe('empty-outcome-title');
+    const undoing = document.activeElement;
+    answered('dataops:empty:undo', { error: 'The org did not answer.' });
+    expect(keyboardOn()).toBe('empty-outcome-title');
+    expect(document.activeElement).not.toBe(undoing);
   });
 
   it('asks the undo with the org name typed, what fires accepted only when ticked', () => {

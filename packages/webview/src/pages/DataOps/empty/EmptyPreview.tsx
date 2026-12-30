@@ -16,6 +16,7 @@ import {
   type DataOpsEmptyUndoLost,
 } from '@sandforge/shared';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
+import { useOutcomeFocus } from '../../../hooks/useOutcomeFocus';
 import { Button } from '../../../components/ui/Button';
 import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
 import { CheckpointFirstEstimate } from '../../../components/ui/CheckpointFirstOption';
@@ -248,6 +249,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  useOutcomeFocus(answer.previewId, headingRef);
   useFocusOnChange(headingRef, answer.previewId, { onMount: true });
   const { preview } = answer;
   const hard = preview.deleteMode === 'hard';

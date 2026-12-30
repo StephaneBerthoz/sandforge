@@ -9,7 +9,7 @@ import type {
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
 import { operationText } from '../../../utils/operationWords';
-import { useOutcomeFocus } from '../../../hooks/useOutcomeFocus';
+import { useOutcomeFocus, useWorkFocus } from '../../../hooks/useOutcomeFocus';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
@@ -100,10 +100,11 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const phase = state.loading ? 'running' : run || undo ? 'done' : 'ended';
+  const phase = `${kind}-${state.loading ? 'running' : run || undo ? 'done' : 'ended'}`;
+  useWorkFocus(state.loading ? phase : null, headingRef);
   // Its end first: it says how what was confirmed went, and is not scrolled to.
   useOutcomeFocus(state.loading ? null : phase, headingRef);
-  useFocusOnChange(headingRef, `${kind}-${phase}`, { onMount: true });
+  useFocusOnChange(headingRef, phase, { onMount: true });
   const { getProgress } = useOperationProgress();
   const progress = state.loading && state.requestId ? getProgress(state.requestId) : undefined;
 
@@ -152,6 +153,7 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
             size="sm"
             onClick={onStop}
             disabled={stopRequested}
+            focusableWhenDisabled
             data-testid="empty-outcome-stop"
           >
             {kind === 'run' ? t('dataopsEmpty.run.stop') : t('dataopsEmpty.run.stopUndo')}
@@ -208,7 +210,10 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
       className="flex flex-col gap-3 rounded-lg border border-subtle bg-surface-1 p-3 text-xs text-text-primary"
       data-testid="empty-outcome"
     >
+      {/* A heading of its own for each phase: the end takes the keyboard to a
+          new one, which a screen reader reads out. */}
       <h3
+        key={phase}
         id={headingId}
         ref={headingRef}
         tabIndex={-1}

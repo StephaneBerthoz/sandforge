@@ -1,5 +1,16 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { expect } from 'vitest';
+import { beforeEach, expect } from 'vitest';
+
+/** The real one, under a test's fake timers too. */
+const nextTurn = globalThis.setTimeout;
+
+// A question the last test left on the page says it has gone a turn after the
+// page is taken down: until then, what a test confirms or starts waits for it.
+beforeEach(async () => {
+  await new Promise<void>((resolve) => {
+    nextTurn(resolve);
+  });
+});
 
 /**
  * Press `button` with the keyboard on it, as Enter does: a click fired alone
