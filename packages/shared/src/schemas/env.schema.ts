@@ -2208,6 +2208,8 @@ export const envStepResultSchema = z.strictObject({
    * resource, never of one of its objects.
    */
   reason: z.string().min(1).max(4_000).optional(),
+  /** What a masking run says beside how it ended: the records of other objects tied to those it masked. */
+  notes: z.array(z.string().min(1).max(4_000)).max(20).optional(),
   /** A masking run's: the snapshot it took before its first write, as the state names it. */
   snapshot: z.string().min(1).max(200).optional(),
   /** A masking run asked to verify itself (`verify: true`): what its verification found. */

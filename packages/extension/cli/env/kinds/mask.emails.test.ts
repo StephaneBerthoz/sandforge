@@ -92,6 +92,28 @@ describe('a mask resource over emails', () => {
     ]);
   });
 
+  it('says in the plan the tasks and emails tied to what it masks, with the line that masks them', () => {
+    const answer = dryAnswer(0, 0);
+    const [coverage] = answer.posted;
+    coverage!.payload = {
+      objects: [{ objectApiName: 'Contact', count: 2 }],
+      tied: [
+        { objectApiName: 'Task', records: 12 },
+        { objectApiName: 'EmailMessage', records: 40, atLeast: true, neverChanged: true },
+      ],
+    };
+    const [note, ...others] = maskDryRunCount(answer).notes ?? [];
+    expect(others).toEqual([]);
+    expect(note).toContain('which keep what they hold');
+    expect(note).toContain('12 Task, at least 40 EmailMessage');
+    expect(note).toContain('sandforge dataops anonymize --org TGT --anonymize-everything');
+    expect(note).toContain(EMAILS_WAY);
+    // Nothing is masked yet, nor will be where nothing is selected.
+    expect(note).not.toContain('restore the values');
+    coverage!.payload = { ...coverage!.payload, objects: [{ objectApiName: 'Contact', count: 0 }] };
+    expect(maskDryRunCount(answer).notes).toBeUndefined();
+  });
+
   it('counts the records of another object the org refused any change of, under its code, and names none', () => {
     const answer: MaskRunAnswer = {
       tool: 'sandforge-dataops',

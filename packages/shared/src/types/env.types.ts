@@ -1048,6 +1048,11 @@ export interface EnvStepResult {
    */
   reason?: string;
   /**
+   * What a masking run says beside how it ended: the records of other objects
+   * tied to those it masked, which keep what they hold.
+   */
+  notes?: string[];
+  /**
    * A masking run's: the snapshot of the values it wrote over, taken before
    * its first write, kept on this machine until destroy deletes it. Of the
    * resource, never of one of its objects.

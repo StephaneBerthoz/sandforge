@@ -32,6 +32,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import { runResultLines } from './env/envApply.js';
 import { OUTPUT_MASK_DESTROYED_WHY, OUTPUT_MASK_WHY } from './env/envOutput.js';
 import { openEnvStore } from './env/envState.js';
 import { typedWord } from './invocation.js';
@@ -639,6 +640,40 @@ describe('a mask resource', () => {
       /^2 EmailMessage keep what they hold, and no apply masks them\. Salesforce lets no one change an email sent or received: .*--target TGT --objects EmailMessage --dry-run/,
     );
     expect(step?.reason).not.toContain('the next apply');
+  });
+
+  it('says as a masking ends the tasks tied to its records, which keep the names, and ends it as it would', async () => {
+    const tied = [{ objectApiName: 'Task', records: 3 }];
+    const runner: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (script !== 'sandforge-dataops') return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        posted: Array<{ type: string; payload: Record<string, unknown> }>;
+      };
+      for (const message of answer.posted) {
+        if (/^dataops:anonymize:(?:coverage:)?response$/.test(message.type)) {
+          message.payload['tied'] = tied;
+        }
+      }
+      return { ...ran, stdout: JSON.stringify(answer) };
+    };
+
+    const planned = await run(['plan', '--org', 'TGT', '--json'], { runner });
+    const [action] = envPlanSchema.parse(planned.answer).actions;
+    expect(action?.action).toBe('create');
+    expect(action?.why).toContain('3 Task');
+    expect(action?.why).toContain('which keep what they hold');
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner });
+    expect(ran.code, ran.said).toBe(0);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step).toMatchObject({ status: 'applied', exitCode: 0 });
+    expect(step).not.toHaveProperty('reason');
+    expect(step?.notes).toEqual([expect.stringContaining('3 Task')]);
+    expect(step?.notes?.[0]).toContain('restore the values it kept first');
+    expect(runResultLines(envRunResultSchema.parse(ran.answer), 'apply').join('\n')).toContain(
+      `customers: ${step?.notes?.[0]}`,
+    );
   });
 
   it('says of a record the org refused any change of the code it gave, and what is left to do of it alone', async () => {

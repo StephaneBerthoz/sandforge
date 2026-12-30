@@ -99,6 +99,7 @@ import {
   neverChangedLine,
   neverChangedWays,
 } from '../../../src/modules/dataops/neverChangedWords.js';
+import { tiedSentence } from '../../../src/modules/dataops/tiedWords.js';
 import { VERIFY_MAX_REQUESTS } from '../../../src/modules/dataops/maskingVerification.js';
 import { verificationShort } from '../../maskingRequests.js';
 import type { RunnableScript } from '../../scriptRunner.js';
@@ -478,6 +479,17 @@ function postedErrorCode(posted: ReadonlyArray<z.infer<typeof postedSchema>>): s
 /** A masking method, as the script writes it. */
 const methodSchema = z.custom<AnonymizationMethod>((value) => typeof value === 'string');
 
+/** The records of other objects tied to those masked, counted: they keep what they hold. */
+const tiedSchema = z.array(
+  z.object({
+    objectApiName: z.string().min(1),
+    records: countSchema.nullable(),
+    atLeast: z.literal(true).optional(),
+    unread: z.string().optional(),
+    neverChanged: z.literal(true).optional(),
+  }),
+);
+
 const coverageSchema = z.object({
   objects: z.array(
     z
@@ -546,6 +558,7 @@ const coverageSchema = z.object({
   encryptedNotKept: z.object({ message: z.string() }).loose().optional(),
   // Why its run is refused whose every record is one no one may change.
   nothingToChange: z.object({ code: z.string(), message: z.string() }).loose().optional(),
+  tied: tiedSchema.optional(),
   // What field history keeps of the fields a run writes.
   history: z
     .array(
@@ -775,6 +788,10 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
       ...(nothingToChange === undefined
         ? neverChangedNotes(coverage.data.objects, answer.org)
         : []),
+      // What its rules do not name, and which names the people they mask.
+      ...(objects.some(({ count }) => count !== 0)
+        ? tiedNotes(coverage.data.tied, { alias: answer.org })
+        : []),
       // A fixed value in a field the org holds unique goes on one record alone.
       ...coverage.data.objects.flatMap((object) =>
         valuesAheadLines(object.objectApiName, object.otherValues),
@@ -799,6 +816,15 @@ function neverChangedNotes(
     ...never.map((o) => `${o.objectApiName}: ${neverChangedLine(o.records)}`),
     ...neverChangedWays(never, { onPage: false, alias }),
   ];
+}
+
+/** What a plan, or a run that ended, says of the records tied to those masked: one note, or none. */
+function tiedNotes(
+  tied: z.infer<typeof tiedSchema> | undefined,
+  { alias, kept }: { alias: string; kept?: boolean },
+): string[] {
+  const said = tiedSentence(tied, { onPage: false, alias, ...(kept ? { kept } : {}) }).trim();
+  return said === '' ? [] : [said];
 }
 
 /**
@@ -906,6 +932,7 @@ const resultSchema = z
     lateNotCounted: z.array(z.string().max(255)).optional(),
     // Those the org refused to say whom the texts are about in: their names may stay there.
     namesNotRead: z.array(z.string().max(255)).optional(),
+    tied: tiedSchema.optional(),
     message: z.string().optional(),
     errors: z.array(z.object({ objectApiName: z.string(), message: z.string() })).optional(),
   })
@@ -942,6 +969,8 @@ export interface MaskRunCount {
   createdUntold?: string[];
   /** The objects the org refused to say whom the texts are about in, whose names may stay there. */
   namesNotRead?: string[];
+  /** What it says beside how it ended: the records tied to those it masked, which keep what they hold. */
+  notes?: string[];
   /** What refused or stopped it, in the handler's words. */
   refusal?: string;
   /**
@@ -1051,6 +1080,8 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
   const snapshotId = data.snapshot?.operationId ?? data.slices?.setId;
   const verification =
     answer.verification !== undefined ? maskVerificationOf(answer.verification) : undefined;
+  // Its values are kept by the snapshot it took first, or its slices.
+  const notes = tiedNotes(data.tied, { alias: answer.org, kept: true });
   return {
     objects,
     ...(snapshotId !== undefined ? { snapshotId } : {}),
@@ -1058,6 +1089,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     ...(data.slices?.lateNotCounted?.length ? { lateNotCounted: data.slices.lateNotCounted } : {}),
     ...(data.lateNotCounted?.length ? { createdUntold: data.lateNotCounted } : {}),
     ...(data.namesNotRead?.length ? { namesNotRead: data.namesNotRead } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),

@@ -2392,6 +2392,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           // seed's "Contact 4 lookup(s) that do not hold" read as Account's,
           // and took the place of what the org refused of Account.
           ...(ended.short !== undefined ? { reason: ended.short.slice(0, 4_000) } : {}),
+          ...(masking?.notes ? { notes: masking.notes.map((note) => note.slice(0, 4_000)) } : {}),
           ...(masking?.snapshotId !== undefined ? { snapshot: masking.snapshotId } : {}),
           ...(outcome.verification !== undefined ? { verification: outcome.verification } : {}),
         });
@@ -2693,6 +2694,7 @@ export function runResultLines(
       );
       if (step.refusal !== undefined) lines.push(`      ${step.refusal}`);
       if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
+      for (const note of step.notes ?? []) lines.push(`      ${step.resource}: ${note}`);
       if (step.snapshot !== undefined) {
         lines.push(
           `      ${step.resource}: snapshot ${step.snapshot} of the values it wrote over, taken ` +
