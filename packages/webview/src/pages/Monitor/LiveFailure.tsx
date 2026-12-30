@@ -1,9 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import i18n from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { withEnglish } from '../../i18n/englishNamespaces';
+import { loadOnce } from '../../utils/loadOnce';
 import { runFileStopWords } from '../../utils/runFileStop';
 
 type RefusalWords = typeof import('./liveRefusal');
+
+const loadRefusalWords = loadOnce(
+  withEnglish(
+    () => import('./liveRefusal'),
+    ['checkpoint', 'dataops', 'dataops-acts', 'dataopsEmpty'],
+  ),
+);
 
 /**
  * Why a run of Live Operations failed, or stopped before its end by itself, in
@@ -19,7 +28,7 @@ export const LiveFailure: React.FC<{ text: string }> = ({ text }) => {
   useEffect(() => {
     if (!wanted || words) return undefined;
     let shown = true;
-    import('./liveRefusal').then(
+    loadRefusalWords().then(
       (loaded) => {
         if (shown) setWords(loaded);
       },
