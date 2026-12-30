@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -133,6 +134,43 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
       expect(row.getByText(step)).toBeTruthy();
     },
   );
+
+  it('says why a run stopped as the page of the run does, and as it came what an org said', async () => {
+    await i18n.changeLanguage('fr');
+    const stopped = (operationId: string, error: string): LiveOperationSnapshot =>
+      operation({ operationId, module: 'forge', status: 'failed', error });
+    const certificate =
+      'CERTIFICATE_NOT_TRUSTED: "UAT" was not reached. The certificate presented for UAT is not ' +
+      'recognized (CERT_UNTRUSTED): a company proxy or an antivirus probably opens the ' +
+      'connection. Ask whoever runs it for its root certificate, name that file (PEM) in the ' +
+      'NODE_EXTRA_CA_CERTS variable of this machine, then run the command again, or start VS ' +
+      'Code again.';
+    render(
+      <LiveOperationsPanel
+        operations={[
+          stopped('refused', certificate),
+          stopped(
+            'gone',
+            `The target could no longer be written to (${certificate}), and the run stopped ` +
+              'there: what it wrote is kept, and nothing after it was sent. Do that first. Then ' +
+              'resume the run.',
+          ),
+          stopped('answered', 'INSUFFICIENT_ACCESS: no access to Lead'),
+        ]}
+      />,
+    );
+
+    const { certificateNotTrusted } = fr.errors;
+    const said = [
+      certificateNotTrusted.named.replace('{{org}}', 'UAT'),
+      certificateNotTrusted.action,
+    ].join(' ');
+    expect(await screen.findAllByText(said, { exact: false })).toHaveLength(2);
+    const gone = screen.getByTestId('live-op-gone');
+    expect(gone).toHaveTextContent(fr.runNotes.connection.target.thenResume);
+    expect(gone).not.toHaveTextContent('could no longer be written');
+    expect(screen.getByText('INSUFFICIENT_ACCESS: no access to Lead')).toBeTruthy();
+  });
 
   it('shows as it came the name of a run it has no words for', async () => {
     await i18n.changeLanguage('fr');

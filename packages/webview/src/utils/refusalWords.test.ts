@@ -132,6 +132,23 @@ describe('refusalText', () => {
     expect(said).toContain('(processus 4242 sur build-01)');
   });
 
+  it('says an org not reached in the reason of a refusal, and where its message stands alone', async () => {
+    await i18n.changeLanguage('fr');
+    const refused =
+      'PROXY_REFUSED: "UAT" was not reached. The proxy HTTPS_PROXY names, ' +
+      'http://proxy.example.test:8080, refused the call to uat.my.salesforce.com (HTTP 403 ' +
+      'Forbidden). Ask whoever runs that proxy to allow *.salesforce.com on port 443, ' +
+      'uat.my.salesforce.com among them. Then try again.';
+    const said =
+      "« UAT » n'a pas été atteinte. Le proxy indiqué par HTTPS_PROXY " +
+      "(http://proxy.example.test:8080) a refusé l'appel vers uat.my.salesforce.com (HTTP 403 " +
+      "Forbidden). Demandez à qui gère ce proxy d'autoriser *.salesforce.com sur le port 443, " +
+      'dont uat.my.salesforce.com. Puis réessayez.';
+    expect(refusalText(i18n.t, refused)).toBe(said);
+    const held = `Contact could not be described in the source org: ${refused}`;
+    expect(refusalText(i18n.t, held).endsWith(` : ${said}`)).toBe(true);
+  });
+
   it('gives back what an org answered', () => {
     expect(refusalText(i18n.t, 'INVALID_SESSION_ID: Session expired')).toBe(
       'INVALID_SESSION_ID: Session expired',

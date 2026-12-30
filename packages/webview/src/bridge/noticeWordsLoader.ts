@@ -19,6 +19,7 @@ export const loadNoticeWords = loadOnce(
       'errors',
       'refusals',
       'removalReasons',
+      'runNotes',
       'runResults-written',
       'stepWords',
       'sync',

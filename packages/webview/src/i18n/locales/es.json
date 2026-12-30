@@ -11949,6 +11949,7 @@
       },
       "notCalled": "{{who}} no fue llamado: el usuario o la contraseña de su dirección contiene un carácter especial escrito tal cual, y la dirección no se puede leer.",
       "hungUp": "{{who}} colgó sin responder.",
+      "notTls": "{{who}} no habla TLS ({{why}}), como lo pide el https:// de su dirección.",
       "noAnswer": "{{who}} no respondió ({{why}}).",
       "notReached": "No se pudo llegar a {{org}} ({{why}}).",
       "neverSent": "La conexión con {{org}} se perdió antes de enviar la llamada: la org nunca la recibió.",
@@ -11965,7 +11966,8 @@
         "checkNetwork": "Compruebe la red de este equipo y vuelva a intentarlo. Si sale por un proxy, HTTPS_PROXY lo indica.",
         "writeAddress": "Escriba su dirección como http://<host>:<puerto>, o vacíe {{by}} si este equipo no necesita proxy. Después vuelva a intentarlo.",
         "checkAddress": "Compruebe esa dirección, o vacíe {{by}} si este equipo no necesita proxy. Después vuelva a intentarlo.",
-        "writeCodes": "Escriba cada uno con su código %XX en {{by}}: %23 para #, %2F para /, %3F para ?, %5C para \\, %25 para %. Después vuelva a intentarlo."
+        "writeCodes": "Escriba cada uno con su código %XX en {{by}}: %23 para #, %2F para /, %3F para ?, %5C para \\, %25 para %. Después vuelva a intentarlo.",
+        "writeHttp": "Escriba su dirección con http:// en {{by}} y vuelva a intentarlo."
       },
       "session": {
         "expired": "La sesión de «{{quoted}}» caducó y no se pudo renovar. Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta). (causa: {{why}})",
@@ -11973,7 +11975,17 @@
         "scratchExpired": "La scratch org «{{quoted}}» caducó el {{date}}: Salesforce elimina una scratch org cuando caduca, y ninguna reconexión la recupera. Cree una nueva e impórtela. (causa: {{why}})",
         "waits": "«{{quoted}}» falló varias veces seguidas, así que SandForge espera un momento antes de volver a llamarla. Vuelva a intentarlo en un minuto.",
         "failed": "La conexión con «{{quoted}}» falló: {{why}}",
-        "notReached": "No se llegó a «{{quoted}}»."
+        "notReached": "No se llegó a «{{quoted}}».",
+        "cause": "(causa: {{why}})"
+      },
+      "target": {
+        "lost": "Ya no se podía escribir en la org de destino ({{why}}), y la ejecución se detuvo ahí: lo que escribió se conserva, y no se envió nada después.",
+        "session": "La sesión de la org de destino ha terminado: vuelva a conectarla y reanude la ejecución.",
+        "unreached": "Ninguna llamada llega a la org de destino: reanude la ejecución cuando vuelva a responder.",
+        "requests": "La org de destino no da más solicitudes de API hasta que sus últimas 24 horas contengan menos: reanude la ejecución en ese momento.",
+        "goneForGood": "Lo que escribió la ejecución desapareció con esa org: vuelva a ejecutar la clonación hacia otra.",
+        "doThatFirst": "Haga eso primero.",
+        "thenResume": "Después, reanude la ejecución."
       },
       "answer": {
         "page": "{{httpStatus}}, con una página web donde la API de Salesforce devuelve datos.",

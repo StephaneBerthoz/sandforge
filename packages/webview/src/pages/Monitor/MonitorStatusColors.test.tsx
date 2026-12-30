@@ -11,6 +11,7 @@ vi.mock('react-i18next', async () => {
   const english = createInstance();
   await english.init({ lng: 'en', resources: { en: { translation: en } } });
   return {
+    initReactI18next: { type: '3rdParty', init: () => undefined },
     useTranslation: () => ({
       t: (key: string, fallback?: string | Record<string, unknown>) =>
         typeof fallback === 'string' ? fallback : english.t(key, fallback),

@@ -11949,6 +11949,7 @@
       },
       "notCalled": "{{who}} was not called: the user or the password in its address holds a special character written as it is, and the address cannot be read.",
       "hungUp": "{{who}} hung up without an answer.",
+      "notTls": "{{who}} does not speak TLS ({{why}}), which the https:// of its address asks for.",
       "noAnswer": "{{who}} did not answer ({{why}}).",
       "notReached": "{{org}} could not be reached ({{why}}).",
       "neverSent": "The connection to {{org}} was lost before the call was sent: the org never had it.",
@@ -11965,7 +11966,8 @@
         "checkNetwork": "Check the network of this machine, then try again. Where it goes out through a proxy, HTTPS_PROXY names it.",
         "writeAddress": "Write its address as http://<host>:<port>, or empty {{by}} where this machine needs no proxy. Then try again.",
         "checkAddress": "Check that address, or empty {{by}} where this machine needs no proxy. Then try again.",
-        "writeCodes": "Write each one as its %XX code in {{by}}: %23 for #, %2F for /, %3F for ?, %5C for \\, %25 for %. Then try again."
+        "writeCodes": "Write each one as its %XX code in {{by}}: %23 for #, %2F for /, %3F for ?, %5C for \\, %25 for %. Then try again.",
+        "writeHttp": "Write its address with http:// in {{by}}, then try again."
       },
       "session": {
         "expired": "The session with \"{{quoted}}\" has expired and could not be renewed. Reconnect it on the Organizations page (Try Reconnect on its card). (cause: {{why}})",
@@ -11973,7 +11975,17 @@
         "scratchExpired": "The scratch org \"{{quoted}}\" expired on {{date}}: Salesforce deletes a scratch org when it expires, and no reconnect brings it back. Create a new one and import it. (cause: {{why}})",
         "waits": "\"{{quoted}}\" failed several times in a row, so SandForge waits a moment before calling it again. Try again in a minute.",
         "failed": "The connection to \"{{quoted}}\" failed: {{why}}",
-        "notReached": "\"{{quoted}}\" was not reached."
+        "notReached": "\"{{quoted}}\" was not reached.",
+        "cause": "(cause: {{why}})"
+      },
+      "target": {
+        "lost": "The target could no longer be written to ({{why}}), and the run stopped there: what it wrote is kept, and nothing after it was sent.",
+        "session": "Its session is over: connect to the target org again, then resume the run.",
+        "unreached": "No call reaches it: resume the run once the target org answers again.",
+        "requests": "It gives no more API requests until its last 24 hours hold fewer: resume the run once it does.",
+        "goneForGood": "What the run wrote went with that org: run the clone again into another one.",
+        "doThatFirst": "Do that first.",
+        "thenResume": "Then resume the run."
       },
       "answer": {
         "page": "{{httpStatus}}, with a web page where the API of Salesforce answers data.",

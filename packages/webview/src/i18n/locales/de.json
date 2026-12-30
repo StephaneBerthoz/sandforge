@@ -11949,6 +11949,7 @@
       },
       "notCalled": "{{who}} wurde nicht aufgerufen: Der Benutzer oder das Passwort in seiner Adresse enthält ein unverändert geschriebenes Sonderzeichen, und die Adresse ist nicht lesbar.",
       "hungUp": "{{who}} hat ohne Antwort aufgelegt.",
+      "notTls": "{{who}} spricht kein TLS ({{why}}), wie es das https:// seiner Adresse verlangt.",
       "noAnswer": "{{who}} hat nicht geantwortet ({{why}}).",
       "notReached": "{{org}} war nicht erreichbar ({{why}}).",
       "neverSent": "Die Verbindung zu {{org}} ging verloren, bevor der Aufruf gesendet wurde: Die Org hat ihn nie erhalten.",
@@ -11965,7 +11966,8 @@
         "checkNetwork": "Prüfen Sie das Netzwerk dieses Rechners und versuchen Sie es dann erneut. Geht er über einen Proxy, nennt HTTPS_PROXY ihn.",
         "writeAddress": "Schreiben Sie seine Adresse als http://<Host>:<Port>, oder löschen Sie den Wert von {{by}}, wenn dieser Rechner keinen Proxy braucht. Versuchen Sie es dann erneut.",
         "checkAddress": "Prüfen Sie diese Adresse, oder löschen Sie den Wert von {{by}}, wenn dieser Rechner keinen Proxy braucht. Versuchen Sie es dann erneut.",
-        "writeCodes": "Schreiben Sie jedes in {{by}} als %XX-Code: %23 für #, %2F für /, %3F für ?, %5C für \\, %25 für %. Versuchen Sie es dann erneut."
+        "writeCodes": "Schreiben Sie jedes in {{by}} als %XX-Code: %23 für #, %2F für /, %3F für ?, %5C für \\, %25 für %. Versuchen Sie es dann erneut.",
+        "writeHttp": "Schreiben Sie seine Adresse mit http:// in {{by}}, und versuchen Sie es dann erneut."
       },
       "session": {
         "expired": "Die Sitzung mit „{{quoted}}“ ist abgelaufen und konnte nicht erneuert werden. Verbinden Sie die Org auf der Seite „Organisationen“ erneut (Erneut verbinden auf ihrer Karte). (Ursache: {{why}})",
@@ -11973,7 +11975,17 @@
         "scratchExpired": "Die Scratch-Org „{{quoted}}“ ist am {{date}} abgelaufen: Salesforce löscht eine Scratch-Org bei ihrem Ablauf, und kein erneutes Verbinden bringt sie zurück. Erstellen Sie eine neue und importieren Sie sie. (Ursache: {{why}})",
         "waits": "„{{quoted}}“ ist mehrmals hintereinander fehlgeschlagen, daher wartet SandForge einen Moment, bevor es sie wieder aufruft. Versuchen Sie es in einer Minute erneut.",
         "failed": "Die Verbindung zu „{{quoted}}“ ist fehlgeschlagen: {{why}}",
-        "notReached": "„{{quoted}}“ wurde nicht erreicht."
+        "notReached": "„{{quoted}}“ wurde nicht erreicht.",
+        "cause": "(Ursache: {{why}})"
+      },
+      "target": {
+        "lost": "In die Ziel-Org konnte nicht mehr geschrieben werden ({{why}}), und der Lauf hat dort angehalten: Was er geschrieben hat, bleibt erhalten, und danach wurde nichts mehr gesendet.",
+        "session": "Die Sitzung der Ziel-Org ist beendet: Verbinden Sie sie erneut, und setzen Sie den Lauf dann fort.",
+        "unreached": "Kein Aufruf erreicht die Ziel-Org: Setzen Sie den Lauf fort, sobald sie wieder antwortet.",
+        "requests": "Die Ziel-Org vergibt keine API-Anfragen mehr, bis ihre letzten 24 Stunden weniger enthalten: Setzen Sie den Lauf dann fort.",
+        "goneForGood": "Was der Lauf geschrieben hat, ist mit dieser Org verschwunden: Starten Sie den Klon erneut in eine andere.",
+        "doThatFirst": "Tun Sie das zuerst.",
+        "thenResume": "Setzen Sie danach den Lauf fort."
       },
       "answer": {
         "page": "{{httpStatus}}, mit einer Webseite, wo die Salesforce-API Daten liefert.",

@@ -9,6 +9,7 @@
  * sentence of a file `refusalSources.test.ts` reads, in the extension, has its
  * wording here: the page shows one it does not know as it came.
  */
+import { CONNECTION_LISTS, CONNECTION_SENTENCES } from './connection-notes.js';
 import {
   wording,
   wordsIn,
@@ -1093,7 +1094,17 @@ const LISTS: WordingLists = {
   ],
 };
 
-/** What a refusal says, sentence by sentence, or nothing when a part of it is not known. */
+/** The code the message of a failed connection starts with, for its log: its words say it all. */
+const CODE = /^[A-Z][A-Z0-9_]+: /;
+
+/**
+ * What a refusal says, sentence by sentence, or nothing when a part of it is
+ * not known. An org that was not reached is one, wherever its message stands
+ * with no code beside it: the reason a read failed, the last error of a schedule.
+ */
 export function refusalWords(text: string): SyncNoteWords[] | undefined {
-  return wordsIn(text, REFUSAL_WORDINGS, LISTS);
+  return (
+    wordsIn(text, REFUSAL_WORDINGS, LISTS) ??
+    wordsIn(text.replace(CODE, ''), CONNECTION_SENTENCES, CONNECTION_LISTS)
+  );
 }

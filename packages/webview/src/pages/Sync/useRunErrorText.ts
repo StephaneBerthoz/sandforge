@@ -23,6 +23,7 @@ export const loadRunErrorWords = loadOnce(
       'dataops-acts',
       'refusals',
       'removalReasons',
+      'runNotes',
       'stepWords',
       'syncNotes',
     ],

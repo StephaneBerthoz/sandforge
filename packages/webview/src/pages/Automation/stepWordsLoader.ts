@@ -16,6 +16,7 @@ export const loadStepWords = loadOnce(
       'dataops-acts',
       'refusals',
       'removalReasons',
+      'runNotes',
       'runResults-written',
       'stepWords',
       'sync',

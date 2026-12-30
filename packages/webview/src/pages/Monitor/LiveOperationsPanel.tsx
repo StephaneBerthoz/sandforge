@@ -17,7 +17,9 @@ import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../theme';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
+import { withEnglish } from '../../i18n/englishNamespaces';
 import { formatNumber } from '../../utils/formatters';
+import { loadOnce, useLoaded } from '../../utils/loadOnce';
 import { operationText } from '../../utils/operationWords';
 import { runFileStopWords } from '../../utils/runFileStop';
 
@@ -184,15 +186,24 @@ const StatusIcon: React.FC<{ status: LiveOperationSnapshot['status']; t: TFuncti
   }
 };
 
-/** A single live operation row. */
-const OperationRow: React.FC<{
+interface OperationRowProps {
   operation: LiveOperationSnapshot;
   onCancel?: (id: string) => void;
   onPause?: (id: string) => void;
   onResume?: (id: string) => void;
   onResumeRun?: (forgeId: string) => void;
   t: TFunction;
-}> = ({ operation, onCancel, onPause, onResume, onResumeRun, t }) => {
+}
+
+/** A single live operation row. */
+const OperationRow: React.FC<OperationRowProps> = ({
+  operation,
+  onCancel,
+  onPause,
+  onResume,
+  onResumeRun,
+  t,
+}) => {
   const isActive = operation.status === 'running' || operation.status === 'paused';
   const moduleKey = MODULE_LABEL_KEYS[operation.module];
   const description = operationText(t, operation.description);
@@ -338,6 +349,26 @@ const OperationRow: React.FC<{
   );
 };
 
+/** The words of a run's own sentences: more than Monitor needs to paint, so fetched by the first run that stopped. */
+const loadStopWords = loadOnce(
+  withEnglish(
+    () => import('../../utils/runNotes'),
+    ['runNotes', 'runResults', 'runResults-written'],
+  ),
+);
+
+/**
+ * The row of a run something stopped, why in the interface language where a
+ * run says it so: an org not reached, a session that ended, a target gone. As
+ * it came until the words are in, and when they could not be fetched.
+ */
+const StoppedRow: React.FC<OperationRowProps> = ({ operation, t, ...rest }) => {
+  const words = useLoaded(loadStopWords);
+  const { error } = operation;
+  const said = error && words ? words.runNoteText(t, error) : error;
+  return <OperationRow operation={{ ...operation, error: said }} t={t} {...rest} />;
+};
+
 /**
  * Panel displaying real-time operation progress with live progress bars,
  * elapsed time, throughput (records/sec), and controls.
@@ -381,17 +412,20 @@ export const LiveOperationsPanel: React.FC<LiveOperationsPanelProps> = ({
           <Badge variant="info">{t('monitor.liveOps.activeCount', { count: activeCount })}</Badge>
         )}
       </div>
-      {operations.map((op) => (
-        <OperationRow
-          key={op.operationId}
-          operation={op}
-          onCancel={onCancel}
-          onPause={onPause}
-          onResume={onResume}
-          onResumeRun={onResumeRun}
-          t={t}
-        />
-      ))}
+      {operations.map((op) => {
+        const Row = op.error ? StoppedRow : OperationRow;
+        return (
+          <Row
+            key={op.operationId}
+            operation={op}
+            onCancel={onCancel}
+            onPause={onPause}
+            onResume={onResume}
+            onResumeRun={onResumeRun}
+            t={t}
+          />
+        );
+      })}
     </div>
   );
 };

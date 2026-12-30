@@ -11,7 +11,7 @@ type RefusalWords = typeof import('../utils/refusalWords');
  * page parses before it paints, so fetched by the first refusal shown.
  */
 export const loadRefusalWords = loadOnce(
-  withEnglish(() => import('../utils/refusalWords'), ['refusals']),
+  withEnglish(() => import('../utils/refusalWords'), ['refusals', 'runNotes']),
 );
 
 /** Nothing is refused, or in the words the page speaks: no other is fetched. */

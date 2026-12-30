@@ -57,6 +57,20 @@ describe('refusalWords', () => {
     expect(keysOf('No registered org has the id "6f1e".')).toEqual(['refusals.orgGone']);
   });
 
+  it('knows the message of a connection that failed, its code left out', () => {
+    const certificate =
+      'CERTIFICATE_EXPIRED: "UAT" was not reached. The certificate presented for UAT is not valid ' +
+      'on the date of this machine (CERT_HAS_EXPIRED). Set the date and the time of this machine ' +
+      'right. If they are, ask whoever runs the proxy or the antivirus that opens its connections ' +
+      'to renew that certificate. Then try again.';
+    expect(refusalWords(certificate)).toEqual([
+      { key: 'runNotes.connection.session.notReached', params: { quoted: 'UAT' } },
+      { key: 'errors.certificateExpired.named', params: { org: 'UAT', why: 'CERT_HAS_EXPIRED' } },
+      { key: 'errors.certificateExpired.action', params: {} },
+    ]);
+    expect(refusalWords('INVALID_SESSION_ID: Session expired or invalid')).toBeUndefined();
+  });
+
   it('knows nothing of what an org answers', () => {
     expect(refusalWords('No such column "Foo__c" on entity Account')).toBeUndefined();
     expect(refusalWords('')).toBeUndefined();

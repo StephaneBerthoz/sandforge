@@ -11949,6 +11949,7 @@
       },
       "notCalled": "{{who}} n'a pas été appelé : l'utilisateur ou le mot de passe de son adresse contient un caractère spécial écrit tel quel, et l'adresse est illisible.",
       "hungUp": "{{who}} a raccroché sans répondre.",
+      "notTls": "{{who}} ne parle pas TLS ({{why}}), comme le demande le https:// de son adresse.",
       "noAnswer": "{{who}} n'a pas répondu ({{why}}).",
       "notReached": "{{org}} n'a pas pu être atteinte ({{why}}).",
       "neverSent": "La connexion à {{org}} a été perdue avant l'envoi de l'appel : l'org ne l'a jamais reçu.",
@@ -11965,7 +11966,8 @@
         "checkNetwork": "Vérifiez le réseau de cette machine, puis réessayez. Si elle sort par un proxy, HTTPS_PROXY le nomme.",
         "writeAddress": "Écrivez son adresse sous la forme http://<hôte>:<port>, ou videz {{by}} si cette machine n'a pas besoin de proxy. Puis réessayez.",
         "checkAddress": "Vérifiez cette adresse, ou videz {{by}} si cette machine n'a pas besoin de proxy. Puis réessayez.",
-        "writeCodes": "Écrivez chacun avec son code %XX dans {{by}} : %23 pour #, %2F pour /, %3F pour ?, %5C pour \\, %25 pour %. Puis réessayez."
+        "writeCodes": "Écrivez chacun avec son code %XX dans {{by}} : %23 pour #, %2F pour /, %3F pour ?, %5C pour \\, %25 pour %. Puis réessayez.",
+        "writeHttp": "Écrivez son adresse avec http:// dans {{by}}, puis réessayez."
       },
       "session": {
         "expired": "La session de « {{quoted}} » a expiré et n'a pas pu être renouvelée. Reconnectez l'org sur la page Organisations (Reconnecter, sur sa carte). (cause : {{why}})",
@@ -11973,7 +11975,17 @@
         "scratchExpired": "La scratch org « {{quoted}} » a expiré le {{date}} : Salesforce supprime une scratch org à son expiration, et aucune reconnexion ne la ramène. Créez-en une nouvelle et importez-la. (cause : {{why}})",
         "waits": "« {{quoted}} » a échoué plusieurs fois de suite : SandForge attend un moment avant de l'appeler de nouveau. Réessayez dans une minute.",
         "failed": "La connexion à « {{quoted}} » a échoué : {{why}}",
-        "notReached": "« {{quoted}} » n'a pas été atteinte."
+        "notReached": "« {{quoted}} » n'a pas été atteinte.",
+        "cause": "(cause : {{why}})"
+      },
+      "target": {
+        "lost": "Il n'était plus possible d'écrire dans l'org cible ({{why}}), et l'exécution s'est arrêtée là : ce qu'elle a écrit est gardé, et rien n'a été envoyé après.",
+        "session": "La session de l'org cible est terminée : reconnectez-la, puis reprenez l'exécution.",
+        "unreached": "Aucun appel n'atteint l'org cible : reprenez l'exécution quand elle répondra de nouveau.",
+        "requests": "L'org cible ne donnera plus de requêtes API avant que ses dernières 24 heures n'en comptent moins : reprenez l'exécution à ce moment-là.",
+        "goneForGood": "Ce que l'exécution a écrit a disparu avec cette org : relancez le clonage vers une autre.",
+        "doThatFirst": "Commencez par là.",
+        "thenResume": "Reprenez ensuite l'exécution."
       },
       "answer": {
         "page": "{{httpStatus}}, avec une page web là où l'API de Salesforce renvoie des données.",
