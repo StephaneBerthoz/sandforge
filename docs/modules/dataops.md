@@ -1204,8 +1204,11 @@ mask:
   hold is read with one space, dot or dash between its digits, and one a
   slash or an en dash splits stays as read. A no-break, a narrow
   or a thin space, as French typography and a page copied from the web write
-  them, is read as a space, and a no-break hyphen as a hyphen: a phone, an
-  IBAN or a card pasted so is replaced as when typed, and an amount whose
+  them, is read as a space, and a no-break hyphen as a hyphen; and, since
+  1.96.0, a digit of another script as the one from 0 to 9 it writes, Arabic,
+  Persian, Devanagari or full-width, `٠٥٠ ١٢٣ ٤٥٦٧`, `０９０－１２３４－５６７８`: a
+  phone, an IBAN or a card so written is replaced as when typed, and a date or
+  an amount left as it is, and an amount whose
   thousands such a space splits stays, and so does one beside its currency,
   `12 500 000 EUR`, `$12.500.000`, where digits in groups of three with no
   currency are read as a phone, `612 345 678`, `030 123 456`. Under one key, the same
@@ -2968,7 +2971,9 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   (and in a text field named like one, such as a case's Web Phone), and a name
   in the record's name field. A number is compared by its **last 8 digits**,
   however it was typed: `+33 1 23 45 67 89` and `01.23.45.67.89` are the same
-  number. An address and a name are compared whatever their case
+  number, and so is one typed in Arabic, Persian, Devanagari or full-width
+  digits, `٠١ ٢٣ ٤٥ ٦٧ ٨٩`. An address and a name are compared whatever their
+  case
 - Each object is **counted first** (`SELECT COUNT()`), and only an object that
   holds something is read, **at most 200 records per object**. When more
   match, the result says so, and only the records listed can be exported or

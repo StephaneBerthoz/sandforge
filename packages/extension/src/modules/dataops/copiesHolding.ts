@@ -17,7 +17,7 @@
  */
 
 import { join } from 'node:path';
-import { phoneDigits, type CopiesHolding, type LocalCopy } from '@sandforge/shared';
+import { phoneDigits, plainDigits, type CopiesHolding, type LocalCopy } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compressedSnapshotFiles } from '../checkpoint/compressedSnapshotFiles.js';
 import { overwriteBackupIdOf } from '../sync/syncOverwrites.js';
@@ -226,7 +226,9 @@ function saysThePerson(record: BackupRecord, { email, name, phone }: Looked): bo
   if (email !== undefined && values.some((value) => sameText(value, email))) return true;
   if (
     phone !== undefined &&
-    values.some((value) => PHONE_LIKE.test(value) && phoneDigits(value).includes(phone))
+    values.some(
+      (value) => PHONE_LIKE.test(plainDigits(value)) && phoneDigits(value).includes(phone),
+    )
   ) {
     return true;
   }

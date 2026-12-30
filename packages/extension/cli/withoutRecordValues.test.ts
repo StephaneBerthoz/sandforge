@@ -252,6 +252,17 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
     );
   });
 
+  it('leaves out a phone number typed in other digits than 0 to 9, but one the call gave', () => {
+    const text = 'Refused: هاتف ٠٥٠ ١٢٣ ٤٥٦٧ or 0612345678; ٣ contacts, 2026-12-22';
+
+    expect(without(text)).toBe(
+      `Refused: هاتف ${PHONE_LEFT_OUT} or ${PHONE_LEFT_OUT}; ٣ contacts, 2026-12-22`,
+    );
+    expect(without(text, new Set(['0501234567']))).toBe(
+      `Refused: هاتف ٠٥٠ ١٢٣ ٤٥٦٧ or ${PHONE_LEFT_OUT}; ٣ contacts, 2026-12-22`,
+    );
+  });
+
   it('keeps record Ids, dates, times, counts, sizes, aliases and journals as they are', () => {
     const text = [
       'refused 3 of 1,234 record(s) of Account (001000000000001, 001000000000001AAA, 003Dn00000AbCdE)',

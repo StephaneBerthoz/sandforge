@@ -158,9 +158,12 @@ export function asAddress(value: string): string {
  * with up to two separators between two digits — `+33 (0)6 12 34 56 78`,
  * `06.12.34.56.78`, `555-0100 1234`. A run that starts in the middle of a
  * longer one of digits is no number of its own. The digits of any script
- * count, `٠٥٠ ١٢٣ ٤٥٦٧`: the number they write is dialled all the same.
+ * count, `٠٥٠ ١٢٣ ٤٥٦٧`: the number they write is dialled all the same. So do
+ * the full-width signs typed with full-width digits, `０９０－１２３４－５６７８`, and
+ * the long vowel mark or the minus a Japanese keyboard gives for a hyphen.
  */
-export const PHONE_IN_TEXT = /\+?(?<!\p{Nd})\p{Nd}(?:[\s.()/-]{0,2}\p{Nd}){6,}/gu;
+export const PHONE_IN_TEXT =
+  /[+\uff0b]?(?<!\p{Nd})\p{Nd}(?:[\s.()/\uff08\uff09\uff0d-\uff0f\u30fc\u2212-]{0,2}\p{Nd}){6,}/gu;
 
 /** The most digits a phone number has, and the fewest one typed in a list has. */
 const PHONE_DIGITS = { most: 15, least: 7 } as const;

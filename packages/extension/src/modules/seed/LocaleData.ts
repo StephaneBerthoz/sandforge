@@ -5,6 +5,8 @@
  * and phone numbers look real and reach nobody.
  */
 
+import { phoneDigits, plainDigits } from '@sandforge/shared';
+
 import { FIRST_NAMES, LAST_NAMES, companiesOf } from './localeNames.js';
 
 export { isReservedEmailDomain } from '@sandforge/shared';
@@ -307,8 +309,8 @@ export const LOCALE_DATA: Record<SupportedLocale, LocaleDataSet> = {
  * written the national way.
  */
 function internationalDigits(value: string): string | undefined {
-  const written = value.trim();
-  const digits = written.replace(/\D/g, '');
+  const written = plainDigits(value).trim();
+  const digits = phoneDigits(written);
   if (written.startsWith('+')) return digits;
   return digits.startsWith('00') ? digits.slice(2) : undefined;
 }
@@ -330,7 +332,7 @@ export function localeOfPhone(value: string): SupportedLocale | undefined {
  */
 export function isReservedPhone(value: string, locale?: string): boolean {
   const international = internationalDigits(value);
-  const digits = value.replace(/\D/g, '');
+  const digits = phoneDigits(value);
   const datasets = locale === undefined ? Object.values(LOCALE_DATA) : [getLocaleData(locale)];
   return datasets.some(({ phoneRange: { countryCode, trunkPrefix, nationalNumber } }) => {
     let national = digits;

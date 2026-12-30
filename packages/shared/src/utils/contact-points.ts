@@ -7,6 +7,7 @@
 
 import type { ForgeContactPointKind } from '../types/forge.types.js';
 import { saysWhoseOrWhich, wordsOf } from './name-words.js';
+import { plainDigits } from './plain-digits.js';
 
 /**
  * The types a value is written in as text, beside the email and phone types:
@@ -319,9 +320,10 @@ export function namesAPhone(apiName: string): boolean {
 
 const PHONE_CHARACTERS = /^\+?[\d ()./-]+$/;
 
-/** Whether a value is made of nothing but a phone number's characters, a digit among them. */
+/** Whether a value is made of nothing but a phone number's characters, a digit of any script among them. */
 export function isWholePhone(value: string): boolean {
-  return /\d/.test(value) && PHONE_CHARACTERS.test(value.trim());
+  const read = plainDigits(value);
+  return /\d/.test(read) && PHONE_CHARACTERS.test(read.trim());
 }
 
 /** The digits a number to dial has at least, in a text named for a phone. */
@@ -329,7 +331,7 @@ const LEAST_DIGITS_IN_A_TEXT = 7;
 
 /** Whether a text named for a phone holds an extension or a code, too short for a number to dial. */
 export function isShortOfAPhone(text: string): boolean {
-  return text.replace(/\D/g, '').length < LEAST_DIGITS_IN_A_TEXT;
+  return plainDigits(text).replace(/\D/g, '').length < LEAST_DIGITS_IN_A_TEXT;
 }
 
 /**
@@ -356,7 +358,9 @@ export function isNumberOfPhoneField(apiName: string, type: string, value: strin
  * run of digits can be split two ways, which would let a long one stall the
  * match. A run of digits written any other way — an amount, an IBAN, a SIRET —
  * is left as it is: turned into a phone number it would be corrupted for
- * nothing. A Spanish number is grouped as an amount written with spaces is, so
+ * nothing. Written for the digits 0 to 9, it is matched against a text read by
+ * `plainDigits`, or replaced in one by `replaceInPlainDigits`: the digits of
+ * another script are no `\d`. A Spanish number is grouped as an amount written with spaces is, so
  * one next to a currency sign, followed by decimals or by more digit groups is
  * read as the amount or the identifier it is. None starts inside a word, an
  * email address or a longer run of digit groups.

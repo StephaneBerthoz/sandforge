@@ -58,6 +58,16 @@ describe('the personal values of the records a clone read', () => {
     expect(values.foundIn('Order 2026-0041, 3 visits')).toBe(false);
   });
 
+  it('finds a phone typed in the digits of another script, and one of the org typed so', () => {
+    expect(known().foundIn('هاتف ٠٦ ١٢ ٣٤ ٥٦ ٧٨')).toBe(true);
+    expect(known().foundIn('طلب ٠٦١٢٣٤٥')).toBe(false);
+    const typed = new PersonalValues();
+    typed.add('Contact', { name: 'Phone', type: 'phone' }, '٠٥٠ ١٢٣ ٤٥٦٧');
+    expect(typed.foundIn('tel 050-123-4567')).toBe(true);
+    expect(typed.inNumber(501234567)).toBe(true);
+    expect(typed.foundIn('tel 050-123-4568')).toBe(false);
+  });
+
   it('takes no number for another that starts as it does', () => {
     const values = new PersonalValues();
     values.add('Contact', { name: 'MobilePhone', type: 'phone' }, '+33 6 39 98 11 22');

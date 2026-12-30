@@ -16,6 +16,7 @@ import {
   EMAIL_ADDRESS,
   WRITTEN_PHONE,
   isWrittenPhone,
+  plainDigits,
   type ForgeContactPointKind,
 } from '@sandforge/shared';
 import { NOWHERE } from '../../core/common/contactPointLists.js';
@@ -127,7 +128,7 @@ export function reachesSomeone(value: string, listed = false): ForgeContactPoint
   for (const [address] of value.matchAll(EMAIL_ADDRESS)) {
     if (!address.toLowerCase().endsWith(NOWHERE)) return 'email';
   }
-  for (const [number] of value.matchAll(WRITTEN_PHONE)) {
+  for (const [number] of plainDigits(value).matchAll(WRITTEN_PHONE)) {
     if (
       isWrittenPhone(number) &&
       DIALLED.test(number) &&

@@ -7,6 +7,7 @@ import {
   isWrittenPhone,
   namesAPhone,
   parseModelJson,
+  replaceInPlainDigits,
   type FieldRule,
 } from '@sandforge/shared';
 
@@ -183,13 +184,12 @@ function reachNobodyIn(
     return isReservedPhone(written) ? value : replacement(written);
   }
   if (typeof value !== 'string') return value;
-  return value
-    .replace(EMAIL_ADDRESS, (address: string, local: string, domain: string) =>
-      isReservedEmailDomain(domain) ? address : `${local}@${reservedDomainFor(domain)}`,
-    )
-    .replace(WRITTEN_PHONE, (number: string) =>
-      isWrittenPhone(number) && !isReservedPhone(number) ? replacement(number) : number,
-    );
+  const reached = value.replace(EMAIL_ADDRESS, (address: string, local: string, domain: string) =>
+    isReservedEmailDomain(domain) ? address : `${local}@${reservedDomainFor(domain)}`,
+  );
+  return replaceInPlainDigits(reached, WRITTEN_PHONE, (number) =>
+    isWrittenPhone(number) && !isReservedPhone(number) ? replacement(number) : undefined,
+  );
 }
 
 /**

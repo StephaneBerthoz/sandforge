@@ -14,6 +14,7 @@ import {
   isWholePhone,
   isWrittenPhone,
   namesAPhone,
+  plainDigits,
   takesText,
 } from '@sandforge/shared';
 
@@ -32,7 +33,7 @@ function holdsOne(text: string, isItsNumber: boolean): boolean {
   return (
     (isItsNumber && isWholePhone(text)) ||
     [...text.matchAll(EMAIL_ADDRESS)].some(([, , domain]) => !isReservedEmailDomain(domain)) ||
-    [...text.matchAll(WRITTEN_PHONE)].some(([number]) => isWrittenPhone(number))
+    [...plainDigits(text).matchAll(WRITTEN_PHONE)].some(([number]) => isWrittenPhone(number))
   );
 }
 

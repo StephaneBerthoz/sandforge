@@ -141,6 +141,16 @@ describe('the values that hold one', () => {
     expect(isShortOfAPhone('612 34 56')).toBe(false);
   });
 
+  it('reads the digits of any script by their value, and no more a phone in what has too few', () => {
+    expect(isWholePhone('٠٥٠ ١٢٣ ٤٥٦٧')).toBe(true);
+    expect(isWholePhone('（０３）１２３４－５６７８')).toBe(true);
+    expect(isWholePhone('۰۹۱۲ دفتر')).toBe(false);
+    expect(isShortOfAPhone('داخلي ١٢٣٤')).toBe(true);
+    expect(isShortOfAPhone('٠٥٠ ١٢٣ ٤٥٦٧')).toBe(false);
+    expect(isNumberOfPhoneField('SMS_Number__c', 'string', '९८७६५ ४३२१०')).toBe(true);
+    expect(isNumberOfPhoneField('AccountNumber', 'string', '९८७६५ ४३२१०')).toBe(false);
+  });
+
   it('tells the domains no mailbox is at', () => {
     expect(isReservedEmailDomain('mail.example.com')).toBe(true);
     expect(isReservedEmailDomain('acme.invalid')).toBe(true);

@@ -71,6 +71,7 @@ import {
   NOT_ON_THIS_MACHINE,
   personalNumberOf,
   phoneDigits,
+  plainDigits,
   SUBJECT_PHONE_MATCH_DIGITS,
   TIED_PAST_BOUND,
 } from '@sandforge/shared';
@@ -575,10 +576,11 @@ interface HowItIsRead {
 
 /** What of a record's kept values a text holds, if any, and whether its links alone hold its name. */
 function foundIn(
-  text: string,
+  written: string,
   needles: Needles,
   { leavesLinks, everyForm }: HowItIsRead,
 ): { found: MaskingFoundAs[]; inALink: boolean } {
+  const text = plainDigits(written);
   const found: MaskingFoundAs[] = [];
   const isContactSought = needles.emails.size > 0 || needles.phones.size > 0;
   const texts = everyForm && isContactSought ? [text, ...readingsOf(text, needles.emails)] : [text];

@@ -239,6 +239,18 @@ describe('AIDataGenerator', () => {
       expect(record['Mobile_Plan__c']).toBe('Unlimited 5G');
     });
 
+    it('replaces a number typed in the digits of another script, and leaves an amount and a date', async () => {
+      const [record] = await kept([
+        { Description: 'اتصل على ٠٥٠ ١٢٣ ٤٥٦٧، المبلغ ٧١٢ ٣٤٥ ٦٧٨ € في ١٢/٠٥/٢٠٢٦' },
+      ]);
+      const [, number] =
+        /^اتصل على (.+)، المبلغ ٧١٢ ٣٤٥ ٦٧٨ € في ١٢\/٠٥\/٢٠٢٦$/.exec(
+          String(record['Description']),
+        ) ?? [];
+
+      expect(isReservedPhone(number ?? '', 'en_US'), number).toBe(true);
+    });
+
     it('replaces the Spanish and Brazilian numbers written the national way, with no + nor leading 0', async () => {
       const untouched = [
         '912 345 678,50 €',

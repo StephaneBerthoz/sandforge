@@ -17,7 +17,14 @@
  */
 
 import { charsetOf, type Charset } from './charsets.js';
-import { changed, PiecesRead, type Piece, type Reading } from './textReading.js';
+import {
+  changed,
+  digitsRead,
+  PiecesRead,
+  readThrough,
+  type Piece,
+  type Reading,
+} from './textReading.js';
 import { linksOf } from './webAddresses.js';
 
 /** A part of a text, read by itself: the one that holds a body's text, or what stands between two. */
@@ -265,9 +272,18 @@ function bodyAfter(text: string, at: number, isBase64: boolean): PartOfAMessage 
   return isAFile ? { start, written, isAFile } : undefined;
 }
 
+/** A part of a message with the digits of any script read by their value. */
+function inPlainDigits(part: PartOfAMessage): PartOfAMessage {
+  if (part.isAFile) return part;
+  const reading = readThrough(part.written, [() => part.reading, digitsRead]);
+  return reading ? { ...part, reading } : part;
+}
+
 /**
  * A text by its parts, in order: the bodies a raw message in it writes
  * encoded, and what stands between them. One part for a text that holds none.
+ * Each is read with its digits written 0 to 9 ({@link digitsRead}): cut by a
+ * tag of a rich text, a number is told by the digits on either side.
  */
 export function partsOfAMessage(text: string): PartOfAMessage[] {
   const parts: PartOfAMessage[] = [];
@@ -281,7 +297,7 @@ export function partsOfAMessage(text: string): PartOfAMessage[] {
     parts.push({ start: at, written: text.slice(at, body.start) }, body);
     at = body.start + body.written.length;
   }
-  return [...parts, { start: at, written: text.slice(at) }];
+  return [...parts, { start: at, written: text.slice(at) }].map(inPlainDigits);
 }
 
 /** A letter with an accent of two bytes or more, as quoted-printable writes it. */

@@ -678,6 +678,13 @@ export {
 } from './utils/contact-points.js';
 export { PEOPLE_WORDS, saysWhoseOrWhich } from './utils/name-words.js';
 export {
+  plainDigits,
+  plainDigitsInPlace,
+  readInPlainDigits,
+  replaceInPlainDigits,
+  type PlainDigitsReading,
+} from './utils/plain-digits.js';
+export {
   countsOrMeasures,
   isNumberType,
   namesAnIdentityNumber,

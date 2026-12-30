@@ -2,7 +2,8 @@
  * What a text says in another form than its letters: an address escaped in a
  * link, `?email=zq%40acme.example`, a name a rich text spells with an entity,
  * `Z&eacute;lie`, the encoded words of an email's headers (`encodedWords.ts`),
- * what quoted-printable writes of a letter (`mimeBodies.ts`). Every engine
+ * what quoted-printable writes of a letter (`mimeBodies.ts`), a digit of
+ * another script than 0 to 9 (`digitsRead`). Every engine
  * that takes the personal data out of a text reads it here, and so does what
  * verifies one: read otherwise by one of them, a real address went through.
  *
@@ -16,10 +17,19 @@
  * Pure: a text in, what it reads out.
  */
 
+import { plainDigits } from '@sandforge/shared';
+
 import { charsetOf, windows1252 } from './charsets.js';
 import { encodedWordsRead } from './encodedWords.js';
 import { quotedLettersRead } from './mimeBodies.js';
-import { PiecesRead, readThrough, type Change, type Piece, type Reading } from './textReading.js';
+import {
+  digitsRead,
+  PiecesRead,
+  readThrough,
+  type Change,
+  type Piece,
+  type Reading,
+} from './textReading.js';
 import { linksOf } from './webAddresses.js';
 
 /** A sign no text has, in place of a space a link holds. */
@@ -227,7 +237,7 @@ const IN_A_PAGE: Readonly<Record<string, string>> = {
   '"': '&quot;',
 };
 
-/** Each entity of a text, and the character it stands for: a letter, a space or a sign. */
+/** Each entity of a text, and the character it stands for: a letter, a space, a sign, or a digit from 0 to 9. */
 export function entitiesOf(text: string): Piece[] {
   if (!text.includes('&')) return [];
   const pieces: Piece[] = [];
@@ -236,7 +246,8 @@ export function entitiesOf(text: string): Piece[] {
       name !== undefined
         ? ofName(name)
         : ofCode(decimal !== undefined ? parseInt(decimal, 10) : parseInt(hex, 16));
-    if (reads !== undefined) pieces.push({ start: index, end: index + entity.length, reads });
+    if (reads === undefined) continue;
+    pieces.push({ start: index, end: index + entity.length, reads: plainDigits(reads) });
   }
   return pieces;
 }
@@ -376,7 +387,11 @@ const READINGS: ReadonlyArray<(text: string) => Reading | undefined> = [
   escapesRead,
   escapesRead,
   escapesRead,
+  digitsRead,
 ];
+
+/** What a text with none of the signs those are written by may still hold. */
+const DIGITS_ALONE: typeof READINGS = [digitsRead];
 
 /** A text as every other form it holds reads, and its changes as they are written. */
 export interface EncodedRead {
@@ -398,7 +413,7 @@ const written = (changes: readonly Change[]): Change[] =>
  */
 export function encodedRead(text: string): EncodedRead {
   const mayHoldOne = text.includes('=') || text.includes('%') || text.includes('&');
-  const reading = mayHoldOne ? readThrough(text, READINGS) : undefined;
+  const reading = readThrough(text, mayHoldOne ? READINGS : DIGITS_ALONE);
   if (!reading) return { text, back: written };
   return { text: reading.text, back: (changes) => written(reading.back(changes)) };
 }

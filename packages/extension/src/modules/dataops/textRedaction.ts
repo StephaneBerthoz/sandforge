@@ -49,6 +49,8 @@
  * masked by another method.
  */
 
+import { plainDigits, plainDigitsInPlace } from '@sandforge/shared';
+
 import {
   IBAN_PATTERN_SOURCE,
   ibanLengthAt,
@@ -94,8 +96,10 @@ import { phonesInLinks } from './phonesInLinks.js';
 import { provenNumbersIn, type ProvenNumber } from './provenNumbers.js';
 import {
   changed,
+  digitsRead,
   overlapping,
   PiecesRead,
+  readThrough,
   shifted,
   type Change,
   type Piece,
@@ -388,13 +392,14 @@ const NIR_IN_TEXT =
 const OTHER_SPACES_AND_HYPHENS = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u2010-\u2012]/g;
 
 /**
- * A text with each of those written as a space or a hyphen, one character for
- * one, so that what is found in it stands at the same place in the text: read
- * as written, a phone, a card or an IBAN pasted with no-break spaces stayed in
- * clear.
+ * A text with each of those written as a space or a hyphen, and each digit of
+ * another script as the one from 0 to 9 it writes, one character for one, so
+ * that what is found in it stands at the same place in the text: read as
+ * written, a phone, a card or an IBAN pasted with no-break spaces, or typed in
+ * Arabic digits, stayed in clear.
  */
 export function withPlainSeparators(text: string): string {
-  return text.replace(OTHER_SPACES_AND_HYPHENS, (sign) =>
+  return plainDigitsInPlace(text).replace(OTHER_SPACES_AND_HYPHENS, (sign) =>
     sign >= '\u2010' && sign <= '\u2012' ? '-' : ' ',
   );
 }
@@ -481,7 +486,7 @@ function spacesRead(written: string): Reading | undefined {
 
 /** A text as redact reads it. */
 interface Read {
-  /** What is written in another form read as its letters; its spaces and hyphens as they are. */
+  /** What is written in another form read as its letters, its digits 0 to 9; its spaces and hyphens as they are. */
   decoded: string;
   /** The same, each space and hyphen written as such ({@link withPlainSeparators}, {@link asLookedUp}): what a text is looked up in. */
   text: string;
@@ -492,13 +497,14 @@ interface Read {
 /**
  * A text as redact reads it. A rich text writes a no-break space as `&nbsp;`:
  * a phone or an IBAN so written stayed in clear. Each such entity is read as
- * the one character it stands for, and what is found there is replaced where
- * it is written.
+ * the one character it stands for, each digit as the one from 0 to 9 it
+ * writes ({@link digitsRead}), and what is found there is replaced where it is
+ * written.
  *
  * @param encoded - Whether every other form is read too ({@link RedactionOptions.encoded}).
  */
 function readable(written: string, encoded: boolean): Read {
-  const reading = encoded ? encodedRead(written) : spacesRead(written);
+  const reading = encoded ? encodedRead(written) : readThrough(written, [spacesRead, digitsRead]);
   const decoded = reading?.text ?? written;
   return {
     decoded,
@@ -791,7 +797,7 @@ function sharingTheirStart(piece: string): string[] {
  * in clear.
  */
 export function phonesOf(value: string): PhoneParts[] {
-  const trimmed = value.trim();
+  const trimmed = plainDigits(value).trim();
   if (trimmed.length > PHONE_VALUE_LENGTH) return [];
   const pieces = withPlainSeparators(trimmed).replace(EXTENSIONS, '').split(LISTED);
   const numbers: string[] = [];
@@ -853,7 +859,7 @@ const USUAL_PHONE = /^[\d\s+().-]+$/;
  * is read with.
  */
 export function isLookedForAsWritten(value: string): boolean {
-  const trimmed = value.trim();
+  const trimmed = plainDigits(value).trim();
   if (EMAIL_VALUE.test(trimmed)) return false;
   return !USUAL_PHONE.test(trimmed) || phonesOf(trimmed).length !== 1;
 }
@@ -869,7 +875,7 @@ export function isContactPointValue(value: string): boolean {
 
 /** A value as its words are looked for in a text read with plain separators ({@link withPlainSeparators}). */
 export function wordsOf(original: string, asWritten = false): WordsAsWritten {
-  return new WordsAsWritten(withPlainSeparators(original), asWritten);
+  return new WordsAsWritten(asItsTextIsRead(original), asWritten);
 }
 
 /**
@@ -1411,7 +1417,7 @@ export function knownValuesLeftIn<V extends KnownValue>(
  * among them: none of the ones it writes, which are kept for fiction.
  */
 export function provenNumbersLeftIn(text: string): Array<ProvenNumber['kind']> {
-  if (!/\d/.test(text)) return [];
+  if (!/\p{Nd}/u.test(text)) return [];
   const known = knownOf({ digest: () => '', encoded: true });
   const digest = (): string => '0'.repeat(64);
   const left = partsOfAMessage(text)
@@ -1438,14 +1444,20 @@ const withoutPseudonyms = (text: string, values: readonly KnownValue[], encoded:
 
 /** A redacted text without what the record's values became. */
 function withoutWritten(text: string, values: readonly KnownValue[], encoded: boolean): string {
-  let rest = encoded ? encodedRead(text).text : text;
-  for (const { masked } of values) {
-    if (typeof masked !== 'string' || masked === '') continue;
+  let rest = encoded ? encodedRead(text).text : plainDigits(text);
+  for (const { masked: became } of values) {
+    if (typeof became !== 'string' || became === '') continue;
+    const masked = plainDigits(became);
     rest = rest.split(masked).join(' ');
     // As a link holds it, its words joined by a sign ({@link wordsJoinedIn}).
     if (encoded && /[\s']/.test(masked)) rest = rest.replace(asALinkJoins(masked), ' ');
   }
   return rest;
+}
+
+/** A value as it stands in a text read by {@link readable}: its spaces, its hyphens and its digits plain. */
+function asItsTextIsRead(value: string): string {
+  return withPlainSeparators(plainDigits(value));
 }
 
 /** What finds a value the redaction wrote in a link: a sign between its words, its apostrophe read curved. */
@@ -1474,7 +1486,10 @@ export function asRedactReadIt(
   encoded = false,
 ): string {
   let read = readable(text, encoded).text;
-  for (const each of [RECORD_ID_TOKEN, ...written.map(({ masked }) => masked ?? '')]) {
+  for (const each of [
+    RECORD_ID_TOKEN,
+    ...written.map(({ masked }) => asItsTextIsRead(masked ?? '')),
+  ]) {
     if (/\s/.test(each)) read = read.split(each).join(each.replace(/\s/g, SPACE_IN_A_LINK));
   }
   const between = (part: string): string =>

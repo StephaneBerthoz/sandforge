@@ -328,6 +328,14 @@ describe('verifyMasking', () => {
     expect(verified.objects[0]!.elsewhere).toEqual([
       { fieldApiName: 'Title', as: 'phone', records: 1, ids: [ID_2] },
     ]);
+
+    // The same number typed in Arabic digits, and another one.
+    rows[ID_2]!.Title = 'Line: ٤١٥.٥٥٥.٠١٩٩ (desk)';
+    expect((await verifyMasking(org, snapshotOf(KEPT), OPTIONS)).objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Title', as: 'phone', records: 1, ids: [ID_2] },
+    ]);
+    rows[ID_2]!.Title = 'Line: ٤١٥.٥٥٥.٠١٩٨ (desk)';
+    expect((await verifyMasking(org, snapshotOf(KEPT), OPTIONS)).objects[0]!.elsewhere).toEqual([]);
   });
 
   it('finds in a text both what a record someone changed before its masking held first, and what it held last', async () => {

@@ -160,12 +160,36 @@ describe('searchSubject', () => {
       limit: 200,
     })) as SubjectSearchObjectResult[];
 
-    expect(conn.query.mock.calls[0][0]).toBe(
-      "SELECT COUNT() FROM Contact WHERE Phone LIKE '%2%3%4%5%6%7%8%9%' OR " +
-        "MobilePhone LIKE '%2%3%4%5%6%7%8%9%'",
+    const [, asked] = conn.query.mock.calls[0][0].split(' WHERE ');
+    expect(asked.split(' OR ')).toEqual(
+      ['Phone', 'MobilePhone'].flatMap((field) =>
+        ['23456789', '٢٣٤٥٦٧٨٩', '۲۳۴۵۶۷۸۹', '२३४५६७८९', '２３４５６７８９'].map(
+          (digits) => `${field} LIKE '%${[...digits].join('%')}%'`,
+        ),
+      ),
     );
     expect(contact.counted).toBe(3);
     expect(contact.records.map((r) => r.id)).toEqual(['003000000000001AAA', '003000000000002AAA']);
+  });
+
+  it('finds a number typed in the digits of another script, whichever of the two is', async () => {
+    const rows = [
+      { Id: '003000000000001AAA', Name: 'A', Phone: '٠١ ٢٣ ٤٥ ٦٧ ٨٩', MobilePhone: null },
+      { Id: '003000000000002AAA', Name: 'B', Phone: null, MobilePhone: '01.23.45.67.89' },
+      { Id: '003000000000003AAA', Name: 'C', Phone: '٠١ ٢٣ ٤٥ ٦٧ ٨٠', MobilePhone: null },
+    ];
+    for (const phone of ['0123456789', '٠١٢٣٤٥٦٧٨٩']) {
+      const [contact] = (await searchSubject(org(rows), {
+        objects: ['Contact'],
+        identifiers: { phone },
+        limit: 200,
+      })) as SubjectSearchObjectResult[];
+
+      expect(contact.records.map((r) => r.id)).toEqual([
+        '003000000000001AAA',
+        '003000000000002AAA',
+      ]);
+    }
   });
 
   it('writes a quote in a name so the query stays one condition', async () => {

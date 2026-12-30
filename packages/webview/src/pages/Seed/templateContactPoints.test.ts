@@ -53,11 +53,12 @@ describe('contactPointFieldsSet', () => {
     expect(
       fieldsOf([
         fixed('Tel__c', '06 12 34 56 78'),
+        fixed('Phone', '٠٥٠ ١٢٣ ٤٥٦٧'),
         fixed('SMS_Number__c', '+33 6 12 34 56 78'),
         fixed('Courriel__c', 'jane@acme.com'),
         fixed('Hotel_Name__c', 'jane@acme.com'),
       ]),
-    ).toEqual(['Contact.Tel__c', 'Contact.SMS_Number__c', 'Contact.Courriel__c']);
+    ).toEqual(['Contact.Tel__c', 'Contact.Phone', 'Contact.SMS_Number__c', 'Contact.Courriel__c']);
   });
 
   it('knows a field by the type the org gives it, before its rule and its name', () => {

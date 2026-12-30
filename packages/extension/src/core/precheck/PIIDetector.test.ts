@@ -935,6 +935,12 @@ describe('PIIDetector', () => {
       expect(detector.contentMatches('credit_card_content', '4111 1111 1111 1111')).toBe(true);
       expect(detector.contentMatches('credit_card_content', '4111 1111 1111 1112')).toBe(false);
       expect(detector.contentMatches('email_content', 'a.b@mail.test')).toBe(true);
+      // The digits of another script, read by their value: the checks hold for them.
+      expect(detector.contentMatches('phone_content', 'هاتف ٠٥٠ ١٢٣ ٤٥٦٧')).toBe(true);
+      expect(detector.contentMatches('phone_content', '٣ عقود في ١٢/٠٥/٢٠٢٦')).toBe(false);
+      expect(detector.contentMatches('credit_card_content', '٤١١١ ١١١١ ١١١١ ١١١١')).toBe(true);
+      expect(detector.contentMatches('credit_card_content', '٤١١١ ١١١١ ١١١١ ١١١٢')).toBe(false);
+      expect(detector.contentMatches('ssn_content', '１２３-４５-６７８９')).toBe(true);
     });
 
     it('should skip content detection for already detected fields', () => {

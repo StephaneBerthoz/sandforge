@@ -30,6 +30,8 @@
  * Pure: a name and a text in, where it stands out.
  */
 
+import { plainDigits } from '@sandforge/shared';
+
 /** The letters of a legal form, each with its dot or without: "SAS", "S.A.S.", "S. A. S.". */
 const lettersOf = (forms: string): string[] =>
   forms.split(' ').map((form) => [...form].join(String.raw`(?:\.\s?)?`));
@@ -433,7 +435,7 @@ export function shortNamesIn(
   short: string,
   capitals = false,
 ): Array<[number, number]> {
-  const words = short.split(/\s+/);
+  const words = plainDigits(short).split(/\s+/);
   const alone = words.length === 1;
   // Its capitals are its own: most texts are told without it by their letters alone.
   const inThem =

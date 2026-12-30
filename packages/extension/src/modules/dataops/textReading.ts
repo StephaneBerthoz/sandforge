@@ -7,6 +7,8 @@
  * Pure: texts in, texts and places out.
  */
 
+import { readInPlainDigits } from '@sandforge/shared';
+
 /** A change of a text: what stands from `start` to `end` becomes `replacement`. */
 export interface Change {
   start: number;
@@ -136,6 +138,26 @@ export function readThrough(
   return {
     text,
     back: (changes) => read.reduceRight((all, reading) => reading.back(all), [...changes]),
+  };
+}
+
+/**
+ * A text with each digit of another script read as the one from 0 to 9 it
+ * writes: typed in Arabic digits, a phone, a card or an IBAN stayed in clear.
+ * What replaces one is written as it is anywhere else. Undefined where it
+ * holds none.
+ */
+export function digitsRead(text: string): Reading | undefined {
+  const read = readInPlainDigits(text);
+  if (read.text === text) return undefined;
+  return {
+    text: read.text,
+    back: (changes) =>
+      changes.map((change) => ({
+        ...change,
+        start: read.at(change.start),
+        end: read.at(change.end),
+      })),
   };
 }
 

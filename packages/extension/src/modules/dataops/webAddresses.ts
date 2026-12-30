@@ -11,6 +11,8 @@
  * Pure: a value and a text in, where it stands out.
  */
 
+import { plainDigits } from '@sandforge/shared';
+
 /** What an address may be written with, or without, before its host. */
 const BEFORE_HOST = String.raw`(?:(?:[a-z][a-z0-9+.-]*:)?\/\/)?(?:www\.)?`;
 
@@ -45,10 +47,10 @@ function addressOf(value: string): string | undefined {
  * Where a text gives the address a value holds, start and end, in order; none
  * for a value that is no web address.
  *
- * @param text - The text, or a part of one: any markup is its caller's.
+ * @param text - The text, or a part of one, its digits written 0 to 9: any markup is its caller's.
  */
 export function addressesIn(text: string, value: string): Array<[number, number]> {
-  const address = addressOf(value);
+  const address = addressOf(plainDigits(value));
   if (address === undefined || !text.toLowerCase().includes(address.toLowerCase())) return [];
   // One that names its page by a question goes on by the next of its answers.
   const goesOn = address.includes('?') ? `${GOES_ON}|&` : GOES_ON;

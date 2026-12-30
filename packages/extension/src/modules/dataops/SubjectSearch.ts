@@ -41,7 +41,22 @@ export function phoneTail(phone: string): string {
  * it returns is compared digit by digit before it is listed.
  */
 export function phoneLikePattern(tail: string): string {
-  return `%${tail.split('').join('%')}%`;
+  return `%${[...tail].join('%')}%`;
+}
+
+/**
+ * The zeros of the other digits a number is typed in: Arabic, Persian,
+ * Devanagari and full-width. A text compares by its characters, so `LIKE '%5%'`
+ * finds no `٥`.
+ */
+const OTHER_ZEROS = [0x0660, 0x06f0, 0x0966, 0xff10];
+
+/** The condition that finds a tail in a phone field, whichever digits the number was typed in. */
+export function phoneCondition(name: string, tail: string): string {
+  const typed = [0x30, ...OTHER_ZEROS].map((zero) =>
+    tail.replace(/\d/g, (digit) => String.fromCodePoint(zero + Number(digit))),
+  );
+  return typed.map((digits) => `${name} LIKE '${phoneLikePattern(digits)}'`).join(' OR ');
 }
 
 /** A field searched, and the condition that finds the identifier in it. */
@@ -78,7 +93,7 @@ function conditionFor(
     return {
       field,
       kind,
-      soql: `${name} LIKE '${phoneLikePattern(tail)}'`,
+      soql: phoneCondition(name, tail),
       matches: (value) => typeof value === 'string' && phoneDigits(value).includes(tail),
     };
   }

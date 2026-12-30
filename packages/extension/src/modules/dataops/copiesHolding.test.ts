@@ -125,6 +125,7 @@ describe('copiesHolding, after an erasure', () => {
       [
         copyOf('address', { Contact: [{ Id: JOHN, Email: 'Jane@Example.com' }] }),
         copyOf('number', { Contact: [{ Id: JOHN, Phone: '06.12.34.56.78' }] }),
+        copyOf('digits', { Contact: [{ Id: JOHN, Phone: '٠٦ ١٢ ٣٤ ٥٦ ٧٨' }] }),
         copyOf('name', { Contact: [{ Id: JOHN, FirstName: 'Jane', LastName: 'Doe' }] }),
         // Another person, and a text that quotes digits.
         copyOf('john', {
@@ -134,7 +135,12 @@ describe('copiesHolding, after an erasure', () => {
       searched,
     );
 
-    expect(named(found)).toEqual(['address: alike', 'number: alike', 'name: alike']);
+    expect(named(found)).toEqual([
+      'address: alike',
+      'number: alike',
+      'digits: alike',
+      'name: alike',
+    ]);
     expect(found.without).toBe(1);
   });
 

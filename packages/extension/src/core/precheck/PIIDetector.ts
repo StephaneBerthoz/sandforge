@@ -2,6 +2,7 @@ import {
   apiNameWords,
   contactPointOf,
   namesAnIdentityNumber,
+  plainDigits,
   saysWhoseOrWhich,
 } from '@sandforge/shared';
 import { halvesOfNamesIn, numbersReadBeside } from './fieldsReadTogether.js';
@@ -476,10 +477,11 @@ interface ContentPattern {
 /**
  * Whether a value holds a match of `pattern` that passes its check: every
  * place it matches is tried, so a code of the right shape before an IBAN
- * does not hide it.
+ * does not hide it. Its digits are read by their value, whatever their script.
  */
-function holdsMatch(pattern: ContentPattern, value: string): boolean {
+function holdsMatch(pattern: ContentPattern, written: string): boolean {
   const { holds } = pattern;
+  const value = plainDigits(written);
   if (!holds) return pattern.regex.test(value);
   const search = new RegExp(pattern.regex.source, `${pattern.regex.flags.replace('g', '')}g`);
   for (let found = search.exec(value); found !== null; found = search.exec(value)) {

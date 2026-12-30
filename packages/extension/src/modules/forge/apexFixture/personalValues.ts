@@ -8,6 +8,8 @@
  * keeps it. A class goes into a repository, where nothing is verified after: its texts are
  * looked at against every personal value of every record read.
  */
+import { phoneDigits, plainDigits } from '@sandforge/shared';
+
 import {
   everythingKindOf,
   isAddressPartNamed,
@@ -37,16 +39,15 @@ function folded(text: string): string {
     .trim();
 }
 
-const digitsOf = (text: string): string => text.replace(/\D/g, '');
-
 /**
  * The last digits of each number a value holds: of the whole of it, and of
  * what a word, a comma or a slash sets apart in it, a number before its
  * extension or one of two. A slash may as well follow an area code.
  */
-function numbersOf(value: string): string[] {
+function numbersOf(typed: string): string[] {
+  const value = plainDigits(typed);
   return [value, ...value.split(/[^\d\s().+/-]+/), ...value.split(/[^\d\s().+-]+/)]
-    .map(digitsOf)
+    .map(phoneDigits)
     .filter((digits) => digits.length >= DIGITS_OF_A_NUMBER)
     .map((digits) => digits.slice(-DIGITS_OF_A_NUMBER));
 }
@@ -116,13 +117,13 @@ export class PersonalValues {
   inNumber(value: unknown): boolean {
     const written = String(value).trim();
     if (this.is(written) || this.is(`0${written}`)) return true;
-    const digits = `0${digitsOf(written)}`;
+    const digits = `0${phoneDigits(written)}`;
     return [...this.numbers].some((number) => digits.includes(number));
   }
 
   /** Whether `text` is one of the values, or a date or a number written as one of them is. */
   is(text: string): boolean {
-    return this.values.has(folded(text)) || this.numbers.has(digitsOf(text));
+    return this.values.has(folded(text)) || this.numbers.has(phoneDigits(text));
   }
 
   /**
@@ -130,7 +131,7 @@ export class PersonalValues {
    * accents, its words and its digits parted otherwise or not at all.
    */
   foundIn(text: string): boolean {
-    const digits = digitsOf(text);
+    const digits = phoneDigits(text);
     for (const number of this.numbers) if (digits.includes(number)) return true;
     const read = folded(text);
     for (const value of this.values) {

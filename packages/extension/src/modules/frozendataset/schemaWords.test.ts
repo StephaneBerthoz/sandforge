@@ -51,6 +51,8 @@ describe('reachesSomeone', () => {
     '(415) 555-0100',
     '415-555-0100',
     'Desk +33 1 23 45 67 89',
+    'هاتف ٠٥٠ ١٢٣ ٤٥٦٧',
+    '（０３）１２３４－５６７８',
   ])('finds the number to dial in %s', (value) => {
     expect(reachesSomeone(value)).toBe('phone');
   });
@@ -72,6 +74,7 @@ describe('reachesSomeone', () => {
     '20',
     '5.5',
     '2024-2025',
+    '٢٠٢٤-٢٠٢٥',
     '2026-12-29',
     '00012345',
     '0123456789',

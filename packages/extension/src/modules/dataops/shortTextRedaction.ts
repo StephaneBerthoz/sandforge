@@ -60,6 +60,8 @@
  * for the record's. The last name is looked for alone, whatever its case.
  */
 
+import { phoneDigits } from '@sandforge/shared';
+
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { encodedRead, inALink } from './encodedText.js';
@@ -201,7 +203,7 @@ const isAnAddress = ({ original }: KnownValue): boolean =>
   original.includes('@') && /^\s*[^\s@]+@[^\s@]+\s*$/.test(original);
 
 /** Whether a value holds the digits of a phone, eight or more. */
-const holdsANumber = once(({ original }) => original.replace(/\D/g, '').length >= 8);
+const holdsANumber = once(({ original }) => phoneDigits(original).length >= 8);
 
 /** The particles of a name, in lower case: "Dean de Martinez", "Anna van der Berg". */
 const PARTICLES = 'de|del|della|des|di|du|da|das|dos|van|von|der|den|ter|ten|zu';

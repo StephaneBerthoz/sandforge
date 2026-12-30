@@ -27,6 +27,7 @@ import { resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { plainDigits, replaceInPlainDigits } from '@sandforge/shared';
 import {
   EMAIL_ADDRESS,
   WRITTEN_PHONE,
@@ -335,8 +336,8 @@ function plainWithout(
     left += 1;
     return EMAIL_LEFT_OUT;
   });
-  out = out.replace(WRITTEN_PHONE, (number: string) => {
-    if (!isPhone(number) || kept.has(digitsOf(number))) return number;
+  out = replaceInPlainDigits(out, WRITTEN_PHONE, (number) => {
+    if (!isPhone(number) || kept.has(digitsOf(number))) return undefined;
     left += 1;
     return PHONE_LEFT_OUT;
   });
@@ -393,7 +394,7 @@ export function keptWithoutValues(answer: AnswerKept): AnswerKept {
 function contactsGiven(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === 'string') {
     for (const match of value.matchAll(EMAIL_ADDRESS)) into.add(match[0].toLowerCase());
-    for (const match of value.matchAll(WRITTEN_PHONE)) {
+    for (const match of plainDigits(value).matchAll(WRITTEN_PHONE)) {
       if (isPhone(match[0])) into.add(digitsOf(match[0]));
     }
   } else if (Array.isArray(value)) {
