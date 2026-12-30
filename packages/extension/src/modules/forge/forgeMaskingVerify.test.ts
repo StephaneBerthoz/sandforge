@@ -1292,6 +1292,70 @@ describe('verifyCloneMasking', () => {
     ]);
   });
 
+  it.each([
+    ['email', 'escaped in a link', 'https://crm.example/?email=achats42%40ACME'],
+    ['email', 'in the encoded words of an email', 'De : =?UTF-8?B?BASE64?='],
+    ['email', 'as an entity', '<p>Write to achats42&#64;ACME first</p>'],
+    ['email', 'spelled out', 'Write to achats42 (at) ACME first.'],
+    ['email', 'spelled out beside a tag', '<b>achats42</b> (at) ACME'],
+    ['email', 'cut by a sign nobody sees', 'acha\u00adts42@ACME'],
+    ['phone', 'in the encoded words of an email', 'Tel : =?UTF-8?B?UEhPTkU=?='],
+  ])(
+    'finds the %s of its source left in a text of a run in the mode everything, %s',
+    async (as, _how, form) => {
+      const email = 'achats42@corp-sample.test.org';
+      const text = form
+        .replace('BASE64', Buffer.from(`Achats <${email}>`, 'utf8').toString('base64'))
+        .replace('UEhPTkU=', Buffer.from('+33 1 23 45 67 89', 'utf8').toString('base64'))
+        .replace('ACME', 'corp-sample.test.org');
+      const verify = async (
+        kept: string,
+        mode: CloneToVerify['mode'],
+      ): Promise<{ elsewhere: unknown; verdict: string }> => {
+        const held = sourceRows();
+        Object.assign(held[SOURCE_1]!, { Email: email, Description: text });
+        const rows = targetRows();
+        rows[TARGET_1]!.Description = kept;
+        const { objects, verdict } = await verifyCloneMasking(
+          { source: orgOf(held), target: orgOf(rows) },
+          cloneOf({ mode }),
+          OPTIONS,
+        );
+        return { elsewhere: objects[0]!.elsewhere, verdict };
+      };
+
+      expect(await verify(text, 'everything')).toEqual({
+        elsewhere: [{ fieldApiName: 'Description', as, records: 1, ids: [TARGET_1] }],
+        verdict: 'left',
+      });
+      expect(await verify('Write to grace@example.invalid', 'everything')).toEqual({
+        elsewhere: [],
+        verdict: 'clean',
+      });
+      // A run in the mode standard reads none of these forms, and is asked for none.
+      expect(await verify(text, 'standard')).toEqual({ elsewhere: [], verdict: 'clean' });
+    },
+  );
+
+  it('counts the number of its source left in a link that says a phone, whatever the mode', async () => {
+    const Description = 'https://wa.me/33123456789?text=Hello';
+    for (const mode of ['everything', 'standard'] as const) {
+      const held = sourceRows();
+      held[SOURCE_1]!.Description = Description;
+      const rows = targetRows();
+      rows[TARGET_1]!.Description = Description;
+      const { objects, verdict } = await verifyCloneMasking(
+        { source: orgOf(held), target: orgOf(rows) },
+        cloneOf({ mode }),
+        OPTIONS,
+      );
+      expect(objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Description', as: 'phone', records: 1, ids: [TARGET_1] },
+      ]);
+      expect(verdict).toBe('left');
+    }
+  });
+
   it('reads for a name of the run a long text the mode everything redacted where it stands', async () => {
     // A run past the names it keeps, or that could not read them, leaves one.
     const rows = targetRows();
