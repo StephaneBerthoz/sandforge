@@ -81,6 +81,11 @@ export class HeldRunFile implements RunFile {
     this.held = Buffer.from(this.held.subarray(this.file.size() - before));
   }
 
+  /** The key kept beside the file, where the file keeps one. */
+  maskingKey(): string | undefined {
+    return this.file.maskingKey?.();
+  }
+
   close(): void {
     this.retry();
     this.file.close();

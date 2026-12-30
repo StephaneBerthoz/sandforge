@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import { tlsNotOpened } from '../src/core/common/tlsNotOpened.js';
@@ -6,6 +9,8 @@ import { ForgeAbortedError, ForgeJournalRefusedError } from '../src/modules/forg
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
 import {
+  dropJournal,
+  filesOfAJournal,
   journalCutLine,
   journalNotBegun,
   journalStopOf,
@@ -369,5 +374,23 @@ describe('a clone its journal stopped', () => {
     }
     expect(journalNotBegun(journal, full).message).toContain('Nothing was written');
     expect(removalNotKept(journal, full).message).toContain('Nothing was deleted');
+  });
+
+  it('drops with a journal its run let go how its part ended and the key it made names up with', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-dropped-journal-'));
+    try {
+      const path = join(folder, 'run-1.ndjson');
+      const files = filesOfAJournal(path);
+      expect(files.map((file) => basename(file))).toEqual([
+        'run-1.ndjson',
+        'run-1.end.json',
+        'run-1.key',
+      ]);
+      for (const file of files) writeFileSync(file, 'x');
+      dropJournal(path);
+      expect(readdirSync(folder)).toEqual([]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

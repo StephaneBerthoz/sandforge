@@ -415,7 +415,7 @@ import {
   type FileToCopy,
 } from './stages/FileCopier.js';
 import {
-  ForgeAnonymizer,
+  anonymizerOf,
   fieldsAnonymizedOn,
   type ForgeAnonymizeRequest,
   type ForgeRunAnonymization,
@@ -447,10 +447,12 @@ import {
   namesAheadRequests,
   namesOf,
   namesStatement,
+  requestsForTheNamesOfCopies,
   type NamesOfTheRun,
   type NamesRead,
 } from './namesOfTheRun.js';
 import { noneWrittenWords, ofThemNeverSent, withNeverSent, type NeverSent } from './neverSent.js';
+import { copiesInTheTarget } from './namesAlreadyWritten.js';
 import { peopleOfTheRecords, type PeopleOfARun } from './peopleOfTheRecords.js';
 import {
   changedSinceTheSample,
@@ -5713,6 +5715,7 @@ export class ForgeExecutor {
               namesStatement(name, select, this.filterOf(state, name), most, afterId),
             ),
       query: (soql, onCut) => rowsOfStatement(this.deps, sourceOrgId, soql, onCut),
+      ...copiesInTheTarget(state, this.deps, () => this.isAborted),
       prefixOf: async (name) => (await this.objectInfoOf(sourceOrgId, name))?.keyPrefix,
       ...(config.writtenBefore.size > 0
         ? {
@@ -5818,16 +5821,6 @@ export class ForgeExecutor {
       ...(updateRecords ? { updateRecords } : {}),
       remainingFileStorageMB,
     };
-  }
-
-  /**
-   * The anonymizer a run uses: the one injected, or one of the run's own —
-   * so the fake values and hashes of one run are keyed apart from the next.
-   */
-  private anonymizerForRun(): (request: ForgeAnonymizeRequest) => Record<string, unknown>[] {
-    if (this.deps.anonymize) return this.deps.anonymize;
-    const anonymizer = new ForgeAnonymizer();
-    return (request) => anonymizer.anonymize(request);
   }
 
   /**
@@ -5965,7 +5958,9 @@ export class ForgeExecutor {
     const splitting = limitSplitting();
     this.unreached.begin(onProgress, splitting.again, store?.callsOut, store);
     const bulk = await this.bulkTransportOf(config, targetOrgId);
-    const anonymize = config.anonymization ? this.anonymizerForRun() : null;
+    const madeUp = config.anonymization !== undefined || !config.keepContactPoints;
+    const maskingKey = madeUp ? store?.maskingKey() : undefined;
+    const anonymizer = config.anonymization ? anonymizerOf(this.deps.anonymize, maskingKey) : null;
     const pricesWritten = new PricesOfTheRun();
     const state: ExecutionState = {
       ...(bulk ? { bulk } : {}),
@@ -6094,15 +6089,15 @@ export class ForgeExecutor {
       readAtItsTurn: new Map(),
       statusChildrenRead: new Map(),
       shortOfRows: new ShortOfRows((id) => state.remapper.get(id), store),
-      anonymize,
+      anonymize: anonymizer?.anonymize ?? null,
       // An upsert matches by external id: one written neutralized is drawn the
       // same from one run to the next, or the next run matches nothing.
       contactPoints: config.keepContactPoints
         ? null
-        : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
+        : new ContactPointNeutralizer(maskingKey, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new AnonymizedAsWritten(),
-      ...namesOf(config.anonymization, anonymize),
+      ...namesOf(config.anonymization, anonymizer),
       privateContacts: new PrivateContacts(runGraph, this.deps, targetOrgId),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
@@ -7379,10 +7374,27 @@ export class ForgeExecutor {
       filledInByNone: (owed) => leavesTheSyncedQuote(state, owed),
       articles: () => (publishArticle ? articlesLeftToPublish(state) : new Map()),
       clock: orgTime !== undefined && (state.config.dryRun || state.store !== undefined),
+      names: () => this.namesOfTheCopies(state),
       rowsAPage: stream?.writeWindow ?? stream?.pageSize,
       owedAPage: stream?.secondPassPageSize ?? SECOND_PASS_PAGE,
       ...(wholeOrg ? { wholeOrg } : {}),
     });
+  }
+
+  /**
+   * The requests to the target that read what the copies the run before wrote
+   * are named: past its gate, of a run that writes as it reads.
+   */
+  private async namesOfTheCopies(state: ExecutionState): Promise<number> {
+    if (!state.names || state.readsEverythingFirst) return 0;
+    const run = this.namesRead(state);
+    let requests = 0;
+    for (const node of state.graph.nodes) {
+      const written = await this.writtenBeforeOf(state, node, undefined);
+      const read = state.counted.get(node.objectApiName) ?? 0;
+      requests += await requestsForTheNamesOfCopies(node.objectApiName, { written, read }, run);
+    }
+    return requests;
   }
 
   /**

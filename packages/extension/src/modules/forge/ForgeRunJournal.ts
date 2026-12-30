@@ -78,6 +78,7 @@ import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { relationWritesSum } from '../../core/common/directRelations.js';
 import { addedInMemory } from './addedInMemory.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
+import { maskingKeyPathOf } from './runMaskingKey.js';
 
 /** Publications whose answer never came a run is dated by, the last of them: a read each. */
 const PUBLICATIONS_READ = 5;
@@ -1041,12 +1042,16 @@ export class ForgeRunJournal {
     return this.stopAt(this.filePath(journalId), status, forgeId);
   }
 
-  /** {@link stop}, of the journal at `filePath`. */
+  /**
+   * {@link stop}, of the journal at `filePath`. A run that ended whole is taken
+   * up no more: the key it made names up with goes there and then.
+   */
   async stopAt(filePath: string, status: ForgeRunPartEnd, forgeId: string): Promise<void> {
     const line = `${JSON.stringify({ end: { status, forgeId, at: new Date().toISOString() } })}\n`;
     await this.deps.appendFile(filePath, line);
     await this.deps.rm(endPathOf(filePath));
     await this.deps.appendFile(endPathOf(filePath), line);
+    if (status === 'success') await this.deps.rm(maskingKeyPathOf(filePath));
   }
 
   /** A part resuming the run begins: its last part's end no longer stands. */
@@ -1155,6 +1160,7 @@ export class ForgeRunJournal {
     await this.deps.rm(filePath);
     await this.deps.rm(endPathOf(filePath));
     await this.deps.rm(checkpointPathOf(filePath));
+    await this.deps.rm(maskingKeyPathOf(filePath));
     // What the removals of its parts left, and stamped, goes with it.
     const prefix = `${path.basename(filePath).replace(/\.ndjson$/, '')}.part`;
     for (const name of await this.deps.listFiles(this.dir)) {
@@ -1200,6 +1206,7 @@ export class ForgeRunJournal {
       await this.deps.rm(filePath);
       await this.deps.rm(endPathOf(filePath));
       await this.deps.rm(checkpointPathOf(filePath));
+      await this.deps.rm(maskingKeyPathOf(filePath));
     }
   }
 

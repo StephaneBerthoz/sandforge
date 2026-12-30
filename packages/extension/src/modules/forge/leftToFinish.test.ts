@@ -79,6 +79,7 @@ const asked = (more: Partial<AskedOfTheRunTakenUp> = {}): AskedOfTheRunTakenUp =
   filledInByNone: () => false,
   articles: () => new Map(),
   clock: false,
+  names: async () => 0,
   ...more,
 });
 

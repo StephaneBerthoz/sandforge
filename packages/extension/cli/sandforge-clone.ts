@@ -81,6 +81,7 @@ import { dryRunExit, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   dropJournal,
+  filesOfAJournal,
   interruptedLine,
   journalCutLine,
   journalNotBegun,
@@ -8035,8 +8036,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       if (!wrote && resumedEnd) await journals.stopAt(path, resumedEnd.status, resumedEnd.forgeId);
       else if (!wrote && !args.resume) {
         journalLetGo = true;
-        rmSync(path, { force: true });
-        rmSync(path.replace(/\.ndjson$/, '.end.json'), { force: true });
+        for (const file of filesOfAJournal(path)) rmSync(file, { force: true });
         await releaseThePlan();
       } else await journals.stopAt(path, status, `${journalId ?? 'run'}#${journalPart() ?? 0}`);
     } catch (err: unknown) {

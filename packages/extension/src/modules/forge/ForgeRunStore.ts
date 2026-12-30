@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
@@ -6,6 +7,7 @@ import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
+import { maskingKeyBeside } from './runMaskingKey.js';
 import { statusSentLine } from './statusSent.js';
 import { UpdatesKept, type UpdateKept } from './updatesSent.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
@@ -43,6 +45,8 @@ export interface RunFile {
   /** Up to `length` bytes from `offset`. */
   read(offset: number, length: number): Buffer;
   close(): void;
+  /** The key the run makes names, addresses and numbers up with, kept beside the file: see `runMaskingKey.ts`. */
+  maskingKey?(): string | undefined;
 }
 
 /**
@@ -84,6 +88,7 @@ export function nodeRunFile(filePath: string, options: { readOnly?: true } = {})
       return buffer.subarray(0, got);
     },
     close: () => closeSync(fd),
+    ...(options.readOnly ? {} : { maskingKey: () => maskingKeyBeside(filePath) }),
   };
 }
 
@@ -91,6 +96,7 @@ export function nodeRunFile(filePath: string, options: { readOnly?: true } = {})
 export function memoryRunFile(initial = ''): RunFile & { text(): string } {
   let bytes = Buffer.from(initial, 'utf8');
   let size = bytes.length;
+  let key: string | undefined;
   return {
     size: () => size,
     append: (text) => {
@@ -105,6 +111,7 @@ export function memoryRunFile(initial = ''): RunFile & { text(): string } {
     },
     read: (offset, length) => Buffer.from(bytes.subarray(offset, Math.min(size, offset + length))),
     close: () => {},
+    maskingKey: () => (key ??= randomBytes(32).toString('hex')),
     text: () => bytes.subarray(0, size).toString('utf8'),
   };
 }
@@ -1872,6 +1879,15 @@ export class ForgeRunStore {
     this.pending = [];
     this.pendingBytes = 0;
     this.file.append(text);
+  }
+
+  /**
+   * The key every part of the run makes names, addresses and numbers up with:
+   * the one kept beside the journal, or a new one, kept there. Undefined where
+   * the journal is kept nowhere it could be. A secret: it goes into no line.
+   */
+  maskingKey(): string | undefined {
+    return this.file.maskingKey();
   }
 
   /** Write what is held, and let the file go. */

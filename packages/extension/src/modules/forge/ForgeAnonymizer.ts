@@ -508,6 +508,16 @@ function asUndeliverableAddress(
   return contactPoints.email(asAddress(value).replace(PERSONA_DOMAIN, NOWHERE), maxLength);
 }
 
+/** What the copy of a person an earlier part of a run wrote holds of what it made up. */
+export interface CopyOfAPerson {
+  /** The record's id in the source. */
+  record: string;
+  first?: string;
+  last?: string;
+  /** The address the source holds, and the one written in its place. */
+  address?: { held: string; made: string };
+}
+
 /**
  * What the source holds of a value the row holds, where a stage before this
  * one wrote over it: one value of the source alone, as a mapping may put a
@@ -530,11 +540,12 @@ export class ForgeAnonymizer {
 
   /**
    * @param personaRegistry - Shared registry for cross-object coherent fakes.
-   * @param salt - The key the fictional numbers are drawn with; omitted, a
-   *   random one, so a run's numbers say nothing of the next run's.
+   * @param salt - The key everything it makes up is drawn with, the people of
+   *   a registry it is not given among them; omitted, a random one, so what a
+   *   run writes says nothing of the next run's.
    */
   constructor(personaRegistry?: PersonaRegistry, salt?: string) {
-    this.smartAnonymizer = new SmartAnonymizer(personaRegistry);
+    this.smartAnonymizer = new SmartAnonymizer(personaRegistry, salt);
     this.contactPoints = new ContactPointNeutralizer(salt);
     this.redactionKey = salt ?? randomBytes(32).toString('hex');
     this.distinct = new DistinctPseudonyms(this.redactionKey);
@@ -594,6 +605,18 @@ export class ForgeAnonymizer {
       if (kind === 'account_number') return 'financial';
     }
     return this.categorizeField(field.name, field.type, field.classification);
+  }
+
+  /**
+   * Take the name and the address the copy of a person holds in the target,
+   * where an earlier part of the run wrote it: what this part writes names
+   * them so, their address wherever a text gives it, and gives no one else
+   * their name while names last.
+   */
+  carryOnFrom({ record, first, last, address }: CopyOfAPerson): void {
+    const registry = this.smartAnonymizer.getPersonaRegistry();
+    if (first !== undefined && last !== undefined) registry.giveAgain(record, first, last);
+    if (address) registry.addresses.own(address.held, record, address.made);
   }
 
   /** What the mode `everything` anonymizes a field for (`everythingKindOf`), read once for all its rows. */
@@ -1168,4 +1191,30 @@ export class ForgeAnonymizer {
     const cloned = records.map((r) => ({ ...r }));
     return this.smartAnonymizer.anonymize(cloned, rules, objectApiName);
   }
+}
+
+/** What a run anonymizes with: see {@link anonymizerOf}. */
+export interface AnonymizerOfARun {
+  anonymize: (request: ForgeAnonymizeRequest) => Record<string, unknown>[];
+  /** Absent for one injected, which draws nothing for the run. */
+  carryOnFrom?: (copy: CopyOfAPerson) => void;
+}
+
+/**
+ * The anonymizer a run uses: the one injected, or one of the run's own — so
+ * the fake values and hashes of one run are keyed apart from the next.
+ *
+ * @param key - The run's, kept beside its journal: each of its parts draws the
+ *   same with it. A run that keeps no journal has none.
+ */
+export function anonymizerOf(
+  injected: AnonymizerOfARun['anonymize'] | undefined,
+  key: string | undefined,
+): AnonymizerOfARun {
+  if (injected) return { anonymize: injected };
+  const anonymizer = new ForgeAnonymizer(undefined, key);
+  return {
+    anonymize: (request) => anonymizer.anonymize(request),
+    carryOnFrom: (copy) => anonymizer.carryOnFrom(copy),
+  };
 }

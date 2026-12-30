@@ -215,6 +215,8 @@ export interface AskedOfTheRunTakenUp {
   articles: () => ArticlesLookedAt;
   /** Whether the run keeps the target's clock (`journalClock`). */
   clock: boolean;
+  /** The requests that read what the copies of that run are named (`namesAlreadyWritten`). */
+  names: () => Promise<number>;
   /** The rows a run read page by page reads and writes at a time; absent, as the org gives them. */
   rowsAPage?: number;
   /** The lookups its second pass reads from the journal at a time. */
@@ -544,7 +546,8 @@ export async function requestsLeftToFinish(
     2 * left.relations +
     lifecycles.size +
     // The clock its updates are dated by, read apart from the one it keeps.
-    (left.lookups.size + left.statuses.size + left.draftsAgain.size > 0 && asked.clock ? 1 : 0);
+    (left.lookups.size + left.statuses.size + left.draftsAgain.size > 0 && asked.clock ? 1 : 0) +
+    (await asked.names());
   calls.push(...madeIn(left.relations));
   for (const [objectApiName, records] of left.statuses) {
     calls.push(...madeIn(callsOf(records)));

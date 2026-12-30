@@ -66,13 +66,21 @@ import type { NamesAround } from '../dataops/textRedaction.js';
 import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { AnonymizedWrite } from './anonymizedAsWritten.js';
+import { personaPartOf } from '../autopilot/SmartAnonymizer.js';
 import type {
+  CopyOfAPerson,
   ForgeAnonymizationMethods,
   ForgeAnonymizeRequest,
   ForgeRunAnonymization,
   PIIFieldInfo,
 } from './ForgeAnonymizer.js';
 import type { FieldInfo } from './ForgeExecutor.js';
+import {
+  NamesAlreadyWritten,
+  requestsForTheCopies,
+  type CopiesInTheTarget,
+  type MadeUpField,
+} from './namesAlreadyWritten.js';
 import { writtenFieldFacts } from './uniquePersonalFields.js';
 
 const ACCOUNT = 'Account';
@@ -296,6 +304,8 @@ export interface NamesRead {
    * how many rows of an object this one reads no more, at most.
    */
   writtenBefore?: { has: (id: string) => boolean; most: (objectApiName: string) => number };
+  /** How the copies that run wrote are read, for the names they hold. */
+  copies?: CopiesInTheTarget;
   /**
    * The rows of the object the source holds under its filter, for one the run
    * reads part of: `read` rows, under a cap or after those an earlier run
@@ -404,17 +414,36 @@ function holdsPeople({ as, names: { person, company, own } }: Known): boolean {
  * their records name whole — an assistant, a spouse —; and whoever wrote in, where the source shows the
  * address they gave beside their name, with what the message is about.
  * Undefined for any other object.
+ *
+ * @param takesUp - Whether the run goes on from one that wrote some of them:
+ *   with their own address then, which their copy holds made up.
  */
-function readAheadOf(object: Known): string[] | undefined {
+function readAheadOf(object: Known, takesUp: boolean): string[] | undefined {
   const { as, names, fields } = object;
   const { person, company, whole } = names;
   const shown = shownOf(fields);
   const addresses = addressesBeside(whole).filter((name) => shown.has(name));
   if (!holdsPeople(object) && addresses.length === 0) return undefined;
   const columns = [...columnsOf(person), company, ...whole, ...addresses];
+  if (takesUp && person) columns.push(...ownAddressesOf(as));
   if (as.objectApiName === 'Contact') columns.push('IsPersonAccount');
   if (addresses.length > 0) columns.push(...ABOUT_A_MESSAGE);
   return ['Id', ...new Set(columns.flatMap((name) => (name && shown.has(name) ? [name] : [])))];
+}
+
+/** The fields anonymized that hold the address of the person a record is. */
+function ownAddressesOf({ objectApiName, selected }: AnonymizedAs): string[] {
+  return selected.filter((name) => personaPartOf(objectApiName, name) === 'email');
+}
+
+/** The fields of an object whose values the run makes up and its texts name people by. */
+function madeUpFieldsOf(as: AnonymizedAs): MadeUpField[] {
+  const { person, company, whole } = nameFieldsOf(as);
+  const names = [person?.first, person?.last, ...(person?.others ?? []), company, ...whole];
+  if (person) names.push(...ownAddressesOf(as));
+  return as.selected.flatMap((name, at) =>
+    names.includes(name) ? [{ name, writtenAs: as.fields[at].name }] : [],
+  );
 }
 
 /** The fields a person's names are read from. */
@@ -568,10 +597,17 @@ export class NamesOfTheRun {
   /** Whether the run keeps the owners by name, and looks for no user. */
   private ownersKept = false;
 
-  /** @param anonymize - The run's own: a name in a text is the one it writes on the record. */
+  /** What the copies the run before this one wrote are named. */
+  private copies: NamesAlreadyWritten | undefined;
+
+  /**
+   * @param anonymize - The run's own: a name in a text is the one it writes on the record.
+   * @param carryOnFrom - Told what the copy of a person holds, before their name is taken.
+   */
   constructor(
     private readonly anonymize: (request: ForgeAnonymizeRequest) => Record<string, unknown>[],
     private readonly most: number = RUN_NAMES_MOST,
+    private readonly carryOnFrom: (copy: CopyOfAPerson) => void = () => undefined,
   ) {
     this.names = new RunNames(most);
   }
@@ -594,8 +630,12 @@ export class NamesOfTheRun {
       name,
       key: fields[selected.indexOf(name)]?.name ?? name,
     }));
-    /** What the run writes for a field of a row, under the name it is written by: as read, unless anonymized. */
+    /**
+     * What the run writes for a field of a row, under the name it is written
+     * by: what its copy holds already, or as read, unless anonymized.
+     */
     const writtenOf = (source: SourceRow): ((name: string) => string | null) => {
+      const copy = this.copies?.of(source);
       const [row] = this.anonymize({
         objectApiName,
         records: [
@@ -611,6 +651,8 @@ export class NamesOfTheRun {
         everything: true,
       });
       return (name) => {
+        const held = copy?.get(name);
+        if (held !== undefined) return held;
         const at = selected.indexOf(name);
         const value = at < 0 ? source[name] : row?.[fields[at].name];
         return typeof value === 'string' && value !== '' ? value : null;
@@ -624,6 +666,7 @@ export class NamesOfTheRun {
       }
       if (person) {
         const { first, last, middle } = person;
+        this.tellTheCopy(as, id, source, person);
         const held = {
           id,
           first: source[first],
@@ -655,6 +698,32 @@ export class NamesOfTheRun {
     }
   }
 
+  /** Tell the run's anonymizer who the copy of a person is, where the target holds one. */
+  private tellTheCopy(
+    as: AnonymizedAs,
+    record: string,
+    source: SourceRow,
+    { first, last }: NonNullable<NameFields['person']>,
+  ): void {
+    const copy = this.copies?.of(source);
+    if (!copy) return;
+    const [own] = ownAddressesOf(as);
+    const held = own === undefined ? undefined : source[own];
+    const made = own === undefined ? undefined : copy.get(own);
+    this.carryOnFrom({
+      record,
+      first: copy.get(first),
+      last: copy.get(last),
+      ...(typeof held === 'string' && made !== undefined ? { address: { held, made } } : {}),
+    });
+  }
+
+  /** {@link take}, of rows whose copies the run before may have written: what these are named, first. */
+  private async takeCopied(as: AnonymizedAs, sources: readonly SourceRow[]): Promise<void> {
+    await this.copies?.readFor(as.objectApiName, madeUpFieldsOf(as), sources);
+    this.take(as, sources);
+  }
+
   /**
    * What the texts of an object's rows are read for, row by row: the names of
    * the rows themselves are taken first, and what each points at is noted for
@@ -683,6 +752,7 @@ export class NamesOfTheRun {
 
   /** How the records an earlier run wrote are read, before any text is. */
   private begin(run: NamesRead): void {
+    this.copies = run.copies && new NamesAlreadyWritten(run.copies);
     this.people = this.peopleOf(run);
     this.ownersKept = run.people?.users === false;
     const { writtenBefore } = run;
@@ -708,7 +778,13 @@ export class NamesOfTheRun {
         ...(count ? { count } : {}),
         ...(before ? { before } : {}),
         describe,
-        query,
+        query: async (soql, onCut, objectApiName) => {
+          const rows = await query(soql, onCut);
+          const as = objectApiName ? this.objects.get(objectApiName)?.as : undefined;
+          if (as && objectApiName)
+            await this.copies?.readFor(objectApiName, madeUpFieldsOf(as), rows);
+          return rows;
+        },
         stopped,
         // Of an object the run copies, as it writes its records.
         companies: {
@@ -751,6 +827,7 @@ export class NamesOfTheRun {
       read: async (ids) => {
         const rows = await run.query(`SELECT ${from} WHERE Id IN (${idLists(ids)[0]})`);
         await this.people?.readFor(objectApiName, object.fields, rows);
+        await this.copies?.readFor(objectApiName, madeUpFieldsOf(object.as), rows);
         return rows;
       },
       take: (rows) => this.take(object.as, rows),
@@ -812,7 +889,9 @@ export class NamesOfTheRun {
     const object = this.objects.get(objectApiName);
     if (!object || sources.length === 0) return;
     await this.people?.readFor(objectApiName, object.fields, sources);
-    this.take(object.as, sources);
+    // The names of its people were read ahead, with what their copies hold.
+    if (this.ahead && holdsPeople(object)) this.take(object.as, sources);
+    else await this.takeCopied(object.as, sources);
     this.note(sources);
   }
 
@@ -836,7 +915,7 @@ export class NamesOfTheRun {
           ? records.filter((record) => record['IsPersonAccount'] !== false)
           : records;
       if (people.length > 0 && hidesAName(object)) this.notRead(objectApiName, NAME_HIDDEN);
-      this.take(as, records);
+      await this.takeCopied(as, records);
       this.people?.hold(objectApiName, records);
       this.people?.pass(fields, records);
       if (holdsPeople(object) && run.people?.whole(objectApiName)) {
@@ -868,7 +947,7 @@ export class NamesOfTheRun {
         if (!object) continue;
         this.know(objectApiName, object);
         await this.tellHidden(object, run);
-        const select = readAheadOf(object);
+        const select = readAheadOf(object, run.copies !== undefined);
         if (!select || this.full(object)) continue;
         // One past the bound: the run says it met it. A sample's pages go by
         // its ids, which no statement bounds.
@@ -880,7 +959,7 @@ export class NamesOfTheRun {
         );
         for await (const page of pages) {
           if (run.stopped()) return;
-          this.take(object.as, page);
+          await this.takeCopied(object.as, page);
           this.people?.hold(objectApiName, page);
           this.wholeTables ||= run.beyond?.(objectApiName) === true;
           if ((rows += page.length) > this.most) {
@@ -984,9 +1063,14 @@ export class NamesOfTheRun {
 /** The names of a run that anonymizes in the mode `everything`; nothing for any other. */
 export function namesOf(
   anonymization: { everything?: boolean } | undefined,
-  anonymize: ConstructorParameters<typeof NamesOfTheRun>[0] | null,
+  anonymizer: {
+    anonymize: ConstructorParameters<typeof NamesOfTheRun>[0];
+    carryOnFrom?: ConstructorParameters<typeof NamesOfTheRun>[2];
+  } | null,
 ): { names?: NamesOfTheRun } {
-  return anonymization?.everything && anonymize ? { names: new NamesOfTheRun(anonymize) } : {};
+  if (!anonymization?.everything || !anonymizer) return {};
+  const { anonymize, carryOnFrom } = anonymizer;
+  return { names: new NamesOfTheRun(anonymize, undefined, carryOnFrom) };
 }
 
 /** What reading the names ahead comes to, told before anything is read. */
@@ -1309,7 +1393,7 @@ async function aheadOf(
     const object = await knownOf(objectApiName, run).catch(() => undefined);
     if (!object) continue;
     objects.set(objectApiName, object);
-    const select = readAheadOf(object);
+    const select = readAheadOf(object, run.copies !== undefined);
     if (!select) continue;
     // Its names are read in all its rows, those the run leaves among them.
     const count = Math.max(read, (await run.held?.(objectApiName, read)) ?? 0);
@@ -1413,4 +1497,27 @@ export async function namesAheadRequests(
     }
   }
   return requests;
+}
+
+/**
+ * The requests to the target of a part that takes a run up, or retries one,
+ * that read what its copies of an object of people, companies or senders are named
+ * ({@link NamesAlreadyWritten}), at most: two hundred copies each, those of a
+ * page of the source apart from the next.
+ *
+ * @param written - The copies of the object the run before wrote.
+ * @param read - The rows of it this part reads.
+ */
+export async function requestsForTheNamesOfCopies(
+  objectApiName: string,
+  { written, read }: { written: number; read: number },
+  run: NamesRead,
+): Promise<number> {
+  if (written === 0) return 0;
+  const object = await knownOf(objectApiName, run).catch(() => undefined);
+  if (!object || madeUpFieldsOf(object.as).length === 0) return 0;
+  const held = Math.max(read, written, (await run.held?.(objectApiName, read)) ?? 0);
+  const select = readAheadOf(object, true) ?? ['Id'];
+  const pages = Math.ceil(held / Math.max(1, run.perRequest(objectApiName, select)));
+  return requestsForTheCopies(written, pages);
 }

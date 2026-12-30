@@ -7,7 +7,7 @@ import type { AutopilotAnonymizationRule, ApiName } from '@sandforge/shared';
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
 
-import { PersonaRegistry, SmartAnonymizer } from './SmartAnonymizer.js';
+import { isMadeUpName, PersonaRegistry, SmartAnonymizer } from './SmartAnonymizer.js';
 
 /** Helper to create an anonymization rule fixture. */
 function makeRule(overrides: Partial<AnonymizationRule> = {}): AnonymizationRule {
@@ -27,6 +27,43 @@ describe('PersonaRegistry', () => {
 
   beforeEach(() => {
     registry = new PersonaRegistry();
+  });
+
+  it('gives a record again the name its copy holds, and gives it to no one else', () => {
+    registry.giveAgain('003xx000001', 'Logan', 'ASHFORD');
+    expect(registry.getPersona('003xx000001')).toMatchObject({
+      firstName: 'Logan',
+      lastName: 'Ashford',
+    });
+    const others = Array.from({ length: 2_000 }, (_, at) => registry.getPersona(`003yy${at}`));
+    expect(others.filter((one) => one.firstName === 'Logan' && one.lastName === 'Ashford')).toEqual(
+      [],
+    );
+  });
+
+  it('gives no name again that none of its lists holds, nor to a record it named already', () => {
+    const { firstName, lastName } = registry.getPersona('003xx000001');
+    registry.giveAgain('003xx000001', 'Logan', 'Ashford');
+    expect(registry.getPersona('003xx000001')).toMatchObject({ firstName, lastName });
+    registry.giveAgain('003xx000002', 'Ines', 'Brulgant');
+    expect(registry.getPersona('003xx000002').lastName).not.toBe('Brulgant');
+  });
+
+  it('tells a name a run makes up from someone’s', () => {
+    const made = registry.getPersona('003xx000001');
+    for (const name of [
+      made.firstName,
+      made.lastName,
+      made.company,
+      `${made.firstName} ${made.lastName}`,
+      made.lastName.toUpperCase(),
+      'fake_0a1b2c3d',
+    ]) {
+      expect(isMadeUpName(name), name).toBe(true);
+    }
+    for (const name of ['Brulgant', 'Ines Brulgant', `${made.firstName} Brulgant`, '', null, 12]) {
+      expect(isMadeUpName(name), String(name)).toBe(false);
+    }
   });
 
   it('returns the same persona for the same ID', () => {

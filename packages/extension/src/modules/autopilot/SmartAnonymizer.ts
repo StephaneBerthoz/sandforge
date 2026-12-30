@@ -366,6 +366,39 @@ export function holdsMadeUpName(text: string): boolean {
   return MADE_UP_NAME.test(text);
 }
 
+/** Where each name of a list is, as {@link nameKey} compares them. */
+const placesOf = (names: readonly string[]): ReadonlyMap<string, number> =>
+  new Map(names.map((name, at) => [nameKey(name), at]));
+const FIRST_NAMES_AT = placesOf(FIRST_NAMES);
+const LAST_NAMES_AT = placesOf(LAST_NAMES);
+const COMPANIES_AT = placesOf(MADE_UP_COMPANIES);
+
+/** Where a first and a last name sit among the names a persona draws from; undefined for others. */
+function nameIndexIn(firstName: string, lastName: string): number | undefined {
+  const first = FIRST_NAMES_AT.get(nameKey(firstName));
+  const last = LAST_NAMES_AT.get(nameKey(lastName));
+  return first === undefined || last === undefined ? undefined : first * LAST_NAMES.length + last;
+}
+
+/** The name made up for whoever wrote in, and of a field no list has a value for. */
+const MADE_UP_TOKEN = /^fake_[0-9a-f]{8}$/;
+
+/**
+ * Whether a name is one a run makes up: a first or a last name of its lists,
+ * the two in one field, a company's, a token. Read in the copy of a record,
+ * a name that is none of these may be someone's.
+ */
+export function isMadeUpName(name: unknown): name is string {
+  if (typeof name !== 'string') return false;
+  const key = nameKey(name);
+  const [first, last, ...more] = name.trim().split(/\s+/);
+  return (
+    [FIRST_NAMES_AT, LAST_NAMES_AT, COMPANIES_AT].some((list) => list.has(key)) ||
+    MADE_UP_TOKEN.test(name) ||
+    (more.length === 0 && last !== undefined && nameIndexIn(first, last) !== undefined)
+  );
+}
+
 /** Registry of deterministic fake personas for cross-object coherence. */
 export class PersonaRegistry {
   private readonly personas = new Map<string, AnonymizedPersona>();
@@ -467,10 +500,21 @@ export class PersonaRegistry {
       this.timesGiven[name] = before + 1;
       if (ahead) this.ahead.keep(sourceRecordId, { name, before, company });
     }
+    const persona = this.personaNamed(sourceRecordId, hash, { name, before, company });
+    if (counted) this.personas.set(sourceRecordId, persona);
+    return persona;
+  }
+
+  /** The person a pick makes of a record, under the name that sits at `name`, of the company at `company`. */
+  private personaNamed(
+    sourceRecordId: string,
+    hash: number,
+    { name, before, company }: { name: number; before: number; company: number },
+  ): AnonymizedPersona {
     const { firstName, lastName } = nameAt(name);
     const city = this.cities[(hash >> 16) % this.cities.length];
 
-    const persona: AnonymizedPersona = {
+    return {
       sourceRecordId,
       firstName,
       lastName,
@@ -481,9 +525,25 @@ export class PersonaRegistry {
       postalCode: String((hash % 90000) + 10000),
       company: this.companies[company % this.companies.length],
     };
+  }
 
-    if (counted) this.personas.set(sourceRecordId, persona);
-    return persona;
+  /**
+   * Give a record the first and the last name its copy already holds, read in
+   * the org an earlier part of the run wrote it to: the record is that person
+   * for the rest of the run, whatever this part would have drawn, and no one
+   * else is given the name while names last. A name that is none of the lists,
+   * or a record met already, changes nothing.
+   */
+  giveAgain(sourceRecordId: string, firstName: string, lastName: string): void {
+    const name = nameIndexIn(firstName, lastName);
+    if (name === undefined || this.personas.has(sourceRecordId)) return;
+    const before = this.timesGiven[name]++;
+    const hash = keyedSeed(this.key, `persona:${sourceRecordId}`);
+    const company = (hash >> 20) % this.companies.length;
+    this.personas.set(
+      sourceRecordId,
+      this.personaNamed(sourceRecordId, hash, { name, before, company }),
+    );
   }
 
   /**

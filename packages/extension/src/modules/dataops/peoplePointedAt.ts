@@ -212,8 +212,9 @@ export interface PeopleRead<F extends PointingField = PointingField> {
    * The rows a statement answers.
    *
    * @param onCut - Told that the org holds more of them than were given.
+   * @param objectApiName - The object they are records of, of those read for a name.
    */
-  query: (soql: string, onCut: () => void) => Promise<readonly Row[]>;
+  query: (soql: string, onCut: () => void, objectApiName?: string) => Promise<readonly Row[]>;
   /**
    * The fewest rows of an answer that may be cut there without the query
    * telling it from one that ends there: one more page is read past it.
@@ -795,7 +796,10 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       let read: readonly Row[];
       try {
         const soql = `SELECT ${columns} FROM ${ACCOUNT} WHERE Id IN (${idLists(asked)[0]})`;
-        read = await askedAgain(() => this.org.query(soql, () => undefined), this.org.stopped);
+        read = await askedAgain(
+          () => this.org.query(soql, () => undefined, ACCOUNT),
+          this.org.stopped,
+        );
       } catch (err: unknown) {
         this.refusals.set(ACCOUNT, err);
         this.companiesNotGiven(ids.slice(at), err);
@@ -941,9 +945,13 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       try {
         page = await askedAgain(() => {
           cut = false;
-          return this.org.query(soql, () => {
-            cut = true;
-          });
+          return this.org.query(
+            soql,
+            () => {
+              cut = true;
+            },
+            objectApiName,
+          );
         }, this.org.stopped);
       } catch (err: unknown) {
         return { refused: err };
@@ -1051,7 +1059,12 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       try {
         read = await askedAgain(
           // As many as the smallest page an org gives: none is cut.
-          () => this.org.query(`${from} WHERE Id IN (${idLists(asked)[0]})`, () => undefined),
+          () =>
+            this.org.query(
+              `${from} WHERE Id IN (${idLists(asked)[0]})`,
+              () => undefined,
+              objectApiName,
+            ),
           this.org.stopped,
         );
       } catch (err: unknown) {

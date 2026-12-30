@@ -1057,9 +1057,9 @@ describe('the people a record an earlier run wrote points at', () => {
 
 describe('namesOf', () => {
   it('holds the names of a run in the mode everything alone', () => {
-    expect(namesOf({ everything: true }, anonymize).names).toBeInstanceOf(NamesOfTheRun);
-    expect(namesOf({}, anonymize)).toEqual({});
+    expect(namesOf({ everything: true }, { anonymize }).names).toBeInstanceOf(NamesOfTheRun);
+    expect(namesOf({}, { anonymize })).toEqual({});
     expect(namesOf({ everything: true }, null)).toEqual({});
-    expect(namesOf(undefined, anonymize)).toEqual({});
+    expect(namesOf(undefined, { anonymize })).toEqual({});
   });
 });
