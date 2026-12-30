@@ -17,6 +17,7 @@ import {
   eachAddress,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
+import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { madeUpSender } from '../dataops/senderNames.js';
@@ -144,19 +145,49 @@ export function personaPartOf(
  * A permutation preserves the multiset of characters no matter how it is
  * derived, so `shuffle` stays the weakest method on offer: it hides ordering,
  * not content. Prefer `fake` or `hash` for anything that identifies a person.
+ *
+ * A value no order changes, or whose order was drawn for itself, has its
+ * letters and digits redrawn: a family name of one Chinese character was
+ * written as it was read.
  */
 export function keyedShuffle(value: string, key: string): string {
-  const chars = value.split('');
-  if (chars.length < 2) {
-    return value;
-  }
+  const chars = [...value];
   // 4 bytes per swap: modulo bias against a 2^32 range is negligible here.
-  const stream = keystream(key, value, 4 * (chars.length - 1));
+  const stream = keystream(key, value, 4 * Math.max(chars.length - 1, 0));
   for (let i = chars.length - 1, offset = 0; i > 0; i--, offset += 4) {
     const j = stream.readUInt32BE(offset) % (i + 1);
     [chars[i], chars[j]] = [chars[j], chars[i]];
   }
-  return chars.join('');
+  const shuffled = chars.join('');
+  if (shuffled !== value || !holdsLetterOrDigit(value)) return shuffled;
+  let drawn = value;
+  for (let draw = 0; readsAs(drawn, value); draw++) {
+    const bytes = keystream(key, `redrawn:${draw}:${value}`, 2 * value.length);
+    let at = 0;
+    drawn = redrawn(value, () => bytes[at++]);
+  }
+  return drawn;
+}
+
+/** The scripts that put no space between two words. */
+const WITHOUT_SPACES =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/**
+ * The words of a value: apart at its spaces, and, in a script that puts none
+ * between two, where a dictionary parts them. Read at its spaces alone, an
+ * address in Japanese was one word, and its first word the whole of it.
+ */
+function wordsOf(value: string): string[] {
+  return value
+    .split(/\s+/)
+    .flatMap((word) =>
+      WITHOUT_SPACES.test(word)
+        ? [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(word)].map(
+            ({ segment }) => segment,
+          )
+        : [word],
+    );
 }
 
 /** HMAC-SHA256 in counter mode: `byteLength` bytes derived from `key` and `seed`. */
@@ -930,10 +961,11 @@ export class SmartAnonymizer {
    * Short values (<=4 chars) are fully masked.
    */
   private applyMask(value: string): string {
-    if (value.length <= 4) {
-      return '*'.repeat(value.length);
+    const chars = [...value];
+    if (chars.length <= 4) {
+      return '*'.repeat(chars.length);
     }
-    return '*'.repeat(value.length - 4) + value.slice(-4);
+    return '*'.repeat(chars.length - 4) + chars.slice(-4).join('');
   }
 
   /**
@@ -982,26 +1014,32 @@ export class SmartAnonymizer {
    * number or a national id is confirmed by running candidates through it.
    *
    * A letter or a digit of any script is replaced, by one from A to Z or 0 to
-   * 9: read as those alone, a name in Cyrillic was written as it was.
+   * 9: read as those alone, a name in Cyrillic was written as it was. Drawn
+   * again while it is the value, as one of a letter or two now and then is.
    */
   private applyPreserveFormat(value: string): string {
     let seed = keyedSeed(this.hashSalt, `preserve_format:${value}`);
     // An accent written as a mark of its own goes with the letter it is on.
-    return [...value.replace(/(\p{L})\p{M}+/gu, '$1')]
-      .map((ch) => {
-        seed = (seed * 1664525 + 1013904223) & 0x7fffffff;
-        if (/\p{N}/u.test(ch)) {
-          return String(seed % 10);
-        }
-        if (/\p{Lu}/u.test(ch)) {
-          return String.fromCharCode(65 + (seed % 26));
-        }
-        if (/\p{L}/u.test(ch)) {
-          return String.fromCharCode(97 + (seed % 26));
-        }
-        return ch;
-      })
-      .join('');
+    const read = [...value.replace(/(\p{L})\p{M}+/gu, '$1')];
+    const draw = (): string =>
+      read
+        .map((ch) => {
+          seed = (seed * 1664525 + 1013904223) & 0x7fffffff;
+          if (/\p{N}/u.test(ch)) {
+            return String(seed % 10);
+          }
+          if (/\p{Lu}/u.test(ch)) {
+            return String.fromCharCode(65 + (seed % 26));
+          }
+          if (/\p{L}/u.test(ch)) {
+            return String.fromCharCode(97 + (seed % 26));
+          }
+          return ch;
+        })
+        .join('');
+    let drawn = draw();
+    while (holdsLetterOrDigit(value) && readsAs(drawn, value)) drawn = draw();
+    return drawn;
   }
 
   /**
@@ -1033,7 +1071,7 @@ export class SmartAnonymizer {
     }
 
     // Phone-like: starts with + or contains mostly digits
-    const digitCount = (value.match(/\d/g) ?? []).length;
+    const digitCount = (value.match(/\p{Nd}/gu) ?? []).length;
     if (value.startsWith('+') || digitCount > value.length / 2) {
       return value.slice(0, Math.min(3, value.length)) + '-***';
     }
@@ -1046,15 +1084,15 @@ export class SmartAnonymizer {
       lowerField.includes('city') ||
       lowerField.includes('state')
     ) {
-      const firstWord = value.split(/\s+/)[0];
-      return firstWord ?? value;
+      return wordsOf(value)[0] ?? value;
     }
 
-    // Default: first word or truncated
-    const words = value.split(/\s+/);
+    // Default: first word or truncated; one letter alone is the whole value.
+    const words = wordsOf(value);
     if (words.length > 1) {
       return `${words[0]} ...`;
     }
-    return value.slice(0, Math.max(1, Math.ceil(value.length / 2)));
+    const chars = [...value];
+    return chars.length < 2 ? '*' : chars.slice(0, Math.ceil(chars.length / 2)).join('');
   }
 }

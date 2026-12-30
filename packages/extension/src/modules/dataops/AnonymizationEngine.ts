@@ -531,10 +531,11 @@ export class AnonymizationEngine {
   private applyMask(value: unknown, rule: DataOpsAnonymizationRule): string {
     const str = String(value ?? '');
     const maskChar = rule.config.maskChar ?? '*';
+    // By character: one written in two halves is masked, or kept, whole.
+    const chars = [...str];
     const start = rule.config.maskStart ?? 0;
-    const end = rule.config.maskEnd ?? str.length - keptAtEnd(rule.config, str.length);
+    const end = rule.config.maskEnd ?? chars.length - keptAtEnd(rule.config, chars.length);
 
-    const chars = str.split('');
     for (let i = start; i < Math.min(end, chars.length); i++) {
       chars[i] = maskChar;
     }
@@ -682,8 +683,9 @@ export class AnonymizationEngine {
     const keep = truncateLengthOf(rule.config);
     // `slice(-0)` returns the whole string, so zero has to short-circuit.
     if (keep === 0) return '';
-    const str = String(value ?? '');
-    return rule.config.truncateKeep === 'first' ? str.slice(0, keep) : str.slice(-keep);
+    const chars = [...String(value ?? '')];
+    const kept = rule.config.truncateKeep === 'first' ? chars.slice(0, keep) : chars.slice(-keep);
+    return kept.join('');
   }
 
   /**

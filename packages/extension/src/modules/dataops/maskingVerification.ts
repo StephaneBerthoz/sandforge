@@ -75,6 +75,7 @@ import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { COPY_FLAG } from '../../core/common/calendarRows.js';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { holdsLetterOrDigit } from '../../core/common/redrawnText.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { byIdReads } from './archivedActivities.js';
@@ -385,10 +386,10 @@ export interface VerifyOptions {
 /**
  * Whether a field holds the value kept because its rule writes it so, and
  * not because the masking left it: a constant that was the value already, a
- * truncation or a mask that leaves a value as short as it is, characters a
- * shuffle cannot reorder, text in which a redaction found nothing to
- * replace, a 0 in a field of phone numbers. Read on the rule's own settings; a rule whose settings are no
- * longer known says no.
+ * truncation or a mask that leaves a value as short as it is, dashes a
+ * shuffle can neither reorder nor redraw, text in which a redaction found
+ * nothing to replace, a 0 in a field of phone numbers. Read on the rule's own
+ * settings; a rule whose settings are no longer known says no.
  */
 export function asItsRuleWrites(rule: MaskingRuleKept, kept: unknown): boolean {
   switch (rule.method) {
@@ -398,7 +399,7 @@ export function asItsRuleWrites(rule: MaskingRuleKept, kept: unknown): boolean {
       return holdsNobodysNumber(rule.fieldApiName, kept);
     case 'shuffle': {
       const text = String(kept);
-      return [...text].every((character) => character === text[0]);
+      return !holdsLetterOrDigit(text) && [...text].every((character) => character === text[0]);
     }
     case 'mask':
     case 'truncate':

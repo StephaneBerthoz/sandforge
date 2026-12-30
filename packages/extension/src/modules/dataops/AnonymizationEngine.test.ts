@@ -645,6 +645,42 @@ describe('AnonymizationEngine', () => {
       expect(String(result)).toHaveLength(4);
     });
 
+    it('should shuffle no value back to itself, one of a single character among them', () => {
+      for (let i = 0; i < 100; i++) {
+        const rule: DataOpsAnonymizationRule = {
+          objectApiName: 'Contact',
+          fieldApiName: 'LastName',
+          method: 'shuffle',
+          config: { hashSalt: `salt-${i}` },
+        };
+        for (const [value, shape] of [
+          ['李', /^\p{Script=Han}$/u],
+          ['Li', /^[A-Za-z]{2}$/],
+          ['X', /^[A-Z]$/],
+          ['77', /^\d{2}$/],
+        ] as const) {
+          const shuffled = engine.applyRule(value, rule);
+          expect(shuffled).not.toBe(value);
+          expect(shuffled).toMatch(shape);
+          expect(engine.applyRule(value, rule)).toBe(shuffled);
+        }
+        expect(engine.applyRule('--', rule)).toBe('--');
+        expect(String(engine.applyRule('𠮷野家', rule)).isWellFormed()).toBe(true);
+      }
+    });
+
+    it('should keep whole characters at the end a mask or a truncation leaves', () => {
+      const on = (method: 'mask' | 'truncate', config: DataOpsAnonymizationRule['config']) =>
+        engine.applyRule('野口𠮷', {
+          objectApiName: 'Contact',
+          fieldApiName: 'LastName',
+          method,
+          config,
+        });
+      expect(on('mask', { maskKeepLast: 1 })).toBe('**𠮷');
+      expect(on('truncate', { truncateLength: 1 })).toBe('𠮷');
+    });
+
     it('should not shuffle by a fixed rotation anyone can undo', () => {
       const rule: DataOpsAnonymizationRule = {
         objectApiName: 'Contact',

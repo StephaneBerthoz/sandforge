@@ -2301,8 +2301,8 @@ those values. It writes nothing.
   value kept, not empty, is a value left, counted per object and per field.
   A value its rule writes as it was is counted apart, never as left: a
   constant that was the value already, a truncation of a value no longer than
-  what it keeps, characters a shuffle cannot reorder, text a redaction found
-  nothing to replace in. A sandbox masked before holds names drawn from the
+  what it keeps, a dash under Shuffle, text a redaction found nothing to
+  replace in. A sandbox masked before holds names drawn from the
   same hundred first names and hundred last names, and companies and cities
   from the same lists of ten: since 1.96.0 a Fake rule draws again one the
   record already holds, so no record keeps it. Of a masking run by an earlier

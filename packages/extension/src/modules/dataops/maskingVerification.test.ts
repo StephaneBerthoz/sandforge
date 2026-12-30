@@ -1370,7 +1370,7 @@ describe('asItsRuleWrites', () => {
     ).toBe(true);
     expect(asItsRuleWrites(rule('constant', { constantValue: 'x' }), 'x')).toBe(true);
     expect(asItsRuleWrites(rule('redact', {}), 'No personal data here.')).toBe(true);
-    expect(asItsRuleWrites(rule('shuffle', {}), '1111')).toBe(true);
+    expect(asItsRuleWrites(rule('shuffle', {}), '--')).toBe(true);
     expect(asItsRuleWrites(rule('preserve_format', {}), 'x-0')).toBe(true);
   });
 
@@ -1382,6 +1382,9 @@ describe('asItsRuleWrites', () => {
     expect(asItsRuleWrites(rule('fake', {}), 'Jeanne')).toBe(false);
     expect(asItsRuleWrites(rule('constant'), 'x')).toBe(false);
     expect(asItsRuleWrites(rule('shuffle', {}), '1234')).toBe(false);
+    // Redrawn since no order changes them: left as read by a version that only reordered.
+    expect(asItsRuleWrites(rule('shuffle', {}), '1111')).toBe(false);
+    expect(asItsRuleWrites(rule('shuffle', {}), '李')).toBe(false);
     expect(asItsRuleWrites(rule('preserve_format', {}), 'Иванов')).toBe(false);
   });
 });

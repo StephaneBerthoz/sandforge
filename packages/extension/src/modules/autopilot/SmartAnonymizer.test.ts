@@ -1075,6 +1075,54 @@ describe('SmartAnonymizer', () => {
     });
   });
 
+  describe('a value in any script', () => {
+    const written = (
+      method: AnonymizationRule['method'],
+      value: string,
+      fieldApiName = 'Nickname__c',
+      salt = 'salt',
+    ): unknown => {
+      const records: Record<string, unknown>[] = [{ Id: '001', [fieldApiName]: value }];
+      const rules = [makeRule({ fieldApiName, method })];
+      new SmartAnonymizer(registry, salt).anonymize(records, rules, 'Contact' as ApiName);
+      return records[0][fieldApiName];
+    };
+
+    it('never comes back as it was read from Shuffle or Preserve format', () => {
+      for (let i = 0; i < 100; i++) {
+        for (const value of ['李', 'Юлия', 'é', 'Li', '7']) {
+          for (const method of ['shuffle', 'preserve_format'] as const) {
+            const drawn = String(written(method, value, 'Nickname__c', `salt-${i}`));
+            expect(drawn, `${method} ${value}`).not.toBe(value);
+            // Without its accent, it is the letter still.
+            if (value === 'é') expect(drawn).not.toBe('e');
+          }
+        }
+      }
+    });
+
+    it('is generalized to its first word where its script puts no space between two', () => {
+      expect(written('generalize', '東京都千代田区丸の内1-1', 'MailingStreet')).toMatch(
+        /^東京都?$/,
+      );
+      expect(written('generalize', '山田太郎')).toBe('山田 ...');
+      expect(written('generalize', '李')).toBe('*');
+      // As they were: a city is what this method keeps of an address.
+      expect(written('generalize', 'Paris', 'MailingCity')).toBe('Paris');
+      expect(written('generalize', 'Rosewood')).toBe('Rose');
+    });
+
+    it('is a phone number in the digits of any script', () => {
+      expect(written('generalize', '\u0660\u0666\u0661\u0662\u0663\u0664\u0665\u0666')).toBe(
+        '\u0660\u0666\u0661-***',
+      );
+    });
+
+    it('keeps whole characters at the end of a mask', () => {
+      expect(written('mask', '野口𠮷野屋')).toBe('*口𠮷野屋');
+    });
+  });
+
   describe('batch anonymization', () => {
     it('applies correct rules per object', () => {
       const records: Record<string, unknown>[] = [
