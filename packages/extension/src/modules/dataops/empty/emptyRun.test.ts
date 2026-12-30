@@ -233,6 +233,45 @@ describe('emptyPasses', () => {
       expect(named).not.toContain(SALES.contact1);
     });
 
+    it.each([
+      [
+        'stays, an account, though the delete of its contacts dates it anew as the run’s user',
+        true,
+      ],
+      ['goes, an account, when only the delete of its contacts dated it anew', false],
+    ])('%s', async (_, changed) => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      org.memory.datesAbove.set('Contact', ['AccountId']);
+      const journal = await journalOf(org, passes, 'recycle', [
+        { objectApiName: 'Order', condition: 'AccountId != null' },
+      ]);
+      org.advance(1_000);
+      if (changed) org.memory.edit('Account', SALES.account1, { Name: 'Kept' }, COLLEAGUE);
+      /** The user each account was last changed by as the accounts' delete is to go. */
+      let dated: unknown[] = [];
+      org.beforeDelete = (_via, objectApiName) => {
+        org.advance(1_000);
+        if (objectApiName !== 'Account') return;
+        dated = org.memory.all('Account').map(({ LastModifiedById }) => LastModifiedById);
+      };
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(dated[0]).toBe(MEMORY_ORG_USER);
+      expect(org.live('Contact')).toEqual([]);
+      expect(org.live('Account')).toEqual(changed ? [SALES.account1] : []);
+      expect(outcome.passes[2]).toMatchObject(
+        changed ? { deleted: 1, refused: 1 } : { deleted: 2, refused: 0 },
+      );
+      expect(outcome.passes[2].reasons.join()).toContain(
+        changed ? 'Someone changed this record' : '',
+      );
+    });
+
     it('goes when its own user changed it: that is also how the run’s deletes date it', async () => {
       const org = new MemoryEmptyOrg(emptySalesSpecs());
       const journal = await journalOf(org, passes.slice(0, 2));

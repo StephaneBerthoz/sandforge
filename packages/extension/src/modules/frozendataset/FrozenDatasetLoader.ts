@@ -212,6 +212,7 @@ import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import { leaveOutUntypedRelation, tiesToSend, takeAsSettled } from './datasetEmailRelations.js';
 import { tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
+import type { LookBefore } from '../../core/removal/unlessChanged.js';
 import {
   emailsTiedBy,
   linkEmailTasksOfTheLoad,
@@ -227,7 +228,7 @@ import {
   contactsGoneWith,
   type MatchedContacts,
 } from './personContactsKept.js';
-import { PurgeKept } from './purgeKept.js';
+import { PurgeKept, residualsToGo } from './purgeKept.js';
 import { asTheirLoadLeft, keepDatesMoved, keepStamps, stampsLeft } from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
@@ -328,6 +329,8 @@ export interface FrozenDatasetLoaderDeps {
    * it.
    */
   restoringWriter?: FrozenDmlWriter;
+  /** What `writer` looks at the records it deletes by: told what a reload's purge has yet to delete. */
+  look?: Pick<LookBefore, 'staying' | 'ahead'>;
   /**
    * Existing ProductionGuard — tier check on every DML batch, and on the whole
    * load at {@link FrozenDatasetLoader.gateLoad}. Each decision goes to the
@@ -2581,6 +2584,9 @@ export class FrozenDatasetLoader {
           const id = mapping.get(key);
           if (id) settled.add(recordKey(id));
         }
+        this.deps.look?.ahead.deletes(() =>
+          residualsToGo(plan.residuals, settled, this.config.undeletableObjects),
+        );
         const left = Object.values(plan.leftUnrecorded).reduce((sum, n) => sum + n, 0);
         if (left > 0) {
           purge.leftUnrecorded = plan.leftUnrecorded;
@@ -4810,14 +4816,21 @@ export class FrozenDatasetLoader {
           },
         ];
       });
-      if (pastDraft.length === 0) continue;
+      // One someone changed since the load began is left as it is, or it would
+      // be dated as the purge's own: its delete leaves it too.
+      const changed = await this.deps.look?.staying(
+        objectApiName,
+        pastDraft.map(({ id }) => id),
+      );
+      const toDraft = pastDraft.filter(({ id }) => changed?.has(id) !== true);
+      if (toDraft.length === 0) continue;
       await stop();
-      await this.checkGuard(options, 'update', objectApiName, pastDraft.length);
-      drafted.push(...pastDraft);
+      await this.checkGuard(options, 'update', objectApiName, toDraft.length);
+      for (const one of toDraft) drafted.push(one);
       await this.updateRecords(
         options.orgId,
         objectApiName,
-        pastDraft.map(({ id }) => ({ Id: id, Status: draft })),
+        toDraft.map(({ id }) => ({ Id: id, Status: draft })),
       );
     }
   }

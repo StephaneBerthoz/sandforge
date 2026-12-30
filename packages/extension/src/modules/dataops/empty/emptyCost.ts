@@ -11,7 +11,8 @@
  * Each pass reads its ids first, 2,000 a page, and right before each call or
  * job what someone changed of its records since the run read the org
  * (`unlessChanged`): one request, or one per 200 records in a job of 2,000 at
- * most. A job costs a request per call
+ * most, and one of each object of the passes after it whose records it dates
+ * anew and that are read by date (`readByDateOf`). A job costs a request per call
  * it sends, opened, sent, closed, its state read as long as it runs and its
  * results read three ways (`bulkJobCost.ts`), and a Bulk API batch of the
  * org's day per 10,000 of its records, shared with every other Bulk API load
@@ -58,6 +59,7 @@ import {
   type DeleteMode,
   type DeletionOrg,
 } from '../../../core/removal/deleteRecords.js';
+import type { ReadByDate } from '../../../core/removal/changesAhead.js';
 import { LOOK_AT_JOBS_REQUESTS, readsBefore } from '../../../core/removal/unlessChanged.js';
 import {
   bulkJobRequests,
@@ -151,7 +153,7 @@ export function passDeletesOf(
 export interface EmptyCostInput {
   mode: DeleteMode;
   /** Per pass, in order, the records it sends. */
-  passes: ReadonlyArray<{ objectApiName: string; records: number }>;
+  passes: ReadonlyArray<{ objectApiName: string; records: number; ahead?: ReadByDate }>;
   /** Records set back to Draft before any delete. */
   toDraft: number;
   /** Every record the emptying deletes, what goes along included: what the recycle bin takes. */
@@ -237,16 +239,21 @@ function idPages(records: number): number {
 }
 
 /**
- * What one pass costs: its ids read, its deletes, each after the read of what
- * someone changed of its records since the run read the org, and the count of
- * what was made since the preview once the passes are through.
+ * What one pass costs: its ids read; its object described again, which says
+ * what its deletes date anew; its deletes, each after the read of what
+ * someone changed of its records since the run read the org, and of those
+ * still to go it dates anew; and the count of what was made since the preview
+ * once the passes are through.
  */
-function deletesCost(deletes: PassDeletes): Cost {
+function deletesCost(deletes: PassDeletes, ahead: ReadByDate = { call: 0, job: 0 }): Cost {
   if (deletes.notSent) return { apiRequests: 0, seconds: 0 };
-  const looks = deletes.jobs.reduce((all, job) => all + readsBefore(job), deletes.restCalls);
+  const looks = deletes.jobs.reduce(
+    (all, job) => all + readsBefore(job, ahead),
+    deletes.restCalls * (1 + ahead.call),
+  );
   return sum([
     calls(idPages(deletes.records), SECONDS_PER_PAGE),
-    calls(1, SECONDS_PER_SMALL_CALL),
+    calls(deletes.records > 0 ? 2 : 1, SECONDS_PER_SMALL_CALL),
     calls(looks, SECONDS_PER_PAGE),
     calls(deletes.restCalls, SECONDS_PER_WRITE),
     ...deletes.jobs.map((job) => ({
@@ -258,9 +265,9 @@ function deletesCost(deletes: PassDeletes): Cost {
 
 /**
  * What setting `records` back to Draft costs: the org's statuses read once,
- * the records read 2,000 a page, updated 200 a call, and read back by their
- * ids once the passes are through, 200 a statement, to give the status back
- * to those the run left.
+ * the records read 2,000 a page, looked at and updated 200 a call, and read
+ * back by their ids once the passes are through, 200 a statement, to give the
+ * status back to those the run left.
  */
 function toDraftCost(records: number): Cost {
   if (records <= 0) return { apiRequests: 0, seconds: 0 };
@@ -268,7 +275,7 @@ function toDraftCost(records: number): Cost {
     calls(1, SECONDS_PER_SMALL_CALL),
     calls(Math.ceil(records / ESTIMATE_PAGE_ROWS), SECONDS_PER_PAGE),
     calls(Math.ceil(records / RECORDS_PER_CALL), SECONDS_PER_WRITE),
-    calls(Math.ceil(records / RECORDS_PER_CALL), SECONDS_PER_PAGE),
+    calls(2 * Math.ceil(records / RECORDS_PER_CALL), SECONDS_PER_PAGE),
   ]);
 }
 
@@ -355,7 +362,7 @@ export function emptyCostOf(input: EmptyCostInput): EmptyCost {
   const passCost = sum([
     toDraftCost(input.toDraft),
     calls(input.draftReads ?? 0, SECONDS_PER_PAGE),
-    ...passes.map(deletesCost),
+    ...passes.map((pass, at) => deletesCost(pass, input.passes[at].ahead)),
     ...(input.refused ?? []).map(refusedCost),
     relatedCost(input.related ?? 0),
     calls(sendsJobs ? LOOK_AT_JOBS_REQUESTS : 0, SECONDS_PER_SMALL_CALL),

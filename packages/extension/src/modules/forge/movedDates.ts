@@ -67,6 +67,13 @@ import {
 } from '../dataops/RecordRemoval.js';
 import type { SeedInsert } from '../seed/seedInsert.js';
 import { ID_RE, keyOf } from './changedAtResume.js';
+import {
+  NO_TIES,
+  SUMMED_THROUGH,
+  tiesIn,
+  type Lookup,
+  type Ties,
+} from '../../core/removal/recordTies.js';
 import type { PassRead } from '../../core/removal/unlessChanged.js';
 import type { RecordKeys, RemovalOrg } from './ForgeRunRemoval.js';
 import { changesOfOthersWhile, type ChangedByOthers, type StampOf } from './resumeStamps.js';
@@ -116,22 +123,6 @@ const CLOCK_UNREAD_MS = 5 * 60_000;
 /** Said to {@link changesOfOthersWhile} of a read these may not spend. */
 const NO_REQUEST_LEFT = 'No request left for these reads.';
 
-/**
- * What a lookup names that no write under it dates anew: the users, queues and
- * settings of the org.
- */
-const SETTINGS: ReadonlySet<string> = new Set([
-  'User',
-  'Group',
-  'RecordType',
-  'Profile',
-  'UserRole',
-  'Organization',
-  'BusinessHours',
-  'Network',
-  'PermissionSet',
-]);
-
 /** The standard objects a run writes under, by the prefix of their ids, the same in every org. */
 const STANDARD_PREFIXES: Readonly<Record<string, string>> = {
   '001': 'Account',
@@ -157,57 +148,12 @@ const STANDARD_PREFIXES: Readonly<Record<string, string>> = {
   '810': 'ServiceContract',
 };
 
-/**
- * The lookups of standard objects the platform sums a record through though
- * its describe does not say so: an account its opportunities, an opportunity
- * the quote it is synced with. Of a custom object, the describe names its
- * masters.
- */
-const SUMMED_THROUGH: Readonly<Record<string, readonly string[]>> = {
-  Opportunity: ['AccountId'],
-  Quote: ['OpportunityId'],
-  QuoteLineItem: ['QuoteId'],
-  OpportunityLineItem: ['OpportunityId'],
-  OrderItem: ['OrderId'],
-  WorkOrderLineItem: ['WorkOrderId'],
-};
-
 /** The columns that say when a record was last changed, and by whom. */
 const DATES = ['LastModifiedDate', 'LastModifiedById'] as const;
 
 /** A file, and the object its links to records are in. */
 const DOCUMENT = 'ContentDocument';
 const DOCUMENT_LINK = 'ContentDocumentLink';
-
-const describedSchema = z
-  .object({
-    fields: z
-      .array(
-        z
-          .object({
-            name: z.string(),
-            type: z.string().optional(),
-            referenceTo: z.array(z.string()).nullish(),
-            relationshipOrder: z.number().nullish(),
-            cascadeDelete: z.boolean().nullish(),
-          })
-          .loose(),
-      )
-      .nullish(),
-    childRelationships: z
-      .array(
-        z
-          .object({
-            childSObject: z.string(),
-            field: z.string().nullish(),
-            cascadeDelete: z.boolean().nullish(),
-            restrictedDelete: z.boolean().nullish(),
-          })
-          .loose(),
-      )
-      .nullish(),
-  })
-  .loose();
 
 /** Beside its dates, what a line keeps of a record whose lookup a delete cleared: what it named. */
 const clearedSchema = z.object({
@@ -220,14 +166,6 @@ const clearedSchema = z.object({
   along: z.literal(true).optional(),
 });
 type ClearedLine = Pick<z.infer<typeof clearedSchema>, 'of' | 'named' | 'along'>;
-
-/** A lookup of an object, as its describe gives it. */
-interface Lookup {
-  name: string;
-  to: readonly string[];
-  /** Whether it names a master, which may sum the object. */
-  master: boolean;
-}
 
 /** A record read beside a write: how the org dates it, and what ties it to the write. */
 interface Beside extends StampOf {
@@ -251,17 +189,6 @@ interface BesideWrite {
   /** The lookups they hang by, each with the objects it names. */
   through: Map<string, readonly string[]>;
 }
-
-/** What an object's describe says of what its records name, and of what names them. */
-interface Ties {
-  lookups: Lookup[];
-  /** The lookups a delete of one of its records clears, by the object that holds them. */
-  cleared: Map<string, string[]>;
-  /** The lookups by which a record goes with the one of its own it names. */
-  along: Map<string, string[]>;
-}
-
-const NO_TIES: Ties = { lookups: [], cleared: new Map(), along: new Map() };
 
 /** The org, as these reads ask it. */
 export type DatesOrg = Pick<RemovalOrg, 'query' | 'describe' | 'userId'> &
@@ -1225,30 +1152,6 @@ export function madeIn(answer: unknown): string[] {
 
 function isId(value: unknown): value is string {
   return typeof value === 'string' && ID_RE.test(value);
-}
-
-/** What a describe says an object's records name, and what names them. */
-function tiesIn(described: unknown): Ties {
-  const read = describedSchema.safeParse(described);
-  if (!read.success) return NO_TIES;
-  const lookups = (read.data.fields ?? []).flatMap(
-    ({ name, type, referenceTo, relationshipOrder, cascadeDelete }) => {
-      const to = (referenceTo ?? []).filter((object) => !SETTINGS.has(object));
-      if (type !== 'reference' || to.length === 0) return [];
-      return [
-        { name, to, master: typeof relationshipOrder === 'number' || cascadeDelete === true },
-      ];
-    },
-  );
-  const cleared = new Map<string, string[]>();
-  const along = new Map<string, string[]>();
-  for (const child of read.data.childRelationships ?? []) {
-    const { childSObject, field, cascadeDelete, restrictedDelete } = child;
-    if (!field || (restrictedDelete && !cascadeDelete)) continue;
-    const into = cascadeDelete ? along : cleared;
-    into.set(childSObject, [...(into.get(childSObject) ?? []), field]);
-  }
-  return { lookups, cleared, along };
 }
 
 /** What is beside a write before anything is read. */

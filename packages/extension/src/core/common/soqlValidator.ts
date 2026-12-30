@@ -287,3 +287,21 @@ export function assertSoqlIdentifier(name: string): string {
   }
   return name;
 }
+
+/** The relations a field may be read through, as the org allows. */
+const SOQL_RELATIONS_AT_MOST = 5;
+
+/**
+ * Assert that `path` names a field, of the record read or of one its relations
+ * lead to (`Account.LastModifiedDate`), and return it.
+ *
+ * @throws Error when it names none.
+ */
+export function assertSoqlFieldPath(path: string): string {
+  const names = path.split('.');
+  if (names.length > SOQL_RELATIONS_AT_MOST + 1) {
+    throw new Error(`Too many relations in SOQL field "${path}"`);
+  }
+  for (const name of names) assertSoqlIdentifier(name);
+  return path;
+}

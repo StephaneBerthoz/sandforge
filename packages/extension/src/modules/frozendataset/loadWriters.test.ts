@@ -149,6 +149,62 @@ describe('loadWriters, the records of the loads before it that a reload deletes'
     expect(outcomes.map(({ success }) => success)).toEqual([true, true, true, false, true]);
     expect(outcomes[3].errors).toEqual([expect.stringMatching(/^CHANGED_SINCE_SENT: /)]);
   });
+
+  it('stay when a colleague changed them before the delete of what they hold dated them anew as its user', async () => {
+    const org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    });
+    org.datesAbove.set('Contact', ['AccountId']);
+    const before = new Date(Date.now() - 60_000).toISOString();
+    const [changed, datedAnew] = [1, 2].map((n) => fakeId('001', n));
+    const ids = [1, 2].map((n) => fakeId('003', n));
+    for (const Id of [changed, datedAnew]) org.add('Account', { Id, Name: 'Example' }, before);
+    ids.forEach((Id, at) => {
+      org.add(
+        'Contact',
+        {
+          Id,
+          LastName: 'Example',
+          AccountId: [changed, datedAnew][at],
+          LastModifiedById: MEMORY_ORG_USER,
+        },
+        before,
+      );
+    });
+    const { writer, look } = loadWriters({
+      connection: {
+        query: async (soql: string) => org.query(soql),
+        describe: async (name: string) => org.describe(name),
+        soap: {
+          getServerTimestamp: async () => ({ timestamp: await org.serverTime() }),
+          getUserInfo: async () => ({ userId: MEMORY_ORG_USER }),
+        },
+        sobject: (name: string) => ({ destroy: async (call: string[]) => org.destroy(name, call) }),
+      } as unknown as Connection,
+      orgId: 'org',
+      threshold: 2_000,
+      bulkManager: new BulkApiManager(1),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      signal: new AbortController().signal,
+      log: () => undefined,
+    });
+    const toGo = new Map([
+      ['Contact', 2],
+      ['Account', 2],
+    ]);
+    look.ahead.deletes(() => toGo);
+    const load = createBulkDmlWriter(writer);
+    org.edit('Account', changed, { Name: 'Kept' }, fakeId('005', 2));
+
+    await load.delete('org', 'Contact', ids);
+    toGo.delete('Contact');
+    const outcomes = await load.delete('org', 'Account', [changed, datedAnew]);
+
+    expect(org.all('Contact')).toEqual([]);
+    expect(org.all('Account')).toMatchObject([{ Id: changed, LastModifiedById: MEMORY_ORG_USER }]);
+    expect(outcomes.map(({ success }) => success)).toEqual([false, true]);
+    expect(outcomes[0].errors).toEqual([expect.stringMatching(/^CHANGED_SINCE_SENT: /)]);
+  });
 });
 
 describe('loadWriters', () => {

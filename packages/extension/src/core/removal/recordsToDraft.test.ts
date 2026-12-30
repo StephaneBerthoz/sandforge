@@ -8,6 +8,7 @@ import {
   putBackStatuses,
   setBackToDraftOf,
 } from './recordsToDraft.js';
+import type { LookBefore } from './unlessChanged.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -80,6 +81,32 @@ describe('backToDraft', () => {
 
     expect(drafted).toEqual([]);
     expect(org.updates).toEqual([]);
+  });
+
+  it('leaves as it is a record someone changed since it was read, and all of them when the org no more answers', async () => {
+    const org = orders();
+    const set = (staying: LookBefore['staying']) =>
+      backToDraft(
+        Object.assign(org, { staying }),
+        [{ objectApiName: 'Order' }],
+        pages,
+        () => true,
+        () => false,
+        async () => new Set(),
+      );
+
+    const refused = await set(async () => {
+      throw new Error('INVALID_SESSION_ID: Session expired or invalid');
+    });
+    expect(refused).toEqual({ drafted: [], cancelled: false });
+
+    const { drafted } = await set(
+      async (_object, ids) =>
+        new Map([[ids[0], { code: 'CHANGED_SINCE_SENT', reason: 'Someone changed it.' }]]),
+    );
+
+    expect(drafted.map(({ id }) => id)).toEqual([ORDERS[1]]);
+    expect(org.all('Order').map((row) => row.Status)).toEqual(['Activated', 'Draft', 'Draft']);
   });
 
   it('sets nothing once stopped', async () => {

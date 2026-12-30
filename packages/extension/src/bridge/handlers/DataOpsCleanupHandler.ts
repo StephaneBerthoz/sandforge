@@ -393,7 +393,10 @@ export class DataOpsCleanupHandler implements DomainHandler {
             });
             // Read, then asked about, then deleted: what someone changed
             // meanwhile stays.
-            const looked = unlessChanged({ ...noted, ...whenAndWho(conn) }, { from: readFrom });
+            const looked = unlessChanged(
+              { ...noted, ...whenAndWho(conn) },
+              { from: readFrom, toGo: () => new Map([[object.name, ids.length]]) },
+            );
             const counts = await deleteRecords(looked, object.name, ids, signal);
             onObject(object.name, counts);
             return [{ objectApiName: object.name, counts }];

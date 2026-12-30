@@ -259,6 +259,7 @@ import type {
 } from '../../modules/forge/GraphDiscoveryService.js';
 import { archiveOf, withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
+import type { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { readAsNoted } from '../../core/metadata/readAs.js';
 import { readPicklistFieldValues } from '../../core/metadata/recordTypePicklists.js';
 import type { ScopableField } from '../../modules/forge/ScopedSoqlBuilder.js';
@@ -4397,6 +4398,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         // way out, whatever stopped it: through the writer above, the cancel
         // that stopped the reload would stop that write too.
         restoringWriter: createBulkDmlWriter(writers.restoring),
+        look: writers.look,
         guard: productionGuard,
         mockDetector,
         recordTypeResolver: new TargetRecordTypeIdResolver(orgAccess),
@@ -4438,6 +4440,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           operationId,
           leaves: await leftByReloadSweeps(config.undeletableObjects, mappingStore),
           audit: removalAuditOf(source),
+          ahead: writers.look.ahead,
         });
         for (const { sweep } of sweeps) await sweep.ask();
       }
@@ -7072,6 +7075,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       leaves: SweepInput['leaves'];
       /** What the sweeps' entries say of the loads: a Frozen load's unless told. */
       audit?: RemovalAudit;
+      /** What the purge they go around keeps of what someone changed of its records. */
+      ahead: ChangesAhead;
     } & ReloadSweepAsked,
   ): Promise<SweepOfALoad[]> {
     if (await context.store.isStale()) return [];
@@ -7085,7 +7090,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
     const judged = (result: ForgeSweepResult): ForgeSweepResult => reloadSweepJudged(result, asked);
     const sweeps: SweepOfALoad[] = [];
-    const among = new SweepsInOneGo();
+    const among = new SweepsInOneGo(context.ahead);
     for (const [index, load] of loads.entries()) {
       sweeps.push({
         loadedAt: load.endedAt,

@@ -29,7 +29,7 @@ import { limitSplitting } from '../../core/common/governorLimit.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
-import { lookOver } from '../../core/removal/unlessChanged.js';
+import { lookOver, type LookBefore } from '../../core/removal/unlessChanged.js';
 import { removalOrg } from '../forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../forge/movedDates.js';
 import { BulkDataWriter, type WriterCalls } from '../sync/BulkDataWriter.js';
@@ -58,6 +58,8 @@ export interface LoadWriters {
   restoring: BulkDataWriter;
   /** Told of an insert the load's journal keeps no call of: the task of an email tied after the others. */
   unkept: WriterCalls;
+  /** What both look at the records they delete by, which a purge tells what it has yet to delete. */
+  look: LookBefore;
   /** The dates both move, which a reload's sweeps read and count with them. */
   dates: MovedDates;
   /**
@@ -121,6 +123,7 @@ export function loadWriters(deps: LoadWritersDeps): LoadWriters {
     writer,
     restoring: writerStoppedBy(undefined),
     unkept: everyCallNoted(callsOut()),
+    look,
     dates,
     // One allowance for both: limiting the one limits the other.
     limitBy: (check) => writer.limitSmallerCallsBy(check),

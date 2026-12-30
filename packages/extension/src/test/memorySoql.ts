@@ -73,7 +73,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 60 * 60_000;
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
-const COLUMN = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/;
+/** A column, of the row itself or of a record up to five lookups above it, as the org allows. */
+const COLUMN = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){0,5}$/;
 
 /** The fields every object's describe types `datetime`, lower-cased: a date alone is no value of theirs. */
 const DATE_TIME_FIELDS: ReadonlySet<string> = new Set([

@@ -144,6 +144,25 @@ export interface MemoryChild {
 const DUPLICATE_SET = 'DuplicateRecordSet';
 const DUPLICATE_ITEM = 'DuplicateRecordItem';
 
+/** The relation a lookup is read through: `Account` of `AccountId`, `Site__r` of `Site__c`. */
+const relationOf = (lookup: string): string =>
+  lookup.endsWith('__c') ? lookup.replace(/__c$/, '__r') : lookup.replace(/Id$/, '');
+
+/** The lookup a relation is read through: the reverse of {@link relationOf}. */
+const lookupOf = (relation: string): string =>
+  relation.endsWith('__r') ? relation.replace(/__r$/, '__c') : `${relation}Id`;
+
+/** The fields every object holds, whoever made it. */
+const AUDIT_FIELDS: ReadonlyArray<readonly [name: string, type: string]> = [
+  ['Id', 'id'],
+  ['IsDeleted', 'boolean'],
+  ['CreatedDate', 'datetime'],
+  ['CreatedById', 'reference'],
+  ['LastModifiedDate', 'datetime'],
+  ['LastModifiedById', 'reference'],
+  ['SystemModstamp', 'datetime'],
+];
+
 /** The user the session writes as. */
 export const MEMORY_ORG_USER = '005000000000001AAA';
 
@@ -661,8 +680,9 @@ export class MemoryRemovalOrg implements RemovalOrg {
 
   /**
    * The rows of a read, as it names their columns: one of the record a lookup
-   * names (`Account.LastModifiedDate`) comes under that lookup, and is
-   * refused where no row of the object holds the lookup.
+   * names (`Account.LastModifiedDate`, `Opportunity.Account.Id`) comes under
+   * that lookup, and is refused where neither the object's describe nor any
+   * of its rows holds the lookup.
    */
   private columnsOf(
     objectApiName: string,
@@ -670,29 +690,78 @@ export class MemoryRemovalOrg implements RemovalOrg {
     columns: readonly string[],
   ): MemoryRow[] {
     const own = columns.filter((column) => !column.includes('.'));
-    const above = columns
-      .filter((column) => column.includes('.'))
-      .map((column) => {
-        const [relation, field] = column.split('.');
-        if (![...this.table(objectApiName).values()].some((row) => `${relation}Id` in row)) {
-          throw new Error(`Not a column the fake org reads: ${column} of ${objectApiName}`);
-        }
-        return { relation, field };
-      });
+    /** By relation, the columns read of the records it names. */
+    const above = new Map<string, string[]>();
+    for (const column of columns.filter((each) => each.includes('.'))) {
+      const relation = column.slice(0, column.indexOf('.'));
+      if (!this.namesThrough(objectApiName, lookupOf(relation))) {
+        throw new Error(`Not a column the fake org reads: ${column} of ${objectApiName}`);
+      }
+      above.set(relation, [...(above.get(relation) ?? []), column.slice(column.indexOf('.') + 1)]);
+    }
     return rows.map((row) => {
       const answer: Record<string, unknown> = Object.fromEntries(
         own.map((column) => [column, row[column]]),
       );
-      for (const { relation, field } of above) {
-        const id = row[`${relation}Id`];
+      for (const [relation, fields] of above) {
+        const id = row[lookupOf(relation)];
         const object = typeof id === 'string' ? this.objectOf(id) : undefined;
         const named = object === undefined ? undefined : this.liveRow(object, String(id));
-        answer[relation] = named
-          ? { ...(answer[relation] as object | undefined), [field]: named[field] }
-          : null;
+        answer[relation] = object && named ? this.columnsOf(object, [named], fields)[0] : null;
       }
       return answer as MemoryRow;
     });
+  }
+
+  /** Whether records of an object name others through `lookup`: its describe lists it, or a row holds it. */
+  private namesThrough(objectApiName: string, lookup: string): boolean {
+    const { fields } = this.describeOf(objectApiName);
+    return (
+      (fields as Array<{ name?: unknown }>).some(({ name }) => name === lookup) ||
+      this.all(objectApiName).some((row) => lookup in row)
+    );
+  }
+
+  /**
+   * The lookups of an object the test tells of, in {@link children} and
+   * {@link datesAbove}, as a describe lists them, after what every object
+   * holds. None for an object of no lookup: its fields are not told.
+   */
+  private lookupsOf(objectApiName: string): Array<Record<string, unknown>> {
+    const named = new Map<string, { to: Set<string>; master: boolean }>();
+    for (const [parent, children] of Object.entries(this.children)) {
+      for (const { childSObject, field, cascadeDelete } of children) {
+        if (childSObject !== objectApiName) continue;
+        const { to, master } = named.get(field) ?? { to: new Set(), master: false };
+        named.set(field, { to: to.add(parent), master: master || cascadeDelete === true });
+      }
+    }
+    for (const field of this.datesAbove.get(objectApiName) ?? []) {
+      const [id] = this.all(objectApiName).flatMap((row) => row[field] ?? []);
+      const object = typeof id === 'string' ? this.objectOf(id) : undefined;
+      if (object && !named.has(field)) named.set(field, { to: new Set([object]), master: true });
+    }
+    if (named.size === 0) return [];
+    const missing = this.missingFields.get(objectApiName);
+    const own = AUDIT_FIELDS.filter(([name]) => !missing?.has(name) && !named.has(name));
+    const lookups = [...named].map(([name, { to, master }]) => ({
+      name,
+      label: name,
+      type: 'reference',
+      referenceTo: [...to],
+      relationshipName: relationOf(name),
+      // Of a standard object, no describe says what sums it.
+      ...(master && objectApiName.endsWith('__c') ? { cascadeDelete: true } : {}),
+    }));
+    return [
+      ...own.map(([name, type]) => ({
+        name,
+        label: name,
+        type,
+        ...(type === 'reference' ? { referenceTo: ['User'] } : {}),
+      })),
+      ...lookups,
+    ];
   }
 
   /** Put a row in, dated `at` unless it carries its own dates; now, to the second, by default. */
@@ -782,7 +851,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
       label: objectApiName,
       ...(this.undeletable.has(objectApiName) ? { deletable: false } : {}),
       undeletable: !this.comesBackOnlyWithParent.has(objectApiName),
-      fields: this.schemaChanged.get(objectApiName)?.fields ?? [],
+      fields: this.schemaChanged.get(objectApiName)?.fields ?? this.lookupsOf(objectApiName),
       childRelationships: (this.children[objectApiName] ?? []).map((child) => ({
         childSObject: child.childSObject,
         field: child.field,

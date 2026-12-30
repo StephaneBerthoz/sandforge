@@ -187,6 +187,18 @@ describe('changedBeforeWriting', () => {
     expect(changed?.mayHold('Contact', contact(1))).toBe(true);
   });
 
+  it('holds what a delete of the rewind left for the change of someone else, named by them, and nothing its own users changed', () => {
+    const before = new ChangedBefore(new RecordKeySet(), new Set(), true);
+
+    before.keptFor(account(1), COLLEAGUE, OWNERS);
+    before.keptFor(account(2), MEMORY_ORG_USER, OWNERS);
+    before.keptFor(account(3), undefined, OWNERS);
+
+    expect([1, 2, 3].map((n) => before.has('Account', account(n)))).toEqual([true, false, false]);
+    expect(before.mayHold('Account', account(1))).toBe(true);
+    expect(before.gone(account(1))).toBe(false);
+  });
+
   it('says the object it could not read, whose changes are nobody’s it can tell', async () => {
     org.refuseRead.set('Account', { errorCode: 'QUERY_TIMEOUT', message: 'Took too long' });
 

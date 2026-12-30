@@ -3,7 +3,11 @@ import type { Connection } from 'jsforce';
 import type { RelatedRecordCount, RemovalOutcome } from '@sandforge/shared';
 import { recordWriteHeaders } from '@sandforge/shared';
 
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlFieldPath,
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+} from '../../core/common/soqlValidator.js';
 import { formatSaveError, saveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
@@ -291,11 +295,14 @@ export function recordsPerRead(columns: number): number {
 }
 
 /**
- * Read `fields` of the records `ids` names, in lists the org takes. Records
- * deleted since they were found simply do not come back.
+ * Read `fields` of the records `ids` names, in lists the org takes: their
+ * own, or those of a record they name (`Account.Name`). Records deleted since
+ * they were found simply do not come back.
  *
  * @param atOnce - Lists read at once; the records come back in the order of
  *   the lists all the same.
+ * @param orThose - Of a list of the ids, the condition of other records to
+ *   read with those.
  */
 export async function readRecordsById(
   conn: Pick<OrgSession, 'query'>,
@@ -303,14 +310,19 @@ export async function readRecordsById(
   fields: readonly string[],
   ids: readonly string[],
   atOnce = 1,
+  orThose?: (list: string) => string,
 ): Promise<Array<Record<string, unknown>>> {
   const object = assertSoqlIdentifier(objectApiName);
-  const names = [...new Set(['Id', ...fields])].map(assertSoqlIdentifier);
+  const names = [...new Set(['Id', ...fields])].map(assertSoqlFieldPath);
   const columns = names.join(', ');
   const perQuery = recordsPerRead(names.length);
   const answers = await inPool(
     idLists(ids, perQuery).map(
-      (list) => () => conn.query(`SELECT ${columns} FROM ${object} WHERE Id IN (${list})`),
+      (list) => () =>
+        conn.query(
+          `SELECT ${columns} FROM ${object} WHERE Id IN (${list})` +
+            (orThose ? ` OR (${orThose(list)})` : ''),
+        ),
     ),
     atOnce,
   );

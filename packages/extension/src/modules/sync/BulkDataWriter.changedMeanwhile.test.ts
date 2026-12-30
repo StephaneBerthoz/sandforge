@@ -46,7 +46,7 @@ function deleting(ids: readonly string[], deps: Partial<BulkDataWriterDeps> = {}
         serverTime: () => org.serverTime(),
         userId: async () => MEMORY_ORG_USER,
       },
-      { from: Date.now() },
+      { from: Date.now(), toGo: () => new Map() },
     ),
     ...deps,
   });
@@ -96,5 +96,48 @@ describe('the records someone changes once a run that deletes began', () => {
     expect(calls).toEqual([]);
     expect(outcomes.map(({ success }) => success)).toEqual([true, false, true, true]);
     expect(outcomes[1].errors[0]).toContain('CHANGED_SINCE_SENT');
+  });
+
+  it('stay when the delete of what they hold dated them anew as the user of the run', async () => {
+    const [changed, datedAnew] = [fakeId('001', 1), fakeId('001', 2)];
+    const ids = contacts(2);
+    const org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId' }],
+    });
+    org.datesAbove.set('Contact', ['AccountId']);
+    const before = new Date(Date.now() - 60_000).toISOString();
+    for (const Id of [changed, datedAnew]) org.add('Account', { Id, Name: Id }, before);
+    org.add('Contact', { Id: ids[0], LastName: 'One', AccountId: changed }, before);
+    org.add('Contact', { Id: ids[1], LastName: 'Two', AccountId: datedAnew }, before);
+    const connection = {
+      sobject: (name: string) => ({ destroy: async (batch: string[]) => org.destroy(name, batch) }),
+      query: async (soql: string) => org.query(soql),
+    } as unknown as Connection;
+    const toGo = new Map([
+      ['Contact', 2],
+      ['Account', 2],
+    ]);
+    const { writer } = deleting([], {
+      connection,
+      look: lookBefore(
+        {
+          query: (soql) => org.query(soql),
+          describe: async (name) => org.describe(name),
+          serverTime: () => org.serverTime(),
+          userId: async () => MEMORY_ORG_USER,
+        },
+        { from: Date.now(), toGo: () => toGo },
+      ),
+    });
+    org.edit('Account', changed, { Name: 'Kept' }, COLLEAGUE);
+
+    await writer.delete('Contact', ids, 200);
+    toGo.delete('Contact');
+    const outcomes = await writer.delete('Account', [changed, datedAnew], 200);
+
+    expect(org.all('Contact')).toEqual([]);
+    expect(org.all('Account')).toMatchObject([{ Id: changed, LastModifiedById: MEMORY_ORG_USER }]);
+    expect(outcomes.map(({ success }) => success)).toEqual([false, true]);
+    expect(outcomes[0].errors[0]).toContain('CHANGED_SINCE_SENT');
   });
 });

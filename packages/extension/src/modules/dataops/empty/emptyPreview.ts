@@ -19,9 +19,10 @@ import type { ApiBudget } from '../../forge/ForgeRunGate.js';
 import type { GlobalObject } from '../../checkpoint/checkpointScope.js';
 import type { DataOpsEmptyChangeColumn } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { readByDateOf } from '../../../core/removal/changesAhead.js';
 import type { DeleteMode } from '../../../core/removal/deleteRecords.js';
 import { setBackToDraftOf } from '../../../core/removal/recordsToDraft.js';
-import { inPool } from '../RecordRemoval.js';
+import { inPool, RECORDS_PER_CALL } from '../RecordRemoval.js';
 import {
   countEmpty,
   directRelationsLeft,
@@ -287,21 +288,23 @@ export async function previewEmpty(
     counts.along.filter((object) => holds(object.records)).length;
   const reads = EMPTY_FIXED_READS + describes.size + errors.size + counts.statements + 2 * going;
 
+  const sends = passes.map((object) => ({
+    objectApiName: object.objectApiName,
+    // An order's ids are read before the first delete, to set those past
+    // Draft back to it, and so are those of an object read by its change
+    // stamp: its pass sends every one, those its account took along
+    // answered gone.
+    records:
+      numberOf(
+        object.datedBy !== undefined || setBackToDraftOf([object.objectApiName]).length > 0
+          ? object.records
+          : object.sent,
+      ) ?? 0,
+  }));
+  const ahead = await readByDateOf(sends, (name) => describes.get(name), RECORDS_PER_CALL);
   const cost = emptyCostOf({
     mode: input.deleteMode,
-    passes: passes.map((object) => ({
-      objectApiName: object.objectApiName,
-      // An order's ids are read before the first delete, to set those past
-      // Draft back to it, and so are those of an object read by its change
-      // stamp: its pass sends every one, those its account took along
-      // answered gone.
-      records:
-        numberOf(
-          object.datedBy !== undefined || setBackToDraftOf([object.objectApiName]).length > 0
-            ? object.records
-            : object.sent,
-        ) ?? 0,
-    })),
+    passes: sends.map((pass, at) => ({ ...pass, ahead: ahead[at] })),
     toDraft: activated,
     deleted: deletedRecords,
     reads,

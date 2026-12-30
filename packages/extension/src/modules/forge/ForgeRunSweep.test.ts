@@ -4029,7 +4029,9 @@ describe('what a sweep keeps for what someone changed as its delete waited to go
     const looks = org.queries.slice(reads);
     expect(looks).toHaveLength(org.deletes.length - deletes);
     for (const soql of looks) {
-      expect(soql).toMatch(/^SELECT Id, LastModifiedDate, LastModifiedById FROM \w+ WHERE Id IN /);
+      expect(soql).toMatch(
+        /^SELECT Id, LastModifiedDate, LastModifiedById[\w., ]* FROM \w+ WHERE Id IN /,
+      );
     }
   });
 

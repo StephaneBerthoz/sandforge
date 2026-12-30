@@ -86,6 +86,13 @@ const changes = (org: TiedTargetOrg, id: string, by = COLLEAGUE, at = MEANWHILE)
   });
 };
 
+/** The contact a task hangs from is dated anew by the task's delete, as the user it is made as. */
+const datesTheContactAnew = (org: TiedTargetOrg): void => {
+  org.hooks.onDestroy = (object, { WhoId }) => {
+    if (object === 'Task') changes(org, String(WhoId), RUN_USER, new Date().toISOString());
+  };
+};
+
 const of = (
   parts: ReturnType<typeof sweepParts>,
   objectApiName: string,
@@ -114,6 +121,37 @@ describe('what someone changes while a sweep waits for its answer', () => {
       heldBy: ['Task'],
     });
     expect(parts.result().status).toBe('partial');
+  });
+
+  it('stays when it is the record a task hangs from, which the delete of the task dates anew as the run’s user', async () => {
+    const org = orgOfTheRun();
+    datesTheContactAnew(org);
+    const parts = sweptIn(org, {
+      approve: async () => {
+        changes(org, MADE_CONTACT, COLLEAGUE, new Date().toISOString());
+        return undefined;
+      },
+    });
+
+    await parts.first();
+    await parts.afterRemoval();
+
+    expect(org.row('Contact', MADE_CONTACT)?.LastModifiedById).toBe(RUN_USER);
+    expect(of(parts, 'Contact')).toMatchObject({ deleted: 0, keptChanged: 1, reasons: [] });
+    expect(org.ids('Task')).not.toContain(TASK);
+    expect(parts.result().status).toBe('partial');
+  });
+
+  it('goes when only the delete of the task under it dated it anew', async () => {
+    const org = orgOfTheRun();
+    datesTheContactAnew(org);
+    const parts = sweptIn(org);
+
+    await parts.first();
+    await parts.afterRemoval();
+
+    expect(org.ids('Contact')).not.toContain(MADE_CONTACT);
+    expect(of(parts, 'Contact')).toMatchObject({ deleted: 1, keptChanged: 0 });
   });
 
   it('goes when what changed since is asked for, nothing read again', async () => {
@@ -184,6 +222,25 @@ describe('what someone changes under a record of the run, once the sweep left it
     expect(org.ids('Contact')).toContain(CONTACT);
     expect(outcome.objects[0]).toMatchObject({ deleted: 0, keptDependents: 1 });
     expect(of(parts, 'Task')).toMatchObject({ keptChanged: 1 });
+  });
+
+  it('stays when it is the run’s record itself, changed before the sweep deleted what hangs from it', async () => {
+    // The sweep dates it anew first, and only the removal was to look at it.
+    const org = orgOfTheRun();
+    org.shape('Contact', { children: [{ childSObject: 'Task', field: 'WhoId' }] });
+    datesTheContactAnew(org);
+    const parts = sweptIn(org, {
+      approve: async () => {
+        changes(org, CONTACT, COLLEAGUE, new Date().toISOString());
+        return undefined;
+      },
+    });
+
+    const outcome = await removed(org, parts, () => undefined);
+
+    expect(org.ids('Task')).toEqual([]);
+    expect(org.row('Contact', CONTACT)?.LastModifiedById).toBe(RUN_USER);
+    expect(outcome.objects[0]).toMatchObject({ deleted: 0, keptChanged: 1 });
   });
 
   it.each([

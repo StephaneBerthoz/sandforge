@@ -80,7 +80,8 @@ import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { alwaysRefused } from '../../core/removal/refusingCascades.js';
-import { unlessChanged } from '../../core/removal/unlessChanged.js';
+import { unlessChanged, type Looked } from '../../core/removal/unlessChanged.js';
+import type { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
 import {
   QUOTE_OBJECT,
@@ -642,6 +643,11 @@ export interface SweptRecords extends ReadonlySet<string> {
    * kept, and holds the record of the run it would have gone along with.
    */
   readonly dated?: (key: string) => number | undefined;
+  /**
+   * What someone changed of what the sweep and the removal have yet to
+   * delete: a delete of either dates anew the records of the other.
+   */
+  readonly ahead?: ChangesAhead;
 }
 
 /**
@@ -2348,13 +2354,31 @@ export async function removeRunRecords(
   const orgClock = new OrgClock(articles);
   /** The date each record it is about to send had as it was read, by its key, and who changed it then. */
   const readAs = new Map<string, { modified: number; change?: LastChange }>();
+  /** The objects whose turn came, the one being deleted last. */
+  const removals: ObjectRemoval[] = [];
   // Read once before the first delete, the dates told nothing of what someone
   // changed while the rest went: each delete reads those of its records again.
-  const session: RemovalOrg = options.includeChanged
+  const session: RemovalOrg & Partial<Looked> = options.includeChanged
     ? articles
     : unlessChanged(articles, {
         from: readFrom,
         clock: orgClock,
+        // The objects done keep in the org what they left for a second try.
+        // The run's other parts, none of whose records goes, are said which it dated anew.
+        toGo: () => {
+          const toGo = new Map(
+            [...(otherPartObjects ?? [])].map((name): [string, number] => [name, Infinity]),
+          );
+          for (const { objectApiName, count } of order) {
+            const done = removals
+              .slice(0, -1)
+              .find((r) => r.result.objectApiName === objectApiName);
+            const left = done ? done.refused.size + done.held.length : count;
+            toGo.set(objectApiName, (toGo.get(objectApiName) ?? 0) + left);
+          }
+          return toGo;
+        },
+        ...(options.automationMade?.ahead ? { ahead: options.automationMade.ahead } : {}),
         dated: (key) => readAs.get(key)?.modified,
         datedBy: (objectApiName) => snapshots.get(objectApiName)?.modifiedColumn,
         wroteFrom: () => wroteFrom,
@@ -2881,7 +2905,6 @@ export async function removeRunRecords(
   const sweptFrom = Date.now();
   if (options.sweep && (await options.sweep(splitting))) writes(sweptFrom);
 
-  const removals: ObjectRemoval[] = [];
   const removalOf = (objectApiName: string): ObjectRemoval | undefined =>
     removals.find((removal) => removal.result.objectApiName === objectApiName);
   /**
@@ -3857,7 +3880,9 @@ async function undeletableOf(
  * and kept it, and its account and price book with it. An order given its
  * status back is stamped the same way. A record someone else modified last
  * keeps their change, and so does one that had changed since the run when the
- * removal began: `records` holds only the ones that had not.
+ * removal began: `records` holds only the ones that had not. So does one
+ * someone changed before a delete of the removal dated it (`seenChanged`):
+ * said its own doing, it went with the next removal, their change with it.
  *
  * Read {@link RECORDS_PER_CALL} at a time, and best effort: an object whose
  * records cannot be read back leaves them unstamped, and an org that did not
@@ -3867,7 +3892,7 @@ async function undeletableOf(
  *   of the user it runs as.
  */
 async function stampsLeft(
-  org: RemovalOrg,
+  org: RemovalOrg & Partial<Looked>,
   records: AsyncIterable<ForgeRunObjectRecords>,
   removal: { start: number; user: string | undefined },
 ): Promise<Record<string, string>> {
@@ -3876,6 +3901,7 @@ async function stampsLeft(
   if (user === undefined || !Number.isFinite(start)) return stamps;
   for await (const { objectApiName, ids } of records) {
     let rows: Array<Record<string, unknown>>;
+    let theirs: ReadonlySet<string> | undefined;
     try {
       rows = await readRecordsById(
         org,
@@ -3883,12 +3909,14 @@ async function stampsLeft(
         ['LastModifiedDate', 'LastModifiedById'],
         ids,
       );
+      theirs = await org.seenChanged?.(objectApiName, ids);
     } catch {
       continue;
     }
     for (const row of rows) {
       if (
         typeof row.Id === 'string' &&
+        theirs?.has(recordKey(row.Id)) !== true &&
         typeof row.LastModifiedDate === 'string' &&
         typeof row.LastModifiedById === 'string' &&
         recordKey(row.LastModifiedById) === user &&

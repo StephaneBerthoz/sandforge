@@ -96,6 +96,7 @@ import { takingChanged } from '../../core/engine/sameSentTwice.js';
 import { KeptAbove } from '../../core/removal/keptAbove.js';
 import { lockResendNote } from '../../core/removal/deleteRecords.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
+import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { unlessChanged } from '../../core/removal/unlessChanged.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
 import { archivedAsked } from '../dataops/archivedActivities.js';
@@ -893,6 +894,13 @@ interface SweepReading {
  */
 export class SweepsInOneGo {
   private readonly readings: Array<() => Promise<SweepReading>> = [];
+
+  /**
+   * @param ahead - What is kept of what someone changed of what they, and the
+   *   deletes they go around, have yet to delete: each dates anew records the
+   *   others take.
+   */
+  constructor(readonly ahead = new ChangesAhead()) {}
 
   /** Take in a sweep of the go, by what it reads: read once, by whichever sweep asks first. */
   join(read: () => Promise<SweepReading>): void {
@@ -2453,7 +2461,9 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   /** The date each record it takes had as it was read, by its key. */
   const readAs = new Map<string, number>();
   const dated = (key: string): number | undefined => readAs.get(key);
-  const automationMade = Object.assign(new Set<string>(), { overRunRecords, dated });
+  /** What someone changed of what it and the removal have yet to delete, before either dates it anew. */
+  const ahead = asked.among?.ahead ?? new ChangesAhead();
+  const automationMade = Object.assign(new Set<string>(), { overRunRecords, dated, ahead });
   const made = new Set<string>();
   const late = new Set<string>();
   const gone = new Set<string>();
@@ -2469,7 +2479,13 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   // of what someone changed since: each delete reads those of its records.
   const looked = unlessChanged(org, {
     from: readFrom,
+    toGo: () =>
+      new Map(
+        [...taking].map(([name, rows]) => [name, rows.filter(({ id }) => !gone.has(id)).length]),
+      ),
+    ahead,
     dated,
+    describe: (objectApiName) => (found?.ordering ?? org).describe(objectApiName),
     wroteFrom: () => handedOver,
   });
   const sweeps: ObjectSweep[] = [];

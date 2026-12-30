@@ -188,7 +188,8 @@ is not read.
 Right before each delete, of 200 records at most, it reads again who last
 changed them, and when: a record someone else changed since the cleanup read it
 stays, counted refused, and what it hangs from stays with it, counted kept:
-Salesforce would delete the contact with its account.
+Salesforce would delete the contact with its account. The accounts still to go
+are read so before their contacts' delete too, which may sign them.
 
 A cleanup that deleted, or was refused before it did, adds its entry to this
 machine's audit trail, which sandforge audit and Reports list: per object,
@@ -665,6 +666,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     describe: (objectName) => conn.describe(objectName),
     describeGlobal: () => conn.describeGlobal(),
   });
+  /** Of each object, the records it has yet to send. */
+  const toGo = new Map([...found].map(([objectName, ids]) => [objectName, ids.length]));
   // Read, then asked about, then deleted object after object: what someone
   // changed meanwhile went with the rest. Each delete reads its records again.
   const looked = unlessChanged(
@@ -675,10 +678,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         const call = { doing: 'delete', objectApiName: objectName, rows: ids.length } as const;
         return callsOut ? callsOut.through(call, send) : send();
       },
+      describe: (objectName: string) => conn.describe(objectName),
       ...whenAndWho(conn),
       userId: async () => userId,
     },
-    { from: t0 },
+    { from: t0, toGo: () => toGo },
   );
   try {
     for (const outcome of objects) {
@@ -686,6 +690,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       const ids = found.get(objectName);
       if (args.dryRun || !ids) continue;
       await deleteObject(objectName, ids, outcome);
+      toGo.delete(objectName);
     }
   } finally {
     if (held) {

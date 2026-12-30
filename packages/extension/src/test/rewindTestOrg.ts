@@ -613,6 +613,27 @@ export function changedSince(org: RewindTestOrg): void {
   org.trash('Account', account(2), COLLEAGUE);
 }
 
+/**
+ * Runs `then` once, a second on, as `org` is asked who last changed the
+ * records of `objectApiName` a delete is about to take, and their accounts.
+ */
+export function asLookedAt(org: RewindTestOrg, objectApiName: string, then: () => void): void {
+  const query = org.query.bind(org);
+  let done = false;
+  org.query = async (soql, options) => {
+    if (
+      !done &&
+      soql.includes(' Account.LastModifiedDate') &&
+      soql.includes(`FROM ${objectApiName} `)
+    ) {
+      done = true;
+      clock.now += 1_000;
+      then();
+    }
+    return query(soql, options);
+  };
+}
+
 /** How the user asks for a preview, or a rewind, of `t`. */
 export const request = (
   t: Pick<Taken, 'checkpoint' | 'folder'>,

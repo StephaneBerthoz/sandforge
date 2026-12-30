@@ -473,10 +473,14 @@ A removal reads which records changed since the run before its first delete, the
 
 Every delete SandForge makes of records people work on is held so: the removal of a clone, a seed, a Sync run, an Autopilot copy, a Frozen load or an environment, and its sweep; a rewind and its undo; the deletions a Sync or a Real-Time session carries; the purge of a reload; an emptying, a cleanup, the extra copies of a value, and the erasure of a person. It takes a request per call of 200 records, or per 2,000 records of a job changed since, unless the delete read them already; the estimates of a rewind, a Frozen load and an emptying count it.
 
+A delete also dates other records, as the user SandForge is signed in as: the opportunity of a line, the account that sums an opportunity, a record whose lookup it clears. So the same read asks who last changed those of them still to be deleted, before the delete signs them: an account someone changed stays, though one of its contacts went first. Those the record names come in the same request, up to three levels up. An object the delete reaches another way, as a case whose contact goes before it, takes a request of its own at each call, which the estimate of an emptying counts.
+
 What it cannot tell:
 
 - **What changes between that read and the delete** goes to the recycle bin with its record: Salesforce refuses an update of a record changed since a date, but takes no date with a delete. That is a second or two over REST; in a Bulk API job, the time it takes to reach the record.
 - **A change by the user SandForge is signed in as**, made in another tab. Once the removal has deleted something, Salesforce dates as that same user what the deletes touch, such as the account of a contact deleted, or a roll-up summary: a later change by that user reads the same, and its record goes. Made before the first delete, it stays, in a removal, a rewind or an undo, which keep the date each record had. The others keep none, and never tell it. Sign SandForge in as a user of its own on a shared org.
+- **A change of a record as the delete of another one signs it**: an account someone changes in the second or two between that read and the delete of its contact reads as changed by the delete, and goes at its turn.
+- **A change of a record that a trigger or a flow of the org signs** as a task or a note naming it goes: what a record names through a lookup to several objects is not asked about first.
 - **A change of an object that does not say who changed its records**: told until the first delete only.
 - **What goes along with a deleted record**, where parents go first, as in an emptying: a contact someone changes as its account is deleted goes with the account.
 

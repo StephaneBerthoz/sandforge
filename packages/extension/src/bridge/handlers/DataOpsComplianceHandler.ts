@@ -807,13 +807,22 @@ export class DataOpsComplianceHandler implements DomainHandler {
               historyWrittenSession(writing, purge ? [purge, elsewhere] : [elsewhere]),
               sent,
             );
+            const toGo = new Map(
+              prepared.map(({ objectApiName, ids }) => [objectApiName, ids?.length ?? 0]),
+            );
             const done = await runErasure(
               // Read, then asked about, then deleted: what someone changed
               // meanwhile stays, and what it hangs from.
-              unlessChanged({ ...told, ...whenAndWho(conn) }, { from: readFrom }),
+              unlessChanged(
+                { ...told, ...whenAndWho(conn) },
+                { from: readFrom, toGo: () => toGo, describe },
+              ),
               engine,
               prepared,
-              onObject,
+              (objectApiName, counts) => {
+                toGo.delete(objectApiName);
+                onObject(objectApiName, counts);
+              },
               signal,
               this.maskingKey,
               tooling,

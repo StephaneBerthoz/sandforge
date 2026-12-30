@@ -40,6 +40,7 @@ import type { AskedBetweenJobs } from './changedBetweenJobs.js';
 import { KeptAbove, type AboveOrg } from './keptAbove.js';
 import { backToDraft, namedDraftNote, putBackStatuses, type Drafted } from './recordsToDraft.js';
 import { readyRelatedAccounts, type AccountHolder } from './relatedAccounts.js';
+import type { LookBefore } from './unlessChanged.js';
 
 /** Reasons kept per object: an org repeats the same few. */
 const REASON_LIMIT = 5;
@@ -284,6 +285,7 @@ class PassLedger {
  */
 export async function deletePass(
   org: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'> &
+    Partial<Pick<LookBefore, 'staying'>> &
     AskedBetweenJobs,
   records: PassRecords,
   options: DeletePassOptions,

@@ -77,6 +77,33 @@ describe('tiedTargetOrg', () => {
     expect(page.records).toEqual([{ Id: NOTE }]);
   });
 
+  it('reads several columns of the record a lookup names in one row, and none where it names no record', async () => {
+    const target = org();
+    const page = await target.conn.query(
+      'SELECT Id, What.LastModifiedDate, What.LastModifiedById FROM Task',
+    );
+    expect(page.records).toEqual([
+      { Id: TASK, What: { LastModifiedDate: DATE, LastModifiedById: USER } },
+      { Id: NOTE, What: null },
+    ]);
+  });
+
+  it('keeps the rows a condition of ORs within ANDs keeps, a quoted OR read as text', async () => {
+    const target = org();
+    target.add('Account', row('001000000000002AAA', { Name: 'North OR (South)' }));
+    const kept = async (where: string) => {
+      const page = await target.conn.query(`SELECT Id FROM Account WHERE ${where}`);
+      return page.records;
+    };
+
+    expect(
+      await kept(
+        `LastModifiedDate >= 2026-10-15T08:00:00Z AND (LastModifiedById != '${USER}' OR (LastModifiedDate < 2026-10-15T10:00:00Z AND Name = 'North OR (South)'))`,
+      ),
+    ).toEqual([{ Id: '001000000000002AAA' }]);
+    expect(await kept('LastModifiedDate < 2026-10-15T09:00:00Z')).toEqual([]);
+  });
+
   it('refuses a column the object does not have, as the org does', async () => {
     const target = tiedTargetOrg(USER);
     target.shape('FeedItem', { fields: ['Id', 'CreatedById', 'CreatedDate'] });

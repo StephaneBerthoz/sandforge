@@ -65,7 +65,9 @@ export interface LoadRequestsInput {
  * those of the emails it finds in the target, all of them at most
  * (`loadLateTies.ts`).
  *
- * What the load cannot know before it writes is left out: the second pass of
+ * What the load cannot know before it writes is left out: an object still to
+ * be purged read by the date of its changes before a delete that dates it anew
+ * (`changesAhead`), seldom since the children go first; the second pass of
  * the lookups a cycle leaves empty, the rows a validation rule refused sent
  * again without its fields, the records a reload finds again by their keys,
  * the catalog and the record types it looks up, and what a sweep asked with

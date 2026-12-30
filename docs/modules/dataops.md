@@ -3032,7 +3032,9 @@ Right before each call, the cleanup reads again who last changed its records,
 and when. A contact someone else changed since the cleanup read it, or while its
 delete waited out a broken connection, stays, counted refused. So does its
 account, whose delete would delete it too: the cleanup counts it `kept`, says
-why, and exits `3`. When Salesforce does not say what the contact hangs from,
+why, and exits `3`. The accounts still to go are read so before the delete of
+their contacts too, which may date them as the cleanup's own user: one someone
+changed stays. When Salesforce does not say what the contact hangs from,
 nothing more is deleted. What someone changes in the second or two between that
 read and the delete goes to the recycle bin with the record
 ([what it can tell](../forge-reference.md#read-again-right-before-each-delete)).

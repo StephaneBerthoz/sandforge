@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHANGED_SINCE_SENT } from '../../core/common/changedSinceSent.js';
 import { fakeId } from '../../test/sampleSource.js';
 import type { PurgeReport, TargetObjectDescribe, TargetOrgAccess } from './loadTypes.js';
-import { PurgeKept } from './purgeKept.js';
+import { PurgeKept, residualsToGo } from './purgeKept.js';
 
 const [ACCOUNT, OTHER] = [fakeId('001', 1), fakeId('001', 2)];
 const [CASE, TASK] = [fakeId('500', 1), fakeId('00T', 1)];
@@ -107,5 +107,21 @@ describe('PurgeKept', () => {
         errors: [expect.stringContaining('its list of objects was not read')],
       },
     ]);
+  });
+});
+
+describe('residualsToGo', () => {
+  it('counts what a purge has yet to delete: neither what is settled nor what it deactivates', () => {
+    const toGo = residualsToGo(
+      new Map([
+        ['Task', [TASK]],
+        ['Case', [CASE]],
+        ['Account', [ACCOUNT, OTHER]],
+      ]),
+      new Set([TASK.slice(0, 15), OTHER.slice(0, 15)]),
+      { Case: 'Hidden__c' },
+    );
+
+    expect(Object.fromEntries(toGo)).toEqual({ Task: 0, Case: 0, Account: 1 });
   });
 });

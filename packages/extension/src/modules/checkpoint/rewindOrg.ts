@@ -3207,6 +3207,7 @@ class Rewind {
           : {}),
         ...(this.deps.onUndeletable ? { onUndeletable: this.deps.onUndeletable } : {}),
         ...(this.signal ? { signal: this.signal } : {}),
+        onKept: (_, id, { by }) => this.early?.keptFor(id, by, this.owners),
         onProgress: (settled, total, objectApiName) =>
           this.progress(
             'deleting',

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 import { OrgClock } from '../common/orgClock.js';
 import { sentSince, takingChanged } from '../engine/sameSentTwice.js';
+import { ChangesAhead } from './changesAhead.js';
 import type { BulkDeleteAnswer } from './deleteRecords.js';
 import { NOT_LOOKED_AT } from '../common/changedSinceSent.js';
 import { LEFT_AS_CHANGED, unlessChanged, type PassRead } from './unlessChanged.js';
@@ -37,6 +38,7 @@ function contacts(...ids: string[]): JobOrg {
 /** What a pass that began a minute ago knows, the date of each record among it. */
 const readAMinuteAgo = (more: Partial<PassRead> = {}): PassRead => ({
   from: Date.now() - 60_000,
+  toGo: () => new Map(),
   dated: () => Date.parse(OLD),
   ...more,
 });
@@ -389,5 +391,205 @@ describe('unlessChanged, by job', () => {
     };
     await unlessChanged(org, readAMinuteAgo()).bulkDestroy('Contact', many);
     expect(org.jobs[0]).toHaveLength(2_199);
+  });
+});
+
+/*
+ * A delete dates anew, as the user it is made as, what its record hung from
+ * and the records whose lookup to it it clears: whatever someone had changed
+ * of those before is read before it goes.
+ */
+describe('unlessChanged, of the records its deletes date anew', () => {
+  const account = (n: number): string => `001${String(n).padStart(12, '0')}AAA`;
+  const [X, Y] = [account(1), account(2)];
+
+  /** `ids`, contacts under account X, then Y, then X; the account of one deleted is dated anew. */
+  function hanging(...ids: string[]): JobOrg {
+    const org = new JobOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+      Contact: [{ childSObject: 'Contact', field: 'ReportsToId' }],
+    });
+    org.datesAbove.set('Contact', ['AccountId']);
+    for (const Id of [X, Y]) org.add('Account', { Id, LastModifiedById: MEMORY_ORG_USER }, OLD);
+    ids.forEach((Id, at) => {
+      const AccountId = [X, Y][at % 2];
+      org.add('Contact', { Id, AccountId, LastModifiedById: MEMORY_ORG_USER }, OLD);
+    });
+    org.add('User', { Id: COLLEAGUE, UserType: 'Standard' }, OLD);
+    org.add('User', { Id: PLATFORM, UserType: 'CloudIntegrationUser' }, OLD);
+    return org;
+  }
+  const changedAccount = (org: JobOrg, one: string, by = COLLEAGUE): void => {
+    org.edit('Account', one, { Name: 'Kept' }, by);
+    org.touch('Account', one, ago(30));
+  };
+  /** A pass over the contacts, then the accounts. */
+  const pass = (org: JobOrg, more: Partial<PassRead> = {}) => {
+    const toGo = new Map([
+      ['Contact', org.all('Contact').length],
+      ['Account', 2],
+    ]);
+    const session = unlessChanged(org, readAMinuteAgo({ toGo: () => toGo, ...more }));
+    return { session, toGo };
+  };
+  /** What was asked of the org but who its users are. */
+  const asked = (query: { mock: { calls: Array<[string, ...unknown[]]> } }): string[] =>
+    query.mock.calls.map(([soql]) => soql).filter((soql) => !soql.includes('FROM User'));
+
+  it('leaves the one someone changed, read with those that go, and takes the one they alone dated', async () => {
+    const org = hanging(A, B);
+    changedAccount(org, X);
+    const query = vi.spyOn(org, 'query');
+    const { session, toGo } = pass(org);
+
+    await session.destroy('Contact', [A, B]);
+    toGo.delete('Contact');
+
+    expect(asked(query)).toEqual([
+      'SELECT Id, LastModifiedDate, LastModifiedById, ' +
+        'Account.Id, Account.LastModifiedDate, Account.LastModifiedById ' +
+        `FROM Contact WHERE Id IN ('${A}', '${B}')`,
+    ]);
+    expect(org.all('Account').map((row) => row.LastModifiedById)).toEqual([
+      MEMORY_ORG_USER,
+      MEMORY_ORG_USER,
+    ]);
+    const rows = await session.destroy('Account', [X, Y]);
+    expect(answered(rows)).toEqual(['CHANGED_SINCE_SENT', 'deleted']);
+    expect(rows).toMatchObject([{ errors: [{ changedBy: COLLEAGUE }] }, {}]);
+  });
+
+  it('leaves one its own user changed before the pass first wrote, not one the platform dated', async () => {
+    const org = hanging(A, B);
+    changedAccount(org, X, MEMORY_ORG_USER);
+    changedAccount(org, Y, PLATFORM);
+    const { session } = pass(org);
+
+    await session.destroy('Contact', [A, B]);
+
+    expect(answered(await session.destroy('Account', [X, Y]))).toEqual([
+      'CHANGED_SINCE_SENT',
+      'deleted',
+    ]);
+  });
+
+  it('tells of one it dated anew itself after someone changed it, asking the org nothing of it', async () => {
+    const org = hanging(A, B);
+    changedAccount(org, X);
+    const { session } = pass(org);
+    await session.destroy('Contact', [A, B]);
+    const query = vi.spyOn(org, 'query');
+
+    expect([...(await session.seenChanged('Account', [X, Y]))]).toEqual([X.slice(0, 15)]);
+    expect(asked(query)).toEqual([]);
+  });
+
+  it('leaves a record that named one deleted before it, whose lookup its delete cleared', async () => {
+    const org = hanging(A, B, C);
+    for (const row of org.all('Contact')) if (row.Id !== A) row.ReportsToId = A;
+    changed(org, B, COLLEAGUE, 30);
+    const query = vi.spyOn(org, 'query');
+    const { session } = pass(org);
+
+    await session.destroy('Contact', [A]);
+
+    expect(asked(query)).toHaveLength(1);
+    expect(org.all('Contact').map((row) => row.LastModifiedById)).toEqual([
+      MEMORY_ORG_USER,
+      MEMORY_ORG_USER,
+    ]);
+    expect(answered(await session.destroy('Contact', [B, C]))).toEqual([
+      'CHANGED_SINCE_SENT',
+      'deleted',
+    ]);
+  });
+
+  it('reads them by the date of their changes where the org reads nothing through a lookup, asked once', async () => {
+    const org = hanging(A, B, C);
+    changedAccount(org, Y);
+    const query = org.query.bind(org);
+    const statements: string[] = [];
+    org.query = async (soql, options) => {
+      statements.push(soql);
+      if (soql.includes('Account.')) {
+        throw Object.assign(new Error('No such relation'), { errorCode: 'INVALID_FIELD' });
+      }
+      return query(soql, options);
+    };
+    const { session } = pass(org);
+
+    await session.destroy('Contact', [A]);
+    await session.destroy('Contact', [B, C]);
+
+    expect(statements.filter((soql) => soql.includes('Account.'))).toHaveLength(1);
+    expect(statements.filter((soql) => soql.includes('FROM Account WHERE System'))).toHaveLength(2);
+    expect(answered(await session.destroy('Account', [X, Y]))).toEqual([
+      'deleted',
+      'CHANGED_SINCE_SENT',
+    ]);
+  });
+
+  it('reads them so before a job too large to be read by its ids', async () => {
+    const many = Array.from({ length: 2_400 }, (_, n) => id(n + 1));
+    const org = hanging(...many);
+    changedAccount(org, X);
+    const query = vi.spyOn(org, 'query');
+    const { session } = pass(org);
+
+    await session.bulkDestroy('Contact', many);
+
+    expect(org.jobs[0]).toHaveLength(2_400);
+    expect(asked(query).map((soql) => / FROM (\w+) WHERE (\w+)/.exec(soql)?.slice(1))).toEqual([
+      ['Contact', 'SystemModstamp'],
+      ['Account', 'SystemModstamp'],
+    ]);
+    expect(answered(await session.destroy('Account', [X, Y]))).toEqual([
+      'CHANGED_SINCE_SENT',
+      'deleted',
+    ]);
+  });
+
+  it('sends no record where what its delete dates anew cannot be read, and says why', async () => {
+    const org = hanging(A, B);
+    const query = org.query.bind(org);
+    org.query = async (soql, options) => {
+      if (soql.includes('Account')) throw new Error('QUERY_TIMEOUT: too long');
+      return query(soql, options);
+    };
+    const { session } = pass(org);
+
+    const rows = await session.destroy('Contact', [A, B]);
+
+    expect(answered(rows)).toEqual([NOT_LOOKED_AT, NOT_LOOKED_AT]);
+    expect(rows).toMatchObject([
+      { errors: [{ message: expect.stringContaining('too long') }] },
+      {},
+    ]);
+    expect(org.deletes).toEqual([]);
+  });
+
+  it('shares what it saw with another pass, whose deletes date its records anew', async () => {
+    const org = hanging(A, B);
+    changedAccount(org, X);
+    const ahead = new ChangesAhead();
+    const accounts = unlessChanged(
+      org,
+      readAMinuteAgo({
+        ahead,
+        toGo: () => new Map([['Account', 2]]),
+        wroteFrom: () => Date.now() - 10_000,
+      }),
+    );
+    const others = unlessChanged(
+      org,
+      readAMinuteAgo({ ahead, toGo: () => new Map([['Contact', 2]]) }),
+    );
+
+    await others.destroy('Contact', [A, B]);
+
+    expect(answered(await accounts.destroy('Account', [X, Y]))).toEqual([
+      'CHANGED_SINCE_SENT',
+      'deleted',
+    ]);
   });
 });

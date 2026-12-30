@@ -1022,7 +1022,10 @@ function relationshipsFor(
  * of up to {@link BULK_DELETE_JOB_RECORDS} records, each priced by the calls
  * it sends; else, and for a file and its versions whatever their number,
  * REST calls of 200. Before each of them, one read of what someone changed of
- * its records since they were read (`unlessChanged`).
+ * its records since they were read (`unlessChanged`), which takes the records
+ * they hang from too. Not counted: an object still to go read by the date of
+ * its changes beside it (`changesAhead`), as one that names what goes, seldom
+ * since the children go first.
  */
 function deletesCost(records: number, objectApiName: string | undefined): Cost {
   if (
@@ -1155,11 +1158,12 @@ export function readBelowCost(
  * before it deletes them, the one way the platform deletes an order
  * (`backToDraft`): the org's statuses read once, which tell the Draft one;
  * per batch, the records' own status read by id and what holds them read as
- * their delete reads it; an update of 200 a call, every record counted as
- * past Draft, which only those are; and, as it ends, their status read again
- * by id, to give it back to those the delete left (`putBackStatuses`), which
- * it reads whatever the delete did. Nothing for an object with no status
- * lifecycle, nor for a contract, deleted as it stands.
+ * their delete reads it; what someone changed of them read, then an update,
+ * of 200 a call, every record counted as past Draft, which only those are;
+ * and, as it ends, their status read again by id, to give it back to those the
+ * delete left (`putBackStatuses`), which it reads whatever the delete did.
+ * Nothing for an object with no status lifecycle, nor for a contract, deleted
+ * as it stands.
  */
 function toDraftCost(
   objectApiName: string | undefined,
@@ -1177,6 +1181,7 @@ function toDraftCost(
     calls(1, SECONDS_PER_SMALL_CALL),
     calls(batchCount, SECONDS_PER_READ),
     calls(dependentsReads, SECONDS_PER_DEPENDENTS_READ),
+    calls(batchCount, SECONDS_PER_READ),
     calls(batchCount, SECONDS_PER_WRITE),
     calls(batchCount, SECONDS_PER_READ),
   );

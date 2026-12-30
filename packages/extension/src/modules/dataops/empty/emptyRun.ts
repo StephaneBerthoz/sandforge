@@ -278,23 +278,24 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   /** Of each pass read, the records it read: what its progress is counted against. */
   const readCounts = new Map<string, number>();
   /**
-   * The records this attempt settles, about: those each pass read, less what
-   * earlier attempts settled, or what the preview said a pass not read yet
-   * sends. Counted against the preview's figures alone, a run said "10,214
-   * of about 10,212 settled", the orders an account took along counted on
-   * top.
+   * The records of a pass this attempt settles, about: those it read, less
+   * what earlier attempts settled, or what the preview said a pass not read
+   * yet sends.
    */
-  const toSettle = (): number =>
-    head.passes.reduce(
-      (sum, pass) =>
-        sum +
-        Math.max(
-          0,
-          (readCounts.get(pass.objectApiName) ?? pass.sent ?? pass.records ?? 0) -
-            (settledBefore.get(pass.objectApiName) ?? 0),
-        ),
+  const ofPass = (pass: (typeof head.passes)[number]): number =>
+    Math.max(
       0,
+      (readCounts.get(pass.objectApiName) ?? pass.sent ?? pass.records ?? 0) -
+        (settledBefore.get(pass.objectApiName) ?? 0),
     );
+  /**
+   * The records this attempt settles, about. Counted against the preview's
+   * figures alone, a run said "10,214 of about 10,212 settled", the orders an
+   * account took along counted on top.
+   */
+  const toSettle = (): number => head.passes.reduce((sum, pass) => sum + ofPass(pass), 0);
+  /** Of each object, the records this attempt deleted, or found gone. */
+  const went = new Map<string, number>();
 
   /**
    * Read the ids of `table` into `dir`, by the first column from `datedBy` on
@@ -467,6 +468,14 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   const deletion = unlessChanged(named, {
     from: Date.parse(deps.readAt ?? head.readAt),
     onTheOrgsClock: true,
+    toGo: () =>
+      new Map(
+        head.passes.map((pass) => {
+          const { objectApiName } = pass;
+          return [objectApiName, ofPass(pass) - (went.get(objectApiName) ?? 0)];
+        }),
+      ),
+    describe: (name) => org.deletion.describe(name),
   });
   const journalOf = (
     objectApiName: string,
@@ -481,6 +490,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       else if (kind === 'gone') gone.push(id);
     });
     if (deleted.length > 0) deletedAny = true;
+    went.set(objectApiName, (went.get(objectApiName) ?? 0) + deleted.length + gone.length);
     void write(() => journal.settled(objectApiName, deleted, gone));
   };
 

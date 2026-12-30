@@ -47,7 +47,7 @@ const removed = (
   });
 
 /** The read of the dates of the records of a delete. */
-const DATES = /^SELECT Id, LastModifiedDate, LastModifiedById FROM \w+ WHERE Id IN/;
+const DATES = /^SELECT Id, LastModifiedDate, LastModifiedById[\w., ]* FROM \w+ WHERE Id IN/;
 
 const leftIn = (org: MemoryRemovalOrg): string[] =>
   ['Account', 'Contact'].flatMap((name) => org.all(name).map(({ Id }) => Id));
@@ -152,7 +152,9 @@ describe('a removal while someone changes its records', () => {
     const asked = vi.spyOn(org, 'query');
     await removed(org, { beforeFirstWrite: async () => void asked.mockClear() });
     expect(asked.mock.calls.flatMap(([soql]) => (DATES.test(soql) ? [soql] : []))).toEqual([
-      `SELECT Id, LastModifiedDate, LastModifiedById FROM Contact WHERE Id IN ('${CONTACTS.join("', '")}')`,
+      'SELECT Id, LastModifiedDate, LastModifiedById, ' +
+        'Account.Id, Account.LastModifiedDate, Account.LastModifiedById ' +
+        `FROM Contact WHERE Id IN ('${CONTACTS.join("', '")}')`,
       `SELECT Id, LastModifiedDate, LastModifiedById FROM Account WHERE Id IN ('${ACCOUNTS.join("', '")}')`,
     ]);
   });
@@ -194,5 +196,166 @@ describe('a removal while someone changes its records', () => {
       },
       { deleted: 1, keptDependents: 2 },
     ]);
+  });
+});
+
+/*
+ * The org dates anew what a deleted record hung from, signed by the user that
+ * deleted it: a line its opportunity, an opportunity the account that sums it.
+ * What a colleague had changed there before showed nowhere once its turn came.
+ */
+
+const OPPORTUNITIES = ['006000000000001AAA', '006000000000002AAA'];
+const LINES = ['00k000000000001AAA', '00k000000000002AAA'];
+
+/** An opportunity under each of the first two accounts, a line under each, each delete dating what is above. */
+function summed(): MemoryRemovalOrg {
+  const org = new MemoryRemovalOrg({
+    Account: [{ childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true }],
+    Opportunity: [{ childSObject: 'OpportunityLineItem', field: 'OpportunityId' }],
+  });
+  org.datesAbove.set('OpportunityLineItem', ['OpportunityId']);
+  org.datesAbove.set('Opportunity', ['AccountId']);
+  const at = new Date(Date.now() - 10 * 60_000).toISOString();
+  const row = (Id: string) => ({ Id, LastModifiedById: MEMORY_ORG_USER });
+  for (const id of ACCOUNTS) org.add('Account', row(id), at);
+  OPPORTUNITIES.forEach((id, n) =>
+    org.add('Opportunity', { ...row(id), AccountId: ACCOUNTS[n] }, at),
+  );
+  LINES.forEach((id, n) =>
+    org.add('OpportunityLineItem', { ...row(id), OpportunityId: OPPORTUNITIES[n] }, at),
+  );
+  org.add('User', { Id: COLLEAGUE, UserType: 'Standard' }, at);
+  org.add('User', { Id: PLATFORM, UserType: 'AutomatedProcess' }, at);
+  return org;
+}
+
+describe('a removal whose own deletes date anew what someone changed', () => {
+  const plan = [
+    { objectApiName: 'Account', ids: ACCOUNTS },
+    { objectApiName: 'Opportunity', ids: OPPORTUNITIES },
+    { objectApiName: 'OpportunityLineItem', ids: LINES },
+  ];
+  const runs = (
+    org: MemoryRemovalOrg,
+    more: Partial<RunRemovalOptions> = {},
+  ): ReturnType<typeof removeRunRecords> =>
+    removeRunRecords(org, plan, {
+      runStartedAt: new Date(Date.now() - 11 * 60_000),
+      runEndedAt: new Date(Date.now() - 9 * 60_000),
+      includeChanged: false,
+      ...more,
+    });
+
+  it('keeps the opportunity a colleague changed before its line went, and takes the one its line dated', async () => {
+    const org = summed();
+    const told: unknown[] = [];
+    const { objects } = await runs(org, {
+      beforeFirstWrite: async () =>
+        org.edit('Opportunity', OPPORTUNITIES[0], { Amount: 7 }, COLLEAGUE),
+      onKept: (objectApiName, id, { by }) => told.push([objectApiName, id, by]),
+    });
+    expect(org.all('Opportunity').map(({ Id }) => Id)).toEqual([OPPORTUNITIES[0]]);
+    expect(org.all('Account').map(({ Id }) => Id)).toEqual([ACCOUNTS[0]]);
+    expect(objects).toMatchObject([
+      { objectApiName: 'OpportunityLineItem', deleted: 2 },
+      { objectApiName: 'Opportunity', deleted: 1, keptChanged: 1, refused: 0 },
+      { objectApiName: 'Account', deleted: 2, keptChanged: 0, keptDependents: 1 },
+    ]);
+    expect(told).toEqual([['Opportunity', OPPORTUNITIES[0], COLLEAGUE]]);
+  });
+
+  it('keeps the account two levels up, its line gone before its opportunity', async () => {
+    const org = summed();
+    const { objects } = await runs(org, {
+      beforeFirstWrite: async () => org.edit('Account', ACCOUNTS[1], { Phone: '555' }, COLLEAGUE),
+    });
+    expect(org.all('Opportunity')).toEqual([]);
+    expect(org.all('Account').map(({ Id }) => Id)).toEqual([ACCOUNTS[1]]);
+    expect(objects).toMatchObject([
+      { deleted: 2 },
+      { deleted: 2, keptChanged: 0 },
+      { deleted: 2, keptChanged: 1 },
+    ]);
+  });
+
+  it.each([
+    ['nobody else', undefined],
+    ["the platform's automation", PLATFORM],
+  ])('takes them all where %s changed them meanwhile', async (_, by) => {
+    const org = summed();
+    const { objects } = await runs(org, {
+      beforeFirstWrite: async () => {
+        if (by) org.edit('Account', ACCOUNTS[1], { Total__c: 1 }, by);
+      },
+    });
+    expect(objects).toMatchObject([
+      { deleted: 2 },
+      { deleted: 2, keptChanged: 0 },
+      { deleted: 3, keptChanged: 0 },
+    ]);
+  });
+
+  it('says of an opportunity changed before its line dated it, once stopped, that it is no doing of its own: the next removal keeps it', async () => {
+    const org = summed();
+    const stop = new AbortController();
+    const line = { objectApiName: 'OpportunityLineItem', deleted: 2 };
+    org.beforeDelete = () => stop.abort();
+    const first = await runs(org, {
+      signal: stop.signal,
+      beforeFirstWrite: async () =>
+        org.edit('Opportunity', OPPORTUNITIES[0], { Amount: 7 }, COLLEAGUE),
+    });
+    expect(first).toMatchObject({ cancelled: true, objects: [line, {}, {}] });
+    expect(Object.keys(first.stamps).sort()).toEqual([...ACCOUNTS.slice(0, 2), OPPORTUNITIES[1]]);
+
+    org.beforeDelete = undefined;
+    const { objects } = await runs(org, {
+      removalStamps: first.stamps,
+      ...(first.span ? { removalSpans: [first.span] } : {}),
+    });
+    expect(org.all('Opportunity').map(({ Id }) => Id)).toEqual([OPPORTUNITIES[0]]);
+    expect(objects).toMatchObject([{ alreadyGone: 2 }, { deleted: 1, keptChanged: 1 }, {}]);
+  });
+
+  it('says the same of the records of another part of the run', async () => {
+    const org = summed();
+    const span = {
+      runStartedAt: new Date(Date.now() - 11 * 60_000),
+      runEndedAt: new Date(Date.now() - 9 * 60_000),
+    };
+    const { otherPartStamps } = await removeRunRecords(org, plan.slice(2), {
+      ...span,
+      includeChanged: false,
+      otherParts: [{ plan: plan.slice(0, 2), span }],
+      beforeFirstWrite: async () =>
+        org.edit('Opportunity', OPPORTUNITIES[0], { Amount: 7 }, COLLEAGUE),
+    });
+    expect(otherPartStamps?.map((stamps) => Object.keys(stamps).sort())).toEqual([
+      [...ACCOUNTS.slice(0, 2), OPPORTUNITIES[1]],
+    ]);
+  });
+
+  it('asks the org nothing more for it', async () => {
+    const org = summed();
+    const asked = vi.spyOn(org, 'query');
+    const describes = vi.spyOn(org, 'describe');
+    await runs(org, {
+      beforeFirstWrite: async () => {
+        asked.mockClear();
+        describes.mockClear();
+      },
+    });
+    const dates = asked.mock.calls.filter(([soql]) => soql.startsWith('SELECT Id, LastModifiedD'));
+    expect(dates.map(([soql]) => soql.replace(/^SELECT (.*) WHERE .*$/, '$1'))).toEqual([
+      'Id, LastModifiedDate, LastModifiedById, ' +
+        'Opportunity.Id, Opportunity.LastModifiedDate, Opportunity.LastModifiedById, ' +
+        'Opportunity.Account.Id, Opportunity.Account.LastModifiedDate, ' +
+        'Opportunity.Account.LastModifiedById FROM OpportunityLineItem',
+      'Id, LastModifiedDate, LastModifiedById, ' +
+        'Account.Id, Account.LastModifiedDate, Account.LastModifiedById FROM Opportunity',
+      'Id, LastModifiedDate, LastModifiedById FROM Account',
+    ]);
+    expect(describes).not.toHaveBeenCalled();
   });
 });

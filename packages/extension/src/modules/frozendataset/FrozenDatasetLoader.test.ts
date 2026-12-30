@@ -7,6 +7,7 @@ import { ProductionGuard, type OperationRequest } from '../../core/precheck/Prod
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { fillsIn } from '../../core/engine/sameSentTwice.js';
+import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { NOT_DELETED } from '../../core/connection/changedSince.js';
 import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
@@ -3182,6 +3183,37 @@ describe('FrozenDatasetLoader — reload without refresh', () => {
     const deleted = calls.filter((c) => c.op === 'delete').flatMap((c) => c.payload as string[]);
     expect(deleted).toEqual(['003OLD-CONTACT']);
     expect(report.purge.deleted).toEqual({ Contact: 1 });
+  });
+
+  it('tells what looks at the records it deletes what its purge has yet to take, at each of its deletes', async () => {
+    const dataset = makeAccountContactDataset();
+    const sasDir = makeTmpDir();
+    await seedPreviousMapping(sasDir, {
+      'Account-000001': '001OLD-ACCOUNT',
+      'Contact-000001': '003OLD-CONTACT',
+    });
+    const ahead = new ChangesAhead();
+    const toGo: Array<Record<string, number>> = [];
+    const writer = makeWriter([]);
+    const { delete: deleted } = writer;
+    const deps = makeDeps({
+      dataset,
+      sasDir,
+      writer: {
+        ...writer,
+        delete: async (...call) => {
+          toGo.push(Object.fromEntries(ahead.toGo()));
+          return deleted(...call);
+        },
+      },
+    });
+
+    await new FrozenDatasetLoader({
+      ...deps,
+      look: { staying: async () => new Map(), ahead },
+    }).load(makeOptions(deps, dataset, { reload: true }));
+
+    expect(toGo).toEqual([{ Contact: 1, Account: 1 }, { Account: 1 }]);
   });
 
   describe('the sweep its caller hands it around the purge', () => {
@@ -6956,6 +6988,35 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
       'OrderItem: 1 deleted, 0 kept changed, 0 kept for nothing, 0 refused',
       'Order: 1 deleted, 0 kept changed, 0 kept for nothing, 0 refused',
     ]);
+  });
+
+  it('leaves the status of an order someone changed as the reload began: its delete is to find their change', async () => {
+    const target = new OrderTarget();
+    const sasDir = makeTmpDir();
+    await orderLoaded(sasDir);
+    const deps = makeDeps({
+      dataset: makeAccountContactDataset(),
+      sasDir,
+      writer: target.writer(),
+      queryImpl: async (_org: string, soql: string) => target.select(soql),
+      userId: USER,
+    });
+    const asked: Array<[string, readonly string[]]> = [];
+
+    await new FrozenDatasetLoader({
+      ...deps,
+      look: {
+        ahead: new ChangesAhead(),
+        staying: async (objectApiName, ids) => {
+          asked.push([objectApiName, ids]);
+          return new Map([[ORDER, { code: 'CHANGED_SINCE_SENT', reason: 'Changed.' }]]);
+        },
+      },
+    }).load(makeOptions(deps, makeAccountContactDataset(), { reload: true }));
+
+    expect(asked).toEqual([['Order', [ORDER]]]);
+    // Past Draft, the org refuses its delete here; the writer would not have sent it.
+    expect(target.row('Order', ORDER)?.Status).toBe('ST002');
   });
 
   it('gives it back when Production Guard refuses the delete that follows, without keeping a mapping of its own', async () => {

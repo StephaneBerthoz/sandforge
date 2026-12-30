@@ -48,7 +48,7 @@ type ChangedBeforeSaid = { since: 'preview' } | { since: 'read'; by: string };
 
 /** See the module's comment. */
 export class ChangedBefore {
-  /** The records changed since the read the rewind acts on; flags: who, by their place in {@link users}, plus one. */
+  /** The records changed since the read the rewind acts on, but by the rewind; flags: who, by their place in {@link users}, plus one. */
   private readonly since = new RecordKeySet();
   private readonly users: string[] = [];
 
@@ -88,6 +88,15 @@ export class ChangedBefore {
     let at = this.users.indexOf(by);
     if (at < 0) at = this.users.push(by) - 1;
     if (!this.since.has(id)) this.since.add(id, at + 1);
+  }
+
+  /**
+   * Hold a record a delete of the rewind left for what `by` changed of it as
+   * the rewind ran: a later one may have dated it anew, as the rewind's own.
+   * What `owners`, the keys of the rewind's users, changed then is its own.
+   */
+  keptFor(id: string, by: string | undefined, owners: ReadonlySet<string>): void {
+    if (by !== undefined && !owners.has(by.slice(0, 15))) this.add(id, by);
   }
 
   /** Tell that what changed in an object since that read could not be read. */

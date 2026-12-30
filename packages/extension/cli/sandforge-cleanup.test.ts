@@ -850,8 +850,11 @@ describe('sandforge-cleanup', () => {
       const CONTACT = '003000000000001AAA';
       const OTHER_CONTACT = '003000000000002AAA';
 
-      /** An org that deletes an account with its contacts, whose first contact `by` edits as the accounts are found. */
-      function editedBy(by: string): TiedTargetOrg {
+      /** An org that deletes an account with its contacts, a record of which `by` edits as the accounts are found. */
+      function editedBy(
+        by: string,
+        edited: readonly [object: string, id: string] = ['Contact', CONTACT],
+      ): TiedTargetOrg {
         const target = tiedTargetOrg(USER);
         const made = new Date(Date.now() - 60 * 60_000).toISOString();
         const row = (Id: string, more: Record<string, unknown> = {}) => ({
@@ -901,10 +904,12 @@ describe('sandforge-cleanup', () => {
           query: async (soql: string) => {
             if (soql.includes(' FROM Account WHERE CreatedDate ')) {
               const at = new Date().toISOString();
-              Object.assign(target.row('Contact', CONTACT) ?? {}, {
+              const answer = await query(soql);
+              Object.assign(target.row(...edited) ?? {}, {
                 LastModifiedDate: at,
                 LastModifiedById: by,
               });
+              return answer;
             }
             return query(soql);
           },
@@ -925,6 +930,29 @@ describe('sandforge-cleanup', () => {
         expect(answer).toMatchObject({ found: 4, deleted: 2, failed: 1, kept: 1 });
         expect(
           answer.objects.find(({ objectApiName }) => objectApiName === 'Contact'),
+        ).toMatchObject({
+          deleted: 1,
+          failed: 1,
+          reasons: [
+            expect.stringMatching(/^Someone changed this record in the org after it was read/),
+          ],
+        });
+      });
+
+      it('is left when it is an account, which the delete of its contact dates anew as the user the cleanup runs as', async () => {
+        const target = editedBy(COLLEAGUE, ['Account', ACCOUNT]);
+
+        await run(argv('--since', '2026-11-01', '--json'));
+
+        expect(process.exitCode).toBe(3);
+        process.exitCode = undefined;
+        expect(target.ids('Contact')).toEqual([]);
+        expect(target.ids('Account')).toEqual([ACCOUNT]);
+        expect(target.row('Account', ACCOUNT)?.LastModifiedById).toBe(USER);
+        const answer = JSON.parse(stdout) as { objects: CleanupObject[] };
+        expect(answer).toMatchObject({ found: 4, deleted: 3, failed: 1 });
+        expect(
+          answer.objects.find(({ objectApiName }) => objectApiName === 'Account'),
         ).toMatchObject({
           deleted: 1,
           failed: 1,

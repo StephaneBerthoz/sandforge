@@ -9,11 +9,31 @@
  */
 
 import { leftWithWhatItHangsFrom } from '../../core/common/changedSinceSent.js';
+import type { RecordsToGo } from '../../core/removal/changesAhead.js';
 import { KeptAbove } from '../../core/removal/keptAbove.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { PurgeReport, TargetOrgAccess } from './loadTypes.js';
 
 type PurgeFailure = PurgeReport['failures'][number];
+
+/**
+ * Per object, how many of `residuals` a purge has yet to delete: none of one
+ * it deactivates in place of deleting it, nor of those `settled` by key.
+ */
+export function residualsToGo(
+  residuals: ReadonlyMap<string, readonly string[]>,
+  settled: ReadonlySet<string>,
+  deactivated: Readonly<Record<string, string>> | undefined,
+): RecordsToGo {
+  return new Map(
+    [...residuals].map(([name, ids]) => [
+      name,
+      deactivated?.[name] === undefined
+        ? ids.filter((id) => !settled.has(id.slice(0, 15))).length
+        : 0,
+    ]),
+  );
+}
 
 /** See the module's comment. */
 export class PurgeKept {

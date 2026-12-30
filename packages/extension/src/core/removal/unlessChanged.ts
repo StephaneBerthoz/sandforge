@@ -22,10 +22,18 @@
  * An object that dates its records and names nobody is read as the pass's own
  * user is; one that dates nothing goes as it is.
  *
- * One request for each call of 200 records, which the reads that keep the
- * dates of other runs' records share ({@link PassRead.alongside}). The
- * records of a job are too many to be read by their ids: what changed in the
- * object since is read instead, 2,000 records a request. A call whose records
+ * So what a delete dates anew among the records still to go is read before it
+ * goes, with who changed it last, and what someone changed there is kept until
+ * the record's own turn ({@link ChangesAhead}): once a line had gone, its
+ * opportunity said the pass's own user, and what a colleague had typed in it a
+ * moment before went with it.
+ *
+ * One request for each call of 200 records, which reads what they hang from
+ * too, and which the reads that keep the dates of other runs' records share
+ * ({@link PassRead.alongside}); one more for each object read by the date of
+ * its changes. The records of a job are too many to be read by their ids: what
+ * changed in the object since is read instead, 2,000 records a request, and in
+ * each of those they hang from. A call whose records
  * cannot be read is not sent, and says why ({@link NOT_LOOKED_AT}); a session
  * that ended, or the org's request limit reached, ends it as its delete would.
  */
@@ -46,6 +54,15 @@ import {
   type OrgSession,
 } from '../../modules/dataops/RecordRemoval.js';
 import { PLATFORM_USER_TYPES } from '../../modules/forge/changedWhileWriting.js';
+import {
+  ChangesAhead,
+  datedAnewBy,
+  tiesOnce,
+  type DatedAnew,
+  type ReadByDate,
+  type RecordsToGo,
+  type TiesOf,
+} from './changesAhead.js';
 import type { ChangeOfARecord } from './changedBetweenJobs.js';
 import type { BulkDeleteAnswer, DeletionOrg } from './deleteRecords.js';
 
@@ -57,7 +74,7 @@ export const LEFT_AS_CHANGED =
 /** What is said, before why, of a record left as the org did not say whether someone changed it. */
 const UNREAD =
   'Not deleted: just before its delete, the org did not say whether someone had changed it since ' +
-  'it was read. Run the same again. The org said: ';
+  'it was read, or one its delete dates anew. Run the same again. The org said: ';
 
 /** The same of one dated anew, by the user its delete is made as maybe. */
 const BY_WHOM_UNREAD =
@@ -87,10 +104,13 @@ export const LOOK_AT_JOBS_REQUESTS = 2;
 /**
  * The reads before the delete of `records` of one object, in a call or in a
  * job: by their ids, or by the date of their change, a page unless more of
- * the object changed meanwhile than it holds.
+ * the object changed meanwhile than it holds; and one of each object `ahead`
+ * counts, whose records still to go it may date anew (`readByDateOf`).
  */
-export function readsBefore(records: number): number {
-  return records > READ_BY_DATE_FROM ? 1 : Math.ceil(records / RECORDS_PER_CALL);
+export function readsBefore(records: number, ahead: ReadByDate = { call: 0, job: 0 }): number {
+  return records > READ_BY_DATE_FROM
+    ? 1 + ahead.job
+    : Math.ceil(records / RECORDS_PER_CALL) + ahead.call;
 }
 
 /** What dates a change and names who made it, as far as an object keeps them. */
@@ -121,6 +141,8 @@ export function whenAndWho(conn: ToldBySoap): Required<Pick<LookedAtOrg, 'server
 export interface LookedAtOrg extends Pick<OrgSession, 'query' | 'destroy'>, TellsTime {
   /** The user the deletes are made as: one that does not say has no change taken for its own. */
   userId?(): Promise<string>;
+  /** What an object names and what names it, asked once: without it, all that is still to go is read by date. */
+  describe?(objectApiName: string): Promise<unknown>;
   bulkDestroy?: DeletionOrg['bulkDestroy'];
   bulkHardDestroy?: DeletionOrg['bulkHardDestroy'];
 }
@@ -129,6 +151,14 @@ export interface LookedAtOrg extends Pick<OrgSession, 'query' | 'destroy'>, Tell
 export interface PassRead {
   /** When it began to read them, on this machine's clock. */
   readonly from: number;
+  /**
+   * By object, the records it has yet to delete, those of the delete about to
+   * go among them: what someone changed there is read before another delete
+   * dates it anew ({@link ChangesAhead}).
+   */
+  readonly toGo: () => RecordsToGo;
+  /** Where that is kept, when another pass over the org dates its records anew, or it those of another. */
+  readonly ahead?: ChangesAhead;
   /** Set when {@link from} is a date the org gave: compared with its own as it is. */
   readonly onTheOrgsClock?: true;
   /**
@@ -145,6 +175,8 @@ export interface PassRead {
   readonly itsOwn?: (objectApiName: string, key: string, change: ChangeOfARecord) => boolean;
   /** The org's clock, when the pass has read it already. */
   readonly clock?: OrgClock;
+  /** An object's describe, when the pass has read some already. */
+  readonly describe?: LookedAtOrg['describe'];
   /** What else a delete reads of its records right before it goes, read with their dates. */
   readonly alongside?: {
     fieldsOf(objectApiName: string): Promise<readonly string[]>;
@@ -153,7 +185,7 @@ export interface PassRead {
 }
 
 /** What is known of records written a moment ago as the pass's own user: whatever another person changed of them is new. */
-export const JUST_WRITTEN: PassRead = { from: 0, onTheOrgsClock: true };
+export const JUST_WRITTEN: PassRead = { from: 0, onTheOrgsClock: true, toGo: () => new Map() };
 
 /** A record no delete takes, and what its row is answered with. */
 export interface Staying {
@@ -171,9 +203,23 @@ export interface LookBefore {
    * request limit reached, is thrown.
    */
   staying(objectApiName: string, ids: readonly string[]): Promise<ReadonlyMap<string, Staying>>;
+  /**
+   * Of the records `ids`, those someone changed, or may have, as the looks at
+   * other records told before their deletes dated them anew, by the first
+   * fifteen characters of their ids: the org is asked nothing of them.
+   */
+  seenChanged(objectApiName: string, ids: readonly string[]): Promise<ReadonlySet<string>>;
   /** Told that a delete goes: what its own user changes from then on may be of its making. */
   sending(): void;
+  /**
+   * What it keeps of what someone changed of the records still to go: told by
+   * its caller what those are, where the pass did not say it as it began.
+   */
+  readonly ahead: ChangesAhead;
 }
+
+/** What an org whose deletes are looked at first tells of its records. */
+export type Looked = Pick<LookBefore, 'staying' | 'seenChanged'>;
 
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 
@@ -193,6 +239,24 @@ interface Redated extends ChangeOfARecord {
   key: string;
   /** Whether the pass kept the date it had: what its own user did is told by it alone. */
   known: boolean;
+  /** Set for one seen before the delete of another record could date it anew. */
+  ahead?: true;
+}
+
+type Row = Record<string, unknown>;
+
+/** The columns that say when a record a relation leads to was last changed, and by whom. */
+const datesThrough = (relation: string): string[] =>
+  ['Id', 'LastModifiedDate', 'LastModifiedById'].map((column) => `${relation}.${column}`);
+
+/** The record `relation` leads to from `row`, as the org answered it. */
+function through(row: Row, relation: string): Row | undefined {
+  let found: unknown = row;
+  for (const name of relation.split('.')) {
+    if (typeof found !== 'object' || found === null) return undefined;
+    found = (found as Row)[name];
+  }
+  return typeof found === 'object' && found !== null ? (found as Row) : undefined;
 }
 
 /** Who the pass deletes as: its key, unless the org does not say, or why it did not. */
@@ -217,6 +281,10 @@ class LooksFirst implements LookBefore {
   private sentFrom: number | undefined;
   /** The changes found of the records of jobs the org took none of, by key: those records go over REST next. */
   private readonly found = new Map<string, ChangeOfARecord>();
+  readonly ahead: ChangesAhead;
+  private readonly tiesOf: TiesOf;
+  /** The objects whose relations the org does not read: what they lead to is read by date. */
+  private readonly unrelated = new Set<string>();
   /** The requests its reads took. */
   requests = 0;
 
@@ -225,6 +293,9 @@ class LooksFirst implements LookBefore {
     private readonly read: PassRead,
   ) {
     this.clock = read.clock ?? new OrgClock(org);
+    this.ahead = read.ahead ?? new ChangesAhead();
+    this.ahead.deletes(read.toGo);
+    this.tiesOf = tiesOnce(read.describe ?? org.describe?.bind(org));
   }
 
   /** A delete goes: what its own user changes from now on may be of its making. */
@@ -243,7 +314,7 @@ class LooksFirst implements LookBefore {
   ): Promise<ReadonlyMap<string, Staying>> {
     const staying = new Map<string, Staying>();
     try {
-      const changed = wentBefore() ? this.foundBefore(ids) : await this.changed(objectApiName, ids);
+      const changed = await this.changed(objectApiName, ids);
       for (const id of ids) {
         const theirs = changed.get(keyOf(id));
         if (theirs === undefined) continue;
@@ -262,17 +333,6 @@ class LooksFirst implements LookBefore {
     return staying;
   }
 
-  /** Of the records `ids`, those found changed before, in a job the org took nothing of. */
-  private foundBefore(ids: readonly string[]): ReadonlyMap<string, Theirs> {
-    if (this.found.size === 0 || takesChanged()) return new Map();
-    return new Map(
-      ids.flatMap((id) => {
-        const change = this.found.get(keyOf(id));
-        return change ? [[keyOf(id), { change }] as const] : [];
-      }),
-    );
-  }
-
   private query: OrgSession['query'] = (soql) => {
     this.requests++;
     return this.org.query(soql);
@@ -280,7 +340,11 @@ class LooksFirst implements LookBefore {
 
   /**
    * Of the records `ids`, those someone changed since the pass read them, by
-   * key, and those dated anew by whom is not known.
+   * key, and those dated anew by whom is not known; what the delete dates anew
+   * of the records still to go read with them, and kept.
+   *
+   * Of a call that went before, the connection reads the records itself, from
+   * that send on: those alone are said here that were found changed before.
    *
    * @throws When the org does not answer: nothing is known of them.
    */
@@ -290,24 +354,91 @@ class LooksFirst implements LookBefore {
   ): Promise<ReadonlyMap<string, Theirs>> {
     const changed = new Map<string, Theirs>();
     if (ids.length === 0 || objectApiName === UNDATED || takesChanged()) return changed;
+    const again = wentBefore();
+    const dated = await datedAnewBy(objectApiName, ids.length, this.ahead.toGo(), this.tiesOf);
+    const { rows, theOnly } = await this.rowsOf(objectApiName, ids, dated, again);
+    const going = new Set(ids.map(keyOf));
     const redated: Redated[] = [];
-    for (const row of await this.rowsOf(objectApiName, ids)) {
-      const at = Date.parse(String(row.LastModifiedDate ?? row.SystemModstamp));
+    for (const row of rows) {
       const key = keyOf(row.Id);
-      const was = this.read.dated?.(key);
-      const known = was !== undefined && Number.isFinite(was);
-      if (!(known ? at > was : await this.sinceRead(at))) continue;
+      if (!going.has(key)) await this.seen(row);
+      if (!going.has(key) || again) continue;
+      const at = Date.parse(String(row.LastModifiedDate ?? row.SystemModstamp));
+      const known = this.known(key);
+      if (!(await this.since(key, at))) continue;
       const by = typeof row.LastModifiedById === 'string' ? row.LastModifiedById : undefined;
       redated.push({ key, at, known, ...(by === undefined ? {} : { by }) });
     }
+    const there = theOnly ? new Set(rows.map((row) => keyOf(row.Id))) : going;
+    for (const key of going) {
+      if (!again && !there.has(key)) continue;
+      const found = again ? this.found.get(key) : undefined;
+      if (found) changed.set(key, { change: found });
+      redated.push(...(await this.seenOf(key)));
+    }
+    // The last change someone made is the one said, over one by whom is not known.
+    for (const [key, theirs] of await this.someones(objectApiName, redated)) {
+      if ('change' in theirs || !changed.has(key)) changed.set(key, theirs);
+    }
+    return changed;
+  }
+
+  async seenChanged(objectApiName: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    const redated: Redated[] = [];
+    for (const id of ids) redated.push(...(await this.seenOf(keyOf(id))));
+    return new Set((await this.someones(objectApiName, redated)).keys());
+  }
+
+  /** What was seen changed of the record `key`, since the pass read it, before other deletes. */
+  private async seenOf(key: string): Promise<Redated[]> {
+    const seen: Redated[] = [];
+    for (const change of this.ahead.of(key)) {
+      if (!(await this.since(key, change.at))) continue;
+      seen.push({ key, ...change, known: this.known(key), ahead: true });
+    }
+    return seen;
+  }
+
+  /** Of `redated`, records dated anew, what someone changed, by key, or why it is not known whose the change is. */
+  private async someones(
+    objectApiName: string,
+    redated: Redated[],
+  ): Promise<ReadonlyMap<string, Theirs>> {
+    const changed = new Map<string, Theirs>();
     if (redated.length === 0) return changed;
     const itself = await this.itself();
     await this.askWhoThePlatformIs(redated, itself);
-    for (const { key, known, ...change } of redated) {
-      const theirs = await this.theirs(objectApiName, key, change, known, itself);
-      if (theirs) changed.set(key, theirs);
+    for (const one of redated.sort((a, b) => a.at - b.at)) {
+      const theirs = await this.theirs(objectApiName, one, itself);
+      if (theirs && ('change' in theirs || !changed.has(one.key))) changed.set(one.key, theirs);
     }
     return changed;
+  }
+
+  /** Whether the pass kept the date it read a record by. */
+  private known(key: string): boolean {
+    return Number.isFinite(this.read.dated?.(key) ?? NaN);
+  }
+
+  /** Whether the org dates a record `at` later than the pass read it. */
+  private async since(key: string, at: number): Promise<boolean> {
+    const was = this.read.dated?.(key) ?? NaN;
+    return Number.isFinite(was) ? at > was : this.sinceRead(at);
+  }
+
+  /**
+   * Keep what `row`, a record still to go, says someone changed of it since
+   * the pass began to read. What its own user did from its first write on is
+   * its own doing, and nothing tells it from the rest.
+   */
+  private async seen(row: Row): Promise<void> {
+    const at = Date.parse(String(row.LastModifiedDate));
+    if (typeof row.Id !== 'string' || !(at >= this.read.from - LONG_BEFORE_MS)) return;
+    if (at < (await this.dateOfFirstRead())) return;
+    const by = typeof row.LastModifiedById === 'string' ? row.LastModifiedById : undefined;
+    const itsOwn = by === undefined || keyOf(by) === (await this.itself()).key;
+    if (itsOwn && !(await this.beforeItWrote(at))) return;
+    this.ahead.keep(keyOf(row.Id), { at, ...(by === undefined ? {} : { by }) });
   }
 
   /** Whether the org dated a record, whose date the pass did not keep, since it began to read. */
@@ -325,6 +456,12 @@ class LooksFirst implements LookBefore {
     return secondOf(onTheOrgsClock ? from : from + (await this.clock.aheadMs()) - marginMs);
   }
 
+  /** The date a read by date begins from: a little before the pass's first read. */
+  private async dateOfFirstRead(): Promise<number> {
+    const told = this.read.onTheOrgsClock || (await this.clock.now()) !== undefined;
+    return this.dateOfRead(told ? DATED_FROM_MARGIN_MS : CLOCK_UNREAD_MARGIN_MS);
+  }
+
   /** Whether the org dated a change before the pass had it write anything. */
   private async beforeItWrote(at: number): Promise<boolean> {
     const wrote = Math.min(this.read.wroteFrom?.() ?? Infinity, this.sentFrom ?? Infinity);
@@ -335,16 +472,17 @@ class LooksFirst implements LookBefore {
   /** `change` when it is someone's, or why that is not known; nothing when it is the pass's or the platform's. */
   private async theirs(
     objectApiName: string,
-    key: string,
-    change: ChangeOfARecord,
-    known: boolean,
+    { key, known, ahead, ...change }: Redated,
     itself: Itself,
   ): Promise<Theirs | undefined> {
     const { by, at } = change;
     if (this.read.itsOwn?.(objectApiName, key, change) === true) return undefined;
     if (by === undefined) return (await this.beforeItWrote(at)) ? { change } : undefined;
     if (keyOf(by) === itself.key) {
-      return known && (await this.beforeItWrote(at)) ? { change } : undefined;
+      // Seen from another record, a date is the org's own, whatever the pass
+      // reads it by (`asGivenBack`): from before it began, no change since.
+      const since = ahead === undefined || at >= (await this.dateOfRead(0));
+      return known && since && (await this.beforeItWrote(at)) ? { change } : undefined;
     }
     if (this.platform.get(keyOf(by)) === true) return undefined;
     // Its own user's, maybe: said to be someone's, it had every record it dated anew refused so.
@@ -385,73 +523,149 @@ class LooksFirst implements LookBefore {
     }
   }
 
-  /** The records `ids` that may have changed, as the org dates them now; none of an object it dates nothing of. */
+  /**
+   * The records `ids` that may have changed, as the org dates them now, none
+   * of an object it dates nothing of; and, kept as they are read, those still
+   * to go that their delete dates anew ({@link seen}).
+   *
+   * @param again - Whether the call went before: the second alone is read.
+   * @returns The rows read, others of the object among them, and whether each
+   *   of `ids` still in the org is one of them.
+   */
   private async rowsOf(
     objectApiName: string,
     ids: readonly string[],
-  ): Promise<ReadonlyArray<Record<string, unknown>>> {
+    dated: DatedAnew,
+    again: boolean,
+  ): Promise<{ rows: readonly Row[]; theOnly: boolean }> {
     const known = this.datedBy.get(objectApiName);
     const tried = known
       ? [known]
       : this.read.datedBy?.(objectApiName) === 'SystemModstamp'
         ? BY_NOBODY
         : DATED_BY;
-    if (ids.length > READ_BY_DATE_FROM && tried[0].includes('LastModifiedById')) {
-      const rows = await this.readByDate(objectApiName, ids);
-      if (rows) return rows;
+    const byDate = new Set(dated.byDate);
+    const { naming } = dated;
+    let rows: readonly Row[] | undefined;
+    let theOnly = true;
+    const byChange = ids.length > READ_BY_DATE_FROM;
+    if (byChange && !again && tried[0].includes('LastModifiedById')) {
+      rows = await this.readByDate(objectApiName, ids.length);
+      theOnly = rows === undefined;
+    }
+    const related = !byChange && !this.unrelated.has(objectApiName);
+    const leading = related ? dated.through : [];
+    if (!related) {
+      for (const to of dated.through) byDate.add(to.objectApiName);
+      if (naming !== undefined && (again || theOnly)) byDate.add(objectApiName);
     }
     const { alongside } = this.read;
     const beside =
-      alongside && ids.length <= RECORDS_PER_CALL
+      alongside && !again && ids.length <= RECORDS_PER_CALL
         ? await alongside.fieldsOf(objectApiName).catch(() => [])
         : [];
-    if (alongside && beside.length > 0) {
+    if (!rows && (beside.length > 0 || leading.length > 0 || (related && naming !== undefined))) {
       const [columns] = tried;
+      const wanted = [...columns, ...beside, ...leading.flatMap((to) => datesThrough(to.relation))];
+      const named = related && columns.includes('LastModifiedDate') ? naming : undefined;
       try {
-        const rows = await this.readById(objectApiName, [...columns, ...beside], ids);
+        rows = await this.readById(objectApiName, wanted, ids, named);
         this.datedBy.set(objectApiName, columns);
-        alongside.took(objectApiName, rows);
-        return rows;
-      } catch {
-        // One of the fields refused: the dates alone, then.
+        if (beside.length > 0) alongside?.took(objectApiName, rows);
+      } catch (err: unknown) {
+        if (endsThePass(err)) throw err;
+        // One of the fields refused: the dates alone, then, and what the relations lead to by its own.
+        if (nothingToRead(err)) this.unrelated.add(objectApiName);
+        for (const to of leading) byDate.add(to.objectApiName);
+        if (naming !== undefined) byDate.add(objectApiName);
       }
     }
+    for (const row of rows ?? []) {
+      for (const { relation } of leading) {
+        const to = through(row, relation);
+        if (to) await this.seen(to);
+      }
+    }
+    for (const name of byDate) {
+      for (const row of await this.changesOf(name)) await this.seen(row);
+    }
+    if (rows || again) return { rows: rows ?? [], theOnly };
     for (const columns of tried) {
-      if (columns.length === 0) return [];
+      if (columns.length === 0) return { rows: [], theOnly };
       try {
-        const rows = await this.readById(objectApiName, columns, ids);
+        const read = await this.readById(objectApiName, columns, ids);
         this.datedBy.set(objectApiName, columns);
-        return rows;
+        return { rows: read, theOnly };
       } catch (err: unknown) {
         if (!nothingToRead(err)) throw err;
       }
     }
     this.datedBy.set(objectApiName, []);
-    return [];
+    return { rows: [], theOnly };
   }
 
-  private readById(
+  /**
+   * @param naming - The lookup by which other records of the object name
+   *   those: the ones changed since the pass began to read are read too.
+   */
+  private async readById(
     objectApiName: string,
     columns: readonly string[],
     ids: readonly string[],
-  ): Promise<Array<Record<string, unknown>>> {
-    return readRecordsById({ query: this.query }, objectApiName, columns, ids, READS_AT_ONCE);
+    naming?: string,
+  ): Promise<Row[]> {
+    if (naming === undefined) {
+      return readRecordsById({ query: this.query }, objectApiName, columns, ids, READS_AT_ONCE);
+    }
+    const lookup = assertSoqlIdentifier(naming);
+    const from = new Date(await this.dateOfFirstRead()).toISOString();
+    const whole: OrgSession['query'] = async (soql) => {
+      const answer = await this.query(soql);
+      // The first page alone: the records asked for may be on another.
+      if (answer.records.length < answer.totalSize) throw new Error('More records than a page.');
+      return answer;
+    };
+    return readRecordsById(
+      { query: whole },
+      objectApiName,
+      columns,
+      ids,
+      READS_AT_ONCE,
+      (list) => `${lookup} IN (${list}) AND LastModifiedDate >= ${from}`,
+    );
   }
 
   /**
    * The records of the object others than the pass's own user changed since it
    * began to read, or that user before it wrote; nothing when the org will not
-   * be read so, or when that would take as many reads as by their ids.
+   * be read so, or when that would take as many reads as by the ids of `records`.
    */
-  private async readByDate(
+  private async readByDate(objectApiName: string, records: number): Promise<Row[] | undefined> {
+    try {
+      return await this.changesByDate(objectApiName, Math.ceil(records / RECORDS_PER_CALL));
+    } catch {
+      // Read by their ids: that says why, when the org reads neither.
+      return undefined;
+    }
+  }
+
+  /** The same of an object whose records a delete of another dates anew: none of one it dates nothing of. */
+  private async changesOf(objectApiName: string): Promise<Row[]> {
+    try {
+      return (await this.changesByDate(objectApiName)) ?? [];
+    } catch (err: unknown) {
+      if (nothingToRead(err)) return [];
+      throw err;
+    }
+  }
+
+  /** @param readsAtMost - The requests it may take: past them, nothing is answered. */
+  private async changesByDate(
     objectApiName: string,
-    ids: readonly string[],
-  ): Promise<Array<Record<string, unknown>> | undefined> {
+    readsAtMost = Number.POSITIVE_INFINITY,
+  ): Promise<Row[] | undefined> {
     const object = assertSoqlIdentifier(objectApiName);
-    const told = this.read.onTheOrgsClock || (await this.clock.now()) !== undefined;
-    const from = new Date(
-      await this.dateOfRead(told ? DATED_FROM_MARGIN_MS : CLOCK_UNREAD_MARGIN_MS),
-    ).toISOString();
+    const from = new Date(await this.dateOfFirstRead()).toISOString();
     const wrote = Math.min(this.read.wroteFrom?.() ?? Infinity, this.sentFrom ?? Infinity);
     const own = wrote === Infinity ? undefined : (await this.itself()).key;
     let others = '';
@@ -459,23 +673,18 @@ class LooksFirst implements LookBefore {
       const wroteAt = new Date(secondOf(wrote + (await this.clock.aheadMs()))).toISOString();
       others = ` AND (LastModifiedById != '${own}' OR LastModifiedDate < ${wroteAt})`;
     }
-    const wanted = new Set(ids.map(keyOf));
-    const found: Array<Record<string, unknown>> = [];
+    const found: Row[] = [];
     let after = '';
-    try {
-      for (let reads = 0; reads * RECORDS_PER_CALL < ids.length; reads++) {
-        const { records } = await this.query(
-          `SELECT Id, LastModifiedDate, LastModifiedById FROM ${object} ` +
-            `WHERE SystemModstamp >= ${from} AND LastModifiedDate >= ${from}${others}${after} ` +
-            `ORDER BY Id LIMIT ${CHANGES_READ}`,
-        );
-        const rows = records as Array<Record<string, unknown>>;
-        for (const row of rows) if (wanted.has(keyOf(row.Id))) found.push(row);
-        if (rows.length < CHANGES_READ) return found;
-        after = ` AND Id > '${String(rows[rows.length - 1].Id)}'`;
-      }
-    } catch {
-      // Read by their ids: that says why, when the org reads neither.
+    for (let reads = 0; reads < readsAtMost; reads++) {
+      const { records } = await this.query(
+        `SELECT Id, LastModifiedDate, LastModifiedById FROM ${object} ` +
+          `WHERE SystemModstamp >= ${from} AND LastModifiedDate >= ${from}${others}${after} ` +
+          `ORDER BY Id LIMIT ${CHANGES_READ}`,
+      );
+      const rows = records as Row[];
+      for (const row of rows) found.push(row);
+      if (rows.length < CHANGES_READ) return found;
+      after = ` AND Id > '${String(rows[rows.length - 1].Id)}'`;
     }
     return undefined;
   }
@@ -506,12 +715,18 @@ export function lookOver(conn: Connection): LookBefore & {
   destroy(objectApiName: string, ids: string[], options?: DmlOptions): Promise<unknown>;
 } {
   const looks = new LooksFirst(
-    { query: async (soql) => conn.query<Record<string, unknown>>(soql), ...whenAndWho(conn) },
-    { from: Date.now() },
+    {
+      query: async (soql) => conn.query<Record<string, unknown>>(soql),
+      describe: async (objectApiName) => conn.describe(objectApiName),
+      ...whenAndWho(conn),
+    },
+    { from: Date.now(), toGo: () => new Map() },
   );
   return {
     staying: (objectApiName, ids) => looks.staying(objectApiName, ids),
+    seenChanged: (objectApiName, ids) => looks.seenChanged(objectApiName, ids),
     sending: () => looks.sending(),
+    ahead: looks.ahead,
     destroy: (objectApiName, ids, options) =>
       destroyLookedAt(looks, objectApiName, ids, (going) =>
         conn.sobject(objectApiName).destroy(going, ...(options ? [options] : [])),
@@ -548,9 +763,13 @@ export async function destroyLookedAt(
  * those the org does not tell of, each answered so in its place: see the
  * module's comment. Under `takingChanged` it deletes as `org` does. A call
  * that went before is not read here: the connection reads its records itself,
- * from that send on (`connection/deletedAgain.ts`).
+ * from that send on (`connection/deletedAgain.ts`). Asked of records the pass
+ * is about to write to before it deletes them, `staying` tells those to leave
+ * out of it: written, they would be dated as its own. Of those it leaves,
+ * `seenChanged` tells the ones whose date is its own doing but not its last
+ * change.
  */
-export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T {
+export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T & Looked {
   const looks = new LooksFirst(org, read);
   const destroy = (objectApiName: string, ids: string[]): Promise<unknown> =>
     destroyLookedAt(looks, objectApiName, ids, (going) => org.destroy(objectApiName, going));
@@ -583,6 +802,8 @@ export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T 
 
   const own = new Map<PropertyKey, unknown>([
     ['destroy', destroy],
+    ['staying', looks.staying.bind(looks)],
+    ['seenChanged', looks.seenChanged.bind(looks)],
     ...(org.bulkDestroy ? [['bulkDestroy', byJob(org.bulkDestroy.bind(org))] as const] : []),
     ...(org.bulkHardDestroy
       ? [['bulkHardDestroy', byJob(org.bulkHardDestroy.bind(org))] as const]
@@ -594,5 +815,5 @@ export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T 
       const value: unknown = Reflect.get(target, name, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
-  });
+  }) as T & Looked;
 }

@@ -7,6 +7,7 @@ import { BulkDataWriter } from './BulkDataWriter';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor';
 import { BulkApiManager } from '../../core/engine/BulkApiManager';
+import { ChangesAhead } from '../../core/removal/changesAhead';
 import { DataSync, type OperationOutcome } from './DataSync';
 import { targetWriteFieldsOf } from './targetWriteFields';
 import { FieldMappingService } from './FieldMapping';
@@ -86,6 +87,42 @@ function createMockDeps(): SyncOrchestratorDeps {
     queryTarget: vi.fn().mockResolvedValue([]),
   };
 }
+
+describe('what a run tells the looks at the records it deletes', () => {
+  it('is the objects it has yet to delete from, the one whose turn it is among them', async () => {
+    const deps = createMockDeps();
+    const ahead = new ChangesAhead();
+    deps.look = {
+      ahead,
+      staying: async () => new Map(),
+      seenChanged: async () => new Set(),
+      sending: () => undefined,
+    };
+    const toGo: Array<[string, string[]]> = [];
+    deps.dataSync = {
+      sync: vi.fn(async (objectConfig: SyncObjectConfig) => {
+        toGo.push([objectConfig.objectApiName, [...ahead.toGo().keys()]]);
+        return createSuccessResult(objectConfig.objectApiName);
+      }),
+    } as unknown as SyncOrchestratorDeps['dataSync'];
+
+    await new SyncOrchestrator(deps).execute(
+      createConfig({
+        objects: [
+          createObjectConfig({ objectApiName: 'Case', operation: 'delete', insertOrder: 1 }),
+          createObjectConfig({ objectApiName: 'Contact', insertOrder: 2 }),
+          createObjectConfig({ objectApiName: 'Account', operation: 'delete', insertOrder: 3 }),
+        ],
+      }),
+    );
+
+    expect(toGo).toEqual([
+      ['Case', ['Case', 'Account']],
+      ['Contact', ['Account']],
+      ['Account', ['Account']],
+    ]);
+  });
+});
 
 describe('SyncOrchestrator', () => {
   let deps: SyncOrchestratorDeps;

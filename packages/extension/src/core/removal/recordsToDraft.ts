@@ -24,6 +24,7 @@ import {
 } from '../common/updateUnlessChanged.js';
 import { readRecordsById, RECORDS_PER_CALL } from '../../modules/dataops/RecordRemoval.js';
 import { describeError, queryOf, writeResultSchema, type DeletionOrg } from './deleteRecords.js';
+import type { LookBefore } from './unlessChanged.js';
 
 /** A record {@link backToDraft} set to Draft, and the status it had. */
 export interface Drafted {
@@ -74,6 +75,10 @@ export function setBackToDraftOf(objects: readonly string[]): string[] {
  * with the status it had, for {@link putBackStatuses}. Stopped, it sets
  * nothing more.
  *
+ * One someone changed since the pass read it stays, and is left as it is too:
+ * set to Draft, it was dated as the pass's own, and went with their change.
+ *
+ * @param org - The org; its `staying` says which of them someone changed.
  * @param goes - Whether the record is still in the org and not kept as changed.
  * @param held - Of some records of an object about to be set to Draft, the
  *   keys of those records that stay hang from: they stay too, as they are.
@@ -82,7 +87,7 @@ export function setBackToDraftOf(objects: readonly string[]): string[] {
  *   the org is not asked.
  */
 export async function backToDraft(
-  org: Pick<DeletionOrg, 'query' | 'update'>,
+  org: Pick<DeletionOrg, 'query' | 'update'> & Partial<Pick<LookBefore, 'staying'>>,
   order: ReadonlyArray<{ readonly objectApiName: string }>,
   records: IdPages,
   goes: (objectApiName: string, id: string) => boolean,
@@ -121,7 +126,8 @@ export async function backToDraft(
         .map((row) => ({ objectApiName, id: String(row.Id), draft, status: String(row.Status) }));
       for (let at = 0; at < pastDraft.length; at += RECORDS_PER_CALL) {
         if (stopped()) return { drafted, cancelled: true };
-        const batch = pastDraft.slice(at, at + RECORDS_PER_CALL);
+        const batch = await unchangedOf(org, pastDraft.slice(at, at + RECORDS_PER_CALL));
+        if (batch.length === 0) continue;
         if (drafting) {
           await drafting(batch);
           if (stopped()) return { drafted, cancelled: true };
@@ -143,6 +149,24 @@ export async function backToDraft(
     }
   }
   return { drafted, cancelled: false };
+}
+
+/**
+ * Of `records`, all of one object, those nobody changed since the pass read
+ * them: none when the org no more answers, which their deletes then say.
+ */
+async function unchangedOf(
+  org: Partial<Pick<LookBefore, 'staying'>>,
+  records: Drafted[],
+): Promise<Drafted[]> {
+  if (!org.staying) return records;
+  try {
+    const ids = records.map(({ id }) => id);
+    const changed = await org.staying(records[0].objectApiName, ids);
+    return records.filter(({ id }) => !changed.has(id));
+  } catch {
+    return [];
+  }
 }
 
 /** What the org answered an update of `rows`, row by row: one that threw refused them all. */

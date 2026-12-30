@@ -174,6 +174,24 @@ describe('record removal', () => {
     expect(records).toEqual([{ Id: '003000000000001AAA', Email: 'a@b.co' }]);
   });
 
+  it('reads with them a field of a record they name, and the other records a condition picks', async () => {
+    const query = vi.fn(async (_soql: string) => ({ totalSize: 0, records: [] }));
+
+    await readRecordsById(
+      { query },
+      'Contact',
+      ['Account.LastModifiedDate'],
+      ['003000000000001AAA'],
+      1,
+      (list) => `ReportsToId IN (${list})`,
+    );
+
+    expect(query.mock.calls[0][0]).toBe(
+      'SELECT Id, Account.LastModifiedDate FROM Contact ' +
+        "WHERE Id IN ('003000000000001AAA') OR (ReportsToId IN ('003000000000001AAA'))",
+    );
+  });
+
   it('names fewer records per query for a wide object, so the query stays short', async () => {
     const query = vi.fn(async () => ({ totalSize: 0, records: [] }));
     const fields = Array.from({ length: 150 }, (_, i) => `F${i}__c`);

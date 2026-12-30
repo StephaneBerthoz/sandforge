@@ -2610,7 +2610,7 @@ export class SyncOrchestrator {
         ...(pauseGate ? { whilePaused: () => pauseGate.whilePaused(signal) } : {}),
         onDeleted: noteDeleted,
         ...(keepRelations ? { keepRelations } : {}),
-        ...(look ? { staying: (name, ids) => look.staying(name, ids) } : {}),
+        ...(look ? { staying: (name, ids) => look.staying(name, ids), ahead: look.ahead } : {}),
         ...(signal ? { signal } : {}),
       });
       /** What was planned of the objects whose turn came. */
@@ -3059,7 +3059,13 @@ export class SyncOrchestrator {
     const rowsLeftOut = rowsLeftOutOf(
       sortedObjects.filter(({ objectApiName }) => !leftOutOfRun.has(objectApiName)),
     );
+    let through = 0;
+    this.deps.look?.ahead.deletes(() => {
+      const left = sortedObjects.slice(through).filter(({ operation }) => operation === 'delete');
+      return new Map(left.map(({ objectApiName }) => [objectApiName, Infinity]));
+    });
     for (const [index, objectConfig] of sortedObjects.entries()) {
+      through = index;
       // A pause holds the run here, between two objects; a cancel ends it.
       await this.deps.pauseGate?.whilePaused(this.deps.signal);
       if (this.deps.signal?.aborted) return stopHere(sortedObjects.slice(index));

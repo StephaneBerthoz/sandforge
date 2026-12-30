@@ -10,8 +10,8 @@
  * (`IsArchived`), which a plain query leaves out.
  *
  * It answers the statements a removal and a sweep send: `SELECT <fields> |
- * COUNT() FROM <object>`, a WHERE of `IN (…)`, `=`, `!=`, `>=`, `<=` and `>`
- * terms under AND, then `ORDER BY Id` and `LIMIT`; an id compares by its
+ * COUNT() FROM <object>`, a WHERE of `IN (…)`, `=`, `!=`, `>=`, `<=`, `>` and
+ * `<` terms under AND, OR and parentheses, then `ORDER BY Id` and `LIMIT`; an id compares by its
  * first fifteen characters, a polymorphic lookup's too. A column the object
  * does not have is refused as the org refuses it (`INVALID_FIELD`, "No such
  * column"), one of the record a lookup names (`Account.LastModifiedDate`)
@@ -49,6 +49,26 @@ import {
 /** The column a read names, or the lookup whose record it names it through. */
 function lookupOf(column: string): string {
   return column.includes('.') ? `${column.split('.')[0]}Id` : column;
+}
+
+/** The terms of a condition that `by` joins outside any parenthesis or quote. */
+function termsOf(condition: string, by: ' AND ' | ' OR '): string[] {
+  const terms = [''];
+  let depth = 0;
+  let quoted = false;
+  for (let at = 0; at < condition.length; at++) {
+    const char = condition[at];
+    if (char === "'") quoted = !quoted;
+    if (!quoted && char === '(') depth++;
+    if (!quoted && char === ')') depth--;
+    if (depth === 0 && !quoted && condition.startsWith(by, at)) {
+      terms.push('');
+      at += by.length - 1;
+    } else {
+      terms[terms.length - 1] += char;
+    }
+  }
+  return terms;
 }
 
 /** A record of the fake org. */
@@ -152,9 +172,7 @@ function connOf(
       soql,
     );
     if (!parts) throw new Error(`MALFORMED_QUERY: ${soql}`);
-    const [, columns, object, asked, ordered, limit] = parts;
-    // A read of the archived activities wraps the condition it was made from.
-    const where = asked?.replace(/^\((.*)\) AND IsDeleted = false$/, '$1 AND IsDeleted = false');
+    const [, columns, object, where, ordered, limit] = parts;
     // The one row the org always answers, of the session's user: a test's own, where it added one.
     if (
       soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess' &&
@@ -182,16 +200,29 @@ function connOf(
       ...(org.rows.get(object) ?? []).filter((row) => scanAll || row.IsArchived !== true),
       ...(scanAll ? (org.bin.get(object) ?? []).map((row) => ({ ...row, IsDeleted: true })) : []),
     ];
-    for (const term of where ? where.split(' AND ') : []) {
-      const inList = /^(\w+) IN \((.*)\)$/.exec(term);
+    const filters: string[] = [];
+    /** Whether a row meets `condition`; its columns are noted, and one the object lacks refused, once. */
+    const meets = (condition: string): ((row: TiedRow) => boolean) => {
+      for (const by of [' OR ', ' AND '] as const) {
+        const terms = termsOf(condition, by);
+        if (terms.length === 1) continue;
+        const each = terms.map(meets);
+        return by === ' OR '
+          ? (row) => each.some((met) => met(row))
+          : (row) => each.every((met) => met(row));
+      }
+      const inside = /^\((.*)\)$/.exec(condition);
+      if (inside) return meets(inside[1]);
+      const inList = /^(\w+) IN \((.*)\)$/.exec(condition);
+      const compared = /^(\w+) (=|!=|>=|<=|>|<) (.+)$/.exec(condition);
+      const field = inList?.[1] ?? compared?.[1];
+      if (field === undefined) throw new Error(`MALFORMED_QUERY: ${condition}`);
+      filters.push(field);
       if (inList) {
         const values = inList[2].split(', ').map((quoted) => quoted.slice(1, -1));
-        kept = kept.filter((row) => values.some((value) => sameValue(row[inList[1]], value)));
-        continue;
+        return (row) => values.some((value) => sameValue(row[field], value));
       }
-      const compared = /^(\w+) (=|!=|>=|<=|>) (.+)$/.exec(term);
-      if (!compared) throw new Error(`MALFORMED_QUERY: ${term}`);
-      const [, field, op, raw] = compared;
+      const [, , op, raw] = compared!;
       if (!known.has(field)) {
         throw Object.assign(
           new Error(`INVALID_FIELD: No such column '${field}' on entity '${object}'.`),
@@ -199,7 +230,7 @@ function connOf(
         );
       }
       const quoted = raw.startsWith("'") ? raw.slice(1, -1) : undefined;
-      kept = kept.filter((row) => {
+      return (row) => {
         const held = row[field];
         if (op === '!=' && raw === 'null') return held !== null && held !== undefined;
         if (op === '!=') return !sameValue(held, quoted ?? raw);
@@ -207,11 +238,12 @@ function connOf(
           return sameValue(held ?? (field === 'IsDeleted' ? false : held), quoted ?? raw);
         if (op === '>') return String(held) > (quoted ?? raw);
         const time = Date.parse(String(held));
+        if (op === '<') return time < Date.parse(raw);
         return op === '>=' ? time >= Date.parse(raw) : time <= Date.parse(raw);
-      });
-    }
+      };
+    };
+    if (where) kept = kept.filter(meets(where));
     // Asked once its own refusals are passed: what the survey counts is what it let through.
-    const filters = (where ? where.split(' AND ') : []).flatMap((term) => /^\w+/.exec(term) ?? []);
     const refusal = readRefusal(
       { object, select: names, where: filters, orderBy: ordered ? ['Id'] : [] },
       describes.functions,
@@ -229,18 +261,23 @@ function connOf(
     return {
       totalSize: kept.length,
       done: true,
-      records: kept.map((row) =>
-        Object.fromEntries(
-          names.map((name) => {
-            const [relation, field] = name.split('.');
-            if (field === undefined) return [name, row[name] ?? null];
-            const named = [...org.rows.values()]
-              .flat()
-              .find((above) => sameValue(row[lookupOf(name)], above.Id));
-            return [relation, named ? { [field]: named[field] ?? null } : null];
-          }),
-        ),
-      ),
+      records: kept.map((row) => {
+        const read: Record<string, unknown> = {};
+        for (const name of names) {
+          const [relation, field] = name.split('.');
+          if (field === undefined) {
+            read[name] = row[name] ?? null;
+            continue;
+          }
+          const named = [...org.rows.values()]
+            .flat()
+            .find((above) => sameValue(row[lookupOf(name)], above.Id));
+          read[relation] = named
+            ? { ...(read[relation] as TiedRow | undefined), [field]: named[field] ?? null }
+            : null;
+        }
+        return read;
+      }),
     };
   };
   const naming = (child: string, field: string, recordId: string): TiedRow[] =>

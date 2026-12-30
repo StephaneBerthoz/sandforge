@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
 import { CHANGED_SINCE_SENT } from '../../core/common/changedSinceSent.js';
+import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { DeletionsCarried, type DeletionsCarriedDeps } from './deletionsCarried.js';
@@ -718,6 +719,39 @@ describe('the deletions a delta run carries', () => {
       expect(carried.answerOf(A1)?.errors).toEqual([KEPT]);
       expect(successes(carried.answered('Contact').outcomes)).toEqual([false, true]);
       expect(deleted.get('Contact')).toEqual([C2]);
+    });
+
+    it('tell, at each call, what is still to go: what someone changed there is read before the call dates it anew', async () => {
+      const org = target();
+      const ahead = new ChangesAhead();
+      const toGo: Array<Record<string, number>> = [];
+
+      await carry(
+        org,
+        [
+          ['Note__c', [N1]],
+          ['Contact', [C1, C3]],
+          ['Account', [A1, A2]],
+        ],
+        {
+          deps: {
+            describe: describeLookups,
+            ahead,
+            write: async (name, ids) => {
+              toGo.push(Object.fromEntries(ahead.toGo()));
+              const answers = (await org.destroy(name, [...ids])) as OperationOutcome[];
+              return {
+                outcomes: answers.map(({ success, errors }) => ({ success, errors: errors ?? [] })),
+                notes: [],
+              };
+            },
+          },
+        },
+      );
+
+      // The account's call takes a contact and its note along; the other contact goes after it.
+      expect(sent(org)).toEqual(['Account 2', 'Contact 1']);
+      expect(toGo).toEqual([{ Account: 2, Contact: 2, Note__c: 1 }, { Contact: 1 }]);
     });
 
     it('leave every record still to go when the org does not say what it hangs from', async () => {

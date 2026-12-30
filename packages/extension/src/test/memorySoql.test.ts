@@ -117,7 +117,7 @@ describe('parseSoql and selectFrom', () => {
   it('refuses a statement it cannot read rather than select nothing', () => {
     for (const soql of [
       "SELECT Id FROM Account WHERE Name LIKE 'A%'",
-      'SELECT Owner.Manager.Name FROM Account',
+      'SELECT Parent.Parent.Parent.Parent.Parent.Parent.Name FROM Account',
       "SELECT Id FROM Account WHERE Owner.Name = 'Acme'",
       'SELECT Id FROM Account ORDER BY Owner.Name',
       'SELECT Id FROM Account GROUP BY Name',

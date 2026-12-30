@@ -27,6 +27,7 @@ import { archivingOrg } from '../../test/archivingOrg.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { tiedTargetOrg } from '../../test/tiedTargetOrg.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
@@ -154,6 +155,7 @@ function janeOrg() {
       describeGlobal: vi.fn(async () => ({ sobjects: [] })),
       query,
       limitInfo: {},
+      soap: { getUserInfo: async () => ({ userId: '005000000000001AAA' }) },
       sobject: vi.fn(() => ({ update, destroy })),
     },
     query,
@@ -1272,6 +1274,95 @@ describe('DataOpsComplianceHandler', () => {
       errors: [{ message: expect.stringContaining('Someone changed this record in the org') }],
     });
   });
+
+  it.each([
+    ['leaves', 'someone edited before its case went', true],
+    ['deletes', 'nobody edited', false],
+  ])(
+    '%s a contact %s, which the delete of the case dates anew as the user of the erasure',
+    async (_does, _what, edited) => {
+      const [USER, COLLEAGUE] = ['005000000000001AAA', '005000000000002AAA'];
+      const CASE = '500000000000001AAA';
+      org.conn.describe = vi.fn(async (name = 'Contact') => ({ ...contactDescribe, name }));
+      org.query.mockImplementation(async (soql) => ({
+        totalSize: 1,
+        records: [soql.includes(' FROM Case') ? { ...janeRecord, Id: CASE } : janeRecord],
+      }));
+      await handler.handle(
+        request('dataops:dsr:search', {
+          orgId: 'org-1',
+          objects: ['Case', 'Contact'],
+          email: JANE,
+        }),
+      );
+      const { requestId } = answer<SubjectSearchResult>('dataops:dsr:search:response');
+      const target = tiedTargetOrg(USER);
+      const dated = (by: string, at = new Date().toISOString()) => ({
+        LastModifiedDate: at,
+        LastModifiedById: by,
+        SystemModstamp: at,
+      });
+      const LONG_BEFORE = '2026-09-20T10:00:00.000Z';
+      target.shape('Case', { references: { ContactId: ['Contact'] } });
+      target.shape('User', { fields: ['Id', 'UserType'] });
+      target.add('User', { Id: COLLEAGUE, UserType: 'Standard' });
+      target.add('Contact', { Id: janeRecord.Id, ...dated(USER, LONG_BEFORE) });
+      target.add('Case', { Id: CASE, ContactId: janeRecord.Id, ...dated(USER, LONG_BEFORE) });
+      target.hooks.onDestroy = (object) => {
+        if (object === 'Case')
+          Object.assign(target.row('Contact', janeRecord.Id) ?? {}, dated(USER));
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...target.conn,
+        describeGlobal: async () => ({ sobjects: [] }),
+        soap: {
+          getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
+          getUserInfo: async () => ({ userId: USER }),
+        },
+      } as never);
+      // The contact is edited as the erasure reads what fires, before its first delete.
+      handler.setTargetAutomation({
+        read: async (_orgId, objects) => {
+          if (edited) Object.assign(target.row('Contact', janeRecord.Id) ?? {}, dated(COLLEAGUE));
+          return {
+            objectsRead: [...objects],
+            objects: [],
+            unread: [],
+            conditionsNotRead: 0,
+            conditionsBound: 0,
+            requests: 1,
+          };
+        },
+      });
+
+      await handler.handle(
+        request('dataops:dsr:erase', {
+          orgId: 'org-1',
+          requestId,
+          mode: 'delete',
+          records: [
+            { objectApiName: 'Case', ids: [CASE] },
+            { objectApiName: 'Contact', ids: [janeRecord.Id] },
+          ],
+          dryRun: false,
+        }),
+      );
+
+      expect(target.ids('Case')).toEqual([]);
+      expect(target.ids('Contact')).toEqual(edited ? [janeRecord.Id] : []);
+      const { outcome } = answer<{ outcome: unknown }>('dataops:dsr:erase:response');
+      expect(outcome).toMatchObject(
+        edited
+          ? {
+              status: 'partial',
+              done: 1,
+              failed: 1,
+              errors: [{ message: expect.stringContaining('Someone changed this record') }],
+            }
+          : { status: 'success', done: 2, failed: 0 },
+      );
+    },
+  );
 
   it('leaves the call of an erasure no answer came of noted, which a rewind of the org waits for', async () => {
     janeWithATask();

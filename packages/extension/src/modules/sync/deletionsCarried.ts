@@ -79,6 +79,8 @@ export interface DeletionsCarriedDeps {
    * became of them; those {@link write} is sent are looked at by it.
    */
   staying?: LookBefore['staying'];
+  /** Told what is still to go: what someone changed there is read before another delete dates it anew. */
+  ahead?: LookBefore['ahead'];
   /** Waited for before each call. */
   whilePaused?: () => Promise<void>;
   /** The run's file, which names a record before the call that takes it. */
@@ -136,6 +138,8 @@ export class DeletionsCarried {
   private readonly ofObject = new Map<string, readonly string[]>();
   /** The records to delete the org did not answer of, by key. */
   private readonly left = new Map<string, RecordTies>();
+  /** Those of the call about to go. */
+  private sending: { objectApiName: string; records: number } | undefined;
   /** Those it refused, by key, each with how many deletes had gone by then. */
   private readonly stays = new Map<string, { record: RecordTies; at: number }>();
   /** The deletes that went, and what they leave the recycle bin to give back. */
@@ -160,6 +164,7 @@ export class DeletionsCarried {
   constructor(private readonly deps: DeletionsCarriedDeps) {
     this.above = new KeptAbove(this.aboveOrg());
     this.gone = deps.gone ?? new DeletionsGone();
+    deps.ahead?.deletes(() => this.toGo());
     this.unkeptWhy = deps.keepRelations
       ? 'they were not read before they went'
       : 'nothing this run deletes is copied here first';
@@ -174,6 +179,23 @@ export class DeletionsCarried {
       else along.set(objectApiName, new Set([key]));
     }
     return along;
+  }
+
+  /**
+   * Per object, how many records may still go, those of the call about to go
+   * and those the org refused among them: no telling how many of an object
+   * whose turn did not come.
+   */
+  private toGo(): Map<string, number> {
+    const toGo = new Map<string, number>();
+    const add = (objectApiName: string, records: number): void => {
+      toGo.set(objectApiName, (toGo.get(objectApiName) ?? 0) + records);
+    };
+    for (const name of this.deps.objects) if (!this.ofObject.has(name)) add(name, Infinity);
+    for (const { objectApiName } of this.left.values()) add(objectApiName, 1);
+    for (const { record } of this.stays.values()) add(record.objectApiName, 1);
+    if (this.sending) add(this.sending.objectApiName, this.sending.records);
+    return toGo;
   }
 
   /** Whether a record is deleted, or still to go. */
@@ -532,6 +554,7 @@ export class DeletionsCarried {
       this.left.delete(idKey(id));
       this.stays.delete(idKey(id));
     }
+    this.sending = { objectApiName, records: ids.length };
     try {
       const { outcomes, notes } = await this.deps.write(objectApiName, ids);
       this.settle(objectApiName, sent, outcomes, taken);
@@ -547,6 +570,8 @@ export class DeletionsCarried {
       // Some of it may be done: what was to go with them may be gone, and stays named.
       this.failures.set(objectApiName, extractErrorMessage(err));
       for (const [name, below] of taken) this.unknown(name, below, objectApiName);
+    } finally {
+      this.sending = undefined;
     }
   }
 

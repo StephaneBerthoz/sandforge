@@ -4,6 +4,7 @@ import {
   soqlNumber,
   validateSoqlIdentifier,
   assertSoqlIdentifier,
+  assertSoqlFieldPath,
   isSafeSoqlOrderBy,
   assertSoqlOrderBy,
   isSafeSoqlWhere,
@@ -242,6 +243,26 @@ describe('assertSoqlOrderBy', () => {
 
   it('throws with the offending clause in the message', () => {
     expect(() => assertSoqlOrderBy('Id ASC LIMIT 1')).toThrow('"Id ASC LIMIT 1"');
+  });
+});
+
+describe('assertSoqlFieldPath', () => {
+  it('returns a field of the record, and one read through its relations', () => {
+    for (const path of ['Id', 'Account.LastModifiedDate', 'Site__r.Account.Owner.Name']) {
+      expect(assertSoqlFieldPath(path)).toBe(path);
+    }
+  });
+
+  it.each(['Account.', '.Id', "Account.Id'", 'Account Id', ''])(
+    'throws on what names no field: %j',
+    (path) => {
+      expect(() => assertSoqlFieldPath(path)).toThrow('Invalid Salesforce API name');
+    },
+  );
+
+  it('throws past the five relations the org reads through', () => {
+    expect(() => assertSoqlFieldPath('A.B.C.D.E.F')).not.toThrow();
+    expect(() => assertSoqlFieldPath('A.B.C.D.E.F.G')).toThrow('Too many relations');
   });
 });
 
