@@ -1650,7 +1650,10 @@ export function automaticPlanLines(
   if (plan.keysLeft && plan.keysLeft.length > 0) {
     lines.push(
       `    left as they are, whatever they hold: ${byObject(plan.keysLeft)}: a write finds records ` +
-        'by an External ID or a unique field. A verification looks there too',
+        'by an External ID or a unique field. A verification looks there too, and says what it ' +
+        'finds left. To have one emptied, or made up where the org requires a value, classify it ' +
+        'as personal in Setup (Compliance Categorization) and run again: a later upsert on it no ' +
+        'longer finds the record',
     );
   }
   if (plan.encryptedLeft && plan.encryptedLeft.length > 0) {

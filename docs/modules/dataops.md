@@ -1446,9 +1446,12 @@ mask:
   that holds an address or a number in the last records among them: it is
   no longer replaced whole. A text a write finds records by, an External ID or
   a unique field, is left as it is whatever it holds, and named before the run
-  (`keysLeft` of `automatic` under `--json`), unless the org classifies it. So
-  is an encrypted one the org shows the connected user masked
-  (`encryptedLeft`): give that user View Encrypted Data to have it read. A
+  (`keysLeft` of `automatic` under `--json`): what the verification finds there
+  counts as left. Classify it as personal in Setup (Compliance Categorization)
+  to have it emptied, or made up where the org requires a value: a later upsert
+  on it no longer finds the record. An encrypted one the org shows the connected
+  user masked is left and named too (`encryptedLeft`): give that user View
+  Encrypted Data to have it read. A
   company is looked for in the texts of its own record alone: `Acme - 1200
   lamps` stays on an opportunity whose account is renamed.
   The Id, the lookups, the other checkboxes, the

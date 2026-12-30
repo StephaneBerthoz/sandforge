@@ -108,7 +108,9 @@ describe('AutomaticTemplatePlan', () => {
     expect(screen.getByTestId('automatic-plan-keys-left').textContent).toBe(
       'Texts of one line a write finds records by (an External ID, a unique field), left as they ' +
         'are whatever they hold: Contact.Legacy_Key__c. Verifying the masking looks there for the ' +
-        'names and the contact points it replaced.',
+        'names and the contact points it replaced, and says those it finds. To have one emptied, ' +
+        'or made up where the org requires a value, classify it as personal in Setup (Compliance ' +
+        'Categorization) and preview again: a later upsert on it no longer finds the record.',
     );
   });
 

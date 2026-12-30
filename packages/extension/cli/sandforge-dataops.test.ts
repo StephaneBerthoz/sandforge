@@ -3441,7 +3441,10 @@ describe('automaticPlanLines', () => {
       }),
     ).toContain(
       '    left as they are, whatever they hold: Contact.Legacy_Key__c: a write finds records ' +
-        'by an External ID or a unique field. A verification looks there too',
+        'by an External ID or a unique field. A verification looks there too, and says what it ' +
+        'finds left. To have one emptied, or made up where the org requires a value, classify it ' +
+        'as personal in Setup (Compliance Categorization) and run again: a later upsert on it no ' +
+        'longer finds the record',
     );
     expect(
       automaticPlanLines({

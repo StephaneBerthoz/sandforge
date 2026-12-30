@@ -98,6 +98,7 @@ describe('DataOpsHandler — the texts of one line of a masking of everything re
     rows: Rows,
     facts: Record<string, { externalId?: boolean }> = {},
     encrypted: readonly string[] = [],
+    classified: readonly string[] = [],
   ): void {
     orgs = Object.fromEntries(
       Object.entries(rows).map(([objectApiName, row]) => [
@@ -132,6 +133,19 @@ describe('DataOpsHandler — the texts of one line of a masking of everything re
             : field,
         ),
       };
+    };
+    connection.tooling = {
+      query: async () => ({
+        done: true,
+        records: classified.map((path) => {
+          const [object, QualifiedApiName] = path.split('.');
+          return {
+            EntityDefinition: { QualifiedApiName: object },
+            QualifiedApiName,
+            ComplianceGroup: 'PII',
+          };
+        }),
+      }),
     };
     vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
   }
@@ -273,5 +287,15 @@ describe('DataOpsHandler — the texts of one line of a masking of everything re
     expect(objects[0].elsewhere).toEqual([
       { fieldApiName: 'Reference__c', as: 'name', records: 1, ids: [DEAL] },
     ]);
+  });
+
+  it('empties that External ID once the org classifies it as personal, and its verification finds nothing left', async () => {
+    connect(rowsOf(), { Reference__c: { externalId: true } }, [], ['Opportunity.Reference__c']);
+
+    const { automatic } = await mask('Opportunity');
+
+    expect(automatic).not.toHaveProperty('keysLeft');
+    expect(orgs.Opportunity.rows[0].Reference__c).toBeNull();
+    expect(await verify()).toMatchObject({ verdict: 'clean' });
   });
 });

@@ -4654,7 +4654,7 @@
       "unseen": "A field that field-level security hides from you is not read, so not masked.",
       "hidden": "Classified by the org, hidden from you, not masked: {{fields}}.",
       "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), left as they are: {{fields}}. Unticked, the record would say they chose otherwise.",
-      "keysLeft": "Texts of one line a write finds records by (an External ID, a unique field), left as they are whatever they hold: {{fields}}. Verifying the masking looks there for the names and the contact points it replaced.",
+      "keysLeft": "Texts of one line a write finds records by (an External ID, a unique field), left as they are whatever they hold: {{fields}}. Verifying the masking looks there for the names and the contact points it replaced, and says those it finds. To have one emptied, or made up where the org requires a value, classify it as personal in Setup (Compliance Categorization) and preview again: a later upsert on it no longer finds the record.",
       "encryptedLeft": "Encrypted texts the org shows you masked, left as they are: {{fields}}. Give the connected user View Encrypted Data to have them read.",
       "hiddenNames": "Names of people hidden from you: {{fields}}. They are not masked, and a text may still say them. Give the connected user Read and Edit access to them (field-level security, in a permission set) to have them masked, and looked for in the texts.",
       "unwritable": "Personal, but no run may write them: {{fields}}.",
