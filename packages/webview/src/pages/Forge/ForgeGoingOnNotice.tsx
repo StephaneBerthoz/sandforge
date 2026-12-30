@@ -103,7 +103,7 @@ export const ForgeGoingOnNotice: React.FC<{
           </p>
         )}
         {hint && <ErrorExplanation hint={hint} />}
-        <p className="text-text-secondary">{t('forgeRun.wentOn.resultsBelow')}</p>
+        <p>{t('forgeRun.wentOn.resultsBelow')}</p>
       </div>
       <button
         type="button"

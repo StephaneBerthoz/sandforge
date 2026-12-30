@@ -268,6 +268,11 @@ const FORGE: readonly Wording[] = [
     'refusals.forgeRunning',
     'Another Forge run is still under way in this window: start this one once it has ended. A run asked to stop ends once the step under way is done.',
   ),
+  wording('refusals.notInForgeHistory', 'This run is no longer in the Forge history.'),
+  wording(
+    'refusals.orgWrittenNotKept',
+    'This run was recorded before Forge kept the org it wrote to.',
+  ),
   wording(
     'refusals.rehearsalProduction',
     '{{name}} is a production org, or an org SandForge cannot tell is a sandbox, a scratch org or a Developer Edition org: a rehearsal creates records in those only. Nothing was read or sent.',

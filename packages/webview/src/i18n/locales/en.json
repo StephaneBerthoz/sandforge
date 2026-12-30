@@ -16194,6 +16194,8 @@
     "sourceUnread": "SandForge cannot read the records of the source org from here. Reload the window, then try again.",
     "contactWithAccount": "Not copied: Salesforce writes a person account's contact with its account, never on its own.",
     "forgeRunning": "Another Forge run is under way in this window: start this one once it has ended. A run asked to stop ends with the step it is on.",
+    "notInForgeHistory": "This run is no longer in the Forge history.",
+    "orgWrittenNotKept": "This run was recorded before Forge kept the org it wrote to.",
     "rehearsalProduction": "{{name}} is a production org, or an org SandForge cannot tell is a sandbox, a scratch org or a Developer Edition org: a rehearsal creates records in those only. Nothing was read or sent.",
     "rehearsalRunning": "A rehearsal is already under way in this window: rehearse once it has ended.",
     "rehearsalOverRun": "A Forge run is under way in this window: rehearse once it has ended.",

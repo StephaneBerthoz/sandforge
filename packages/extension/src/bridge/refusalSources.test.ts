@@ -161,7 +161,6 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
     BY_ITS_CODE,
   'The target org was refreshed after the last load: the refresh deleted the records that load wrote. Load the dataset again, then verify.':
     BY_ITS_CODE,
-  'This run is no longer in the Forge history.': BY_ITS_CODE,
   'Volumetry budget exceeded: □ records measured for a budget of □. □Per-object counts: □':
     BY_ITS_CODE,
   '□ □ not in the target org, or the user SandForge connects as there may not see □ (□): untick □ to clone the others, or deploy □ to the target first (Compare, Deploy from Diff) and give that user access to □.':

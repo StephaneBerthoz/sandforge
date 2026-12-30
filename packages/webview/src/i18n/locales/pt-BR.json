@@ -16194,6 +16194,8 @@
     "sourceUnread": "O SandForge não consegue ler daqui os registros da org de origem. Recarregue a janela e tente novamente.",
     "contactWithAccount": "Não copiado: o Salesforce grava o contato de uma conta pessoal com a conta dela, nunca sozinho.",
     "forgeRunning": "Há outra execução do Forge em andamento nesta janela: inicie esta quando a outra terminar. Uma execução que recebeu o pedido de parar termina com a etapa em andamento.",
+    "notInForgeHistory": "Esta execução não está mais no histórico do Forge.",
+    "orgWrittenNotKept": "Esta execução foi registrada antes de o Forge guardar a org em que ela gravou.",
     "rehearsalProduction": "{{name}} é uma org de produção, ou uma org que o SandForge não consegue dizer se é uma sandbox, uma scratch org ou uma org Developer Edition: um ensaio só cria registros nessas. Nada foi lido nem enviado.",
     "rehearsalRunning": "Já há um ensaio em andamento nesta janela: ensaie quando ele terminar.",
     "rehearsalOverRun": "Há uma execução do Forge em andamento nesta janela: ensaie quando ela terminar.",

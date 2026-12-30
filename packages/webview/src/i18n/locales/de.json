@@ -16194,6 +16194,8 @@
     "sourceUnread": "SandForge kann von hier aus die Datensätze der Quell-Org nicht lesen. Laden Sie das Fenster neu und versuchen Sie es erneut.",
     "contactWithAccount": "Nicht kopiert: Salesforce schreibt den Kontakt eines Personenaccounts mit seinem Account, nie allein.",
     "forgeRunning": "In diesem Fenster läuft bereits ein anderer Forge-Lauf: Starten Sie diesen, sobald der andere beendet ist. Ein Lauf, der stoppen soll, endet mit dem laufenden Schritt.",
+    "notInForgeHistory": "Dieser Lauf ist nicht mehr im Verlauf von Forge.",
+    "orgWrittenNotKept": "Dieser Lauf wurde aufgezeichnet, bevor Forge festhielt, in welche Org er geschrieben hat.",
     "rehearsalProduction": "{{name}} ist eine Produktions-Org oder eine Org, von der SandForge nicht sagen kann, ob sie eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org ist: Ein Testlauf legt nur in diesen Datensätze an. Es wurde nichts gelesen oder gesendet.",
     "rehearsalRunning": "In diesem Fenster läuft bereits ein Testlauf: Starten Sie den nächsten, sobald er beendet ist.",
     "rehearsalOverRun": "In diesem Fenster läuft ein Forge-Lauf: Starten Sie den Testlauf, sobald er beendet ist.",

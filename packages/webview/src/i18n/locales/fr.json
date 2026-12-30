@@ -16194,6 +16194,8 @@
     "sourceUnread": "SandForge ne peut pas lire d'ici les enregistrements de l'org source. Rechargez la fenêtre, puis réessayez.",
     "contactWithAccount": "Non copié : Salesforce écrit le contact d'un compte personnel avec son compte, jamais seul.",
     "forgeRunning": "Une autre exécution Forge est en cours dans cette fenêtre : lancez celle-ci une fois l'autre terminée. Une exécution à qui l'arrêt est demandé se termine avec l'étape en cours.",
+    "notInForgeHistory": "Cette exécution n'est plus dans l'historique de Forge.",
+    "orgWrittenNotKept": "Cette exécution a été enregistrée avant que Forge garde l'org dans laquelle elle a écrit.",
     "rehearsalProduction": "{{name}} est une org de production, ou une org dont SandForge ne peut pas dire si c'est une sandbox, une scratch org ou une org Developer Edition : une répétition ne crée d'enregistrements que dans celles-ci. Rien n'a été lu ni envoyé.",
     "rehearsalRunning": "Une répétition est déjà en cours dans cette fenêtre : relancez-en une une fois celle-ci terminée.",
     "rehearsalOverRun": "Une exécution Forge est en cours dans cette fenêtre : répétez une fois qu'elle est terminée.",
