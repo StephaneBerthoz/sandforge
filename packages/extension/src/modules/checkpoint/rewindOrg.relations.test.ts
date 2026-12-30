@@ -1043,17 +1043,31 @@ describe('the contacts of the accounts a rewind deletes, related to other accoun
       expect(whole.cameBackAlong).toEqual([{ objectApiName: RELATION, count: 2 }]);
       removeTaken();
 
+      const unread = await undoneUnread(new Error('the read was refused'));
+      expect(unread.notes.join(' ')).toContain('came back with it could not be read (the read was');
+      expect(unread.takenBackWhole).toBeUndefined();
+      expect(unread.status).toBe('success');
+    });
+
+    it('ends partial when the org did not answer that read, and says where to look', async () => {
+      const unread = await undoneUnread(new Error('request failed, reason: socket hang up'));
+
+      expect(unread.status).toBe('partial');
+      expect(unread.notes.join(' ')).toContain('could not be read (request failed');
+      expect(unread.notes.at(-1)).toContain('Check these records in the org once it answers');
+      expect(unread.takenBackWhole).toBeUndefined();
+    });
+
+    /** The undo of such a rewind, the org failing the read of its relations with `failure`. */
+    async function undoneUnread(failure: Error): ReturnType<typeof undone> {
       const { t, rewindId } = await deletedSince();
       const query = t.org.query.bind(t.org);
       t.org.query = (soql: string, options?: { scanAll?: boolean }) =>
         soql.startsWith(`SELECT Id FROM ${RELATION} WHERE Id IN`)
-          ? Promise.reject(new Error('the read was refused'))
+          ? Promise.reject(failure)
           : query(soql, options);
-      const unread = await undone(t, rewindId);
-
-      expect(unread.notes.join(' ')).toContain('came back with it could not be read (the read was');
-      expect(unread.takenBackWhole).toBeUndefined();
-    });
+      return undone(t, rewindId);
+    }
   });
 
   describe('whose checkpoint does not hold those relations', () => {

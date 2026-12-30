@@ -85,6 +85,7 @@ import {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { valuesRefusedOf } from '../../core/common/fieldsRefused.js';
 import { OrgClock } from '../../core/common/orgClock.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
@@ -606,6 +607,9 @@ async function valuesBefore(
   return before;
 }
 
+/** Told what a read at the end of an undo could not read, in words, and the failure. */
+type NotReadAtTheEnd = (note: string, err: unknown) => void;
+
 /**
  * Of the duplicate record sets the undo set out to bring back, those it did
  * that came back without their items, read again: said as records it brought
@@ -615,13 +619,13 @@ async function valuesBefore(
  * back, and answers each item's own undelete "Entity is not in the recycle
  * bin": its items are gone for good. Read by its items alone, a set whose
  * items the bin no longer lists would read as back whole. None read when it
- * brought back no set; a read that fails is said in `notes`.
+ * brought back no set; a read that fails is told `notRead`.
  */
 async function setsBackShort(
   org: RemovalOrg,
   bringBack: IdSpool,
   left: ReadonlyMap<string, readonly string[]>,
-  notes: string[],
+  notRead: NotReadAtTheEnd,
 ): Promise<UndoResidual | undefined> {
   const stayed = new RecordKeySet();
   for (const id of left.get(DUPLICATE_SET_OBJECT) ?? []) stayed.add(id);
@@ -636,9 +640,10 @@ async function setsBackShort(
     empty = (await setsLeftOf(org, back)).filter((set) => set.items === 0).map((set) => set.id);
     lost = empty.length > 0 ? (await itemsNotBack(org, empty)).items.length : 0;
   } catch (err: unknown) {
-    notes.push(
+    notRead(
       `Whether the ${DUPLICATE_SET_OBJECT} records the undo brought back came back with their ` +
         `items could not be read (${extractErrorMessage(err)}).`,
+      err,
     );
     return undefined;
   }
@@ -663,7 +668,7 @@ async function relationsGoneOf(
   plans: Pick<SpooledUndoPlans, 'comesWithParent'>,
   sent: RecordKeySet,
   undeleted: SyncUndeleteOutcome | undefined,
-  notes: string[],
+  notRead: NotReadAtTheEnd,
 ): Promise<UndoResidual | undefined> {
   if (undeleted === undefined || sent.size === 0) return undefined;
   const left = new RecordKeySet();
@@ -676,9 +681,10 @@ async function relationsGoneOf(
       (parent) => sent.has(parent) && !left.has(parent),
     );
   } catch (err: unknown) {
-    notes.push(
+    notRead(
       `Whether the ${ACCOUNT_CONTACT_RELATION} records deleted with what the undo brought back ` +
         `came back with it could not be read (${extractErrorMessage(err)}).`,
+      err,
     );
     return undefined;
   }
@@ -712,6 +718,7 @@ async function stillDiffering(
   left: RecordKeySet,
   givenWithout: ReadonlyMap<string, readonly string[]>,
   notes: string[],
+  notRead: NotReadAtTheEnd,
 ): Promise<UndoResidual[]> {
   const residual: UndoResidual[] = [];
   const backup = plans.backup;
@@ -774,10 +781,11 @@ async function stillDiffering(
         }
       }
     } catch (err: unknown) {
-      notes.push(
+      notRead(
         `The ${objectApiName} records the undo gave back could not be read again ` +
           `(${extractErrorMessage(err)}): whether they all hold their values from before the ` +
           'rewind was not checked.',
+        err,
       );
     }
     if (behindMask.records > 0) {
@@ -1458,7 +1466,14 @@ async function undoFrom(
     notes.push(...typedNotes('undo', typedSinceStop));
   }
   const said = notes.length;
-  const relationsGone = await relationsGoneOf(org, plans, carrierSent, undeleted, notes);
+  // A read the org did not answer ends the undo partial: what came back is
+  // not known, and the same undo reads it again.
+  let unanswered = false;
+  const notRead: NotReadAtTheEnd = (note, err) => {
+    notes.push(note);
+    unanswered ||= mayPassByTheNextRun(err);
+  };
+  const relationsGone = await relationsGoneOf(org, plans, carrierSent, undeleted, notRead);
   const cameBackAlong = await cameBackWith(
     plans.comesWithParent,
     carrierSent,
@@ -1473,19 +1488,34 @@ async function undoFrom(
   );
   let residual: UndoResidual[] = [];
   if (restored && status !== 'cancelled') {
-    residual = await stillDiffering(reads, plans, valuesBefore, notGiven, givenWithout, notes);
+    residual = await stillDiffering(
+      reads,
+      plans,
+      valuesBefore,
+      notGiven,
+      givenWithout,
+      notes,
+      notRead,
+    );
   }
   // The duplicate record sets it brought back, read again with their items:
   // run for real, an undo brought a set back empty, its items still deleted,
   // and said the org was back as it was.
   if (status !== 'cancelled') {
-    const short = await setsBackShort(org, plans.bringBack, undeleteLeft, notes);
+    const short = await setsBackShort(org, plans.bringBack, undeleteLeft, notRead);
     if (short) residual.push(short);
   }
   if (relationsGone) residual.push(relationsGone);
   // What these reads could not read, they say in a note.
   const readAgain = status !== 'cancelled' && residual.length === 0 && notes.length === said;
   if (residual.length > 0 && status === 'success') status = 'partial';
+  if (unanswered && status !== 'cancelled') {
+    if (status === 'success') status = 'partial';
+    notes.push(
+      'Check these records in the org once it answers: the undo sent all it had to, and did ' +
+        'not read what became of them.',
+    );
+  }
   if ((files?.linksRefused ?? 0) > 0 && status === 'success') status = 'partial';
 
   // Kept whatever it ended on, cancelled included, as a Sync run's removal
