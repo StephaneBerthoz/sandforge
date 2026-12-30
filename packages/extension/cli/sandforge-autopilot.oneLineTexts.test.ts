@@ -169,10 +169,10 @@ describe('sandforge-autopilot — the one-line texts of a run that anonymizes ev
         { objectApiName: 'Account', records: 20 },
         { objectApiName: 'Contact', records: 40 },
       ]),
-      requests: 14,
+      requests: 13,
     });
     expect(plan.writeGate.sourceApiRequests.estimate).toBe(
-      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 14,
+      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 13,
     );
     expect(err.join('')).toContain('names it would read them for: ');
   });
@@ -209,6 +209,16 @@ describe('oneLineTextsLines', () => {
     expect(said).toContain(
       'Contact 4000, Account 20 record(s), in 3 request(s) to the source at most besides those ' +
         'of the records',
+    );
+  });
+
+  it('says about how many, and why no maximum, where the source did not count whom a relation ties', () => {
+    const said = oneLineTextsLines({ ...planned, tiedNotCounted: true }).join('\n');
+    expect(said).toContain('in about 3 request(s) to the source besides those of the records');
+    expect(said).not.toContain('at most');
+    expect(said).toContain(
+      'the source did not count how many people a relation ties to these records, the contacts ' +
+        'of an account or the members of a campaign: past 2,000 of them, it takes more',
     );
   });
 

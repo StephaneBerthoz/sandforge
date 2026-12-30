@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { NAME_HIDDEN } from './hiddenNames.js';
 import {
+  countedForThePeopleOf,
   countedOnce,
+  countsOfPeople,
   isNoOne,
   PeoplePointedAt,
   peopleReachedFrom,
@@ -539,6 +541,126 @@ describe('what reading them takes', () => {
       2 * 3,
     );
     expect(requestsForThePeopleOf('Case', CASE, 0, { users: true })).toBe(0);
+  });
+
+  /** What it announces for `rows` of an object, by a count of what the org holds. */
+  const announced = async (
+    objectApiName: string,
+    fields: PointingField[],
+    rows: number,
+    held: Record<string, Row[]>,
+    more: Partial<PeopleRead> = {},
+  ): Promise<number> => {
+    const read = { users: true, ...more };
+    const { people, relations } = countedForThePeopleOf(objectApiName, fields, read);
+    const counted = await countsOfPeople([...people, ...relations], {
+      count: async (soql) => {
+        const { object } = parseSoql(soql);
+        if (!held[object]) throw refused('INVALID_TYPE');
+        return held[object].length;
+      },
+      stopped: () => false,
+    });
+    return requestsForThePeopleOf(objectApiName, fields, rows, read, new Set(), counted);
+  };
+
+  /** A campaign of so many members, a contact each. */
+  const campaignOf = (members: number) => ({
+    Contact: Array.from({ length: members }, (_, n) => contact(n + 1)),
+    CampaignMember: Array.from({ length: members }, (_, n) => ({
+      Id: id('00v', n + 1),
+      CampaignId: id('701', 1),
+      ContactId: id('003', n + 1),
+      LeadId: null,
+    })),
+  });
+
+  it('counts those of one record that ties several thousand people, no fewer than are sent', async () => {
+    const held = campaignOf(5_000);
+    const { people, asked, taken } = org(held, { room: () => 200_000 });
+    await people.readFor('Campaign', [field('Id')], [{ Id: id('701', 1) }]);
+
+    // Three pages of the members, and twenty-five lists of two hundred contacts.
+    expect(taken).toHaveLength(5_000);
+    expect(asked).toHaveLength(3 + 25);
+    // By one page and one person a record, it said three: the members, a contact and a lead.
+    expect(requestsForThePeopleOf('Campaign', [field('Id')], 1, { users: true })).toBe(3);
+    expect(await announced('Campaign', [field('Id')], 1, { ...held, Lead: [] })).toBe(3 + 25);
+  });
+
+  it('counts the pages of the contacts of an account, whose names come with them', async () => {
+    const contacts = Array.from({ length: 4_100 }, (_, n) =>
+      contact(n + 1, { AccountId: id('001', 1) }),
+    );
+    const { people, asked } = org({ Contact: contacts }, { room: () => 200_000 });
+    await people.readFor('Account', [field('Id')], [{ Id: id('001', 1) }]);
+
+    // Three pages of them, and the relations the org says it does not have.
+    expect(asked).toHaveLength(3 + 1);
+    expect(await announced('Account', [field('Id')], 1, { Contact: contacts })).toBe(3 + 1);
+  });
+
+  it('counts the page read past an answer that may be cut, where the query cannot tell', async () => {
+    const held = campaignOf(450);
+    const cutAt = 200;
+    const { people, asked } = org(held, { room: () => 200_000 });
+    const query = people['org'].query;
+    people['org'].query = async (soql, onCut) => {
+      const rows = await query(soql, onCut);
+      if (rows.length >= cutAt) onCut();
+      return rows;
+    };
+    await people.readFor('Campaign', [field('Id')], [{ Id: id('701', 1) }]);
+
+    expect(asked).toHaveLength(2 + 3);
+    expect(await announced('Campaign', [field('Id')], 1, { ...held, Lead: [] }, { cutAt })).toBe(
+      2 + 3,
+    );
+  });
+
+  it('counts a request for each lookup of a record at someone, no more than there are people', async () => {
+    const fields = ['OwnerId', 'CreatedById', 'LastModifiedById'].map((name) =>
+      field(name, 'User'),
+    );
+    const users = Array.from({ length: 600 }, (_, n) => ({
+      Id: id('005', n + 1),
+      FirstName: 'Nadia',
+      LastName: `Ferrand${n}`,
+      UserType: 'Standard',
+    }));
+    const rows = Array.from({ length: 200 }, (_, n) => ({
+      Id: id('02i', n + 1),
+      OwnerId: id('005', n + 1),
+      CreatedById: id('005', n + 201),
+      LastModifiedById: id('005', n + 401),
+    }));
+    const { people, asked } = org({ User: users });
+    await people.readFor('Asset', fields, rows);
+
+    expect(asked).toHaveLength(3);
+    expect(await announced('Asset', fields, 200, { User: users })).toBe(3);
+    expect(await announced('Asset', fields, 200, { User: users.slice(0, 5) })).toBe(1);
+  });
+
+  it('counts the accounts that are nobody among those asked for, and no row of a relation the org lacks', async () => {
+    const asked: string[] = [];
+    const counted = await countsOfPeople(['Account', 'TaskRelation', 'CampaignMember'], {
+      count: async (soql) => {
+        asked.push(soql);
+        if (soql.includes('Account')) return 1_000;
+        throw refused('INVALID_TYPE');
+      },
+      stopped: () => false,
+    });
+
+    expect(asked[0]).toBe(
+      'SELECT COUNT() FROM Account WHERE IsPersonAccount = true OR IsPersonAccount = false',
+    );
+    // Any org has campaign members: one that says it has none may not count them.
+    expect([...counted]).toEqual([
+      ['Account', 1_000],
+      ['TaskRelation', 0],
+    ]);
   });
 
   it('asks a count once, and again one that failed', async () => {

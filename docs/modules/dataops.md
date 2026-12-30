@@ -1835,7 +1835,11 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   batch, the disk in the store with what is free there, and the time. The
   requests are those of the whole line, its connection and its reads among
   them, and it says the least `--max-requests` takes, and about how many more
-  a `--verify` does (`plan.verify` under `--json`). What a
+  a `--verify` does (`plan.verify` under `--json`). They are about as many: of
+  a masking by the recognized personal fields, a relation that ties people to
+  the records, the contacts of an account or the members of a campaign, counts
+  for one request for 200 records, and past 2,000 of them reading them takes
+  more, which `--max-requests` holds all the same. What a
   run would be refused for -- more than 2,000 slices, the disk, a set left
   open, a `--max-requests` below that least -- ends it on exit `1`
 - **`--max-requests <n>`**, with `--slices`, holds every request the line

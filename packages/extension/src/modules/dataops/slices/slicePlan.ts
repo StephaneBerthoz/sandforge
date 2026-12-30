@@ -32,7 +32,7 @@ export interface SlicePlanInput {
   approximate?: boolean;
   /** Whether the object has an active duplicate rule: three more reads a slice. */
   duplicateRule?: boolean;
-  /** The most reads each update takes of whom its texts are about (`PeopleOfTheRows.readsPerBatch`). */
+  /** About how many reads each update takes of whom its texts are about (`PeopleOfTheRows.readsPerBatch`). */
   peopleReads?: number;
 }
 

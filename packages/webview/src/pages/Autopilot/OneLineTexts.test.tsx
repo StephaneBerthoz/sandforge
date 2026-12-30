@@ -45,6 +45,17 @@ describe('OneLineTextsReview', () => {
     expect(screen.queryByTestId('step4-one-line-texts-past')).toBeNull();
   });
 
+  it('says no maximum where the source did not count whom a relation ties to its records', () => {
+    render(<OneLineTextsReview texts={{ ...PLANNED, tiedNotCounted: true }} />);
+
+    expect(textOf('step4-one-line-texts-names')).toBe(
+      'It reads these names before its first write, from Contact (4,000), Account (20) and from ' +
+        'the people its records point at: about 3 requests to the source, besides those of the ' +
+        'records. The source did not count how many people a relation ties to them, the contacts ' +
+        'of an account or the members of a campaign: past 2,000 of them, it takes more.',
+    );
+  });
+
   it('says the names it may not read, and that the run would end partial', () => {
     render(
       <OneLineTextsReview

@@ -266,6 +266,7 @@ function namesReadOf(
       whole: () => false,
       few: () => true,
       apart: true,
+      cutAt: PAGE_AT_LEAST,
       ...(scope.countSource ? { count: scope.countSource } : {}),
       as: (objectApiName, selected, described) =>
         anonymizedAs(NO_FIELDS, objectApiName, [...selected], [...described], {}),
@@ -472,6 +473,7 @@ export async function plannedOneLineTexts(
   const {
     from: namesFrom,
     requests,
+    tiedNotCounted,
     past,
   } = await namesAheadOf(
     records,
@@ -482,6 +484,7 @@ export async function plannedOneLineTexts(
     shortTexts,
     namesFrom,
     requests,
+    ...(tiedNotCounted ? { tiedNotCounted } : {}),
     ...(past ? { past } : {}),
     ...(unread.length > 0 ? { unread } : {}),
   };

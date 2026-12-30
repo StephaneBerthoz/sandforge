@@ -310,7 +310,9 @@ Options:
                          are read before the first write, a request for every
                          2,000 records of a selected object and for every 200
                          of one read by id or of people pointed at, and
-                         --dry-run says how many at most
+                         --dry-run says how many at most, or about how many
+                         where the source does not count the people tied to
+                         these records
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given; a value other than
@@ -2336,10 +2338,17 @@ export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
     lines.push(
       'names it would read them for: the people and the companies it copies and the people its ' +
         `records point at, read before the first write from ${from.join(', ')} record(s), in ` +
-        `${texts.requests} request(s) to the source at most besides those of the records ` +
+        `${texts.tiedNotCounted ? 'about ' : ''}${texts.requests} request(s) to the source` +
+        `${texts.tiedNotCounted ? '' : ' at most'} besides those of the records ` +
         `(${NAME_ALONE_STAYS}, and so does the name of someone the run does not copy and none ` +
         'of its records points at)',
     );
+    if (texts.tiedNotCounted) {
+      lines.push(
+        '  the source did not count how many people a relation ties to these records, the ' +
+          'contacts of an account or the members of a campaign: past 2,000 of them, it takes more',
+      );
+    }
   }
   if (texts.past) {
     lines.push(

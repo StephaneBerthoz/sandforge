@@ -291,9 +291,16 @@ export interface AutopilotOneLineTexts {
   /**
    * The requests to the source that takes, besides those of the records, at
    * most: those that read the people its records point at and it does not copy
-   * are counted for as many people as it reads records.
+   * are counted by the people the source holds, and by the rows that tie some
+   * to those records.
    */
   readonly requests: number;
+  /**
+   * Set when the source did not count those rows: the requests that read the
+   * people tied to a record past the first page of them are not in `requests`,
+   * which is no maximum then.
+   */
+  readonly tiedNotCounted?: true;
   /**
    * Set when it copies more people, or more companies, over all its objects,
    * than it keeps the names of (`most`): a text may still name one of the

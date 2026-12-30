@@ -43,8 +43,9 @@ import {
 import {
   PEOPLE_OBJECTS,
   PeoplePointedAt,
-  peopleReachedFrom,
+  countedForThePeopleOf,
   countsOfPeople,
+  peopleReachedFrom,
   requestsForThePeopleOf,
   type PeopleRead,
 } from '../dataops/peoplePointedAt.js';
@@ -295,7 +296,7 @@ export interface NamesRead {
 /** How the people a run's records point at are read in its source. */
 export interface PeopleOfTheRecords extends Pick<
   PeopleRead,
-  'users' | 'held' | 'count' | 'before'
+  'users' | 'held' | 'count' | 'cutAt' | 'before'
 > {
   /** Whether the names the run takes of the object's records are those of its whole table. */
   whole: (objectApiName: string) => boolean;
@@ -908,8 +909,13 @@ export function namesOf(
 export interface NamesAhead {
   /** The objects whose names are read, in order, and of how many records each: none past the bound. */
   from: Array<{ objectApiName: string; records: number }>;
-  /** The requests to the source that takes. */
+  /** The requests to the source that takes, at most. */
   requests: number;
+  /**
+   * Set when the source did not count how many people are tied to the records:
+   * those that read them past one page a request are not in the requests.
+   */
+  tiedNotCounted?: true;
   /** Set when the run copies more people, or more companies, than it keeps the names of. */
   past?: NonNullable<NamesInTexts['past']>;
 }
@@ -961,12 +967,56 @@ class KeptAhead {
 }
 
 /**
+ * How many people the source holds, and how many rows tie some to the records
+ * of others, each asked once, by those the requests of a run depend on.
+ */
+class CountedTies {
+  private readonly counted = new Map<string, number>();
+  private readonly asked = new Set<string>();
+
+  /** Whether the source did not count the rows that tie people to records the run reads. */
+  missed = false;
+
+  constructor(private readonly run: Pick<NamesRead, 'people' | 'stopped'>) {}
+
+  /** What {@link requestsForThePeopleOf} says of `rows` records, by what the source holds. */
+  async requestsFor(
+    objectApiName: string,
+    fields: readonly FieldInfo[],
+    rows: number,
+    known: ReadonlySet<string>,
+    perRead?: number,
+  ): Promise<number> {
+    const { people, stopped } = this.run;
+    if (!people || rows <= 0) return 0;
+    const sought = countedForThePeopleOf(objectApiName, fields, people, known);
+    const names = new Set([...sought.people, ...sought.relations]);
+    const more = [...names].filter((name) => !this.asked.has(name));
+    for (const name of more) this.asked.add(name);
+    for (const [name, records] of await countsOfPeople(more, { ...people, stopped })) {
+      this.counted.set(name, records);
+    }
+    this.missed ||= sought.relations.some((name) => !this.counted.has(name));
+    return requestsForThePeopleOf(
+      objectApiName,
+      fields,
+      rows,
+      people,
+      known,
+      this.counted,
+      perRead,
+    );
+  }
+}
+
+/**
  * The requests that read, before the first write, the people the records may
  * point at and the run does not copy, as {@link NamesOfTheRun.readAhead} reads
  * them: added to `from` where they are read in their whole table, told in
- * `kept` where they are too many to be, read by the ids of the records then.
- * And the objects of which the records may still point at someone it did not
- * read.
+ * `kept` where they are too many to be, read by the ids of the records then:
+ * what `counted` holds of the source, the rows that tie people to records among
+ * them, bounds those. And the objects of which the records may still point at
+ * someone it did not read.
  */
 async function peopleAhead(
   rows: ReadonlyMap<string, number>,
@@ -974,6 +1024,7 @@ async function peopleAhead(
   objects: ReadonlyMap<string, Known>,
   kept: KeptAhead,
   from: NamesAhead['from'],
+  counted: CountedTies,
 ): Promise<{ requests: number; sought: ReadonlySet<string> }> {
   const { people } = run;
   if (!people) return { requests: 0, sought: NOBODY };
@@ -983,40 +1034,27 @@ async function peopleAhead(
     ),
   );
   const rowsOf = (objectApiName: string): number => rows.get(objectApiName) ?? 0;
-  const byTheirRecords = (): number =>
-    [...objects].reduce(
-      (sum, [objectApiName, { fields }]) =>
-        sum + requestsForThePeopleOf(objectApiName, fields, rowsOf(objectApiName), people, known),
-      0,
-    );
+  const byTheirRecords = async (): Promise<number> => {
+    let requests = 0;
+    for (const [objectApiName, { fields }] of objects) {
+      requests += await counted.requestsFor(objectApiName, fields, rowsOf(objectApiName), known);
+    }
+    return requests;
+  };
   const sampled = sampledAtPeople(
     objects,
     people,
     new Set(PEOPLE_OBJECTS.filter((name) => !known.has(name))),
   );
   if (sampled) {
-    const pointing = sampled.filter(({ objectApiName }) => rowsOf(objectApiName) > 0);
-    const reached = pointing.flatMap(({ objectApiName, fields }) => [
-      ...peopleReachedFrom(objectApiName, fields, people),
-    ]);
-    const counted = await countsOfPeople(new Set(reached.filter((name) => !known.has(name))), {
-      ...people,
-      stopped: run.stopped,
-    });
-    const requests = pointing.reduce((sum, { objectApiName, fields, select }) => {
+    let requests = 0;
+    for (const { objectApiName, fields, select } of sampled) {
       const read = rowsOf(objectApiName);
+      if (read === 0) continue;
       const per = Math.max(1, run.perRequest(objectApiName, select));
-      const ofPeople = requestsForThePeopleOf(
-        objectApiName,
-        fields,
-        read,
-        people,
-        known,
-        counted,
-        per,
-      );
-      return sum + Math.ceil(read / per) + ofPeople;
-    }, 0);
+      requests += Math.ceil(read / per);
+      requests += await counted.requestsFor(objectApiName, fields, read, known, per);
+    }
     return { requests, sought: NOBODY };
   }
   const tables = new PeoplePointedAt<FieldInfo>({
@@ -1050,7 +1088,7 @@ async function peopleAhead(
     known.add(objectApiName);
     tables.holdWhole(objectApiName);
   }
-  if (tooMany) requests += byTheirRecords();
+  if (tooMany) requests += await byTheirRecords();
   return { requests, sought: tables.stillAsked };
 }
 
@@ -1058,6 +1096,7 @@ async function peopleAhead(
 async function aheadOf(
   rows: ReadonlyMap<string, number>,
   run: NamesRead,
+  counted: CountedTies,
   personAccounts: ReadonlyMap<string, number> = new Map(),
 ): Promise<NamesAhead & { objects: Map<string, Known>; sought: ReadonlySet<string> }> {
   const objects = new Map<string, Known>();
@@ -1090,13 +1129,14 @@ async function aheadOf(
     const per = Math.max(1, run.perRequest(objectApiName, select));
     requests += Math.max(1, Math.ceil(Math.min(count, records + 1) / per));
   }
-  const { requests: ofPeople, sought } = await peopleAhead(rows, run, objects, kept, from);
+  const { requests: ofPeople, sought } = await peopleAhead(rows, run, objects, kept, from, counted);
   const { past } = kept;
   return {
     objects,
     sought,
     from,
     requests: requests + ofPeople,
+    ...(counted.missed ? { tiedNotCounted: true as const } : {}),
     ...(past.people || past.companies ? { past: { most: RUN_NAMES_MOST, ...past } } : {}),
   };
 }
@@ -1116,8 +1156,18 @@ export async function namesAheadOf(
   run: NamesRead,
   personAccounts?: ReadonlyMap<string, number>,
 ): Promise<NamesAhead> {
-  const { from, requests, past } = await aheadOf(rows, run, personAccounts);
-  return { from, requests, ...(past ? { past } : {}) };
+  const { from, requests, tiedNotCounted, past } = await aheadOf(
+    rows,
+    run,
+    new CountedTies(run),
+    personAccounts,
+  );
+  return {
+    from,
+    requests,
+    ...(tiedNotCounted ? { tiedNotCounted } : {}),
+    ...(past ? { past } : {}),
+  };
 }
 
 /**
@@ -1133,7 +1183,8 @@ export async function namesAheadRequests(
   rows: ReadonlyMap<string, number>,
   run: NamesRead,
 ): Promise<number> {
-  const { objects, sought, requests: ahead } = await aheadOf(rows, run);
+  const counted = new CountedTies(run);
+  const { objects, sought, requests: ahead } = await aheadOf(rows, run, counted);
   let requests = ahead;
   const { writtenBefore, people } = run;
   if (!writtenBefore) return requests;
@@ -1150,7 +1201,7 @@ export async function namesAheadRequests(
       requests += Math.ceil(most / RECORDS_PER_CALL);
       if (!people) continue;
       const { fields: ofParent } = objects.get(parent)!;
-      requests += requestsForThePeopleOf(parent, ofParent, most, people, known);
+      requests += await counted.requestsFor(parent, ofParent, most, known);
     }
   }
   return requests;

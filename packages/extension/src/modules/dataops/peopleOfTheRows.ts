@@ -285,9 +285,10 @@ export class PeopleOfTheRows {
   }
 
   /**
-   * The most requests the reads of {@link of} send for the rows of one
-   * statement: their lookups, then the people each may point at; and, of
-   * people whose first name the run leaves, that name.
+   * About how many requests the reads of {@link of} send for the rows of one
+   * statement: their lookups, then the people each may point at, those a
+   * relation ties to them past its first page left out; and, of people whose
+   * first name the run leaves, that name.
    *
    * @returns None for an object with no text to redact, or no lookup at a
    *   person and no such name.

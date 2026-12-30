@@ -190,6 +190,11 @@ export interface PeopleRead<F extends PointingField = PointingField> {
    * @param onCut - Told that the org holds more of them than were given.
    */
   query: (soql: string, onCut: () => void) => Promise<readonly Row[]>;
+  /**
+   * The fewest rows of an answer that may be cut there without the query
+   * telling it from one that ends there: one more page is read past it.
+   */
+  cutAt?: number;
   /** How many rows a statement counts; undefined when no count answers. */
   count?: (soql: string) => Promise<number | undefined>;
   /** Whether the users are looked for: not by a run that keeps the owners by their name. */
@@ -283,46 +288,102 @@ export function relationsOf(objectApiName: string): ReadonlyArray<Pick<Relation,
   return RELATIONS.filter(({ of }) => of === objectApiName);
 }
 
+/** The relations that tie people to the records of an object, read for those not known already. */
+function relationsRead(
+  objectApiName: string,
+  { users, held }: Pick<PeopleRead, 'users' | 'held'>,
+  known: ReadonlySet<string>,
+): Relation[] {
+  return RELATIONS.filter(
+    (relation) =>
+      relation.of === objectApiName &&
+      held?.(relation.objectApiName) !== true &&
+      relation.people.some((name) => !known.has(name) && (users || name !== USER)),
+  );
+}
+
 /**
- * The requests that read whom `rows` records of an object point at, at most:
- * its relations', of as many records as a request takes, then the people of
- * each object it reaches, one a record.
+ * The objects {@link requestsForThePeopleOf} asks a count of: whose people the
+ * records of an object may point at, and whose rows tie people to them.
+ */
+export function countedForThePeopleOf(
+  objectApiName: string,
+  fields: readonly PointingField[],
+  read: Pick<PeopleRead, 'users' | 'held'>,
+  known: ReadonlySet<string> = new Set(),
+): { people: string[]; relations: string[] } {
+  return {
+    people: [...peopleReachedFrom(objectApiName, fields, read)].filter((name) => !known.has(name)),
+    relations: relationsRead(objectApiName, read, known).map((relation) => relation.objectApiName),
+  };
+}
+
+/** The most lists of ids `ids` make, shared out over no more than `reads` reads. */
+function listsOver(ids: number, reads: number): number {
+  const read = Math.min(ids, reads);
+  return read + Math.floor((ids - read) / RECORDS_PER_CALL);
+}
+
+/**
+ * The most requests that read whom `rows` records of an object point at: its
+ * relations', of as many records as a request takes, and of as many pages more
+ * as the rows that tie people to them fill, a campaign of thousands of members
+ * among them; then the people of each object they reach, one for each lookup
+ * of a record and each row of a relation, none twice.
  *
  * @param known - The objects every one of whose people is known already.
- * @param counted - How many people an object holds, where that was asked: a
- *   hundred thousand cases of ten owners ask for ten.
- * @param perPage - The records a page of them holds, whose people are asked for together.
+ * @param counted - How many records an object holds, of the people and of the
+ *   relations ({@link countedForThePeopleOf}), where that was asked: a hundred
+ *   thousand cases of ten owners ask for ten. Of a relation no count answered
+ *   for, whom it ties past one page a request, and one a record where no
+ *   lookup leads to them, is not in the requests: they are no maximum then.
+ * @param perRead - The records of the object read together, whose people are asked for together.
  */
 export function requestsForThePeopleOf(
   objectApiName: string,
   fields: readonly PointingField[],
   rows: number,
-  read: Pick<PeopleRead, 'users' | 'held'>,
+  read: Pick<PeopleRead, 'users' | 'held' | 'cutAt'>,
   known: ReadonlySet<string> = new Set(),
   counted: ReadonlyMap<string, number> = new Map(),
-  perPage: number = PEOPLE_PER_PAGE,
+  perRead: number = RECORDS_PER_CALL,
 ): number {
   if (rows <= 0) return 0;
-  const lists = Math.ceil(Math.min(rows, RUN_NAMES_MOST) / RECORDS_PER_CALL);
-  const relations = RELATIONS.filter(
-    (relation) =>
-      relation.of === objectApiName &&
-      read.held?.(relation.objectApiName) !== true &&
-      relation.people.some((name) => !known.has(name) && (read.users || name !== USER)),
-  );
-  const people = [...peopleReachedFrom(objectApiName, fields, read)].filter(
-    (name) => !known.has(name),
-  );
-  const pages = Math.ceil(rows / Math.max(1, perPage));
-  const ofPeople = people.map((name) => {
+  const per = Math.max(1, perRead);
+  const reads = Math.ceil(rows / per);
+  /** The lists of two hundred that so many ids a record make. */
+  const listsOf = (each: number): number =>
+    Math.floor(rows / per) * Math.ceil((per * each) / RECORDS_PER_CALL) +
+    Math.ceil(((rows % per) * each) / RECORDS_PER_CALL);
+  const lists = listsOf(1);
+  const relations = relationsRead(objectApiName, read, known);
+  let requests = 0;
+  for (const relation of relations) {
+    const ties = counted.get(relation.objectApiName) ?? 0;
+    requests += lists + Math.floor(ties / PEOPLE_PER_PAGE);
+    if (read.cutAt) requests += Math.min(lists, Math.floor(ties / read.cutAt));
+  }
+  const lookups = lookupsAtPeople(fields, read.users);
+  for (const name of countedForThePeopleOf(objectApiName, fields, read, known).people) {
+    const named = listsOf(lookups.filter(({ referenceTo }) => referenceTo?.includes(name)).length);
+    const by = relations.filter(({ at, people }) => at.length > 0 && people.includes(name));
+    const ties = by.map((relation) => counted.get(relation.objectApiName));
+    const tied = ties.reduce<number>((sum, each) => sum + (each ?? 0), 0);
+    let asked = named + listsOver(tied, reads);
+    if (ties.includes(undefined)) asked = Math.max(asked, lists);
     const held = counted.get(name);
-    if (held === undefined) return lists;
-    return Math.min(lists, Math.min(pages, held) + Math.ceil(held / RECORDS_PER_CALL));
-  });
-  return ofPeople.reduce((sum, requests) => sum + requests, lists * relations.length);
+    // One list more may begin before as many are asked for as a run takes.
+    const most = Math.min(held ?? Infinity, RUN_NAMES_MOST + RECORDS_PER_CALL);
+    requests += Math.min(asked, listsOver(most, reads));
+  }
+  return requests;
 }
 
-/** How many people the org holds in each of `objects`, of those a count answers for. */
+/**
+ * How many records the org holds of each of `objects`, of those a count
+ * answers for: people, all the accounts of an org some of whose are, or rows
+ * that tie people to others, none in an org that has no such object.
+ */
 export async function countsOfPeople(
   objects: Iterable<string>,
   { count, stopped }: Pick<PeopleRead, 'count' | 'stopped'>,
@@ -330,15 +391,21 @@ export async function countsOfPeople(
   const counted = new Map<string, number>();
   if (!count) return counted;
   for (const objectApiName of objects) {
-    const soql = `SELECT COUNT() FROM ${objectApiName}${whereTheyArePeople(objectApiName)}`;
-    const people = await askedAgain(() => count(soql), stopped).catch((err: unknown) =>
+    // Which of the accounts a record names is someone, their own read says.
+    const soql =
+      `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)}` +
+      (objectApiName === ACCOUNT ? ' WHERE IsPersonAccount = true OR IsPersonAccount = false' : '');
+    const records = await askedAgain(() => count(soql), stopped).catch((err: unknown) => {
       // An org without person accounts has no such field, and no one among its accounts.
-      objectApiName === ACCOUNT &&
-      (err as { errorCode?: unknown } | null)?.errorCode === NAME_HIDDEN
-        ? 0
-        : undefined,
-    );
-    if (people !== undefined) counted.set(objectApiName, people);
+      const none =
+        objectApiName === ACCOUNT &&
+        (err as { errorCode?: unknown } | null)?.errorCode === NAME_HIDDEN;
+      const absent = RELATIONS.some(
+        (relation) => relation.objectApiName === objectApiName && relation.mayBeAbsent,
+      );
+      return none || (absent && hasNoSuchObject(err)) ? 0 : undefined;
+    });
+    if (records !== undefined) counted.set(objectApiName, records);
   }
   return counted;
 }
@@ -731,10 +798,9 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       );
     }
     if (people !== undefined && people > this.org.room()) return {};
-    return {
-      people: people ?? this.org.room(),
-      requests: Math.max(1, Math.ceil((people ?? 0) / PEOPLE_PER_PAGE)),
-    };
+    const most = people ?? this.org.room();
+    // A page as full as one is, is followed by another, were it an empty one.
+    return { people: most, requests: Math.floor(most / PEOPLE_PER_PAGE) + 1 };
   }
 
   /**

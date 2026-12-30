@@ -422,6 +422,8 @@ describe('plannedOneLineTexts', () => {
       // tied to them; the tasks again, whom they are shared with, of any of the
       // four objects that hold people.
       requests: 53 + (3 + 3 * 3) + (1 + 1 + 4),
+      // Asked without a count of the source: how many are tied to them is not in it.
+      tiedNotCounted: true,
     });
     expect(query).not.toHaveBeenCalled();
   });
@@ -443,14 +445,50 @@ describe('plannedOneLineTexts', () => {
     const countSource = vi.fn(async (soql: string) => (soql.includes('FROM User') ? 300 : 0));
 
     // Fifty pages of cases and five hundred lists of roles, whatever the owners;
-    // three hundred owners, two requests of them and one more a page at most.
-    expect((await plannedOneLineTexts({ ...run, countSource })).requests).toBe(50 + 500 + 52);
-    expect((await plannedOneLineTexts(run)).requests).toBe(50 + 500 + 500 + 500);
+    // three hundred owners, a request a page and one more, a page having two lists of them.
+    expect(await plannedOneLineTexts({ ...run, countSource })).toMatchObject({
+      requests: 50 + 500 + 51,
+    });
     expect(countSource.mock.calls.map(([soql]) => soql)).toEqual([
       'SELECT COUNT() FROM User',
       'SELECT COUNT() FROM Contact',
+      'SELECT COUNT() FROM CaseContactRole',
     ]);
+    // Without a count, one owner and one contact a case, and no word of a maximum.
+    expect(await plannedOneLineTexts(run)).toMatchObject({
+      requests: 50 + 500 + 500 + 500,
+      tiedNotCounted: true,
+    });
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('announces no fewer requests than one case that ties thousands of contacts takes', async () => {
+    const people = contacts(4_500);
+    const roles = people.map(({ Id }, n) => ({
+      Id: id('02a', n + 1),
+      CasesId: id('500', 1),
+      ContactId: Id,
+    }));
+    const rows: Record<string, Row[]> = {
+      Case: [{ Id: id('500', 1), Subject: 'Given4500 Family4500: call' }],
+      CaseContactRole: roles,
+      Contact: people,
+    };
+    const { run, query } = runOver({
+      objects: ['Case'],
+      rows,
+      fields: { ...FIELDS, Case: [ID, field('Subject')] },
+    });
+    const countSource = async (soql: string): Promise<number> =>
+      rows[parseSoql(soql).object]?.length ?? 0;
+    const planned = await plannedOneLineTexts({ ...run, countSource });
+    expect(planned).not.toHaveProperty('tiedNotCounted');
+
+    await new OneLineTexts(run).readAhead();
+    const sent = query.mock.calls.length;
+    // The case, three pages of its roles and one past the last, and their contacts by two hundred.
+    expect(sent).toBe(1 + 4 + 23);
+    expect(planned.requests).toBe(sent);
   });
 
   it('counts what the run sends', async () => {

@@ -173,12 +173,13 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
         { objectApiName: 'Account', records: 20 },
         { objectApiName: 'Contact', records: 40 },
       ]),
-      // Two for the names, and at most twelve for whom the records point at: a
+      // Two for the names, and at most eleven for whom the records point at: a
       // page of each object's lookups, the relations of the accounts and the
-      // cases, and the contacts and the owners they lead to.
-      requests: 14,
+      // cases, and the contacts and the owners they lead to, but those of an
+      // account, whose names come with them.
+      requests: 13,
     });
-    expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 14);
+    expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 13);
   });
 
   it('says nothing of them under another framework, whose run is handed nothing to read them by', async () => {

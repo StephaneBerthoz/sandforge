@@ -729,8 +729,8 @@ describe('the people a record an earlier run wrote points at', () => {
     Contact: [field('Id'), field('FirstName'), field('LastName')],
   };
 
-  /** A clone of the cases and their comments taken up, its cases written; the source holds `contacts`. */
-  function takenUp(asked: string[], contacts: number): NamesRead {
+  /** A clone of the cases and their comments taken up, its cases written; the source holds `contacts`, and `roles` that tie some to cases. */
+  function takenUp(asked: string[], contacts: number, roles = 0): NamesRead {
     return {
       copied: (object) => object !== 'Contact',
       describe: async (object) => FIELDS[object],
@@ -749,7 +749,7 @@ describe('the people a record an earlier run wrote points at', () => {
       people: {
         users: false,
         whole: () => false,
-        count: async () => contacts,
+        count: async (soql) => (soql.includes('FROM Contact') ? contacts : roles),
         as: (object, selected) => of(object, [...selected]),
       },
       stopped: () => false,
@@ -796,6 +796,8 @@ describe('the people a record an earlier run wrote points at', () => {
     // The table, or the case, its roles and who both name.
     expect(await namesAheadRequests(rows, takenUp([], 1))).toBe(1);
     expect(await namesAheadRequests(rows, takenUp([], 200_001))).toBe(3);
+    // A case that ties thousands: the pages of its roles, and their contacts by two hundred.
+    expect(await namesAheadRequests(rows, takenUp([], 200_001, 4_500))).toBe(1 + 3 + 24);
   });
 });
 

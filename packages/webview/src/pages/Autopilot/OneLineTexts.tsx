@@ -51,7 +51,7 @@ export const OneLineTextsReview: React.FC<{ texts: AutopilotOneLineTexts }> = ({
       )}
       {texts.namesFrom.length > 0 && (
         <p data-testid="step4-one-line-texts-names">
-          {t('autopilot.texts.names', {
+          {t(texts.tiedNotCounted ? 'autopilot.texts.namesNotCounted' : 'autopilot.texts.names', {
             count: texts.requests,
             formatted: formatNumber(texts.requests),
             objects: texts.namesFrom

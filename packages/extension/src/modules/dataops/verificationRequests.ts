@@ -56,7 +56,7 @@ export function slicesHeld(
  *
  * @param everyone - Whether the masking replaces every personal field: whom
  *   the records point at and it does not mask is read too, for the texts it
- *   wrote.
+ *   wrote: whom a relation ties to them past its first page is not counted.
  */
 export function verificationRequests(objects: readonly ObjectToVerify[], everyone = false): number {
   const names = new Set(objects.map((o) => o.objectApiName.toLowerCase()));

@@ -181,9 +181,12 @@ export class PeopleNotMasked {
 }
 
 /**
- * The most requests reading them sends for the rows of one statement, past the
- * one that reads their lookups: each relation of theirs, then the people of
- * each object, two hundred a lookup.
+ * About how many requests reading them sends for the rows of one statement,
+ * past the one that reads their lookups: each relation of theirs, then the
+ * people of each object, two hundred a lookup. It is no maximum: a relation
+ * counts for one page, and whom it ties past two thousand, the members of a
+ * campaign, takes more, which nothing counts before the run. What a run may
+ * send holds those as every other (`RequestRoom`).
  *
  * @param masked - The objects whose every record the run masks: of whom a
  *   lookup names there, none is left to read.
