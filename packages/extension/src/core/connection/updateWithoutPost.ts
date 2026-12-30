@@ -356,6 +356,12 @@ const POSTED_FOR: Readonly<Record<Exclude<PostMadeFor, 'refused'>, string>> = {
   duplicate: 'a duplicate rule refused them, and REST alone names the record it matched',
 };
 
+/** The code of what refused a call, or kept it from being sent. */
+function codeOf(err: unknown): string {
+  const { code } = (err ?? {}) as { code?: unknown };
+  return codeOfRefusal(err) ?? (typeof code === 'string' ? code : 'NOT_SENT');
+}
+
 /**
  * The answers of `call`, one of the several that `rows` came to: refused each,
  * with what it threw, when it wrote none of them. Thrown on, what the others
@@ -369,11 +375,9 @@ async function orRefused(
     return await call();
   } catch (err: unknown) {
     if (whatTheWriteLeft(err) === 'may-have-written') throw err;
-    const { code } = (err ?? {}) as { code?: unknown };
-    const statusCode = codeOfRefusal(err) ?? (typeof code === 'string' ? code : 'NOT_SENT');
     return rows.map(({ Id }) => ({
       ...{ id: typeof Id === 'string' ? Id : null, success: false },
-      errors: [{ statusCode, message: extractErrorMessage(err), fields: [] }],
+      errors: [{ statusCode: codeOf(err), message: extractErrorMessage(err), fields: [] }],
     }));
   }
 }
@@ -381,19 +385,23 @@ async function orRefused(
 /**
  * Send again the rows of a call at `places`, refused in `answers`, and put
  * there what the org says of them now. A send that wrote nothing leaves their
- * first answer; one that may have written says so of the whole call.
+ * first answer, and its code is given back; one that may have written says so
+ * of the whole call.
  */
 async function answeredAgain(
   answers: UpdateSaved[],
   places: readonly number[],
   call: () => Promise<UpdateSaved[]>,
-): Promise<void> {
+): Promise<string | undefined> {
   try {
     await tellOneMoreSend();
     const again = await call();
-    if (again.length === places.length) places.forEach((at, k) => (answers[at] = again[k]));
+    if (again.length !== places.length) return ANSWER_NOT_READ;
+    places.forEach((at, k) => (answers[at] = again[k]));
+    return undefined;
   } catch (err: unknown) {
     if (whatTheWriteLeft(err) === 'may-have-written') throw err;
+    return codeOf(err);
   }
 }
 
@@ -739,7 +747,8 @@ export class UpdatesWithoutPost {
    * Send again the rows of an upsert whose empty fields went the wrong way: a
    * record found under its key after all is sent the fields it was to have
    * emptied, and a row refused for a field it empties goes without it, unless
-   * the org holds its record, which keeps its refusal.
+   * the org holds its record, which keeps its refusal. The log says how many
+   * records written keep what they had in such a field, and why.
    */
   private async emptiesPutRight(
     objectApiName: string,
@@ -769,15 +778,24 @@ export class UpdatesWithoutPost {
     }
     if (again.size === 0) return;
     const rows = [...again].map(([at, left]) => without(of.rows[at], left));
-    await answeredAgain(answers, [...again.keys()], () => this.bySoap(objectApiName, rows, shape));
-    const kept = [...again].filter(
-      ([at, left]) => left.length > 0 && answers[at].success && answers[at].created !== true,
+    const places = [...again.keys()];
+    const refusal = await answeredAgain(answers, places, () =>
+      this.bySoap(objectApiName, rows, shape),
     );
+    const kept = [...again].flatMap(([at, left]) => {
+      if (!answers[at].success || answers[at].created === true) return [];
+      // Not sent again, a record found after all is as the first call left it.
+      const fields = refusal === undefined ? left : (of.leftOut.get(at) ?? []);
+      return fields.length > 0 ? [fields] : [];
+    });
     if (kept.length === 0) return;
-    const names = [...new Set(kept.flatMap(([, left]) => left))].join(', ');
+    const names = [...new Set(kept.flat())].join(', ');
     this.options.log(
-      `[WARN] ${kept.length} record(s) of ${objectApiName} updated but for ${names}, which the ` +
-        'org does not let be empty: they keep the value they had there.',
+      `[WARN] ${kept.length} record(s) of ${objectApiName} updated but for ${names}, which ` +
+        (refusal === undefined
+          ? 'the org does not let be empty'
+          : `a second call was to empty and did not (${refusal})`) +
+        ': they keep the value they had there.',
     );
   }
 }

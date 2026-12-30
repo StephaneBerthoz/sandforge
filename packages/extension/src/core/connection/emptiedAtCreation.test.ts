@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { RunFileLineError } from '../engine/callLines.js';
+import { tellingSendsAgain } from '../engine/sameSentTwice.js';
 import { restAndSoapOrg, type RestAndSoapOptions } from '../../test/restAndSoapOrg.js';
 import { emptiedInVain, heldByKey, refusedEmpty, without } from './emptiedAtCreation.js';
 import { soapFieldsOf } from './soapValues.js';
@@ -107,21 +109,50 @@ describe('an upsert of records that empty a field set as they are created', () =
     expect(calls).toEqual(['soap upsert 60', 'soap upsert 60']);
   });
 
-  it('sends whole again a record found after all, looked for under a key the org writes another way', async () => {
-    const org = await restAndSoapOrg(ORG);
-    // An org that says it holds none, and finds it as it saves.
-    const conn = Object.assign(org.conn, { query: async () => ({ done: true, records: [] }) });
-    const updates = new UpdatesWithoutPost(conn as never, {
-      follows: async () => true,
-      fieldsOf: async (name) => soapFieldsOf(await org.describe(name)),
-      log: () => {},
+  describe('of a record found after all, looked for under a key the org writes another way', () => {
+    /** An org that says it holds none, and finds it as it saves; `told`, what it answers a SOAP call past the first. */
+    const finding = async (refusesNext?: string) => {
+      const org = await restAndSoapOrg({ ...ORG, refusesAfterOne: refusesNext });
+      const conn = Object.assign(org.conn, { query: async () => ({ done: true, records: [] }) });
+      const logged: string[] = [];
+      const updates = new UpdatesWithoutPost(conn as never, {
+        follows: async () => true,
+        fieldsOf: async (name) => soapFieldsOf(await org.describe(name)),
+        log: (line) => logged.push(line),
+      });
+      const row = { Name: 'Held', ContactId: null, NextStep: 'Meet' };
+      return { ...org, logged, upsert: () => updates.upsert('Opportunity', 'Name', [row]) };
+    };
+    const written = [{ id: HELD, success: true, created: false }];
+
+    it('sends it whole again', async () => {
+      const { upsert, calls, held, logged } = await finding();
+      expect(await upsert()).toMatchObject(written);
+      expect(calls).toEqual(['soap upsert 1', 'soap upsert 1']);
+      expect(held.get(HELD)).toMatchObject({ ContactId: null, NextStep: 'Meet' });
+      expect(logged).toEqual([]);
     });
-    const row = { Name: 'Held', ContactId: null };
-    expect(await updates.upsert('Opportunity', 'Name', [row])).toMatchObject([
-      { id: HELD, success: true, created: false },
-    ]);
-    expect(org.calls).toEqual(['soap upsert 1', 'soap upsert 1']);
-    expect(org.held.get(HELD)).toMatchObject({ ContactId: null });
+
+    it('says which field kept its value when that second send is refused whole', async () => {
+      const { upsert, held, logged } = await finding('REQUEST_LIMIT_EXCEEDED');
+      expect(await upsert()).toMatchObject(written);
+      expect(held.get(HELD)).toMatchObject({ ContactId: CONTACT, NextStep: 'Meet' });
+      expect(logged).toEqual([
+        '[WARN] 1 record(s) of Opportunity updated but for ContactId, which a second call was ' +
+          'to empty and did not (REQUEST_LIMIT_EXCEEDED): they keep the value they had there.',
+      ]);
+    });
+
+    it('says it too when that second send could not go', async () => {
+      const { upsert, calls, held, logged } = await finding();
+      const full = () => Promise.reject(new RunFileLineError('no space left'));
+      expect(await tellingSendsAgain(full, upsert)).toMatchObject(written);
+      expect(calls).toEqual(['soap upsert 1']);
+      expect(held.get(HELD)).toMatchObject({ ContactId: CONTACT });
+      expect(logged).toEqual([
+        expect.stringMatching(/1 record\(s\) .* but for ContactId, .*NOT_SENT/),
+      ]);
+    });
   });
 
   it('leaves refused a record the org holds and does not let be without the field', async () => {

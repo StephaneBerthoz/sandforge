@@ -72,6 +72,8 @@ export interface RestAndSoapOptions {
   queriesRefused?: boolean;
   /** The most characters of a SOAP call it takes. */
   soapMax?: number;
+  /** The code it refuses whole every SOAP call past the first with. */
+  refusesAfterOne?: string;
   /** What it does with a field the real org would refuse: refuses it when absent. */
   describes?: RealDescribesOptions;
 }
@@ -284,6 +286,9 @@ export async function restAndSoapOrg(options: RestAndSoapOptions): Promise<RestA
     org.calls.push(`soap ${call} ${records.length}`);
     if (body.length > (options.soapMax ?? Infinity)) {
       return fault('sf:EXCEEDED_MAX_SIZE_REQUEST', 'the request is too large');
+    }
+    if (options.refusesAfterOne !== undefined && org.envelopes.length > 1) {
+      return fault(`sf:${options.refusesAfterOne}`, 'refused whole');
     }
     const rows: Array<{ row: Row; emptied: string[] }> = [];
     for (const inside of records) {
