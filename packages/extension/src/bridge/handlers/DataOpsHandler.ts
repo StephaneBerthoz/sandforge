@@ -3779,6 +3779,7 @@ export class DataOpsHandler implements DomainHandler {
     let comingBack: RestoreTelling | undefined;
     /** The maskings of the org that stopped part way, told of each record before it is put back. */
     const putBack = this.runsPutBack(payload.orgId);
+    let leftAsHeld: LeftAsHeld<RestorePart> | undefined;
 
     try {
       if (this.dmlTracker.isDuplicate(rollbackOpId)) {
@@ -4172,11 +4173,7 @@ export class DataOpsHandler implements DomainHandler {
       let totalUnchanged = 0;
       /** Rows it wrote that the org holds otherwise once read again: its automation set them. */
       const notHeld = new NotHeldTally();
-      /** Values the org no longer takes: their records go back without them. */
-      const notTaken = new ValuesNotPutBack(this.deps.log);
       const refusals = new RowRefusals();
-      /** The fields it sends for no record, compared once the rest is back. */
-      const leftAsHeld = new LeftAsHeld<RestorePart>(notTaken, this.deps.log);
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
       // Of a Sync run's backup, a record changed since the run is left as it is, unless asked.
@@ -4184,6 +4181,9 @@ export class DataOpsHandler implements DomainHandler {
         backupMeta.origin === 'sync' && payload.includeChanged !== true
           ? await changesSince(ofRun, conn)
           : undefined;
+      /** Values the org no longer takes: their records go back without them. */
+      const notTaken = new ValuesNotPutBack(this.deps.log, since !== undefined);
+      leftAsHeld = new LeftAsHeld(notTaken, this.deps.log);
       comingBack = tellingRestore(
         putBack,
         conn,
@@ -4311,11 +4311,9 @@ export class DataOpsHandler implements DomainHandler {
           continue;
         }
 
-        // A backup keeps every field it read, some of which nobody, or not this
-        // user, may write: each row goes back without them, and the log names them.
+        // What nobody, or not this user, may write stays out of each row, and the log names it.
         const { fields } = await describes.describe(safeObj);
         const going = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
-        leftAsHeld.of(obj, going);
         for (const line of going.said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
 
         await broughtBack.before(obj);
@@ -4340,6 +4338,7 @@ export class DataOpsHandler implements DomainHandler {
             cancelled = true;
             break;
           }
+          leftAsHeld.of(obj, going);
           read += batch.length;
           const cleaned = batch.map((r) => rowToRestore(safeObj, r, going.leftOut));
           forCheckpoints.rows(safeObj, batch, going.unsaid);
@@ -4424,9 +4423,8 @@ export class DataOpsHandler implements DomainHandler {
             ...(backCount > 0 ? { broughtBack: backCount } : {}),
             ...(shortCount > 0 ? { valuesRefused: shortCount } : {}),
           });
-          // Noted once it is written back, but for values the org refused and
-          // fields not compared yet: after a cancel, or rows it refused or holds
-          // otherwise, it is not, and the same restore takes it up again.
+          // Noted once written back, but for values refused and fields not compared yet; not
+          // after a cancel, nor with rows refused or held otherwise: taken up again.
           if (!cancelled && restoreSet && failureCount + notHeldCount === 0) {
             notePutBack(restoreSet, obj.slice, leftAsHeld.putBackBut(obj, shortOf));
             this.sliceSets.save(restoreSet);
@@ -4574,6 +4572,7 @@ export class DataOpsHandler implements DomainHandler {
         'restore',
       );
       const duplicatesSaid = [
+        leftAsHeld.notCompared(),
         ...notLookedFor,
         leftMasked
           ? leftMaskedSentence(leftMasked)
@@ -4681,6 +4680,7 @@ export class DataOpsHandler implements DomainHandler {
       const { error, restoreBroken } = brokenPartWay(
         err,
         [
+          leftAsHeld?.notCompared() ?? '',
           ...(comingBack?.notes() ?? []),
           ...maskingsSaid(putBack, dataOpsVoiceOf(payload), this.onCommandLine),
           maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),

@@ -575,6 +575,38 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(answer()).not.toHaveProperty('valuesRefused');
     });
 
+    it('go back, of what a Sync run wrote over, by the restore their message names: it includes the records changed since', async () => {
+      const discount = custom('Discount__c', true);
+      const { of, row } = everyFieldOf('Account', [discount]);
+      const org = new RestoreOrg([of]);
+      await send('backup:execute', { objects: ['Account'] }, 'bk-1');
+      const day = (n: number): string => `2026-10-0${n}T00:00:00.000Z`;
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
+      handler.setSyncRuns({
+        get: async () => ({ startedAt: day(1), lastWriteAt: day(2), created: [] }) as never,
+      });
+      const written = { Name: 'the run', Discount__c: 'the run', LastModifiedDate: day(2) };
+      Object.assign(row, written);
+      org.automation = (saved) => Object.assign(saved, { LastModifiedDate: day(4) });
+      Object.assign(discount, { createable: false, updateable: false });
+
+      await restore();
+      expect(row).toMatchObject({ Name: 'Name v', Discount__c: 'the run' });
+      expect(answer()?.message).toContain(
+        'a restore that includes the records changed since the Sync run puts it back',
+      );
+      expect(answer()?.message).not.toContain('the same restore puts it back');
+
+      // The same one leaves the record: it reads as changed since the run.
+      Object.assign(discount, { createable: true, updateable: true });
+      await restore('rb-2');
+      expect(answer()).toMatchObject({ totalRestored: 0, keptChanged: { total: 1 } });
+      await send('dataops:rollback', { operationId: 'bk-1', includeChanged: true }, 'rb-3');
+      expect(answer()).toMatchObject({ status: 'success', totalRestored: 1 });
+      expect(row.Discount__c).toBe('Discount__c v');
+    });
+
     it('are named too when the org no longer has the field, or hides it: the rest goes back', async () => {
       const { of, row } = everyFieldOf('Account', [
         custom('Old__c', true),
@@ -644,7 +676,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(of.rows).toEqual([row]);
     });
 
-    it('are left without a request when the restore is stopped, and the same one compares them', async () => {
+    it('are said not written nor compared when the restore is stopped, without a request, and the same one compares them', async () => {
       const { of, row } = everyFieldOf('Case');
       const org = new RestoreOrg([of]);
       const another = new RestoreObject('Account', fieldsOf('Account', ['Id', 'Name']), [
@@ -654,10 +686,17 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       await send('backup:execute', { objects: ['Case', 'Account'] }, 'bk-1');
       Object.assign(row, { Subject: 'changed since', ClosedDate: null });
       org.afterWrite = () => deps.infraServices?.backgroundRegistry?.abort('rb-1');
+      org.statements.length = 0;
 
       await restore();
       expect(answer()).toMatchObject({ cancelled: true, totalRestored: 1 });
       expect(answer()).not.toHaveProperty('valuesRefused');
+      const said =
+        'Case.ClosedDate was not written, and not compared with the backup: the same restore ' +
+        'compares it once it has written the rest, and names each record that holds another value.';
+      expect(answer()?.message).toContain(said);
+      expect(last('notification')?.message).toContain(said);
+      expect(org.statements.filter((soql) => /^SELECT Id, ClosedDate FROM/.test(soql))).toEqual([]);
 
       org.afterWrite = () => undefined;
       await restore('rb-2');
@@ -665,6 +704,35 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         status: 'partial',
         valuesRefused: { total: 1, fields: [{ field: 'ClosedDate' }] },
       });
+      expect(answer()?.message).not.toContain('was not written, and not compared');
+    });
+
+    it('are said with the error of a restore cut off, of the objects it had come to alone', async () => {
+      const discount = custom('Discount__c', true);
+      const old = custom('Old__c', true);
+      const { of: accounts, row } = everyFieldOf('Account', [discount, old]);
+      const { of: cases, row: aCase } = everyFieldOf('Case');
+      const { of: campaigns } = everyFieldOf('Campaign');
+      const org = new RestoreOrg([accounts, cases, campaigns]);
+      await send('backup:execute', { objects: ['Account', 'Case', 'Campaign'] }, 'bk-1');
+      Object.assign(row, { Name: 'changed since', Discount__c: 'changed since' });
+      aCase.Subject = 'changed since';
+      Object.assign(discount, { createable: false, updateable: false });
+      accounts.fields.splice(accounts.fields.indexOf(old), 1);
+      // The accounts go back, and the write of the cases is never answered.
+      org.afterWrite = () => {
+        org.down = true;
+      };
+
+      await restore();
+
+      expect(row).toMatchObject({ Name: 'Name v', Discount__c: 'changed since' });
+      expect(last('dataops:rollback:response')).toBeUndefined();
+      expect(last('dataops:error')?.message).toBe(
+        'ECONNRESET. Account.Discount__c, Account.Old__c, Case.ClosedDate were not written, and ' +
+          'not compared with the backup: the same restore compares them once it has written ' +
+          'the rest, and names each record that holds another value.',
+      );
     });
   });
 

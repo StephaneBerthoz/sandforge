@@ -106,8 +106,18 @@ export class ValuesNotPutBack {
   private readonly records = new Set<string>();
   /** Records nothing else of which was to be put back. */
   private nothingElse = 0;
+  /** The restore that takes up again what this one left: once written, a record reads as changed since its Sync run. */
+  readonly again: string;
 
-  constructor(private readonly log: (line: string) => void) {}
+  /** @param ofRun - Whether it leaves the records changed since the Sync run its backup is of. */
+  constructor(
+    private readonly log: (line: string) => void,
+    ofRun = false,
+  ) {
+    this.again = ofRun
+      ? 'a restore that includes the records changed since the Sync run'
+      : 'the same restore';
+  }
 
   /**
    * Write `rows` back, those refused on some of their values again without
@@ -256,7 +266,7 @@ export class ValuesNotPutBack {
       (left.length > 0
         ? `; ${this.left.total()} keep what the org holds in a field this restore does not write, ` +
           `their other fields put back — ${said(left)}. The backup keeps the values: once that ` +
-          'user may edit a field people fill in, the same restore puts it back'
+          `user may edit a field people fill in, ${this.again} puts it back`
         : '')
     );
   }

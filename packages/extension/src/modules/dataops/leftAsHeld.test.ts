@@ -150,6 +150,30 @@ describe('LeftAsHeld', () => {
     );
   });
 
+  it('says which fields were neither written nor compared, until they are, and what compares them', async () => {
+    const { left } = comparison();
+    expect(left.notCompared()).toBeUndefined();
+    left.of(CASES, { closed: [], gone: [] });
+    expect(left.notCompared()).toBeUndefined();
+    left.of(CASES, { closed: ['ClosedDate'], gone: [] });
+    expect(left.notCompared()).toBe(
+      'Case.ClosedDate was not written, and not compared with the backup: the same restore ' +
+        'compares it once it has written the rest, and names each record that holds another value.',
+    );
+    // Two slices of one object name its fields once.
+    left.of({ ...CASES }, { closed: ['ClosedDate'], gone: ['Old__c'] });
+    expect(left.notCompared()).toContain('Case.ClosedDate, Case.Old__c were not written');
+    await left.compare(reads([], []));
+    expect(left.notCompared()).toBeUndefined();
+
+    // Of a Sync run's backup, the same restore leaves the records this one wrote.
+    const ofRun = new LeftAsHeld<Part>(new ValuesNotPutBack(vi.fn(), true), vi.fn());
+    ofRun.of(CASES, { closed: ['ClosedDate'], gone: [] });
+    expect(ofRun.notCompared()).toContain(
+      'a restore that includes the records changed since the Sync run compares it',
+    );
+  });
+
   it('has a slice noted without its fields until they are compared, then without those that differ alone', async () => {
     const slice = (index: number, state: BackupSlice['state'] = 'restored') =>
       ({ index, state }) as BackupSlice;

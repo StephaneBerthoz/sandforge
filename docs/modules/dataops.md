@@ -451,14 +451,16 @@ What a restore does, in order:
   the org no longer shows, `notCompared` when it could not be read), and the
   restore is partial, exit code 3: the backup keeps the value, and the same
   restore puts it back once that user has edit access to a field people fill
-  in. A slice of a set counts as put back but for these fields (`restoredBut`
-  in `--json`) from the moment its rows are written until they are compared: a
-  restore stopped, cut off or killed in between leaves it for the next restore
-  of the set to take up again. A backup names these fields as it ends (`notWritable`, for each object),
-  and so does what the **Masking** tab says a restore can bring back. The
-  restore is refused, `CRUD_FLS_DENIED`, before it writes anything, only when
-  the user may not write an object of the backup at all, or none of the fields
-  it holds
+  in -- of a Sync run's backup, one that includes the records changed since the
+  run, as those it wrote read as changed. A restore stopped or cut off before it
+  compared these fields names them in its message, as neither written nor
+  compared: the same restore, run to its end, compares them. A slice of a set
+  counts as put back but for them (`restoredBut` in `--json`) until then, and
+  the next restore of the set takes it up again. A backup names these fields as
+  it ends (`notWritable`, for each object), and so does what the **Masking** tab
+  says a restore can bring back. The restore is refused, `CRUD_FLS_DENIED`,
+  before it writes anything, only when the user may not write an object of the
+  backup at all, or none of the fields it holds
 
 A restore is listed in Live Operations while it writes, and the Backups tab
 offers **Stop the run** meanwhile. It stops between two batches when it is

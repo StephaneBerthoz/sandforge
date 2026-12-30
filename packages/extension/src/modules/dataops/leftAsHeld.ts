@@ -79,7 +79,7 @@ export class LeftAsHeld<P extends Part> {
     private readonly log: (line: string) => void,
   ) {}
 
-  /** A part whose rows go back without these fields. */
+  /** A part whose rows go back without these fields, told as the first of them do. */
   of(part: P, { closed, gone }: Pick<FieldsToRestore, 'closed' | 'gone'>): void {
     if (closed.length + gone.length > 0) this.parts.set(part, { closed, gone });
   }
@@ -98,6 +98,25 @@ export class LeftAsHeld<P extends Part> {
     return new Set([...refused, ...fields.closed, ...fields.gone]);
   }
 
+  /**
+   * What a restore stopped, or failed, before {@link compare} says of these
+   * fields: the records it had come to went back without them, and nothing
+   * tells what the org holds there. Undefined when none is left to compare.
+   */
+  notCompared(): string | undefined {
+    const fields = new Set<string>();
+    for (const [{ objectApiName }, { closed, gone }] of this.parts) {
+      for (const field of [...closed, ...gone]) fields.add(`${objectApiName}.${field}`);
+    }
+    if (fields.size === 0) return undefined;
+    const [were, them] = fields.size === 1 ? ['was', 'it'] : ['were', 'them'];
+    return (
+      `${[...fields].sort().join(', ')} ${were} not written, and not compared with the backup: ` +
+      `${this.values.again} compares ${them} once it has written the rest, and names each record ` +
+      'that holds another value.'
+    );
+  }
+
   /** Name every record that holds another value than its backup in one of them. */
   async compare(reads: LeftAsHeldReads<P>): Promise<void> {
     for (const [part, fields] of this.parts) {
@@ -106,6 +125,7 @@ export class LeftAsHeld<P extends Part> {
       for await (const rows of await reads.rows(part)) {
         await this.batch(part.objectApiName, rows, fields, reads, short);
       }
+      this.parts.delete(part);
       const more = this.values.total() - before;
       if (short.size > 0) {
         this.log(
