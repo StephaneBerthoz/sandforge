@@ -2155,7 +2155,7 @@ function rewindHandler(runners: PipelineStepRunners): StepHandler {
           step,
           startTime,
           { orgId: config.orgId, checkpointId: config.checkpointId, mutedAutomation: muted },
-          `${extractErrorMessage(err)}${mutedWords(muted)}`,
+          `${extractErrorMessage(err).replace(/\.$/, '')}.${mutedWords(muted)}`,
         );
       }
       return failed(

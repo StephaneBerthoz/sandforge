@@ -58,6 +58,8 @@ const FREE_TEXT: ReadonlySet<string> = new Set([
   'cause',
   'again',
   'links',
+  'senders',
+  'fired',
 ]);
 /** What holds a number and nothing else, its thousands apart or not. */
 export const NUMBERS: ReadonlySet<string> = new Set([
@@ -320,4 +322,144 @@ export function partsIn(text: string, wordings: readonly Wording[]): LineParts {
     if (after === undefined) return { parts, asWritten: asItWasWritten(left) };
     left = after;
   }
+}
+
+/** What sets a piece of a text apart from the next: a dot or a colon only before a space, for a name may hold one. */
+const APART = /^(?:\s|[,;()—]|[.:](?=\s|$))+/;
+/** Where a piece may end: before what sets it apart, or with the text. */
+const ENDS = '(?=$|\\s*[,;()—]|\\s*[.:](?:\\s|$))';
+/** Each place of a text a piece could end at. */
+const CUTS = /\s*(?:[,;()—]|[.:](?=\s|$))/g;
+
+/** Where the name of one org or of one user ends at the latest. */
+const NAME_ENDS = /[.:;](?:\s|$)/;
+
+/** What a text says, piece by piece. */
+export interface TextPieces {
+  /**
+   * Each piece in order, with what set it apart from the one before: what it
+   * says, or its own text where no wording knows it — an org's words, mostly.
+   */
+  pieces: Array<{ joint: string; said: SyncNoteWords[] | string }>;
+  /** What the text ends on after its last piece: its full stop, mostly. */
+  end: string;
+}
+
+/** What may hold anything between brackets, in a pattern: it closes the brackets it opens before the one that ends it. */
+const BRACKETED = /\\\((\(\?<\w+>)\.\+\?\)\\\)/g;
+const CLOSING_ITS_OWN = '\\($1(?:[^()]|\\([^()]*\\))+)\\)';
+/** What may hold anything between quotes: a quote inside it is followed by a letter, never by what ends a word. */
+const QUOTED = /"(\(\?<\w+>)\.\+\?\)"/g;
+const HOLDING_ITS_QUOTES = '"$1(?:[^"]|"(?=\\w))+)"';
+
+interface PieceReader {
+  wording: Wording;
+  lists: Map<string, string>;
+  /** The name it ends on, when that may hold anything: only what follows says where it stops. */
+  open?: string;
+  opening: RegExp;
+}
+
+const pieceReaders = new Map<readonly Wording[], PieceReader[]>();
+function pieceReadersOf(wordings: readonly Wording[], lists: WordingLists): PieceReader[] {
+  let read = pieceReaders.get(wordings);
+  if (!read) {
+    read = wordings.map((each) => {
+      // A reason in brackets a piece may end on closes with them: it runs on to nothing.
+      const last = endsOpen(each) ? /\{\{(\w+)\}\}$/.exec(each.said) : null;
+      const pattern = last
+        ? `${patternOf(each.said.slice(0, last.index), lists, true)}(?<${last[1]}>.+)$`
+        : `${patternOf(each.said, lists, true)}${ENDS}`;
+      return {
+        wording: each,
+        lists: listsOf(each.said),
+        ...(last ? { open: last[1] } : {}),
+        opening: new RegExp(
+          `^${pattern.replace(BRACKETED, CLOSING_ITS_OWN).replace(QUOTED, HOLDING_ITS_QUOTES)}`,
+          'is',
+        ),
+      };
+    });
+    pieceReaders.set(wordings, read);
+  }
+  return read;
+}
+
+/**
+ * What a text says piece by piece: its sentences, and the clauses they are
+ * made of. What may hold anything ends where the next piece known begins, or
+ * with the text, and so does what no wording knows, which is given as it came.
+ *
+ * @param text - The text as it was written.
+ * @param wordings - What each of its pieces may be, the longer of two that begin alike first.
+ * @param lists - The lists those wordings hold.
+ */
+export function piecesIn(
+  text: string,
+  wordings: readonly Wording[],
+  lists: WordingLists = {},
+): TextPieces {
+  const readers = pieceReadersOf(wordings, lists);
+  const pieces: TextPieces['pieces'] = [];
+  let left = text.trim();
+  for (;;) {
+    const joint = APART.exec(left)?.[0] ?? '';
+    const next = left.slice(joint.length);
+    if (next === '') return { pieces, end: joint.trimEnd() };
+    const found = pieceAt(next, readers, lists);
+    const length = found?.length ?? whereItStops(next, readers);
+    pieces.push({ joint, said: found?.words ?? next.slice(0, length) });
+    left = next.slice(length);
+  }
+}
+
+/** The first piece of a text, and how much of the text it is. */
+function pieceAt(
+  text: string,
+  readers: readonly PieceReader[],
+  lists: WordingLists,
+): { words: SyncNoteWords[]; length: number } | undefined {
+  for (const { wording: each, lists: held, open, opening } of readers) {
+    const match = opening.exec(text);
+    if (!match) continue;
+    const params: Record<string, SyncNoteValue> = {};
+    let known = true;
+    for (const [name, value] of Object.entries(match.groups ?? {})) {
+      if (name.startsWith('_') || name === open) continue;
+      const list = held.get(name);
+      const said = list === undefined ? undefined : wordsOf(value, lists[list], lists, ITEMS);
+      if (list !== undefined && said === undefined) known = false;
+      params[name] = said ?? (name === 'count' ? countOf(value) : (value ?? ''));
+    }
+    if (!known) continue;
+    let { length } = match[0];
+    if (open !== undefined) {
+      const tail = match.groups?.[open] ?? '';
+      // What it holds may be one of these pieces: it stops past that one.
+      const past = pieceAt(tail, readers, lists)?.length;
+      const stop = Math.min(
+        whereItStops(tail, readers, past),
+        ONE_NAME.has(open) ? (NAME_ENDS.exec(tail)?.index ?? tail.length) : tail.length,
+      );
+      params[open] = tail.slice(0, stop);
+      length -= tail.length - stop;
+    }
+    return { words: each.keys.map((key) => ({ key, params })), length };
+  }
+  return undefined;
+}
+
+/** Whether a text opens a bracket it does not close: the next one closed is its own. */
+const leavesOpen = (text: string): boolean => text.split('(').length > text.split(')').length;
+
+/** Where what may hold anything stops: before the first piece known after it, or with the text. */
+function whereItStops(tail: string, readers: readonly PieceReader[], past = 0): number {
+  for (const { 0: apart, index } of tail.matchAll(CUTS)) {
+    const at = apart === ')' && leavesOpen(tail.slice(0, index)) ? index + 1 : index;
+    if (at === 0 || at < past) continue;
+    const next = tail.slice(at).replace(APART, '');
+    if (next === '') return at;
+    if (next !== tail.slice(at) && readers.some(({ opening }) => opening.test(next))) return at;
+  }
+  return tail.length;
 }

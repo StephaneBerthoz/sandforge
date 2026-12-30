@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
+import { loadStepWords } from './stepWordsLoader';
 import { TriggerConfigPanel } from './TriggerConfigPanel';
 import type { PipelineTrigger, PipelineTriggerStatus, TriggerType } from '@sandforge/shared';
 
@@ -215,6 +216,32 @@ describe('TriggerConfigPanel', () => {
       expect(idle).toContain('SandForge cannot read this cron expression.');
       expect(idle).toContain('got value 61');
       expect(screen.queryByTestId('trigger-next-run-t1')).toBeNull();
+    });
+
+    it('says in the language of the page what is wrong with the expression', async () => {
+      i18n.addResourceBundle('fr', 'translation', fr);
+      await act(async () => {
+        await loadStepWords();
+        await i18n.changeLanguage('fr');
+      });
+      const wrong = scheduleStatus({
+        armed: false,
+        nextRunAt: undefined,
+        idle: 'badCron',
+        detail:
+          'a schedule takes five fields (minute, hour, day of the month, month, day of the week); this one has 4',
+      });
+      try {
+        render(
+          <TriggerConfigPanel triggers={[nightly]} savedTriggers={[nightly]} statuses={[wrong]} />,
+        );
+        const idle = screen.getByTestId('trigger-idle-t1').textContent ?? '';
+        expect(idle).toContain('Une planification prend cinq champs');
+        expect(idle).toContain('celle-ci en a 4');
+        expect(idle).not.toContain('this one has');
+      } finally {
+        await act(() => i18n.changeLanguage('en'));
+      }
     });
 
     it('says an edit waits for the save, rather than show the status of what was saved', () => {

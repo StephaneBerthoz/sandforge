@@ -18,6 +18,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { formatTriggerTime } from './TriggerConfigPanel';
+import { StepText } from './StepText';
 import { stepTypeLabel } from './stepTypeLabel';
 import { runnerWords } from './pipelineOutside';
 import {
@@ -42,6 +43,12 @@ const LAUNCHER_CHOICES: readonly ExportLauncherChoice[] = [
   'taskScheduler',
   'githubActions',
 ];
+
+/** The refusals whose own sentence says all there is: the others name a step, an org or a setting besides. */
+const SAID_BY_ITS_CODE: ReadonlySet<PipelineExportRefusalCode> = new Set([
+  'NOT_SAVED',
+  'VERSION_UNKNOWN',
+]);
 
 /** A refusal of the export, in the reader's language. */
 function refusalWords(code: PipelineExportRefusalCode, t: TFunction): string {
@@ -252,13 +259,17 @@ const LauncherFacts: React.FC<{ exported: PipelineExport; launcher: PipelineLaun
       {schedule?.kind === 'manual' && (
         <p data-testid="export-launcher-manual">
           {t('automation.export.launcher.manual')}
-          <span className="block font-mono">{schedule.reason}</span>
+          <span className="block font-mono">
+            <StepText text={schedule.reason} />
+          </span>
         </p>
       )}
       {schedule?.kind === 'refused' && (
         <p data-testid="export-launcher-refused">
           {t('automation.export.launcher.refused')}
-          <span className="block font-mono">{schedule.reason}</span>
+          <span className="block font-mono">
+            <StepText text={schedule.reason} />
+          </span>
         </p>
       )}
     </div>
@@ -346,7 +357,9 @@ const Exported: React.FC<{
           <p className="font-semibold">{t('automation.export.problems')}</p>
           <ul className="flex flex-col gap-0.5 font-mono text-text-secondary">
             {exported.problems.map((problem) => (
-              <li key={problem}>{problem}</li>
+              <li key={problem}>
+                <StepText text={problem} />
+              </li>
             ))}
           </ul>
         </div>
@@ -589,7 +602,11 @@ export const ExportPipelineDialog: React.FC<ExportPipelineDialogProps> = ({
         data-testid="export-refused"
       >
         <p>{refusalWords(outcome.code, t)}</p>
-        <p className="font-mono text-text-secondary">{outcome.message}</p>
+        {!SAID_BY_ITS_CODE.has(outcome.code) && (
+          <p className="font-mono text-text-secondary">
+            <StepText text={outcome.message} />
+          </p>
+        )}
         {outcome.issues && outcome.issues.length > 0 && (
           <ul className="flex flex-col gap-0.5 font-mono text-text-secondary">
             {outcome.issues.map((issue) => (

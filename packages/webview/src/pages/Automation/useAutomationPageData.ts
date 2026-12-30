@@ -47,6 +47,7 @@ import {
 } from './stepRunnability';
 import { loadedStepRules, stepRules, useStepRulesWhen, whenStepRules } from './stepRulesLoader';
 import { newStepName } from './stepTypeLabel';
+import { whenStepText } from './stepWordsLoader';
 import type { BlockedStep, StepPlace, TemplateStepInfo } from './stepRunnability';
 import type { TriggerSandbox } from './TriggerConfigPanel';
 import type { PipelineScheduleRow } from './SchedulerCalendar';
@@ -370,7 +371,11 @@ export interface MarketplaceTemplate {
  * result. The extension used to refuse it as an invalid payload, in the
  * schema's words.
  */
-function runFailureMessage(t: TFunction, run: Record<string, unknown>): string | undefined {
+function runFailureMessage(
+  t: TFunction,
+  run: Record<string, unknown>,
+  stepText: (text: string) => string,
+): string | undefined {
   const { isPipelineStepType, isRetiredPipelineStepType } = stepRules();
   const steps = Array.isArray(run.stepResults) ? run.stepResults.map(asRecord) : [];
   const unknown = steps.find(
@@ -387,11 +392,11 @@ function runFailureMessage(t: TFunction, run: Record<string, unknown>): string |
     });
   }
   if (typeof run.error === 'string' && run.error.length > 0) {
-    return t('automation.runFailed', { reason: run.error });
+    return t('automation.runFailed', { reason: stepText(run.error) });
   }
   for (const result of steps) {
     if (result.status === 'failed' && typeof result.error === 'string') {
-      return t('automation.runFailed', { reason: result.error });
+      return t('automation.runFailed', { reason: stepText(result.error) });
     }
   }
   return undefined;
@@ -473,7 +478,12 @@ export function dryRunExecution(
  * The sentence a dry run is reported with as it ends: nothing written, and,
  * when it stopped, at what it stopped — where the run would stop.
  */
-function dryRunEndMessage(t: TFunction, run: Record<string, unknown>, name: string): string {
+function dryRunEndMessage(
+  t: TFunction,
+  run: Record<string, unknown>,
+  name: string,
+  stepText: (text: string) => string,
+): string {
   if (run.status !== 'failed') return t('automation.dryRun.ended', { name });
   const steps = Array.isArray(run.stepResults) ? run.stepResults.map(asRecord) : [];
   const failed = steps.find((result) => result.status === 'failed');
@@ -483,7 +493,7 @@ function dryRunEndMessage(t: TFunction, run: Record<string, unknown>, name: stri
       : typeof run.error === 'string'
         ? run.error
         : '';
-  return t('automation.dryRun.stopped', { name, reason });
+  return t('automation.dryRun.stopped', { name, reason: stepText(reason) });
 }
 
 /** Return type for the useAutomationPageData hook. */
@@ -1222,12 +1232,16 @@ export function useAutomationPageData(): AutomationPageData {
         pipelineId,
         execution: dryRunExecution(run, name, runOperationId ?? pipelineId),
       });
-      addNotification({
-        level: run.status === 'failed' ? 'warning' : 'info',
-        title: t('automation.title'),
-        message:
-          run.status === 'cancelled' ? runStoppedMessage(t, run) : dryRunEndMessage(t, run, name),
-      });
+      whenStepText(t, (stepText) =>
+        addNotification({
+          level: run.status === 'failed' ? 'warning' : 'info',
+          title: t('automation.title'),
+          message:
+            run.status === 'cancelled'
+              ? runStoppedMessage(t, run)
+              : dryRunEndMessage(t, run, name, stepText),
+        }),
+      );
       return;
     }
     historyQuery.refetch();
@@ -1242,16 +1256,18 @@ export function useAutomationPageData(): AutomationPageData {
     if (run.status !== 'failed') return;
     // A step of a type no release has is told apart by the rules of pipeline
     // steps, which load on their own.
-    whenStepRules(() => {
-      const message = runFailureMessage(t, run);
-      if (message === undefined) return;
-      setError(message);
-      addNotification({
-        level: 'error',
-        title: t('automation.title'),
-        message,
-      });
-    });
+    whenStepRules(() =>
+      whenStepText(t, (stepText) => {
+        const message = runFailureMessage(t, run, stepText);
+        if (message === undefined) return;
+        setError(message);
+        addNotification({
+          level: 'error',
+          title: t('automation.title'),
+          message,
+        });
+      }),
+    );
   });
   useEffect(() => {
     if (!executeMutation.data) return;

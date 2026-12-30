@@ -655,6 +655,12 @@ describe('a language names one thing with one word', () => {
     'help.troubleshootingContent': ['sf org ', '--target-org'],
     // The five fields of a cron expression, as Japanese cron documentation calls them.
     'syncParts.schedules.cronHelp': 'フィールド',
+    'stepWords.cron.fields': 'フィールド',
+    'stepWords.cron.fieldsOrSix': 'フィールド',
+    'stepWords.cron.value': 'フィールド',
+    'stepWords.cron.valueNotPortable': 'フィールド',
+    // The command that gives an org its automation back, typed as it is.
+    'stepWords.muteMayStay': '--org <alias>',
     // The flag of the MCP server the reader adds to the command, typed as it is.
     'sidePanel.agent.noAlias': '--write-orgs',
   };

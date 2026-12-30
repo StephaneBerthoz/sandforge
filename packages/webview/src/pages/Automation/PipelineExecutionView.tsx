@@ -9,6 +9,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../theme';
 import { formatDurationSec } from '../../utils/formatters';
 import { formatTriggerTime } from './TriggerConfigPanel';
+import { StepText } from './StepText';
 
 /**
  * One step of the run in progress, as the host last reported it. An Approval
@@ -271,7 +272,7 @@ export const PipelineExecutionView: React.FC<PipelineExecutionViewProps> = ({
                 )}
                 data-testid={`exec-step-summary-${step.stepId}`}
               >
-                {step.summary}
+                <StepText text={step.summary} />
               </p>
             )}
             {/* The question an Approval step waits on, with the answers the
@@ -336,7 +337,7 @@ export const PipelineExecutionView: React.FC<PipelineExecutionViewProps> = ({
                 )}
                 data-testid={`exec-error-${s.stepId}`}
               >
-                <strong>{s.stepName}:</strong> {s.error}
+                <strong>{s.stepName}:</strong> <StepText text={s.error ?? ''} />
               </div>
             ))}
         </div>

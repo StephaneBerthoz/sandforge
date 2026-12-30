@@ -262,6 +262,8 @@ run:
 - How many steps ran, and how many of them failed
 - Each step, with its status, how long it took, and what it did, why it failed or what its stop left: the records a Backup took, the counts a Compare found, what a Pre-Check read, the records a Sync wrote, and how an Approval was answered, where and when
 
+The page says all of it in its own language, runs of an earlier version included. What an org answered, a name you gave and a value of yours stay as they are, and so does a sentence SandForge does not recognize. The history keeps its text in English, as the command line prints it.
+
 The runs `sandforge pipeline` made on this machine are listed among them, marked **Command line**, read from the history it keeps beside its lock (its 50 most recent runs); a run with `--dry-run` keeps none, and a run in CI shows on the CI's side alone.
 
 A start a trigger owed and did not make is written there too, as **Missed**:

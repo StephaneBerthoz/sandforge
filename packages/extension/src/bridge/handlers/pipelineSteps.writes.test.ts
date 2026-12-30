@@ -1586,7 +1586,7 @@ describe('the Rewind step', () => {
     expect(result.status).toBe('failed');
     expect(result.output).toMatchObject({ mutedAutomation: { released: false } });
     expect(result.error).toBe(
-      'INVALID_SESSION_ID: Session expired or invalid mute: assigned Skip_Account_Set to the ' +
+      'INVALID_SESSION_ID: Session expired or invalid. mute: assigned Skip_Account_Set to the ' +
         'user the run writes as in dev, for the run alone; not taken back: the assignments ' +
         'could not be taken back (INVALID_SESSION_ID).',
     );

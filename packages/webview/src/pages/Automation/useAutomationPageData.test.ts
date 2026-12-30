@@ -15,10 +15,15 @@ import {
   nextTriggerRefreshDelay,
 } from './useAutomationPageData';
 import { loadStepRules } from './stepRulesLoader';
+import { loadStepWords } from './stepWordsLoader';
 
 // The rules of pipeline steps load on their own, once the page has painted
 // (stepRulesLoader.ts): these tests read the verdicts with them loaded.
-beforeAll(() => loadStepRules());
+beforeAll(async () => {
+  await loadStepRules();
+  // A run that ends says why in the interface language, once the words of the steps are in.
+  await loadStepWords();
+});
 
 /** Options captured from every useBridgeMutation call, keyed by request type. */
 const mutationOptions = new Map<string, Record<string, unknown> | undefined>();
@@ -763,17 +768,36 @@ describe('useAutomationPageData — a stopped run says so', () => {
 describe('useAutomationPageData — a failed run says why', () => {
   it('reports the host reason under a translated headline', () => {
     const { result, rerender } = renderHook(() => useAutomationPageData());
-    const reason =
-      'Pipeline did not start: Step "Load" is a seed step, and this step type cannot run in a pipeline yet.';
-
-    mutationFor('pipeline:execute').data = { id: 'run-1', status: 'failed', error: reason };
+    mutationFor('pipeline:execute').data = {
+      id: 'run-1',
+      status: 'failed',
+      error:
+        'Pipeline did not start: Step "Load" is a seed step, and this step type cannot run in a pipeline yet.',
+    };
     rerender();
 
-    const message = i18n.t('automation.runFailed', { reason });
-    expect(message).toBe(`The pipeline run failed: ${reason}`);
+    const message =
+      'The pipeline run failed: The pipeline did not start: Step "Load" is of a type no pipeline runs yet.';
     expect(result.current.error).toBe(message);
     expect(messages(message)).toHaveLength(1);
     expect(messages(message)[0].level).toBe('error');
+  });
+
+  it("says why in the reader's language, with the words of the step that failed", async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(() => i18n.changeLanguage('fr'));
+    const { result, rerender } = renderHook(() => useAutomationPageData());
+    mutationFor('pipeline:execute').data = {
+      id: 'run-9',
+      status: 'failed',
+      stepResults: [
+        { stepId: 'a', status: 'failed', error: 'Step "Pause" timed out after 1000 ms.' },
+      ],
+    };
+    rerender();
+    const said = result.current.error;
+    await act(() => i18n.changeLanguage('en'));
+    expect(said).toContain("L'étape « Pause » a dépassé son délai de");
   });
 
   it("falls back to the first failed step's error when the run carries none", () => {

@@ -61,6 +61,10 @@
     "seed.scenario.tests.runnerTestingCenter",
     "seed.templates.salesCloudStarter.name",
     "seed.templates.serviceCloudStarter.name",
+    "stepWords.mask.fieldsOf",
+    "stepWords.mask.perObject",
+    "stepWords.refusedFor",
+    "stepWords.rewind.kept",
     "syncNotes.andThen"
   ]
 }

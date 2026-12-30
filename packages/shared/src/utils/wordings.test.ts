@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { partsIn, wording, wordsIn, type WordingLists } from './wordings.js';
+import { partsIn, piecesIn, wording, wordsIn, type WordingLists } from './wordings.js';
 
 const LISTS: WordingLists = {
   why: [wording('why.gone', '{{field}} is gone'), wording('why.hidden', '{{field}} is hidden')],
@@ -124,5 +124,88 @@ describe('partsIn', () => {
       asWritten: '3 failed on Account',
     });
     expect(partsIn('', PARTS)).toEqual({ parts: [] });
+  });
+});
+
+describe('piecesIn', () => {
+  const PIECES = [
+    wording('seeded', 'Seeded {{org}}: {{number}} [record|records] created'),
+    wording('wouldRun', 'Step "{{name}}" would run'),
+    wording('refused', 'refused: {{why}}'),
+    wording('undo', 'Undo reverses it until {{until}}'),
+    wording('unread', '{{names}} could not be read ({{why}})'),
+    wording('nothing', 'Nothing was written'),
+    wording('mail', 'what still runs sends some: {{links}}'),
+  ];
+  const said = (text: string): unknown[] =>
+    piecesIn(text, PIECES).pieces.map(({ joint, said: piece }) => [
+      joint,
+      typeof piece === 'string' ? piece : [piece[0].key, piece[0].params],
+    ]);
+
+  it('tells a text piece by piece, with what set each apart from the one before', () => {
+    expect(
+      piecesIn('Seeded dev: 1,200 records created; Undo reverses it until 2026-10-30T02:00Z.', [
+        ...PIECES,
+      ]),
+    ).toEqual({
+      pieces: [
+        { joint: '', said: [{ key: 'seeded', params: { org: 'dev', number: '1,200' } }] },
+        { joint: '; ', said: [{ key: 'undo', params: { until: '2026-10-30T02:00Z' } }] },
+      ],
+      end: '.',
+    });
+    expect(piecesIn('', PIECES)).toEqual({ pieces: [], end: '' });
+  });
+
+  it('gives what no wording knows as it came, and reads on after it', () => {
+    expect(said('INVALID_LOGIN: no session, dev. Nothing was written.')).toEqual([
+      ['', 'INVALID_LOGIN: no session, dev'],
+      ['. ', ['nothing', {}]],
+    ]);
+  });
+
+  it('ends what may hold anything where the next piece begins, or with the text', () => {
+    expect(said('refused: Name: too long, at 80. Nothing was written.')).toEqual([
+      ['', ['refused', { why: 'Name: too long, at 80' }]],
+      ['. ', ['nothing', {}]],
+    ]);
+    expect(said('refused: Name: too long')).toEqual([['', ['refused', { why: 'Name: too long' }]]]);
+    // What it holds is itself one of these pieces: it stops past that one.
+    expect(said('refused: Case could not be read (E1). Nothing was written.')).toEqual([
+      ['', ['refused', { why: 'Case could not be read (E1)' }]],
+      ['. ', ['nothing', {}]],
+    ]);
+  });
+
+  it('closes a reason in brackets with the bracket that opened it', () => {
+    expect(said('Case could not be read (E1 (a retry) said no), Nothing was written')).toEqual([
+      ['', ['unread', { names: 'Case', why: 'E1 (a retry) said no' }]],
+      [', ', ['nothing', {}]],
+    ]);
+  });
+
+  it('keeps a name in quotes to its quotes, one it holds included', () => {
+    expect(said('Step "Load "all" of it" would run. An org said "no".')).toEqual([
+      ['', 'Step "Load "all" of it" would run. An org said "no"'],
+    ]);
+    expect(said('Step "Load it" would run. An org said "no".')).toEqual([
+      ['', ['wouldRun', { name: 'Load it' }]],
+      ['. ', 'An org said "no"'],
+    ]);
+  });
+
+  it('never lets the name of an org take the sentence before it', () => {
+    expect(said('It was late. Seeded dev: 1 record created')).toEqual([
+      ['', 'It was late'],
+      ['. ', ['seeded', { org: 'dev', number: '1' }]],
+    ]);
+  });
+
+  it('is done at once with a long text it knows nothing of', () => {
+    const long = Array.from({ length: 400 }, (_, i) => `part ${i} (of "it"), and more: no;`);
+    const asked = performance.now();
+    expect(piecesIn(long.join(' '), PIECES).pieces).toHaveLength(1);
+    expect(performance.now() - asked).toBeLessThan(2_000);
   });
 });

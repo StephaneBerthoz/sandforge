@@ -14,6 +14,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
 import { formatDuration } from '../../utils/formatters';
 import { formatTriggerTime } from './TriggerConfigPanel';
+import { StepText } from './StepText';
 import { historyOutsideLine } from './pipelineOutside';
 import { SeeInReportsButton } from '../Reports/SeeInReportsButton';
 
@@ -249,7 +250,9 @@ export const PipelineHistoryView: React.FC<PipelineHistoryViewProps> = ({
                 >
                   {missedLine(entry, t)}
                   {entry.missed.detail && (
-                    <span className="block font-mono">{entry.missed.detail}</span>
+                    <span className="block font-mono">
+                      <StepText text={entry.missed.detail} />
+                    </span>
                   )}
                 </p>
               )}
@@ -291,7 +294,7 @@ export const PipelineHistoryView: React.FC<PipelineHistoryViewProps> = ({
                               : undefined
                           }
                         >
-                          {step.error ?? step.summary}
+                          <StepText text={step.error ?? step.summary ?? ''} />
                         </span>
                       )}
                       {step.approval && (

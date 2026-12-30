@@ -18,6 +18,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 import { getLocalTimezone, getTimezones } from '../Sync/CronScheduleBuilder';
+import { StepText } from './StepText';
 
 /** A registered sandbox a sandbox refresh trigger can name. */
 export interface TriggerSandbox {
@@ -167,7 +168,11 @@ const TriggerState: React.FC<{
       <>
         <p className={line} data-testid={`trigger-idle-${trigger.id}`}>
           {t(`automation.triggerIdle.${status.idle ?? 'stopped'}`)}
-          {status.detail && <span className="block font-mono">{status.detail}</span>}
+          {status.detail && (
+            <span className="block font-mono">
+              <StepText text={status.detail} />
+            </span>
+          )}
         </p>
         {last}
       </>

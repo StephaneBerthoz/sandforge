@@ -224,6 +224,8 @@ const CODE_TAKES_BACK_SOMETHING_ELSE = new Map([
   ['Type … to take them back:', 'the question of their release'],
   ['  not taken back: …', 'its failure'],
   ['; … not taken back', 'its count'],
+  ['taken back: {{names}}, as the run ended', 'the same assignments, as a pipeline step says them'],
+  ['not taken back: {{why}}', 'their failure'],
 ]);
 
 /** What RULE 4 reads of the guides, by the piece that holds these words: they delete no record. */
