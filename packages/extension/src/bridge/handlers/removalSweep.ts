@@ -38,7 +38,7 @@ import {
   compositeConnectionOf,
   compositeReader,
 } from '../../modules/checkpoint/compositeQueries.js';
-import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import { removalOrg, type SweptRecords } from '../../modules/forge/ForgeRunRemoval.js';
 import {
   sweepCountsOf,
   sweepFoundCount,
@@ -144,7 +144,7 @@ export interface RemovalSweep {
   /** Once the run's records are deleted, what waited for them; whether it deleted anything. */
   afterRemoval(splitting?: LimitSplitting): Promise<boolean>;
   /** What the sweep takes, which holds none of the run's records back: filled by `first`. */
-  readonly automationMade: ReadonlySet<string>;
+  readonly automationMade: SweptRecords;
   /**
    * What it found, read before its first delete: the window and the objects
    * it looked at, which settle a call the run stopped during (`callAfterSweep`).

@@ -78,6 +78,7 @@ import {
   type RemovalOrg,
   type RemovalPreviewObject,
   type RunRemovalOutcome,
+  type SweptRecords,
 } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import {
@@ -6285,7 +6286,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     conn: Awaited<ReturnType<typeof getJsforceConnection>>,
     load: RecordedLoad,
     includeChanged: boolean,
-    automationMade?: ReadonlySet<string>,
+    automationMade?: SweptRecords,
   ): Promise<Omit<FrozenRemovalPreview, 'refusals'>> {
     const plan = loadRecordsLeft(load);
     const outcome = await removeRunRecords(
@@ -6316,7 +6317,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     store: SasReferenceIdMappingStore,
     asked: { includeChanged?: boolean; sweepLate?: boolean; sweepUntied?: boolean },
     sasMark: string | undefined,
-  ): Promise<ReadonlySet<string>> {
+  ): Promise<SweptRecords> {
     const org = this.removalReadsIn(
       datesIn(load.orgId),
       sweepOrgOf(conn, 'frozen:remove:preview sweep'),

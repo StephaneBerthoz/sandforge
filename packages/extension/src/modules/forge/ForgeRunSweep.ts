@@ -109,6 +109,7 @@ import {
   type ReadsOrg,
   type RecordKeys,
   type RemovalOrg,
+  type SweptRecords,
 } from './ForgeRunRemoval.js';
 import {
   changesOfFound,
@@ -2274,14 +2275,14 @@ export interface SweepParts {
    * removal, which deletes nothing, is told goes. Counted without it, a
    * preview with `--sweep` kept the run's records for a task the sweep takes.
    */
-  readonly wouldTake: ReadonlySet<string>;
+  readonly wouldTake: SweptRecords;
   /**
    * The ids of what the sweep takes, as the org wrote them, filled by
    * `first` before the removal's first write: a record among them under a
    * record of the run holds it back no more. What the sweep keeps, changed
    * since, is not among them.
    */
-  readonly automationMade: ReadonlySet<string>;
+  readonly automationMade: SweptRecords;
   /**
    * The ids of what the sweep found made for the run (`made`, `madeOver`),
    * as the org wrote them: what the run keeps beside it for the next sweep
@@ -2348,8 +2349,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   const stopped = (): boolean => input.signal?.aborted === true;
   /** The removal's sizes and smaller calls once a part is handed them; the sweep's own before. */
   let splitting = limitSplitting();
-  const wouldTake = new Set<string>();
-  const automationMade = new Set<string>();
+  /** Of what it takes, by id, what a record of the run hangs from. */
+  const overRunRecords = new Set<string>();
+  const wouldTake = Object.assign(new Set<string>(), { overRunRecords });
+  const automationMade = Object.assign(new Set<string>(), { overRunRecords });
   const made = new Set<string>();
   const late = new Set<string>();
   const gone = new Set<string>();
@@ -2726,9 +2729,15 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       }
       const left = sweepLeftOf(listing, options);
       if (left.length > 0) base = { ...base, left };
+      const created = new Set(input.created.flatMap(({ ids }) => ids.map(recordKey)));
+      const over = overTheRuns(findings.links ?? { candidates: [], pointers: [] }, (key) =>
+        created.has(key),
+      );
       for (const rows of taking.values()) {
         for (const row of rows) {
-          if (!keptAsChanged(row, findings) && !heldUnder.has(row.id)) wouldTake.add(row.id);
+          if (keptAsChanged(row, findings) || heldUnder.has(row.id)) continue;
+          wouldTake.add(row.id);
+          if (over.has(recordKey(row.id))) overRunRecords.add(row.id);
         }
       }
       state = 'asked';

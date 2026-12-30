@@ -625,6 +625,17 @@ export function removalOrg(conn: Connection, context: string, noting = true): Re
   });
 }
 
+/** The ids of what a granted sweep takes: see {@link RunRemovalOptions.automationMade}. */
+export interface SweptRecords extends ReadonlySet<string> {
+  /**
+   * Of those, the ones a record of the run hangs from, however far down, by
+   * lookups the org deletes along: read below when the record they hang from
+   * goes. Unread, the account of a run took the contact its flow made and,
+   * with it, the task of the run on that contact someone had changed since.
+   */
+  readonly overRunRecords?: ReadonlySet<string>;
+}
+
 /**
  * How a removal of a run's records goes.
  *
@@ -808,7 +819,7 @@ export interface RunRemovalOptions {
    * and goes along with it. Absent without a granted sweep: such a child
    * holds its parent as any record that stays.
    */
-  automationMade?: ReadonlySet<string>;
+  automationMade?: SweptRecords;
   /**
    * The user the run wrote as, by Salesforce id, as the run kept it
    * (`ForgeExecutionResult.runUserId`): what the target's automation made
@@ -2707,7 +2718,7 @@ export async function removeRunRecords(
         ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
         ...whoWrote,
         ...(changes ? { changes } : {}),
-        ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
+        ...sweptKeys(options.automationMade),
         ...(otherPartRecords ? { otherPartRecords, otherPartObjects, otherPartSpans } : {}),
       });
       const unlocked = await unlockedByTheRemoval(check, records, order, setOutToTake, {
@@ -2790,7 +2801,7 @@ export async function removeRunRecords(
     ...(options.alongToDraft ? { alongToDraft: options.alongToDraft } : {}),
     ...whoWrote,
     ...(changes ? { changes } : {}),
-    ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
+    ...sweptKeys(options.automationMade),
     ...(otherPartRecords ? { otherPartRecords, otherPartObjects, otherPartSpans } : {}),
   });
 
@@ -4970,6 +4981,8 @@ interface DependentsContext {
   changes?: ChangesWhileWriting;
   /** Keys of what a granted sweep found made for the run: see {@link RunRemovalOptions.automationMade}. */
   automationMade?: Pick<ReadonlySet<string>, 'has'>;
+  /** Of those, the ones a record of the run hangs from: see {@link SweptRecords.overRunRecords}. */
+  sweptOverRunRecords?: Pick<ReadonlySet<string>, 'has'>;
   /**
    * Keys of the records the run's other parts created, left in the org: see
    * {@link RunRemovalOptions.otherParts}. One under a record of this part is
@@ -5034,6 +5047,17 @@ function keysAsAsked(ids: ReadonlySet<string>): Pick<ReadonlySet<string>, 'has'>
       }
       return keys.has(key);
     },
+  };
+}
+
+/** What a removal is told of the records a granted sweep takes: see {@link RunRemovalOptions.automationMade}. */
+function sweptKeys(
+  swept: SweptRecords | undefined,
+): Pick<DependentsContext, 'automationMade' | 'sweptOverRunRecords'> {
+  if (!swept) return {};
+  return {
+    automationMade: keysAsAsked(swept),
+    ...(swept.overRunRecords ? { sweptOverRunRecords: keysAsAsked(swept.overRunRecords) } : {}),
   };
 }
 
@@ -6001,8 +6025,12 @@ class DependentsCheck {
           // duplicate rule's report on it (`PLATFORM_ADDED`) —, and a person
           // account's own contact, are that record's own: read below as the
           // rest, never named as what came along with it. Named, a removal
-          // said a contact came along with every person account it took.
-          const half = this.addedByPlatform(row, child) || own;
+          // said a contact came along with every person account it took. What a
+          // sweep takes, it counts itself.
+          const half =
+            this.addedByPlatform(row, child) ||
+            own ||
+            this.context.automationMade?.has(recordKey(row.Id)) === true;
           const came =
             !half &&
             !asked.onlyIncluded &&
@@ -6103,19 +6131,20 @@ class DependentsCheck {
    * Whether a record that goes along with one about to be deleted has what
    * hangs from it still to read: not the run's, nor another part's, whose
    * own removal reads them; nor what a granted sweep takes, which the sweep
-   * read below before it took it; nor what the removal is told goes with
+   * read below before it took it, unless a record of the run hangs from it,
+   * which only the removal knows to stay; nor what the removal is told goes with
    * its parent, which goes as it is, unless it is asked to read below it
    * (`goesWithParentReadBelow`); nor any of it once what goes along was read
    * and accepted before (`alongAccepted`).
    */
   private goesAlongUnread(row: Record<string, unknown>, object: string, span: PartSpan): boolean {
     const key = recordKey(row.Id as string);
-    const { runRecords, otherPartRecords, automationMade } = this.context;
+    const { runRecords, otherPartRecords, automationMade, sweptOverRunRecords } = this.context;
     return (
       this.context.alongAccepted !== true &&
       !runRecords.has(key) &&
       otherPartRecords?.has(key) !== true &&
-      automationMade?.has(key) !== true &&
+      (automationMade?.has(key) !== true || sweptOverRunRecords?.has(key) === true) &&
       (this.context.goesWithParentReadBelow === true || !this.toldToGo(row, object, span))
     );
   }

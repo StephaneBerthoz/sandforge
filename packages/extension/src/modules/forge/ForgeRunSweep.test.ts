@@ -4030,6 +4030,95 @@ describe('what a sweep does of a record a record of the run hangs from', () => {
     expect(parts.result().status).toBe('partial');
   });
 
+  describe('and that hangs itself from another record of the run', () => {
+    const [RUN_ACCOUNT, MADE_CONTACT, RUN_TASK] = [id('001', 6), id('003', 6), id('00T', 60)];
+
+    /** An account of the run, the contact a flow made under it, and a task of the run on that contact. */
+    async function removedWith(task: Partial<Row> = {}, { previewed = false } = {}) {
+      const org = tiedOrg();
+      org.add('Account', recWith(RUN_ACCOUNT, 'Of the run', RUN_USER, at(0), {}));
+      org.add(
+        'Contact',
+        recWith(MADE_CONTACT, 'Made', RUN_USER, at(1), { AccountId: RUN_ACCOUNT }),
+      );
+      org.add('Task', recWith(RUN_TASK, 'Call', RUN_USER, at(2), { WhoId: MADE_CONTACT, ...task }));
+      const parts = sweepParts(
+        org,
+        tiedInput(
+          {},
+          {
+            automation: { creates: ['Contact'] },
+            created: [
+              { objectApiName: 'Account', ids: [RUN_ACCOUNT] },
+              { objectApiName: 'Task', ids: [RUN_TASK] },
+            ],
+          },
+        ),
+        NO_SPANS,
+      );
+      if (previewed) await parts.ask();
+      const outcome = await removeRunRecords(
+        org,
+        [
+          { objectApiName: 'Task', ids: [RUN_TASK] },
+          { objectApiName: 'Account', ids: [RUN_ACCOUNT] },
+        ],
+        {
+          runStartedAt: new Date(FIRST_WRITE),
+          runEndedAt: new Date(LAST_WRITE),
+          runUserId: RUN_USER,
+          includeChanged: false,
+          ...(previewed
+            ? { automationMade: parts.wouldTake, previewOnly: true, previewHeld: true }
+            : {
+                sweep: (splitting) => parts.first(splitting),
+                automationMade: parts.automationMade,
+                afterRemoval: (splitting) => parts.afterRemoval(splitting),
+              }),
+        },
+      );
+      return { org, outcome };
+    }
+
+    it('goes with that one, and with the record under it', async () => {
+      const { org, outcome } = await removedWith();
+
+      expect(outcome.objects).toMatchObject([{ deleted: 1 }, { deleted: 1 }]);
+      expect(org.ids('Account')).not.toContain(RUN_ACCOUNT);
+      expect(org.ids('Contact')).not.toContain(MADE_CONTACT);
+    });
+
+    it('stays with both when someone changed the record under it since', async () => {
+      const { org, outcome } = await removedWith({
+        LastModifiedDate: LONG_AFTER,
+        LastModifiedById: COLLEAGUE,
+      });
+
+      // The account went, and with it the contact and the task the removal said it kept.
+      expect(outcome.objects).toMatchObject([
+        { objectApiName: 'Task', keptChanged: 1 },
+        { objectApiName: 'Account', deleted: 0, keptDependents: 1 },
+      ]);
+      expect(org.ids('Task')).toContain(RUN_TASK);
+      expect(org.ids('Contact')).toContain(MADE_CONTACT);
+      expect(org.ids('Account')).toContain(RUN_ACCOUNT);
+    });
+
+    it('is foretold to stay with both, in a preview, or to go', async () => {
+      const kept = await removedWith(
+        { LastModifiedDate: LONG_AFTER, LastModifiedById: COLLEAGUE },
+        { previewed: true },
+      );
+      const goes = await removedWith({}, { previewed: true });
+
+      expect([...(kept.outcome.previewKept ?? [])].sort()).toEqual(
+        [RUN_ACCOUNT, RUN_TASK].map((recordId) => recordId.slice(0, 15)).sort(),
+      );
+      expect([...(goes.outcome.previewKept ?? [])]).toEqual([]);
+      expect(kept.org.deletes).toEqual([]);
+    });
+  });
+
   it('keeps it when the run’s records are left where they are, and foretells so', async () => {
     const org = withHousehold();
     const parts = sweepParts(org, householdInput, NO_SPANS);
