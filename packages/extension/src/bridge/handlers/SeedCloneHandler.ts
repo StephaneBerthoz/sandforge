@@ -3243,7 +3243,10 @@ export class SeedCloneHandler implements DomainHandler {
         });
       }
       // What it created before it failed stays removable, the clone ended failed.
-      await this.endKept(kept, operationId, { status: 'failure', cancelled: false });
+      const keptAll = await this.endKept(kept, operationId, {
+        status: 'failure',
+        cancelled: false,
+      });
       // Single failure emission: `operation:failed` only (same convention as
       // seed:execute / sync:execute — the webview consumes that channel).
       const message =
@@ -3260,6 +3263,8 @@ export class SeedCloneHandler implements DomainHandler {
             : CLONE_FAILURE_CODES.failed,
           ...connectionToldOf(err),
           ...(settled ? { checkpoint: settled } : {}),
+          // What it had written by then, and its deletion, under the error.
+          ...(keptAll && created > 0 ? { runId: operationId } : {}),
         },
       });
       // Nothing when the clone was stopped before it was listed.

@@ -35,7 +35,9 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 /* What a removal would take is asked of the extension on its own: covered elsewhere. */
-vi.mock('./SeedRunRemoval', () => ({ SeedRunRemoval: () => null }));
+vi.mock('./SeedRunRemoval', () => ({
+  SeedRunRemoval: ({ runId }: { runId: string }) => <span data-testid="removal-of">{runId}</span>,
+}));
 
 /** The messages the flow posted, unwrapped from their envelope. */
 function posted(type: string): Array<{ type: string; payload: Record<string, unknown> }> {
@@ -138,6 +140,7 @@ const baseQuickSeed: QuickSeedState = {
   keepContactPoints: false,
   contactPointsReplaced: [],
   stoppedCheckpoint: undefined,
+  stoppedRunId: undefined,
   canSetUpAgain: false,
   isRunning: false,
   executionResult: undefined,
@@ -246,6 +249,14 @@ describe('QuickSeedFlow', () => {
       expect(screen.getByTestId('quick-seed-error-checkpoint-deleted').textContent).toBe(
         'The checkpoint taken before the run was deleted: the run wrote nothing.',
       );
+    });
+
+    it('offers the deletion of what a run an error ended had created by then', () => {
+      const { rerender } = render(<QuickSeedFlow quickSeed={stopped} orgs={mockOrgs} />);
+      expect(screen.queryByTestId('removal-of')).toBeNull();
+
+      rerender(<QuickSeedFlow quickSeed={{ ...stopped, stoppedRunId: 'run-1' }} orgs={mockOrgs} />);
+      expect(screen.getByTestId('removal-of').textContent).toBe('run-1');
     });
   });
 

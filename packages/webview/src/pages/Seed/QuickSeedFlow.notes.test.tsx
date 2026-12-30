@@ -93,6 +93,7 @@ const RESULTS: QuickSeedState = {
   keepContactPoints: false,
   contactPointsReplaced: [],
   stoppedCheckpoint: undefined,
+  stoppedRunId: undefined,
   canSetUpAgain: false,
   isRunning: false,
   executionResult: RESULT,

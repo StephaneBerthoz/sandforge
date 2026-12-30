@@ -295,6 +295,7 @@ vi.mock('./useQuickSeed', async (importOriginal) => {
             keepContactPoints: false,
             contactPointsReplaced: [],
             stoppedCheckpoint: undefined,
+            stoppedRunId: undefined,
             canSetUpAgain: false,
             isRunning: false,
             executionResult: undefined,

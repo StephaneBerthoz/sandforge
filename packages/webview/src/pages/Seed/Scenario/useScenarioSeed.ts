@@ -13,6 +13,7 @@ import { actStarted } from '../../../hooks/useOutcomeFocus';
 import { RUN_OUTLIVED_WAIT } from '../../../hooks/useMessageResponse';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
+import { useStoppedSeedRun } from '../useStoppedSeedRun';
 import { useSendMessage } from '../../../hooks/useMessageBus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { buildMessage } from '../../../bridge/messageHelpers';
@@ -69,6 +70,8 @@ export interface ScenarioSeedState {
   setCheckpointFirst: (first: boolean) => void;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** The last run, when an error ended it once it had created records: they are deleted by it. */
+  stoppedRunId: string | undefined;
   /**
    * Whether the last run stopped on its error and can be set up again: not
    * while it may still be writing, past the wait for its answer.
@@ -179,6 +182,7 @@ export function useScenarioSeed(picked: ScenarioPicked): ScenarioSeedState {
   });
   const isRunning = executeMutation.loading;
   const stoppedCheckpoint = useStoppedRunCheckpoint('seed:error', executeMutation.requestId);
+  const stoppedRunId = useStoppedSeedRun('seed:error', executeMutation.requestId);
 
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
@@ -286,6 +290,7 @@ export function useScenarioSeed(picked: ScenarioPicked): ScenarioSeedState {
     checkpointFirst,
     setCheckpointFirst,
     stoppedCheckpoint,
+    stoppedRunId,
     canSetUpAgain: error !== null && !isRunning && executeMutation.errorCode !== RUN_OUTLIVED_WAIT,
     execute,
     isRunning,

@@ -17,6 +17,7 @@ import { SeedSelectStep } from './SeedSelectStep';
 import { SeedConfigureStep } from './SeedConfigureStep';
 import { SeedExecuteStep } from './SeedExecuteStep';
 import { SeedResultsStep } from './SeedResultsStep';
+import { SeedRunRemoval } from './SeedRunRemoval';
 import { Step7Execute } from './Step7_Execute';
 import { useSeedWizardState, type SeedWizardStart } from './useSeedWizardState';
 import { PersonaGallery } from './Persona/PersonaGallery';
@@ -349,6 +350,11 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
               testId="seed-results-error-checkpoint"
             />
           )}
+          {/* What a run an error ended had created by then, and its deletion. */}
+          {state.currentStep === 3 &&
+            !state.isRunning &&
+            !state.executionResult &&
+            state.stoppedRunId !== undefined && <SeedRunRemoval runId={state.stoppedRunId} />}
           {state.currentStep === 3 && state.fitApplied && state.executionResult && (
             <SeedFitResultLine
               fitted={state.fitApplied}

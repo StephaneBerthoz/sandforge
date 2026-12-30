@@ -475,7 +475,7 @@ describe('CloneWizard', () => {
     }
 
     /** Deliver the `operation:failed` the extension posts for the run. */
-    function runFailed(): void {
+    function runFailed(runId?: string): void {
       act(() => {
         window.dispatchEvent(
           new MessageEvent('message', {
@@ -488,6 +488,7 @@ describe('CloneWizard', () => {
                 error: 'STORAGE_LIMIT_EXCEEDED: storage limit exceeded',
                 retryable: false,
                 code: 'CLONE_FAILED',
+                ...(runId !== undefined ? { runId } : {}),
               },
             },
           }),
@@ -705,6 +706,19 @@ describe('CloneWizard', () => {
         takeCheckpoint: true,
         targetOrgId: 'org-1',
       });
+    });
+
+    it('asks what a run an error ended had created by then, for its deletion, and nothing of one that wrote nothing', () => {
+      previewShown();
+      fireEvent.click(screen.getByTestId('clone-preview-execute'));
+      runFailed();
+      expect(posted('seed:removal:info')).toEqual([]);
+
+      fireEvent.click(screen.getByTestId('clone-preview-execute'));
+      runFailed('wv-clone-run');
+      expect(posted('seed:removal:info').map(({ payload }) => payload)).toEqual([
+        { runId: 'wv-clone-run' },
+      ]);
     });
 
     it('dismisses only the banner of a failed run: its preview stays, to run again', () => {

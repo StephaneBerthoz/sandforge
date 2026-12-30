@@ -246,6 +246,10 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
           testId="csv-error-checkpoint"
         />
       )}
+      {/* What an import an error ended had created by then, and its deletion. */}
+      {!running && !csv.executionResult && csv.stoppedRunId !== undefined && (
+        <SeedRunRemoval runId={csv.stoppedRunId} />
+      )}
 
       {/* Step content. Named after the step it shows, and focusable: the Seed
           page hands it the keyboard when the import opens, in place of the

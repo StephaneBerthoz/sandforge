@@ -357,6 +357,10 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               testId="quick-seed-error-checkpoint"
             />
           )}
+          {/* What a run an error ended had created by then, and its deletion. */}
+          {!quickSeed.isRunning && quickSeed.stoppedRunId !== undefined && (
+            <SeedRunRemoval runId={quickSeed.stoppedRunId} />
+          )}
           {/* Stopped with no counts to offer: back to what the refusal says to
               change, Checkpoint first among it. The screen had no way out. */}
           {quickSeed.canSetUpAgain && !quickSeed.fitProposal && (

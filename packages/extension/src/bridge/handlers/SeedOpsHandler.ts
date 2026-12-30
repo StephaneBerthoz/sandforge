@@ -2715,6 +2715,9 @@ export class SeedOpsHandler implements DomainHandler {
     let taken: RunCheckpointTaken | undefined;
     /** Whether the seed sent a record to the org: its checkpoint is kept once it did. */
     let wrote = false;
+    /** The records it created, and the run they are deleted by, once an error ended it with all of them kept. */
+    let created = 0;
+    let removable: string | undefined;
     /** The id each case of a scenario was given, by its row key: what its tests are about. */
     const caseIds: Record<string, string> = {};
     const templateName = (payload.template as { name?: unknown }).name;
@@ -2810,6 +2813,7 @@ export class SeedOpsHandler implements DomainHandler {
         if (records.length > 0) wrote = true;
         const answer = await insertRecords(orgId, objectApiName, records, batchSize);
         kept?.note(objectApiName, answer.successIds);
+        created += answer.successIds.length;
         return answer;
       };
       /** Say a run's creations could not all be kept, and let the run end as it did. */
@@ -3003,6 +3007,9 @@ export class SeedOpsHandler implements DomainHandler {
         // What it inserted before it threw stays removable, the run ended failed.
         await kept
           ?.end({ status: 'failure', finishedAt: new Date().toISOString(), objectResults: [] })
+          .then(() => {
+            if (created > 0) removable = runId;
+          })
           .catch(keptFailed);
         this.runningRuns.delete(runId);
         throw err;
@@ -3230,7 +3237,12 @@ export class SeedOpsHandler implements DomainHandler {
       sendHandlerError(this.deps, 'seed:execute', 'seed:error', msg, err, {
         ...(muteRefused ? { code: muteRefused.code } : {}),
         retryable: true,
-        extraPayload: { ...offlineHint, ...(settled ? { checkpoint: settled } : {}) },
+        extraPayload: {
+          ...offlineHint,
+          ...(settled ? { checkpoint: settled } : {}),
+          // What it had written by then, and its deletion, under the error.
+          ...(removable !== undefined ? { runId: removable } : {}),
+        },
       });
       sendOperationFailed(this.deps, operationId, extractErrorMessage(failed), true, {
         extraPayload: offlineHint,

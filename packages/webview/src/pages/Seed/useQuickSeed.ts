@@ -11,6 +11,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { actStarted } from '../../hooks/useOutcomeFocus';
 import { RUN_OUTLIVED_WAIT } from '../../hooks/useMessageResponse';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
+import { useStoppedSeedRun } from './useStoppedSeedRun';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { useSendMessage } from '../../hooks/useMessageBus';
@@ -77,6 +78,8 @@ export interface QuickSeedState {
   contactPointsReplaced: readonly string[];
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** The last run, when an error ended it once it had created records: they are deleted by it. */
+  stoppedRunId: string | undefined;
   /**
    * Whether the last run stopped on its error and can be set up again: not
    * while it may still be writing, past the wait for its answer.
@@ -198,6 +201,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
 
   const isRunning = executeMutation.loading;
   const stoppedCheckpoint = useStoppedRunCheckpoint('seed:error', executeMutation.requestId);
+  const stoppedRunId = useStoppedSeedRun('seed:error', executeMutation.requestId);
 
   /* Track elapsed time while running */
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -481,6 +485,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
     keepContactPoints,
     contactPointsReplaced,
     stoppedCheckpoint,
+    stoppedRunId,
     canSetUpAgain: error !== null && !isRunning && executeMutation.errorCode !== RUN_OUTLIVED_WAIT,
     isRunning,
     executionResult,

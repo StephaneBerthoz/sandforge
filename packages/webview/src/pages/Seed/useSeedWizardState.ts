@@ -121,6 +121,8 @@ export interface SeedWizardState {
   setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: SeedExecutionState['stoppedCheckpoint'];
+  /** The last run, when an error ended it once it had created records: they are deleted by it. */
+  stoppedRunId: SeedExecutionState['stoppedRunId'];
   /** Why the last run stopped with no result, once it did. */
   executionError: string | undefined;
   handleExecute: () => void;

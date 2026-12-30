@@ -15,6 +15,7 @@ import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { useElapsedSince } from '../../hooks/useElapsedSince';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
+import { useStoppedSeedRun } from './useStoppedSeedRun';
 import type { ObjectFieldConfig } from './Step3_ConfigureFields';
 import type { ObjectProgress } from './Step7_Execute';
 import type { CheckedRelation } from './seedRelationDrafts';
@@ -57,6 +58,8 @@ export interface SeedExecutionState {
   setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** The last run, when an error ended it once it had created records: they are deleted by it. */
+  stoppedRunId: string | undefined;
   /** Trigger seed execution with the current configuration. */
   handleExecute: () => void;
   /** Per-object progress entries derived from selected objects and volumes. */
@@ -158,6 +161,7 @@ export function useSeedExecution(
 
   const isRunning = executeSeedMutation.loading;
   const stoppedCheckpoint = useStoppedRunCheckpoint('seed:error', executeSeedMutation.requestId);
+  const stoppedRunId = useStoppedSeedRun('seed:error', executeSeedMutation.requestId);
 
   /* Navigate to results step on completion */
   useEffect(() => {
@@ -451,6 +455,7 @@ export function useSeedExecution(
     keepContactPoints,
     setKeepContactPoints,
     stoppedCheckpoint,
+    stoppedRunId,
     handleExecute,
     objectProgress,
     overallPercent: progress?.percentage ?? 0,

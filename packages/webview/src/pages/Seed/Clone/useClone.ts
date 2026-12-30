@@ -17,6 +17,7 @@ import { objectAdminText } from '../../../utils/objectAdminText';
 import { endedSessionWords } from '../../../utils/connectionWords';
 import { panelRefusalWords, runCheckpointOf } from '../../../utils/runCheckpoint';
 import { storageCountedWords } from '../../../utils/storageCounted';
+import { runIdOf } from '../useStoppedSeedRun';
 
 /** Clone wizard step identifiers. */
 export type CloneStep = 'source' | 'objects' | 'preview' | 'execute';
@@ -222,6 +223,8 @@ export interface UseCloneReturn {
   resultTargetOrgId: string | undefined;
   /** What became of the checkpoint the last run took first, when its failure says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** The last clone, when an error ended it once it had created records: they are deleted by it. */
+  stoppedRunId: string | undefined;
   /** Current wizard step. */
   step: CloneStep;
   /** Whether source objects are loading. */
@@ -305,6 +308,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   const [keepContactPoints, setKeepContactPoints] = useState(false);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
   const [stoppedCheckpoint, setStoppedCheckpoint] = useState<RunCheckpointInfo | undefined>();
+  const [stoppedRunId, setStoppedRunId] = useState<string | undefined>();
   /*
    * The objects a preview's refusal named as ones the target does not show,
    * with the org and the words the banner says them in: what is copied for
@@ -395,6 +399,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     executeMutation.reset();
     setExecutionStatus('error');
     setStoppedCheckpoint(runCheckpointOf(failed.checkpoint));
+    setStoppedRunId(runIdOf(failed));
     const code = typeof failed.code === 'string' ? failed.code : '';
     // What the error catalogue words, a checkpoint refused by what refused it.
     const worded = panelRefusalWords(code, failed, (key, options) => t(key, options));
@@ -560,6 +565,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
       setPreviewedFor(null);
       setExecutionResult(null);
       setStoppedCheckpoint(undefined);
+      setStoppedRunId(undefined);
       setExecutionStatus('idle');
       setError(null);
       previewMutation.reset();
@@ -641,6 +647,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     // A new preview is a new clone: the last run's result is not its own.
     setExecutionResult(null);
     setStoppedCheckpoint(undefined);
+    setStoppedRunId(undefined);
     executeMutation.reset();
     setPreviewResult(null);
     setExecutionStatus('previewing');
@@ -679,6 +686,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     actStarted();
     setExecutionResult(null);
     setStoppedCheckpoint(undefined);
+    setStoppedRunId(undefined);
     setExecutionStatus('executing');
     setError(null);
     setStep('execute');
@@ -728,6 +736,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     setKeepContactPoints(false);
     setCheckpointFirst(false);
     setStoppedCheckpoint(undefined);
+    setStoppedRunId(undefined);
     describeMutation.reset();
     previewMutation.reset();
     executeMutation.reset();
@@ -743,6 +752,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     executionResult,
     resultTargetOrgId: executionResult || stoppedCheckpoint ? previewedFor?.targetOrgId : undefined,
     stoppedCheckpoint,
+    stoppedRunId,
     step,
     loadingSource: describeMutation.loading,
     sourceError: describeMutation.error,

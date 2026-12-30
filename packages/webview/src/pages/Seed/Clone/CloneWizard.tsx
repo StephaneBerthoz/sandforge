@@ -15,6 +15,7 @@ import { AwaitedRead } from '../../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { AdminCopy } from '../../../components/ui/AdminCopy';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { SeedRunRemoval } from '../SeedRunRemoval';
 import { CloneSourcePicker } from './CloneSourcePicker';
 import { CloneObjectSelector } from './CloneObjectSelector';
 import { ClonePreviewPanel } from './ClonePreviewPanel';
@@ -248,6 +249,10 @@ export const CloneWizard: React.FC<CloneWizardProps> = ({
           compact
           testId="clone-error-checkpoint"
         />
+      )}
+      {/* What a clone an error ended had created by then, and its deletion. */}
+      {!running && clone.stoppedRunId !== undefined && (
+        <SeedRunRemoval runId={clone.stoppedRunId} />
       )}
 
       <Wizard

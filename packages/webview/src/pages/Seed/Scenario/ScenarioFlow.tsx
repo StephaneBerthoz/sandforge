@@ -375,6 +375,10 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                 compact
                 testId="scenario-error-checkpoint"
               />
+              {/* What a run an error ended had created by then, and its deletion. */}
+              {scenario.stoppedRunId !== undefined && (
+                <SeedRunRemoval runId={scenario.stoppedRunId} />
+              )}
               <div className="flex gap-2">
                 {/* Back to what the refusal says to change, its boxes as they were. */}
                 {scenario.canSetUpAgain && (

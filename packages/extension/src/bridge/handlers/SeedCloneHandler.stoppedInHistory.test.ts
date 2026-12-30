@@ -57,7 +57,18 @@ const SOURCE: Readonly<Record<string, Array<Record<string, unknown>>>> = {
     Name: `Doe ${n}`,
     AccountId: `001${String(n > 2 ? 2 : 1).padStart(12, '0')}SRC`,
   })),
+  Event: [{ Id: '00U000000000001SRC', Subject: 'Visit', WhoId: '003000000000001SRC' }],
+  EventRelation: [
+    {
+      Id: '0RE000000000001SRC',
+      EventId: '00U000000000001SRC',
+      RelationId: '003000000000002SRC',
+      IsWhat: false,
+    },
+  ],
 };
+/** The ids the target gives the records of each object, by key prefix. */
+const PREFIXES: Readonly<Record<string, string>> = { Account: '001', Contact: '003', Event: '00U' };
 vi.mock('../../modules/seed/CloneRecordFetcher.js', () => ({
   CloneRecordFetcher: vi.fn().mockImplementation(function () {
     return {
@@ -77,8 +88,10 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 const OPERATION_ID = 'msg-seed:clone:execute';
 const PER_CALL = 2;
 const USER = '005000000000001AAA';
+/** The fields the clone may write. */
+const WRITTEN = ['Name', 'AccountId', 'Subject', 'WhoId', 'EventId', 'RelationId'];
 const NO_AUTOMATION: ForgeTargetAutomation = {
-  objectsRead: ['Account', 'Contact'],
+  objectsRead: ['Account', 'Contact', 'Event', 'EventRelation'],
   objects: [],
   unread: [],
   conditionsNotRead: 0,
@@ -94,8 +107,9 @@ describe('a clone from another org its own file stopped', () => {
   let storage: string;
   let deps: HandlerDeps;
   let org: TiedTargetOrg;
-  /** Whether the disk takes no more lines. */
+  /** Whether the disk takes no more lines, and whether it fills up as the contacts go. */
   let full: boolean;
+  let fillsUp: boolean;
 
   const posted = (type: string) =>
     vi
@@ -142,8 +156,8 @@ describe('a clone from another org its own file stopped', () => {
           ...described,
           fields: described.fields.map((field) => ({
             ...field,
-            createable: ['Name', 'AccountId'].includes(field.name),
-            updateable: ['Name', 'AccountId'].includes(field.name),
+            createable: WRITTEN.includes(field.name),
+            updateable: WRITTEN.includes(field.name),
             nillable: true,
           })),
         };
@@ -152,10 +166,10 @@ describe('a clone from another org its own file stopped', () => {
         ...org.conn.sobject(name),
         create: async (rows: Array<Record<string, unknown>>) => {
           // The disk fills up once the first call of contacts is out.
-          if (name === 'Contact') full = true;
+          if (name === 'Contact') full = fillsUp;
           const at = new Date().toISOString();
           return rows.map((row) => {
-            const Id = `${name === 'Account' ? '001' : '003'}${String(++made).padStart(12, '0')}AAA`;
+            const Id = `${PREFIXES[name]}${String(++made).padStart(12, '0')}AAA`;
             org.add(name, {
               ...row,
               Id,
@@ -177,6 +191,7 @@ describe('a clone from another org its own file stopped', () => {
     // The org's clock is this machine's; the removal comes an hour later.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-20T10:00:00.000Z') });
     full = false;
+    fillsUp = true;
     storage = mkdtempSync(join(tmpdir(), 'sandforge-clone-stopped-'));
     org = tiedTargetOrg(USER);
     org.shape('Account', { children: [{ childSObject: 'Contact', field: 'AccountId' }] });
@@ -263,5 +278,67 @@ describe('a clone from another org its own file stopped', () => {
     });
     expect(org.ids('Contact')).toEqual([]);
     expect(org.ids('Account')).toEqual([]);
+  });
+
+  it('names its run on the error of one a read ended once it had written, and that run can be deleted', async () => {
+    fillsUp = false;
+    org.shape('Event', { references: { WhoId: ['Contact'] }, fields: ['Id', 'Subject'] });
+    org.shape('EventRelation', {
+      references: { EventId: ['Event'], RelationId: ['Contact'] },
+      fields: ['Id', 'IsWhat'],
+    });
+    // The relations the target holds of the clone's event pass the bound of a
+    // read, which stops there: the clone sends none of its own, and ends.
+    const page = {
+      records: Array.from({ length: 2_000 }, (_, n) => ({
+        Id: `0RE${String(n).padStart(12, '0')}AAA`,
+        EventId: '00U000000000007AAA',
+        RelationId: '003000000000003AAA',
+      })),
+      done: false,
+      nextRecordsUrl: '/more',
+      totalSize: 60_000,
+    };
+    const conn = target();
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...conn,
+      query: (soql: string) =>
+        /FROM EventRelation/.test(soql) ? Promise.resolve(page) : conn.query(soql),
+      queryMore: async () => page,
+    } as never);
+    const clone = new SeedCloneHandler(deps);
+    clone.setTargetAutomation({ read: async () => NO_AUTOMATION });
+    clone.setRunCreations(nodeSeedRunCreations(storage));
+    const payload = {
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+      objects: ['Account', 'Contact', 'Event', 'EventRelation'].map((objectApiName) => ({
+        objectApiName,
+      })),
+      previewId: 'msg-seed:clone:preview',
+    };
+    await clone.handle(buildMsg('seed:clone:preview', payload));
+    await clone.handle(buildMsg('seed:clone:execute', payload));
+
+    expect(posted('seed:clone:execute:response')).toEqual([]);
+    const [failure] = posted('operation:failed');
+    expect(failure).toMatchObject({
+      error: expect.stringMatching(/^READ_CUT_SHORT: The read of EventRelation/),
+      code: 'CLONE_FAILED',
+      runId: OPERATION_ID,
+    });
+
+    const history = new SeedRemovalHandler(deps);
+    history.setRunCreations(nodeSeedRunCreations(storage));
+    history.setTargetAutomation({ read: async () => NO_AUTOMATION });
+    await history.handle(buildMsg('seed:removal:info', { runId: OPERATION_ID }));
+    expect(posted('seed:removal:info:response')[0]?.info).toMatchObject({
+      runId: OPERATION_ID,
+      left: expect.arrayContaining([
+        { objectApiName: 'Account', count: 2 },
+        { objectApiName: 'Contact', count: 4 },
+        { objectApiName: 'Event', count: 1 },
+      ]),
+    });
   });
 });

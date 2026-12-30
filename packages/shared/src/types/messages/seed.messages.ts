@@ -194,6 +194,12 @@ export interface SeedErrorResponse extends BaseMessage {
     checkpointRefusal?: string;
     /** What became of the checkpoint the run took first, when it took one before it stopped. */
     checkpoint?: RunCheckpointInfo;
+    /**
+     * The run, once it had created records before the error ended it: what it
+     * created is read, and deleted, by this id (`seed:removal:info`). Absent
+     * for a run that created nothing, or that could not keep all it created.
+     */
+    runId?: string;
   };
 }
 
@@ -625,6 +631,12 @@ export interface SeedCsvErrorResponse extends BaseMessage {
     checkpointRefusal?: string;
     /** What became of the checkpoint the import took first, when it took one before it stopped. */
     checkpoint?: RunCheckpointInfo;
+    /**
+     * The import, once it had created records before the error ended it: what it
+     * created is read, and deleted, by this id (`seed:removal:info`). Absent
+     * for one that created nothing, or that could not keep all it created.
+     */
+    runId?: string;
   };
 }
 

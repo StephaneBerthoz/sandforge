@@ -15,6 +15,7 @@ import { CSV_IMPORT_MAX_COLUMNS, CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { actStarted } from '../../../hooks/useOutcomeFocus';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
+import { useStoppedSeedRun } from '../useStoppedSeedRun';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { formatNumber } from '../../../utils/formatters';
 import { decodeCsv, parseCsv } from './csvFile';
@@ -123,6 +124,8 @@ export interface CsvImportState {
   setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last import took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** The last import, when an error ended it once it had created records: they are deleted by it. */
+  stoppedRunId: string | undefined;
   /**
    * Why none of the file chosen last was kept, or null: kept apart from
    * {@link error}, as only another file clears it. Choosing the object
@@ -350,6 +353,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     runOutlivesWait: true,
   });
   const stoppedCheckpoint = useStoppedRunCheckpoint('seed:csv:error', executeMutation.requestId);
+  const stoppedRunId = useStoppedSeedRun('seed:csv:error', executeMutation.requestId);
 
   const handleFileSelected = useCallback(
     (selectedFile: File) => {
@@ -608,6 +612,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     keepContactPoints,
     setKeepContactPoints,
     stoppedCheckpoint,
+    stoppedRunId,
     fileRefusal,
     error,
     step,

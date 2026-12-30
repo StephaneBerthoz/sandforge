@@ -43,7 +43,12 @@ function sent(type: string): Posted[] {
 }
 
 /** The extension's answer to a request of this type, the last one unless said. */
-async function answer(type: string, payload: unknown, at = -1): Promise<void> {
+async function answer(
+  type: string,
+  payload: unknown,
+  at = -1,
+  as = `${type}:response`,
+): Promise<void> {
   const last = sent(type).at(at);
   if (!last) throw new Error(`no ${type} was sent`);
   await act(async () => {
@@ -51,7 +56,7 @@ async function answer(type: string, payload: unknown, at = -1): Promise<void> {
       new MessageEvent('message', {
         data: {
           id: `answer-${last.id}`,
-          type: `${type}:response`,
+          type: as,
           correlationId: last.id,
           timestamp: 1,
           payload,
@@ -207,6 +212,48 @@ describe('SeedGenerateFlow, one run after another', () => {
     await answer('seed:execute', runResult(7));
     expect((await screen.findByTestId('seed-step-content')).textContent).toContain('7');
     expect(screen.getByTestId('btn-seed-again')).toBeDefined();
+  });
+
+  it('shows under the error of a run that failed once it had written what it created, until the next run', async () => {
+    render(
+      <SeedGenerateFlow
+        active
+        onBack={vi.fn()}
+        start={{ orgId: 'org-1', objects: ['Account'], ownObjects: [] }}
+      />,
+    );
+    await next();
+    await waitFor(() => expect(sent('seed:describe-object')).toHaveLength(1));
+    await answer('seed:describe-object', ACCOUNT);
+    await next();
+    fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(1));
+    await answer(
+      'seed:execute',
+      { message: 'INVALID_SESSION_ID: Session expired', code: 'HANDLER_ERROR', runId: 'run-1' },
+      -1,
+      'seed:error',
+    );
+
+    await waitFor(() => expect(sent('seed:removal:info')).toHaveLength(1));
+    expect(sent('seed:removal:info')[0].payload).toEqual({ runId: 'run-1' });
+    await answer('seed:removal:info', {
+      info: {
+        runId: 'run-1',
+        targetOrgId: 'org-1',
+        startedAt: '2026-10-21T10:00:00.000Z',
+        endedAt: '2026-10-21T10:01:00.000Z',
+        created: 60,
+        left: [{ objectApiName: 'Account', count: 60 }],
+      },
+    });
+    expect(screen.getByTestId('seed-removal-created').textContent).toBe(
+      '60 records created in deva',
+    );
+
+    fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(2));
+    expect(screen.queryByTestId('seed-removal-created')).toBeNull();
   });
 
   it('starts a second run when the steps are gone back to from the results', async () => {

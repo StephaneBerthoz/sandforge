@@ -1282,6 +1282,20 @@ describe('useClone', () => {
     expect(result.current.stoppedCheckpoint).toBeUndefined();
   });
 
+  it('names the run of a clone an error ended once it had written, until another run starts', () => {
+    const { result } = running();
+
+    operationFailed('wv-clone-run', 'READ_CUT_SHORT: The read stopped.', 'CLONE_FAILED', {
+      runId: 'wv-clone-run',
+    });
+    expect(result.current.stoppedRunId).toBe('wv-clone-run');
+
+    act(() => {
+      result.current.handleExecute();
+    });
+    expect(result.current.stoppedRunId).toBeUndefined();
+  });
+
   it('shows the declined production confirmation in French, not the English the host logged', async () => {
     // The host keeps writing the failure in English for the output channel and
     // the fix-suggestion table; the wizard showed that same English sentence to

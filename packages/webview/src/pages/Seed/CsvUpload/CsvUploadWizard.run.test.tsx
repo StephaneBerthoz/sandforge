@@ -63,6 +63,21 @@ function executeStep(over: Partial<CsvImportState>): Partial<CsvImportState> {
   };
 }
 
+/** What the extension kept of an import of two accounts. */
+const KEPT_IMPORT = {
+  'seed:removal:info': {
+    info: {
+      runId: 'req-csv-7',
+      origin: 'csv',
+      targetOrgId: 'org-1',
+      startedAt: '2026-10-21T10:00:00.000Z',
+      endedAt: '2026-10-21T10:01:00.000Z',
+      created: 2,
+      left: [{ objectApiName: 'Account', count: 2 }],
+    },
+  },
+};
+
 describe('CsvUploadWizard, once the import is asked to run', () => {
   beforeEach(() => {
     mockAbortMutate.mockClear();
@@ -235,20 +250,25 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
     );
   });
 
+  it('shows under the error of an import that failed once it had written what it created, and its removal', () => {
+    queried = KEPT_IMPORT;
+    csvState = executeStep({
+      executionStatus: 'error',
+      error: 'INVALID_SESSION_ID: Session expired or invalid',
+      stoppedRunId: 'req-csv-7',
+    });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('csv-error').textContent).toContain('INVALID_SESSION_ID');
+    expect(asked).toContainEqual({ type: 'seed:removal:info', payload: { runId: 'req-csv-7' } });
+    expect(screen.getByTestId('seed-removal-created').textContent).toBe(
+      '2 records created in org-1',
+    );
+    expect(screen.getByTestId('seed-removal-remove')).toBeDefined();
+  });
+
   it('offers on its results the removal of what the import created, by the id it is kept under', () => {
-    queried = {
-      'seed:removal:info': {
-        info: {
-          runId: 'req-csv-7',
-          origin: 'csv',
-          targetOrgId: 'org-1',
-          startedAt: '2026-10-21T10:00:00.000Z',
-          endedAt: '2026-10-21T10:01:00.000Z',
-          created: 2,
-          left: [{ objectApiName: 'Account', count: 2 }],
-        },
-      },
-    };
+    queried = KEPT_IMPORT;
     csvState = executeStep({
       executionStatus: 'complete',
       executionResult: { insertedCount: 2, failedCount: 0, errors: [], runId: 'req-csv-7' },

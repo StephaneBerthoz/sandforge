@@ -700,6 +700,39 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     ).toBe(true);
   });
 
+  it('shows under the error of a run that failed once it had written what it created, and its removal', () => {
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    fireEvent.click(screen.getByTestId('btn-scenario-start'));
+    answer('seed:scenario:execute', 'seed:error', {
+      message: 'INVALID_SESSION_ID: Session expired or invalid',
+      code: 'HANDLER_ERROR',
+      runId: 'run-1',
+    });
+
+    expect(screen.getByTestId('scenario-error').textContent).toContain('INVALID_SESSION_ID');
+    expect(sent('seed:removal:info').map(({ payload }) => payload)).toEqual([{ runId: 'run-1' }]);
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: {
+        runId: 'run-1',
+        targetOrgId: 'org-gone',
+        startedAt: '2026-10-21T10:00:00.000Z',
+        endedAt: '2026-10-21T10:01:00.000Z',
+        created: 2,
+        left: [{ objectApiName: 'Account', count: 2 }],
+      },
+    });
+    expect(screen.getByTestId('seed-removal-created').textContent).toContain('2 records created');
+    expect(screen.getByTestId('seed-removal-remove')).toBeDefined();
+  });
+
   it('says no test file can be written from a run that wrote no open case', () => {
     render(
       <ScenarioFlow

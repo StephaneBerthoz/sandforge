@@ -1137,7 +1137,10 @@ export class SeedCsvHandler implements DomainHandler {
         });
       }
       // What it created before it failed stays removable, the import ended failed.
-      await this.endKept(kept, operationId, { status: 'failure', cancelled: false });
+      const keptAll = await this.endKept(kept, operationId, {
+        status: 'failure',
+        cancelled: false,
+      });
       const failed =
         settled?.state === 'deleted'
           ? `${extractErrorMessage(err)} ${BEFORE_RUN_DELETED_WORDS}`
@@ -1150,7 +1153,11 @@ export class SeedCsvHandler implements DomainHandler {
       sendHandlerError(this.deps, 'seed:csv:execute', 'seed:csv:error', msg, err, {
         code: guardRefusalCode(err),
         retryable: true,
-        ...(settled ? { extraPayload: { checkpoint: settled } } : {}),
+        extraPayload: {
+          ...(settled ? { checkpoint: settled } : {}),
+          // What it had written by then, and its deletion, under the error.
+          ...(keptAll && created > 0 ? { runId: operationId } : {}),
+        },
       });
       sendOperationFailed(this.deps, operationId, failed, true, {
         context: failure,

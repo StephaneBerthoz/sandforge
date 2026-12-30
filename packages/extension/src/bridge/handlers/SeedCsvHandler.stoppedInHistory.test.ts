@@ -20,6 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BaseMessage, SeedRunRemovalInfo } from '@sandforge/shared';
+import { DEFAULT_ROBUSTNESS_CONFIG } from '@sandforge/shared';
 import { SeedCsvHandler } from './SeedCsvHandler.js';
 import { SeedRemovalHandler } from './SeedRemovalHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -29,6 +30,7 @@ import {
   SeedRunCreations,
   nodeSeedRunCreations,
 } from '../../modules/seed/SeedRunCreations.js';
+import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { limitTriggerOrg, type SentRow } from '../../test/limitTriggerOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -191,5 +193,104 @@ describe('a CSV import its own file stopped', () => {
       inFlight: { objectApiName: 'Account', rows: PER_CALL },
     });
     expect(runs[0].refusal).toBeUndefined();
+  });
+
+  describe('or its org ended, the session over once the first call is in', () => {
+    const ENDED = 'INVALID_SESSION_ID: Session expired or invalid';
+
+    /** Imports 180 rows into an org that takes the first call and refuses all that follow. */
+    const imported = async (): Promise<void> => {
+      const org = limitTriggerOrg({ above: 200 });
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...org.connection,
+        sobject: (name: string) => {
+          const object = org.connection.sobject(name);
+          return {
+            ...object,
+            create: async (rows: SentRow[]) => {
+              if (org.rest.length > 0) {
+                throw Object.assign(new Error(ENDED), { errorCode: 'INVALID_SESSION_ID' });
+              }
+              return object.create(rows);
+            },
+          };
+        },
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
+        limitInfo: undefined,
+      } as never);
+      const handler = new SeedCsvHandler({
+        ...deps,
+        // An org that refuses every call is not waited for.
+        robustness: {
+          ...DEFAULT_ROBUSTNESS_CONFIG,
+          retry: { ...DEFAULT_ROBUSTNESS_CONFIG.retry, maxRetries: 0 },
+        },
+      } as HandlerDeps);
+      handler.setTargetAutomation({
+        read: async (_orgId: string, objects: readonly string[]) => ({
+          objectsRead: [...objects],
+          objects: [],
+          unread: [],
+          conditionsNotRead: 0,
+          conditionsBound: 25,
+          requests: 1,
+        }),
+      });
+      handler.setRunCreations(nodeSeedRunCreations(storage));
+      await handler.handle(
+        buildMsg('seed:csv:execute', {
+          orgId: 'tgt-org',
+          objectApiName: 'Account',
+          records: Array.from({ length: 180 }, (_, i) => ({ name: `Acme ${i}` })),
+          columnMappings: [
+            {
+              csvHeader: 'name',
+              sfFieldApiName: 'Name',
+              sfFieldType: 'string',
+              sfFieldLength: 255,
+            },
+          ],
+        }),
+      );
+    };
+
+    /** What the removal card reads of the import. */
+    const removal = async (): Promise<unknown> => {
+      const history = new SeedRemovalHandler(deps);
+      history.setRunCreations(nodeSeedRunCreations(storage));
+      await history.handle(buildMsg('seed:removal:info', { runId: OPERATION_ID }));
+      return posted('seed:removal:info:response')[0]?.info;
+    };
+
+    it('ends on its counts and names the run that is deleted', async () => {
+      await imported();
+
+      expect(posted('seed:csv:execute:response')[0]).toMatchObject({
+        insertedCount: PER_CALL,
+        failedCount: 180 - PER_CALL,
+        errors: expect.arrayContaining([expect.stringContaining('INVALID_SESSION_ID')]),
+        runId: OPERATION_ID,
+      });
+      expect(await removal()).toMatchObject({
+        left: [{ objectApiName: 'Account', count: PER_CALL }],
+      });
+    });
+
+    it('names that run on its error when one ends it after the write', async () => {
+      const failing = vi.spyOn(BulkDataWriter.prototype, 'limitCost').mockImplementation(() => {
+        throw new Error(ENDED);
+      });
+      try {
+        await imported();
+      } finally {
+        failing.mockRestore();
+      }
+
+      expect(posted('seed:csv:execute:response')).toEqual([]);
+      expect(posted('seed:csv:error')[0]).toMatchObject({ message: ENDED, runId: OPERATION_ID });
+      expect(await removal()).toMatchObject({
+        left: [{ objectApiName: 'Account', count: PER_CALL }],
+      });
+    });
   });
 });
