@@ -173,6 +173,28 @@ export function fieldReadFor(
 }
 
 /**
+ * The target fields a write takes the value of from one of these source
+ * fields, and those of the same name: what goes without a value when the
+ * source gives none of them.
+ */
+export function fieldsFilledFrom(
+  mappings: readonly FieldMapping[],
+  sourceFields: readonly string[],
+): string[] {
+  const asked = new Set(sourceFields.map(nameKey));
+  const named = new Map(
+    [...mappings.map(({ targetField }) => targetField), ...sourceFields].map((name) => [
+      nameKey(name),
+      name,
+    ]),
+  );
+  return [...named.values()].filter((name) => {
+    const from = fieldReadFor(mappings, name);
+    return from !== undefined && asked.has(nameKey(from));
+  });
+}
+
+/**
  * The source field that holds what the source's texts may say of a target
  * field: the one its value is taken from or, where a constant or a formula
  * writes it, the source's own of the same name.

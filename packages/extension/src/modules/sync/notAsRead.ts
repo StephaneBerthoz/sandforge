@@ -23,6 +23,13 @@ export interface FieldsNotAsRead {
   /** The fields it wrote rows again without, the target having refused them. */
   without?: readonly string[];
   /**
+   * The fields it wrote no row with, filled from encrypted ones the source's
+   * user read masked. No verification compares them, nor says them refused:
+   * the next upsert on one is told that the copies hold nothing in it
+   * (`earlierKeys`).
+   */
+  readMasked?: readonly string[];
+  /**
    * The fields it left as the source holds them though they are personal, or
    * hold personal data, since a write finds records by them (`keysAsRead`):
    * what its verification says, a comparison finding them the same.

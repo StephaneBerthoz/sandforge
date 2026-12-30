@@ -11397,8 +11397,8 @@
       "action": "In History on the Sync page, delete the records of the run the message names under “Runs the history does not list”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window. When nothing the run created is left to date the call's window, or the user it wrote as cannot be told, no sweep can check it: the run's card names the command line that settles it at your word, which is the run's removal."
     },
     "syncKeyAnonymized": {
-      "explanation": "The sync was refused before it wrote anything: it finds the target's records by a field an earlier run anonymized, or whose emails or phone numbers it made unreachable. The copies that run made no longer hold the source's value there, so this run would find none of them and write each a second time.",
-      "action": "Match the object on a field no run changes, such as an External ID. Or delete the records of the run the message names, in History on the Sync page, or under Earlier sessions on the Real-Time tab for a session, then run this one again."
+      "explanation": "The sync was refused before it wrote anything: it finds the target's records by a field an earlier run anonymized or left out, or whose emails or phone numbers it made unreachable. The copies that run made do not hold the source's value there, so this run would find none of them and write each a second time.",
+      "action": "Match the object on a field no run changes or leaves out, such as an External ID. Or delete the records of the run the message names, in History on the Sync page, or under Earlier sessions on the Real-Time tab for a session, then run this one again."
     },
     "syncAlreadyRunning": {
       "explanation": "The sync was not started: another run of this configuration into this org has not ended — from the page, a schedule, a pipeline or another window — and both would create the same records. Nothing was written.",

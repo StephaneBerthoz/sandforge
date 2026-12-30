@@ -64,7 +64,7 @@ import type {
   SyncOwedLookup,
 } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
-import type { FieldMappingService } from './FieldMapping';
+import { fieldsFilledFrom, type FieldMappingService } from './FieldMapping.js';
 import type { TransformPipeline } from './TransformPipeline';
 import type { CoreServices } from '../../services.js';
 import type { PauseGate } from './PauseGate.js';
@@ -6408,6 +6408,14 @@ export class SyncOrchestrator {
     if (run.anonymizer) {
       const chosen = run.anonymizer.chosenOf(objectConfig.objectApiName);
       this.deps.creations?.notAsRead?.(objectConfig.objectApiName, chosen);
+    }
+    // And those read masked: an upsert on one, once they can be read, finds none of these copies.
+    const readMasked = fieldsFilledFrom(
+      objectConfig.fieldMappings,
+      prepared.encryptedLeftOut ?? [],
+    );
+    if (readMasked.length > 0) {
+      this.deps.creations?.notAsRead?.(objectConfig.objectApiName, { readMasked });
     }
     const keptAsRead = await this.keyKeptAsRead(config, objectConfig, run);
     const asCopied = async (result: SyncObjectResult): Promise<SyncObjectResult> =>

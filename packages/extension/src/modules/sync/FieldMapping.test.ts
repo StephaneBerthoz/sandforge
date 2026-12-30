@@ -3,6 +3,7 @@ import {
   FieldMappingService,
   fieldHeldFor,
   fieldReadFor,
+  fieldsFilledFrom,
   fieldsOfFormulaFor,
   valueReadFor,
 } from './FieldMapping';
@@ -413,6 +414,19 @@ describe('fieldReadFor', () => {
     expect(
       fieldReadFor([{ sourceField: 'x', targetField: 'LastName', type: 'constant' }], 'LastName'),
     ).toBeUndefined();
+  });
+});
+
+describe('fieldsFilledFrom', () => {
+  it('names the fields a source field fills, by a mapping or under its own name, whatever the case', () => {
+    const mappings: FieldMapping[] = [
+      { sourceField: 'Tax_Id__c', targetField: 'Tax_Ref__c', type: 'rename' },
+      { sourceField: 'none', targetField: 'Badge__c', type: 'constant' },
+    ];
+    expect(fieldsFilledFrom(mappings, ['tax_id__c'])).toEqual(['Tax_Ref__c', 'tax_id__c']);
+    expect(fieldsFilledFrom(mappings, ['Badge__c'])).toEqual([]);
+    expect(fieldsFilledFrom([], ['Tax_Id__c'])).toEqual(['Tax_Id__c']);
+    expect(fieldsFilledFrom(mappings, [])).toEqual([]);
   });
 });
 

@@ -117,11 +117,11 @@ export const SESSION_TEXTS = {
   noKeyField: '{object} has no field {field} in the target org.',
   severalFound: '{count} records of {object} in the target have {field} = {key}.',
   keyAnonymized:
-    'A Sync run or an earlier session copied this record and anonymized its {field}, or made the ' +
-    'email or phone number it holds unreachable, and the session finds the record by it: written, ' +
-    'the change would make a second {object} record. Match {object} by an external id no run ' +
-    'changes, or delete what that run or session created, in History on the Sync page or under ' +
-    'Earlier sessions below.',
+    'A Sync run or an earlier session copied this record and anonymized its {field}, left it out, ' +
+    'or made the email or phone number it holds unreachable, and the session finds the record by ' +
+    'it: written, the change would make a second {object} record. Match {object} by an external ' +
+    'id no run changes or leaves out, or delete what that run or session created, in History on ' +
+    'the Sync page or under Earlier sessions below.',
   madeSinceCopied:
     'No record in the target has this Id: it was made after the two orgs were copied. Match on an ' +
     'external id to copy records made since.',

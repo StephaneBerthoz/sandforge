@@ -341,6 +341,26 @@ describe('EarlierKeys, an upsert on an email or a phone number a run made unreac
     ).toBeUndefined();
   });
 
+  it('is refused still when a run left the field out of some records, that one or a later one', async () => {
+    const without = { Contact: { without: ['Email'] } };
+    const held = { Id: copy, ...ROW, Email: 'marie@acme.example.invalid' };
+    const later = plain({
+      runId: 'run-2',
+      startedAt: '2026-12-02T10:00:00.000Z',
+      keepContactPoints: true,
+      notAsRead: without,
+    });
+    for (const runs of [[plain({ notAsRead: without })], [later, plain()]]) {
+      const said = await keysOf(runs, [held]).keys.refusalOf(
+        contact(),
+        [ROW],
+        [{ ...ROW, Id: person }],
+        async () => CONTACT,
+      );
+      expect(said).toContain('made unreachable (run-1.ndjson) no longer holds');
+    }
+  });
+
   it('is not, where the copy holds an address of its own: the run left it, or it changed since', async () => {
     expect(await refusal(plain(), {})).toBeUndefined();
     expect(await refusal(plain(), { Email: 'm.dupont@acme.com' })).toBeUndefined();
@@ -367,6 +387,55 @@ describe('EarlierKeys, an upsert on an email or a phone number a run made unreac
     // A target that does not describe the object refuses it by itself.
     const silent = async () => Promise.reject(new Error('NOT_FOUND'));
     expect(await keys.rewroteKeyOf(contact(), silent)).toBe(false);
+  });
+});
+
+describe('EarlierKeys, an upsert on a field a run left out', () => {
+  const byExternalId = opportunity({ externalIdField: 'Ext_Id__c' });
+  const row = { Name: 'Contrat Marie Dupont', Ext_Id__c: 'K-1' };
+  /** A run whose records the target took once without their External ID. */
+  const without = (over: Partial<SyncRunKept> = {}): SyncRunKept =>
+    kept({ notAsRead: { Opportunity: { without: ['Ext_Id__c'] } }, ...over });
+  const copy = (Ext_Id__c: string | null) => [{ Id: COPY, Ext_Id__c }];
+
+  it('is refused while the copy holds nothing there, with the run and what to match on instead', async () => {
+    expect(await keysOf([without()], copy(null)).refusal(byExternalId, row)).toBe(
+      '1 Opportunity record an earlier run copied without that field (run-1.ndjson) does not hold ' +
+        "the source's value in Ext_Id__c: matched on it, it would be written a second time. Match " +
+        'Opportunity on a field no run leaves out, such as an External ID; or take back ' +
+        'run-1.ndjson, then run again.',
+    );
+  });
+
+  it('is not once the copy holds a value of its own, filled in the target since', async () => {
+    for (const value of ['K-1', 'K-9']) {
+      expect(await keysOf([without()], copy(value)).refusal(byExternalId, row)).toBeUndefined();
+    }
+  });
+
+  it('is refused still once a later run wrote the copy, the field still empty there', async () => {
+    const later = kept({
+      runId: 'run-2',
+      startedAt: '2026-12-02T10:00:00.000Z',
+      notAsRead: {},
+    });
+    expect(await keysOf([without(), later], copy(null)).refusal(byExternalId, row)).toContain(
+      'run-1.ndjson',
+    );
+  });
+
+  it('says both of a key a run left one field of and gave another a value of its own', async () => {
+    const both = opportunity({ externalIdField: undefined, matchKey: ['Name', 'Ext_Id__c'] });
+    const run = kept({
+      notAsRead: { Opportunity: { shortTexts: ['Name'], without: ['Ext_Id__c'] } },
+    });
+    const held = [{ Id: COPY, Name: 'Contrat Rosa Vega', Ext_Id__c: null }];
+    expect(await keysOf([run], held).refusal(both, row)).toContain(
+      '1 Opportunity record an earlier run copied with a field left out, anonymized or made ' +
+        "unreachable (run-1.ndjson) does not hold the source's value in Name, Ext_Id__c: matched " +
+        'on it, it would be written a second time. Match Opportunity on a field no run leaves out ' +
+        'or changes, such as an External ID;',
+    );
   });
 });
 

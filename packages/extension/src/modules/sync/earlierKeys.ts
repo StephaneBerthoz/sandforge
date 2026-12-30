@@ -7,7 +7,8 @@
  * the emails and phone numbers it does not match on unreachable all the same,
  * unless its configuration keeps them (`syncContactPoints`). Matched on such a
  * field afterwards, the next run finds none of the copies whose value changed,
- * and would write each a second time. Two answers:
+ * nor of those the target took once without the field, and would write each a
+ * second time. Two answers:
  *
  * - a text an earlier run of the same configuration that anonymized matched
  *   on is left as read still, so that the configuration may go back to it
@@ -55,7 +56,7 @@ import {
 
 /**
  * The code a run is refused with when an earlier one anonymized the key of an
- * upsert, or made the emails or phone numbers it holds unreachable.
+ * upsert, made the emails or phone numbers it holds unreachable, or left it out.
  */
 export const SYNC_KEY_ANONYMIZED = 'SYNC_KEY_ANONYMIZED';
 
@@ -70,16 +71,16 @@ export interface EarlierKeysReads {
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** How a run came to write a field with values of its own. */
-type Rewriting = 'anonymized' | 'unreachable';
+/** Why the copies a run made may not hold the source's value in a field. */
+type Rewriting = 'anonymized' | 'unreachable' | 'leftOut';
 
-/** A field of a key a run wrote with values of its own, as the target names it. */
+/** A field of a key a run wrote with values of its own, or left out, as the target names it. */
 interface RewrittenField extends MatchKeyField {
   how: Rewriting;
   run: SyncRunKept;
 }
 
-/** The copy of a source record, and the fields of the key runs wrote with values of their own. */
+/** The copy of a source record, and the fields of the key runs wrote otherwise than the source's. */
 export interface CopyRewritten {
   copy: string;
   /** Of a copy lost, those it no longer holds the source's value of. */
@@ -109,6 +110,12 @@ function endedOf(run: SyncRunKept): EarlierRunEnded {
 function rewrittenBy(run: SyncRunKept, objectApiName: string): ReadonlySet<string> {
   const { anonymized = [], shortTexts = [] } = run.notAsRead?.[objectApiName] ?? {};
   return new Set([...anonymized, ...shortTexts].map((name) => name.toLowerCase()));
+}
+
+/** The fields a run wrote rows of an object without, in lower case. */
+function leftOutBy(run: SyncRunKept, objectApiName: string): ReadonlySet<string> {
+  const { without = [], readMasked = [] } = run.notAsRead?.[objectApiName] ?? {};
+  return new Set([...without, ...readMasked].map((name) => name.toLowerCase()));
 }
 
 /**
@@ -153,13 +160,14 @@ function valueOf(row: Row, field: string): unknown {
 }
 
 /**
- * The fields of the key a copy holds with values of the runs' own, once a run
- * wrote it: those that run wrote so, and the emails and phone numbers an
- * earlier one made unreachable, which a run told to keep them may not have
- * written at all. What the copy holds tells whether they still are.
+ * The fields of the key a copy may not hold the source's value in, once a run
+ * wrote it: those that run rewrote or left out, those an earlier one left out,
+ * and the emails and phone numbers it made unreachable, which a run told to
+ * keep them may not have written at all. One this run left out is as the
+ * earlier one left it. What the copy holds tells whether they still are.
  *
  * @param before - The copy as the runs before this one left it.
- * @param ofRun - The fields this run wrote with values of its own.
+ * @param ofRun - The fields this run wrote with values of its own, or left out.
  */
 function writtenLast(
   before: CopyRewritten | undefined,
@@ -167,10 +175,13 @@ function writtenLast(
   ofRun: readonly RewrittenField[],
 ): readonly RewrittenField[] {
   if (!before || idKey(before.copy) !== idKey(copy)) return ofRun;
-  const left = before.fields.filter(
-    ({ name, how }) => how === 'unreachable' && !ofRun.some((field) => field.name === name),
-  );
-  return left.length > 0 ? [...ofRun, ...left] : ofRun;
+  const howNow = new Map(ofRun.map(({ name, how }) => [name, how]));
+  const left = before.fields.filter(({ name, how }) => {
+    const now = howNow.get(name);
+    return now === undefined ? how !== 'anonymized' : now === 'leftOut';
+  });
+  if (left.length === 0) return ofRun;
+  return [...ofRun.filter(({ name }) => !left.some((field) => field.name === name)), ...left];
 }
 
 /** Whether two rows hold the same value in a field, as the org compares it. */
@@ -180,21 +191,52 @@ function sameIn({ name, kind }: MatchKeyField, a: Row, b: Row): boolean {
   );
 }
 
-/**
- * What the earlier runs did of the records they copied, as a refusal says it,
- * and what the field to match on instead must be free of.
- */
-const REWRITTEN_WORDS: Readonly<Record<Rewriting | 'both', { copied: string; does: string }>> = {
-  anonymized: { copied: 'copied and anonymized', does: 'anonymizes' },
+/** What a refusal says the earlier runs did of the records they copied. */
+interface RewrittenWords {
+  copied: string;
+  /** Of a copy, how it stands to the source's value: "no longer holds", once written over. */
+  holds: { one: string; other: string };
+  /** What the field to match on instead must be free of. */
+  does: string;
+}
+
+const NO_LONGER_HOLDS = { one: 'no longer holds', other: 'no longer hold' };
+const NEVER_HELD = { one: 'does not hold', other: 'do not hold' };
+
+const REWRITTEN_WORDS: Readonly<Record<Rewriting, RewrittenWords>> = {
+  anonymized: {
+    copied: 'copied and anonymized',
+    holds: NO_LONGER_HOLDS,
+    does: 'anonymizes',
+  },
   unreachable: {
     copied: 'copied with its emails and phone numbers made unreachable',
+    holds: NO_LONGER_HOLDS,
     does: 'makes unreachable',
   },
-  both: {
-    copied: 'copied, anonymized or with its emails and phone numbers made unreachable',
-    does: 'anonymizes or makes unreachable',
+  leftOut: {
+    copied: 'copied without that field',
+    holds: NEVER_HELD,
+    does: 'leaves out',
   },
 };
+
+/** Those words, for what the runs did of the keys of the copies they no longer find. */
+function rewrittenWords(hows: ReadonlySet<Rewriting>): RewrittenWords {
+  const [only] = hows;
+  if (hows.size === 1 && only) return REWRITTEN_WORDS[only];
+  return hows.has('leftOut')
+    ? {
+        copied: 'copied with a field left out, anonymized or made unreachable',
+        holds: NEVER_HELD,
+        does: 'leaves out or changes',
+      }
+    : {
+        copied: 'copied, anonymized or with its emails and phone numbers made unreachable',
+        holds: NO_LONGER_HOLDS,
+        does: 'anonymizes or makes unreachable',
+      };
+}
 
 /** What the runs kept before a run say of the fields it matches on. */
 export class EarlierKeys {
@@ -260,8 +302,8 @@ export class EarlierKeys {
 
   /**
    * Whether an earlier run wrote records with values of its own in a field an
-   * upsert of the object matches on, whichever they are: what is worth reading
-   * its rows for ({@link refusalOf}).
+   * upsert of the object matches on, or without it, whichever they are: what
+   * is worth reading its rows for ({@link refusalOf}).
    *
    * @param describe - The target's describe of the object, asked for when only
    *   its emails and phone numbers may have been.
@@ -271,11 +313,15 @@ export class EarlierKeys {
     if (!key) return false;
     const { objectApiName } = object;
     const runs = (await this.runs()).filter((run) => run.copies !== undefined);
-    const anonymized = runs.some((run) => {
+    const named = runs.some((run) => {
       const rewritten = rewrittenBy(run, objectApiName);
-      return key.some((field) => rewritten.has(field.toLowerCase()));
+      const leftOut = leftOutBy(run, objectApiName);
+      return key.some((name) => {
+        const field = name.toLowerCase();
+        return rewritten.has(field) || leftOut.has(field);
+      });
     });
-    if (anonymized) return true;
+    if (named) return true;
     const neutralized = new Set(runs.flatMap((run) => neutralizedBy(run, objectApiName, key)));
     if (neutralized.size === 0) return false;
     const contactPoints = contactPointsOf(await describe().catch(() => undefined));
@@ -284,8 +330,9 @@ export class EarlierKeys {
 
   /**
    * Why an upsert of these rows is refused: earlier runs copied some of them
-   * and wrote the fields it matches on with values of their own, so that it
-   * would find none of those copies and write each a second time. Undefined
+   * and wrote the fields it matches on with values of their own, or without
+   * them, so that it would find none of those copies and write each a second
+   * time. Undefined
    * when it finds them all, when a copy is gone, or when another record of the
    * target holds the row's key: written over, not doubled.
    *
@@ -313,7 +360,8 @@ export class EarlierKeys {
    * A copy's anonymized field is told by a value that is not the row's. An
    * email or a phone number is told by what the copy holds too: nothing, or
    * an address or a number nobody can be reached at. Any other is not the
-   * run's doing: it was kept, or changed in the target since.
+   * run's doing: it was kept, or changed in the target since. A field left out
+   * is told by a copy that holds nothing there: filled since, it is somebody's.
    */
   async lostAmong(
     object: SyncObjectConfig,
@@ -342,15 +390,16 @@ export class EarlierKeys {
     const copies = new Map<string, CopyRewritten>();
     for (const run of runs) {
       const anonymized = rewrittenBy(run, objectApiName);
+      const leftOut = leftOutBy(run, objectApiName);
       const neutralized = new Set(neutralizedBy(run, objectApiName, key));
       const ofRun = fields.flatMap((field): RewrittenField[] => {
         const name = field.name.toLowerCase();
         // A lookup says nothing: the target's names its own record, the row's still the source's.
         if (field.kind === 'reference') return [];
         if (anonymized.has(name)) return [{ ...field, how: 'anonymized', run }];
-        return neutralized.has(name) && contactPoints.has(name)
-          ? [{ ...field, how: 'unreachable', run }]
-          : [];
+        if (neutralized.has(name) && contactPoints.has(name))
+          return [{ ...field, how: 'unreachable', run }];
+        return leftOut.has(name) ? [{ ...field, how: 'leftOut', run }] : [];
       });
       for (const [source, copy] of Object.entries(run.copies ?? {})) {
         const of = idKey(source);
@@ -382,8 +431,9 @@ export class EarlierKeys {
         if (sameIn(field, there, row)) return false;
         if (field.how === 'anonymized') return true;
         const value = valueOf(there, field.name);
+        if (keyPartOf(field.kind, value) === null) return true;
         const kind = contactPoints.get(field.name.toLowerCase());
-        return keyPartOf(field.kind, value) === null || (kind && holdsAnUnreachable(kind, value));
+        return field.how === 'unreachable' && kind && holdsAnUnreachable(kind, value);
       });
       if (changed.length > 0) lost.set(source, { copy, fields: changed });
     }
@@ -479,7 +529,7 @@ export class EarlierKeys {
     const rewritten = lost.flatMap((copy) => copy.fields);
     const fields = new Set(rewritten.map(({ name }) => name));
     const hows = new Set(rewritten.map(({ how }) => how));
-    const { copied, does } = REWRITTEN_WORDS[hows.size === 1 ? [...hows][0] : 'both'];
+    const { copied, holds, does } = rewrittenWords(hows);
     const byRun = new Map(rewritten.map(({ run }) => [run.runId, run]));
     const files = [...byRun.keys()].map((runId) => runs.pathOf(runId));
     const waysOut = [...byRun.values()].map((run) =>
@@ -488,7 +538,7 @@ export class EarlierKeys {
     const one = lost.length === 1;
     return (
       `${lost.length} ${objectApiName} record${one ? '' : 's'} an earlier run ${copied} ` +
-      `(${files.join(', ')}) no longer ${one ? 'holds' : 'hold'} the source's value in ` +
+      `(${files.join(', ')}) ${one ? holds.one : holds.other} the source's value in ` +
       `${[...fields].join(', ')}: matched on it, ${one ? 'it' : 'each'} would be written a second ` +
       `time. Match ${objectApiName} on a field no run ${does}, such as an External ID; or ` +
       `${waysOut.join(', and ')}, then run again.`

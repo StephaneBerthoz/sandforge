@@ -888,8 +888,8 @@ are still in the target, and inserts the others; one that inserts what an
 earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN), and one
 started while another run of it goes on, sharing its --store, is too
 (SYNC_ALREADY_RUNNING). So is an upsert on a field an earlier run into the
-org anonymized, or an email or phone it made unreachable, whose copies it
-would write again (SYNC_KEY_ANONYMIZED).
+org anonymized or left out, or an email or phone it made unreachable, whose
+copies it would write again (SYNC_KEY_ANONYMIZED).
 
 ${orgReactionHelp()}
 

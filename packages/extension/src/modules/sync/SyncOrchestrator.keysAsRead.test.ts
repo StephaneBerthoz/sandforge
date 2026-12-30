@@ -535,6 +535,68 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
     });
   });
 
+  describe('a run that left the field out', () => {
+    const contacts = (over: Partial<SyncObjectConfig>): SyncConfig => ({
+      ...config({}),
+      objects: [objectConfig('Contact', over)],
+    });
+    const byKey = contacts({ operation: 'upsert', externalIdField: 'Ext_Id__c' });
+    /** The target's rule on the field, which its admin lifts since. */
+    const refusing = new DataSync({
+      insert: async (object, records) =>
+        records.map((record) =>
+          record.Ext_Id__c === undefined
+            ? target.insert(object, [record])[0]
+            : {
+                success: false,
+                errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no badge yet'],
+                errorDetails: [
+                  {
+                    statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                    message: 'no badge yet',
+                    fields: ['Ext_Id__c'],
+                  },
+                ],
+              },
+        ),
+      update: async (object, records) => target.update(object, records),
+      upsert: async (object, key, records) => target.upsert(object, key, records),
+      delete: async () => [],
+      describeTargetFields: async (name) => TARGET[name],
+    });
+
+    it.each([
+      ['the target refused it', { dataSync: refusing }],
+      [
+        "the source's user read it masked",
+        {
+          maskedSourceFields: Object.assign(async () => ['Ext_Id__c'], {
+            unread: () => undefined,
+          }),
+        },
+      ],
+    ])('refuses an upsert on it since, where %s: no contact is made twice', async (_why, over) => {
+      const first = `run-${count + 1}.ndjson`;
+      await runKept(contacts({}), { ...standard, ...over });
+      expect(target.rows('Contact')).toHaveLength(1);
+      expect(target.rows('Contact')[0]).not.toHaveProperty('Ext_Id__c');
+
+      await expect(runKept(byKey, standard)).rejects.toMatchObject({
+        code: SYNC_KEY_ANONYMIZED,
+        message: expect.stringContaining(
+          `1 Contact record an earlier run copied without that field (${first}) does not hold ` +
+            "the source's value in Ext_Id__c",
+        ),
+      });
+      expect(target.rows('Contact')).toHaveLength(1);
+
+      // Filled in the target since, the upsert finds it.
+      target.rows('Contact')[0].Ext_Id__c = 'C-1';
+      expect((await runKept(byKey, standard)).status).toBe('success');
+      expect(target.rows('Contact')).toHaveLength(1);
+    });
+  });
+
   it('refuses it on the fields of a key too, and not a name the run replaced nothing in', async () => {
     const byBoth = config({ operation: 'upsert', matchKey: ['Name', 'StageName'] });
     await runKept(config({}));

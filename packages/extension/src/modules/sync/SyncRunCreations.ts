@@ -819,8 +819,8 @@ const fieldNamesSchema = z.array(objectSchema).min(1).max(800).optional();
 /**
  * A line that names the fields of an object the run wrote otherwise than it
  * read them (`FieldsNotAsRead`): those it anonymizes and the short texts it
- * reads, before its first call of the object; those its rows went again
- * without, once written. With them, those it leaves as read though they hold
+ * reads, before its first call of the object, and those it leaves out, read
+ * masked; those its rows went again without, once written. With them, those it leaves as read though they hold
  * personal data. Field names alone.
  */
 const notAsReadSchema = z.object({
@@ -829,6 +829,7 @@ const notAsReadSchema = z.object({
     anonymized: fieldNamesSchema,
     shortTexts: fieldNamesSchema,
     without: fieldNamesSchema,
+    readMasked: fieldNamesSchema,
     asRead: fieldNamesSchema,
   }),
 });
@@ -1470,7 +1471,7 @@ export function readRunFile(
     if (own.success) {
       const { object, ...named } = own.data.notAsRead;
       const ofObject = notAsRead.get(object) ?? new Map<keyof FieldsNotAsRead, Set<string>>();
-      for (const how of ['anonymized', 'shortTexts', 'without', 'asRead'] as const) {
+      for (const how of ['anonymized', 'shortTexts', 'without', 'readMasked', 'asRead'] as const) {
         const fields = named[how];
         if (fields) ofObject.set(how, new Set([...(ofObject.get(how) ?? []), ...fields]));
       }
@@ -2915,12 +2916,13 @@ export class SyncRunCreations {
             anonymized: named(fields.anonymized),
             shortTexts: named(fields.shortTexts),
             without: named(fields.without),
+            readMasked: named(fields.readMasked),
             asRead: named(fields.asRead),
           },
         });
         if (!line.success) return;
-        const { anonymized, shortTexts, without, asRead } = line.data.notAsRead;
-        if (!anonymized && !shortTexts && !without && !asRead) return;
+        const { anonymized, shortTexts, without, readMasked, asRead } = line.data.notAsRead;
+        if (!anonymized && !shortTexts && !without && !readMasked && !asRead) return;
         if (queued) append(line.data);
         else saidBefore.push(line.data);
       },
