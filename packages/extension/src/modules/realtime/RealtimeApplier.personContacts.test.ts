@@ -205,7 +205,7 @@ describe('RealtimeApplier — the contact of a person account', () => {
     const nothing = await applier.apply([change('UPDATE', { AccountId: ADA })]);
 
     expect(results).toEqual([{ outcome: 'applied' }]);
-    expect(nothing.results).toEqual([{ outcome: 'applied' }]);
+    expect(nothing.results).toEqual([{ outcome: 'nothing-to-write' }]);
     expect(target.sent).toEqual([
       {
         operation: 'update',
@@ -322,7 +322,10 @@ describe('RealtimeApplier — the contact of a person account', () => {
     expect(target.sent).toEqual([]);
 
     await target.delete('Account', [account]);
-    expect((await applier.apply([change('DELETE', {})])).results).toEqual([{ outcome: 'applied' }]);
+    // Gone from the target already: nothing is sent, and nothing is said written.
+    expect((await applier.apply([change('DELETE', {})])).results).toEqual([
+      { outcome: 'nothing-to-write' },
+    ]);
   });
 
   it('goes as any contact in a target without person accounts', async () => {

@@ -2663,7 +2663,10 @@
         "deletes-off": "Löschung nicht übernommen: Löschungen sind für dieses Objekt ausgeschaltet",
         "own-write": "Von dieser Sitzung geschrieben; nicht erneut angewendet",
         "event-copy": "Nicht geschrieben: die Kopie eines Ereignisses im Kalender eines Eingeladenen, die Salesforce mit dem Ereignis pflegt",
-        "series": "Nicht geschrieben: die Zeile einer Serie, deren Termine jeweils einzeln geschrieben werden"
+        "series": "Nicht geschrieben: die Zeile einer Serie, deren Termine jeweils einzeln geschrieben werden",
+        "nothing-to-write": "Nichts in das Ziel zu schreiben",
+        "undecided": "Nicht geschrieben: Die Sitzung endete vor einer Entscheidung",
+        "in-part": "Nicht für alle Datensätze gleich"
       },
       "bufferFull": "Puffer voll – älteste Ereignisse verworfen",
       "noEvents": "Noch keine Änderung empfangen. Starten Sie den Stream, um die Änderungen der Quell-Org zu empfangen.",
@@ -2678,21 +2681,43 @@
       "metricsPanel": {
         "throughput": "Durchsatz",
         "lag": "Replikationsverzögerung",
-        "applied": "Angewendete Ereignisse",
-        "failed": "Fehlgeschlagene Ereignisse",
+        "applied": "Geschriebene Datensätze",
+        "failed": "Fehlgeschlagene Datensätze",
         "errorRate": "Fehlerrate",
         "uptime": "Laufzeit",
         "noMetrics": "Starten Sie den Stream, um seine Metriken zu sehen.",
         "average": "Ø {{value}}ms",
         "since": "seit {{time}}",
-        "evtPerSec": "Ereign./s"
+        "evtPerSec": "Ereign./s",
+        "kept_one": "{{count}} wie im Ziel belassen",
+        "kept_other": "{{count}} wie im Ziel belassen"
       },
       "eventCount_one": "{{count}} Ereignis",
       "eventCount_other": "{{count}} Ereignisse",
       "contactPointsHint": "Jede E-Mail-Adresse, die eine Änderung schreibt, kommt unter .invalid und jede Telefonnummer als fiktive Nummer an, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Die externe ID, über die ein Datensatz gefunden wird, wird dennoch wie gelesen geschrieben. Ein Objekt, das über die Zuordnung eines gespeicherten Syncs gefunden wird, folgt der Wahl dieser Konfiguration.",
       "kept": "Was eine Sitzung schreibt, wird beim Schreiben aufbewahrt: Sobald sie gestoppt ist, führt „Frühere Sitzungen“ weiter unten sie auf, und ihr Entfernen gibt zurück, was sie überschrieben hat, stellt aus dem Papierkorb wieder her, was sie gelöscht hat, und löscht, was sie erstellt hat. Ein gelöschter Datensatz kommt nicht zurück, wenn der, an dem er hing, später gelöscht wurde.",
       "writtenWithout": "Ohne {{fields}} in das Ziel geschrieben",
-      "lookupNotInTarget": "der Datensatz, auf den es verweist, ist nicht im Ziel"
+      "lookupNotInTarget": "der Datensatz, auf den es verweist, ist nicht im Ziel",
+      "parts": {
+        "written_one": "{{count}} geschrieben",
+        "written_other": "{{count}} geschrieben",
+        "writtenWithout_one": "{{count}} ohne {{fields}} geschrieben",
+        "writtenWithout_other": "{{count}} ohne {{fields}} geschrieben",
+        "notWritten_one": "{{count}} nicht geschrieben",
+        "notWritten_other": "{{count}} nicht geschrieben",
+        "held_one": "{{count}} zur Entscheidung zurückgehalten",
+        "held_other": "{{count}} zur Entscheidung zurückgehalten",
+        "nothingToWrite_one": "für {{count}} nichts zu schreiben",
+        "nothingToWrite_other": "für {{count}} nichts zu schreiben",
+        "named": "{{part}}: {{ids}}",
+        "namedWhy": "{{part}}: {{ids}} ({{why}})",
+        "why": {
+          "keptTarget": "nach dieser Änderung im Ziel bearbeitet",
+          "undecided": "die Sitzung endete vor einer Entscheidung",
+          "eventCopy": "die Kopie eines Ereignisses im Kalender eines Eingeladenen, die Salesforce mit dem Ereignis pflegt",
+          "series": "die Zeile einer Serie, deren Termine jeweils einzeln geschrieben werden"
+        }
+      }
     },
     "tabs": {
       "sync": "Sync",
@@ -6097,7 +6122,9 @@
       "historyLeft": "Übrige Zeilen des Feldverlaufs",
       "anonymizeEverything": "Erkannte personenbezogene Felder maskiert, die Regeln aus der Org gelesen",
       "organizationId": "Organisations-ID",
-      "resumes": "Setzt den Lauf fort"
+      "resumes": "Setzt den Lauf fort",
+      "keptInTarget": "Wie im Ziel belassene Datensätze",
+      "heldUndecided": "Zurückgehaltene Datensätze, nie entschieden"
     },
     "detailValue": {
       "contactPoints": {

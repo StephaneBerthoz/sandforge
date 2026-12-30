@@ -1,8 +1,7 @@
 import type {
   ConflictStrategy,
   FieldResolution,
-  RealTimeEventOutcome,
-  RealTimeFieldLeftOut,
+  RealTimeEventResult,
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -10,12 +9,19 @@ import { inEnglish, type Say } from '../../core/common/say.js';
 import { CdcSubscription, nothingSubscribed, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
+import {
+  eventResultOf,
+  partsOf,
+  recordResultsOf,
+  type EventResult,
+  type RecordResult,
+} from './eventOutcome.js';
 import { heldAfter, LaterWrites, type WrittenChange } from './laterWrites.js';
+import { SessionTally } from './sessionTally.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { batchOrder, type BatchPart } from './batchOrder.js';
 import type {
   Applied,
-  EventResult,
   FoundDeletions,
   HeldChange,
   LeftByDecision,
@@ -25,7 +31,7 @@ import type {
 import type { ReplayStore } from './ReplayStore.js';
 
 /** One change as the feed shows it. */
-export interface FeedEvent {
+export interface FeedEvent extends RealTimeEventResult {
   replayId: number;
   objectApiName: string;
   changeType: string;
@@ -34,11 +40,19 @@ export interface FeedEvent {
   changedFields: Record<string, unknown>;
   commitUser: string;
   transactionKey: string;
-  applied: boolean;
-  outcome: RealTimeEventOutcome;
-  error?: string;
-  /** The fields an applied change was written without, the target having refused them. */
-  leftOut?: RealTimeFieldLeftOut[];
+}
+
+/** What a change the feed shows came to since: see {@link RealtimeSink.settled}. */
+export interface SettledEvent extends RealTimeEventResult {
+  objectApiName: string;
+  replayId: number;
+}
+
+/** A change shown some records of which are held for a decision, and what became of each. */
+interface OpenEvent {
+  objectApiName: string;
+  replayId: number;
+  records: Map<string, RecordResult>;
 }
 
 /** What a session asks of the writer of one object. */
@@ -62,6 +76,8 @@ export interface SessionSnapshot {
 export interface RealtimeSink {
   /** Changes processed in one flush, oldest first. */
   events(batch: FeedEvent[]): void;
+  /** What changes given to {@link events} came to since, their held records decided or dropped. */
+  settled(changes: SettledEvent[]): void;
   /** A change held for a decision. */
   conflict(change: HeldChange): void;
   /** The session changed state on its own: it lost its connection, got it back, or gave up. */
@@ -161,12 +177,16 @@ export class RealtimeSession {
   private readonly deciding = new Map<string, { decision: string; answer: Promise<Resolution> }>();
   /** What was written since of the records a change is held for, by {@link recordOf}. */
   private readonly laterWrites = new LaterWrites();
+  /** The changes shown that each held one stands for, by the id it is held under. */
+  private readonly shownHeld = new Map<string, OpenEvent[]>();
+  /** Those of them settled since the page was last told, and when it was. */
+  private readonly unsaid = new Set<OpenEvent>();
+  private saidAt = 0;
+  private readonly tally = new SessionTally();
 
   private startedAt = 0;
   private lastEventAt: number | undefined;
   private received = 0;
-  private applied = 0;
-  private failed = 0;
   private lagTotal = 0;
   private lagCount = 0;
   private currentLag = 0;
@@ -242,7 +262,7 @@ export class RealtimeSession {
    * point stored, and so is a decision being written; what was received and
    * not yet processed is replayed by the next session.
    *
-   * @returns How many held changes were dropped undecided.
+   * @returns How many held changes were dropped undecided, each shown so.
    */
   async stop(): Promise<number> {
     this.stopped = true;
@@ -257,6 +277,11 @@ export class RealtimeSession {
     // session's: its end waits for it.
     await this.turn;
     const dropped = this.held.size;
+    // No decision can come any more: the page showed them waiting for one.
+    for (const { change } of this.held.values()) {
+      this.settleShown(change, { outcome: 'undecided' });
+    }
+    this.saySettled();
     this.held.clear();
     this.laterWrites.clear();
     return dropped;
@@ -346,19 +371,27 @@ export class RealtimeSession {
     return next;
   }
 
+  /** Per object, what the session did in the target, and could not. */
+  objectCounts(): ReturnType<SessionTally['objects']> {
+    return this.tally.objects();
+  }
+
   /** What the session has done so far. */
   metrics(): RealTimeSyncMetrics {
     const now = this.now();
     this.recentReceipts = this.recentReceipts.filter((at) => now - at < RATE_WINDOW_MS);
-    const settled = this.applied + this.failed;
+    const { applied, failed, kept, held } = this.tally;
+    const settled = applied + failed;
     return {
       eventsReceived: this.received,
-      eventsApplied: this.applied,
-      eventsFailed: this.failed,
+      eventsApplied: applied,
+      eventsFailed: failed,
+      recordsKept: kept,
+      recordsHeld: held,
       eventsPerMinute: this.recentReceipts.length,
       averageLagMs: this.lagCount > 0 ? this.lagTotal / this.lagCount : 0,
       currentLagMs: this.currentLag,
-      errorRate: settled > 0 ? (this.failed / settled) * 100 : 0,
+      errorRate: settled > 0 ? (failed / settled) * 100 : 0,
       startedAt: new Date(this.startedAt).toISOString(),
       ...(this.lastEventAt !== undefined
         ? { lastEventAt: new Date(this.lastEventAt).toISOString() }
@@ -395,6 +428,10 @@ export class RealtimeSession {
       }))
       .then((result) => {
         this.deciding.delete(conflictId);
+        // Of many decided at once, the page is told every so often, and of the last.
+        if (this.deciding.size === 0 || this.now() - this.saidAt >= this.config.flushIntervalMs) {
+          this.saySettled();
+        }
         // Not written, it is to be decided again: said to a page opened
         // since, whose status left it out.
         const still = this.held.get(conflictId);
@@ -453,12 +490,24 @@ export class RealtimeSession {
       return result;
     }
     this.held.delete(conflictId);
-    if (left) this.showAsLeft(record, left);
+    if (left) {
+      this.showAsLeft(record, left);
+      this.tally.wrote(
+        entry.change.objectApiName,
+        left.deleted ? 'deleted' : left.created ? 'created' : 'updated',
+      );
+    }
     // Written by its decision, it is a later change for an older one of its
     // record still held, as a change written as it came is: with every field it
     // carried, those the decision left alone and those the target refused too,
     // as an older value of one is no better.
     const wrote = Object.keys(result.resolvedValues).length > 0;
+    this.settleShown(
+      entry.change,
+      wrote
+        ? { outcome: 'applied', ...(result.leftOut ? { leftOut: result.leftOut } : {}) }
+        : { outcome: 'kept-target' },
+    );
     if (wrote && this.heldRecords().has(record)) {
       this.laterWrites.note(record, {
         replayId,
@@ -480,6 +529,35 @@ export class RealtimeSession {
       this.held.set(conflictId, { ...entry, change });
       if (!this.deciding.has(conflictId)) this.deps.sink.conflict(change);
     }
+  }
+
+  /**
+   * Give the record of a held change what became of it, on each change shown
+   * that it stands for: the line of a change went on saying it waited for a
+   * decision once every one was taken.
+   */
+  private settleShown({ conflictId, recordId }: HeldChange, result: RecordResult): void {
+    const { outcome } = result;
+    for (const event of this.shownHeld.get(conflictId) ?? []) {
+      event.records.set(recordId, result);
+      if (outcome === 'applied' || outcome === 'kept-target') this.tally.decided(outcome);
+      this.unsaid.add(event);
+    }
+    this.shownHeld.delete(conflictId);
+  }
+
+  /** Tell the page what the changes settled since it was last told came to. */
+  private saySettled(): void {
+    if (this.unsaid.size === 0) return;
+    this.saidAt = this.now();
+    this.deps.sink.settled(
+      [...this.unsaid].map(({ objectApiName, replayId, records }) => ({
+        objectApiName,
+        replayId,
+        ...shownResult(eventResultOf([...records])),
+      })),
+    );
+    this.unsaid.clear();
   }
 
   private closeSubscription(): void {
@@ -587,6 +665,7 @@ export class RealtimeSession {
     const results: EventResult[] = batch.map(() => ({ outcome: 'watched' }));
     const toWrite: number[] = [];
     const writes: Array<WrittenChange & { objectApiName: string }> = [];
+    const newlyHeld: HeldChange[] = [];
     batch.forEach((event, index) => {
       if (isOwnWrite(event)) {
         results[index] = { outcome: 'own-write' };
@@ -605,6 +684,7 @@ export class RealtimeSession {
         });
         for (const change of held) {
           this.held.set(change.conflictId, { change, applier });
+          newlyHeld.push(change);
           this.deps.sink.conflict(change);
         }
       } catch (err: unknown) {
@@ -630,11 +710,10 @@ export class RealtimeSession {
     const heldRecords = this.heldRecords();
     for (const write of writes) {
       if (heldRecords.has(recordOf(write))) this.laterWrites.note(recordOf(write), write);
+      this.tally.wrote(write.objectApiName, write.did);
     }
     batch.forEach((event, index) => {
-      const result = results[index];
-      if (result.outcome === 'applied') this.applied++;
-      if (result.outcome === 'failed') this.failed++;
+      this.tally.event(event.objectApiName, partsOf(event.recordIds, results[index]));
       const lag = Math.max(0, processedAt - event.commitTimestamp);
       this.lagTotal += lag;
       this.lagCount++;
@@ -642,8 +721,30 @@ export class RealtimeSession {
       positions.set(event.channel, Math.max(positions.get(event.channel) ?? 0, event.replayId));
     });
 
+    this.noteShown(batch, results, newlyHeld);
     this.deps.sink.events(batch.map((event, index) => feedEvent(event, results[index])));
     this.deps.replayStore.save(positions);
+  }
+
+  /** Remember which changes of a batch each of those held stands for: see {@link settleShown}. */
+  private noteShown(
+    batch: readonly ChangeEvent[],
+    results: readonly EventResult[],
+    newlyHeld: readonly HeldChange[],
+  ): void {
+    if (newlyHeld.length === 0) return;
+    const shown = new Map(
+      batch.map(({ objectApiName, replayId, recordIds }, index) => [
+        `${objectApiName}:${replayId}`,
+        { objectApiName, replayId, records: recordResultsOf(recordIds, results[index]) },
+      ]),
+    );
+    for (const { conflictId, objectApiName, replayId, earlierReplayIds = [] } of newlyHeld) {
+      const events = [...new Set([...earlierReplayIds, replayId])].flatMap(
+        (id) => shown.get(`${objectApiName}:${id}`) ?? [],
+      );
+      this.shownHeld.set(conflictId, [...(this.shownHeld.get(conflictId) ?? []), ...events]);
+    }
   }
 
   /**
@@ -711,9 +812,17 @@ function feedEvent(event: ChangeEvent, result: EventResult): FeedEvent {
     changedFields: event.changedFieldNames.length > 0 ? changedFields : { ...event.values },
     commitUser: event.commitUser,
     transactionKey: event.transactionKey,
-    applied: result.outcome === 'applied',
-    outcome: result.outcome,
-    ...(result.error ? { error: result.error } : {}),
-    ...(result.leftOut?.length ? { leftOut: result.leftOut } : {}),
+    ...shownResult(result),
+  };
+}
+
+/** What a change came to, as the page is told it. */
+function shownResult({ outcome, error, leftOut, parts }: EventResult): RealTimeEventResult {
+  return {
+    applied: outcome === 'applied',
+    outcome,
+    ...(error ? { error } : {}),
+    ...(leftOut?.length ? { leftOut } : {}),
+    ...(parts ? { parts } : {}),
   };
 }

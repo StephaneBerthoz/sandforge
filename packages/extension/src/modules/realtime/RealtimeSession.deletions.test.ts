@@ -197,6 +197,7 @@ async function running(rows: ReadonlyArray<readonly [name: string, row: MemoryRo
       replayStore: { get: () => undefined, save: () => undefined },
       sink: {
         events: (batch) => void batches.push(batch),
+        settled: () => undefined,
         conflict: () => undefined,
         status: (snapshot) => void statuses.push(snapshot),
       },

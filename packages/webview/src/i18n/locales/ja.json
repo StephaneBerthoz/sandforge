@@ -2416,7 +2416,10 @@
         "deletes-off": "削除は反映されていません: このオブジェクトの削除はオフです",
         "own-write": "このセッションによる書き込みのため、再適用しません",
         "event-copy": "書き込まれていません: 招待者のカレンダーにある行動のコピーで、Salesforce が行動とともに管理します",
-        "series": "書き込まれていません: 定期シリーズの元の行で、各回は個別に書き込まれます"
+        "series": "書き込まれていません: 定期シリーズの元の行で、各回は個別に書き込まれます",
+        "nothing-to-write": "ターゲットに書き込む内容はありません",
+        "undecided": "書き込まれていません: 判断の前にセッションが停止しました",
+        "in-part": "レコードによって結果が異なります"
       },
       "bufferFull": "バッファが満杯です — 古いイベントから破棄されます",
       "noEvents": "まだ変更を受信していません。ストリームを開始するとソース組織の変更を受信します。",
@@ -2430,20 +2433,36 @@
       "metricsPanel": {
         "throughput": "スループット",
         "lag": "レプリケーション遅延",
-        "applied": "適用済みイベント",
-        "failed": "失敗イベント",
+        "applied": "書き込んだレコード",
+        "failed": "失敗したレコード",
         "errorRate": "エラー率",
         "uptime": "稼働時間",
         "noMetrics": "ストリームを開始するとメトリクスが表示されます。",
         "average": "平均： {{value}}ms",
         "since": "{{time}}から",
-        "evtPerSec": "evt/s"
+        "evtPerSec": "evt/s",
+        "kept_other": "{{count}}件はターゲットのまま保持"
       },
       "eventCount_other": "{{count}}件のイベント",
       "contactPointsHint": "変更が書き込むメールアドレスはすべて .invalid の下に、電話番号はすべて架空の番号にするため、ターゲット組織の自動化がそれらに送信するものは誰にも届きません。レコードの所有者、ターゲット組織にすでにあるレコード、アラートが示すアドレスは対象外です。レコードを見つけるための外部 ID は、読み取ったまま書き込まれます。保存済み同期のマッピングで検索するオブジェクトは、その設定の選択に従います。",
       "kept": "セッションが書き込んだものは書き込むたびに保持されます。停止後は下の「以前のセッション」に表示され、そこでセッションの書き込みを取り消すと、上書きした値を元に戻し、削除したレコードをごみ箱から復元し、作成したレコードを削除します。ただし、削除したレコードは、属していた親レコードが後から削除されると復元できません。",
       "writtenWithout": "{{fields}} なしでターゲットに書き込み済み",
-      "lookupNotInTarget": "参照先のレコードがターゲットにありません"
+      "lookupNotInTarget": "参照先のレコードがターゲットにありません",
+      "parts": {
+        "written_other": "{{count}}件書き込み済み",
+        "writtenWithout_other": "{{count}}件は {{fields}} なしで書き込み済み",
+        "notWritten_other": "{{count}}件は書き込みなし",
+        "held_other": "{{count}}件が判断待ち",
+        "nothingToWrite_other": "{{count}}件は書き込む内容なし",
+        "named": "{{part}}: {{ids}}",
+        "namedWhy": "{{part}}: {{ids}}（{{why}}）",
+        "why": {
+          "keptTarget": "この変更の後にターゲットで編集",
+          "undecided": "判断の前にセッションが停止",
+          "eventCopy": "招待者のカレンダーにある行動のコピーで、Salesforce が行動とともに管理",
+          "series": "定期シリーズの元の行で、各回は個別に書き込み"
+        }
+      }
     },
     "tabs": {
       "sync": "Sync",
@@ -5451,7 +5470,9 @@
       "historyLeft": "残っている項目履歴の行",
       "anonymizeEverything": "認識した個人項目をマスク、ルールは組織から読み取り",
       "organizationId": "組織 ID",
-      "resumes": "再開した実行"
+      "resumes": "再開した実行",
+      "keptInTarget": "ターゲットのまま保持したレコード",
+      "heldUndecided": "判断されないまま残った保留レコード"
     },
     "detailValue": {
       "contactPoints": {

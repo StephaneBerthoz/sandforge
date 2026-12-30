@@ -2663,7 +2663,10 @@
         "deletes-off": "Suppression non appliquée : les suppressions sont désactivées pour cet objet",
         "own-write": "Écrit par cette session ; non réappliqué",
         "event-copy": "Non écrit : la copie d'un événement dans le calendrier d'un invité, que Salesforce tient à jour avec l'événement",
-        "series": "Non écrit : la ligne d'une série, dont chaque occurrence est écrite à part"
+        "series": "Non écrit : la ligne d'une série, dont chaque occurrence est écrite à part",
+        "nothing-to-write": "Rien à écrire dans la cible",
+        "undecided": "Non écrit : la session s'est arrêtée avant une décision",
+        "in-part": "Différent d'un enregistrement à l'autre"
       },
       "bufferFull": "Mémoire tampon pleine : les événements les plus anciens ont été abandonnés",
       "noEvents": "Aucune modification reçue pour l'instant. Démarrez le flux pour recevoir les modifications de l'org source.",
@@ -2678,21 +2681,43 @@
       "metricsPanel": {
         "throughput": "Débit",
         "lag": "Latence de réplication",
-        "applied": "Événements appliqués",
-        "failed": "Événements en échec",
+        "applied": "Enregistrements écrits",
+        "failed": "Enregistrements en échec",
         "errorRate": "Taux d'erreur",
         "uptime": "Temps de fonctionnement",
         "noMetrics": "Démarrez le flux pour voir ses métriques.",
         "average": "moy. : {{value}} ms",
         "since": "depuis {{time}}",
-        "evtPerSec": "évt/s"
+        "evtPerSec": "évt/s",
+        "kept_one": "{{count}} gardé tel qu'il est dans la cible",
+        "kept_other": "{{count}} gardés tels qu'ils sont dans la cible"
       },
       "eventCount_one": "{{count}} événement",
       "eventCount_other": "{{count}} événements",
       "contactPointsHint": "Chaque adresse e-mail qu'un changement écrit passe sous .invalid et chaque numéro de téléphone devient fictif, pour que ce que l'automatisation de l'org cible leur envoie n'atteigne personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte. L'ID externe par lequel un enregistrement est trouvé est tout de même écrit tel que lu. Un objet trouvé par le mapping d'une sync enregistrée suit le choix de cette configuration.",
       "kept": "Ce qu'une session écrit est conservé à mesure qu'elle l'écrit : une fois arrêtée, « Sessions précédentes », plus bas, la liste, et annuler ce qu'elle a écrit rend leurs valeurs aux enregistrements écrasés, rétablit depuis la corbeille ce qu'elle a supprimé et supprime ce qu'elle a créé. Un enregistrement supprimé ne revient pas si celui auquel il était rattaché l'a été plus tard.",
       "writtenWithout": "Écrit dans la cible sans {{fields}}",
-      "lookupNotInTarget": "l'enregistrement qu'il désigne n'est pas dans la cible"
+      "lookupNotInTarget": "l'enregistrement qu'il désigne n'est pas dans la cible",
+      "parts": {
+        "written_one": "{{count}} écrit",
+        "written_other": "{{count}} écrits",
+        "writtenWithout_one": "{{count}} écrit sans {{fields}}",
+        "writtenWithout_other": "{{count}} écrits sans {{fields}}",
+        "notWritten_one": "{{count}} non écrit",
+        "notWritten_other": "{{count}} non écrits",
+        "held_one": "{{count}} en attente d'une décision",
+        "held_other": "{{count}} en attente d'une décision",
+        "nothingToWrite_one": "rien à écrire pour {{count}}",
+        "nothingToWrite_other": "rien à écrire pour {{count}}",
+        "named": "{{part}} : {{ids}}",
+        "namedWhy": "{{part}} : {{ids}} ({{why}})",
+        "why": {
+          "keptTarget": "modifié dans la cible après ce changement",
+          "undecided": "la session s'est arrêtée avant une décision",
+          "eventCopy": "la copie d'un événement dans le calendrier d'un invité, que Salesforce tient à jour avec l'événement",
+          "series": "la ligne d'une série, dont chaque occurrence est écrite à part"
+        }
+      }
     },
     "tabs": {
       "sync": "Sync",
@@ -6097,7 +6122,9 @@
       "historyLeft": "Lignes d'historique des champs restantes",
       "anonymizeEverything": "Champs personnels reconnus masqués, leurs règles tirées de l’org",
       "organizationId": "ID de l’organisation",
-      "resumes": "Reprend l’exécution"
+      "resumes": "Reprend l’exécution",
+      "keptInTarget": "Enregistrements gardés tels qu'ils sont dans la cible",
+      "heldUndecided": "Enregistrements en attente, jamais décidés"
     },
     "detailValue": {
       "contactPoints": {

@@ -7,6 +7,9 @@
  * The session settled a change by its strategy from what it read, then wrote:
  * an edit made in the seconds between the two was written over, whatever the
  * strategy.
+ *
+ * And what is said since of each record one change names, some of which such an
+ * edit keeps from being written.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BaseMessage, ConflictStrategy } from '@sandforge/shared';
@@ -24,6 +27,7 @@ import {
 import { CHANGED_SINCE_REFUSAL } from '../../core/common/updateUnlessChanged.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import type { CometdTransport } from '../../modules/realtime/cometdTransport.js';
 import type { DescribedField, OrgReader } from '../../modules/realtime/RealtimeApplier.js';
 import { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
@@ -306,7 +310,8 @@ async function running(
   };
   const handler = new RealtimeHandler(deps, access);
   const kept: Row[] = [];
-  handler.setRunCreations(memoryRuns());
+  const runs = memoryRuns();
+  handler.setRunCreations(runs);
   handler.setBackupRecordStore({
     begin: async () => undefined,
     append: async (_id, _object, records) => void kept.push(...(records as Row[])),
@@ -349,6 +354,19 @@ async function running(
     ): Promise<void> {
       hear(change(++replayId, changeType, values, recordIds));
       await vi.advanceTimersByTimeAsync(3_000);
+    },
+    /** Stop the session: what its run file and the audit trail then keep of it. */
+    async stops() {
+      const sessionId = String(said('realtime:started').at(-1)?.sessionId);
+      await handler.handle(request('realtime:stop', { sessionId }));
+      return {
+        run: await runs.get(sessionId),
+        entry: new AuditTrailStore(deps.configStore).read()[0],
+      };
+    },
+    async metrics(): Promise<Row> {
+      await handler.handle(request('realtime:metrics', {}));
+      return said('realtime:metrics:response').at(-1)?.metrics as Row;
     },
     /** Stop the session, and start the next one, which goes on where it stopped. */
     async restarts(): Promise<void> {
@@ -1050,6 +1068,224 @@ describe('RealtimeHandler: what someone types between the reading of a record an
       expect([...session.target.rows.values()]).toMatchObject([
         { Ext__c: 'K1', Title: 'Buyer', Phone: '0100', Company: 'Globex' },
       ]);
+    });
+  });
+
+  describe('what is said of each record one change names', () => {
+    /** What the page was told of the one change it was shown, first then as decisions were taken. */
+    const shown = (session: Pick<Awaited<ReturnType<typeof running>>, 'said'>): Row[] => [
+      ...session
+        .said('realtime:events-batch')
+        .flatMap(({ events }) => events as Row[])
+        .map(({ applied, outcome, error, parts }) => ({ applied, outcome, error, parts })),
+      ...session.said('realtime:outcomes').flatMap(({ outcomes }) => outcomes as Row[]),
+    ];
+    const sourceIds = (count: number): string[] =>
+      Array.from({ length: count }, (_, n) => manyIn.source(n));
+
+    it('names the one a colleague’s edit kept among three hundred, and counts the others written', async () => {
+      const session = await running('target_wins', { many: 300 });
+      session.target.arriving = (call) => {
+        if (call === 2) session.target.edit(manyIn.target(250), { Phone: '0999' });
+      };
+
+      await session.hears('UPDATE', { Phone: '0100' }, sourceIds(300));
+
+      const written = sourceIds(300).filter((id) => id !== manyIn.source(250));
+      expect(shown(session)).toEqual([
+        {
+          applied: false,
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: written },
+            { outcome: 'kept-target', recordIds: [manyIn.source(250)] },
+          ],
+        },
+      ]);
+      expect(await session.metrics()).toMatchObject({
+        eventsReceived: 1,
+        eventsApplied: 299,
+        eventsFailed: 0,
+        recordsKept: 1,
+        recordsHeld: 0,
+      });
+      const { run, entry } = await session.stops();
+      expect(entry).toMatchObject({
+        outcome: 'success',
+        objects: [{ objectApiName: 'Lead', created: 0, updated: 299, deleted: 0, failed: 0 }],
+        details: { keptInTarget: 1 },
+      });
+      // What its removal puts back: the record left is not among them.
+      expect(run?.overwritten).toHaveLength(1);
+      expect(run?.overwritten?.[0].ids).toHaveLength(299);
+      expect(run?.overwritten?.[0].ids).not.toContain(manyIn.target(250));
+    });
+
+    it('names those a deletion left, and keeps for the removal those it deleted alone', async () => {
+      const session = await running('target_wins', { many: 8 });
+      const theirs = [2, 5];
+      for (const n of theirs) session.target.edit(manyIn.target(n), { Phone: '0999' });
+
+      await session.hears('DELETE', {}, sourceIds(8));
+
+      const gone = [0, 1, 3, 4, 6, 7];
+      expect(shown(session)).toMatchObject([
+        {
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: gone.map(manyIn.source) },
+            { outcome: 'kept-target', recordIds: theirs.map(manyIn.source) },
+          ],
+        },
+      ]);
+      expect([...session.target.rows.keys()]).toEqual([TARGET_LEAD, ...theirs.map(manyIn.target)]);
+      const { run, entry } = await session.stops();
+      expect(run?.deleted).toEqual([{ objectApiName: 'Lead', ids: gone.map(manyIn.target) }]);
+      expect(entry).toMatchObject({
+        objects: [{ objectApiName: 'Lead', deleted: 6, failed: 0 }],
+        details: { keptInTarget: 2 },
+      });
+    });
+
+    /** A change of three leads, two of which a colleague edited after it was made. */
+    async function holdingTwoOfThree() {
+      const session = await running('manual', { many: 3 });
+      for (const n of [0, 1]) session.target.edit(manyIn.target(n), { Phone: '0999' });
+      await session.hears('UPDATE', { Phone: '0100' }, sourceIds(3));
+      await vi.advanceTimersByTimeAsync(60_000);
+      const decides = async (n: number, resolution: ConflictStrategy): Promise<Row> => {
+        const answer = session.decides(`Lead:${manyIn.source(n)}:1`, resolution);
+        await vi.advanceTimersByTimeAsync(3_000);
+        return answer;
+      };
+      return { ...session, decides };
+    }
+
+    it('says the third written while two wait, then what each decision did', async () => {
+      const session = await holdingTwoOfThree();
+      const [first, second, third] = sourceIds(3);
+
+      expect(shown(session)).toMatchObject([
+        {
+          applied: false,
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [third] },
+            { outcome: 'held', recordIds: [first, second] },
+          ],
+        },
+      ]);
+      expect(await session.metrics()).toMatchObject({ eventsApplied: 1, recordsHeld: 2 });
+
+      expect(await session.decides(0, 'source_wins')).toMatchObject({ success: true });
+      expect(await session.decides(1, 'target_wins')).toMatchObject({ success: true });
+
+      expect(shown(session).slice(1)).toMatchObject([
+        {
+          objectApiName: 'Lead',
+          replayId: 1,
+          parts: [
+            { outcome: 'applied', recordIds: [first, third] },
+            { outcome: 'held', recordIds: [second] },
+          ],
+        },
+        {
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [first, third] },
+            { outcome: 'kept-target', recordIds: [second] },
+          ],
+        },
+      ]);
+      expect(await session.metrics()).toMatchObject({
+        eventsApplied: 2,
+        recordsKept: 1,
+        recordsHeld: 0,
+      });
+      const { run, entry } = await session.stops();
+      expect(run?.overwritten?.flatMap(({ ids }) => ids).sort()).toEqual(
+        [0, 2].map(manyIn.target).sort(),
+      );
+      expect(entry).toMatchObject({
+        objects: [{ objectApiName: 'Lead', updated: 2, failed: 0 }],
+        details: { keptInTarget: 1 },
+      });
+    });
+
+    it('says the change written once every decision wrote its record', async () => {
+      const session = await holdingTwoOfThree();
+
+      await session.decides(0, 'source_wins');
+      await session.decides(1, 'source_wins');
+
+      expect(shown(session).at(-1)).toEqual({
+        objectApiName: 'Lead',
+        replayId: 1,
+        applied: true,
+        outcome: 'applied',
+      });
+      expect(await session.metrics()).toMatchObject({ eventsApplied: 3, recordsHeld: 0 });
+    });
+
+    it('goes on saying a record held when its decision could not be written', async () => {
+      const session = await holdingTwoOfThree();
+      session.target.edit(manyIn.target(0), { Phone: '0888' });
+
+      expect(await session.decides(0, 'source_wins')).toMatchObject({ success: false });
+
+      expect(session.said('realtime:outcomes')).toEqual([]);
+      expect(await session.metrics()).toMatchObject({ eventsApplied: 1, recordsHeld: 2 });
+    });
+
+    it('says of those held as the session stops that they were not written', async () => {
+      const session = await holdingTwoOfThree();
+      const [first, second, third] = sourceIds(3);
+
+      const { entry } = await session.stops();
+
+      expect(shown(session).at(-1)).toMatchObject({
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: [third] },
+          { outcome: 'undecided', recordIds: [first, second] },
+        ],
+      });
+      expect(entry).toMatchObject({
+        objects: [{ objectApiName: 'Lead', updated: 1 }],
+        details: { heldUndecided: 2 },
+      });
+    });
+
+    it('says what the org answered for the one it refused, and ends the session as having written the others', async () => {
+      const session = await running('target_wins', { many: 3 });
+      session.target.answered = (soql) => {
+        if (SETTLED_FROM.test(soql)) session.target.rows.delete(manyIn.target(1));
+      };
+
+      await session.hears('UPDATE', { Phone: '0100' }, sourceIds(3));
+
+      const [first, second, third] = sourceIds(3);
+      expect(shown(session)).toMatchObject([
+        {
+          applied: false,
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [first, third] },
+            {
+              outcome: 'failed',
+              recordIds: [second],
+              error: expect.stringContaining('entity is deleted'),
+            },
+          ],
+        },
+      ]);
+      expect(await session.metrics()).toMatchObject({ eventsApplied: 2, eventsFailed: 1 });
+      const { run, entry } = await session.stops();
+      expect(run?.end).toMatchObject({ status: 'partial' });
+      expect(entry).toMatchObject({
+        outcome: 'partial',
+        objects: [{ objectApiName: 'Lead', updated: 2, failed: 1 }],
+      });
     });
   });
 });

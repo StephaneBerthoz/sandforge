@@ -68,6 +68,7 @@ import {
   RealtimeSession,
   type FeedEvent,
   type SessionSnapshot,
+  type SettledEvent,
 } from '../../modules/realtime/RealtimeSession.js';
 import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
@@ -526,6 +527,17 @@ export class RealtimeHandler implements DomainHandler {
     this.deps.broker.postToWebview(message);
   }
 
+  /** What changes pushed before came to since: their held records decided, or dropped. */
+  private pushSettled(outcomes: SettledEvent[]): void {
+    const message: BaseMessage & { payload: PayloadOf<'realtime:outcomes'> } = {
+      id: this.deps.nextId(),
+      type: 'realtime:outcomes',
+      timestamp: Date.now(),
+      payload: { outcomes },
+    };
+    this.deps.broker.postToWebview(message);
+  }
+
   /** A change held for a decision, for the Conflicts tab. */
   private pushConflict(change: HeldChange): void {
     const message: BaseMessage & { payload: RealTimeHeldChange } = {
@@ -609,10 +621,19 @@ export class RealtimeHandler implements DomainHandler {
         orgId: current.targetOrgId,
         outcome: sessionStatusOf(this.lastMetrics),
         guard: current.guard,
-        // Said here, under the id of its file, which took no line of its end.
-        ...(unkept !== undefined
-          ? { code: RUN_FILE_UNWRITTEN, details: { keptAs: current.session.sessionId } }
-          : {}),
+        objects: current.session.objectCounts(),
+        details: {
+          // Received, and not in the target: neither is a failure of the session.
+          ...(this.lastMetrics.recordsKept > 0
+            ? { keptInTarget: this.lastMetrics.recordsKept }
+            : {}),
+          ...(this.lastMetrics.recordsHeld > 0
+            ? { heldUndecided: this.lastMetrics.recordsHeld }
+            : {}),
+          // Said here, under the id of its file, which took no line of its end.
+          ...(unkept !== undefined ? { keptAs: current.session.sessionId } : {}),
+        },
+        ...(unkept !== undefined ? { code: RUN_FILE_UNWRITTEN } : {}),
         source: { origin: 'org', orgId: current.sourceOrgId },
       });
     }
@@ -918,6 +939,7 @@ export class RealtimeHandler implements DomainHandler {
           ),
           sink: {
             events: (batch) => this.pushEvents(batch),
+            settled: (changes) => this.pushSettled(changes),
             conflict: (change) => this.pushConflict(change),
             status: (snapshot) => {
               // Only the session the host holds speaks to the page: one stopped

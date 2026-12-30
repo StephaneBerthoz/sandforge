@@ -39,14 +39,18 @@ export interface RealTimeFieldLeftOut {
 }
 
 /**
- * What became of one change event.
+ * What became of one record a change names.
  *
  * - `applied`: written to the target; `leftOut` names the fields it went without.
+ * - `nothing-to-write`: nothing was sent: the target has none of the fields of
+ *   the change to write, or no longer holds the record it deletes.
  * - `failed`: not written; `error` says why.
  * - `watched`: the object is watched without being applied.
  * - `kept-target`: the target record was edited after the change was made,
  *   and the session's conflict strategy kept that edit.
- * - `held`: same collision, held for a decision on the Conflicts tab.
+ * - `held`: same collision, held for a decision on the Conflicts tab. The
+ *   decision gives the record the outcome it had (`realtime:outcomes`).
+ * - `undecided`: held, and never written: the session stopped before a decision.
  * - `deletes-off`: a deletion, and deletes are not applied for the object.
  * - `own-write`: the session's own write coming back — source and target are
  *   the same org, or another session writes back — so it is not applied again.
@@ -55,16 +59,50 @@ export interface RealTimeFieldLeftOut {
  * - `series`: the row of a series the target does not have, not written: it
  *   would make every occurrence beside those the session writes.
  */
-export type RealTimeEventOutcome =
+export type RealTimeRecordOutcome =
   | 'applied'
+  | 'nothing-to-write'
   | 'failed'
   | 'watched'
   | 'kept-target'
   | 'held'
+  | 'undecided'
   | 'deletes-off'
   | 'own-write'
   | 'event-copy'
   | 'series';
+
+/**
+ * What became of one change event: what became of its records, or `in-part`
+ * when they did not all end the same way. One transaction of the source makes
+ * one event of all the records it gave the same values.
+ */
+export type RealTimeEventOutcome = RealTimeRecordOutcome | 'in-part';
+
+/** The records of one change event that ended the same way, for the same reason. */
+export interface RealTimeEventPart {
+  outcome: RealTimeRecordOutcome;
+  recordIds: string[];
+  /** Why they were not written, for a `failed` part. */
+  error?: string;
+  /** The fields they were written without; absent when they were written whole. */
+  leftOut?: RealTimeFieldLeftOut[];
+}
+
+/** What became of one change event, and of each record it names. */
+export interface RealTimeEventResult {
+  /** Whether every record it names was written to the target. */
+  applied: boolean;
+  outcome: RealTimeEventOutcome;
+  error?: string;
+  /** The fields an applied change was written without; absent when it was written whole. */
+  leftOut?: RealTimeFieldLeftOut[];
+  /**
+   * Set when the records it names did not all end the same way, or not for
+   * the same reason: every one of them, once, those written first.
+   */
+  parts?: RealTimeEventPart[];
+}
 
 /** An object of the source org that publishes change events. */
 export interface RealTimePublishingObject {
@@ -209,21 +247,31 @@ export interface RealTimeCDCEventMessage extends BaseMessage {
 export interface RealTimeEventsBatchMessage extends BaseMessage {
   type: 'realtime:events-batch';
   payload: {
-    events: Array<{
-      replayId: number;
-      objectApiName: string;
-      changeType: string;
-      recordIds: string[];
-      commitTimestamp: string;
-      changedFields: Record<string, unknown>;
-      commitUser: string;
-      transactionKey: string;
-      applied: boolean;
-      outcome: RealTimeEventOutcome;
-      error?: string;
-      /** The fields an applied change was written without; absent when it was written whole. */
-      leftOut?: RealTimeFieldLeftOut[];
-    }>;
+    events: Array<
+      {
+        replayId: number;
+        objectApiName: string;
+        changeType: string;
+        recordIds: string[];
+        commitTimestamp: string;
+        changedFields: Record<string, unknown>;
+        commitUser: string;
+        transactionKey: string;
+      } & RealTimeEventResult
+    >;
+  };
+}
+
+/**
+ * What changes already sent on `realtime:events-batch` came to since: a record
+ * held for a decision was decided, or its session stopped before that. Each
+ * takes the place of what was said of the change, named by its object and its
+ * replay id, which counts within its object.
+ */
+export interface RealTimeOutcomesMessage extends BaseMessage {
+  type: 'realtime:outcomes';
+  payload: {
+    outcomes: Array<{ objectApiName: string; replayId: number } & RealTimeEventResult>;
   };
 }
 

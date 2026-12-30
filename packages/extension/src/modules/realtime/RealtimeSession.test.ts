@@ -4,6 +4,7 @@ import {
   type ChangeApplier,
   type FeedEvent,
   type SessionSnapshot,
+  type SettledEvent,
 } from './RealtimeSession';
 import { SubscriptionRefused, type CometdTransport } from './cometdTransport';
 import { REALTIME_CLIENT_ID, changeEventChannel, type ChangeEvent } from './changeEvent';
@@ -67,12 +68,16 @@ function sink() {
   const batches: FeedEvent[][] = [];
   const conflicts: HeldChange[] = [];
   const statuses: SessionSnapshot[] = [];
+  /** What changes shown came to since, told in one go or several. */
+  const settled: SettledEvent[][] = [];
   return {
     batches,
     conflicts,
     statuses,
+    settled,
     sink: {
       events: (batch: FeedEvent[]) => batches.push(batch),
+      settled: (changes: SettledEvent[]) => settled.push(changes),
       conflict: (change: HeldChange) => conflicts.push(change),
       status: (snapshot: SessionSnapshot) => statuses.push(snapshot),
     },
@@ -270,6 +275,8 @@ describe('RealtimeSession', () => {
       eventsReceived: 2,
       eventsApplied: 1,
       eventsFailed: 1,
+      recordsKept: 0,
+      recordsHeld: 0,
       eventsPerMinute: 2,
       errorRate: 50,
     });
@@ -596,6 +603,234 @@ describe('RealtimeSession', () => {
     const again = await subject.resolveConflict(heldLead.conflictId, 'source_wins');
     expect(again.success).toBe(false);
     expect(again.error).toContain('no longer held');
+  });
+
+  describe('a change that names several records', () => {
+    const [A, B, C] = ['00Q00000000000AAA', '00Q00000000000BAA', '00Q00000000000CAA'];
+    const heldOf = (recordId: string, replayId = 3, earlier?: number[]): HeldChange => ({
+      ...heldLead,
+      conflictId: `Lead:${recordId}:${replayId}`,
+      recordId,
+      replayId,
+      ...(earlier ? { earlierReplayIds: earlier } : {}),
+    });
+    const both: Resolution = { success: true, resolvedValues: { Title: 'Buyer', Ext__c: 'K1' } };
+    const kept: Resolution = { success: true, resolvedValues: {} };
+
+    /** A session shown one change of the three leads, `held` of which wait for a decision. */
+    async function shown(held: string[], resolve: ChangeApplier['resolve'] = async () => both) {
+      const parts = [
+        { outcome: 'applied' as const, recordIds: [A, B, C].filter((id) => !held.includes(id)) },
+        { outcome: 'held' as const, recordIds: held },
+      ].filter(({ recordIds }) => recordIds.length > 0);
+      const applier: ChangeApplier = {
+        apply: vi.fn(async () => ({
+          results: [
+            parts.length > 1
+              ? { outcome: 'in-part' as const, parts }
+              : { outcome: 'held' as const },
+          ],
+          held: held.map((id) => heldOf(id)),
+          written: [],
+        })),
+        resolve: vi.fn(resolve),
+      };
+      const opened = session({ appliers: new Map([['Lead', applier]]) });
+      await opened.subject.start();
+      opened.transport.send('/data/LeadChangeEvent', wire(3, 'Lead', { recordIds: [A, B, C] }));
+      await vi.advanceTimersByTimeAsync(150);
+      return opened;
+    }
+
+    it('is shown with what became of each, and its records are what is counted', async () => {
+      const { subject, out } = await shown([B, C]);
+
+      expect(out.batches[0]).toEqual([
+        expect.objectContaining({
+          applied: false,
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [A] },
+            { outcome: 'held', recordIds: [B, C] },
+          ],
+        }),
+      ]);
+      expect(subject.metrics()).toMatchObject({
+        eventsReceived: 1,
+        eventsApplied: 1,
+        eventsFailed: 0,
+        recordsKept: 0,
+        recordsHeld: 2,
+      });
+    });
+
+    it('takes each decision as what became of its record, then of the change', async () => {
+      const { subject, out } = await shown([B, C]);
+
+      await subject.resolveConflict(heldOf(B).conflictId, 'source_wins');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(out.settled.flat()).toEqual([
+        {
+          objectApiName: 'Lead',
+          replayId: 3,
+          applied: false,
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [A, B] },
+            { outcome: 'held', recordIds: [C] },
+          ],
+        },
+      ]);
+
+      await subject.resolveConflict(heldOf(C).conflictId, 'source_wins');
+      // Every record of it is written: said as of any change that is.
+      expect(out.settled.flat().at(-1)).toEqual({
+        objectApiName: 'Lead',
+        replayId: 3,
+        applied: true,
+        outcome: 'applied',
+      });
+      expect(subject.metrics()).toMatchObject({ eventsApplied: 3, recordsHeld: 0 });
+    });
+
+    it('goes on saying which record a decision kept as the target has it', async () => {
+      const { subject, out } = await shown([C], async () => kept);
+
+      await subject.resolveConflict(heldOf(C).conflictId, 'target_wins');
+
+      expect(out.settled.flat()).toMatchObject([
+        {
+          applied: false,
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [A, B] },
+            { outcome: 'kept-target', recordIds: [C] },
+          ],
+        },
+      ]);
+      expect(subject.metrics()).toMatchObject({
+        eventsApplied: 2,
+        recordsKept: 1,
+        recordsHeld: 0,
+      });
+    });
+
+    it('goes on waiting for a decision the org refused, and says the fields one went without', async () => {
+      const leftOut = [{ field: 'Title', reason: 'STRING_TOO_LONG: too long' }];
+      const answers: Resolution[] = [
+        { success: false, resolvedValues: {}, error: 'ENTITY_IS_LOCKED: locked' },
+        { ...both, leftOut },
+      ];
+      const { subject, out } = await shown([C], async () => answers.shift() ?? both);
+
+      await subject.resolveConflict(heldOf(C).conflictId, 'source_wins');
+      expect(out.settled).toEqual([]);
+      expect(subject.metrics()).toMatchObject({ eventsApplied: 2, recordsHeld: 1 });
+
+      await subject.resolveConflict(heldOf(C).conflictId, 'source_wins');
+      expect(out.settled.flat()).toMatchObject([
+        {
+          applied: true,
+          outcome: 'applied',
+          parts: [
+            { outcome: 'applied', recordIds: [A, B] },
+            { outcome: 'applied', recordIds: [C], leftOut },
+          ],
+        },
+      ]);
+      expect(subject.metrics()).toMatchObject({ eventsApplied: 3, recordsHeld: 0 });
+    });
+
+    it('says of a record held as the session stops that nobody decided it', async () => {
+      const { subject, out } = await shown([C]);
+
+      expect(await subject.stop()).toBe(1);
+
+      expect(out.settled.flat()).toMatchObject([
+        {
+          outcome: 'in-part',
+          parts: [
+            { outcome: 'applied', recordIds: [A, B] },
+            { outcome: 'undecided', recordIds: [C] },
+          ],
+        },
+      ]);
+      expect(subject.metrics()).toMatchObject({ eventsApplied: 2, recordsHeld: 1 });
+    });
+
+    it('tells the page of many decisions in a few messages, the last one among them', async () => {
+      const { subject, out } = await shown([A, B, C]);
+
+      await Promise.all(
+        [A, B, C].map((id) => subject.resolveConflict(heldOf(id).conflictId, 'source_wins')),
+      );
+
+      expect(out.settled.length).toBeLessThan(3);
+      expect(out.settled.flat().at(-1)).toMatchObject({ applied: true, outcome: 'applied' });
+    });
+
+    it('settles both changes of a record held as one', async () => {
+      const applier: ChangeApplier = {
+        apply: vi.fn(async () => ({
+          results: [{ outcome: 'held' as const }, { outcome: 'held' as const }],
+          held: [heldOf(A, 4, [3])],
+          written: [],
+        })),
+        resolve: vi.fn(async () => both),
+      };
+      const { subject, transport, out } = session({ appliers: new Map([['Lead', applier]]) });
+      await subject.start();
+      for (const replayId of [3, 4]) {
+        transport.send('/data/LeadChangeEvent', wire(replayId, 'Lead', { recordIds: [A] }));
+      }
+      await vi.advanceTimersByTimeAsync(150);
+
+      await subject.resolveConflict(heldOf(A, 4).conflictId, 'source_wins');
+
+      expect(out.settled.flat().map(({ replayId, outcome }) => [replayId, outcome])).toEqual([
+        [3, 'applied'],
+        [4, 'applied'],
+      ]);
+      expect(subject.metrics()).toMatchObject({ eventsApplied: 2, recordsHeld: 0 });
+    });
+
+    it('counts per object what it did in the target, a decision’s write included', async () => {
+      const left = { targetId: 'T', values: {}, editedAt: 0 };
+      const applier: ChangeApplier = {
+        apply: vi.fn(async () => ({
+          results: [
+            {
+              outcome: 'in-part' as const,
+              parts: [
+                { outcome: 'applied' as const, recordIds: [A] },
+                { outcome: 'failed' as const, recordIds: [B], error: 'refused' },
+                { outcome: 'held' as const, recordIds: [C] },
+              ],
+            },
+          ],
+          held: [heldOf(C)],
+          written: [
+            { recordId: A, replayId: 3, fields: ['Title'], did: 'created' as const },
+            // Deleted in the target already: nothing was sent.
+            { recordId: 'gone', replayId: 3 },
+          ],
+        })),
+        resolve: vi.fn(async () => ({ ...both, left })),
+      };
+      const { subject, transport } = session({ appliers: new Map([['Lead', applier]]) });
+      await subject.start();
+      transport.send('/data/LeadChangeEvent', wire(3, 'Lead', { recordIds: [A, B, C] }));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(subject.objectCounts()).toEqual([
+        { objectApiName: 'Lead', created: 1, updated: 0, deleted: 0, failed: 1 },
+      ]);
+
+      await subject.resolveConflict(heldOf(C).conflictId, 'source_wins');
+
+      expect(subject.objectCounts()).toEqual([
+        { objectApiName: 'Lead', created: 1, updated: 1, deleted: 0, failed: 1 },
+      ]);
+    });
   });
 
   describe('while a decision is on its way to the target', () => {

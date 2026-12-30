@@ -24,6 +24,8 @@ function fakeMetrics(overrides?: Partial<RealTimeSyncMetrics>): RealTimeSyncMetr
     eventsReceived: 100,
     eventsApplied: 95,
     eventsFailed: 5,
+    recordsKept: 0,
+    recordsHeld: 0,
     eventsPerMinute: 120,
     averageLagMs: 200,
     currentLagMs: 150,

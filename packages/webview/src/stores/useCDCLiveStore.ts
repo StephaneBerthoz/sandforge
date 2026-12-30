@@ -5,9 +5,11 @@ import type {
   ConflictType,
   RealTimeApplyObject,
   RealTimeEventOutcome,
+  RealTimeEventPart,
   RealTimeFieldLeftOut,
   RealTimeHeldChange,
   RealTimeMatch,
+  RealTimeOutcomesMessage,
 } from '@sandforge/shared';
 import { isExtensionMessage } from '../bridge/extensionMessage';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
@@ -41,14 +43,20 @@ export interface CDCFeedEvent {
   /**
    * What became of the change: written, refused, only watched, kept back for
    * a newer target edit, held for a decision, a deletion left alone, or the
-   * session's own write coming back. Absent on the singular channel.
+   * session's own write coming back; `in-part` when its records did not all
+   * end the same way. Absent on the singular channel.
    */
   outcome?: RealTimeEventOutcome;
   /** Error message if application failed */
   error?: string;
   /** The fields a change written went without, the target having refused them. */
   leftOut?: RealTimeFieldLeftOut[];
+  /** What became of its records, group by group, when it was not the same of all. */
+  parts?: RealTimeEventPart[];
 }
+
+/** What a change of the feed came to since it was shown, as the host sends it. */
+export type CDCSettledEvent = RealTimeOutcomesMessage['payload']['outcomes'][number];
 
 /** Per-object auto-sync configuration. */
 export interface AutoSyncConfig {
@@ -164,6 +172,8 @@ export interface CDCLiveState {
   setKeepContactPoints: (keep: boolean) => void;
   /** Push a batch of events into the ring buffer. */
   pushEvents: (batch: CDCFeedEvent[]) => void;
+  /** Give the changes of the feed that waited for a decision what they came to. */
+  settleEvents: (settled: CDCSettledEvent[]) => void;
   /** Clear all events from the ring buffer. */
   clearEvents: () => void;
   /** Set the source and target org IDs. */
@@ -194,6 +204,11 @@ function readRingBuffer(): CDCFeedEvent[] {
     }
   }
   return result;
+}
+
+/** Whether some records of a change shown still wait for a decision. */
+function waits({ outcome, parts }: CDCFeedEvent): boolean {
+  return outcome === 'held' || (parts ?? []).some((part) => part.outcome === 'held');
 }
 
 /** Reset the ring buffer internals. */
@@ -376,6 +391,21 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
     });
   },
 
+  settleEvents(settled: CDCSettledEvent[]): void {
+    const came = new Map(settled.map((one) => [`${one.objectApiName}:${one.replayId}`, one]));
+    let changed = false;
+    for (let i = 0; i < bufferCount; i++) {
+      const event = ringBuffer[i];
+      const now = event && came.get(`${event.objectApiName}:${event.replayId}`);
+      // One the feed dropped, or that waits for nothing, is left as it was shown.
+      if (!now || !waits(event)) continue;
+      const none = { error: undefined, leftOut: undefined, parts: undefined };
+      ringBuffer[i] = { ...event, ...none, ...now };
+      changed = true;
+    }
+    if (changed) set({ events: readRingBuffer() });
+  },
+
   clearEvents(): void {
     resetRingBuffer();
     set({ events: [], eventCount: 0 });
@@ -461,7 +491,7 @@ function conflictOf(held: Partial<RealTimeHeldChange>): UIConflict {
 
 /**
  * Message listener for CDC events from the extension.
- * Listens for realtime:event, realtime:events-batch, realtime:started,
+ * Listens for realtime:event, realtime:events-batch, realtime:outcomes, realtime:started,
  * realtime:stopped, realtime:error, realtime:conflict,
  * realtime:conflict-resolved and realtime:status:response.
  */
@@ -490,6 +520,10 @@ function handleExtensionMessage(event: MessageEvent): void {
     case 'realtime:events-batch': {
       const events = msg.payload?.events ?? [];
       if (events.length > 0) useCDCLiveStore.getState().pushEvents(events);
+      break;
+    }
+    case 'realtime:outcomes': {
+      useCDCLiveStore.getState().settleEvents(msg.payload?.outcomes ?? []);
       break;
     }
     case 'realtime:started': {

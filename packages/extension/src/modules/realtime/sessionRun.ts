@@ -41,7 +41,7 @@ import type { DeletionsRecord } from './sessionDeletions.js';
 export type SessionStatus = 'success' | 'partial' | 'failure';
 
 /**
- * How a session ended, by the changes it wrote and those it could not: a
+ * How a session ended, by the records it wrote and those it could not: a
  * success when none failed, partial when some were written as well.
  */
 export function sessionStatusOf(

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import '../../i18n';
 import type { RealTimeSyncMetrics } from '@sandforge/shared';
 import { CDCMetricsDashboard, formatUptime } from './CDCMetricsDashboard';
@@ -20,6 +20,8 @@ function fakeMetrics(overrides?: Partial<RealTimeSyncMetrics>): RealTimeSyncMetr
     eventsReceived: 100,
     eventsApplied: 95,
     eventsFailed: 5,
+    recordsKept: 0,
+    recordsHeld: 0,
     eventsPerMinute: 120,
     averageLagMs: 200,
     currentLagMs: 150,
@@ -54,6 +56,21 @@ describe('CDCMetricsDashboard', () => {
     expect(screen.getByTestId('cdc-metric-failed')).toBeDefined();
     expect(screen.getByTestId('cdc-metric-error-rate')).toBeDefined();
     expect(screen.getByTestId('cdc-metric-uptime')).toBeDefined();
+  });
+
+  it('counts the records written, those kept as the target has them and those still held', () => {
+    const show = (counts: Partial<RealTimeSyncMetrics>): void =>
+      useCDCMetricsStore.setState({ metrics: fakeMetrics(counts), metricsHistory: [] });
+    show({ eventsApplied: 299, eventsFailed: 0 });
+    render(<CDCMetricsDashboard />);
+
+    const card = screen.getByTestId('cdc-metric-applied');
+    expect(card.textContent).toBe('Records Written299');
+    expect(screen.getByTestId('cdc-metric-failed').textContent).toBe('Records Failed0');
+
+    act(() => show({ eventsApplied: 299, eventsFailed: 0, recordsKept: 1, recordsHeld: 2 }));
+    expect(screen.getByTestId('cdc-metric-kept').textContent).toBe('1 kept as the target has it');
+    expect(screen.getByTestId('cdc-metric-held').textContent).toBe('2 held for a decision');
   });
 
   it('should display correct evt/s throughput value', () => {

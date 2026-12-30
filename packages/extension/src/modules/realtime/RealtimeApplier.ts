@@ -3,7 +3,6 @@ import type {
   ConflictStrategy,
   FieldMapping,
   FieldResolution,
-  RealTimeEventOutcome,
   RealTimeFieldLeftOut,
   SyncObjectConfig,
   TransformRule,
@@ -36,6 +35,7 @@ import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutra
 import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
 import type { ChangeEvent } from './changeEvent.js';
+import { eventResultOf, type EventResult, type RecordResult } from './eventOutcome.js';
 import {
   HELD_BY_ITS_ACCOUNT,
   changedBesideSoql,
@@ -250,14 +250,6 @@ export interface ApplierDeps {
   say?: Say;
 }
 
-/** What became of one change event. */
-export interface EventResult {
-  outcome: RealTimeEventOutcome;
-  error?: string;
-  /** The fields its write went without, the target having refused them. */
-  leftOut?: RealTimeFieldLeftOut[];
-}
-
 /** A change held back for a decision, because the target record was edited after it. */
 export interface HeldChange {
   /** How the webview names it: `${objectApiName}:${recordId}:${replayId}`. */
@@ -266,6 +258,11 @@ export interface HeldChange {
   /** The source record. */
   recordId: string;
   replayId: number;
+  /**
+   * The earlier changes of the record it stands for too, by replay id: made in
+   * one batch, they are written, or held, as one. Absent when there are none.
+   */
+  earlierReplayIds?: number[];
   changeType: string;
   kind: 'upsert' | 'delete';
   /** What the change would write, the key included. */
@@ -286,6 +283,8 @@ export interface HeldChange {
 export interface LeftByDecision {
   /** Set by a deletion: the target holds the record no more. */
   deleted?: true;
+  /** Set when it made again a record the target had lost. */
+  created?: true;
   /** The target record. */
   targetId: string;
   /** The fields it wrote, as the target holds them since. */
@@ -307,6 +306,8 @@ export interface Resolution {
    * the record, already written, carries them. Absent when it went whole.
    */
   overtaken?: string[];
+  /** The fields it was written without, the target having refused them. */
+  leftOut?: RealTimeFieldLeftOut[];
   /**
    * What the target holds now, when someone edited the record after the
    * change was shown and the decision wrote nothing for it: what it is to be
@@ -344,13 +345,15 @@ interface Change {
   values: Record<string, unknown>;
   /** Earliest commit of the events it stands for. */
   commitTimestamp: number;
-  /** Latest replay id of the events it stands for. */
+  /** Latest replay id of the events it stands for, and those of the others. */
   replayId: number;
+  earlierReplayIds: number[];
 }
 
-type ItemResult = EventResult;
-
-/** What the changes of an object came to: one result per event, those held, what was written. */
+/**
+ * What the changes of an object came to: one result per event, which tells the
+ * records it names apart when they ended differently, those held, what was written.
+ */
 export interface Applied {
   results: EventResult[];
   held: HeldChange[];
@@ -373,9 +376,19 @@ interface Segment {
   changes: Map<string, Change>;
 }
 
+/** What became of one event as its records are settled. */
+interface EventLedger {
+  /** The records it names. */
+  recordIds: readonly string[];
+  /** Set for an event no record of which is looked at. */
+  whole?: EventResult;
+  /** What became of each record settled, by its id. */
+  settled: Map<string, RecordResult>;
+}
+
 /** What a flush is written into as its changes are. */
 interface Ledger {
-  perEvent: ItemResult[][];
+  perEvent: EventLedger[];
   held: HeldChange[];
   written: WrittenChange[];
 }
@@ -510,7 +523,7 @@ export class RealtimeApplier {
    * @param events - Change events of this object, oldest first.
    */
   async apply(events: readonly ChangeEvent[]): Promise<Applied> {
-    const ledger: Ledger = { perEvent: events.map(() => []), held: [], written: [] };
+    const ledger = ledgerOf(events);
     await this.readMasked();
     for (const segment of this.segmentsOf(events, ledger.perEvent)) {
       const changes = [...segment.changes.values()];
@@ -525,13 +538,16 @@ export class RealtimeApplier {
         }
       } catch (err: unknown) {
         // A read or a describe the org refused: every change of the segment
-        // is reported with that answer rather than dropped.
+        // is reported with that answer rather than dropped, but for those
+        // settled before it, written or held already.
         const error = extractErrorMessage(err);
-        for (const change of changes) report(change, { outcome: 'failed', error });
+        for (const change of changes) {
+          if (!isSettled(change, ledger)) report(change, { outcome: 'failed', error });
+        }
       }
     }
 
-    return appliedOf(ledger);
+    return this.appliedOf(ledger);
   }
 
   /**
@@ -541,7 +557,7 @@ export class RealtimeApplier {
    * @param events - Deletions of this object, oldest first.
    */
   async deletions(events: readonly ChangeEvent[]): Promise<FoundDeletions> {
-    const ledger: Ledger = { perEvent: events.map(() => []), held: [], written: [] };
+    const ledger = ledgerOf(events);
     const report = reportIn(ledger);
     await this.readMasked();
     const segments = this.segmentsOf(events, ledger.perEvent);
@@ -552,8 +568,24 @@ export class RealtimeApplier {
       readAt: readAtOf(found),
       settle: async (sent) => {
         await this.settleDeletions(found, sent, report, ledger);
-        return appliedOf(ledger);
+        return this.appliedOf(ledger);
       },
+    };
+  }
+
+  /** What each event came to. A record nothing was said of is not said to be written. */
+  private appliedOf({ perEvent, held, written }: Ledger): Applied {
+    const unsaid: RecordResult = {
+      outcome: 'failed',
+      error: this.say(SESSION_TEXTS.noAnswerForRecord),
+    };
+    return {
+      results: perEvent.map(
+        ({ recordIds, whole, settled }) =>
+          whole ?? eventResultOf(recordIds.map((id) => [id, settled.get(id) ?? unsaid])),
+      ),
+      held,
+      written,
     };
   }
 
@@ -578,20 +610,20 @@ export class RealtimeApplier {
    * and a record changed twice is written once, with its latest values; a run
    * of creations never overtakes a deletion made before it.
    */
-  private segmentsOf(events: readonly ChangeEvent[], perEvent: ItemResult[][]): Segment[] {
+  private segmentsOf(events: readonly ChangeEvent[], perEvent: EventLedger[]): Segment[] {
     const segments: Segment[] = [];
     events.forEach((event, index) => {
       if (event.changeType === 'GAP_OVERFLOW') {
-        perEvent[index].push({ outcome: 'failed', error: this.say(SESSION_TEXTS.overflow) });
+        perEvent[index].whole = { outcome: 'failed', error: this.say(SESSION_TEXTS.overflow) };
         return;
       }
       if (event.recordIds.length === 0) {
-        perEvent[index].push({ outcome: 'failed', error: this.say(SESSION_TEXTS.noRecordNamed) });
+        perEvent[index].whole = { outcome: 'failed', error: this.say(SESSION_TEXTS.noRecordNamed) };
         return;
       }
       const kind = isDeletion(event.changeType) ? 'delete' : 'upsert';
       if (kind === 'delete' && !this.plan.applyDeletes) {
-        perEvent[index].push({ outcome: 'deletes-off' });
+        perEvent[index].whole = { outcome: 'deletes-off' };
         return;
       }
       let segment = segments[segments.length - 1];
@@ -603,6 +635,7 @@ export class RealtimeApplier {
         const seen = segment.changes.get(recordId);
         if (seen) {
           seen.eventIndexes.push(index);
+          seen.earlierReplayIds.push(Math.min(seen.replayId, event.replayId));
           seen.values = { ...seen.values, ...event.values };
           seen.full = seen.full || isWholeRecord(event.changeType);
           seen.needsRead = seen.needsRead || event.changeType.startsWith('GAP_');
@@ -620,6 +653,7 @@ export class RealtimeApplier {
             values: { ...event.values },
             commitTimestamp: event.commitTimestamp,
             replayId: event.replayId,
+            earlierReplayIds: [],
           });
         }
       }
@@ -740,8 +774,10 @@ export class RealtimeApplier {
       return {
         success: true,
         resolvedValues: Object.fromEntries(Object.entries(record).filter(([f]) => !out.has(f))),
+        ...(written.leftOut ? { leftOut: written.leftOut } : {}),
         left: {
           targetId: id,
+          ...(madeAgain && outcome.created !== false ? { created: true as const } : {}),
           // As the target took them: a number made fictional, a text its automation rewrote.
           values: Object.fromEntries(
             fields
@@ -833,7 +869,7 @@ export class RealtimeApplier {
     record: Record<string, unknown>,
     outcome: OperationOutcome,
     absent: boolean,
-  ): ItemResult {
+  ): RecordResult {
     const leftOut = outcome.leftOut ?? [];
     if (leftOut.length === 0) return { outcome: 'applied' };
     const out = new Set(leftOut.map(({ field }) => field));
@@ -895,7 +931,7 @@ export class RealtimeApplier {
   /** Creations, updates, restores. */
   private async applyUpserts(
     changes: Change[],
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
     held: HeldChange[],
     written: WrittenChange[],
   ): Promise<void> {
@@ -1000,7 +1036,7 @@ export class RealtimeApplier {
       // alone would date the record anew. One found otherwise is given its key.
       const byItsKey = relation === undefined || this.plan.keyField === 'Id';
       if (byItsKey && Object.keys(record).length === 1) {
-        report(change, { outcome: 'applied' });
+        report(change, { outcome: 'nothing-to-write' });
         continue;
       }
       const asMade = relation !== undefined && asThePlatformMadeIt(row);
@@ -1070,7 +1106,8 @@ export class RealtimeApplier {
         if (result.outcome === 'applied') {
           const { recordId, replayId } = w.change;
           const fields = Object.keys(record).filter((field) => field !== this.plan.keyField);
-          written.push({ recordId, replayId, fields });
+          const made = outcome.created ?? w.targetId === undefined;
+          written.push({ recordId, replayId, fields, did: made ? 'created' : 'updated' });
         }
         const id = outcome.id ?? w.targetId;
         const over = late?.lastHeld(w) ?? w.before;
@@ -1226,7 +1263,7 @@ export class RealtimeApplier {
   /** The records of the target some deletions name, and what is told of the others. */
   private async findDeletions(
     changes: Change[],
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
     { held, written }: Ledger,
   ): Promise<DeletionsFound> {
     const found: DeletionsFound = { toDelete: [], keptBy: [] };
@@ -1283,7 +1320,7 @@ export class RealtimeApplier {
           continue;
         }
         // Nothing left to delete: the target is where the source is.
-        report(change, { outcome: 'applied' });
+        report(change, { outcome: 'nothing-to-write' });
         written.push({ recordId: change.recordId, replayId: change.replayId });
         continue;
       }
@@ -1320,11 +1357,11 @@ export class RealtimeApplier {
   private async settleDeletions(
     { toDelete, keptBy }: DeletionsFound,
     { answerOf, editedAt, any }: DeletionsSent,
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
     { written }: Ledger,
   ): Promise<void> {
     const gone = ({ recordId, replayId }: Change): void =>
-      void written.push({ recordId, replayId });
+      void written.push({ recordId, replayId, did: 'deleted' });
     for (const { change, targetId, unlessEdited } of toDelete) {
       const { success, errors } = answerOf(targetId);
       const since = success ? undefined : editedAt(targetId);
@@ -1397,6 +1434,7 @@ export class RealtimeApplier {
       objectApiName: this.plan.objectApiName,
       recordId: change.recordId,
       replayId: change.replayId,
+      ...(change.earlierReplayIds.length > 0 ? { earlierReplayIds: change.earlierReplayIds } : {}),
       changeType: change.changeType,
       kind,
       record,
@@ -1412,7 +1450,7 @@ export class RealtimeApplier {
    */
   private async keysOf(
     changes: Change[],
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
     deleted: boolean,
   ): Promise<Map<string, unknown>> {
     const { keySource } = this.plan;
@@ -1525,16 +1563,16 @@ export class RealtimeApplier {
    */
   private async leftInTheCalendar(
     changes: Change[],
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
     deleted: boolean,
-  ): Promise<{ left: Change[]; notCreated: ReadonlyMap<string, ItemResult> }> {
+  ): Promise<{ left: Change[]; notCreated: ReadonlyMap<string, RecordResult> }> {
     const object = this.plan.objectApiName;
     const { notWritten, untold } = await calendarChangesNotWritten(object, changes, {
       fields: async () =>
         new Set((await this.deps.source.describe(object)).fields.map(({ name }) => name)),
       read: (ids, select) => this.readSource(ids, select, deleted),
     });
-    const notCreated = new Map<string, ItemResult>();
+    const notCreated = new Map<string, RecordResult>();
     const left = changes.filter((change) => {
       const { recordId } = change;
       const is = notWritten.get(recordId);
@@ -1542,7 +1580,7 @@ export class RealtimeApplier {
       if (is === 'event-copy') report(change, { outcome: 'event-copy' });
       const why = this.plan.keyField === 'Id' ? undefined : untold.get(recordId);
       if (why === undefined) return is !== 'event-copy';
-      const failed: ItemResult = { outcome: 'failed', error: untoldWords(object, why, this.say) };
+      const failed: RecordResult = { outcome: 'failed', error: untoldWords(object, why, this.say) };
       if (why.about === 'series') {
         notCreated.set(recordId, failed);
         return true;
@@ -1568,7 +1606,7 @@ export class RealtimeApplier {
   /** Read whole records back from the source; a change whose record is gone is reported. */
   private async readWhole(
     changes: Change[],
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
   ): Promise<void> {
     if (changes.length === 0) return;
     const rows = await this.readSource(
@@ -1598,7 +1636,7 @@ export class RealtimeApplier {
    */
   private async readDiffs(
     changes: Change[],
-    report: (change: Change, result: ItemResult) => void,
+    report: (change: Change, result: RecordResult) => void,
   ): Promise<Set<string>> {
     const left = new Set(changes.map((c) => c.recordId));
     const diffed = changes.filter((c) => c.diffFields.size > 0);
@@ -1836,31 +1874,23 @@ function byIdIn(found: unknown): Pick<HeldChange, 'byItsId'> {
   return found === undefined ? {} : { byItsId: true };
 }
 
-/** Says what a change came to, for each event it stands for. */
-function reportIn({ perEvent }: Ledger): (change: Change, result: ItemResult) => void {
-  return (change, result) => {
-    for (const index of change.eventIndexes) perEvent[index].push(result);
+/** The ledger of a flush, nothing settled yet. */
+function ledgerOf(events: readonly ChangeEvent[]): Ledger {
+  return {
+    perEvent: events.map(({ recordIds }) => ({ recordIds, settled: new Map() })),
+    held: [],
+    written: [],
   };
 }
 
-function appliedOf({ perEvent, held, written }: Ledger): Applied {
-  return { results: perEvent.map(summarize), held, written };
+/** Says what a change came to, for each event it stands for. */
+function reportIn({ perEvent }: Ledger): (change: Change, result: RecordResult) => void {
+  return ({ eventIndexes, recordId }, result) => {
+    for (const index of eventIndexes) perEvent[index].settled.set(recordId, result);
+  };
 }
 
-/** One event's result, from the results of the records it named. */
-function summarize(results: ItemResult[]): EventResult {
-  const failed = results.find((r) => r.outcome === 'failed');
-  if (failed) return failed;
-  if (results.some((r) => r.outcome === 'held')) return { outcome: 'held' };
-  const leftOut = new Map<string, RealTimeFieldLeftOut>();
-  for (const left of results.flatMap((r) => r.leftOut ?? [])) leftOut.set(left.field, left);
-  if (results.length > 0 && results.every((r) => r.outcome === 'kept-target')) {
-    return { outcome: 'kept-target' };
-  }
-  for (const outcome of ['deletes-off', 'event-copy', 'series'] as const) {
-    if (results.length > 0 && results.every((r) => r.outcome === outcome)) return { outcome };
-  }
-  return leftOut.size > 0
-    ? { outcome: 'applied', leftOut: [...leftOut.values()] }
-    : { outcome: 'applied' };
+/** Whether what became of a change is told already. */
+function isSettled({ eventIndexes, recordId }: Change, { perEvent }: Ledger): boolean {
+  return eventIndexes.every((index) => perEvent[index].settled.has(recordId));
 }

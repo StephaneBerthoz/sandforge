@@ -70,6 +70,8 @@
     "stepWords.mask.perObject",
     "stepWords.refusedFor",
     "stepWords.rewind.kept",
+    "sync.realtime.parts.named",
+    "sync.realtime.parts.namedWhy",
     "syncNotes.andThen"
   ]
 }

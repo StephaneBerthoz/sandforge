@@ -721,6 +721,7 @@ const RealtimeMessages = [
   msg('realtime:stopped'),
   msg('realtime:event'),
   msg('realtime:events-batch'),
+  msg('realtime:outcomes'),
   msg('realtime:conflict'),
   msg('realtime:conflict-resolved'),
 ] as const;

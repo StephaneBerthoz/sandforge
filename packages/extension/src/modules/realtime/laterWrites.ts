@@ -21,6 +21,8 @@ export interface WrittenChange {
    * deleted.
    */
   fields?: string[];
+  /** What its write did in the target; absent when it sent none, the record deleted there already. */
+  did?: 'created' | 'updated' | 'deleted';
 }
 
 /** A decision on a held change, as far as later writes let it go. */

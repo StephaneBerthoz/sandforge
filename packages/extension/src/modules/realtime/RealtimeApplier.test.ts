@@ -1071,7 +1071,7 @@ describe('RealtimeApplier — a target edited after the change', () => {
         strategy,
       }).apply([event({ values: { OnlyInTheSource__c: 'x', IsConverted: true } })]);
 
-      expect(results).toEqual([{ outcome: 'applied' }]);
+      expect(results).toEqual([{ outcome: 'nothing-to-write' }]);
       expect(held).toEqual([]);
       expect(write).not.toHaveBeenCalled();
     },
@@ -1098,6 +1098,130 @@ describe('RealtimeApplier — a target edited after the change', () => {
     );
     // Dated otherwise since, it is someone's edit.
     expect(ledger.editedAt('00QTARGET0000001AA', left + 1_000)).toBe(left + 1_000);
+  });
+});
+
+describe('RealtimeApplier — a change that names several records', () => {
+  const letters = ['A', 'B', 'C', 'D', 'E'] as const;
+  const sourceId = (letter: string): string => `00QSOURCE000000${letter}AA`;
+  const targetId = (letter: string): string => `00QTARGET000000${letter}AA`;
+  const [A, B, C, D, E] = letters.map(sourceId);
+  const source = (): MemoryOrg =>
+    new MemoryOrg(
+      letters.map((l) => ({ Id: sourceId(l), Ext__c: l })),
+      letters.map((l) => ({ Id: sourceId(l), Ext__c: l })),
+    );
+  /** The twins of the five, those named edited in the target after the change. */
+  const target = (...edited: string[]): MemoryOrg =>
+    new MemoryOrg(
+      letters.map((l) => ({
+        Id: targetId(l),
+        Ext__c: l,
+        Title: 'Old',
+        LastModifiedDate: edited.includes(l) ? AFTER : BEFORE,
+      })),
+    );
+  const all = event({ recordIds: [A, B, C, D, E] });
+
+  it('says of each whether it was written, kept or refused, and why', async () => {
+    const { write } = recordingWrite((record) =>
+      record['Ext__c'] === 'D' || record['Id'] === targetId('D')
+        ? 'ENTITY_IS_LOCKED: locked'
+        : undefined,
+    );
+
+    const { results, written } = await applier(source(), target('B', 'C'), write, {
+      strategy: 'target_wins',
+    }).apply([all]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: [A, E] },
+          { outcome: 'kept-target', recordIds: [B, C] },
+          { outcome: 'failed', recordIds: [D], error: expect.stringContaining('locked') },
+        ],
+      },
+    ]);
+    expect(written.map(({ recordId }) => recordId)).toEqual([A, E]);
+  });
+
+  it('holds those edited in the target, and says the others written', async () => {
+    const { write } = recordingWrite();
+
+    const { results, held } = await applier(source(), target('B', 'C'), write, {
+      strategy: 'manual',
+    }).apply([all]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: [A, D, E] },
+          { outcome: 'held', recordIds: [B, C] },
+        ],
+      },
+    ]);
+    expect(held.map(({ recordId }) => recordId)).toEqual([B, C]);
+  });
+
+  it('says of each of those it deletes whether it went, was kept, or was gone already', async () => {
+    const { write } = recordingWrite();
+    const org = target('B');
+    org.rows.splice(2, 1);
+
+    const { results, written } = await applier(source(), org, write, {
+      strategy: 'target_wins',
+      plan: { applyDeletes: true },
+    }).apply([event({ recordIds: [A, B, C, D, E], changeType: 'DELETE', values: {} })]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: [A, D, E] },
+          { outcome: 'kept-target', recordIds: [B] },
+          { outcome: 'nothing-to-write', recordIds: [C] },
+        ],
+      },
+    ]);
+    expect(written.filter(({ did }) => did === 'deleted').map((w) => w.recordId)).toEqual([
+      A,
+      D,
+      E,
+    ]);
+  });
+
+  it('leaves held those it held when the write of the others broke', async () => {
+    const write = vi.fn(async () => Promise.reject(new Error('socket hang up')));
+
+    const { results, held } = await applier(source(), target('B'), write, {
+      strategy: 'manual',
+    }).apply([event({ recordIds: [A, B] })]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'failed', recordIds: [A], error: 'socket hang up' },
+          { outcome: 'held', recordIds: [B] },
+        ],
+      },
+    ]);
+    expect(held.map(({ recordId }) => recordId)).toEqual([B]);
+  });
+
+  it('names the earlier changes a held one stands for', async () => {
+    const { write } = recordingWrite();
+
+    const { held } = await applier(source(), target('A'), write, { strategy: 'manual' }).apply([
+      event({ recordIds: [A], replayId: 10 }),
+      event({ recordIds: [A, B], replayId: 11, values: { Company: 'Globex' } }),
+      event({ recordIds: [A], replayId: 12, values: { Title: 'Chief' } }),
+    ]);
+
+    expect(held).toMatchObject([{ recordId: A, replayId: 12, earlierReplayIds: [10, 11] }]);
   });
 });
 
@@ -1137,7 +1261,12 @@ describe('RealtimeApplier — deletions', () => {
       event({ replayId: 11, changedFieldNames: ['Company'], values: { Company: 'Beta' } }),
     ]);
     expect(updated.written).toEqual([
-      { recordId: '00QSOURCE0000001AA', replayId: 11, fields: ['Title', 'Company'] },
+      {
+        recordId: '00QSOURCE0000001AA',
+        replayId: 11,
+        fields: ['Title', 'Company'],
+        did: 'updated',
+      },
     ]);
 
     const refused = await subject.apply([event({ replayId: 12, values: { Title: 'Refused' } })]);
@@ -1146,7 +1275,9 @@ describe('RealtimeApplier — deletions', () => {
     const deleted = await subject.apply([
       event({ replayId: 13, changeType: 'DELETE', values: {} }),
     ]);
-    expect(deleted.written).toEqual([{ recordId: '00QSOURCE0000001AA', replayId: 13 }]);
+    expect(deleted.written).toEqual([
+      { recordId: '00QSOURCE0000001AA', replayId: 13, did: 'deleted' },
+    ]);
   });
 
   it('never says applied a deletion whose copy the saved configuration matched on fields, under another Id', async () => {
@@ -1173,7 +1304,7 @@ describe('RealtimeApplier — deletions', () => {
     const byId = await applier(new MemoryOrg([]), new MemoryOrg([targetTwin]), write, {
       plan,
     }).apply([deletion]);
-    expect(byId.results).toEqual([{ outcome: 'applied' }]);
+    expect(byId.results).toEqual([{ outcome: 'nothing-to-write' }]);
     expect(write).not.toHaveBeenCalled();
   });
 

@@ -200,7 +200,7 @@ export const CDCMetricsDashboard: React.FC = () => {
         </span>
       </div>
 
-      {/* Card 3: Events Applied */}
+      {/* Card 3: Records written, and those left with no failure to count */}
       <div
         data-testid="cdc-metric-applied"
         className="rounded-lg border border-(--sf-border) p-3 bg-(--sf-bg-card)"
@@ -211,9 +211,19 @@ export const CDCMetricsDashboard: React.FC = () => {
         <div className="text-xl font-semibold text-status-success">
           {metrics.eventsApplied.toLocaleString(uiLocale())}
         </div>
+        {metrics.recordsKept > 0 && (
+          <div className="text-xs text-text-secondary" data-testid="cdc-metric-kept">
+            {t('sync.realtime.metricsPanel.kept', { count: metrics.recordsKept })}
+          </div>
+        )}
+        {metrics.recordsHeld > 0 && (
+          <div className="text-xs text-text-secondary" data-testid="cdc-metric-held">
+            {t('sync.realtime.parts.held', { count: metrics.recordsHeld })}
+          </div>
+        )}
       </div>
 
-      {/* Card 4: Events Failed */}
+      {/* Card 4: Records that should have been written and were not */}
       <div
         data-testid="cdc-metric-failed"
         className="rounded-lg border border-(--sf-border) p-3 bg-(--sf-bg-card)"

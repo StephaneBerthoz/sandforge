@@ -2663,7 +2663,10 @@
         "deletes-off": "Deletion not applied: deletes are off for this object",
         "own-write": "Written by this session; not applied again",
         "event-copy": "Not written: the copy of an event in an invitee's calendar, which Salesforce keeps with the event",
-        "series": "Not written: the row of a series, whose occurrences are each written on their own"
+        "series": "Not written: the row of a series, whose occurrences are each written on their own",
+        "nothing-to-write": "Nothing to write in the target",
+        "undecided": "Not written: the session stopped before a decision",
+        "in-part": "Not the same for all its records"
       },
       "bufferFull": "Buffer full - oldest events dropped",
       "noEvents": "No change received yet. Start the stream to receive the source org's changes.",
@@ -2678,21 +2681,43 @@
       "metricsPanel": {
         "throughput": "Throughput",
         "lag": "Replication Lag",
-        "applied": "Events Applied",
-        "failed": "Events Failed",
+        "applied": "Records Written",
+        "failed": "Records Failed",
         "errorRate": "Error Rate",
         "uptime": "Uptime",
         "noMetrics": "Start the stream to see its metrics.",
         "average": "avg: {{value}}ms",
         "since": "since {{time}}",
-        "evtPerSec": "evt/s"
+        "evtPerSec": "evt/s",
+        "kept_one": "{{count}} kept as the target has it",
+        "kept_other": "{{count}} kept as the target has them"
       },
       "eventCount_one": "{{count}} event",
       "eventCount_other": "{{count}} events",
       "contactPointsHint": "Every email address a change writes goes in under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names. The external id a record is found by is written as read all the same. An object found by the mapping of a saved Sync configuration follows that configuration's choice.",
       "kept": "What a session writes is kept as it writes it: once it has stopped, Earlier sessions, below, lists it, and its removal gives back what it wrote over, brings back from the recycle bin what it deleted, and deletes what it created. A record it deleted does not come back when the one it hung from was deleted later.",
       "writtenWithout": "Written to the target without {{fields}}",
-      "lookupNotInTarget": "the record it names is not in the target"
+      "lookupNotInTarget": "the record it names is not in the target",
+      "parts": {
+        "written_one": "{{count}} written",
+        "written_other": "{{count}} written",
+        "writtenWithout_one": "{{count}} written without {{fields}}",
+        "writtenWithout_other": "{{count}} written without {{fields}}",
+        "notWritten_one": "{{count}} not written",
+        "notWritten_other": "{{count}} not written",
+        "held_one": "{{count}} held for a decision",
+        "held_other": "{{count}} held for a decision",
+        "nothingToWrite_one": "nothing to write for {{count}}",
+        "nothingToWrite_other": "nothing to write for {{count}}",
+        "named": "{{part}}: {{ids}}",
+        "namedWhy": "{{part}}: {{ids}} ({{why}})",
+        "why": {
+          "keptTarget": "edited in the target after this change",
+          "undecided": "the session stopped before a decision",
+          "eventCopy": "the copy of an event in an invitee's calendar, which Salesforce keeps with the event",
+          "series": "the row of a series, whose occurrences are each written on their own"
+        }
+      }
     },
     "tabs": {
       "sync": "Sync",
@@ -6097,7 +6122,9 @@
       "historyLeft": "Field history lines left",
       "anonymizeEverything": "Recognized personal fields masked, their rules drawn from the org",
       "organizationId": "Organization Id",
-      "resumes": "Carries on the run"
+      "resumes": "Carries on the run",
+      "keptInTarget": "Records kept as the target has them",
+      "heldUndecided": "Records held, never decided"
     },
     "detailValue": {
       "contactPoints": {

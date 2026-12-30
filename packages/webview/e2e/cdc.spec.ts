@@ -506,6 +506,60 @@ test.describe('Real-time CDC — receiving events', () => {
     await expect(page.getByTestId('cdc-event-row-2')).toContainText('Watched only, not written');
   });
 
+  test('says of one change how many records were written, which were not and what they came to since', async ({
+    page,
+  }) => {
+    await openRealtimeTab(page);
+    await startWatching(page, 'Account');
+    await confirmStarted(page, ['Account']);
+
+    const written = Array.from(
+      { length: 199 },
+      (_, i) => `001000000000${String(i).padStart(3, '0')}AAA`,
+    );
+    const left = '001000000000900AAA';
+    await pushBatch(page, [
+      cdcEvent(6001, 'Account', 'UPDATE', [...written, left], {
+        applied: false,
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: written },
+          { outcome: 'held', recordIds: [left] },
+        ],
+      }),
+    ]);
+
+    const line = page.getByTestId('cdc-event-row-0');
+    await expect(line.getByTestId('cdc-event-parts')).toHaveText(
+      `199 written · 1 held for a decision: ${left}`,
+      { timeout: 10_000 },
+    );
+    await expect(line).not.toContainText('Written to the target');
+
+    await sendExtensionMessage(page, {
+      type: 'realtime:outcomes',
+      id: 'evt-outcomes',
+      payload: {
+        outcomes: [
+          {
+            objectApiName: 'Account',
+            replayId: 6001,
+            applied: false,
+            outcome: 'in-part',
+            parts: [
+              { outcome: 'applied', recordIds: written },
+              { outcome: 'kept-target', recordIds: [left] },
+            ],
+          },
+        ],
+      },
+    });
+    await expect(line.getByTestId('cdc-event-parts')).toHaveText(
+      `199 written · 1 not written: ${left} (edited in the target after this change)`,
+    );
+    await expect(page.getByTestId('cdc-event-count')).toHaveText('1 event');
+  });
+
   test('a single realtime:event lands in the feed', async ({ page }) => {
     await openRealtimeTab(page);
     await startWatching(page, 'Account');

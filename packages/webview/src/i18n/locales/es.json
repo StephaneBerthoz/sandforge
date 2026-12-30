@@ -2663,7 +2663,10 @@
         "deletes-off": "Eliminación no aplicada: las eliminaciones están desactivadas para este objeto",
         "own-write": "Escrito por esta sesión; no se aplica de nuevo",
         "event-copy": "No escrito: la copia de un evento en el calendario de un invitado, que Salesforce mantiene con el evento",
-        "series": "No escrito: la fila de una serie, cuyas repeticiones se escriben cada una por separado"
+        "series": "No escrito: la fila de una serie, cuyas repeticiones se escriben cada una por separado",
+        "nothing-to-write": "Nada que escribir en el destino",
+        "undecided": "No escrito: la sesión se detuvo antes de una decisión",
+        "in-part": "No es igual para todos sus registros"
       },
       "bufferFull": "Búfer lleno — se descartaron los eventos más antiguos",
       "noEvents": "Aún no se recibió ningún cambio. Inicie el flujo para recibir los cambios de la org de origen.",
@@ -2678,21 +2681,43 @@
       "metricsPanel": {
         "throughput": "Rendimiento",
         "lag": "Retardo de replicación",
-        "applied": "Eventos aplicados",
-        "failed": "Eventos fallidos",
+        "applied": "Registros escritos",
+        "failed": "Registros fallidos",
         "errorRate": "Tasa de error",
         "uptime": "Tiempo activo",
         "noMetrics": "Inicie el flujo para ver sus métricas.",
         "average": "prom.: {{value}}ms",
         "since": "desde {{time}}",
-        "evtPerSec": "ev/s"
+        "evtPerSec": "ev/s",
+        "kept_one": "{{count}} conservado como está en el destino",
+        "kept_other": "{{count}} conservados como están en el destino"
       },
       "eventCount_one": "{{count}} evento",
       "eventCount_other": "{{count}} eventos",
       "contactPointsHint": "Cada dirección de correo que escribe un cambio pasa a .invalid y cada número de teléfono a uno ficticio, para que lo que la automatización de la org de destino les envíe no llegue a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta. El ID externo por el que se encuentra un registro se escribe de todos modos tal como se lee. Un objeto encontrado por la asignación de una sync guardada sigue la elección de esa configuración.",
       "kept": "Lo que una sesión escribe se conserva a medida que lo escribe: una vez detenida, Sesiones anteriores, más abajo, la lista, y quitarla devuelve lo que sobrescribió, recupera de la papelera lo que eliminó y elimina lo que creó. Un registro eliminado no vuelve si aquel del que dependía se eliminó más tarde.",
       "writtenWithout": "Escrito en el destino sin {{fields}}",
-      "lookupNotInTarget": "el registro al que apunta no está en el destino"
+      "lookupNotInTarget": "el registro al que apunta no está en el destino",
+      "parts": {
+        "written_one": "{{count}} escrito",
+        "written_other": "{{count}} escritos",
+        "writtenWithout_one": "{{count}} escrito sin {{fields}}",
+        "writtenWithout_other": "{{count}} escritos sin {{fields}}",
+        "notWritten_one": "{{count}} no escrito",
+        "notWritten_other": "{{count}} no escritos",
+        "held_one": "{{count}} retenido para una decisión",
+        "held_other": "{{count}} retenidos para una decisión",
+        "nothingToWrite_one": "nada que escribir para {{count}}",
+        "nothingToWrite_other": "nada que escribir para {{count}}",
+        "named": "{{part}}: {{ids}}",
+        "namedWhy": "{{part}}: {{ids}} ({{why}})",
+        "why": {
+          "keptTarget": "editado en el destino después de este cambio",
+          "undecided": "la sesión se detuvo antes de una decisión",
+          "eventCopy": "la copia de un evento en el calendario de un invitado, que Salesforce mantiene con el evento",
+          "series": "la fila de una serie, cuyas repeticiones se escriben cada una por separado"
+        }
+      }
     },
     "tabs": {
       "sync": "Sync",
@@ -6097,7 +6122,9 @@
       "historyLeft": "Líneas del historial de campos restantes",
       "anonymizeEverything": "Campos personales reconocidos enmascarados, sus reglas tomadas de la org",
       "organizationId": "ID de organización",
-      "resumes": "Reanuda la ejecución"
+      "resumes": "Reanuda la ejecución",
+      "keptInTarget": "Registros conservados como están en el destino",
+      "heldUndecided": "Registros retenidos, nunca decididos"
     },
     "detailValue": {
       "contactPoints": {

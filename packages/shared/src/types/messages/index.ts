@@ -595,6 +595,7 @@ import type {
   RealTimeStoppedResponse,
   RealTimeCDCEventMessage,
   RealTimeEventsBatchMessage,
+  RealTimeOutcomesMessage,
   RealTimeStatusResponse,
   RealTimeMetricsResponse,
   RealTimeObjectsResponse,
@@ -1352,6 +1353,7 @@ export type ExtensionToWebViewMessage =
   | RealTimeStoppedResponse
   | RealTimeCDCEventMessage
   | RealTimeEventsBatchMessage
+  | RealTimeOutcomesMessage
   | RealTimeStatusResponse
   | RealTimeMetricsResponse
   | RealTimeObjectsResponse

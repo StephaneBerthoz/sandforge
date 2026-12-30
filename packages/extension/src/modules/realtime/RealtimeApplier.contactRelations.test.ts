@@ -208,6 +208,7 @@ describe('RealtimeApplier — the relation the platform makes with a contact and
           recordId: SOURCE,
           replayId: 10,
           fields: keyField === 'Id' ? ['Roles', 'Key__c'] : ['Roles'],
+          did: 'updated',
         },
       ]);
     },

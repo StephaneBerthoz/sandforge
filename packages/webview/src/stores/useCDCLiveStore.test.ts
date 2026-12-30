@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PROTOCOL_VERSION } from '@sandforge/shared';
 import { useCDCLiveStore } from './useCDCLiveStore';
-import type { CDCFeedEvent } from './useCDCLiveStore';
+import type { CDCFeedEvent, CDCSettledEvent } from './useCDCLiveStore';
 import { unresolvedCount, useConflictStore } from './useConflictStore';
 
 /** Envelope shape posted to the extension host (see sendBridgeMessage). */
@@ -78,6 +78,77 @@ describe('useCDCLiveStore', () => {
     expect(state.events[1].replayId).toBe(20);
     expect(state.events[2].replayId).toBe(30);
     expect(state.eventCount).toBe(3);
+  });
+
+  describe('what changes of the feed came to since', () => {
+    const say = (outcomes: CDCSettledEvent[]): void => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'realtime:outcomes', id: 'x', payload: { outcomes } },
+        }),
+      );
+    };
+    const held: CDCFeedEvent = {
+      ...makeMockEvent(20),
+      recordIds: ['001A', '001B'],
+      outcome: 'in-part',
+      parts: [
+        { outcome: 'applied', recordIds: ['001A'] },
+        { outcome: 'held', recordIds: ['001B'] },
+      ],
+    };
+
+    it('takes the place of what was said of the change, and of no other', () => {
+      const other = { ...makeMockEvent(20), objectApiName: 'Contact', outcome: 'held' as const };
+      const before = { ...makeMockEvent(10), applied: true, outcome: 'applied' as const };
+      useCDCLiveStore.getState().pushEvents([before, held, other]);
+
+      say([{ objectApiName: 'Account', replayId: 20, applied: true, outcome: 'applied' }]);
+
+      const { events, eventCount } = useCDCLiveStore.getState();
+      const line = { ...held, applied: true, outcome: 'applied', parts: undefined };
+      expect(events).toEqual([before, line, other]);
+      // The change was received once.
+      expect(eventCount).toBe(3);
+    });
+
+    it('follows a change decided one record at a time, then nothing more', () => {
+      useCDCLiveStore.getState().pushEvents([{ ...held, outcome: 'held', parts: undefined }]);
+      const still: CDCSettledEvent = {
+        objectApiName: 'Account',
+        replayId: 20,
+        applied: false,
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'kept-target', recordIds: ['001A'] },
+          { outcome: 'held', recordIds: ['001B'] },
+        ],
+      };
+      say([still]);
+      expect(useCDCLiveStore.getState().events[0]).toMatchObject(still);
+
+      const kept: CDCSettledEvent = {
+        objectApiName: 'Account',
+        replayId: 20,
+        applied: false,
+        outcome: 'kept-target',
+      };
+      say([kept]);
+      expect(useCDCLiveStore.getState().events[0]).toMatchObject(kept);
+      expect(useCDCLiveStore.getState().events[0].parts).toBeUndefined();
+
+      say([{ ...kept, outcome: 'undecided' }]);
+      expect(useCDCLiveStore.getState().events[0].outcome).toBe('kept-target');
+    });
+
+    it('leaves the feed alone for a change it no longer holds', () => {
+      useCDCLiveStore.getState().pushEvents([held]);
+      const { events } = useCDCLiveStore.getState();
+
+      say([{ objectApiName: 'Account', replayId: 7, applied: true, outcome: 'applied' }]);
+
+      expect(useCDCLiveStore.getState().events).toBe(events);
+    });
   });
 
   it('should toggle auto-sync and create entry with default strategy', () => {

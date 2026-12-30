@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import '../../i18n';
 import { CDCEventFeed } from './CDCEventFeed';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
@@ -140,6 +140,8 @@ describe('CDCEventFeed', () => {
       'circle-slash',
       'Not written: the row of a series, whose occurrences are each written on their own',
     ],
+    ['nothing-to-write', 'circle-slash', 'Nothing to write in the target'],
+    ['undecided', 'circle-slash', 'Not written: the session stopped before a decision'],
   ] as const)('says in words what became of a %s change', (outcome, icon, words) => {
     useCDCLiveStore.getState().pushEvents([makeMockEvent(1, { outcome })]);
 
@@ -230,5 +232,122 @@ describe('CDCEventFeed', () => {
     render(<CDCEventFeed />);
     const row = screen.getByTestId('cdc-event-row-0');
     expect(row.textContent).toContain('+2 more');
+  });
+
+  describe('a change whose records did not all end the same way', () => {
+    const row = (event: Partial<CDCFeedEvent>): HTMLElement => {
+      useCDCLiveStore.getState().pushEvents([makeMockEvent(1, event)]);
+      render(<CDCEventFeed />);
+      return screen.getByTestId('cdc-event-row-0');
+    };
+    const written = Array.from({ length: 199 }, (_, i) => `00QW${i}`);
+
+    it('says how many were written, and names the one that was not with why', () => {
+      const line = row({
+        recordIds: [...written.slice(0, 40), '00QKEPT', ...written.slice(40)],
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: written },
+          { outcome: 'kept-target', recordIds: ['00QKEPT'] },
+        ],
+      });
+
+      expect(screen.getByTestId('cdc-event-parts').textContent).toBe(
+        '199 written · 1 not written: 00QKEPT (edited in the target after this change)',
+      );
+      expect(line.getAttribute('data-outcome')).toBe('in-part');
+      expect(line.textContent).not.toContain('Written to the target');
+      expect(line.textContent).toContain('Not the same for all its records');
+      expect(line.querySelector('[data-testid="icon-check"]')).toBeNull();
+      expect(line.querySelector('[data-testid="icon-info"]')).not.toBeNull();
+    });
+
+    it('names two records left and counts the others, all of them on hover', () => {
+      row({
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: ['00QW1', '00QW2'] },
+          { outcome: 'kept-target', recordIds: ['00Q1', '00Q2', '00Q3', '00Q4'] },
+        ],
+      });
+
+      const said = screen.getByTestId('cdc-event-parts');
+      expect(said.textContent).toBe(
+        '2 written · 4 not written: 00Q1, 00Q2 +2 more (edited in the target after this change)',
+      );
+      expect(said.getAttribute('title')).toBe(
+        '2 written: 00QW1, 00QW2\n' +
+          '4 not written: 00Q1, 00Q2, 00Q3, 00Q4 (edited in the target after this change)',
+      );
+    });
+
+    it('says each way a record can end beside those written', () => {
+      row({
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: ['00Q1'] },
+          { outcome: 'applied', recordIds: ['00Q2'], leftOut: [{ field: 'AccountId' }] },
+          { outcome: 'held', recordIds: ['00Q3', '00Q4'] },
+          { outcome: 'failed', recordIds: ['00Q5'], error: 'ENTITY_IS_LOCKED: locked' },
+          { outcome: 'undecided', recordIds: ['00Q6'] },
+          { outcome: 'nothing-to-write', recordIds: ['00Q7'] },
+        ],
+      });
+
+      expect(screen.getByTestId('cdc-event-parts').textContent?.split(' · ')).toEqual([
+        '1 written',
+        '1 written without AccountId (the record it names is not in the target): 00Q2',
+        '2 held for a decision: 00Q3, 00Q4',
+        '1 not written: 00Q5 (ENTITY_IS_LOCKED: locked)',
+        '1 not written: 00Q6 (the session stopped before a decision)',
+        'nothing to write for 1: 00Q7',
+      ]);
+    });
+
+    it('is not said written whole when some of its records went without a field', () => {
+      const line = row({
+        outcome: 'applied',
+        applied: true,
+        parts: [
+          { outcome: 'applied', recordIds: ['00Q1'] },
+          {
+            outcome: 'applied',
+            recordIds: ['00Q2'],
+            leftOut: [{ field: 'Status', reason: 'bad value' }],
+          },
+        ],
+      });
+
+      expect(screen.getByTestId('cdc-event-parts').textContent).toBe(
+        '1 written · 1 written without Status (bad value): 00Q2',
+      );
+      expect(line.querySelector('[data-testid="icon-info"]')).not.toBeNull();
+      expect(line.textContent).toContain('Written to the target');
+    });
+
+    it('says it whole again once its last decision wrote the others', () => {
+      const line = row({
+        objectApiName: 'Lead',
+        recordIds: ['00Q1', '00Q2'],
+        outcome: 'in-part',
+        parts: [
+          { outcome: 'applied', recordIds: ['00Q1'] },
+          { outcome: 'held', recordIds: ['00Q2'] },
+        ],
+      });
+
+      act(() =>
+        useCDCLiveStore
+          .getState()
+          .settleEvents([
+            { objectApiName: 'Lead', replayId: 1, applied: true, outcome: 'applied' },
+          ]),
+      );
+
+      expect(line.getAttribute('data-outcome')).toBe('applied');
+      expect(line.textContent).toContain('Written to the target');
+      expect(line.textContent).toContain('00Q1, 00Q2');
+      expect(screen.queryByTestId('cdc-event-parts')).toBeNull();
+    });
   });
 });

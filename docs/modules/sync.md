@@ -462,7 +462,8 @@ Before execution, the Review step shows:
 - An update of a record the target does not have yet copies the whole source
   record, not the one field that changed.
 - A change of fields the target lacks, or lets no one write, sends nothing when
-  the target holds the record, which keeps its date and who edited it last.
+  the target holds the record, which keeps its date and who edited it last: the
+  feed says there was nothing to write.
 - **A burst the target's automation cannot take in one call** -- refused for a
   Salesforce limit, such as too many queries, it goes again smaller as a Sync
   run's records do (see [Execution and Results](#execution-and-results)), and the size found is
@@ -506,7 +507,8 @@ Before execution, the Review step shows:
   being written is not listed again; when the target refuses it, it comes back
   to be decided again, and a notification says why. Stopping the session waits
   for the decision being written, drops the other held changes, and a
-  notification says how many were dropped.
+  notification says how many were dropped; the feed says of each that it was not
+  written.
 - **A target edited before the write** -- Between that reading and the write
   go a few seconds, longer for a burst sent in several calls. When someone gives
   another value meanwhile to a field the change writes, the same strategy
@@ -601,8 +603,8 @@ Before execution, the Review step shows:
   times at most, before the session stops in error with the org's answer.
 - The feed says what became of each change: written, not written (with the
   target's refusal), watched only, target edit kept, held for a decision,
-  deletion left alone, a copy of an event or the row of a series left out, or
-  the session's own write coming back. A change the
+  nothing to write, deletion left alone, a copy of an event or the row of a
+  series left out, or the session's own write coming back. A change the
   target took without some of its fields -- a value a restricted picklist or a
   validation rule refused, an email address the target does not take for one, a
   lookup at a record the target does not have -- is
@@ -614,6 +616,24 @@ Before execution, the Review step shows:
   the source, and so is a long text the org sends as a difference from its old
   value rather than as the text; an overflow notice in its place is reported as not written, and a
   Sync run brings the target up to date.
+- **A change that names several records** -- One transaction of the source makes
+  one change of all the records it gave the same values, hundreds of them at
+  times, and each is written, kept, held or refused on its own. When they did not
+  all end the same way, the line says how many went each way and names those that
+  were not written, with why: `199 written · 1 not written: 00Q… (edited in the
+  target after this change)`. It shows two of those records and counts the
+  others; hold the pointer over it for all of them. A decision taken under
+  Conflicts changes the line of its record at once: once the last one is written,
+  the change is said written like any other, and a record kept as the target has
+  it goes on being named.
+- **What a session counts** -- **Records Written** and **Records Failed** count
+  records, once for each change that names them, and a decision counts as it is
+  taken; under them, how many were kept as the target has them and how many wait
+  for a decision. The session's entry in the audit trail says per object how
+  many records it created, updated and deleted, and beside them those kept and
+  those nobody decided. It ends partial when some records were refused and
+  others written. Its removal covers what was written alone: a record kept, held
+  or refused is not in it.
 
 ### Simulation
 

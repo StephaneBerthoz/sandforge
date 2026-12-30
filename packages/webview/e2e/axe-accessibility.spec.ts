@@ -11562,6 +11562,8 @@ for (const theme of STATE_THEMES) {
           eventsReceived: 7,
           eventsApplied: 2,
           eventsFailed: 1,
+          recordsKept: 1,
+          recordsHeld: 2,
           eventsPerMinute: 7,
           averageLagMs: 850,
           currentLagMs: 2400,
@@ -11577,6 +11579,9 @@ for (const theme of STATE_THEMES) {
         'held',
         'deletes-off',
         'own-write',
+        'nothing-to-write',
+        'undecided',
+        'in-part',
       ];
       await sendExtensionMessage(page, {
         type: 'realtime:events-batch',
@@ -11594,10 +11599,21 @@ for (const theme of STATE_THEMES) {
             applied: outcome === 'applied',
             outcome,
             ...(outcome === 'failed' ? { error: 'ENTITY_IS_LOCKED: the record is locked' } : {}),
+            ...(outcome === 'in-part'
+              ? {
+                  parts: [
+                    { outcome: 'applied', recordIds: ['00Q000000000021AAA'] },
+                    { outcome: 'kept-target', recordIds: ['00Q000000000022AAA'] },
+                    { outcome: 'held', recordIds: ['00Q000000000023AAA'] },
+                  ],
+                }
+              : {}),
           })),
         },
       });
-      await expect(page.getByTestId('cdc-event-row-6')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('cdc-event-row-9')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('cdc-metric-kept')).toBeVisible();
+      await expect(page.getByTestId('cdc-metric-held')).toBeVisible();
       await expect(page.getByTestId('realtime-refused')).toBeVisible();
       await expect(page.getByTestId('realtime-refused-hint')).toContainText('View All Data');
       await expect(page.getByTestId('realtime-encrypted')).toContainText('Lead.Tax_Id__c');

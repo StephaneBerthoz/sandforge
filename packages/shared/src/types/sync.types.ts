@@ -2475,10 +2475,17 @@ export type RealTimeSyncStatus =
 export interface RealTimeSyncMetrics {
   /** Total events received since session start */
   eventsReceived: number;
-  /** Total events successfully applied to target */
+  /**
+   * Records written to the target, once for each change that names them: one
+   * change names every record its transaction gave the same values.
+   */
   eventsApplied: number;
-  /** Total events that failed to apply */
+  /** Records that were not written and should have been, counted as those written are. */
   eventsFailed: number;
+  /** Records left as the target holds them, by the conflict strategy or by a decision. */
+  recordsKept: number;
+  /** Records held for a decision and not decided, those dropped as the session stopped included. */
+  recordsHeld: number;
   /** Events received in the current minute */
   eventsPerMinute: number;
   /** Average replication lag in milliseconds */
