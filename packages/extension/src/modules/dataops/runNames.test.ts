@@ -33,6 +33,29 @@ function read(names: RunNames, text: string, record: Record<string, unknown> = {
   return redactText(text, { names: around, digest });
 }
 
+describe('a first name that is a word too, alone in a tag of a rich text', () => {
+  const names = naming('Rose', 'Waters');
+  const options = { names: names.around({ ContactId: CONTACT }), digest, machines: true };
+
+  it.each([
+    ['<p>Bonjour <b>Rose</b>,</p>', '<p>Bonjour <b>Alex</b>,</p>'],
+    ['<i>Bonjour</i> Rose', '<i>Bonjour</i> Alex'],
+    ['Dear <b>Rose</b>', 'Dear <b>Alex</b>'],
+    ['un appel de <b>Rose</b>.', 'un appel de <b>Alex</b>.'],
+    ['Bonjour<i> Rose</i>', 'Bonjour<i> Alex</i>'],
+  ])('is told by what stands beside it on its line: %s', (text, expected) => {
+    expect(redactText(text, options)).toBe(expected);
+    expect(redactShortText(text, options)).toBe(expected);
+  });
+
+  it.each(['une <b>Rose</b> rouge', 'Vin <b>Rose</b> 2026'])(
+    'stays where its line says the word: %s',
+    (text) => {
+      expect(redactText(text, options)).toBe(text);
+    },
+  );
+});
+
 describe('RunNames, the people of a run in a text', () => {
   it.each([
     ['Spoke to Marie Dupont today', 'Spoke to Alex Ashbury today'],

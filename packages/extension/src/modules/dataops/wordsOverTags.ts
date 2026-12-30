@@ -458,6 +458,16 @@ function partsOf(line: LineOverTags, start: number, end: number): Stretch[] {
 const WORD =
   /(?:<wbr\s*\/?>|[^\s,;:/_|()[\]{}<>"\u201c-\u201e\u00ab\u00bb\u2013-\u2015\u2022\u2026\u00b7])+/giu;
 
+/** What nobody sees at the end of a word, which stays where it stands. */
+const UNSEEN_AT_ITS_END = new RegExp(`${UNSEEN_SIGN}+$`, 'u');
+
+/** The words of a name, and where each starts. */
+const wordsOf = (name: string): Array<{ word: string; index: number }> =>
+  Array.from(name.matchAll(WORD), ({ 0: word, index }) => ({
+    word: word.replace(UNSEEN_AT_ITS_END, ''),
+    index,
+  }));
+
 /** Whether nothing shows between two words. */
 const IS_BLANK = new RegExp(`^(?:\\s|${UNSEEN_SIGN})*$`, 'u');
 
@@ -473,7 +483,7 @@ const signsOf = (name: string): string => name.replace(WORD, '|');
  * its end nothing.
  */
 function inWords(name: string, as: string, count: number): string[] {
-  if (signsOf(name) === signsOf(as)) return name.match(WORD) ?? [];
+  if (signsOf(name) === signsOf(as)) return wordsOf(name).map(({ word }) => word);
   // "fake_ab12", what a run may write for a name, is one word.
   const words = name
     .split(as.includes('_') ? /[\s,;/_]+/ : /[\s,;/]+/)
@@ -489,11 +499,11 @@ function inWords(name: string, as: string, count: number): string[] {
  */
 function byWords(line: string, change: Change): Change[] {
   const name = line.slice(change.start, change.end);
-  const words = [...name.matchAll(WORD)];
+  const words = wordsOf(name);
   if (words.length < 2 || IN_ONE_PIECE.test(change.replacement)) return [change];
   const written = inWords(change.replacement, name, words.length);
   let past = change.start;
-  return words.map(({ 0: word, index }, at) => {
+  return words.map(({ word, index }, at) => {
     const from = change.start + index;
     const isGone = written[at] === '' && IS_BLANK.test(line.slice(past, from));
     const start = isGone ? past : from;

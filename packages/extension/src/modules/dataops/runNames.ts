@@ -1909,7 +1909,9 @@ class WordsOfText {
       if (this.name(at, words.length) !== alone) continue;
       // Copied as read, it is written as the text has it.
       if (written && folded(written).replace(/[\s'\u2019-]+/g, ' ') === alone) continue;
-      if (!namesThem(this.plain, this.starts[at], this.ends[end - 1])) continue;
+      // On its line, "Bonjour <b>Rose</b>,": a word as often, told by what stands beside it.
+      const [from, to] = [this.starts[at], this.ends[end - 1]].map((each) => this.onItsLine + each);
+      if (!namesThem(this.line, from, to)) continue;
       best = { end, replacement: written || REDACTED_VALUE_TOKEN, alone, called: one };
     }
     return best;
