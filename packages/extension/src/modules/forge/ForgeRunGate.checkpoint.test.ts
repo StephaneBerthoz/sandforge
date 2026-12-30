@@ -65,7 +65,10 @@ const plan = writePlanOf([
 describe('the parts of a Forge run’s API requests at its write gate', () => {
   it('counts a REST call per 200 rows, again for the objects its second pass updates, then the checkpoint and the read-backs', () => {
     expect(forgeRequestPartsOf({ plan })).toEqual({ run: 3 });
-    expect(forgeRequestPartsOf({ plan, updatedAfterInsert: ['Contact'] })).toEqual({ run: 5 });
+    // Each of the two updates is read before it goes, and the clock it is dated by once.
+    expect(forgeRequestPartsOf({ plan, updatedAfterInsert: ['Contact'] })).toEqual({
+      run: 3 + 2 * 2 + 1,
+    });
     expect(
       forgeRequestPartsOf({
         plan,

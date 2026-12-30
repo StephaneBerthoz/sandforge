@@ -331,11 +331,6 @@ export const REFUSED_TAG = 'refused';
  */
 export const GIVEN_SHORT_TAG = 'short';
 /**
- * The tag of a mark on a lookup whose update was sent and never set it, nor
- * was refused: see `ForgeRunStore.leftOwed`.
- */
-export const LEFT_OWED_TAG = 'owed';
-/**
  * The tag of a line that counts, of an object, rows a part linked to what the
  * platform wrote itself with a record the run created: see
  * `ForgeRunStore.writtenByThePlatform`.
@@ -614,19 +609,19 @@ export class SourceIdIndex {
  */
 export const STATUS_KEPT = 'kept';
 
+/** What the line of a lookup owed no more says after the field, when someone set it and the run did not. */
+export const LEFT_AS_SET = 'theirs';
+
 /**
  * The key a mark line is found by (see `ForgeRunStore.patched`,
- * `ForgeRunStore.leftOwed`, `ForgeRunStore.gaveStatus` and
- * `ForgeRunStore.noteHeldAs`): a lookup filled in, or left owed, by its record
- * and field; a status given back, and how the target holds a record owed one,
- * by its record. Empty for a line that is no mark.
+ * `ForgeRunStore.gaveStatus` and `ForgeRunStore.noteHeldAs`): a lookup filled
+ * in, or left as someone set it, by its record and field; a status given back,
+ * and how the target holds a record owed one, by its record. Empty for a line
+ * that is no mark.
  */
 function markKeyOf(value: readonly unknown[] | undefined): string {
   if (!value) return '';
   if (value[0] === 'p' && value.length >= 3) return filledKey(String(value[1]), String(value[2]));
-  if (value[0] === LEFT_OWED_TAG && value.length >= 3) {
-    return leftOwedKey(String(value[1]), String(value[2]));
-  }
   if (value[0] === 'g' && value.length >= 3) return givenKey(String(value[2]));
   if (value[0] === HELD_AS_TAG && value.length >= 4) return heldAsKey(String(value[2]));
   if (value[0] === WITH_THEIR_RECORD_TAG && value.length >= 2) {
@@ -643,11 +638,6 @@ function withTheirRecordKey(sourceId: string): string {
 /** The key of the mark of a lookup filled in. */
 function filledKey(recordId: string, fieldName: string): string {
   return `p\u0000${recordId}\u0000${fieldName}`;
-}
-
-/** The key of the mark of a lookup left owed once its update was sent. */
-function leftOwedKey(recordId: string, fieldName: string): string {
-  return `${LEFT_OWED_TAG}\u0000${recordId}\u0000${fieldName}`;
 }
 
 /** The key of the mark of a status given back. */
@@ -1324,20 +1314,14 @@ export class ForgeRunStore {
   }
 
   /**
-   * Keep that the update of the lookup `fieldName` of the record `recordId`
-   * was sent and set nothing the run knows of: its answer was lost, or the
-   * record stayed locked. It stays owed, and the part that takes the run up
-   * looks at it in the target before it sets it: someone may have by then. So
-   * is one a retry read empty before it wrote the rest of its records.
+   * Keep that someone had set the lookup `fieldName` of the record `recordId`
+   * before the second pass came to it: it stays as it is, and the run owes it
+   * no more, in the mark of one filled in. {@link LEFT_AS_SET} tells it from
+   * one the run wrote.
    */
-  leftOwed(recordId: string, fieldName: string): void {
-    const line = JSON.stringify([LEFT_OWED_TAG, recordId, fieldName]);
-    this.mark(line, leftOwedKey(recordId, fieldName));
-  }
-
-  /** Whether a part of the run sent the lookup `fieldName` of `recordId` and left it owed: see {@link leftOwed}. */
-  wasLeftOwed(recordId: string, fieldName: string): boolean {
-    return this.hasMark(leftOwedKey(recordId, fieldName));
+  leftAsSet(recordId: string, fieldName: string): void {
+    const line = JSON.stringify(['p', recordId, fieldName, LEFT_AS_SET]);
+    this.mark(line, filledKey(recordId, fieldName));
   }
 
   /** Write a mark line and index it under `key`, in place of the one there, with `code` beside it. */
@@ -2031,7 +2015,7 @@ export class ForgeRunStore {
       }
       return;
     }
-    if (tag === 'p' || tag === 'g' || tag === WITH_THEIR_RECORD_TAG || tag === LEFT_OWED_TAG) {
+    if (tag === 'p' || tag === 'g' || tag === WITH_THEIR_RECORD_TAG) {
       const key = markKeyOf(value);
       if (!key) return;
       const a = hashA(key);

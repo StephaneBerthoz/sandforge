@@ -1455,6 +1455,12 @@ describe('initForgeComposition', () => {
           pagesAfter();
           return page([]);
         }),
+        soap: {
+          getServerTimestamp: async () => {
+            requests++;
+            return { timestamp: '2026-10-14T08:00:00.000Z' };
+          },
+        },
         sobject: (objectApiName: string) => ({
           // An empty write sends nothing, as jsforce sends none.
           create: vi.fn(async (records: unknown[]) => {

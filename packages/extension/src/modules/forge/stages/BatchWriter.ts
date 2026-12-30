@@ -305,8 +305,6 @@ export interface PendingFkUpdate {
    * is written. See `NullifiedFk.insertOnly`.
    */
   insertOnly?: true;
-  /** Set once a pass sent it to no answer, or a retry read it empty: it is looked at in the target before it goes. */
-  leftOwed?: true;
   /** Set once the target said it holds the record under the id the source gives it, which it then goes with. */
   asRead?: true;
 }

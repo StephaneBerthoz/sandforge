@@ -43,6 +43,12 @@
  * the lookups of an update leaves those empty and no other: the rest of the
  * update goes again without them.
  *
+ * Between the insert of a record and its update here, minutes go by, hours in a
+ * clone of a whole org, and someone may open it and set a lookup still empty.
+ * So the records of each call are read right before it goes, and only what is
+ * still empty is sent, held to that read (`fillWhereLeft`); before a job, which
+ * no date can hold, they are read as well. What someone set stays, and is said.
+ *
  * What the target refused none of and still does not have — the network broke
  * the call each time, a record stayed locked — is owed (`lookupsOwed.ts`):
  * handed back to the run while it has a pass to come, and named in the report
@@ -58,6 +64,13 @@ import type {
 } from '../ForgeExecutor.js';
 import { limitCauseOf, type GovernorLimitCause } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import {
+  fillWhereLeft,
+  whatIsLeftToFill,
+  type ChangeFound,
+  type OrgToFill,
+  type WhereLeft,
+} from '../../../core/common/fillWhereLeft.js';
 import {
   BULK_CHUNK,
   FULL_CALL_SIZE,
@@ -75,6 +88,10 @@ import { LookupPatchSet } from '../../../core/common/lookupPatches.js';
 import { whatFillsItIn } from '../../../core/common/platformRecords.js';
 import { LOOKUP_FILTER_REFUSAL } from '../../../core/common/refusedFields.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
+import {
+  CHANGED_EACH_TIME_SENT,
+  type WriteCondition,
+} from '../../../core/common/updateUnlessChanged.js';
 import { fillingIn, sentSince } from '../../../core/engine/sameSentTwice.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { logger } from '../../../logger.js';
@@ -86,7 +103,7 @@ import {
   type PendingFkUpdate,
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
-import { notSaidWhy, type lostUpdatesIn } from './LookupsLeftOwed.js';
+import { notSaidWhy, setByOthersNote } from './LookupsLeftOwed.js';
 import { LookupsOwed, recordToName, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
@@ -143,18 +160,20 @@ export interface CycleFkPatchInput {
    */
   onAnswered?: () => void;
   /**
-   * Told of each update sent that the target neither took nor refused, as far
-   * as the pass knows, before `onAnswered`: a run that keeps its journal says
-   * so there, and a part that takes it up looks at its lookups in the target
-   * before it sets them.
+   * The target, its records read right before the call that fills them in, or
+   * the job: only the lookups still empty go, and what someone set since the
+   * run created their record stays. Absent, they go unread: a rehearsal's.
    */
-  onLeftOwed?: (objectApiName: string, update: Readonly<Record<string, unknown>>) => void;
+  target?: OrgToFill;
+  /** Told, once the pass is through, of each lookup someone set since, which stays: a note a lookup. */
+  onSetSince?: (note: ExecutionObjectError) => void;
+  /** Told of each such lookup as it is read, by the update that would have set it: the run owes it no more. */
+  onLeftAsSet?: (objectApiName: string, update: Readonly<Record<string, unknown>>) => void;
   /**
-   * Tells, of updates a Bulk API job may have carried out, what the target
-   * holds: those it still lacks go by REST, and what someone set while the job
-   * ran stays. Absent, they all go.
+   * Told of each record someone else had changed, before the pass writes to
+   * it: the org then names the run as the last to have modified it.
    */
-  lookAt?: ReturnType<typeof lostUpdatesIn>;
+  onChangedBefore?: (objectApiName: string, recordId: string, change: ChangeFound) => void;
   /**
    * Told of each lookup of an update a lookup filter of the target refused,
    * which stays empty: the record, by its id in the target, and the field.
@@ -286,6 +305,9 @@ interface UpdatesLeft {
   readonly without?: Record<string, unknown>[] | undefined;
 }
 
+/** Why no answer came of an update: its call threw, or it was not sent, in words. */
+type NoAnswer = { readonly failed: unknown } | { readonly notSent: string };
+
 /** What the sizes of an object's updates are kept under. */
 function updateKey(objectApiName: string): CallKey {
   return { objectApiName, op: 'update' };
@@ -327,6 +349,13 @@ function splitOnTheNamed(
 /** What a lookup of a record is found by. */
 function lookupKey(recordId: string, fieldName: string): string {
   return `${recordId}\u0000${fieldName}`;
+}
+
+/** What a pass says of the lookups someone set since, in few words. */
+function leftAsSet(count: number): string {
+  return count === 1
+    ? '1 lookup set to another record since, left as it is'
+    : `${String(count)} lookups set to another record since, left as they are`;
 }
 
 /** The lookups one update fills in: every field it carries but the record's Id. */
@@ -481,6 +510,10 @@ export class CycleFkPass {
   private readonly pass2Samples: ExecutionErrorSample[] = [];
   /** Of those, the lookups the target refused none of: the run still owes them. */
   private readonly owed = new LookupsOwed();
+  /** The lookups someone set since their record was created: left as they are, and owed no more. */
+  private readonly setSince = new LookupsOwed();
+  /** Whether the pass read the target already: see `OrgToFill.pastWhatWasJustWritten`. */
+  private looked = false;
   /** The lookups this pass was handed, by record and field, when it defers what it cannot set. */
   private readonly handedOver = new Map<string, PendingFkUpdate>();
   /** The lookups of the calls a cancel kept from being sent, and their objects. */
@@ -722,9 +755,10 @@ export class CycleFkPass {
       this.leaveNotSent(objectApiName, recordsToUpdate);
       return;
     }
-    // What a call threw, read by the settle of that call: one rejected call
-    // does not abandon the rest, whose records are independent FK patches.
-    let threw: { error: unknown } | undefined;
+    // The updates of a call no answer came of, read by the settle of that
+    // call: one rejected call does not abandon the rest, whose records are
+    // independent FK patches.
+    const unanswered = new Map<Record<string, unknown>, NoAnswer>();
     const outcome = await sendSplittingOnLimits<Record<string, unknown>, UpdateResult>(
       recordsToUpdate,
       {
@@ -736,20 +770,21 @@ export class CycleFkPass {
         beforeEachSend: () => (askStopped() ? 'stop' : undefined),
         send: async (part) => {
           this.splitting.again.went();
-          try {
-            const update = () => updateRecords(targetOrgId, objectApiName, [...part]);
-            return { answers: await fillingIn(update, this.sending.created) };
-          } catch (error) {
-            threw = { error };
-            return { answers: [] };
-          }
+          const send = (rows: readonly Record<string, unknown>[], condition?: WriteCondition) =>
+            fillingIn(
+              () =>
+                condition
+                  ? updateRecords(targetOrgId, objectApiName, [...rows], condition)
+                  : updateRecords(targetOrgId, objectApiName, [...rows]),
+              this.sending.created,
+            );
+          return { answers: await this.sendWhereEmpty(objectApiName, part, send, unanswered) };
         },
         limited: (answer) => this.limitOf(answer),
         settle: (part, answers, again, notes) => {
-          const thrown = threw;
-          threw = undefined;
-          if (thrown) this.callThrew(objectApiName, part, thrown.error, left);
-          else this.settleAnswers(objectApiName, part, answers, again, notes, left);
+          this.settleUnanswered(objectApiName, part, unanswered, left);
+          this.settleAnswers(objectApiName, part, answers, again, notes, left, unanswered);
+          for (const update of part) unanswered.delete(update);
           input.onAnswered?.();
         },
         onFirstRefusal: logFirstRefusal,
@@ -762,10 +797,111 @@ export class CycleFkPass {
     }
   }
 
+  /** What tells the lookups of an object still empty from those someone set, and what the pass does of each. */
+  private whereEmpty(objectApiName: string): WhereLeft {
+    const { input } = this;
+    const { onChangedBefore } = input;
+    return {
+      matched: ({ Id }) => !this.sending.created(String(Id)),
+      already: ({ Id, ...values }, field) =>
+        input.onPatched?.(objectApiName, { Id, [field]: values[field] }),
+      kept: ({ Id, ...values }, field) => {
+        this.setSince.add(objectApiName, { Id, [field]: values[field] });
+        this.resolvedCount--;
+        input.onLeftAsSet?.(objectApiName, { Id, [field]: values[field] });
+      },
+      ...(onChangedBefore
+        ? { changed: ({ Id }, change) => onChangedBefore(objectApiName, String(Id), change) }
+        : {}),
+    };
+  }
+
+  /** The target to read, what the run itself wrote a moment ago dated before any change to come; none to read. */
+  private async lookedAt(): Promise<OrgToFill | undefined> {
+    const { target } = this.input;
+    if (target && !this.looked) {
+      this.looked = true;
+      await target.pastWhatWasJustWritten();
+    }
+    return target;
+  }
+
+  /**
+   * Send one call of updates through `send`, each lookup only where the target
+   * still holds it empty, and answer an update each. Those no answer came of
+   * go in `unanswered`, with why.
+   */
+  private async sendWhereEmpty(
+    objectApiName: string,
+    part: readonly Record<string, unknown>[],
+    send: (
+      rows: readonly Record<string, unknown>[],
+      condition?: WriteCondition,
+    ) => Promise<readonly UpdateResult[]>,
+    unanswered: Map<Record<string, unknown>, NoAnswer>,
+  ): Promise<Array<UpdateResult | undefined>> {
+    const org = await this.lookedAt();
+    if (!org) {
+      try {
+        return [...(await send(part))];
+      } catch (failed) {
+        for (const update of part) unanswered.set(update, { failed });
+        return [];
+      }
+    }
+    const came = await fillWhereLeft({
+      objectApiName,
+      rows: part,
+      org,
+      send,
+      ...this.whereEmpty(objectApiName),
+    });
+    return part.map((update) => {
+      const of = came.get(update);
+      if (of === undefined) return undefined;
+      if ('answer' in of) return of.answer;
+      if ('theirs' in of) return { id: String(update['Id']), success: true, errors: [] };
+      unanswered.set(
+        update,
+        'failed' in of
+          ? { failed: of.failed }
+          : {
+              notSent:
+                'unread' in of
+                  ? notSaidWhy(extractErrorMessage(of.unread))
+                  : CHANGED_EACH_TIME_SENT,
+            },
+      );
+      return undefined;
+    });
+  }
+
+  /**
+   * Settle the updates of a call no answer came of: those of a call that threw
+   * (`callThrew`), and those not sent, the target not saying what they still
+   * lack, which go again after a wait or stay owed.
+   */
+  private settleUnanswered(
+    objectApiName: string,
+    batch: readonly Record<string, unknown>[],
+    unanswered: ReadonlyMap<Record<string, unknown>, NoAnswer>,
+    left: UpdatesLeft,
+  ): void {
+    const threw = new Map<unknown, Record<string, unknown>[]>();
+    for (const update of batch) {
+      const why = unanswered.get(update);
+      if (!why) continue;
+      if ('failed' in why) threw.set(why.failed, [...(threw.get(why.failed) ?? []), update]);
+      else if (left.again) left.again.push(update);
+      else this.leaveOwed(objectApiName, [update], [why.notSent]);
+    }
+    for (const [error, updates] of threw) this.callThrew(objectApiName, updates, error, left);
+  }
+
   /**
    * Settle what one call answered: the updates the target took, those the
    * caller sends again (`left`), and the others it refused — those of `again`
-   * aside, which go again in smaller calls.
+   * aside, which go again in smaller calls, and of `unanswered`, settled apart.
    */
   private settleAnswers(
     objectApiName: string,
@@ -774,10 +910,11 @@ export class CycleFkPass {
     again: ReadonlySet<number>,
     notes: ReadonlyMap<number, LimitNote>,
     left: UpdatesLeft,
+    unanswered: ReadonlyMap<Record<string, unknown>, NoAnswer>,
   ): void {
     const { input } = this;
     for (let i = 0; i < batch.length; i++) {
-      if (again.has(i)) continue;
+      if (again.has(i) || unanswered.has(batch[i])) continue;
       const r = updateResults[i];
       if (!r) {
         // An answer shorter than its batch says nothing of the records past
@@ -788,11 +925,12 @@ export class CycleFkPass {
           objectApiName,
           [batch[i]],
           [
-            `No result returned for record (API truncated batch: ${updateResults.length}/${batch.length})`,
+            `No result returned for record (API truncated batch: ${updateResults.filter(Boolean).length}/${batch.length})`,
           ],
         );
       } else if (r.success) {
-        input.onPatched?.(objectApiName, batch[i]);
+        // One nothing was left to send of has told its lookups: see `whereEmpty`.
+        if (lookupsIn(batch[i]) > 0) input.onPatched?.(objectApiName, batch[i]);
         this.countLockAnswer(objectApiName, batch[i], 'written');
       } else if (left.again && refusedForALock(r)) {
         left.again.push(batch[i]);
@@ -804,10 +942,7 @@ export class CycleFkPass {
         this.countLockAnswer(objectApiName, batch[i], split ? 'goes-on' : locked);
         this.refused(objectApiName, split?.named ?? batch[i], r, notes.get(i));
         // Locked through every send, it was refused for nothing it carries.
-        if (locked === 'locked') {
-          this.owed.add(objectApiName, batch[i]);
-          input.onLeftOwed?.(objectApiName, batch[i]);
-        }
+        if (locked === 'locked') this.owed.add(objectApiName, batch[i]);
       }
     }
   }
@@ -898,16 +1033,15 @@ export class CycleFkPass {
     updates: readonly Record<string, unknown>[],
     why: string[],
   ): void {
-    const { stillPending, onLeftOwed } = this.input;
+    const { stillPending } = this.input;
     const kept = new LookupsOwed();
     for (const update of updates) {
-      onLeftOwed?.(objectApiName, update);
       const pending = Object.keys(update).flatMap((field) => {
         const handed = this.handedOver.get(lookupKey(String(update['Id']), field));
         return handed ? [handed] : [];
       });
       if (stillPending && pending.length > 0) {
-        stillPending.push(...pending.map((one) => ({ ...one, leftOwed: true as const })));
+        stillPending.push(...pending);
         this.resolvedCount -= pending.length;
         continue;
       }
@@ -994,6 +1128,8 @@ export class CycleFkPass {
           continue;
         }
       }
+      job = await this.stillEmptyBeforeAJob(objectApiName, job);
+      if (job.length === 0) continue;
       let answer: BulkWriteAnswer;
       try {
         answer = await bulkUpdate(objectApiName, job);
@@ -1068,35 +1204,46 @@ export class CycleFkPass {
   }
 
   /**
+   * Of the updates of a job about to go, what the target still lacks: read
+   * right before, as no date holds a job to what was read. What someone sets
+   * while it runs is not seen. Those the target would not say of go by REST,
+   * which asks it again.
+   */
+  private async stillEmptyBeforeAJob(
+    objectApiName: string,
+    job: Record<string, unknown>[],
+  ): Promise<Record<string, unknown>[]> {
+    const org = await this.lookedAt();
+    if (!org) return job;
+    const { toSend, unread } = await whatIsLeftToFill({
+      objectApiName,
+      rows: job,
+      org,
+      ...this.whereEmpty(objectApiName),
+    });
+    this.input.onAnswered?.();
+    await this.sendByRest(objectApiName, unread);
+    return toSend;
+  }
+
+  /**
    * Send by REST, of updates a job may have carried out, what the target still
-   * lacks: it is asked first, again after a wait while it does not say. The
-   * job may have run for minutes, and someone set one of them meanwhile. Those
-   * it never says of stay owed.
+   * lacks: it is asked before each call. Those it never says of stay owed.
    */
   private async sendTheLost(
     objectApiName: string,
     lost: readonly Record<string, unknown>[],
   ): Promise<void> {
     const { input } = this;
-    for (const update of lost) input.onLeftOwed?.(objectApiName, update);
     input.onAnswered?.();
-    const byRest = (updates: readonly Record<string, unknown>[]): Promise<void> =>
-      this.splitting.again.during('answerLost', () =>
-        this.sendByRest(objectApiName, updates, undefined, SENDS_AFTER_A_JOB),
-      );
-    const { lookAt } = input;
-    if (!lookAt) return byRest(lost);
-    const looks = new UpdateResends(input.wait, input.targetGone);
-    await looks.send(objectApiName, lost, UPDATE_SENDS, async (updates, again) => {
-      this.cancelled ||= input.stopped?.() === true;
-      if (this.cancelled) return this.leaveNotSent(objectApiName, updates);
-      const { toSend, set, notSaid, why } = await lookAt(objectApiName, updates);
-      for (const update of set) input.onPatched?.(objectApiName, update);
-      if (again) again.push(...notSaid);
-      else if (notSaid.length > 0) this.leaveOwed(objectApiName, notSaid, [notSaidWhy(why)]);
-      input.onAnswered?.();
-      if (toSend.length > 0) await byRest(toSend);
-    });
+    await this.splitting.again.during('answerLost', () =>
+      this.sendByRest(
+        objectApiName,
+        lost,
+        undefined,
+        input.target ? UPDATE_SENDS : SENDS_AFTER_A_JOB,
+      ),
+    );
   }
 
   /**
@@ -1127,12 +1274,14 @@ export class CycleFkPass {
    * clean, or, deferring, resolved nothing yet.
    */
   finish(): ExecutionObjectError | null {
-    const { resolvedCount, unresolvedCount, insertOnlyLost, pass2Failed, notSent } = this;
+    const { resolvedCount, unresolvedCount, insertOnlyLost, pass2Failed, notSent, setSince } = this;
     if (this.handed === 0) return null;
-    const totalAttempted = resolvedCount + unresolvedCount + insertOnlyLost;
+    for (const lookup of setSince.list()) this.input.onSetSince?.(setByOthersNote(lookup));
+    const totalAttempted = resolvedCount + unresolvedCount + insertOnlyLost + setSince.count;
     if (
       this.input.deferUnresolved &&
       resolvedCount === 0 &&
+      setSince.count === 0 &&
       pass2Failed === 0 &&
       insertOnlyLost === 0
     ) {
@@ -1146,6 +1295,7 @@ export class CycleFkPass {
       progress: 100,
       message:
         `Pass 2 (cycle FK update): ${resolvedCount - pass2Failed - notSent}/${totalAttempted} resolved` +
+        (setSince.count > 0 ? `; ${leftAsSet(setSince.count)}` : '') +
         (notSent > 0 ? `; cancelled with ${notSent} not sent` : ''),
     });
     if (leftEmpty > 0) {

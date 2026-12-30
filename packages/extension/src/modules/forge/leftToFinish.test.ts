@@ -62,7 +62,6 @@ const storeOf = (more: Partial<NonNullable<RunTakenUp['store']>> = {}) => ({
   statusesOwed: () => new Map(),
   owedPages: function* () {},
   wasPatched: () => false,
-  wasLeftOwed: () => false,
   owesUntold: () => false,
   wasFoundAfterStop: () => false,
   foundSinceTheStop: { rows: 0, untold: 0 },
@@ -153,29 +152,28 @@ describe('what a run taken up sends to finish what the one before left', () => {
     const objects = [{ objectApiName: 'Contact', rows: [{ Id: '003W' }] }];
 
     // One call for the two lookups of an account whose contact is there, one more once the other
-    // contact is in; the accounts it goes to and the contact each of two lookups names, read twice.
-    expect(await requestsOf(run, objects, asked())).toBe(2 * (1 + 2 * 3));
+    // contact is in; the accounts it goes to and the contact each of two lookups names, read twice;
+    // and those accounts looked at before each call.
+    expect(await requestsOf(run, objects, asked())).toBe(2 * (1 + 1 + 2 * 3));
   });
 
-  it('counts the look at a lookup an earlier part sent and had no answer of, before it goes again', async () => {
+  it('counts the look at each lookup it is about to set, a read a call, and the clock where the run asks it', async () => {
     const pendingFkUpdates = Array.from({ length: 201 }, (_, at) => owed({ newId: id('001', at) }));
-    const of = (store: ReturnType<typeof storeOf>, more: Partial<RunTakenUp> = {}) =>
-      requestsOf(runOf({ pendingFkUpdates, store, ...more }, { '003S': '003T' }), none, asked());
-    const unanswered = storeOf({ wasLeftOwed: (_id, field) => field === 'Main__c' });
-
-    const looked = (await of(unanswered)) - (await of(storeOf()));
-    expect(looked).toBe(2);
+    const of = (more: Partial<RunTakenUp> = {}, clock = false) =>
+      requestsOf(runOf({ pendingFkUpdates, ...more }, { '003S': '003T' }), none, asked({ clock }));
+    // Two calls, each looked at first; the accounts and the contacts they name, read twice.
+    expect(await of()).toBe(2 + 2 + 2 * (2 + 2));
+    // The clock twice, for the run, and once for the calls it dates.
+    expect((await of({}, true)) - (await of())).toBe(2 + 1);
+    expect(await of({ pendingFkUpdates: [] }, true)).toBe(0);
 
     // Read page by page from the journal, as it is held in memory.
-    const inJournal = {
+    const store = storeOf({
       owedPages: function* () {
         yield pendingFkUpdates.map((update) => ({ update, toRowWrittenBefore: false }));
       },
-    };
-    const more = { pendingFkUpdates: [], secondPassInStore: true };
-    expect(
-      (await of({ ...unanswered, ...inJournal }, more)) - (await of(storeOf(inJournal), more)),
-    ).toBe(2);
+    });
+    expect(await of({ pendingFkUpdates: [], store, secondPassInStore: true })).toBe(await of());
   });
 
   it('counts a read, and no update, of a lookup only an insert sets', async () => {
@@ -214,7 +212,7 @@ describe('what a run taken up sends to finish what the one before left', () => {
 
     expect(
       await requestsOf(run, none, asked({ targetSetsOf: async () => ({ ok: true, sets }) })),
-    ).toBe(2 + 2);
+    ).toBe(2);
   });
 
   it('counts, of a retry, the read of the lookups the run retried may have left empty, and their update', async () => {
@@ -232,7 +230,7 @@ describe('what a run taken up sends to finish what the one before left', () => {
     };
     const described = asked({ targetSetsOf: async () => ({ ok: true, sets }) });
 
-    // Read empty, looked at again as the pass begins, then updated.
+    // Read empty, looked at again before its call, then updated.
     expect(await requestsOf(runOf(more, written, false), none, described)).toBe(1 + 1 + 1 + 2 * 2);
     expect(await requestsOf(runOf(more, written), none, described)).toBe(0);
   });
@@ -301,8 +299,8 @@ describe('what a run taken up sends to finish what the one before left', () => {
     const wholeOrg = sentOfTheWholeOrg({ files: { count: 10, bytes: 40 } });
 
     expect(await requestsOf(run, objects, asked({ wholeOrg }))).toBe(
-      // One call for the account left of each page, read before and after;
-      2 * (1 + 2) +
+      // One call for the account left of each page, looked at first, read before and after;
+      2 * (1 + 1 + 2) +
         // two reads a file, of the record it hangs on;
         10 * 2 +
         // and the dates of the accounts, none of which it writes.

@@ -224,11 +224,14 @@ describe('the requests a clone sends its target besides its rows', () => {
     const reads = sent.filter((call) => !/^(?:insert|update)Records /.test(call));
     // The clock twice; the names of the record types, and the picklists of the
     // account's; the user by its id, and the queues in two; the drafts of the
-    // orders' statuses; the dates of 1, 201 and 1 records.
-    expect(reads).toHaveLength(2 + 2 + 1 + 2 + 1 + 4);
+    // orders' statuses; the dates of 1, 201 and 1 records. And, counted with
+    // the updates, the clock once and the 201 contacts looked at in two calls.
+    const looks = 1 + 2;
+    expect(reads).toHaveLength(2 + 2 + 1 + 2 + 1 + 4 + looks);
     // And, at most, the user by its username, which this source does not say.
-    expect(boundary.writeReads).toBe(reads.length + 2);
-    expect(priced).toEqual({ run: sent.length + 2 });
+    expect(boundary.writeReads).toBe(reads.length - looks + 2);
+    // And the order whose status it gives back, which it reads before the call.
+    expect(priced).toEqual({ run: sent.length + 2 + 1 });
   });
 
   it.each([3, 6, 20])('are in it whatever the objects it writes: %i of them', async (objects) => {

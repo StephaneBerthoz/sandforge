@@ -178,10 +178,11 @@ describe('the run part of a clone that writes through the Bulk API', () => {
     expect(forgeRequestPartsOf({ plan: taken, bulk: {} })).toEqual({
       run: JOB_10K + WHOLE_ORG_TARGET_READS_PER_OBJECT + 106,
     });
-    // By REST, two a call, each of which may date them anew; the second pass counted alike.
+    // By REST, two a call, each of which may date them anew; the second pass counted alike,
+    // each of its calls read first, and the clock they are dated by.
     expect(forgeRequestPartsOf({ plan: taken })).toEqual({ run: 50 + 100 });
     expect(forgeRequestPartsOf({ plan: taken, updatedAfterInsert: ['Case'] })).toEqual({
-      run: 2 * (50 + 100),
+      run: 2 * (50 + 100) + 50 + 1,
     });
   });
 
@@ -205,7 +206,8 @@ describe('the run part of a clone that writes through the Bulk API', () => {
         updatedAfterInsert: ['Case', 'Account'],
         fileRequests: 240,
       }),
-    ).toEqual({ run: CASES + REST + CASES + 3 + 240 + TARGET_READS });
+      // What it updates is read first, 200 a time: 25,000 cases and 600 accounts, and the clock.
+    ).toEqual({ run: CASES + REST + CASES + 3 + 240 + TARGET_READS + 125 + 3 + 1 });
   });
 });
 

@@ -65,19 +65,19 @@ describe('ForgeRunStore', () => {
     expect(again.mappedSize).toBe(1);
   });
 
-  it('says, to a part that takes the run up, which lookups an update was sent for and never set', () => {
+  it('owes no more a lookup someone set since its record was made, and says it is theirs', () => {
     const { store, file } = freshStore();
-    store.leftOwed(tgt('003', 1), 'ReportsToId');
-    expect(store.wasLeftOwed(tgt('003', 1), 'ReportsToId')).toBe(true);
+    store.leftAsSet(tgt('003', 1), 'ReportsToId');
+    expect(store.wasPatched(tgt('003', 1), 'ReportsToId')).toBe(true);
     store.flush();
 
+    expect(file.text()).toContain(`["p","${tgt('003', 1)}","ReportsToId","theirs"]\n`);
     const again = ForgeRunStore.open(memoryRunFile(file.text()));
     again.beginPart(at);
-    expect(again.wasLeftOwed(tgt('003', 1), 'ReportsToId')).toBe(true);
-    // Another lookup of it, and another record, were not sent; and none is taken for one set.
-    expect(again.wasLeftOwed(tgt('003', 1), 'AccountId')).toBe(false);
-    expect(again.wasLeftOwed(tgt('003', 2), 'ReportsToId')).toBe(false);
-    expect(again.wasPatched(tgt('003', 1), 'ReportsToId')).toBe(false);
+    expect(again.wasPatched(tgt('003', 1), 'ReportsToId')).toBe(true);
+    // Another lookup of it, and another record, are not.
+    expect(again.wasPatched(tgt('003', 1), 'AccountId')).toBe(false);
+    expect(again.wasPatched(tgt('003', 2), 'ReportsToId')).toBe(false);
   });
 
   it('notes its insert calls while they are out, several of an object at once, for a rewind of the org', () => {

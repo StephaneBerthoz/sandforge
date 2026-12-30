@@ -4,6 +4,8 @@ import { IdRemapper } from '../IdRemapper.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import { LockedSends } from './lockedSends.js';
 import type { ForgeExecutorDeps, ForgeProgressEvent, UpdateResult } from '../ForgeExecutor.js';
+import { OrgToFill } from '../../../core/common/fillWhereLeft.js';
+import { OrgClock } from '../../../core/common/orgClock.js';
 import { limitSplitting, type CallKey } from '../../../core/common/governorLimit.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
 import { BulkJobLostError, type BulkRowState, type BulkWriteAnswer } from '../forgeBulkWrite.js';
@@ -51,6 +53,46 @@ function owing(n: number, from = 0): { pending: PendingFkUpdate[]; remapper: IdR
     });
   }
   return { pending, remapper };
+}
+
+/** The parent someone gives an account while the run is at work. */
+const THEIRS = '001THEIRS000001';
+
+/** A target that keeps the parent of its accounts, and says it. */
+function targetOf() {
+  const parents = new Map<string, unknown>();
+  const made = { CreatedDate: '2026-10-14T08:00:00.000+0000', CreatedById: '005RUN000000001' };
+  const org = {
+    sent: 0,
+    reads: 0,
+    /** The reads to come that the network loses. */
+    failing: 0,
+    set: (id: unknown, parent: unknown) => void parents.set(String(id), parent),
+    parentOf: (id: string) => parents.get(id),
+    target: new OrgToFill(
+      async (soql) => {
+        if (org.failing > 0) {
+          org.failing--;
+          throw new Error('socket hang up');
+        }
+        org.reads++;
+        return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({
+          Id,
+          ParentId: parents.get(Id) ?? null,
+          ...made,
+          LastModifiedDate: parents.has(Id) ? '2026-10-14T08:05:00.000+0000' : made.CreatedDate,
+          LastModifiedById: parents.has(Id) ? '005OTHER0000001' : made.CreatedById,
+        }));
+      },
+      new OrgClock({ serverTime: async () => '2026-10-14T09:00:00.000Z' }),
+    ),
+    updateRecords: vi.fn<UpdateRecordsFn>(async (_org, _object, records) => {
+      org.sent += records.length;
+      for (const { Id, ParentId } of records) org.set(Id, ParentId);
+      return records.map(taken);
+    }),
+  };
+  return org;
 }
 
 const taken = (record: Record<string, unknown>): UpdateResult => ({
@@ -270,21 +312,30 @@ describe('patchCycleFkUpdates — updates sent as Bulk API jobs', () => {
     ['a job answered may have been written', 'may-have-written' as BulkRowState],
   ])('sends by REST, of the updates %s, those the target still lacks', async (_, state) => {
     const { pending, remapper } = owing(2_000);
-    const updateRecords = takingEvery();
+    const org = targetOf();
+    let theirs = '';
     const onPatched = vi.fn();
-    const onLeftOwed = vi.fn();
-    const looks: number[] = [];
+    const onLeftAsSet = vi.fn();
+    const onSetSince = vi.fn();
     const wait = vi.fn(async () => undefined);
 
     const error = await patchCycleFkUpdates(
       makeInput({
         pendingFkUpdates: pending,
         remapper,
-        updateRecords,
+        updateRecords: org.updateRecords,
+        target: org.target,
         onPatched,
-        onLeftOwed,
+        onLeftAsSet,
+        onSetSince,
         wait,
         bulkUpdate: async (_object, records) => {
+          // Five hundred set by the job, and one given another parent by someone meanwhile.
+          for (const { Id, ParentId } of records.slice(0, 500)) org.set(Id, ParentId);
+          theirs = String(records[600]['Id']);
+          org.set(theirs, THEIRS);
+          // The next read is lost on the way.
+          org.failing = 1;
           if (!state) throw new BulkJobLostError('750JOB', 'socket hang up');
           return {
             answers: records.map(() => ({ id: '', success: false, errors: ['Unknown.'] })),
@@ -293,27 +344,67 @@ describe('patchCycleFkUpdates — updates sent as Bulk API jobs', () => {
             requests: 1,
           };
         },
-        // Five hundred set by the job, five hundred by someone, and a first
-        // look the network breaks for the last two hundred.
-        lookAt: async (_object, updates) => {
-          looks.push(updates.length);
-          const first = looks.length === 1;
+      }),
+    );
+
+    expect(error).toBeNull();
+    expect(org.sent).toBe(1_499);
+    expect(org.parentOf(theirs)).toBe(THEIRS);
+    expect(onPatched).toHaveBeenCalledTimes(1_999);
+    expect(onLeftAsSet).toHaveBeenCalledTimes(1);
+    expect(onSetSince.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          lookupsSetSince: [
+            {
+              objectApiName: 'Account',
+              field: 'ParentId',
+              count: 1,
+              recordIds: [theirs],
+            },
+          ],
+        }),
+      ],
+    ]);
+  });
+
+  it('leaves out of a job the lookups someone set since their record was made', async () => {
+    const { pending, remapper } = owing(2_100);
+    const org = targetOf();
+    for (const { newId } of pending.slice(0, 50)) org.set(newId, THEIRS);
+    const onSetSince = vi.fn();
+    const jobs: Record<string, unknown>[][] = [];
+    const progress = vi.fn<(e: ForgeProgressEvent) => void>();
+
+    const error = await patchCycleFkUpdates(
+      makeInput({
+        pendingFkUpdates: pending,
+        remapper,
+        updateRecords: org.updateRecords,
+        target: org.target,
+        onSetSince,
+        onProgress: progress,
+        bulkUpdate: async (_object, records) => {
+          jobs.push(records);
           return {
-            set: first ? updates.slice(0, 500) : [],
-            toSend: first ? updates.slice(1_000, 1_800) : [...updates],
-            notSaid: first ? updates.slice(1_800) : [],
+            answers: records.map(taken),
+            rows: records.map((): BulkRowState => 'answered'),
+            unmatchedIds: [],
+            requests: 1,
           };
         },
       }),
     );
 
     expect(error).toBeNull();
-    expect(onLeftOwed).toHaveBeenCalledTimes(2_000);
-    expect(looks).toEqual([2_000, 200]);
-    expect(updateRecords.mock.calls.map((call) => call[2].length)).toEqual([
-      200, 200, 200, 200, 200,
-    ]);
-    expect(onPatched).toHaveBeenCalledTimes(1_500);
+    expect(jobs.map((job) => job.length)).toEqual([2_050]);
+    // One read a call of two hundred, and nothing by REST.
+    expect(org.reads).toBe(11);
+    expect(org.sent).toBe(0);
+    expect(onSetSince.mock.calls[0]?.[0]).toMatchObject({ lookupsSetSince: [{ count: 50 }] });
+    expect(progress.mock.lastCall?.[0].message).toContain(
+      '2050/2100 resolved; 50 lookups set to another record since, left as they are',
+    );
   });
 
   it('updates by REST what a job that threw before the org held anything of it was to update', async () => {

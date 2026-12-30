@@ -31,6 +31,7 @@ import {
   nodeRunFile,
   publicationOf,
   RUN_FILE_MODE,
+  LEFT_AS_SET,
   STATUS_KEPT,
   storedRootsOf,
   BY_THE_PLATFORM_TAG,
@@ -862,7 +863,8 @@ export class ForgeRunJournal {
           if (c === STATUS_KEPT) continue;
           wroteTo(String(b), String(a));
           publishing.clear();
-        } else if (idSchema.safeParse(a).success) {
+        } else if (idSchema.safeParse(a).success && c !== LEFT_AS_SET) {
+          // A lookup someone had set was left as it was: nothing was written to its record.
           wroteTo(String(a));
         }
       }

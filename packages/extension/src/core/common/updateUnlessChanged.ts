@@ -149,6 +149,11 @@ export const CHANGED_EACH_TIME =
   `so it was left as it is (${CHANGED_SINCE_REFUSAL.statusCode}: ` +
   `${CHANGED_SINCE_REFUSAL.message}). Run it again once that automation is through.`;
 
+/** As {@link CHANGED_EACH_TIME}, of a record that was to be given what its run left it without. */
+export const CHANGED_EACH_TIME_SENT =
+  "The org's own automation changed it again each time it was about to be written, so it was not " +
+  `(${CHANGED_SINCE_REFUSAL.statusCode}: ${CHANGED_SINCE_REFUSAL.message}).`;
+
 /** What {@link updateUnlessChanged} is given. */
 export interface UpdateUnlessChanged<T, A, K> {
   /** The records of one call: 200 at most. */

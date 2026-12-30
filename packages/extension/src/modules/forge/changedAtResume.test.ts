@@ -126,6 +126,8 @@ describe('what a journal says a part wrote to beyond the records it created', ()
     for (const line of [
       ['p', id(1), 'ContractId'],
       ['p', id(1), 'OpportunityId'],
+      // Set by someone since, it was left as it was.
+      ['p', id(12), 'ContractId', 'theirs'],
       ['g', 'Order', id(2)],
       ['k', 'Order', id(3), 'unknown'],
       ['k', 'Order', id(4), 'unknown'],

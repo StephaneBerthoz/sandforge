@@ -87,9 +87,11 @@ describe.runIf(SHIPPED)('a clone of the whole org, over a million rows', () => {
     const tableDeps: ForgeExecutorDeps = {
       ...deps,
       countRecords: async () => ROWS,
-      queryRecords: async (_org, soql) => {
-        const ids = named(soql);
-        return ids ? ids.map((id) => rowOf(id, columnsOf(soql))) : [];
+      queryRecords: async (org, soql) => {
+        const ids = named(soql) ?? [];
+        // What the target holds of a record it took names no next one yet.
+        if (org === 'tgt') return ids.map((id) => ({ Id: id, Next__c: null }));
+        return ids.map((id) => rowOf(id, columnsOf(soql)));
       },
       queryPages: (_org, soql) => {
         const ids = named(soql);

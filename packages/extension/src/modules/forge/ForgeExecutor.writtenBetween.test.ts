@@ -427,11 +427,12 @@ describe('ForgeExecutor, the dates the target gave a clone of the whole org', ()
         /^SELECT MIN\(CreatedDate\) f, MAX\(SystemModstamp\) l FROM Account WHERE CreatedDate >= \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/,
       ),
     ]);
+    // But of the one whose parent is filled in, looked at first.
     expect(
       deps.queryRecords.mock.calls.filter(
         ([org, soql]) => org === 'tgt' && / WHERE Id IN /.test(soql),
       ),
-    ).toEqual([]);
+    ).toEqual([['tgt', expect.stringMatching(/^SELECT Id, ParentId, .+ IN \('\w+'\)$/)]]);
   });
 
   it('dates a part that takes a run up from its own first write, by the org’s clock, and not from what the part before it wrote minutes earlier', async () => {

@@ -29,7 +29,7 @@
 import type { ForgeFoundAtResume, ForgeStampedAtResume } from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
-import { STATUS_KEPT } from './ForgeRunStore.js';
+import { LEFT_AS_SET, STATUS_KEPT } from './ForgeRunStore.js';
 import { statusesLanded, type StatusUnanswered } from './statusSent.js';
 
 /** The tag of the line that keeps what a part of 1.93.0 found changed of one object as it began. */
@@ -229,6 +229,8 @@ export class WroteToRead {
     const id: unknown = tag === 'p' ? value[1] : value[2];
     if (typeof id !== 'string' || !ID_RE.test(id)) return true;
     const how: unknown = value[3];
+    // Someone had set the lookup: the part wrote nothing there.
+    if (tag === 'p' && how === LEFT_AS_SET) return true;
     const untouched =
       (tag === 'k' && how === 'past') ||
       (tag === 'g' && how === STATUS_KEPT) ||

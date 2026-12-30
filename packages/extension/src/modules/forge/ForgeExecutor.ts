@@ -287,12 +287,7 @@ import {
   type StatusOwed,
 } from './stages/DraftStatuses.js';
 import { owedAsRead } from './stages/LookupsAsRead.js';
-import {
-  leftOwedIn,
-  lookupsNotSetSince,
-  lostUpdatesIn,
-  sentNowOrLater,
-} from './stages/LookupsLeftOwed.js';
+import { leftAsSetIn } from './stages/LookupsLeftOwed.js';
 import type { LookedAtIn } from './stages/RetriedRows.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore, owedToThePass } from './stages/LookupsOwedAgain.js';
@@ -335,6 +330,8 @@ import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { rowsSent, type CalendarRowsNotSent } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { OrgToFill } from '../../core/common/fillWhereLeft.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import {
@@ -3167,6 +3164,8 @@ interface ExecutionState {
    * `ForgeExecutorDeps.runningUser`: see `writesAs`. Unset until asked.
    */
   writesAs?: Promise<string | undefined>;
+  /** See `ForgeExecutor.targetToFill`. */
+  targetToFill?: OrgToFill;
   /**
    * The target's person account record types, read once a run: see
    * `personRecordTypesInTarget`. Unset until asked.
@@ -6653,8 +6652,7 @@ export class ForgeExecutor {
     // Taking up a run that filled in its lookups from memory: what its earlier
     // parts owed and never filled in is owed again, with this part's own.
     if (twoPhase && state.store) {
-      const owed = state.store.owedLeftByEarlierParts();
-      state.pendingFkUpdates.push(...(await this.notSetSince(state, owed)));
+      state.pendingFkUpdates.push(...state.store.owedLeftByEarlierParts());
     }
     // A scoped read takes its turns in this order, save a node that waits for
     // a parent still to come: see `readInTurn`.
@@ -7087,14 +7085,9 @@ export class ForgeExecutor {
         // insert, and its line items are refused for want of it — waiting
         // until the end of the run is waiting until after they were written.
         if (state.pendingFkUpdates.length > 0 && !config.dryRun) {
-          const { now, later: stillPending } = sentNowOrLater(
-            state.pendingFkUpdates.splice(0, state.pendingFkUpdates.length),
-            state.remapper,
-          );
-          // One an earlier of these passes sent to no answer is looked at first.
-          const owed = await this.notSetSince(state, now, stillPending);
+          const stillPending: PendingFkUpdate[] = [];
           const settled = await patchCycleFkUpdates({
-            pendingFkUpdates: owed,
+            pendingFkUpdates: state.pendingFkUpdates.splice(0, state.pendingFkUpdates.length),
             remapper: state.remapper,
             updateRecords: this.deps.updateRecords,
             targetOrgId,
@@ -17985,6 +17978,21 @@ export class ForgeExecutor {
     return marksIn(store);
   }
 
+  /** The target, as the writes of the run that fill its own records in read them first; one a run. */
+  private targetToFill(state: ExecutionState): OrgToFill {
+    const { deps } = this;
+    const { targetOrgId } = state;
+    const { orgTime } = deps;
+    state.targetToFill ??= new OrgToFill(
+      // The tasks and events it archived among them. Named by its call: what
+      // waits for a silent target hears it answer (`UnreachedCalls`).
+      rowsHeldBy(deps, targetOrgId),
+      new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {}),
+      () => this.writesAs(state),
+    );
+    return state.targetToFill;
+  }
+
   /** The target, as what looks at the statuses of its records asks it. */
   private statusOrg(state: ExecutionState): StatusOrg {
     return {
@@ -18093,21 +18101,21 @@ export class ForgeExecutor {
   /**
    * What a second pass tells the run of the lookups the target refused it:
    * those a lookup filter left empty, and the account of a contact, whose
-   * relations not written yet are held back. Of those it neither took nor
-   * refused, what the journal keeps (`ForgeRunStore.leftOwed`), and what the
-   * target holds of those a Bulk API job was lost with. And why the record a
-   * lookup left empty names was not written.
+   * relations not written yet are held back. Of those someone set since, which
+   * stay, the notes the run ends with, and what the journal keeps. And why the
+   * record a lookup left empty names was not written. With them, the target
+   * the pass reads before each call.
    */
   private toldOfRefusedLookups(
     state: ExecutionState,
   ): Pick<
     CycleFkPatchInput,
-    'onRefusedByFilter' | 'onRefused' | 'onLeftOwed' | 'lookAt' | 'leftOut'
+    'onRefusedByFilter' | 'onRefused' | 'leftOut' | 'target' | 'onSetSince' | 'onLeftAsSet'
   > {
-    const org = this.targetLookedAt(state);
     return {
-      onLeftOwed: leftOwedIn(state.store),
-      lookAt: lostUpdatesIn(org, state.errors),
+      ...leftAsSetIn(state.store),
+      target: this.targetToFill(state),
+      onSetSince: (note) => void state.errors.push(note),
       onRefusedByFilter: (...lookup) => this.noteLeftEmptyByFilter(state, ...lookup),
       onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
       leftOut: (owed) => state.notWritten.leftEmptyAt(owed, this.objectPointedAt(state, owed)),
@@ -18350,25 +18358,9 @@ export class ForgeExecutor {
     owed: PendingFkUpdate[],
   ): Promise<PendingFkUpdate[]> {
     if (state.config.dryRun) return owed;
-    const looked = await this.notSetSince(state, owed);
-    return withoutThoseFilledInSince(this.targetLookedAt(state), looked, (id) =>
+    return withoutThoseFilledInSince(this.targetLookedAt(state), owed, (id) =>
       Boolean(state.remapper.get(id)),
     );
-  }
-
-  /** Of the lookups owed, those to set, `later` taking those the target would not say of: see `lookupsNotSetSince`. */
-  private notSetSince(
-    state: ExecutionState,
-    owed: PendingFkUpdate[],
-    later?: PendingFkUpdate[],
-  ): Promise<PendingFkUpdate[]> {
-    const { store, remapper, errors } = state;
-    return lookupsNotSetSince(this.targetLookedAt(state), owed, {
-      store,
-      remapper,
-      errors,
-      ...(later ? { later } : {}),
-    });
   }
 
   /** The target, as what looks at the lookups of its records asks it. */

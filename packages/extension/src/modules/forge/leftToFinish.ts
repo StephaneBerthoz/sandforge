@@ -150,7 +150,6 @@ export interface RunTakenUp {
     | 'statusesOwed'
     | 'owedPages'
     | 'wasPatched'
-    | 'wasLeftOwed'
     | 'owesUntold'
     | 'wasFoundAfterStop'
     | 'foundSinceTheStop'
@@ -324,13 +323,10 @@ async function leftByTheRunBefore(
   const owe = (owed: readonly PendingFkUpdate[]): void => {
     const updated = new Map<string, Set<string>>();
     const onlyInserted = new Map<string, Set<string>>();
-    const looked = new Map<string, Set<string>>();
     const add = (to: Map<string, Set<string>>, objectApiName: string, id: string): void => {
       to.set(objectApiName, (to.get(objectApiName) ?? new Set()).add(id));
     };
-    for (const { objectApiName, newId, fieldName, sourceRefId, insertOnly, leftOwed } of owed) {
-      // Someone may have set it since: the pass looks first (`lookupsNotSetSince`).
-      if (leftOwed || store?.wasLeftOwed(newId, fieldName)) add(looked, objectApiName, newId);
+    for (const { objectApiName, newId, fieldName, sourceRefId, insertOnly } of owed) {
       const copy = remapper.get(sourceRefId);
       // Its record neither there nor to be written, nothing is sent for it.
       if (copy === undefined && !toWrite.has(sourceRefId) && !run.secondPassInStore) continue;
@@ -343,7 +339,8 @@ async function leftByTheRunBefore(
       if (copy !== undefined) for (const name of stamps.objectsOf([copy])) names.add(name);
     }
     for (const [objectApiName, ids] of updated) leftOf(objectApiName).records.push(ids.size);
-    for (const ids of [...onlyInserted.values(), ...looked.values()]) asked += callsOf(ids.size);
+    // Someone may have set one since: the pass looks before each call (`fillWhereLeft`).
+    for (const ids of [...onlyInserted.values(), ...updated.values()]) asked += callsOf(ids.size);
   };
 
   if (run.secondPassInStore && store) {
@@ -422,7 +419,7 @@ async function leftByTheRunBefore(
       owesUntold: (sourceId) => store?.owesUntold(sourceId) === true,
       filledInByNone,
       // Read empty now, as the run reads it: owed as `owedToThePass` owes it.
-      owe: (owed) => inMemory.push({ ...owed, leftOwed: true }),
+      owe: (owed) => inMemory.push(owed),
       errors: [],
     });
   }
@@ -491,10 +488,12 @@ async function leftByTheRunBefore(
       run.secondPassInStore ? owedAPage : undefined,
     );
     const looks = parts.reduce((sum, part) => sum + callsOf(part), 0);
-    // Someone may have set one since: the pass looks first, and again at those only an insert sets.
-    asked += owed.some(({ insertOnly }) => insertOnly) ? 2 * looks : looks;
+    // Which of those only an insert sets the platform filled in, asked apart.
+    if (owed.some(({ insertOnly }) => insertOnly)) asked += looks;
     const filledIn = owed.filter(({ insertOnly }) => !insertOnly);
     if (filledIn.length === 0) continue;
+    // Someone may have set one since: the pass looks before each call.
+    asked += looks;
     const left = leftOf(objectApiName);
     left.records.push(...parts);
     for (const { fieldName, names } of filledIn) {
@@ -540,7 +539,12 @@ export async function requestsLeftToFinish(
       (name) => STATUS_LIFECYCLES[name] !== undefined && !written.has(name),
     ),
   );
-  let requests = left.asked + 2 * left.relations + lifecycles.size;
+  let requests =
+    left.asked +
+    2 * left.relations +
+    lifecycles.size +
+    // The clock its updates are dated by, read apart from the one it keeps.
+    (left.lookups.size > 0 && asked.clock ? 1 : 0);
   calls.push(...madeIn(left.relations));
   for (const [objectApiName, records] of left.statuses) {
     calls.push(...madeIn(callsOf(records)));

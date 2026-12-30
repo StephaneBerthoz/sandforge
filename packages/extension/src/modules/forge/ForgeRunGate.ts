@@ -98,6 +98,7 @@ import type { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassifica
 import { emailTaskRequestsOfThePlan } from './emailTasksAtTheGate.js';
 import type { ForgeMayBeByThePlatform, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { FILLED_PER_CALL } from '../../core/common/fillWhereLeft.js';
 import {
   FORGE_BULK_POLL_SCHEDULE,
   bulkJobCost,
@@ -1398,7 +1399,8 @@ function relationsRequests(
  *
  * - `run`: its writes — a REST call per 200 rows of each object, every row
  *   going through sObject collections, and as many again for the objects its
- *   second pass updates (`objectsUpdatedAfterInsert`), at most; for a run
+ *   second pass updates (`objectsUpdatedAfterInsert`), at most, each read
+ *   first (`readsBeforeUpdates`); for a run
  *   that writes through the Bulk API (`bulk`), an object's rows as its
  *   writer sends them, jobs and REST ({@link forgeWritesOf}), and what it
  *   reads of the target as it writes each object
@@ -1530,6 +1532,10 @@ export function forgeRequestPartsOf(input: {
             0,
           )
         : runRequestsEstimate([...writes, ...updates])) +
+      // Of the articles, the reads of which are still drafts are their updates above.
+      readsBeforeUpdates(
+        updates.filter(({ objectApiName }) => !ARTICLE_OBJECT.test(objectApiName)),
+      ) +
       Math.max(0, input.fileRequests ?? 0) +
       publications +
       (input.plan.objects.some((object) => object.currencies) ? CURRENCY_REQUESTS_MOST : 0) +
@@ -1549,6 +1555,17 @@ export function forgeRequestPartsOf(input: {
     ...(input.observe !== undefined && input.observe > 0 ? { observe: input.observe } : {}),
     ...(duplicates > 0 ? { duplicates } : {}),
   };
+}
+
+/**
+ * What a run asks its target before it updates its own rows: which of their
+ * fields are still as it left them, a read a call of 200 whether REST sends it
+ * or a job does, and once its clock, which the call is dated by
+ * (`fillWhereLeft`).
+ */
+export function readsBeforeUpdates(updates: ReadonlyArray<{ rows: number }>): number {
+  const reads = updates.reduce((sum, { rows }) => sum + Math.ceil(rows / FILLED_PER_CALL), 0);
+  return reads > 0 ? reads + 1 : 0;
 }
 
 /**

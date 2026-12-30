@@ -86,6 +86,12 @@ const ROWS: Record<string, FakeRow[]> = {
   ],
 };
 
+/** What an org dates the records of a call it takes. */
+const MADE = {
+  CreatedDate: '2026-10-14T08:00:00.000+0000',
+  LastModifiedDate: '2026-10-14T08:00:00.000+0000',
+};
+
 /**
  * An org holding `tables`, that keeps what it is sent; the network may cut an
  * update, `cut` the code it fails with, once `updating` is told of it.
@@ -105,7 +111,7 @@ function fakeOrg(
         inserted.push(name);
         return records.map((record, i) => {
           const id = `${describes[name].keyPrefix}00000000090${i}AAA`;
-          (tables[name] ??= []).push({ ...record, Id: id });
+          (tables[name] ??= []).push({ ReportsToId: null, ...record, ...MADE, Id: id });
           return { id, success: true, errors: [] };
         });
       },
@@ -129,7 +135,10 @@ function fakeOrg(
       if (soql === 'SELECT Id, IsSandbox FROM Organization LIMIT 1') {
         return page([{ Id: orgId, IsSandbox: true }]);
       }
-      if (!/ FROM (Account|Contact)\b/.test(soql) || soql.includes('Date')) return page([]);
+      if (!/ FROM (Account|Contact)\b/.test(soql)) return page([]);
+      // Of what a run reads with the dates, only what it is about to fill in.
+      const looks = soql.includes('ReportsToId, LastModifiedDate');
+      if (soql.includes('Date') && !looks) return page([]);
       const counted = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql);
       if (counted) return { ...page([]), totalSize: (tables[counted[1]] ?? []).length };
       return page(selectRows(tables, soql));
@@ -286,7 +295,10 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
       // Someone gives the contact another manager before the network is back.
       target.network.cut = undefined;
       const report = target.tables['Contact'].find(({ Id }) => Id === REPORT_THERE);
-      Object.assign(report ?? {}, { ReportsToId: '003000000000777AAA' });
+      Object.assign(report ?? {}, {
+        ReportsToId: '003000000000777AAA',
+        LastModifiedDate: '2026-10-14T08:05:00.000+0000',
+      });
       said.length = 0;
       expect(await clone('--resume', journal, ...mode)).toBe(0);
 

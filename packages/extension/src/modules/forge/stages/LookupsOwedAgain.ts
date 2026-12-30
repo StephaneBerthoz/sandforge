@@ -39,22 +39,18 @@ export interface LookupsOwedAgain {
 
 /** Where a run keeps the lookups it owes its second pass. */
 export interface OwingToThePass {
-  readonly store?: Pick<ForgeRunStore, 'leftOwed' | 'owe'>;
+  readonly store?: Pick<ForgeRunStore, 'owe'>;
   /** Whether the pass goes through its journal. */
   readonly secondPassInStore: boolean;
   /** Those of rows an earlier part wrote, held in memory. */
   readonly owedToRowsWrittenBefore: PendingFkUpdate[];
 }
 
-/**
- * Takes a lookup a row an earlier part wrote holds empty, to be looked at again
- * as the pass begins: someone may set it while the run writes the rest.
- */
+/** Takes a lookup a row an earlier part wrote holds empty. */
 export function owedToThePass(run: OwingToThePass): (owed: PendingFkUpdate) => void {
   return (owed) => {
-    run.store?.leftOwed(owed.newId, owed.fieldName);
     if (run.secondPassInStore && run.store) run.store.owe(owed, true);
-    else run.owedToRowsWrittenBefore.push({ ...owed, leftOwed: true });
+    else run.owedToRowsWrittenBefore.push(owed);
   };
 }
 

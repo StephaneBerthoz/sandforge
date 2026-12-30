@@ -784,6 +784,17 @@ asked first which are empty still: an opportunity's contact is that of its
 primary contact role, which the platform sets as the run writes the role. So is
 it asked of a row the run retried wrote, which no update can fill in either.
 
+Minutes go by between the insert of a record and that update, hours in a clone
+of a whole org, and anyone may open the record meanwhile. So each call reads
+its records right before it goes, one read a call of 200, and fills in only the
+lookups still empty: the update is held to that read, and the target refuses
+alone the record someone changed after it, which is read again. A lookup
+someone set stays, whatever user they are; the run names it, and it makes no
+run partial. One the target's own automation gave as the record was created,
+nobody having written to it since, gets the run's, as it did. An update that
+goes as a Bulk API job carries no such date: its records are read right before
+the job, and what someone sets on them while it runs is written over.
+
 A field the user excluded is owed nothing: never written, neither at insert
 nor by the second pass, which filled it in once its record came after. A
 renamed lookup is owed under the name the target has, the one the field map
