@@ -243,6 +243,49 @@ describe('DatasetNames', () => {
     expect(text).toBe(said);
   });
 
+  it('replaces a full name a link holds, which the control then finds nothing left of', () => {
+    const first = String(pseudonymizer.pseudonymize('firstName', 'Astrid'));
+    const last = String(pseudonymizer.pseudonymize('lastName', 'Lindqvist'));
+    for (const [sign, other] of [
+      ['.', '%20'],
+      ['-', '_'],
+    ]) {
+      const link = (one: string, two: string): string =>
+        `Astrid Lindqvist: https://people.example/${one}${sign}${two}, ` +
+        `<a href="https://people.example/?q=${one}${other}${two}">profile</a>`;
+      const extracted = datasetOf({ Case: [aCase(link('astrid', 'lindqvist'))] }, LEFT_OUT);
+
+      const { text, report } = descriptionOf(extracted);
+
+      expect(text).toBe(link(first, last).replace('Astrid Lindqvist', `${first} ${last}`));
+      expect(report.checks.flatMap(({ violations }) => violations)).toEqual([]);
+    }
+  });
+
+  it('leaves a link that names no one, and passes the control with it', () => {
+    const mark = { Id: ROSE, FirstName: 'Mark', LastName: 'Stone' };
+    const people = { named: [{ objectApiName: 'Contact', rows: [ASTRID_ROW, mark] }], notRead: [] };
+    const said =
+      'https://parcels.example/please-mark-stone-as-delivered, https://people.example/astrid/2026';
+    const { text, report } = descriptionOf(datasetOf({ Case: [aCase(said)] }, people));
+
+    expect(text).toBe(said);
+    expect(report.passed).toBe(true);
+  });
+
+  it('fails the control on a full name left in a link', () => {
+    const said = 'See https://people.example/astrid.lindqvist';
+    const extracted = datasetOf({ Case: [aCase(said)] }, LEFT_OUT);
+    const { frozen } = descriptionOf(extracted);
+    frozen.objects[0].records[0].fields.Description = said.replace('d.l', 'd%20l');
+
+    const report = new NonReidentificationControl().run(extracted, frozen, rulesOf(), {
+      pseudonymizer,
+    });
+
+    expect(report.checks.flatMap(({ violations }) => violations)).toHaveLength(1);
+  });
+
   it('fails the control on a full name left, whatever its case, and says none of it', () => {
     const extracted = datasetOf({ Case: [aCase('Parcel of astrid lindqvist.')] }, LEFT_OUT);
     const { frozen } = descriptionOf(extracted);

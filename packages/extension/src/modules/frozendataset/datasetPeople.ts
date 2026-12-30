@@ -10,7 +10,7 @@
  * (`PeoplePointedAt`), for the objects with such a text; each is looked for as
  * a run looks for a name (`RunNames`), and written as their own record would
  * have it: as the rules write it, made up for someone the dataset does not
- * hold.
+ * hold. The links of the text are read for them too (`namesInLinks`).
  *
  * The names stay with the raw extraction, in memory: none is written, logged
  * or told. Those the source did not give are counted, for the dataset to say,
@@ -21,8 +21,9 @@
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
-import type { NameFound, NamesAround } from '../dataops/textRedaction.js';
+import { linksOf, type NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
+import { namesInLinks } from './namesInLinks.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
 
@@ -174,20 +175,34 @@ export class DatasetNames {
     return typeof written === 'string' && written !== '' ? written : null;
   }
 
-  /** What the texts of a record are read for, itself among them. */
+  /** What the texts of a record are read for, itself among them, their links with them. */
   around(fields: Row): NamesAround | undefined {
-    return this.names.empty ? undefined : this.names.around(fields);
+    if (this.names.empty) return undefined;
+    const { companies, foundIn } = this.names.around(fields);
+    return {
+      companies,
+      foundIn: (text, apart, named) => [
+        ...foundIn(text, apart, named),
+        ...namesInLinks(text, (words) => foundIn(words, [])),
+      ],
+    };
   }
 
-  /** Whether a redacted text still says the full name of someone its source said, and it was to replace. */
+  /**
+   * Whether a redacted text still says the full name of someone its source
+   * said, and it was to replace: read as the redaction read it, or a name it
+   * never looks at would refuse the dataset for good.
+   */
   isLeftIn(fields: Row, source: string, redacted: string): boolean {
-    const around = this.around(fields);
-    if (!around) return false;
+    if (this.names.empty) return false;
+    const { foundIn } = this.names.around(fields);
     const full = (text: string): string[] =>
-      around
-        .foundIn(text, [])
-        .filter(({ alone }: NameFound) => alone === undefined)
-        .map(({ start, end }) => asOneName(text.slice(start, end)));
+      [
+        ...foundIn(text, linksOf(text)).flatMap(({ alone, start, end }) =>
+          alone === undefined ? [text.slice(start, end)] : [],
+        ),
+        ...namesInLinks(text, (words) => foundIn(words, [])).map(({ name }) => name),
+      ].map(asOneName);
     const said = new Set(full(source));
     return said.size > 0 && full(redacted).some((name) => said.has(name) && !this.drawn.has(name));
   }

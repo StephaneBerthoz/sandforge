@@ -235,6 +235,7 @@ import { EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
+import { controlRefusalOf } from '../../modules/frozendataset/controlRefusal.js';
 import { peopleOfADataset } from '../../modules/frozendataset/datasetPeople.js';
 import { loadWriters, type LoadWriters } from '../../modules/frozendataset/loadWriters.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
@@ -3664,10 +3665,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           'frozen:extract',
           'frozen:extract:error',
           msg,
-          new Error(
-            'Non-reidentification control FAILED — nothing was written. Fix the rules file ' +
-              'and re-run the extraction (see frozen:control:result for the failing checks).',
-          ),
+          new Error(controlRefusalOf(report, rules)),
           { code: 'CONTROL_FAILED' },
         );
         return;

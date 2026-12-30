@@ -14,7 +14,7 @@
  *      values redact replaces — its names, contact points, address, and
  *      what the org classifies or the detector names (`knownValuesOf`) —, nor
  *      the full name of the people the dataset holds or its records point at,
- *      where its source said it (`DatasetNames`);
+ *      where its source said it, in its links too (`DatasetNames`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields), and a field kept without a
