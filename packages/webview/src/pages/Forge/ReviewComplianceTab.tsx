@@ -7,6 +7,7 @@ import type { ComplianceReport } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import type { ComplianceRowStatus } from './reviewSummaries';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** What `forge:compliance:response` carries: no report for the framework `none`. */
 interface CompliancePayload {
@@ -141,7 +142,13 @@ export const ReviewComplianceTab: React.FC<{
       )}
 
       {loading && (
-        <p data-testid="compliance-loading" className="text-xs text-text-secondary py-4">
+        <p
+          ref={keyboardGoesOn}
+          role="status"
+          tabIndex={-1}
+          data-testid="compliance-loading"
+          className="text-xs text-text-secondary py-4 focus:outline-hidden"
+        >
           {t('forgeRun.review.complianceLoading', 'Analyzing compliance...')}
         </p>
       )}
@@ -157,6 +164,7 @@ export const ReviewComplianceTab: React.FC<{
             size="sm"
             className="self-start"
             onClick={requestReport}
+            ref={keyboardGoesOn}
             data-testid="compliance-retry"
           >
             {t('common.retry')}

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import type { BaseMessage } from '@sandforge/shared';
 import '../../i18n';
+import { keyboardWentOnTo } from '../../test/keyboardFocus';
 
 const mockPostMessage = vi.fn();
 /*
@@ -241,7 +242,7 @@ describe('ReportsContainer', () => {
     expect(refetches['reports:list']).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps what failed and its Retry, with the keyboard on it, while the reports are read again', () => {
+  it('keeps what failed and its Retry, with the keyboard on it, while the reports are read again, then goes on to them', async () => {
     // The tab said "Loading" as Retry was pressed, and the keyboard went with
     // the button.
     queries['reports:list'] = { data: null, loading: false, error: 'timed out' };
@@ -262,6 +263,17 @@ describe('ReportsContainer', () => {
     // A second press while the read is on its way asks nothing more.
     fireEvent.click(retry);
     expect(refetches['reports:list']).not.toHaveBeenCalled();
+
+    answer('reports:list', {
+      reports: [report('sync-1')],
+      summary: { totalOperations: 1, successRate: 100, avgDuration: 9_000, errorRate: 0 },
+    });
+    rerender(<ReportsContainer />);
+    await keyboardWentOnTo();
+    expect(
+      screen.getByTestId('execution-report-view').contains(document.activeElement),
+      `the keyboard is on ${document.activeElement?.outerHTML.slice(0, 200)}`,
+    ).toBe(true);
   });
 
   it('asks for the newest page of the audit trail and for the latest lineage', () => {

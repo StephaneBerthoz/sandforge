@@ -15,6 +15,7 @@ import { Select } from '../../../components/ui/Select';
 import { RefusedText } from '../../../components/ui/RefusedText';
 import { useRefusalText } from '../../../hooks/useRefusalText';
 import { SchemaIssueText } from '../../../components/ui/SchemaIssueText';
+import { keyboardGoesOn } from '../../../hooks/useOutcomeFocus';
 
 /** A topic of the scenario, as the test file matches it to one of the agent's. */
 export interface ScenarioTopicName {
@@ -160,7 +161,9 @@ export const ScenarioTestFile: React.FC<ScenarioTestFileProps> = ({
             <Button
               variant="secondary"
               size="sm"
+              loading={agents.loading}
               onClick={agents.refetch}
+              ref={keyboardGoesOn}
               data-testid="btn-scenario-tests-read-again"
             >
               {t('seed.scenario.tests.readAgain')}

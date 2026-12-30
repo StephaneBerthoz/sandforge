@@ -4,6 +4,7 @@ import { Check, Copy, RefreshCw } from 'lucide-react';
 import { assignPermsetCommand } from '@sandforge/shared';
 import type { ForgeGapAssignment } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** The target org by the alias SandForge knows it by, and the user a run writes to it as. */
 export interface BypassTarget {
@@ -110,6 +111,7 @@ export const ReadAgainButton: React.FC<ReadAgainButtonProps> = ({
       loading={reading}
       focusableWhenDisabled
       onClick={onReadAgain}
+      ref={keyboardGoesOn}
       data-testid={testId}
       {...(className ? { className } : {})}
     >

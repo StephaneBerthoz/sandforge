@@ -1,9 +1,12 @@
-import { StrictMode, useRef } from 'react';
+import { StrictMode, useRef, type ReactNode } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { Button } from '../components/ui/Button';
+import { keyboardOn, keyboardWentOnTo } from '../test/keyboardFocus';
 import { useFocusOnChange } from './useFocusOnChange';
 import {
   actStarted,
+  keyboardGoesOn,
   questionAsked,
   questionConfirmed,
   questionLeft,
@@ -398,5 +401,141 @@ describe('useWorkFocus', () => {
     actStarted();
     rerender(<Act button="gone" work="Removing" />);
     expect(document.activeElement).toBe(said('Removing'));
+  });
+});
+
+/** A read that failed, its Retry between a heading and a button that stay. */
+const page = (part: ReactNode) => (
+  <StrictMode>
+    <h2 tabIndex={-1} data-testid="title">
+      What is read
+    </h2>
+    <button data-testid="before">Before</button>
+    <div>{part}</div>
+    <button data-testid="after">After</button>
+  </StrictMode>
+);
+const retry = (
+  <div>
+    <p>It could not be read.</p>
+    <Button ref={keyboardGoesOn} data-testid="retry">
+      Retry
+    </Button>
+  </div>
+);
+const reading = (
+  <p ref={keyboardGoesOn} role="status" tabIndex={-1} data-testid="reading">
+    Reading…
+  </p>
+);
+
+/** Draw `part`, the keyboard on the element of `testId`. */
+function drawn(part: ReactNode, testId: string): (next: ReactNode) => void {
+  const { rerender } = render(page(part));
+  act(() => screen.getByTestId(testId).focus());
+  return (next) => rerender(page(next));
+}
+
+describe('keyboardGoesOn', () => {
+  it('goes from Retry to the line that says the reading, then to the first control of what was read', async () => {
+    const redraw = drawn(retry, 'retry');
+    redraw(reading);
+    expect(await keyboardWentOnTo()).toBe('reading');
+    redraw(
+      <ul>
+        <li>
+          <input type="hidden" />
+          <button disabled>Not yet</button>
+          <button tabIndex={-1}>Not a stop of Tab</button>
+          <input data-testid="first" aria-label="Filter" />
+        </li>
+      </ul>,
+    );
+    expect(await keyboardWentOnTo()).toBe('first');
+  });
+
+  it('goes to why it failed again, said before its Retry', async () => {
+    const redraw = drawn(reading, 'reading');
+    redraw(
+      <div role="alert" tabIndex={-1} data-testid="refusal">
+        <button>Copy</button>
+      </div>,
+    );
+    expect(await keyboardWentOnTo()).toBe('refusal');
+  });
+
+  it('goes on to what comes next when nothing took its place, never back to the top', async () => {
+    const redraw = drawn(retry, 'retry');
+    redraw(null);
+    expect(await keyboardWentOnTo()).toBe('after');
+  });
+
+  it('goes back to what stood just before when nothing follows', async () => {
+    const last = (part: ReactNode) => (
+      <>
+        <button>First</button>
+        <button data-testid="just-before">Just before</button>
+        <div>{part}</div>
+      </>
+    );
+    const { rerender } = render(last(retry));
+    act(() => screen.getByTestId('retry').focus());
+    rerender(last(null));
+    expect(await keyboardWentOnTo()).toBe('just-before');
+  });
+
+  it('goes to nothing hidden, closed or set aside', async () => {
+    const redraw = drawn(retry, 'retry');
+    redraw(
+      <>
+        <div hidden>
+          <button>Hidden</button>
+        </div>
+        <div aria-hidden="true">
+          <button>Not said</button>
+        </div>
+        <div inert>
+          <button>Set aside</button>
+        </div>
+        <h3 tabIndex={-1} data-testid="found">
+          Found
+        </h3>
+      </>,
+    );
+    expect(await keyboardWentOnTo()).toBe('found');
+  });
+
+  it('stays in the dialog that held it, on the part of it that takes the keyboard', async () => {
+    const dialog = (part: ReactNode) =>
+      page(
+        <div role="dialog" aria-label="Question" tabIndex={-1} data-testid="dialog">
+          {part}
+        </div>,
+      );
+    const { rerender } = render(dialog(retry));
+    act(() => screen.getByTestId('retry').focus());
+    rerender(dialog(null));
+    expect(await keyboardWentOnTo()).toBe('dialog');
+  });
+
+  it('takes the keyboard from nobody: neither from elsewhere, nor from what took it as the page redrew', async () => {
+    const redraw = drawn(retry, 'before');
+    redraw(reading);
+    expect(await keyboardWentOnTo()).toBe('before');
+
+    act(() => screen.getByTestId('reading').focus());
+    redraw(null);
+    act(() => screen.getByTestId('title').focus());
+    expect(await keyboardWentOnTo()).toBe('title');
+  });
+
+  it('leaves the keyboard on an element that stays, drawn again', async () => {
+    const focused = vi.fn();
+    const redraw = drawn(retry, 'retry');
+    screen.getByTestId('retry').addEventListener('focus', focused);
+    redraw(retry);
+    expect(await keyboardWentOnTo()).toBe('retry');
+    expect(focused).not.toHaveBeenCalled();
+    expect(keyboardOn()).toBe('retry');
   });
 });

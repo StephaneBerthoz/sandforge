@@ -20,6 +20,7 @@ import {
   withoutUndo,
 } from './testing/checkpointFixtures';
 import type { FakeHost } from './testing/checkpointFixtures';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const host = vi.hoisted(() => ({ current: null as null | FakeHost }));
 
@@ -265,7 +266,7 @@ describe('CheckpointPage', () => {
     );
   });
 
-  it('says a list that could not be read, and reads it again on Retry', () => {
+  it('says a list that could not be read, and reads it again on Retry, the keyboard going on to it', async () => {
     render(<CheckpointPage />);
     act(() =>
       host.current?.fail('checkpoint:list', {
@@ -276,8 +277,11 @@ describe('CheckpointPage', () => {
     expect(screen.getByTestId('checkpoint-list-error')).toHaveTextContent(
       'The store cannot be read.',
     );
-    fireEvent.click(screen.getByTestId('checkpoint-list-retry'));
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-list-retry'));
     expect(host.current?.sent('checkpoint:list')).toHaveLength(2);
+    expect(await keyboardWentOnTo()).toBe('checkpoint-list-loading');
+    answerList();
+    expect(await keyboardWentOnTo()).toBe('checkpoint-list-heading');
   });
 
   it('opens a take from the list, and comes back to the list read again once one is kept', async () => {

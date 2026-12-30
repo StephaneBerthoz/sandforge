@@ -10,6 +10,7 @@ import { BentoTile } from '../../components/ui/BentoGrid';
 import { Button } from '../../components/ui/Button';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { formatNumber } from '../../utils/formatters';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** That the list could not be read, fetched when it could not: Home paints without it. */
 const ErrorBanner = lazy(() =>
@@ -65,6 +66,7 @@ export const MaskingsWaitingTile: React.FC<MaskingsWaitingTileProps> = ({ orgs, 
               loading={loading}
               focusableWhenDisabled
               onClick={refetch}
+              ref={keyboardGoesOn}
               data-testid="home-waiting-retry"
             >
               {t('common.retry')}

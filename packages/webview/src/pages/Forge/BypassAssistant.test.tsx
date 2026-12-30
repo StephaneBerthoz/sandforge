@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import type { ForgeBypassAssignment } from '@sandforge/shared';
+import { keyboardOn, keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { BypassAssistant } from './BypassAssistant';
 
 /** A bypass two permission sets hold, the smallest first, and one none holds. */
@@ -81,6 +82,29 @@ describe('BypassAssistant', () => {
 
     rerender(<BypassAssistant assignments={ASSIGNMENTS} onReadAgain={onReadAgain} />);
     expect(screen.queryByTestId('bypass-assistant-read-again')).toBeNull();
+  });
+
+  it('keeps the keyboard on Read again while the target is read, then goes on once nothing is left to assign', async () => {
+    const tab = (assignments: ForgeBypassAssignment[], readingAgain: boolean) => (
+      <>
+        <button>Automation</button>
+        <BypassAssistant
+          assignments={assignments}
+          target={TARGET}
+          onReadAgain={vi.fn()}
+          readingAgain={readingAgain}
+        />
+        <button data-testid="next-control">Next</button>
+      </>
+    );
+    const { rerender } = render(tab(ASSIGNMENTS, false));
+
+    pressFromTheKeyboard(screen.getByTestId('bypass-assistant-read-again'));
+    rerender(tab(ASSIGNMENTS, true));
+    expect(keyboardOn()).toBe('bypass-assistant-read-again');
+
+    rerender(tab([], false));
+    expect(await keyboardWentOnTo()).toBe('next-control');
   });
 
   it('shows nothing when there is no bypass to assign', () => {

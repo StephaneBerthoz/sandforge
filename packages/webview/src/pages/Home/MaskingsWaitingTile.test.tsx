@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import '../../i18n';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { MaskingsWaitingTile } from './MaskingsWaitingTile';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 let data: unknown;
 let error: string | null;
@@ -75,10 +76,14 @@ describe('the maskings that stopped, on Home', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Whether a masking stopped before its end, and left records with their values, could not be read: No answer in 30 s.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    pressFromTheKeyboard(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalledTimes(1);
 
     error = null;
+    data = { maskings: [masking('run-1', 'org-1')] };
+    rerender(<MaskingsWaitingTile orgs={ORGS} onOpen={vi.fn()} />);
+    await keyboardWentOnTo();
+    expect(container.contains(document.activeElement)).toBe(true);
     data = { maskings: [] };
     rerender(<MaskingsWaitingTile orgs={ORGS} onOpen={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();

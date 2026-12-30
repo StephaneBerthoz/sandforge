@@ -11,6 +11,7 @@ import ptBR from '../../i18n/locales/pt-BR.json';
 import { useAppStore } from '../../stores/useAppStore';
 import { ALL_COMPONENT_TYPES } from './CategorySelector';
 import { DataComparison, readDataComparison } from './DataComparison';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /** What the query answers. */
 let mockAnswer: { data: unknown; loading: boolean; error: string | null } = {
@@ -214,11 +215,28 @@ describe('DataComparison', () => {
     );
   });
 
-  it('reads the two orgs again when asked, after a run filled the target', () => {
-    mockAnswer = { data: { data: differing() }, loading: false, error: null };
-    renderSection();
-    fireEvent.click(screen.getByTestId('data-compare-run'));
-    fireEvent.click(screen.getByTestId('data-compare-again'));
+  it('reads the two orgs again when asked, after a run filled the target, the keyboard going on with the read', async () => {
+    const section = () => (
+      <DataComparison {...PAIR} sourceLabel="Source Org" targetLabel="Target Org" />
+    );
+    mockAnswer = { data: null, loading: true, error: null };
+    const { rerender } = render(section());
+    const press = {
+      'data-compare-run': () => pressFromTheKeyboard(screen.getByTestId('data-compare-run')),
+      'data-compare-again': () => {
+        pressFromTheKeyboard(screen.getByTestId('data-compare-again'));
+        mockAnswer = { data: null, loading: true, error: null };
+        rerender(section());
+      },
+    };
+    for (const button of ['data-compare-run', 'data-compare-again'] as const) {
+      press[button]();
+      expect(await keyboardWentOnTo()).toBe('data-comparison-reading');
+      mockAnswer = { data: { data: differing() }, loading: false, error: null };
+      rerender(section());
+      await keyboardWentOnTo();
+      expect(screen.getByTestId('data-comparison').contains(document.activeElement)).toBe(true);
+    }
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

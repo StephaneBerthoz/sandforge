@@ -43,6 +43,15 @@ export function keyboardOn(): string | null {
   return focused.getAttribute('data-testid') ?? focused.id ?? focused.tagName;
 }
 
+/**
+ * What holds the keyboard once the page has drawn something in the place of
+ * what held it: a turn later than what a confirmation or a start waits for.
+ */
+export async function keyboardWentOnTo(): Promise<string | null> {
+  await act(async () => undefined);
+  return keyboardOn();
+}
+
 /** The next screen of an act: the line that says it is under way. */
 const NextScreen = () => {
   const line = useWorkFocus<HTMLParagraphElement>('under way');

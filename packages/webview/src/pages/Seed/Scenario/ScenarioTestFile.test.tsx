@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { AgentDefinition, BaseMessage } from '@sandforge/shared';
 import '../../../i18n';
+import { keyboardOn, keyboardWentOnTo, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 
 const mockPostMessage = vi.fn();
 const stableApi = {
@@ -80,7 +81,7 @@ const renderSection = (stale = false) =>
 describe('ScenarioTestFile', () => {
   beforeEach(() => mockPostMessage.mockClear());
 
-  it('says an org without an agent has no test file yet, and offers no file to write', () => {
+  it('says an org without an agent has no test file yet, offers no file to write, and reads again', async () => {
     renderSection();
     expect(sent('seed:scenario:agents')[0]?.payload).toEqual({ orgId: 'org-dev' });
     answer('seed:scenario:agents', 'seed:scenario:agents:response', {
@@ -94,6 +95,15 @@ describe('ScenarioTestFile', () => {
         'Create an agent in Setup > Agentforce Agents, then write the test file from this run.',
     );
     expect(screen.queryByTestId('btn-scenario-tests-write')).toBeNull();
+
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-tests-read-again'));
+    expect(keyboardOn()).toBe('btn-scenario-tests-read-again');
+    answer('seed:scenario:agents', 'seed:scenario:agents:response', {
+      orgId: 'org-dev',
+      agents: { kind: 'agents', agents: [AGENT] },
+      project: { kind: 'dx', dir: '/ws' },
+    });
+    expect(await keyboardWentOnTo()).toBe('scenario-tests-agent');
   });
 
   it('writes nothing until each topic of the scenario is matched to one of the agent’s, and says so', () => {

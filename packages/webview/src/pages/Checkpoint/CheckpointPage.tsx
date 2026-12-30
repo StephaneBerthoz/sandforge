@@ -21,7 +21,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { keyboardGoesOn, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -594,6 +594,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
           data-testid="checkpoint-list-error"
         />
         <Button
+          ref={keyboardGoesOn}
           variant="secondary"
           size="sm"
           onClick={listQuery.refetch}
@@ -606,7 +607,15 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
   }
   if (listQuery.data === null) {
     return (
-      <div className="flex flex-col gap-2" aria-busy="true" data-testid="checkpoint-list-loading">
+      <div
+        ref={keyboardGoesOn}
+        role="status"
+        aria-label={t('common.loading')}
+        aria-busy="true"
+        tabIndex={-1}
+        className="flex flex-col gap-2 focus:outline-hidden"
+        data-testid="checkpoint-list-loading"
+      >
         <Skeleton variant="rect" height="64px" />
         <Skeleton variant="rect" height="64px" />
       </div>

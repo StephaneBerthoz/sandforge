@@ -9,6 +9,7 @@ import { Button } from '../../../components/ui/Button';
 import { ComplianceTimeline } from './ComplianceTimeline';
 import { uiLocale } from '../../../utils/formatters';
 import { CATEGORY_LABEL_KEYS, FRAMEWORK_LABEL_KEYS, METHOD_LABEL_KEYS } from '../compliance';
+import { keyboardGoesOn } from '../../../hooks/useOutcomeFocus';
 
 /**
  * Compliance report fetched from the extension (`autopilot:compliance-report`)
@@ -63,6 +64,7 @@ export const ComplianceReport: React.FC = () => {
             loading={loading}
             focusableWhenDisabled
             onClick={refetch}
+            ref={keyboardGoesOn}
             data-testid="compliance-retry"
           >
             {t('common.retry')}
@@ -86,11 +88,19 @@ export const ComplianceReport: React.FC = () => {
   const notWritten = report.piiFieldsDetected - report.piiFieldsAnonymized;
   const mayHold = report.mayHaveWritten ?? [];
 
+  // The key draws the report anew: the keyboard goes from Retry to what comes
+  // in its place, and React would draw the figures in the element that held it.
   return (
-    <div className="flex flex-col gap-4 p-4" data-testid="compliance-report">
+    <div key="report" className="flex flex-col gap-4 p-4" data-testid="compliance-report">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold text-text-primary">{t('autopilot.report.title')}</h3>
+        <h3
+          tabIndex={-1}
+          className="text-base font-semibold text-text-primary focus:outline-hidden"
+          data-testid="compliance-report-title"
+        >
+          {t('autopilot.report.title')}
+        </h3>
         <button
           className="px-3 py-1.5 text-xs font-medium rounded-sm bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover) transition-colors"
           onClick={handleExportJson}

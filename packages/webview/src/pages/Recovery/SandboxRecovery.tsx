@@ -11,7 +11,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { OrgTypeBadge } from '../../components/ui/OrgBadge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
-import { actStarted } from '../../hooks/useOutcomeFocus';
+import { actStarted, keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 import { useAppStore } from '../../stores/useAppStore';
 import { formatNumber } from '../../utils/formatters';
 import {
@@ -27,6 +27,7 @@ import { RecoveryError } from './RecoveryError';
 import { RecoveryStepRow, type StepMark } from './RecoveryStepRow';
 import { RecoveryUsers } from './RecoveryUsers';
 import { useRecoveryBridge } from './useRecoveryBridge';
+import { useHeldFailure } from '../../hooks/useHeldFailure';
 
 /** What a step shows beside its line, its buttons, and what they answered. */
 interface StepParts {
@@ -109,6 +110,11 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
   const [focusUsers, setFocusUsers] = useState(false);
   const [auditAsked, setAuditAsked] = useState<AuditAsked | null>(null);
   const [audits, setAudits] = useState<Partial<Record<AuditStep, EnvAuditResult>>>({});
+  /** The audit under way was asked by the Retry of its refusal, which stays up until the answer. */
+  const [auditRetried, setAuditRetried] = useState(false);
+  const retryingAudit = bridge.audit.loading && auditRetried;
+  const auditRefusal = useHeldFailure(bridge.audit.error, retryingAudit);
+  const auditRefusalCode = useHeldFailure(bridge.audit.errorCode, retryingAudit);
   /** Finish or Resume was asked, not a step's mark: whose button spins while the answer comes. */
   const [endAsked, setEndAsked] = useState(false);
   const usersRef = useRef<HTMLDivElement>(null);
@@ -166,7 +172,13 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
       );
     }
     return (
-      <p className="text-sm text-text-secondary" role="status" data-testid="recovery-loading">
+      <p
+        ref={keyboardGoesOn}
+        tabIndex={-1}
+        className="text-sm text-text-secondary focus:outline-hidden"
+        role="status"
+        data-testid="recovery-loading"
+      >
         {t('recovery.loading', { alias })}
       </p>
     );
@@ -175,9 +187,10 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
   const words: LineWords = { alias, date: instantWords, count: formatNumber };
   const refresh = status.refresh;
 
-  const askAudit = (asked: AuditStep | 'inventory'): void => {
+  const askAudit = (asked: AuditStep | 'inventory', again = false): void => {
     const jobs = asked === 'scheduledJobs' || asked === 'inventory';
     setAuditAsked({ for: asked });
+    setAuditRetried(again);
     bridge.audit.mutate({
       orgId: org.id,
       asked: {
@@ -191,12 +204,13 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
   const auditBusy = (asked: AuditStep | 'inventory'): boolean =>
     bridge.audit.loading && auditAsked?.for === asked;
   const auditError = (asked: AuditStep | 'inventory'): React.ReactNode =>
-    bridge.audit.error && auditAsked?.for === asked ? (
+    auditRefusal && auditAsked?.for === asked ? (
       <RecoveryError
-        error={bridge.audit.error}
-        errorCode={bridge.audit.errorCode}
+        error={auditRefusal}
+        errorCode={auditRefusalCode}
         alias={alias}
-        onRetry={() => askAudit(asked)}
+        onRetry={() => askAudit(asked, true)}
+        retrying={retryingAudit}
         testId={`recovery-audit-error-${asked}`}
       />
     ) : null;

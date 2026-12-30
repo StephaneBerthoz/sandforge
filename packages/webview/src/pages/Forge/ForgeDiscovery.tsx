@@ -31,7 +31,7 @@ import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeVie
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import type { BaseMessage } from '@sandforge/shared';
 import { useMessageListener, useSendMessage } from '../../hooks/useMessageBus';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { keyboardGoesOn, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { formatSizeMB, formatDurationSec, uiLocale } from '../../utils/formatters';
@@ -302,7 +302,15 @@ export const ForgeDiscovery: React.FC = () => {
         className="flex flex-col items-center justify-center gap-4 py-16 text-text-secondary"
       >
         <Loader2 size={32} className="animate-spin text-hue-forge" aria-hidden="true" />
-        <p>{t('forgeRun.discovery')}</p>
+        <p
+          ref={keyboardGoesOn}
+          role="status"
+          tabIndex={-1}
+          className="focus:outline-hidden"
+          data-testid="forge-discovery-reading"
+        >
+          {t('forgeRun.discovery')}
+        </p>
         {/* The wait can run for minutes: its counters are said, at most one
             sentence every few seconds, as a run's progress is. */}
         <ProgressAnnouncer
@@ -375,6 +383,7 @@ export const ForgeDiscovery: React.FC = () => {
           {shownError && config && (
             <Button
               variant="primary"
+              ref={keyboardGoesOn}
               data-testid="forge-retry-discovery"
               onClick={handleRetry}
               icon={<RotateCcw size={14} />}
@@ -416,6 +425,7 @@ export const ForgeDiscovery: React.FC = () => {
             <Button
               variant="secondary"
               size="sm"
+              ref={keyboardGoesOn}
               data-testid="forge-discovery-error-retry"
               onClick={handleRetry}
               icon={<RotateCcw size={12} />}

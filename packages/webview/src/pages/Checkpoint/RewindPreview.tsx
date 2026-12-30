@@ -89,6 +89,7 @@ import {
 } from './rewindPreviewFacts';
 import { RewindPlatformRows } from './RewindPlatformRows';
 import { RefusedText } from '../../components/ui/RefusedText';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** What `checkpoint:preview` answers. */
 type PreviewAnswer = CheckpointPreviewResponse['payload'];
@@ -491,6 +492,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
           data-testid="checkpoint-preview-error"
         />
         <Button
+          ref={keyboardGoesOn}
           variant="secondary"
           size="sm"
           onClick={preview.refetch}
@@ -504,8 +506,10 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
     body = (
       <div className="flex flex-col gap-2" aria-busy="true">
         <p
+          ref={keyboardGoesOn}
           role="status"
-          className="text-sm text-text-primary"
+          tabIndex={-1}
+          className="text-sm text-text-primary focus:outline-hidden"
           data-testid="checkpoint-preview-reading"
         >
           {t('checkpoint.preview.reading', { org: orgName, name: checkpoint.name })}
@@ -561,6 +565,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
             data-testid="checkpoint-preview-error"
           />
           <Button
+            ref={keyboardGoesOn}
             variant="secondary"
             size="sm"
             onClick={preview.refetch}
@@ -992,8 +997,10 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
     <div className="flex flex-col gap-4 text-xs text-text-primary">
       {readingAgain && (
         <p
+          ref={keyboardGoesOn}
           role="status"
-          className="text-text-secondary"
+          tabIndex={-1}
+          className="text-text-secondary focus:outline-hidden"
           data-testid="checkpoint-preview-reading-again"
         >
           {t('checkpoint.preview.readingAgain', { org: orgName })}
@@ -1893,8 +1900,10 @@ const Selection: React.FC<SelectionProps> = ({
       )}
       {planning && (
         <p
+          ref={keyboardGoesOn}
           role="status"
-          className="text-text-secondary"
+          tabIndex={-1}
+          className="text-text-secondary focus:outline-hidden"
           data-testid="checkpoint-preview-selection-planning"
         >
           {t('checkpoint.preview.selection.planning', { objects })}
@@ -1908,6 +1917,7 @@ const Selection: React.FC<SelectionProps> = ({
             data-testid="checkpoint-preview-selection-error"
           />
           <Button
+            ref={keyboardGoesOn}
             variant="secondary"
             size="sm"
             onClick={onRetry}

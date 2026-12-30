@@ -22,7 +22,12 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
-import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import {
+  confirmFromTheKeyboard,
+  keyboardOn,
+  keyboardWentOnTo,
+  pressFromTheKeyboard,
+} from '../../test/keyboardFocus';
 
 /*
  * The removal of the run on screen, from its results: the removal and the
@@ -530,7 +535,7 @@ describe('ForgeResultsRemoval', () => {
     expect(screen.getByTestId('forge-removal-left-by')).toBeDefined();
   });
 
-  it('says the history was not read back after a removal, and reads it again when asked', () => {
+  it('says the history was not read back after a removal, and reads it again when asked, the keyboard kept', async () => {
     render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
     confirmRemoval();
     answer('forge:undo', 'forge:undo:response', {
@@ -546,11 +551,17 @@ describe('ForgeResultsRemoval', () => {
     );
     expect(screen.queryByTestId('forge-results-remove')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('forge-results-history-retry'));
+    pressFromTheKeyboard(screen.getByTestId('forge-results-history-retry'));
     expect(sentAll('forge:history:list')).toHaveLength(2);
+    expect(keyboardOn()).toBe('forge-results-history-retry');
+    expect(screen.getByTestId('forge-results-history-error').textContent).toContain(
+      'The history cannot be read.',
+    );
     answer('forge:history:list', 'forge:history:list:response', { history: [RUN_AFTER] });
     expect(screen.queryByTestId('forge-results-history-error')).toBeNull();
     expect(screen.getByTestId('forge-results-remove')).toBeDefined();
+    await keyboardWentOnTo();
+    expect(screen.getByTestId('forge-results-removal').contains(document.activeElement)).toBe(true);
   });
 
   it('offers nothing more once a removal took every record the run created', () => {

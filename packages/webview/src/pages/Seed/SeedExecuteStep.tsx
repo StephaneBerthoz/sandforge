@@ -20,6 +20,7 @@ import { TemplateContactPointsOption } from './TemplateContactPointsOption';
 import type { ContactPointsObject } from './templateContactPoints';
 import type { RunCheckpointInfo, SeedFitProposal } from '@sandforge/shared';
 import { SeedFitProposalCard } from './SeedFitProposal';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** Props for the SeedExecuteStep section. */
 export interface SeedExecuteStepProps {
@@ -183,6 +184,7 @@ export const SeedExecuteStep: React.FC<SeedExecuteStepProps> = ({
               )}
               aria-disabled={fieldsReading || undefined}
               onClick={fieldsReading ? undefined : retryFields}
+              ref={keyboardGoesOn}
               data-testid="seed-fields-retry"
             >
               {t('common.retry')}

@@ -23,6 +23,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../utils/formatters';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** Props for {@link DataComparison}. */
 export interface DataComparisonProps {
@@ -407,13 +408,27 @@ export const DataComparison: React.FC<DataComparisonProps> = ({
                 {t('compare.data.intro', { max: COMPARE_DATA_MAX_REQUESTS })}
               </p>
               <div>
-                <Button size="sm" data-testid="data-compare-run" onClick={() => setAsked(true)}>
+                <Button
+                  ref={keyboardGoesOn}
+                  size="sm"
+                  data-testid="data-compare-run"
+                  onClick={() => setAsked(true)}
+                >
                   {t('compare.data.run')}
                 </Button>
               </div>
             </>
           ) : query.loading ? (
-            <Skeleton variant="rect" height="160px" />
+            <div
+              ref={keyboardGoesOn}
+              role="status"
+              aria-label={t('common.loading')}
+              tabIndex={-1}
+              className="focus:outline-hidden"
+              data-testid="data-comparison-reading"
+            >
+              <Skeleton variant="rect" height="160px" />
+            </div>
           ) : data ? (
             <>
               <DataFound
@@ -427,6 +442,7 @@ export const DataComparison: React.FC<DataComparisonProps> = ({
                 <Button
                   size="sm"
                   variant="secondary"
+                  ref={keyboardGoesOn}
                   data-testid="data-compare-again"
                   onClick={query.refetch}
                 >

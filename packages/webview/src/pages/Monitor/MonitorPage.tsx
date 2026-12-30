@@ -60,6 +60,7 @@ import type {
 import { bannerHintOf, registeredOrgType, orgDisplayName } from '@sandforge/shared';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { jobInsightWords } from './jobInsightWords';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /* Re-export so existing importers (`JobsTable`, `useMonitorPageData`) keep working. */
 export type { JobDisplayInfo } from './monitorUtils';
@@ -595,7 +596,13 @@ export const MonitorPage: React.FC = () => {
               count: consecutiveFailures,
             })}
           </span>
-          <Button size="sm" variant="secondary" onClick={handleRefresh}>
+          <Button
+            ref={keyboardGoesOn}
+            size="sm"
+            variant="secondary"
+            loading={loading}
+            onClick={handleRefresh}
+          >
             {t('common.tryReconnect', 'Try Reconnect')}
           </Button>
         </div>
@@ -617,6 +624,7 @@ export const MonitorPage: React.FC = () => {
             loading={loading}
             focusableWhenDisabled
             onClick={retryFailed}
+            ref={keyboardGoesOn}
             data-testid="error-retry-btn"
           >
             {t('monitor.retry', 'Retry')}

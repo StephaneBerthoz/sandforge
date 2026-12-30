@@ -193,3 +193,68 @@ export function useOutcomeFocus<T extends HTMLElement>(
   }, [outcome, ref]);
   return ref;
 }
+
+/** What can hold the keyboard: a control, or a line, a heading or an alert that takes it by script. */
+const PLACES = [
+  '[role="alert"][tabindex]',
+  '[role="status"][tabindex]',
+  '[role="group"][tabindex]',
+  ':is(h1, h2, h3, h4, h5, h6)[tabindex]',
+  'a[href]',
+  'summary',
+  ':is(button, input, select, textarea):enabled:not([type="hidden"], [tabindex="-1"])',
+  '[tabindex="0"]',
+].join(', ');
+
+/** Whether it is drawn, and answers: not in a part closed, hidden or set aside behind a dialog. */
+function answers(element: HTMLElement): boolean {
+  if (element.closest('[inert], [hidden], [aria-hidden="true"]')) return false;
+  return element.checkVisibility?.() ?? true;
+}
+
+/**
+ * The first element past `place` that can hold the keyboard, else the last one
+ * before it: in the dialog that holds `place` when one does, else in the page.
+ */
+function nearest(place: Range): HTMLElement | undefined {
+  const { startContainer } = place;
+  const around = startContainer instanceof Element ? startContainer : startContainer.parentElement;
+  const within = around?.closest('[role="dialog"], [role="alertdialog"], dialog') ?? document.body;
+  const places = [...within.querySelectorAll<HTMLElement>(PLACES)].filter(answers);
+  return (
+    places.find((element) => place.comparePoint(element, 0) > 0) ??
+    places.at(-1) ??
+    around?.closest<HTMLElement>('[tabindex]') ??
+    undefined
+  );
+}
+
+/**
+ * The ref of what goes while the keyboard is on it, for something drawn in its
+ * place: a Retry, which goes for the line that says what is read again, and
+ * that line, which goes for what was read.
+ *
+ * The focus fell to `<body>` with it: the next Tab started over at the top of
+ * the panel, and a screen reader said nothing of what came. It goes to what
+ * the page drew in its place, the first thing there that can hold it — give a
+ * line, a heading or an alert a `tabIndex={-1}` —, else to what comes next, or
+ * to what stood just before when it was the last.
+ * Something else that took the focus keeps it, and nothing moves while the
+ * keyboard was elsewhere.
+ */
+export function keyboardGoesOn(element: HTMLElement | null): (() => void) | undefined {
+  if (!element) return undefined;
+  return () => {
+    // React lets go of a ref before it takes the element out: the focus is still on it here.
+    if (document.activeElement !== element) return;
+    // A range follows the page as it is redrawn: past here, it starts where the element stood.
+    const place = document.createRange();
+    place.setStartBefore(element);
+    place.collapse(true);
+    queueMicrotask(() => {
+      const focused = document.activeElement;
+      if (element.isConnected || (focused !== null && focused !== document.body)) return;
+      nearest(place)?.focus();
+    });
+  };
+}

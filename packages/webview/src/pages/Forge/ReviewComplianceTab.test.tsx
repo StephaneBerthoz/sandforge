@@ -5,6 +5,7 @@ import fr from '../../i18n/locales/fr.json';
 import { ReviewComplianceTab } from './ReviewComplianceTab';
 import { useForgeStore } from '../../stores/useForgeStore';
 import type { ComplianceReport, ForgeGraph, ForgeConfig } from '@sandforge/shared';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /* ---- The bridge, answered through window messages ---- */
 
@@ -229,7 +230,7 @@ describe('ReviewComplianceTab', () => {
     }
   });
 
-  it('says why the report could not be made, instead of analyzing for good, and retries', () => {
+  it('says why the report could not be made, instead of analyzing for good, and retries, the keyboard going on', async () => {
     // `forge:compliance:error` had no listener: the tab read "Analyzing
     // compliance..." forever.
     render(<ReviewComplianceTab />);
@@ -245,8 +246,9 @@ describe('ReviewComplianceTab', () => {
       'The compliance report could not be made: Compliance service not configured',
     );
 
-    fireEvent.click(screen.getByTestId('compliance-retry'));
+    pressFromTheKeyboard(screen.getByTestId('compliance-retry'));
     expect(sentRequests()).toHaveLength(2);
+    expect(await keyboardWentOnTo()).toBe('compliance-loading');
     expect(screen.getByTestId('compliance-loading')).toBeDefined();
     expect(screen.queryByTestId('compliance-error')).toBeNull();
 

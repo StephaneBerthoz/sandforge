@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import type { PersonalFieldsReadSaid } from '../../utils/forgePersonalFields';
 import { requestForgePlan } from './forgePlanRequest';
 import { fieldsNotReadSaid } from './reviewSummaries';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** Props for {@link ReviewPersonalFieldsRead}. */
 export interface ReviewPersonalFieldsReadProps {
@@ -27,7 +28,9 @@ export const ReviewPersonalFieldsRead: React.FC<ReviewPersonalFieldsReadProps> =
   if (read.reading) {
     return (
       <p
-        className="text-xs text-text-secondary"
+        ref={keyboardGoesOn}
+        tabIndex={-1}
+        className="text-xs text-text-secondary focus:outline-hidden"
         role="status"
         data-testid="anonymization-fields-reading"
       >
@@ -54,6 +57,7 @@ export const ReviewPersonalFieldsRead: React.FC<ReviewPersonalFieldsReadProps> =
         variant="secondary"
         size="sm"
         onClick={requestForgePlan}
+        ref={keyboardGoesOn}
         data-testid="anonymization-fields-read-again"
       >
         {t('forgeRun.review.personalFields.readAgain')}

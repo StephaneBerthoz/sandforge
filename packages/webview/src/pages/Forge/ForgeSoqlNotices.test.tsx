@@ -4,6 +4,7 @@ import { soqlRootQueryIssue, type ForgeRootsPreview } from '@sandforge/shared';
 import i18n from '../../i18n';
 import { ForgeSoqlNotices } from './ForgeSoqlNotices';
 import type { RootsPreviewState } from './useRootsPreview';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const sent = vi.hoisted(() => [] as Array<{ type: string; payload: unknown }>);
 vi.mock('../../bridge/sendBridgeMessage', () => ({
@@ -107,19 +108,23 @@ describe('ForgeSoqlNotices', () => {
     );
   });
 
-  it('says a read that failed, with the extension’s words, and offers to read again', () => {
-    render(
-      <ForgeSoqlNotices
-        query={ENERGY}
-        issue={undefined}
-        roots={{ status: 'failed', error: "No such column 'Nope__c'", readAgain: vi.fn() }}
-      />,
+  it('says a read that failed, with the extension’s words, and offers to read again, the keyboard on what it says', () => {
+    const readAgain = vi.fn();
+    const notices = (roots: RootsPreviewState) => (
+      <ForgeSoqlNotices query={ENERGY} issue={undefined} roots={roots} />
+    );
+    const { rerender } = render(
+      notices({ status: 'failed', error: "No such column 'Nope__c'", readAgain }),
     );
 
     expect(screen.getByTestId('forge-roots-said').textContent).toBe(
       i18n.t('forge.roots.failed', { message: "No such column 'Nope__c'" }),
     );
-    expect(screen.getByTestId('forge-roots-read-again')).toBeTruthy();
+    pressFromTheKeyboard(screen.getByTestId('forge-roots-read-again'));
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    rerender(notices({ status: 'reading', readAgain }));
+    expect(screen.queryByTestId('forge-roots-read-again')).toBeNull();
+    expect(keyboardOn()).toBe('forge-roots-said');
   });
 
   it('refuses a query whose clause changes the rows it returns, and says nothing else of it', () => {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { FORGE_ROOTS_MAX, soqlRootFilter } from '@sandforge/shared';
@@ -75,6 +75,7 @@ export const ForgeSoqlNotices: React.FC<ForgeSoqlNoticesProps> = ({
   before181 = false,
 }) => {
   const { t } = useTranslation();
+  const said = useRef<HTMLParagraphElement>(null);
   const typed = query.trim().length > 0;
   const object = soqlRootFilter(query)?.objectApiName;
   const preview = roots?.status === 'read' ? roots.preview : undefined;
@@ -118,7 +119,13 @@ export const ForgeSoqlNotices: React.FC<ForgeSoqlNoticesProps> = ({
               : 'mt-2 flex flex-col gap-2 text-xs text-text-primary'
           }
         >
-          <p role="status" data-testid="forge-roots-said">
+          <p
+            ref={said}
+            role="status"
+            tabIndex={-1}
+            className="focus:outline-hidden"
+            data-testid="forge-roots-said"
+          >
             {roots.status === 'reading'
               ? t('forge.roots.reading')
               : roots.status === 'failed'
@@ -185,7 +192,11 @@ export const ForgeSoqlNotices: React.FC<ForgeSoqlNoticesProps> = ({
                 size="sm"
                 variant="ghost"
                 data-testid="forge-roots-read-again"
-                onClick={roots.readAgain}
+                onClick={() => {
+                  // It goes while they are read: the line above, which stays, says how that went.
+                  said.current?.focus();
+                  roots.readAgain();
+                }}
               >
                 {t('forge.roots.readAgain')}
               </Button>

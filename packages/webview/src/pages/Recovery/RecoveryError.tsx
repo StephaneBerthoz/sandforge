@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RecoveryErrorCode } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { keyboardGoesOn, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { recoveryErrorCodeOf } from './useRecoveryBridge';
 
 /**
@@ -32,6 +32,8 @@ export interface RecoveryErrorProps {
   codeKeys?: Partial<Record<RecoveryErrorCode, string>>;
   /** Ask again; absent where asking again changes nothing. */
   onRetry?: () => void;
+  /** It is being asked again, the refusal still up: Retry says so, and keeps the keyboard. */
+  retrying?: boolean;
   testId: string;
 }
 
@@ -47,6 +49,7 @@ export const RecoveryError: React.FC<RecoveryErrorProps> = ({
   alias,
   codeKeys,
   onRetry,
+  retrying = false,
   testId,
 }) => {
   const { t } = useTranslation();
@@ -67,7 +70,14 @@ export const RecoveryError: React.FC<RecoveryErrorProps> = ({
           : error}
       </span>
       {onRetry && (
-        <Button size="sm" variant="secondary" onClick={onRetry} data-testid={`${testId}-retry`}>
+        <Button
+          ref={keyboardGoesOn}
+          size="sm"
+          variant="secondary"
+          loading={retrying}
+          onClick={onRetry}
+          data-testid={`${testId}-retry`}
+        >
           {t('recovery.retry')}
         </Button>
       )}

@@ -34,6 +34,7 @@ import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { InThisOrg } from './InThisOrg';
 import type { InThisOrgProps } from './InThisOrg';
 import { PartSuspense } from '../../components/ui/PartSuspense';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** The figures `reports:list` computes from the runs it lists. */
 export interface RunsSummary {
@@ -123,6 +124,7 @@ const Unreadable: React.FC<{
           loading={reading}
           focusableWhenDisabled
           onClick={onRetry}
+          ref={keyboardGoesOn}
           data-testid={`${testId}-retry`}
         >
           {t('common.retry')}

@@ -15,7 +15,12 @@ import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useLatestRef } from '../../hooks/useLatestRef';
-import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
+import {
+  actStarted,
+  keyboardGoesOn,
+  useOutcomeFocus,
+  useWorkFocus,
+} from '../../hooks/useOutcomeFocus';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import {
@@ -553,7 +558,13 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
 
   if (list.loading && !listed) {
     return (
-      <p className="text-xs text-text-secondary" role="status" data-testid="recovery-users-loading">
+      <p
+        ref={keyboardGoesOn}
+        tabIndex={-1}
+        className="text-xs text-text-secondary focus:outline-hidden"
+        role="status"
+        data-testid="recovery-users-loading"
+      >
         {t('recovery.users.loading', { alias })}
       </p>
     );

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
-import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { keyboardOn, keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { USERS_MAX, type RecoveryUser } from '@sandforge/shared';
 import {
   appliedAna,
@@ -814,7 +814,7 @@ describe('RecoveryUsers', () => {
     expect(screen.getByText(/A run sets up 200 users at most/)).toBeInTheDocument();
   });
 
-  it('words a refused reading of the users by its code, and reads again on Try again', () => {
+  it('words a refused reading of the users by its code, and reads again on Try again', async () => {
     render(<RecoveryUsers orgId="org-uat" alias="UAT" onChanged={vi.fn()} />);
     act(() =>
       host.current?.fail('recovery:users:list', {
@@ -825,7 +825,12 @@ describe('RecoveryUsers', () => {
     expect(screen.getByTestId('recovery-users-error')).toHaveTextContent(
       'UAT is not a sandbox, a scratch org or a Developer Edition org',
     );
-    fireEvent.click(screen.getByTestId('recovery-users-error-retry'));
+    pressFromTheKeyboard(screen.getByTestId('recovery-users-error-retry'));
     expect(host.current?.sent('recovery:users:list')).toHaveLength(2);
+    expect(await keyboardWentOnTo()).toBe('recovery-users-loading');
+    act(() =>
+      host.current?.answer('recovery:users:list', 'recovery:users:list:response', usersList()),
+    );
+    expect(await keyboardWentOnTo()).toBe(`recovery-user-${ANA}`);
   });
 });

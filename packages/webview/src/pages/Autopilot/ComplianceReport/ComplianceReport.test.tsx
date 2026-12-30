@@ -5,6 +5,7 @@ import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
 import { dateTimeFormat } from '../../../utils/formatters';
 import { ComplianceReport } from './ComplianceReport';
+import { keyboardWentOnTo } from '../../../test/keyboardFocus';
 
 /** Fixture report returned by the autopilot:compliance-report response. */
 const REPORT: ComplianceReportData = {
@@ -250,7 +251,7 @@ describe('ComplianceReport', () => {
     expect(queryState.refetch).toHaveBeenCalled();
   });
 
-  it('keeps what failed and its Retry, with the keyboard on it, while the report is read again', () => {
+  it('keeps what failed and its Retry, with the keyboard on it, while the report is read again, then goes on to the report', async () => {
     // Retry gave way to "Loading" as it was pressed, and took the keyboard along.
     queryState = { ...queryState, data: null, error: 'report boom' };
     const { rerender } = render(<ComplianceReport />);
@@ -268,7 +269,7 @@ describe('ComplianceReport', () => {
 
     queryState = { ...queryState, data: { report: REPORT }, loading: false };
     rerender(<ComplianceReport />);
-    expect(screen.getByTestId('compliance-report')).toBeDefined();
+    expect(await keyboardWentOnTo()).toBe('compliance-report-title');
   });
 
   it('says it is loading, not that there is nothing, before its first read is sent', () => {

@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Spinner } from '../../components/ui/Spinner';
 import { localInstant } from '../../utils/formatters';
 import { moduleName } from './moduleName';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** A page of the panel a row is taken back from, or the copies are listed on. */
 export type InThisOrgRoute = 'seed' | 'sync' | 'forge' | 'frozen' | 'dataops';
@@ -315,6 +316,7 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
           loading={loading}
           focusableWhenDisabled
           onClick={onRetry}
+          ref={keyboardGoesOn}
           data-testid="in-this-org-retry"
         >
           {t('common.retry')}
@@ -324,7 +326,14 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
   }
   if (!inventory) {
     return (
-      <div data-testid="in-this-org-loading" className="py-8">
+      <div
+        ref={keyboardGoesOn}
+        role="group"
+        aria-label={t('common.loading')}
+        tabIndex={-1}
+        data-testid="in-this-org-loading"
+        className="py-8 focus:outline-hidden"
+      >
         <Spinner size="sm" label={t('common.loading')} />
       </div>
     );

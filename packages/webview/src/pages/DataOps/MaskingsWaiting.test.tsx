@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import i18n from '../../i18n';
-import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import {
+  confirmFromTheKeyboard,
+  keyboardOn,
+  keyboardWentOnTo,
+  pressFromTheKeyboard,
+} from '../../test/keyboardFocus';
 import fr from '../../i18n/locales/fr.json';
 import type { ListedAnonymizationTemplate, MaskingWaiting } from '@sandforge/shared';
 import { MaskingsWaiting, type MaskingsWaitingProps } from './MaskingsWaiting';
@@ -217,14 +222,14 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(recount).toHaveBeenCalledTimes(1);
   });
 
-  it('says the list could not be read, and reads it again, keeping what it held', () => {
+  it('says the list could not be read, and reads it again, keeping what it held and the keyboard', async () => {
     list = state(null, { error: 'No answer in 30 s.' });
     const { refetch } = list;
     const { rerender } = render(panel());
     const said =
       'Whether a masking stopped before its end, and left records with their values, could not be read: No answer in 30 s.';
     expect(screen.getByRole('alert')).toHaveTextContent(said);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    pressFromTheKeyboard(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalledTimes(1);
 
     // Read again: the words and the button stay until it has answered.
@@ -235,7 +240,8 @@ describe('the maskings that stopped, on the Masking tab', () => {
     list = state({ maskings: [CONTACTS] });
     rerender(panel());
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByTestId('waiting-run-1')).toBeInTheDocument();
+    await keyboardWentOnTo();
+    expect(screen.getByTestId('waiting-run-1').contains(document.activeElement)).toBe(true);
 
     list = state({ maskings: [CONTACTS] }, { error: 'No answer in 30 s.' });
     rerender(panel());

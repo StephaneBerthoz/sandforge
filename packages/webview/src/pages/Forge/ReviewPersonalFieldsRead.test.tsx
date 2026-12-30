@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import '../../i18n';
 import type { PersonalFieldsReadSaid } from '../../utils/forgePersonalFields';
 import { requestForgePlan } from './forgePlanRequest';
 import { ReviewPersonalFieldsRead } from './ReviewPersonalFieldsRead';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 vi.mock('./forgePlanRequest', () => ({ requestForgePlan: vi.fn() }));
 
@@ -27,8 +28,8 @@ describe('ReviewPersonalFieldsRead', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('names the objects not read, and the fields unticked there that the run anonymizes', () => {
-    render(<ReviewPersonalFieldsRead read={NOT_READ} anonymizes />);
+  it('names the objects not read, and the fields unticked there that the run anonymizes', async () => {
+    const { rerender } = render(<ReviewPersonalFieldsRead read={NOT_READ} anonymizes />);
 
     expect(shown()).toContain('The personal fields of 2 objects could not be read.');
     expect(screen.getByTestId('anonymization-objects-not-read').textContent).toBe('Contact, Lead');
@@ -36,8 +37,10 @@ describe('ReviewPersonalFieldsRead', () => {
       'Unticked for the last run: Contact.Phone',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Read them again' }));
+    pressFromTheKeyboard(screen.getByRole('button', { name: 'Read them again' }));
     expect(requestForgePlan).toHaveBeenCalledTimes(1);
+    rerender(<ReviewPersonalFieldsRead read={{ ...NOT_READ, reading: true }} anonymizes />);
+    expect(await keyboardWentOnTo()).toBe('anonymization-fields-reading');
   });
 
   it('says a run that does not anonymize writes them as they are, and nothing of the unticked', () => {

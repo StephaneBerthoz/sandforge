@@ -7,6 +7,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useNotificationStore, resetNotificationCounter } from '../../stores/useNotificationStore';
 import { MonitorPage } from './MonitorPage';
 import type { AlertInstance, SalesforceOrg } from '@sandforge/shared';
+import { keyboardWentOnTo } from '../../test/keyboardFocus';
 
 const mockNavigate = vi.fn();
 vi.mock('../../stores/useAppStore', () => ({
@@ -1368,7 +1369,7 @@ describe('MonitorPage', () => {
     expect(mockRefetch).toHaveBeenCalled();
   });
 
-  it('keeps the failure and its Retry, with the keyboard on it, while the dashboard is read again', () => {
+  it('keeps the failure and its Retry, with the keyboard on it, while the dashboard is read again, then goes on to it', async () => {
     // The banner went as Retry was pressed, and the keyboard with it.
     mockMonitorQueryState = {
       data: standardMonitorPayload,
@@ -1391,6 +1392,8 @@ describe('MonitorPage', () => {
     mockMonitorQueryState = { ...mockMonitorQueryState, loading: false };
     rerender(<MonitorPage />);
     expect(screen.queryByTestId('monitor-error')).toBeNull();
+    await keyboardWentOnTo();
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('should show stale data indicator when data exceeds 2 minutes', () => {

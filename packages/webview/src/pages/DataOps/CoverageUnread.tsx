@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
 import type { BridgeQueryState } from '../../hooks/useBridgeQuery';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /** Props of {@link CoverageUnread}. */
 export interface CoverageUnreadProps {
@@ -30,6 +31,7 @@ export const CoverageUnread: React.FC<CoverageUnreadProps> = ({ orgName, coverag
         loading={loading}
         focusableWhenDisabled
         onClick={refetch}
+        ref={keyboardGoesOn}
         data-testid="coverage-retry"
       >
         {t('common.retry')}

@@ -4,6 +4,7 @@ import type { BaseMessage, ForgeConfig, ForgeGraph } from '@sandforge/shared';
 import '../../i18n';
 import { ForgeDiscovery } from './ForgeDiscovery';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /**
  * Clone directly: the discovery, then the run of what it found, with no stop
@@ -196,7 +197,7 @@ describe('ForgeDiscovery — Clone directly', () => {
     expect(screen.queryByText('Not this one')).toBeNull();
   });
 
-  it('stops on a discovery that fails, with its error, and Retry discovers without running', () => {
+  it('stops on a discovery that fails, with its error, and Retry discovers without running, the keyboard going on', async () => {
     render(<ForgeDiscovery />);
 
     extensionSays('forge:discover:error', { message: 'INVALID_SESSION_ID: session expired' });
@@ -205,15 +206,16 @@ describe('ForgeDiscovery — Clone directly', () => {
     expect(posted('forge:execute')).toEqual([]);
     expect(useForgeStore.getState().directDiscoveryId).toBeNull();
 
-    fireEvent.click(screen.getByTestId('forge-retry-discovery'));
+    pressFromTheKeyboard(screen.getByTestId('forge-retry-discovery'));
     // Discovering again: the error of the Clone directly went with it.
-    expect(screen.getByTestId('forge-discovery-loading')).toBeDefined();
+    expect(await keyboardWentOnTo()).toBe('forge-discovery-reading');
     const [retry] = posted('forge:discover');
     extensionSays('forge:discover:response', { graph: DISCOVERED }, retry.id);
 
     expect(posted('forge:discover')).toHaveLength(1);
     expect(posted('forge:execute')).toEqual([]);
-    expect(screen.getByTestId('forge-discovery')).toBeDefined();
+    await keyboardWentOnTo();
+    expect(screen.getByTestId('forge-discovery').contains(document.activeElement)).toBe(true);
     expect(screen.queryByTestId('forge-discovery-error')).toBeNull();
     expect(useForgeStore.getState().phase).toBe('discovery');
   });

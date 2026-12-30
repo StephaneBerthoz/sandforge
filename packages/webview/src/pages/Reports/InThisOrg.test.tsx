@@ -6,6 +6,7 @@ import type { InventoryRow, OrgInventory } from '@sandforge/shared';
 import { atTheClock } from '../../test/atTheClock';
 import { InThisOrg } from './InThisOrg';
 import type { InThisOrgProps } from './InThisOrg';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /*
  * Reports' "In this org": what SandForge left in the selected org, as this
@@ -467,7 +468,7 @@ describe('InThisOrg', () => {
     expect(screen.getByTestId('in-this-org-row-seed').textContent).not.toContain('Relations');
   });
 
-  it('says a read that failed, with a retry, and a read under way', () => {
+  it('says a read that failed, with a retry, and a read under way, which has its keyboard', async () => {
     const onRetry = vi.fn();
     const { rerender } = render(
       <InThisOrg {...props({ inventory: undefined, error: 'EACCES', onRetry })} />,
@@ -476,10 +477,10 @@ describe('InThisOrg', () => {
     expect(screen.getByTestId('in-this-org-error').textContent).toContain(
       'What is left in the org could not be read: EACCES',
     );
-    fireEvent.click(screen.getByTestId('in-this-org-retry'));
+    pressFromTheKeyboard(screen.getByTestId('in-this-org-retry'));
     expect(onRetry).toHaveBeenCalledTimes(1);
 
     rerender(<InThisOrg {...props({ inventory: undefined, loading: true })} />);
-    expect(screen.getByTestId('in-this-org-loading')).toBeTruthy();
+    expect(await keyboardWentOnTo()).toBe('in-this-org-loading');
   });
 });

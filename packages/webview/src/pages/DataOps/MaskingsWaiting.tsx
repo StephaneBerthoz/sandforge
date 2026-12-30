@@ -12,7 +12,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { keyboardGoesOn, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { usePanelReturn } from '../../hooks/usePanelReturn';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -354,6 +354,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
             loading={list.loading}
             focusableWhenDisabled
             onClick={refetch}
+            ref={keyboardGoesOn}
             data-testid="waiting-retry"
           >
             {t('common.retry')}

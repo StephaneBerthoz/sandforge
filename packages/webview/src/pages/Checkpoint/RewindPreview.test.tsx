@@ -27,6 +27,7 @@ import {
   readyCheckpoint,
 } from './testing/checkpointFixtures';
 import type { FakeHost } from './testing/checkpointFixtures';
+import { keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const host = vi.hoisted(() => ({ current: null as null | FakeHost }));
 
@@ -1664,7 +1665,7 @@ describe('RewindPreview', () => {
       screen.getByTestId('checkpoint-preview-automation-mute-toggle');
     const rewindButton = (): HTMLElement => screen.getByTestId('checkpoint-preview-rewind');
 
-    it('keeps Rewind off when the read fails: what is up is not what is ticked, until a retry answers', () => {
+    it('keeps Rewind off when the read fails: what is up is not what is ticked, until a retry answers', async () => {
       renderPreview();
       answerPreview({ automation: MUTABLE });
       fireEvent.click(toggle());
@@ -1683,11 +1684,12 @@ describe('RewindPreview', () => {
         'DEV-SB could not be read again: try again above.',
       );
 
-      fireEvent.click(screen.getByTestId('checkpoint-preview-retry'));
+      pressFromTheKeyboard(screen.getByTestId('checkpoint-preview-retry'));
       expect(host.current?.lastPayload('checkpoint:preview')).toEqual({
         checkpointId: ID,
         muteAutomation: true,
       });
+      expect(await keyboardWentOnTo()).toBe('checkpoint-preview-reading-again');
       answerPreview({ automation: MUTABLE, diff: previewDiff({ previewId: 'pv-2' }) });
       expect(screen.queryByTestId('checkpoint-preview-error')).toBeNull();
       expect(rewindButton()).toBeEnabled();
@@ -1956,7 +1958,7 @@ describe('RewindPreview', () => {
     expect(screen.queryByTestId('checkpoint-preview-rewind')).toBeNull();
   });
 
-  it('says a preview the org would not give, and asks again on Retry', () => {
+  it('says a preview the org would not give, and asks again on Retry, the keyboard going on to it', async () => {
     renderPreview();
     act(() =>
       host.current?.fail('checkpoint:preview', {
@@ -1967,8 +1969,12 @@ describe('RewindPreview', () => {
     expect(screen.getByTestId('checkpoint-preview-error')).toHaveTextContent(
       'A SandForge run is writing to DEV-SB. Rewind once that has ended.',
     );
-    fireEvent.click(screen.getByTestId('checkpoint-preview-retry'));
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-preview-retry'));
     expect(host.current?.sent('checkpoint:preview')).toHaveLength(2);
+    expect(await keyboardWentOnTo()).toBe('checkpoint-preview-reading');
+    answerPreview();
+    await keyboardWentOnTo();
+    expect(screen.getByTestId('checkpoint-preview').contains(document.activeElement)).toBe(true);
   });
 
   it('reads the org again for a bypass just assigned, unticking what the last preview accepted', () => {
@@ -2667,7 +2673,7 @@ describe('RewindPreview, limited to some objects', () => {
     expect(screen.queryByTestId('checkpoint-preview-cannot-newFileVersion')).toBeNull();
   });
 
-  it('says a plan it could not make, holding Rewind, and asks again on Retry', () => {
+  it('says a plan it could not make, holding Rewind, and asks again on Retry, the keyboard going on', async () => {
     renderPreview();
     answerPreview(threeObjects());
     pick('Case');
@@ -2683,8 +2689,9 @@ describe('RewindPreview, limited to some objects', () => {
       'The preview to plan this selection from is no longer kept on this machine',
     );
     expect(screen.getByTestId('checkpoint-preview-rewind')).toBeDisabled();
-    fireEvent.click(screen.getByTestId('checkpoint-preview-selection-retry'));
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-preview-selection-retry'));
     expect(host.current?.sent('checkpoint:plan-selection')).toHaveLength(2);
+    expect(await keyboardWentOnTo()).toBe('checkpoint-preview-selection-planning');
     expect(host.current?.lastPayload('checkpoint:plan-selection')).toEqual(
       expect.objectContaining({ objects: ['Contact', 'Account'] }),
     );

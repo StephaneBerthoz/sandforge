@@ -20,6 +20,8 @@ import { ForgeOtherPartsOfRun } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
 import { removalErrorShown, unreadJobLeftWords } from './removalRefusalWords';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
+import { useHeldFailure } from '../../hooks/useHeldFailure';
 
 /** What `forge:undo` answers. */
 interface UndoAnswer {
@@ -80,6 +82,10 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
   const history = useBridgeMutation<{ history: ForgeExecutionResult[] }>('forge:history:list', {
     responseType: 'forge:history:list:response',
   });
+
+  /** Why the history was not read, up while Retry reads it again: Retry went with it, and its keyboard. */
+  const historyError = useHeldFailure(history.error, history.loading);
+  const historyErrorCode = useHeldFailure(history.errorCode, history.loading);
 
   // Once a removal answered, the run's entry carries what it did: read it back.
   const answered = removal.data;
@@ -228,17 +234,19 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
         left={unreadJobLeftWords(t, removalAsked.sweep ? 'swept' : 'unswept', org ?? '')}
         onEnded={(jobs) => removal.mutate({ ...removalAsked, acceptUnreadJobs: jobs })}
       />
-      {awaitingEntry && history.error && (
+      {awaitingEntry && historyError && (
         <div className="flex flex-col items-start gap-1.5">
           <ErrorBanner
-            message={history.error}
-            code={history.errorCode}
+            message={historyError}
+            code={historyErrorCode}
             module="forge"
             data-testid="forge-results-history-error"
           />
           <Button
+            ref={keyboardGoesOn}
             variant="secondary"
             size="sm"
+            loading={history.loading}
             onClick={() => readHistory()}
             data-testid="forge-results-history-retry"
           >

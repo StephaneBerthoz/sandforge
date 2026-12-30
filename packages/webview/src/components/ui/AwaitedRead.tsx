@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 import { Button } from './Button';
 import { ErrorBanner } from './ErrorBanner';
 
@@ -26,7 +27,8 @@ export interface AwaitedReadProps {
  * be, with a button that reads it again. Nothing once it is read.
  *
  * Without it, a picker shown before its list came, or once it could not, read
- * as an org that holds nothing to pick.
+ * as an org that holds nothing to pick. The keyboard of Retry goes to the line
+ * that says the reading, then to what was read, or to why it failed again.
  */
 export const AwaitedRead: React.FC<AwaitedReadProps> = ({
   reading,
@@ -40,7 +42,13 @@ export const AwaitedRead: React.FC<AwaitedReadProps> = ({
   const { t } = useTranslation();
   if (reading) {
     return (
-      <p role="status" className="text-xs text-text-secondary" data-testid={readingTestId}>
+      <p
+        ref={keyboardGoesOn}
+        role="status"
+        tabIndex={-1}
+        className="text-xs text-text-secondary focus:outline-hidden"
+        data-testid={readingTestId}
+      >
         {readingText}
       </p>
     );
@@ -49,7 +57,13 @@ export const AwaitedRead: React.FC<AwaitedReadProps> = ({
   return (
     <div className="flex flex-col items-start gap-2">
       <ErrorBanner message={error} code={errorCode} data-testid={`${testId}-error`} />
-      <Button variant="secondary" size="sm" onClick={onRetry} data-testid={`${testId}-retry`}>
+      <Button
+        ref={keyboardGoesOn}
+        variant="secondary"
+        size="sm"
+        onClick={onRetry}
+        data-testid={`${testId}-retry`}
+      >
         {t('common.retry')}
       </Button>
     </div>

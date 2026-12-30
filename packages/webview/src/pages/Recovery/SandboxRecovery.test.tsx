@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { useAppStore } from '../../stores/useAppStore';
-import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
+import { keyboardOn, keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import {
   auditOf,
   fakeHost,
@@ -45,6 +45,51 @@ afterEach(async () => {
 });
 
 describe('SandboxRecovery', () => {
+  it('hands the keyboard of a Retry to the line that says the reading, then to the page read', async () => {
+    render(<SandboxRecovery org={uatOrg()} />);
+    act(() => host.current?.fail('recovery:status', { code: 'FAILED', message: 'no' }));
+    pressFromTheKeyboard(screen.getByTestId('recovery-status-error-retry'));
+    expect(await keyboardWentOnTo()).toBe('recovery-loading');
+    act(() =>
+      host.current?.answer('recovery:status', 'recovery:status:response', {
+        status: refreshedStatus(),
+      }),
+    );
+    await keyboardWentOnTo();
+    expect(screen.getByTestId('recovery-sandbox').contains(document.activeElement)).toBe(true);
+  });
+
+  it('keeps the refusal of a read of a step up while its Retry asks again, the keyboard on it', async () => {
+    open();
+    fireEvent.click(screen.getByTestId('recovery-read-deliverability'));
+    act(() => host.current?.fail('recovery:audit', { code: 'FAILED', message: 'no' }));
+    const retry = 'recovery-audit-error-deliverability-retry';
+    pressFromTheKeyboard(screen.getByTestId(retry));
+    expect(host.current?.sent('recovery:audit')).toHaveLength(2);
+    expect(screen.getByTestId(retry).getAttribute('aria-busy')).toBe('true');
+    expect(await keyboardWentOnTo()).toBe(retry);
+
+    act(() =>
+      host.current?.answer('recovery:audit', 'recovery:audit:response', {
+        orgId: 'org-uat',
+        audit: auditOf(),
+        saved: null,
+      }),
+    );
+    expect(screen.queryByTestId(retry)).toBeNull();
+    await keyboardWentOnTo();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('shows the refusal of one step under no other as that one is read', () => {
+    open();
+    fireEvent.click(screen.getByTestId('recovery-read-deliverability'));
+    act(() => host.current?.fail('recovery:audit', { code: 'FAILED', message: 'no' }));
+    fireEvent.click(screen.getByTestId('recovery-read-endpoints'));
+    expect(screen.queryByTestId('recovery-audit-error-deliverability')).toBeNull();
+    expect(screen.queryByTestId('recovery-audit-error-endpoints')).toBeNull();
+  });
+
   it('says how the refresh was noticed, and the org it was before and is now', () => {
     open();
     const facts = within(step('refresh')).getByTestId('recovery-refresh-facts');

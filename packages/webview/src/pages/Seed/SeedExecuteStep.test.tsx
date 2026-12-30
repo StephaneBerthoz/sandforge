@@ -8,6 +8,7 @@ import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { SeedExecuteStep } from './SeedExecuteStep';
 import type { SeedExecuteStepProps } from './SeedExecuteStep';
 import type { ObjectFieldConfig } from './Step3_ConfigureFields';
+import { keyboardWentOnTo } from '../../test/keyboardFocus';
 
 /** Contact with its account lookup, as the describe gives it before any edit. */
 const CONTACT: ObjectFieldConfig = {
@@ -223,7 +224,7 @@ describe('SeedExecuteStep', () => {
     expect(props.onRetryFields).toHaveBeenCalledOnce();
   });
 
-  it('keeps Retry where it is, and the keyboard on it, while the fields are read again', () => {
+  it('keeps Retry where it is, and the keyboard on it, while the fields are read again, then goes on', async () => {
     // Retry went as it was pressed, the failure it answered cleared, and the
     // keyboard with it.
     const base = {
@@ -264,6 +265,7 @@ describe('SeedExecuteStep', () => {
 
     // Read: nothing to retry. A later read of other objects offers none either.
     rerender(<SeedExecuteStep {...base} fieldsReady fieldsError={null} />);
+    expect(await keyboardWentOnTo()).toBe('adaptive-customize-link');
     rerender(<SeedExecuteStep {...base} fieldsReady={false} fieldsError={null} />);
     expect(screen.queryByTestId('seed-fields-retry')).toBeNull();
   });
