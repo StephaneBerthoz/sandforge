@@ -25,6 +25,8 @@
  * ({@link RUN_NAMES_MOST}): one account may have a million contacts.
  */
 
+import { aloneKeyOf, lastKeyOf, lastKeysOfWhole, PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
+import { nameKeyOf } from '../dataops/runFullNames.js';
 import { saysACompany } from '../dataops/companyShortNames.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
@@ -38,13 +40,7 @@ import {
   RunNames,
   type NamesOfARun,
 } from '../dataops/runNames.js';
-import { isFullName } from '../dataops/namesInLinks.js';
-import {
-  namesCompany,
-  namesReadIn,
-  type KnownValue,
-  type NamesAround,
-} from '../dataops/textRedaction.js';
+import { linksAndAddressesOf, namesCompany, type KnownValue } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
@@ -191,6 +187,25 @@ function companyFieldOf(
   );
 }
 
+/** What a dataset writes for the two names of someone; null where it writes nothing. */
+interface MadeUp {
+  first: string | null;
+  last: string | null;
+}
+
+const asText = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+/** The keys a value is found by in a text: whole, and by any word of it alone (`PeopleOfTheRun`). */
+const keysOf = (value: string | null): string[] =>
+  [
+    nameKeyOf(value),
+    ...lastKeysOfWhole(value),
+    ...[value, ...(value?.split(/[\s-]+/) ?? [])].flatMap((each) => [
+      aloneKeyOf(each),
+      lastKeyOf(each),
+    ]),
+  ].filter((key) => key !== undefined);
+
 /** The names of the people and of the companies of a dataset, as its texts are read for them. */
 export class DatasetNames {
   /** Everyone read: how many is bounded as they are ({@link peopleOfADataset}). */
@@ -198,6 +213,14 @@ export class DatasetNames {
 
   /** The full names it writes: one of them left in a text is no one's of the source. */
   private readonly drawn = new Set<string>();
+
+  /** Everyone taken, each name as read and what the dataset writes for it. */
+  private readonly taken: Array<{
+    id: string;
+    first: unknown;
+    last: unknown;
+    written: () => MadeUp;
+  }> = [];
 
   constructor(
     { objects, people }: Pick<ExtractedDataset, 'objects' | 'people'>,
@@ -242,13 +265,15 @@ export class DatasetNames {
     for (const field of ['FirstName', ...Object.keys(row).filter(isOtherFirstNameField)]) {
       const first = row[field];
       const other = field !== 'FirstName';
+      const written = (): MadeUp => ({
+        first: this.written(objectApiName, field, first, held),
+        last: this.written(objectApiName, 'LastName', last, held),
+      });
+      this.taken.push({ id, first, last, written });
       this.names.addPerson({ id, first, last, middle, ...(other ? { other } : {}) }, () => {
-        const written = {
-          first: this.written(objectApiName, field, first, held),
-          last: this.written(objectApiName, 'LastName', last, held),
-        };
-        this.drawn.add(asOneName(`${written.first ?? ''} ${written.last ?? ''}`));
-        return written;
+        const made = written();
+        this.drawn.add(asOneName(`${made.first ?? ''} ${made.last ?? ''}`));
+        return made;
       });
     }
   }
@@ -300,30 +325,64 @@ export class DatasetNames {
   }
 
   /**
-   * Whether a redacted text still says the full name of someone its source
-   * said, and it was to replace: read as the redaction read it
-   * (`namesReadIn`), or a name it never looks at would refuse the dataset for
-   * good.
+   * Everyone read, looked for in a text as the verification of a run looks
+   * for them, and what the dataset writes for each, by the keys they are found
+   * by: worked out for the first text a control reads.
    */
-  isLeftIn(fields: Row, source: string, redacted: string): boolean {
+  private get people(): { held: PeopleOfTheRun; writtenFor: ReadonlyMap<string, Set<string>> } {
+    if (this.looked) return this.looked;
+    // An address is looked for as such: the formats of the dataset say it.
+    const held = new PeopleOfTheRun(true, Infinity, { apart: linksAndAddressesOf });
+    const writtenFor = new Map<string, Set<string>>();
+    for (const { id, first, last, written } of this.taken) {
+      held.addPerson(id, first, last);
+      const { first: madeFirst, last: madeLast } = written();
+      const made = [
+        ...keysOf(madeFirst),
+        ...keysOf(madeLast),
+        ...keysOf(`${madeFirst ?? ''} ${madeLast ?? ''}`.trim()),
+      ];
+      for (const key of [...keysOf(asText(first)), ...keysOf(asText(last))]) {
+        const others = writtenFor.get(key) ?? new Set();
+        for (const each of made) others.add(each);
+        writtenFor.set(key, others);
+      }
+    }
+    return (this.looked = { held, writtenFor });
+  }
+
+  private looked?: { held: PeopleOfTheRun; writtenFor: ReadonlyMap<string, Set<string>> };
+
+  /**
+   * Whether a redacted text still says a name its source said, and it was to
+   * replace: a full one, the last one after a title, "Mme Waters", the one a
+   * login is made of, or the first or the last one alone of whom the record is
+   * about, in any form a text writes them in and whatever its tags cut
+   * (`PeopleOfTheRun.foundIn`). One the redaction never looks for,
+   * "Customer Service", is none, or it would refuse the dataset for good; nor
+   * is a made-up one, someone else's in the source.
+   *
+   * @param known - The record's values, each with what the dataset holds in its place.
+   */
+  isLeftIn(
+    fields: Row,
+    source: string,
+    redacted: string,
+    known: readonly KnownValue[] = [],
+  ): boolean {
     if (this.names.empty) return false;
-    const { foundIn } = this.names.around(fields);
-    const full = (text: string): string[] => {
-      const names: string[] = [];
-      const reads: NamesAround = {
-        companies: [],
-        foundIn: (part, ...read) => {
-          for (const found of foundIn(part, ...read)) {
-            if (isFullName(found)) names.push(part.slice(found.start, found.end));
-          }
-          return [];
-        },
-      };
-      namesReadIn(text, reads, true);
-      return names.map(asOneName);
-    };
-    const said = new Set(full(source));
-    return said.size > 0 && full(redacted).some((name) => said.has(name) && !this.drawn.has(name));
+    const { held, writtenFor } = this.people;
+    const said = [...held.foundIn(source, fields)].filter((key) => held.isLookedFor(key));
+    if (said.length === 0) return false;
+    const still = held.foundIn(redacted, fields);
+    const left = said.filter((key) => still.has(key));
+    if (left.length === 0) return false;
+    // What the dataset writes for those the source names, and for the record itself.
+    const written = new Set(known.flatMap(({ masked }) => keysOf(masked)));
+    for (const key of said.flatMap((each) => [each, ...keysOf(each)])) {
+      for (const made of writtenFor.get(key) ?? []) written.add(made);
+    }
+    return left.some((key) => !written.has(key));
   }
 
   /** Whether a full name is one the dataset writes for someone it was read for. */
@@ -351,5 +410,6 @@ export function holdsHalfAName(
     namesIn: (lines, apart) => around.foundIn(lines, apart),
     written: [...known, ...around.companies].map(({ masked }) => masked),
     everyForm: true,
+    around,
   }).some((half) => isLeft(half, (name) => names?.wrote(name) === true));
 }

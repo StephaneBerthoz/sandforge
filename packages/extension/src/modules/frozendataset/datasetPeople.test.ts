@@ -468,6 +468,73 @@ describe('DatasetNames', () => {
     });
   });
 
+  describe('a name left, in any form a text writes it', () => {
+    const made = ['Astrid', 'Lindqvist'].map((name, at) =>
+      String(pseudonymizer.pseudonymize(at === 0 ? 'firstName' : 'lastName', name)),
+    ) as [string, string];
+    const loginOf = ([first, last]: readonly [string, string]): string =>
+      `${first.charAt(0)}${last}`.toLowerCase();
+    const said = (form: string, [first, last]: readonly [string, string]): string =>
+      form
+        .replaceAll('{first}', first)
+        .replaceAll('{last}', last)
+        .replaceAll('{login}', loginOf([first, last]));
+
+    it.each([
+      ['a last name after its title', 'Mme {last} a dit'],
+      ['one in bold', 'Mme <b>{last}</b> a dit'],
+      ['one a tag alone parts from a label', '<label>Dossier 12</label>Mme {last} a dit'],
+      ['a last name before its first one', '<p>vu <b>{last}</b> ({first})</p>'],
+      ['a full name over two tags', '<p>vu <b>{first}</b> <i>{last}</i></p>'],
+      ['one a sign parts', '<p>vu <b>{first}</b> / <b>{last}</b></p>'],
+      ['one beside a label', '<p><b>Contact</b><i>{first}</i> {last}</p>'],
+      ['one without a space', 'joint {first}{last}'],
+      ['one in the name of a file', 'joint CV_{first}_{last}.pdf'],
+      ['a login', 'login: {login}'],
+      ['one in bold after its word', 'login <b>{login}</b>'],
+    ])('fails the control on %s', (_, form) => {
+      const real = said(form, ['Astrid', 'Lindqvist']);
+      const extracted = datasetOf({ Case: [aCase(real)] }, LEFT_OUT);
+      const { frozen, text, report } = descriptionOf(extracted);
+      expect(text).toBe(said(form, made));
+      expect(report.checks.flatMap(({ violations }) => violations)).toEqual([]);
+
+      frozen.objects[0].records[0].fields.Description = real;
+      const control = new NonReidentificationControl().run(extracted, frozen, rulesOf(), {
+        pseudonymizer,
+      });
+      expect(control.passed).toBe(false);
+      expect(JSON.stringify(control)).not.toMatch(/Astrid|Lindqvist/i);
+    });
+
+    it('fails the control on a last name a tag cuts in its middle', () => {
+      const real = '<p>vu Astrid Lind<b>qvist</b></p>';
+      const extracted = datasetOf({ Case: [aCase(real)] }, LEFT_OUT);
+      const { frozen, text, report } = descriptionOf(extracted);
+      expect(text).toBe(`<p>vu ${made[0]} ${made[1]}<b></b></p>`);
+      expect(report.passed).toBe(true);
+      frozen.objects[0].records[0].fields.Description = real;
+      const control = new NonReidentificationControl().run(extracted, frozen, rulesOf(), {
+        pseudonymizer,
+      });
+      expect(control.passed).toBe(false);
+    });
+
+    it('passes the control on the words of a sentence that are names too', () => {
+      const rose = { Id: ROSE, FirstName: 'Rose', LastName: 'Waters' };
+      const people = { named: [{ objectApiName: 'Contact', rows: [rose] }], notRead: [] };
+      for (const text of [
+        '<p>The <b>waters</b> rose by 3 cm</p>',
+        'login: rwatersson',
+        'Mme Water',
+      ]) {
+        const { text: kept, report } = descriptionOf(datasetOf({ Case: [aCase(text)] }, people));
+        expect(kept).toBe(text);
+        expect(report.passed, text).toBe(true);
+      }
+    });
+  });
+
   it('passes the control where the name made up for one is the name of another', () => {
     const first = String(pseudonymizer.pseudonymize('firstName', 'Astrid'));
     const last = String(pseudonymizer.pseudonymize('lastName', 'Lindqvist'));

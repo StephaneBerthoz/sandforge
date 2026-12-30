@@ -367,6 +367,39 @@ describe('NonReidentificationControl — a redacted text', () => {
     expect(control.run(extracted, done, classified).passed).toBe(true);
   });
 
+  it.each([
+    ['an IBAN', 'IBAN FR76 3000 6000 0112 3456 7890 189'],
+    ['an IBAN', '<b>FR76 3000 6000</b> 0112 3456 7890 189'],
+    ['a card number', 'carte 4111 1111 1111 1111'],
+    ['a card number', 'carte <b>4111</b> 1111 <i>1111</i> 1111'],
+    ['a social security number', 'NIR 1 85 05 <b>78 006 084 91</b>'],
+    ['a phone number', 'tel <b>07 11</b> 22 33 44'],
+    ['a phone number', 'tel +33 7 11 22 33 44'],
+  ])('check 3 fails %s left within a redacted text, without repeating it: %s', (kind, free) => {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields.Free__c = free;
+    const formats = checkByName(control.run(extracted, withFree(free), redacting), 'formats');
+    expect(formats.violations.map(({ field, detail }) => [field, detail])).toEqual([
+      ['Free__c', `${kind} left in the redacted text`],
+    ]);
+
+    const redacted = pseudonymizer.pseudonymize('redact', free) as string;
+    expect(control.run(extracted, withFree(redacted), redacting).passed).toBe(true);
+  });
+
+  it('check 3 passes the amounts, the dates and the numbers kept for fiction of a redacted text', () => {
+    for (const free of [
+      '<b>12</b> 500 <i>000</i> pièces le 12/03/2026',
+      'commande 4500 1234 77',
+      'tel +33 6 39 98 12 34',
+    ]) {
+      const extracted = makeExtracted();
+      extracted.objects[0].records[0].fields.Free__c = free;
+      const formats = checkByName(control.run(extracted, withFree(free), redacting), 'formats');
+      expect(formats.violations, free).toEqual([]);
+    }
+  });
+
   it("check 1 fails the record's own name left within a redacted text, typed without its capitals nor its accents", () => {
     const person = parsePseudonymRules({
       rulesVersion: '1.0.0',

@@ -13,10 +13,11 @@
  *      value; and a redacted text holds none of the record's own
  *      values redact replaces — its names, contact points, address, and
  *      what the org classifies or the detector names (`knownValuesOf`) —, nor
- *      the full name of the people the dataset holds or its records point at,
- *      where its source said it, in its links too, nor that of a company its
- *      record is tied to (`DatasetNames`), nor half of one, a real first name
- *      in front of a made-up last one (`holdsHalfAName`);
+ *      a name of the people the dataset holds or its records point at, where
+ *      its source said it, full, after a title or in a login, in its links too,
+ *      nor that of a company its record is tied to (`DatasetNames`), nor half
+ *      of one, a real first name in front of a made-up last one
+ *      (`holdsHalfAName`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields), and a field kept without a
@@ -26,7 +27,8 @@
  *   3. **formats** — SIV / E.164 / email still match their expected shape,
  *      a generalized value says no more of its original than its rule lets it
  *      (`isGeneralFormOf`), and a redacted text holds no email address but at
- *      `example.invalid`;
+ *      `example.invalid`, nor a number that proves whose it is, an IBAN, a card
+ *      or a phone among them, one its tags cut too (`provenNumbersLeftIn`);
  *   4. **no-residual-id** — no remaining string validates the Salesforce
  *      18-char checksum, and a redacted text holds no record id within it.
  *
@@ -42,7 +44,7 @@ import { DatasetNames, holdsHalfAName } from './datasetPeople.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
-import { EMAIL_IN_TEXT, knownValuesLeftIn } from '../dataops/textRedaction.js';
+import { EMAIL_IN_TEXT, knownValuesLeftIn, provenNumbersLeftIn } from '../dataops/textRedaction.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { generatorOfValue, resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import { reachesSomeone } from './schemaWords.js';
@@ -99,6 +101,14 @@ const E164_REGEX = /^\+3363998\d{4}(?:; \+3363998\d{4})*$/;
 /** The least number that rings someone, held as a number: nine digits, its 0 dropped. */
 const LEAST_PHONE_NUMBER = 100_000_000;
 const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invalid)*$/;
+
+/** A number left in a redacted text, by what it proves to be: the number itself is not repeated. */
+const NUMBER_LEFT: Readonly<Record<ReturnType<typeof provenNumbersLeftIn>[number], string>> = {
+  iban: 'an IBAN',
+  card: 'a card number',
+  ssn: 'a social security number',
+  phone: 'a phone number',
+};
 
 /**
  * Generators whose value is the field's own words, which the control does not
@@ -330,7 +340,7 @@ export class NonReidentificationControl {
       }
       const said = source.fields[field];
       if (typeof said !== 'string') continue;
-      if (names?.isLeftIn(source.fields, said, text)) {
+      if (names?.isLeftIn(source.fields, said, text, known)) {
         violations.push({
           check: 'substitution',
           objectApiName,
@@ -480,6 +490,18 @@ export class NonReidentificationControl {
           // Cleared/absent values have no format to conserve.
           if (typeof anonymized !== 'string' || anonymized === '') {
             continue;
+          }
+          if (generator === 'redact') {
+            const kinds = provenNumbersLeftIn(anonymized);
+            if (kinds.length > 0) {
+              violations.push({
+                check: 'formats',
+                objectApiName: objectData.objectApiName,
+                referenceId: sourceRecord.referenceId,
+                field,
+                detail: `${kinds.map((kind) => NUMBER_LEFT[kind]).join(', ')} left in the redacted text`,
+              });
+            }
           }
           if (!validator(anonymized)) {
             violations.push({
