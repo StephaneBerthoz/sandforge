@@ -552,13 +552,16 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     wordsTheMessage: true,
     keys: ['errors.orgAuthExpired.explanation', 'errors.orgAuthExpired.action'],
+    named: { key: 'errors.orgAuthExpired.named', facts: ['org'] },
   },
   // A scratch org past its expiration date, which Salesforce deleted: no
   // reconnect brings it back, and the panel offers none.
   SCRATCH_ORG_EXPIRED: {
     severity: 'error',
     own: true,
+    wordsTheMessage: true,
     keys: ['errors.scratchOrgExpired.explanation', 'errors.scratchOrgExpired.action'],
+    named: { key: 'errors.scratchOrgExpired.named', facts: ['org', 'why'] },
   },
   ORG_TEMPORARILY_UNREACHABLE: {
     severity: 'warning',

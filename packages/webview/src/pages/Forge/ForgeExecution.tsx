@@ -33,6 +33,7 @@ import {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { cn } from '../../theme';
+import { hintNotSaid } from '../../utils/connectionWords';
 import { formatElapsed, formatNumber } from '../../utils/formatters';
 import { operationText } from '../../utils/operationWords';
 import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeViewStore';
@@ -140,7 +141,9 @@ export const ForgeExecution: React.FC = () => {
   const runErrorHint = useMemo(() => {
     if (!runError || runError.cancelled) return null;
     const hint = translateError(runError.message, { code: runError.code, module: 'forge' });
-    return hint?.actionKey && runError.message.includes(t(hint.actionKey)) ? null : hint;
+    return hint?.actionKey && runError.message.includes(t(hint.actionKey))
+      ? null
+      : hintNotSaid(hint, runError.message, t);
   }, [runError, t]);
   /** Whether an abort was asked for and the run has not answered: it stops once its step is done. */
   const stopping = !stopped && stopRequestedAt !== null;

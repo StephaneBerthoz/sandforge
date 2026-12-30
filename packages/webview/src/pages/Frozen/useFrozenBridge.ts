@@ -15,6 +15,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { muteRefusalWords } from '../../utils/muteRefusal';
+import { endedSessionWords } from '../../utils/connectionWords';
 import { panelRefusalWords } from '../../utils/runCheckpoint';
 import { frozenErrorWords } from './frozenErrorWords';
 import type { FrozenErrorPayload } from './frozenErrorWords';
@@ -43,7 +44,8 @@ export function useFrozenErrorWords(): (
     return (
       muteRefusalWords(payload?.code, payload?.message, translate) ??
       frozenErrorWords(payload, translate, aliasOf) ??
-      panelRefusalWords(payload?.code, { ...payload }, translate)
+      panelRefusalWords(payload?.code, { ...payload }, translate) ??
+      endedSessionWords({ ...payload }, translate)
     );
   };
 }

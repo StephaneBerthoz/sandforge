@@ -39,6 +39,8 @@ interface Org {
   endsAfter: number;
   /** Refuses every query to the user, whose session it takes all the same. */
   deniesQueries: boolean;
+  /** What it says its refusals of a session are made of. */
+  refusesAs: string;
 }
 
 async function anOrg(session: string): Promise<Org> {
@@ -48,11 +50,14 @@ async function anOrg(session: string): Promise<Org> {
     takes: session,
     endsAfter: Infinity,
     deniesQueries: false,
+    refusesAs: 'application/json',
   };
   org.server.on('request', (request, response) => {
     const path = request.url ?? '';
     const answer = (status: number, body: unknown): void => {
-      response.writeHead(status, { 'content-type': 'application/json' });
+      response.writeHead(status, {
+        'content-type': status === 401 ? org.refusesAs : 'application/json',
+      });
       response.end(JSON.stringify(body));
     };
     const session = `${request.headers.authorization ?? ''} ${path}`;
@@ -193,6 +198,16 @@ describe('a session that ends part way through an operation on two orgs', () => 
       );
     },
   );
+
+  it('is said by its code alone where the refusal came as text, which jsforce reads no code in', async () => {
+    orgs.dev.refusesAs = 'text/plain';
+    orgs.dev.endsAfter = 1;
+
+    await comparePermissions();
+
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.payload).toMatchObject({ code: 'ORG_AUTH_EXPIRED', orgId: 'dev' });
+  });
 
   it('is renewed as the same operation is asked again, at once', async () => {
     orgs.dev.endsAfter = 1;

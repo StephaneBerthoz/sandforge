@@ -611,6 +611,8 @@ interface ConnectionFailure {
   message: string;
   /** What the panel's words of the code say of this one. */
   facts?: ConnectionFacts;
+  /** The message before what it says of the session, which the panel says in its language. */
+  said?: string;
   /** Whether the org takes the session no longer, which its Reconnect renews. */
   sessionEnded: boolean;
 }
@@ -627,8 +629,9 @@ const SAYS_HOW_TO_RENEW = /\breconnect\b|\bsf org login\b/i;
  * The panel says its own words for an ended session's code, and nothing of
  * the message beside it: an error that says more than the refusal — how many
  * records a masking left with their original values — keeps its words and
- * its handler's code, the org and what renews its session said after them.
- * A clone whose target went says that itself.
+ * its handler's code, the org and what renews its session said after them:
+ * here in English, for the log, and by the panel in its own language after
+ * the words alone. A clone whose target went says that itself.
  */
 function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
   const said = extractErrorMessage(err);
@@ -654,12 +657,43 @@ function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
       'ORG_AUTH_EXPIRED',
       refused.org,
       `${ended} (cause: ${said})`,
+      undefined,
+      { org: refused.alias },
     );
     return connectionFailureOf(known);
   }
   const saysIt = err instanceof ForgeTargetLostError || SAYS_HOW_TO_RENEW.test(said);
-  const message = saysIt ? said : `${said}${/[.!?]$/.test(said) ? '' : '.'} ${ended}`;
-  return { orgId: refused.org, message, sessionEnded: true };
+  if (saysIt) return { orgId: refused.org, message: said, sessionEnded: true };
+  const sentence = `${said}${/[.!?]$/.test(said) ? '' : '.'}`;
+  return {
+    orgId: refused.org,
+    message: `${sentence} ${ended}`,
+    said: sentence,
+    facts: { org: refused.alias },
+    sessionEnded: true,
+  };
+}
+
+/** What the panel words `connection` by, and offers Reconnect on its org for, as an error's payload carries it. */
+function toldOf(connection: ConnectionFailure | undefined): Record<string, unknown> {
+  if (connection === undefined) return {};
+  const { orgId, facts, said, sessionEnded } = connection;
+  return {
+    ...(orgId !== undefined ? { orgId } : {}),
+    ...(facts ? { connection: facts } : {}),
+    ...(said !== undefined ? { said } : {}),
+    // Offers Reconnect on that org, under whatever code the error came.
+    ...(sessionEnded ? { sessionEnded: true } : {}),
+  };
+}
+
+/**
+ * The same of `err`, with its code, for a run whose failure the panel hears
+ * of in `operation:failed` alone; nothing of an error that is no connection's.
+ */
+export function connectionToldOf(err: unknown): Record<string, unknown> {
+  const connection = connectionFailureOf(err);
+  return { ...(connection?.code ? { code: connection.code } : {}), ...toldOf(connection) };
 }
 
 /** A handler's code for whatever failed it, which says less than why the connection did. */
@@ -728,10 +762,7 @@ export function sendHandlerError(
       message,
       code,
       retryable: options.retryable ?? false,
-      ...(connection?.orgId !== undefined ? { orgId: connection.orgId } : {}),
-      ...(connection?.facts ? { connection: connection.facts } : {}),
-      // Offers Reconnect on that org, under whatever code the error came.
-      ...(connection?.sessionEnded ? { sessionEnded: true } : {}),
+      ...toldOf(connection),
       ...(why !== undefined ? { why, path } : {}),
       ...options.extraPayload,
     },

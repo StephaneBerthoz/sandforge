@@ -828,6 +828,35 @@ describe('useMessageResponse', () => {
       );
     });
 
+    it('says a session that ended under what a run had done by then, in the interface language', () => {
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          {
+            message:
+              '12 records were written before it stopped. The session with "UAT" expired while ' +
+              'it was used. Reconnect it on the Organizations page (Try Reconnect on its card).',
+            said: '12 records were written before it stopped.',
+            code: 'UNKNOWN',
+            orgId: 'org-7',
+            connection: { org: 'UAT' },
+            sessionEnded: true,
+          },
+          'req-1',
+        );
+      });
+
+      expect(result.current.error).toBe(
+        '12 records were written before it stopped. ' +
+          `${i18n.t('errors.orgAuthExpired.named', { org: 'UAT' })} ${i18n.t('errors.orgAuthExpired.action')}`,
+      );
+    });
+
     it('says a certificate refused on the way to an org in the interface language, that org named', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {

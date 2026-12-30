@@ -806,6 +806,8 @@ async function checkedConnection(
             `The scratch org "${org.alias}" expired on ${expiredOn}: Salesforce deletes a scratch ` +
               `org when it expires, and no reconnect brings it back. ${expiredScratchWords()} ` +
               `(cause: ${cause})`,
+            undefined,
+            { org: org.alias, why: expiredOn },
           );
         }
         throw new OrgConnectionError(
@@ -817,6 +819,8 @@ async function checkedConnection(
                 'still fails: '
               : '. ') +
             `${sessionRenewalWords(org.alias, org.orgType)} (cause: ${cause})`,
+          undefined,
+          { org: org.alias },
         );
       }
     }
@@ -835,6 +839,8 @@ async function checkedConnection(
         `The scratch org "${org.alias}" expired on ${expiredOn}: Salesforce deletes a scratch ` +
           `org when it expires, and no reconnect brings it back. ${expiredScratchWords()} ` +
           `(cause: ${message})`,
+        undefined,
+        { org: org.alias, why: expiredOn },
       );
     }
     throw connectionFailed(orgId, org.alias, err);

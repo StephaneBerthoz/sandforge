@@ -22,6 +22,7 @@ import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
 import { SyncRelatedLines } from './SyncRelatedLines';
+import { hintNotSaid } from '../../utils/connectionWords';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { syncNoteText } from '../../utils/syncNotes';
 
@@ -432,7 +433,8 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
 
 /** The catalogue's words for a code a simulation stopped on, or nothing when it has none. */
 const SimulationErrorHint: React.FC<{ message: string; code: string }> = ({ message, code }) => {
-  const hint = bannerHintOf(message, code);
+  const { t } = useTranslation();
+  const hint = hintNotSaid(bannerHintOf(message, code), message, t);
   return hint ? (
     <div data-testid="sync-simulation-error-hint">
       <ErrorExplanation hint={hint} className="text-xs" />

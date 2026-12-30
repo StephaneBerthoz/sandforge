@@ -62,7 +62,8 @@ export function isRefusalAlone(err: unknown): boolean {
   // jsforce names its error after the org's code, a SOAP fault's with its prefix.
   const { errorCode, name } = Object(err) as { errorCode?: unknown; name?: unknown };
   if (typeof errorCode === 'string' && errorCode === name) {
-    return AUTH_ERROR_CODES.includes(errorCode.replace(/^\w+:/, ''));
+    if (AUTH_ERROR_CODES.includes(errorCode.replace(/^\w+:/, ''))) return true;
   }
+  // Under a code of its own, ERROR_HTTP_401, jsforce hides the org's where the answer came as text.
   return REFUSAL_ALONE.test(extractErrorMessage(err).trim());
 }

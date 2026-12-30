@@ -12705,10 +12705,12 @@
     },
     "orgAuthExpired": {
       "explanation": "Die Sitzung mit dieser Org ist abgelaufen.",
+      "named": "Die Sitzung mit {{org}} ist abgelaufen.",
       "action": "Verbinden Sie sie auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte)."
     },
     "scratchOrgExpired": {
       "explanation": "Diese Scratch-Org hat ihr Ablaufdatum überschritten: Salesforce löscht eine Scratch-Org, wenn sie abläuft, und kein erneutes Verbinden bringt sie zurück.",
+      "named": "Die Scratch-Org {{org}} ist am {{why}} abgelaufen: Salesforce löscht eine Scratch-Org, wenn sie abläuft, und kein erneutes Verbinden bringt sie zurück.",
       "action": "Erstellen Sie eine neue Scratch-Org, importieren Sie sie auf der Seite Organisationen, und trennen Sie die abgelaufene."
     },
     "orgTemporarilyUnreachable": {

@@ -314,6 +314,7 @@ describe('ConnectionHelper', () => {
       expect(err).toBeInstanceOf(OrgConnectionError);
       expect((err as OrgConnectionError).code).toBe('ORG_AUTH_EXPIRED');
       expect((err as OrgConnectionError).orgId).toBe('org-1');
+      expect((err as OrgConnectionError).facts).toEqual({ org: 'test-org' });
       expect((err as Error).message).not.toMatch(/sf org login|Orgs page|SFDX import/);
       expect(saidBy(err)).toEqual(['expired']);
       // Its card on Organizations offers Reconnect only for an expired org.
@@ -352,6 +353,7 @@ describe('ConnectionHelper', () => {
       );
 
       expect((err as OrgConnectionError).code).toBe('SCRATCH_ORG_EXPIRED');
+      expect((err as OrgConnectionError).facts).toEqual({ org: 'test-org', why: '2020-01-31' });
       expect((err as Error).message).toMatch(
         /^SCRATCH_ORG_EXPIRED: The scratch org "test-org" expired on 2020-01-31: Salesforce deletes a scratch org when it expires/,
       );
@@ -443,6 +445,7 @@ describe('ConnectionHelper', () => {
       );
 
       expect((err as OrgConnectionError).code).toBe('SCRATCH_ORG_EXPIRED');
+      expect((err as OrgConnectionError).facts).toEqual({ org: 'test-org', why: '2020-01-31' });
       expect((err as Error).message).toMatch(
         /The scratch org "test-org" expired on 2020-01-31: .*no reconnect brings it back/,
       );

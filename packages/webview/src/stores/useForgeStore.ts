@@ -53,6 +53,7 @@ import {
   type PersonalFieldsRead,
 } from '../utils/forgePersonalFields';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
+import { endedSessionWords } from '../utils/connectionWords';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { callsHoldWords } from '../utils/callsRunning';
 import { runWritingSentence } from '../utils/runWritingWords';
@@ -2318,6 +2319,7 @@ function takeRunMessage(event: MessageEvent): void {
       (code === 'EMAILS_NOT_ACCEPTED' || payload.connection !== undefined
         ? panelRefusalWords(code, payload, (key, options) => i18n.t(key, options))
         : undefined) ??
+      endedSessionWords(payload, (key, options) => i18n.t(key, options)) ??
       said ??
       i18n.t('forge.executeFailed');
     const stoppedRun =

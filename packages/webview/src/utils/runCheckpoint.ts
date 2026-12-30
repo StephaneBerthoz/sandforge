@@ -1,9 +1,9 @@
 import {
   panelWordingOf,
-  type ConnectionFacts,
   type RunCheckpointEstimate,
   type RunCheckpointInfo,
 } from '@sandforge/shared';
+import { connectionFactsOf, saidFacts } from './connectionWords';
 
 /**
  * What refused a checkpoint a run was to take first, by the take's code, in
@@ -39,18 +39,6 @@ export function checkpointRefusalWords(
   return t(REFUSAL_KEYS.get(reason) ?? 'errors.checkpointRefused.reason.other');
 }
 
-/** What an error carries of a connection that failed, read as the untrusted field of a message it is. */
-function connectionFactsOf(value: unknown): ConnectionFacts {
-  if (typeof value !== 'object' || value === null) return {};
-  const { org, proxy, why, status } = value as Record<string, unknown>;
-  return {
-    ...(typeof org === 'string' ? { org } : {}),
-    ...(typeof proxy === 'string' ? { proxy } : {}),
-    ...(typeof why === 'string' ? { why } : {}),
-    ...(typeof status === 'number' ? { status } : {}),
-  };
-}
-
 /**
  * The words the panel gives an error by its code (`panelWordingOf`), or
  * undefined for a code it leaves to the host: what happened and what to do,
@@ -78,7 +66,7 @@ export function panelRefusalWords(
           t,
         )} `
       : '';
-  return `${t(worded.explanationKey, { ...worded.vars })} ${why}${t(worded.actionKey)}`;
+  return `${t(worded.explanationKey, saidFacts(worded.vars ?? {}))} ${why}${t(worded.actionKey)}`;
 }
 
 /** Whether `value` is a list of objects, each named with why. */

@@ -14,6 +14,7 @@ import { useMessageListener } from '../../../hooks/useMessageBus';
 import { formatNumber, roundedUpMegabytes } from '../../../utils/formatters';
 import { listWords } from '../../../utils/listWords';
 import { objectAdminText } from '../../../utils/objectAdminText';
+import { endedSessionWords } from '../../../utils/connectionWords';
 import { panelRefusalWords, runCheckpointOf } from '../../../utils/runCheckpoint';
 import { storageCountedWords } from '../../../utils/storageCounted';
 
@@ -429,7 +430,9 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     // The host text is written in English for the logs. It is worth reading
     // only when it carries what the org said: the two guard refusals are
     // SandForge's own sentences and their translation already says all of it.
-    const hostMessage = typeof failed.error === 'string' ? failed.error : '';
+    const hostMessage =
+      endedSessionWords(failed, (key, options) => t(key, options)) ??
+      (typeof failed.error === 'string' ? failed.error : '');
     setError(
       hostMessage && (!known || code === 'CLONE_FAILED' || code === 'API_BUDGET_EXCEEDED')
         ? `${headline} ${t('seed.clone.error.detail', { detail: hostMessage })}`

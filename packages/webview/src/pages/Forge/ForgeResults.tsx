@@ -139,6 +139,7 @@ import {
   userLookupsGivenUpOf,
   type ForgeShortfalls,
 } from './forgeOutcome';
+import { hintNotSaid } from '../../utils/connectionWords';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
@@ -326,8 +327,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    */
   const stoppedHint = useMemo(
     () =>
-      stoppedOn === null || stoppedByCancel ? null : translateError(stoppedOn, { module: 'forge' }),
-    [stoppedOn, stoppedByCancel],
+      stoppedOn === null || stoppedByCancel
+        ? null
+        : hintNotSaid(translateError(stoppedOn, { module: 'forge' }), stoppedOn, t),
+    [stoppedOn, stoppedByCancel, t],
   );
 
   /**

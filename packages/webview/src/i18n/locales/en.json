@@ -12705,10 +12705,12 @@
     },
     "orgAuthExpired": {
       "explanation": "The session with this org has expired.",
+      "named": "The session with {{org}} has expired.",
       "action": "Reconnect it on the Organizations page (Try Reconnect on its card)."
     },
     "scratchOrgExpired": {
       "explanation": "This scratch org is past its expiration date: Salesforce deletes a scratch org when it expires, and no reconnect brings it back.",
+      "named": "The scratch org {{org}} expired on {{why}}: Salesforce deletes a scratch org when it expires, and no reconnect brings it back.",
       "action": "Create a new scratch org, import it on the Organizations page, and disconnect the one that expired."
     },
     "orgTemporarilyUnreachable": {

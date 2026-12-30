@@ -61,6 +61,7 @@ vi.mock('../../modules/seed/CloneReferenceLinker.js', () => ({
 }));
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
@@ -1997,6 +1998,21 @@ describe('SeedCloneHandler', () => {
         error: 'bulk write exploded',
         retryable: true,
         code: 'CLONE_FAILED',
+      });
+    });
+
+    it('names the org whose session ended, or that was not reached, for the page to say it', async () => {
+      const expired = new OrgConnectionError('ORG_AUTH_EXPIRED', 'org-tgt', '…', undefined, {
+        org: 'UAT',
+      });
+      writer.insert.mockRejectedValue(expired);
+      await handler.handle(buildMsg('seed:clone:execute', clonePayload()));
+
+      expect(posted(deps, 'operation:failed')[0].payload as unknown).toMatchObject({
+        code: 'ORG_AUTH_EXPIRED',
+        orgId: 'org-tgt',
+        connection: { org: 'UAT' },
+        sessionEnded: true,
       });
     });
 

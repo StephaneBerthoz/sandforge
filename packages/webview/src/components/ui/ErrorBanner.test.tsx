@@ -229,6 +229,23 @@ describe('ErrorBanner', () => {
       expect(screen.queryByTestId('error-hint')).toBeNull();
     });
 
+    it('says once how a session is renewed, under a message that says it already', () => {
+      const { rerender } = render(
+        <ErrorBanner message="INVALID_SESSION_ID: Session expired or invalid" code="UNKNOWN" />,
+      );
+      expect(screen.getByTestId('error-hint')).toBeTruthy();
+      rerender(
+        <ErrorBanner
+          message={
+            'INVALID_SESSION_ID: Session expired or invalid — 12 records were written. ' +
+            i18n.t('errors.orgAuthExpired.action')
+          }
+          code="UNKNOWN"
+        />,
+      );
+      expect(screen.queryByTestId('error-hint')).toBeNull();
+    });
+
     it('says nothing more of a message it knows nothing of', () => {
       render(<ErrorBanner message="Bridge query timed out" code="UNKNOWN" />);
       expect(screen.queryByTestId('error-hint')).toBeNull();

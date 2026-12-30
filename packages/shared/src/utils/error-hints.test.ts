@@ -1180,6 +1180,16 @@ describe('the connection errors a panel words by their code', () => {
       explanationKey: 'errors.orgAuthExpired.explanation',
       actionKey: 'errors.orgAuthExpired.action',
     });
+    // Of two orgs, the one whose session ended is the one to reconnect.
+    expect(panelWordingOf('ORG_AUTH_EXPIRED', { org: 'UAT' })).toEqual({
+      explanationKey: 'errors.orgAuthExpired.named',
+      actionKey: 'errors.orgAuthExpired.action',
+      vars: { org: 'UAT' },
+    });
+    expect(
+      panelWordingOf('SCRATCH_ORG_EXPIRED', { org: 'UAT', why: '2026-01-31' })?.explanationKey,
+    ).toBe('errors.scratchOrgExpired.named');
+    expect(bannerHintOf('The scratch org "UAT" expired on …', 'SCRATCH_ORG_EXPIRED')).toBeNull();
     expect(panelWordingOf('ORG_TEMPORARILY_UNREACHABLE')?.actionKey).toBe(
       'errors.orgTemporarilyUnreachable.action',
     );

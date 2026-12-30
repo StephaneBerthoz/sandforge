@@ -1200,6 +1200,34 @@ describe('useClone', () => {
     expect(mockExecuteMutate.mock.calls[0][0]).toMatchObject({ checkpointFirst: {} });
   });
 
+  it('says a session that ended in the interface language, the org named, with what the copy was doing', () => {
+    const { result } = running();
+    operationFailed('wv-clone-run', 'ORG_AUTH_EXPIRED: The session…', 'ORG_AUTH_EXPIRED', {
+      connection: { org: 'UAT' },
+      sessionEnded: true,
+    });
+    const ended = `The session with UAT has expired. ${en.errors.orgAuthExpired.action}`;
+    expect(result.current.error).toBe(ended);
+  });
+
+  it('says it once after the words of the copy, where the error says more than the refusal', () => {
+    const { result } = running();
+    operationFailed(
+      'wv-clone-run',
+      'Contact could not be described: Session expired or invalid',
+      'CLONE_FAILED',
+      {
+        said: 'Contact could not be described: Session expired or invalid.',
+        connection: { org: 'UAT' },
+        sessionEnded: true,
+      },
+    );
+    expect(result.current.error).toContain(
+      'Contact could not be described: Session expired or invalid. The session with UAT has ' +
+        `expired. ${en.errors.orgAuthExpired.action}`,
+    );
+  });
+
   it('says a clone refused for its checkpoint by what refused it, and goes back to its preview', () => {
     const { result, rerender } = running(true);
 

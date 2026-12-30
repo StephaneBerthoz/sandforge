@@ -9,7 +9,7 @@ export interface ConnectionFacts {
   org?: string;
   /** The proxy the call went through, with what names it: `http://proxy.example:8080 (HTTPS_PROXY)`. */
   proxy?: string;
-  /** The system's word for the failure: `ENOTFOUND`, `CERT_HAS_EXPIRED`. */
+  /** The system's word for the failure, `ENOTFOUND`, or the day a scratch org expired on, `2026-01-31`. */
   why?: string;
   /** The HTTP status that was answered. */
   status?: number;

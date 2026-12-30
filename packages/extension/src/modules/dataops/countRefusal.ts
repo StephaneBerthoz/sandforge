@@ -80,6 +80,7 @@ export function countGaveUp(
       refused?.org ?? orgId,
       `${ended} (cause: ${reason})`,
       { cause: err },
+      refused && { org: refused.alias },
     );
   }
   const said = (message: string): Error & { code: string } =>

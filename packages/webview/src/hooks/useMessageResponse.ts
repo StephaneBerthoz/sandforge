@@ -12,6 +12,7 @@ import {
   type SchemaIssue,
 } from '@sandforge/shared';
 import { saidByPage } from '../utils/channelWords';
+import { endedSessionWords } from '../utils/connectionWords';
 import { formatNumber } from '../utils/formatters';
 import { noticesWords } from '../utils/hostNotices';
 import { notInEnglish } from '../utils/interfaceLanguage';
@@ -411,11 +412,18 @@ export function handlerErrorWords(
   }
   const code = typeof payload?.code === 'string' ? payload.code : null;
   const said = typeof payload?.message === 'string' ? payload.message : undefined;
+  const carried = (payload ?? {}) as Record<string, unknown>;
   const words =
-    saidByPage(errorType, code, (payload ?? {}) as Record<string, unknown>) ??
+    saidByPage(errorType, code, carried) ??
     (code === 'RUN_CANCELLED' && STOPPED_DURING_THE_TAKE.has(errorType)
       ? i18n.t('errors.checkpointRefused.stopped')
-      : guardRefusal(code, said, payload as Record<string, unknown> | undefined)) ??
+      : guardRefusal(code, said, carried)) ??
+    // What the page knows without the session's end, it says without it too.
+    endedSessionWords(
+      carried,
+      (key, options) => i18n.t(key, options),
+      (alone) => saidByPage(errorType, code, { ...carried, message: alone }),
+    ) ??
     said ??
     requestError('bridge.failed', { request: requestType });
   return { code, words };

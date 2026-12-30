@@ -31,7 +31,11 @@ describe('countGaveUp', () => {
 
     const refusal = countGaveUp(EXPIRED, { ...asked, orgId: 'uat', onCommandLine: true });
 
-    expect(refusal).toMatchObject({ code: 'ORG_AUTH_EXPIRED', orgId: 'uat' });
+    expect(refusal).toMatchObject({
+      code: 'ORG_AUTH_EXPIRED',
+      orgId: 'uat',
+      facts: { org: 'uat' },
+    });
     expect(refusal.message).toContain('"uat"');
     expect(refusal.message).toContain('sf org login web --alias uat');
   });

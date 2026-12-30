@@ -23,6 +23,7 @@ import type {
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import {
   buildResponse,
+  connectionToldOf,
   sendHandlerError,
   sendOperationStarted,
   sendOperationProgress,
@@ -3200,6 +3201,7 @@ export class SeedCloneHandler implements DomainHandler {
           code: message.startsWith(GUARD_BLOCKED_PREFIX)
             ? CLONE_FAILURE_CODES.guardBlocked
             : CLONE_FAILURE_CODES.failed,
+          ...connectionToldOf(err),
           ...(settled ? { checkpoint: settled } : {}),
         },
       });

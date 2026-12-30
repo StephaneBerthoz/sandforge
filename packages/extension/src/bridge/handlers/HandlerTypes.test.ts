@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   sendHandlerError,
+  connectionToldOf,
   sendNotification,
   sendOperationFailed,
   objectsFailureContext,
@@ -245,6 +246,25 @@ describe('sendHandlerError', () => {
         sessionEnded: true,
         message,
       });
+    });
+
+    it('gives the page the words alone and the org, for it to say the rest in its language', () => {
+      const wrote = new Error('INVALID_SESSION_ID: Session expired or invalid — 12 written');
+      expect(sent(wrote, 'LOAD_ERROR')).toMatchObject({
+        said: 'INVALID_SESSION_ID: Session expired or invalid — 12 written.',
+        connection: { org: 'DEV' },
+      });
+      expect(sent(refusal())).toMatchObject({ connection: { org: 'DEV' } });
+      expect(sent(refusal())).not.toHaveProperty('said');
+      // The same for a run told of in the end of its operation alone.
+      expect(connectionToldOf(refusal())).toEqual({
+        code: 'ORG_AUTH_EXPIRED',
+        orgId: 'org-2',
+        connection: { org: 'DEV' },
+        sessionEnded: true,
+      });
+      expect(connectionToldOf(wrote)).not.toHaveProperty('code');
+      expect(connectionToldOf(new Error('No such column'))).toEqual({});
     });
 
     it('leaves the error of a clone whose target went as it is: it says what was written', () => {

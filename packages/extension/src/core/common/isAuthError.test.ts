@@ -75,6 +75,24 @@ describe('isRefusalAlone', () => {
         { name: 'sf:INVALID_SESSION_ID', errorCode: 'sf:INVALID_SESSION_ID' },
       ),
     ],
+    [
+      'an answer jsforce read as text, the refusal whole in it',
+      Object.assign(new Error(`[{"message":"${RAW}","errorCode":"INVALID_SESSION_ID"}]`), {
+        name: 'ERROR_HTTP_401',
+        errorCode: 'ERROR_HTTP_401',
+      }),
+    ],
+    [
+      'the one refusal of an answer to several calls',
+      Object.assign(new Error('Multiple errors returned.'), {
+        name: 'MULTIPLE_API_ERRORS',
+        errorCode: 'MULTIPLE_API_ERRORS',
+        data: [
+          { message: RAW, errorCode: 'INVALID_SESSION_ID' },
+          { message: RAW, errorCode: 'INVALID_SESSION_ID' },
+        ],
+      }),
+    ],
   ])('holds for the refusal as the org gave it: %s', (_case, err) => {
     expect(isRefusalAlone(err)).toBe(true);
   });
@@ -83,6 +101,17 @@ describe('isRefusalAlone', () => {
     ['what a run did', new Error(`INVALID_SESSION_ID: ${RAW} — 12 masked before it stopped`)],
     ['what a load left', new Error(`INVALID_SESSION_ID: ${RAW}\nThe load failed after it wrote`)],
     ['what was being read', new Error(`Account could not be described: ${RAW}`)],
+    [
+      'another refusal of the same answer',
+      Object.assign(new Error('Multiple errors returned.'), {
+        name: 'MULTIPLE_API_ERRORS',
+        errorCode: 'MULTIPLE_API_ERRORS',
+        data: [
+          { message: RAW, errorCode: 'INVALID_SESSION_ID' },
+          { message: 'No such column', errorCode: 'INVALID_FIELD' },
+        ],
+      }),
+    ],
     ['nothing of a session', new Error('No such column')],
     ['nothing at all', undefined],
   ])('does not for an error that says %s', (_case, err) => {

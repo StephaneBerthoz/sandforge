@@ -12705,10 +12705,12 @@
     },
     "orgAuthExpired": {
       "explanation": "La sesión con esta org ha caducado.",
+      "named": "La sesión con {{org}} ha caducado.",
       "action": "Vuelva a conectarla en la página Organizaciones (Intentar reconectar, en su tarjeta)."
     },
     "scratchOrgExpired": {
       "explanation": "Esta scratch org superó su fecha de caducidad: Salesforce elimina una scratch org cuando caduca, y ninguna reconexión la recupera.",
+      "named": "La scratch org {{org}} caducó el {{why}}: Salesforce elimina una scratch org cuando caduca, y ninguna reconexión la recupera.",
       "action": "Cree una nueva scratch org, impórtela en la página Organizaciones y desconecte la que caducó."
     },
     "orgTemporarilyUnreachable": {

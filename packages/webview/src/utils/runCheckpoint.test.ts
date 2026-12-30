@@ -166,6 +166,8 @@ const CONNECTIONS: ReadonlyArray<readonly [string, ConnectionFacts]> = [
   ['ORG_UNAVAILABLE', { org: 'UAT', status: 503 }],
   ['ORG_ADDRESS_EMPTY', { org: 'UAT', status: 420 }],
   ['ORG_ANSWERED_PAGE', { org: 'UAT', status: 403 }],
+  ['ORG_AUTH_EXPIRED', { org: 'UAT' }],
+  ['SCRATCH_ORG_EXPIRED', { org: 'UAT', why: '2026-01-31' }],
 ];
 
 describe('panelRefusalWords, of a connection that failed', () => {
@@ -207,6 +209,17 @@ describe('panelRefusalWords, of a connection that failed', () => {
       expect(new Set(said).size).toBe(CONNECTIONS.length);
     },
   );
+
+  it('says in French the day a scratch org expired on, as a reader writes it', () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    expect(
+      panelRefusalWords(
+        'SCRATCH_ORG_EXPIRED',
+        { connection: { org: 'SF-SCRATCH', why: '2026-01-31' } },
+        inLanguage('fr'),
+      ),
+    ).toMatch(/^La scratch org SF-SCRATCH a expiré le .*2026 : Salesforce supprime/);
+  });
 
   it('says the failure without the org where the host did not name it, whatever came in its place', () => {
     const unnamed = `${i18n.t('errors.orgNotReached.explanation')} ${i18n.t('errors.orgNotReached.action')}`;

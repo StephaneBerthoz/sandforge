@@ -51,6 +51,19 @@ describe('useReconnectOffers', () => {
     expect(offered()).toEqual(['uat']);
   });
 
+  it('offers it for a copy of records, whose failure is the end of its operation alone', () => {
+    renderHook(() => useReconnectOffers());
+
+    posted('operation:failed', undefined, { ...ended, operationId: 'asked-by-another-panel' });
+    expect(offered()).toEqual([]);
+    posted('operation:failed', undefined, {
+      ...ended,
+      code: 'CLONE_FAILED',
+      operationId: sendBridgeMessage('seed:clone:execute'),
+    });
+    expect(offered()).toEqual(['uat']);
+  });
+
   it('offers nothing for the request of another panel, nor for an answer that is no error', () => {
     renderHook(() => useReconnectOffers());
 

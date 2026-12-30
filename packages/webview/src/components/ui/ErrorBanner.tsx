@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { bannerHintOf, type ErrorHintModule } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
+import { hintNotSaid } from '../../utils/connectionWords';
 import type { RunReportFacts } from '../../utils/issueUrl';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { ErrorExplanation } from './ErrorExplanation';
@@ -67,6 +68,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
     () => (code === undefined ? null : bannerHintOf(message, code, module)),
     [message, code, module],
   );
+  const shownHint = hintNotSaid(hint, message, t);
 
   /* What the report may say of the error: the code the host sent, and the one
      the catalogue read in the message. The message itself stays out. */
@@ -149,7 +151,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
           </button>
         </div>
       </div>
-      {hint && <ErrorExplanation hint={hint} className="text-xs" />}
+      {shownHint && <ErrorExplanation hint={shownHint} className="text-xs" />}
       {reported && <ReportRunLink facts={reported} testId={`${testId}-report`} />}
     </div>
   );
