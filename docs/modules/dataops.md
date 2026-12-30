@@ -1563,7 +1563,10 @@ under `--json`). The line that masks them follows.
   it is held to a filter, as it ends otherwise; the counts of the preview serve
   the run that follows it within the hour. A record two lookups reach may be
   counted twice: the number is then the greater of the two, said "at least".
-  A count the org refuses is named with its code. A run held to a number of
+  A count the org refuses is named with its code, beside the number of those it
+  did count: an object of which none was found is then said "not counted
+  whole". The ways above are given for records known to be there alone, and the
+  emails of an org that has none are not named. A run held to a number of
   requests makes them with what it leaves of them, and says when it does not
 
 ### Masking in slices
@@ -2195,8 +2198,8 @@ those values. It writes nothing.
   and in which field, never the value. An email's people are read from its
   relations (`RelationAddress`) as well. Words that may be a name are listed to
   read again there too. What it did not read to the end -- past the bound of
-  requests, or an object the org refuses to show -- is named, with the code. It
-  is under `tied` in `--json` and in the attestation, and changes neither the
+  requests, or an object the org refuses to show -- is named, with the code,
+  but for the emails of an org that has none. It is under `tied` in `--json` and in the attestation, and changes neither the
   verdict nor the exit code: these say whether the masking did what it was
   asked, and it was not asked for those records. The sentence of the verdict
   says both: no value left in the records masked, then what the others hold.

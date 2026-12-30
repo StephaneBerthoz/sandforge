@@ -8,6 +8,7 @@ import type { AutomaticMaskingPlan, MaskingTiedObject } from '@sandforge/shared'
 import { TIED_PAST_BOUND } from '@sandforge/shared';
 
 import { emailsWay, type SaidWhere } from './neverChangedWords.js';
+import { isThere } from './tiedWords.js';
 
 /** What masks one of them, for whoever reads it: one object a run, on the command line alone. */
 const oneByOne = (alias = '<alias>'): string =>
@@ -29,7 +30,7 @@ export function otherObjectsWords(
   { tied = [], ...where }: SaidBeside,
 ): string[] {
   if (plan === undefined) return [];
-  const saidBeside = new Set(tied.map((one) => one.objectApiName.toLowerCase()));
+  const saidBeside = new Set(tied.filter(isThere).map((one) => one.objectApiName.toLowerCase()));
   const others = (plan.otherObjects ?? []).filter(
     (one) => !saidBeside.has(one.objectApiName.toLowerCase()),
   );

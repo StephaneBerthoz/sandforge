@@ -49,6 +49,27 @@ describe('TiedRecords', () => {
     const said = screen.getByTestId('tied').textContent;
     expect(said).toContain('Task not counted (the bound of requests came first)');
     expect(said).toContain('Case not counted (INVALID_TYPE)');
+    // None is known to be there: no way to mask or delete them is given.
+    expect(said).toContain('may hold a name or an address of the people masked');
+    expect(said).not.toContain('Recognized personal fields');
+  });
+
+  it('says a count made in part with its code, never at least none, and no way out for none found', () => {
+    const emails = { objectApiName: 'EmailMessage', atLeast: true, neverChanged: true } as const;
+    const { rerender } = render(
+      <TiedRecords testId="tied" tied={[{ ...emails, records: 0, unread: 'QUERY_TIMEOUT' }]} />,
+    );
+    const none = screen.getByTestId('tied').textContent;
+    expect(none).toContain('EmailMessage not counted whole (QUERY_TIMEOUT)');
+    expect(none).not.toContain('at least');
+    expect(none).not.toContain('Salesforce lets no one change');
+
+    rerender(
+      <TiedRecords testId="tied" tied={[{ ...emails, records: 5, unread: 'QUERY_TIMEOUT' }]} />,
+    );
+    const some = screen.getByTestId('tied').textContent;
+    expect(some).toContain('at least 5 EmailMessage (not counted whole: QUERY_TIMEOUT)');
+    expect(some).toContain('Salesforce lets no one change an email sent or received');
   });
 
   it('says nothing when no record is tied', () => {

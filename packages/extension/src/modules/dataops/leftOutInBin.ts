@@ -40,8 +40,8 @@ export interface RecordsOf {
   ids: string[];
 }
 
-/** An org's answer of an object it does not have. */
-const NO_SUCH_OBJECT: ReadonlySet<unknown> = new Set(['NOT_FOUND', 'INVALID_TYPE']);
+/** An org's answer of an object it does not have, or that the user may not see. */
+export const NO_SUCH_OBJECT: ReadonlySet<unknown> = new Set(['NOT_FOUND', 'INVALID_TYPE']);
 
 const keyOf = (id: string): string => id.slice(0, 15);
 

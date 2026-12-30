@@ -37,18 +37,37 @@ function whyUnread(code: string): string {
 /** Of each object tied, how many records: `12 Task, at least 40 EmailMessage, Case not counted (…)`. */
 export function tiedCounts(tied: readonly MaskingTiedObject[]): string {
   return tied
-    .map(({ objectApiName, records, atLeast, unread }) =>
-      records === null
-        ? `${objectApiName} not counted (${whyUnread(unread ?? 'READ_REFUSED')})`
-        : `${atLeast ? 'at least ' : ''}${records} ${objectApiName}`,
-    )
+    .map(({ objectApiName, records, atLeast, unread }) => {
+      const why = whyUnread(unread ?? 'READ_REFUSED');
+      if (records === null) return `${objectApiName} not counted (${why})`;
+      // None found of those it counted, and others it did not count.
+      if (records === 0) return `${objectApiName} not counted whole (${why})`;
+      return (
+        `${atLeast ? 'at least ' : ''}${records} ${objectApiName}` +
+        (unread !== undefined ? ` (not counted whole: ${why})` : '')
+      );
+    })
     .join(', ');
+}
+
+/** Whether records of it are known to be there, and not only not counted. */
+export function isThere({ records }: Pick<MaskingTiedObject, 'records'>): boolean {
+  return records !== null && records > 0;
+}
+
+/** What is said of them all, before what masks them or takes them away. */
+function tiedSaid(tied: readonly MaskingTiedObject[]): string {
+  return tied.some(isThere)
+    ? 'records of other objects tied to these, which keep what they hold, a name or an address ' +
+        `of the people masked among it: ${tiedCounts(tied)}`
+    : 'records of other objects tied to these may hold a name or an address of the people ' +
+        `masked, and keep it: ${tiedCounts(tied)}`;
 }
 
 /**
  * What takes away what those records hold: a masking of every object at once,
  * which finds in their texts the names of the people it masks; and, for the
- * emails, what is left to do.
+ * emails, what is left to do. Of the ones known to be there alone.
  *
  * @param after - Of a run that ended: the people it masked have another name
  *   by now, and no other run finds the first one in a text.
@@ -57,7 +76,8 @@ export function tiedWays(
   tied: readonly MaskingTiedObject[],
   { after, ...where }: SaidWhere & { after: boolean },
 ): string[] {
-  const maskable = tied.filter((one) => !one.neverChanged).map((one) => one.objectApiName);
+  const there = tied.filter(isThere);
+  const maskable = there.filter((one) => !one.neverChanged).map((one) => one.objectApiName);
   const ways: string[] = [];
   if (maskable.length > 0) {
     const together = where.onPage
@@ -72,7 +92,7 @@ export function tiedWays(
           : ''),
     );
   }
-  if (tied.some((one) => one.neverChanged)) ways.push(emailsWay(where));
+  if (there.some((one) => one.neverChanged)) ways.push(emailsWay(where));
   return ways;
 }
 
@@ -86,11 +106,7 @@ export function tiedSentence(
 ): string {
   if (tied === undefined || tied.length === 0) return '';
   const ways = tiedWays(tied, { ...where, after });
-  return (
-    ` Not masked: records of other objects tied to these, which keep what they hold, a name or ` +
-    `an address of the people masked among it: ${tiedCounts(tied)}.` +
-    ways.map((way) => ` ${way}.`).join('')
-  );
+  return ` Not masked: ${tiedSaid(tied)}.${ways.map((way) => ` ${way}.`).join('')}`;
 }
 
 /** What a dry run says of them, a line each; none when none is tied. */
@@ -100,8 +116,7 @@ export function tiedLines(
 ): string[] {
   if (tied === undefined || tied.length === 0) return [];
   return [
-    `  not masked: records of other objects tied to these, which keep what they hold, a name or ` +
-      `an address of the people masked among it: ${tiedCounts(tied)}`,
+    `  not masked: ${tiedSaid(tied)}`,
     ...tiedWays(tied, { onPage: false, alias, after: false }).map((way) => `    ${way}`),
   ];
 }

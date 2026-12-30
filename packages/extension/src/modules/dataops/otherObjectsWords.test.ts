@@ -52,6 +52,16 @@ describe('otherObjectsWords', () => {
     );
   });
 
+  it('says still the emails that beside it were not counted', () => {
+    const notCounted = { objectApiName: 'EmailMessage', records: null, unread: 'QUERY_TIMEOUT' };
+    const words = otherObjectsWords(
+      { ...PLAN, otherObjects: [EMAILS] },
+      { onPage: false, tied: [notCounted] },
+    ).join(' ');
+    expect(words).toContain('EmailMessage (2140)');
+    expect(words).toContain('--objects EmailMessage --dry-run');
+  });
+
   it('says those it did not look for, and why', () => {
     expect(
       otherObjectsWords({ ...PLAN, otherObjectsUnread: 'MAX_REQUESTS' }, { onPage: false }),

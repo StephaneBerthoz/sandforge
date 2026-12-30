@@ -39,6 +39,9 @@ const Ways: React.FC<{
   );
 };
 
+/** Whether records of it are known to be there, and not only not counted. */
+const isThere = ({ records }: MaskingTiedObject): boolean => records !== null && records > 0;
+
 /** Props of {@link TiedRecords}. */
 export interface TiedRecordsProps {
   tied: readonly MaskingTiedObject[] | undefined;
@@ -57,21 +60,21 @@ export const TiedRecords: React.FC<TiedRecordsProps> = ({ tied, after = false, t
   const { t } = useTranslation();
   const whyUnread = useWhyUnread();
   if (tied === undefined || tied.length === 0) return null;
-  const counts = tied.map(({ objectApiName, records, atLeast, unread }) =>
-    records === null
-      ? t('dataops.tied.notCounted', {
-          object: objectApiName,
-          why: whyUnread(unread ?? 'READ_REFUSED'),
-        })
-      : t(atLeast ? 'dataops.tied.atLeast' : 'dataops.tied.counted', {
-          formatted: formatNumber(records),
-          object: objectApiName,
-        }),
-  );
+  const counts = tied.map(({ objectApiName: object, records, atLeast, unread }) => {
+    const why = whyUnread(unread ?? 'READ_REFUSED');
+    if (records === null) return t('dataops.tied.notCounted', { object, why });
+    // None found of those counted, and others that were not.
+    if (records === 0) return t('dataops.tied.notCountedWhole', { object, why });
+    const formatted = formatNumber(records);
+    if (unread !== undefined) return t('dataops.tied.countedInPart', { formatted, object, why });
+    return t(atLeast ? 'dataops.tied.atLeast' : 'dataops.tied.counted', { formatted, object });
+  });
   return (
     <p className="text-xs text-status-warning" data-testid={testId}>
-      {t('dataops.tied.notMasked', { counts: counts.join(', ') })}
-      <Ways objects={tied} after={after} />
+      {t(tied.some(isThere) ? 'dataops.tied.notMasked' : 'dataops.tied.mayHold', {
+        counts: counts.join(', '),
+      })}
+      <Ways objects={tied.filter(isThere)} after={after} />
     </p>
   );
 };

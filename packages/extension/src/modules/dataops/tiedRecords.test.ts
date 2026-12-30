@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { countTied, tiedBeside, tiedStatements, type TiedQuery } from './tiedRecords.js';
+import { tiedSentence } from './tiedWords.js';
 
 const codeOf = (err: unknown): string => (err as { errorCode?: string }).errorCode ?? 'REFUSED';
 
@@ -139,6 +140,73 @@ describe('countTied', () => {
       { objectApiName: 'Task', records: null, unread: 'MAX_REQUESTS' },
       { objectApiName: 'Case', records: null, unread: 'INVALID_TYPE' },
     ]);
+  });
+
+  describe('of the emails, where the org would not count one of their two objects', () => {
+    const refusedAs = (errorCode: string): Error => Object.assign(new Error('no'), { errorCode });
+    /** Contacts whose describe lists lookups at them of these objects. */
+    const listing = (...children: string[]) => [
+      {
+        objectApiName: 'Contact',
+        described: {
+          childRelationships: ['Task', 'Case', ...children].map((childSObject) => ({
+            childSObject,
+            field: 'WhoId',
+          })),
+        },
+      },
+    ];
+
+    it('leaves out the ones the org does not have, which the describe of the contacts lists none of', async () => {
+      const refused = refusedAs('INVALID_TYPE');
+      const none = orgOf({ EmailMessage: refused, EmailMessageRelation: refused });
+      expect(await countTied(none.query, listing(), codeOf)).toEqual([]);
+
+      const noRelation = orgOf({ EmailMessage: 3, EmailMessageRelation: refused });
+      expect(await countTied(noRelation.query, listing('EmailMessage'), codeOf)).toEqual([
+        { objectApiName: 'EmailMessage', records: 3, neverChanged: true },
+      ]);
+      const empty = orgOf({ EmailMessageRelation: refused });
+      expect(await countTied(empty.query, listing('EmailMessage'), codeOf)).toEqual([]);
+    });
+
+    it('says it of one the org has and the user may not read, and where no describe tells', async () => {
+      const unread = [
+        {
+          objectApiName: 'EmailMessage',
+          records: null,
+          unread: 'INVALID_TYPE',
+          neverChanged: true,
+        },
+      ];
+      const refused = refusedAs('INVALID_TYPE');
+      const org = orgOf({ EmailMessage: refused, EmailMessageRelation: refused });
+      const both = listing('EmailMessage', 'EmailMessageRelation');
+      expect(await countTied(org.query, both, codeOf)).toEqual(unread);
+      expect(await countTied(org.query, contacts, codeOf)).toEqual(unread);
+    });
+
+    it('says it of any other refusal, and of a task or a case, which every org has', async () => {
+      const slow = refusedAs('QUERY_TIMEOUT');
+      const org = orgOf({
+        EmailMessage: slow,
+        EmailMessageRelation: slow,
+        Case: refusedAs('INVALID_TYPE'),
+      });
+      const [cases, emails] = await countTied(org.query, listing(), codeOf);
+      expect(cases).toEqual({ objectApiName: 'Case', records: null, unread: 'INVALID_TYPE' });
+      expect(emails).toMatchObject({ records: null, unread: 'QUERY_TIMEOUT' });
+    });
+
+    it('never says at least none, nor how to delete emails it found none of', async () => {
+      const org = orgOf({ EmailMessageRelation: refusedAs('QUERY_TIMEOUT') });
+      const said = tiedSentence(await countTied(org.query, contacts, codeOf), { onPage: false });
+
+      expect(said).toBe(
+        ' Not masked: records of other objects tied to these may hold a name or an address of ' +
+          'the people masked, and keep it: EmailMessage not counted whole (QUERY_TIMEOUT).',
+      );
+    });
   });
 
   it('says what it did count of emails whose relations the org would not count', async () => {

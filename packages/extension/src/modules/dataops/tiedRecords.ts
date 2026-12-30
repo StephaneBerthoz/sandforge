@@ -20,6 +20,7 @@ import { TIED_PAST_BOUND } from '@sandforge/shared';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { askedWithArchived } from './archivedActivities.js';
+import { NO_SUCH_OBJECT } from './leftOutInBin.js';
 import { isNeverChanged } from './neverChanged.js';
 import { PERSON_ACCOUNT_FLAG } from './personAccountMasking.js';
 
@@ -65,6 +66,34 @@ function childrenOf(described: unknown): Set<string> | undefined {
 /** Whether a masked object's describe lists a lookup at it; `otherwise` when it lists none at all. */
 export function pointedAtBy(masked: MaskedObject, lookup: string, otherwise: boolean): boolean {
   return childrenOf(masked.described)?.has(lookup.toLowerCase()) ?? otherwise;
+}
+
+/** The objects of the emails: an org may have neither, where every one has tasks, events and cases. */
+const OF_EMAILS: ReadonlySet<string> = new Set(['emailmessage', 'emailmessagerelation']);
+
+/**
+ * Whether the org has no such object, by the code it refused a read of one
+ * with. It answers the same of one the user may not read; the describes of the
+ * people, the accounts and the cases masked tell the two apart: they list a
+ * lookup at them of each object of the emails the org has.
+ */
+export function isAbsent(
+  objectApiName: string,
+  code: string,
+  masked: readonly MaskedObject[],
+): boolean {
+  const name = objectApiName.toLowerCase();
+  if (!OF_EMAILS.has(name) || !NO_SUCH_OBJECT.has(code)) return false;
+  const listed = masked
+    .filter((m) => [PEOPLE, ABOUT].some((some) => some.has(m.objectApiName.toLowerCase())))
+    .map(({ described }) => childrenOf(described));
+  return (
+    listed.length > 0 &&
+    listed.every(
+      (children) =>
+        children !== undefined && ![...children].some((one) => one.startsWith(`${name}.`)),
+    )
+  );
 }
 
 const named =
@@ -240,7 +269,11 @@ export async function countTied(
           try {
             return { records: figureOf(soql, await ask(soql)) };
           } catch (err: unknown) {
-            return { unread: err instanceof RequestBoundError ? TIED_PAST_BOUND : codeOf(err) };
+            if (err instanceof RequestBoundError) return { unread: TIED_PAST_BOUND };
+            const unread = codeOf(err);
+            const from = / FROM (\w+) /.exec(soql)?.[1] ?? objectApiName;
+            // An org without emails holds none: there is nothing it did not count.
+            return isAbsent(from, unread, masked) ? { records: 0 } : { unread };
           }
         }),
       );

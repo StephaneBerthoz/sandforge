@@ -55,12 +55,44 @@ describe('the words of tied records', () => {
     );
   });
 
+  it('say a count made in part with its code, and never at least none', () => {
+    const emails = { objectApiName: 'EmailMessage', atLeast: true, neverChanged: true } as const;
+    expect(tiedCounts([{ ...emails, records: 5, unread: 'QUERY_TIMEOUT' }])).toBe(
+      'at least 5 EmailMessage (not counted whole: QUERY_TIMEOUT)',
+    );
+    expect(tiedCounts([{ ...emails, records: 0, unread: 'MAX_REQUESTS' }])).toBe(
+      'EmailMessage not counted whole (the bound of requests came first)',
+    );
+  });
+
+  it('give a way out for the records known to be there alone', () => {
+    const unread = { records: null, unread: 'MAX_REQUESTS' } as const;
+    const notCounted: MaskingTiedObject[] = [
+      { objectApiName: 'Task', ...unread },
+      { objectApiName: 'EmailMessage', ...unread, neverChanged: true },
+    ];
+    for (const said of [
+      tiedSentence(notCounted, { onPage: false }),
+      tiedLines(notCounted).join('\n'),
+    ]) {
+      expect(said).toContain('may hold a name or an address of the people masked');
+      expect(said).toContain('Task not counted (the bound of requests came first)');
+      expect(said).not.toMatch(/sandforge |anonymize|delete/);
+    }
+    const some = tiedSentence([...notCounted, { objectApiName: 'Case', records: 2 }], {
+      onPage: false,
+    });
+    expect(some).toContain('which keep what they hold');
+    expect(some).toContain('Case is masked in one run');
+    expect(some).not.toContain('sandforge empty');
+  });
+
   it('say before a run what stays, the line that masks it, and the emails apart', () => {
     const lines = tiedLines(TIED);
     expect(lines[0]).toContain('which keep what they hold');
     expect(lines[0]).toContain('12 Task');
     expect(lines[1]).toContain('--anonymize-everything, with no --object');
-    expect(lines[1]).toContain('Task and Case are masked in one run with the people they name');
+    expect(lines[1]).toContain('Task is masked in one run with the people they name');
     expect(lines[2]).toContain('sandforge empty --target <alias> --objects EmailMessage --dry-run');
     expect(tiedLines([])).toEqual([]);
     expect(tiedLines(undefined)).toEqual([]);

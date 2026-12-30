@@ -26,6 +26,7 @@ import {
   TIED_OBJECTS,
   TIES,
   emailsAreWith,
+  isAbsent,
   pointedAtBy,
   tiedBeside,
   type MaskedObject,
@@ -233,6 +234,7 @@ export async function readTied(look: TiedLook): Promise<MaskingTiedVerified[]> {
     } catch (err: unknown) {
       const bound = err instanceof Ended || err instanceof RequestBoundError;
       tally.unread = bound ? TIED_PAST_BOUND : codeOf(err);
+      if (isAbsent(objectApiName, tally.unread, look.masked)) tallies.delete(objectApiName);
     }
   };
 

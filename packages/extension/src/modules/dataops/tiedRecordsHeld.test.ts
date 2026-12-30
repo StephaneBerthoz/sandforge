@@ -243,6 +243,36 @@ describe('readTied', () => {
     });
   });
 
+  it('says nothing of the emails of an org that has none, which the describe of the contacts lists none of', async () => {
+    const org = orgOf({}).look(masked);
+    const noEmails: TiedLook['describe'] = (name) =>
+      name.startsWith('Email')
+        ? Promise.reject(Object.assign(new Error('none'), { errorCode: 'NOT_FOUND' }))
+        : org.describe(name);
+    const with_ = (...children: string[]): TiedLook => ({
+      ...org,
+      describe: noEmails,
+      masked: [
+        {
+          ...masked[0]!,
+          described: {
+            childRelationships: ['Task', ...children].map((childSObject) => ({
+              childSObject,
+              field: 'WhoId',
+            })),
+          },
+        },
+      ],
+    });
+
+    expect(await readTied(with_())).toEqual([]);
+    // One the org has and the user may not read is said.
+    expect(await readTied(with_('EmailMessage', 'EmailMessageRelation'))).toMatchObject([
+      { objectApiName: 'EmailMessageRelation', unread: 'NOT_FOUND' },
+      { objectApiName: 'EmailMessage', unread: 'NOT_FOUND' },
+    ]);
+  });
+
   it('says apart the words that may be a name, on a text that holds none', async () => {
     const org = orgOf({
       Task: [{ Id: '00T1', WhoId: CONTACT, Description: 'please mark stone as delivered' }],
