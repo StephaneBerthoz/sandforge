@@ -3,8 +3,9 @@ import type { ForgeGraph } from '@sandforge/shared';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 import type { ExecutionObjectError, FieldInfo } from '../ForgeExecutor.js';
 import type { ChildRelationship } from '../GraphDiscoveryService.js';
+import { RecordScopeCache } from '../RecordScopeCache.js';
 import type { RowsRead } from './LeftOutOfScope.js';
-import { sayWhatIsPastTheGraph } from './PastTheGraph.js';
+import { RowsNoStatusNeeds, noteReadUnder, sayWhatIsPastTheGraph } from './PastTheGraph.js';
 
 const warn = vi.hoisted(() => vi.fn());
 vi.mock('../../../logger.js', () => ({
@@ -55,25 +56,60 @@ interface Over {
   excluded?: string[];
   scoped?: boolean;
   count?: (soql: string) => Promise<number>;
+  /** The edges of the graph, parent first. */
+  edges?: [string, string][];
+  /** The parents a read of an object looked under, and the ids of theirs in scope by then. */
+  readUnder?: Record<string, Record<string, string[]>>;
+  /** The lookups of an object of the graph, each with what it points at. */
+  lookups?: Record<string, Record<string, string>>;
+  filters?: Record<string, string>;
+  notCreatable?: string[];
 }
 
-async function said({ read, source = {}, fields = {}, ...over }: Over) {
+async function said({ read, source = {}, fields = {}, lookups = {}, ...over }: Over) {
   const errors: ExecutionObjectError[] = [];
   const asked: string[] = [];
   const run = {
-    config: { excludedObjects: new Set(over.excluded) },
+    config: {
+      excludedObjects: new Set(over.excluded),
+      referenceDataObjects: new Set(),
+      objectSoqlFilters: over.filters,
+    },
     sourceOrgId: 'src',
     graph: {
-      nodes: Object.keys(read).map((objectApiName, level) => ({ objectApiName, level })),
+      nodes: Object.keys(read).map((objectApiName, level) => ({
+        objectApiName,
+        level,
+        included: true,
+      })),
+      edges: (over.edges ?? []).map(([sourceObject, targetObject]) => ({
+        sourceObject,
+        targetObject,
+      })),
       ...(over.truncated ? { truncated: true } : {}),
     } as ForgeGraph,
     preread: new Map(
-      Object.entries(read).map(([object, records]) => [object, { fieldInfos: [], records }]),
+      Object.entries(read).map(([object, records]) => [
+        object,
+        {
+          fieldInfos: Object.entries(lookups[object] ?? {}).map(([name, parent]) => ({
+            name,
+            isReference: true,
+            referenceTo: [parent],
+          })),
+          records,
+        },
+      ]),
     ),
     failedObjects: new Set(),
-    scopeCache: over.scoped === false ? null : {},
+    notCreatable: new Set(over.notCreatable),
+    scopeCache: over.scoped === false ? null : new RecordScopeCache(),
     errors,
   } as unknown as RowsRead;
+  for (const [object, parents] of Object.entries(over.readUnder ?? {})) {
+    for (const [parent, ids] of Object.entries(parents)) run.scopeCache?.add(parent, ids);
+    noteReadUnder(run, object);
+  }
   await sayWhatIsPastTheGraph(run, {
     childrenOf: async (_org, object) => {
       if (!(object in CHILDREN)) throw new Error('not described');
@@ -127,7 +163,7 @@ describe('what goes with the records of a clone and its graph stopped before', (
     );
   });
 
-  it('is not said of an object of the graph, nor of one the user left out', async () => {
+  it('is not said of an object read under them, nor of one the user left out', async () => {
     const source = {
       OpportunityLineItem: [{ Id: '1', OpportunityId: '006A' }],
       OpportunityContactRole: [{ Id: '1', OpportunityId: '006A' }],
@@ -135,6 +171,8 @@ describe('what goes with the records of a clone and its graph stopped before', (
 
     const { errors, asked } = await said({
       read: { Opportunity: opportunities, OpportunityLineItem: [] },
+      edges: [['Opportunity', 'OpportunityLineItem']],
+      readUnder: { OpportunityLineItem: { Opportunity: ['006A', '006B'] } },
       source,
       excluded: ['OpportunityContactRole'],
     });
@@ -232,5 +270,145 @@ describe('what goes with the records of a clone and its graph stopped before', (
     expect((await said({ read: { Case: [] } })).asked).toEqual([]);
     expect((await said({ read: { Case: [{ Id: '500A' }] }, scoped: false })).asked).toEqual([]);
     expect((await said({ read: { Lead: [{ Id: '00QA' }] } })).errors).toEqual([]);
+  });
+});
+
+describe('what goes with the records of a clone, of an object its graph holds', () => {
+  const LINES = {
+    OpportunityLineItem: ['A', 'B', 'B', 'Z'].map((deal, i) => ({
+      Id: String(i),
+      OpportunityId: `006${deal}`,
+      Description: `line ${i}`,
+    })),
+  };
+  /** Two opportunities, and their lines read under the first of them alone. */
+  const underOne: Over = {
+    read: { Opportunity: opportunities, OpportunityLineItem: [{ Id: '0', OpportunityId: '006A' }] },
+    edges: [['Opportunity', 'OpportunityLineItem']],
+    readUnder: { OpportunityLineItem: { Opportunity: ['006A'] } },
+    lookups: { OpportunityLineItem: { OpportunityId: 'Opportunity' } },
+    source: LINES,
+  };
+
+  it('is counted for the records it was not read under, and for them alone', async () => {
+    const { words, errors } = await said(underOne);
+
+    expect(words).toEqual([
+      '2 OpportunityLineItem records of the Opportunity records cloned were left out: the clone ' +
+        'did not go down to OpportunityLineItem from the Opportunity records they go with. A ' +
+        'clone that starts from those Opportunity records brings them.',
+    ]);
+    expect(errors[0].samples[0].recordSummary).toBe(
+      'OpportunityLineItem: 2 left out, not read under Opportunity',
+    );
+  });
+
+  it('is counted within the filter the user put on it, and less the rows the run holds', async () => {
+    expect(
+      (await said({ ...underOne, filters: { OpportunityLineItem: "Description = 'line 2'" } }))
+        .words,
+    )
+      // The second row of the second opportunity.
+      .toEqual([expect.stringMatching(/^1 OpportunityLineItem record of/)]);
+    const held = [
+      { Id: '0', OpportunityId: '006A' },
+      { Id: '1', OpportunityId: '006B' },
+    ];
+    const { words } = await said({
+      ...underOne,
+      read: { Opportunity: opportunities, OpportunityLineItem: held },
+    });
+    expect(words).toEqual([expect.stringMatching(/^1 OpportunityLineItem record of/)]);
+  });
+
+  it('leaves out the rows another of its lookups was read by', async () => {
+    const { words, asked } = await said({
+      read: {
+        Contact: [{ Id: '003A' }],
+        Opportunity: opportunities,
+        OpportunityContactRole: [{ Id: '1', ContactId: '003A', OpportunityId: '006A' }],
+      },
+      edges: [['Contact', 'OpportunityContactRole']],
+      readUnder: { OpportunityContactRole: { Contact: ['003A'] } },
+      lookups: { OpportunityContactRole: { ContactId: 'Contact', OpportunityId: 'Opportunity' } },
+      source: {
+        OpportunityContactRole: [
+          { Id: '1', ContactId: '003A', OpportunityId: '006A' },
+          { Id: '2', ContactId: '003B', OpportunityId: '006A' },
+          { Id: '3', ContactId: '003C', OpportunityId: '006B' },
+          { Id: '4', ContactId: '003C', OpportunityId: '006Z' },
+        ],
+      },
+    });
+
+    expect(words).toContainEqual(expect.stringMatching(/^2 OpportunityContactRole records of/));
+    expect(asked.filter((soql) => soql.includes('OpportunityContactRole'))).toHaveLength(2);
+  });
+
+  it('is not said where the target takes none of its rows', async () => {
+    const { errors } = await said({ ...underOne, notCreatable: ['OpportunityLineItem'] });
+
+    expect(errors).toEqual([]);
+  });
+
+  it('says it could not count them, and that any there is was left out', async () => {
+    const { words } = await said({
+      ...underOne,
+      excluded: ['OpportunityContactRole', 'OpportunityTeamMember', 'Milestone__c'],
+      count: async () => {
+        throw new Error('timed out');
+      },
+    });
+
+    expect(words).toEqual([
+      'The OpportunityLineItem records of the Opportunity records cloned could not be counted: ' +
+        'any the clone did not read was left out, as it did not go down to OpportunityLineItem ' +
+        'from each of them. A clone that starts from those Opportunity records brings them.',
+    ]);
+  });
+});
+
+describe('the rows of an object added for a status, of the records that need none', () => {
+  const graph = {
+    nodes: [
+      { objectApiName: 'Order', level: 1 },
+      { objectApiName: 'OrderItem', level: 2 },
+    ],
+  } as ForgeGraph;
+  const added = new Map([['OrderItem', { parent: 'Order' }]]);
+
+  it('are said with their number, a row read twice counted once', () => {
+    const rows = new RowsNoStatusNeeds();
+    for (const id of ['802A', '802B', '802A']) rows.add('OrderItem', id, false);
+
+    const [note] = rows.notes(added, graph);
+
+    expect(note).toMatchObject({ objectApiName: 'OrderItem', stage: 'scope', failedCount: 0 });
+    expect(note.samples[0].recordSummary).toBe('OrderItem: 2 left out, past the graph');
+    expect(note.samples[0].messages).toEqual([
+      '2 OrderItem records of the Order records cloned were left out: the graph of this clone ' +
+        'stops before OrderItem, and the clone added only those of the Order records past Draft, ' +
+        'which need them to get their status back. A clone 2 levels deep brings them.',
+    ]);
+  });
+
+  it('are counted page by page of whole tables, and named with the cap that stopped the graph', () => {
+    const rows = new RowsNoStatusNeeds();
+    rows.add('OrderItem', '802A', true);
+
+    expect(
+      rows
+        .notes(added, { ...graph, truncated: true })
+        .flatMap(({ samples }) => samples[0].messages),
+    ).toEqual([
+      '1 OrderItem record of the Order records cloned was left out: the graph of this clone stops ' +
+        'before OrderItem, and the clone added only those of the Order records past Draft, which ' +
+        'need them to get their status back. A clone 2 levels deep, with a higher cap on its ' +
+        'objects, brings it.',
+    ]);
+  });
+
+  it('are nothing where none was left', () => {
+    expect(new RowsNoStatusNeeds().notes(added, graph)).toEqual([]);
   });
 });

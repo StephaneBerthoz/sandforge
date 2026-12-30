@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ScopedSoqlBuilder, leftOutCounts, leftOutStatements } from './ScopedSoqlBuilder.js';
+import {
+  ScopedSoqlBuilder,
+  countsUnderAlone,
+  leftOutCounts,
+  leftOutStatements,
+} from './ScopedSoqlBuilder.js';
 import type { LeftOutRows, ScopableField } from './ScopedSoqlBuilder.js';
 import { RecordScopeCache } from './RecordScopeCache.js';
 import type { ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
@@ -1705,5 +1710,81 @@ describe('the roots a query chose', () => {
       rootRecordId: ROOT_ID,
     });
     expect(result.statements).toEqual([`SELECT Id FROM Case WHERE Id = '${ROOT_ID}'`]);
+  });
+});
+
+describe('the rows under some records that no other lookup holds', () => {
+  const ROLES: FakeRow[] = [
+    { Id: '1', ContactId: '003A', OpportunityId: '006A', Role: 'Buyer' },
+    { Id: '2', ContactId: '003B', OpportunityId: '006A', Role: 'Buyer' },
+    { Id: '3', ContactId: '003B', OpportunityId: '006B', Role: 'User' },
+    { Id: '4', ContactId: null, OpportunityId: '006B', Role: 'User' },
+    { Id: '5', ContactId: '003B', OpportunityId: '006Z', Role: 'User' },
+  ];
+  const under = [{ field: 'OpportunityId', ids: new Set(['006A', '006B']) }];
+  const beside = [{ field: 'ContactId', ids: new Set(['003A']) }];
+  const counted = ({ parts }: ReturnType<typeof countsUnderAlone>, rows = ROLES): number => {
+    const sum = (statements: string[]) =>
+      statements.reduce(
+        (n, soql) => n + selectRows({ OpportunityContactRole: rows }, soql).length,
+        0,
+      );
+    return parts.reduce((n, { plus, minus }) => n + sum(plus) - sum(minus), 0);
+  };
+
+  it('are all of them less those the other lookup holds, a lookup left empty among them', () => {
+    const counts = countsUnderAlone('OpportunityContactRole', under, beside);
+
+    expect(counts.disjoint).toBe(true);
+    expect(counted(counts)).toBe(3);
+    expect(counted(countsUnderAlone('OpportunityContactRole', under, []))).toBe(4);
+  });
+
+  it('are counted within a filter', () => {
+    const counts = countsUnderAlone('OpportunityContactRole', under, beside, "Role = 'User'");
+
+    expect(counted(counts)).toBe(2);
+  });
+
+  it('are counted exactly however many ids there are, a row by one statement', () => {
+    const ids = (prefix: string, n: number) =>
+      Array.from({ length: n }, (_, i) => `${prefix}${i}`.padEnd(18, 'A'));
+    const deals = ids('006', 3000);
+    const contacts = ids('003', 3000);
+    const rows: FakeRow[] = deals.map((OpportunityId, i) => ({
+      Id: String(i),
+      OpportunityId,
+      ContactId: i % 3 === 0 ? contacts[i] : 'elsewhere',
+    }));
+    const counts = countsUnderAlone(
+      'OpportunityContactRole',
+      [{ field: 'OpportunityId', ids: new Set(deals) }],
+      [{ field: 'ContactId', ids: new Set(contacts) }],
+    );
+
+    const [{ plus, minus }] = counts.parts;
+    expect(plus.length).toBeGreaterThan(1);
+    expect(minus.length).toBeGreaterThan(1);
+    for (const soql of [...plus, ...minus]) {
+      expect(uriLength(soql)).toBeLessThanOrEqual(MAX_STATEMENT_URI_CHARS);
+    }
+    expect(counts.disjoint).toBe(true);
+    expect(counted(counts, rows)).toBe(2000);
+  });
+
+  it('are "at least" where a row may be counted under two lookups', () => {
+    const ids = (prefix: string) =>
+      new Set(Array.from({ length: 3000 }, (_, i) => `${prefix}${i}`.padEnd(18, 'A')));
+
+    expect(
+      countsUnderAlone(
+        'AccountContactRelation',
+        [
+          { field: 'AccountId', ids: ids('001') },
+          { field: 'ContactId', ids: ids('003') },
+        ],
+        [],
+      ).disjoint,
+    ).toBe(false);
   });
 });

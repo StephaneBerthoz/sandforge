@@ -686,8 +686,13 @@ function narrowingTerm(term: InClause, ids: Iterable<string>): string {
  */
 function notInTerm(term: InClause): string {
   if (term.ids.size === 0) return `${term.field} != null`;
+  return inTerm(term, 'NOT IN');
+}
+
+/** `field IN (...)` for one lookup, among its ids. */
+function inTerm(term: InClause, operator: 'IN' | 'NOT IN' = 'IN'): string {
   const values = [...term.ids].map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
-  return `${term.field} NOT IN (${values})`;
+  return `${term.field} ${operator} (${values})`;
 }
 
 /** Whether every row `clause` selects is one `narrowing` holds already: the same field, among its ids. */
@@ -965,6 +970,51 @@ function countedApart(
   const disjoint = leftOut.under.every((_, i) =>
     leftOut.under.every((__, j) => i >= j || apart(i, j) || apart(j, i)),
   );
+  return { parts, disjoint };
+}
+
+/**
+ * The counts of the rows under `under` that no lookup of `beside` holds too:
+ * those a run did not read under the records they go with, less the ones it
+ * read under others. All of them, less those among them under `beside`.
+ *
+ * Exact when the ids fit one statement, or under one lookup beside one other;
+ * else a row counted twice makes what is left "at least" (`disjoint` false).
+ *
+ * @throws Error when the filter leaves a statement no room for an id.
+ */
+export function countsUnderAlone(
+  objectApiName: string,
+  under: readonly InClause[],
+  beside: readonly InClause[],
+  extraWhere?: string,
+): LeftOutCounts {
+  const prefix = `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE `;
+  const where = extraWhere ? ` AND (${extraWhere})` : '';
+  const pack = (suffix: string, clauses: readonly InClause[]): string[] =>
+    packInClauses({ prefix, suffix: suffix + where, wrap: true, objectApiName }, clauses);
+  const room = (MAX_STATEMENT_URI_CHARS - uriLength(`${prefix}()${where}`)) / 2;
+
+  const plus = pack('', under);
+  if (plus.length === 1) {
+    if (beside.length === 0) return { parts: [{ plus, minus: [] }], disjoint: true };
+    const among = ` AND (${under.map((term) => inTerm(term)).join(' OR ')})`;
+    if (uriLength(among) <= room) {
+      const minus = pack(among, beside);
+      if (minus.length === 1) return { parts: [{ plus, minus }], disjoint: true };
+    }
+  }
+  let disjoint = under.length === 1;
+  const parts = under.map((term) => {
+    const minus =
+      beside.length === 0
+        ? []
+        : narrowingLists(term, room, objectApiName).map((ids) =>
+            pack(narrowingTerm(term, ids), beside),
+          );
+    if (beside.length > 1 && minus.some((statements) => statements.length > 1)) disjoint = false;
+    return { plus: pack('', [term]), minus: minus.flat() };
+  });
   return { parts, disjoint };
 }
 

@@ -174,6 +174,36 @@ describe('RecordScopeCache', () => {
     expect([...(cache.scopeOf('Pricebook2') ?? [])]).toEqual(['01sNAMED', '01sROOT']);
   });
 
+  it('holds the rows an object was read under, and not those of its parent read since', () => {
+    const none = new Set<string>();
+    const cache = new RecordScopeCache();
+    cache.addRead('Opportunity', ['006A']);
+    cache.addReadUnder('OpportunityLineItem', ['Opportunity'], none);
+    // A deal a role named, read by its id once the lines were.
+    cache.addReadAgain('Opportunity', ['006B']);
+
+    const under = () => [...(cache.readUnderOf('OpportunityLineItem', 'Opportunity') ?? [])];
+    expect([...(cache.scopeOf('Opportunity') ?? [])]).toEqual(['006A', '006B']);
+    expect(under()).toEqual(['006A']);
+    // Until the lines are read again under it.
+    cache.addReadUnder('OpportunityLineItem', ['Opportunity'], none);
+    expect(under()).toEqual(['006A', '006B']);
+    expect(cache.readUnderOf('OpportunityLineItem', 'Product2')).toBeUndefined();
+    cache.clear();
+    expect(under()).toEqual([]);
+  });
+
+  it('holds of a parent read by what names it only the rows reached from above', () => {
+    const cache = new RecordScopeCache();
+    cache.addRead('Pricebook2', ['01sROOT', '01sNAMED']);
+    cache.addReached('Pricebook2', ['01sROOT']);
+    cache.addReadUnder('PricebookEntry', ['Pricebook2', 'Product2'], new Set(['Pricebook2']));
+    cache.addReached('Pricebook2', ['01sLATER']);
+
+    expect([...(cache.readUnderOf('PricebookEntry', 'Pricebook2') ?? [])]).toEqual(['01sROOT']);
+    expect(cache.readUnderOf('PricebookEntry', 'Product2')).toBeUndefined();
+  });
+
   it('exposes entries iterator', () => {
     const cache = new RecordScopeCache();
     cache.add('Account', ['001A']);

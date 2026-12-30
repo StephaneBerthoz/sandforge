@@ -3196,6 +3196,13 @@ describe('ForgeExecutor', () => {
           return { ...run, graph };
         }
         const rooted = { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' };
+        /** What the run says of the items of its orders in draft, `n` of them. */
+        const itemsOfDrafts = (n: number) => ({
+          objectApiName: 'OrderItem',
+          stage: 'scope',
+          failedCount: 0,
+          samples: [{ recordSummary: `OrderItem: ${n} left out, past the graph` }],
+        });
 
         it('activates an order past Draft with the items the cap left out, and them alone', async () => {
           // Run for real at the default cap, discovery reached an
@@ -3217,9 +3224,9 @@ describe('ForgeExecutor', () => {
             { object: 'Order', rows: [{ Id: 'Order:First', Status: 'Live' }] },
           ]);
           // A draft goes in as it is and needs no item: the cap left its
-          // items out, and out they stay.
+          // items out, out they stay, and the run says so.
           expect(summary.readByObject).toContainEqual({ objectApiName: 'OrderItem', read: 1 });
-          expect(summary.errors).toEqual([]);
+          expect(summary.errors).toMatchObject([itemsOfDrafts(1)]);
         });
 
         it('says in a dry run the items a real run writes for the orders it activates', async () => {
@@ -3238,7 +3245,7 @@ describe('ForgeExecutor', () => {
             '[dry-run] OrderItem: 1 record(s) would be inserted',
           );
           expect(summary.wouldInsertCount).toBe(4);
-          expect(summary.errors).toEqual([]);
+          expect(summary.errors).toMatchObject([itemsOfDrafts(1)]);
         });
 
         it('leaves out the items of a graph that holds them and leaves them out', async () => {
@@ -3356,7 +3363,7 @@ describe('ForgeExecutor', () => {
           expect(inserted['OrderItem'] ?? []).toEqual([]);
           expect(summary.readByObject).toContainEqual({ objectApiName: 'OrderItem', read: 0 });
           expect(updated).toEqual([]);
-          expect(summary.errors).toEqual([]);
+          expect(summary.errors).toMatchObject([itemsOfDrafts(2)]);
         });
 
         it('keeps, of the items read again under orders read late, those of the orders past Draft alone', async () => {

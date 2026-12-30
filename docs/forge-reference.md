@@ -364,7 +364,7 @@ The results, the run's history and the command line count, by record, the owners
 
 Salesforce writes some of an email's records itself: a relation for each address, and a task for each contact it is tied to, in the place of the one the email named. So the run writes the emails, then the relations that name a contact, a lead or a user (`EmailMessageRelation`), then the tasks, and links each task of an email to the one Salesforce wrote for that contact. An update gives it the source's fields, with what was typed on it ([the rule](forge-record-scoped.md#emails-and-who-they-are-tied-to)). The results count these tasks as linked, written with their email, and name each field one went without. A removal of the run deletes each of them with the run's records ([above](forge-record-scoped.md#the-tasks-of-an-email)). The simulation counts them, and the gate before the first write counts the reads and the updates they take in the run's API requests.
 
-An email's relations are copied whatever the depth of the graph. What else goes with a record and lies past the graph, such as the lines and the contact roles of an opportunity or the comments of a case, is counted in the source and said among the notes, with the depth that brings it ([what stays out](forge-record-scoped.md)).
+An email's relations are copied whatever the depth of the graph. What else goes with a record and lies past the graph, such as the lines and the contact roles of an opportunity or the comments of a case, is counted in the source and said among the notes, with the depth that brings it; so is what goes with a record the clone read by its id alone, or with an order in Draft whose lines the graph stopped before ([what stays out](forge-record-scoped.md)).
 
 ## Checkpoint first
 

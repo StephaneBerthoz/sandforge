@@ -44,6 +44,16 @@ such as the owner's place in an opportunity's team, is not counted. The
 relations of an email are the exception: they follow the email whatever the
 depth, so that it is [tied to its contacts](#emails-and-who-they-are-tied-to).
 
+An object of the graph is not always read under every record it goes with, and
+what it leaves there is counted and said too. A record read by its id, because
+a record of the clone cannot be written without it, brings nothing under it:
+the deal of another account, on which a contact of the clone has a role, comes
+without its lines, even where the lines of the account's own deals come. The
+note says so: `3 OpportunityLineItem records of the Opportunity records cloned
+were left out: the clone did not go down to OpportunityLineItem from the
+Opportunity records they go with. A clone that starts from those Opportunity
+records brings them.`
+
 Tasks and events are read with those the org archived, which a query no longer
 answers: through `queryAll`, `IsDeleted = false` keeping the recycle bin out.
 The run says how many of those it read are archived, and a filter
@@ -73,6 +83,8 @@ leaves out stays out. The items of an activated order come the same way: the
 order is written as a draft and activated once the rest is written, and the
 platform activates no order without a product, so when discovery stopped before
 the items the run adds them — those of the orders past Draft, and their prices.
+An order in Draft needs none: its items stay in the source, and the run says how
+many among its notes, with how deep a clone brings them.
 The records read after the catalog, under what its rows
 name (the classification a product is based on), can name rows of it in turn:
 the catalog is then read a second time, by id, for those rows only, and they

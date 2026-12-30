@@ -139,7 +139,7 @@ import {
 import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
-import { sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
+import { RowsNoStatusNeeds, noteReadUnder, sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
 import { directRelationsOfTheTables, relationsAtTheGate } from './stages/relationsAtTheGate.js';
@@ -2987,6 +2987,8 @@ interface ExecutionState {
    * as drafts and given their status back once the rest is written.
    */
   readonly pastDraft: Map<string, Map<string, string>>;
+  /** The rows of those nodes read under records that need none, left out and said. */
+  readonly noStatusNeeds: RowsNoStatusNeeds;
   /**
    * Per object, the rows read and not written because they cannot be without
    * a record of an object the user excluded by name, by source id, with what
@@ -6102,6 +6104,7 @@ export class ForgeExecutor {
       statusesLookedAt: new StatusesLookedAt(),
       statusChildren: forStatuses.added,
       pastDraft: new Map<string, Map<string, string>>(),
+      noStatusNeeds: new RowsNoStatusNeeds(),
       heldForExclusions: new Map<string, Map<string, HeldForExclusion>>(),
       namedByRowsHeldBack: new Map<string, HeldForExclusion>(),
       readAtItsTurn: new Map(),
@@ -6993,6 +6996,7 @@ export class ForgeExecutor {
     }
 
     state.ownersRead.end(state);
+    state.errors.push(...state.noStatusNeeds.notes(state.statusChildren, state.graph));
     if (twoPhase) {
       await sayWhatIsLeftOut(state, this.deps.countRecords);
       await sayWhatIsPastTheGraph(state, this.deps);
@@ -13032,6 +13036,7 @@ export class ForgeExecutor {
       under: new Set([parent]),
     });
     if (query.kind !== 'query') return false;
+    noteReadUnder(state, node.objectApiName, new Set([parent]));
     const fresh = await this.readMore(
       state,
       node,
@@ -13861,6 +13866,7 @@ export class ForgeExecutor {
       // source, before the node's statements go; and says what each object
       // was read under.
       this.holdTheRootsReading(state, node.objectApiName, query.statements.length);
+      noteReadUnder(state, node.objectApiName);
       if (state.roots && query.readUnder) {
         const under = state.readUnder.get(node.objectApiName) ?? new Set<string>();
         for (const parent of query.readUnder) under.add(parent);
@@ -14630,7 +14636,14 @@ export class ForgeExecutor {
     for (const row of records) {
       const parent = row[child.lookup];
       if (typeof parent === 'string' && pastDraft?.has(parent) === true) kept.push(row);
-      else if (typeof row['Id'] === 'string') reached?.delete(row['Id']);
+      else if (typeof row['Id'] === 'string') {
+        reached?.delete(row['Id']);
+        const { objectApiName } = node;
+        // A pass reads again rows the object's turn counted.
+        if (!state.cursors.get(objectApiName)?.pass) {
+          state.noStatusNeeds.add(objectApiName, row['Id'], !state.scopeCache);
+        }
+      }
     }
     if (kept.length === records.length) return;
     records.length = 0;
@@ -16504,6 +16517,7 @@ export class ForgeExecutor {
           under,
         });
         if (query.kind === 'query') {
+          noteReadUnder(state, objectApiName, under);
           statements.push(...query.statements);
           heldOnceRead = query.heldOnceRead;
         }

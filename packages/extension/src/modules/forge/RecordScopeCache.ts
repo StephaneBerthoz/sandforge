@@ -22,6 +22,9 @@ export class RecordScopeCache {
   /** Per object, the IDs of the rows the run reached from above; see {@link addReached}. */
   private readonly reached = new Map<string, Set<string>>();
 
+  /** Per object, and per object above it, the IDs its reads looked under; see {@link addReadUnder}. */
+  private readonly readUnder = new Map<string, Map<string, ReadonlySet<string>>>();
+
   /**
    * Add one or more IDs for a given object API name.
    * Existing IDs are preserved (set semantics) so multiple wave updates
@@ -147,6 +150,41 @@ export class RecordScopeCache {
     return this.reached.get(objectApiName);
   }
 
+  /**
+   * Note that a read of `objectApiName` takes its rows under each of
+   * `parents`: of a parent in `fromAboveOnly`, under the rows the run reached
+   * from above, of any other, under those in scope — what
+   * `ScopedSoqlBuilder.build` reads it under. A parent whose rows come later
+   * is one the object was not read under, until it is read again: what goes
+   * with those rows is then counted and said (`stages/PastTheGraph.ts`).
+   */
+  addReadUnder(
+    objectApiName: string,
+    parents: Iterable<string>,
+    fromAboveOnly: ReadonlySet<string>,
+  ): void {
+    let under = this.readUnder.get(objectApiName);
+    if (!under) {
+      under = new Map<string, ReadonlySet<string>>();
+      this.readUnder.set(objectApiName, under);
+    }
+    for (const parent of parents) {
+      const above = fromAboveOnly.has(parent);
+      const ids = above ? this.reached.get(parent) : this.scopeOf(parent);
+      if (!ids) continue;
+      // A settled scope is never added to, only replaced by a larger one: held
+      // as it is. What still grows is copied as it stands.
+      const settled = !above && this.isRead(parent);
+      const before = under.get(parent);
+      under.set(parent, settled ? ids : new Set([...(before ?? []), ...ids]));
+    }
+  }
+
+  /** The IDs of `parent` the reads of `objectApiName` looked under ({@link addReadUnder}). */
+  readUnderOf(objectApiName: string, parent: string): ReadonlySet<string> | undefined {
+    return this.readUnder.get(objectApiName)?.get(parent);
+  }
+
   /** True when at least one ID is cached for the given object. */
   has(objectApiName: string): boolean {
     const bucket = this.map.get(objectApiName);
@@ -182,5 +220,6 @@ export class RecordScopeCache {
     this.readScopes.clear();
     this.taken.clear();
     this.reached.clear();
+    this.readUnder.clear();
   }
 }
