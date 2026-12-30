@@ -165,12 +165,14 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
       const transport = fayeTransport({
         createClient(extensions) {
           const client = streaming.createClient(extensions);
+          // Faye's client listens and disconnects; the typing jsforce ships
+          // for it leaves these methods out.
+          const faye = client as unknown as FayeClientLike;
           return {
             subscribe: (channel, onMessage) => client.subscribe(channel, onMessage),
-            // Faye's client has `on` and `disconnect`; the typing jsforce
-            // ships for it leaves both methods out.
-            on: (event, listener) => (client as unknown as FayeClientLike).on(event, listener),
-            disconnect: () => (client as unknown as FayeClientLike).disconnect(),
+            on: (event, listener) => faye.on(event, listener),
+            removeListener: (event, listener) => faye.removeListener(event, listener),
+            disconnect: () => faye.disconnect(),
           };
         },
       });

@@ -49,6 +49,7 @@ export interface FayeClientLike {
    * answer, `transport:up` as one is answered again, or for the first time.
    */
   on(event: 'transport:down' | 'transport:up', listener: () => void): unknown;
+  removeListener(event: 'transport:down' | 'transport:up', listener: () => void): unknown;
   disconnect(): void;
 }
 
@@ -222,7 +223,8 @@ export function fayeTransport(
   };
 
   const client = streaming.createClient([extension]);
-  client.on('transport:down', () => tellNetwork(false));
+  const unanswered = (): void => tellNetwork(false);
+  client.on('transport:down', unanswered);
   client.on('transport:up', () => {
     // Told of the first answer too, which nothing went before.
     if (silent) tellNetwork(true);
@@ -254,6 +256,7 @@ export function fayeTransport(
     disconnect() {
       down = true;
       closed = true;
+      client.removeListener('transport:down', unanswered);
       client.disconnect();
     },
   };

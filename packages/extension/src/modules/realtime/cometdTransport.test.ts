@@ -44,6 +44,9 @@ function fakeStreaming(answer: (subscribe: BayeuxMessage) => BayeuxMessage) {
         on(event, listener) {
           network.set(event, listener);
         },
+        removeListener(event, listener) {
+          if (network.get(event) === listener) network.delete(event);
+        },
         disconnect,
       };
     },
@@ -56,7 +59,7 @@ function fakeStreaming(answer: (subscribe: BayeuxMessage) => BayeuxMessage) {
   };
   /** What Faye says of its network. */
   const say = (event: 'transport:down' | 'transport:up'): void => network.get(event)?.();
-  return { streaming, sent, deliver, disconnect, say };
+  return { streaming, sent, deliver, disconnect, say, network };
 }
 
 const accept = (subscribe: BayeuxMessage): BayeuxMessage => ({
@@ -191,6 +194,15 @@ describe('fayeTransport', () => {
     expect(disconnect).toHaveBeenCalledTimes(2);
   });
 
+  it('hears no more of the network once closed', () => {
+    const { streaming, network } = fakeStreaming(accept);
+    const transport = fayeTransport(streaming);
+    expect([...network.keys()]).toEqual(['transport:down', 'transport:up']);
+    transport.disconnect();
+    // The other is kept for a client closed as it shook hands.
+    expect([...network.keys()]).toEqual(['transport:up']);
+  });
+
   it('disconnects the client it opened', () => {
     const { streaming, disconnect } = fakeStreaming(accept);
     fayeTransport(streaming).disconnect();
@@ -210,6 +222,7 @@ describe('fayeTransport', () => {
         return {
           subscribe: () => ({ then: () => undefined }),
           on: () => undefined,
+          removeListener: () => undefined,
           disconnect: vi.fn(),
         };
       },
