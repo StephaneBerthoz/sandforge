@@ -752,10 +752,17 @@ describe('SyncOpsHandler', () => {
 
       const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
       const response = postToWebview.mock.calls[0]![0] as BaseMessage & {
-        payload: { message: string };
+        payload: { message: string; issues: Array<{ path: string; message: string }> };
       };
       expect(response.type).toBe('sync:error');
       expect(response.payload.message).toContain('"externalId" is not a key');
+      // Each with where it is, for the page to say it in its own language.
+      expect(response.payload.issues).toEqual([
+        {
+          path: 'objects.0.externalId',
+          message: expect.stringContaining('Account: "externalId" is not a key') as string,
+        },
+      ]);
       expect(response.payload.message).toContain('Write externalIdField in its place');
       expect(response.payload.message).toContain('Nothing was saved.');
       expect(deps.configStore.set).not.toHaveBeenCalled();

@@ -1013,7 +1013,10 @@ export class SyncOpsHandler implements DomainHandler {
     if (unread.length > 0) {
       const said = unread.map(({ message }) => message).join(' ');
       const refusal = new Error(`${said} Nothing was saved.`);
-      sendHandlerError(this.deps, 'sync:config:save', 'sync:error', msg, refusal);
+      const issues = unread.map(({ path, message }) => ({ path: path.join('.'), message }));
+      sendHandlerError(this.deps, 'sync:config:save', 'sync:error', msg, refusal, {
+        extraPayload: { issues },
+      });
       return;
     }
     if (

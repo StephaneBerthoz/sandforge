@@ -1483,7 +1483,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Not counted: PricebookEntry, 3 records in a currency the target lacks, replaced by the price the source holds in the currency written, for the same product and price book.',
       'Not counted: Event, 2 records, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
       'Not counted: Event, 5 records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
-      'Not counted: Task, 1 records of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
+      'Not counted: Task, 1 record of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
       'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',

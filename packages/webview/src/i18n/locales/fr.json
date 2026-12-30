@@ -14775,6 +14775,7 @@
       "notInSnapshot": "dont, absents de l'instantané et laissés tels quels jusqu'à la prochaine exécution de l'étape : {{number}}",
       "during": "dont, créés pendant l'étape, trop tard pour être masqués avant sa prochaine exécution : {{number}}",
       "own": "dont, créés par l'utilisateur sous lequel l'étape écrit, sans doute par un Flow ou un déclencheur que ses mises à jour relancent à chaque fois : {{number}}. Rendez cette automatisation muette dans l'étape, ou désactivez ce qu'elle laisse tourner",
+      "copies": "dont, copies d'événements dans le calendrier d'invités, que Salesforce n'écrit qu'avec leur événement : {{number}}. Masquez l'événement lui-même, ou élargissez le filtre de l'étape",
       "untold": "impossible de vérifier si des enregistrements ont été créés dans {{names}} pendant l'exécution. S'il y en a, ils gardent leurs valeurs : relancez quand rien d'autre n'écrit dans l'org",
       "leftNotKept": "mais qu'il n'en reste aucun n'a pas pu être noté avec son instantané, dont la vérification dit incomplet : cette machine n'acceptait plus d'écriture",
       "namesNotRead": "mais l'org a refusé de dire, dans {{names}}, de qui parlent les textes masqués : leurs noms peuvent y rester, ce qu'une vérification du masquage trouve",
@@ -15784,7 +15785,14 @@
       "scratch": "une scratch org",
       "developer": "une org Developer Edition",
       "production": "une org de production"
-    }
+    },
+    "unreadKey": "« {{quoted}} » est une clé qu'aucune exécution ne lit ici. Ce qui se lit ici : {{takes}}.",
+    "unreadKeyOf": "{{subject}} : « {{quoted}} » est une clé qu'aucune exécution ne lit ici. Ce qui se lit ici : {{takes}}.",
+    "keyInside": "Écrivez-la dans {{inside}}.",
+    "keyMeant": "Écrivez {{meant}} à sa place.",
+    "keyAsNote": "Retirez-la, ou faites commencer son nom par _ pour la garder comme note.",
+    "staticRule": "Une règle static écrit staticValue, et celle-ci donne « {{quoted}} », que lit une règle {{rule}} : le champ resterait vide. Donnez staticValue, ou écrivez « {{rule}} » comme ruleType.",
+    "staticRuleOf": "{{subject}} : une règle static écrit staticValue, et celle-ci donne « {{quoted}} », que lit une règle {{rule}} : le champ resterait vide. Donnez staticValue, ou écrivez « {{rule}} » comme ruleType."
   },
   "refusals": {
     "caseStatusUnread": "ils n'ont pas pu être lus : {{why}}",

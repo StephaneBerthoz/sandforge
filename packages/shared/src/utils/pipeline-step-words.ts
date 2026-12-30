@@ -758,6 +758,10 @@ const STEP_WORDINGS: readonly Wording[] = [
     '{{number}} of them created by the user the step writes as, most likely by a flow or a trigger its updates start, which the step would start again: [turn off what the mute left running|muteAutomation in the step keeps quiet what the org has a bypass for]',
   ),
   wording(
+    'stepWords.mask.copies',
+    "{{number}} of them copies of events in invitees' calendars, which Salesforce writes with their event alone: mask the event itself, or widen the filter of the step",
+  ),
+  wording(
     'stepWords.mask.untold',
     'it could not check whether records were created in {{names}} while it ran. Any that were keep their values: run it again while nothing else writes to the org',
   ),

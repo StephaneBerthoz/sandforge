@@ -14775,6 +14775,7 @@
       "notInSnapshot": "of them, not in the snapshot and left as they are until the step runs again: {{number}}",
       "during": "of them, created while the step ran, too late to be masked until it runs again: {{number}}",
       "own": "of them, created by the user the step writes as, most likely by a flow or a trigger its updates start again each time: {{number}}. Mute that automation in the step, or turn off what the mute leaves running",
+      "copies": "of them, copies of events in invitees' calendars, which Salesforce writes with their event alone: {{number}}. Mask the event itself, or widen the filter of the step",
       "untold": "whether records were created in {{names}} while it ran could not be checked. Any that were keep their values: run it again while nothing else writes to the org",
       "leftNotKept": "yet that it left none could not be kept with its snapshot, whose verification says incomplete: this machine took no more writes",
       "namesNotRead": "yet the org refused to give, in {{names}}, whom the texts it masked are about: their names may stay in those texts, which a verification of the masking finds",
@@ -15784,7 +15785,14 @@
       "scratch": "a scratch org",
       "developer": "a Developer Edition org",
       "production": "a production org"
-    }
+    },
+    "unreadKey": "\"{{quoted}}\" is a key no run reads here. What is read here: {{takes}}.",
+    "unreadKeyOf": "{{subject}}: \"{{quoted}}\" is a key no run reads here. What is read here: {{takes}}.",
+    "keyInside": "Write it inside {{inside}}.",
+    "keyMeant": "Write {{meant}} in its place.",
+    "keyAsNote": "Take it out, or start its name with _ to keep it as a note.",
+    "staticRule": "A static rule writes staticValue, and this one gives \"{{quoted}}\", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write \"{{rule}}\" as its ruleType.",
+    "staticRuleOf": "{{subject}}: a static rule writes staticValue, and this one gives \"{{quoted}}\", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write \"{{rule}}\" as its ruleType."
   },
   "refusals": {
     "caseStatusUnread": "they could not be read: {{why}}",

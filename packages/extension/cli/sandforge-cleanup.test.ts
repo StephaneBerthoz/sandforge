@@ -912,7 +912,14 @@ describe('sandforge-cleanup', () => {
         const answer = JSON.parse(stdout) as { objects: CleanupObject[]; kept?: number };
         expect(answer).toMatchObject({ found: 4, deleted: 2, failed: 1, kept: 1 });
         expect(answer.objects.filter((object) => object.found > 0)).toEqual([
-          { objectApiName: 'Contact', found: 2, deleted: 1, failed: 1, reasons: [CHANGED] },
+          {
+            objectApiName: 'Contact',
+            found: 2,
+            deleted: 1,
+            failed: 1,
+            reasons: [CHANGED],
+            refusedRecords: [{ id: CONTACT, code: 'CHANGED_SINCE_SENT', reason: CHANGED }],
+          },
           {
             objectApiName: 'Account',
             found: 2,

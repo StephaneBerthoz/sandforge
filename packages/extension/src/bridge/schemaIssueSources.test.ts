@@ -26,12 +26,22 @@ const SOURCES: readonly string[] = [
   'shared/src/schemas/seed-config.schema.ts',
   'shared/src/schemas/scenario.schema.ts',
   'shared/src/schemas/soqlRoot.schema.ts',
+  'shared/src/schemas/unread-keys.ts',
   'shared/src/utils/pipelineFile.ts',
   'shared/src/utils/sync-match-key.ts',
 ];
 
 /** The calls whose last arguments are the words of a rule. */
-const RULES = new Set(['regex', 'refine', 'min', 'max', 'issue', 'push', 'ScenarioCompileError']);
+const RULES = new Set([
+  'regex',
+  'refine',
+  'min',
+  'max',
+  'issue',
+  'issueOf',
+  'push',
+  'ScenarioCompileError',
+]);
 /** The keys a rule's words are under. */
 const WORDS = new Set(['message', 'error', 'refused', 'issues']);
 /** The functions that write one, called from a rule. */
@@ -40,6 +50,7 @@ const WRITERS = new Set([
   'deletionKeyOf',
   'unknownKeysMessage',
   'syncMatchKeyRefusal',
+  'unreadWords',
 ]);
 /** The files whose other messages are the notes of a run, which `syncNotes` words. */
 const WRITERS_ALONE = new Set(['extension/src/modules/sync/SyncDelta.ts']);

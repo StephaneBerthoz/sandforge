@@ -14775,6 +14775,7 @@
       "notInSnapshot": "deles, ausentes do snapshot e sem alteração até a etapa ser executada de novo: {{number}}",
       "during": "deles, criados durante a etapa, tarde demais para serem mascarados até ela ser executada de novo: {{number}}",
       "own": "deles, criados pelo usuário com que a etapa grava, provavelmente por um fluxo ou acionador que suas atualizações iniciam a cada vez: {{number}}. Silencie essa automação na etapa, ou desative o que continuar ativo",
+      "copies": "deles, cópias de eventos nos calendários de convidados, que o Salesforce só grava com o evento: {{number}}. Mascare o próprio evento, ou amplie o filtro da etapa",
       "untold": "não foi possível verificar se registros foram criados em {{names}} durante a execução. Se foram, mantêm seus valores: execute de novo enquanto nada mais gravar na org",
       "leftNotKept": "mas que nenhum tenha restado não pôde ser anotado com o snapshot, cuja verificação diz incompleta: esta máquina não aceitava mais gravações",
       "namesNotRead": "mas a org se recusou a dizer, em {{names}}, de quem falam os textos mascarados: os nomes podem ficar neles, o que uma verificação do mascaramento encontra",
@@ -15784,7 +15785,14 @@
       "scratch": "uma scratch org",
       "developer": "uma org Developer Edition",
       "production": "uma org de produção"
-    }
+    },
+    "unreadKey": "\"{{quoted}}\" é uma chave que nenhuma execução lê aqui. Aqui são lidas: {{takes}}.",
+    "unreadKeyOf": "{{subject}}: \"{{quoted}}\" é uma chave que nenhuma execução lê aqui. Aqui são lidas: {{takes}}.",
+    "keyInside": "Escreva-a dentro de {{inside}}.",
+    "keyMeant": "Escreva {{meant}} no lugar dela.",
+    "keyAsNote": "Retire-a ou comece o nome dela com _ para mantê-la como nota.",
+    "staticRule": "Uma regra static grava staticValue, e esta traz \"{{quoted}}\", que uma regra {{rule}} lê: o campo ficaria vazio. Informe staticValue ou escreva \"{{rule}}\" como ruleType.",
+    "staticRuleOf": "{{subject}}: uma regra static grava staticValue, e esta traz \"{{quoted}}\", que uma regra {{rule}} lê: o campo ficaria vazio. Informe staticValue ou escreva \"{{rule}}\" como ruleType."
   },
   "refusals": {
     "caseStatusUnread": "não puderam ser lidos: {{why}}",

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 import { scenarioPackSchema } from '../schemas/scenario.schema.js';
 import { seedConfigSchema, seedKeyedRowsIssues } from '../schemas/seed-config.schema.js';
+import { seedTemplateKeyIssues, syncConfigKeyIssues } from '../schemas/unread-keys.js';
 import { syncMatchKeyRefusal } from './sync-match-key.js';
 import { schemaIssueOf, schemaIssueWords } from './schema-issue-words.js';
 
@@ -143,6 +144,53 @@ describe('schemaIssueWords', () => {
     const said = template.error?.issues.flatMap(({ message }) => keysOf(message)) ?? [];
     expect(said.length).toBeGreaterThan(3);
     expect(said.filter((key) => !key.startsWith('schemaIssues.'))).toEqual([]);
+  });
+
+  it('knows a key of a file no run reads, and the one to write in its place', () => {
+    const template = (fieldRules: object[]): object => ({
+      name: 'Accounts',
+      objects: [{ objectApiName: 'Account', recordCount: 1, fieldRules }],
+    });
+    const rule = (ruleType: string, config: object): object => ({
+      fieldApiName: 'Name',
+      ruleType,
+      config,
+    });
+    const said = (issues: ReadonlyArray<{ message: string }>): unknown[] =>
+      issues.map(({ message }) => schemaIssueWords(message) ?? message);
+    expect(said(seedTemplateKeyIssues(template([rule('static', { value: 'Acme' })])))).toEqual([
+      [
+        {
+          key: 'schemaIssues.unreadKeyOf',
+          params: { subject: 'Account.Name', quoted: 'value', takes: 'staticValue, maxLength' },
+        },
+        { key: 'schemaIssues.keyMeant', params: { meant: 'staticValue' } },
+      ],
+    ]);
+    expect(
+      said(seedTemplateKeyIssues(template([rule('static', { picklistValues: ['Hot'] })]))),
+    ).toContainEqual([
+      {
+        key: 'schemaIssues.staticRuleOf',
+        params: { subject: 'Account.Name', quoted: 'picklistValues', rule: 'picklist_random' },
+      },
+    ]);
+    const [whole, object] = said(
+      syncConfigKeyIssues({
+        colour: 'blue',
+        objects: [{ objectApiName: 'Account', externalId: 'Ext__c' }],
+      }),
+    );
+    expect([whole, object]).toEqual([
+      [
+        expect.objectContaining({ key: 'schemaIssues.unreadKey' }),
+        { key: 'schemaIssues.keyAsNote', params: {} },
+      ],
+      [
+        expect.objectContaining({ key: 'schemaIssues.unreadKeyOf' }),
+        { key: 'schemaIssues.keyMeant', params: { meant: 'externalIdField' } },
+      ],
+    ]);
   });
 
   it('gives nothing of a rule it does not know', () => {

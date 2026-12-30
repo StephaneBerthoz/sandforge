@@ -1914,23 +1914,23 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       invitesNobody
         ? vscode.l10n.t(
-            'Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
+            'Not counted: {0}, {1}, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
             objectApiName,
-            rows,
+            recordsCounted(rows),
           )
         : vscode.l10n.t(
-            'Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
+            'Not counted: {0}, {1}, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
             objectApiName,
-            rows,
+            recordsCounted(rows),
           ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.series ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
+        'Not counted: {0}, {1} of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }

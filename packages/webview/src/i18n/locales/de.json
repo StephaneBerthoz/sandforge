@@ -14775,6 +14775,7 @@
       "notInSnapshot": "davon nicht im Snapshot und unverändert, bis der Schritt erneut läuft: {{number}}",
       "during": "davon während des Schritts erstellt, zu spät für die Maskierung, bis er erneut läuft: {{number}}",
       "own": "davon vom Benutzer erstellt, als der der Schritt schreibt, wahrscheinlich durch einen Flow oder Auslöser, den seine Aktualisierungen jedes Mal starten: {{number}}. Schalten Sie diese Automatisierung im Schritt stumm oder deaktivieren Sie, was weiterläuft",
+      "copies": "davon Kopien von Ereignissen in den Kalendern von Eingeladenen, die Salesforce nur mit ihrem Ereignis schreibt: {{number}}. Maskieren Sie das Ereignis selbst, oder erweitern Sie den Filter des Schritts",
       "untold": "ob währenddessen Datensätze in {{names}} erstellt wurden, ließ sich nicht prüfen. Falls ja, behalten sie ihre Werte: Starten Sie erneut, während nichts anderes in die Org schreibt",
       "leftNotKept": "doch dass keiner übrig ist, konnte nicht mit seinem Snapshot vermerkt werden, dessen Prüfung unvollständig sagt: Dieser Rechner nahm keine Schreibvorgänge mehr an",
       "namesNotRead": "doch die Org wollte in {{names}} nicht sagen, von wem die maskierten Texte handeln: Deren Namen können darin stehen bleiben, was eine Prüfung der Maskierung findet",
@@ -15784,7 +15785,14 @@
       "scratch": "eine Scratch-Org",
       "developer": "eine Developer-Edition-Org",
       "production": "eine Produktions-Org"
-    }
+    },
+    "unreadKey": "„{{quoted}}“ ist ein Schlüssel, den hier kein Lauf liest. Hier werden gelesen: {{takes}}.",
+    "unreadKeyOf": "{{subject}}: „{{quoted}}“ ist ein Schlüssel, den hier kein Lauf liest. Hier werden gelesen: {{takes}}.",
+    "keyInside": "Schreiben Sie ihn in {{inside}}.",
+    "keyMeant": "Schreiben Sie stattdessen {{meant}}.",
+    "keyAsNote": "Entfernen Sie ihn oder lassen Sie seinen Namen mit _ beginnen, um ihn als Notiz zu behalten.",
+    "staticRule": "Eine static-Regel schreibt staticValue, und diese gibt „{{quoted}}“ an, das eine {{rule}}-Regel liest: Das Feld bliebe leer. Geben Sie staticValue an, oder schreiben Sie „{{rule}}“ als ruleType.",
+    "staticRuleOf": "{{subject}}: Eine static-Regel schreibt staticValue, und diese gibt „{{quoted}}“ an, das eine {{rule}}-Regel liest: Das Feld bliebe leer. Geben Sie staticValue an, oder schreiben Sie „{{rule}}“ als ruleType."
   },
   "refusals": {
     "caseStatusUnread": "sie konnten nicht gelesen werden: {{why}}",

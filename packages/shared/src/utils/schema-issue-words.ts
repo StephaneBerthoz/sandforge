@@ -379,12 +379,33 @@ const PIPELINE: readonly Wording[] = [
   ),
 ];
 
+/** What a file is refused for when no run reads one of its keys (`unread-keys.ts`), the object and the field it is of first. */
+const UNREAD_KEYS: readonly Wording[] = [
+  wording('schemaIssues.unreadKey', '"{{quoted}}" is not a key of {{_}}, which takes {{takes}}.'),
+  wording(
+    'schemaIssues.unreadKeyOf',
+    '{{subject}}: "{{quoted}}" is not a key of {{_}}, which takes {{takes}}.',
+  ),
+  wording('schemaIssues.keyInside', 'Write it inside {{inside}}.'),
+  wording('schemaIssues.keyMeant', 'Write {{meant}} in its place.'),
+  wording('schemaIssues.keyAsNote', 'Take it out, or start it with _ to keep it as a note.'),
+  wording(
+    'schemaIssues.staticRule',
+    'a static rule writes its staticValue, and this one gives "{{quoted}}", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write "{{_}}" as its ruleType.',
+  ),
+  wording(
+    'schemaIssues.staticRuleOf',
+    '{{subject}}: a static rule writes its staticValue, and this one gives "{{quoted}}", which a {{rule}} rule reads: the field would stay empty. Give staticValue, or write "{{_}}" as its ruleType.',
+  ),
+];
+
 /** Every wording: the rules of SandForge's own before those any value may break. */
 export const SCHEMA_ISSUE_WORDINGS: readonly Wording[] = [
   ...SYNC,
   ...SEED,
   ...SCENARIO,
   ...PIPELINE,
+  ...UNREAD_KEYS,
   ...VALUES,
 ];
 
