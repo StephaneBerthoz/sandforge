@@ -84,7 +84,7 @@ describe('syncCopiedAsHeldOf', () => {
     // chose, nor a field nothing says is personal.
     expect(copied).toEqual({
       fields: {
-        Contact: ['Birthdate', 'Description', 'Has_Disability__c', 'LastName', 'Ref_9__c'],
+        Contact: ['LastName', 'Birthdate', 'Description', 'Has_Disability__c', 'Ref_9__c'],
       },
     });
   });

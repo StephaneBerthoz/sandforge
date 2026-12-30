@@ -13,6 +13,7 @@
 import {
   ANONYMIZE_EVERYTHING_FLAG,
   personObjectsOf,
+  personalFieldsFirst,
   type ForgeClassificationRead,
   type ForgeCopiedAsRead,
   type ForgeGraph,
@@ -170,9 +171,9 @@ export async function personalFieldsCopiedOf(
               .map((field) => field.fieldApiName),
           ]
         : [];
-    const names = [...new Set([...named, ...besides])]
-      .filter((name) => !out.has(name.toLowerCase()))
-      .sort();
+    const names = personalFieldsFirst(
+      [...new Set([...named, ...besides])].filter((name) => !out.has(name.toLowerCase())).sort(),
+    );
     if (names.length > 0) copied[objectApiName] = names;
   }
   return copied;

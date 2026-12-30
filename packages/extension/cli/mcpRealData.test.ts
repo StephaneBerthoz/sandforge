@@ -346,6 +346,17 @@ describe('what the server adds to the answer of a clone', () => {
       { source: 'SRC', asks: true },
     );
     expect(lines.filter((line) => line.startsWith('  Object_'))).toHaveLength(10);
+    // Those cut from a list are never its names first.
+    const named = anonymizationLines(
+      {
+        mode: 'standard',
+        copied: { Account: [...fields, 'Name'] },
+        optOuts: {},
+        personObjects: [],
+      },
+      { source: 'SRC', asks: true },
+    );
+    expect(named).toContainEqual(expect.stringMatching(/^ {2}Account: Name, Field_00__c, /));
     expect(lines.join('\n')).toContain('Field_19__c and 10 more');
     expect(lines.join('\n')).toContain('Contact.Field_19__c, and 10 more, which say what');
     expect(lines).toContain('  and of 4 more objects: answer.personalFieldsCopied names each.');

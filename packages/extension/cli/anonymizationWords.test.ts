@@ -104,7 +104,7 @@ describe('personalFieldsCopiedOf', () => {
 
   it('names, per object, what the mode everything would replace besides, and no object with none', async () => {
     expect(await personalFieldsCopiedOf(graph, fieldsOf, STANDARD)).toEqual({
-      Account: ['BillingCity', 'Description', 'Name', 'Website'],
+      Account: ['Name', 'BillingCity', 'Description', 'Website'],
     });
   });
 

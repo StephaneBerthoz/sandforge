@@ -214,6 +214,11 @@ describe('fieldsCopiedNote', () => {
     );
     expect(note).toContain(REPLACE);
 
+    const account = ['BillingCity', 'BillingCountry', 'BillingLatitude', 'BillingLongitude'];
+    expect(
+      fieldsCopiedNote({ Account: [...account, 'Name', 'Phone', 'Website'] }, 'data', 'uat'),
+    ).toContain('Account: Name, Phone, BillingCity, BillingCountry and 3 more.');
+
     const long = (n: number): string => `${'Long_name_of_a_custom_field_'.repeat(2)}${n}__c`;
     const many = Object.fromEntries(
       Array.from({ length: 9 }, (_, i) => [long(i), Array.from({ length: 30 }, (_, j) => long(j))]),

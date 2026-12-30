@@ -1503,6 +1503,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         objects: [
           { objectApiName: 'Account', fields: ['Phone', 'Website'] },
           { objectApiName: 'Contact', fields: many },
+          { objectApiName: 'Case', fields: [...many, 'SuppliedName'] },
           { objectApiName: 'Lead', fields: [] },
         ],
         notRead: ['Account', 'Lead'],
@@ -1511,10 +1512,12 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     const at = lines.indexOf(
       'The records already written hold these personal fields as the source does:',
     );
-    expect(lines.slice(at, at + 5)).toEqual([
+    expect(lines.slice(at, at + 6)).toEqual([
       'The records already written hold these personal fields as the source does:',
       '• Account: Phone, Website; its other fields could not be read',
       `• Contact: ${many.slice(0, 8).join(', ')} and 2 more`,
+      // A name is never among those only counted.
+      `• Case: SuppliedName, ${many.slice(0, 7).join(', ')} and 3 more`,
       '• Lead: its fields could not be read',
       'This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.',
     ]);

@@ -59,6 +59,26 @@ describe('personalFieldsFirst', () => {
     ).toEqual(['Name', 'BillingCity', 'AssistantName', 'Phone', 'BillingState']);
   });
 
+  it('reads the field of a path and not its object, in other languages too, and takes no word about an address for one', () => {
+    expect(
+      personalFieldsFirst([
+        'Contact.EmailBouncedReason',
+        'Email_Log__c.Body_10__c',
+        'Email_Log__c.Body_2__c',
+        'Contact.Courriel_perso__c',
+        'Contact.Vorname__c',
+        'Contact.LastName',
+      ]),
+    ).toEqual([
+      'Contact.LastName',
+      'Contact.Vorname__c',
+      'Contact.Courriel_perso__c',
+      'Contact.EmailBouncedReason',
+      'Email_Log__c.Body_2__c',
+      'Email_Log__c.Body_10__c',
+    ]);
+  });
+
   it('keeps every field once and leaves the list it was given as it was', () => {
     const fields = ['Website', 'Name'];
     expect(personalFieldsFirst(fields, ['Gone__c'])).toEqual(['Name', 'Website']);

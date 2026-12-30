@@ -159,7 +159,7 @@ export function fieldsCopiedByRuns(
     all[resource.name] = Object.fromEntries(
       [...fields]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([object, names]) => [object, [...names].sort()]),
+        .map(([object, names]) => [object, personalFieldsFirst([...names].sort())]),
     );
   }
   return all;

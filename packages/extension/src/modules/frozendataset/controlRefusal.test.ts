@@ -45,5 +45,18 @@ describe('the refusal of a dataset by its control', () => {
     const said = controlRefusalOf(reportOf(...names.map((name) => `Case.${name}`)), redacted);
     expect(said).toContain('Case.Text_10__c (1 record) and 2 more: give');
     expect(said).not.toContain('Text_11__c');
+
+    const withAName = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: Object.fromEntries(
+        [...names, 'SuppliedName'].map((name) => [`Case.${name}`, { generator: 'redact' }]),
+      ),
+    });
+    expect(
+      controlRefusalOf(
+        reportOf(...[...names, 'SuppliedName'].map((name) => `Case.${name}`)),
+        withAName,
+      ),
+    ).toContain('keeps of Case.SuppliedName (1 record), Case.Text_1__c (1 record)');
   });
 });

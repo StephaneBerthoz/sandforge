@@ -6,6 +6,7 @@
  * how many records hold something in it, and nothing of what they hold.
  */
 
+import { personalFieldsFirst } from '@sandforge/shared';
 import type { NonReidentificationReport } from './NonReidentificationControl.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 
@@ -24,9 +25,12 @@ export function controlRefusalOf(
     const text = `${objectApiName}.${field}`;
     texts.set(text, (texts.get(text) ?? new Set()).add(referenceId));
   }
-  const named = [...texts]
+  const named = personalFieldsFirst([...texts.keys()])
     .slice(0, FIELDS_NAMED)
-    .map(([text, { size }]) => `${text} (${size} ${size === 1 ? 'record' : 'records'})`)
+    .map((text) => {
+      const size = texts.get(text)?.size ?? 0;
+      return `${text} (${size} ${size === 1 ? 'record' : 'records'})`;
+    })
     .join(', ');
   const others = texts.size > FIELDS_NAMED ? ` and ${texts.size - FIELDS_NAMED} more` : '';
   return (

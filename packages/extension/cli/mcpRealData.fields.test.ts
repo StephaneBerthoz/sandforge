@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
+import { personalFieldsFirst } from '@sandforge/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
@@ -674,7 +675,12 @@ describe('what a clone an agent starts from a production org sends the target, f
     const { Account, Case, Contact } = WITH_EVERYTHING;
     expect(answered()).toMatchObject({
       anonymizationMode: 'standard',
-      personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
+      // Names, then email addresses, then phone numbers: what a list cut short keeps.
+      personalFieldsCopied: {
+        Account: personalFieldsFirst([...Account].sort()),
+        Case: personalFieldsFirst([...Case].sort()),
+        Contact: personalFieldsFirst([...Contact].sort()),
+      },
     });
     // Of these, it names apart those no record it read holds anything in.
     const nothingIn = Object.entries({ Account, Case, Contact }).flatMap(([object, fields]) => {

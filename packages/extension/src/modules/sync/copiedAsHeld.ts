@@ -14,7 +14,7 @@
  * read refused stops nothing, and is said.
  */
 
-import { syncMatchKeyOf } from '@sandforge/shared';
+import { personalFieldsFirst, syncMatchKeyOf } from '@sandforge/shared';
 import type { PiiClassification, SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
@@ -119,7 +119,9 @@ export async function syncCopiedAsHeldOf(
           ),
         );
         if (found.length > 0) {
-          fields[objectApiName] = [...new Set([...(fields[objectApiName] ?? []), ...found])].sort();
+          fields[objectApiName] = personalFieldsFirst(
+            [...new Set([...(fields[objectApiName] ?? []), ...found])].sort(),
+          );
         }
       }),
     );
