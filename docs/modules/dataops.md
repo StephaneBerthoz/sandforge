@@ -1562,8 +1562,8 @@ under `--json`). The line that masks them follows.
   names in their texts. Once the people were masked alone, they are named
   otherwise: restore the values that run kept first, then mask everything in
   one run. A run that kept none, **Keep the values first** unticked, leaves
-  nothing to restore, and no masking finds those names in the texts any more: correct them by hand, or
-  make the copy again, anonymized
+  nothing to restore, and no masking finds those names in the texts any more:
+  correct them by hand, or make the copy again, anonymized
 - **Emails**: Salesforce lets no one change an email that was sent or received.
   Delete the emails of the org, all of them, on **Emptying** or with
   `sandforge empty --target <alias> --objects EmailMessage`, whose `--dry-run`
