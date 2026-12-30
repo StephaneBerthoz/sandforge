@@ -1,10 +1,18 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLoaded, type Thenable } from '../utils/loadOnce';
+import { withEnglish } from '../i18n/englishNamespaces';
 import { notInEnglish } from '../utils/interfaceLanguage';
-import { loadRefusalWords } from '../utils/refusalWordsLoader';
+import { loadOnce, useLoaded, type Thenable } from '../utils/loadOnce';
 
 type RefusalWords = typeof import('../utils/refusalWords');
+
+/**
+ * What SandForge refuses is said by the words of every module: more than a
+ * page parses before it paints, so fetched by the first refusal shown.
+ */
+export const loadRefusalWords = loadOnce(
+  withEnglish(() => import('../utils/refusalWords'), ['refusals']),
+);
 
 /** Nothing is refused, or in the words the page speaks: no other is fetched. */
 const asItCame = (): Thenable<RefusalWords> => ({ then: () => undefined });

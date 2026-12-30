@@ -2,8 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import i18n from '../i18n';
 import fr from '../i18n/locales/fr.json';
-import { loadRefusalWords } from '../utils/refusalWordsLoader';
-import { useRefusalText, useSayRefusal } from './useRefusalText';
+import { loadRefusalWords, useRefusalText, useSayRefusal } from './useRefusalText';
 
 const GONE = 'Schedule not found: 6f1e';
 
@@ -13,6 +12,15 @@ beforeAll(() => {
 
 afterEach(async () => {
   await i18n.changeLanguage('en');
+});
+
+describe('loadRefusalWords', () => {
+  it('brings the words of what SandForge refuses, and their English', async () => {
+    const words = await loadRefusalWords();
+    expect(words.refusalText(i18n.t, GONE)).toBe(
+      'This schedule is no longer there: another window may have deleted it.',
+    );
+  });
 });
 
 describe('useRefusalText', () => {

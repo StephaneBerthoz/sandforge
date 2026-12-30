@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { loadRefusalWords } from '../../utils/refusalWordsLoader';
+import { loadRefusalWords } from '../../hooks/useRefusalText';
 import { RefusedText } from './RefusedText';
 
 // The text is still on the page: it says its words anew.
