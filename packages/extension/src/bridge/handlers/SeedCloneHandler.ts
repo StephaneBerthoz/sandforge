@@ -65,6 +65,7 @@ import {
   holdsACurrency,
 } from '../../modules/seed/cloneCurrencies.js';
 import { currenciesPreviewed } from '../../modules/seed/cloneCurrencyPreview.js';
+import { leftEmptyByField } from '../../modules/seed/cloneLeftAtTheStop.js';
 import {
   ClonePicklists,
   clonePicklistsLine,
@@ -3715,12 +3716,18 @@ async function fillOwedLookups(input: {
     if (why !== undefined) refused.noteOne(id, why);
   }
   let leftAsSet = 0;
+  /** The lookups an update was sent of, or that someone set since: those a stop did not leave. */
+  const settled = new Set<string>();
+  const settle = (update: Readonly<Record<string, unknown>>): void => {
+    for (const field of Object.keys(update)) settled.add(`${String(update['Id'])}.${field}`);
+  };
   const unfilled = await patchCycleFkUpdates({
     pendingFkUpdates: owed,
     remapper: input.idMap,
     leftOut: (lookup) =>
       refused.leftEmptyAt(lookup, input.notWritten.get(lookup.sourceRefId)?.objectApiName),
     updateRecords: async (_orgId, objectApiName, records, condition) => {
+      records.forEach(settle);
       const answer = await updateKept(input.kept, objectApiName, records, () =>
         targetConn.sobject(objectApiName).update(records as unknown as Array<{ Id: string }>, {
           allowRecursive: true,
@@ -3740,6 +3747,7 @@ async function fillOwedLookups(input: {
     target: input.own.org,
     onLeftAsSet: (objectApiName, update) => {
       leftAsSet += Object.keys(update).length - 1;
+      settle(update);
       input.own.keep(objectApiName, update);
     },
     onPatched: (objectApiName, update) => input.filled(objectApiName, String(update['Id'])),
@@ -3756,6 +3764,14 @@ async function fillOwedLookups(input: {
       record: recordSummary,
       messages,
     })),
+    ...(input.stopped()
+      ? leftEmptyByField(
+          owed.filter(
+            ({ newId, fieldName, sourceRefId }) =>
+              !settled.has(`${newId}.${fieldName}`) && input.idMap.has(sourceRefId),
+          ),
+        )
+      : {}),
   };
 }
 
@@ -3777,6 +3793,7 @@ function secondPassCancelledBefore(owed: readonly PendingFkUpdate[]): CloneSecon
       },
     ],
     cancelledBefore: true,
+    ...leftEmptyByField(owed),
   };
 }
 

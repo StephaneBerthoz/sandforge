@@ -1039,6 +1039,37 @@ describe('CloneResultsPanel', () => {
       );
     });
 
+    it('names the objects it never got to, and each lookup it left empty with what fills it', () => {
+      render(
+        <CloneResultsPanel
+          result={{
+            ...beforeItsSecondPass,
+            notReached: ['Contact', 'Case'],
+            secondPass: {
+              owed: 3,
+              filled: 0,
+              samples: [],
+              cancelledBefore: true,
+              leftEmpty: [
+                { objectApiName: 'Account', field: 'ParentId', records: 2 },
+                { objectApiName: 'Account', field: 'Key_Contact__c', records: 1 },
+              ],
+            },
+          }}
+          onDone={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByTestId('clone-results-not-reached').textContent).toBe(
+        'Not reached before the run stopped: Contact, Case.',
+      );
+      expect(screen.getByTestId('clone-results-lookups-left').textContent).toBe(
+        'Left empty: Account.ParentId (2), Account.Key_Contact__c (1). Set them by hand, or ' +
+          'delete the records of this clone, then clone again: a second clone beside them would ' +
+          'create every record twice.',
+      );
+    });
+
     it('says so when it was cancelled before it created any record', () => {
       render(
         <CloneResultsPanel

@@ -30,7 +30,7 @@ import { SeedOpenRecord } from '../SeedOpenRecord';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedEndSpoken } from '../seedEndSpoken';
 import { seedPlannedOf } from '../SeedOutcome';
-import { refusalsOf, SeedStoppedByFile } from '../SeedRunStop';
+import { refusalsOf, SeedLeftToWrite, SeedStoppedByFile } from '../SeedRunStop';
 import { SeedVerifyPart } from '../SeedVerifyPart';
 import { Step7Execute } from '../Step7_Execute';
 import { refusedForEmails, useSeedAutomation } from '../useSeedAutomation';
@@ -452,6 +452,11 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
           <RunDeletedLine runId={result.operationId} testId="scenario-result-deleted" />
 
           <SeedStoppedByFile result={result} testId="scenario-result-stopped-by-file" />
+          <SeedLeftToWrite
+            objects={preparation?.objects ?? []}
+            result={result}
+            testId="scenario-result-left"
+          />
 
           {/* What the run muted of the org's automation, when its box was ticked. */}
           <MutedAutomationResult

@@ -14,7 +14,7 @@ import { SeedRunRemoval } from './SeedRunRemoval';
 import { SeedVerifyPart } from './SeedVerifyPart';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
-import { SeedStoppedByFile } from './SeedRunStop';
+import { SeedLeftToWrite, SeedStoppedByFile } from './SeedRunStop';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
@@ -202,6 +202,11 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
               {/* What the removal below, or History's, took of it since. */}
               <RunDeletedLine runId={executionResult.operationId} testId="seed-result-deleted" />
               <SeedStoppedByFile result={executionResult} testId="seed-result-stopped-by-file" />
+              <SeedLeftToWrite
+                objects={template?.objects ?? []}
+                result={executionResult}
+                testId="seed-result-left"
+              />
             </>
           }
           refusals={

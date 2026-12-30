@@ -2233,6 +2233,8 @@
         "secondPassCancelled_other": "La clonación se canceló antes de esta pasada: los {{count}} campos de búsqueda que debía rellenar quedan vacíos.",
         "secondPassStopped_one": "La clonación se detuvo antes de esta pasada: el campo de búsqueda que debía rellenar queda vacío.",
         "secondPassStopped_other": "La clonación se detuvo antes de esta pasada: los {{count}} campos de búsqueda que debía rellenar quedan vacíos.",
+        "secondPassLeft": "Quedan vacíos: {{fields}}.",
+        "secondPassWayOn": "Rellénelos a mano, o elimine los registros de esta clonación y clone de nuevo: una segunda clonación a su lado crearía cada registro dos veces.",
         "cancelled_one": "La clonación se canceló antes de terminar. Para entonces había creado {{count}} registro en la org de destino, que permanece allí.",
         "cancelled_other": "La clonación se canceló antes de terminar. Para entonces había creado {{count}} registros en la org de destino, que permanecen allí.",
         "cancelledNothing": "La clonación se canceló antes de crear ningún registro en la org de destino.",
@@ -2355,6 +2357,7 @@
       },
       "stoppedByFile": "El seed se detuvo por sí solo: no se pudo escribir el archivo de este equipo que enumera lo que crea, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura.",
       "stoppedByFileNext": "Es posible que falten en ese archivo los últimos registros que escribió. Si el Historial de la página Seed muestra este seed, elimine sus registros desde allí con «Barrer primero» marcado: el barrido cuenta los que encuentra de esos registros, y los que no elimine debe eliminarlos usted a mano. Después vuelva a ejecutar el seed.",
+      "leftToWrite": "Quedaba por escribir: {{objects}}. El mismo seed, ejecutado de nuevo, no retoma nada: escribe todos los registros otra vez. Elimine primero los de este.",
       "theTemplate": "La plantilla"
     },
     "sampleRecordCount_one": "{{count}} registro de muestra",

@@ -1,6 +1,12 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
+import {
+  seedLeftToWrite,
+  type SeedExecutionResult,
+  type SeedObjectConfig,
+  type SeedObjectResult,
+} from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 import { runFileStopWords } from '../../utils/runFileStop';
 
 /**
@@ -38,5 +44,30 @@ export const SeedStoppedByFile: React.FC<{
       {/* Which call it was, and what the disk said. */}
       <p className="wrap-break-word">{runFileStopWords(t, result.stoppedByFile)}</p>
     </div>
+  );
+};
+
+/**
+ * What a seed stopped before its end still had to write, by object, and that
+ * the same seed run again takes nothing up. Nothing of a seed that went to its
+ * end, had written nothing, or had nothing left.
+ */
+export const SeedLeftToWrite: React.FC<{
+  objects: ReadonlyArray<Pick<SeedObjectConfig, 'objectApiName' | 'recordCount'>>;
+  result: Pick<SeedExecutionResult, 'cancelled' | 'objectResults' | 'totalRecordsCreated'>;
+  testId: string;
+}> = ({ objects, result, testId }) => {
+  const { t } = useTranslation();
+  if (result.cancelled !== true || result.totalRecordsCreated === 0) return null;
+  const left = seedLeftToWrite(objects, result.objectResults);
+  if (left.length === 0) return null;
+  return (
+    <p className="text-xs text-(--sf-text-secondary)" data-testid={testId}>
+      {t('seed.results.leftToWrite', {
+        objects: left
+          .map(({ objectApiName, recordCount }) => `${formatNumber(recordCount)} ${objectApiName}`)
+          .join(', '),
+      })}
+    </p>
   );
 };

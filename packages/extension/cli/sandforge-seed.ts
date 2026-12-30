@@ -63,6 +63,7 @@ import {
   plannedChildCount,
   relationFor,
   removalStepsBypassesOf,
+  seedLeftToWrite,
   seedObjectNames,
   seedObjectRecords,
   seedObjectsAtCounts,
@@ -128,6 +129,7 @@ import { runFileOf } from './runFileOf.js';
 import { removalRefusal, removalSummaryLines } from './syncRemovalLines.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { seedStoppedLines } from './seedDoneBefore.js';
+import { leftOfCreated, seedInterruptedLine, seedLeftLines } from './seedStop.js';
 import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRules.js';
 export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
@@ -3088,6 +3090,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
       for (const line of seedStoppedLines(runId, stopped, created)) {
         process.stderr.write(`${saidLine(line)}\n`);
       }
+      const left = seedLeftLines(leftOfCreated(template.objects, created));
+      process.stderr.write(left.map((line) => `${line}\n`).join(''));
     }
     throw err;
   }
@@ -3200,6 +3204,10 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     auditCliRun(ended, { target: session });
   }
 
+  /** What a stop, or its file, kept it from writing. */
+  const left =
+    interrupted || fileStop ? seedLeftToWrite(template.objects, result.objectResults) : [];
+
   /** The checkpoint as the summary gives it: the dry run's estimate, the run's checkpoint. */
   const checkpointSaid = args.dryRun ? checkpointPlanned?.estimate : checkpointInfo;
   /** What a real run's records would be refused for, for their emails: past the day's, or delivered. */
@@ -3227,8 +3235,16 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   };
   /** Say, last, what a stop kept from the seed, or that it kept nothing. */
   const sayTheStop = (): void => {
+    if (fileStop)
+      process.stderr.write(
+        seedLeftLines(left)
+          .map((line) => `${line}\n`)
+          .join(''),
+      );
     if (stoppedBy === undefined) return;
-    const line = interrupted ? seedInterruptedLine(keptInFile) : stopCutNothingLine('the seed');
+    const line = interrupted
+      ? seedInterruptedLine({ runFile: keptInFile, created: args.dryRun ? 0 : created, left })
+      : stopCutNothingLine('the seed');
     process.stderr.write(`${saidLine(line)}\n`);
   };
 
@@ -3300,6 +3316,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
             : {}),
           elapsedMs,
           ...(interrupted ? { interrupted: true } : {}),
+          // What it still had to write, by object, once stopped.
+          ...(left.length > 0 ? { leftToWrite: left } : {}),
         },
         null,
         2,
@@ -3387,19 +3405,6 @@ export function scenarioKeptLines(
     '  the test file is written from this run, never deployed nor run:',
     `  ${testFileCommand(runFile, target, pack)}`,
   ];
-}
-
-/**
- * What a seed Ctrl-C stopped says last. Exported so it can be tested.
- *
- * @param runFile - The run's file, when it keeps what the run created.
- */
-export function seedInterruptedLine(runFile?: string): string {
-  return runFile !== undefined
-    ? `interrupted: the seed stopped before it was through; ${runFile} keeps what it wrote, ` +
-        `and --remove ${typedWord(runFile)} deletes it`
-    : 'interrupted: the seed stopped before it was through; the summary above says what it ' +
-        'wrote, and --remove deletes it, given that summary saved to a file (--json)';
 }
 
 /** The org's own id, or undefined when it does not say. */

@@ -31,7 +31,6 @@ import {
   parseArgs,
   readTemplateFile,
   runIdRefusal,
-  seedInterruptedLine,
 } from './sandforge-seed.js';
 import { commandOf, typedWord } from './invocation.js';
 import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
@@ -445,7 +444,6 @@ describe('a seed run without the environment’s lines', () => {
         `(--remove ${typedWord(file)} deletes what the run creates)`,
       );
       expect(stdout.join('')).toContain(`--remove ${typedWord(file)} deletes them`);
-      expect(seedInterruptedLine(file)).toContain(`--remove ${typedWord(file)} deletes it`);
     } finally {
       process.env['SANDFORGE_JOURNAL_DIR'] = journal;
       rmSync(spaced, { recursive: true, force: true });

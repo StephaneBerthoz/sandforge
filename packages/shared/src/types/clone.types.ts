@@ -304,6 +304,18 @@ export interface CloneSecondPass {
    * partway says what it left in its samples.
    */
   cancelledBefore?: boolean;
+  /**
+   * The lookups a stop kept the pass from filling, by object and field, with
+   * how many records lack each. Absent when none did.
+   */
+  leftEmpty?: CloneLookupLeftEmpty[];
+}
+
+/** A lookup a stopped clone left empty on records it created. */
+export interface CloneLookupLeftEmpty {
+  objectApiName: string;
+  field: string;
+  records: number;
 }
 
 /**

@@ -35,14 +35,9 @@ import {
   noteStorageWritten,
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
-import {
-  main,
-  readRunSummary,
-  runOfSummary,
-  seedInterruptedLine,
-  seedWritePathOf,
-} from './sandforge-seed.js';
+import { main, readRunSummary, runOfSummary, seedWritePathOf } from './sandforge-seed.js';
 import { failureAnswer } from './jsonFailure.js';
+import { typedWord } from './invocation.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 import { SeedOrchestrator } from '../src/modules/seed/SeedOrchestrator.js';
@@ -510,11 +505,19 @@ describe('a seed from the command line', () => {
       interrupted?: boolean;
       runFile?: string;
       result: { objectResults: Array<{ createdIds: string[] }> };
+      leftToWrite?: unknown;
     };
     expect(summary.interrupted).toBe(true);
     expect(summary.result.objectResults[0].createdIds).toHaveLength(50);
     expect(summary.runFile).toBeDefined();
-    expect(stderr.join('')).toContain(seedInterruptedLine(summary.runFile));
+    // What it still had to write, and what the same seed made again does.
+    expect(summary.leftToWrite).toEqual([{ objectApiName: 'Asset', recordCount: 100 }]);
+    expect(stderr.join('')).toContain(
+      'interrupted: the seed stopped before it was through, with 100 Asset still to write; ' +
+        `${summary.runFile} keeps what it wrote, and --remove ${typedWord(summary.runFile ?? '')} ` +
+        'deletes it; the same seed made again takes nothing up: it writes every record anew, so ' +
+        'delete these first\n',
+    );
     expect(process.exitCode).toBe(130);
     expect(process.listenerCount('SIGINT')).toBe(0);
   });
@@ -861,6 +864,8 @@ describe('a seed from the command line', () => {
         ...args: Parameters<SeedOrchestrator['execute']>
       ) {
         await execute.apply(this, args);
+        // It had 20 more to write.
+        args[0].objects[0].recordCount += 20;
         throw new Error('ENOSPC: no space left on device');
       });
 
@@ -887,6 +892,7 @@ describe('a seed from the command line', () => {
       expect('summary' in read && runOfSummary(read.summary).created).toEqual([
         { objectApiName: 'Asset', ids: expect.arrayContaining([expect.any(String)]) },
       ]);
+      expect(said).toMatch(/\nnot written, or refused: 20 \w+; the same seed made again/);
       expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toEqual({
         mb: (100 * 2) / 1024,
         runs: 1,

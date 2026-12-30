@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { SeedRow } from '../types/seed.types.js';
 import {
   seedEntriesByObject,
+  seedLeftToWrite,
   seedObjectNames,
   seedObjectRecords,
   seedObjectsAtCounts,
@@ -105,5 +106,59 @@ describe('a number shared out', () => {
     expect(seedSharesOf(5, [100, 1, 1])).toEqual([3, 1, 1]);
     expect(seedSharesOf(1, [4, 3])).toEqual([1, 0]);
     expect(seedSharesOf(0, [4, 3])).toEqual([0, 0]);
+  });
+});
+
+describe('what a seed stopped before its end still had to write', () => {
+  const template = [entry('Account', 30), entry('Contact', 60), entry('Case', 12)];
+  const reached = (objectApiName: string, created: number, failed = 0, errors: string[] = []) => ({
+    objectApiName,
+    recordsCreated: created,
+    recordsFailed: failed,
+    errors,
+  });
+
+  it('is what is left of the last object it wrote, and every object it never reached', () => {
+    // The accounts went in whole but for two refused: nothing of them is left.
+    const results = [reached('Account', 28, 2, ['REFUSED']), reached('Contact', 20)];
+
+    expect(counts(seedLeftToWrite(template, results))).toEqual([
+      ['Contact', 40],
+      ['Case', 12],
+    ]);
+  });
+
+  it('is the whole template of a seed stopped before its first record', () => {
+    expect(counts(seedLeftToWrite(template, []))).toEqual(counts(seedObjectRecords(template)));
+  });
+
+  it('is nothing of an object it skipped, nor of roles linked to the ones the platform wrote', () => {
+    expect(
+      counts(
+        seedLeftToWrite(template, [
+          reached('Account', 0, 0, ['Skipped: this org has no Account for the user.']),
+        ]),
+      ),
+    ).toEqual([
+      ['Contact', 60],
+      ['Case', 12],
+    ]);
+    const roles = {
+      ...reached('OpportunityContactRole', 1),
+      writtenByThePlatform: { records: 4, given: 4 },
+    };
+    expect(seedLeftToWrite([entry('OpportunityContactRole', 5)], [roles])).toEqual([]);
+  });
+
+  it('is the whole of an object its first call was stopped before, whatever stopped it', () => {
+    const results = [
+      reached('Account', 30),
+      reached('Contact', 0, 0, ['The run file took no line']),
+    ];
+
+    expect(counts(seedLeftToWrite(template, results))).toEqual([
+      ['Contact', 60],
+      ['Case', 12],
+    ]);
   });
 });

@@ -243,5 +243,8 @@ describe('sandforge-seed, a run whose file refuses the line of a call', () => {
     // No cancel stopped it: nobody asked for one.
     expect(answer.result.cancelled).toBeUndefined();
     expect(ran.stderr).toContain("refused (RUN_FILE_UNWRITTEN): The run's file could not take");
+    expect(ran.stderr).toMatch(
+      /\nnot written, or refused: \d+ \w+.*; the same seed made again takes nothing up/,
+    );
   });
 });

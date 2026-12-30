@@ -382,6 +382,18 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           </ul>
         )
       )}
+      {/* What a stop left empty, by field, and what fills it: no clone takes
+          this one up. */}
+      {(secondPass.leftEmpty?.length ?? 0) > 0 && (
+        <p className="mt-1" data-testid="clone-results-lookups-left">
+          {t('seed.clone.results.secondPassLeft', {
+            fields: secondPass.leftEmpty
+              ?.map(({ objectApiName, field, records }) => `${objectApiName}.${field} (${records})`)
+              .join(', '),
+          })}{' '}
+          {t('seed.clone.results.secondPassWayOn')}
+        </p>
+      )}
     </div>
   );
 

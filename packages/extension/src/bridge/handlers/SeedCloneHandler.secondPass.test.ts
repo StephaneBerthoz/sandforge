@@ -366,6 +366,27 @@ describe('SeedCloneHandler — the second pass', () => {
       });
     });
 
+    it('names it alone when the clone is stopped during its last call: no lookup is left to set', async () => {
+      const registry = new BackgroundOperationRegistry();
+      handler.setRegistry(registry);
+      targetUpdate.mockImplementation(async (_name: string, records: Array<{ Id: string }>) => {
+        registry.abort('msg-seed:clone:execute');
+        return records.map((record) => ({ id: record.Id, success: true, errors: [] }));
+      });
+
+      await copiedOver({ [inTarget(ACME)]: { Key_Contact__c: THEIR_CONTACT } });
+
+      const [response] = posted(deps, 'seed:clone:execute:response');
+      expect(response.payload as unknown).toMatchObject({
+        cancelled: true,
+        secondPass: { owed: 1, filled: 1 },
+        valuesSetSince: [{ field: 'Key_Contact__c', recordIds: [inTarget(ACME)] }],
+      });
+      expect((response.payload as { secondPass: object }).secondPass).not.toHaveProperty(
+        'leftEmpty',
+      );
+    });
+
     it('gives both theirs when they changed another field, no change after the read written over', async () => {
       await copiedOver({ [inTarget(ACME)]: { Name: 'Acme France' } });
 
@@ -672,6 +693,8 @@ describe('SeedCloneHandler — the second pass', () => {
             messages: ['The run was cancelled before they were filled in: they stay empty.'],
           },
         ],
+        // Named by its field, for the page to say what stays empty.
+        leftEmpty: [{ objectApiName: 'Account', field: 'Key_Contact__c', records: 1 }],
       },
     });
   });
@@ -718,6 +741,7 @@ describe('SeedCloneHandler — the second pass', () => {
             messages: ['The run was cancelled before they were filled in: they stay empty.'],
           },
         ],
+        leftEmpty: [{ objectApiName: 'Account', field: 'ParentId', records: 49 }],
       },
     });
     expect(posted(deps, 'operation:completed')[0].payload as unknown).toMatchObject({

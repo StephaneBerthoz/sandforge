@@ -2233,6 +2233,8 @@
         "secondPassCancelled_other": "The clone was cancelled before this pass: the {{count}} lookups it owed stay empty.",
         "secondPassStopped_one": "The clone stopped before this pass: the lookup it owed stays empty.",
         "secondPassStopped_other": "The clone stopped before this pass: the {{count}} lookups it owed stay empty.",
+        "secondPassLeft": "Left empty: {{fields}}.",
+        "secondPassWayOn": "Set them by hand, or delete the records of this clone, then clone again: a second clone beside them would create every record twice.",
         "cancelled_one": "The clone was cancelled before it finished. By then it had created {{count}} record in the target org; it stays there.",
         "cancelled_other": "The clone was cancelled before it finished. By then it had created {{count}} records in the target org; they stay there.",
         "cancelledNothing": "The clone was cancelled before it created any record in the target org.",
@@ -2355,6 +2357,7 @@
       },
       "stoppedByFile": "The seed stopped by itself: the file on this machine that lists what it creates could not be written, so nothing was sent after that. Free some disk space, or restore the right to write there.",
       "stoppedByFileNext": "The last records it wrote may be missing from that file. If History on the Seed page lists this seed, delete its records there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not delete, you delete by hand. Then run the seed again.",
+      "leftToWrite": "Still to write: {{objects}}. The same seed, run again, takes nothing up: it writes every record anew. Delete the records of this one first.",
       "theTemplate": "The template"
     },
     "sampleRecordCount_one": "{{count}} sample record",

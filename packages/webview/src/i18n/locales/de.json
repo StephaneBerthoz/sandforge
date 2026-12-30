@@ -2233,6 +2233,8 @@
         "secondPassCancelled_other": "Der Klon wurde vor diesem Durchlauf abgebrochen: Die {{count}} Nachschlagefelder, die er ausfüllen sollte, bleiben leer.",
         "secondPassStopped_one": "Der Klon wurde vor diesem Durchlauf gestoppt: Das Nachschlagefeld, das er ausfüllen sollte, bleibt leer.",
         "secondPassStopped_other": "Der Klon wurde vor diesem Durchlauf gestoppt: Die {{count}} Nachschlagefelder, die er ausfüllen sollte, bleiben leer.",
+        "secondPassLeft": "Leer geblieben: {{fields}}.",
+        "secondPassWayOn": "Setzen Sie sie von Hand, oder löschen Sie die Datensätze dieses Klons und klonen Sie dann erneut: Ein zweiter Klon daneben würde jeden Datensatz doppelt erstellen.",
         "cancelled_one": "Der Klon wurde vor seinem Abschluss abgebrochen. Bis dahin hatte er {{count}} Datensatz in der Ziel-Org erstellt; dieser bleibt dort.",
         "cancelled_other": "Der Klon wurde vor seinem Abschluss abgebrochen. Bis dahin hatte er {{count}} Datensätze in der Ziel-Org erstellt; diese bleiben dort.",
         "cancelledNothing": "Der Klon wurde abgebrochen, bevor er einen Datensatz in der Ziel-Org erstellt hatte.",
@@ -2355,6 +2357,7 @@
       },
       "stoppedByFile": "Der Seed hat von selbst angehalten: Die Datei auf diesem Rechner, die auflistet, was er erstellt, konnte nicht geschrieben werden, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei oder stellen Sie das Schreibrecht wieder her.",
       "stoppedByFileNext": "Die zuletzt geschriebenen Datensätze fehlen möglicherweise in dieser Datei. Wenn der Verlauf auf der Seed-Seite diesen Seed auflistet, löschen Sie dort seine Datensätze mit aktiviertem „Zuerst aufräumen“: Das Aufräumen zählt, was es von diesen Datensätzen findet, und was es nicht löscht, löschen Sie von Hand. Starten Sie den Seed dann erneut.",
+      "leftToWrite": "Noch zu schreiben waren: {{objects}}. Derselbe Seed setzt nichts fort, wenn er erneut gestartet wird: Er schreibt alle Datensätze neu. Löschen Sie zuerst die Datensätze dieses Seeds.",
       "theTemplate": "Die Vorlage"
     },
     "sampleRecordCount_one": "{{count}} Beispieldatensatz",

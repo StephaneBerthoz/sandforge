@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import i18n from '../../i18n';
 import ja from '../../i18n/locales/ja.json';
-import { refusalsOf, SeedStoppedByFile } from './SeedRunStop';
+import { refusalsOf, SeedLeftToWrite, SeedStoppedByFile } from './SeedRunStop';
 
 const WHY =
   "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
@@ -49,5 +49,51 @@ describe('SeedStoppedByFile', () => {
     render(<SeedStoppedByFile result={{}} testId="stop" />);
 
     expect(screen.queryByTestId('stop')).toBeNull();
+  });
+});
+
+describe('SeedLeftToWrite', () => {
+  const objects = [
+    { objectApiName: 'Account', recordCount: 10 },
+    { objectApiName: 'Contact', recordCount: 1600 },
+    { objectApiName: 'Case', recordCount: 12 },
+  ];
+  const stopped = {
+    cancelled: true,
+    totalRecordsCreated: 110,
+    objectResults: [
+      {
+        objectApiName: 'Account',
+        recordsCreated: 10,
+        recordsFailed: 0,
+        createdIds: [],
+        errors: [],
+      },
+      {
+        objectApiName: 'Contact',
+        recordsCreated: 100,
+        recordsFailed: 0,
+        createdIds: [],
+        errors: [],
+      },
+    ],
+  };
+
+  it('says what a stopped seed still had to write, and that the same seed takes nothing up', () => {
+    render(<SeedLeftToWrite objects={objects} result={stopped} testId="left" />);
+
+    expect(screen.getByTestId('left').textContent).toBe(
+      'Still to write: 1,500 Contact, 12 Case. The same seed, run again, takes nothing up: it ' +
+        'writes every record anew. Delete the records of this one first.',
+    );
+  });
+
+  it.each([
+    ['went to its end', { ...stopped, cancelled: false }],
+    ['had created nothing', { ...stopped, totalRecordsCreated: 0 }],
+  ])('says nothing of a seed that %s', (_, result) => {
+    render(<SeedLeftToWrite objects={objects} result={result} testId="left" />);
+
+    expect(screen.queryByTestId('left')).toBeNull();
   });
 });
