@@ -314,6 +314,8 @@ describe('an email tied to nobody, made again', () => {
         EMAIL_OBJECTS.filter((name) => name !== 'Task'),
       );
       clock.now = SINCE;
+      // An email takes the task it names with it: the task stays of one that named it no more.
+      if (!gone.includes('Task')) t.org.edit(EMAIL, email(1), { ActivityId: null });
       goneForGood(t, [RELATION, EMAIL, ...gone]);
       return t as EmailTaken;
     }
