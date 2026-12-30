@@ -452,6 +452,18 @@ describe('StepConfigPanel, a Rewind step', () => {
     expect(keyboardOn()).toBe('rewind-confirmation-status');
   });
 
+  it('has the keyboard of Revoke, gone with the confirmation it took back', () => {
+    const step = { stepId: 'step-r', checkpointId: CHECKPOINT_ID, valid: true };
+    const { becomes } = renderPanel({
+      steps: [{ ...step, granted: { at: '2026-10-29T09:00:00.000Z', digestMatches: true } }],
+      onRevoke: vi.fn(),
+    });
+    pressFromTheKeyboard(screen.getByTestId('rewind-revoke'));
+    becomes({ steps: [step], blocker: 'rewindNotConfirmed', onRevoke: vi.fn() });
+    expect(screen.queryByTestId('rewind-revoke')).toBeNull();
+    expect(keyboardOn()).toBe('rewind-confirmation-status');
+  });
+
   it('says when it was confirmed, and for what, and takes the confirmation back', () => {
     const onRevoke = vi.fn();
     renderPanel({

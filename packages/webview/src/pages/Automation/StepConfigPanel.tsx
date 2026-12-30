@@ -19,7 +19,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../utils/formatters';
 import { cn } from '../../theme';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -805,8 +805,11 @@ const RewindFields: React.FC<RewindFieldsProps> = ({ step, config, orgs, rewind,
   const checkpoint = entries.find((entry) => entry.checkpointId === chosen)?.checkpoint;
   const info = rewind?.steps?.find((candidate) => candidate.stepId === step.id);
   const confirmed = info?.granted?.digestMatches === true;
-  // The preview the confirmation was typed below closes once it is kept.
-  const confirmedLine = useOutcomeFocus<HTMLParagraphElement>(confirmed ? info.granted?.at : null);
+  // The preview the confirmation was typed below closes once it is kept, and
+  // Revoke goes with the confirmation it takes back.
+  const confirmedLine = useOutcomeFocus<HTMLParagraphElement>(
+    confirmed ? info.granted?.at : 'unconfirmed',
+  );
   const maxRecords = typeof config['maxRecords'] === 'number' ? config['maxRecords'] : undefined;
   // Confirmed for what is saved, and only what is saved: an edit here, or a
   // step not saved yet, is saved first.
@@ -914,7 +917,10 @@ const RewindFields: React.FC<RewindFieldsProps> = ({ step, config, orgs, rewind,
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => rewind.onRevoke?.(step.id)}
+            onClick={() => {
+              actStarted();
+              rewind.onRevoke?.(step.id);
+            }}
             data-testid="rewind-revoke"
           >
             {t('automation.rewindRevoke')}
