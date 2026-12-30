@@ -64,6 +64,9 @@ export const ENGLISH_PIECES = {
   ],
   // What the org and this machine hold of a person, and what is deleted of it.
   'dataops-people': ['copies', 'dsr', 'dsrLog', 'inventory', 'objectPicker', 'removal', 'tied'],
+  // What takes a load, or a replay, back out of its org: its card on the Load
+  // tab and on a replay of a checkpoint, which the page's first screen has not.
+  'frozen-removal': ['reloadRefused', 'removal'],
   // What a run wrote, left out and had refused, listed once it has ended. What
   // is said before one, or on a page's first screen, stays in the namespace.
   'runResults-written': [

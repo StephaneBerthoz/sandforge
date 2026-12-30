@@ -36,6 +36,7 @@ const LoadedReplayCheckpoint = lazyPart(() =>
       'asCode',
       'checkpointNotes',
       'frozen',
+      'frozen-removal',
       'orgAutomation',
       'productionEndpoints',
       'removalReasons',
