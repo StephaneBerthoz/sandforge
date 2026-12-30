@@ -182,7 +182,7 @@ for (const theme of THEMES) {
       );
       await expect(card.getByTestId('quick-seed-fit-object-Account')).toHaveText('Account500113');
       await expect(card.getByTestId('quick-seed-fit-total')).toHaveText(
-        '1,717 of 7,600 records, about 3.58 MB with what the flows create under them.',
+        'Records: 1,717 of 7,600, about 3.58 MB with what the flows create under them.',
       );
       await expect(card.getByRole('button', { name: 'Seed these counts' })).toBeVisible();
 

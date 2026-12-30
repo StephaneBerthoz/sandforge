@@ -16994,11 +16994,11 @@ for (const theme of STATE_THEMES) {
 
       await page.getByLabel('Find a field of Account').fill('region 12');
       await expect(page.getByTestId('field-filter-count-Account')).toHaveText(
-        /^11 of \d+ fields shown$/,
+        /^Fields shown: 11 of \d+$/,
       );
       await page.getByLabel('Required only').check();
       await expect(page.getByTestId('field-filter-count-Account')).toHaveText(
-        /^1 of \d+ fields shown$/,
+        /^Fields shown: 1 of \d+$/,
       );
       await expectReadable(page, theme, '[data-testid="seed-step-configure-content"]');
 
@@ -17047,7 +17047,7 @@ for (const theme of STATE_THEMES) {
 
       await page.getByLabel('Set by me').check();
       await expect(page.getByTestId('field-filter-count-Account')).toHaveText(
-        /^2 of \d+ fields shown$/,
+        /^Fields shown: 2 of \d+$/,
       );
       await expect(fields.getByTestId('field-Account-Region3__c')).toBeVisible();
       await expect(fields.getByTestId('field-Account-Region5__c')).toBeVisible();

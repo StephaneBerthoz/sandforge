@@ -1731,7 +1731,7 @@ sends no Bulk API batch.
   reads;
   then masks its records from that backup, 200 a call. The progress says the
   slice and its step: _Backing up Contact, slice 2 of about 4_, then _Masking
-  Contact, slice 2 of about 4: 412,000 of 1,000,000 records_. The slices'
+  Contact, slice 2 of about 4, records: 412,000 of 1,000,000_. The slices'
   backups are not listed one by one in the activity feed or in Live
   Operations: the run is, with its progress
 - **Each slice, its own duplicate rules and people.** As a slice ends, the

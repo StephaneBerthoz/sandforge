@@ -237,7 +237,7 @@ test.describe('Back into service', () => {
       done: 0,
       total: 1,
     });
-    await expect(page.getByTestId('recovery-users-progress')).toContainText('0 of 1 users');
+    await expect(page.getByTestId('recovery-users-progress')).toContainText('Users: 0 of 1');
     await host.answer('recovery:users:apply', { orgId: RECOVERY_ORG.id, applied: appliedAna() });
     const result = page.getByTestId('recovery-users-result');
     await expect(result).toContainText('Run 1: the users are set up as asked.');

@@ -298,7 +298,7 @@ for (const theme of THEMES) {
         },
       });
       await expect(page.getByTestId('forge-sampling-step')).toHaveText(
-        'Drawing the sample, before anything is written: reading the records they reach and name — Contact, 2 of 3 objects.',
+        'Drawing the sample, before anything is written: reading the records they reach and name — Contact, objects: 2 of 3.',
       );
       const drawing = await checkAccessibility(page);
       expect(drawing.violations.length, formatViolations(drawing.violations)).toBe(0);

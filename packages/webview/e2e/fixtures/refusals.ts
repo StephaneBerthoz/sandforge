@@ -281,7 +281,7 @@ export const OBJECT_NOT_IN_TARGET_WORDS =
  */
 export const CSV_STORAGE_REFUSAL = {
   message:
-    `The import was refused before it wrote anything: its 3 rows take about 0.01 MB of data ` +
+    `The import was refused before it wrote anything: its rows (3) take about 0.01 MB of data ` +
     `storage, and ${QA_SANDBOX.alias} has 0 MB left of 5 MB, room for none of them: free data ` +
     `storage in ${QA_SANDBOX.alias}, then import it again. Nothing was written.`,
   code: 'CSV_STORAGE_EXCEEDED',
@@ -296,7 +296,7 @@ export const CSV_STORAGE_REFUSAL = {
 
 /** What the page says of it: no part of the file would go in, so the way out is the room. */
 export const CSV_STORAGE_WORDS =
-  `The import was refused before it wrote anything: its 3 rows take about 0.01 MB of data ` +
+  `The import was refused before it wrote anything: its rows (3) take about 0.01 MB of data ` +
   `storage, and ${QA_SANDBOX.alias} has 0 MB left of 5 MB, room for none of them. Free data ` +
   `storage in ${QA_SANDBOX.alias}, then import it again.`;
 

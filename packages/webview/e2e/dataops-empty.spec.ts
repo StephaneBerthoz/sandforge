@@ -372,7 +372,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
       },
     });
     await expect(page.getByTestId('empty-outcome-step')).toHaveText(
-      'Contact: 10 of about 25 settled',
+      'Contact, settled: 10 of about 25',
     );
 
     await page.getByTestId('empty-outcome-stop').click();
