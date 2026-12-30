@@ -177,6 +177,7 @@ import {
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
 import { setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { rewindLeftLines } from './removal/rewindLeftLines.js';
 import { undoLeftLines } from './removal/undoLeftLines.js';
 import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
@@ -4033,6 +4034,7 @@ function followingLines(
           (object.reasons.length > 0 ? ` — ${object.reasons.join('; ')}` : ''),
       );
     }
+    lines.push(...rewindLeftLines(result));
   }
   // An undo names no residual for what the org refused it, nor for what it did
   // not reach or could not see: its bricks say why.

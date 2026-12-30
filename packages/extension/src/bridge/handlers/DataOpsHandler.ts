@@ -66,7 +66,7 @@ import {
   latestInSlice,
   sliceStoppedIn,
 } from '../../modules/dataops/changesOfAMasking.js';
-import { latestGivenBack, type LeftShort } from '../../modules/dataops/keptSince.js';
+import type { LeftShort } from '../../modules/dataops/keptSince.js';
 import { peopleTwiceIn } from '../../modules/dataops/personMaskedTwice.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
@@ -404,6 +404,7 @@ import * as resumes from '../../modules/dataops/maskingResume.js';
 import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
 import { giveUpMasking } from './giveUpMasking.js';
 import { brokenPartWay, restoreEndedOf } from '../../modules/dataops/restoreEnded.js';
+import { restoreSentence } from '../../modules/dataops/restoreSentence.js';
 import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js';
 import {
   NOTHING_TO_RESUME,
@@ -3878,27 +3879,17 @@ export class DataOpsHandler implements DomainHandler {
       const lacks: LeftShort = (id, fields) => notHeld.has(id) || notTaken.leftShort(id, fields);
       const changedSince = cancelled ? undefined : await this.kept.changedSince(parts, lacks);
       const ranMessage =
-        (cancelled
-          ? `Rollback cancelled: ${fromTheBin.words(totalRestored, 'records ')} before the cancel; ` +
-            'the rest still hold the values they had, and the same restore puts them back'
-          : totalFailed > 0
-            ? `Rollback ${status}: ${fromTheBin.words(totalRestored, '')}, ` +
-              `${totalFailed} rejected by the org`
-            : // Records held back, changed since the Sync run, set again by the
-              // org's automation or short of a value: partial, and not completed.
-              status === 'partial'
-              ? `Rollback partial: ${fromTheBin.words(totalRestored, 'records ')}`
-              : `Rollback completed: ${fromTheBin.words(totalRestored, 'records ')}`) +
-        notHeld.sentence() +
-        notTaken.sentence() +
-        latestGivenBack(changedSince ?? { latest: 0 }) +
-        (totalUnchanged > 0
-          ? `; ${totalUnchanged} already held the backup's values${leftAsHeld.inWhichFields()} ` +
-            `and were not written${fromTheBin.unwrittenWords()}`
-          : '') +
-        copiesLeft.sentence() +
-        keptChanged.sentence(this.onCommandLine) +
-        putBack.sentence(dataOpsVoiceOf(payload), this.onCommandLine);
+        restoreSentence(
+          {
+            status,
+            cancelled,
+            totalRestored,
+            totalFailed,
+            totalUnchanged,
+            onCommandLine: this.onCommandLine,
+          },
+          { fromTheBin, notHeld, notTaken, leftAsHeld, copiesLeft, keptChanged, changedSince },
+        ) + putBack.sentence(dataOpsVoiceOf(payload), this.onCommandLine);
       const leftMasked =
         restoreSet &&
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>

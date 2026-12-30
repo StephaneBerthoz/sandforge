@@ -104,7 +104,7 @@ const PostsDeleted: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) 
  */
 const PostsLeft: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => {
   const { t } = useTranslation();
-  const { left = 0, made = 0, madeBecause = [] } = o;
+  const { left = 0, commented = 0, made = 0, madeBecause = [] } = o;
   const why = listWords(
     madeBecause.map((each) => t(`dataops.history.feed.madeBecause.${each}` as const)),
     t,
@@ -133,6 +133,11 @@ const PostsLeft: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => 
         {o.notDeletable
           ? t('dataops.history.feed.notDeletable')
           : t('dataops.history.feed.leftBox', { count: left })}
+        {commented > 0 &&
+          ` ${t('maskingVerify.history.feed.commented', {
+            count: commented,
+            formatted: formatNumber(commented),
+          })}`}
       </span>
     </>
   );

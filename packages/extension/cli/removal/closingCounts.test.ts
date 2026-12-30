@@ -2,16 +2,29 @@ import { describe, expect, it } from 'vitest';
 import type {
   DataOpsEmptyPassResult,
   DataOpsEmptyUndoObject,
+  DataOpsRollbackResponse,
   ForgeSweepObjectResult,
   ForgeUndoObjectResult,
+  RewindFilesResult,
+  RewindRecreatedObject,
+  RewindResidualReason,
   RewindResult,
   SyncRestoreObjectResult,
   SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { heldOnUndo, heldResidual } from '../../src/modules/checkpoint/undoHeld.js';
+import { CopiesLeftToTheirEvent } from '../../src/modules/dataops/invitedCopies.js';
+import type { ChangedSinceCount } from '../../src/modules/dataops/keptSince.js';
+import { LeftAsHeld } from '../../src/modules/dataops/leftAsHeld.js';
+import { ValuesNotPutBack } from '../../src/modules/dataops/putBackWithout.js';
+import { BackFromTheBin } from '../../src/modules/dataops/restoreBin.js';
+import { NotHeldTally } from '../../src/modules/dataops/restoreDiff.js';
+import { KeptAsChanged } from '../../src/modules/dataops/restoreKeptChanged.js';
+import { restoreSentence, type RestoreDone } from '../../src/modules/dataops/restoreSentence.js';
+import { restoredSliceLines } from '../backupStore.js';
 import { removalObjects } from '../env/envApply.js';
 import type { EnvRemovalAnswer } from '../env/envKinds.js';
-import { undoLines } from '../sandforge-checkpoint.js';
+import { rewindLines, undoLines } from '../sandforge-checkpoint.js';
 import { removalLines } from '../sandforge-clone.js';
 import { runLines, undoLines as emptyingUndoLines } from '../sandforge-empty.js';
 import { messageLines } from '../sandforge-frozen.js';
@@ -169,7 +182,9 @@ const undeletedOf = (counts: Partial<SyncUndeleteObjectResult>): SyncUndeleteObj
 });
 
 /** The closing lines of the undo of a rewind that did `did`, what it kept held among what differs. */
-function undone(did: Partial<Pick<RewindResult, 'deleted' | 'restored' | 'undeleted'>>): string[] {
+function undone(
+  did: Partial<Pick<RewindResult, 'deleted' | 'restored' | 'undeleted' | 'typedSinceStop'>>,
+): string[] {
   const deleted = did.deleted ?? [];
   return undoLines('DEV-SB', { name: 'Before UAT' }, {
     checkpointId: 'ck-20261022-160000-cccc',
@@ -252,6 +267,11 @@ describe('the closing lines of what is given back', () => {
     expect(sayingSeven(undeletedLines([object]))).not.toEqual([]);
     expect(sayingSeven(undone({ undeleted: [object] }))).not.toEqual([]);
   });
+
+  it('have words for what someone typed while the rewind was stopped', () => {
+    const typedSinceStop = [{ objectApiName: 'Contact', count: SEVEN }];
+    expect(sayingSeven(undone({ typedSinceStop }))).not.toEqual([]);
+  });
 });
 
 describe('the closing lines of a sweep, of an emptying and of its undo', () => {
@@ -320,4 +340,248 @@ describe('the closing lines of a sweep, of an emptying and of its undo', () => {
       expect(sayingSeven(lines)).not.toEqual([]);
     },
   );
+});
+
+/** The closing lines of a rewind that did `did`. */
+function rewound(did: Partial<RewindResult>): string[] {
+  const result = {
+    checkpointId: 'ck-20261022-160000-cccc',
+    rewindId: 'rw-1',
+    status: 'partial',
+    deleted: [],
+    restored: [],
+    undeleted: [],
+    residual: [],
+    passes: 1,
+    apiRequests: { used: 3, leftToday: 90 },
+    finishedAt: '2026-12-30T10:00:00.000Z',
+    undo: { until: '2027-01-10T10:00:00.000Z', cannot: [] },
+    ...did,
+  };
+  return rewindLines(
+    'DEV-SB',
+    { checkpointId: result.checkpointId, name: 'Before UAT', ignoredFields: [] },
+    result as unknown as Parameters<typeof rewindLines>[2],
+  );
+}
+
+describe('the closing lines of a rewind', () => {
+  const of = (count: number) => [{ objectApiName: 'Contact', count }];
+  /** What a rewind counts object by object, but for what it left. */
+  const DID: Record<
+    Exclude<
+      keyof RewindResult,
+      // What names it, what it left, and what an undo alone answers.
+      | ('checkpointId' | 'rewindId' | 'status' | 'passes' | 'apiRequests' | 'finishedAt')
+      | ('mutedAutomation' | 'historyUnread' | 'unread' | 'removedJournals' | 'residual' | 'files')
+      | ('userNames' | 'keptAsChanged' | 'remade' | 'carriedAlone')
+    >,
+    Partial<RewindResult>
+  > = {
+    deleted: { deleted: [deletedOf({ deleted: SEVEN })] },
+    restored: { restored: [restoredOf({ restored: SEVEN })] },
+    undeleted: { undeleted: [undeletedOf({ undeleted: SEVEN })] },
+    recreated: {
+      recreated: [
+        { objectApiName: 'Contact', planned: 9, created: SEVEN, refused: 0, reasons: [] },
+      ],
+    },
+    carriers: { carriers: of(SEVEN) },
+    draftsLeft: { draftsLeft: [{ objectApiName: 'Order', count: SEVEN, ids: [] }] },
+    wentAlong: { deleted: [deletedOf({ deleted: 9 })], wentAlong: of(SEVEN) },
+    outsideWent: { outsideWent: { Task: SEVEN } },
+    cameBackAlong: { undeleted: [undeletedOf({ undeleted: 9 })], cameBackAlong: of(SEVEN) },
+    typedSinceStop: { typedSinceStop: of(SEVEN) },
+    writtenOver: {
+      status: 'unstable',
+      writtenOver: [{ objectApiName: 'Contact', by: 'u', count: SEVEN, ids: [] }],
+    },
+    undo: { undo: { until: '2027-01-10T10:00:00.000Z', cannot: of(SEVEN) } },
+    scope: { scope: { objects: ['Contact'], notRewound: { objects: ['Case'], records: SEVEN } } },
+  };
+  const FILES: Record<keyof RewindFilesResult, Partial<RewindFilesResult>> = {
+    unlinked: { unlinked: SEVEN },
+    relinked: { relinked: SEVEN },
+    linksUpdated: { linksUpdated: SEVEN },
+    linksRefused: { linksRefused: SEVEN },
+  };
+  const DIFFERS: Record<RewindResidualReason, true> = {
+    automation: true,
+    changedDuringRewind: true,
+    changedSincePreview: true,
+    refused: true,
+    notInBin: true,
+    goneForGood: true,
+    kept: true,
+    notBack: true,
+    relationGone: true,
+  };
+
+  it('say nothing of a count that is zero', () => {
+    expect(sayingSeven(rewound({}))).toEqual([]);
+    expect(sayingSeven(rewound({ status: 'cancelled' }))).toEqual([]);
+  });
+
+  it.each(Object.entries(DID))('have words for %s', (_count, did) => {
+    expect(sayingSeven(rewound(did))).not.toEqual([]);
+  });
+
+  it.each(Object.entries(FILES))('have words for %s of the links of files', (_count, counts) => {
+    const files = { unlinked: 0, relinked: 0, linksUpdated: 0, linksRefused: 0, ...counts };
+    expect(sayingSeven(rewound({ files }))).not.toEqual([]);
+  });
+
+  it.each(Object.keys(DIFFERS) as RewindResidualReason[])(
+    'have words for what still differs, %s',
+    (reason) => {
+      const residual = [{ objectApiName: 'Contact', reason, count: SEVEN, ids: [] }];
+      // Its head counts them too: the line of the object is the one looked for.
+      const [, ...lines] = rewound({ residual });
+      expect(sayingSeven(lines)).not.toEqual([]);
+    },
+  );
+
+  it('say of one that went through what was gone before it came to it', () => {
+    const deleted = [deletedOf({ alreadyGone: SEVEN })];
+    expect(sayingSeven(rewound({ deleted }))).not.toEqual([]);
+  });
+
+  // Stopped, it read nothing again: what it left is said from what it answered.
+  type OfARemoval = Exclude<CountOf<ForgeUndoObjectResult>, 'planned'>;
+  const LEFT_OF_REMOVAL: readonly OfARemoval[] = [
+    ...(['alreadyGone', 'keptChanged', 'keptDependents', 'heldUnread'] as const),
+    ...(['heldByRefused', 'refused', 'notVisible', 'notReached'] as const),
+  ];
+  it.each(LEFT_OF_REMOVAL)('have words for %s of what a stopped one was to delete', (count) => {
+    const deleted = [deletedOf(DELETED[count])];
+    expect(sayingSeven(rewound({ status: 'cancelled', deleted }))).not.toEqual([]);
+  });
+
+  // An undo alone tells those changed as the act it takes back was still writing.
+  const GIVEN = Object.entries(RESTORED).filter(
+    ([count]) => count !== 'keptChangedDuring' && count !== 'redatedByAutomation',
+  );
+  it.each(GIVEN)('have words for %s of what it was to give back', (_, counts) => {
+    const restored = [restoredOf(counts)];
+    expect(sayingSeven(rewound({ status: 'cancelled', restored }))).not.toEqual([]);
+  });
+
+  // What it makes again is counted apart, in `recreated`.
+  const BROUGHT = Object.entries(UNDELETED).filter(([count]) => count !== 'madeAgain');
+  it.each(BROUGHT)('have words for %s of what was to come back', (_, counts) => {
+    const undeleted = [undeletedOf(counts)];
+    expect(sayingSeven(rewound({ status: 'cancelled', undeleted }))).not.toEqual([]);
+  });
+
+  const MADE: Counts<RewindRecreatedObject> = {
+    created: { created: SEVEN },
+    refused: { refused: SEVEN },
+    notReached: { notReached: SEVEN },
+  };
+  it.each(Object.entries(MADE))('have words for %s of what it was to make again', (_, counts) => {
+    const recreated = [
+      { objectApiName: 'Contact', planned: 9, created: 0, refused: 0, reasons: [], ...counts },
+    ];
+    expect(sayingSeven(rewound({ status: 'cancelled', recreated }))).not.toEqual([]);
+  });
+});
+
+describe('the sentence of a restore', () => {
+  type Answer = DataOpsRollbackResponse['payload'];
+  /** The counts of its answer, those of a list of records by their total. */
+  type OfARestore = {
+    [K in keyof Answer]-?: Exclude<Answer[K], undefined> extends number | { total: number }
+      ? K
+      : never;
+  }[keyof Answer];
+
+  const ids = Array.from({ length: SEVEN }, (_, i) => ({ Id: `003xx000000000${i}AAA` }));
+  interface Tallies {
+    done: RestoreDone;
+    fromTheBin: BackFromTheBin;
+    notHeld: NotHeldTally;
+    notTaken: ValuesNotPutBack;
+    keptChanged: KeptAsChanged;
+    changedSince: ChangedSinceCount | undefined;
+  }
+  const RESTORE: Record<OfARestore, (tallies: Tallies) => void> = {
+    totalRestored: ({ done }) => (done.totalRestored = SEVEN),
+    totalFailed: ({ done }) => (done.totalFailed = SEVEN),
+    totalUnchanged: ({ done }) => (done.totalUnchanged = SEVEN),
+    totalBroughtBack: ({ fromTheBin }) =>
+      fromTheBin.came(
+        'Contact',
+        ids.map(({ Id }) => Id),
+      ),
+    keptChanged: ({ keptChanged }) =>
+      keptChanged.objects.push({ objectApiName: 'Contact', count: SEVEN }),
+    notHeld: ({ notHeld }) => notHeld.add('Contact', { notHeld: SEVEN, fields: { Title: SEVEN } }),
+    notReadBack: ({ notHeld }) =>
+      notHeld.add('Contact', {
+        notHeld: 0,
+        fields: {},
+        notReadBack: { rows: SEVEN, fields: ['Secret__c'] },
+      }),
+    valuesRefused: ({ notTaken }) => {
+      for (const row of ids) notTaken.leave('Contact', row, ['Title'], 'notWritable', '');
+    },
+  };
+  const said = (cancelled: boolean, count?: (tallies: Tallies) => void): string => {
+    const notTaken = new ValuesNotPutBack(() => undefined);
+    const tallies: Tallies = {
+      done: {
+        ...{ status: 'partial', cancelled, onCommandLine: true },
+        ...{ totalRestored: 0, totalFailed: 0, totalUnchanged: 0 },
+      },
+      fromTheBin: new BackFromTheBin(),
+      notHeld: new NotHeldTally(),
+      notTaken,
+      keptChanged: new KeptAsChanged(
+        { query: async () => ({ records: [] }) },
+        undefined,
+        undefined,
+      ),
+      changedSince: undefined,
+    };
+    count?.(tallies);
+    return restoreSentence(tallies.done, {
+      ...tallies,
+      leftAsHeld: new LeftAsHeld(notTaken, () => undefined),
+      copiesLeft: new CopiesLeftToTheirEvent(),
+    });
+  };
+
+  it.each([false, true])('says nothing of a count that is zero, stopped: %s', (cancelled) => {
+    expect(sayingSeven([said(cancelled)])).toEqual([]);
+  });
+
+  it.each(Object.entries(RESTORE))('has words for %s, stopped or not', (_count, counted) => {
+    expect(sayingSeven([said(false, counted)])).not.toEqual([]);
+    expect(sayingSeven([said(true, counted)])).not.toEqual([]);
+  });
+
+  // Its answer has no count of them of their own: the sentence alone says it.
+  const SINCE: Record<keyof ChangedSinceCount, ChangedSinceCount> = {
+    latest: { latest: SEVEN },
+    unsure: { latest: 0, unsure: SEVEN },
+  };
+  it.each(Object.entries(SINCE))('has words for %s of those changed since', (_count, since) => {
+    const counted = (tallies: Tallies) => void (tallies.changedSince = since);
+    expect(sayingSeven([said(false, counted)])).not.toEqual([]);
+    expect(sayingSeven([said(true, counted)])).not.toEqual([]);
+  });
+
+  type Slice = NonNullable<Answer['slices']>[number];
+  const SLICE: Record<Exclude<CountOf<Slice>, 'index'>, Partial<Slice>> = {
+    restored: { restored: SEVEN },
+    failed: { failed: SEVEN },
+    unchanged: { unchanged: SEVEN },
+    broughtBack: { broughtBack: SEVEN },
+    valuesRefused: { valuesRefused: SEVEN },
+  };
+  it.each(Object.entries(SLICE))('has words for %s of a slice', (_count, counts) => {
+    const slice = { index: 1, objectApiName: 'Contact', restored: 0, failed: 0, unchanged: 0 };
+    expect(sayingSeven(restoredSliceLines({ slices: [slice] }))).toEqual([]);
+    expect(sayingSeven(restoredSliceLines({ slices: [{ ...slice, ...counts }] }))).not.toEqual([]);
+  });
 });

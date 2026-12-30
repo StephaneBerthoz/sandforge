@@ -270,6 +270,14 @@ export class ValuesNotPutBack {
     };
   }
 
+  /** Of the records short of a value it no longer takes, that their other fields are back, where they had any. */
+  private othersPutBack(): string {
+    if (this.nothingElse >= this.values.total()) return '';
+    const but =
+      this.nothingElse > 0 ? ` but for ${this.nothingElse} with no other to put back` : '';
+    return `, their other fields put back${but}`;
+  }
+
   /** What the restore's message adds, `; …`: the fields, the records, why, and what to do. */
   sentence(): string {
     const said = (values: readonly ValueRefused[]): string =>
@@ -281,7 +289,7 @@ export class ValuesNotPutBack {
       (refused.length > 0
         ? `; ${this.values.total()} left short of a value the org no longer takes` +
           // Asked again, a restore finds them with their other fields back already.
-          `${this.nothingElse < this.values.total() ? ', their other fields put back' : ''} — ` +
+          `${this.othersPutBack()} — ` +
           `${said(refused)}. They keep what that field held: give it a value the org takes by ` +
           'hand, the backup keeps the one from before'
         : '') +

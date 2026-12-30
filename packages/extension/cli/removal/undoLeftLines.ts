@@ -15,7 +15,7 @@ import { leadingReason } from '../../src/modules/forge/ForgeRunRemoval.js';
 type Counted = readonly [count: number | undefined, words: string];
 
 /** A line for each count of an object that is not zero. */
-const linesOf = (objectApiName: string, counts: readonly Counted[]): string[] =>
+export const linesOf = (objectApiName: string, counts: readonly Counted[]): string[] =>
   counts.flatMap(([count = 0, words]) =>
     count > 0 ? [`  ${objectApiName} ${count.toLocaleString('en-US')} — ${words}`] : [],
   );

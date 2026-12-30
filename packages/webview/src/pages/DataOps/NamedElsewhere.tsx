@@ -117,11 +117,18 @@ export const NamedElsewhereResult: React.FC<NamedElsewhereResultProps> = ({ obje
             ) : o.unread !== undefined ? (
               <Unread of={o} reason={historyUnreadWords(o.unread, t)} />
             ) : (
-              t('dataops.history.elsewhere.left', {
-                history: o.historyObject,
-                count: o.left ?? 0,
-                formatted: formatNumber(o.left ?? 0),
-              })
+              <>
+                {t('dataops.history.elsewhere.left', {
+                  history: o.historyObject,
+                  count: o.left ?? 0,
+                  formatted: formatNumber(o.left ?? 0),
+                })}
+                {(o.commented ?? 0) > 0 &&
+                  ` ${t('dataops.history.feed.commented', {
+                    count: o.commented,
+                    formatted: formatNumber(o.commented ?? 0),
+                  })}`}
+              </>
             )}
             {o.atLeast && ` ${t('dataops.history.elsewhere.lastOnly')}`}
           </li>

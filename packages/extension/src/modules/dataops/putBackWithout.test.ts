@@ -103,6 +103,22 @@ describe('ValuesNotPutBack', () => {
     expect(values.answer()).toMatchObject({ total: 1, nothingElse: 1 });
   });
 
+  it('says how many had no other field to put back, among those that had', async () => {
+    const values = new ValuesNotPutBack(vi.fn());
+    const org = orgThat((row) => (row.Email === SAMPLE ? [EMAIL] : undefined));
+    const rows = [1, 2].map((n) => ({ Id: id(n), FirstName: `N${n}`, Email: SAMPLE }));
+    await values.write('Contact', rows, {
+      send: org.send,
+      differs: differing({ [id(1)]: ['Email'], [id(2)]: ['FirstName', 'Email'] }),
+      compare: never,
+    });
+    expect(values.answer()).toMatchObject({ total: 2, nothingElse: 1 });
+    expect(values.sentence()).toContain(
+      '2 left short of a value the org no longer takes, their other fields put back but for 1 ' +
+        'with no other to put back — ',
+    );
+  });
+
   it('does not take for missing a refused value the org holds already', async () => {
     const values = new ValuesNotPutBack(vi.fn());
     const org = orgThat((row) => (row.Email === SAMPLE ? [EMAIL] : undefined));

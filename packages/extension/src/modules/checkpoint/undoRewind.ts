@@ -961,9 +961,9 @@ async function undoFrom(
   const restamped: Record<string, string> = {};
   /** By the record's key, the fields the org refused of what the undo gave it back. */
   const givenWithout = new Map<string, readonly string[]>();
-  /** The records it leaves as someone changed them, for its result to name. */
   /** Those it left as changed since, by id: what it left besides, it left for another reason. */
   const keptChanged = new RecordKeySet();
+  /** The records it leaves as someone changed them, for its result to name. */
   const kept = new KeptByAnUndo({
     rewind: writersOf(read),
     ...(input.own ? { own: input.own } : {}),

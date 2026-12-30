@@ -501,7 +501,7 @@ A restore is listed in Live Operations while it writes, and the Backups tab
 offers **Stop the run** meanwhile. It stops between two batches when it is
 cancelled — from either, by Ctrl-C at `sandforge dataops --restore`, or as the
 window closes — as a masking run does: the records it put back before are counted,
-the audit trail records it cancelled with them, and the same restore run
+with those the org had refused, the audit trail records it cancelled with them, and the same restore run
 again puts back the rest, writing only the rows that do not hold the backup's
 values yet.
 
@@ -3097,7 +3097,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     counted again right before each delete, so one left meanwhile keeps its post.
     Where the user may not delete them, the box is not offered and the gestures
     are named
-  - Unticked, they stay, and the result says how many. Tick it the first time:
+  - Unticked, they stay, and the result says how many, and how many of them
+    people commented on. Tick it the first time:
     once the person's records are overwritten or deleted, a later search does
     not find them by what they held
   - Of a task or an event it erased, the result says that the history of
