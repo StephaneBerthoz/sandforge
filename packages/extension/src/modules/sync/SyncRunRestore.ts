@@ -57,6 +57,7 @@ import {
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupRecord } from '../dataops/BackupRecordStore.js';
+import { othersUnreadWords, type OthersChanges } from '../forge/changedMeanwhile.js';
 import { redatedAlso } from '../forge/changedWhileWriting.js';
 import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
@@ -75,6 +76,13 @@ export interface BackupReader {
     objectApiName: string,
     size: number,
   ): Promise<AsyncIterable<BackupRecord[]> | null>;
+}
+
+/** A record as the org holds it as a restore is about to write it, and the fields it would write. */
+export interface RecordAsItStands {
+  id: string;
+  now: Readonly<Record<string, unknown>>;
+  fields: readonly string[];
 }
 
 /** What a restore of a run's records is given. */
@@ -211,6 +219,26 @@ export interface SyncRestoreInput {
    * after it is someone's: whose the writes are is not known.
    */
   readAgainBut?: readonly string[];
+  /**
+   * What others changed as the act this restore is part of went, read before
+   * each of its writes (`OthersMeanwhile`): a record they changed is held to
+   * that change, though the org names the act itself since, which brought back
+   * or deleted a record under it. The records of an object whose changes could
+   * not be read are refused, saying so.
+   */
+  others?: OthersChanges;
+  /**
+   * Of records last changed by the restore's own user since the caller read
+   * them, and that no stamp of its own writes covers, those that hold another
+   * value than it read, of the fields to write: the act signed them as it
+   * brought back or deleted a record under them, and what someone typed in
+   * them that moment with it. They are kept as changed since, whose change it
+   * is not told.
+   */
+  changedValues?: (
+    objectApiName: string,
+    records: readonly RecordAsItStands[],
+  ) => Promise<ReadonlySet<string>>;
   /** The clock of the org, when the caller follows it too: asked once for both. */
   clock?: OrgClock;
   /**
@@ -543,6 +571,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
   const writerOf = writerOnce(org);
   // Told to take what changed, it gives those back too: whose they are is not asked.
   const meanwhile = input.includeChanged ? undefined : input.meanwhile;
+  const others = input.includeChanged ? undefined : input.others;
 
   /** The call of the run each record is of, of those the org may still be running. */
   const running = callOfRecord(input.stillRunning);
@@ -579,6 +608,15 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       left.push(id);
     }
     if (ids.length === 0) continue;
+    const othersUnread = others?.unreadOf(objectApiName);
+    if (othersUnread !== undefined) {
+      const why = othersUnreadWords(objectApiName, othersUnread);
+      tally.result.refused += ids.length;
+      tally.reason(why);
+      left.push(...ids);
+      for (const id of ids) input.onRefused?.(id, why);
+      continue;
+    }
     const object = assertSoqlIdentifier(objectApiName);
     const wanted = new Map(ids.map((id) => [recordKey(id), id]));
     const allowed = input.fields ? allowedFieldsOf(input.fields, objectApiName) : undefined;
@@ -698,6 +736,39 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       continue;
     }
 
+    /** What a record is given back: the fields of its values from before that differ now. */
+    const toGiveBack = (
+      key: string,
+      current: Readonly<Record<string, unknown>>,
+    ): Record<string, unknown> & { Id: string } => {
+      const back: Record<string, unknown> & { Id: string } = { Id: current.Id as string };
+      for (const [field, value] of Object.entries(before.get(key) ?? {})) {
+        if (!sameValue(value, current[field])) back[field] = empty(value) ? null : value;
+      }
+      return back;
+    };
+    /** Whether the restore's own user changed a record last, after the caller read it, and by none of its stamps. */
+    const signedOver = (key: string, current: Readonly<Record<string, unknown>>): boolean => {
+      const { LastModifiedById: by, LastModifiedDate: date } = current;
+      const modified = Date.parse(String(date ?? ''));
+      return (
+        modified > runEnd &&
+        !stampedSince(key, modified) &&
+        typeof by === 'string' &&
+        owners?.has(recordKey(by)) === true
+      );
+    };
+    const signed = input.changedValues
+      ? [...wanted].flatMap(([key, id]) => {
+          const current = now.get(key);
+          if (!current || !signedOver(key, current)) return [];
+          const fields = Object.keys(toGiveBack(key, current)).filter((name) => name !== 'Id');
+          return fields.length > 0 ? [{ id, now: current, fields }] : [];
+        })
+      : [];
+    const retyped =
+      signed.length > 0 ? await input.changedValues?.(objectApiName, signed) : undefined;
+
     // What each record is given back: the fields that differ.
     const updates: Array<Record<string, unknown> & { Id: string }> = [];
     /** The records written back whose new date an earlier run of the target reads, by id. */
@@ -711,8 +782,12 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         input.counted?.(id, 'alreadyGone');
         continue;
       }
-      const modified = Date.parse(String(current.LastModifiedDate ?? ''));
-      const lastBy = current.LastModifiedById;
+      // Someone else's change the restore's own act signed over since is
+      // still theirs, whoever the org names.
+      const theirs = others?.changeOf(id);
+      const modified = theirs?.at ?? Date.parse(String(current.LastModifiedDate ?? ''));
+      const typed = retyped?.has(id) === true;
+      const lastBy = theirs ? theirs.by : typed ? undefined : current.LastModifiedById;
       // Changed since the run: modified after it, and after what a removal
       // that took back a later run's write of it left on it, by someone
       // other than the restore's own writers.
@@ -722,11 +797,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         (modified <= runEnd ||
           stampedSince(key, modified) ||
           (owners !== undefined && typeof lastBy === 'string' && owners.has(recordKey(lastBy))));
-      const values = before.get(key) ?? {};
-      const back: Record<string, unknown> & { Id: string } = { Id: current.Id as string };
-      for (const [field, value] of Object.entries(values)) {
-        if (!sameValue(value, current[field])) back[field] = empty(value) ? null : value;
-      }
+      const back = toGiveBack(key, current);
       // Holding every one of them, it has nothing left to be given, whoever
       // changed it last: the run's backup restored, say, or set by hand.
       const holdsThem = Object.keys(back).length === 1;
@@ -896,6 +967,10 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
           const key = recordKey(item.record.Id);
           const dated = dates.get(key);
           if (!dated) return [];
+          // Signed over by the act before this read.
+          const theirs = others?.changeOf(item.record.Id);
+          const readAt = Date.parse(String(now.get(key)?.LastModifiedDate ?? ''));
+          if (theirs && theirs.at > readAt) return [[item, { ...dated, theirs }] as const];
           if (Number.isFinite(dated.at) && ownDate.delete(key)) {
             redate(key, new Date(dated.at).toISOString());
           }

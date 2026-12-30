@@ -6,6 +6,7 @@ import {
   readByDateOf,
   tiesOnce,
   type RecordsToGo,
+  type WriteOver,
 } from './changesAhead.js';
 
 const COLLEAGUE = '005000000000002AAA';
@@ -78,8 +79,13 @@ const ORG: Record<string, unknown> = {
   Pupil__c: described({}, [['Attendance__c', 'PupilMaster__c', 'along']]),
 };
 
-/** What `records` of an object's delete dates anew among `toGo`, and the objects it described for it. */
-async function dated(objectApiName: string, records: number, toGo: Record<string, number>) {
+/** What `records` of an object's delete, or write, dates anew among `toGo`, and the objects it described for it. */
+async function dated(
+  objectApiName: string,
+  records: number,
+  toGo: Record<string, number>,
+  written?: WriteOver,
+) {
   const describe_ = vi.fn(async (name: string) => ORG[name]);
   const left: RecordsToGo = new Map(Object.entries(toGo));
   const { through, naming, byDate } = await datedAnewBy(
@@ -87,6 +93,7 @@ async function dated(objectApiName: string, records: number, toGo: Record<string
     records,
     left,
     tiesOnce(describe_),
+    written,
   );
   return {
     through: through.map(({ relation }) => relation),
@@ -188,6 +195,27 @@ describe('what a delete dates anew among the records still to go', () => {
   });
 });
 
+describe('what a write that deletes nothing dates anew', () => {
+  it('is what its records hang from, no lookup to one of them being cleared', async () => {
+    const toGo = { Contact: 5, Account: 2, Case: 4, Opportunity: 1 };
+    expect(await dated('Contact', 0, toGo, {})).toMatchObject({
+      through: ['Account', 'ReportsTo', 'Second__r'],
+      naming: undefined,
+      byDate: [],
+    });
+  });
+
+  it('is what is under an account given another owner, and under no other object', async () => {
+    const toGo = { Contact: 5, Opportunity: 1, OpportunityLineItem: 3, Case: 4 };
+    expect((await dated('Account', 0, toGo, {})).byDate).toEqual([]);
+    expect((await dated('Account', 0, toGo, { owner: true })).byDate).toEqual([
+      'Contact',
+      'Opportunity',
+    ]);
+    expect((await dated('Opportunity', 0, toGo, { owner: true })).byDate).toEqual([]);
+  });
+});
+
 describe('what an estimate prices of it', () => {
   it('is the objects read by date before a call of each pass, and before a job of it, among the passes after it', async () => {
     const passes = [
@@ -247,5 +275,12 @@ describe('what is kept of what someone changed of the records still to go', () =
     ahead.keep('001000000000001', { at: 2 });
     expect(ahead.of('001000000000001')).toEqual([{ at: 1, by: COLLEAGUE }, { at: 2 }]);
     expect(ahead.of('001000000000002')).toEqual([]);
+  });
+
+  it('says why what was changed in an object was not read', () => {
+    const ahead = new ChangesAhead();
+    ahead.couldNotRead('Account', 'QUERY_TIMEOUT: too long');
+    expect(ahead.unreadOf('Account')).toBe('QUERY_TIMEOUT: too long');
+    expect(ahead.unreadOf('Contact')).toBeUndefined();
   });
 });

@@ -874,6 +874,114 @@ describe('removeSyncRun, of a run that deleted the record a lookup it does not c
   });
 });
 
+describe('removeSyncRun, of a run that deleted deals of the accounts it wrote over', () => {
+  const COLLEAGUE = fakeId('005', 9);
+  const BACKUP = 'sync-before-run-1';
+  const ACCOUNTS = [fakeId('001', 7), fakeId('001', 8)];
+  const DEALS = [fakeId('006', 7), fakeId('006', 8)];
+
+  const backups: BackupReader = {
+    batches: async (operationId, objectApiName) =>
+      operationId === BACKUP && objectApiName === 'Account'
+        ? {
+            async *[Symbol.asyncIterator]() {
+              yield ACCOUNTS.map((Id) => ({ Id, Name: 'Before' }));
+            },
+          }
+        : null,
+  };
+
+  /**
+   * The target as that run left it ten minutes ago: two accounts renamed, the
+   * deal of each deleted. The org dates and signs an account anew as its deal
+   * comes back from the recycle bin.
+   */
+  function synced(): { org: MemoryRestoreOrg; run: SyncRunKept } {
+    let offset = -10 * 60_000;
+    const org = new MemoryRestoreOrg(
+      { Account: [{ childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true }] },
+      { now: () => Date.now() + offset },
+    );
+    org.changeSchema('Opportunity', [
+      { name: 'AccountId', label: 'Account', type: 'reference', referenceTo: ['Account'] },
+      { name: 'LastModifiedById', label: 'By', type: 'reference', referenceTo: ['User'] },
+    ]);
+    org.datesAbove.set('Opportunity', ['AccountId']);
+    for (const [n, Id] of ACCOUNTS.entries()) {
+      org.add('Account', { Id, Name: 'After' }, minutesAgo(10));
+      org.add('Opportunity', { Id: DEALS[n], AccountId: Id }, minutesAgo(600));
+      org.trash('Opportunity', DEALS[n]);
+    }
+    offset = 0;
+    return {
+      org,
+      run: {
+        ...run(),
+        lastWriteAt: minutesAgo(10),
+        created: [],
+        overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: ACCOUNTS }],
+        deleted: [{ objectApiName: 'Opportunity', ids: DEALS }],
+      },
+    };
+  }
+
+  it('gives the accounts their names back, though bringing their deals back signed them anew', async () => {
+    const { org, run: deleting } = synced();
+
+    const { result } = await removeSyncRun({
+      run: deleting,
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      backups,
+      undelete: (ids) => org.undelete(ids),
+    });
+
+    expect(org.all('Account').map((row) => row.Name)).toEqual(['Before', 'Before']);
+    expect(result.status).toBe('success');
+  });
+
+  it('leaves the account a colleague renames as its deal is about to come back, signed by the removal since, to the next removal', async () => {
+    const { org, run: deleting } = synced();
+    const store = stateStore();
+    // The last thing the org is asked before the undelete: the edit is under it.
+    const query = org.query.bind(org);
+    let edited = false;
+    org.query = async (soql) => {
+      if (!edited && soql.includes('NOT IN')) {
+        edited = true;
+        org.edit('Account', ACCOUNTS[1], { Name: 'Theirs' }, COLLEAGUE);
+      }
+      return query(soql);
+    };
+
+    const { result } = await removeSyncRun({
+      run: deleting,
+      org,
+      includeChanged: false,
+      store,
+      backups,
+      undelete: (ids) => org.undelete(ids),
+    });
+
+    expect(edited).toBe(true);
+    expect(org.all('Opportunity')).toHaveLength(2);
+    expect(org.all('Account')).toEqual([
+      expect.objectContaining({ Name: 'Before' }),
+      expect.objectContaining({ Name: 'Theirs', LastModifiedById: MEMORY_ORG_USER }),
+    ]);
+    expect(result.restored).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Account',
+        planned: 2,
+        restored: 1,
+        keptChanged: 1,
+      }),
+    ]);
+    expect(store.state.restoreLeft).toEqual([ACCOUNTS[1]]);
+  });
+});
+
 describe('removeSyncRun, of two runs that wrote over the same record, newest first', () => {
   const HELD = fakeId('003', 7);
   /** A user of the target who is not the one the runs and their removals write as. */

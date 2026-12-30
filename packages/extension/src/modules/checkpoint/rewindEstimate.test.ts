@@ -368,14 +368,14 @@ describe('the bricks, as they send their requests to the org', () => {
     expect(org.soapCalls - soapBefore).toBe(4);
   });
 
-  it('counts a rewind’s bring back: per batch of 200 the undelete’s three, the children the bin holds of it read five relationships a call, and the stamps read back; and the describe of an object the read it acts on did not describe', () => {
+  it('counts a rewind’s bring back: per batch of 200 the undelete’s three, the children the bin holds of it read five relationships a call, and the stamps read back', () => {
     expect(
       bringBackCost([
-        { records: 450, cascades: 6, described: true },
-        { records: 30, cascades: 0, described: false },
-        { records: 0, cascades: 3, described: false },
+        { records: 450, cascades: 6 },
+        { records: 30, cascades: 0 },
+        { records: 0, cascades: 3 },
       ]).apiRequests,
-    ).toBe(3 * (3 + 2 + 1) + (1 + 3 + 0 + 1));
+    ).toBe(3 * (3 + 2 + 1) + (3 + 0 + 1));
   });
 
   it('counts a give-back as it sends it, a chunk of 2,000 a call: its clock and its user, the reads by id, the updates with the read before each, and the stamps read back', async () => {
@@ -579,9 +579,14 @@ describe('the bricks, as they send their requests to the org', () => {
     expect(streamedReadsCost([2, 2, 2, 2, 2]).apiRequests).toBe(2);
   });
 
-  it('reads an object’s relationships from its describe: those deleted along, and those restricting a delete', () => {
+  it('reads an object’s relationships from its describe: those deleted along, those restricting a delete, the lookups a delete clears, and what its own lookups name', () => {
     expect(
       relationshipsOf({
+        fields: [
+          { name: 'ParentId', type: 'reference', referenceTo: ['Account'], updateable: true },
+          { name: 'Region__c', type: 'reference', referenceTo: ['Region__c'], updateable: true },
+          { name: 'Name', type: 'string' },
+        ],
         childRelationships: [
           { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
           { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
@@ -589,7 +594,13 @@ describe('the bricks, as they send their requests to the org', () => {
           { childSObject: 'Task', field: 'WhatId' },
         ],
       }),
-    ).toEqual({ dependents: 3, cascades: 2, cascadeChildren: ['Contact', 'Note'] });
+    ).toEqual({
+      dependents: 3,
+      cascades: 2,
+      cascadeChildren: ['Contact', 'Note'],
+      clears: ['Task'],
+      names: ['Account', 'Region__c'],
+    });
     expect(relationshipsOf({ childRelationships: null })).toEqual({
       dependents: 0,
       cascades: 0,
@@ -667,15 +678,49 @@ describe('diffEstimate', () => {
 
   it('counts the read again, just before the first write, of what was stamped in the five minutes before the read it acts on: five objects a call, and a page each call after', () => {
     const read = { objects: CHECKPOINT, diff: { objects: FOUND, unread: [] } };
-    const stamped = (...stampedLately: number[]): number =>
+    const stamped = (accounts: number, contacts: number): number =>
       rewindEstimate({
         ...read,
-        diff: { ...read.diff, stampedLately },
+        diff: {
+          ...read.diff,
+          stampedLately: [
+            { objectApiName: 'Account', count: accounts },
+            { objectApiName: 'Contact', count: contacts },
+          ],
+        },
         automationRequests: 0,
       }).apiRequests - rewindEstimate({ ...read, automationRequests: 0 }).apiRequests;
 
     expect(stamped(4, 450)).toBe(1);
     expect(stamped(4_500, 1)).toBe(3);
+  });
+
+  it('counts what others changed in the five minutes before again at each read of it as it writes, of the objects it acts on, and nothing when its own user alone was at work', () => {
+    const read = {
+      objects: CHECKPOINT,
+      diff: {
+        objects: FOUND,
+        unread: [],
+        stampedLately: [{ objectApiName: 'Account', count: 4_500 }],
+      },
+      own: ['005000000000001AAA'],
+      automationRequests: 0,
+    };
+    const byWhom = (activeLastHour: string[], picked?: ReadonlySet<string>): number =>
+      rewindEstimate({
+        ...read,
+        diff: { ...read.diff, activeLastHour },
+        ...(picked !== undefined ? { picked } : {}),
+      }).apiRequests;
+    const quiet = rewindEstimate(read).apiRequests;
+
+    expect(byWhom(['005000000000001'])).toBe(quiet);
+    // Three pages in place of one, at each of its calls that may sign an account.
+    const more = byWhom(['005000000000001AAA', '005000000000002AAA']) - quiet;
+    expect(more).toBeGreaterThan(0);
+    expect(more % 2).toBe(0);
+    const contacts = new Set(['Contact']);
+    expect(byWhom(['005000000000002AAA'], contacts)).toBe(byWhom([], contacts));
   });
 
   it('prices the read after its pass of the records to delete a rewind keeps for what hangs from them: what lies outside under them read again, and who changed them named', () => {
@@ -923,10 +968,10 @@ describe('diffEstimate', () => {
 });
 
 describe('rewindEstimate', () => {
-  /** Accounts take their contacts along; contacts take nothing. */
+  /** Accounts take their contacts along; contacts take nothing, and name their account. */
   const DESCRIBED = new Map<string, ObjectRelationships>([
     ['Account', { dependents: 2, cascades: 1, cascadeChildren: ['Contact'] }],
-    ['Contact', { dependents: 0, cascades: 0, cascadeChildren: [] }],
+    ['Contact', { dependents: 0, cascades: 0, cascadeChildren: [], names: ['Account'] }],
   ]);
   const input = {
     objects: CHECKPOINT,
@@ -966,16 +1011,21 @@ describe('rewindEstimate', () => {
     // counts, and the values of the 15 accounts and 5 contacts given back or
     // brought back — what was deleted is in the bin, and nothing is left to do.
     const after = 1 + 1 + 1 + 1 + 1 + (1 + 1);
+    // What others change: the leads described, which the fresh diff did not;
+    // then the accounts read before each call that may date them anew — the
+    // give-back of the 5 contacts and the 3 deletes of contacts. An account
+    // that comes back or goes takes its contacts with it, and dates no other.
+    const others = 1 + (1 + 3);
     // The user, and the newest stamp of the 2 objects, asked just before it writes.
-    expect(estimate.apiRequests).toBe(4 + diff + 7 + (1 + 1) + passOne + after);
+    expect(estimate.apiRequests).toBe(4 + diff + 7 + (1 + 1) + passOne + after + others);
     // The preview's three numbers: 454 to delete, 10 to give back, 8 to bring back.
     expect(estimate.records).toBe(454 + 10 + 8);
     // The journal: the values of the 18 records given back, the ids of the 462 deleted or brought back.
     expect(estimate.bytes).toBe(18 * 500 + 462 * 40);
   });
 
-  it('counts what it makes again with new Ids: a describe of each object, an insert of 200 a call, its records among the act’s and journaled twice, and the scan of their ids the diff read them by', () => {
-    expect(recreateCost([0, 201, 3]).apiRequests).toBe(1 + 2 + (1 + 1));
+  it('counts what it makes again with new Ids: an insert of 200 a call, its describe among those of what it writes to, its records among the act’s and journaled twice, and the scan of their ids the diff read them by', () => {
+    expect(recreateCost([0, 201, 3]).apiRequests).toBe(2 + 1);
     const making = {
       objects: [held('Account', 50)],
       diff: { objects: [found('Account', { toRecreate: 201 })], unread: [] },
@@ -1038,9 +1088,9 @@ describe('rewindEstimate', () => {
 
     // OrderStatus or ContractStatus and the org's clock read once, and the
     // status of the 201 made again given back: two updates, each after two
-    // reads of its records.
-    expect(making('Order') - making('Account')).toBe(1 + 1 + 2 * 3);
-    expect(making('Contract') - making('Account')).toBe(1 + 1 + 2 * 3);
+    // reads of its records and one of what others change.
+    expect(making('Order') - making('Account')).toBe(1 + 1 + 2 * (3 + 1));
+    expect(making('Contract') - making('Account')).toBe(1 + 1 + 2 * (3 + 1));
   });
 
   it('reads the org’s order statuses and each order’s own, what holds them, and sets those past Draft back to Draft, 200 an update, before it deletes them; a contract it deletes as it stands', () => {
@@ -1056,10 +1106,22 @@ describe('rewindEstimate', () => {
     expect(deleting('Contract')).toBe(deleting('Account'));
   });
 
-  it('reads no fresh diff when the command line rewinds from the preview it just read, and describes what it brings records back to, and what comes back with them, as it brings them back', () => {
-    // The accounts it brings back, and the contacts that come back with them.
+  it('reads no fresh diff when the command line rewinds from the preview it just read, and describes what it writes to together before it writes', () => {
+    // The accounts and the contacts described with the leads, in the one call
+    // that a rewind which read a fresh diff sends for the leads alone.
     expect(rewindEstimate({ ...input, reusesPreview: true }).apiRequests).toBe(
-      rewindEstimate(input).apiRequests - diffEstimate(input).apiRequests + 1 + 1,
+      rewindEstimate(input).apiRequests - diffEstimate(input).apiRequests,
+    );
+    const described = new Map([
+      ...DESCRIBED,
+      ['Lead', { dependents: 0, cascades: 0, cascadeChildren: [] }] as const,
+    ]);
+    expect(
+      rewindEstimate({ ...input, relationships: described, reusesPreview: true }).apiRequests,
+    ).toBe(
+      rewindEstimate({ ...input, relationships: described }).apiRequests -
+        diffEstimate(input).apiRequests +
+        1,
     );
   });
 
@@ -1112,10 +1174,11 @@ describe('rewindEstimate', () => {
         unread: [],
       },
     });
-    // No undelete of their own: the 3 of their batch and the stamps read
-    // back. But the fresh diff reads them by id, as their lookup names a
-    // parent brought back; the read after pass 1 reads either by id.
-    expect(alone.apiRequests - withParent.apiRequests).toBe(3 + 1 - 1);
+    // No undelete of their own: the read of what others changed of their
+    // accounts before it, the 3 of their batch and the stamps read back. But
+    // the fresh diff reads them by id, as their lookup names a parent brought
+    // back; the read after pass 1 reads either by id.
+    expect(alone.apiRequests - withParent.apiRequests).toBe(1 + 3 + 1 - 1);
     expect(withParent.records).toBe(5);
   });
 
@@ -1139,10 +1202,11 @@ describe('rewindEstimate', () => {
     const afterOne = 1 + 1 + 1 + 1 + 1 + 1 + 1;
     const verify = 1 + 1 + 1 + 1 + 1;
     // The guard and the limits, the fresh diff, the automation, the user and
-    // what changed meanwhile, nothing in pass 1; pass 2's removal of the 3,
-    // read again before their delete.
+    // what changed meanwhile, the leads described, nothing in pass 1; pass 2's
+    // removal of the 3, after a read of what others changed of the accounts
+    // and one of the 3 themselves.
     expect(later.apiRequests).toBe(
-      4 + diff + 7 + (1 + 1) + afterOne + (3 + 1 + 1 + 0 + 2) + verify,
+      4 + diff + 7 + (1 + 1) + 1 + afterOne + (3 + 1 + 1 + 0 + 2 + 1) + verify,
     );
   });
 
@@ -1427,8 +1491,11 @@ describe('rewindEstimate', () => {
         // kept first and given back apart, then before as well.
         (1 + 6) +
         (6 + 6) +
-        // Both described at the end, for their field history, then read of it.
-        (1 + 1) +
+        // Their field history, read at the end.
+        1 +
+        // What others change, read before the undelete, the give-back and the
+        // delete of the accounts too: what ties them is not known.
+        3 +
         // Accounts: 23 dependents for 2 in one batch; contacts: 23 dependents
         // for none, asked once for their page and read for each of 3 batches.
         21 +
@@ -1497,10 +1564,9 @@ describe('rewindEstimate', () => {
     // Of them, 60 ask what changed since the read it acts on, just before it writes.
     expect(rewind.apiRequests).toBeLessThan(610);
     expect(placed.apiRequests).toBeLessThan(rewind.apiRequests);
-    // From the command line: no fresh diff, the 3 objects it brings records
-    // back to described as it brings them back, the 7 others together at its
-    // end, for their field history.
-    expect(fromCli.apiRequests).toBe(rewind.apiRequests - preview + 3 + 1);
+    // From the command line: no fresh diff, and the 300 objects described 25
+    // a call before its first write, for what a write to one dates anew.
+    expect(fromCli.apiRequests).toBe(rewind.apiRequests - preview + 12);
     expect(rewind.records).toBe(60 + 12 + 140);
   });
 });
@@ -1538,8 +1604,8 @@ describe('rewindEstimate — the links of files', () => {
 
 describe('undoEstimate', () => {
   const RELATIONSHIPS = new Map<string, ObjectRelationships>([
-    ['Account', { dependents: 2, cascades: 1 }],
-    ['Contact', { dependents: 0, cascades: 0 }],
+    ['Account', { dependents: 2, cascades: 1, cascadeChildren: ['Contact'] }],
+    ['Contact', { dependents: 0, cascades: 0, names: ['Account'] }],
   ]);
 
   it('counts the guard and the limits, the automation, the removal of what the rewind brought back, the bring back of what it deleted, the give-back and one verify by id of what it gave back', () => {
@@ -1572,7 +1638,12 @@ describe('undoEstimate', () => {
         // records read again.
         1 +
         (1 + 2 + 1) +
-        (1 + 2 + 1),
+        (1 + 2 + 1) +
+        // What others change: the contacts described, which its removal did
+        // not; the accounts read before each call that may date them anew,
+        // the 3 undeletes of contacts and the give-back of the 5 contacts.
+        1 +
+        (3 + 1),
     );
     expect(estimate.records).toBe(20 + 455);
     expect(estimate.bytes).toBe(0);
@@ -1586,11 +1657,11 @@ describe('undoEstimate', () => {
         automationRequests: 0,
       }).apiRequests;
 
-    // Beside the guard's four: the clock, then of each chunk of 2,000 its
-    // values read, its dates read again before each update, the updates, and
-    // its values read again once through.
-    expect(undoOf(2_000) - 4).toBe(1 + 10 + 10 + 10 + 10);
-    expect(undoOf(4_000) - 4).toBe(1 + 2 * (10 + 10 + 10 + 10));
+    // Beside the guard's four: the clock and a describe, then of each chunk of
+    // 2,000 its values read, its dates and what others change read again
+    // before each update, the updates, and its values read again once through.
+    expect(undoOf(2_000) - 4).toBe(1 + 1 + 10 + (10 + 10) + 10 + 10);
+    expect(undoOf(4_000) - 4).toBe(1 + 1 + 2 * (10 + (10 + 10) + 10 + 10));
   });
 
   it('sends nothing but the guard and the limits for a rewind that wrote nothing', () => {

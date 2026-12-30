@@ -57,6 +57,7 @@ import type {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { keyOf } from '../../core/connection/seenInTheOrg.js';
 import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
 import {
   ACCOUNT,
@@ -75,6 +76,9 @@ import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
 import { pagesPastTheFirst } from '../forge/everyDependent.js';
 import { BULK_DELETE_JOB_RECORDS, BULK_DELETE_THRESHOLD } from '../forge/ForgeRunRemoval.js';
+import { ASKED_AGAIN_MS } from '../forge/changedMeanwhile.js';
+import { DATED_THROUGH, datingLookups, LEVELS_DATED } from '../../core/removal/changesAhead.js';
+import { SUMMED_THROUGH, tiesIn } from '../../core/removal/recordTies.js';
 import {
   apiBudgetCheckOf,
   readApiBudget,
@@ -795,31 +799,141 @@ export interface BroughtBackObject {
   records: number;
   /** Child relationships it deletes along: the children that come back with each batch. */
   cascades: number;
-  /** Whether the read the rewind acts on described it: one it did not is described first. */
-  described: boolean;
 }
 
 /**
- * What a rewind's bring back costs (`rewindOrg`): per object, its describe
- * when the read it acts on gave none — the relationships its children come
- * back through —; per batch of 200, the undelete's own three requests, the
- * children the recycle bin holds of the batch read through each of those
- * relationships before it goes, five reads a call, and what the undelete
- * left on its records read back.
+ * What a rewind's bring back costs (`rewindOrg`): per batch of 200 of an
+ * object, the undelete's own three requests, the children the recycle bin
+ * holds of the batch read through each of the relationships they come back
+ * through before it goes, five reads a call, and what the undelete left on
+ * its records read back.
  */
 export function bringBackCost(objects: readonly BroughtBackObject[]): Cost {
   return sum(
     ...objects
       .filter((object) => object.records > 0)
-      .map(({ records, cascades, described }) => {
+      .map(({ records, cascades }) => {
         const batchCount = batches(records);
         return sum(
-          calls(described ? 0 : 1, SECONDS_PER_DESCRIBE_CALL),
           undeleteCost([records]),
           calls(batchCount * callsFor(cascades, QUERIES_PER_COMPOSITE), SECONDS_PER_SMALL_CALL),
           calls(batchCount * REWIND_UNDELETE_STAMPS_PER_BATCH, SECONDS_PER_READ),
         );
       }),
+  );
+}
+
+/** Records of one object an act writes, and how. */
+interface RecordsWritten {
+  objectApiName: string;
+  does: 'write' | 'delete' | 'undelete';
+  records: number;
+  /** Set of an update no date of its records holds back: they are read before it too. */
+  unheld?: true;
+}
+
+/** The update that sets records back to Draft before their delete: none but of an object {@link toDraftCost} prices. */
+function setToDraft(objectApiName: string, records: number): RecordsWritten[] {
+  return isSetToDraft(objectApiName)
+    ? [{ objectApiName, does: 'write', records, unheld: true }]
+    : [];
+}
+
+/** Whether a removal sets the records of an object past Draft back to Draft before it deletes them. */
+function isSetToDraft(objectApiName: string): boolean {
+  return STATUS_LIFECYCLES[objectApiName] !== undefined && !DELETED_PAST_DRAFT.has(objectApiName);
+}
+
+/** What sums the records of an object: see `changesAhead.ts`. */
+function summing(
+  objectApiName: string,
+  relationships: ReadonlyMap<string, ObjectRelationships> | undefined,
+): readonly string[] {
+  const known = SUMMED_THROUGH[objectApiName]?.map((field) => field.replace(/Id$/, ''));
+  if (known) return known;
+  return objectApiName.endsWith('__c') ? (relationships?.get(objectApiName)?.masters ?? []) : [];
+}
+
+/** How many objects, of `watched`, a write of `written` may sign records of, as `datedAnewBy` tells them. */
+function signedObjects(
+  { objectApiName, does, unheld }: RecordsWritten,
+  relationships: ReadonlyMap<string, ObjectRelationships> | undefined,
+  watched: ReadonlySet<string>,
+): number {
+  const known = relationships?.get(objectApiName);
+  // As many as go in one call, for an object whose lookups the caller did not read.
+  if (known === undefined) return Math.min(watched.size, QUERIES_PER_COMPOSITE);
+  const signed = new Set(known.names);
+  let level = known.names ?? [];
+  for (let up = 1; up < LEVELS_DATED; up++) {
+    level = level.flatMap((name) => summing(name, relationships));
+    for (const name of level) signed.add(name);
+  }
+  if (unheld) signed.add(objectApiName);
+  if (does !== 'write') {
+    for (const name of known.clears ?? []) signed.add(name);
+    // What goes or comes back with them, as deep as it hangs, and what each hangs from.
+    const along = new Map<string, Set<string>>();
+    const parents = [objectApiName];
+    for (const parent of parents) {
+      for (const child of relationships?.get(parent)?.cascadeChildren ?? []) {
+        const hangsFrom = along.get(child);
+        along.set(child, (hangsFrom ?? new Set()).add(parent));
+        if (!hangsFrom && watched.has(child)) parents.push(child);
+      }
+    }
+    for (const master of watched) {
+      if (master === objectApiName || signed.has(master)) continue;
+      const under = relationships?.get(master)?.cascadeChildren ?? [];
+      const dates = under.some((child) => {
+        const from = along.get(child);
+        return (
+          from !== undefined &&
+          (from.size > 1 || !from.has(master)) &&
+          (child.endsWith('__c') || DATED_THROUGH[child] !== undefined)
+        );
+      });
+      if (dates) signed.add(master);
+    }
+  }
+  return [...signed].filter((name) => watched.has(name)).length;
+}
+
+/**
+ * What reading what others change costs an act that writes `written`
+ * (`OthersMeanwhile`): before each of its calls, the objects of `watched` the
+ * call may sign records of, five a call. Not counted: a Bulk API job has them
+ * read again every half minute it lasts, and an account given its owner back
+ * has what is under it read too.
+ *
+ * @param lately - The rows of each object others changed in the minutes before
+ *   it begins, which each of these reads gives again until those minutes are
+ *   past ({@link ASKED_AGAIN_MS}): the pages after the first of the longest are
+ *   counted for each.
+ */
+export function othersReadCost(
+  written: readonly RecordsWritten[],
+  relationships: ReadonlyMap<string, ObjectRelationships> | undefined,
+  watched: ReadonlySet<string>,
+  lately: RewindDiff['stampedLately'] = [],
+): Cost {
+  const requests = written
+    .filter(({ records }) => records > 0)
+    .reduce((total, of) => {
+      const sent =
+        of.does === 'delete' && of.records >= BULK_DELETE_THRESHOLD
+          ? callsFor(of.records, BULK_DELETE_JOB_RECORDS)
+          : batches(of.records);
+      const signed = signedObjects(of, relationships, watched);
+      return total + sent * callsFor(signed, QUERIES_PER_COMPOSITE);
+    }, 0);
+  const withThose = Math.min(requests, Math.ceil(ASKED_AGAIN_MS / 1_000 / SECONDS_PER_WRITE));
+  const rows = lately.flatMap(({ objectApiName: name, count }) =>
+    watched.has(name) ? [count] : [],
+  );
+  return sum(
+    calls(requests, SECONDS_PER_SMALL_CALL),
+    calls(withThose * (pagesOf(Math.max(0, ...rows)) - 1), SECONDS_PER_ID_PAGES),
   );
 }
 
@@ -858,19 +972,11 @@ export function restoreCost(records: number, fields: readonly string[]): Cost {
  * checkpoint that come back with a parent, what the bin holds is read as it
  * is found, and not counted.
  */
-function cameBackUnderCost(
-  records: number,
-  cascades: number,
-  topBatches: number,
-  described: boolean,
-): Cost {
+function cameBackUnderCost(records: number, cascades: number, topBatches: number): Cost {
   if (records === 0 || topBatches === 0) return NOTHING;
-  return sum(
-    calls(described ? 0 : 1, SECONDS_PER_DESCRIBE_CALL),
-    calls(
-      (topBatches + batches(records)) * callsFor(cascades, QUERIES_PER_COMPOSITE),
-      SECONDS_PER_SMALL_CALL,
-    ),
+  return calls(
+    (topBatches + batches(records)) * callsFor(cascades, QUERIES_PER_COMPOSITE),
+    SECONDS_PER_SMALL_CALL,
   );
 }
 
@@ -896,6 +1002,12 @@ export interface ObjectRelationships {
    * before this one in the checkpoint's order may.
    */
   cascadeChildren?: string[];
+  /** The objects its lookups name: a write to one of its records may sign records of theirs. */
+  names?: string[];
+  /** Of those, the ones it is a detail of, which may sum it. */
+  masters?: string[];
+  /** The objects a lookup of which a delete of one of its records clears, and signs those records. */
+  clears?: string[];
   /** The org keeps the object's field history: read of what a rewind gave back (`changesUnderWrites.ts`). */
   history?: true;
   /**
@@ -968,6 +1080,12 @@ export function relationshipsOf(describe: unknown, bounds?: CheckpointBounds): O
       ...new Set(cascading.flatMap((r) => (r.childSObject === undefined ? [] : [r.childSObject]))),
     ],
   };
+  const { lookups, cleared } = tiesIn(describe);
+  const dating = datingLookups(lookups);
+  if (dating.length > 0) relationships.names = [...new Set(dating.map(({ to: [name] }) => name))];
+  const masters = dating.filter(({ master }) => master).map(({ to: [name] }) => name);
+  if (masters.length > 0) relationships.masters = masters;
+  if (cleared.size > 0) relationships.clears = [...cleared.keys()];
   if (fieldHistoryOf(describe) !== undefined) relationships.history = true;
   if (bounds === undefined) return relationships;
   const outside = children.filter(
@@ -1170,13 +1288,7 @@ function toDraftCost(
   batchCount: number,
   dependentsReads: number,
 ): Cost {
-  if (
-    objectApiName === undefined ||
-    STATUS_LIFECYCLES[objectApiName] === undefined ||
-    DELETED_PAST_DRAFT.has(objectApiName)
-  ) {
-    return NOTHING;
-  }
+  if (objectApiName === undefined || !isSetToDraft(objectApiName)) return NOTHING;
   return sum(
     calls(1, SECONDS_PER_SMALL_CALL),
     calls(batchCount, SECONDS_PER_READ),
@@ -1223,6 +1335,7 @@ export interface DiffEstimateInput {
         | 'fieldsRequests'
         | 'described'
         | 'stampedLately'
+        | 'activeLastHour'
         | 'files'
         | 'filesRequests'
         | 'access'
@@ -1717,6 +1830,14 @@ export interface RewindEstimateInput extends DiffEstimateInput {
    * account relations it left read 1,024 records more than its estimate said.
    */
   readDiff?: DiffEstimateInput['diff'];
+  /** The objects a rewind is limited to: what others change is read in those alone. Absent, every one. */
+  picked?: ReadonlySet<string>;
+  /**
+   * The users whose writes are the rewind's own (`rewindWriters`), as far as
+   * its preview knows them. What they alone changed in the minutes before,
+   * its reads of what others change leave out.
+   */
+  own?: readonly string[];
   /**
    * The rewind acts on the diff the command line just showed, read in the
    * same command, and reads no fresh one: the objects it brings records back
@@ -1737,20 +1858,15 @@ export interface RewindEstimateInput extends DiffEstimateInput {
 }
 
 /**
- * What making records again costs, per object the records it makes: its
- * describe, which tells the fields a new record takes, and an insert of 200
- * records a call. A lookup to a record made after the one that names it — a
- * record pointing at one of its own object — is filled in by an update of its
- * own and the read before it, not counted.
+ * What making records again costs, per object the records it makes: an insert
+ * of 200 records a call. Its describe, which tells the fields a new record
+ * takes, is read with those of every object the rewind writes to. A lookup to
+ * a record made after the one that names it — a record pointing at one of its
+ * own object — is filled in by an update of its own and the read before it,
+ * not counted.
  */
 export function recreateCost(perObject: readonly number[]): Cost {
-  return sum(
-    ...perObject
-      .filter((records) => records > 0)
-      .map((records) =>
-        sum(calls(1, SECONDS_PER_SMALL_CALL), calls(batches(records), SECONDS_PER_WRITE)),
-      ),
-  );
+  return sum(...perObject.map((records) => calls(batches(records), SECONDS_PER_WRITE)));
 }
 
 /**
@@ -2087,7 +2203,6 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       objects.map((object) => ({
         records: sentBack(object),
         cascades: relationships(object.objectApiName).cascades,
-        described: input.reusesPreview !== true,
       })),
     ),
     ...objects.map((object) =>
@@ -2095,7 +2210,6 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
         object.toBringBack.withParent,
         relationships(object.objectApiName).cascades,
         topBatches,
-        input.reusesPreview !== true,
       ),
     ),
     ...objects.map((object) => {
@@ -2154,25 +2268,17 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
   );
   // What it gave back, read once it is through: what someone changed in the
   // moment before it wrote it, by the field history of each object the org
-  // keeps one of; an object not described yet is described for it.
+  // keeps one of.
   const given = objects.filter((object) => givenBack(object) > 0);
-  const undescribed = given.filter(
-    (object) =>
-      input.relationships?.has(object.objectApiName) !== true ||
-      (input.reusesPreview === true && sentBack(object) + object.toBringBack.withParent === 0),
-  );
-  const underWrites = sum(
-    calls(callsFor(undescribed.length, SUBREQUESTS_PER_COMPOSITE), SECONDS_PER_DESCRIBE_CALL),
-    calls(
-      callsFor(
-        given.filter((object) => {
-          const known = input.relationships?.get(object.objectApiName);
-          return known === undefined || known.history === true;
-        }).length,
-        QUERIES_PER_COMPOSITE,
-      ),
-      SECONDS_PER_READ,
+  const underWrites = calls(
+    callsFor(
+      given.filter((object) => {
+        const known = input.relationships?.get(object.objectApiName);
+        return known === undefined || known.history === true;
+      }).length,
+      QUERIES_PER_COMPOSITE,
     ),
+    SECONDS_PER_READ,
   );
   // What it makes again of the orders and contracts whose activation the
   // checkpoint holds: the second pass gives it back, every record counted as
@@ -2186,7 +2292,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
     if (records === 0 || held === undefined) return [];
     if (STATUS_LIFECYCLES[object.objectApiName] === undefined) return [];
     return held.fields.some((field) => ACTIVATION_STAMPS.has(field.toLowerCase()))
-      ? [restoreCost(records, held.fields)]
+      ? [{ objectApiName: object.objectApiName, records, cost: restoreCost(records, held.fields) }]
       : [];
   });
   const passTwo =
@@ -2201,20 +2307,77 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
             })),
             RUN_RECORDS_PAGE,
           ),
-          ...stamped,
+          ...stamped.map(({ cost }) => cost),
           readAfterPassCost(input, true),
         )
       : NOTHING;
   const asked = input.objects.length - (input.readDiff ?? input.diff).unread.length;
+  const written: RecordsWritten[] = [
+    ...objects.flatMap((object): RecordsWritten[] => {
+      const { objectApiName } = object;
+      const remade = toRecreate(object);
+      const [first, next] = [sentFirst(object), deletedNext(object)];
+      return [
+        { objectApiName, does: 'undelete', records: sentBack(object) },
+        { objectApiName, does: 'write', records: remade },
+        // Then the status of those made as drafts.
+        ...(STATUS_LIFECYCLES[objectApiName] === undefined
+          ? []
+          : [{ objectApiName, does: 'write', records: remade } as const]),
+        { objectApiName, does: 'write', records: givenBack(object) },
+        ...setToDraft(objectApiName, first + (along?.get(objectApiName) ?? 0)),
+        { objectApiName, does: 'delete', records: first },
+        ...setToDraft(objectApiName, next),
+        { objectApiName, does: 'delete', records: next },
+      ];
+    }),
+    ...stamped.map(({ objectApiName, records }) => ({
+      objectApiName,
+      does: 'write' as const,
+      records,
+    })),
+    ...deletedOutsideOf(input.diff).map(({ objectApiName, count }) => ({
+      objectApiName,
+      does: 'delete' as const,
+      records: count,
+    })),
+  ];
+  const watched = new Set(
+    input.objects
+      .map((object) => object.objectApiName)
+      .filter((name) => input.picked?.has(name) !== false),
+  );
+  // What ties the objects it watches and those it writes to, described
+  // together before its first write, but those its read of the org described.
+  const tied = new Set([
+    ...watched,
+    ...written.flatMap(({ objectApiName, records }) => (records > 0 ? [objectApiName] : [])),
+  ]);
+  const undescribed = [...tied].filter(
+    (name) => input.reusesPreview === true || input.relationships?.has(name) !== true,
+  );
+  const read = input.readDiff ?? input.diff;
+  const own = new Set((input.own ?? []).map(keyOf));
+  const othersActive = (read.activeLastHour ?? []).some((user) => !own.has(keyOf(user)));
+  const othersRead = sum(
+    calls(callsFor(undescribed.length, SUBREQUESTS_PER_COMPOSITE), SECONDS_PER_DESCRIBE_CALL),
+    othersReadCost(
+      written,
+      input.relationships,
+      watched,
+      othersActive ? read.stampedLately : undefined,
+    ),
+  );
   return sum(
     calls(REWIND_USER_REQUESTS, SECONDS_PER_SMALL_CALL),
     oneRowCalls(callsFor(Math.max(0, asked), QUERIES_PER_COMPOSITE)),
-    streamedReadsCost(((input.readDiff ?? input.diff).stampedLately ?? []).map(pagesOf)),
+    streamedReadsCost((read.stampedLately ?? []).map(({ count }) => pagesOf(count))),
     passOne,
     linkWritesCost(input.diff.files),
     readAfterPassCost(input, false, stamped.length > 0),
     passTwo,
     underWrites,
+    othersRead,
   );
 }
 
@@ -2453,6 +2616,13 @@ export function undoEstimate(
   const removed = new Set(
     input.rewound.filter((object) => object.broughtBack > 0).map((object) => object.objectApiName),
   );
+  const goingAlong = (input.along ?? []).map((object) => object.objectApiName);
+  const describedByRemoval = new Set([
+    ...removed,
+    ...(removed.size > 0 ? (input.along ?? []) : [])
+      .filter(({ count }) => count > 0)
+      .map(({ objectApiName }) => objectApiName),
+  ]);
   const restamped =
     brings && gives
       ? sum(
@@ -2477,6 +2647,41 @@ export function undoEstimate(
     // before left — it reads neither the clock nor its user.
     undeleteCost(input.rewound.map((object) => object.deleted)),
     gives ? calls(UNDO_CLOCK_REQUESTS, SECONDS_PER_SMALL_CALL) : NOTHING,
+    othersReadCost(
+      input.rewound.flatMap(({ objectApiName, deleted, givenBack, givenBackHeld }) => {
+        const held = Math.min(givenBackHeld ?? 0, givenBack);
+        return [
+          { objectApiName, does: 'undelete' as const, records: deleted },
+          { objectApiName, does: 'write' as const, records: held },
+          { objectApiName, does: 'write' as const, records: givenBack - held },
+        ];
+      }),
+      input.relationships,
+      new Set([
+        ...input.rewound
+          .filter((object) => object.broughtBack + object.givenBack > 0)
+          .map((object) => object.objectApiName),
+        ...goingAlong,
+      ]),
+    ),
+    // Once its values are back, its deletes read so what goes along with theirs alone.
+    othersReadCost(
+      input.rewound.map(({ objectApiName, broughtBack }) => ({
+        objectApiName,
+        does: 'delete',
+        records: broughtBack,
+      })),
+      input.relationships,
+      new Set(goingAlong),
+    ),
+    // The objects it writes to described for it, but those its removal describes.
+    calls(
+      input.rewound.filter(
+        (object) =>
+          object.deleted + object.givenBack > 0 && !describedByRemoval.has(object.objectApiName),
+      ).length,
+      SECONDS_PER_DESCRIBE_CALL,
+    ),
     ...input.rewound.map((object) =>
       undoRestoreCost(object, fieldsOf.get(object.objectApiName) ?? []),
     ),

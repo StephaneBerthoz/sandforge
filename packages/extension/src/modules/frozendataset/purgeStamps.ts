@@ -8,7 +8,17 @@
  * deleted, holds a date later than its load's. Read by that date alone, the
  * load's removal keeps it as changed since, and the next reload is refused
  * over it, nobody having touched it.
+ *
+ * What the purge does under a record signs it in the purge's name, and so
+ * hides who had changed it a moment before: that is read before each of its
+ * deletes and writes (`core/removal/unlessChanged.ts`), and a record someone
+ * changed is not kept as one the purge alone dated.
  */
+
+import type { LookBefore } from '../../core/removal/unlessChanged.js';
+
+/** What tells the records someone changed while a purge went. */
+type SeenByThePurge = Partial<Pick<LookBefore, 'seenChanged'>>;
 
 /** A record by its first fifteen characters: the same record, whichever length its id is written in. */
 function recordKey(id: string): string {
@@ -56,25 +66,29 @@ export async function asTheirLoadLeft(
  * key, modified last: whom the purge writes as. One someone else modified
  * last is left out, however soon after the purge: read by its date alone, an
  * edit that came between the two was kept as the purge's doing, and the
- * load's removal deleted the record it was made on. None when they cannot be
- * read: the removal then reads them as changed since the load, and keeps them
- * unless asked to take those too.
+ * load's removal deleted the record it was made on. One `look` saw someone
+ * change is left out too, what the purge did under it having signed it since.
+ * None when they cannot be read: the removal then reads them as changed since
+ * the load, and keeps them unless asked to take those too.
  */
 export async function stampsLeft(
   read: ReadRecords,
   objectApiName: string,
   ids: readonly string[],
   user: string | undefined,
+  look?: SeenByThePurge,
 ): Promise<Record<string, string>> {
   if (ids.length === 0 || user === undefined) return {};
   try {
+    const seen = await look?.seenChanged?.(objectApiName, ids);
     const rows = await read(objectApiName, ['LastModifiedDate', 'LastModifiedById'], ids);
     return Object.fromEntries(
       rows.flatMap(({ Id, LastModifiedDate, LastModifiedById }) =>
         typeof Id === 'string' &&
         typeof LastModifiedDate === 'string' &&
         typeof LastModifiedById === 'string' &&
-        recordKey(LastModifiedById) === user
+        recordKey(LastModifiedById) === user &&
+        seen?.has(recordKey(Id)) !== true
           ? [[Id, LastModifiedDate]]
           : [],
       ),
@@ -108,9 +122,10 @@ export async function keepDatesMoved(
   objectApiName: string,
   before: ReadonlyMap<string, string>,
   user: () => Promise<string | undefined>,
+  look?: SeenByThePurge,
 ): Promise<void> {
   if (before.size === 0) return;
-  const left = await stampsLeft(read, objectApiName, [...before.keys()], await user());
+  const left = await stampsLeft(read, objectApiName, [...before.keys()], await user(), look);
   const moved = Object.entries(left).filter(([id, date]) => date !== before.get(id));
   await keepStamps(store, Object.fromEntries(moved));
 }

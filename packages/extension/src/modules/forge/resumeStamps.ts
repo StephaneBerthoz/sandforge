@@ -179,7 +179,7 @@ export interface StampOf extends Stamp {
 }
 
 /** Whether `sent` settled within `ms`. */
-async function settledWithin(sent: Promise<unknown>, ms: number): Promise<boolean> {
+export async function settledWithin(sent: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(false), ms);

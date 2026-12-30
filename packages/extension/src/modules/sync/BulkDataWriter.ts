@@ -1368,7 +1368,7 @@ export class BulkDataWriter {
     };
     const streamResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
       await calls?.sending(objectName, operation, going.length);
-      return chunkedExecutor.executeChunked(
+      const job = chunkedExecutor.executeChunked(
         bulkDeps,
         objectName,
         operation,
@@ -1376,6 +1376,7 @@ export class BulkDataWriter {
         going.length,
         externalIdField,
       );
+      return this.lookedAtMeanwhile(objectName, operation, going.length, job);
     });
     // The cancel aborted the job before it was closed: none of its records
     // was written. Answered as an empty list, it read as an object with
@@ -1457,13 +1458,14 @@ export class BulkDataWriter {
     };
     const bulkResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
       await calls?.sending(objectName, operation, going.length, deletedIds(operation, going));
-      return this.deps.bulkExecutor.executeBulk(
+      const job = this.deps.bulkExecutor.executeBulk(
         bulkDeps,
         objectName,
         operation,
         going,
         externalIdField,
       );
+      return this.lookedAtMeanwhile(objectName, operation, going.length, job);
     });
     // The cancel aborted the job before it was closed: none of its records
     // was written, as on the streaming path.
@@ -1597,6 +1599,20 @@ export class BulkDataWriter {
       emptied.set(at, { id, success: true, errors: [], ...updated });
     });
     return { emptied };
+  }
+
+  /**
+   * `job`, and, of one that deletes, what someone changes while it lasts of
+   * the records it may date anew ({@link BulkDataWriterDeps.look}).
+   */
+  private lookedAtMeanwhile<A>(
+    objectName: string,
+    operation: BulkOperation,
+    records: number,
+    job: Promise<A>,
+  ): Promise<A> {
+    const { look } = this.deps;
+    return operation === 'delete' && look ? look.whileItLasts(objectName, records, job) : job;
   }
 
   /**

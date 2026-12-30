@@ -29,6 +29,7 @@ import { onOneLine } from '../../core/common/onOneLine.js';
 import { NEVER_BY_ITS_OWN_UNDELETE } from '../../core/removal/recycleBin.js';
 import { refusalWords } from '../../core/common/refusalWords.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import type { OthersMeanwhile } from '../forge/changedMeanwhile.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
 import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
@@ -71,6 +72,12 @@ export interface SyncUndeleteInput {
    * yet to be deleted. Either way it stays to bring back.
    */
   stillRunning?: readonly CallStillRunning[];
+  /**
+   * What reads what others change, before each undelete: it dates and signs
+   * the records above those it brings back, which the caller gives values
+   * back to, or deletes, after.
+   */
+  others?: OthersMeanwhile;
   /** Stops it before its next call to the org. */
   signal?: AbortSignal;
 }
@@ -327,7 +334,10 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       try {
         wrote = true;
         const { dates, noted } = input.org;
-        const send = (): Promise<unknown> => input.undelete(back);
+        const { others } = input;
+        const bring = (): Promise<unknown> => input.undelete(back);
+        const send = (): Promise<unknown> =>
+          others ? others.around({ objectApiName, does: 'undelete' }, bring) : bring();
         const undelete = (): Promise<unknown> =>
           noted
             ? noted({ doing: 'undelete', objectApiName: object, rows: back.length }, send)

@@ -88,7 +88,9 @@ import { OrgClock } from '../../core/common/orgClock.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
+import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
+import { describedOnce } from '../dataops/erasureHistory.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   CLOCK_LEEWAY_MS,
@@ -97,6 +99,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
+import { changesOneByOne, OthersMeanwhile, type ReadsChanges } from '../forge/changedMeanwhile.js';
 import { automationNames, redatedMerged } from '../forge/changedWhileWriting.js';
 import { removalStatus } from '../forge/removalOutcome.js';
 import type { SyncRunRemovalState } from '../sync/SyncRunCreations.js';
@@ -141,7 +144,7 @@ import {
   type SpooledUndoPlans,
 } from './rewindJournal.js';
 import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
-import { readingByStamp } from '../../core/common/readByStamp.js';
+import { allKeepLastChange, readingByStamp } from '../../core/common/readByStamp.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import { landedLate } from './undoUnderway.js';
@@ -190,6 +193,8 @@ export interface UndoRewindInput {
    * left as they made it (`SyncRestoreInput.readAgainBut`).
    */
   own?: readonly string[];
+  /** Reads what others change as the undo goes, five objects a call; one by one through {@link org} when absent. */
+  readsChanges?: ReadsChanges;
 }
 
 /**
@@ -890,7 +895,6 @@ async function undoFrom(
   input: UndoRewindInput,
 ): Promise<UndoRewindOutcome> {
   const { org, signal } = input;
-  const reads = readingByStamp(org, input.objects);
   // When the rewind last wrote, and how far ahead the org's clock was then, as
   // its journal says: a record the org dates later was changed since. Asked as
   // the undo runs, the org's clock is set against a machine's that may have
@@ -951,6 +955,33 @@ async function undoFrom(
   // told by all it brought back and all it wrote over, whatever the undos
   // before took back of either.
   const began = Date.now();
+  // Nor does it take for its own what someone changes as it goes itself: read
+  // before each write of its own, the ones that bring back, give back or
+  // delete signing the records above those they go to. Once its values are
+  // back, its removal reads so what it has yet to delete itself, but what
+  // goes along with that.
+  const describe = describedOnce(org);
+  const changesAhead = new ChangesAhead();
+  const datedOf = (objects: ReadonlyArray<{ readonly objectApiName: string }>): string[] =>
+    objects
+      .map(({ objectApiName }) => objectApiName)
+      .filter((name) =>
+        allKeepLastChange(input.objects.filter(({ objectApiName }) => objectApiName === name)),
+      );
+  const goingAlong = datedOf(along.objects);
+  const written = datedOf([...plans.giveBack.objects, ...plans.remove.spool.objects]);
+  let valuesBack = false;
+  const others = new OthersMeanwhile({
+    reads: input.readsChanges ?? changesOneByOne(org),
+    describe,
+    own: async () => [...(input.own ?? []), ...[(await writerOf()) ?? []].flat()],
+    objects: () => (valuesBack ? goingAlong : [...written, ...goingAlong]),
+    ahead: changesAhead,
+    since: async () => began + (await clock.aheadMs()),
+    now: async () => Date.now() + (await clock.aheadMs()),
+  });
+  const writes = others.over(org, { describe });
+  const reads = readingByStamp(writes, input.objects);
   const broughtBack = planned.remove + planned.giveBack > 0 ? await plans.broughtBack() : [];
   const overwritten = plans.wroteOver;
   const wroteOver = overwritten
@@ -1025,6 +1056,7 @@ async function undoFrom(
               org,
               plan: [{ objectApiName, ids: page }],
               undelete: input.undelete,
+              others,
               ...(signal ? { signal } : {}),
             });
         undeleteLeft.set(objectApiName, [
@@ -1076,7 +1108,10 @@ async function undoFrom(
           continue;
         }
         if (undeletesFrom !== undefined) {
-          const unchanged = chunk.filter((id) => untouched.has(id));
+          const from = undeletesFrom;
+          const unchanged = chunk.filter(
+            (id) => untouched.has(id) && !((others.changeOf(id)?.at ?? Number.NaN) >= from),
+          );
           Object.assign(
             restamped,
             await stampsWritten(reads, object, unchanged, undeletesFrom, writerOf),
@@ -1085,6 +1120,7 @@ async function undoFrom(
         const held = { ...stampsBefore, ...restamped };
         const call = await restoreOverwrites({
           org: reads,
+          others,
           plan: [{ objectApiName, backup: plans.backup, ids: chunk }],
           backups: valuesBefore,
           clock,
@@ -1152,6 +1188,7 @@ async function undoFrom(
       }
       await giveBackOf((key) => !order.held(key));
     }
+    valuesBack = true;
     return (undeleted?.wrote ?? false) || (restored?.wrote ?? false);
   };
 
@@ -1180,6 +1217,8 @@ async function undoFrom(
         notGiven,
       };
     }
+    // Someone's, though the undo signed it since.
+    if ((others.changeOf(row.Id)?.at ?? Number.NaN) > runEnd) return false;
     const modified = Date.parse(String(row.LastModifiedDate ?? row.SystemModstamp ?? ''));
     const key = recordKey(row.Id);
     if (modified <= runEnd || modified <= (swept.stamps.get(key) ?? Number.NaN)) return true;
@@ -1223,7 +1262,8 @@ async function undoFrom(
           ? { runRecordedAt: new Date(lastWriteAt) }
           : { runEndedAt: new Date(await runEndOnOrgClock(org, lastWriteAt, orgAheadMs)) };
     }
-    outcome = await removeRunRecords(org, plans.remove, {
+    outcome = await removeRunRecords(writes, plans.remove, {
+      ahead: changesAhead,
       ...(input.splitting ? { splitting: input.splitting } : {}),
       runStartedAt: new Date(read.head.startedAt),
       ...rewindEnded,

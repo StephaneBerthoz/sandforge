@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 import { OrgClock } from '../common/orgClock.js';
@@ -566,6 +566,69 @@ describe('unlessChanged, of the records its deletes date anew', () => {
       {},
     ]);
     expect(org.deletes).toEqual([]);
+  });
+
+  it('leaves one someone changed before a write its caller makes, asked before it, and all it could not ask of', async () => {
+    const org = hanging(A, B);
+    changedAccount(org, X);
+    const { session } = pass(org);
+    const query = vi.spyOn(org, 'query');
+
+    await session.beforeWriting('Contact');
+    await org.update('Contact', [{ Id: A, LastName: 'Written' }]);
+    org.edit('Account', X, {}, MEMORY_ORG_USER);
+
+    // Its account, and the contact it may report to.
+    expect(asked(query).map((soql) => / FROM (\w+) WHERE (\w+)/.exec(soql)?.slice(1))).toEqual([
+      ['Account', 'SystemModstamp'],
+      ['Contact', 'SystemModstamp'],
+    ]);
+    expect(answered(await session.destroy('Account', [X, Y]))).toEqual([
+      'CHANGED_SINCE_SENT',
+      'deleted',
+    ]);
+
+    query.mockRejectedValueOnce(new Error('QUERY_TIMEOUT: too long'));
+    await session.beforeWriting('Contact');
+    const rows = await session.destroy('Account', [X]);
+    expect(answered(rows)).toEqual([NOT_LOOKED_AT]);
+    expect(rows).toMatchObject([{ errors: [{ message: expect.stringContaining('too long') }] }]);
+    expect(await session.seenChanged('Account', [X])).toEqual(new Set([X.slice(0, 15)]));
+    expect(answered(await session.destroy('Contact', [A]))).toEqual(['deleted']);
+  });
+
+  describe('while a job lasts', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reads again every half minute what it dates anew, and counts those reads', async () => {
+      const org = hanging(A, B);
+      let end = (): void => undefined;
+      const job = org.bulkDestroy.bind(org);
+      org.bulkDestroy = async (...sent) => {
+        await new Promise<void>((resolve) => (end = resolve));
+        // The records above are signed as the job reaches theirs.
+        org.edit('Account', X, {}, MEMORY_ORG_USER);
+        return job(...sent);
+      };
+      vi.useFakeTimers({ now: Date.now() });
+      const { session } = pass(org);
+
+      const deleting = session.bulkDestroy('Contact', [A, B]);
+      await vi.advanceTimersByTimeAsync(29_000);
+      org.edit('Account', X, { Name: 'Kept' }, COLLEAGUE);
+      await vi.advanceTimersByTimeAsync(32_000);
+      end();
+      const { requests } = await deleting;
+
+      // The read before it, the accounts twice, and the job's own five.
+      expect(requests).toBe(1 + 2 + 5);
+      expect(answered(await session.destroy('Account', [X, Y]))).toEqual([
+        'CHANGED_SINCE_SENT',
+        'deleted',
+      ]);
+    });
   });
 
   it('shares what it saw with another pass, whose deletes date its records anew', async () => {

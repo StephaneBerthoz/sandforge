@@ -3587,6 +3587,8 @@ export class DataOpsHandler implements DomainHandler {
       const writes = new RestoreWrites({
         ...{ conn, since, watch: duplicatesWatch },
         through: (call, send) => calls.through({ ...restoring, ...call }, send),
+        objects: parts.map((part) => sanitizeSoqlObjectName(part.objectApiName)),
+        describe: describes.describe,
       });
       const orgRows = {
         query: async (soql: string, options?: { scanAll?: boolean }) => {
@@ -3659,7 +3661,9 @@ export class DataOpsHandler implements DomainHandler {
           log: (line) => this.deps.log(line),
           before: comingBack.before,
           through: (objectApiName, ids, send) =>
-            this.journals.calls.broughtBack({ ...restoring, objectApiName }, ids, send),
+            this.journals.calls.broughtBack({ ...restoring, objectApiName }, ids, () =>
+              writes.bringingBack(objectApiName, send),
+            ),
           back: (safeObj, ids) => {
             fromTheBin.came(safeObj, ids);
             this.deps.log(

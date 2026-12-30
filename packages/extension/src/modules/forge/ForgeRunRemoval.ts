@@ -939,6 +939,12 @@ export interface RunRemovalOptions {
    */
   onKept?: (objectApiName: string, id: string, last: { by?: string; at: number }) => void;
   /**
+   * What someone changed of the records it has yet to delete, kept by the act
+   * it is part of too: what that brings back or gives values back before the
+   * deletes dates them anew (`changedMeanwhile.ts`).
+   */
+  ahead?: ChangesAhead;
+  /**
    * Set when what goes along with the plan's records was read before the
    * removal, as far down as it hangs, and taken along once accepted: a
    * rewind's plan reads every record of its checkpoint's objects that hangs
@@ -2356,6 +2362,7 @@ export async function removeRunRecords(
   const readAs = new Map<string, { modified: number; change?: LastChange }>();
   /** The objects whose turn came, the one being deleted last. */
   const removals: ObjectRemoval[] = [];
+  const ahead = options.ahead ?? options.automationMade?.ahead;
   // Read once before the first delete, the dates told nothing of what someone
   // changed while the rest went: each delete reads those of its records again.
   const session: RemovalOrg & Partial<Looked> = options.includeChanged
@@ -2378,7 +2385,7 @@ export async function removeRunRecords(
           }
           return toGo;
         },
-        ...(options.automationMade?.ahead ? { ahead: options.automationMade.ahead } : {}),
+        ...(ahead ? { ahead } : {}),
         dated: (key) => readAs.get(key)?.modified,
         datedBy: (objectApiName) => snapshots.get(objectApiName)?.modifiedColumn,
         wroteFrom: () => wroteFrom,

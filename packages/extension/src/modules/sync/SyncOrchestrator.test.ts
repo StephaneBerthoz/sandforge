@@ -96,6 +96,8 @@ describe('what a run tells the looks at the records it deletes', () => {
       ahead,
       staying: async () => new Map(),
       seenChanged: async () => new Set(),
+      beforeWriting: async () => undefined,
+      whileItLasts: async (_objectApiName, _records, sent) => sent,
       sending: () => undefined,
     };
     const toGo: Array<[string, string[]]> = [];

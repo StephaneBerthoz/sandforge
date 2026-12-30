@@ -36,6 +36,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
+import { changesOneByOne, OthersMeanwhile } from '../forge/changedMeanwhile.js';
 import {
   automationNames,
   redatedAlso,
@@ -60,6 +61,8 @@ import type { LimitSplitting } from '../../core/common/governorLimit.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CONTACT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { datedByStamp } from '../../core/common/readByStamp.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
@@ -469,6 +472,7 @@ function objectsTaken(objects: readonly ForgeUndoObjectResult[]): string[] {
  */
 export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRunRemovalOutcome> {
   const { includeChanged } = input;
+  const began = Date.now();
   // Read first: what a call that has ended by now did is read as done, and
   // what one still running names is left to the next removal.
   const now = await runCallsNow(input.run, input.org);
@@ -562,9 +566,26 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       ? { stampsFor: (id: string) => namedEarlier(id) || id.slice(0, 15) in heldBefore }
       : {};
   const sweep = input.sweep;
+  // What someone changed once the removal had read it stays theirs, though
+  // what it brings back or gives values back to under it signs it after: read
+  // before each of those writes, and told to its deletes.
+  const ahead = input.automationMade?.ahead ?? new ChangesAhead();
+  const clock = new OrgClock(input.org);
+  const others = includeChanged
+    ? undefined
+    : new OthersMeanwhile({
+        reads: changesOneByOne(input.org),
+        describe: (objectApiName) => input.org.describe(objectApiName),
+        own: async () => [(await writerOnce(input.org)()) ?? []].flat(),
+        objects: () => [...ahead.toGo().keys(), ...back.map((object) => object.objectApiName)],
+        ahead,
+        since: async () => began + (await clock.aheadMs()),
+        now: async () => Date.now() + (await clock.aheadMs()),
+      });
   const beforeDeletes =
     (back.length > 0 && backups) || (bringBack.length > 0 && undelete) || sweep
       ? async (splitting?: LimitSplitting): Promise<boolean> => {
+          const writes = others ? others.over(told.org) : told.org;
           // What it deleted first: a record it wrote over may name one of them.
           if (bringBack.length > 0 && undelete) {
             // An undelete puts back the lookups the run's delete cleared, and
@@ -593,6 +614,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               settleNotInBin: true,
               ...(deleting.length > 0 ? { stillRunning: deleting } : {}),
               ...datedAfter,
+              ...(others ? { others } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
             undeleted = await relationsMadeAgain({
@@ -600,7 +622,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               undeleted,
               kept: run.relationsKept,
               ...(backups ? { backups } : {}),
-              ...(told.org.create ? { create: told.org.create } : {}),
+              ...(writes.create ? { create: writes.create } : {}),
               stillRunning: deleting,
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
@@ -613,7 +635,11 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             if (unchanged && undeleted.wrote) {
               const writerOf = writerOnce(input.org);
               for (const { objectApiName, ids } of back) {
-                const still = ids.filter((id) => unchanged.has(id.slice(0, 15)));
+                const still = ids.filter(
+                  (id) =>
+                    unchanged.has(id.slice(0, 15)) &&
+                    !((others?.changeOf(id)?.at ?? Number.NaN) >= undeletesFrom),
+                );
                 Object.assign(
                   restamped,
                   await stampsWritten(input.org, objectApiName, still, undeletesFrom, writerOf),
@@ -629,7 +655,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             // Whoever else changes a record between its read and its update keeps it.
             const own = await writerOnce(input.org)();
             restored = await restoreOverwrites({
-              org: told.org,
+              org: writes,
+              ...(others ? { others } : {}),
               plan: back,
               wholePlan: true,
               backups,
@@ -664,6 +691,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     includeChanged,
     sayTakenUnderKept: true,
     ...(beforeDeletes ? { sweep: beforeDeletes } : {}),
+    ahead,
     ...(input.afterRemoval ? { afterRemoval: input.afterRemoval } : {}),
     ...(input.automationMade ? { automationMade: input.automationMade } : {}),
     ...(input.runUserId ? { runUserId: input.runUserId } : {}),

@@ -330,7 +330,7 @@ export interface FrozenDatasetLoaderDeps {
    */
   restoringWriter?: FrozenDmlWriter;
   /** What `writer` looks at the records it deletes by: told what a reload's purge has yet to delete. */
-  look?: Pick<LookBefore, 'staying' | 'ahead'>;
+  look?: Pick<LookBefore, 'staying' | 'ahead'> & Partial<LookBefore>;
   /**
    * Existing ProductionGuard — tier check on every DML batch, and on the whole
    * load at {@link FrozenDatasetLoader.gateLoad}. Each decision goes to the
@@ -2631,6 +2631,9 @@ export class FrozenDatasetLoader {
           [...plan.personAccounts.values()],
           plan.datedBy,
         );
+        // Dated by what goes under them, and none of them deleted: what
+        // someone changes there is told all the same.
+        this.deps.look?.ahead.deletes(() => new Map([[ACCOUNT, people.size]]));
         try {
           // What the target's automation made for the loads replaced goes
           // around their records, as a removal's sweep goes around a load's:
@@ -2657,9 +2660,9 @@ export class FrozenDatasetLoader {
           emit(purgeLine(err instanceof FrozenLoadCancelledError ? undefined : { cause: err }));
           throw err;
         } finally {
-          await keepDatesMoved(this.deps.mappingStore, read, ACCOUNT, people, () =>
-            this.runningUser(orgId),
-          );
+          const user = this.runningUser.bind(this, orgId);
+          await keepDatesMoved(this.deps.mappingStore, read, ACCOUNT, people, user, this.deps.look);
+          people.clear();
         }
         // Through its purge, the reload has judged every record of a load
         // that does not say what it created: purged, reused or left as one
@@ -4553,6 +4556,7 @@ export class FrozenDatasetLoader {
         if (deactivationField !== undefined) {
           await stop();
           await this.checkGuard(options, 'update', objectApiName, ids.length);
+          await this.deps.look?.beforeWriting?.(objectApiName);
           const outcomes = await this.updateRecords(
             options.orgId,
             objectApiName,
@@ -4882,6 +4886,7 @@ export class FrozenDatasetLoader {
         const record = typeof row.Id === 'string' ? byKey.get(recordKey(row.Id)) : undefined;
         return record && row.Status === record.draft ? [record] : [];
       });
+      if (inDraft.length > 0) await this.deps.look?.beforeWriting?.(objectApiName);
       for (let at = 0; at < inDraft.length; at += ID_IN_CHUNK) {
         const batch = inDraft.slice(at, at + ID_IN_CHUNK);
         let outcomes: OperationOutcome[];
@@ -4906,7 +4911,7 @@ export class FrozenDatasetLoader {
       const unchanged = inDraft.filter((record) => record.unchanged);
       const ids = unchanged.map((record) => record.id);
       const read = this.readRecords.bind(this, options.orgId);
-      Object.assign(stamps, await stampsLeft(read, objectApiName, ids, user));
+      Object.assign(stamps, await stampsLeft(read, objectApiName, ids, user, this.deps.look));
     }
     await keepStamps(this.deps.mappingStore, stamps);
   }

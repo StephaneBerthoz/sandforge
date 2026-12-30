@@ -286,13 +286,15 @@ import { relationsOutside, type OutsideRelation } from './relationsOutside.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
 import { relationSentFirst, type ContactGoing, type ContactRelation } from './rewindRelations.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
+import { printOf } from './valuesAsRead.js';
 
 /**
  * The classes a record is told into, each with its file in the preview's
  * folder:
  *
  * - `giveBack`: changed since, a compared field differs; its line names them,
- *   and of them, as `cleared`, the lookups a deletion since emptied;
+ *   with a print of what each held (`printOf`), and of them, as `cleared`, the
+ *   lookups a deletion since emptied;
  * - `touched`: stamped since over its checkpoint values; its line says `aside`
  *   when a field set aside, which is no difference, holds another value or
  *   could not be read;
@@ -1872,6 +1874,7 @@ async function diffObject(
           await spool('giveBack').add({
             Id: candidate.id,
             fields: differ,
+            seen: differ.map((field) => printOf(current[field])),
             ...(cleared.length > 0 ? { cleared } : {}),
           });
           people.add(current);
@@ -3118,14 +3121,14 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     return reason === undefined ? [] : [{ objectApiName, reason }];
   });
   // In the order the read before the first write takes them.
-  const stampedLately: number[] = [];
+  const stampedLately: Array<{ objectApiName: string; count: number }> = [];
   for (const { objectApiName } of checkpoint.objects) {
     const changed = changes.get(objectApiName);
     if (changed === undefined || unreadNow.some((each) => each.objectApiName === objectApiName)) {
       continue;
     }
-    const rows = await stampedJustBefore(changed, readAt);
-    if (rows > 0) stampedLately.push(rows);
+    const count = await stampedJustBefore(changed, readAt);
+    if (count > 0) stampedLately.push({ objectApiName, count });
   }
   // Told, and with nothing to do. An object nothing moved in whose snapshot
   // rows name a record brought back is compared all the same, its values read

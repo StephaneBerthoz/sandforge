@@ -33,7 +33,9 @@ import {
   undoPlansOf,
 } from './rewindJournal.js';
 import { KEPT_IN_BIN_WORDS } from '../../core/removal/recycleBin.js';
+import { compositeReader } from './compositeQueries.js';
 import { relationshipsOf, undoEstimate, type EstimatedObject } from './rewindEstimate.js';
+import { changesInComposites } from './rewindOthers.js';
 import { heldInPlaceOrder, undoRewind, type UndoRewindOutcome } from './undoRewind.js';
 
 vi.mock('../../logger.js', () => ({
@@ -377,6 +379,7 @@ function undo(
     org,
     own: [MEMORY_ORG_USER, AUTOMATED_PROCESS],
     undelete: (ids) => org.undelete(ids),
+    readsChanges: changesInComposites(compositeReader(org)),
     ...(signal ? { signal } : {}),
   });
 }
@@ -949,17 +952,21 @@ describe('undoRewind, on the memory org', () => {
     expect(outcome.notes.join(' ')).not.toContain('4444');
   });
 
-  it('sends the org exactly what its estimate counts from the journal, the guard, the limits and the automation read apart', async () => {
-    const org = orgBeforeTheRewind();
-    const folder = await checkpointFolder();
-    const rewindId = await rewound(folder, org);
-    const relationships = new Map(
+  /** What the describes of the two objects say, as an estimate reads them. */
+  const relationshipsIn = async (org: Pick<MemoryRestoreOrg, 'describe'>) =>
+    new Map(
       await Promise.all(
         ['Account', 'Contact'].map(
           async (name) => [name, relationshipsOf(await org.describe(name))] as const,
         ),
       ),
     );
+
+  it('sends the org exactly what its estimate counts from the journal, the guard, the limits and the automation read apart', async () => {
+    const org = orgBeforeTheRewind();
+    const folder = await checkpointFolder();
+    const rewindId = await rewound(folder, org);
+    const relationships = await relationshipsIn(org);
     const plans = await undoPlansOf(folder, rewindId, READ_ORDER);
     const estimate = undoEstimate({
       objects: OBJECTS,
@@ -996,13 +1003,7 @@ describe('undoRewind, on the memory org', () => {
     vi.setSystemTime(TR);
     expect(await rewindPass(folder, org, { parentNamed: true })).toBe(true);
     const rewindId = onlyRewindOf(folder);
-    const relationships = new Map(
-      await Promise.all(
-        ['Account', 'Contact'].map(
-          async (name) => [name, relationshipsOf(await org.describe(name))] as const,
-        ),
-      ),
-    );
+    const relationships = await relationshipsIn(org);
     const plans = await undoPlansOf(folder, rewindId, READ_ORDER);
     const estimate = undoEstimate({
       objects: OBJECTS,
@@ -1028,8 +1029,9 @@ describe('undoRewind, on the memory org', () => {
     expect(org.requests + org.soapCalls - sentBefore).toBe(
       estimate.apiRequests - actFixed.apiRequests,
     );
-    // The contact's describe, and its members read under it.
-    expect(estimate.apiRequests - without.apiRequests).toBe(2);
+    // Its members read under it: the contact is described either way, by the
+    // removal of what goes along, or for what giving it back dates anew.
+    expect(estimate.apiRequests - without.apiRequests).toBe(1);
   });
 
   it.each([
@@ -1066,6 +1068,7 @@ describe('undoRewind, on the memory org', () => {
         objects: OBJECTS,
         rewound: rewoundObjects(plans),
         automationRequests: 0,
+        relationships: await relationshipsIn(org),
       });
       await plans.dispose();
       const actFixed = undoEstimate({ objects: OBJECTS, rewound: [], automationRequests: 0 });
@@ -1136,6 +1139,7 @@ describe('undoRewind, on the memory org', () => {
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
       automationRequests: 0,
+      relationships: await relationshipsIn(org),
     });
     await plans.dispose();
     const actFixed = undoEstimate({ objects: OBJECTS, rewound: [], automationRequests: 0 });

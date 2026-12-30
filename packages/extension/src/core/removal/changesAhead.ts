@@ -23,19 +23,23 @@
  * note above all. The org dates no record for those; a trigger or a flow of
  * its own that writes to one as they go signs it, and hides what someone had
  * changed there.
+ *
+ * A record brought back signs what its delete does, and one written what it
+ * hangs from: an act that does either before its deletes reads the same first,
+ * and keeps it here (`modules/forge/changedMeanwhile.ts`).
  */
 
 import type { ChangeOfARecord } from './changedBetweenJobs.js';
 import { relationOf, SUMMED_THROUGH, tiesIn, type Ties } from './recordTies.js';
 
 /** How far above a record its delete dates others: a line, its quote or its opportunity, the account of that. */
-const LEVELS_DATED = 3;
+export const LEVELS_DATED = 3;
 
 /** The relations one statement follows at most: more would not hold in its address beside 200 ids, twice. */
 const RELATIONS_READ = 20;
 
 /** Beside what sums them, what the org dates anew as one of them goes with another record: seen live of a contact role. */
-const DATED_THROUGH: Readonly<Record<string, readonly string[]>> = {
+export const DATED_THROUGH: Readonly<Record<string, readonly string[]>> = {
   ...SUMMED_THROUGH,
   OpportunityContactRole: ['OpportunityId'],
 };
@@ -47,6 +51,7 @@ export type RecordsToGo = ReadonlyMap<string, number>;
 export class ChangesAhead {
   private readonly passes: Array<() => RecordsToGo> = [];
   private readonly changes = new Map<string, ChangeOfARecord[]>();
+  private readonly unread = new Map<string, string>();
 
   /** Tell what a pass has yet to delete, asked before each of its deletes. */
   deletes(toGo: () => RecordsToGo): void {
@@ -75,6 +80,22 @@ export class ChangesAhead {
   of(key: string): readonly ChangeOfARecord[] {
     return this.changes.get(key) ?? [];
   }
+
+  /** Tell why what was changed in an object could not be read before a write that signed its records. */
+  couldNotRead(objectApiName: string, reason: string): void {
+    this.unread.set(objectApiName, reason);
+  }
+
+  /** That reason: no record of the object is known to be as it was read. */
+  unreadOf(objectApiName: string): string | undefined {
+    return this.unread.get(objectApiName);
+  }
+}
+
+/** A write that deletes nothing. */
+export interface WriteOver {
+  /** Set when it gives records another owner: an account gives its own to what is under it. */
+  owner?: boolean;
 }
 
 /** What the delete of records of one object may date anew, and how it is read. */
@@ -111,6 +132,11 @@ export function tiesOnce(
   };
 }
 
+/** Of the lookups of an object, those whose record a write to one of its own may date anew: not one that names several objects. */
+export function datingLookups(lookups: Ties['lookups']): Ties['lookups'] {
+  return lookups.filter(({ to, several }) => to.length === 1 && !several);
+}
+
 /** The records an object's deletes date anew above it, each by the relations that lead to it, the nearest first. */
 async function above(
   objectApiName: string,
@@ -123,9 +149,8 @@ async function above(
     const next: typeof level = [];
     for (const from of level) {
       const lookups = up === 0 ? ties.lookups : await summing(from.objectApiName, tiesOf);
-      for (const lookup of lookups) {
+      for (const lookup of datingLookups(lookups)) {
         const [to] = lookup.to;
-        if (lookup.to.length !== 1 || lookup.several) continue;
         const relation = [from.relation, relationOf(lookup)].filter(Boolean).join('.');
         next.push({ relation, objectApiName: to });
       }
@@ -159,12 +184,16 @@ function datedFor(master: Ties, child: string): boolean {
  * What the delete of `records` records of `objectApiName` may date anew among
  * `toGo`. Of an object whose describe is not read, every object still to go:
  * nothing tells which it names, or which name it.
+ *
+ * @param written - Set of a write that deletes nothing: it signs what its
+ *   records hang from, and what is under an account given another owner.
  */
 export async function datedAnewBy(
   objectApiName: string,
   records: number,
   toGo: RecordsToGo,
   tiesOf: TiesOf,
+  written?: WriteOver,
 ): Promise<DatedAnew> {
   const others = [...toGo.keys()].filter((name) => name !== objectApiName);
   const more = (toGo.get(objectApiName) ?? 0) > records;
@@ -177,6 +206,12 @@ export async function datedAnewBy(
   );
   const through = reached.slice(0, RELATIONS_READ);
   const byDate = new Set(reached.slice(RELATIONS_READ).map((to) => to.objectApiName));
+  if (written) {
+    for (const child of written.owner && objectApiName === 'Account' ? ties.along.keys() : []) {
+      if (toGo.has(child)) byDate.add(child);
+    }
+    return { through, byDate };
+  }
   const own = more ? (ties.cleared.get(objectApiName) ?? []) : [];
   if (own.length > 1) byDate.add(objectApiName);
   for (const child of ties.cleared.keys()) if (others.includes(child)) byDate.add(child);

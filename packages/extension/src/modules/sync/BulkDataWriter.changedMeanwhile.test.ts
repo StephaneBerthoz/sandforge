@@ -1,5 +1,5 @@
 import type { Connection } from 'jsforce';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { lookBefore } from '../../core/removal/unlessChanged.js';
@@ -55,6 +55,10 @@ function deleting(ids: readonly string[], deps: Partial<BulkDataWriterDeps> = {}
 }
 
 describe('the records someone changes once a run that deletes began', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('stay, one edited between two calls, and the others go', async () => {
     const ids = contacts(5);
     const { org, writer, hooks, calls, live } = deleting(ids);
@@ -137,6 +141,64 @@ describe('the records someone changes once a run that deletes began', () => {
 
     expect(org.all('Contact')).toEqual([]);
     expect(org.all('Account')).toMatchObject([{ Id: changed, LastModifiedById: MEMORY_ORG_USER }]);
+    expect(outcomes.map(({ success }) => success)).toEqual([false, true]);
+    expect(outcomes[0].errors[0]).toContain('CHANGED_SINCE_SENT');
+  });
+
+  it('stay when edited while a job deletes what they hold and dates them anew', async () => {
+    const [changed, datedAnew] = [fakeId('001', 1), fakeId('001', 2)];
+    const ids = contacts(2);
+    const org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId' }],
+    });
+    org.datesAbove.set('Contact', ['AccountId']);
+    const before = new Date(Date.now() - 60_000).toISOString();
+    for (const Id of [changed, datedAnew]) org.add('Account', { Id, Name: Id }, before);
+    org.add('Contact', { Id: ids[0], LastName: 'One', AccountId: changed }, before);
+    org.add('Contact', { Id: ids[1], LastName: 'Two', AccountId: datedAnew }, before);
+    let end = (): void => undefined;
+    const bulkExecutor = new BulkApiExecutor(1);
+    vi.spyOn(bulkExecutor, 'executeBulk').mockImplementation(async (_deps, name, _op, rows) => {
+      if (name === 'Contact') await new Promise<void>((resolve) => (end = resolve));
+      const gone = rows.map(({ Id }) => String(Id));
+      await org.destroy(name, gone);
+      return {
+        jobId: '750',
+        successCount: gone.length,
+        failureCount: 0,
+        outcomes: gone.map((id) => ({ id, success: true })),
+      } as never;
+    });
+    const toGo = new Map([
+      ['Contact', 2],
+      ['Account', 2],
+    ]);
+    vi.useFakeTimers({ now: Date.now() });
+    const { writer } = deleting([], {
+      bulkExecutor,
+      look: lookBefore(
+        {
+          query: (soql) => org.query(soql),
+          describe: async (name) => org.describe(name),
+          serverTime: () => org.serverTime(),
+          userId: async () => MEMORY_ORG_USER,
+        },
+        { from: Date.now(), toGo: () => toGo },
+      ),
+    });
+
+    const deletes = writer.delete('Contact', ids, 200);
+    await vi.advanceTimersByTimeAsync(29_000);
+    org.edit('Account', changed, { Name: 'Kept' }, COLLEAGUE);
+    await vi.advanceTimersByTimeAsync(2_000);
+    end();
+    await deletes;
+    toGo.delete('Contact');
+    const outcomes = await writer.delete('Account', [changed, datedAnew], 200);
+
+    expect(org.all('Account')).toMatchObject([
+      { Id: changed, Name: 'Kept', LastModifiedById: MEMORY_ORG_USER },
+    ]);
     expect(outcomes.map(({ success }) => success)).toEqual([false, true]);
     expect(outcomes[0].errors[0]).toContain('CHANGED_SINCE_SENT');
   });

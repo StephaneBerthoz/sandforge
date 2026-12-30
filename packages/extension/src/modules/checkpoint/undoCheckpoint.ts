@@ -108,6 +108,7 @@ import {
 } from './rewindOrg.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { withUserNames } from './residualNames.js';
+import { changesInComposites } from './rewindOthers.js';
 import { rewindWriters } from './rewindPlan.js';
 import { runsUnderway } from './runsUnderway.js';
 import { writesNoted } from '../sync/sessionCallsOut.js';
@@ -775,6 +776,7 @@ export async function undoCheckpoint(
               { now },
             ),
             own: rewindWriters(checkpoint.takenBy, userId),
+            readsChanges: changesInComposites(compositeReader(count.org)),
             undelete: count.undelete,
             ...(deps.alongside ? { alongside: deps.alongside } : {}),
             // Half of what the requests it read leave past its own, for the

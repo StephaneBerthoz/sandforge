@@ -6946,7 +6946,7 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
   function reloadCancelledAtTheDraft(
     target: OrderTarget,
     sasDir: string,
-    clock: Pick<FrozenDatasetLoaderDeps, 'serverTime'> = {},
+    more: Pick<FrozenDatasetLoaderDeps, 'serverTime' | 'look'> = {},
     afterGiveBack?: () => void,
   ) {
     const dataset = makeAccountContactDataset();
@@ -6978,7 +6978,7 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
           return outcomes;
         },
       },
-      ...clock,
+      ...more,
     };
     return new FrozenDatasetLoader(deps)
       .load(makeOptions(deps, dataset, { reload: true, signal: stop.signal }))
@@ -7281,6 +7281,29 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
       'Order: 0 deleted, 1 kept changed, 0 kept for nothing, 0 refused',
     ]);
     expect(target.row('Order', ORDER)?.Description).toBe('Keep for the audit');
+  });
+
+  it('stamps no order someone was seen to change before a call of the reload signed it anew', async () => {
+    // From then on the org names the reload as the last to have changed it:
+    // kept as its doing, the edit went with the order as the load was removed.
+    const target = new OrderTarget();
+    const sasDir = makeTmpDir();
+    await orderLoaded(sasDir);
+    const written: string[] = [];
+
+    await reloadCancelledAtTheDraft(target, sasDir, {
+      look: {
+        ahead: new ChangesAhead(),
+        staying: async () => new Map(),
+        seenChanged: async (_objectApiName, ids) => new Set(ids.map((id) => id.slice(0, 15))),
+        beforeWriting: async (objectApiName) => void written.push(objectApiName),
+      },
+    });
+
+    // Read before the write that gives the status back, which no stop holds.
+    expect(written).toEqual(['Order']);
+    expect(target.row('Order', ORDER)).toMatchObject({ Status: 'ST002', LastModifiedById: USER });
+    expect((await recordedLoads(sasDir))[0].removalStamps).toEqual({});
   });
 
   it('stamps nothing when the target does not say which user the reload writes as', async () => {

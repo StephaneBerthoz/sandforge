@@ -400,7 +400,11 @@ async function classesOf(folder: CheckpointFolder, objectApiName: string): Promi
     const file = classFileOf(dir, objectApiName, cls);
     if (!existsSync(file)) continue;
     const got: ClassLine[] = [];
-    for await (const row of spooledRows(file)) got.push(row as ClassLine);
+    // What its values were read as, sixteen bits each, is `valuesAsRead.test.ts`'s to say.
+    for await (const row of spooledRows(file)) {
+      delete row.seen;
+      got.push(row as ClassLine);
+    }
     classes[cls] = got;
   }
   return classes;
@@ -865,7 +869,7 @@ describe('rewindDiff: what it reads, and what it sends', () => {
       // Its one object moved in the five minutes before T0: described.
       described: { first: 1, later: 0 },
       // Stamped under five minutes before this read too, begun two after T0.
-      stampedLately: [1],
+      stampedLately: [{ objectApiName: 'Account', count: 1 }],
       unread: [],
       access: { kind: 'org' },
       userNames: {},
@@ -891,7 +895,7 @@ describe('rewindDiff: what it reads, and what it sends', () => {
     });
 
     expect((await diffOf(taken, { readAt: new Date(readAt).toISOString() })).stampedLately).toEqual(
-      [2],
+      [{ objectApiName: 'Account', count: 2 }],
     );
   });
 

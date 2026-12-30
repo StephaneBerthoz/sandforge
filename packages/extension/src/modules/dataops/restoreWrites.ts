@@ -13,6 +13,12 @@
  * record modified since. Read again, it is written after all when that was the
  * restore's own doing — a roll-up of the records given back before it —, or an
  * update of the run that landed after it; it is left otherwise.
+ *
+ * A record brought back from the recycle bin signs what it hangs from with the
+ * restore's user, and a write to a child its parent: what a colleague typed
+ * there since the restore read it was then taken for its own doing. So what
+ * others change is read just before each call that signs records it does not
+ * write (`changedMeanwhile.ts`), and stays theirs whoever the org names since.
  */
 
 import type { Connection } from 'jsforce';
@@ -30,6 +36,7 @@ import {
   updateUnlessChanged,
   type RecordRead,
 } from '../../core/common/updateUnlessChanged.js';
+import { changesOneByOne, OthersMeanwhile, othersUnreadWords } from '../forge/changedMeanwhile.js';
 import { readRunUser } from '../sync/runUser.js';
 import type { ChangesSince } from '../sync/syncRunOfBackup.js';
 import { byIdReads } from './archivedActivities.js';
@@ -57,6 +64,10 @@ export interface RestoreWritesInput {
   watch: Pick<DuplicatesWatch, 'beforeWrite' | 'wrote'>;
   /** Sends a call noted while it is out, for a restore after this one to wait for (`MaskingCalls`). */
   through: <Answer>(call: SentRows, send: () => Promise<Answer>) => Promise<Answer>;
+  /** The objects of the backup: what others change in them is read as the restore writes. */
+  objects: readonly string[];
+  /** The describes the restore reads: what ties those objects. */
+  describe(objectApiName: string): Promise<unknown>;
 }
 
 /** See the module's comment. */
@@ -65,12 +76,41 @@ export class RestoreWrites {
   private user: Promise<string | undefined> | undefined;
   /** The records left since the last {@link takeLeft}, changed since the Sync run. */
   private left = new Set<string>();
+  /** What others change as the restore writes; none is told apart without `since`. */
+  private readonly others: OthersMeanwhile | undefined;
 
   constructor(private readonly input: RestoreWritesInput) {
-    const { conn } = input;
+    const { conn, objects, since } = input;
     this.clock = new OrgClock({
       serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     });
+    if (!since) return;
+    const { clock } = this;
+    const began = monotonicNow();
+    this.others = new OthersMeanwhile({
+      reads: changesOneByOne({ query: async (soql) => conn.query(soql) }),
+      describe: (objectApiName) => input.describe(objectApiName),
+      own: async () => {
+        const user = await this.me();
+        return user === undefined ? [] : [user];
+      },
+      objects: () => objects,
+      since: async () => (await clock.at(began)) ?? since.runEnd,
+      // Whose a change made before that is, the read of the records tells.
+      known: (_, at) => at <= since.runEnd,
+      now: async () => (await clock.now()) ?? since.runEnd,
+    });
+  }
+
+  /** The user the restore writes as; undefined when the org does not say. */
+  private me(): Promise<string | undefined> {
+    this.user ??= readRunUser(() => this.input.conn.identity(), 'dataops:rollback');
+    return this.user;
+  }
+
+  /** `send`, which brings records of an object back, what others changed in what that signs read just before. */
+  bringingBack<Answer>(objectApiName: string, send: () => Promise<Answer>): Promise<Answer> {
+    return this.others ? this.others.around({ objectApiName, does: 'undelete' }, send) : send();
   }
 
   /**
@@ -146,10 +186,17 @@ export class RestoreWrites {
     let results: RowAnswer | RowAnswer[];
     try {
       const sobject = conn.sobject(objectApiName);
-      const options = { headers: { ...recordWriteHeaders(), ...dated } };
-      results = (await through({ objectApiName, rows }, async () =>
-        verb === 'update' ? sobject.update(named, options) : sobject.upsert(named, 'Id', options),
-      )) as RowAnswer | RowAnswer[];
+      const send = async (): Promise<unknown> =>
+        verb === 'update'
+          ? sobject.update(named, { headers: { ...recordWriteHeaders(), ...dated } })
+          : sobject.upsert(named, 'Id', { headers: { ...recordWriteHeaders(), ...dated } });
+      const { others } = this;
+      const fields = new Set(rows.flatMap((row) => Object.keys(row)));
+      results = (await (others
+        ? others.around({ objectApiName, does: 'write', fields }, () =>
+            through({ objectApiName, rows }, send),
+          )
+        : through({ objectApiName, rows }, send))) as RowAnswer | RowAnswer[];
     } catch (err: unknown) {
       // No answer came: the org may have put back any row of it, and a
       // duplicate rule reported it.
@@ -191,8 +238,10 @@ export class RestoreWrites {
     const found = await read('LastModifiedDate, LastModifiedById').catch(() =>
       read('LastModifiedDate'),
     );
-    this.user ??= readRunUser(() => conn.identity(), 'dataops:rollback');
-    const user = await this.user;
+    const user = await this.me();
+    const { others } = this;
+    const unread = others?.unreadOf(objectApiName);
+    if (unread !== undefined) throw new Error(othersUnreadWords(objectApiName, unread));
     const byKey = new Map(rows.map((row) => [keyOf(row.Id), row]));
     return new Map(
       found.flatMap((held) => {
@@ -204,7 +253,8 @@ export class RestoreWrites {
           user !== undefined &&
           typeof held.LastModifiedById === 'string' &&
           keyOf(held.LastModifiedById) === keyOf(user);
-        const theirs = !(at <= runEnd || landed || own);
+        const theirs =
+          !(at <= runEnd || landed || own) || others?.changeOf(String(held.Id)) !== undefined;
         return [[row, { at, ...(theirs ? { theirs: 'changed since' as const } : {}) }]];
       }),
     );

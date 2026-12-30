@@ -236,8 +236,12 @@ Restore data from a previously saved backup:
   restore the records changed or deleted since the run** is ticked in the
   restore's question. A record someone changes while the restore runs is left
   and counted with them: the org refuses its write, alone, once it is dated
-  later than the restore's last read of it. `sandforge backup --restore` and `sandforge dataops anonymize
-  --restore` leave them as they are too, and end on exit code 3, unless
+  later than the restore's last read of it. One the restore itself signs, by
+  bringing back a record that hangs from it, is asked of the org right before
+  that call: what a colleague typed in it stays too, but for an edit saved in
+  the second or so between the two. `sandforge backup --restore`
+  and `sandforge dataops anonymize --restore` leave them as they are too, and
+  end on exit code 3, unless
   `--include-changed` is given, as the run's own `sandforge sync --remove
   --include-changed` gives them back. Its delete question says that removing
   the run will no longer put these values back. While the org may still be

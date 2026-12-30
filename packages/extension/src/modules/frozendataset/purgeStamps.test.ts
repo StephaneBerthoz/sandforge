@@ -54,6 +54,22 @@ describe('stampsLeft', () => {
     expect(await stampsLeft(answering(...rows), 'Account', [FIRST], undefined)).toEqual({});
     expect(await stampsLeft(failing, 'Account', [FIRST], USER)).toEqual({});
   });
+
+  it('leaves out a record someone was seen to change before the purge signed it, and all when that is not told', async () => {
+    const signed = [FIRST, SECOND].map((Id) => ({
+      Id,
+      LastModifiedDate: LATER,
+      LastModifiedById: `${USER}AAA`,
+    }));
+    const seenChanged = vi.fn(async () => new Set([FIRST.slice(0, 15)]));
+    const ids = [FIRST, SECOND];
+    const stamps = await stampsLeft(answering(...signed), 'Account', ids, USER, { seenChanged });
+    expect(stamps).toEqual({ [SECOND]: LATER });
+    expect(seenChanged).toHaveBeenCalledWith('Account', ids);
+    expect(
+      await stampsLeft(answering(...signed), 'Account', ids, USER, { seenChanged: failing }),
+    ).toEqual({});
+  });
 });
 
 describe('keepStamps', () => {

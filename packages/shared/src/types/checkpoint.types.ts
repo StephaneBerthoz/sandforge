@@ -1899,7 +1899,7 @@ export interface RewindDiff {
    * write, a transaction still open as this read went dating its changes
    * before it. Absent when there is none.
    */
-  stampedLately?: number[];
+  stampedLately?: Array<{ objectApiName: string; count: number }>;
   /**
    * The requests its reads of files sent beyond the reads every object has:
    * the links of the records it holds as they are now, the files it reads by

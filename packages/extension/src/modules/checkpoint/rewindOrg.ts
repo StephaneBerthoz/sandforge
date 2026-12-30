@@ -395,6 +395,13 @@ import { remakingUnderway } from './remakingUnderway.js';
 import { giveOwedValues, type OwedValues } from './remadeValues.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
 import {
+  bringingBack,
+  givingBackAmong,
+  othersOfARewind,
+  signedByIt,
+  type OthersOfARewind,
+} from './rewindOthers.js';
+import {
   heldInPlaceReason,
   diffOfPicked,
   rewindPlan,
@@ -2000,6 +2007,8 @@ class Rewind {
   private readonly twice = new EmailTasksTwice();
   /** What was changed before its first write, asked again just before it: never its own doing. */
   private early: ChangedBefore | undefined;
+  /** What others change as it writes, read before each of its writes. */
+  private others: OthersOfARewind | undefined;
   /**
    * The duplicate record sets its preview named, by key: those the org's
    * rules made since the checkpoint of the records it deletes, the only ones
@@ -2122,6 +2131,7 @@ class Rewind {
         : {}),
       ...(pass === 2 && this.spans.length > 0 ? { removalSpans: [...this.spans] } : {}),
       ...(pass === 2 ? { recreated: await Recreated.read(this.request.folder) } : {}),
+      ...(pass === 2 && this.others ? { typedSince: this.others.typed.since } : {}),
       ...(this.early !== undefined ? { changedBefore: this.early } : {}),
       ...(stays ? { stays } : {}),
       ...(this.picked !== undefined
@@ -2345,12 +2355,13 @@ class Rewind {
         ),
         undoCannot: first.plan.undoCannot,
       },
-      ...(this.picked !== undefined ? { readDiff: fresh.diff } : {}),
+      ...(this.picked !== undefined ? { readDiff: fresh.diff, picked: this.picked } : {}),
       automationRequests: 0,
       relationships: await this.relationships(),
       ...(this.confirmedSets.size > 0 ? { duplicateSets: this.confirmedSets.size } : {}),
       ...(reused ? { reusesPreview: true } : {}),
       kept: keptOfPlan(first.plan),
+      own: rewindWriters(checkpoint.takenBy, this.user.userId ?? ''),
     });
     const deliverability = deliverabilityPartOf(emails?.ofRun);
     const overBudget = budgetRefusal(
@@ -2563,6 +2574,11 @@ class Rewind {
         // Stopped: the pass below ends at once, having sent nothing.
         if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
       }
+      const { org, kept, clock, notes, picked, asked, userId, early, stampOf } = this;
+      const own = { asked, userId, stampOf, since: begun, plan: planned.plan };
+      const reading = { org, kept, clock, notes, picked, checkpoint, ...own };
+      this.others = early && (await othersOfARewind(reading, early));
+      this.org = this.others?.read.over(org) ?? org;
     }
     const undoUntil = new Date(Date.parse(prior.head.startedAt) + UNDO_WINDOW_MS).toISOString();
     let expiresAt = checkpoint.expiresAt;
@@ -2638,7 +2654,7 @@ class Rewind {
       !cancelled && verify
         ? await this.residualOf(verify, fresh, made, [...tallies].reverse())
         : [];
-    this.notes.push(...under.notes);
+    this.notes.push(...under.notes, ...(this.others?.typed.notes() ?? []));
     const writtenOver = await withUserNames(this.org, under.over, fresh.diff.userNames);
     const unread = !cancelled && verify ? this.pickedOnly(verify.diff.unread) : [];
     const scope = await this.scopeOf(!cancelled ? verify : undefined, fresh);
@@ -3202,6 +3218,7 @@ class Rewind {
           ? { goesWithParent }
           : {}),
         ...(plan.alongToDraft.spool.count > 0 ? { alongToDraft: plan.alongToDraft } : {}),
+        ...(this.others ? { ahead: this.others.ahead } : {}),
         ...(plan.bringBack.count + plan.recreate.count + plan.giveBack.beforeDeletes.count > 0
           ? { sweep }
           : {}),
@@ -4039,7 +4056,7 @@ class Rewind {
           );
           const along = [...byParent.values()].flat();
           if (along.length > 0) await this.deps.alongside?.(along);
-          const answer = await named(batch);
+          const answer = await bringingBack(this.others, objectApiName, () => named(batch));
           const { org, notes } = this;
           stamp(await undeleteStamps({ org, notes }, objectApiName, batch, byParent));
           for (const id of answeredNotInBin(answer, batch)) {
@@ -4516,6 +4533,7 @@ class Rewind {
             changedAfter: plan.restore.changedAfter,
             ownWriters: own,
             readAgainBut: own,
+            ...givingBackAmong(this.others, plan.dir),
             includeChanged: false,
             stamps: { ...plan.restore.stamps, ...this.stamps },
             keep: journal.keep,
@@ -4686,12 +4704,13 @@ class Rewind {
           continue;
         }
         // Dated by the rewind's own write, a record the org refused a value of
-        // read as one its automation had set again; one the last pass made
-        // again, by its new Id, is in no plan.
-        const lastPass = tallies.slice(0, 1);
+        // read as one its automation had set again, and one it refused to
+        // delete too, whose children went on their own; one the last pass
+        // made again, by its new Id, is in no plan.
         const valueRefused =
-          BRICK_OF[cls] === 'restore' &&
-          lastPass.some((tally) => tally.left.restore.get(name)?.has(id) === true);
+          BRICK_OF[cls] === 'removal'
+            ? tallies.some((tally) => tally.refusedWhole.wordsOf('removal', name, id) !== undefined)
+            : BRICK_OF[cls] === 'restore' && tallies[0]?.left.restore.get(name)?.has(id) === true;
         const acted = made.some(({ acted: actedOn }) => actedOn.get(name)?.has(id) === true);
         if (!acted && !valueRefused) {
           const byItsOwn = own && this.early?.mayHold(name, id) !== true;
@@ -4714,7 +4733,7 @@ class Rewind {
           continue;
         }
         if (own && !valueRefused) {
-          add(name, 'automation', id);
+          add(name, ...signedByIt(this.others?.read, name, id));
           continue;
         }
         // The org answered it is no longer in the recycle bin: gone for good

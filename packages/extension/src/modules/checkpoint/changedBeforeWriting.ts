@@ -43,6 +43,11 @@ import { classFileOf, type RewindClass } from './rewindDiff.js';
 import { readRewindJournal, takenUpNext } from './rewindJournal.js';
 import { RecordKeySet } from './spooledRunRecords.js';
 
+/** The second `at` falls in, among some eighteen hours: 16 bits, never none. */
+function secondOf(at: number): number {
+  return (Math.floor(at / 1_000) % 0xffff) + 1;
+}
+
 /** How a record is said to have changed before the first write. */
 type ChangedBeforeSaid = { since: 'preview' } | { since: 'read'; by: string };
 
@@ -54,6 +59,9 @@ export class ChangedBefore {
 
   /** Those of {@link since} the org holds in its recycle bin. */
   private readonly deleted = new RecordKeySet();
+
+  /** Those changed near that read which it holds as they are; flags: when, see {@link secondOf}. */
+  private readonly asRead = new RecordKeySet();
 
   /** The objects this asked and could not read, each with why, said by {@link notes}. */
   private readonly failed = new Map<string, string>();
@@ -99,9 +107,33 @@ export class ChangedBefore {
     if (by !== undefined && !owners.has(by.slice(0, 15))) this.add(id, by);
   }
 
+  /** Hold that the read the rewind acts on holds a record's change of `at`, near as it is to it. */
+  readWith(id: string, at: number): void {
+    this.asRead.add(id, secondOf(at));
+  }
+
+  /**
+   * Hold a change someone else made once the rewind had asked what changed
+   * before its first write, whoever the org names since: none that read, or
+   * this one, already held.
+   */
+  addMeanwhile(id: string, { by = '', at }: { by?: string; at: number }): void {
+    if (!this.foundAt(id, at)) this.add(id, by);
+  }
+
+  /** Whether the read the rewind acts on found that change of the record. */
+  foundAt(id: string, at: number): boolean {
+    return this.asRead.flagsOf(id) === secondOf(at);
+  }
+
   /** Tell that what changed in an object since that read could not be read. */
   couldNotRead(objectApiName: string, reason: string): void {
     this.failed.set(objectApiName, reason);
+  }
+
+  /** Whether what changed in an object since that read could not be read: no pass acts on its records. */
+  unreadOf(objectApiName: string): boolean {
+    return this.failed.has(objectApiName);
   }
 
   /** What the person who asked for the rewind is told of the objects it could not read. */
@@ -405,7 +437,10 @@ export async function changedBeforeWriting(
         // changed as that read went. A preview showed it so, and it was
         // confirmed so.
         const whileReading = !asPreviewed && when > Date.parse(readAt);
-        if (asRead && !whileReading) continue;
+        if (asRead && !whileReading) {
+          changed.readWith(id, when);
+          continue;
+        }
         changed.add(
           id,
           typeof row.LastModifiedById === 'string' ? row.LastModifiedById : '',

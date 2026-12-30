@@ -8,6 +8,21 @@ import { addKept, RestoreWrites, type RestoreWritesInput } from './restoreWrites
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const account = (n: number): string => fakeId('001', n);
+const contact = (n: number): string => fakeId('003', n);
+
+/** What ties the two objects of the backup: a contact names its account, which no contact sums. */
+const DESCRIBES: Readonly<Record<string, unknown>> = {
+  Account: {
+    fields: [{ name: 'LastModifiedById', type: 'reference', referenceTo: ['User'] }],
+    childRelationships: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+  },
+  Contact: {
+    fields: [
+      { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+      { name: 'LastModifiedById', type: 'reference', referenceTo: ['User'] },
+    ],
+  },
+};
 
 const RESTORING = fakeId('005', 1);
 const COLLEAGUE = fakeId('005', 2);
@@ -26,6 +41,8 @@ function restoring(since: RestoreWritesInput['since'] | 'none' = { runEnd: RUN_E
     { now: () => RUN_END + 3_600_000 + (monotonicNow() - began) },
   );
   for (const n of [1, 2]) org.add('Account', { Id: account(n), Name: 'By the run' }, BEFORE);
+  for (const n of [1, 2]) org.add('Contact', { Id: contact(n), AccountId: account(n) }, BEFORE);
+  org.datesAbove.set('Contact', ['AccountId']);
   const watch = { beforeWrite: vi.fn(), wrote: vi.fn() };
   /** What happens in the org as each update, in order, is on its way. */
   const meanwhile: Array<() => void> = [];
@@ -68,14 +85,20 @@ function restoring(since: RestoreWritesInput['since'] | 'none' = { runEnd: RUN_E
     ...(since === 'none' ? {} : { since }),
     watch,
     through,
+    objects: ['Account', 'Contact'],
+    describe: async (objectApiName) => DESCRIBES[objectApiName],
   });
+  /** What the restore does first: its contacts, deleted since the run, brought back. */
+  const bringBack = async (): Promise<void> => {
+    await writes.bringingBack('Contact', () => org.undelete([contact(1), contact(2)]));
+  };
   const send = (): ReturnType<RestoreWrites['send']> =>
     writes.send(
       'Account',
       [1, 2].map((n) => ({ Id: account(n), Name: 'Before the run' })),
     );
   const names = (): unknown[] => org.all('Account').map((row) => row.Name);
-  return { org, writes, send, names, meanwhile, verbs, held, watch, noted };
+  return { org, writes, bringBack, send, names, meanwhile, verbs, held, watch, noted };
 }
 
 describe('the rows of a Sync run’s backup written back', () => {
@@ -176,6 +199,47 @@ describe('the rows of a Sync run’s backup written back', () => {
 
     await expect(send()).rejects.toThrow('socket hang up');
     expect(watch.wrote).toHaveBeenCalledWith('Account', [account(1), account(2)]);
+  });
+});
+
+describe('what a colleague changes as the restore brings records back', () => {
+  /** The org with the contacts of the accounts deleted since the run. */
+  const contactsDeleted = (): ReturnType<typeof restoring> => {
+    const made = restoring();
+    for (const n of [1, 2]) made.org.trash('Contact', contact(n), RESTORING);
+    return made;
+  };
+
+  it('stays theirs, though bringing back the contacts signs their account as the restore', async () => {
+    const { org, writes, bringBack, send, names } = contactsDeleted();
+    org.edit('Account', account(2), { Name: 'Theirs' }, COLLEAGUE);
+
+    await bringBack();
+    expect(org.all('Account').map((row) => row.LastModifiedById)).toEqual([RESTORING, RESTORING]);
+    const answers = await send();
+
+    expect(answers).toMatchObject([{ success: true }, { success: false }]);
+    expect(names()).toEqual(['Before the run', 'Theirs']);
+    const kept: Array<{ objectApiName: string; count: number }> = [];
+    const refused = [{ row: { Id: account(2) }, errors: undefined }];
+    expect(writes.takeLeft('Account', refused, kept)).toEqual([]);
+    expect(kept).toEqual([{ objectApiName: 'Account', count: 1 }]);
+  });
+
+  it('is not known where the org would not say it: the accounts it signs are left, with why', async () => {
+    const { org, bringBack, send, names } = contactsDeleted();
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (soql.includes('NOT IN')) throw new Error('QUERY_TIMEOUT: too long');
+      return query(soql);
+    };
+
+    await bringBack();
+    const answers = await send();
+
+    expect(answers.map(({ success }) => success)).toEqual([false, false]);
+    expect(answers[0].errors).toEqual([expect.stringContaining('QUERY_TIMEOUT: too long')]);
+    expect(names()).toEqual(['By the run', 'By the run']);
   });
 });
 

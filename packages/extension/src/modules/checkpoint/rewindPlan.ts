@@ -489,6 +489,12 @@ export interface RewindPlanInput {
    */
   changedBefore?: Pick<ChangedBefore, 'has' | 'mayHold' | 'gone'>;
   /**
+   * Whether a record that held its checkpoint values as the rewind began, and
+   * that its first pass did not write, was changed by someone though the org
+   * names the rewind's user, by the fields that differ now (`TypedMeanwhile`).
+   */
+  typedSince?: (objectApiName: string, id: string, fields: unknown) => Promise<boolean>;
+  /**
    * The objects of the checkpoint the rewind is limited to, by their API
    * names as the checkpoint holds them: see the module's comment. Absent,
    * every object.
@@ -1304,7 +1310,13 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         }
         const other = after?.other.flagsOf(id) ?? 0;
         const early = input.changedBefore;
-        const ownSince = picked && after?.own.has(id) === true && early?.mayHold(name, id) !== true;
+        const ownSince =
+          picked &&
+          after?.own.has(id) === true &&
+          early?.mayHold(name, id) !== true &&
+          (isConfirmed ||
+            cls !== 'giveBack' ||
+            (await input.typedSince?.(name, id, row.fields)) !== true);
         if (other > 0 || early?.has(name, id) === true || !(isConfirmed || ownSince)) {
           const reason = other > 0 ? 'changedDuringRewind' : 'changedSincePreview';
           left.add(name, reason, id, other > 0 ? users[other - 1] : undefined);

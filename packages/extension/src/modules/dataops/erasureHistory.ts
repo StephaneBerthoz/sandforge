@@ -5,8 +5,6 @@
  * ticked — as a masking says and deletes them (`maskingHistory`).
  */
 
-import type { Connection } from 'jsforce';
-
 import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import type { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import type { ObjectFieldDefinitions } from '../../core/precheck/fieldDefinitions.js';
@@ -46,7 +44,7 @@ export function erasureDefinitions(
 
 /** The describes of a connection, each object asked once; one refused is asked again. */
 export function describedOnce(
-  conn: Pick<Connection, 'describe'>,
+  conn: Pick<OrgSession, 'describe'>,
 ): (objectApiName: string) => Promise<unknown> {
   const asked = new Map<string, Promise<unknown>>();
   return (objectApiName) => {

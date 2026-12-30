@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { relationsLeftOf } from '@sandforge/shared';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
@@ -83,6 +83,9 @@ describe('what a run filled of the relations of contacts the target held', () =>
     dir = mkdtempSync(join(tmpdir(), 'sandforge-relations-'));
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('is emptied before the records of the run go, their other fields and the relations themselves left', async () => {
     const org = target([{ n: 1 }, { n: 2 }]);
@@ -109,6 +112,34 @@ describe('what a run filled of the relations of contacts the target held', () =>
     expect(org.all(RELATION).map((row) => row['StartDate'])).toEqual(['2026-01-05', '2026-01-05']);
     expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [MADE] }]);
     expect(outcome.span).toBeDefined();
+  });
+
+  it('leaves the account of the run someone changed before a relation of it is emptied, which signs it anew', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-03T09:00:00.000Z') });
+    const org = target([{ n: 1 }]);
+    org.changeSchema(RELATION, [
+      { name: 'AccountId', label: 'Account', type: 'reference', referenceTo: ['Account'] },
+    ]);
+    const { query, update } = org;
+    org.query = async (soql, ...more) => {
+      const answer = await query.call(org, soql, ...more);
+      // Once the removal has read its account.
+      if (org.updates.length === 0 && soql.includes('FROM AccountContactRelation')) {
+        org.edit('Account', MADE, { Name: 'Theirs' }, COLLEAGUE);
+      }
+      return answer;
+    };
+    org.update = async (...sent) => {
+      const answer = await update.apply(org, sent);
+      org.edit('Account', MADE, {}, MEMORY_ORG_USER);
+      return answer;
+    };
+
+    const outcome = await removeRunRecords(org, PLAN, options({ relationsFilled: filled(1) }));
+
+    expect(outcome.relations).toMatchObject({ planned: 1, givenBack: 1 });
+    expect(outcome.objects).toMatchObject([{ objectApiName: 'Account', keptChanged: 1 }]);
+    expect(org.all('Account')).toMatchObject([{ Name: 'Theirs' }]);
   });
 
   it('is emptied of a run that created no record at all', async () => {

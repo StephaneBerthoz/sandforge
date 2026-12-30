@@ -38,6 +38,7 @@ import {
   type DeletionOrg,
 } from '../../core/removal/deleteRecords.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
+import type { LookBefore } from '../../core/removal/unlessChanged.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 
@@ -178,7 +179,8 @@ function leftByTheRun(
  * @param clock - The clock of the org.
  */
 export async function relationsToGiveBack(
-  org: Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'>,
+  org: Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'> &
+    Partial<Pick<LookBefore, 'beforeWriting'>>,
   parts: readonly FilledByAPart[],
   run: LeftByTheRun,
   stopped: () => boolean,
@@ -277,6 +279,8 @@ export async function relationsToGiveBack(
             }),
           send: async (rows, condition) => {
             const sent = rows.map(({ row }) => row);
+            // Written, one may date anew the account and the contact it ties.
+            await org.beforeWriting?.(ACCOUNT_CONTACT_RELATION);
             const answer: unknown = await org.update(ACCOUNT_CONTACT_RELATION, sent, condition);
             return Array.isArray(answer) ? answer : [answer];
           },

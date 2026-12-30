@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
@@ -1233,6 +1234,45 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
 
       expect(await kept(before.deps.sasDir)).toEqual({});
       expect(await kept(during.deps.sasDir)).toEqual({});
+    });
+
+    it('is not kept when someone changed the account before a write of the purge that signed it again', async () => {
+      const { deps, rows, reload } = await loadedPerson();
+      const ahead = new ChangesAhead();
+      const seen = new Set<string>();
+      const dating: Array<[string, Record<string, number>]> = [];
+      const update = deps.writer.update;
+      deps.writer.update = vi.fn<FrozenDmlWriter['update']>(async (...sent) => {
+        // One record to the org, which signs both when either is written.
+        if (sent[1] === 'Contact') date(rows, AFTER);
+        return update(...sent);
+      });
+
+      const report = await new FrozenDatasetLoader({
+        ...deps,
+        look: {
+          ahead,
+          staying: async () => new Map(),
+          seenChanged: async () => seen,
+          beforeWriting: async (objectApiName) => {
+            dating.push([objectApiName, Object.fromEntries(ahead.toGo())]);
+            if (rows.Account[0].LastModifiedById !== USER) seen.add(PERSON.slice(0, 15));
+          },
+        },
+      }).load({
+        ...reload,
+        purgeSweep: {
+          first: async () => date(rows, SWEPT, '005000000000077AAA'),
+          afterPurge: async () => undefined,
+        },
+      });
+
+      expect(report.purge.deactivated).toEqual({ Contact: 1 });
+      // Not deleted, the account is among what is read before the contact is written.
+      expect(dating).toEqual([['Contact', { Account: 1 }]]);
+      expect(ahead.toGo()).toEqual(new Map());
+      expect(rows.Account[0]).toMatchObject({ LastModifiedDate: AFTER, LastModifiedById: USER });
+      expect(await kept(deps.sasDir)).toEqual({});
     });
   });
 

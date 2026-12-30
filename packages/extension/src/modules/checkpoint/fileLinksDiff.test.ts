@@ -762,9 +762,11 @@ describe('the preview of a checkpoint that holds files — what it sends (T15)',
     const outcome = await previewed(t);
 
     const worked = new Set((await workedObjects(org)).keys());
+    // What the preview described, the objects it deletes records of: the
+    // contacts, none of which moved, are described by the rewind.
     const described = new Map(
       await Promise.all(
-        ['Account', 'Contact', 'ContentDocument'].map(
+        ['Account', 'ContentDocument'].map(
           async (name) => [name, await org.describe(name)] as const,
         ),
       ),

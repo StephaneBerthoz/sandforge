@@ -26,7 +26,8 @@
  * goes, with who changed it last, and what someone changed there is kept until
  * the record's own turn ({@link ChangesAhead}): once a line had gone, its
  * opportunity said the pass's own user, and what a colleague had typed in it a
- * moment before went with it.
+ * moment before went with it. While a Bulk API job deletes, for minutes, that
+ * is read again every half minute.
  *
  * One request for each call of 200 records, which reads what they hang from
  * too, and which the reads that keep the dates of other runs' records share
@@ -54,6 +55,7 @@ import {
   type OrgSession,
 } from '../../modules/dataops/RecordRemoval.js';
 import { PLATFORM_USER_TYPES } from '../../modules/forge/changedWhileWriting.js';
+import { settledWithin } from '../../modules/forge/resumeStamps.js';
 import {
   ChangesAhead,
   datedAnewBy,
@@ -95,6 +97,8 @@ const READS_AT_ONCE = 4;
 const DATED_FROM_MARGIN_MS = 10_000;
 /** The same where the org does not say its clock. */
 const CLOCK_UNREAD_MARGIN_MS = 5 * 60_000;
+/** How often what a job dates anew is read again while it lasts. */
+export const READ_WHILE_IT_LASTS_MS = 30_000;
 /** Further before the pass than any clock is wrong: a record dated so is not changed since. */
 const LONG_BEFORE_MS = 24 * 60 * 60_000;
 
@@ -209,6 +213,19 @@ export interface LookBefore {
    * fifteen characters of their ids: the org is asked nothing of them.
    */
   seenChanged(objectApiName: string, ids: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
+   * Keep what someone changed of the records still to go that a write of
+   * records of an object, about to go, may date anew. Never throws: an object
+   * the org does not answer of is kept as unread ({@link ChangesAhead.unreadOf}),
+   * and none of its records goes from then on.
+   */
+  beforeWriting(objectApiName: string): Promise<void>;
+  /**
+   * `sent`, a job that deletes `records` records of an object: what it may date
+   * anew is read again every half minute until it ends, and what someone
+   * changed there kept.
+   */
+  whileItLasts<A>(objectApiName: string, records: number, sent: Promise<A>): Promise<A>;
   /** Told that a delete goes: what its own user changes from then on may be of its making. */
   sending(): void;
   /**
@@ -219,12 +236,12 @@ export interface LookBefore {
 }
 
 /** What an org whose deletes are looked at first tells of its records. */
-export type Looked = Pick<LookBefore, 'staying' | 'seenChanged'>;
+export type Looked = Pick<LookBefore, 'staying' | 'seenChanged' | 'beforeWriting'>;
 
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 
 /** Whether the org said it has no such column or object to read. */
-function nothingToRead(err: unknown): boolean {
+export function nothingToRead(err: unknown): boolean {
   const { errorCode, name } = (err ?? {}) as { errorCode?: unknown; name?: unknown };
   return NOTHING_TO_READ.has(errorCode ?? name);
 }
@@ -313,6 +330,11 @@ class LooksFirst implements LookBefore {
     ids: readonly string[],
   ): Promise<ReadonlyMap<string, Staying>> {
     const staying = new Map<string, Staying>();
+    const unread = this.ahead.unreadOf(objectApiName);
+    if (unread !== undefined) {
+      const left = { code: NOT_LOOKED_AT, reason: `${UNREAD}${unread}` };
+      return new Map(ids.map((id) => [id, left]));
+    }
     try {
       const changed = await this.changed(objectApiName, ids);
       for (const id of ids) {
@@ -331,6 +353,39 @@ class LooksFirst implements LookBefore {
       for (const id of ids) staying.set(id, { code: NOT_LOOKED_AT, reason });
     }
     return staying;
+  }
+
+  async beforeWriting(objectApiName: string): Promise<void> {
+    const dated = await datedAnewBy(objectApiName, 0, this.ahead.toGo(), this.tiesOf, {});
+    for (const [name, reason] of await this.readAhead(dated)) this.ahead.couldNotRead(name, reason);
+  }
+
+  async whileItLasts<A>(objectApiName: string, records: number, sent: Promise<A>): Promise<A> {
+    while (!(await settledWithin(sent, READ_WHILE_IT_LASTS_MS))) {
+      const toGo = this.ahead.toGo();
+      const dated = await datedAnewBy(objectApiName, records, toGo, this.tiesOf);
+      // Not answered, the read before the job stands, and the next one tells.
+      await this.readAhead(dated, objectApiName);
+    }
+    return sent;
+  }
+
+  /**
+   * Keep what someone changed in the objects of `dated`, each read by the date
+   * of its changes; those the org did not answer of, with why.
+   */
+  private async readAhead(dated: DatedAnew, objectApiName?: string): Promise<Map<string, string>> {
+    const unread = new Map<string, string>();
+    const names = [...dated.through.map((to) => to.objectApiName), ...dated.byDate];
+    if (dated.naming !== undefined && objectApiName !== undefined) names.push(objectApiName);
+    for (const name of new Set(names)) {
+      try {
+        for (const row of await this.changesOf(name)) await this.seen(row);
+      } catch (err: unknown) {
+        unread.set(name, extractErrorMessage(err));
+      }
+    }
+    return unread;
   }
 
   private query: OrgSession['query'] = (soql) => {
@@ -384,6 +439,7 @@ class LooksFirst implements LookBefore {
   }
 
   async seenChanged(objectApiName: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (this.ahead.unreadOf(objectApiName) !== undefined) return new Set(ids.map(keyOf));
     const redated: Redated[] = [];
     for (const id of ids) redated.push(...(await this.seenOf(keyOf(id))));
     return new Set((await this.someones(objectApiName, redated)).keys());
@@ -725,6 +781,9 @@ export function lookOver(conn: Connection): LookBefore & {
   return {
     staying: (objectApiName, ids) => looks.staying(objectApiName, ids),
     seenChanged: (objectApiName, ids) => looks.seenChanged(objectApiName, ids),
+    beforeWriting: (objectApiName) => looks.beforeWriting(objectApiName),
+    whileItLasts: (objectApiName, records, sent) =>
+      looks.whileItLasts(objectApiName, records, sent),
     sending: () => looks.sending(),
     ahead: looks.ahead,
     destroy: (objectApiName, ids, options) =>
@@ -788,13 +847,18 @@ export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T 
         ]),
       );
       const going = ids.filter((id) => !staying.has(id));
-      const reads = looks.requests - before;
       if (staying.size > 0 && going.length === 0) {
-        return { kind: 'answered', rows: [...staying.values()], requests: reads };
+        const requests = looks.requests - before;
+        return { kind: 'answered', rows: [...staying.values()], requests };
       }
       looks.sending();
-      const answer = await job(objectApiName, staying.size === 0 ? ids : going, ...rest);
-      const requests = (answer.requests ?? 1) + reads;
+      const sent = staying.size === 0 ? ids : going;
+      const answer = await looks.whileItLasts(
+        objectApiName,
+        sent.length,
+        job(objectApiName, sent, ...rest),
+      );
+      const requests = (answer.requests ?? 1) + looks.requests - before;
       if (answer.kind === 'untouched') looks.keep(left);
       if (answer.kind !== 'answered' || staying.size === 0) return { ...answer, requests };
       return { ...answer, rows: inTheirPlaces(ids, staying, going, answer.rows), requests };
@@ -804,6 +868,7 @@ export function unlessChanged<T extends LookedAtOrg>(org: T, read: PassRead): T 
     ['destroy', destroy],
     ['staying', looks.staying.bind(looks)],
     ['seenChanged', looks.seenChanged.bind(looks)],
+    ['beforeWriting', looks.beforeWriting.bind(looks)],
     ...(org.bulkDestroy ? [['bulkDestroy', byJob(org.bulkDestroy.bind(org))] as const] : []),
     ...(org.bulkHardDestroy
       ? [['bulkHardDestroy', byJob(org.bulkHardDestroy.bind(org))] as const]

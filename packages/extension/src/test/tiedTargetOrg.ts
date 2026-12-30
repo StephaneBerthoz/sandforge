@@ -213,14 +213,15 @@ function connOf(
       }
       const inside = /^\((.*)\)$/.exec(condition);
       if (inside) return meets(inside[1]);
-      const inList = /^(\w+) IN \((.*)\)$/.exec(condition);
+      const inList = /^(\w+) (NOT )?IN \((.*)\)$/.exec(condition);
       const compared = /^(\w+) (=|!=|>=|<=|>|<) (.+)$/.exec(condition);
       const field = inList?.[1] ?? compared?.[1];
       if (field === undefined) throw new Error(`MALFORMED_QUERY: ${condition}`);
       filters.push(field);
       if (inList) {
-        const values = inList[2].split(', ').map((quoted) => quoted.slice(1, -1));
-        return (row) => values.some((value) => sameValue(row[field], value));
+        const values = inList[3].split(', ').map((quoted) => quoted.slice(1, -1));
+        const listed = inList[2] === undefined;
+        return (row) => values.some((value) => sameValue(row[field], value)) === listed;
       }
       const [, , op, raw] = compared!;
       if (!known.has(field)) {

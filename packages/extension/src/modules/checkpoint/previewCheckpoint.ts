@@ -113,7 +113,7 @@ import { spooledRows } from './orgStreams.js';
 import { readerByStamp } from './readerByStamp.js';
 import { sayRequired, type RequiredAside } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
-import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
+import { diffOfPicked, planSelection, rewindWriters, snapshotRowsOf } from './rewindPlan.js';
 import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { muteOfSteps, type MuteOfWrites } from './rewindOrg.js';
 import {
@@ -674,7 +674,7 @@ export async function previewCheckpoint(
   const cost = rewindEstimate({
     objects: checkpoint.objects,
     diff: priced,
-    ...(picked !== undefined ? { readDiff: diff } : {}),
+    ...(picked !== undefined ? { readDiff: diff, picked } : {}),
     automationRequests: automation?.requests ?? 0,
     ...(deliverabilityRequests > 0 ? { deliverabilityRequests } : {}),
     ...(muteRequests > 0 ? { muteRequests } : {}),
@@ -682,6 +682,7 @@ export async function previewCheckpoint(
     relationships,
     ...(request.reusesPreview === true ? { reusesPreview: true } : {}),
     ...(plan !== undefined ? { kept: keptOfSelection(plan) } : {}),
+    own: rewindWriters(checkpoint.takenBy, userId ?? ''),
   });
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
   const records = writtenByDiff(acted.objects, acted.withParentDeleted, deletedOutsideOf(acted));
