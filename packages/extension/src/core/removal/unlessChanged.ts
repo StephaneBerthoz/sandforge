@@ -59,6 +59,12 @@ const UNREAD =
   'Not deleted: just before its delete, the org did not say whether someone had changed it since ' +
   'it was read. Run the same again. The org said: ';
 
+/** The same of one dated anew, by the user its delete is made as maybe. */
+const BY_WHOM_UNREAD =
+  'Not deleted: just before its delete, the org dated this record later than it was read, and did ' +
+  'not say who it deletes as, to tell a change of someone from its own. Run the same again. The ' +
+  'org said: ';
+
 /** The links of files to records: the org dates neither their change nor their removal. */
 const UNDATED = 'ContentDocumentLink';
 
@@ -177,12 +183,26 @@ function nothingToRead(err: unknown): boolean {
   return NOTHING_TO_READ.has(errorCode ?? name);
 }
 
+/** Whether a delete sent now would meet the same end as a read refused so: its caller expects it said by the delete. */
+function endsThePass(err: unknown): boolean {
+  return isAuthError(err) || whatTheWriteLeft(err) === 'request-limit';
+}
+
 /** A record's change as a read tells it, before whose it is is known. */
 interface Redated extends ChangeOfARecord {
   key: string;
   /** Whether the pass kept the date it had: what its own user did is told by it alone. */
   known: boolean;
 }
+
+/** Who the pass deletes as: its key, unless the org does not say, or why it did not. */
+interface Itself {
+  key?: string;
+  untold?: string;
+}
+
+/** Of a record dated anew, what someone changed, or why it is not known whose the change is. */
+type Theirs = { change: ChangeOfARecord } | { untold: string };
 
 /** Reads the records of each delete before it goes, for one pass over one org. */
 class LooksFirst implements LookBefore {
@@ -191,7 +211,8 @@ class LooksFirst implements LookBefore {
   private readonly datedBy = new Map<string, readonly string[]>();
   /** Whether each user is one the platform works as, by key. */
   private readonly platform = new Map<string, boolean>();
-  private user: Promise<string | undefined> | undefined;
+  /** The user of the pass, by key, once the org said it, or that it has none to say. */
+  private user: Itself | undefined;
   /** When the first delete looked at went, on this machine's clock. */
   private sentFrom: number | undefined;
   /** The changes found of the records of jobs the org took none of, by key: those records go over REST next. */
@@ -224,12 +245,17 @@ class LooksFirst implements LookBefore {
     try {
       const changed = wentBefore() ? this.foundBefore(ids) : await this.changed(objectApiName, ids);
       for (const id of ids) {
-        const change = changed.get(keyOf(id));
-        if (change) staying.set(id, { code: CHANGED_SINCE_SENT, reason: LEFT_AS_CHANGED, change });
+        const theirs = changed.get(keyOf(id));
+        if (theirs === undefined) continue;
+        staying.set(
+          id,
+          'untold' in theirs
+            ? { code: NOT_LOOKED_AT, reason: `${BY_WHOM_UNREAD}${theirs.untold}` }
+            : { code: CHANGED_SINCE_SENT, reason: LEFT_AS_CHANGED, ...theirs },
+        );
       }
     } catch (err: unknown) {
-      // The delete would meet the same end, and says it as its caller expects.
-      if (isAuthError(err) || whatTheWriteLeft(err) === 'request-limit') throw err;
+      if (endsThePass(err)) throw err;
       const reason = `${UNREAD}${extractErrorMessage(err)}`;
       for (const id of ids) staying.set(id, { code: NOT_LOOKED_AT, reason });
     }
@@ -237,12 +263,12 @@ class LooksFirst implements LookBefore {
   }
 
   /** Of the records `ids`, those found changed before, in a job the org took nothing of. */
-  private foundBefore(ids: readonly string[]): ReadonlyMap<string, ChangeOfARecord> {
+  private foundBefore(ids: readonly string[]): ReadonlyMap<string, Theirs> {
     if (this.found.size === 0 || takesChanged()) return new Map();
     return new Map(
       ids.flatMap((id) => {
         const change = this.found.get(keyOf(id));
-        return change ? [[keyOf(id), change] as const] : [];
+        return change ? [[keyOf(id), { change }] as const] : [];
       }),
     );
   }
@@ -253,15 +279,16 @@ class LooksFirst implements LookBefore {
   };
 
   /**
-   * Of the records `ids`, those someone changed since the pass read them, by key.
+   * Of the records `ids`, those someone changed since the pass read them, by
+   * key, and those dated anew by whom is not known.
    *
    * @throws When the org does not answer: nothing is known of them.
    */
   private async changed(
     objectApiName: string,
     ids: readonly string[],
-  ): Promise<ReadonlyMap<string, ChangeOfARecord>> {
-    const changed = new Map<string, ChangeOfARecord>();
+  ): Promise<ReadonlyMap<string, Theirs>> {
+    const changed = new Map<string, Theirs>();
     if (ids.length === 0 || objectApiName === UNDATED || takesChanged()) return changed;
     const redated: Redated[] = [];
     for (const row of await this.rowsOf(objectApiName, ids)) {
@@ -274,9 +301,11 @@ class LooksFirst implements LookBefore {
       redated.push({ key, at, known, ...(by === undefined ? {} : { by }) });
     }
     if (redated.length === 0) return changed;
-    await this.askWhoThePlatformIs(redated);
+    const itself = await this.itself();
+    await this.askWhoThePlatformIs(redated, itself);
     for (const { key, known, ...change } of redated) {
-      if (await this.isSomeones(objectApiName, key, change, known)) changed.set(key, change);
+      const theirs = await this.theirs(objectApiName, key, change, known, itself);
+      if (theirs) changed.set(key, theirs);
     }
     return changed;
   }
@@ -303,34 +332,45 @@ class LooksFirst implements LookBefore {
     return at < secondOf(wrote + (await this.clock.aheadMs()) - ORG_SECOND_MS);
   }
 
-  private async isSomeones(
+  /** `change` when it is someone's, or why that is not known; nothing when it is the pass's or the platform's. */
+  private async theirs(
     objectApiName: string,
     key: string,
     change: ChangeOfARecord,
     known: boolean,
-  ): Promise<boolean> {
+    itself: Itself,
+  ): Promise<Theirs | undefined> {
     const { by, at } = change;
-    if (this.read.itsOwn?.(objectApiName, key, change) === true) return false;
-    if (by === undefined) return this.beforeItWrote(at);
-    if (keyOf(by) === (await this.ownUser())) return known && this.beforeItWrote(at);
-    return this.platform.get(keyOf(by)) !== true;
+    if (this.read.itsOwn?.(objectApiName, key, change) === true) return undefined;
+    if (by === undefined) return (await this.beforeItWrote(at)) ? { change } : undefined;
+    if (keyOf(by) === itself.key) {
+      return known && (await this.beforeItWrote(at)) ? { change } : undefined;
+    }
+    if (this.platform.get(keyOf(by)) === true) return undefined;
+    // Its own user's, maybe: said to be someone's, it had every record it dated anew refused so.
+    return itself.untold === undefined ? { change } : { untold: itself.untold };
   }
 
-  /** The user of the pass, by key; nothing when the org does not say. */
-  private ownUser(): Promise<string | undefined> {
-    this.user ??= (this.org.userId?.() ?? Promise.resolve(undefined)).then(
-      (id) => (typeof id === 'string' && id !== '' ? keyOf(id) : undefined),
-      () => undefined,
-    );
-    return this.user;
+  /** Who the pass deletes as: asked again at the next delete when the org did not answer. */
+  private async itself(): Promise<Itself> {
+    if (this.user) return this.user;
+    try {
+      const id = await this.org.userId?.();
+      return (this.user = typeof id === 'string' && id !== '' ? { key: keyOf(id) } : {});
+    } catch (err: unknown) {
+      if (endsThePass(err)) throw err;
+      return { untold: extractErrorMessage(err) };
+    }
   }
 
   /** Read which of the users who made `changes` the platform works as; one it does not tell is a person. */
-  private async askWhoThePlatformIs(changes: readonly ChangeOfARecord[]): Promise<void> {
-    const own = await this.ownUser();
+  private async askWhoThePlatformIs(
+    changes: readonly ChangeOfARecord[],
+    itself: Itself,
+  ): Promise<void> {
     const users = new Set(
       changes.flatMap(({ by }) =>
-        by === undefined || keyOf(by) === own || this.platform.has(keyOf(by)) ? [] : [by],
+        by === undefined || keyOf(by) === itself.key || this.platform.has(keyOf(by)) ? [] : [by],
       ),
     );
     if (users.size === 0) return;
@@ -413,7 +453,7 @@ class LooksFirst implements LookBefore {
       await this.dateOfRead(told ? DATED_FROM_MARGIN_MS : CLOCK_UNREAD_MARGIN_MS),
     ).toISOString();
     const wrote = Math.min(this.read.wroteFrom?.() ?? Infinity, this.sentFrom ?? Infinity);
-    const own = wrote === Infinity ? undefined : await this.ownUser();
+    const own = wrote === Infinity ? undefined : (await this.itself()).key;
     let others = '';
     if (own !== undefined) {
       const wroteAt = new Date(secondOf(wrote + (await this.clock.aheadMs()))).toISOString();

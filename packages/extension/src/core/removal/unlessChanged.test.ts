@@ -217,6 +217,47 @@ describe('unlessChanged, over REST', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it('asks who its user is again when the org did not say, and holds what changed until it does', async () => {
+    const org = contacts(A, B, C);
+    changed(org, A, MEMORY_ORG_USER, 5);
+    changed(org, C, PLATFORM, 5);
+    const userId = org.userId.bind(org);
+    org.userId = async () => {
+      org.userId = userId;
+      throw new Error('SERVER_UNAVAILABLE: the org did not answer');
+    };
+    const session = unlessChanged(org, readAMinuteAgo(UNDATED));
+    const rows = await session.destroy('Contact', [A, B, C]);
+    // Dated anew by the user the pass deletes as, maybe: not said to be someone's.
+    expect(answered(rows)).toEqual([NOT_LOOKED_AT, 'deleted', 'deleted']);
+    expect(rows).toMatchObject([
+      {
+        errors: [
+          {
+            message: expect.stringMatching(
+              /^Not deleted: .* who it deletes as.*The org said: SERVER_UNAVAILABLE: the org did not answer$/,
+            ),
+          },
+        ],
+      },
+      {},
+      {},
+    ]);
+    expect(answered(await session.destroy('Contact', [A]))).toEqual(['deleted']);
+  });
+
+  it('ends as its delete would when the session ends as it asks who its user is', async () => {
+    const org = contacts(A);
+    changed(org, A, COLLEAGUE, 30);
+    org.userId = async () => {
+      throw Object.assign(new Error('expired'), { errorCode: 'INVALID_SESSION_ID' });
+    };
+    await expect(unlessChanged(org, readAMinuteAgo()).destroy('Contact', [A])).rejects.toThrow(
+      'expired',
+    );
+    expect(org.deletes).toEqual([]);
+  });
+
   it('sends no record the org does not tell of, and says why', async () => {
     const org = contacts(A, B);
     org.refuseRead.set('Contact', { errorCode: 'QUERY_TIMEOUT', message: 'too long' });
