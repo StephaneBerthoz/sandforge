@@ -936,7 +936,7 @@ export class SeedCsvHandler implements DomainHandler {
        * reported a stopped import as one that wrote nothing and refused nothing.
        */
       let cancelled = abortController.signal.aborted;
-      let withoutAddress: WrittenWithoutFields | undefined;
+      let writtenWithout: WrittenWithoutFields | undefined;
       let outcomes: Awaited<ReturnType<BulkDataWriter['insert']>> = [];
       if (!cancelled) {
         if (writeRecords.length > 0) wrote = true;
@@ -965,7 +965,7 @@ export class SeedCsvHandler implements DomainHandler {
         );
         outcomes = [...sent.outcomes, ...notSent];
         cancelled = sent.cancelled;
-        withoutAddress = sent.written;
+        writtenWithout = sent.written;
         if (sent.stoppedBy) stops.note(sent.stoppedBy);
       }
 
@@ -1053,7 +1053,7 @@ export class SeedCsvHandler implements DomainHandler {
                 : { created: insertedCount }),
               failed: failedCount,
               ...(neverSent > 0 ? { notSent: neverSent } : {}),
-              ...(withoutAddress ? { writtenWithoutFields: withoutAddress.rows } : {}),
+              ...(writtenWithout ? { writtenWithoutFields: writtenWithout.rows } : {}),
             },
           ],
           ...(checkpointInfo?.state === 'taken'
@@ -1080,7 +1080,7 @@ export class SeedCsvHandler implements DomainHandler {
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
         ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),
-        ...(withoutAddress ? { writtenWithoutFields: withoutAddress } : {}),
+        ...(writtenWithout ? { writtenWithoutFields: writtenWithout } : {}),
         ...(limitCost ? { limitCost } : {}),
       };
       const stoppedFor = stoppedByItsFile ? stops.said().join(' ') : undefined;

@@ -573,7 +573,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                     <ForgeContactPointsResult report={csv.executionResult.contactPoints} />
                   </div>
                 )}
-                {/* The rows in the org without an address it takes for none. */}
+                {/* The rows in the org without a value it refused: an address, or a list's. */}
                 {csv.executionResult.writtenWithoutFields && (
                   <div
                     className="self-stretch max-w-md mx-auto w-full text-xs text-text-secondary"
