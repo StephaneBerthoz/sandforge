@@ -739,6 +739,36 @@ describe('SyncRunRemoval', () => {
     );
   });
 
+  it('says of an upsert how many of the records it wrote over are gone, which the org may have made anew', () => {
+    const call = { objectApiName: 'Contact', rows: 10, gone: 2 };
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: call },
+    });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: { looked: ['Contact'], found: [], unread: [], handWork: [] },
+      call: { ...call, settled: true },
+    });
+    expect(screen.getByTestId('sync-sweep-call-settled').textContent).toContain(
+      'The call of 10 Contact rows the run stopped during (2 of the records it wrote over are ' +
+        'gone: the org may have made them anew) is settled',
+    );
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: { ...call, gone: 1, settled: false, said: '', unswept: true },
+      },
+    });
+    expect(screen.getByTestId('sync-removal-call').textContent).toContain(
+      '(1 of the records it wrote over is gone: the org may have made it anew) stays named',
+    );
+  });
+
   it('says of a call the org may still be running that the list does not hold all of it, and from when it does', () => {
     // An empty list, read a minute after the window closed, said nothing of
     // the call: it read as nothing left, and the org wrote the records after.

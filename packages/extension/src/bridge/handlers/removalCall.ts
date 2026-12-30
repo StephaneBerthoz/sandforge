@@ -36,15 +36,27 @@ export function brokeOf(call: Pick<InFlightCall, 'broke'>): { broke?: true } {
   return call.broke ? { broke: true } : {};
 }
 
+/**
+ * Of an upsert whose every row went to a record the run's file names, how
+ * many of those are gone (`InFlightCall.gone`): what the card names it by.
+ */
+export function goneOf(call: Pick<InFlightCall, 'gone'>): { gone?: number } {
+  return call.gone !== undefined ? { gone: call.gone } : {};
+}
+
 /** A call as a line of the panel names it: the one the run stopped during, or one that broke. */
 export function callNamedWords(
-  call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'broke'>,
+  call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'broke' | 'gone'>,
   the: 'The' | 'the' = 'the',
 ): string {
   // "it stopped during" read with no run before it once the log line no
   // longer began with the run: the run is named.
   const how = call.broke ? 'that broke once it was out' : 'the run stopped during';
-  return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}`;
+  const gone =
+    call.gone !== undefined
+      ? `, ${call.gone} of the records it wrote over gone since, which the org may have made anew,`
+      : '';
+  return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}${gone}`;
 }
 
 /**
@@ -142,6 +154,7 @@ export function listedCallOf(
     rows: call.rows,
     settled: call.settled === true,
     ...brokeOf(call),
+    ...goneOf(call),
     ...uncheckedOf(call, runFile),
     ...(call.retryAt !== undefined ? { retryAt: call.retryAt } : {}),
     ...(!call.settled && why?.code === 'unread' ? { why } : {}),
@@ -183,6 +196,7 @@ export async function callOfRemoval(input: {
       said: '',
       unswept: true,
       ...brokeOf(call),
+      ...goneOf(call),
     };
   }
   let said = '';
@@ -216,5 +230,6 @@ export async function callOfRemoval(input: {
     said,
     ...(stays ? { why: stays } : {}),
     ...brokeOf(named),
+    ...goneOf(named),
   };
 }

@@ -9875,6 +9875,8 @@
       "callStopped_other": "La llamada de {{formatted}} filas de {{object}} durante la que se detuvo la ejecución",
       "callBroke_one": "La llamada de {{formatted}} fila de {{object}} que se cortó una vez enviada",
       "callBroke_other": "La llamada de {{formatted}} filas de {{object}} que se cortó una vez enviada",
+      "callGone_one": "{{call}} ({{formatted}} de los registros que sobrescribió ya no está: puede que la org lo haya creado de nuevo)",
+      "callGone_other": "{{call}} ({{formatted}} de los registros que sobrescribió ya no están: puede que la org los haya creado de nuevo)",
       "callSettled": "{{call}} está resuelta: el barrido no encontró nada de ella en su ventana, y la siguiente ejecución de su configuración ya no se rechaza por ella.",
       "callSettledByList": "{{call}} está resuelta: esta lista no encontró nada de ella en su ventana, y la siguiente ejecución de su configuración ya no se rechaza por ella.",
       "nothingLeftToConfirm": "La lista de arriba resolvió la llamada, y no queda nada más de esta ejecución que retirar. Cierre esta ventana: no se cambió nada en la org.",

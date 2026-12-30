@@ -453,6 +453,92 @@ for (const [command, main, folder, configId, source] of [
     });
 
     if (command === 'sync') {
+      describe('of a run killed in an upsert whose every record it had named', () => {
+        const HELD = fakeId('003', 90);
+        /** Its file: the contact it writes over named as the call went, and no answer. */
+        const upsertFile = (): void => {
+          const [head] = readFileSync(runFile, 'utf8').split('\n');
+          writeFileSync(
+            runFile,
+            [
+              head,
+              JSON.stringify({
+                overwriting: { object: 'Contact', backup: 'sync-gone', ids: [HELD], at },
+              }),
+              JSON.stringify({ sending: { object: 'Contact', rows: 1, at, upsert: true } }),
+            ].join('\n') + '\n',
+          );
+          for (const id of CONTACTS.slice(1)) org.trash('Contact', id);
+          org.touch('Contact', CONTACTS[0], plus(2_000));
+          // An earlier removal gave back, or found gone, all it wrote over.
+          writeFileSync(
+            runFile.replace(/ndjson$/, 'removal.json'),
+            JSON.stringify({ version: 1, restoreLeft: [], restoredAt: plus(5 * 60_000) }),
+          );
+        };
+
+        it('names the call once the contact is gone, until the word settles it', async () => {
+          upsertFile();
+
+          expect(await remove('--json')).toBe(3);
+          expect(JSON.parse(stdout).inFlightCall).toMatchObject({ rows: 1, gone: 1 });
+          expect(stderr).toContain(
+            '1 of the records this call wrote over is gone: the org may have made it anew',
+          );
+
+          await remove('--sweep-list', '--json');
+          expect(JSON.parse(stdout).inFlightCall).toMatchObject({ gone: 1, unchecked: 'handWork' });
+          expect(stderr).toContain("1 Contact record(s) the run's user created in its window");
+
+          expect(await remove('--accept-unread-call', word, '--json')).toBe(0);
+          expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'accepted' } });
+          expect(contacts()).toEqual([CONTACTS[0]]);
+          expect(await remove('--json')).toBe(0);
+          expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+        });
+
+        it('takes the word, or settles by its list, as the first line said of the run', async () => {
+          upsertFile();
+          const file = readFileSync(runFile, 'utf8');
+          expect(await remove('--accept-unread-call', word, '--json')).toBe(0);
+          expect(lastLine()).toMatchObject({ callSettled: { by: 'accepted' } });
+
+          writeFileSync(runFile, file);
+          org.trash('Contact', CONTACTS[0]);
+          await remove('--sweep-list', '--json');
+          expect(JSON.parse(stdout).inFlightCall).toMatchObject({ gone: 1, settled: true });
+          expect(await remove('--json')).toBe(0);
+        });
+
+        it('names none while the contact is there, and settles the call for good', async () => {
+          upsertFile();
+          org.add('Contact', { Id: HELD, Name: 'Held', CreatedById: fakeId('005', 9) }, plus(-9e6));
+
+          expect(await remove('--json')).toBe(0);
+
+          expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+          expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'found' } });
+          // Deleted since, it says nothing of the call any more.
+          org.trash('Contact', HELD);
+          await remove('--sweep-list', '--json');
+          expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+        });
+
+        it('names the call while the org cannot say whether the contact is there, and keeps nothing of it', async () => {
+          upsertFile();
+          const file = readFileSync(runFile, 'utf8');
+          org.timesOut = /^SELECT Id FROM Contact WHERE Id IN/;
+
+          expect(await remove('--json')).toBe(3);
+
+          expect(JSON.parse(stdout).inFlightCall).toMatchObject({ objectApiName: 'Contact' });
+          expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('gone');
+          expect(stderr).toContain('Your query request was running for too long.');
+          expect(stderr).toContain('run the same command again');
+          expect(readFileSync(runFile, 'utf8')).toBe(file);
+        });
+      });
+
       it('leaves the next run of the configuration refused until it is given, and says what settles it', async () => {
         const refused = async (): Promise<string | undefined> =>
           (

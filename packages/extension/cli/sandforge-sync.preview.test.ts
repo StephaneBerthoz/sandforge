@@ -592,6 +592,46 @@ describe('sandforge-sync --remove --preview', () => {
   );
 
   it.each(['killed', 'broke'] as const)(
+    'ends on 3, and so does the removal, for a run cut short (%s) in an upsert of a record deleted since, which the org may have made anew',
+    async (how) => {
+      // Deleted between the run's read and its call: the org made K-1 again,
+      // under an Id no line of the file names.
+      const runId = await cutInItsUpsert(how, ['K-1']);
+      const [held] = target.all('Account');
+      target.trash('Account', HELD);
+      target.add('Account', { Id: MADE, Name: 'After', Ext__c: 'K-1' }, String(held.CreatedDate));
+      const file = join(runsDir(), `${runId}.ndjson`);
+      const before = readFileSync(file, 'utf8');
+      const said = '1 of the records this call wrote over is gone: the org may have made it anew';
+
+      await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+      expect(process.exitCode).toBe(3);
+      const answer = JSON.parse(stdout) as { inFlightCall: unknown; notes: string[] };
+      expect(answer.inFlightCall).toMatchObject({ objectApiName: 'Account', rows: 1, gone: 1 });
+      expect(answer.notes.join('\n')).toContain(said);
+      expect(readFileSync(file, 'utf8')).toBe(before);
+
+      stdout = '';
+      process.exitCode = undefined;
+      for (const again of [1, 2]) {
+        stdout = '';
+        stderr = '';
+        await expect(
+          main(argv('--remove', runId, '--target', 'TGT', '--json')),
+          `removal ${again}`,
+        ).rejects.toThrow('exit 3');
+        const removed = JSON.parse(stdout) as { inFlightCall: unknown; result: unknown };
+        expect(removed.inFlightCall).toMatchObject({ objectApiName: 'Account', gone: 1 });
+        expect(removed.result).toMatchObject({ status: 'partial' });
+        expect(stderr).toContain(said);
+      }
+      // What the call made is said, and left where it is.
+      expect(target.all('Account')).toEqual([expect.objectContaining({ Id: MADE })]);
+    },
+  );
+
+  it.each(['killed', 'broke'] as const)(
     'ends on 3, and so does the removal, for a run cut short (%s) in an upsert a row of which the target held none of',
     async (how) => {
       const runId = await cutInItsUpsert(how, ['K-1', 'K-2']);

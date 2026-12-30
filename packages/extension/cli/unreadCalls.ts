@@ -175,7 +175,7 @@ function names(word: string, call: Pick<InFlightCall, 'objectApiName' | 'at'>): 
  */
 export function refuseCallsNotNamed(
   accepted: readonly string[] | undefined,
-  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'upsertsNamed'>,
   fromFile: boolean,
 ): void {
   if (!accepted?.length) return;
@@ -184,7 +184,8 @@ export function refuseCallsNotNamed(
       `${ACCEPT_UNREAD_CALL} settles a call of a run's file: give the run's file, or its run id.`,
     );
   }
-  const open = restCallsOpen(run);
+  // An upsert whose records are yet to be looked for is open if one is gone.
+  const open = [...restCallsOpen(run), ...(run.upsertsNamed ?? [])];
   const unknown = accepted.filter((word) => !open.some((call) => names(word, call)));
   if (unknown.length > 0) {
     badLine(
@@ -201,7 +202,7 @@ export function refuseCallsNotNamed(
  */
 export function refuseUnnamed(
   args: AcceptedArgs,
-  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'jobs'>,
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'upsertsNamed' | 'jobs'>,
   fromFile: boolean,
 ): void {
   refuseJobsNotNamed(args.acceptUnreadJobs, run, fromFile);
@@ -390,6 +391,12 @@ export async function acceptUnreadCalls(input: AcceptInput): Promise<CallsAccept
   const { accepted, run, say, refuse } = input;
   if (!accepted?.length) return { run, settled: [], createdLeft: false };
   const settling = restCallsOpen(run).filter((call) => accepted.some((word) => names(word, call)));
+  // An upsert looked for since the word was given, each of its records there.
+  for (const word of accepted.filter((one) => !settling.some((call) => names(one, call)))) {
+    say(
+      `  the call ${word} needs no word: every record it wrote over is in the org, and it made none`,
+    );
+  }
   const read = await readForTheWord(input, settling).catch((err: unknown) =>
     refuse({
       code: UNREAD_CALL_READABLE,

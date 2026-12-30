@@ -9875,6 +9875,8 @@
       "callStopped_other": "L'appel de {{formatted}} lignes {{object}} pendant lequel l'exécution s'est arrêtée",
       "callBroke_one": "L'appel de {{formatted}} ligne {{object}} qui a cassé une fois parti",
       "callBroke_other": "L'appel de {{formatted}} lignes {{object}} qui a cassé une fois parti",
+      "callGone_one": "{{call}} ({{formatted}} des enregistrements qu'il a écrasés n'est plus là : l'org l'a peut-être recréé)",
+      "callGone_other": "{{call}} ({{formatted}} des enregistrements qu'il a écrasés ne sont plus là : l'org les a peut-être recréés)",
       "callSettled": "{{call}} est tranché : le balayage n'en a rien trouvé de restant dans sa fenêtre, et la prochaine exécution de sa configuration n'est plus refusée pour lui.",
       "callSettledByList": "{{call}} est tranché : cette liste n'en a rien trouvé dans sa fenêtre, et la prochaine exécution de sa configuration n'est plus refusée pour lui.",
       "nothingLeftToConfirm": "La liste ci-dessus a tranché l'appel, et plus rien de cette exécution ne reste à reprendre. Fermez cette fenêtre : rien n'a été modifié dans l'org.",

@@ -113,7 +113,8 @@ import {
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
 import { statusLeavingRunOpen, jobsNotReadWords, refusedWhileItsJobRuns } from '../../modules/sync/removalLeftOpen.js';
-import { brokeOf, callOfRemoval, uncheckedOf, nothingLeftRefusal, callNamedWords, listedCallOf } from './removalCall.js';
+import { brokeOf, callOfRemoval, uncheckedOf, nothingLeftRefusal, callNamedWords, listedCallOf, goneOf } from './removalCall.js';
+import { withUpsertsLookedFor, withUpsertsNamed } from '../../modules/sync/upsertsMadeAnew.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -404,6 +405,7 @@ export class SyncRemovalHandler implements DomainHandler {
               rows: callOpen.rows,
               at: callOpen.at,
               ...brokeOf(callOpen),
+              ...goneOf(callOpen),
             },
             // No list can look for its user: the card names the word, where
             // the command line takes it alone (`wordGoesAlone`). Told so of a
@@ -676,8 +678,49 @@ export class SyncRemovalHandler implements DomainHandler {
    * unanswered: still running, or not to be asked about. The card says to
    * wait for the first, and gives the command line's removal for the second;
    * given for a job still running, the command was refused.
+   * Its upserts are looked at too ({@link upsertsLookedFor}).
    */
   private async jobsReadBack(run: SyncRunKept): Promise<{ run: SyncRunKept; states: JobStates }> {
+    const read = await this.jobsAnswered(run);
+    return { ...read, run: await this.upsertsLookedFor(read.run) };
+  }
+
+  /**
+   * `run`, with the records its upserts name looked for in the org
+   * (`withUpsertsLookedFor`): an upsert no line answers created nothing if
+   * they are all there still, and is named with how many are gone otherwise.
+   * Named too when the org could not be asked. Nothing is asked for a run
+   * with no such call.
+   */
+  private async upsertsLookedFor(run: SyncRunKept): Promise<SyncRunKept> {
+    const store = this.creations;
+    if (!store || !run.upsertsNamed?.length || this.stillWriting(run)) return run;
+    if (!this.deps.orgManager.getOrg(run.targetOrgId)) return withUpsertsNamed(run);
+    const context = `sync:removal of ${run.runId}`;
+    try {
+      return await new TimeoutManager(JOB_READ_TIMEOUT_MS).withTimeout(context, async () => {
+        const conn = await getJsforceConnection(
+          run.targetOrgId,
+          this.deps.orgRegistry,
+          this.deps.orgManager,
+        );
+        return withUpsertsLookedFor({
+          run,
+          org: removalOrg(conn, context),
+          store,
+          say: (line) => this.deps.log(`[WARN] ${context}: ${line.trim()}`),
+        });
+      });
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] ${context}: the records it wrote over could not be looked for: ${extractErrorMessage(err)}`,
+      );
+      return withUpsertsNamed(run);
+    }
+  }
+
+  /** The first half of {@link jobsReadBack}: the run's Bulk API jobs alone. */
+  private async jobsAnswered(run: SyncRunKept): Promise<{ run: SyncRunKept; states: JobStates }> {
     const store = this.creations;
     const none: JobStates = new Map();
     if (!store || (run.jobs ?? []).length === 0 || this.stillWriting(run)) {

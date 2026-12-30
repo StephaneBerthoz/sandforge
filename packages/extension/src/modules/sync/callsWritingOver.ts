@@ -11,7 +11,10 @@
  * with the rest, as after an update.
  *
  * A row no record is named for may have been created: its call stays out until
- * a sweep, or the person, settles it.
+ * a sweep, or the person, settles it. So may one whose record was gone as the
+ * call arrived, which the file cannot tell: a removal looks for the records
+ * named before it takes the call for one that created nothing
+ * (`upsertsMadeAnew.ts`).
  */
 
 import { callLeftMs } from '../../core/common/callStillRunning.js';
@@ -32,8 +35,8 @@ export class UpsertsSent {
   }
 
   /**
-   * Whether `call` is an upsert that has ended by now and all of whose rows
-   * are on records its lines name.
+   * The records `call` went to, each row of it on one its lines name, when it
+   * is an upsert that has ended by now; undefined of any other call.
    *
    * @param overwrites - The calls that write records over and no line
    *   answers, with the records each names (`UnansweredCalls`).
@@ -41,15 +44,19 @@ export class UpsertsSent {
    *   sent them. What such a call wrote over waits for the org's own clock
    *   (`runCallsNow`): one ahead of it gives nothing back too early.
    */
-  allNamed(call: SyncRunCall, overwrites: readonly UnansweredCall[], now: number): boolean {
+  allNamed(
+    call: SyncRunCall,
+    overwrites: readonly UnansweredCall[],
+    now: number,
+  ): string[] | undefined {
     const key = UpsertsSent.key(call.objectApiName, call.at);
-    if (call.job !== undefined || !this.went.has(key)) return false;
-    if (callLeftMs(Date.parse(call.at), now) > 0) return false;
-    const named = new Set<string>();
+    if (call.job !== undefined || !this.went.has(key)) return undefined;
+    if (callLeftMs(Date.parse(call.at), now) > 0) return undefined;
+    const named = new Map<string, string>();
     for (const { objectApiName, at, job, ids } of overwrites) {
       if (job !== undefined || UpsertsSent.key(objectApiName, at) !== key) continue;
-      for (const id of ids) named.add(id.slice(0, 15));
+      for (const id of ids) named.set(id.slice(0, 15), id);
     }
-    return named.size >= call.rows;
+    return named.size >= call.rows ? [...named.values()] : undefined;
   }
 }

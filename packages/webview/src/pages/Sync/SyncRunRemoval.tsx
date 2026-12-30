@@ -239,6 +239,7 @@ export interface SweepListCallShown {
   rows: number;
   settled: boolean;
   broke?: true;
+  gone?: number;
   unchecked?: { at: string; runFile: string; why?: CallUnchecked };
   /** Set while the org may still be running it: when the list may settle it. */
   retryAt?: string;

@@ -9875,6 +9875,8 @@
       "callStopped_other": "A chamada de {{formatted}} linhas de {{object}} durante a qual a execução parou",
       "callBroke_one": "A chamada de {{formatted}} linha de {{object}} que caiu depois de enviada",
       "callBroke_other": "A chamada de {{formatted}} linhas de {{object}} que caiu depois de enviada",
+      "callGone_one": "{{call}} ({{formatted}} dos registros que sobrescreveu não existe mais: a org pode tê-lo criado de novo)",
+      "callGone_other": "{{call}} ({{formatted}} dos registros que sobrescreveu não existem mais: a org pode tê-los criado de novo)",
       "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela, e a próxima execução da sua configuração não é mais recusada por causa dela.",
       "callSettledByList": "{{call}} está resolvida: esta lista não encontrou nada dela em sua janela, e a próxima execução da sua configuração não é mais recusada por causa dela.",
       "nothingLeftToConfirm": "A lista acima resolveu a chamada, e não resta mais nada desta execução para desfazer. Feche esta janela: nada foi alterado na org.",

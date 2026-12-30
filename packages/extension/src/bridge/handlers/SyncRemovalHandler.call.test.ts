@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -693,6 +694,113 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
         .mocked(deps.broker.postToWebview)
         .mock.calls.map(([message]) => (message as BaseMessage).type),
     ).toContain('sync:remove:sweep:error');
+  });
+
+  describe('of a run killed in an upsert whose every record its file names', () => {
+    const HELD = [id('003', 11), id('003', 12)];
+    /** Its two contacts named as the call went, no answer, and their values given back since. */
+    const upsertFile = (): void => {
+      runFileOf(
+        { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+        { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+        { overwriting: { object: 'Contact', backup: 'sync-gone', ids: HELD, at: CALL_AT } },
+        { sending: { object: 'Contact', rows: 2, at: CALL_AT, upsert: true } },
+      );
+      writeFileSync(
+        join(storage, SYNC_RUNS_DIR, 'run-killed.removal.json'),
+        JSON.stringify({ version: 1, restoreLeft: [], restoredAt: '2026-09-20T11:00:00.000Z' }),
+      );
+    };
+    const held = (n: number) => rec(HELD[n], id('005', 9), '2026-01-05T08:00:00.000+0000');
+    const lastLine = async () => {
+      const lines = (await readFile(runs.pathOf('run-killed'), 'utf8')).trim().split('\n');
+      return JSON.parse(lines[lines.length - 1]) as unknown;
+    };
+
+    it('names the call once one of them is gone, and settles it once its sweep took what the org made anew', async () => {
+      // Taken for one that created nothing, the call was named nowhere, the
+      // removal said success, and the contact made anew stayed.
+      upsertFile();
+      org.rows.set('Contact', [held(0), ...(org.rows.get('Contact') ?? [])]);
+
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+      expect(infoAnswered()?.inFlight).toEqual({
+        objectApiName: 'Contact',
+        rows: 2,
+        at: CALL_AT,
+        gone: 1,
+      });
+      expect(await lastLine()).toMatchObject({ callReopened: { object: 'Contact', gone: 1 } });
+      expect((await nextRun()).refusal).toContain('holds a call of 2 Contact row(s)');
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+      expect(removed()).toMatchObject({
+        status: 'partial',
+        inFlightCall: { rows: 2, gone: 1, settled: false, unswept: true },
+      });
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+      const [refusal] = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(
+          ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
+        )
+        .filter((message) => message.type === 'sync:remove:error');
+      expect(refusal?.payload.message).toContain(
+        'The call of 2 Contact row(s) the run stopped during, 1 of the records it wrote over ' +
+          'gone since, which the org may have made anew, stays named',
+      );
+    });
+
+    it('settles that call once the sweep took what the org made anew', async () => {
+      upsertFile();
+      org.rows.set('Contact', [held(0), ...(org.rows.get('Contact') ?? [])]);
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+      expect(removed()).toMatchObject({
+        status: 'success',
+        inFlightCall: { gone: 1, settled: true },
+      });
+      expect(org.rows.get('Contact')?.map((row) => row.Id)).toEqual([HELD[0]]);
+      expect(await nextRun()).toEqual({});
+    });
+
+    it('names none while they are all there, and marks the run’s file, asked nothing the next time', async () => {
+      upsertFile();
+      org.rows.set('Contact', [held(0), held(1)]);
+
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+      expect(infoAnswered()).toBeDefined();
+      expect(infoAnswered()?.inFlight).toBeUndefined();
+      expect(await lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'found' } });
+      org.conn.query.mockClear();
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+      expect(org.conn.query).not.toHaveBeenCalled();
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+      expect(removed()?.status).toBe('success');
+      expect(removed()?.inFlightCall).toBeUndefined();
+    });
+
+    it('names the call while the org cannot be asked for them, keeping nothing of it', async () => {
+      upsertFile();
+      const file = await readFile(runs.pathOf('run-killed'), 'utf8');
+      const named = { objectApiName: 'Contact', rows: 2, at: CALL_AT };
+
+      vi.mocked(getJsforceConnection).mockRejectedValueOnce(new Error('ECONNRESET'));
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+      expect(infoAnswered()?.inFlight).toEqual(named);
+      expect(vi.mocked(deps.log).mock.calls.flat().join('\n')).toContain(
+        'the records it wrote over could not be looked for: ECONNRESET',
+      );
+
+      vi.mocked(deps.orgManager.getOrg).mockReturnValue(undefined);
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+      expect(infoAnswered()?.inFlight).toEqual(named);
+      expect(await readFile(runs.pathOf('run-killed'), 'utf8')).toBe(file);
+    });
   });
 
   it('says, of a run its file names nothing created of, the call settled at the person’s word, as the command line does', async () => {

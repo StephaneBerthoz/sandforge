@@ -449,6 +449,8 @@ export interface SweepSettledCall {
   settled: boolean;
   /** Set for a call that broke once it was out, which the run did not stop during. */
   broke?: true;
+  /** Of an upsert's records, each named in the run's file, how many are gone: see {@link SyncRunRemovalInfo.inFlight}. */
+  gone?: number;
   /**
    * Set when no sweep settles the call, and why ({@link CallUnchecked}):
    * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,

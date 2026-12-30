@@ -9875,6 +9875,8 @@
       "callStopped_other": "Der beim Anhalten des Laufs offene Aufruf von {{formatted}} {{object}}-Zeilen",
       "callBroke_one": "Der nach dem Senden abgebrochene Aufruf von {{formatted}} {{object}}-Zeile",
       "callBroke_other": "Der nach dem Senden abgebrochene Aufruf von {{formatted}} {{object}}-Zeilen",
+      "callGone_one": "{{call}} ({{formatted}} der dabei überschriebenen Datensätze fehlt: Die Org hat ihn womöglich neu angelegt)",
+      "callGone_other": "{{call}} ({{formatted}} der dabei überschriebenen Datensätze fehlen: Die Org hat sie womöglich neu angelegt)",
       "callSettled": "{{call}} ist geklärt: Das Aufräumen hat in seinem Zeitfenster nichts mehr davon gefunden, und der nächste Lauf seiner Konfiguration wird seinetwegen nicht mehr abgelehnt.",
       "callSettledByList": "{{call}} ist geklärt: Diese Liste hat in seinem Zeitfenster nichts davon gefunden, und der nächste Lauf seiner Konfiguration wird seinetwegen nicht mehr abgelehnt.",
       "nothingLeftToConfirm": "Die Liste oben hat den Aufruf geklärt, und von diesem Lauf ist nichts mehr zurückzunehmen. Schließen Sie dieses Fenster: In der Org wurde nichts geändert.",

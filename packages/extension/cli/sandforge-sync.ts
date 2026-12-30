@@ -483,6 +483,7 @@ import {
   syncAnonymizationOf,
   syncAnonymizes,
 } from '../src/modules/sync/syncAnonymization.js';
+import { withUpsertsLookedFor } from '../src/modules/sync/upsertsMadeAnew.js';
 
 /** What else a sync asks before in a sandbox marked Staging, in its help. */
 const DELETIONS_STAGED =
@@ -689,10 +690,12 @@ Delete what a run created:
                          records deleted with the rest. A REST call it had under
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
-                         or --sweep finds nothing of it left in its window; a
-                         job not read back, under jobsUnanswered, one the org
-                         cannot be asked about until --accept-unread-job
-                         settles it.
+                         or --sweep finds nothing of it left in its window. An
+                         upsert of records the target held, each in the file,
+                         is named only once one of them is gone ("gone"): the
+                         org may have made it anew. A job not read back is
+                         named under jobsUnanswered, one the org cannot be
+                         asked about until --accept-unread-job settles it.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org; elsewhere,
                          --accept-unread-call and --accept-unread-job alone
@@ -4114,8 +4117,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         tool: 'sandforge-sync',
         name: 'sandforge sync',
         productionRefusal: (target, org) => removalRefusal(target, org),
-        sweepInput: (conn, orgId, clock) =>
-          syncRemovalSweepInput(conn, args.target, orgId, run, subject, clock),
+        sweepInput: (conn, orgId, clock, lookedFor) =>
+          syncRemovalSweepInput(conn, args.target, orgId, lookedFor, subject, clock),
         back: {
           giveBack: kept.kept,
           notKept: kept.notKept,
@@ -4213,6 +4216,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     syncRestorePlan(run).length === 0 &&
     syncUndeletePlan(run).length === 0 &&
     !jobsUnanswered &&
+    !run.upsertsNamed?.length &&
     !args.sweep &&
     !(args.sweepList || args.acceptUnreadCalls)
   ) {
@@ -4258,6 +4262,13 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const command = 'sandforge sync --remove';
     const reader = { command, byWrites: true as const, noDelete: production !== undefined };
     ({ jobs, run } = await readJobs(subject.runs, run, conn, args, say, refuseTheRemoval, reader));
+  }
+  // Those of its upserts that wrote over a record gone since stay named.
+  if (run.upsertsNamed?.length) {
+    const marks = subject.runs ?? subject.callStore;
+    const inOrg = removalOrg(conn, 'sandforge sync --remove');
+    run = await withUpsertsLookedFor({ run, org: inOrg, ...(marks ? { store: marks } : {}), say });
+    call = restCallUnderWay(run);
   }
   const dates = datesIn(org.id, run.runId);
   const sweepInput = (signal?: AbortSignal) =>

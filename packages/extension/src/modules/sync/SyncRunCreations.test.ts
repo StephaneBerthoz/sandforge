@@ -468,6 +468,29 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
       expect(run?.jobs?.map((job) => job.job)).toEqual([JOB]);
     });
 
+    it('is settled for good once each record of an upsert was found, and named with those gone otherwise', async () => {
+      const { files, store, call } = await cutDuringACall();
+      const lastOf = () =>
+        JSON.parse(files.get(path.join(DIR, 'run-cut.ndjson'))?.trim().split('\n').pop() ?? '');
+      const readAt = '2026-10-14T09:00:00.000Z';
+
+      expect(await store.keepUpsertLookedFor('run-cut', call, 2, readAt)).toBe(true);
+      expect(lastOf()).toEqual({
+        callReopened: { object: 'Contact', at: call.at, gone: 2, readAt },
+      });
+      expect((await store.get('run-cut'))?.inFlight).toMatchObject({ rows: 3, gone: 2 });
+
+      expect(await store.keepUpsertLookedFor('run-cut', call, 0, readAt)).toBe(true);
+      expect(lastOf()).toEqual({
+        callSettled: { object: 'Contact', at: call.at, by: 'found', settledAt: readAt },
+      });
+      expect((await store.get('run-cut'))?.inFlight).toBeUndefined();
+
+      expect(await store.keepUpsertLookedFor('run-cut', call, 1, '')).toBe(false);
+      files.delete(path.join(DIR, 'run-cut.ndjson'));
+      expect(await store.keepUpsertLookedFor('run-cut', call, 1, readAt)).toBe(false);
+    });
+
     it('is not written for a run whose file is gone', async () => {
       const { files, store, call } = await cutDuringACall();
       files.delete(path.join(DIR, 'run-cut.ndjson'));

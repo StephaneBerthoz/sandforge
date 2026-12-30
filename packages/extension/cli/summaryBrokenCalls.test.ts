@@ -64,6 +64,31 @@ describe('withBrokenCallsOfRunFile', () => {
     expect(callStore).toBeDefined();
   });
 
+  it('reads the upserts whose every record the file names, for the removal to look for them', () => {
+    const file = join(dir, 'runs', 'run-1.ndjson');
+    const held = '003000000000001AAA';
+    writeFileSync(
+      file,
+      [
+        { run: { ...fromSummary('run-1'), created: undefined } },
+        { overwriting: { object: 'Contact', backup: 'sync-1', ids: [held], at: AT } },
+        { sending: { object: 'Contact', rows: 1, at: AT, upsert: true } },
+        { broken: { object: 'Contact', rows: 1, at: AT, brokeAt: AT } },
+        { end: { at: '2026-12-01T10:00:03.000Z', status: 'partial' } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+
+    const { run, callStore } = withBrokenCallsOfRunFile(fromSummary('run-1'), file);
+
+    expect(run.brokenCalls).toBeUndefined();
+    expect(run.upsertsNamed).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', rows: 1, ids: [held], broke: true }),
+    ]);
+    expect(callStore).toBeDefined();
+  });
+
   it('reads how far the org’s clock stood as the run wrote, of a run no call of which broke', () => {
     const clock = [{ at: AT, ahead: 300_000 }];
     const file = join(dir, 'runs', 'run-1.ndjson');

@@ -75,6 +75,7 @@ import {
   PREVIEW_UNREAD,
   previewObjectLines,
 } from './previewWords.js';
+import { withUpsertsLookedFor } from '../../src/modules/sync/upsertsMadeAnew.js';
 import { bringBackSteps } from '../../src/modules/sync/relationsMadeAgain.js';
 import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations.js';
 import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
@@ -350,7 +351,12 @@ export interface PreviewCommand {
   /** Why the removal is refused in that org, when it is: a production org. */
   productionRefusal: (target: string, org: TypedTarget) => string | undefined;
   /** What a sweep asked with the removal is told, as the removal tells it. */
-  sweepInput: (conn: Connection, organizationId: string, clock: OrgClock) => Promise<SweepInput>;
+  sweepInput: (
+    conn: Connection,
+    organizationId: string,
+    clock: OrgClock,
+    run: SyncRunKept,
+  ) => Promise<SweepInput>;
   /** Of a Sync run, what its removal gives back and brings back. */
   back?: PreviewBack;
   /** Of a Sync run, what its removal would do to the maskings left stopped on the org. */
@@ -461,10 +467,11 @@ export async function previewRemoval(
   command: PreviewCommand,
   args: PreviewArgs,
   subject: PreviewSubject,
-  run: SyncRunKept,
+  kept: SyncRunKept,
   say: (line: string) => void,
   t0: number,
 ): Promise<void> {
+  let run = kept;
   const plan = syncRemovalPlan(run);
   const back = command.back;
   /** The calls of the run the org may still be running, once it was asked. */
@@ -535,7 +542,7 @@ export async function previewRemoval(
 
   say(`${command.name} --remove  ${args.summaryPath}  --preview  of ${args.target}`);
   // A sweep still has the run's window to look in.
-  if (plan.length === 0 && !backLeft && !args.sweep) {
+  if (plan.length === 0 && !backLeft && !args.sweep && !run.upsertsNamed?.length) {
     const { earlier } = subject;
     const removedAt = earlier?.undo?.removedAt ?? earlier?.restoredAt ?? earlier?.undeletedAt;
     const accepted = acceptedJobsIn(subject.runs, run.runId);
@@ -544,7 +551,6 @@ export async function previewRemoval(
     answer({ planned: 0, objects: [], userNames: {}, ...backOf(back, calls) }, [], false);
     return;
   }
-  if (call) notes.push(inFlightCallLine(call, args.target, listingWords).trim());
 
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
@@ -577,6 +583,15 @@ export async function previewRemoval(
     }
     process.exit(1);
   }
+  // As the removal looks for them, its marks not written.
+  run = await withUpsertsLookedFor({
+    run,
+    org: removalOrg(conn, `${command.name} --remove --preview`),
+    say: (line) => notes.push(line.trim()),
+  });
+  call = restCallUnderWay(run);
+  callStays = call !== undefined;
+  if (call) notes.push(inFlightCallLine(call, args.target, listingWords).trim());
   // Read as the removal reads them: what another's dated anew is no change.
   const dates = datesIn(org.id, run.runId);
   const refusals: RunRefusal[] = [];
@@ -600,7 +615,7 @@ export async function previewRemoval(
   if (args.sweep) {
     parts = sweepParts(
       givenBackHere(dates.reading(sweepOrgOf(conn, `${command.name} --remove --preview --sweep`))),
-      await command.sweepInput(conn, org.id, clock),
+      await command.sweepInput(conn, org.id, clock, run),
       {
         includeChanged: args.includeChanged,
         removalSpans: subject.earlier?.removalSpans ?? [],

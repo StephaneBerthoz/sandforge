@@ -50,7 +50,7 @@ export interface RemovalSubject {
   /** Taken back from its summary: the runs kept beside the file it names, or why they are not read. */
   beside?: RunsBeside | RunsNotRead;
   /** The store of the file its summary names, which settles a call that broke once out. */
-  callStore?: Pick<SyncRunCreations, 'settleInFlight'>;
+  callStore?: Pick<SyncRunCreations, 'settleInFlight' | 'keepUpsertLookedFor'>;
   /** The user it wrote as, when its summary or its file keeps it. */
   runUserId?: string;
   /** What its mute kept quiet and what still ran, when its summary says it. */

@@ -61,7 +61,12 @@ import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
 import { createdRead, type RunWrites } from '../seed/seedRunSweep.js';
 import { aheadAt } from './clockReadings.js';
-import type { CallSettledBy, SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
+import type {
+  CallSettledBy,
+  SyncRunCall,
+  SyncRunCreations,
+  SyncRunKept,
+} from './SyncRunCreations.js';
 
 /**
  * How what is said of a call names an option of a sweep, as the reader runs
@@ -79,6 +84,12 @@ export interface InFlightCall {
   rows: number;
   /** When it went, on this machine's clock. */
   at: string;
+  /**
+   * Set for an upsert whose every row went to a record the run's file names:
+   * how many of those the org no longer holds, and may have made anew. No
+   * other row of it is out of the file (`withUpsertsLookedFor`).
+   */
+  gone?: number;
   /** Set by the command that settled it, its `--json` saying so; no later one names it. */
   settled?: true;
   /** What settled it: the sweep, or its listing. */
@@ -164,17 +175,24 @@ export function restCallsOpen(
   run: Partial<Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>>,
 ): InFlightCall[] {
   const call = run.inFlight;
+  const named = ({ objectApiName, rows, at, gone }: SyncRunCall): InFlightCall => ({
+    objectApiName,
+    rows,
+    at,
+    ...(gone !== undefined ? { gone } : {}),
+  });
   const underWay =
-    run.end === undefined && call !== undefined && call.job === undefined
-      ? [{ objectApiName: call.objectApiName, rows: call.rows, at: call.at }]
-      : [];
+    run.end === undefined && call !== undefined && call.job === undefined ? [named(call)] : [];
   const broken = (run.brokenCalls ?? []).map((one): InFlightCall => ({
-    objectApiName: one.objectApiName,
-    rows: one.rows,
-    at: one.at,
+    ...named(one),
     broke: true,
   }));
   return [...underWay, ...broken];
+}
+
+/** The most records of its object the call can have made: its rows, less those a record in the org is named for. */
+export function mostMade({ rows, gone }: Pick<InFlightCall, 'rows' | 'gone'>): number {
+  return gone ?? rows;
 }
 
 /**
@@ -185,10 +203,10 @@ export function restCallsOpen(
 export function unansweredRowsOf(
   run: Partial<Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'jobs'>>,
 ): UnansweredRows[] {
-  return [...restCallsOpen(run), ...(run.jobs ?? [])].map(({ objectApiName, rows }) => ({
-    objectApiName,
-    rows,
-  }));
+  return [
+    ...restCallsOpen(run).map((call) => ({ ...call, rows: mostMade(call) })),
+    ...(run.jobs ?? []),
+  ].map(({ objectApiName, rows }) => ({ objectApiName, rows }));
 }
 
 /**
@@ -212,9 +230,14 @@ export function inFlightCallLine(call: InFlightCall, target: string, listingWord
     ? `a call of ${call.rows} ${call.objectApiName} row(s) broke once it was out, its answer ` +
       'never back'
     : `the run stopped during a call of ${call.rows} ${call.objectApiName} row(s)`;
+  const { gone } = call;
+  const left =
+    gone === undefined
+      ? `those ${target} took are not in its file, and stay`
+      : `${gone} of the records this call wrote over ${gone === 1 ? 'is' : 'are'} gone: the org may ` +
+        `have made ${gone === 1 ? 'it' : 'them'} anew, under an Id its file does not name`;
   return (
-    `  ${what}: those ${target} took are not in its file, and stay; ` +
-    `${listingWords} shows what the run's user created in the run's window`
+    `  ${what}: ${left}; ` + `${listingWords} shows what the run's user created in the run's window`
   );
 }
 
@@ -224,12 +247,13 @@ export function inFlightCallLine(call: InFlightCall, target: string, listingWord
  */
 export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall?: InFlightCall } {
   if (!call) return {};
-  const { objectApiName, rows, at } = call;
+  const { objectApiName, rows, at, gone } = call;
   return {
     inFlightCall: {
       objectApiName,
       rows,
       at,
+      ...(gone !== undefined ? { gone } : {}),
       ...(call.settled ? { settled: true as const, ...(call.by ? { by: call.by } : {}) } : {}),
       ...(call.broke ? { broke: true as const } : {}),
       // Its window not checked, and why: what the line says, the JSON says.
@@ -792,7 +816,7 @@ function leftToJudge(left: CallStaysLeft): boolean {
  * @param accepting - The word that settles the call, and what it does.
  */
 function callLeftWords(
-  call: Pick<InFlightCall, 'objectApiName' | 'rows'>,
+  call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'gone'>,
   left: CallStaysLeft,
   window: ForgeSweepWindow,
   accepting: string,
@@ -815,7 +839,7 @@ function callLeftWords(
     left.handWork > 0
       ? `${left.handWork} the call or a person made, which no sweep deletes` +
         `, created from ${window.from} to ${window.to}` +
-        (left.handWork > call.rows ? `, at most ${call.rows} of them the call's` : '')
+        (left.handWork > mostMade(call) ? `, at most ${mostMade(call)} of them the call's` : '')
       : '',
     left.kept > 0 ? `${left.kept} the sweep kept or the org refused` : '',
   ].filter(Boolean);
@@ -917,7 +941,7 @@ export async function settleCoveredCall(input: {
   const unplaced = (why: CallStays): CallStays & { unchecked: CallUnchecked } => ({
     why: why.why,
     words:
-      `${why.words}: look in the org for what the call wrote, ${call.rows} ` +
+      `${why.words}: look in the org for what the call wrote, ${mostMade(call)} ` +
       `${call.objectApiName} record(s) at most, created in the ten minutes after ` +
       `${minuteOf(call.at)}; once you have, ${accepting}`,
     unchecked: 'unplaced',

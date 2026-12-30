@@ -6,10 +6,13 @@ import {
   callAfterSweep,
   callWrites,
   inFlightCallJson,
+  inFlightCallLine,
   orgClock,
+  restCallsOpen,
   runWrites,
   settleCoveredCall,
   sweepInputOfRun,
+  unansweredRowsOf,
 } from './inFlightCall.js';
 
 const AT = '2026-09-20T10:02:05.000Z';
@@ -376,6 +379,53 @@ describe('settleCoveredCall, of a run that created nothing', () => {
   it('sets it by the clock of the removal when the run’s file says none', async () => {
     expect((await settle({}, AT)).settled.settled).toBe(true);
     expect((await settle({})).settled.settled).toBe(false);
+  });
+});
+
+describe('an upsert some of whose records are gone', () => {
+  const call = { objectApiName: 'Account', rows: 10, at: AT, upsert: true as const };
+
+  it('is said by how many are, which the org may have made anew, and gives them in the JSON', () => {
+    const [one] = restCallsOpen({ inFlight: { ...call, gone: 1 } });
+    const [two] = restCallsOpen({ brokenCalls: [{ ...call, gone: 2 }] });
+
+    expect(one && inFlightCallLine(one, 'TGT', '--sweep-list')).toBe(
+      '  the run stopped during a call of 10 Account row(s): 1 of the records this call wrote ' +
+        'over is gone: the org may have made it anew, under an Id its file does not name; ' +
+        "--sweep-list shows what the run's user created in the run's window",
+    );
+    expect(two && inFlightCallLine(two, 'TGT', '--sweep-list')).toContain(
+      '2 of the records this call wrote over are gone: the org may have made them anew',
+    );
+    expect(inFlightCallJson(two)).toEqual({
+      inFlightCall: { objectApiName: 'Account', rows: 10, at: AT, gone: 2, broke: true },
+    });
+  });
+
+  it('can have made those alone, whatever its rows', async () => {
+    expect(
+      unansweredRowsOf({
+        inFlight: { ...call, gone: 2 },
+        brokenCalls: [{ objectApiName: 'Contact', rows: 3, at: AT }],
+      }),
+    ).toEqual([
+      { objectApiName: 'Account', rows: 2 },
+      { objectApiName: 'Contact', rows: 3 },
+    ]);
+
+    const settled = await settleCoveredCall({
+      store: { settleInFlight: vi.fn(async () => true) },
+      run: { runId: 'run-1', created: [] },
+      call: { objectApiName: 'Contact', rows: 10, at: AT, gone: 2 },
+      listing: {
+        ...listing(0),
+        handWork: [{ objectApiName: 'Contact', count: 5 }],
+      },
+      clock: await clockReadNow(),
+      by: 'sweep-list',
+    });
+    expect(settled.settled).toBe(false);
+    expect(settled.line).toContain("at most 2 of them the call's");
   });
 });
 

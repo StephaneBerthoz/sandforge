@@ -9875,6 +9875,8 @@
       "callStopped_other": "The call of {{formatted}} {{object}} rows the run stopped during",
       "callBroke_one": "The call of {{formatted}} {{object}} row that broke once it was out",
       "callBroke_other": "The call of {{formatted}} {{object}} rows that broke once it was out",
+      "callGone_one": "{{call}} ({{formatted}} of the records it wrote over is gone: the org may have made it anew)",
+      "callGone_other": "{{call}} ({{formatted}} of the records it wrote over are gone: the org may have made them anew)",
       "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and the next run of its configuration is no longer refused for it.",
       "callSettledByList": "{{call}} is settled: this list found nothing of it in its window, and the next run of its configuration is no longer refused for it.",
       "nothingLeftToConfirm": "The list above settled the call, and nothing else is left of this run for a removal to delete or give back. Close this window: nothing was changed in the org.",

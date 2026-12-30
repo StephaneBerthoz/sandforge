@@ -509,16 +509,39 @@ const callSettledSchema = z.object({
     /**
      * What looked through the call's window: a sweep, or its listing; or the
      * person, who accepted it (`--accept-unread-call`) when nothing of the
-     * run was left in the org to date that window.
+     * run was left in the org to date that window; or a removal that found in
+     * the org every record an upsert names as written over (`found`): it
+     * created none (`withUpsertsLookedFor`).
      */
-    by: z.enum(['sweep', 'sweep-list', 'accepted']),
+    by: z.enum(['sweep', 'sweep-list', 'accepted', 'found']),
     /** When, on this machine's clock. */
     settledAt: dateSchema,
   }),
 });
 
+/**
+ * A line a removal adds to the file of a run cut short in an upsert whose
+ * every row went to a record the file names, once some of those records are
+ * gone: the org may have made each anew, and the call is named as any other no
+ * answer came for, until it is settled ({@link callSettledSchema}).
+ */
+const callReopenedSchema = z.object({
+  callReopened: z.object({
+    object: objectSchema,
+    /** The date of the call it names again, as the call's own line gives it. */
+    at: dateSchema,
+    /** How many of the records it wrote over the org no longer held. */
+    gone: z.number().int().positive(),
+    /** When they were looked for, on this machine's clock. */
+    readAt: dateSchema,
+  }),
+});
+
 /** What settled the call a run stopped during: a sweep, its listing, or the person's word. */
-export type CallSettledBy = z.infer<typeof callSettledSchema>['callSettled']['by'];
+export type CallSettledBy = Exclude<
+  z.infer<typeof callSettledSchema>['callSettled']['by'],
+  'found'
+>;
 
 /**
  * A line for a call to the target that creates none of the run's — an
@@ -1014,6 +1037,19 @@ export interface SyncRunCall {
   job?: string;
   /** Set for an upsert: only the rows the org created are the run's. */
   upsert?: true;
+  /**
+   * Of the records an upsert wrote over, each named in the run's file, how
+   * many the org no longer holds: it may have made each anew, and no other row
+   * of the call. Absent of a call some of whose rows no record is named for.
+   */
+  gone?: number;
+}
+
+/** An upsert no line answers, each row of which went to a record the run's file names, `ids`. */
+export interface UpsertNamed extends SyncRunCall {
+  ids: string[];
+  /** Set for one that broke once it was out. */
+  broke?: true;
 }
 
 /** What a run kept, read back from its file. */
@@ -1059,7 +1095,7 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    * The call the run had under way when it stopped, of a run with no end: its
    * object and its rows, some of which may be in the target and not here. None
    * for an upsert that has ended by now, each row of it on a record it wrote
-   * over: they are all here (`UpsertsSent`).
+   * over: they are all here ({@link upsertsNamed}).
    */
   inFlight?: SyncRunCall;
   /**
@@ -1069,6 +1105,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    * under way of a run cut short is (`restCallsOpen`).
    */
   brokenCalls?: SyncRunCall[];
+  /**
+   * Its upserts no line answers whose every row went to a record its file
+   * names, in neither {@link inFlight} nor {@link brokenCalls}: they created
+   * nothing, if those records are still in the org, which a removal looks at
+   * (`withUpsertsLookedFor`). Absent when none.
+   */
+  upsertsNamed?: UpsertNamed[];
   /**
    * The REST calls the person settled at a word, no sweep able to check
    * their window (`callSettled`, `by: "accepted"`): what they may have
@@ -1297,6 +1340,8 @@ export function readRunFile(
    */
   const brokenCalls = new Map<string, SyncRunCall>();
   const callKey = (object: string, at: string): string => `${object} ${Date.parse(at)}`;
+  /** Of the upserts whose every record is named, how many of those a removal found gone, by call. */
+  const reopened = new Map<string, number>();
   /** The REST calls settled at the person's word. */
   const callsAccepted: NonNullable<SyncRunKept['callsAccepted']> = [];
   /** Whether `call` is the call of `object` that went at `at`. */
@@ -1504,6 +1549,12 @@ export function readRunFile(
       brokenCalls.delete(callKey(object, at));
       continue;
     }
+    const again = callReopenedSchema.safeParse(value);
+    if (again.success) {
+      const { object, at, gone: missing } = again.data.callReopened;
+      reopened.set(callKey(object, at), missing);
+      continue;
+    }
     const touched = touchedSchema.safeParse(value);
     if (touched.success) {
       const { at } = touched.data.touched;
@@ -1587,9 +1638,19 @@ export function readRunFile(
   const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
   const deletesOpen = openDeletes.read();
   const { overwritesOpen, updatesOpen } = openOf(openOverwrites.read(), byObject);
-  /** Whether what a call no line answers may have written is in no line. */
-  const out = (call: SyncRunCall): boolean => !upserts.allNamed(call, openOverwrites.read(), now);
-  const broke = [...brokenCalls.values()].filter(out);
+  const upsertsNamed: UpsertNamed[] = [];
+  /** `call`, when what it may have written is in no line; kept apart when every record of it is. */
+  const out = (call: SyncRunCall | undefined, broken?: true): SyncRunCall[] => {
+    if (!call) return [];
+    const missing = reopened.get(callKey(call.objectApiName, call.at));
+    if (missing !== undefined) return [{ ...call, gone: missing }];
+    const ids = upserts.allNamed(call, openOverwrites.read(), now);
+    if (!ids) return [call];
+    upsertsNamed.push({ ...call, ids, ...(broken ? { broke: true } : {}) });
+    return [];
+  };
+  const [underWay] = end ? [] : out(inFlight);
+  const broke = [...brokenCalls.values()].flatMap((call) => out(call, true));
   return {
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
@@ -1599,8 +1660,9 @@ export function readRunFile(
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
     ...(pauses ? { pauses } : {}),
-    ...(!end && inFlight && out(inFlight) ? { inFlight } : {}),
+    ...(underWay ? { inFlight: underWay } : {}),
     ...(broke.length > 0 ? { brokenCalls: broke } : {}),
+    ...(upsertsNamed.length > 0 ? { upsertsNamed } : {}),
     ...(callsAccepted.length > 0 ? { callsAccepted } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>
@@ -3043,6 +3105,32 @@ export class SyncRunCreations {
     });
     if (!line.success) return false;
     // On a line of its own, as an answer read back is.
+    return this.addToRunFile(runId, [JSON.stringify(line.data)]);
+  }
+
+  /**
+   * Keep what became of the records of an upsert that names each of them
+   * (`SyncRunKept.upsertsNamed`): all in the org, the call is settled, having
+   * made none; `gone` of them no longer there, it is named again
+   * (`callReopenedSchema`), the org having perhaps made each anew.
+   *
+   * @param readAt - When they were looked for, on this machine's clock.
+   * @returns Whether the run's file was there to add to.
+   */
+  async keepUpsertLookedFor(
+    runId: string,
+    call: Pick<SyncRunCall, 'objectApiName' | 'at'>,
+    gone: number,
+    readAt: string,
+  ): Promise<boolean> {
+    const { objectApiName: object, at } = call;
+    const line =
+      gone > 0
+        ? callReopenedSchema.safeParse({ callReopened: { object, at, gone, readAt } })
+        : callSettledSchema.safeParse({
+            callSettled: { object, at, by: 'found', settledAt: readAt },
+          });
+    if (!line.success) return false;
     return this.addToRunFile(runId, [JSON.stringify(line.data)]);
   }
 

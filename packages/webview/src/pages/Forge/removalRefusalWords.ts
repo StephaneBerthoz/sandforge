@@ -13,13 +13,22 @@ import { maskingUntoldText } from '../../utils/maskingUntold';
  */
 export function callNamedOf(
   t: TFunction,
-  call: { objectApiName: string; rows: number; broke?: true },
+  call: { objectApiName: string; rows: number; broke?: true; gone?: number },
 ): string {
-  return t(call.broke ? 'runRemoval.sync.callBroke' : 'runRemoval.sync.callStopped', {
+  const named = t(call.broke ? 'runRemoval.sync.callBroke' : 'runRemoval.sync.callStopped', {
     count: call.rows,
     formatted: formatNumber(call.rows),
     object: call.objectApiName,
   });
+  // What the org may have made of it: those alone, every other row being on a
+  // record the run's file names.
+  return call.gone === undefined
+    ? named
+    : t('runRemoval.sync.callGone', {
+        call: named,
+        count: call.gone,
+        formatted: formatNumber(call.gone),
+      });
 }
 
 /** What a removal was refused with, as `useBridgeMutation` holds it. */

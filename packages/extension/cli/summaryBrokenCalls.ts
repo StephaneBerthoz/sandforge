@@ -43,7 +43,10 @@ function dateOf(a: string | undefined, b: string | undefined, later: boolean): s
 export function withBrokenCallsOfRunFile(
   summary: SyncRunKept,
   file: string | undefined,
-): { run: SyncRunKept; callStore?: Pick<SyncRunCreations, 'settleInFlight'> } {
+): {
+  run: SyncRunKept;
+  callStore?: Pick<SyncRunCreations, 'settleInFlight' | 'keepUpsertLookedFor'>;
+} {
   if (file === undefined || !existsSync(file)) return { run: summary };
   let read: ReturnType<typeof readRunFile>;
   try {
@@ -53,7 +56,8 @@ export function withBrokenCallsOfRunFile(
   }
   if (!read || read.runId !== summary.runId) return { run: summary };
   const run: SyncRunKept = { ...summary, ...(read.clock ? { clock: read.clock } : {}) };
-  if ((read.brokenCalls ?? []).length === 0) return { run };
+  const { brokenCalls = [], upsertsNamed = [] } = read;
+  if (brokenCalls.length + upsertsNamed.length === 0) return { run };
   const store = nodeSyncRunCreations(dirname(resolve(file)), '');
   if (store.pathOf(run.runId) !== resolve(file)) return { run };
   const firstWrittenAt = dateOf(run.firstWrittenAt, read.firstWrittenAt, false);
@@ -61,7 +65,8 @@ export function withBrokenCallsOfRunFile(
   return {
     run: {
       ...run,
-      brokenCalls: read.brokenCalls,
+      ...(brokenCalls.length > 0 ? { brokenCalls } : {}),
+      ...(upsertsNamed.length > 0 ? { upsertsNamed } : {}),
       ...(firstWrittenAt !== undefined ? { firstWrittenAt } : {}),
       ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     },
