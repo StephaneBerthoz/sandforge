@@ -6675,7 +6675,7 @@
       "step2": "Tick each object to copy, then click Next.",
       "step3": "On Review plan, read Total records and What the plan copies; Recognized personal fields masks most.",
       "step4": "Click Copy into, which names the target org, then follow each wave under Progress.",
-      "tip": "The Autopilot page cannot delete what a run created: its result gives the command line that does. Try it on a scratch org or a sandbox you can refresh."
+      "tip": "The page cannot delete what a run created: its result gives the command line that does. Try it on a scratch org or a sandbox to refresh."
     },
     "frozen": {
       "step1": "On the Extract tab, fill in Root object and click Save configuration.",

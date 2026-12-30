@@ -37,7 +37,7 @@ export const ConflictListPanel = lazyPart(() =>
 const loadQuickSyncFlow = loadOnce(() =>
   withEnglish(
     () => import('./QuickSync/QuickSyncFlow'),
-    ['runResults-written', 'sync-results'],
+    ['readAs', 'runResults-written', 'sync-results'],
   )().then((module) => ({ default: module.QuickSyncFlow })),
 );
 

@@ -11,7 +11,7 @@ Copy objects from one Salesforce org into another, whole or fitted to what the t
 3. On Review plan, read Total records and What the plan copies; Recognized personal fields masks most.
 4. Click Copy into, which names the target org, then follow each wave under Progress.
 
-**Tip:** The Autopilot page cannot delete what a run created: its result gives the command line that does. Try it on a scratch org or a sandbox you can refresh.
+**Tip:** The page cannot delete what a run created: its result gives the command line that does. Try it on a scratch org or a sandbox to refresh.
 
 <!-- how-to:end -->
 
