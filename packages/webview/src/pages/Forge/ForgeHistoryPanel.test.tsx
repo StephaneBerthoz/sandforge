@@ -2057,3 +2057,140 @@ describe('ForgeHistoryPanel — taking a run up where it stopped', () => {
     ).toBeTruthy();
   });
 });
+
+describe('ForgeHistoryPanel — running the failures of a run again', () => {
+  /** A partial run, its contacts refused, kept with what it wrote and what it was asked. */
+  const PARTIAL: ForgeExecutionResult = {
+    ...RECORD_RUN,
+    sourceOrgId: 'src-org',
+    targetOrgId: 'tgt-org',
+    choices: { muteAutomation: true },
+  };
+  const show = (entries: ForgeExecutionResult[]): void =>
+    void render(<ForgeHistoryPanel entries={entries} error={null} onReuseConfig={vi.fn()} />);
+  const retry = (forgeId = 'forge-record'): HTMLElement | null =>
+    screen.queryByTestId(`forge-history-retry-${forgeId}`);
+
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useForgeStore.getState().reset();
+    useOrgStore
+      .getState()
+      .setOrgs([
+        developerOrg({ id: 'src-org', alias: 'SRC' }),
+        developerOrg({ id: 'tgt-org', alias: 'TGT' }),
+      ]);
+  });
+
+  it('runs them between the orgs of the run, against what it wrote, muted as it was', () => {
+    // The results alone offered it: left, or the window reloaded, the clone
+    // run again wrote a second time every record the run had.
+    show([PARTIAL]);
+
+    expect(retry()?.textContent).toBe('Run the failures again');
+    expect(screen.queryByTestId('forge-history-retry-hint-forge-record')).toBeNull();
+    fireEvent.click(retry()!);
+
+    const request = sent('forge:execute');
+    expect(request?.payload).toMatchObject({
+      retryOf: 'forge-record',
+      config: { sourceOrgId: 'src-org', targetOrgId: 'tgt-org', depth: 'custom' },
+      muteAutomation: true,
+    });
+    expect(useForgeStore.getState()).toMatchObject({
+      phase: 'execution',
+      executionRequestId: request?.id,
+    });
+  });
+
+  it('offers to write the rest of a run that stopped before its end', () => {
+    show([{ ...PARTIAL, interrupted: true, errors: [] }]);
+    expect(retry()?.textContent).toBe('Write the rest');
+  });
+
+  it('says what the retry of a run recorded without its choices goes without', () => {
+    show([{ ...PARTIAL, choices: undefined }]);
+    const hint = screen.getByTestId('forge-history-retry-hint-forge-record');
+    expect(hint.textContent).toContain('copies no file, mutes no automation');
+    expect(retry()?.getAttribute('aria-describedby')).toBe(hint.id);
+  });
+
+  it('says why there is none while an org of the run is not registered', () => {
+    useOrgStore.getState().setOrgs([developerOrg({ id: 'src-org', alias: 'SRC' })]);
+    show([PARTIAL]);
+    expect(retry()).toBeNull();
+    expect(screen.getByTestId('forge-history-retry-hint-forge-record').textContent).toContain(
+      'no longer registered',
+    );
+  });
+
+  it('is not offered of a run that wrote it all, nor of one gone on with since', () => {
+    const since: ForgeExecutionResult = {
+      ...PARTIAL,
+      forgeId: 'forge-since',
+      retryOf: 'forge-record',
+      timestamp: '2026-03-01T10:24:00.000Z',
+    };
+    show([since, PARTIAL, SOQL_RUN]);
+    expect(retry()).toBeNull();
+    expect(retry('forge-soql')).toBeNull();
+    expect(retry('forge-since')).toBeTruthy();
+  });
+
+  /** The ledger's answer: the run's org rewound since, that rewind undone when told so. */
+  function rewound(undoneAt?: string): void {
+    const request = sent('checkpoint:rewinds');
+    if (!request) throw new Error("no 'checkpoint:rewinds' was sent");
+    const of = {
+      rewindId: 'rw-20260302-100000-aaaa',
+      checkpointId: 'ck-20260301-080000-aaaa',
+      organizationId: '00D000000000001AAA',
+      status: 'success',
+      orgIds: ['tgt-org'],
+    };
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            id: 'resp-rewinds',
+            type: 'checkpoint:rewinds:response',
+            timestamp: Date.now(),
+            correlationId: request.id,
+            payload: {
+              rewinds: [
+                {
+                  ...of,
+                  kind: 'rewind',
+                  checkpointName: 'Sprint start',
+                  mode: 'everything',
+                  objects: ['Account', 'Contact'],
+                  readFrom: '2026-03-01T08:00:00.000Z',
+                  takenAt: '2026-03-01T08:05:00.000Z',
+                  startedAt: '2026-03-02T10:00:00.000Z',
+                  endedAt: '2026-03-02T10:10:00.000Z',
+                  totals: { deleted: 425, restored: 0, undeleted: 0, recreated: 0 },
+                },
+                ...(undoneAt ? [{ ...of, kind: 'undo', undoneAt }] : []),
+              ],
+            },
+          },
+        }),
+      );
+    });
+  }
+
+  it('is not of a run a rewind took back, what it wrote gone, until that rewind is undone', () => {
+    const { unmount } = render(
+      <ForgeHistoryPanel entries={[PARTIAL]} error={null} onReuseConfig={vi.fn()} />,
+    );
+    rewound();
+    expect(screen.getByTestId('forge-history-rewound-forge-record')).toBeTruthy();
+    expect(retry()).toBeNull();
+    unmount();
+
+    mockPostMessage.mockClear();
+    show([PARTIAL]);
+    rewound('2026-03-02T14:00:00.000Z');
+    expect(retry()).toBeTruthy();
+  });
+});

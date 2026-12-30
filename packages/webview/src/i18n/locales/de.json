@@ -7053,6 +7053,11 @@
       "reuse": "Konfiguration wiederverwenden",
       "resume": "Fortsetzen",
       "resumeHint": "Diesen Lauf dort fortsetzen, wo er stoppte: Nichts, was er geschrieben hat, wird erneut geschrieben",
+      "retry": "Fehlgeschlagene wiederholen",
+      "retryRest": "Rest schreiben",
+      "retryHint": "Führt diesen Klon erneut in dieselbe Org aus: Was er nicht geschrieben hat, wird geschrieben und mit dem verknüpft, was er geschrieben hat; das wird kein zweites Mal geschrieben",
+      "retryAsDefault": "Aufgezeichnet, bevor Läufe die Auswahl neben ihrer Konfiguration behielten: Von hier aus wiederholt, kopiert er keine Datei, schaltet keine Automatisierung stumm und ersetzt personenbezogene Daten mit den Standardmethoden.",
+      "retryOrgGone": "Die Org, aus der dieser Lauf gelesen hat, oder die, in die er geschrieben hat, ist nicht mehr registriert: Fügen Sie sie auf der Seite Organisationen erneut hinzu, um den Rest auszuführen.",
       "reuseHint": "Füllt das Formular mit den Einstellungen dieses Laufs. Orgs werden nicht wiederhergestellt — wählen Sie sie aus und starten Sie dann die Ermittlung.",
       "noConfig": "Vor der Speicherung von Konfigurationen aufgezeichnet — es gibt nichts zu übernehmen.",
       "loadError": "Der Verlauf der Läufe konnte nicht geladen werden.",
@@ -7421,6 +7426,14 @@
     "retrySkippedHint": "„Übersprungene Objekte wiederholen“ führt den Klon erneut aus, sobald behoben ist, was sie übersprungen hat: Die Objekte, die dieser Lauf ganz übersprungen hat, werden geschrieben und mit dem verknüpft, was er geschrieben hat; das wird kein zweites Mal geschrieben.",
     "retryWithParents": "Fehlende übergeordnete Datensätze abrufen und wiederholen",
     "retryWithParentsHint": "„Fehlende übergeordnete Datensätze abrufen und wiederholen“ führt den Klon erneut aus, mit „Übergeordnete Datensätze automatisch abrufen“ eingeschaltet: Die übergeordneten Datensätze, die der Klon nicht von selbst liest, werden mitkopiert, dann wird geschrieben, was dieser Lauf nicht schreiben konnte, verknüpft mit dem, was er geschrieben hat. Das behebt ein leer gebliebenes Pflichtfeld, wenn dieses Feld ein Nachschlagefeld ist.",
+    "wentOn": {
+      "retryNotStarted": "Die Wiederholung wurde nicht gestartet.",
+      "resumeNotStarted": "Der Lauf wurde nicht fortgesetzt.",
+      "retryStopped": "Die Wiederholung hielt vor ihrem Ende an und meldete keinen erstellten Datensatz.",
+      "resumeStopped": "Der Lauf wurde fortgesetzt und hielt vor seinem Ende an, ohne einen erstellten Datensatz zu melden.",
+      "cancelled": "Sie haben sie gestoppt, bevor ein Datensatz erstellt wurde.",
+      "resultsBelow": "Unten stehen die Ergebnisse des Laufs, den sie weiterführen sollte."
+    },
     "wholeOrgAgain": "Gesamte Org erneut klonen",
     "wholeOrgAgainHint": "Dieser Lauf kann nicht wiederholt werden: Der Verlauf speichert einen Klon der gesamten Org ohne die Beziehungen zwischen ihren Objekten, nach denen ein Lauf geordnet wird. „Gesamte Org erneut klonen“ öffnet ALL zwischen denselben Orgs, und die Org wird neu ermittelt. Was dieser Lauf geschrieben hat, bleibt im Ziel, solange Sie es nicht löschen: Die Überprüfung zeigt, was das Ziel bereits enthält.",
     "saveIdMapCsv": "Id-Zuordnung speichern (CSV)",
@@ -12796,7 +12809,7 @@
     },
     "personAccountNotWritten": {
       "explanation": "Der Personenaccount dieses Kontakts ist nicht in der Ziel-Org, und Salesforce schreibt den Kontakt eines Personenaccounts mit seinem Account.",
-      "action": "Nehmen Sie die Personenaccounts in den Lauf auf, oder beheben Sie, was sie abgelehnt hat, und starten Sie dann erneut."
+      "action": "Nehmen Sie die Personenaccounts in den Lauf auf, oder beheben Sie, was sie abgelehnt hat, und starten Sie dann erneut. Sagt die Meldung, dass zuerst gelöscht werden soll, was dieser Lauf erstellt hat, tun Sie das: Ohne das Löschen erneut ausgeführt, schreibt ein Klon es ein zweites Mal."
     },
     "personContactNotLookedUp": {
       "explanation": "Der Kontakt, den Salesforce mit seinem Personenaccount geschrieben hat, konnte in der Ziel-Org nicht nachgeschlagen werden, daher wurden die Datensätze, die auf ihn verweisen, zurückgehalten.",
@@ -12955,11 +12968,13 @@
     },
     "guardBlocked": {
       "explanation": "Production Guard hat diesen Lauf abgelehnt, bevor etwas gelesen wurde, aus dem Grund, den die Meldung nennt. Es wurde nichts geschrieben.",
-      "action": "Prüfen Sie, ob das Ziel die Org ist, in die Sie schreiben wollten, und starten Sie dann erneut aus der Überprüfung."
+      "action": "Prüfen Sie, ob das Ziel die Org ist, in die Sie schreiben wollten, und starten Sie dann erneut aus der Überprüfung.",
+      "goingOnAction": "Prüfen Sie, ob dieser Lauf in die gewünschte Org geschrieben hat: Die Meldung sagt, was der Schutz abgelehnt hat. Ist das geklärt, machen Sie von diesen Ergebnissen aus weiter."
     },
     "guardDeclined": {
       "explanation": "Der Lauf wurde bei der Bestätigung von Production Guard abgebrochen, bevor etwas gelesen wurde. Es wurde nichts geschrieben.",
-      "action": "Gehen Sie zurück zur Überprüfung, starten Sie erneut, wenn Sie in diese Org schreiben wollen, und bestätigen Sie."
+      "action": "Gehen Sie zurück zur Überprüfung, starten Sie erneut, wenn Sie in diese Org schreiben wollen, und bestätigen Sie.",
+      "goingOnAction": "Machen Sie von diesen Ergebnissen aus weiter, wenn Sie in diese Org schreiben wollen, und bestätigen Sie."
     },
     "notInitialized": {
       "explanation": "Ein Teil von SandForge, den der Lauf braucht, war in diesem Fenster nicht bereit: das Forge-Modul oder Production Guard, ohne den nichts geschrieben wird. Es wurde nichts geschrieben.",
@@ -12974,20 +12989,44 @@
       "action": "Sehen Sie sich die Ergebnisse des ersten Laufs an, bevor Sie erneut starten: Eine Minute nachdem er geschrieben hat, wird derselbe Lauf wieder angenommen."
     },
     "retryUnavailable": {
-      "explanation": "Die Wiederholung konnte nicht starten: Was der wiederholte Lauf geschrieben hat, ist hier nicht bekannt — er ist nicht mehr im Verlauf, hat keine Aufzeichnung dessen behalten, was er geschrieben hat, oder hat in eine andere Org geschrieben, oder seine Datensätze wurden gelöscht. Es wurde nichts geschrieben.",
-      "action": "Starten Sie das Klonen erneut aus der Überprüfung."
+      "explanation": "Die Datensätze, die dieser Lauf erstellt hat, oder die eines Laufs, an den er anschließt, wurden seitdem gelöscht: Es gibt nichts mehr, woran sich anschließen ließe. Es wurde nichts geschrieben.",
+      "action": "Starten Sie das Klonen erneut aus der Überprüfung. Bietet der Verlauf noch an, Datensätze eines Laufs dieses Klons zu löschen, löschen Sie sie zuerst: Der Klon würde sie ein zweites Mal schreiben."
+    },
+    "runWentOnSince": {
+      "explanation": "Ein späterer Lauf hat diesen bereits weitergeführt, oder dieser ist bis zum Ende gelaufen: Ihn noch einmal weiterzuführen, würde Datensätze ein zweites Mal schreiben. Es wurde nichts geschrieben.",
+      "action": "Öffnen Sie den Verlauf: Was noch zu schreiben bleibt, falls etwas bleibt, wird beim letzten Lauf dieses Klons angeboten."
+    },
+    "retryOtherOrg": {
+      "explanation": "Der zu wiederholende Lauf hat in eine andere Org geschrieben als die auf dieser Seite gewählte. Es wurde nichts geschrieben.",
+      "action": "Wiederholen Sie die fehlgeschlagenen Datensätze über seine Zeile im Verlauf: Von dort geht es in die Org, in die er geschrieben hat."
+    },
+    "retryTargetUnread": {
+      "explanation": "Die Ziel-Org konnte nicht nach den Aufrufen gelesen werden, auf die dieser Lauf nie eine Antwort bekam: Ohne sie wiederholt, würden die Datensätze dieser Aufrufe ein zweites Mal geschrieben. Es wurde nichts geschrieben.",
+      "action": "Verbinden Sie die Org auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte), falls ihre Sitzung abgelaufen ist, und wiederholen Sie den Lauf dann: Er sucht zuerst nach diesen Aufrufen."
+    },
+    "retryRootsGone": {
+      "explanation": "Dieser Lauf hat die von einer Abfrage gewählten Datensätze geklont, und welche das waren, ist nirgends mehr festgehalten: Wiederholt, würde er die Datensätze schreiben, die die Abfrage jetzt wählt; das können andere sein. Es wurde nichts geschrieben.",
+      "action": "Löschen Sie unter Verlauf die von diesem Lauf erstellten Datensätze und führen Sie den Klon dann erneut aus: Ohne das Löschen erneut ausgeführt, schreibt er sie ein zweites Mal."
     },
     "resumeUnavailable": {
-      "explanation": "Dieser Lauf kann nicht dort fortgesetzt werden, wo er stoppte: Er wird gerade fortgesetzt, wurde bereits fortgesetzt oder sein Lauf ist beendet, er ist nicht mehr im Verlauf, sein Journal fehlt oder sagt nicht, wie er eingerichtet war, oder seine Datensätze wurden gelöscht. Es wurde nichts geschrieben.",
-      "action": "Wird er bereits fortgesetzt, warten Sie, bis dieser Lauf endet. Sonst löschen Sie unter Verlauf die von diesem Lauf erstellten Datensätze, wählen dann Konfiguration wiederverwenden und führen den Klon erneut aus: Ohne das Entfernen erneut ausgeführt, schreibt der Klon diese Datensätze ein zweites Mal."
+      "explanation": "Dieser Lauf kann nicht dort fortgesetzt werden, wo er stoppte: Sein Journal fehlt auf diesem Rechner oder sagt nicht, wie der Lauf eingerichtet war. Es wurde nichts geschrieben.",
+      "action": "Wählen Sie unter Verlauf bei diesem Lauf „Fehlgeschlagene wiederholen“ oder „Rest schreiben“: Was er geschrieben hat, wird verknüpft und nicht ein zweites Mal geschrieben. Wird beides nicht angeboten, löschen Sie dort die von ihm erstellten Datensätze, wählen dann „Konfiguration wiederverwenden“ und führen den Klon erneut aus."
     },
     "resumeTargetChanged": {
-      "explanation": "Die Org, in die dieser Lauf geschrieben hat, ist nicht mehr in SandForge registriert oder nicht mehr dieselbe — seitdem aktualisiert oder ersetzt. Es wurde nichts geschrieben.",
-      "action": "Nur aus SandForge entfernt: Fügen Sie dieselbe Org auf der Seite Organisationen erneut hinzu und setzen Sie dann fort — der Lauf prüft, dass es die Org ist, in die er geschrieben hat. Aktualisiert oder ersetzt, enthält sie nichts von dem, was der Lauf geschrieben hat: Führen Sie den Klon erneut über die Überprüfung in die Org aus, wie sie jetzt ist."
+      "explanation": "Die Org, in die dieser Lauf geschrieben hat, wurde seitdem aktualisiert oder ersetzt: Sie enthält nichts von dem, was der Lauf geschrieben hat. Es wurde nichts geschrieben.",
+      "action": "Führen Sie den Klon erneut über die Überprüfung in die Org aus, wie sie jetzt ist: Nichts wird doppelt geschrieben."
+    },
+    "resumeSourceChanged": {
+      "explanation": "Die Org, aus der dieser Lauf gelesen hat, wurde seitdem aktualisiert oder ersetzt: Was noch zu schreiben bleibt, käme aus einer anderen Org als das, was er geschrieben hat. Es wurde nichts geschrieben.",
+      "action": "Löschen Sie unter Verlauf die von diesem Lauf erstellten Datensätze und führen Sie den Klon dann erneut aus: Ohne das Löschen erneut ausgeführt, schreibt er sie ein zweites Mal."
     },
     "resumeChanged": {
-      "explanation": "Dieser Lauf wäre jetzt anders eingerichtet als der Teil, den er fortsetzt: Der Klon auf der Seite oder die Einstellung sandforge.forge.maxRecordsPerObject hat sich geändert, seit er stoppte, oder die Org, aus der er liest, wurde seitdem aktualisiert oder ersetzt. Es wurde nichts geschrieben.",
-      "action": "Setzen Sie die Einstellung zurück, oder wiederholen Sie den Lauf stattdessen: Eine Wiederholung liest den Klon erneut und verknüpft, was dieser Lauf geschrieben hat. Wurde die Org, aus der er liest, aktualisiert oder ersetzt, löschen Sie unter Verlauf die von diesem Lauf erstellten Datensätze und führen Sie dann den Klon erneut aus."
+      "explanation": "Die Einstellung sandforge.forge.maxRecordsPerObject ist nicht mehr die, die sie beim Stopp dieses Laufs war: Jetzt fortgesetzt, würde der Lauf anders lesen, als er begonnen hat. Es wurde nichts geschrieben.",
+      "action": "Setzen Sie die Einstellung zurück und setzen Sie den Lauf dann fort. Oder wiederholen Sie ihn stattdessen: Eine Wiederholung liest den Klon erneut und verknüpft, was dieser Lauf geschrieben hat."
+    },
+    "resumePageChanged": {
+      "explanation": "Der Klon auf dieser Seite ist anders eingerichtet als der fortzusetzende Lauf: Seine Objekte, Filter oder Entscheidungen haben sich seitdem geändert. Es wurde nichts geschrieben.",
+      "action": "Setzen Sie ihn über seine Zeile im Verlauf fort: Von dort wird er so fortgesetzt, wie er eingerichtet war."
     },
     "resumeTargetUnread": {
       "explanation": "Die Ziel-Org konnte nicht nach den Einfügeaufrufen gelesen werden, die der Lauf beim Stopp offen hatte: Ohne sie fortgesetzt, würde der Lauf die Datensätze dieser Aufrufe ein zweites Mal schreiben. Es wurde nichts geschrieben.",
@@ -13003,7 +13042,8 @@
     },
     "runNotInHistory": {
       "explanation": "Dieser Lauf ist nicht mehr im Verlauf von Forge, der die letzten Läufe behält: Was er geschrieben hat, ist hier nicht mehr bekannt. Es wurde nichts gelesen oder geschrieben.",
-      "action": "Sehen Sie unter Ältere Läufe nach, im Verlauf: Ein Lauf, dessen Datensätze sich noch löschen lassen, steht dort. Sonst bringt ein vor dem Lauf erstellter Prüfpunkt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde (Prüfpunkte → Zurücksetzen…), und „DataOps → Leeren → Objekte leeren“ leert seine Objekte, mit allen ihren Datensätzen."
+      "action": "Sehen Sie unter Ältere Läufe nach, im Verlauf: Ein Lauf, dessen Datensätze sich noch löschen lassen, steht dort. Sonst bringt ein vor dem Lauf erstellter Prüfpunkt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde (Prüfpunkte → Zurücksetzen…), und „DataOps → Leeren → Objekte leeren“ leert seine Objekte, mit allen ihren Datensätzen.",
+      "goingOnAction": "Löschen Sie zuerst die Datensätze, die er erstellt hat: im Verlauf unter Ältere Läufe, wenn er dort steht; sonst mit einem Prüfpunkt, der vor ihm erstellt wurde (Prüfpunkte → Zurücksetzen…). Führen Sie den Klon dann erneut aus der Überprüfung aus: Ohne das Löschen erneut ausgeführt, schreibt er sie ein zweites Mal."
     },
     "removalRunning": {
       "explanation": "Ein Entfernen dieses Laufs läuft bereits, von dieser Seite oder einer anderen: Ein zweites würde doppelt fragen und doppelt löschen. Es wurde nichts weiter gelöscht.",
@@ -13015,7 +13055,11 @@
     },
     "journalGone": {
       "explanation": "Die IDs der Datensätze dieses Laufs wurden in seinem Journal auf diesem Rechner gehalten, das nicht mehr da ist: Nichts hier unterscheidet sie mehr von den übrigen Datensätzen der Org. Es wurde nichts gelesen oder geschrieben.",
-      "action": "Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde: Prüfpunkte → Zurücksetzen…. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs."
+      "action": "Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde: Prüfpunkte → Zurücksetzen…. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
+      "goingOnAction": "Löschen Sie zuerst, was dieser Lauf geschrieben hat, und führen Sie den Klon dann erneut aus der Überprüfung aus: Ohne das Löschen erneut ausgeführt, schreibt er diese Datensätze ein zweites Mal. Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück (Prüfpunkte → Zurücksetzen…). Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat, alle ihre Datensätze."
+    },
+    "verifyImpossible": {
+      "action": "Dieser Lauf lässt sich nicht mehr prüfen. Öffnen Sie einige seiner Datensätze in der Ziel-Org, um sie selbst zu kontrollieren: Die Listenansichten der Ziel-Org, nach Erstellungsdatum sortiert, zeigen, was zur Zeit des Laufs erstellt wurde."
     },
     "notRecorded": {
       "explanation": "Dieser Lauf wurde aufgezeichnet, bevor Forge festhielt, was ein Lauf erstellt und wo: Seine Datensätze lassen sich nicht von den übrigen der Org unterscheiden. Es wurde nichts gelesen oder geschrieben."
@@ -13057,7 +13101,8 @@
     },
     "ownerMapInactive": {
       "explanation": "Unter Überprüfung → Einstellungen angegebene Inhaber geben Datensätze einem Benutzer, der in der Ziel-Org inaktiv ist und in der Meldung genannt wird. Die Ziel-Org lehnt einen Datensatz ab, dessen Inhaber inaktiv ist, es sei denn, der Benutzer, unter dem der Klon schreibt, hat die Berechtigung Update Records with Inactive Owners, und der Klon gibt ihn nicht dem Benutzer, unter dem er schreibt, statt dem von Ihnen gewählten. Es wurde nichts gelesen oder geschrieben.",
-      "action": "Geben Sie diese Datensätze unter Überprüfung → Einstellungen bei „Inhaber, die Benutzern des Ziels zugewiesen werden“ einem aktiven Benutzer, aktivieren Sie den Benutzer in der Ziel-Org wieder, oder geben Sie dem Benutzer, unter dem der Klon schreibt, dort die Berechtigung Update Records with Inactive Owners, und starten Sie dann erneut."
+      "action": "Geben Sie diese Datensätze unter Überprüfung → Einstellungen bei „Inhaber, die Benutzern des Ziels zugewiesen werden“ einem aktiven Benutzer, aktivieren Sie den Benutzer in der Ziel-Org wieder, oder geben Sie dem Benutzer, unter dem der Klon schreibt, dort die Berechtigung Update Records with Inactive Owners, und starten Sie dann erneut.",
+      "goingOnAction": "Aktivieren Sie den Benutzer in der Ziel-Org wieder, oder geben Sie dem Benutzer, unter dem der Klon schreibt, dort die Berechtigung Update Records with Inactive Owners, und machen Sie dann von diesen Ergebnissen aus weiter."
     },
     "ownerMapUnknown": {
       "explanation": "Unter Überprüfung → Einstellungen angegebene Inhaber geben Datensätze einem Benutzer, den es in der Ziel-Org nicht gibt und der in der Meldung genannt wird: eine Vorlage für eine andere Org oder eine falsch eingegebene ID. Die Ziel-Org lehnt einen Datensatz ab, dessen Inhaber es dort nicht gibt, und der Klon gibt ihn nicht dem Benutzer, unter dem er schreibt, statt dem von Ihnen gewählten. Es wurde nichts gelesen oder geschrieben.",
@@ -13065,7 +13110,8 @@
     },
     "abortedBeforeStart": {
       "explanation": "Sie haben den Lauf gestoppt, bevor er begann. Es wurde nichts geschrieben.",
-      "action": "Starten Sie ihn erneut aus der Überprüfung, wenn Sie bereit sind."
+      "action": "Starten Sie ihn erneut aus der Überprüfung, wenn Sie bereit sind.",
+      "goingOnAction": "Machen Sie von diesen Ergebnissen aus weiter, wenn Sie bereit sind."
     },
     "syncStorageExceeded": {
       "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Ihre Datensätze brauchen mehr Datenspeicher, als in der Ziel-Org übrig ist.",
@@ -13159,6 +13205,10 @@
     "nothingToClone": {
       "explanation": "Jedes Objekt der Quell-Org, das Datensätze enthält, ist von diesem Klon der gesamten Org ausgenommen: Es gibt nichts zu klonen. Nichts wurde geschrieben.",
       "action": "Wählen Sie in der Überprüfung mindestens ein Objekt aus und führen Sie den Klon erneut aus."
+    },
+    "nothingHeldToClone": {
+      "explanation": "Die Quell-Org enthält keinen Datensatz, den die Ziel-Org aufnehmen kann, so wie der Benutzer von SandForge beide liest: Es gibt nichts zu klonen. Es wurde nichts geschrieben.",
+      "action": "Prüfen Sie, ob die Quelle die gewünschte Org ist. Enthält sie Datensätze, listet die Überprüfung die ausgelassenen Objekte und den Grund auf: ein Objekt, das der Ziel-Org fehlt, oder eines, das Ihr Benutzer in der Quelle nicht lesen oder im Ziel nicht erstellen darf."
     },
     "cliLoginEnded": {
       "explanation": "Die Anmeldung der Salesforce CLI bei dieser Org ist abgelaufen.",

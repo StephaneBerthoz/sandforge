@@ -1372,6 +1372,7 @@ describe('ForgeHandler', () => {
       expect(response.payload.result).toEqual({
         ...result,
         config: ranWith,
+        choices: {},
         sourceOrgId,
         targetOrgId,
       });
@@ -4507,7 +4508,14 @@ describe('ForgeHandler', () => {
       );
 
       expect(kept(store)).toEqual([
-        { ...result, config: KEPT_CONFIG, targetOrgId: 'tgt-org', sourceOrgId: 'src-org' },
+        {
+          ...result,
+          config: KEPT_CONFIG,
+          targetOrgId: 'tgt-org',
+          sourceOrgId: 'src-org',
+          // What it was asked beside its config, for a retry from here: nothing.
+          choices: {},
+        },
       ]);
     });
   });

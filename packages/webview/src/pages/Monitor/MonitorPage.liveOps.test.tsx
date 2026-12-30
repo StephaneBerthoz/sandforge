@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { LiveOperationSnapshot, SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -240,7 +240,9 @@ describe('MonitorPage live-operation controls', () => {
     const [notification] = useNotificationStore.getState().notifications;
     expect(notification?.level).toBe('warning');
     expect(notification?.title).toBe('The clone could not be taken up');
-    expect(notification?.message).toMatch(/^The org this run wrote to is no longer the one it was/);
+    expect(notification?.message).toMatch(
+      /^The org this run wrote to was refreshed or replaced since/,
+    );
   });
 
   it('says a resume refused because the target could not be read, and to reconnect it', () => {
@@ -260,7 +262,7 @@ describe('MonitorPage live-operation controls', () => {
     );
   });
 
-  it.each(['RESUME_UNAVAILABLE', 'RUN_WRITING'])(
+  it.each(['RUN_WRITING'])(
     'names the run still at work a resume waits for, refused as %s',
     (code) => {
       const { rerender } = render(<MonitorPage />);
@@ -284,6 +286,63 @@ describe('MonitorPage live-operation controls', () => {
       );
     },
   );
+
+  it.each([
+    ['RESUME_ENDED', 'errors.runWentOnSince.explanation'],
+    ['RESUME_REMOVED', 'errors.retryUnavailable.explanation'],
+    ['RUN_NOT_IN_HISTORY', 'errors.runNotInHistory.explanation'],
+    ['FORGE_RUNNING', 'errors.forgeRunning.explanation'],
+    ['GUARD_DECLINED', 'errors.guardDeclined.explanation'],
+  ])('says a resume refused as %s, which showed nothing', (code, key) => {
+    const { rerender } = render(<MonitorPage />);
+    fireEvent.click(screen.getByTestId('resume-run-op-5'));
+
+    resumeRunCode = code;
+    rerender(<MonitorPage />);
+
+    const [notification] = useNotificationStore.getState().notifications;
+    expect(notification?.title).toBe('The clone could not be taken up');
+    expect(notification?.message).toContain(i18n.t(key));
+  });
+
+  it('says what Production Guard refused, in its own words after the page’s', () => {
+    const { rerender } = render(<MonitorPage />);
+    fireEvent.click(screen.getByTestId('resume-run-op-5'));
+
+    resumeRunCode = 'GUARD_BLOCKED';
+    resumeRunError = 'Operation blocked by Production Guard: PRD is a production org.';
+    rerender(<MonitorPage />);
+
+    const [notification] = useNotificationStore.getState().notifications;
+    expect(notification?.message).toContain('PRD is a production org.');
+  });
+
+  it('says what the org answered when the code is none of these', () => {
+    const { rerender } = render(<MonitorPage />);
+    fireEvent.click(screen.getByTestId('resume-run-op-5'));
+
+    resumeRunCode = 'FORGE_EXECUTE_ERROR';
+    resumeRunError = 'INVALID_SESSION_ID: Session expired or invalid';
+    rerender(<MonitorPage />);
+
+    const [notification] = useNotificationStore.getState().notifications;
+    expect(notification?.message).toBe('INVALID_SESSION_ID: Session expired or invalid');
+  });
+
+  it('says nothing of a clone taken up that then wrote and stopped, or was stopped by the user', () => {
+    const { rerender } = render(<MonitorPage />);
+    fireEvent.click(screen.getByTestId('resume-run-op-5'));
+
+    resumeRunCode = 'FORGE_EXECUTE_ERROR';
+    resumeRunError = 'INVALID_SESSION_ID: Session expired or invalid';
+    resumeRunPayload = { result: { forgeId: 'forge-78' } };
+    rerender(<MonitorPage />);
+    resumeRunPayload = null;
+    resumeRunCode = 'RUN_CANCELLED';
+    rerender(<MonitorPage />);
+
+    expect(useNotificationStore.getState().notifications).toEqual([]);
+  });
 
   it('says a resume refused because its journal could not be opened, with the folder and why', () => {
     const { rerender } = render(<MonitorPage />);

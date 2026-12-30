@@ -1221,6 +1221,25 @@ describe('forge:undo', () => {
       );
     });
 
+    it('says of a run recorded without its org why nothing is said of the target’s automation', async () => {
+      // Answered as an org no longer registered, it was told to add it again.
+      store.set('forge:history', [runEntry({ targetOrgId: undefined })], 'forge');
+      handler.setForgeOrchestrator({ on: vi.fn() } as unknown as ForgeOrchestrator, {
+        targetAutomation: { read: vi.fn() } as never,
+      });
+
+      await handler.handle(buildMsg('forge:undo-automation:request', { forgeId: 'forge-1' }));
+
+      expect(
+        posted<BaseMessage & { payload: { code: string; message: string } }>(
+          'forge:undo-automation:error',
+        )[0]?.payload,
+      ).toMatchObject({
+        code: 'NOT_RECORDED',
+        message: 'This run was recorded before Forge kept the org it wrote to.',
+      });
+    });
+
     it('refuses a second removal of a run while the first one runs', async () => {
       let release: () => void = () => {};
       let paused = false;

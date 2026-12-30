@@ -228,17 +228,20 @@ describe('forge:execute, retrying a run', () => {
   });
 
   /** The one error the retry was answered with, and that nothing ran. */
-  function refusedWith(): string {
+  function refusedWith(code: string): string {
     expect(execute).not.toHaveBeenCalled();
     const errors = posted('forge:execute:error');
     expect(errors).toHaveLength(1);
-    expect(errors[0].payload.code).toBe('RETRY_UNAVAILABLE');
+    expect(errors[0].payload.code).toBe(code);
     return String(errors[0].payload.message);
   }
 
   it('refuses a retry of a run the history no longer holds: what it wrote is not known', async () => {
     await retry('forge-gone');
-    expect(refusedWith()).toContain('no longer in the history');
+    const said = refusedWith('RUN_NOT_IN_HISTORY');
+    expect(said).toContain('no longer in the history');
+    // Cloned again as it stood, the records it wrote would be there twice.
+    expect(said).toContain('Delete the records it created, in Forge → History, then run the clone');
   });
 
   it('refuses a retry of a run whose records were removed: nothing is left to link to', async () => {
@@ -254,7 +257,7 @@ describe('forge:execute, retrying a run', () => {
       }),
     ]);
     await retry('forge-partial');
-    expect(refusedWith()).toContain('were deleted on 2026-09-24T09:00:00.000Z');
+    expect(refusedWith('RETRY_UNAVAILABLE')).toContain('were deleted on 2026-09-24T09:00:00.000Z');
   });
 
   it('refuses a retry built on a run whose records were removed', async () => {
@@ -272,19 +275,89 @@ describe('forge:execute, retrying a run', () => {
       }),
     ]);
     await retry('forge-retried-once');
-    expect(refusedWith()).toContain('a run it was built on');
+    expect(refusedWith('RETRY_UNAVAILABLE')).toContain('a run it was built on');
   });
 
   it('refuses a retry of a run that wrote to another org', async () => {
     data.set('forge:history', [pastRun({ targetOrgId: 'other-org' })]);
     await retry('forge-partial');
-    expect(refusedWith()).toContain('another org');
+    expect(refusedWith('RETRY_OTHER_ORG')).toContain('another org');
   });
 
   it('refuses a retry of a run recorded before runs kept what they wrote', async () => {
     data.set('forge:history', [pastRun({ idRemapTable: undefined })]);
     await retry('forge-partial');
-    expect(refusedWith()).toContain('kept no record');
+    expect(refusedWith('NOT_RECORDED')).toContain('kept no record');
+  });
+
+  describe('once an org of the run was refreshed since', () => {
+    const [BEFORE, AFTER] = ['00D000000000001EAA', '00D000000000002EAA'];
+    /** What the panel saw of the refresh of `org`: at `detectedAt`, it answered as another org. */
+    const refreshed = (org: string, detectedAt: string): void => {
+      deps.sandboxRefreshes = {
+        organizationIdOf: (id: string) => (id === org ? AFTER : BEFORE),
+        refreshesOf: (id: string) => (id === org ? [{ detectedAt, organizationId: AFTER }] : []),
+      } as unknown as HandlerDeps['sandboxRefreshes'];
+    };
+    const kept = (over: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult =>
+      pastRun({
+        sourceOrgId: createConfig().sourceOrgId,
+        sourceOrganizationId: BEFORE,
+        targetOrganizationId: BEFORE,
+        ...over,
+      });
+
+    it('is refused into a target that holds nothing of the run any more', async () => {
+      data.set('forge:history', [kept()]);
+      refreshed(createConfig().targetOrgId, '2099-01-01T00:00:00.000Z');
+      await retry('forge-partial');
+      expect(refusedWith('RETRY_TARGET_CHANGED')).toContain('what the run wrote is not there');
+    });
+
+    it('is refused from a source the run never read', async () => {
+      data.set('forge:history', [kept()]);
+      refreshed(createConfig().sourceOrgId, '2099-01-01T00:00:00.000Z');
+      await retry('forge-partial');
+      expect(refusedWith('RETRY_SOURCE_CHANGED')).toContain(
+        'the rest would come from another org than what it wrote',
+      );
+    });
+
+    it('is told of a run that kept no Organization Id by when it ran', async () => {
+      const earlier = kept({ sourceOrganizationId: undefined, targetOrganizationId: undefined });
+      data.set('forge:history', [earlier]);
+      refreshed(createConfig().targetOrgId, '2099-01-01T00:00:00.000Z');
+      await retry('forge-partial');
+      expect(refusedWith('RETRY_TARGET_CHANGED')).toContain('refreshed or replaced since');
+    });
+
+    it('goes on for a run made since the refresh', async () => {
+      data.set('forge:history', [kept({ targetOrganizationId: AFTER })]);
+      refreshed(createConfig().targetOrgId, '2020-01-01T00:00:00.000Z');
+      await retry('forge-partial');
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('keeps what a run was asked beside its config, for its failures to be run again as it ran', async () => {
+    const files = { maxFileSizeMB: 4, acceptedAsIs: true };
+    await handler.handle(
+      buildMsg('wv-asked', {
+        graph: createGraph(),
+        config: createConfig(),
+        anonymizationRules: { phone: 'mask' },
+        files,
+        muteAutomation: true,
+      }),
+    );
+    await handler.handle(buildMsg('wv-plain', { graph: createGraph(), config: createConfig() }));
+
+    const history = data.get('forge:history') as ForgeExecutionResult[];
+    expect(history.map((run) => run.choices)).toEqual([
+      // Asked for nothing, which is known: a run recorded before says nothing.
+      {},
+      { anonymizationRules: { phone: 'mask' }, files, muteAutomation: true },
+    ]);
   });
 
   it('takes a retry sent the minute after the run it retries wrote: it is not that run twice', async () => {

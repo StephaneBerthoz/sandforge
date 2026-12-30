@@ -7,7 +7,6 @@ import type {
 } from '@sandforge/shared';
 import {
   createdTargets,
-  isRunNote,
   lookupsLeftEmptyOf,
   objectResultsCsv,
   reportCell,
@@ -21,6 +20,7 @@ import {
   verificationReportLines,
   type ObjectResultRow,
 } from './forgeResultsExport';
+import { isRunNote } from './runLeft';
 import { wholeOrgSampleResult } from './testing/wholeOrg';
 import {
   ORPHAN_PARENTS_REPORT,
@@ -393,21 +393,6 @@ const HELD_BACK = report('Opportunity', {
       ],
     },
   ],
-});
-
-describe('which reports of the run are notes', () => {
-  it('takes a scope report that fails and skips nothing, and reference data whatever it counts', () => {
-    for (const note of RUN_NOTES) expect(isRunNote(note)).toBe(true);
-    expect(isRunNote(UNMATCHED_REFERENCE_DATA)).toBe(true);
-  });
-
-  it('leaves out a report that failed a record, one at another stage and an object skipped whole', () => {
-    for (const refusal of TRAP_REFUSALS) expect(isRunNote(refusal)).toBe(false);
-    expect(isRunNote(HELD_BACK)).toBe(false);
-    expect(isRunNote(report('Contact', { stage: 'query', failedCount: 0 }))).toBe(false);
-    expect(isRunNote(SKIPPED_WHOLE)).toBe(false);
-    expect(isRunNote(SECOND_PASS_REPORT)).toBe(false);
-  });
 });
 
 describe('a cell of the copied report', () => {

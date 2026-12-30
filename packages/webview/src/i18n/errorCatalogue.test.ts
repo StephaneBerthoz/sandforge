@@ -88,9 +88,19 @@ const FORGE_REFUSAL_CODES: readonly string[] = [
   'FORGE_RUNNING',
   'DUPLICATE',
   'RETRY_UNAVAILABLE',
-  'RESUME_UNAVAILABLE',
+  'RESUME_REMOVED',
+  'RETRIED_SINCE',
+  'RESUME_ENDED',
+  'RETRY_TARGET_CHANGED',
   'RESUME_TARGET_CHANGED',
+  'RETRY_SOURCE_CHANGED',
+  'RESUME_SOURCE_CHANGED',
+  'RETRY_OTHER_ORG',
+  'RETRY_TARGET_UNREAD',
+  'RETRY_ROOTS_GONE',
+  'RESUME_UNAVAILABLE',
   'RESUME_CHANGED',
+  'RESUME_PAGE_CHANGED',
   'RESUME_TARGET_UNREAD',
   'JOURNAL_UNAVAILABLE',
   'RUN_FILE_UNWRITTEN',
@@ -99,6 +109,9 @@ const FORGE_REFUSAL_CODES: readonly string[] = [
   'VERIFY_RUNNING',
   'JOURNAL_GONE',
   'NOT_RECORDED',
+  'VERIFY_JOURNAL_GONE',
+  'VERIFY_NOT_RECORDED',
+  'VERIFY_NOT_IN_HISTORY',
   'IN_FLIGHT_UNREAD',
   'JOB_UNDERWAY',
   'CALL_UNDERWAY',
@@ -111,6 +124,7 @@ const FORGE_REFUSAL_CODES: readonly string[] = [
   'WHOLE_ORG_REHEARSAL',
   'GRAPH_WITHOUT_EDGES',
   'NOTHING_TO_CLONE',
+  'NOTHING_HELD_TO_CLONE',
   'ABORTED_BEFORE_START',
 ];
 
@@ -129,9 +143,12 @@ for (const module of [undefined, 'forge', 'seed'] as const) {
   }
 }
 for (const code of FORGE_REFUSAL_CODES) {
-  const hint = translateError('Nothing was written.', { code, module: 'forge' });
-  if (!hint) throw new Error(`no hint for ${code}`);
-  hints.push(hint);
+  // As a run is refused, then as what goes on from one is, over its results.
+  for (const goingOn of [false, true]) {
+    const hint = translateError('Nothing was written.', { code, module: 'forge', goingOn });
+    if (!hint) throw new Error(`no hint for ${code}`);
+    hints.push(hint);
+  }
 }
 
 const keys = [
@@ -156,9 +173,9 @@ describe('the error catalogue’s keys', () => {
 
   it('samples every key the catalogue writes', () => {
     const written = new Set(
-      [...catalogueSource().matchAll(/'(errors\.[\w.]+\.(?:explanation|action))'/g)].map(
-        (m) => m[1],
-      ),
+      [
+        ...catalogueSource().matchAll(/'(errors\.[\w.]+\.(?:explanation|action|goingOnAction))'/g),
+      ].map((m) => m[1]),
     );
     // Positive control: the walk reads the catalogue.
     expect(written.size).toBeGreaterThan(100);
@@ -426,10 +443,34 @@ describe('what the hints say, in English', () => {
   });
 
   it('tells an org removed from SandForge apart from one refreshed since', () => {
-    expect(errors.resumeTargetChanged.action).toContain(`the ${en.nav.orgs} page`);
-    expect(errors.resumeTargetChanged.action).toContain('add the same org again');
-    expect(errors.resumeTargetChanged.action).toContain('Refreshed or replaced');
+    // One code said both, with the two ways out to choose from.
+    expect(errors.resumeTargetChanged.explanation).toContain('refreshed or replaced since');
+    expect(errors.resumeTargetChanged.action).not.toContain(en.nav.orgs);
     expect(errors.runOrgUnregistered.action).toContain('Add the same org again');
+  });
+
+  /*
+   * A retry refused was told to clone again, which writes a second time what
+   * the run wrote: each sends to where the run is gone on with, or has its
+   * records deleted first.
+   */
+  it('never sends a retry or a resume to a clone over the records that are still there', () => {
+    for (const refusal of [errors.retryRootsGone, errors.resumeSourceChanged]) {
+      expect(refusal.action).toContain('delete the records this run created');
+    }
+    for (const action of [errors.journalGone.goingOnAction, errors.runNotInHistory.goingOnAction]) {
+      expect(action).toContain('a second time');
+    }
+    expect(errors.resumeUnavailable.action).toContain(en.forge.history.retry);
+    expect(errors.resumeUnavailable.action).toContain(en.forge.history.retryRest);
+    for (const said of [errors.guardBlocked, errors.guardDeclined, errors.abortedBeforeStart]) {
+      expect(said.goingOnAction).toContain('from these results');
+      expect(said.goingOnAction).not.toContain('Review');
+    }
+  });
+
+  it('tells who verifies a run whose ids are gone nothing of emptying the org', () => {
+    expect(errors.verifyImpossible.action).not.toMatch(/Checkpoints|Emptying/);
   });
 
   it('names the checkpoint and the emptying that take back a run whose ids are gone', () => {

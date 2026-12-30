@@ -413,7 +413,9 @@ describe('forge:verify:request', () => {
 
   it('refuses a run that is no longer in the history', async () => {
     await handler.handle(request({ forgeId: 'forge-gone' }));
-    expect(refusedWith('RUN_NOT_IN_HISTORY')).toBe('This run is no longer in the Forge history.');
+    expect(refusedWith('VERIFY_NOT_IN_HISTORY')).toBe(
+      'This run is no longer in the Forge history.',
+    );
   });
 
   it('refuses a simulation, which wrote nothing', async () => {
@@ -425,7 +427,7 @@ describe('forge:verify:request', () => {
   it('refuses a run recorded before runs kept what they created', async () => {
     data.set('forge:history', [pastRun({ idRemapCreated: undefined })]);
     await handler.handle(request({ forgeId: 'forge-run' }));
-    expect(refusedWith('NOT_RECORDED')).toContain(
+    expect(refusedWith('VERIFY_NOT_RECORDED')).toContain(
       'its records cannot be verified. A checkpoint taken before the run rewinds the org',
     );
   });

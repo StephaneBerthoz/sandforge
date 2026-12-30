@@ -5,7 +5,11 @@
  * before it still held every record.
  */
 import type { ForgeExecutionResult, ForgeRemovalPlan } from '../types/forge.types.js';
-import { forgeRemovalPlanCountsLeft, forgeRunCountsLeft } from './forge-run-records.js';
+import {
+  forgeRemovalPlanCountsLeft,
+  forgeRunCountsLeft,
+  removalTookAll,
+} from './forge-run-records.js';
 import { runsInItsLine, type RunInLine } from './runs-in-its-line.js';
 
 /** A part of a run, and how many of its records a removal would still take. */
@@ -43,4 +47,57 @@ export function forgeOtherPartsLeft(
     const records = left.reduce((sum, object) => sum + object.count, 0);
     return records > 0 ? [{ forgeId: other.forgeId, records }] : [];
   });
+}
+
+/**
+ * The runs `run` was built on, as the history keeps them: itself, the run it
+ * retried or resumed, and so on back. Ends on `undefined` when the history no
+ * longer holds the run the last one names.
+ */
+export function forgeLineOfRuns<Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf'>>(
+  run: Run | undefined,
+  history: readonly Run[],
+): Array<Run | undefined> {
+  const line: Array<Run | undefined> = [];
+  const seen = new Set<string>();
+  let at = run;
+  while (at && !seen.has(at.forgeId)) {
+    seen.add(at.forgeId);
+    line.push(at);
+    const { retryOf }: Pick<Run, 'retryOf'> = at;
+    if (retryOf === undefined) break;
+    at = history.find((entry) => entry.forgeId === retryOf);
+    if (!at) line.push(undefined);
+  }
+  return line;
+}
+
+/**
+ * The entry of `history` in the line of runs `entry` was built on whose
+ * records a removal took, or undefined when none was removed.
+ */
+export function forgeRemovedInItsLine<
+  Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf' | 'undo'>,
+>(entry: Run, history: readonly Run[]): Run | undefined {
+  return forgeLineOfRuns(entry, history).find((run) => run?.undo !== undefined);
+}
+
+/**
+ * The run of `history` that went on from `run` last, a retry of it or the part
+ * that took it up, or one built on those: what is left of the clone is that
+ * one's to write. Run again from `run`, the records it wrote since go in a
+ * second time. Undefined when none did, or when the records of each that did
+ * were deleted since.
+ */
+export function forgeWentOnSince<
+  Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf' | 'timestamp' | 'undo'>,
+>(run: Pick<Run, 'forgeId'>, history: readonly Run[]): Run | undefined {
+  return history
+    .filter(
+      (entry) =>
+        entry.forgeId !== run.forgeId &&
+        !removalTookAll(entry.undo) &&
+        forgeLineOfRuns(entry, history).some((part) => part?.retryOf === run.forgeId),
+    )
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
 }

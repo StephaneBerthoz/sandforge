@@ -1214,7 +1214,7 @@ describe('useForgeStore', () => {
       getState().setConfig(createMockConfig({ anonymizePII: true }));
       const contact = createMockNode({ objectApiName: 'Contact', piiFields: ['Email'] });
       runOnScreen();
-      getState().takeRunUp(createMockResult({ graph: createMockGraph([contact]) }));
+      getState().setGraph(createMockGraph([contact]));
 
       answer(
         'wv-run-1',
@@ -1819,13 +1819,13 @@ describe('useForgeStore', () => {
       runOnScreen();
       post('forge:execute:error', 'wv-run-1', {
         message: 'The run run-1 still writes this journal: started from the command line to TGT.',
-        code: 'RESUME_UNAVAILABLE',
+        code: 'RUN_WRITING',
         writing: { by: 'thisWindow' },
       });
       expect(getState().runError).toEqual({
         message:
           'A run of this window still writes, taking this one up where it stopped: try again once it has ended, or stop it on the Forge page.',
-        code: 'RESUME_UNAVAILABLE',
+        code: 'RUN_WRITING',
         stoppedRun: null,
       });
     });
@@ -1834,7 +1834,7 @@ describe('useForgeStore', () => {
       runOnScreen();
       post('forge:execute:error', 'wv-run-1', {
         message: '2 Contact row(s) went in a call … Retry the run from …',
-        code: 'RETRY_UNAVAILABLE',
+        code: 'RETRY_TOO_SOON',
         callsRunning: [
           {
             objectApiName: 'Contact',
@@ -1943,38 +1943,26 @@ describe('useForgeStore', () => {
       ]);
     });
 
-    it('reads the personal fields again on the Review of a run taken up from one that did not say which it left', () => {
-      // Its question declined, the run went back to Review with the graph of
-      // the run it took up, which selected none: Execute then copied them all.
-      const spoiled = createMockResult({
-        config: createMockConfig({ anonymizePII: true }),
-        graph: createMockGraph([
-          createMockNode({ objectApiName: 'Contact', piiFields: ['Email'], anonymizeFields: [] }),
-        ]),
+    it('does not leave a retry for Review, where the clone would write again what it goes on from wrote', () => {
+      runOnScreen();
+      const { graph, statusesBeyondGraph, runError, stoppedAt, logs, runClock } = getState();
+      const config = createMockConfig();
+      getState().markRetry({
+        how: 'retry',
+        config,
+        graph,
+        statusesBeyondGraph,
+        runError,
+        stoppedAt,
+        logs,
+        runClock,
       });
-      const back = (run: ForgeExecutionResult): void => {
-        getState().setConfig(createMockConfig({ anonymizePII: true }));
-        getState().takeRunUp(run);
-        getState().setPhase('execution');
-        getState().setExecutionRequestId('wv-run-1');
-        stopped('Declined');
-        getState().reviewAgain();
-      };
+      stopped('INVALID_SESSION_ID');
 
-      back(spoiled);
+      getState().reviewAgain();
 
-      expect(getState()).toMatchObject({
-        phase: 'review',
-        personalFieldsRead: { reading: true, notRead: [] },
-        // Its plan, asked for again, brings them.
-        planAsked: null,
-        graph: { nodes: [{ fieldCount: 0, piiFields: [], anonymizeFields: [] }] },
-      });
-
-      // One that says so: Review shows what its person chose.
-      back({ ...spoiled, graph: { ...spoiled.graph, leftAsChosen: true } });
-      expect(getState().personalFieldsRead).toBeNull();
-      expect(getState().graph?.nodes[0]).toMatchObject({ piiFields: ['Email'], fieldCount: 20 });
+      expect(getState().phase).toBe('execution');
+      expect(getState().retrying).not.toBeNull();
     });
 
     it('leaves a run under way on its screen', () => {

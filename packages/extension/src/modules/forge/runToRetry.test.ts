@@ -5,6 +5,7 @@ import {
   rowsPerhapsWritten,
   runToRetry,
   withoutRowsSettled,
+  type LostCallsLookedFor,
   type RetrySources,
 } from './runToRetry.js';
 
@@ -56,16 +57,62 @@ describe('what a retry is built on', () => {
     expect(base).toEqual({ written: { a: 'A', b: 'B' }, left: { lookupsFilledIn: false } });
   });
 
-  it('is refused with what the search of the lost calls refused it with', async () => {
-    const refused = { refused: 'DEV could not be read' };
-    expect(
-      await runToRetry('last', 'tgt', sources([run()], { lookForLostCalls: async () => refused })),
-    ).toEqual(refused);
-  });
+  it.each([
+    ['a target that did not answer', {}, 'RETRY_TARGET_UNREAD'],
+    [
+      'a call the target may still run',
+      {
+        callsRunning: [{ objectApiName: 'Contact', rows: 1, until: '2026-01-02T00:10:00.000Z' }],
+      },
+      'RETRY_TOO_SOON',
+    ],
+    [
+      'a run that still writes',
+      {
+        writing: {
+          by: 'commandLine',
+          since: '2026-01-02T00:00:00.000Z',
+          pid: 4242,
+          host: 'elsewhere',
+        },
+      },
+      'RUN_WRITING',
+    ],
+    ['a disk that refused the result', { code: 'JOURNAL_UNAVAILABLE' }, 'JOURNAL_UNAVAILABLE'],
+  ] as Array<[string, Record<string, unknown>, string]>)(
+    'is refused for %s with what names it, under its own code',
+    async (_why, names, code) => {
+      const refused = { refused: 'DEV could not be read', ...names };
+      const lookForLostCalls = async (): Promise<LostCallsLookedFor> => refused;
+      expect(await runToRetry('last', 'tgt', sources([run()], { lookForLostCalls }))).toEqual({
+        ...refused,
+        code,
+      });
+    },
+  );
 
   it.each([
-    ['another org', { targetOrgId: 'other' }, 'wrote to another org'],
-    ['no ids', { idRemapTable: undefined }, 'kept no record of what it wrote'],
+    ['another org', { targetOrgId: 'other' }, 'RETRY_OTHER_ORG', 'wrote to another org'],
+    [
+      'no ids',
+      { idRemapTable: undefined },
+      'NOT_RECORDED',
+      'run again, the clone writes its records a second time',
+    ],
+    [
+      'its records deleted',
+      {
+        undo: {
+          removedAt: '2026-01-03T00:00:00.000Z',
+          deleted: 1,
+          alreadyGone: 0,
+          kept: 0,
+          refused: 0,
+        },
+      },
+      'RETRY_UNAVAILABLE',
+      'were deleted on 2026-01-03T00:00:00.000Z',
+    ],
     [
       'roots kept nowhere',
       {
@@ -83,15 +130,74 @@ describe('what a retry is built on', () => {
           readAt: '2026-01-02T00:00:00.000Z',
         },
       },
+      'RETRY_ROOTS_GONE',
       'its query chose',
     ],
-  ] as Array<[string, Partial<ForgeExecutionResult>, string]>)(
+  ] as Array<[string, Partial<ForgeExecutionResult>, string, string]>)(
     'is refused for a run with %s',
-    async (_why, over, words) => {
+    async (_why, over, code, words) => {
       const base = await runToRetry('last', 'tgt', sources([run(over)]));
-      expect('refused' in base && base.refused).toContain(words);
+      expect(base).toEqual({ code, refused: expect.stringContaining(words) });
     },
   );
+
+  it('is refused for a run the history dropped, and one whose ids went with its journal', async () => {
+    expect(await runToRetry('last', 'tgt', sources([]))).toMatchObject({
+      code: 'RUN_NOT_IN_HISTORY',
+    });
+    const withIdsOf = async () => ({ gone: 'its journal is gone' });
+    expect(await runToRetry('last', 'tgt', sources([run()], { withIdsOf }))).toEqual({
+      code: 'JOURNAL_GONE',
+      refused: 'its journal is gone',
+    });
+  });
+
+  it.each([
+    ['target', 'RETRY_TARGET_CHANGED', 'Run the clone again from Review'],
+    ['source', 'RETRY_SOURCE_CHANGED', 'Delete the records it created'],
+  ] as const)(
+    'is refused once its %s org is another, before the target is asked anything',
+    async (which, code, words) => {
+      const lookForLostCalls = vi.fn();
+      const base = await runToRetry(
+        'last',
+        'tgt',
+        sources([run()], { replacedSince: () => which, lookForLostCalls }),
+      );
+      expect(base).toEqual({ code, refused: expect.stringContaining(words) });
+      expect(lookForLostCalls).not.toHaveBeenCalled();
+    },
+  );
+
+  /*
+   * Its first retry wrote the rows it failed. Retried from the first run once
+   * more, as its line of the history offers, those rows went in twice.
+   */
+  it('is refused for a run retried since, and goes from the last one, or once that one was deleted', async () => {
+    const last = run({
+      forgeId: 'again',
+      retryOf: 'last',
+      timestamp: '2026-01-03T00:00:00.000Z',
+      idRemapTable: { a: 'A', b: 'B' },
+    });
+    expect(await runToRetry('last', 'tgt', sources([last, run()]))).toEqual({
+      code: 'RETRIED_SINCE',
+      refused: expect.stringContaining('2026-01-03T00:00:00.000Z'),
+    });
+    expect(await runToRetry('again', 'tgt', sources([last, run()]))).toMatchObject({
+      written: { a: 'A', b: 'B' },
+    });
+    const undo = {
+      removedAt: '2026-01-04T00:00:00.000Z',
+      deleted: 1,
+      alreadyGone: 0,
+      kept: 0,
+      refused: 0,
+    };
+    expect(await runToRetry('last', 'tgt', sources([{ ...last, undo }, run()]))).toMatchObject({
+      written: { a: 'A' },
+    });
+  });
 });
 
 describe('the rows a retry may write twice', () => {

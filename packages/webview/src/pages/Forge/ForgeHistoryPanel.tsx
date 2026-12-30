@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eraser, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Eraser, Play, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import {
   backAfterRemoval,
   forgeOtherPartsLeft,
@@ -11,17 +11,14 @@ import {
   saysRunFileStop,
 } from '@sandforge/shared';
 import type {
-  ForgeConfig,
   ForgeRemovalPlan,
-  ForgeResumeRunRequest,
   ForgeUndoResult,
   RewoundMark as RewoundMarkOf,
   RewoundRun,
 } from '@sandforge/shared';
-import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { cn } from '../../theme';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
-import { useForgeStore, type ForgeExecutionResult } from '../../stores/useForgeStore';
+import type { ForgeExecutionResult } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -50,6 +47,8 @@ import { removalErrorShown, unreadJobLeftWords } from './removalRefusalWords';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
 import { rootsChosenWords } from './sampleRootsWords';
+import { resumeFromHistory, retryFromHistory } from './goingOn';
+import { retryOffered, stoppedPartWay } from './runLeft';
 
 /** Map a run's outcome to its i18n key. */
 const STATUS_KEYS: Record<ForgeExecutionResult['status'], string> = {
@@ -164,8 +163,12 @@ export interface ForgeHistoryPanelProps {
  * extension runs it again as its journal says it was set up — a run of whole
  * tables reading each object after the last record it wrote, a run from a
  * record reading its records again and linking to those it wrote — and the
- * execution screen follows it. A run whose ids were kept in a journal that is
- * gone says so, and offers no removal.
+ * execution screen follows it. Any other that left something to write, by a
+ * stop or a refusal, offers its retry as its results do (`retryOffered`): the
+ * last of a clone's runs alone, between its two orgs, with what it was asked
+ * beside its config. Either refused comes back to the run's results, which say
+ * why. A run whose ids were kept in a journal that is gone says so, and offers
+ * neither a retry nor a removal.
  */
 export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
   entries,
@@ -257,25 +260,6 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
       </p>
     ) : null;
   }
-
-  /** Take a run up where it stopped, on the execution screen, as it was set up. */
-  const resume = (entry: ForgeExecutionResult): void => {
-    if (!entry.config || !entry.sourceOrgId || !entry.targetOrgId) return;
-    const forge = useForgeStore.getState();
-    const config: ForgeConfig = {
-      ...entry.config,
-      sourceOrgId: entry.sourceOrgId,
-      targetOrgId: entry.targetOrgId,
-    };
-    forge.setConfig(config);
-    forge.takeRunUp(entry);
-    forge.resetNodeStatuses();
-    const requestId = sendBridgeMessage<ForgeResumeRunRequest['payload']>('forge:resume-run', {
-      forgeId: entry.forgeId,
-    });
-    forge.setExecutionRequestId(requestId);
-    forge.setPhase('execution');
-  };
 
   const confirmRemoval = (): void => {
     if (!confirming) return;
@@ -528,6 +512,14 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
         const modeKey = config ? inputModeKeyOf(config.inputMode) : undefined;
         const depthKey = config ? depthKeyOf(config.depth) : undefined;
         const removalBlock = removalOf(entry);
+        // Rewound since, what it wrote is not in the org to go on from; the
+        // rewind undone, it is again.
+        const rewound = marked(entry);
+        const takenBack = rewound !== undefined && rewound.undoneAt === undefined;
+        /** What is left of it can be written from here: between its two orgs, while both are registered. */
+        const retry = !takenBack && retryOffered(entry, entries);
+        const orgsHere = Boolean(orgLabel(entry.sourceOrgId) && orgLabel(entry.targetOrgId));
+        const retryHintId = `forge-history-retry-hint-${entry.forgeId}`;
 
         return (
           <div
@@ -621,11 +613,11 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                 )}
               </div>
 
-              {entry.resumable && entry.config && (
+              {entry.resumable && entry.config && !takenBack && (
                 <button
                   type="button"
                   data-testid={`forge-history-resume-${entry.forgeId}`}
-                  onClick={() => resume(entry)}
+                  onClick={() => resumeFromHistory(entry)}
                   title={t('forge.history.resumeHint')}
                   className={cn(
                     'shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium',
@@ -635,6 +627,26 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                 >
                   <Play size={11} />
                   {t('forge.history.resume')}
+                </button>
+              )}
+              {/* A partial run's results offer its retry, and go with the page:
+                  closed or reloaded, nothing offered it again, and the clone
+                  run a second time wrote it all twice. */}
+              {retry && orgsHere && (
+                <button
+                  type="button"
+                  data-testid={`forge-history-retry-${entry.forgeId}`}
+                  onClick={() => retryFromHistory(entry)}
+                  title={t('forge.history.retryHint')}
+                  aria-describedby={entry.choices ? undefined : retryHintId}
+                  className={cn(
+                    'shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium',
+                    'border border-forge/30 bg-forge/5 text-hue-forge',
+                    'hover:bg-forge/10 hover:border-forge/50 transition-colors',
+                  )}
+                >
+                  <RefreshCw size={11} />
+                  {t(stoppedPartWay(entry) ? 'forge.history.retryRest' : 'forge.history.retry')}
                 </button>
               )}
               <button
@@ -658,6 +670,16 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                 {t('forge.history.reuse')}
               </button>
             </div>
+            {/* What the retry above goes without, or why there is none. */}
+            {retry && (!orgsHere || !entry.choices) && (
+              <p
+                id={retryHintId}
+                data-testid={retryHintId}
+                className="text-[10px] text-text-secondary"
+              >
+                {t(orgsHere ? 'forge.history.retryAsDefault' : 'forge.history.retryOrgGone')}
+              </p>
+            )}
             {rewoundOf(entry)}
             <ForgeHistoryMasking entry={entry} />
             {removalBlock}

@@ -310,6 +310,7 @@ vi.mock('../../stores/useForgeStore', () => {
         setPhase: mockSetPhase,
         setGraph: mockSetGraph,
         logs: mockLogs,
+        config: mockConfig,
         anonymizationRules: RUN_RULES,
         fileCopy: mockFileCopy,
         muteAutomation: mockMuteAutomation,
@@ -676,13 +677,14 @@ describe('ForgeResults', () => {
         status: 'failure' as const,
         createdCount: 0,
         readByObject: [],
+        failedReads: ['Account', 'Contact'],
       });
       render(<ForgeResults />);
 
       const rate = kpiCard('Success Rate');
       expect(within(rate).getByTestId('kpi-value').textContent).toBe('0%');
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
-        'Nothing was written to the target org.',
+        'Nothing was written to the target org. Could not be read, so not cloned: Account, Contact.',
       );
     });
 
@@ -1863,7 +1865,13 @@ describe('ForgeResults', () => {
       // The statuses before they went back to idle: what failed, for a retry
       // stopped at its gate to come back to.
       expect(mockMarkRetry).toHaveBeenCalledWith(
-        expect.objectContaining({ graph: shown, statusesBeyondGraph: {}, runError: null }),
+        expect.objectContaining({
+          how: 'retry',
+          config: RUN_CONFIG,
+          graph: shown,
+          statusesBeyondGraph: {},
+          runError: null,
+        }),
       );
       expect(mockMarkRetry.mock.invocationCallOrder[0]).toBeGreaterThan(
         mockSetExecutionRequestId.mock.invocationCallOrder[0],

@@ -753,7 +753,8 @@ describe('forge:execute of the whole org', () => {
 
       await execute();
 
-      const refused = expectRefused('JOURNAL_UNAVAILABLE');
+      // No folder and no disk to name: the window is what to load again.
+      const refused = expectRefused('NOT_INITIALIZED');
       expect(String(refused.message)).toContain('keeps its journal on disk');
       expect(handed).toEqual([]);
     });

@@ -7053,6 +7053,11 @@
       "reuse": "Reuse configuration",
       "resume": "Resume",
       "resumeHint": "Take this run up where it stopped: nothing it wrote is written again",
+      "retry": "Run the failures again",
+      "retryRest": "Write the rest",
+      "retryHint": "Runs this clone again into the same org: what it did not write is written, linked to what it did write, which is not written a second time",
+      "retryAsDefault": "Recorded before runs kept the choices made beside their configuration: run again from here, it copies no file, mutes no automation and replaces personal data by the default methods.",
+      "retryOrgGone": "The org this run read, or the one it wrote to, is no longer registered: add it again on the Organizations page to run what is left of it.",
       "reuseHint": "Refills the form with this run's settings. Orgs are not restored — pick them, then start discovery.",
       "noConfig": "Recorded before run configurations were kept — nothing to refill.",
       "loadError": "Run history could not be loaded.",
@@ -7421,6 +7426,14 @@
     "retrySkippedHint": "Retry skipped objects runs the clone again once what skipped them is fixed: the objects this run skipped whole are written, linked to what it did write, which is not written a second time.",
     "retryWithParents": "Fetch the missing parents and retry",
     "retryWithParentsHint": "Fetch the missing parents and retry runs the clone again with Auto-fetch parents on: the parents the clone does not read on its own are copied too, then what this run could not write is written, linked to what it did write. It fixes a required field left empty when that field is a lookup.",
+    "wentOn": {
+      "retryNotStarted": "The retry did not start.",
+      "resumeNotStarted": "The run was not taken up.",
+      "retryStopped": "The retry stopped before its end, and reported no record created.",
+      "resumeStopped": "The run was taken up, and stopped before its end, with no record reported created.",
+      "cancelled": "You stopped it before it created a record.",
+      "resultsBelow": "Below are the results of the run it was to go on from."
+    },
     "wholeOrgAgain": "Clone the whole org again",
     "wholeOrgAgainHint": "This run cannot be retried: the history keeps a clone of the whole org without the relations between its objects, which a run is ordered by. Clone the whole org again opens ALL between the same orgs, and the org is discovered anew. What this run wrote stays in the target unless you delete it: Review says what the target already holds.",
     "saveIdMapCsv": "Save Id map (CSV)",
@@ -12796,7 +12809,7 @@
     },
     "personAccountNotWritten": {
       "explanation": "This contact's person account is not in the target org, and Salesforce writes a person account's contact with its account.",
-      "action": "Include the person accounts in the run, or fix what refused them, then run again."
+      "action": "Include the person accounts in the run, or fix what refused them, then run again. Where the message says to delete what this run created first, do: run again without that, a clone writes it a second time."
     },
     "personContactNotLookedUp": {
       "explanation": "The contact Salesforce wrote with its person account could not be looked up in the target org, so the records that point to it were held back.",
@@ -12955,11 +12968,13 @@
     },
     "guardBlocked": {
       "explanation": "Production Guard refused this run before it read anything, for the reason the message gives. Nothing was written.",
-      "action": "Check that the target is the org you meant to write to, then run again from Review."
+      "action": "Check that the target is the org you meant to write to, then run again from Review.",
+      "goingOnAction": "Check that this run wrote to the org you meant: the message says what the guard refused. Once that is settled, go on from these results again."
     },
     "guardDeclined": {
       "explanation": "The run was cancelled at Production Guard's confirmation, before it read anything. Nothing was written.",
-      "action": "Go back to Review, run it again when you mean to write to this org, and confirm."
+      "action": "Go back to Review, run it again when you mean to write to this org, and confirm.",
+      "goingOnAction": "Go on from these results again when you mean to write to this org, and confirm."
     },
     "notInitialized": {
       "explanation": "A part of SandForge the run needs was not ready in this window: the Forge module, or Production Guard, without which nothing is written. Nothing was written.",
@@ -12974,20 +12989,44 @@
       "action": "Look at the first run's results before running it again: a minute after it wrote, the same run is taken again."
     },
     "retryUnavailable": {
-      "explanation": "The retry could not start: what the run it retries wrote is not known here — that run is no longer in the history, kept no record of what it wrote or wrote to another org, or its records were deleted. Nothing was written.",
-      "action": "Run the clone again from Review."
+      "explanation": "The records this run created, or those of a run it was built on, were deleted since: there is nothing left to go on from. Nothing was written.",
+      "action": "Run the clone again from Review. If History still offers to delete records of a run of this clone, delete them first: the clone would write them a second time."
+    },
+    "runWentOnSince": {
+      "explanation": "A later run already went on from this one, or this one went to its end: going on from it again would write records a second time. Nothing was written.",
+      "action": "Open History: what is left to write, if anything, is offered on the latest run of this clone."
+    },
+    "retryOtherOrg": {
+      "explanation": "The run to retry wrote to another org than the one chosen on this page. Nothing was written.",
+      "action": "Run its failures again from its line in History, which goes to the org it wrote to."
+    },
+    "retryTargetUnread": {
+      "explanation": "The target could not be read for the calls this run never had an answer of: retried without them, the records those calls wrote would be written a second time. Nothing was written.",
+      "action": "Reconnect the org on the Organizations page (Try Reconnect on its card) if its session expired, then retry the run: it looks for those calls first."
+    },
+    "retryRootsGone": {
+      "explanation": "This run cloned the records a query chose, and which ones is kept nowhere any more: retried, it would write the records the query chooses now, which may be others. Nothing was written.",
+      "action": "In History, delete the records this run created, then run the clone again: run again without that, it writes them a second time."
     },
     "resumeUnavailable": {
-      "explanation": "This run cannot be taken up where it stopped: it is being taken up, was taken up already or its run ended, it is no longer in the history, its journal is missing or does not say how it was set up, or its records were deleted. Nothing was written.",
-      "action": "Being taken up already: wait for that run to end. Otherwise, in History, delete the records this run created, then Reuse configuration and run the clone again: run again without the removal, the clone writes those records a second time."
+      "explanation": "This run cannot be taken up where it stopped: its journal is missing on this machine, or does not say how the run was set up. Nothing was written.",
+      "action": "In History, choose “Run the failures again” or “Write the rest” on this run: what it wrote is linked to, not written a second time. Where neither is offered, delete the records it created there, then “Reuse configuration” and run the clone again."
     },
     "resumeTargetChanged": {
-      "explanation": "The org this run wrote to is no longer the one it was — refreshed or replaced since — or is no longer registered in SandForge. Nothing was written.",
-      "action": "Removed from SandForge only: add the same org again on the Organizations page, then resume — the run checks it is the org it wrote to. Refreshed or replaced, it holds none of what the run wrote: run the clone again from Review into the org as it is now."
+      "explanation": "The org this run wrote to was refreshed or replaced since: it holds none of what the run wrote. Nothing was written.",
+      "action": "Run the clone again from Review into the org as it is now: nothing is written twice."
+    },
+    "resumeSourceChanged": {
+      "explanation": "The org this run read was refreshed or replaced since: what is left to write would come from another org than what it wrote. Nothing was written.",
+      "action": "In History, delete the records this run created, then run the clone again: run again without that, it writes them a second time."
     },
     "resumeChanged": {
-      "explanation": "This run would now be set up otherwise than the part it resumes: the clone on the page, or the sandforge.forge.maxRecordsPerObject setting, changed since it stopped, or the org it reads was refreshed or replaced since. Nothing was written.",
-      "action": "Put the setting back, or retry the run instead: a retry reads the clone again and links what this run wrote. With the org it reads refreshed or replaced, delete the records this run created, in History, then run the clone again."
+      "explanation": "The sandforge.forge.maxRecordsPerObject setting is not what it was when this run stopped: taken up now, the run would read otherwise than it began. Nothing was written.",
+      "action": "Put the setting back, then resume the run. Or retry it instead: a retry reads the clone again and links to what this run wrote."
+    },
+    "resumePageChanged": {
+      "explanation": "The clone on this page is set up otherwise than the run to resume: its objects, its filters or its decisions changed since. Nothing was written.",
+      "action": "Resume it from its line in History, which takes it up as it was set up."
     },
     "resumeTargetUnread": {
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: taken up without them, the run would write those calls' records a second time. Nothing was written.",
@@ -13003,7 +13042,8 @@
     },
     "runNotInHistory": {
       "explanation": "This run is no longer in Forge's history, which keeps the latest runs: what it wrote is no longer known here. Nothing was read or written.",
-      "action": "Look under Older runs, in History: a run whose records can still be deleted is listed there. Otherwise a checkpoint taken before the run returns the org to before it, deleting what was added since (Checkpoints → Rewind…), and DataOps → Emptying → Empty objects empties its objects, every record of them."
+      "action": "Look under Older runs, in History: a run whose records can still be deleted is listed there. Otherwise a checkpoint taken before the run returns the org to before it, deleting what was added since (Checkpoints → Rewind…), and DataOps → Emptying → Empty objects empties its objects, every record of them.",
+      "goingOnAction": "Delete the records it created first: in History, under Older runs, when it is listed there; otherwise with a checkpoint taken before it (Checkpoints → Rewind…). Then run the clone again from Review: run again without that, it writes them a second time."
     },
     "removalRunning": {
       "explanation": "A removal of this run is already under way, from this page or another: a second one would ask, and delete, twice. Nothing more was deleted.",
@@ -13015,7 +13055,11 @@
     },
     "journalGone": {
       "explanation": "The ids of this run's records were kept in its journal on this machine, which is gone: nothing here tells them from the org's other records any more. Nothing was read or written.",
-      "action": "A checkpoint taken before the run returns the org to before it, deleting what was added since: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone."
+      "action": "A checkpoint taken before the run returns the org to before it, deleting what was added since: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
+      "goingOnAction": "Take what this run wrote back first, then run the clone again from Review: run again without that, it writes those records a second time. A checkpoint taken before the run returns the org to before it (Checkpoints → Rewind…). Without one, DataOps → Emptying → Empty objects empties the objects it wrote, every record of them."
+    },
+    "verifyImpossible": {
+      "action": "No verification of this run can be made any more. Open some of its records in the target org to check them yourself: the target's list views, sorted by creation date, show what was created at the time of the run."
     },
     "notRecorded": {
       "explanation": "This run was recorded before Forge kept what a run created, and where: its records cannot be told from the org's others. Nothing was read or written."
@@ -13057,7 +13101,8 @@
     },
     "ownerMapInactive": {
       "explanation": "Owners given in Review → Controls give records to a user the target org holds inactive, named in the message. The target refuses a record owned by an inactive user, unless the user the clone writes as has the Update Records with Inactive Owners permission, and the clone does not give it to the user it writes as instead of the one you chose. Nothing was read or written.",
-      "action": "In Review → Controls, give those records to an active user under Owners given to the target's users, reactivate the user in the target org, or give the user the clone writes as the Update Records with Inactive Owners permission there, then run again."
+      "action": "In Review → Controls, give those records to an active user under Owners given to the target's users, reactivate the user in the target org, or give the user the clone writes as the Update Records with Inactive Owners permission there, then run again.",
+      "goingOnAction": "Reactivate the user in the target org, or give the user the clone writes as the Update Records with Inactive Owners permission there, then go on from these results again."
     },
     "ownerMapUnknown": {
       "explanation": "Owners given in Review → Controls give records to a user the target org does not hold, named in the message: a template made for another org, or an id mistyped. The target refuses a record owned by a user it does not hold, and the clone does not give it to the user it writes as instead of the one you chose. Nothing was read or written.",
@@ -13065,7 +13110,8 @@
     },
     "abortedBeforeStart": {
       "explanation": "You stopped the run before it started. Nothing was written.",
-      "action": "Run it again from Review when you are ready."
+      "action": "Run it again from Review when you are ready.",
+      "goingOnAction": "Go on from these results again when you are ready."
     },
     "syncStorageExceeded": {
       "explanation": "The sync was refused before it wrote anything: its records take more data storage than the target org has left.",
@@ -13159,6 +13205,10 @@
     "nothingToClone": {
       "explanation": "Every object of the source org that holds records is left out of this clone of the whole org, so there is nothing to clone. Nothing was written.",
       "action": "Tick at least one object on Review, then execute the clone again."
+    },
+    "nothingHeldToClone": {
+      "explanation": "The source org holds no record the target org can take, as SandForge's user reads the two: there is nothing to clone. Nothing was written.",
+      "action": "Check that the source is the org you meant. If it holds records, Review lists the objects left out and why: an object the target does not have, or one your user may not read in the source or create in the target."
     },
     "cliLoginEnded": {
       "explanation": "The Salesforce CLI's login for this org has ended.",

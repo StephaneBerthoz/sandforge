@@ -1,7 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { useReducedMotion } from 'framer-motion';
 import { ShieldAlert, X } from 'lucide-react';
 import {
   FORGE_READ_CEILING_PER_OBJECT,
@@ -20,6 +19,7 @@ import { useForgeStore } from '../../stores/useForgeStore';
 import { uiLocale } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { useForgeRunGateStore } from './runGate';
+import { useNoticeRevealed } from './useNoticeRevealed';
 import { clonesWholeOrg } from './forgeRunConfig';
 import { startForgeRun } from './startForgeRun';
 import { mbOf } from './sampleWords';
@@ -329,8 +329,6 @@ export const ForgeRunGateNotice: React.FC<{
   const checkpointAsked = useForgeRunGateStore((s) => s.checkpointAsked);
   const checkpoint = useForgeRunGateStore((s) => s.checkpoint);
   const clear = useForgeRunGateStore((s) => s.clear);
-  const revealed = useForgeRunGateStore((s) => s.revealed);
-  const markRevealed = useForgeRunGateStore((s) => s.markRevealed);
   const sampleOffer = useForgeRunGateStore((s) => s.sampleOffer);
   const said = useRefusalText(useForgeRunGateStore((s) => s.said));
   const targetOrgId = useForgeStore((s) => s.config?.targetOrgId);
@@ -341,32 +339,7 @@ export const ForgeRunGateNotice: React.FC<{
   // retry stopped on are another run's.
   const onReview = useForgeStore((s) => s.phase === 'review');
   const setSample = useForgeStore((s) => s.setSample);
-  const noticeRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion();
-
-  /*
-   * A frame later rather than in the effect: the page hands the phase drawn
-   * the focus in its own effect (`useFocusOnChange`), and a parent's effect
-   * runs after its children's. Review drawn in the commit that changes the
-   * phase would see the focus taken back; the transition between phases
-   * draws it a commit later, which the frame does not count on. Marked
-   * revealed within the frame, so a mount StrictMode undoes at once, its
-   * frame cancelled, marks nothing.
-   */
-  useEffect(() => {
-    if (!stop || revealed) return undefined;
-    const id = requestAnimationFrame(() => {
-      const el = noticeRef.current;
-      if (!el) return;
-      el.scrollIntoView?.({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
-      const focused = document.activeElement;
-      if (focused === null || focused === document.body || focused.contains(el)) {
-        el.focus({ preventScroll: true });
-      }
-      markRevealed();
-    });
-    return () => cancelAnimationFrame(id);
-  }, [stop, revealed, reduceMotion, markRevealed]);
+  const noticeRef = useNoticeRevealed(stop);
 
   if (!stop) return null;
   const cancelled = CANCELLED.has(stop.code);

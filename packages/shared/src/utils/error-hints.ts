@@ -1273,6 +1273,42 @@ const FORGE_MESSAGES: ReadonlyArray<{
   },
 ];
 
+/** One of {@link FORGE_REFUSALS}. */
+interface ForgeRefusal {
+  keys: HintKeys;
+  /**
+   * The next step of a retry or a resume, where the run's own is on Review:
+   * run again from there, the clone writes a second time what the run it went
+   * on from had written.
+   */
+  goingOnAction?: string;
+  severity: ErrorHintSeverity;
+}
+
+/** What two refusals say alike, one of a retry and one of a resume. */
+const RECORDS_DELETED_SINCE: HintKeys = [
+  'errors.retryUnavailable.explanation',
+  'errors.retryUnavailable.action',
+];
+const WENT_ON_SINCE: HintKeys = [
+  'errors.runWentOnSince.explanation',
+  'errors.runWentOnSince.action',
+];
+const TARGET_REPLACED: HintKeys = [
+  'errors.resumeTargetChanged.explanation',
+  'errors.resumeTargetChanged.action',
+];
+const SOURCE_REPLACED: HintKeys = [
+  'errors.resumeSourceChanged.explanation',
+  'errors.resumeSourceChanged.action',
+];
+
+/**
+ * The refusals whose own message says all there is to say: the call or the
+ * run they wait for, and from when to ask again. No hint goes under it.
+ */
+const FORGE_WAITS: ReadonlySet<string> = new Set(['RETRY_TOO_SOON', 'RUN_WRITING']);
+
 /**
  * Forge's refusals of a run before it wrote anything, by the code the
  * extension sends beside the message. Their messages are English sentences
@@ -1284,13 +1320,15 @@ const FORGE_MESSAGES: ReadonlyArray<{
  * The run gate's own codes are not here: an error that carries one takes
  * Forge back to Review, whose notice says each by its code.
  */
-const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorHintSeverity }>> = {
+const FORGE_REFUSALS: Readonly<Record<string, ForgeRefusal>> = {
   GUARD_BLOCKED: {
     keys: ['errors.guardBlocked.explanation', 'errors.guardBlocked.action'],
+    goingOnAction: 'errors.guardBlocked.goingOnAction',
     severity: 'error',
   },
   GUARD_DECLINED: {
     keys: ['errors.guardDeclined.explanation', 'errors.guardDeclined.action'],
+    goingOnAction: 'errors.guardDeclined.goingOnAction',
     severity: 'info',
   },
   NOT_INITIALIZED: {
@@ -1305,21 +1343,49 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     keys: ['errors.duplicateRun.explanation', 'errors.duplicateRun.action'],
     severity: 'warning',
   },
-  RETRY_UNAVAILABLE: {
-    keys: ['errors.retryUnavailable.explanation', 'errors.retryUnavailable.action'],
+  // A retry or a resume that wrote nothing, by what lifts it. One code said
+  // them all: a retry asked ten minutes too soon was told that what the run
+  // wrote was not known and to clone again, which wrote it a second time.
+  // Its records deleted since, there is nothing to go on from.
+  RETRY_UNAVAILABLE: { keys: RECORDS_DELETED_SINCE, severity: 'warning' },
+  RESUME_REMOVED: { keys: RECORDS_DELETED_SINCE, severity: 'warning' },
+  // Gone on with since by a later run, or at its end: that one is to go on from.
+  RETRIED_SINCE: { keys: WENT_ON_SINCE, severity: 'info' },
+  RESUME_ENDED: { keys: WENT_ON_SINCE, severity: 'info' },
+  // An org of it refreshed or replaced since: the one it wrote to holds
+  // nothing of it, and the one it read is not the one the rest is in.
+  RETRY_TARGET_CHANGED: { keys: TARGET_REPLACED, severity: 'warning' },
+  RESUME_TARGET_CHANGED: { keys: TARGET_REPLACED, severity: 'warning' },
+  RETRY_SOURCE_CHANGED: { keys: SOURCE_REPLACED, severity: 'warning' },
+  RESUME_SOURCE_CHANGED: { keys: SOURCE_REPLACED, severity: 'warning' },
+  RETRY_OTHER_ORG: {
+    keys: ['errors.retryOtherOrg.explanation', 'errors.retryOtherOrg.action'],
     severity: 'warning',
   },
-  // A run that could not be taken up where it stopped: nothing was written.
+  // The target unread for the calls the run never had an answer of, whose
+  // rows would be written twice. A session that expired is the common cause.
+  RETRY_TARGET_UNREAD: {
+    keys: ['errors.retryTargetUnread.explanation', 'errors.retryTargetUnread.action'],
+    severity: 'warning',
+  },
+  // A clone from the records a query chose, which ones being kept nowhere.
+  RETRY_ROOTS_GONE: {
+    keys: ['errors.retryRootsGone.explanation', 'errors.retryRootsGone.action'],
+    severity: 'warning',
+  },
+  // No journal, or one that does not say how the run was set up: retried
+  // instead, which reads the clone again and links to what it wrote.
   RESUME_UNAVAILABLE: {
     keys: ['errors.resumeUnavailable.explanation', 'errors.resumeUnavailable.action'],
     severity: 'warning',
   },
-  RESUME_TARGET_CHANGED: {
-    keys: ['errors.resumeTargetChanged.explanation', 'errors.resumeTargetChanged.action'],
-    severity: 'warning',
-  },
+  // The read ceiling is a setting: put back, the run is taken up.
   RESUME_CHANGED: {
     keys: ['errors.resumeChanged.explanation', 'errors.resumeChanged.action'],
+    severity: 'warning',
+  },
+  RESUME_PAGE_CHANGED: {
+    keys: ['errors.resumePageChanged.explanation', 'errors.resumePageChanged.action'],
     severity: 'warning',
   },
   // A resume stopped before it wrote, the target unread for the insert calls
@@ -1347,6 +1413,7 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
   // find, with its id to check.
   RUN_NOT_IN_HISTORY: {
     keys: ['errors.runNotInHistory.explanation', 'errors.runNotInHistory.action'],
+    goingOnAction: 'errors.runNotInHistory.goingOnAction',
     severity: 'warning',
   },
   // A removal or a verification of a run asked while one was under way.
@@ -1365,10 +1432,26 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
   // objects, whole.
   JOURNAL_GONE: {
     keys: ['errors.journalGone.explanation', 'errors.journalGone.action'],
+    goingOnAction: 'errors.journalGone.goingOnAction',
     severity: 'warning',
   },
   NOT_RECORDED: {
     keys: ['errors.notRecorded.explanation', 'errors.journalGone.action'],
+    goingOnAction: 'errors.journalGone.goingOnAction',
+    severity: 'warning',
+  },
+  // The same of a verification, which takes nothing back: under the codes
+  // above, someone checking a clone was told how to empty the org.
+  VERIFY_JOURNAL_GONE: {
+    keys: ['errors.journalGone.explanation', 'errors.verifyImpossible.action'],
+    severity: 'warning',
+  },
+  VERIFY_NOT_RECORDED: {
+    keys: ['errors.notRecorded.explanation', 'errors.verifyImpossible.action'],
+    severity: 'warning',
+  },
+  VERIFY_NOT_IN_HISTORY: {
+    keys: ['errors.runNotInHistory.explanation', 'errors.verifyImpossible.action'],
     severity: 'warning',
   },
   // A removal that could not look in the target for the calls the run had
@@ -1413,6 +1496,7 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
   // anything, the message naming the user.
   OWNER_MAP_INACTIVE: {
     keys: ['errors.ownerMapInactive.explanation', 'errors.ownerMapInactive.action'],
+    goingOnAction: 'errors.ownerMapInactive.goingOnAction',
     severity: 'warning',
   },
   // The same, to a user the target holds no user of: another user is the
@@ -1443,9 +1527,15 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     keys: ['errors.nothingToClone.explanation', 'errors.nothingToClone.action'],
     severity: 'warning',
   },
+  // One of a source that holds no record its target can take: none to tick.
+  NOTHING_HELD_TO_CLONE: {
+    keys: ['errors.nothingHeldToClone.explanation', 'errors.nothingHeldToClone.action'],
+    severity: 'warning',
+  },
   // Not a failure: the user's own Abort, which came before the run started.
   ABORTED_BEFORE_START: {
     keys: ['errors.abortedBeforeStart.explanation', 'errors.abortedBeforeStart.action'],
+    goingOnAction: 'errors.abortedBeforeStart.goingOnAction',
     severity: 'info',
   },
 };
@@ -1482,6 +1572,15 @@ function entryOf(code: string): Entry | undefined {
 /** Whether the catalogue explains `code`. */
 export function isCataloguedErrorCode(code: string): boolean {
   return entryOf(code) !== undefined;
+}
+
+/**
+ * Whether `code` refuses a Forge run before it writes anything. Not a run
+ * stopped part way by the disk its file is on: it wrote until then.
+ */
+export function isForgeRefusal(code: string | null | undefined): boolean {
+  if (!code || code === 'RUN_FILE_UNWRITTEN') return false;
+  return FORGE_WAITS.has(code) || Object.prototype.hasOwnProperty.call(FORGE_REFUSALS, code);
 }
 
 /** Every code the catalogue explains, message variants aside. */
@@ -1564,6 +1663,8 @@ export interface TranslateErrorOptions {
   code?: string | null;
   /** The module the error is shown in, whose wording a hint takes. */
   module?: ErrorHintModule;
+  /** Whether it is of a retry or a resume of a run, shown over that run's results. */
+  goingOn?: boolean;
 }
 
 /**
@@ -1577,12 +1678,14 @@ export interface TranslateErrorOptions {
  * @param raw - The message as the page shows it.
  */
 export function translateError(raw: string, options: TranslateErrorOptions = {}): ErrorHint | null {
-  const { code, module } = options;
+  const { code, module, goingOn } = options;
   const trimmed = raw.trim();
   if (code) {
+    if (module === 'forge' && FORGE_WAITS.has(code)) return null;
     if (module === 'forge' && Object.prototype.hasOwnProperty.call(FORGE_REFUSALS, code)) {
       const refusal = FORGE_REFUSALS[code];
-      const [explanationKey, actionKey] = refusal.keys;
+      const [explanationKey, action] = refusal.keys;
+      const actionKey = (goingOn && refusal.goingOnAction) || action;
       return { code, explanationKey, actionKey, severity: refusal.severity };
     }
     const sent = hintOfCodeIn(code, trimmed, module);

@@ -18,6 +18,8 @@ import {
   peopleNotLookedForWords,
 } from '@sandforge/shared';
 
+import { failuresOf } from './runLeft';
+
 /** Rows of cells as CSV text, a line per row. */
 function csv(rows: ReadonlyArray<ReadonlyArray<string | number | undefined>>): string {
   return rows.map((row) => row.map(csvCell).join(',')).join('\n');
@@ -358,29 +360,6 @@ function passCell({ failed, attempted, codes }: PassCounts, what: string): strin
   const named = codes.length > 0 ? `: ${codes.join(', ')}` : '';
   const ofTried = attempted > 0 ? ` of ${String(attempted)}` : '';
   return `${String(failed)}${ofTried} ${what}${named}`;
-}
-
-/**
- * Whether a report of the run is a note: one at the `scope` stage that counts
- * no failed record and does not skip its object — a lookup left empty because
- * its record is not in the clone, rows the platform writes itself, a check of
- * the target that could not be made. The run's status and its audit entry
- * read its reports the same way (`forgeAuditObjects`). A read that failed
- * counts no row either in a record-scoped run, which never learned how many
- * its scope held, and is a failure; so is an object skipped whole, whose
- * report may count none. Reference data the target holds no match for is a
- * note whatever it counts: never meant to be written, its rows are neither
- * written nor failed, as the run's totals and the audit trail count them, and
- * listed with the failures they swelled the panel's count of failed records.
- */
-export function isRunNote(error: ForgeExecutionError): boolean {
-  if (error.referenceData === true) return true;
-  return error.stage === 'scope' && error.failedCount === 0 && error.skipped !== true;
-}
-
-/** The reports that are failures: neither notes nor reference data the target has no match for. */
-function failuresOf(reports: readonly ForgeExecutionError[]): ForgeExecutionError[] {
-  return reports.filter((report) => !isRunNote(report));
 }
 
 /**

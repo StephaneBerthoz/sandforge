@@ -591,7 +591,7 @@ object they reach is read from its whole table, nor held to 200 rows.
   `--roots-plan` does not go with `--resume`. A retry writes the roots of the
   run it retries, from its journal while it is kept, else from its entry in
   the history (`roots.ids`), whatever their age, and is refused when neither
-  keeps them (`RETRY_UNAVAILABLE`).
+  keeps them (`RETRY_ROOTS_GONE`).
 - **Two bounds.** A clone from records reads everything before it writes,
   and holds it. Before each object's statements go and once each object is
   read, the records it holds in all are held to `FORGE_ROOTS_READ_TOTAL`

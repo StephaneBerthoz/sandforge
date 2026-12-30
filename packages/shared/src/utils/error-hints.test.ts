@@ -5,6 +5,7 @@ import {
   cataloguedErrorCodes,
   guideAnchorOf,
   helpSearchUrlOf,
+  isForgeRefusal,
   isCataloguedErrorCode,
   panelWordingOf,
   activatedRecordHints,
@@ -151,7 +152,7 @@ const REFUSALS: ReadonlyArray<{
   },
   {
     message:
-      'The run to retry is no longer in the history, so what it wrote is not known. Run the clone again from Review.',
+      'The records the run to retry created were deleted on 2026-10-02T08:00:00.000Z: there is nothing to retry against. Run the clone again from Review.',
     code: 'RETRY_UNAVAILABLE',
     hint: 'retryUnavailable',
     severity: 'warning',
@@ -206,7 +207,7 @@ const REFUSALS: ReadonlyArray<{
   },
   {
     message:
-      'This run was taken up already, or its run ended: only the last part of a run that stopped can be resumed.',
+      'The journal of this run does not say how it was set up: run its failures again from its line in Forge → History.',
     code: 'RESUME_UNAVAILABLE',
     hint: 'resumeUnavailable',
     severity: 'warning',
@@ -221,8 +222,32 @@ const REFUSALS: ReadonlyArray<{
   {
     message:
       'The clone on this page is set up otherwise than the run to resume: its objects, filters or decisions changed since.',
+    code: 'RESUME_PAGE_CHANGED',
+    hint: 'resumePageChanged',
+    severity: 'warning',
+  },
+  {
+    message: 'sandforge.forge.maxRecordsPerObject changed since this run stopped.',
     code: 'RESUME_CHANGED',
     hint: 'resumeChanged',
+    severity: 'warning',
+  },
+  {
+    message: 'The run to retry was gone on with since, by the run of 2026-10-02T08:00:00.000Z.',
+    code: 'RETRIED_SINCE',
+    hint: 'runWentOnSince',
+    severity: 'info',
+  },
+  {
+    message: 'The run to retry wrote to another org than this one.',
+    code: 'RETRY_OTHER_ORG',
+    hint: 'retryOtherOrg',
+    severity: 'warning',
+  },
+  {
+    message: 'Nothing to clone: no object of the source holds records the target can take.',
+    code: 'NOTHING_HELD_TO_CLONE',
+    hint: 'nothingHeldToClone',
     severity: 'warning',
   },
   {
@@ -293,6 +318,53 @@ const REFUSALS: ReadonlyArray<{
     severity: 'warning',
   },
 ];
+
+describe('what a retry or a resume was refused for', () => {
+  it('leaves the wait for a call or a run to its own message, which says the hour or the run', () => {
+    // A retry asked too soon was told that what the run wrote was not known,
+    // and to clone again: the clone wrote it a second time.
+    const said = '6 Contact row(s) went in a call: retry the run from 10:28:23.';
+    for (const code of ['RETRY_TOO_SOON', 'RUN_WRITING']) {
+      expect(forge(said, code)).toBeNull();
+      expect(isForgeRefusal(code)).toBe(true);
+    }
+  });
+
+  it('says one that lifts the same way in the same words, a retry or a resume', () => {
+    const hintOf = (code: string) => forge('Nothing was written.', code)?.actionKey;
+    expect(hintOf('RESUME_REMOVED')).toBe(hintOf('RETRY_UNAVAILABLE'));
+    expect(hintOf('RESUME_ENDED')).toBe(hintOf('RETRIED_SINCE'));
+    expect(hintOf('RESUME_TARGET_CHANGED')).toBe(hintOf('RETRY_TARGET_CHANGED'));
+    expect(hintOf('RESUME_SOURCE_CHANGED')).toBe(hintOf('RETRY_SOURCE_CHANGED'));
+  });
+
+  it('sends one stopped at the guard back to the run it goes on from, and a first run to Review', () => {
+    for (const code of ['GUARD_BLOCKED', 'GUARD_DECLINED', 'ABORTED_BEFORE_START']) {
+      const first = translateError('x', { code, module: 'forge' });
+      const goingOn = translateError('x', { code, module: 'forge', goingOn: true });
+      expect(first?.actionKey).toMatch(/\.action$/);
+      expect(goingOn?.actionKey).toMatch(/\.goingOnAction$/);
+      expect(goingOn?.explanationKey).toBe(first?.explanationKey);
+    }
+    // Its next step is the same either way.
+    expect(
+      translateError('x', { code: 'FORGE_RUNNING', module: 'forge', goingOn: true })?.actionKey,
+    ).toBe('errors.forgeRunning.action');
+  });
+
+  it('says of a verification it can no longer make nothing of taking the records back', () => {
+    for (const code of ['VERIFY_JOURNAL_GONE', 'VERIFY_NOT_RECORDED', 'VERIFY_NOT_IN_HISTORY']) {
+      expect(forge('x', code)?.actionKey).toBe('errors.verifyImpossible.action');
+    }
+  });
+
+  it('knows a refusal from a run that wrote before it stopped', () => {
+    expect(isForgeRefusal('RETRY_UNAVAILABLE')).toBe(true);
+    for (const code of ['RUN_FILE_UNWRITTEN', 'EXECUTE_ERROR', undefined, null]) {
+      expect(isForgeRefusal(code)).toBe(false);
+    }
+  });
+});
 
 /** The session an org's request went with, refused: the platform's words, its code in front. */
 const SESSION_REFUSED = 'INVALID_SESSION_ID: Session expired or invalid';

@@ -52,16 +52,19 @@ import {
   forgeConfigSchema,
   forgeFileCopyOptionSchema,
   forgeGraphSchema,
+  forgeLineOfRuns,
   forgeRemovalPlanCountsLeft,
   forgeRemovalPlanHasLeft,
   forgeRemovalPlanLeft,
   forgeRemovalPlanOf,
+  forgeRemovedInItsLine,
   forgeRunCountsCreated,
   forgeRunCountsLeft,
   forgeRunCreatedRecords,
   forgeRunInLine,
   forgeRunRecordsLeft,
   forgeTemplateSchema,
+  forgeWentOnSince,
   idMapCsv,
   idMapCsvLines,
   idMapRows,
@@ -94,7 +97,12 @@ import {
   PRODUCTION_GUARD_MISSING,
   undeletableAsker,
 } from './HandlerTypes.js';
-import { organizationIdNowOf, wroteToAnotherOrg } from './organizationIdNow.js';
+import {
+  organizationIdNowOf,
+  organizationIdsNowOf,
+  orgReplacedSince,
+  wroteToAnotherOrg,
+} from './organizationIdNow.js';
 import {
   acceptUnreadJobsSchema,
   checkpointFirstPayloadSchema,
@@ -320,7 +328,7 @@ import {
   type OtherModuleRuns,
   type RemovalSweep,
 } from './removalSweep.js';
-import { forgeRanWith } from './forgeRanWith.js';
+import { forgeRanWith, type ForgeRanWith } from './forgeRanWith.js';
 import { forgeRunKey } from './forgeRunKey.js';
 import { FORGE_SENT_TWICE_MESSAGE } from './sentTwice.js';
 import { earlierClonesOf } from './forgeSecondClone.js';
@@ -339,11 +347,7 @@ import {
   spansOf,
 } from '../../modules/forge/removalOutcome.js';
 import { forgeRunResult, valuesToVerify } from '../../modules/forge/runResult.js';
-import {
-  leftBeforeTheRetry,
-  lineOfRuns,
-  removedInItsLine,
-} from '../../modules/forge/runRetried.js';
+import { leftBeforeTheRetry } from '../../modules/forge/runRetried.js';
 import {
   runToRetry,
   targetUnreadForRetry,
@@ -351,6 +355,14 @@ import {
   type LostCallsLookedFor,
   type RunToRetry,
 } from '../../modules/forge/runToRetry.js';
+import {
+  RERUN_INSTEAD,
+  RESUMABLE_ENDS,
+  runToResume,
+  type ForgeRunPartEndStatus,
+  type ResumableHead,
+  type ResumeRefusalCode,
+} from '../../modules/forge/runToResume.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
@@ -426,7 +438,6 @@ import {
 import {
   ForgeRunJournal,
   HISTORY_IDS_BOUND,
-  type ForgeRunJournalRead,
   type ForgeRunResumeHead,
 } from '../../modules/forge/ForgeRunJournal.js';
 import { saySetupUnread } from '../../modules/forge/journalUnread.js';
@@ -602,9 +613,6 @@ function verdictWithoutConfirmation(
 /** Why a run that copies files was stopped before it started, as the audit trail records it. */
 const FILES_NOT_ACCEPTED = 'FILES_NOT_ACCEPTED';
 
-/** Why a retry was stopped before it started: what the run it retries wrote is not known. */
-const RETRY_UNAVAILABLE = 'RETRY_UNAVAILABLE';
-
 /**
  * Why a run was refused before anything was read: its graph is the one the
  * history keeps of a clone of the whole org, without the relations between
@@ -646,8 +654,8 @@ const WHOLE_ORG_REHEARSAL_MESSAGE =
  * taken up all live there, and held in memory instead they would not fit.
  */
 const WHOLE_ORG_JOURNAL_MESSAGE =
-  'A clone of the whole org keeps its journal on disk, which could not be opened. Nothing was ' +
-  'written.';
+  'A clone of the whole org keeps its journal on disk, and this window has none to open. Nothing ' +
+  'was written.';
 
 /** Why a run that keeps its journal on disk was refused: the journal could not be opened. */
 const JOURNAL_UNAVAILABLE = 'JOURNAL_UNAVAILABLE';
@@ -763,6 +771,9 @@ const REMOVAL_RUNNING = 'REMOVAL_RUNNING';
  * line's removal is refused under the same code.
  */
 const RUN_WRITING = 'RUN_WRITING';
+
+/** What a run recorded without the org it wrote to is answered, under `NOT_RECORDED`. */
+const ORG_NOT_KEPT = 'This run was recorded before Forge kept the org it wrote to.';
 const VERIFY_RUNNING = 'VERIFY_RUNNING';
 
 /**
@@ -773,20 +784,6 @@ const VERIFY_RUNNING = 'VERIFY_RUNNING';
 const RUN_ORG_UNREGISTERED_MESSAGE =
   'The org this run wrote to is no longer registered. Add the same org again on Organizations, ' +
   'then try again; a sandbox refreshed since is another org, and holds nothing this run wrote.';
-
-/** Why a resume was refused: the run cannot be taken up where it stopped. */
-const RESUME_UNAVAILABLE = 'RESUME_UNAVAILABLE';
-/**
- * What a run that cannot be taken up is told to do: remove what it wrote,
- * then run it again, which without the removal writes those records twice.
- */
-const RERUN_INSTEAD =
-  'delete the records it created (Forge → History), then run the clone again. Nothing was ' +
-  'read or written.';
-/** Why a resume was refused: the org the run wrote to is not the one it was. */
-const RESUME_TARGET_CHANGED = 'RESUME_TARGET_CHANGED';
-/** Why a resume was refused: the run would be set up otherwise than the part it resumes. */
-const RESUME_CHANGED = 'RESUME_CHANGED';
 
 // The run, by its entry in the history; what it was started with is in its
 // journal. A page that shows the run sends what it holds of it, which must be
@@ -804,11 +801,6 @@ const resumeRunPayloadSchema = z
 /** The method a run holds per PII category, as Review sends it. */
 type ForgeAnonymizationRules = z.infer<typeof forgeAnonymizationRulesSchema>;
 
-/** The head of a journal that says what its run was started with, which the extension runs again. */
-type ResumableHead = ForgeRunResumeHead & {
-  startedWith: NonNullable<ForgeRunResumeHead['startedWith']>;
-};
-
 /** A run taken up where it stopped: the part it resumes, its journal, what it was started with. */
 interface ForgeResumeOf {
   /** The entry of the part it resumes, in the history. */
@@ -823,16 +815,6 @@ interface ForgeResumeOf {
    */
   startedWith: Omit<z.infer<typeof executePayloadSchema>, 'config'> & { config: ForgeConfig };
 }
-
-/** How a part of a run ended, as its journal says it. */
-type ForgeRunPartEndStatus = NonNullable<ForgeRunJournalRead['lastEnd']>['status'];
-
-/** The ends of a part after which the run can be taken up where it stopped. */
-const RESUMABLE_ENDS: ReadonlySet<ForgeRunPartEndStatus> = new Set([
-  'cancelled',
-  'failure',
-  'interrupted',
-]);
 
 /** What the page is told of a run aborted before the executor had it. */
 const ABORTED_BEFORE_START_MESSAGE =
@@ -1297,7 +1279,7 @@ function checkpointOfTheLine(
   history: readonly ForgeExecutionResult[],
 ): RunCheckpointTaken | undefined {
   const from = history.find((e) => e.forgeId === forgeId);
-  for (const run of lineOfRuns(from, history)) {
+  for (const run of forgeLineOfRuns(from, history)) {
     if (run?.checkpoint?.state === 'taken') return run.checkpoint;
   }
   return undefined;
@@ -2627,6 +2609,11 @@ export class ForgeHandler implements DomainHandler {
     // its simulation and its run are fingerprinted alike, and its journal
     // keeps the number a resume takes it up with.
     const config = this.withMaxRoots(parsed.config);
+    // What the history keeps of how it ran, for its failures to be run again from there.
+    const ranWith = forgeRanWith(config, {
+      choices,
+      ...organizationIdsNowOf(this.deps, config),
+    });
     // A run taken up where it stopped names the part it resumes, as a retry
     // names the run it retries: the history walks back through both.
     const retryOf = resume ? resume.forgeId : parsed.retryOf;
@@ -2747,16 +2734,17 @@ export class ForgeHandler implements DomainHandler {
         journal: this.runJournal,
         withIdsOf: (run) => this.withIdsOf(run),
         lookForLostCalls: (run) => this.lostCallsLookedFor(run),
+        replacedSince: (run) => orgReplacedSince(this.deps, run),
       });
       if ('refused' in base) {
-        const { refused, ...waitsFor } = base;
+        const { refused, code, ...waitsFor } = base;
         recordWriteRun(this.deps, {
           action: 'forge_execute',
           module: 'forge',
           operationId: msg.id,
           orgId: config.targetOrgId,
           outcome: 'stopped',
-          code: RETRY_UNAVAILABLE,
+          code,
           context: audit.context(),
         });
         sendHandlerError(
@@ -2766,7 +2754,7 @@ export class ForgeHandler implements DomainHandler {
           msg,
           new Error(refused),
           {
-            code: RETRY_UNAVAILABLE,
+            code,
             ...(Object.keys(waitsFor).length > 0 ? { extraPayload: waitsFor } : {}),
           },
         );
@@ -3649,7 +3637,7 @@ export class ForgeHandler implements DomainHandler {
       // each lifted otherwise.
       if (wholeOrg && !dryRun && !store) {
         if (!journal || !journalId || journalFailed === undefined) {
-          throw new ForgeRunRefusal(JOURNAL_UNAVAILABLE, WHOLE_ORG_JOURNAL_MESSAGE);
+          throw new ForgeRunRefusal('NOT_INITIALIZED', WHOLE_ORG_JOURNAL_MESSAGE);
         }
         const { reason, lift } = journalFailureWords(journalFailed.err);
         throw new ForgeRunRefusal(
@@ -4084,7 +4072,7 @@ export class ForgeHandler implements DomainHandler {
             ? { checkpointId: checkpointInfo.checkpointId }
             : {}),
         });
-        this.addToHistory(result, config);
+        this.addToHistory(result, ranWith);
       } else {
         // The run that follows, of the same case, says it was simulated first,
         // and its gate says how far it is from what the simulation counted.
@@ -4107,7 +4095,7 @@ export class ForgeHandler implements DomainHandler {
       const response = buildResponse(this.deps, msg, 'forge:execute:response', {
         // With what it ran with, as its history entry: the results offer the
         // verification of an anonymized run's values by it.
-        result: { ...result, ...forgeRanWith(config), ...(resumable ? { resumable } : {}) },
+        result: { ...result, ...ranWith, ...(resumable ? { resumable } : {}) },
         operationId,
         ...(resume ? { choices } : {}),
         // Held to the type the page reads it by: a field the gate renames or
@@ -4216,7 +4204,7 @@ export class ForgeHandler implements DomainHandler {
       // worth taking back. A run that left nothing in the target is not kept.
       const stoppedRun =
         partial && !dryRun
-          ? this.keepStoppedRun(withSampleWhy(partial, sample), graph, config, {
+          ? this.keepStoppedRun(withSampleWhy(partial, sample), graph, ranWith, {
               startedAt,
               cancelled,
               ...(unkept ? { unkept } : {}),
@@ -4396,10 +4384,10 @@ export class ForgeHandler implements DomainHandler {
    * left-out objects went into every write of the global state, twenty runs
    * of them.
    */
-  private addToHistory(result: ForgeExecutionResult, config: ForgeConfig): void {
+  private addToHistory(result: ForgeExecutionResult, ranWith: ForgeRanWith): void {
     const entry: ForgeExecutionResult = {
-      ...(config.inputMode === 'org' ? wholeOrgHistoryEntry(result) : result),
-      ...forgeRanWith(config),
+      ...(ranWith.config.inputMode === 'org' ? wholeOrgHistoryEntry(result) : result),
+      ...ranWith,
     };
     const { kept, dropped } = historyKept([entry, ...this.loadHistory()]);
     this.saveHistory(kept);
@@ -4423,7 +4411,7 @@ export class ForgeHandler implements DomainHandler {
   private keepStoppedRun(
     summary: ExecutionSummary,
     graph: ForgeGraph,
-    config: ForgeConfig,
+    ranWith: ForgeRanWith,
     run: {
       startedAt: number;
       cancelled: boolean;
@@ -4482,8 +4470,8 @@ export class ForgeHandler implements DomainHandler {
           }
         : {}),
     };
-    this.addToHistory(stopped, config);
-    return { ...stopped, ...forgeRanWith(config) };
+    this.addToHistory(stopped, ranWith);
+    return { ...stopped, ...ranWith };
   }
 
   /**
@@ -6701,7 +6689,7 @@ export class ForgeHandler implements DomainHandler {
     acceptUnreadJobs?: readonly string[];
   }): Promise<
     | { reconciled?: InFlightReconciliation; callsNotLookedFor?: number; journalRead?: true }
-    | { unread: string; code?: string; facts?: RunRemovalRefusalFacts }
+    | { unread: string; code?: typeof JOURNAL_UNAVAILABLE; facts?: RunRemovalRefusalFacts }
   > {
     const journal = this.runJournal;
     const { forgeId, journalId } = run;
@@ -6740,7 +6728,7 @@ export class ForgeHandler implements DomainHandler {
           unread:
             `The run's journal, ${journal.pathOf(journalId)}, could not take what ${org} holds ` +
             `of the calls the run had under way when it stopped (${reason}). Nothing was ` +
-            `deleted. ${lift}, then try again.`,
+            `${run.retry ? 'written' : 'deleted'}. ${lift}, then try again.`,
         };
       }
       if (run.retry) return { unread: targetUnreadForRetry(org, extractErrorMessage(err)) };
@@ -6769,7 +6757,7 @@ export class ForgeHandler implements DomainHandler {
       const asked = { forgeId, journalId, targetOrgId, entry };
       const run = { ...asked, removedBefore: false, retry: true as const };
       const looked = await this.callsLookedForBeforeRemoval(run);
-      if ('unread' in looked) return { refused: looked.unread };
+      if ('unread' in looked) return { refused: looked.unread, code: looked.code };
       const { reconciled } = looked;
       if (!reconciled) return { entry };
       const held = heldByItsCalls('retry', reconciled, targetOrgId, this.deps.orgManager);
@@ -6936,7 +6924,20 @@ export class ForgeHandler implements DomainHandler {
               ? await journal.readAt(journal.pathOf(read.journalId), 'all')
               : undefined;
           const entry = interruptedRunOf(read, startedWith.graph, everyPart);
-          this.addToHistory(entry, startedWith.config);
+          const { sourceSalesforceOrgId, targetSalesforceOrgId } = read.resume ?? {};
+          const { files, muteAutomation } = read.resume ?? {};
+          this.addToHistory(
+            entry,
+            forgeRanWith(startedWith.config, {
+              choices: {
+                anonymizationRules: startedWith.anonymizationRules,
+                files,
+                muteAutomation,
+              },
+              sourceOrganizationId: sourceSalesforceOrgId,
+              targetOrganizationId: targetSalesforceOrgId,
+            }),
+          );
           await journal.stop(read.journalId, 'interrupted', entry.forgeId);
         } else if (read.endBefore) {
           await journal.stop(read.journalId, read.endBefore.status, read.endBefore.forgeId);
@@ -6952,7 +6953,8 @@ export class ForgeHandler implements DomainHandler {
   /**
    * The runs of `history` that can be taken up where they stopped, by
    * `forgeId`: each the last part of a journal that ended on a cancel, a
-   * failure or a closed window, none of whose parts had its records removed.
+   * failure or a closed window, gone on with by no run since, and none of
+   * whose parts had its records removed.
    */
   private async resumableRuns(history: readonly ForgeExecutionResult[]): Promise<Set<string>> {
     const resumable = new Set<string>();
@@ -6960,94 +6962,16 @@ export class ForgeHandler implements DomainHandler {
     if (!journal) return resumable;
     for (const entry of history) {
       if (!entry.journalId || this.journalsRunning.has(entry.journalId)) continue;
+      if (forgeWentOnSince(entry, history)) continue;
       try {
         const end = await journal.lastEnd(entry.journalId);
         if (end?.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) continue;
       } catch {
         continue;
       }
-      if (removedInItsLine(entry, history) === undefined) resumable.add(entry.forgeId);
+      if (forgeRemovedInItsLine(entry, history) === undefined) resumable.add(entry.forgeId);
     }
     return resumable;
-  }
-
-  /**
-   * The run `forgeId` names, to take up where it stopped, with its journal
-   * and how its last part ended — or why it cannot be.
-   */
-  private async runToResume(forgeId: string): Promise<
-    | {
-        entry: ForgeExecutionResult;
-        journalId: string;
-        head: ResumableHead;
-        startedAt: string;
-        targetOrgId: string;
-        end: { status: ForgeRunPartEndStatus; forgeId: string };
-      }
-    | { refused: string; targetOrgId?: string; writing?: ForgeRunWriting }
-  > {
-    const history = this.loadHistory();
-    const entry = history.find((e) => e.forgeId === forgeId);
-    if (!entry) {
-      return {
-        refused:
-          'The run to resume is no longer in the history: what it wrote and where it stopped are ' +
-          'not known. Run the clone again from Review. Nothing was read or written.',
-      };
-    }
-    const targetOrgId = entry.targetOrgId;
-    const journal = this.runJournal;
-    // Asked from the history or Live Operations, neither of which opens the
-    // run's results, the refusal sent the user to a Retry neither offers.
-    if (!entry.journalId || !journal) {
-      return {
-        refused: `This run kept no journal to take it up from: ${RERUN_INSTEAD}`,
-        targetOrgId,
-      };
-    }
-    if (this.journalsRunning.has(entry.journalId)) {
-      return { refused: 'This run is being taken up already.', targetOrgId };
-    }
-    const busy = this.journalBusy(entry.journalId, 'resume');
-    if (busy) return { refused: busy.said, targetOrgId, writing: busy.writing };
-    const end = await journal.lastEnd(entry.journalId);
-    const head = await journal.head(entry.journalId);
-    if (!end) {
-      const says = head
-        ? 'does not say how its last part ended'
-        : 'is no longer on this machine, or does not read as one';
-      return { refused: `The journal of this run ${says}: ${RERUN_INSTEAD}`, targetOrgId };
-    }
-    if (end.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) {
-      return {
-        refused:
-          'This run was taken up already, or its run ended: only the last part of a run that stopped can be resumed.',
-        targetOrgId,
-      };
-    }
-    const removed = removedInItsLine(entry, history);
-    if (removed !== undefined) {
-      return {
-        refused: `The records ${removed === entry ? 'this run created' : 'a part of this run created'} were deleted on ${removed.undo?.removedAt}: there is nothing to resume against.`,
-        targetOrgId,
-      };
-    }
-    const startedWith = head?.resume?.startedWith;
-    if (!head?.resume || !startedWith || head.targetOrgId !== targetOrgId) {
-      const says =
-        head?.setupUnread === undefined
-          ? 'does not say how it was set up'
-          : `says how it was set up in a way this version cannot read (${head.setupUnread})`;
-      return { refused: `The journal of this run ${says}: ${RERUN_INSTEAD}`, targetOrgId };
-    }
-    return {
-      entry,
-      journalId: entry.journalId,
-      head: { ...head.resume, startedWith },
-      startedAt: head.startedAt,
-      targetOrgId: head.targetOrgId,
-      end,
-    };
   }
 
   /**
@@ -7062,7 +6986,7 @@ export class ForgeHandler implements DomainHandler {
     const parsed = parsePayload(resumeRunPayloadSchema, msg, 'forge:execute:error', this.deps);
     if (!parsed) return;
     const refuse = (
-      code: string,
+      code: ResumeRefusalCode,
       message: string,
       targetOrgId?: string,
       writing?: ForgeRunWriting,
@@ -7082,9 +7006,13 @@ export class ForgeHandler implements DomainHandler {
         ...(writing ? { extraPayload: { writing } } : {}),
       });
     };
-    const found = await this.runToResume(parsed.forgeId);
+    const found = await runToResume(parsed.forgeId, {
+      history: this.loadHistory(),
+      journal: this.runJournal,
+      busy: (journalId) => this.journalBusy(journalId, 'resume'),
+    });
     if ('refused' in found) {
-      refuse(RESUME_UNAVAILABLE, found.refused, found.targetOrgId, found.writing);
+      refuse(found.code, found.refused, found.targetOrgId, found.writing);
       return;
     }
     const { entry, journalId, head, targetOrgId, end } = found;
@@ -7096,7 +7024,7 @@ export class ForgeHandler implements DomainHandler {
     // told to run the clone again, the user wrote what the run wrote twice.
     if (!target) {
       refuse(
-        RESUME_TARGET_CHANGED,
+        'ORG_NOT_FOUND',
         'The org this run wrote to is no longer registered in SandForge: add the same org again ' +
           'on Organizations, then resume — the run checks it is the org it wrote to. Refreshed ' +
           'since, it holds nothing the run wrote: run the clone again. Nothing was read or written.',
@@ -7107,7 +7035,7 @@ export class ForgeHandler implements DomainHandler {
     const { targetSalesforceOrgId: keptId } = head;
     if (wroteToAnotherOrg(this.deps, targetOrgId, { keptId, startedAt: found.startedAt })) {
       refuse(
-        RESUME_TARGET_CHANGED,
+        'RESUME_TARGET_CHANGED',
         `${orgDisplayName(target, targetOrgId)} is no longer the org this run wrote to — refreshed ` +
           'or replaced since: what the run wrote is not there. Run the clone again from Review into ' +
           'it as it is now. Nothing was read or written.',
@@ -7122,7 +7050,7 @@ export class ForgeHandler implements DomainHandler {
     if (wroteToAnotherOrg(this.deps, sourceOrgId, read)) {
       const source = orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId);
       refuse(
-        RESUME_CHANGED,
+        'RESUME_SOURCE_CHANGED',
         `${source} is no longer the org this run read — refreshed or replaced since: the rest would ` +
           `come from another org than what it wrote; ${RERUN_INSTEAD}`,
         targetOrgId,
@@ -7135,7 +7063,7 @@ export class ForgeHandler implements DomainHandler {
     // journal's head is read by the loose schema.
     const wholeOrgIssue = wholeOrgConfigIssue(config);
     if (wholeOrgIssue !== undefined) {
-      refuse(RESUME_CHANGED, `${wholeOrgIssue}. Nothing was read or written.`, targetOrgId);
+      refuse('RESUME_UNAVAILABLE', `${wholeOrgIssue}. Nothing was read or written.`, targetOrgId);
       return;
     }
     const ceiling = this.maxRecordsPerObject();
@@ -7148,7 +7076,7 @@ export class ForgeHandler implements DomainHandler {
       );
     if (!setUpAlike({ graph, config })) {
       refuse(
-        RESUME_CHANGED,
+        'RESUME_CHANGED',
         'This run would now be set up otherwise than the part it resumes (sandforge.forge.maxRecordsPerObject changed since): put the setting back to take it up, or retry it.',
         targetOrgId,
       );
@@ -7162,8 +7090,10 @@ export class ForgeHandler implements DomainHandler {
       !setUpAlike({ graph: sent, config: this.withMaxRoots(parsed.config) })
     ) {
       refuse(
-        RESUME_CHANGED,
-        'The clone on this page is set up otherwise than the run to resume: its objects, filters or decisions changed since.',
+        'RESUME_PAGE_CHANGED',
+        'The clone on this page is set up otherwise than the run to resume: its objects, filters or ' +
+          'decisions changed since. Resume it from its line in Forge → History, which takes it up ' +
+          'as it was set up. Nothing was read or written.',
         targetOrgId,
       );
       return;
@@ -7353,7 +7283,7 @@ export class ForgeHandler implements DomainHandler {
       return;
     }
     if (!entry.targetOrgId) {
-      refuse('This run was recorded before Forge kept the org it wrote to.', 'NOT_RECORDED');
+      refuse(ORG_NOT_KEPT, 'NOT_RECORDED');
       return;
     }
     // A run past the bound names what it created in its journal.
@@ -7435,7 +7365,7 @@ export class ForgeHandler implements DomainHandler {
 
     const entry = this.loadHistory().find((e) => e.forgeId === forgeId);
     if (!entry) {
-      refuse('This run is no longer in the Forge history.', RUN_NOT_IN_HISTORY);
+      refuse('This run is no longer in the Forge history.', 'VERIFY_NOT_IN_HISTORY');
       return;
     }
     const toRead = await this.recordsToVerify(entry, refuse);
@@ -7538,7 +7468,7 @@ export class ForgeHandler implements DomainHandler {
       refuse(
         'This run was recorded before Forge kept what a run created: its records cannot be ' +
           `verified. ${RECORDS_TAKEN_BACK_BY}`,
-        'NOT_RECORDED',
+        'VERIFY_NOT_RECORDED',
       );
       return undefined;
     }
@@ -7546,7 +7476,7 @@ export class ForgeHandler implements DomainHandler {
     if (entry.remapInJournal && forgeRunCountsLeft(entry).length > 0) {
       const read = await this.withIdsOf(entry, true);
       if ('gone' in read) {
-        refuse(read.gone, JOURNAL_GONE);
+        refuse(read.gone, 'VERIFY_JOURNAL_GONE');
         return undefined;
       }
       withIds = read.entry;
@@ -7600,7 +7530,7 @@ export class ForgeHandler implements DomainHandler {
     };
     const entry = this.loadHistory().find((e) => e.forgeId === forgeId);
     if (!entry) {
-      refuse('This run is no longer in the Forge history.', RUN_NOT_IN_HISTORY);
+      refuse('This run is no longer in the Forge history.', 'VERIFY_NOT_IN_HISTORY');
       return;
     }
     // What its graph selected, what it anonymized as it wrote — a parent read
@@ -9838,8 +9768,12 @@ export class ForgeHandler implements DomainHandler {
       return;
     }
     const entry = this.loadHistory().find((e) => e.forgeId === parsed.forgeId);
-    if (!entry?.targetOrgId) {
+    if (!entry) {
       refuse(new Error('This run is no longer in the Forge history.'), RUN_NOT_IN_HISTORY);
+      return;
+    }
+    if (!entry.targetOrgId) {
+      refuse(new Error(ORG_NOT_KEPT), 'NOT_RECORDED');
       return;
     }
     // The objects of a run still writing are not those its removal would take.

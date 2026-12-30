@@ -436,6 +436,17 @@ describe('the question of a clone of the whole org', () => {
 });
 
 describe('a clone of the whole org that copies no object', () => {
+  it('says that the source holds nothing under a code of its own: no object is there to tick', () => {
+    expect(
+      nothingToClone({ nodes: [], leftOut: [{ objectApiName: 'Task', reason: 'empty' }] }),
+    ).toEqual({
+      code: 'NOTHING_HELD_TO_CLONE',
+      message:
+        'Nothing to clone: no object of the source holds records the target can take. Nothing ' +
+        'was written.',
+    });
+  });
+
   it('counts by name what discovery left out before counting it, with what it left out after', () => {
     const refused = nothingToClone({
       nodes: [
@@ -452,6 +463,7 @@ describe('a clone of the whole org that copies no object', () => {
       ],
     });
 
+    expect(refused?.code).toBe('NOTHING_TO_CLONE');
     expect(refused?.message).toBe(
       'Nothing to clone: every object of the source that holds records is left out, 2 of them ' +
         'by name. Leave fewer out. Nothing was written.',

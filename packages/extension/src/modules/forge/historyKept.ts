@@ -9,10 +9,13 @@
  * taken up or its records are removed.
  */
 
-import type { ForgeExecutionResult } from '@sandforge/shared';
+import {
+  forgeLineOfRuns,
+  forgeRemovedInItsLine,
+  type ForgeExecutionResult,
+} from '@sandforge/shared';
 
 import { stoppedByItsJournal } from './forgeAborted.js';
-import { lineOfRuns, removedInItsLine } from './runRetried.js';
 
 /** The most runs kept that ended, or were taken up since: the latest. */
 export const ENDED_RUNS_KEPT = 20;
@@ -43,11 +46,11 @@ export function historyKept(history: readonly ForgeExecutionResult[]): {
     if (run.journalId === undefined || lastParts.has(run.journalId)) continue;
     lastParts.add(run.journalId);
     if (staying.has(run) || !stopped(run)) continue;
-    if (removedInItsLine(run, history) !== undefined) continue;
+    if (forgeRemovedInItsLine(run, history) !== undefined) continue;
     waiting++;
     if (waiting > STOPPED_RUNS_KEPT) break;
     // What it took up, or retried, is read as it is taken up in its turn.
-    for (const part of lineOfRuns(run, history)) if (part) staying.add(part);
+    for (const part of forgeLineOfRuns(run, history)) if (part) staying.add(part);
   }
   return {
     kept: history.filter((run) => staying.has(run)),

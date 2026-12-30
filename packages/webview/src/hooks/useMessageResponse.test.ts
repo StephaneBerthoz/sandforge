@@ -1419,7 +1419,7 @@ describe('useMessageResponse', () => {
       expect(result.current.error).not.toContain(said);
     });
 
-    it.each(['RUN_WRITING', 'RESUME_UNAVAILABLE', 'RETRY_UNAVAILABLE'])(
+    it.each(['RUN_WRITING', 'RETRY_TOO_SOON'])(
       'names the run at work a removal, a resume or a retry waits for, refused as %s',
       (code) => {
         const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));

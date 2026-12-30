@@ -63,6 +63,7 @@
     "skipEmpty": false,
     "batchSize": "auto"
   },
+  "choices": {},
   "targetOrgId": "org-target",
   "sourceOrgId": "org-source"
 }

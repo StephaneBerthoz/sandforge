@@ -57,7 +57,7 @@ import type {
   ExecutionAbortResponse,
   SyncRunControlAnswer,
 } from '@sandforge/shared';
-import { bannerHintOf, registeredOrgType, orgDisplayName } from '@sandforge/shared';
+import { bannerHintOf, registeredOrgType, orgDisplayName, translateError } from '@sandforge/shared';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { jobInsightWords } from './jobInsightWords';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
@@ -68,12 +68,11 @@ export type { JobDisplayInfo } from './monitorUtils';
 /** How long a Forge run taken up from Live Operations is waited on: its answer comes once it ends. */
 const RESUMED_RUN_WAIT_MS = 24 * 60 * 60 * 1000;
 
-/** What a refusal to take a Forge run up says, by the code the extension sent. */
+/** The code of a run the user's cancel stopped. */
+const RUN_CANCELLED = 'RUN_CANCELLED';
+
+/** The refusals to take a Forge run up that Live Operations says in its own words. */
 const RESUME_REFUSAL_KEYS: Readonly<Record<string, string>> = {
-  RESUME_UNAVAILABLE: 'errors.resumeUnavailable.explanation',
-  RESUME_TARGET_CHANGED: 'errors.resumeTargetChanged.explanation',
-  RESUME_CHANGED: 'errors.resumeChanged.explanation',
-  // Refused under either, a resume asked from here showed nothing at all.
   RESUME_TARGET_UNREAD: 'monitor.liveOps.resumeTargetUnread',
   JOURNAL_UNAVAILABLE: 'monitor.liveOps.journalUnavailable',
 };
@@ -81,9 +80,14 @@ const RESUME_REFUSAL_KEYS: Readonly<Record<string, string>> = {
 /**
  * The refusals whose own words the notification carries after the page's:
  * a journal that could not be opened is named with its folder and what the
- * disk said, which lift it each their own way.
+ * disk said, which lift it each their own way; the guard says which org it
+ * refused, and a clone's owner mapping, which user.
  */
-const RESUME_REFUSALS_SAID_BY_HOST: ReadonlySet<string> = new Set(['JOURNAL_UNAVAILABLE']);
+const RESUME_REFUSALS_SAID_BY_HOST: ReadonlySet<string> = new Set([
+  'JOURNAL_UNAVAILABLE',
+  'GUARD_BLOCKED',
+  'OWNER_MAP_INACTIVE',
+]);
 
 /**
  * The style of an org's badge, by the type it is registered as once its
@@ -354,15 +358,24 @@ export const MonitorPage: React.FC = () => {
   const resumeRunCode = resumeRunMutation.errorCode;
   const resumeRunError = resumeRunMutation.error;
   const resumeRunWriting = resumeRunMutation.errorPayload?.writing;
+  // Taken up, the run then wrote and stopped, or was cancelled: no refusal.
+  const resumeRunBegan =
+    resumeRunMutation.errorPayload?.result !== undefined || resumeRunCode === RUN_CANCELLED;
   useEffect(() => {
-    const key = resumeRunCode ? RESUME_REFUSAL_KEYS[resumeRunCode] : undefined;
+    if (!resumeRunCode || resumeRunBegan) return;
+    const own = RESUME_REFUSAL_KEYS[resumeRunCode];
+    // As the Forge page explains it: known by four codes, one asked while
+    // another run was under way, or declined at Production Guard, showed
+    // nothing at all. The next step it gives may be on Forge's Review: here
+    // the run is still listed, with its Resume.
+    const said =
+      own ?? translateError('', { code: resumeRunCode, module: 'forge' })?.explanationKey;
     const hostSaid =
-      resumeRunCode && RESUME_REFUSALS_SAID_BY_HOST.has(resumeRunCode) && resumeRunError
-        ? ` ${resumeRunError}`
-        : '';
-    // Waiting for a run still at work: which one, and how to stop it, where
-    // the code's own words list every reason a run cannot be taken up.
-    const message = runWritingSentence(resumeRunWriting, t) ?? (key && `${t(key)}${hostSaid}`);
+      said === undefined || RESUME_REFUSALS_SAID_BY_HOST.has(resumeRunCode) ? resumeRunError : null;
+    // Waiting for a run still at work: which one, and how to stop it.
+    const message =
+      runWritingSentence(resumeRunWriting, t) ??
+      [said ? t(said) : null, hostSaid].filter(Boolean).join(' ');
     if (!message) return;
     addNotification({
       level: 'warning',
@@ -370,7 +383,7 @@ export const MonitorPage: React.FC = () => {
       title: t('monitor.liveOps.resumeRunRefused'),
       message,
     });
-  }, [resumeRunCode, resumeRunError, resumeRunWriting, addNotification, t]);
+  }, [resumeRunCode, resumeRunBegan, resumeRunError, resumeRunWriting, addNotification, t]);
   const resumeForgeRun = resumeRunMutation.mutate;
   const resetPause = pauseMutation.reset;
   const resetResume = resumeMutation.reset;

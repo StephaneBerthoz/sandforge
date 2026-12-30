@@ -12,6 +12,7 @@
  * without loading it.
  */
 import {
+  forgeLineOfRuns,
   forgeRunCreatedRecords,
   type ForgeExecutionResult,
   type ForgeRelationWrites,
@@ -71,39 +72,6 @@ export type RunInItsLine = Pick<
   | 'directRelations'
   | 'writtenBetween'
 >;
-
-/**
- * The runs `run` was built on, as the history keeps them: itself, the run it
- * retried or resumed, and so on back. Ends on `undefined` when the history no
- * longer holds the run the last one names.
- */
-export function lineOfRuns<Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf'>>(
-  run: Run | undefined,
-  history: readonly Run[],
-): Array<Run | undefined> {
-  const line: Array<Run | undefined> = [];
-  const seen = new Set<string>();
-  let at = run;
-  while (at && !seen.has(at.forgeId)) {
-    seen.add(at.forgeId);
-    line.push(at);
-    const { retryOf }: Pick<Run, 'retryOf'> = at;
-    if (retryOf === undefined) break;
-    at = history.find((entry) => entry.forgeId === retryOf);
-    if (!at) line.push(undefined);
-  }
-  return line;
-}
-
-/**
- * The entry of `history` in the line of runs `entry` was built on whose
- * records a removal took, or undefined when none was removed.
- */
-export function removedInItsLine<
-  Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf' | 'undo'>,
->(entry: Run, history: readonly Run[]): Run | undefined {
-  return lineOfRuns(entry, history).find((run) => run?.undo !== undefined);
-}
 
 /** Whether a run went through its second pass, and every lookup it owed was taken. */
 function filledInItsLookups(run: RunInItsLine): boolean {
@@ -190,7 +158,7 @@ export async function leftByTheLine<Run>(
 export async function leftBeforeTheRetry<
   Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf' | 'resumed'>,
 >(forgeId: string, history: readonly Run[], idsOf: IdsOf<Run>): Promise<RunRetried | undefined> {
-  const line = lineOfRuns(
+  const line = forgeLineOfRuns(
     history.find((run) => run.forgeId === forgeId),
     history,
   );

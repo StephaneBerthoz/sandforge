@@ -913,10 +913,12 @@ describe('a run whose ids are in its journal', () => {
         /checkpoint taken before the run .*Checkpoints → Rewind….*DataOps → Emptying → Empty objects deletes every record of its objects/,
       ),
     });
-    expect(answerTo('wv-verify', 'forge:verify:error')).toMatchObject({ code: 'JOURNAL_GONE' });
+    expect(answerTo('wv-verify', 'forge:verify:error')).toMatchObject({
+      code: 'VERIFY_JOURNAL_GONE',
+    });
     expect(answerTo('wv-export', 'forge:export-ids:error')).toMatchObject({ code: 'JOURNAL_GONE' });
     expect(answerTo('wv-retry', 'forge:execute:error')).toMatchObject({
-      code: 'RETRY_UNAVAILABLE',
+      code: 'JOURNAL_GONE',
       message: expect.stringContaining('journal, which is gone'),
     });
     expect(execute).toHaveBeenCalledTimes(1);

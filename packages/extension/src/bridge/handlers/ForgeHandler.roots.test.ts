@@ -748,7 +748,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       await retry(first.forgeId);
 
       const refusal = lastError();
-      expect(refusal['code']).toBe('RETRY_UNAVAILABLE');
+      expect(refusal['code']).toBe('RETRY_ROOTS_GONE');
       expect(String(refusal['message'])).toContain(
         'neither its journal nor its entry in the history keeps them any more',
       );
@@ -967,7 +967,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       await send('forge:resume-run', { forgeId });
 
       const refusal = lastError();
-      expect(refusal['code']).toBe('RESUME_UNAVAILABLE');
+      expect(refusal['code']).toBe('RUN_WRITING');
       expect(String(refusal['message'])).toContain(
         'The run forge-run-kept still writes this journal: started in VS Code at ' +
           `2026-11-14T14:02:00.000Z (process ${ANOTHER_PID} on elsewhere). Taken up now, two runs would ` +
@@ -1082,7 +1082,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       await send('forge:resume-run', { forgeId: entry?.forgeId });
 
       const refusal = lastError();
-      expect(refusal['code']).toBe('RESUME_UNAVAILABLE');
+      expect(refusal['code']).toBe('RUN_WRITING');
       expect(String(refusal['message'])).toContain(
         'A removal of the run forge-run-cli deletes what it wrote from TGT: started from the ' +
           'command line',

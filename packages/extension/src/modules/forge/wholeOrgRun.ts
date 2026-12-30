@@ -97,8 +97,15 @@ export class WholeOrgDryRunStop extends Error {
   }
 }
 
-/** Why a clone of the whole org that copies no object is refused: see {@link nothingToClone}. */
+/** Why a clone of the whole org with every object left out is refused: see {@link nothingToClone}. */
 export const NOTHING_TO_CLONE = 'NOTHING_TO_CLONE';
+
+/**
+ * Why one is of a source no object of which holds a record the target can
+ * take. Under the code above, the page said to tick an object, of a list with
+ * none to tick.
+ */
+export const NOTHING_HELD_TO_CLONE = 'NOTHING_HELD_TO_CLONE';
 
 /**
  * The refusal of a clone of the whole org whose graph copies no object —
@@ -111,7 +118,7 @@ export const NOTHING_TO_CLONE = 'NOTHING_TO_CLONE';
  */
 export function nothingToClone(
   graph: Pick<ForgeGraph, 'nodes' | 'leftOut'>,
-): { code: typeof NOTHING_TO_CLONE; message: string } | undefined {
+): { code: typeof NOTHING_TO_CLONE | typeof NOTHING_HELD_TO_CLONE; message: string } | undefined {
   if (graph.nodes.some((node) => node.included)) return undefined;
   // Left out by name before discovery counts them, they are among what it
   // left of the source, never nodes: counted with those left out after.
@@ -121,15 +128,19 @@ export function nothingToClone(
       .filter((out) => out.reason === 'excludedByUser')
       .map((out) => out.objectApiName),
   ]).size;
-  return {
-    code: NOTHING_TO_CLONE,
-    message:
-      byName > 0
-        ? `Nothing to clone: every object of the source that holds records is left out, ` +
-          `${byName} of them by name. Leave fewer out. Nothing was written.`
-        : 'Nothing to clone: no object of the source holds records the target can take. ' +
+  return byName > 0
+    ? {
+        code: NOTHING_TO_CLONE,
+        message:
+          `Nothing to clone: every object of the source that holds records is left out, ` +
+          `${byName} of them by name. Leave fewer out. Nothing was written.`,
+      }
+    : {
+        code: NOTHING_HELD_TO_CLONE,
+        message:
+          'Nothing to clone: no object of the source holds records the target can take. ' +
           'Nothing was written.',
-  };
+      };
 }
 
 /**

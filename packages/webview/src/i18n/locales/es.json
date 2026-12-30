@@ -7053,6 +7053,11 @@
       "reuse": "Reutilizar la configuración",
       "resume": "Reanudar",
       "resumeHint": "Retomar esta ejecución donde se detuvo: nada de lo que escribió se vuelve a escribir",
+      "retry": "Reintentar fallidos",
+      "retryRest": "Escribir el resto",
+      "retryHint": "Vuelve a ejecutar este clon en la misma org: lo que no escribió se escribe, vinculado a lo que sí escribió, que no se escribe una segunda vez",
+      "retryAsDefault": "Registrada antes de que las ejecuciones guardaran lo elegido junto a su configuración: ejecutada de nuevo desde aquí, no copia ningún archivo, no silencia ninguna automatización y sustituye los datos personales con los métodos predeterminados.",
+      "retryOrgGone": "La org que leyó esta ejecución, o aquella en la que escribió, ya no está registrada: vuelva a añadirla en la página Organizaciones para ejecutar lo que queda.",
       "reuseHint": "Rellena el formulario con los ajustes de esta ejecución. Las orgs no se restauran: elíjalas y luego inicie el descubrimiento.",
       "noConfig": "Registrada antes de que se guardaran las configuraciones: no hay nada que rellenar.",
       "loadError": "No se pudo cargar el historial de ejecuciones.",
@@ -7421,6 +7426,14 @@
     "retrySkippedHint": "Reintentar objetos omitidos vuelve a ejecutar el clon una vez corregido lo que los hizo omitir: los objetos que esta ejecución omitió por completo se escriben, vinculados a lo que sí escribió, que no se escribe una segunda vez.",
     "retryWithParents": "Obtener los padres que faltan y reintentar",
     "retryWithParentsHint": "Obtener los padres que faltan y reintentar vuelve a ejecutar el clon con «Obtener padres automáticamente» activado: los padres que el clon no lee por sí mismo también se copian, y luego se escribe lo que esta ejecución no pudo escribir, vinculado a lo que sí escribió. Corrige un campo obligatorio que quedó vacío cuando ese campo es un campo de búsqueda.",
+    "wentOn": {
+      "retryNotStarted": "El reintento no empezó.",
+      "resumeNotStarted": "La ejecución no se retomó.",
+      "retryStopped": "El reintento se detuvo antes de terminar y no informó de ningún registro creado.",
+      "resumeStopped": "La ejecución se retomó y se detuvo antes de terminar, sin informar de ningún registro creado.",
+      "cancelled": "La detuvo antes de que creara un registro.",
+      "resultsBelow": "Abajo están los resultados de la ejecución que debía continuar."
+    },
     "wholeOrgAgain": "Clonar de nuevo toda la org",
     "wholeOrgAgainHint": "Esta ejecución no se puede reintentar: el historial guarda un clon de toda la org sin las relaciones entre sus objetos, que ordenan una ejecución. Clonar de nuevo toda la org abre ALL entre las mismas orgs, y la org se descubre de nuevo. Lo que esta ejecución escribió sigue en el destino mientras no lo elimine: la revisión indica lo que el destino ya contiene.",
     "saveIdMapCsv": "Guardar correspondencia de Ids (CSV)",
@@ -12796,7 +12809,7 @@
     },
     "personAccountNotWritten": {
       "explanation": "La cuenta personal de este contacto no está en la org de destino, y Salesforce escribe el contacto de una cuenta personal con su cuenta.",
-      "action": "Incluya las cuentas personales en la ejecución, o corrija lo que las rechazó, y vuelva a ejecutar."
+      "action": "Incluya las cuentas personales en la ejecución, o corrija lo que las rechazó, y vuelva a ejecutar. Si el mensaje dice que elimine antes lo que creó esta ejecución, hágalo: ejecutado de nuevo sin eso, un clon lo escribe por segunda vez."
     },
     "personContactNotLookedUp": {
       "explanation": "El contacto que Salesforce escribió con su cuenta personal no se pudo buscar en la org de destino, así que se retuvieron los registros que apuntan a él.",
@@ -12955,11 +12968,13 @@
     },
     "guardBlocked": {
       "explanation": "Production Guard rechazó esta ejecución antes de leer nada, por el motivo que da el mensaje. No se escribió nada.",
-      "action": "Compruebe que el destino es la org en la que quería escribir y vuelva a ejecutar desde la revisión."
+      "action": "Compruebe que el destino es la org en la que quería escribir y vuelva a ejecutar desde la revisión.",
+      "goingOnAction": "Compruebe que esta ejecución escribió en la org que quería: el mensaje dice qué rechazó la protección. Una vez resuelto, continúe de nuevo desde estos resultados."
     },
     "guardDeclined": {
       "explanation": "La ejecución se canceló en la confirmación de Production Guard, antes de leer nada. No se escribió nada.",
-      "action": "Vuelva a la revisión, ejecute de nuevo cuando quiera escribir en esta org y confirme."
+      "action": "Vuelva a la revisión, ejecute de nuevo cuando quiera escribir en esta org y confirme.",
+      "goingOnAction": "Continúe de nuevo desde estos resultados cuando quiera escribir en esta org y confirme."
     },
     "notInitialized": {
       "explanation": "Una parte de SandForge que la ejecución necesita no estaba lista en esta ventana: el módulo Forge, o Production Guard, sin el cual no se escribe nada. No se escribió nada.",
@@ -12974,20 +12989,44 @@
       "action": "Revise los resultados de la primera ejecución antes de volver a ejecutar: un minuto después de que escribió, la misma ejecución se acepta de nuevo."
     },
     "retryUnavailable": {
-      "explanation": "El reintento no pudo empezar: lo que escribió la ejecución que reintenta no se conoce aquí — ya no está en el historial, no guardó registro de lo que escribió o escribió en otra org, o sus registros se eliminaron. No se escribió nada.",
-      "action": "Vuelva a ejecutar la clonación desde la revisión."
+      "explanation": "Los registros que creó esta ejecución, o los de una ejecución de la que es la continuación, se eliminaron desde entonces: ya no queda nada que continuar. No se escribió nada.",
+      "action": "Vuelva a ejecutar la clonación desde la revisión. Si el Historial todavía ofrece eliminar registros de una ejecución de esta clonación, elimínelos antes: la clonación los escribiría por segunda vez."
+    },
+    "runWentOnSince": {
+      "explanation": "Una ejecución posterior ya continuó esta, o esta llegó a su fin: continuarla de nuevo escribiría registros por segunda vez. No se escribió nada.",
+      "action": "Abra el Historial: lo que queda por escribir, si queda algo, se ofrece en la última ejecución de esta clonación."
+    },
+    "retryOtherOrg": {
+      "explanation": "La ejecución que se reintenta escribió en otra org que la elegida en esta página. No se escribió nada.",
+      "action": "Reintente lo que falló desde su línea en Historial, que va a la org en la que escribió."
+    },
+    "retryTargetUnread": {
+      "explanation": "No se pudo leer la org de destino para las llamadas de esta ejecución que nunca tuvieron respuesta: reintentada sin ellas, los registros que escribieron esas llamadas se escribirían por segunda vez. No se escribió nada.",
+      "action": "Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta) si su sesión expiró, y reintente la ejecución: primero busca esas llamadas."
+    },
+    "retryRootsGone": {
+      "explanation": "Esta ejecución clonó los registros que eligió una consulta, y cuáles ya no se guarda en ningún sitio: reintentada, escribiría los que la consulta elige ahora, que pueden ser otros. No se escribió nada.",
+      "action": "En Historial, elimine los registros que creó esta ejecución y vuelva a ejecutar la clonación: ejecutada de nuevo sin la eliminación, los escribe por segunda vez."
     },
     "resumeUnavailable": {
-      "explanation": "Esta ejecución no puede retomarse donde se detuvo: se está retomando, ya se retomó o su ejecución terminó, ya no está en el historial, su diario falta o no dice cómo se configuró, o se eliminaron sus registros. No se escribió nada.",
-      "action": "Si ya se está retomando, espere a que termine esa ejecución. Si no, en Historial, elimine los registros que creó esta ejecución, luego Reutilizar la configuración y vuelva a ejecutar la clonación: ejecutada de nuevo sin la eliminación, la clonación escribe esos registros por segunda vez."
+      "explanation": "Esta ejecución no puede retomarse donde se detuvo: su diario falta en este equipo, o no dice cómo se configuró. No se escribió nada.",
+      "action": "En Historial, elija «Reintentar fallidos» o «Escribir el resto» en esta ejecución: lo que escribió se vincula, no se escribe por segunda vez. Si no se ofrece ninguno, elimine allí los registros que creó, luego «Reutilizar la configuración» y vuelva a ejecutar la clonación."
     },
     "resumeTargetChanged": {
-      "explanation": "La org en la que escribió esta ejecución ya no está registrada en SandForge, o ya no es la que era — actualizada o sustituida desde entonces. No se escribió nada.",
-      "action": "Solo quitada de SandForge: vuelva a añadir la misma org en la página Organizaciones y retome — la ejecución comprueba que es la org en la que escribió. Actualizada o sustituida, no contiene nada de lo que escribió la ejecución: vuelva a ejecutar la clonación desde la revisión en la org tal como está ahora."
+      "explanation": "La org en la que escribió esta ejecución fue actualizada o sustituida desde entonces: no contiene nada de lo que escribió la ejecución. No se escribió nada.",
+      "action": "Vuelva a ejecutar la clonación desde la revisión en la org tal como está ahora: nada se escribe dos veces."
+    },
+    "resumeSourceChanged": {
+      "explanation": "La org que leyó esta ejecución fue actualizada o sustituida desde entonces: lo que queda por escribir vendría de otra org que lo que escribió. No se escribió nada.",
+      "action": "En Historial, elimine los registros que creó esta ejecución y vuelva a ejecutar la clonación: ejecutada de nuevo sin la eliminación, los escribe por segunda vez."
     },
     "resumeChanged": {
-      "explanation": "Esta ejecución quedaría ahora configurada de otro modo que la parte que retoma: la clonación de la página, o el ajuste sandforge.forge.maxRecordsPerObject, cambió desde que se detuvo, o la org que lee fue actualizada o sustituida desde entonces. No se escribió nada.",
-      "action": "Restablezca el ajuste, o reintente la ejecución en su lugar: un reintento vuelve a leer la clonación y vincula lo que escribió esta ejecución. Si la org que lee fue actualizada o sustituida, elimine en Historial los registros que creó esta ejecución y vuelva a ejecutar la clonación."
+      "explanation": "El ajuste sandforge.forge.maxRecordsPerObject ya no es el que era cuando se detuvo esta ejecución: retomada ahora, leería de otro modo que como empezó. No se escribió nada.",
+      "action": "Restablezca el ajuste y retome la ejecución. O reinténtela en su lugar: un reintento vuelve a leer la clonación y vincula lo que escribió esta ejecución."
+    },
+    "resumePageChanged": {
+      "explanation": "La clonación de esta página está configurada de otro modo que la ejecución que se retoma: sus objetos, sus filtros o sus decisiones cambiaron desde entonces. No se escribió nada.",
+      "action": "Retómela desde su línea en Historial, que la retoma tal como estaba configurada."
     },
     "resumeTargetUnread": {
       "explanation": "No se pudo leer la org de destino para las llamadas de inserción que la ejecución tenía en curso al detenerse: retomada sin ellas, la ejecución escribiría por segunda vez los registros de esas llamadas. No se escribió nada.",
@@ -13003,7 +13042,8 @@
     },
     "runNotInHistory": {
       "explanation": "Esta ejecución ya no está en el historial de Forge, que guarda las últimas: lo que escribió ya no se conoce aquí. No se leyó ni se escribió nada.",
-      "action": "Mire en Ejecuciones anteriores, en el Historial: una ejecución cuyos registros aún se pueden eliminar aparece allí. Si no, un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces (Puntos de control → Retroceder…), y DataOps → Vaciado → Vaciar objetos vacía sus objetos: elimina todos sus registros."
+      "action": "Mire en Ejecuciones anteriores, en el Historial: una ejecución cuyos registros aún se pueden eliminar aparece allí. Si no, un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces (Puntos de control → Retroceder…), y DataOps → Vaciado → Vaciar objetos vacía sus objetos: elimina todos sus registros.",
+      "goingOnAction": "Elimine primero los registros que creó: en Historial, en Ejecuciones anteriores, si aparece allí; si no, con un punto de control tomado antes de ella (Puntos de control → Retroceder…). Después vuelva a ejecutar la clonación desde la revisión: ejecutada de nuevo sin la eliminación, los escribe por segunda vez."
     },
     "removalRunning": {
       "explanation": "Ya hay en curso una eliminación de esta ejecución, desde esta página u otra: una segunda preguntaría, y eliminaría, dos veces. No se eliminó nada más.",
@@ -13015,7 +13055,11 @@
     },
     "journalGone": {
       "explanation": "Los Id de los registros de esta ejecución se guardaban en su diario en este equipo, que ya no existe: nada aquí los distingue ya de los demás registros de la org. No se leyó ni se escribió nada.",
-      "action": "Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución."
+      "action": "Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
+      "goingOnAction": "Elimine primero lo que escribió esta ejecución y vuelva a ejecutar la clonación desde la revisión: ejecutada de nuevo sin la eliminación, escribe esos registros por segunda vez. Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella (Puntos de control → Retroceder…). Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió, todos sus registros."
+    },
+    "verifyImpossible": {
+      "action": "Ya no se puede hacer ninguna verificación de esta ejecución. Abra algunos de sus registros en la org de destino para revisarlos usted mismo: las vistas de lista del destino, ordenadas por fecha de creación, muestran lo que se creó en el momento de la ejecución."
     },
     "notRecorded": {
       "explanation": "Esta ejecución se registró antes de que Forge guardara lo que crea una ejecución, y dónde: sus registros no se distinguen de los demás de la org. No se leyó ni se escribió nada."
@@ -13057,7 +13101,8 @@
     },
     "ownerMapInactive": {
       "explanation": "Propietarios dados en Revisión → Ajustes dan registros a un usuario inactivo en la org de destino, nombrado en el mensaje. El destino rechaza un registro cuyo propietario está inactivo, salvo que el usuario con el que el clon escribe tenga el permiso Actualizar registros con propietarios inactivos, y el clon no se lo da al usuario con el que escribe en lugar de al que usted eligió. No se leyó ni escribió nada.",
-      "action": "En Revisión → Ajustes, dé esos registros a un usuario activo en Propietarios asignados a usuarios del destino, reactive al usuario en la org de destino, o dé allí el permiso Actualizar registros con propietarios inactivos al usuario con el que el clon escribe, y vuelva a ejecutar."
+      "action": "En Revisión → Ajustes, dé esos registros a un usuario activo en Propietarios asignados a usuarios del destino, reactive al usuario en la org de destino, o dé allí el permiso Actualizar registros con propietarios inactivos al usuario con el que el clon escribe, y vuelva a ejecutar.",
+      "goingOnAction": "Reactive al usuario en la org de destino, o dé allí el permiso Actualizar registros con propietarios inactivos al usuario con el que el clon escribe, y continúe de nuevo desde estos resultados."
     },
     "ownerMapUnknown": {
       "explanation": "Propietarios dados en Revisión → Ajustes dan registros a un usuario que la org de destino no tiene, nombrado en el mensaje: una plantilla hecha para otra org, o un id mal escrito. El destino rechaza un registro cuyo propietario no tiene, y el clon no se lo da al usuario con el que escribe en lugar de al que usted eligió. No se leyó ni escribió nada.",
@@ -13065,7 +13110,8 @@
     },
     "abortedBeforeStart": {
       "explanation": "Detuvo la ejecución antes de que empezara. No se escribió nada.",
-      "action": "Vuelva a ejecutarla desde la revisión cuando esté listo."
+      "action": "Vuelva a ejecutarla desde la revisión cuando esté listo.",
+      "goingOnAction": "Continúe de nuevo desde estos resultados cuando esté listo."
     },
     "syncStorageExceeded": {
       "explanation": "La sincronización se rechazó antes de escribir nada: sus registros ocupan más almacenamiento de datos del que le queda a la org de destino.",
@@ -13159,6 +13205,10 @@
     "nothingToClone": {
       "explanation": "Cada objeto de la org de origen que contiene registros queda fuera de este clon de toda la org: no hay nada que clonar. No se escribió nada.",
       "action": "Marque al menos un objeto en la revisión y vuelva a ejecutar el clon."
+    },
+    "nothingHeldToClone": {
+      "explanation": "La org de origen no contiene ningún registro que la org de destino pueda recibir, tal como el usuario de SandForge lee ambas: no hay nada que clonar. No se escribió nada.",
+      "action": "Compruebe que el origen es la org que pretendía. Si contiene registros, la revisión enumera los objetos que se dejan fuera y por qué: un objeto que el destino no tiene, o que su usuario no puede leer en el origen o crear en el destino."
     },
     "cliLoginEnded": {
       "explanation": "El inicio de sesión de esta org en la Salesforce CLI ha terminado.",

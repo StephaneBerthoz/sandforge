@@ -170,13 +170,18 @@ export function runElapsedSeconds(clock: ForgeRunClock, now: number): number {
 }
 
 /**
- * The results screen a retry was started from, as it stood: the statuses of
- * the run it retries, on the graph and beyond it, the error that run stopped
- * on, and its log and clock. A retry starts from idle statuses and an empty
- * log, as every run does; stopped at its gate, it wrote nothing, and the page
- * goes back to the results it left, which still say what failed.
+ * The results screen a retry or a resume was started from, as it stood: the
+ * statuses of the run it goes on from, on the graph and beyond it, the error
+ * that run stopped on, and its log and clock. It starts from idle statuses and
+ * an empty log, as every run does; refused, or stopped at its gate, it wrote
+ * nothing, and the page goes back to the results it left, which still say what
+ * failed.
  */
 export interface ForgeRetryOrigin {
+  /** Whether the run started from there retries that one, or takes it up where it stopped. */
+  how: 'retry' | 'resume';
+  /** As the run went by it: the fix a retry was sent with is that retry's. */
+  config: ForgeConfig;
   graph: ForgeGraph | null;
   statusesBeyondGraph: Record<string, ForgeNodeStatus>;
   runError: ForgeRunError | null;
@@ -404,7 +409,6 @@ function toReadAgain(
     leftAsReadAgain: left,
     leftUnsaid: leftUnsaidBy(run, state.config),
     personalFieldsRead: { reading: true, notRead: [] },
-    takenUp: null,
     // The run takes the choices of the last one, not a template's.
     ...withoutTemplateChoice(state),
     // Review names no preset over fields it did not choose.
@@ -434,6 +438,21 @@ export interface ForgeFileCopyChoice {
   maxFileSizeMB: number;
   /** Whether the user accepted that files are copied as they are. */
   acceptedAsIs: boolean;
+}
+
+/** What a run was asked beside its config, as the page holds it: what it was not asked is off. */
+function choicesOnPage({
+  anonymizationRules,
+  files,
+  muteAutomation,
+}: ForgeResumedChoices): Pick<ForgeState, 'anonymizationRules' | 'fileCopy' | 'muteAutomation'> {
+  return {
+    anonymizationRules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES, ...anonymizationRules },
+    fileCopy: files
+      ? { enabled: true, maxFileSizeMB: files.maxFileSizeMB, acceptedAsIs: files.acceptedAsIs }
+      : { ...NO_FILE_COPY },
+    muteAutomation: muteAutomation === true,
+  };
 }
 
 /** A request for the plan of the run on screen. */
@@ -553,7 +572,6 @@ const INITIAL_STATE = {
   presetSetAside: null as string | null,
   leftAsReadAgain: null as Record<string, string[]> | null,
   leftUnsaid: null as Record<string, string[]> | null,
-  takenUp: null as ForgeExecutionResult | null,
   personalFieldsRead: null as PersonalFieldsRead | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
@@ -688,12 +706,6 @@ export interface ForgeState {
    */
   leftUnsaid: Record<string, string[]> | null;
   /**
-   * The past run the one on screen takes up from the history, whose graph this
-   * is; null for any other. Its Review reads the personal fields again
-   * (`reviewAgain`).
-   */
-  takenUp: ForgeExecutionResult | null;
-  /**
    * Where the read of the personal fields of this graph stands, when no
    * discovery of this run named them: a past run's taken again, a starter
    * template's. Null of a graph just discovered, which came with them.
@@ -809,23 +821,24 @@ export interface ForgeState {
   showStoppedRun: () => void;
   /**
    * Leave the run that stopped for the Review it was started from, with the
-   * graph as discovery left it for the next run. Of a run that took up one a
-   * version before 1.96.0 kept, the personal fields are read again: that run's
-   * graph may select none, and the next run would copy them as they are.
+   * graph as discovery left it for the next run. Nothing for a retry or a
+   * resume, which goes back to its results (`backToResults`): run from Review,
+   * the clone writes a second time what the run it goes on from wrote.
    */
   reviewAgain: () => void;
   /**
-   * The results screen a retry was started from, as it stood, while the
-   * retry is on screen; null for any other run. Set as a retry starts, and
-   * dropped as the next run starts or the retry ends.
+   * The results screen a retry or a resume was started from, as it stood,
+   * while it is on screen; null for any other run. Set as it starts, and
+   * dropped as the next run starts or it ends.
    */
   retrying: ForgeRetryOrigin | null;
-  /** Mark the run just started as a retry of the results `from` showed. */
+  /** Mark the run just started as one that goes on from the results `from` showed. */
   markRetry: (from: ForgeRetryOrigin) => void;
   /**
-   * Leave a retry that stopped for the results it was started from, as they
-   * stood: the run it retries is still the one to retry, or to take back.
-   * Nothing for a run that is not a retry, or that has not stopped.
+   * Leave a retry or a resume that stopped for the results it was started
+   * from, as they stood: the run it goes on from is still the one to retry, to
+   * take up or to take back. Nothing for any other run, or one that has not
+   * stopped.
    */
   backToResults: () => void;
   /**
@@ -1039,8 +1052,14 @@ export interface ForgeState {
    * out of that run stay out, of a run in the same mode (`leftAsReadBy`).
    */
   takeGraphAgain: (run: ForgeExecutionResult) => void;
-  /** Show the graph of a past run while the extension takes that run up where it stopped. */
-  takeRunUp: (run: ForgeExecutionResult) => void;
+  /**
+   * Hold a run of the history as the results screen holds the one it shows:
+   * its config between its own two orgs, its graph as it left each object
+   * (`graph`), and what it was asked beside its config. A retry or a resume
+   * goes from there, and comes back there when it is refused. Nothing, and
+   * false, for a run recorded without its config or an org.
+   */
+  openRun: (run: ForgeExecutionResult, graph: ForgeGraph) => boolean;
   /** Transition to a new wizard phase. */
   setPhase: (phase: ForgePhase) => void;
   /**
@@ -1345,7 +1364,6 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       leftAsReadAgain: null,
       leftUnsaid: null,
       personalFieldsRead: null,
-      takenUp: null,
     }));
   },
 
@@ -1357,9 +1375,18 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) => toReadAgain(state, run, run.graph));
   },
 
-  takeRunUp(run: ForgeExecutionResult): void {
-    get().setGraph(run.graph);
-    set({ takenUp: run });
+  openRun(run: ForgeExecutionResult, graph: ForgeGraph): boolean {
+    const { config, sourceOrgId, targetOrgId } = run;
+    if (!config || !sourceOrgId || !targetOrgId) return false;
+    get().setConfig({ ...config, sourceOrgId, targetOrgId });
+    get().setGraph(graph);
+    get().setExecutionRequestId(null);
+    set({
+      result: run,
+      statusesBeyondGraph: {},
+      ...choicesOnPage(run.choices ?? {}),
+    });
+    return true;
   },
 
   setPhase(phase: ForgePhase): void {
@@ -1537,32 +1564,23 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
    */
   reviewAgain(): void {
     set((state) => {
-      if (state.phase !== 'execution' || !state.runError) return state;
-      // The graph of a run it took up that does not say which personal fields
-      // its person left: a new run is not to go by them.
-      const run = state.retrying ? state.result : state.takenUp;
-      const unsaid =
-        run !== null && run.graph.leftAsChosen !== true && state.config?.anonymizePII === true;
+      if (state.phase !== 'execution' || !state.runError || state.retrying) return state;
       return {
         phase: 'review' as ForgePhase,
         runError: null,
         runClock: null,
-        ...(state.graph
-          ? unsaid
-            ? { ...toReadAgain(state, run, state.graph), plan: null, planAsked: null }
-            : { graph: { ...state.graph, nodes: idleNodes(state.graph.nodes) } }
-          : {}),
+        ...(state.graph ? { graph: { ...state.graph, nodes: idleNodes(state.graph.nodes) } } : {}),
         statusesBeyondGraph: {},
-        retrying: null,
       };
     });
   },
 
   /*
-   * Only from a retry that stopped, with the results it was started from
-   * still held: a retry stopped at its gate wrote nothing, and Review, where
-   * any other stopped run goes back to, would start a new clone over the
-   * records the run it retries wrote, the retry and its removal gone.
+   * Only from a retry or a resume that stopped, with the results it was
+   * started from still held: refused, or stopped at its gate, it wrote
+   * nothing, and Review, where any other stopped run goes back to, would start
+   * a new clone over the records the run it goes on from wrote, the retry and
+   * its removal gone.
    */
   backToResults(): void {
     set((state) => {
@@ -1570,6 +1588,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       if (state.phase !== 'execution' || !state.runError || !from || !state.result) return state;
       return {
         phase: 'results' as ForgePhase,
+        config: from.config,
         graph: from.graph,
         statusesBeyondGraph: from.statusesBeyondGraph,
         runError: from.runError,
@@ -1854,22 +1873,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
 
   takeResumedChoices(requestId: unknown, choices: ForgeResumedChoices | undefined): void {
     if (!choices) return;
-    const { anonymizationRules, files, muteAutomation } = choices;
-    set((state) =>
-      ofRunOnScreen(state, requestId)
-        ? {
-            anonymizationRules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES, ...anonymizationRules },
-            fileCopy: files
-              ? {
-                  enabled: true,
-                  maxFileSizeMB: files.maxFileSizeMB,
-                  acceptedAsIs: files.acceptedAsIs,
-                }
-              : { ...NO_FILE_COPY },
-            muteAutomation: muteAutomation === true,
-          }
-        : state,
-    );
+    set((state) => (ofRunOnScreen(state, requestId) ? choicesOnPage(choices) : state));
   },
 
   setTemplates(templates: ForgeTemplate[]): void {

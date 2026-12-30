@@ -977,7 +977,7 @@ describe('a run taken up where it stopped', () => {
 
     expect(execute).not.toHaveBeenCalled();
     expect(refusal('wv-refreshed')).toMatchObject({ code: 'RESUME_TARGET_CHANGED' });
-    expect(refusal('wv-gone')).toMatchObject({ code: 'RESUME_TARGET_CHANGED' });
+    expect(refusal('wv-gone')).toMatchObject({ code: 'ORG_NOT_FOUND' });
     // An org only removed from SandForge comes back under the same id: told
     // to run the clone again, the user wrote what the run had written twice.
     expect(refusal('wv-gone')?.message).toContain(
@@ -989,8 +989,10 @@ describe('a run taken up where it stopped', () => {
     expect(refusal('wv-refreshed')?.message).not.toContain('add the same org again');
     const audited = new AuditTrailStore(configStore)
       .list()
-      .entries.filter((e) => e.details?.['code'] === 'RESUME_TARGET_CHANGED');
-    expect(audited.map((e) => e.outcome)).toEqual(['stopped', 'stopped']);
+      .entries.filter((e) => e.outcome === 'stopped')
+      .map((e) => e.details?.['code'])
+      .filter((code) => code === 'RESUME_TARGET_CHANGED' || code === 'ORG_NOT_FOUND');
+    expect(audited.sort()).toEqual(['ORG_NOT_FOUND', 'RESUME_TARGET_CHANGED']);
     // Still there to take up once the org is back.
     targetOrg = TARGET_ORG;
     expect((await history(handler))[0]?.resumable).toBe(true);
@@ -1057,7 +1059,7 @@ describe('a run taken up where it stopped', () => {
       await send(handler, 'wv-source', 'forge:resume-run', { forgeId: stopped.forgeId });
 
       expect(execute).not.toHaveBeenCalled();
-      expect(refusal('wv-source')).toMatchObject({ code: 'RESUME_CHANGED' });
+      expect(refusal('wv-source')).toMatchObject({ code: 'RESUME_SOURCE_CHANGED' });
       expect(refusal('wv-source')?.message).toContain('UAT is no longer the org this run read');
       expect(refusal('wv-source')?.message).toContain(
         'delete the records it created (Forge → History), then run the clone again',
@@ -1106,7 +1108,9 @@ describe('a run taken up where it stopped', () => {
 
     expect(execute).not.toHaveBeenCalled();
     expect(refusal('wv-ceiling')).toMatchObject({ code: 'RESUME_CHANGED' });
-    expect(refusal('wv-page')).toMatchObject({ code: 'RESUME_CHANGED' });
+    // The setting is put back for one; the other is taken up from the history as it was.
+    expect(refusal('wv-page')).toMatchObject({ code: 'RESUME_PAGE_CHANGED' });
+    expect(refusal('wv-page')?.message).toContain('Resume it from its line in Forge → History');
   });
 
   it('refuses a run whose records were removed, and one taken up already', async () => {
@@ -1122,13 +1126,13 @@ describe('a run taken up where it stopped', () => {
     );
     const { handler, execute } = windowRunning(async () => DONE);
     await send(handler, 'wv-removed', 'forge:resume-run', { forgeId: stopped.forgeId });
-    expect(refusal('wv-removed')).toMatchObject({ code: 'RESUME_UNAVAILABLE' });
+    expect(refusal('wv-removed')).toMatchObject({ code: 'RESUME_REMOVED' });
 
     configStore.set('forge:history', kept, 'forge');
     await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: stopped.forgeId });
     await send(handler, 'wv-again', 'forge:resume-run', { forgeId: stopped.forgeId });
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(refusal('wv-again')).toMatchObject({ code: 'RESUME_UNAVAILABLE' });
+    expect(refusal('wv-again')).toMatchObject({ code: 'RESUME_ENDED' });
   });
 
   /*
@@ -1150,6 +1154,10 @@ describe('a run taken up where it stopped', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(refusal('wv-unjournaled')).toMatchObject({ code: 'RESUME_UNAVAILABLE' });
     expect(refusal('wv-unjournaled')?.message).not.toContain('Retry it from its results');
+    // What it wrote is linked to by a retry, which the history offers: nothing is deleted first.
+    expect(refusal('wv-unjournaled')?.message).toContain(
+      'run its failures again from its line in Forge → History, which links to what it wrote',
+    );
     expect(refusal('wv-unjournaled')?.message).toContain(
       'delete the records it created (Forge → History), then run the clone again',
     );
@@ -1901,7 +1909,7 @@ describe('a run taken up where it stopped', () => {
         expect(await retried()).toBeUndefined();
 
         expect(refusal('wv-retry')).toMatchObject({
-          code: 'RETRY_UNAVAILABLE',
+          code: 'RETRY_TOO_SOON',
           callsRunning: [{ objectApiName: 'Contact', rows: 1, until: expect.any(String) }],
         });
         expect(refusal('wv-retry')?.message).toMatch(
@@ -1955,7 +1963,7 @@ describe('a run taken up where it stopped', () => {
 
         expect(await retried()).toBeUndefined();
 
-        expect(refusal('wv-retry')).toMatchObject({ code: 'RETRY_UNAVAILABLE' });
+        expect(refusal('wv-retry')).toMatchObject({ code: 'RETRY_TARGET_UNREAD' });
         expect(refusal('wv-retry')?.message).toContain(
           'Reconnect DEV on Organizations if its session expired, then retry.',
         );
@@ -1983,7 +1991,7 @@ describe('a run taken up where it stopped', () => {
         expect(await retried()).toBeUndefined();
 
         expect(refusal('wv-retry')).toMatchObject({
-          code: 'RETRY_UNAVAILABLE',
+          code: 'RUN_WRITING',
           message: expect.stringContaining('two runs would write the same records'),
           writing: {
             by: 'commandLine',

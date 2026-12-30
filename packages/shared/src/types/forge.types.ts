@@ -4142,6 +4142,18 @@ export interface ForgeStampedAtResume {
 }
 
 /**
+ * What a run is asked beside its config: the method it replaces each kind of
+ * personal value by, the files it copies, and whether it mutes the target's
+ * automation. Review sends them with the run, and none is in its config: a
+ * page that did not start the run runs it again, or takes it up, by these.
+ */
+export interface ForgeRunChoices {
+  anonymizationRules?: Partial<Record<ForgeAnonymizationCategory, AnonymizationMethod>>;
+  files?: ForgeFileCopyOption;
+  muteAutomation?: boolean;
+}
+
+/**
  * Result returned after a Forge operation completes.
  *
  * Includes the final graph state, timing information, and the
@@ -4390,6 +4402,20 @@ export interface ForgeExecutionResult {
    * kept.
    */
   sourceOrgId?: string;
+  /**
+   * The Organization Ids those two orgs answered with as the run began: a
+   * sandbox refreshed since stays registered under the same id, and holds
+   * nothing the run wrote, or nothing it read. Absent when an org did not say,
+   * and from runs recorded before they were kept.
+   */
+  targetOrganizationId?: string;
+  sourceOrganizationId?: string;
+  /**
+   * What the run was asked beside its config ({@link ForgeRunChoices}), empty
+   * of a run asked nothing: its failures are run again from the history as it
+   * ran. Absent from runs recorded before it was kept.
+   */
+  choices?: ForgeRunChoices;
   /**
    * The last verification of the records this run created, once one ran.
    * Absent until then, and from a simulation, which wrote nothing.

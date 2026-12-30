@@ -15,6 +15,7 @@ import type {
   ForgeRehearsal,
   ForgeRehearsalProgress,
   ForgeRemovalPlan,
+  ForgeRunChoices,
   ForgeRunVerification,
   ForgeSampleBudget,
   ForgeSamplingProgress,
@@ -656,10 +657,7 @@ export interface ForgeAbortErrorMessage extends BaseMessage {
  * What a run taken up from its journal was begun with, beside its config: a
  * page that resumed it from the history never held it, and its Retry goes by it.
  */
-export type ForgeResumedChoices = Pick<
-  ForgeExecuteRequest['payload'],
-  'anonymizationRules' | 'files' | 'muteAutomation'
->;
+export type ForgeResumedChoices = ForgeRunChoices;
 
 /**
  * `forge:execute:response`. Extension -> WebView. Final execution result; of

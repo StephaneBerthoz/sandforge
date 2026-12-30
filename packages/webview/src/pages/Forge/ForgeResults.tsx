@@ -19,8 +19,6 @@ import {
   Play,
 } from 'lucide-react';
 import type {
-  ForgeConfig,
-  ForgeExecuteRequest,
   ForgeExecutionError,
   ForgeExecutionResult,
   ForgeFieldRefusal,
@@ -28,7 +26,6 @@ import type {
   ForgeNodeStatus,
   ForgeExportIdsResponse,
   ForgeOpenRecordResponse,
-  ForgeResumeRunRequest,
 } from '@sandforge/shared';
 import {
   forgeRunCreatedRecords,
@@ -39,10 +36,8 @@ import {
   objectsBeyondTheGraph,
   orgDisplayName,
 } from '@sandforge/shared';
-import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { translateError, localDay } from '@sandforge/shared';
-import { actStarted } from '../../hooks/useOutcomeFocus';
 import type { ErrorHint } from '@sandforge/shared';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { KPICard } from '../../components/ui/KPICard';
@@ -91,14 +86,15 @@ import { ForgeRunGateNotice } from './ForgeRunGateNotice';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { HeldInKeysResult } from '../../components/ui/HeldInKeysResult';
 import { NamesInTextsResult } from '../../components/ui/NamesInTextsResult';
-import { useForgeRunGateStore } from './runGate';
+import { resumeRun, retryRun } from './goingOn';
+import { ForgeGoingOnNotice } from './ForgeGoingOnNotice';
+import { failuresOf, isRunNote, stoppedPartWay } from './runLeft';
 import {
   createdTargets,
   isOrphanParents,
   draftsLeftOf,
   isDraftsReport,
   isPassReport,
-  isRunNote,
   isSecondPass,
   lookupsLeftEmptyOf,
   objectResultsCsv,
@@ -305,7 +301,6 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const statusesBeyondGraph = useForgeStore((s) => s.statusesBeyondGraph);
   const forgeAgain = useForgeStore((s) => s.forgeAgain);
   const reviewSimulation = useForgeStore((s) => s.reviewSimulation);
-  const setPhase = useForgeStore((s) => s.setPhase);
   const logs = useForgeStore((s) => s.logs);
   const config = useForgeStore((s) => s.config);
   const runError = useForgeStore((s) => s.runError);
@@ -340,7 +335,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    * cancel. Its time is when it stopped, and what it never reached is still
    * to write.
    */
-  const stoppedBeforeItsEnd = stoppedOn !== null || result?.cancelled === true;
+  const stoppedBeforeItsEnd = stoppedOn !== null || (result !== null && stoppedPartWay(result));
 
   const nodes = useMemo(() => graph?.nodes ?? [], [graph]);
 
@@ -434,7 +429,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const { failures, notes } = useMemo(() => {
     const reports = result?.errors ?? [];
     return {
-      failures: reports.filter((report) => !isRunNote(report)),
+      failures: failuresOf(reports),
       notes: reports.filter(isRunNote),
     };
   }, [result?.errors]);
@@ -586,8 +581,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const simulated = ranAsSimulation(result);
 
   /** Set once a removal took records of the run back: a retry has nothing left to link to. */
-  const [removed, setRemoved] = useState(false);
+  const [removedHere, setRemoved] = useState(false);
   const handleRemoved = useCallback(() => setRemoved(true), []);
+  const removed = removedHere || result?.undo !== undefined;
   /** Whether it left nothing of the run: no record to open, to verify nor to keep. */
   const deleted = useRunDeletion(result?.forgeId)?.whole === true;
 
@@ -840,110 +836,6 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     });
   }, [result, addNotification, t]);
 
-  /*
-   * Retry what failed: the clone run again against what this run wrote. The
-   * objects that failed need what their rows point at, which this run wrote
-   * and a new run would write a second time, and in a clone of one record
-   * their rows are only known by reading the clone from its root again. So
-   * the extension reads it as this run did, links each row this run wrote to
-   * the record it made of it, and writes the others — the objects that
-   * failed, those skipped for want of them, and a row refused among rows that
-   * went in — filling in the lookups this run had to leave empty at them.
-   *
-   * The button used to put the failed nodes back to idle and show the
-   * execution screen without asking the extension for anything: mission
-   * control waited on a run that was never started.
-   */
-  const handleRetryFailed = useCallback(
-    (fix?: Pick<ForgeConfig, 'expandOrphanParents'>) => {
-      if (!graph || !config || !result) return;
-      // The screen as it stands, for a retry stopped at its gate to come back
-      // to: the statuses below are what says what failed.
-      const shown = useForgeStore.getState();
-      const from = {
-        graph: shown.graph,
-        statusesBeyondGraph: shown.statusesBeyondGraph,
-        runError: shown.runError,
-        stoppedAt: shown.stoppedAt,
-        logs: shown.logs,
-        runClock: shown.runClock,
-      };
-      // A new run, from the statuses up, as Review starts one.
-      useForgeStore.getState().resetNodeStatuses();
-      // Why the run before stopped at its gate is that run's: this one has its own.
-      useForgeRunGateStore.getState().clear();
-      const {
-        graph: retried,
-        anonymizationRules,
-        fileCopy,
-        muteAutomation,
-      } = useForgeStore.getState();
-      if (!retried) return;
-      actStarted();
-      // A fix the retry runs with is the run's configuration from then on: its
-      // results, a template saved from them and a retry of it carry the fix.
-      const retriedConfig = fix ? { ...config, ...fix } : config;
-      if (fix) useForgeStore.setState({ config: retriedConfig });
-      // What Review sends, and the run it retries: the extension's history holds
-      // what that run wrote.
-      const requestId = sendBridgeMessage<ForgeExecuteRequest['payload']>('forge:execute', {
-        graph: retried,
-        config: retriedConfig,
-        anonymizationRules,
-        ...(fileCopy.enabled
-          ? {
-              files: {
-                maxFileSizeMB: fileCopy.maxFileSizeMB,
-                acceptedAsIs: fileCopy.acceptedAsIs,
-              },
-            }
-          : {}),
-        retryOf: result.forgeId,
-        // Muted as the run it retries was asked to be, from Review's box.
-        ...(muteAutomation ? { muteAutomation: true } : {}),
-      });
-      useForgeStore.getState().setExecutionRequestId(requestId);
-      useForgeStore.getState().markRetry(from);
-      setPhase('execution');
-    },
-    [graph, config, result, setPhase],
-  );
-
-  /*
-   * Take the run up where it stopped. The extension runs it as its journal
-   * says it was set up, and refuses it when the clone on this page was set up
-   * otherwise since, or when the org it wrote to is no longer that org.
-   */
-  const handleResume = useCallback(() => {
-    if (!graph || !config || !result) return;
-    const shown = useForgeStore.getState();
-    const from = {
-      graph: shown.graph,
-      statusesBeyondGraph: shown.statusesBeyondGraph,
-      runError: shown.runError,
-      stoppedAt: shown.stoppedAt,
-      logs: shown.logs,
-      runClock: shown.runClock,
-    };
-    useForgeStore.getState().resetNodeStatuses();
-    useForgeRunGateStore.getState().clear();
-    const resumed = useForgeStore.getState().graph;
-    if (!resumed) return;
-    actStarted();
-    // Muted as the run it takes up was asked to be, from Review's box: the
-    // extension's journal does not keep the choice.
-    const { muteAutomation } = useForgeStore.getState();
-    const requestId = sendBridgeMessage<ForgeResumeRunRequest['payload']>('forge:resume-run', {
-      forgeId: result.forgeId,
-      graph: resumed,
-      config,
-      ...(muteAutomation ? { muteAutomation: true } : {}),
-    });
-    useForgeStore.getState().setExecutionRequestId(requestId);
-    useForgeStore.getState().markRetry(from);
-    setPhase('execution');
-  }, [graph, config, result, setPhase]);
-
   /* ---- Export to a file ---- */
   /** The Id map's rows, each with its object and what became of it. */
   const idMap = useMemo(() => (result ? idMapRows(result) : []), [result]);
@@ -1180,6 +1072,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       {/* Why a retry started from here stopped at its gate: it wrote nothing,
           and these are still the results of the run it retried. */}
       <ForgeRunGateNotice />
+      <ForgeGoingOnNotice runId={result?.forgeId} />
       <RunOutcome
         kind={outcome}
         failed={runDrawnAsFailed({
@@ -1287,7 +1180,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                         variant="secondary"
                         size="md"
                         icon={<Play size={14} />}
-                        onClick={handleResume}
+                        onClick={resumeRun}
                         aria-describedby="forge-resume-hint"
                         data-testid="forge-resume"
                       >
@@ -1299,7 +1192,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                         variant="secondary"
                         size="md"
                         icon={<RefreshCw size={14} />}
-                        onClick={() => handleRetryFailed()}
+                        onClick={() => retryRun()}
                         aria-describedby="forge-retry-failed-hint"
                         data-testid="forge-retry-failed"
                       >
@@ -1323,7 +1216,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                         variant="secondary"
                         size="md"
                         icon={<RefreshCw size={14} />}
-                        onClick={() => handleRetryFailed({ expandOrphanParents: true })}
+                        onClick={() => retryRun({ expandOrphanParents: true })}
                         aria-describedby="forge-retry-parents-hint"
                         data-testid="forge-retry-parents"
                       >

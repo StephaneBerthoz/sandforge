@@ -3,56 +3,11 @@ import { describe, it, expect } from 'vitest';
 import {
   leftBeforeTheRetry,
   leftByTheLine,
-  lineOfRuns,
-  removedInItsLine,
   whatTheLineLeft,
   type RunInItsLine,
 } from './runRetried.js';
 
 const run = (over: Partial<RunInItsLine>): RunInItsLine => ({ status: 'partial', ...over });
-
-describe('the line of a run', () => {
-  const history = [
-    { forgeId: 'third', retryOf: 'second' },
-    { forgeId: 'second', retryOf: 'first' },
-    { forgeId: 'first' },
-    { forgeId: 'orphan', retryOf: 'dropped' },
-    { forgeId: 'loop', retryOf: 'loop' },
-  ];
-  const line = (forgeId: string) =>
-    lineOfRuns(
-      history.find((run) => run.forgeId === forgeId),
-      history,
-    ).map((run) => run?.forgeId);
-
-  it('goes back from a run to the one it retried or resumed, to the first', () => {
-    expect(line('third')).toEqual(['third', 'second', 'first']);
-    expect(line('first')).toEqual(['first']);
-    expect(line('unknown')).toEqual([]);
-  });
-
-  it('says where the history no longer holds a run it names, and never goes round', () => {
-    expect(line('orphan')).toEqual(['orphan', undefined]);
-    expect(line('loop')).toEqual(['loop']);
-  });
-
-  it('names the run of the line whose records were removed', () => {
-    const undo = {
-      removedAt: '2026-01-02T00:00:00.000Z',
-      deleted: 3,
-      alreadyGone: 0,
-      kept: 0,
-      refused: 0,
-    };
-    const removed = [
-      { forgeId: 'second', retryOf: 'first' },
-      { forgeId: 'first', undo },
-    ];
-
-    expect(removedInItsLine(removed[0], removed)?.forgeId).toBe('first');
-    expect(removedInItsLine(history[0], history)).toBeUndefined();
-  });
-});
 
 describe('what the line of a run retried left in the target', () => {
   it('tells the records it only linked to from the ones it wrote', () => {

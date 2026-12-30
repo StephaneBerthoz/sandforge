@@ -222,6 +222,8 @@ describe('a retry stopped at its gate', () => {
   function retry(): void {
     const shown = useForgeStore.getState();
     const from = {
+      how: 'retry' as const,
+      config: CONFIG,
       graph: shown.graph,
       statusesBeyondGraph: shown.statusesBeyondGraph,
       runError: shown.runError,
@@ -267,6 +269,32 @@ describe('a retry stopped at its gate', () => {
     expect(forge.graph?.nodes[0].status).toBe('error');
     expect(forge.retrying).toBeNull();
     expect(useForgeRunGateStore.getState().stop).toEqual({ code: 'AUTOMATION_DECLINED' });
+  });
+
+  it('refused before it began, goes back there too, and keeps why for them to say', () => {
+    retry();
+    fromTheExtension({
+      type: 'forge:execute:error',
+      id: 'ext-2',
+      correlationId: 'wv-run-1',
+      payload: { message: 'Wait until 10:28:23.', code: 'RETRY_TOO_SOON', retryable: false },
+    });
+
+    const forge = useForgeStore.getState();
+    expect(forge.phase).toBe('results');
+    expect(forge.graph?.nodes[0].status).toBe('error');
+    const gate = useForgeRunGateStore.getState();
+    expect(gate.stop).toBeNull();
+    expect(gate.refused).toEqual({
+      how: 'retry',
+      forgeId: 'forge-failed',
+      message: 'Wait until 10:28:23.',
+      code: 'RETRY_TOO_SOON',
+    });
+
+    // A stop kept after it takes its place, and a run that starts forgets both.
+    gate.setStop({ code: 'PRODUCTION_TARGET' });
+    expect(useForgeRunGateStore.getState().refused).toBeUndefined();
   });
 
   it('is a retry no more once it answered: the next run stopped at its gate goes back to Review', () => {

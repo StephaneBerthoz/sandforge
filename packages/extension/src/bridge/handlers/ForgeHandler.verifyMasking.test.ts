@@ -451,7 +451,7 @@ describe('forge:verify-masking:request', () => {
 
     vi.mocked(deps.broker.postToWebview).mockClear();
     await handler.handle(request({ forgeId: 'forge-gone' }));
-    expect(refusedWith('RUN_NOT_IN_HISTORY')).toContain('no longer in the Forge history');
+    expect(refusedWith('VERIFY_NOT_IN_HISTORY')).toContain('no longer in the Forge history');
   });
 });
 

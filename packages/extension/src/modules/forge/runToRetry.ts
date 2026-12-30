@@ -10,7 +10,14 @@
  * again; those known not to be there are written; the user is asked about the
  * others before anything is written.
  */
-import type { ForgeCallUnderway, ForgeExecutionResult, ForgeRunWriting } from '@sandforge/shared';
+import {
+  forgeLineOfRuns,
+  forgeRemovedInItsLine,
+  forgeWentOnSince,
+  type ForgeCallUnderway,
+  type ForgeExecutionResult,
+  type ForgeRunWriting,
+} from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
@@ -21,7 +28,7 @@ import type {
 } from './ForgeInFlight.js';
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
 import type { StoredRoots } from './ForgeRunStore.js';
-import { leftByTheLine, lineOfRuns, removedInItsLine, type RunRetried } from './runRetried.js';
+import { leftByTheLine, type RunRetried } from './runRetried.js';
 import { rootsSha256, sortedRootIds } from './stages/QueryRoots.js';
 
 /** What a retry is built on: see the module's header. */
@@ -36,17 +43,57 @@ export interface RunToRetry {
   perhapsWritten?: { rows: InFlightObjectRows[]; jobsUnderway?: InFlightJobUnderway[] };
 }
 
+/**
+ * Why a run is not retried, one code for each way out. All had
+ * `RETRY_UNAVAILABLE`, whose explanation is of a run nothing is known of: a
+ * retry asked ten minutes too soon was told that the run was gone and to
+ * clone again, which writes what it wrote a second time.
+ */
+export type RetryRefusalCode =
+  /** Its target may still run a call it sent: retried from the time the refusal names. */
+  | 'RETRY_TOO_SOON'
+  /** A run of this window, or of another process, writes its journal: wait for it. */
+  | 'RUN_WRITING'
+  /** The target did not answer the search of its calls: reconnected, it is retried. */
+  | 'RETRY_TARGET_UNREAD'
+  /** The disk refused what that search found. */
+  | 'JOURNAL_UNAVAILABLE'
+  /** The history no longer holds the run. */
+  | 'RUN_NOT_IN_HISTORY'
+  /** It wrote to another org than the one asked for. */
+  | 'RETRY_OTHER_ORG'
+  /** The org it wrote to was refreshed or replaced since: nothing of the run is there. */
+  | 'RETRY_TARGET_CHANGED'
+  /** The org it read was refreshed or replaced since: the rest would come from another. */
+  | 'RETRY_SOURCE_CHANGED'
+  /** Retried or taken up since: what is left is that run's, whose failures are run again. */
+  | 'RETRIED_SINCE'
+  /** Recorded before runs kept what they wrote. */
+  | 'NOT_RECORDED'
+  /** Its records were deleted: the clone is run again. */
+  | 'RETRY_UNAVAILABLE'
+  /** Which records its query chose is kept nowhere: deleted first, it is run again. */
+  | 'RETRY_ROOTS_GONE'
+  /** Its ids were in its journal, which is gone. */
+  | 'JOURNAL_GONE';
+
 /** Why a run is not retried, with the run at work, or the calls under way, it waits for. */
-interface RetryRefused {
+export interface RetryRefused {
   refused: string;
+  code: RetryRefusalCode;
   writing?: ForgeRunWriting;
   callsRunning?: ForgeCallUnderway[];
 }
 
-/** The run to retry once the calls it never had an answer of were looked for, or why it is not retried. */
+/**
+ * The run to retry once the calls it never had an answer of were looked for,
+ * or what keeps them from being looked for. What refuses it says which it
+ * is: a call or a run it waits for, or, naming neither, a target that did
+ * not answer, unless `code` says another reason.
+ */
 export type LostCallsLookedFor =
   | { entry: ForgeExecutionResult; reconciled?: InFlightReconciliation }
-  | RetryRefused;
+  | (Omit<RetryRefused, 'code'> & { code?: 'JOURNAL_UNAVAILABLE' });
 
 /** Where the retry reads the runs before it. */
 export interface RetrySources {
@@ -54,7 +101,23 @@ export interface RetrySources {
   journal?: Pick<ForgeRunJournal, 'read'>;
   withIdsOf(run: ForgeExecutionResult): Promise<{ entry: ForgeExecutionResult } | { gone: string }>;
   lookForLostCalls(run: ForgeExecutionResult): Promise<LostCallsLookedFor>;
+  /** Which of the orgs the run ran with, the one it wrote to first, is another org since: refreshed or replaced. */
+  replacedSince?(run: ForgeExecutionResult): 'target' | 'source' | undefined;
 }
+
+/** The refusal of a retry whose lost calls were not looked for, under the code of what it waits for. */
+function notLookedFor(looked: Exclude<LostCallsLookedFor, { entry: unknown }>): RetryRefused {
+  const { callsRunning, writing, code = 'RETRY_TARGET_UNREAD' } = looked;
+  return {
+    ...looked,
+    code: callsRunning ? 'RETRY_TOO_SOON' : writing ? 'RUN_WRITING' : code,
+  };
+}
+
+/** What a retry whose run is no base for one tells of the records that run left. */
+const DELETED_FIRST =
+  'Delete the records it created, in Forge → History, then run the clone again from Review: run ' +
+  'again without that, the clone writes them a second time. Nothing was read or written.';
 
 /**
  * Why a retry of a clone from the records a query chose is refused: the
@@ -64,7 +127,7 @@ export interface RetrySources {
 const ROOTS_OF_THE_RUN_RETRIED_GONE =
   'The run to retry cloned the records its query chose, and neither its journal nor its entry ' +
   'in the history keeps them any more: retried, it would write the records its query chooses ' +
-  'now, which may be others. Run the clone again from Review.';
+  `now, which may be others. ${DELETED_FIRST}`;
 
 /** Why a retry waits for the target to answer the search of the calls, and what to do about it. */
 export function targetUnreadForRetry(org: string, why: string): string {
@@ -98,36 +161,74 @@ export async function runToRetry(
   const entry = history.find((e) => e.forgeId === forgeId);
   if (!entry) {
     return {
-      refused:
-        'The run to retry is no longer in the history, so what it wrote is not known. Run the clone again from Review.',
+      code: 'RUN_NOT_IN_HISTORY',
+      refused: `The run to retry is no longer in the history, so what it wrote is not known. ${DELETED_FIRST}`,
     };
   }
   if (entry.targetOrgId !== targetOrgId) {
-    return { refused: 'The run to retry wrote to another org than this one.' };
+    return {
+      code: 'RETRY_OTHER_ORG',
+      refused:
+        'The run to retry wrote to another org than this one. Run its failures again from its ' +
+        'line in Forge → History, which goes to the org it wrote to. Nothing was read or written.',
+    };
   }
   if (!entry.idRemapTable) {
     return {
-      refused: 'The run to retry kept no record of what it wrote. Run the clone again from Review.',
+      code: 'NOT_RECORDED',
+      refused:
+        'The run to retry kept no record of what it wrote: run again, the clone writes its ' +
+        'records a second time. Nothing was read or written.',
     };
   }
-  const run = removedInItsLine(entry, history);
+  const run = forgeRemovedInItsLine(entry, history);
   if (run?.undo) {
     return {
+      code: 'RETRY_UNAVAILABLE',
       refused:
         `The records ${run === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
         `were deleted on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
     };
   }
+  const since = forgeWentOnSince(entry, history);
+  if (since) {
+    return {
+      code: 'RETRIED_SINCE',
+      refused:
+        `The run to retry was gone on with since, by the run of ${since.timestamp}: retried from ` +
+        'here, the records that one wrote would be written a second time. Run its failures again ' +
+        'instead, from its line in Forge → History. Nothing was read or written.',
+    };
+  }
+  const replaced = sources.replacedSince?.(entry);
+  if (replaced === 'target') {
+    return {
+      code: 'RETRY_TARGET_CHANGED',
+      refused:
+        'The org the run to retry wrote to was refreshed or replaced since: what the run wrote is ' +
+        'not there. Run the clone again from Review into it as it is now. Nothing was read or written.',
+    };
+  }
+  if (replaced === 'source') {
+    return {
+      code: 'RETRY_SOURCE_CHANGED',
+      refused:
+        'The org the run to retry read was refreshed or replaced since: the rest would come from ' +
+        `another org than what it wrote. ${DELETED_FIRST}`,
+    };
+  }
   const roots = entry.roots ? await rootsOfTheRunRetried(entry, sources.journal) : undefined;
-  if (entry.roots && !roots) return { refused: ROOTS_OF_THE_RUN_RETRIED_GONE };
+  if (entry.roots && !roots) {
+    return { code: 'RETRY_ROOTS_GONE', refused: ROOTS_OF_THE_RUN_RETRIED_GONE };
+  }
   // The calls it never had an answer of, before its ids are read: those found are among them.
   const looked = await sources.lookForLostCalls(entry);
-  if ('refused' in looked) return looked;
+  if ('refused' in looked) return notLookedFor(looked);
   // A run past the bound wrote what its journal says, every part of it.
   const read = await withIdsOf(looked.entry);
-  if ('gone' in read) return { refused: read.gone };
+  if ('gone' in read) return { code: 'JOURNAL_GONE', refused: read.gone };
   const written = read.entry.idRemapTable ?? {};
-  const line = lineOfRuns(looked.entry, history);
+  const line = forgeLineOfRuns(looked.entry, history);
   const rows = rowsPerhapsWritten(line, written, looked.reconciled);
   const jobsUnderway = looked.reconciled?.underway;
   return {

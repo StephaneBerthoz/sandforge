@@ -8,6 +8,8 @@
  * before it deletes or verifies anything, refused the run its own org.
  */
 
+import type { ForgeExecutionResult } from '@sandforge/shared';
+
 import { asId18 } from '../../core/common/salesforceId.js';
 import { ORGANIZATION_ID } from '../../modules/sync/replacedOrgs.js';
 import { wroteBeforeRefresh } from '../../modules/sync/runOrganization.js';
@@ -83,7 +85,15 @@ export function wroteToAnotherOrg(
   orgId: string,
   { keptId, startedAt }: { keptId: string | undefined; startedAt: string },
 ): boolean {
-  if (keptId === undefined) return false;
+  return keptId !== undefined && isAnotherNow(deps, orgId, { keptId, startedAt });
+}
+
+/** The same, of a run that kept no Id too: told then by when the org was seen refreshed. */
+function isAnotherNow(
+  deps: OrgsAnswering,
+  orgId: string,
+  { keptId, startedAt }: { keptId: string | undefined; startedAt: string },
+): boolean {
   const [organizationId, refreshedAt] = [
     organizationIdNowOf(deps, orgId),
     refreshSeenAt(deps, orgId),
@@ -97,4 +107,35 @@ export function wroteToAnotherOrg(
       ...(refreshedAt !== undefined ? { refreshedAt } : {}),
     },
   );
+}
+
+/** A run as the history keeps it, for {@link orgReplacedSince}. */
+type RunOfHistory = Pick<
+  ForgeExecutionResult,
+  | 'sourceOrgId'
+  | 'targetOrgId'
+  | 'sourceOrganizationId'
+  | 'targetOrganizationId'
+  | 'timestamp'
+  | 'duration'
+>;
+
+/**
+ * Which org of a run in the history is another since, refreshed or replaced:
+ * the one it wrote to first, which holds nothing of it any more. A retry of
+ * it, asked from the history days later, links what it writes to records that
+ * are gone, or copies the rest from an org the run never read.
+ */
+export function orgReplacedSince(
+  deps: OrgsAnswering,
+  run: RunOfHistory,
+): 'target' | 'source' | undefined {
+  const ended = Date.parse(run.timestamp);
+  const startedAt = Number.isNaN(ended)
+    ? run.timestamp
+    : new Date(ended - (run.duration || 0)).toISOString();
+  const another = (orgId: string | undefined, keptId: string | undefined): boolean =>
+    orgId !== undefined && isAnotherNow(deps, orgId, { keptId, startedAt });
+  if (another(run.targetOrgId, run.targetOrganizationId)) return 'target';
+  return another(run.sourceOrgId, run.sourceOrganizationId) ? 'source' : undefined;
 }

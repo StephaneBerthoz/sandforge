@@ -7053,6 +7053,11 @@
       "reuse": "Reutilizar a configuração",
       "resume": "Retomar",
       "resumeHint": "Retomar esta execução de onde parou: nada do que ela gravou é gravado de novo",
+      "retry": "Repetir os que falharam",
+      "retryRest": "Gravar o restante",
+      "retryHint": "Executa este clone de novo na mesma org: o que ele não gravou é gravado, vinculado ao que ele gravou, que não é gravado uma segunda vez",
+      "retryAsDefault": "Registrada antes de as execuções guardarem as escolhas feitas ao lado da configuração: executada de novo daqui, ela não copia nenhum arquivo, não silencia nenhuma automação e substitui os dados pessoais pelos métodos padrão.",
+      "retryOrgGone": "A org que esta execução leu, ou a em que ela gravou, não está mais registrada: adicione-a de novo na página Organizações para executar o que falta.",
       "reuseHint": "Preenche o formulário com os ajustes desta execução. As orgs não são restauradas — escolha-as e inicie a descoberta.",
       "noConfig": "Registrada antes de as configurações serem guardadas — não há nada a preencher.",
       "loadError": "Não foi possível carregar o histórico de execuções.",
@@ -7421,6 +7426,14 @@
     "retrySkippedHint": "Repetir objetos ignorados executa o clone de novo depois de corrigido o que os fez ser ignorados: os objetos que esta execução ignorou por inteiro são gravados, vinculados ao que ela gravou, que não é gravado uma segunda vez.",
     "retryWithParents": "Buscar os pais que faltam e repetir",
     "retryWithParentsHint": "Buscar os pais que faltam e repetir executa o clone de novo com \"Buscar pais automaticamente\" ativado: os pais que o clone não lê por conta própria também são copiados, e então é gravado o que esta execução não conseguiu gravar, vinculado ao que ela gravou. Corrige um campo obrigatório deixado vazio quando esse campo é um campo de pesquisa.",
+    "wentOn": {
+      "retryNotStarted": "A repetição não começou.",
+      "resumeNotStarted": "A execução não foi retomada.",
+      "retryStopped": "A repetição parou antes do fim e não informou nenhum registro criado.",
+      "resumeStopped": "A execução foi retomada e parou antes do fim, sem informar nenhum registro criado.",
+      "cancelled": "Você a parou antes que ela criasse um registro.",
+      "resultsBelow": "Abaixo estão os resultados da execução que ela devia continuar."
+    },
     "wholeOrgAgain": "Clonar a org inteira novamente",
     "wholeOrgAgainHint": "Esta execução não pode ser repetida: o histórico guarda um clone da org inteira sem as relações entre seus objetos, que ordenam uma execução. Clonar a org inteira novamente abre ALL entre as mesmas orgs, e a org é descoberta de novo. O que esta execução gravou fica no destino enquanto você não o excluir: a revisão diz o que o destino já contém.",
     "saveIdMapCsv": "Salvar mapeamento de Ids (CSV)",
@@ -12796,7 +12809,7 @@
     },
     "personAccountNotWritten": {
       "explanation": "A conta pessoal deste contato não está na org de destino, e o Salesforce grava o contato de uma conta pessoal junto com a conta.",
-      "action": "Inclua as contas pessoais na execução, ou corrija o que as recusou, e execute de novo."
+      "action": "Inclua as contas pessoais na execução, ou corrija o que as recusou, e execute de novo. Se a mensagem disser para excluir antes o que esta execução criou, faça isso: executado de novo sem isso, um clone o grava uma segunda vez."
     },
     "personContactNotLookedUp": {
       "explanation": "O contato que o Salesforce gravou com a conta pessoal não pôde ser consultado na org de destino, então os registros que apontam para ele foram retidos.",
@@ -12955,11 +12968,13 @@
     },
     "guardBlocked": {
       "explanation": "O Production Guard recusou esta execução antes de ler qualquer coisa, pelo motivo que a mensagem dá. Nada foi gravado.",
-      "action": "Confira se o destino é a org em que você pretendia gravar e execute de novo a partir da revisão."
+      "action": "Confira se o destino é a org em que você pretendia gravar e execute de novo a partir da revisão.",
+      "goingOnAction": "Confira se esta execução gravou na org que você pretendia: a mensagem diz o que a proteção recusou. Resolvido isso, continue de novo a partir destes resultados."
     },
     "guardDeclined": {
       "explanation": "A execução foi cancelada na confirmação do Production Guard, antes de ler qualquer coisa. Nada foi gravado.",
-      "action": "Volte à revisão, execute de novo quando quiser gravar nesta org e confirme."
+      "action": "Volte à revisão, execute de novo quando quiser gravar nesta org e confirme.",
+      "goingOnAction": "Continue de novo a partir destes resultados quando quiser gravar nesta org e confirme."
     },
     "notInitialized": {
       "explanation": "Uma parte do SandForge de que a execução precisa não estava pronta nesta janela: o módulo Forge, ou o Production Guard, sem o qual nada é gravado. Nada foi gravado.",
@@ -12974,20 +12989,44 @@
       "action": "Veja os resultados da primeira execução antes de executar de novo: um minuto depois de ela gravar, a mesma execução é aceita de novo."
     },
     "retryUnavailable": {
-      "explanation": "A nova tentativa não pôde começar: não se sabe aqui o que gravou a execução que ela tenta de novo — essa execução não está mais no histórico, não guardou registro do que gravou ou gravou em outra org, ou seus registros foram excluídos. Nada foi gravado.",
-      "action": "Execute a clonagem de novo a partir da revisão."
+      "explanation": "Os registros que esta execução criou, ou os de uma execução que ela continua, foram excluídos desde então: não resta nada a continuar. Nada foi gravado.",
+      "action": "Execute a clonagem de novo a partir da revisão. Se o Histórico ainda oferecer excluir registros de uma execução desta clonagem, exclua-os antes: a clonagem os gravaria uma segunda vez."
+    },
+    "runWentOnSince": {
+      "explanation": "Uma execução posterior já continuou esta, ou esta chegou ao fim: continuá-la de novo gravaria registros uma segunda vez. Nada foi gravado.",
+      "action": "Abra o Histórico: o que falta gravar, se faltar algo, é oferecido na última execução desta clonagem."
+    },
+    "retryOtherOrg": {
+      "explanation": "A execução a repetir gravou em outra org que não a escolhida nesta página. Nada foi gravado.",
+      "action": "Repita o que falhou a partir da linha dela em Histórico, que vai para a org em que ela gravou."
+    },
+    "retryTargetUnread": {
+      "explanation": "Não foi possível ler a org de destino para as chamadas desta execução que nunca tiveram resposta: repetida sem elas, os registros que essas chamadas gravaram seriam gravados uma segunda vez. Nada foi gravado.",
+      "action": "Reconecte a org na página Organizações (Tentar reconectar, no cartão dela) se a sessão expirou, e repita a execução: ela procura essas chamadas primeiro."
+    },
+    "retryRootsGone": {
+      "explanation": "Esta execução clonou os registros que uma consulta escolheu, e quais foram não está mais guardado em lugar nenhum: repetida, ela gravaria os que a consulta escolhe agora, que podem ser outros. Nada foi gravado.",
+      "action": "Em Histórico, exclua os registros que esta execução criou e execute a clonagem de novo: executada de novo sem a exclusão, ela os grava uma segunda vez."
     },
     "resumeUnavailable": {
-      "explanation": "Esta execução não pode ser retomada de onde parou: está sendo retomada, já foi retomada ou sua execução terminou, não está mais no histórico, seu diário falta ou não diz como foi configurada, ou seus registros foram excluídos. Nada foi gravado.",
-      "action": "Se já está sendo retomada, espere essa execução terminar. Se não, em Histórico, exclua os registros que esta execução criou, depois use “Reutilizar a configuração” e execute a clonagem de novo: executada de novo sem a remoção, a clonagem grava esses registros pela segunda vez."
+      "explanation": "Esta execução não pode ser retomada de onde parou: o diário dela falta nesta máquina, ou não diz como ela foi configurada. Nada foi gravado.",
+      "action": "Em Histórico, escolha “Repetir os que falharam” ou “Gravar o restante” nesta execução: o que ela gravou é vinculado, não gravado uma segunda vez. Se nenhum dos dois for oferecido, exclua ali os registros que ela criou, depois use “Reutilizar a configuração” e execute a clonagem de novo."
     },
     "resumeTargetChanged": {
-      "explanation": "A org em que esta execução gravou não está mais registrada no SandForge, ou não é mais a que era — atualizada ou substituída desde então. Nada foi gravado.",
-      "action": "Só removida do SandForge: adicione de novo a mesma org na página Organizações e retome — a execução confere que é a org em que gravou. Atualizada ou substituída, ela não contém nada do que a execução gravou: execute a clonagem de novo a partir da revisão na org como ela está agora."
+      "explanation": "A org em que esta execução gravou foi atualizada ou substituída desde então: ela não contém nada do que a execução gravou. Nada foi gravado.",
+      "action": "Execute a clonagem de novo a partir da revisão na org como ela está agora: nada é gravado duas vezes."
+    },
+    "resumeSourceChanged": {
+      "explanation": "A org que esta execução leu foi atualizada ou substituída desde então: o que falta gravar viria de outra org que não a do que ela gravou. Nada foi gravado.",
+      "action": "Em Histórico, exclua os registros que esta execução criou e execute a clonagem de novo: executada de novo sem a exclusão, ela os grava uma segunda vez."
     },
     "resumeChanged": {
-      "explanation": "Esta execução ficaria agora configurada de outra forma que a parte que ela retoma: a clonagem da página, ou a configuração sandforge.forge.maxRecordsPerObject, mudou desde que ela parou, ou a org que ela lê foi atualizada ou substituída desde então. Nada foi gravado.",
-      "action": "Restaure a configuração, ou repita a execução: uma repetição lê a clonagem de novo e vincula o que esta execução gravou. Se a org que ela lê foi atualizada ou substituída, exclua em Histórico os registros que esta execução criou e execute a clonagem de novo."
+      "explanation": "A configuração sandforge.forge.maxRecordsPerObject não é mais a que era quando esta execução parou: retomada agora, ela leria de outra forma do que começou. Nada foi gravado.",
+      "action": "Restaure a configuração e retome a execução. Ou repita-a: uma repetição lê a clonagem de novo e vincula o que esta execução gravou."
+    },
+    "resumePageChanged": {
+      "explanation": "A clonagem desta página está configurada de outra forma que a execução a retomar: seus objetos, filtros ou decisões mudaram desde então. Nada foi gravado.",
+      "action": "Retome-a a partir da linha dela em Histórico, que a retoma como estava configurada."
     },
     "resumeTargetUnread": {
       "explanation": "Não foi possível ler a org de destino para as chamadas de inserção que a execução tinha em andamento quando parou: retomada sem elas, a execução gravaria pela segunda vez os registros dessas chamadas. Nada foi gravado.",
@@ -13003,7 +13042,8 @@
     },
     "runNotInHistory": {
       "explanation": "Esta execução não está mais no histórico do Forge, que guarda as mais recentes: o que ela gravou não é mais conhecido aqui. Nada foi lido nem gravado.",
-      "action": "Veja em Execuções mais antigas, no Histórico: uma execução cujos registros ainda podem ser excluídos aparece ali. Se não, um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então (Pontos de verificação → Retroceder…), e DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos dela, todos os registros deles."
+      "action": "Veja em Execuções mais antigas, no Histórico: uma execução cujos registros ainda podem ser excluídos aparece ali. Se não, um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então (Pontos de verificação → Retroceder…), e DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos dela, todos os registros deles.",
+      "goingOnAction": "Exclua primeiro os registros que ela criou: em Histórico, em Execuções mais antigas, se ela estiver listada ali; senão, com um ponto de verificação criado antes dela (Pontos de verificação → Retroceder…). Depois execute a clonagem de novo a partir da revisão: executada de novo sem a exclusão, ela os grava uma segunda vez."
     },
     "removalRunning": {
       "explanation": "Já há uma remoção desta execução em andamento, desta página ou de outra: uma segunda perguntaria, e excluiria, duas vezes. Nada mais foi excluído.",
@@ -13015,7 +13055,11 @@
     },
     "journalGone": {
       "explanation": "Os Ids dos registros desta execução eram guardados no diário dela nesta máquina, que não existe mais: nada aqui os distingue mais dos outros registros da org. Nada foi lido nem gravado.",
-      "action": "Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então: Pontos de verificação → Retroceder…. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução."
+      "action": "Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então: Pontos de verificação → Retroceder…. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
+      "goingOnAction": "Exclua primeiro o que esta execução gravou e execute a clonagem de novo a partir da revisão: executada de novo sem a exclusão, ela grava esses registros uma segunda vez. Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela (Pontos de verificação → Retroceder…). Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou, todos os registros deles."
+    },
+    "verifyImpossible": {
+      "action": "Nenhuma verificação desta execução é mais possível. Abra alguns dos registros dela na org de destino para conferi-los você mesmo: os modos de exibição de lista do destino, ordenados por data de criação, mostram o que foi criado no momento da execução."
     },
     "notRecorded": {
       "explanation": "Esta execução foi registrada antes de o Forge guardar o que uma execução cria, e onde: os registros dela não se distinguem dos outros da org. Nada foi lido nem gravado."
@@ -13057,7 +13101,8 @@
     },
     "ownerMapInactive": {
       "explanation": "Proprietários dados em Revisão → Ajustes dão registros a um usuário inativo na org de destino, nomeado na mensagem. O destino recusa um registro cujo proprietário está inativo, a menos que o usuário com que o clone grava tenha a permissão Atualizar registros com proprietários inativos (Update Records with Inactive Owners), e o clone não o dá ao usuário com que grava no lugar do que você escolheu. Nada foi lido nem gravado.",
-      "action": "Em Revisão → Ajustes, dê esses registros a um usuário ativo em Proprietários atribuídos a usuários do destino, reative o usuário na org de destino, ou dê ali a permissão Atualizar registros com proprietários inativos (Update Records with Inactive Owners) ao usuário com que o clone grava, e execute de novo."
+      "action": "Em Revisão → Ajustes, dê esses registros a um usuário ativo em Proprietários atribuídos a usuários do destino, reative o usuário na org de destino, ou dê ali a permissão Atualizar registros com proprietários inativos (Update Records with Inactive Owners) ao usuário com que o clone grava, e execute de novo.",
+      "goingOnAction": "Reative o usuário na org de destino, ou dê ali a permissão Atualizar registros com proprietários inativos (Update Records with Inactive Owners) ao usuário com que o clone grava, e continue de novo a partir destes resultados."
     },
     "ownerMapUnknown": {
       "explanation": "Proprietários dados em Revisão → Ajustes dão registros a um usuário que a org de destino não tem, nomeado na mensagem: um modelo feito para outra org, ou um id digitado errado. O destino recusa um registro cujo proprietário não tem, e o clone não o dá ao usuário com que grava no lugar do que você escolheu. Nada foi lido nem gravado.",
@@ -13065,7 +13110,8 @@
     },
     "abortedBeforeStart": {
       "explanation": "Você interrompeu a execução antes que ela começasse. Nada foi gravado.",
-      "action": "Execute-a de novo a partir da revisão quando estiver pronto."
+      "action": "Execute-a de novo a partir da revisão quando estiver pronto.",
+      "goingOnAction": "Continue de novo a partir destes resultados quando estiver pronto."
     },
     "syncStorageExceeded": {
       "explanation": "A sincronização foi recusada antes de gravar qualquer coisa: seus registros ocupam mais armazenamento de dados do que resta na org de destino.",
@@ -13159,6 +13205,10 @@
     "nothingToClone": {
       "explanation": "Cada objeto da org de origem que contém registros fica de fora deste clone da org inteira: não há nada a clonar. Nada foi gravado.",
       "action": "Marque ao menos um objeto na revisão e execute o clone de novo."
+    },
+    "nothingHeldToClone": {
+      "explanation": "A org de origem não contém nenhum registro que a org de destino possa receber, como o usuário do SandForge lê as duas: não há nada a clonar. Nada foi gravado.",
+      "action": "Confira se a origem é a org que você pretendia. Se ela contiver registros, a revisão lista os objetos deixados de fora e por quê: um objeto que o destino não tem, ou que seu usuário não pode ler na origem ou criar no destino."
     },
     "cliLoginEnded": {
       "explanation": "O login desta org na Salesforce CLI terminou.",

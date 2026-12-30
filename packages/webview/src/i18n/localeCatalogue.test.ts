@@ -296,7 +296,10 @@ describe('a language names one thing with one word', () => {
       'forgeRun.stopUnanswered',
       'forgeRun.savedTemplate.wholeOrg',
       'errors.resumeUnavailable.action',
+      'errors.resumePageChanged.action',
+      'errors.runWentOnSince.action',
       'errors.runNotInHistory.action',
+      'errors.runNotInHistory.goingOnAction',
     ];
     const formerTitles: Record<string, string[]> = {
       en: ['Recent runs', 'Earlier seeds'],

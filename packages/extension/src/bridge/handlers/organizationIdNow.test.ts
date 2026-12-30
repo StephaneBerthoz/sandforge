@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   organizationIdNowOf,
   organizationIdsNowOf,
+  orgReplacedSince,
   orgsNowOf,
   refreshSeenAt,
   wroteToAnotherOrg,
@@ -135,5 +136,48 @@ describe('wroteToAnotherOrg', () => {
       false,
     );
     expect(wroteToAnotherOrg(deps(), 'gone', { keptId: NOW, startedAt: BEFORE })).toBe(false);
+  });
+});
+
+describe('orgReplacedSince', () => {
+  /** A run of the history, ended an hour after it began. */
+  const run = (startedAt: string, kept: Partial<Parameters<typeof orgReplacedSince>[1]> = {}) => ({
+    sourceOrgId: 'src',
+    targetOrgId: 'tgt',
+    duration: 3_600_000,
+    timestamp: new Date(Date.parse(startedAt) + 3_600_000).toISOString(),
+    ...kept,
+  });
+
+  it('names the target refreshed since, by the Id the run kept or by when it was seen', () => {
+    expect(
+      orgReplacedSince(
+        deps(NOW),
+        run('2026-11-12T09:00:00.000Z', { targetOrganizationId: SOURCE }),
+      ),
+    ).toBe('target');
+    // A run recorded before runs kept those Ids.
+    expect(orgReplacedSince(deps(NOW), run('2026-11-01T09:00:00.000Z'))).toBe('target');
+  });
+
+  it('goes by when the run began, not by when it ended', () => {
+    // The refresh was seen at 9:00, between the two.
+    expect(orgReplacedSince(deps(NOW), run('2026-11-10T08:30:00.000Z'))).toBe('target');
+    expect(orgReplacedSince(deps(NOW), run('2026-11-10T09:30:00.000Z'))).toBeUndefined();
+  });
+
+  it('names the source when it alone is another', () => {
+    const swapped = run('2026-11-01T09:00:00.000Z', { sourceOrgId: 'tgt', targetOrgId: 'src' });
+    expect(orgReplacedSince(deps(NOW), swapped)).toBe('source');
+  });
+
+  it('names neither of a run whose orgs are those it ran between, or are not said', () => {
+    expect(orgReplacedSince(deps(), run('2026-11-01T09:00:00.000Z'))).toBeUndefined();
+    expect(
+      orgReplacedSince(deps(NOW), {
+        ...run('2026-11-01T09:00:00.000Z'),
+        targetOrgId: undefined,
+      }),
+    ).toBeUndefined();
   });
 });

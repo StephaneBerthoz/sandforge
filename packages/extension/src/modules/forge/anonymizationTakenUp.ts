@@ -11,6 +11,7 @@
 import {
   forgeClassificationInMode,
   forgeFieldsChosen,
+  forgeLineOfRuns,
   forgeRunCountsLeft,
   withForgeClassification,
   type ForgeClassificationResult,
@@ -71,7 +72,7 @@ export function runsTakenUp(
   history: readonly ForgeExecutionResult[],
 ): ForgeExecutionResult[] {
   const last = history.find((run) => run.forgeId === retryOf);
-  return lineOfRuns(last, history).filter((run) => run !== undefined);
+  return forgeLineOfRuns(last, history).filter((run) => run !== undefined);
 }
 
 /**

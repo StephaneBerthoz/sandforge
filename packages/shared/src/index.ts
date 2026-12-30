@@ -280,6 +280,7 @@ export {
   guideAnchorOf,
   helpSearchUrlOf,
   isCataloguedErrorCode,
+  isForgeRefusal,
   panelWordingOf,
   translateError,
   type ErrorHint,
@@ -333,8 +334,11 @@ export {
   type ForgeRunObjectRecords,
 } from './utils/forge-run-records.js';
 export {
+  forgeLineOfRuns,
   forgeOtherPartsLeft,
+  forgeRemovedInItsLine,
   forgeRunInLine,
+  forgeWentOnSince,
   type ForgePartLeft,
 } from './utils/forge-other-parts.js';
 export { heldUnreadOf, type KeptForWhatHangs } from './utils/held-unread.js';
