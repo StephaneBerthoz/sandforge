@@ -33,7 +33,11 @@ import type {
   ForgeUndoObjectResult,
 } from '@sandforge/shared';
 import { forgeRunCreatedRecords, redatedInAll, withUnattributed } from '@sandforge/shared';
-import { removalOrg, type RunRemovalOptions } from '../../src/modules/forge/ForgeRunRemoval.js';
+import {
+  removalOrg,
+  type AutomationHeld,
+  type RunRemovalOptions,
+} from '../../src/modules/forge/ForgeRunRemoval.js';
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
 import { storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
@@ -1184,7 +1188,7 @@ export function sweepUnsaid(
  */
 export function automationHeldLines(
   objects: ReadonlyArray<
-    HeldByAutomation &
+    AutomationHeld &
       Partial<
         Pick<
           ForgeUndoObjectResult,
@@ -1202,11 +1206,34 @@ export function automationHeldLines(
   ];
 }
 
-/** The counts of an object's records only the target's automation likely holds. */
-type HeldByAutomation = Pick<
-  ForgeUndoObjectResult,
-  'heldByAutomation' | 'heldByAutomationAfterRun' | 'heldByAutomationAlong' | 'automationHolders'
->;
+/**
+ * `automationHeldLines` of a removal whose run was cut and taken up: what it
+ * kept for anything else once, of the whole run's records, then what the
+ * automation holds part by part, as each part's own sweep takes its own.
+ *
+ * @param byPart - What the automation holds of the summary's own part, and of
+ *   each other part this removal took up; nothing of a run in one part.
+ */
+export function heldByPartsLines(
+  objects: ReadonlyArray<AutomationHeld & Partial<ForgeUndoObjectResult>>,
+  byPart: HeldByPart | undefined,
+  asked: AskedOfHeld & { includeChanged: boolean },
+): string[] {
+  if (!byPart) return automationHeldLines(objects, asked);
+  return [
+    ...heldLines(objects, { includeChanged: asked.includeChanged }),
+    ...byAutomationLines(byPart.own, asked),
+    ...byPart.others.flatMap(({ part, objects: ofPart }) =>
+      byAutomationLines(ofPart, { ...asked, part }),
+    ),
+  ];
+}
+
+/** What the automation alone held of a run's records a removal took, by the part that wrote them. */
+export interface HeldByPart {
+  own: readonly AutomationHeld[];
+  others: ReadonlyArray<{ part: number; objects: readonly AutomationHeld[] }>;
+}
 
 /** What the lines of the records the automation holds read of the removal. */
 interface AskedOfHeld {
@@ -1217,7 +1244,7 @@ interface AskedOfHeld {
 }
 
 /** The lines of {@link automationHeldLines} for the records the automation likely holds. */
-function byAutomationLines(objects: readonly HeldByAutomation[], asked: AskedOfHeld): string[] {
+function byAutomationLines(objects: readonly AutomationHeld[], asked: AskedOfHeld): string[] {
   const held = objects.reduce((sum, object) => sum + (object.heldByAutomation ?? 0), 0);
   if (held === 0) return [];
   const after = Math.min(

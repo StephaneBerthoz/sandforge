@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { EnvPlan, EnvRun, EnvState } from '@sandforge/shared';
+import type { EnvPlan, EnvRun, EnvState, EnvStepResult } from '@sandforge/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commandOf } from '../invocation.js';
 import { readEnvFile, type EnvFileResource, type EnvFileResolved } from './envFile.js';
@@ -335,5 +335,43 @@ describe('what those runs left', () => {
         message: 'as the plan says',
       },
     ]);
+  });
+
+  it('sends what an apply’s removals kept as the org refused it to that refusal, never to the option that deletes none of it', () => {
+    const of = (objects: EnvStepResult['objects']) =>
+      leftByApply({
+        plan: {
+          org: { organizationId: '00D000000000009AAA', kind: 'sandbox', alias: 'uat' },
+          actions: [
+            { resource: 'data', kind: 'forge', action: 'replace', why: 'as said', objects: [] },
+          ],
+        },
+        steps: [{ resource: 'data', phase: 'remove', run: 1, objects }],
+        lessOf: new Map([['data', new Set([1])]]),
+        destroyLine: wholeDestroyLine('uat'),
+      });
+    const settle =
+      'The org refused to delete them, or what they go with, or could not say what hangs from ' +
+      `them, and ${DESTROY} deletes none of those: settle what it said of them, then --replace ` +
+      'data deletes them and runs it again';
+    const order = { object: 'Order', created: 0, refused: 1, deleted: 0, kept: 1 };
+    const items = { object: 'OrderItem', created: 0, refused: 0, deleted: 0, kept: 3 };
+
+    const [refused] = of([order, { ...items, keptRegardless: 3 }]);
+    expect(refused?.objects).toEqual([
+      { object: 'Order', records: 1 },
+      { object: 'OrderItem', records: 3 },
+    ]);
+    expect(refused?.message).toBe(
+      '4 record(s) of its earlier runs stay in uat with the personal data they were written ' +
+        `with (Order 1, OrderItem 3). ${settle}`,
+    );
+
+    // Two of the items were changed since: the option deletes those.
+    const [both] = of([order, { ...items, keptRegardless: 1 }]);
+    expect(both?.message).toContain('2 record(s) of its earlier runs stay in uat');
+    expect(both?.message).toContain('(OrderItem 2): changed since, or holding what someone added.');
+    expect(both?.message).toContain(`${DESTROY}; then apply. And 2 record(s) of its earlier runs`);
+    expect(both?.message).toContain(`(Order 1, OrderItem 1). ${settle}`);
   });
 });

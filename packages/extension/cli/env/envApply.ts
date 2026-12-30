@@ -132,6 +132,7 @@ import {
   type EnvRemovalAnswer,
 } from './envKinds.js';
 import { acquireEnvLock, checkpointLockRefusal, type EnvLockOperation } from './envLock.js';
+import { keptByOption, keptRegardlessWords, recordsOf } from './keptRegardless.js';
 import { leftByApply, modesOfRuns, runsInLess, wholeDestroyLine } from './envModeLeft.js';
 import {
   dryRunTotalOf,
@@ -344,12 +345,14 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
       (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
       ...object.reasons,
     ].filter(Boolean);
+    const regardless = (object.heldByRefused ?? 0) + (object.heldUnread ?? 0);
     return {
       object: object.objectApiName,
       created: 0,
       refused: object.refused,
       deleted: object.deleted,
       kept: object.keptChanged + object.keptDependents + object.refused,
+      ...(regardless > 0 ? { keptRegardless: regardless } : {}),
       ...(reasons.length > 0 ? { reason: reasons.join('; ').slice(0, 2_000) } : {}),
     };
   });
@@ -1943,22 +1946,30 @@ export function notTakenCode(exitCode: number, answer: unknown): string {
  * Why a resource given another kind is not run: its former kind's removal
  * left records, which the next apply's removal leaves again, as it never
  * takes back a record changed since its run. A destroy that takes those
- * too lets the next apply run the new kind.
+ * too lets the next apply run the new kind; those the org refused, it leaves
+ * as well, and their reader is sent to what the org said of them.
  */
 function formerKindLeftWhy(
   former: EnvResourceState['kind'] | undefined,
   steps: readonly EnvStepResult[],
 ): string {
-  const left = steps
-    .flatMap((step) => step.objects)
-    .filter((object) => object.kept > 0)
-    .map((object) => `${object.object}: ${object.reason ?? `${object.kept} kept`}`);
+  const objects = steps.flatMap((step) => step.objects).filter((object) => object.kept > 0);
+  const left = objects.map(
+    (object) => `${object.object}: ${object.reason ?? `${object.kept} kept`}`,
+  );
+  const { taken, regardless } = keptByOption(objects);
+  const option = `${commandOf('env')} destroy --include-changed`;
   return (
     `its removal left records of its former kind, ${former ?? 'another kind'}, in the org` +
     (left.length > 0 ? ` (${left.join('; ')})` : '') +
-    ': its new kind runs once none is left, and the next apply leaves them again. ' +
-    `${commandOf('env')} destroy --include-changed deletes them with the rest of the ` +
-    'environment, records changed since included; apply then creates it as the file says'
+    ': its new kind runs once none is left' +
+    (taken.length > 0 || regardless.length === 0
+      ? `, and the next apply leaves them again. ${option} deletes them with the rest of the ` +
+        'environment, records changed since included; apply then creates it as the file says'
+      : `. ${keptRegardlessWords(option)}, then apply again, which deletes them first`) +
+    (taken.length > 0 && regardless.length > 0
+      ? `. ${keptRegardlessWords(option, `${recordsOf(regardless)} of them`)} first`
+      : '')
   );
 }
 

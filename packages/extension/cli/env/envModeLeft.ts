@@ -29,6 +29,7 @@ import { commandOf, typedWord } from '../invocation.js';
 import type { ModeOfRun } from './envEverything.js';
 import type { EnvFileResource } from './envFile.js';
 import type { EnvPreviewRead } from './kinds/common.js';
+import { keptByOption, keptRegardlessWords } from './keptRegardless.js';
 import { runTemplatePathOf } from './envState.js';
 
 /** The mode each run of a resource went in, by its rank; none of a run that does not say it. */
@@ -243,6 +244,19 @@ export function leftFreeWords(
   );
 }
 
+/** The same of records the org refused to delete, or would refuse with the option too. */
+function leftRefusedWords(
+  left: readonly EnvPersonalDataLeft[],
+  org: string,
+  resource: string,
+  destroy: string,
+): string {
+  return (
+    `${stayWords(left, org, 'stay')}. ${keptRegardlessWords(destroy)}, then --replace ${resource} ` +
+    'deletes them and runs it again'
+  );
+}
+
 /** A step of an apply, as far as what it left is read. */
 type RemovalStep = Pick<EnvStepResult, 'resource' | 'phase' | 'run' | 'objects'>;
 
@@ -268,14 +282,18 @@ export function leftByApply(input: {
     }
     const less = input.lessOf.get(resource);
     if (action.action !== 'replace' || less === undefined) return [];
-    const objects = summedLeft(
-      input.steps
-        .filter((step) => step.resource === resource && step.phase === 'remove')
-        .filter((step) => less.has(step.run))
-        .flatMap((step) => step.objects)
-        .map(({ object, kept }) => ({ object, records: kept })),
-    );
-    if (objects.length === 0) return [];
-    return [{ resource, objects, message: leftWords(objects, org, 'stay', input.destroyLine) }];
+    const kept = input.steps
+      .filter((step) => step.resource === resource && step.phase === 'remove')
+      .filter((step) => less.has(step.run))
+      .flatMap((step) => step.objects);
+    const objects = summedLeft(kept.map(({ object, kept: records }) => ({ object, records })));
+    const { taken, regardless } = keptByOption(kept);
+    const message = [
+      ...(taken.length > 0 ? [leftWords(summedLeft(taken), org, 'stay', input.destroyLine)] : []),
+      ...(regardless.length > 0
+        ? [leftRefusedWords(summedLeft(regardless), org, resource, input.destroyLine)]
+        : []),
+    ].join('. And ');
+    return objects.length > 0 ? [{ resource, objects, message }] : [];
   });
 }

@@ -60,7 +60,6 @@ import {
   setBackToDraftOf,
   spanDatedOf,
   type RemovalPreviewObject,
-  type AutomationHeld,
   type RunPartAlongside,
   type RunPartTaken,
   type RunRemovalOutcome,
@@ -176,7 +175,8 @@ import {
   sweepOptionWords,
   sweepListingLines,
   sweepUnsaid,
-  automationHeldLines,
+  heldByPartsLines,
+  type HeldByPart,
   sweepLines,
   partsBeside,
   cliSweepInput,
@@ -1676,25 +1676,15 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
    * holds what it kept of those is that part's sweep's to take, not this
    * summary's.
    */
-  let byPart:
-    | { own: AutomationHeld[]; others: Array<{ part: number; objects: AutomationHeld[] }> }
-    | undefined;
-  /** What kept records of the run for what the automation likely made under them, and what takes it. */
-  const heldLines = (objects: ForgeUndoObjectResult[]): string[] => {
-    const asked = {
+  let byPart: HeldByPart | undefined;
+  /** What holds the records of the run it kept, and what takes them. */
+  const heldLines = (objects: ForgeUndoObjectResult[]): string[] =>
+    heldByPartsLines(objects, byPart, {
       sweep: args.sweep,
       windowUntold,
       inParts: ranInParts,
       includeChanged: args.includeChanged,
-    };
-    if (!byPart) return automationHeldLines(objects, asked);
-    return [
-      ...automationHeldLines(byPart.own, asked),
-      ...byPart.others.flatMap(({ part, objects: ofPart }) =>
-        automationHeldLines(ofPart, { ...asked, part }),
-      ),
-    ];
-  };
+    });
   /** What the run's other parts still hold, or that it is not known, and what deletes it. */
   const otherPartsLines = (): string[] => [
     ...otherPartsLeftLines(otherPartsLeft, argv.slice(2)),

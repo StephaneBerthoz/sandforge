@@ -1026,6 +1026,13 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(resumedLines.join('\n')).not.toContain('during the run');
     expect(resumedLines.join('\n')).not.toMatch(/: --sweep deletes them/);
     expect(resumedLines.join('\n')).not.toContain('deletes them first');
+    // The account goes with the contact and the opportunity that stay: the
+    // whole run's, said once, where only the journal's removal said it.
+    expect(resumedLines).toContain(
+      '1 record(s) of the run kept for records that stay (Contact, Opportunity): ' +
+        '--include-changed deletes them, with what was added or changed under them since the run; ' +
+        'one that a record older than the run hangs from stays',
+    );
   });
 
   it('the cut part, the resume having written under its opportunity within the minute: the resume’s records hold it as the run’s, not as what a sweep takes, and the line counts the contact the hand-made role holds', async () => {

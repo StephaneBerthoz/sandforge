@@ -2178,6 +2178,8 @@ const envStepObjectSchema = z.strictObject({
   refused: countSchema,
   deleted: countSchema,
   kept: countSchema,
+  /** Of `kept`, those a removal of what changed since keeps too: they go with one the org refused. */
+  keptRegardless: countSchema.optional(),
   /** A masking's: the records it masked, or left masked once destroyed. */
   masked: countSchema.optional(),
   /** A masking's: the records it went through that held nothing to mask, when there are any. */

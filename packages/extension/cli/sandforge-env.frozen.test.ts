@@ -45,6 +45,7 @@ import { frozenDatasetDigest } from '../src/modules/frozendataset/datasetDigest.
 import type { CommandRunner } from './scriptRunner.js';
 import { openEnvStore } from './env/envState.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
+import { commandOf } from './invocation.js';
 import { EnvWorld } from './testing/envWorld.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
 import { freezeDataset } from './testing/frozenDataset.js';
@@ -1031,6 +1032,69 @@ describe('plan and apply a frozen resource', () => {
       '--json',
     ]);
     expect(destroyed.code, destroyed.said).toBe(0);
+    const again = await apply();
+    expect(again.code, again.said).toBe(0);
+    expect(named('Account', 'seeded')).toEqual([]);
+    expect(named('Account', 'claim')).toHaveLength(2);
+  });
+
+  it('stops at the removal of a seed the org refused a record of, sending to that refusal and never to the option that deletes none of it, and loads the frozen resource once it is settled', async () => {
+    writeFile({
+      version: 1,
+      name: ENV,
+      resources: {
+        claims: {
+          kind: 'seed',
+          seed: 1,
+          objects: [
+            {
+              object: 'Account',
+              count: 3,
+              fields: [
+                {
+                  fieldApiName: 'Name',
+                  ruleType: 'static',
+                  config: { staticValue: 'SFENV seeded' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect((await apply()).code).toBe(0);
+    const refused = String(named('Account', 'seeded')[0]?.['Id']);
+    world.org.refuse.set(refused, 'FIELD_CUSTOM_VALIDATION_EXCEPTION: locked by finance');
+    writeFile(file());
+
+    const applied = await apply();
+
+    expect(applied.code).toBe(3);
+    const why = applied.result.skipped?.find((skip) => skip.resource === 'claims')?.why;
+    expect(why).toContain(
+      'its removal left records of its former kind, seed, in the org (Account:',
+    );
+    expect(why).toContain('locked by finance');
+    expect(why).toContain(
+      ': its new kind runs once none is left. The org refused to delete them, or what they go ' +
+        `with, or could not say what hangs from them, and ${commandOf('env')} destroy ` +
+        '--include-changed deletes none of those: settle what it said of them, then apply again, ' +
+        'which deletes them first',
+    );
+    expect(named('Account', 'claim')).toEqual([]);
+
+    // The option deletes none of it, and the way it is sent to works.
+    const destroyed = await run([
+      'destroy',
+      '--org',
+      'TGT',
+      '--yes',
+      '--include-changed',
+      '--json',
+    ]);
+    expect(destroyed.code).toBe(3);
+    expect(named('Account', 'seeded')).toHaveLength(1);
+    world.org.refuse.clear();
     const again = await apply();
     expect(again.code, again.said).toBe(0);
     expect(named('Account', 'seeded')).toEqual([]);

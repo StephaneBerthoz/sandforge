@@ -308,6 +308,31 @@ describe('destroy', () => {
     expect(destroyOrder(state)).toEqual(['contacts', 'accounts']);
   });
 
+  it('counts apart, of what a removal kept, what the option of the changed ones would leave as well', async () => {
+    await applied();
+    const [contact] = world.records('Contact');
+    world.org.edit('Contact', String(contact?.['Id']), { LastName: 'Edited' }, OTHER_USER);
+
+    const outcome = await destroy(undefined, undefined, {
+      runner: async (script, args, signal) => {
+        const ran = await world.runner(script, args, signal);
+        if (!args.includes('--remove') || !ran.stdout.includes('"keptChanged": 1')) return ran;
+        return {
+          ...ran,
+          stdout: ran.stdout.replace(
+            /"keptDependents": 0,(?=[^{}]*\[\])/,
+            '"keptDependents": 5, "heldByRefused": 3, "heldUnread": 1,',
+          ),
+        };
+      },
+    });
+
+    const contacts = outcome.result.steps.find((s) => s.resource === 'contacts');
+    expect(contacts?.objects[0]).toMatchObject({ kept: 6, refused: 0, keptRegardless: 4 });
+    const accounts = outcome.result.steps.find((s) => s.resource === 'accounts');
+    expect(accounts?.objects[0]).not.toHaveProperty('keptRegardless');
+  });
+
   it('says apart, of what a removal kept, the records the org alone may have dated anew, and what went from under it', async () => {
     await applied();
     const [contact] = world.records('Contact');

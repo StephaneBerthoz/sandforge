@@ -139,6 +139,8 @@ export const removalObjectSchema = z.object({
   heldBy: z.array(z.string()),
   /** Of `keptDependents`, those kept as what hangs from them could not be read: absent when none. */
   heldUnread: countSchema.optional(),
+  /** Of `keptDependents` too, those kept with a record of the run the org refused: absent when none. */
+  heldByRefused: countSchema.optional(),
   reasons: z.array(z.string()),
 });
 

@@ -1005,6 +1005,12 @@ export interface EnvStepObject {
   refused: number;
   deleted: number;
   kept: number;
+  /**
+   * Of `kept`, beside the `refused`, those a removal that takes what changed
+   * since too keeps all the same: they go with a record the org refused, or
+   * what hangs from them could not be read. Absent when there are none.
+   */
+  keptRegardless?: number;
   /** A masking's: the records it masked, or left masked once destroyed. */
   masked?: number;
   /** A masking's: the records it went through that held nothing to mask, when there are any. */

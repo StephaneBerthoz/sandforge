@@ -36,7 +36,7 @@ import {
   sweepOrgOf,
   syncRunSpanOf,
 } from './sandforge-clone.js';
-import { summarySweepTies, type RunSummary } from './removal/sweepCli.js';
+import { heldByPartsLines, summarySweepTies, type RunSummary } from './removal/sweepCli.js';
 
 /**
  * What a removal's command line tells its sweep of the run beside its
@@ -1650,5 +1650,51 @@ describe('automationHeldLines', () => {
         {},
       ),
     ).toEqual([]);
+  });
+});
+
+describe('heldByPartsLines', () => {
+  /** A role holds the cut part's opportunity; the account goes with a contact that stays; the org refused an order. */
+  const objects = [
+    removed('OrderItem', 1, {
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: ['Order'],
+      heldByRefused: 1,
+      refusedHolders: ['Order'],
+    }),
+    removed('Opportunity', 1, {
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: ['OpportunityContactRole'],
+      heldByAutomation: 1,
+      automationHolders: ['OpportunityContactRole'],
+    }),
+    removed('Account', 1, { deleted: 0, keptDependents: 1, heldBy: ['Contact'] }),
+  ];
+  const { heldByAutomation, automationHolders } = objects[1];
+  const byPart = {
+    own: [{}, {}, {}],
+    others: [{ part: 0, objects: [{}, { heldByAutomation, automationHolders }, {}] }],
+  };
+
+  it('says once, for the whole run, what it kept for records that stay or for one the org refused, then part by part what the automation holds', () => {
+    const lines = heldByPartsLines(objects, byPart, { inParts: true, includeChanged: false });
+
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(
+      /^1 record\(s\) of the run kept for records that stay \(Contact\): --include-changed deletes them/,
+    );
+    expect(lines[1]).toMatch(
+      /^1 record\(s\) of the run kept, as they go with records of the run the org refused \(Order\): --include-changed deletes none of them; settle what is said under Order/,
+    );
+    expect(lines[2]).toMatch(/^1 record\(s\) of the run's part 0 .*--remove of part 0's summary/);
+  });
+
+  it('is what a removal of a run in one part says, when there are no parts', () => {
+    const asked = { includeChanged: false };
+    expect(heldByPartsLines(objects, undefined, asked)).toEqual(
+      automationHeldLines(objects, asked),
+    );
   });
 });
