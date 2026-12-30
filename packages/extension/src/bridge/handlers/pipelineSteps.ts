@@ -51,6 +51,7 @@ import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
 import { fieldsSinceSaid } from '../../modules/sync/fieldsSince.js';
 import { textsOwedSaid } from '../../modules/sync/textsOwed.js';
 import { inPartWords, leftByTheStep, recordsInPart } from '../../modules/dataops/maskedInPart.js';
+import { changedMeanwhile, saysChangedMeanwhile } from '../../modules/dataops/changedMeanwhile.js';
 import { namesElsewhereSaid } from '../../modules/dataops/namesElsewhere.js';
 import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
 import {
@@ -1556,17 +1557,23 @@ function maskingLeftWhy(
     'errors' | 'message' | 'recordsNotInSnapshot' | 'objects' | 'lateNotCounted' | 'mutedAutomation'
   >,
 ): string {
-  const reasons = [
-    ...new Set(result.errors.map((error) => `${error.objectApiName}: ${error.message}`)),
-  ];
-  if (reasons.length === 0) return result.message ? ` (${result.message})` : '';
+  const changed = changedMeanwhile(result.objects);
+  const refused = result.errors.filter(({ message }) => !saysChangedMeanwhile(message));
+  const reasons = [...new Set(refused.map((error) => `${error.objectApiName}: ${error.message}`))];
+  if (reasons.length === 0 && changed === 0) return result.message ? ` (${result.message})` : '';
   const more = reasons.length - MASKING_REASONS_SAID;
   const during = result.objects.reduce((sum, object) => sum + (object.createdDuring ?? 0), 0);
   const own = result.objects.reduce((sum, object) => sum + (object.createdByRunUser ?? 0), 0);
   const copies = result.objects.reduce((sum, object) => sum + (object.copiesLeft ?? 0), 0);
   return (
-    `, refused by the org: ${reasons.slice(0, MASKING_REASONS_SAID).join('; ')}` +
+    (reasons.length > 0
+      ? `, refused by the org: ${reasons.slice(0, MASKING_REASONS_SAID).join('; ')}`
+      : '') +
     (more > 0 ? `; and ${counted(more, 'other reason')}` : '') +
+    (changed > 0
+      ? `; ${changed} of them changed by someone while their update waited to go again, and left ` +
+        'so: the step masks them as it runs again'
+      : '') +
     (result.recordsNotInSnapshot
       ? `; ${result.recordsNotInSnapshot} of them because the snapshot holds no copy of them, ` +
         'left as they are until the step runs again'

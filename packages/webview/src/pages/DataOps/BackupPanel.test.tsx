@@ -745,6 +745,19 @@ describe('BackupPanel', () => {
     );
   });
 
+  it('says apart the records the last restore left as someone changed them, which the org did not refuse', () => {
+    render(
+      <BackupPanel
+        backups={backups}
+        lastRestore={{ written: 3, unchanged: 0, failed: 0, changedMeanwhile: 1 }}
+      />,
+    );
+    expect(screen.getByTestId('restore-changed-meanwhile').textContent).toBe(
+      '1 record was left as someone changed it while its update waited to go again: the org ' +
+        "refused nothing of it. Restore again to put the backup's values over what was typed then.",
+    );
+  });
+
   it('says nothing of the last restore while another writes', () => {
     render(
       <BackupPanel

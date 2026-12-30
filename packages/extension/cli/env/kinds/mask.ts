@@ -961,6 +961,8 @@ const resultSchema = z
             createdByRunUser: countSchema.optional(),
             // Among those not masked, those no one may change.
             neverChanged: countSchema.optional(),
+            // Among those failed, the ones left as someone changed them: the org refused none.
+            changedMeanwhile: countSchema.optional(),
             // Among those refused, the ones the org refused any change of.
             notAllowed: z
               .object({ records: countSchema, codes: z.array(z.string().max(255)) })
@@ -1039,6 +1041,8 @@ export interface MaskRunCount {
     createdByRunUser?: number;
     /** Among `notMasked`, those no one may change: no run after masks them. */
     neverChanged?: number;
+    /** Among `notMasked`, those left as someone changed them while their update waited. */
+    changedMeanwhile?: number;
     /** Among `refused`, those the org refused any change of, under its codes. */
     notAllowed?: { records: number; codes: string[] };
   }>;
@@ -1159,11 +1163,12 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     object: object.objectApiName,
     masked: Math.max(0, object.processed - (object.nothingToMask ?? 0)),
     ...(object.nothingToMask ? { nothingToMask: object.nothingToMask } : {}),
-    refused: object.failed,
+    refused: object.failed - (object.changedMeanwhile ?? 0),
     notMasked: object.notMasked,
     ...(object.notInSnapshot ? { notInSnapshot: object.notInSnapshot } : {}),
     ...(object.createdByRunUser ? { createdByRunUser: object.createdByRunUser } : {}),
     ...(object.neverChanged ? { neverChanged: object.neverChanged } : {}),
+    ...(object.changedMeanwhile ? { changedMeanwhile: object.changedMeanwhile } : {}),
     ...(object.notAllowed ? { notAllowed: object.notAllowed } : {}),
   }));
   const error = postedError(answer.posted);

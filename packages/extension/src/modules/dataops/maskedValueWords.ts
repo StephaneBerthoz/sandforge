@@ -7,6 +7,7 @@
  */
 
 import type { AnonymizationMethod, MaskedValueAhead, MaskedValueInstead } from '@sandforge/shared';
+import { refusedByTheOrg } from './changedMeanwhile.js';
 import { firstNamed } from './heldBySnapshot.js';
 import { refusedToStay } from './refusedToStay.js';
 import { addValue, type ValueInstead } from './maskedValues.js';
@@ -167,7 +168,8 @@ export function maskedValuesSentence(tallies: readonly MaskingTally[]): string {
 /**
  * The records of a run that still hold a real value, named by their Ids: those
  * the org refused, but for the ones it refused any change of, which another
- * sentence names (`notAllowedSentence`), and those that keep one.
+ * sentence names (`notAllowedSentence`), and those that keep one. Those left
+ * as someone changed them are named with their own (`changedMeanwhile.ts`).
  */
 export function stillHoldSentence(tallies: readonly MaskingTally[]): string {
   const named = (ids: readonly string[], records: number): string =>
@@ -176,8 +178,8 @@ export function stillHoldSentence(tallies: readonly MaskingTally[]): string {
     .flatMap((tally) => {
       const { objectApiName, values } = tally;
       const apart = notAllowedOf(tally);
-      const refused = tally.refused - (apart?.records ?? 0);
-      const ids = (tally.refusedIds ?? []).filter((id) => !apart?.ids.includes(id));
+      const refused = tally.refused - (apart?.records ?? 0) - (tally.changedMeanwhile ?? 0);
+      const ids = refusedByTheOrg(tally.refusedIds, tally).filter((id) => !apart?.ids.includes(id));
       return [
         ...(refused > 0 && ids.length > 0
           ? [` Refused: ${objectApiName} ${named(ids, refused)}.`]

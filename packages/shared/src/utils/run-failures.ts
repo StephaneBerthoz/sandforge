@@ -39,6 +39,10 @@ export const RUN_FAILED: readonly Wording[] = [
   wording('refusals.runFailed.sweepLeft', 'The sweep left records in the org.'),
   wording('refusals.runFailed.orgRefused', 'The org refused the {{number}} record(s)'),
   wording(
+    'refusals.runFailed.changedMeanwhile',
+    '{{number}} record(s) changed as their update waited to go again, and left so',
+  ),
+  wording(
     'refusals.runFailed.emptying',
     'Nothing the emptying set out to do went through: its result says why.',
   ),

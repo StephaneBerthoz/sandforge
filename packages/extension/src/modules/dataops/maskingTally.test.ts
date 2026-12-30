@@ -349,6 +349,53 @@ describe('the tally of a masking run', () => {
     });
   });
 
+  describe('of a record someone changed while its update waited to go again', () => {
+    const C1 = '003000000000001AAA';
+    const changed = tallyOf('Contact', {
+      total: 4,
+      masked: 2,
+      refused: 2,
+      changedMeanwhile: 1,
+      changedMeanwhileIds: [C1],
+    });
+    const LEFT =
+      ` 1 left as someone changed it while its update waited to go again (Contact ${C1}): the org ` +
+      'refused nothing of it, and a resume masks what was typed then.';
+
+    it('never says that the org rejected it, nor that it holds its original values', () => {
+      expect(ranSentence([changed], { status: 'partial', resumable: true })).toBe(
+        'Anonymization partial: 2 masked, 1 rejected by the org — those records still hold their ' +
+          `original values.${LEFT}`,
+      );
+      const alone = { ...changed, total: 3, refused: 1 };
+      expect(ranSentence([alone], { status: 'partial', resumable: true })).toBe(
+        `Anonymization partial: 2 masked.${LEFT}`,
+      );
+      expect(
+        ranSentence([{ ...changed, total: 9, done: false }], {
+          status: 'partial',
+          cancelled: true,
+          resumable: true,
+        }),
+      ).toContain(`— 6 still hold their original values (Contact 6).${LEFT}`);
+    });
+
+    it('is counted apart in the result, among the rows it failed on as before, and left to resume', () => {
+      expect(maskingTotals([changed])).toMatchObject({
+        recordsFailed: 2,
+        recordsNotMasked: 2,
+        recordsChangedMeanwhile: 1,
+      });
+      expect(maskingTotals([tallyOf('Contact', { refused: 1 })])).not.toHaveProperty(
+        'recordsChangedMeanwhile',
+      );
+      expect(maskingResultObjects([changed])).toMatchObject([
+        { failed: 2, notMasked: 2, changedMeanwhile: 1, changedMeanwhileIds: [C1] },
+      ]);
+      expect(rowsToResume([changed])).toBe(2);
+    });
+  });
+
   it('counts, of a resume, the records the runs before it left with a value, and none of them twice', () => {
     const resumed = tallyOf('Contact', {
       total: 402,

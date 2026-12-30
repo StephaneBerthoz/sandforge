@@ -1771,11 +1771,13 @@ function maskEnd(
     of ? [{ objectApiName: object, ...of }] : [],
   );
   const inPart = masking?.inPart ?? [];
+  const changed = objects.reduce((sum, object) => sum + (object.changedMeanwhile ?? 0), 0);
   const left =
     objects.reduce((sum, o) => sum + o.notMasked - (o.notAllowed?.records ?? 0), 0) -
     noCopy -
     neverChanged -
-    recordsInPart(inPart);
+    recordsInPart(inPart) -
+    changed;
   if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
     shorts.push(
       masking?.short ??
@@ -1786,6 +1788,12 @@ function maskEnd(
     shorts.push(
       `${inPartWords(inPart, 'record(s) masked in part')}: the org takes no other value there ` +
         'until what refuses it is changed',
+    );
+  }
+  if (changed > 0) {
+    shorts.push(
+      `${changed} record(s) left as someone changed them while their update waited to go again, ` +
+        'the org refusing nothing of them: the next apply masks them',
     );
   }
   if (noCopy > 0) {

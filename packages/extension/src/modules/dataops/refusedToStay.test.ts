@@ -112,9 +112,14 @@ describe('the records a resume would have refused again', () => {
     const of = tally();
     noteRefused(of, '003000000000001AAA', [refusal('CHANGED_SINCE_SENT')]);
     expect(of.mayBeMasked).toBeUndefined();
+    expect(of).toMatchObject({
+      changedMeanwhile: 1,
+      changedMeanwhileIds: ['003000000000001AAA'],
+    });
     noteRefused(of, '003000000000002AAA', [refusal('MAY_BE_WRITTEN_THEN_CHANGED')]);
 
     expect(of).toMatchObject({ mayBeMasked: 1, mayBeMaskedIds: ['003000000000002AAA'] });
+    expect(of.changedMeanwhile).toBe(1);
     expect(of.refusedIds).toEqual(['003000000000001AAA', '003000000000002AAA']);
     expect(refusedToStay([of])).toBe(0);
   });

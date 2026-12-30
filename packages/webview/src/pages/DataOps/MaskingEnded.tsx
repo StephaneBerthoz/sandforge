@@ -29,7 +29,9 @@ export const MaskingEnded: React.FC<MaskingEndedProps> = ({ said, org }) => {
   const counted = (count: number) => ({ count, formatted: formatNumber(count) });
   const allRefused = why === 'ended' && said.wroteNothing && processed === 0 && refused > 0;
   const inPartSaid = maskedInPartWords(inPart, t);
-  const others = notMasked - refused - inPart.reduce((sum, { records }) => sum + records, 0);
+  const changed = said.changedMeanwhile ?? 0;
+  const others =
+    notMasked - refused - changed - inPart.reduce((sum, { records }) => sum + records, 0);
   const sentences = [
     ...(allRefused
       ? [t('dataops.maskingEnded.nothingWritten', { ...counted(refused), org })]
@@ -43,6 +45,7 @@ export const MaskingEnded: React.FC<MaskingEndedProps> = ({ said, org }) => {
     ...(nothingToMask > 0 ? [t('dataops.maskingEnded.nothingToMask', counted(nothingToMask))] : []),
     ...(inPartSaid === '' ? [] : [inPartSaid]),
     ...(refused > 0 && !allRefused ? [t('dataops.maskingEnded.refused', counted(refused))] : []),
+    ...(changed > 0 ? [t('dataops.maskingEnded.changedMeanwhile', counted(changed))] : []),
     ...(others > 0
       ? [
           refused > 0

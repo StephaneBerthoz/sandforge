@@ -754,6 +754,38 @@ describe('a mask resource', () => {
     );
   });
 
+  it('says of a record someone changed while its update waited that the next apply masks it, not that the org refused it', async () => {
+    const runner: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (script !== 'sandforge-dataops' || args.includes('--dry-run')) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        posted: Array<{ type: string; payload: { status: string; objects: unknown[] } }>;
+      };
+      const masked = answer.posted.find((m) => m.type === 'dataops:anonymize:response')!;
+      masked.payload.status = 'partial';
+      masked.payload.objects.push({
+        objectApiName: 'Task',
+        total: 3,
+        processed: 2,
+        failed: 1,
+        notMasked: 1,
+        changedMeanwhile: 1,
+        changedMeanwhileIds: ['00T000000000002AAA'],
+      });
+      return { ...ran, code: 3, stdout: JSON.stringify(answer) };
+    };
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner });
+
+    expect(ran.code, ran.said).toBe(3);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step?.reason).toBe(
+      '1 record(s) left as someone changed them while their update waited to go again, the org ' +
+        'refusing nothing of them: the next apply masks them',
+    );
+    expect(step?.objects).toContainEqual(expect.objectContaining({ object: 'Task', refused: 0 }));
+  });
+
   it.each([
     [
       'the org kept some fields of, and names them, promising no apply that would mask them',

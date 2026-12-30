@@ -1140,6 +1140,8 @@ interface ResultObject {
   textsAlone?: { records: number };
   /** Of those refused, the ones that may be masked all the same, which the message names. */
   mayBeMasked?: number;
+  /** Of `failed`, the ones left as someone changed them, which the message names too. */
+  changedMeanwhile?: number;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -1205,7 +1207,7 @@ export function resultLines(
       `  ${o.objectApiName.padEnd(28)} counted ${o.total}  ` +
         `masked ${o.processed - (o.nothingToMask ?? 0)}  ` +
         (part ? `masked in part ${part.records} (${keptFieldsWords(part)})  ` : '') +
-        `refused ${o.failed}  still original ${o.notMasked - (part?.records ?? 0)}` +
+        `refused ${o.failed - (o.changedMeanwhile ?? 0)}  still original ${o.notMasked - (part?.records ?? 0)}` +
         (o.neverChanged ? `, ${o.neverChanged} of them no one may change` : '') +
         (o.notAllowed
           ? `, ${o.notAllowed.records} of them refused under ${o.notAllowed.codes.join(', ')}`
@@ -1213,6 +1215,7 @@ export function resultLines(
         (o.textsAlone ? `, ${o.textsAlone.records} of them with a text redacted` : '') +
         (o.copiesLeft ? `, ${o.copiesLeft} of them copies in invitees' calendars` : '') +
         (o.mayBeMasked ? `, ${o.mayBeMasked} of them masked or not` : '') +
+        (o.changedMeanwhile ? `, ${o.changedMeanwhile} of them changed meanwhile` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.copies ? `  copies left to Salesforce ${o.copies}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +

@@ -212,6 +212,14 @@ describe('what a masking says of the values it could not write as its rules do',
     expect(stillHoldSentence([tally({ ...tasks, refused: 1, refusedIds: ['00T1'] })])).toBe('');
   });
 
+  it('names among the refused none of those someone changed meanwhile, whose sentence names them', () => {
+    const changed = { changedMeanwhile: 1, changedMeanwhileIds: ['0031'] };
+    expect(
+      stillHoldSentence([tally({ ...changed, refused: 2, refusedIds: ['0031', '0032'] })]),
+    ).toBe(' Refused: Contact 0032.');
+    expect(stillHoldSentence([tally({ ...changed, refused: 1, refusedIds: ['0031'] })])).toBe('');
+  });
+
   it('offers a resume for what it can mask, and says of the rest what would let it', () => {
     const refused = (records: number, toStay: number) =>
       tally({ masked: 10 - records, refused: records, refusedToStay: toStay });

@@ -284,6 +284,13 @@ describe('what a restore and a listing read of a set of slices, from the store a
       '  refused Contact: UNABLE_TO_LOCK_ROW: locked',
       '  and 10 more refused',
     ]);
+    // One someone changed as its update waited is left, the org having refused nothing of it.
+    const theirs = { objectApiName: 'Contact', message: 'CHANGED_SINCE_SENT: left as it is' };
+    expect(restoreRefusedLines({ totalFailed: 3, errors: [locked, theirs] })).toEqual([
+      '  refused Contact: UNABLE_TO_LOCK_ROW: locked',
+      '  left Contact: CHANGED_SINCE_SENT: left as it is',
+      '  and 1 more not put back',
+    ]);
     expect(restoreRefusedLines({ totalFailed: 1, errors: [locked] })).toHaveLength(1);
     expect(restoreRefusedLines({ totalFailed: 0, errors: [] })).toEqual([]);
     expect(restoreRefusedLines({ message: 'a refusal of the whole restore' })).toEqual([]);

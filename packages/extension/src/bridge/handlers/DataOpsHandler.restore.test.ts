@@ -77,6 +77,8 @@ class RestoreOrg {
   refuses?: string;
   /** What the org refuses a row for, as it would hold it once written, when it does. */
   refusesHeld: (object: string, row: Row) => string | undefined = () => undefined;
+  /** Whether a row is answered as someone having changed it while its call waited to go again. */
+  changedMeanwhile?: (id: unknown) => boolean;
   /** What the org's automation sets on a row it saved, once it answered success. */
   automation: (row: Row) => void = () => undefined;
   /** Set, a write reaches the org and is never answered: told what has the org run it. */
@@ -223,6 +225,10 @@ class RestoreOrg {
       if (this.refuses !== undefined) {
         const refusal = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: this.refuses };
         return { success: false, errors: [refusal] };
+      }
+      if (this.changedMeanwhile?.(sent.Id)) {
+        const message = 'This record was changed in the org before its call could go again.';
+        return { success: false, errors: [{ statusCode: 'CHANGED_SINCE_SENT', message }] };
       }
       const refused = writeRefusal(of.name, 'update', sent) ?? this.closedRefusal(of, sent);
       if (refused) {
@@ -1471,6 +1477,38 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         refusal: { objectApiName: 'Contact', said: expect.stringContaining('Title is locked') },
         listed: true,
       });
+    });
+
+    it('are told from the rows left as someone changed them while their update waited, which the org never refused', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      const contacts = org.object('Contact').rows;
+      for (const row of contacts.slice(0, 2)) (row as Row).Title = 'changed since';
+      const left = String((contacts[0] as Row).Id);
+      org.changedMeanwhile = (id) => id === left;
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        totalFailed: 1,
+        changedMeanwhile: 1,
+        changedMeanwhileIds: [left],
+        message: expect.stringContaining(
+          'Rollback partial: 1 restored, 1 left as someone changed it while its update waited to ' +
+            `go again (Contact ${left}): the org refused nothing of it`,
+        ),
+      });
+      expect(last('notification')?.message).not.toContain('rejected by the org');
+      expect(last('notification')?.restoreEnded).toMatchObject({ failed: 0, changedMeanwhile: 1 });
+      expect(last('notification')?.restoreEnded).not.toHaveProperty('refusal');
+      expect((contacts[0] as Row).Title).toBe('changed since');
+
+      org.changedMeanwhile = undefined;
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-2');
+      const again = last('dataops:rollback:response');
+      expect(again).toMatchObject({ status: 'success', totalRestored: 1, totalFailed: 0 });
+      expect(again).not.toHaveProperty('changedMeanwhile');
     });
 
     it('are counted among the recent operations when the org refuses every value written over them', async () => {

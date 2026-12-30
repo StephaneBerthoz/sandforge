@@ -84,14 +84,21 @@ export function maskedValueLines(
     );
     // Those the org refused any change of are named apart, with what is left to do of them.
     const apart = of.notAllowed?.ids ?? [];
-    const refused = (of.failedIds ?? []).filter((id) => !apart.includes(id));
+    // And those someone changed meanwhile: the org refused nothing of them.
+    const changed = of.changedMeanwhileIds ?? [];
+    const refused = (of.failedIds ?? []).filter(
+      (id) => !apart.includes(id) && !changed.includes(id),
+    );
     return [
       ...values,
       ...(refused.length > 0
         ? [
             t('maskedValues.refusedIds', {
               object,
-              ids: named(refused, of.failed - (of.notAllowed?.records ?? 0)),
+              ids: named(
+                refused,
+                of.failed - (of.notAllowed?.records ?? 0) - (of.changedMeanwhile ?? 0),
+              ),
             }),
           ]
         : []),
@@ -111,6 +118,10 @@ export function maskedValueLines(
             }),
           ]
         : []),
+      ...counted('maskedValues.changedMeanwhile', of.changedMeanwhile ?? 0, {
+        object,
+        ids: named(changed, of.changedMeanwhile),
+      }),
       ...((of.mayBeMasked ?? 0) > 0
         ? [
             [

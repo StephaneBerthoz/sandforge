@@ -44,6 +44,39 @@ describe('RowRefusals', () => {
     expect(refusals.example()).toBe(` — e.g. ${SAID}`);
   });
 
+  it('tells the rows the org rejected from those someone changed while their update waited', () => {
+    const CHANGED = [{ statusCode: 'CHANGED_SINCE_SENT', message: 'left as it is' }];
+    const [first, second] = ['003000000000001AAA', '003000000000002AAA'];
+    const refusals = new RowRefusals();
+    refusals.add('Contact', CHANGED, first);
+    expect(refusals.failedWords(1)).toBe(
+      `1 left as someone changed it while its update waited to go again (Contact ${first}): the ` +
+        "org refused nothing of it, and the same restore, run again, puts the backup's values " +
+        'over what was typed then',
+    );
+    expect(refusals.whyNoneBack(1)).toBe(
+      '1 record(s) changed as their update waited to go again, and left so',
+    );
+    // No reason of the org's to quote.
+    expect(refusals.example()).toBe('');
+
+    refusals.add('Contact', RULE, second);
+    expect(refusals.failedWords(2)).toMatch(/^1 rejected by the org, 1 left as someone changed it/);
+    expect(refusals.whyNoneBack(2)).toBe('The org refused the 1 record(s)');
+    expect(refusals.example()).toBe(` — e.g. ${SAID}`);
+    expect(refusals.changedMeanwhile()).toEqual({
+      changedMeanwhile: 1,
+      changedMeanwhileIds: [first],
+    });
+  });
+
+  it('says of rows the org rejected that it did, as it always has', () => {
+    const refusals = new RowRefusals();
+    refusals.add('Contact', RULE);
+    expect(refusals.failedWords(1)).toBe('1 rejected by the org');
+    expect(refusals.changedMeanwhile()).toEqual({});
+  });
+
   it('counts a row the org gave no error of, and says nothing when it refused none', () => {
     const refusals = new RowRefusals();
     expect(refusals.said()).toEqual({ errors: [] });

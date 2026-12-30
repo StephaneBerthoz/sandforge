@@ -21,6 +21,7 @@ import { BackFromTheBin } from '../../src/modules/dataops/restoreBin.js';
 import { NotHeldTally } from '../../src/modules/dataops/restoreDiff.js';
 import { KeptAsChanged } from '../../src/modules/dataops/restoreKeptChanged.js';
 import { restoreSentence, type RestoreDone } from '../../src/modules/dataops/restoreSentence.js';
+import { RowRefusals } from '../../src/modules/dataops/rowRefusals.js';
 import { restoredSliceLines } from '../backupStore.js';
 import { removalObjects } from '../env/envApply.js';
 import type { EnvRemovalAnswer } from '../env/envKinds.js';
@@ -503,6 +504,7 @@ describe('the sentence of a restore', () => {
     notTaken: ValuesNotPutBack;
     keptChanged: KeptAsChanged;
     changedSince: ChangedSinceCount | undefined;
+    refusals: RowRefusals;
   }
   const RESTORE: Record<OfARestore, (tallies: Tallies) => void> = {
     totalRestored: ({ done }) => (done.totalRestored = SEVEN),
@@ -513,6 +515,11 @@ describe('the sentence of a restore', () => {
         'Contact',
         ids.map(({ Id }) => Id),
       ),
+    // Of those failed, the rows whose update waited while someone changed them.
+    changedMeanwhile: ({ done, refusals }) => {
+      done.totalFailed = SEVEN;
+      for (const { Id } of ids) refusals.add('Contact', [{ statusCode: 'CHANGED_SINCE_SENT' }], Id);
+    },
     keptChanged: ({ keptChanged }) =>
       keptChanged.objects.push({ objectApiName: 'Contact', count: SEVEN }),
     notHeld: ({ notHeld }) => notHeld.add('Contact', { notHeld: SEVEN, fields: { Title: SEVEN } }),
@@ -542,6 +549,7 @@ describe('the sentence of a restore', () => {
         undefined,
       ),
       changedSince: undefined,
+      refusals: new RowRefusals(),
     };
     count?.(tallies);
     return restoreSentence(tallies.done, {

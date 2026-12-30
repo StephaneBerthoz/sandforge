@@ -39,6 +39,13 @@ describe('restoreEndedOf', () => {
     });
   });
 
+  it('counts apart the records left as someone changed them, and quotes nothing of the org for them', () => {
+    const theirs = { objectApiName: 'Contact', message: 'CHANGED_SINCE_SENT: left as it is' };
+    const ended = restoreEndedOf('uat', TOTALS, { ...NONE, changedMeanwhile: 2, errors: [theirs] });
+    expect(ended).toMatchObject({ failed: 0, changedMeanwhile: 2, listed: true });
+    expect(ended).not.toHaveProperty('refusal');
+  });
+
   it('carries each object its backup held only part of, and why', () => {
     const shortfall = [
       { objectApiName: 'Contact', held: 0, of: 450, why: 'not_found' as const },

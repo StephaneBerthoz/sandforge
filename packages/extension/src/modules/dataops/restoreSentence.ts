@@ -12,6 +12,7 @@ import type { ValuesNotPutBack } from './putBackWithout.js';
 import type { BackFromTheBin } from './restoreBin.js';
 import type { NotHeldTally } from './restoreDiff.js';
 import type { KeptAsChanged } from './restoreKeptChanged.js';
+import type { RowRefusals } from './rowRefusals.js';
 
 type Answer = DataOpsRollbackResponse['payload'];
 
@@ -28,6 +29,8 @@ export interface RestoreDone extends Required<
 /** What counts the rest, each with words of its own. */
 export interface RestoreTallies {
   fromTheBin: Pick<BackFromTheBin, 'words' | 'unwrittenWords'>;
+  /** The rows it did not put back: refused, or left as someone changed them while their call waited. */
+  refusals: Pick<RowRefusals, 'failedWords'>;
   notHeld: Pick<NotHeldTally, 'sentence'>;
   notTaken: Pick<ValuesNotPutBack, 'sentence'>;
   leftAsHeld: { inWhichFields(): string };
@@ -38,10 +41,13 @@ export interface RestoreTallies {
   changedSince: ChangedSinceCount | undefined;
 }
 
-/** How it ended, with what it put back and what the org refused. */
-function endedWords(done: RestoreDone, fromTheBin: RestoreTallies['fromTheBin']): string {
+/** How it ended, with what it put back, and the rows it did not. */
+function endedWords(
+  done: RestoreDone,
+  { fromTheBin, refusals }: Pick<RestoreTallies, 'fromTheBin' | 'refusals'>,
+): string {
   const { status, cancelled, totalRestored, totalFailed } = done;
-  const refused = totalFailed > 0 ? `, ${totalFailed} rejected by the org` : '';
+  const refused = totalFailed > 0 ? `, ${refusals.failedWords(totalFailed)}` : '';
   if (cancelled) {
     return (
       `Rollback cancelled: ${fromTheBin.words(totalRestored, 'records ')} before the cancel` +
@@ -63,7 +69,7 @@ export function restoreSentence(done: RestoreDone, tallies: RestoreTallies): str
     tallies;
   const { totalUnchanged, onCommandLine } = done;
   return (
-    endedWords(done, fromTheBin) +
+    endedWords(done, tallies) +
     notHeld.sentence() +
     notTaken.sentence() +
     latestGivenBack(changedSince ?? { latest: 0 }) +

@@ -13,6 +13,7 @@ import {
   PREBUILT_SEED_TEMPLATES,
   rewindGrantDigest,
   pipelineRewindStepConfigSchema,
+  stepPieces,
 } from '@sandforge/shared';
 
 import { DELETED_BEFORE_MASKING_WORDS } from '../../modules/checkpoint/rewindOrg.js';
@@ -583,6 +584,47 @@ describe('the Anonymize step', () => {
         '+33 X XX XX XX XX.; the snapshot snap-1 keeps',
     );
     expect(result.output).toMatchObject({ message, errors });
+  });
+
+  it('says of rows someone changed while their update waited that they did, not that the org refused them', async () => {
+    const ran = async (more: object) => {
+      const flows = runners({
+        anonymize: vi.fn(async () => ({
+          operationId: 'op',
+          result: maskingResult({
+            status: 'partial',
+            recordsProcessed: 4,
+            recordsFailed: 2,
+            recordsNotMasked: 2,
+            ...more,
+          }),
+        })),
+      });
+      return executorWith(flows).execute(step('anonymize', MASK), context());
+    };
+    const contact = { objectApiName: 'Contact', total: 6, processed: 4, failed: 2, notMasked: 2 };
+    const theirs = { objectApiName: 'Contact', message: 'CHANGED_SINCE_SENT: left as it is' };
+    const rule = { objectApiName: 'Contact', message: 'Phone must be written +33' };
+
+    const all = await ran({ objects: [{ ...contact, changedMeanwhile: 2 }], errors: [theirs] });
+    expect(all.error).toContain(
+      '2 of Contact still hold their values; 2 of them changed by someone while their update ' +
+        'waited to go again, and left so: the step masks them as it runs again',
+    );
+    expect(all.error).not.toContain('refused by the org');
+    // Read by the Automation page as a piece of its own, which it words.
+    expect(stepPieces(all.error ?? '').pieces.map(({ said }) => said)).toContainEqual([
+      { key: 'stepWords.mask.changedMeanwhile', params: { number: '2' } },
+    ]);
+
+    const one = await ran({
+      objects: [{ ...contact, changedMeanwhile: 1 }],
+      errors: [theirs, rule],
+    });
+    expect(one.error).toContain(
+      'refused by the org: Contact: Phone must be written +33; 1 of them changed by someone',
+    );
+    expect(one.error).not.toContain('CHANGED_SINCE_SENT');
   });
 
   it('says what the run said of rows it left unreached, when the org refused none', async () => {

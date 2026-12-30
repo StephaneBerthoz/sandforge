@@ -8,6 +8,7 @@ import {
   maskingStoppedOf,
   maskingStoppedSentence,
   recordsLeftWords,
+  whyNoneWritten,
   whyRecordsLeft,
 } from './maskingStopped.js';
 import type { MaskingTally } from './maskingTally.js';
@@ -248,6 +249,20 @@ describe('maskingEndedShortOf', () => {
     });
   });
 
+  it('says apart the records left as someone changed them, and quotes the org of one it refused', () => {
+    const [lead] = RESUMED;
+    const theirs = { objectApiName: 'Contact', message: 'CHANGED_SINCE_SENT: left as it is' };
+    const ended = (errors: typeof RESULT.errors) =>
+      maskingEndedShortOf({ ...RESULT, errors }, [{ ...lead, changedMeanwhile: 1 }], 'DevSandbox');
+
+    expect(ended([theirs, ...RESULT.errors])).toMatchObject({
+      left: [{ objectApiName: 'Lead', records: 2 }],
+      changedMeanwhile: 1,
+      refusal: { objectApiName: 'Lead', said: 'Company is required' },
+    });
+    expect(ended([theirs])).not.toHaveProperty('refusal');
+  });
+
   it('says apart the records it masked in part, one of those it read back among them', () => {
     const [lead] = RESUMED;
     const fields = [keptIn('LastName', 1), keptIn('Email', 2), keptIn('Email', 1)];
@@ -301,6 +316,10 @@ describe('a masking that ended by itself', () => {
     expect(why([REFUSED], { cancelled: true })).toBe('cancelled');
     expect(why([REFUSED], { limit: LIMIT })).toBe("stopped at 95% of the org's API requests");
     expect(why([REFUSED])).toBe('refused by the org');
+    // The org refused none of those someone changed as their update waited.
+    expect(why([{ ...REFUSED, changedMeanwhile: REFUSED.refused }])).toBe(
+      'changed as their update waited to go again',
+    );
     expect(why([LEADS])).toBe('not reached');
     expect(why([{ ...DONE, total: 5, notInSnapshot: 2 }])).toBe('left without a copy');
     expect(why([{ ...DONE, total: 5, neverChanged: 2 }])).toBe(
@@ -331,6 +350,17 @@ describe('a masking that ended by itself', () => {
       ],
     });
     expect(maskingResultCounts([DONE])).not.toHaveProperty('maskedInPart');
+  });
+
+  it('says that the org refused the records of a run that wrote none, but for those someone changed', () => {
+    const none = { ...DONE, masked: 0, refused: 3 };
+    expect(whyNoneWritten([none])).toBe('The org refused the 3 record(s)');
+    expect(whyNoneWritten([{ ...none, changedMeanwhile: 1 }])).toBe(
+      'The org refused the 2 record(s)',
+    );
+    expect(whyNoneWritten([{ ...none, changedMeanwhile: 3 }])).toBe(
+      '3 record(s) changed as their update waited to go again, and left so',
+    );
   });
 
   it('gives its result the counts of the run and of each object, with those a resume found masked', () => {

@@ -23,6 +23,11 @@ export interface MaskingCounts {
    * update was lost. Absent when none.
    */
   mayBeMasked?: number;
+  /**
+   * Of those, the records left as someone changed them while their update
+   * waited to go again: the org refused none of them. Absent when none.
+   */
+  changedMeanwhile?: number;
   /** The org did not say what its duplicate rules wrote meanwhile, which stays. */
   duplicatesUnread?: true;
 }

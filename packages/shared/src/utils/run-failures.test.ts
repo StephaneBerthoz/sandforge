@@ -18,6 +18,12 @@ describe('why a run failed', () => {
     ]);
   });
 
+  it('tells the records someone changed as they waited from those the org refused', () => {
+    expect(
+      refusalWords('3 record(s) changed as their update waited to go again, and left so'),
+    ).toEqual([{ key: 'refusals.runFailed.changedMeanwhile', params: { number: '3' } }]);
+  });
+
   it('gives why an object cannot be matched on a field in words of their own', () => {
     expect(
       refusalWords(

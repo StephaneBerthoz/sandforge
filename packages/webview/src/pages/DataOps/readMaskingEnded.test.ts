@@ -79,6 +79,12 @@ describe('readMaskingEnded', () => {
     const read = said({ notMasked: 3, refused: 3, wroteNothing: true, refusals: [REFUSED] });
     expect(readMaskingEnded(answer)).toEqual(read);
     expect(readMaskingEnded({ ...answer, slices: {} })).toEqual({ ...read, refused: 0 });
+    // Of those counted as failed, the org refused none someone changed meanwhile.
+    expect(readMaskingEnded({ ...answer, recordsChangedMeanwhile: 1 })).toEqual({
+      ...read,
+      refused: 2,
+      changedMeanwhile: 1,
+    });
   });
 });
 

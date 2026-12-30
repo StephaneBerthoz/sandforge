@@ -21,6 +21,7 @@ function countsWords(counts: MaskingCounts, t: Translate): string[] {
       records: records - inPartOf(objectApiName),
     }))
     .filter(({ records }) => records > 0);
+  const { changedMeanwhile = 0 } = counts;
   const kept = left.reduce((sum, o) => sum + o.records, 0);
   const inPartSaid = maskedInPartWords(inPart, t);
   return [
@@ -61,6 +62,14 @@ function countsWords(counts: MaskingCounts, t: Translate): string[] {
           t('common.masking.mayBeMasked', {
             count: mayBeMasked,
             formatted: formatNumber(mayBeMasked),
+          }),
+        ]
+      : []),
+    ...(changedMeanwhile > 0
+      ? [
+          t('common.masking.changedMeanwhile', {
+            count: changedMeanwhile,
+            formatted: formatNumber(changedMeanwhile),
           }),
         ]
       : []),

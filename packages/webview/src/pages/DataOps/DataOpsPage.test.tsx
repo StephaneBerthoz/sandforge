@@ -2037,6 +2037,23 @@ describe('DataOpsPage', () => {
         });
       });
 
+      it('counts among what the org refused none of the records someone changed as the restore wrote', () => {
+        mockRollbackMutationState = {
+          ...mockRollbackMutationState,
+          data: {
+            status: 'partial',
+            totalRestored: 1,
+            totalFailed: 3,
+            totalUnchanged: 0,
+            changedMeanwhile: 2,
+          },
+        };
+        selectBackup();
+
+        expect(screen.getByTestId('restore-result').textContent).toMatch(/refused: 1$/);
+        expect(screen.getByTestId('restore-changed-meanwhile').textContent).toMatch(/^2 records/);
+      });
+
       it('lists what the restore left as it is, changed since the run, from its answer', () => {
         mockRollbackMutationState = {
           ...mockRollbackMutationState,

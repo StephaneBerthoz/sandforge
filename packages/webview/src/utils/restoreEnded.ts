@@ -83,7 +83,7 @@ export function restoreEndedWords(
   told: readonly string[] = [],
 ): string {
   const { org, written, unchanged, failed, refusal, shortfall, leftMasked } = ended;
-  const { valuesRefused } = ended;
+  const { valuesRefused, changedMeanwhile = 0 } = ended;
   const byObject = (of: RestoreEndedShort['landedLate']) =>
     of?.map(({ objectApiName, count }) => `${objectApiName} (${formatNumber(count)})`).join(', ');
   const landedLate = byObject(ended.landedLate);
@@ -94,6 +94,9 @@ export function restoreEndedWords(
     t('common.restoreEnded.written', counted(written)),
     ...(unchanged > 0 ? [t('common.restoreEnded.unchanged', counted(unchanged))] : []),
     ...(failed > 0 ? [t('common.restoreEnded.refused', counted(failed))] : []),
+    ...(changedMeanwhile > 0
+      ? [t('common.restoreEnded.changedMeanwhile', counted(changedMeanwhile))]
+      : []),
     ...(refusal
       ? [
           t('common.masking.refusal', {

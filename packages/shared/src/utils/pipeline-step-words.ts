@@ -797,6 +797,10 @@ const STEP_WORDINGS: readonly Wording[] = [
     '{{number}} of them because the snapshot holds no copy of them, left as they are until the step runs again',
   ),
   wording(
+    'stepWords.mask.changedMeanwhile',
+    '{{number}} of them changed by someone while their update waited to go again, and left so: the step masks them as it runs again',
+  ),
+  wording(
     'stepWords.mask.during',
     '{{number}} of them created while the step ran, too late for it to mask them: they keep their values until it runs again',
   ),

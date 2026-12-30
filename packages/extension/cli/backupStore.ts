@@ -24,6 +24,7 @@ import {
   type BackupSet,
 } from '../src/modules/dataops/slices/backupSet.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import { saysChangedMeanwhile } from '../src/modules/dataops/changedMeanwhile.js';
 import { listedNotes } from '../src/modules/dataops/backupNotes.js';
 import { erasedSinceKept, erasuresOf } from '../src/modules/dataops/restoreErasure.js';
 import { fileRunKeys, type RunKeyStore } from '../src/modules/dataops/slices/runKeyStore.js';
@@ -384,9 +385,10 @@ export function restoredSliceLines(payload: Record<string, unknown>): string[] {
 }
 
 /**
- * What a restore says of the rows the org refused: each one the answer names,
- * by its Id, with the org's words, and how many more there are. None when it
- * refused none; the values it no longer takes are in the restore's message.
+ * What a restore says of the rows it did not put back: each one the answer
+ * names, by its Id, with the org's words, or with ours when someone changed it
+ * while its update waited to go again, and how many more there are. None when
+ * all are back; the values the org no longer takes are in the restore's message.
  */
 export function restoreRefusedLines(payload: Record<string, unknown>): string[] {
   const errors = Array.isArray(payload['errors'])
@@ -396,9 +398,14 @@ export function restoreRefusedLines(payload: Record<string, unknown>): string[] 
   return [
     ...errors.map(
       ({ objectApiName, id, message }) =>
-        `  refused ${objectApiName}${id === undefined ? '' : ` ${id}`}: ${message}`,
+        `  ${saysChangedMeanwhile(message) ? 'left' : 'refused'} ` +
+        `${objectApiName}${id === undefined ? '' : ` ${id}`}: ${message}`,
     ),
-    ...(errors.length > 0 && more > 0 ? [`  and ${more} more refused`] : []),
+    ...(errors.length > 0 && more > 0
+      ? [
+          `  and ${more} more ${errors.some((e) => saysChangedMeanwhile(e.message)) ? 'not put back' : 'refused'}`,
+        ]
+      : []),
   ];
 }
 

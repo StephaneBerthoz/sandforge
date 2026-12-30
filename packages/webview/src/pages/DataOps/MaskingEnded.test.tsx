@@ -161,6 +161,20 @@ describe('MaskingEnded', () => {
     );
   });
 
+  it('tells the records someone changed while their update waited from those the org refused', () => {
+    render(
+      <MaskingEnded
+        said={said({ processed: 5, notMasked: 3, refused: 1, changedMeanwhile: 2 })}
+        org="DevSandbox"
+      />,
+    );
+    expect(screen.getByTestId('anonymize-ended')).toHaveTextContent(
+      'The org refused 1 record, which keeps its original values. 2 records were left as someone ' +
+        'changed them while their update waited to go again: the org refused nothing.',
+    );
+    expect(screen.getByTestId('anonymize-ended')).not.toHaveTextContent(/other record/);
+  });
+
   it('takes the keyboard once the confirmation that started the run waits for it', () => {
     questionConfirmed(null);
     questionLeft(null);

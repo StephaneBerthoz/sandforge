@@ -75,6 +75,8 @@ export interface RestoreEndedShort {
   unchanged: number;
   /** Rows the org refused. */
   failed: number;
+  /** Rows left as someone changed them while their update waited to go again: the org refused none. */
+  changedMeanwhile?: number;
   /** The first refusal, in the org's words. */
   refusal?: { objectApiName: string; said: string };
   /** The objects it had only part of in the backup; absent when it had them whole. */

@@ -6,11 +6,13 @@ import { BackFromTheBin } from './restoreBin.js';
 import { NotHeldTally } from './restoreDiff.js';
 import { KeptAsChanged } from './restoreKeptChanged.js';
 import { restoreSentence, type RestoreDone, type RestoreTallies } from './restoreSentence.js';
+import { RowRefusals } from './rowRefusals.js';
 
 const said = (
   done: Partial<RestoreDone>,
   changedSince?: RestoreTallies['changedSince'],
   keptChanged = new KeptAsChanged({ query: async () => ({ records: [] }) }, undefined, undefined),
+  refusals = new RowRefusals(),
 ): string => {
   const notTaken = new ValuesNotPutBack(() => undefined);
   return restoreSentence(
@@ -25,6 +27,7 @@ const said = (
     },
     {
       fromTheBin: new BackFromTheBin(),
+      refusals,
       notHeld: new NotHeldTally(),
       notTaken,
       leftAsHeld: new LeftAsHeld(notTaken, () => undefined),
@@ -47,6 +50,19 @@ describe('restoreSentence', () => {
     expect(said({ status: 'partial', cancelled: true, totalFailed: 2 })).toBe(
       'Rollback cancelled: 3 records restored before the cancel, 2 rejected by the org; the rest ' +
         'still hold the values they had, and the same restore puts them back',
+    );
+  });
+
+  it('says apart from those the org refused the rows left as someone changed them while their call waited', () => {
+    const refusals = new RowRefusals();
+    refusals.add('Contact', [{ statusCode: 'CHANGED_SINCE_SENT', message: 'changed' }], '003A');
+    const one = said({ status: 'partial', totalFailed: 1 }, undefined, undefined, refusals);
+    expect(one).toMatch(/^Rollback partial: 3 restored, 1 left as someone changed it while /);
+    expect(one).toContain('Contact 003A');
+    expect(one).not.toContain('rejected');
+    refusals.add('Contact', [{ statusCode: 'STRING_TOO_LONG', message: 'too long' }], '003B');
+    expect(said({ status: 'partial', totalFailed: 2 }, undefined, undefined, refusals)).toMatch(
+      /^Rollback partial: 3 restored, 1 rejected by the org, 1 left as someone changed it while /,
     );
   });
 

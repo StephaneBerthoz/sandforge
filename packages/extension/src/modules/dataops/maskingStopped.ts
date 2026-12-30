@@ -15,6 +15,7 @@ import type {
 } from '@sandforge/shared';
 import { whyCallFailed } from '../../core/common/whyCallFailed.js';
 import { inPartWords, maskedInPartOf } from './maskedInPart.js';
+import { changedMeanwhile, firstRefusal, whyNoneWent } from './changedMeanwhile.js';
 import { historyToDeleteOf, type MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import { alreadyMaskedOf } from './maskingResume.js';
 import {
@@ -75,6 +76,7 @@ function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts 
   const inPart = maskedInPartOf(tallies);
   const textsAlone = holdingTextsAlone(tallies);
   const mayBeMasked = answerLost(tallies);
+  const leftAsChanged = changedMeanwhile(tallies);
   return {
     org,
     masked: maskedNow(tallies),
@@ -85,6 +87,7 @@ function countsOf(tallies: readonly MaskingTally[], org: string): MaskingCounts 
     ...(butForAField > 0 ? { butForAField, inPart } : {}),
     ...(textsAlone > 0 ? { textsAlone } : {}),
     ...(mayBeMasked > 0 ? { mayBeMasked } : {}),
+    ...(leftAsChanged > 0 ? { changedMeanwhile: leftAsChanged } : {}),
   };
 }
 
@@ -125,7 +128,7 @@ export function maskingEndedShortOf(
   org: string,
 ): MaskingEndedShort {
   const { duplicates } = result;
-  const [refusal] = result.errors;
+  const refusal = firstRefusal(result.errors);
   return {
     why: result.cancelled ? 'cancelled' : result.stoppedAtApiLimit ? 'apiLimit' : 'ended',
     ...countsOf(tallies, org),
@@ -176,6 +179,17 @@ export function recordsLeftWords(tallies: readonly MaskingTally[]): string {
   ].join('; ');
 }
 
+/** Of the records counted as failed, those the org refused, and those left as someone changed them. */
+function failedOf(tallies: readonly MaskingTally[]): { refused: number; changed: number } {
+  const changed = changedMeanwhile(tallies);
+  return { refused: maskingTotals(tallies).recordsFailed - changed, changed };
+}
+
+/** Why a masking wrote none of its records, for the list of what is running. */
+export function whyNoneWritten(tallies: readonly MaskingTally[]): string {
+  return whyNoneWent(maskingTotals(tallies).recordsFailed, changedMeanwhile(tallies));
+}
+
 /** Why a masking that ended by itself left records, for its line in the log. */
 export function whyRecordsLeft(
   tallies: readonly MaskingTally[],
@@ -183,7 +197,9 @@ export function whyRecordsLeft(
 ): string {
   if (cancelled) return 'cancelled';
   if (limit) return `stopped at ${limit.usagePercent}% of the org's API requests`;
-  if (maskingTotals(tallies).recordsFailed > 0) return 'refused by the org';
+  const { refused, changed } = failedOf(tallies);
+  if (refused > 0) return 'refused by the org';
+  if (changed > 0) return 'changed as their update waited to go again';
   if (rowsToResume(tallies) > 0) return 'not reached';
   if (keptAValue(tallies) > 0) return 'masked in part';
   if (tallies.some((t) => (t.neverChanged ?? 0) > 0)) {

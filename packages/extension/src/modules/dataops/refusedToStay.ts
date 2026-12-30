@@ -13,6 +13,7 @@ import {
 } from '../../core/common/existingRecordMatch.js';
 import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
+import { noteChangedMeanwhile } from './changedMeanwhile.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
@@ -64,6 +65,7 @@ export function noteRefused(
     return false;
   }
   if (details.some(comesAgain)) tally.refusedToStay = (tally.refusedToStay ?? 0) + 1;
+  noteChangedMeanwhile(tally, id, errors);
   if (mayHoldWhatWasSent(errors)) {
     tally.mayBeMasked = (tally.mayBeMasked ?? 0) + 1;
     if (typeof id === 'string') {

@@ -557,6 +557,51 @@ describe('a masking of a field the org holds unique', () => {
       expect(left()).toEqual([]);
     });
 
+    it('says of a record someone changed while its update waited that they did, not that the org rejected it, and masks it as it resumes', async () => {
+      let changed = true;
+      connectTo(
+        UNIQUE,
+        {
+          refuses: ({ Id }) =>
+            changed && Id === contact(2).Id
+              ? {
+                  statusCode: 'CHANGED_SINCE_SENT',
+                  message: 'This record was changed in the org before its call could go again.',
+                  fields: [],
+                }
+              : undefined,
+        },
+        3,
+      );
+
+      const first = await mask();
+      expect(first).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 2,
+        recordsFailed: 1,
+        recordsNotMasked: 1,
+        recordsChangedMeanwhile: 1,
+      });
+      expect(first.objects[0]).toMatchObject({
+        failed: 1,
+        changedMeanwhile: 1,
+        changedMeanwhileIds: [contact(2).Id],
+      });
+      expect(first.message).toContain(
+        'Anonymization partial: 2 masked. 1 left as someone changed it while its update waited ' +
+          `to go again (Contact ${contact(2).Id}): the org refused nothing of it, and a resume ` +
+          'masks what was typed then.',
+      );
+      expect(first.message).not.toMatch(/rejected by the org|Refused:|original values/);
+
+      const { id } = (await coverage()).checkpoint as { id: string };
+      changed = false;
+      const last = await mask(AUTOMATIC, { snapshot: undefined, resumeFrom: id });
+      expect(last).toMatchObject({ status: 'success', recordsProcessed: 1 });
+      expect(last).not.toHaveProperty('recordsChangedMeanwhile');
+      expect(left()).toEqual([]);
+    });
+
     it('says a resume would be refused again, instead of offering itself, and masks once the org takes it', async () => {
       let ward = true;
       connectTo(

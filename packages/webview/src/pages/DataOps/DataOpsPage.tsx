@@ -175,6 +175,17 @@ function pastOneBackup(
 /** What Backup read whatever the templates masked, kept for an org that lists none. */
 const DEFAULT_BACKUP_OBJECTS = ['Account', 'Contact'];
 
+/** The rows a restore did not put back: those the org refused, and those it left as someone changed them. */
+function failedOf({
+  totalFailed,
+  changedMeanwhile,
+}: Record<string, unknown>): Pick<RestoreCounts, 'failed' | 'changedMeanwhile'> {
+  const failed = typeof totalFailed === 'number' ? totalFailed : 0;
+  return typeof changedMeanwhile === 'number'
+    ? { failed: failed - changedMeanwhile, changedMeanwhile }
+    : { failed };
+}
+
 /**
  * What a restore of a Sync run's backup left as it is, changed since the run,
  * or one of a masking's, changed by someone while the masking was writing,
@@ -1001,7 +1012,7 @@ export const DataOpsPage: React.FC = () => {
               }
             : {}),
           unchanged: typeof restored.totalUnchanged === 'number' ? restored.totalUnchanged : 0,
-          failed: typeof restored.totalFailed === 'number' ? restored.totalFailed : 0,
+          ...failedOf(restored),
           ...(Array.isArray(restored.refusals)
             ? { refusals: restored.refusals as RefusedRows[] }
             : {}),

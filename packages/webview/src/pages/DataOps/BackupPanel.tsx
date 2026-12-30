@@ -48,7 +48,9 @@ export interface RestoreCounts {
   unchanged: number;
   /** Rows the org refused. */
   failed: number;
-  /** Why it refused them, by object. */
+  /** Rows left as someone changed them while their update waited to go again: the org refused nothing. */
+  changedMeanwhile?: number;
+  /** Why they were not put back, by object. */
   refusals?: readonly RefusedRows[];
   /** The objects its backup had only part of, whose other records stay as they are. */
   shortfall?: readonly RestoreShortObject[];
@@ -737,6 +739,18 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           })}
         </p>
       )}
+      {lastRestore?.changedMeanwhile && !isRestoring ? (
+        <p
+          className="text-xs text-text-secondary"
+          role="status"
+          data-testid="restore-changed-meanwhile"
+        >
+          {t('dataops.restoreChangedMeanwhile', {
+            count: lastRestore.changedMeanwhile,
+            formatted: formatNumber(lastRestore.changedMeanwhile),
+          })}
+        </p>
+      ) : null}
       {lastRestore?.refusals && !isRestoring && (
         <RestoreRefusedReasons refusals={lastRestore.refusals} testIdPrefix="restore" />
       )}

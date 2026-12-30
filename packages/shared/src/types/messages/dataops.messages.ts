@@ -1067,6 +1067,14 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     valuesRefused?: { total: number; nothingElse?: number; fields: ValueRefused[] };
     /** Every row it refused, by object and by reason. Absent when it refused none. */
     refusals?: RefusedRows[];
+    /**
+     * Of the rows counted in `totalFailed`, those the org refused nothing of:
+     * someone changed them while the call that puts them back waited to go
+     * again, and they were left as they are. Absent when there was none.
+     */
+    changedMeanwhile?: number;
+    /** The first Ids of those. */
+    changedMeanwhileIds?: string[];
     /** The restore was asked to include the records changed since the run, or as the masking wrote. */
     includeChanged?: boolean;
     /** What the restore's mute assigned, kept quiet and left running, when it was asked to mute. */
@@ -1253,8 +1261,17 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     recognizedSinceUnread?: string;
     status: string;
     recordsProcessed: number;
-    /** Records the org refused to update: they still hold their original values. */
+    /**
+     * Records not updated though sent: those the org refused, which still hold
+     * their original values, and those of {@link recordsChangedMeanwhile}.
+     */
     recordsFailed: number;
+    /**
+     * Of those, the records left as someone changed them while their update
+     * waited to go again: the org refused none of them, and a resume masks
+     * what was typed. Absent when there are none.
+     */
+    recordsChangedMeanwhile?: number;
     /**
      * Records still holding their original values: the ones the org refused,
      * the ones a cancel or the API limit kept the run from reaching, and those
@@ -1445,6 +1462,13 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
        */
       mayBeMasked?: number;
       mayBeMaskedIds?: string[];
+      /**
+       * Of `failed`, the ones the org did not refuse: someone changed them
+       * while their update waited to go again, and they were left so. The Ids
+       * are those of the first 2,000. Absent when there are none.
+       */
+      changedMeanwhile?: number;
+      changedMeanwhileIds?: string[];
     }>;
     message: string;
     /** Why the org refused them, per object: the first ten, as it worded them. */

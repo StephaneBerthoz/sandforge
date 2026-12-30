@@ -76,6 +76,14 @@ describe('maskingStoppedWords', () => {
     );
   });
 
+  it('says of the records left how many someone changed while their update waited to go again', () => {
+    expect(
+      maskingStoppedWords({ maskingStopped: { ...STOPPED, changedMeanwhile: 2 } }, t),
+    ).toContain(
+      '(Lead 630). 2 of them were left as someone changed them while their update waited to go again.',
+    );
+  });
+
   it('quotes what the network or the org said, its full stop once, and offers no Resume of a run none was kept of', () => {
     const unkept = { ...STOPPED, resume: undefined };
     const refused = maskingStoppedWords(

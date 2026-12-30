@@ -1,5 +1,13 @@
 import { RecordErrorTally, type RefusedRows } from '@sandforge/shared';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import {
+  changedMeanwhile,
+  changedMeanwhileWords,
+  firstRefusal,
+  noteChangedMeanwhile,
+  whyNoneWent,
+  type ChangedMeanwhile,
+} from './changedMeanwhile.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
 import type { BackupSet } from './slices/backupSet.js';
@@ -18,7 +26,10 @@ const REASONS_LIMIT = 20;
  */
 export class RowRefusals {
   private readonly errors: Array<{ objectApiName: string; message: string; id?: string }> = [];
-  private readonly byObject = new Map<string, { records: number; reasons: RecordErrorTally }>();
+  private readonly byObject = new Map<
+    string,
+    { records: number; reasons: RecordErrorTally } & ChangedMeanwhile
+  >();
 
   /** Take up one refused row, by the first error the org gave of it, and by its `id` where the answer names it. */
   add(objectApiName: string, errors: readonly unknown[] | undefined, id?: unknown): void {
@@ -32,12 +43,62 @@ export class RowRefusals {
     };
     of.records++;
     of.reasons.add(message);
+    noteChangedMeanwhile(of, id, errors);
     this.byObject.set(objectApiName, of);
   }
 
-  /** The first refusal, after a dash, for the end of a sentence; nothing when there is none. */
+  /** The first refusal of the org, after a dash, for the end of a sentence; nothing when there is none. */
   example(): string {
-    return this.errors[0] ? ` — e.g. ${this.errors[0].message}` : '';
+    const refusal = firstRefusal(this.errors);
+    return refusal ? ` — e.g. ${refusal.message}` : '';
+  }
+
+  /**
+   * What a restore says of the `failed` rows it did not put back: those the org
+   * rejected, then those it refused nothing of, someone having changed them
+   * while their update waited to go again.
+   */
+  failedWords(failed: number): string {
+    const objects = this.leftAsChanged();
+    const left = changedMeanwhile(objects);
+    return [
+      ...(failed > left ? [`${failed - left} rejected by the org`] : []),
+      ...(left > 0
+        ? [
+            changedMeanwhileWords(
+              objects,
+              "the same restore, run again, puts the backup's values over what was typed then",
+            ),
+          ]
+        : []),
+    ].join(', ');
+  }
+
+  /** Why a restore put none of its `failed` rows back, for the list of what is running. */
+  whyNoneBack(failed: number): string {
+    return whyNoneWent(failed, changedMeanwhile(this.leftAsChanged()));
+  }
+
+  /** What a restore's answer carries of the rows left so, beside its count of the rows not put back. */
+  changedMeanwhile(): { changedMeanwhile?: number; changedMeanwhileIds?: string[] } {
+    const objects = this.leftAsChanged();
+    const left = changedMeanwhile(objects);
+    return left === 0
+      ? {}
+      : {
+          changedMeanwhile: left,
+          changedMeanwhileIds: objects.flatMap(
+            ({ changedMeanwhileIds = [] }) => changedMeanwhileIds,
+          ),
+        };
+  }
+
+  private leftAsChanged(): Array<{ objectApiName: string } & ChangedMeanwhile> {
+    return [...this.byObject].map(([objectApiName, of]) => ({
+      objectApiName,
+      changedMeanwhile: of.changedMeanwhile,
+      changedMeanwhileIds: of.changedMeanwhileIds,
+    }));
   }
 
   /** What an answer carries of them. */

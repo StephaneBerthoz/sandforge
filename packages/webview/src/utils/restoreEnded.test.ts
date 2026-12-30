@@ -42,6 +42,13 @@ describe('restoreEndedWords', () => {
     );
   });
 
+  it('says of the records someone changed while their update waited that the same restore puts them back', () => {
+    expect(words({ ...ENDED, changedMeanwhile: 2 })).toBe(
+      'The restore of uat ended. 1,200 records written back. 2 were left as someone changed them ' +
+        'while their update waited to go again: the same restore, run again, puts them back.',
+    );
+  });
+
   it('says that you stopped it, in the interface language', async () => {
     await i18n.changeLanguage('fr');
     const said = words({ ...ENDED, written: 1, cancelled: true });

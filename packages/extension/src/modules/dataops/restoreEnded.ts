@@ -7,6 +7,7 @@ import type {
   RestoreShortObject,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { firstRefusal } from './changedMeanwhile.js';
 
 /** The counts of a restore, as its answer carries them. */
 type RestoreTotals = Required<
@@ -17,6 +18,8 @@ type RestoreTotals = Required<
 export interface RestoreEnding {
   /** Whether a Stop ended it before every batch was written. */
   cancelled: boolean;
+  /** Of the rows not put back, those left as someone changed them while their update waited. */
+  changedMeanwhile?: number;
   /** The first refusals, in the org's words. */
   errors: ReadonlyArray<{ objectApiName: string; message: string }>;
   /** The objects its backup held only part of. */
@@ -74,8 +77,8 @@ export function restoreEndedOf(
   ending: RestoreEnding,
 ): RestoreEndedShort {
   const { cancelled, errors, shortfall, valuesRefused, leftRecords, maskingCounts } = ending;
-  const { leftMasked, landedLate, keptLate } = ending;
-  const [refusal] = errors;
+  const { leftMasked, landedLate, keptLate, changedMeanwhile = 0 } = ending;
+  const refusal = firstRefusal(errors);
   const notices = noticesLeft(ending.notices);
   const listed =
     totals.totalFailed > 0 ||
@@ -88,7 +91,8 @@ export function restoreEndedOf(
     ...(cancelled ? { cancelled: true as const } : {}),
     written: totals.totalRestored,
     unchanged: totals.totalUnchanged,
-    failed: totals.totalFailed,
+    failed: totals.totalFailed - changedMeanwhile,
+    ...(changedMeanwhile > 0 ? { changedMeanwhile } : {}),
     ...(refusal
       ? { refusal: { objectApiName: refusal.objectApiName, said: refusal.message } }
       : {}),

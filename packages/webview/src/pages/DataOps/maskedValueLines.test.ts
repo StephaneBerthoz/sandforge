@@ -78,6 +78,15 @@ describe('maskedValueLines', () => {
     expect(lines(contact({ failed: 1, failedIds: ['a'], notAllowed }))).toEqual([]);
   });
 
+  it('names apart the records left as someone changed them, which the org did not refuse', () => {
+    const theirs = { changedMeanwhile: 1, changedMeanwhileIds: ['a'] };
+    expect(lines(contact({ failed: 2, failedIds: ['a', 'b'], ...theirs }))).toEqual([
+      'Refused in Contact: b.',
+      '1 Contact record left as someone changed it meanwhile: a. What was typed there is in clear until it is masked.',
+    ]);
+    expect(lines(contact({ failed: 1, failedIds: ['a'], ...theirs }))).toHaveLength(1);
+  });
+
   it('names the records the org refused whole, and says that a resume would have it refuse them again', () => {
     expect(lines(contact({ failed: 1, failedIds: ['a'], failedToStay: 1 }))).toEqual([
       'Refused in Contact: a.',
@@ -188,6 +197,8 @@ describe('maskedValueLines', () => {
       failedToStay: 2,
       mayBeMasked: 2,
       mayBeMaskedIds: ['a', 'b'],
+      changedMeanwhile: 1,
+      changedMeanwhileIds: ['c'],
       keepAValue: 1,
       keepAValueIds: ['c'],
       textsAlone: { records: 1, ids: ['a'] },

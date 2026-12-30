@@ -445,6 +445,11 @@ What a restore does, in order:
 - Says, under its result, why the org refused the records it refused: per
   object, each reason once, with how many records it refused, an example in the
   org's words and what to do about it (`refusals` in `--json`)
+- Counts apart, in its message, on the page and in `--json`
+  (`changedMeanwhile`, `changedMeanwhileIds`), the records it left as someone
+  changed them while the call that puts them back waited for the connection
+  to come back: the org refused nothing of them, and the same restore, run
+  again, puts the backup's values over what was typed then
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the
@@ -877,7 +882,12 @@ mask:
   was; its Id is in `failedIds`. A record someone changed while the update that
   masks it waited to go again, the connection cut and the org's answer lost,
   may be masked or not: the result says so, counts it among those refused, and
-  names it (`mayBeMasked`, `mayBeMaskedIds`). A resume masks it, what they
+  names it (`mayBeMasked`, `mayBeMaskedIds`). One the first update never
+  reached is left as they changed it, and the org refused nothing of it: the
+  result says that, never that the org rejected it, and names it apart
+  (`changedMeanwhile`, `changedMeanwhileIds` per object,
+  `recordsChangedMeanwhile` for the run), still counted in `failed` and
+  `recordsFailed`. A resume masks it, what they
   changed included, and once more what the first update had masked; a restore
   gives it back what they typed, and the values it held before in its other
   fields. The posts of its feed are counted with those of the

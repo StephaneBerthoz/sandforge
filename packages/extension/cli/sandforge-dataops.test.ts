@@ -3036,6 +3036,18 @@ describe('sandforge-dataops', () => {
       );
     });
 
+    it('says per object how many of them someone changed meanwhile, the org refusing none', () => {
+      const contact = { objectApiName: 'Contact', total: 5, processed: 2, failed: 3, notMasked: 3 };
+      const [, line] = resultLines(
+        { message: 'said', objects: [{ ...contact, changedMeanwhile: 2 }] },
+        (id) => id,
+      );
+      expect(line).toBe(
+        '  Contact                      counted 5  masked 2  refused 1  still original 3, 2 of ' +
+          'them changed meanwhile',
+      );
+    });
+
     it('says in a resume’s dry run that where the run stopped was made again', () => {
       const lines = resumeDryRunLines({
         id: 'run-1',

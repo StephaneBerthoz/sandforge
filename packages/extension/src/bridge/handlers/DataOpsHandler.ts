@@ -3864,8 +3864,7 @@ export class DataOpsHandler implements DomainHandler {
       this.dmlTracker.markCompleted(rollbackOpId);
       const went = { records: fromTheBin.handled(totalRestored) + totalUnchanged + totalFailed };
       if (cancelled) live.cancel(went);
-      else if (status === 'failure')
-        live.fail(`The org refused the ${totalFailed} record(s)`, went);
+      else if (status === 'failure') live.fail(refusals.whyNoneBack(totalFailed), went);
       else if (status === 'partial') live.partial(went);
       else live.complete(went);
 
@@ -3879,6 +3878,7 @@ export class DataOpsHandler implements DomainHandler {
       const shortfall = shortfallSentence(short);
       const lacks: LeftShort = (id, fields) => notHeld.has(id) || notTaken.leftShort(id, fields);
       const changedSince = cancelled ? undefined : await this.kept.changedSince(parts, lacks);
+      const told = { fromTheBin, refusals, notHeld, notTaken, leftAsHeld, copiesLeft, keptChanged };
       const ranMessage =
         restoreSentence(
           {
@@ -3889,7 +3889,7 @@ export class DataOpsHandler implements DomainHandler {
             totalUnchanged,
             onCommandLine: this.onCommandLine,
           },
-          { fromTheBin, notHeld, notTaken, leftAsHeld, copiesLeft, keptChanged, changedSince },
+          { ...told, changedSince },
         ) + putBack.sentence(dataOpsVoiceOf(payload), this.onCommandLine);
       const leftMasked =
         restoreSet &&
@@ -3942,6 +3942,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(notTaken.answer() ? { valuesRefused: notTaken.answer() } : {}),
         ...(changedSince ? { changedSince } : {}),
         ...refusals.said(),
+        ...refusals.changedMeanwhile(),
         ...(short.length > 0 ? { partial: true, shortfall: short } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(released ? { mutedAutomation: released } : {}),
@@ -3978,6 +3979,7 @@ export class DataOpsHandler implements DomainHandler {
           {
             restoreEnded: restoreEndedOf(this.orgNameOf(payload.orgId), totals, {
               cancelled,
+              ...refusals.changedMeanwhile(),
               errors: refusals.said().errors,
               shortfall: short,
               valuesRefused: notTaken.answer(),
@@ -7268,8 +7270,7 @@ export class DataOpsHandler implements DomainHandler {
           totalFailed: recordsFailed,
           totalNotMasked: recordsNotMasked,
         });
-        const why = `The org refused the ${recordsFailed} record(s)`;
-        if (status === 'failure') live?.fail(why, went());
+        if (status === 'failure') live?.fail(endings.whyNoneWritten(tallies), went());
         else if (status === 'partial') live?.partial(went());
         else live?.complete(went());
       }

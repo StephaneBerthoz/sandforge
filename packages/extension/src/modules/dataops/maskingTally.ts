@@ -12,6 +12,11 @@ import type {
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
+import {
+  changedMeanwhile,
+  changedMeanwhileSentence,
+  type ChangedMeanwhile,
+} from './changedMeanwhile.js';
 import type { CopiesLeft } from './copiesReadAgain.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
 import { inPartWords, maskedInPartOf, recordsInPart } from './maskedInPart.js';
@@ -20,7 +25,7 @@ import type { ReadBackCount } from './maskingResume.js';
 import { isNeverChanged } from './neverChanged.js';
 
 /** What a masking run did to one object, counted against the rows it held, and read back. */
-export interface MaskingTally extends ReadBackCount {
+export interface MaskingTally extends ReadBackCount, ChangedMeanwhile {
   objectApiName: string;
   /** Rows the object held when the run counted them, before it wrote anything. */
   total: number;
@@ -361,16 +366,21 @@ interface RanAs {
 
 /** What a run says first as it ends: what it masked, what stopped it, and what it left. */
 export function ranSentence(tallies: readonly MaskingTally[], run: RanAs): string {
-  return whatItLeft(tallies, run) + mayBeMaskedSentence(tallies, run.resumable === true);
+  const resumable = run.resumable === true;
+  return (
+    whatItLeft(tallies, run) +
+    changedMeanwhileSentence(tallies, resumable) +
+    mayBeMaskedSentence(tallies, resumable)
+  );
 }
 
-/** That sentence, but for the rows that may be masked or not. */
+/** That sentence, but for the rows left as someone changed them, and those that may be masked or not. */
 function whatItLeft(tallies: readonly MaskingTally[], run: RanAs): string {
   const { status, cancelled, limit, resumable } = run;
   const totals = maskingTotals(tallies);
   const { recordsProcessed, recordsFailed, recordsNotMasked } = totals;
   const masked = maskedWords(tallies);
-  const unsure = mayBeMasked(tallies);
+  const unsure = mayBeMasked(tallies) + changedMeanwhile(tallies);
   const refused = recordsFailed - unsure;
   const whole = recordsNotMasked - keptAValue(tallies) - unsure;
   const stillHeld =
@@ -440,6 +450,14 @@ export function notInSnapshotOf(tallies: readonly MaskingTally[]): {
   return records > 0 ? { recordsNotInSnapshot: records } : {};
 }
 
+/** Of the rows counted as refused, those left as someone changed them, as its result carries them. */
+export function changedMeanwhileOf(tallies: readonly MaskingTally[]): {
+  recordsChangedMeanwhile?: number;
+} {
+  const records = changedMeanwhile(tallies);
+  return records > 0 ? { recordsChangedMeanwhile: records } : {};
+}
+
 /** A masking run's counts over every object, as its result carries them. */
 export function maskingTotals(tallies: readonly MaskingTally[]): {
   recordsProcessed: number;
@@ -447,6 +465,7 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
   recordsNotMasked: number;
   recordsNotInSnapshot?: number;
   recordsNothingToMask?: number;
+  recordsChangedMeanwhile?: number;
 } {
   const nothing = tallies.reduce((sum, t) => sum + heldNothingAtAll(t), 0);
   const totals = tallies.reduce(
@@ -461,6 +480,7 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
     ...totals,
     ...notInSnapshotOf(tallies),
     ...(nothing > 0 ? { recordsNothingToMask: nothing } : {}),
+    ...changedMeanwhileOf(tallies),
   };
 }
 
@@ -515,17 +535,23 @@ export function maskingAuditOutcome(
     : { outcome: 'stopped', code: RUN_CANCELLED };
 }
 
+/** Of the rows an object holds not masked, those that may be, and those that hold what someone typed since. */
+function notSurely(tally: MaskingTally): number {
+  return (tally.mayBeMasked ?? 0) + (tally.changedMeanwhile ?? 0);
+}
+
 /**
  * Per object, the rows a run left holding their original values, but for those
  * it masked in part: `Contact 500, Lead 450`.
  *
- * @param surely - Whether to leave out those that may be masked all the same.
+ * @param surely - Whether to leave out those that may be masked all the same,
+ *   and those that hold what someone typed as the run went.
  */
 export function leftByObject(tallies: readonly MaskingTally[], surely = false): string {
   return tallies
     .map((t) => ({
       of: t.objectApiName,
-      left: notMasked(t) - keepAValue(t) - (surely ? (t.mayBeMasked ?? 0) : 0),
+      left: notMasked(t) - keepAValue(t) - (surely ? notSurely(t) : 0),
     }))
     .filter(({ left }) => left > 0)
     .map(({ of, left }) => `${of} ${left}`)
@@ -580,6 +606,8 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   textsAlone?: { records: number; ids: string[] };
   mayBeMasked?: number;
   mayBeMaskedIds?: string[];
+  changedMeanwhile?: number;
+  changedMeanwhileIds?: string[];
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -631,6 +659,12 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     ...(t.textsAlone ? { textsAlone: t.textsAlone } : {}),
     ...(t.mayBeMasked
       ? { mayBeMasked: t.mayBeMasked, mayBeMaskedIds: t.mayBeMaskedIds ?? [] }
+      : {}),
+    ...(t.changedMeanwhile
+      ? {
+          changedMeanwhile: t.changedMeanwhile,
+          changedMeanwhileIds: t.changedMeanwhileIds ?? [],
+        }
       : {}),
   }));
 }

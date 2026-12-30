@@ -19,6 +19,8 @@ export interface MaskingEndedSaid {
   nothingToMask: number;
   /** Of those that keep their values, the ones the org refused; 0 of a run in slices, whose own result counts them. */
   refused: number;
+  /** Of those, the ones left as someone changed them while their update waited: the org refused none. */
+  changedMeanwhile?: number;
   /** Nothing is masked, by this run or by the one it resumes. */
   wroteNothing: boolean;
   /** Why it refused them, by object. */
@@ -49,6 +51,7 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
   const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
   const covered = readCovered(answer?.covered);
   const wroteNothing = answer?.wroteNothing === true;
+  const changed = answer?.slices === undefined ? count(answer?.recordsChangedMeanwhile) : 0;
   return {
     why:
       answer?.cancelled === true ? 'cancelled' : answer?.stoppedAtApiLimit ? 'apiLimit' : 'ended',
@@ -56,7 +59,8 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
     notMasked: count(answer?.recordsNotMasked),
     inPart: Array.isArray(answer?.maskedInPart) ? (answer.maskedInPart as MaskedInPart[]) : [],
     nothingToMask: count(answer?.recordsNothingToMask),
-    refused: answer?.slices === undefined ? count(answer?.recordsFailed) : 0,
+    refused: answer?.slices === undefined ? count(answer?.recordsFailed) - changed : 0,
+    ...(changed > 0 ? { changedMeanwhile: changed } : {}),
     wroteNothing,
     refusals: Array.isArray(answer?.refusals) ? (answer.refusals as RefusedRows[]) : [],
     ...(covered.length > 0 ? { covered } : {}),
