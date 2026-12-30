@@ -162,14 +162,14 @@ describe('SchemaAligner — restricted picklists', () => {
     ],
   });
 
-  it('clears the address of an email the target sends from no more, its list empty there', async () => {
+  it('clears a value of a restricted list that is empty in the target', async () => {
     const aligner = new SchemaAligner({
       query: vi.fn(),
       describe: vi.fn(),
       picklistValues: vi.fn(),
     });
-    const sender = field({
-      name: 'ValidatedFromAddress',
+    const channel = field({
+      name: 'Channel__c',
       type: 'picklist',
       restrictedPicklist: true,
       picklistValues: [],
@@ -177,21 +177,21 @@ describe('SchemaAligner — restricted picklists', () => {
 
     const result = await aligner.alignObject(
       makeInput({
-        objectApiName: 'EmailMessage',
+        objectApiName: 'Case',
         records: [
           {
-            referenceId: 'EmailMessage-000001',
-            fields: { Subject: 'Re', ValidatedFromAddress: 'help@example.com' },
+            referenceId: 'Case-000001',
+            fields: { Subject: 'Re', Channel__c: 'Web' },
           },
         ],
-        describe: makeDescribe([field({ name: 'Subject' }), sender]),
+        describe: makeDescribe([field({ name: 'Subject' }), channel]),
       }),
     );
 
     expect(result.alignedRecords[0]['Subject']).toBe('Re');
-    expect(result.alignedRecords[0]['ValidatedFromAddress'] ?? '').toBe('');
+    expect(result.alignedRecords[0]['Channel__c'] ?? '').toBe('');
     expect(result.adjustments).toMatchObject([
-      { objectApiName: 'EmailMessage', field: 'ValidatedFromAddress', scope: 'global' },
+      { objectApiName: 'Case', field: 'Channel__c', scope: 'global' },
     ]);
   });
 
