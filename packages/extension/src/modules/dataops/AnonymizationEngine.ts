@@ -670,6 +670,7 @@ export class AnonymizationEngine {
       names: names ?? ownNamesOf(known),
       digest: (input) => this.keyedDigest(input, rule),
       addressOf: (address, drawn) => this.registryFor(rule).addresses.of(address, drawn),
+      machines: this.everything,
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
     });
   }

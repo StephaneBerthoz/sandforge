@@ -115,7 +115,7 @@ function describedFields(described: unknown): ShortTextField[] {
  * address or a number: copied as read, it is a value left.
  */
 export function holdsWhatARedactionReplaces(text: string): boolean {
-  return redactText(text, { digest: () => '0'.repeat(64) }) !== text;
+  return redactText(text, { digest: () => '0'.repeat(64), machines: true }) !== text;
 }
 
 /**

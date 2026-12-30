@@ -11,6 +11,9 @@
  *   mail;
  * - a phone number becomes one of the range kept for fiction, +33 6 39 98,
  *   the range the rest of the product writes;
+ * - the address of a machine, `[203.0.113.7]` in the headers of an email,
+ *   becomes one of those kept for documentation in the mode `everything`,
+ *   never a phone number (`machineAddressesIn`);
  * - an IBAN, a card number, a social security number (the French NIR as well
  *   as the US one) and an account number become a fixed token that says what
  *   stood there; an IBAN whose check digits hold and a card number that
@@ -57,6 +60,7 @@ import { isTypedByASender } from './everyPersonalField.js';
 import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
+import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
 import { addressesIn } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
@@ -202,6 +206,12 @@ export interface RedactionOptions {
    * @param drawn - The one drawn from it.
    */
   addressOf?: ((address: string, drawn: string) => string) | undefined;
+  /**
+   * Whether the addresses of machines are replaced by made-up ones, as the
+   * mode `everything` does. Otherwise a long one is read as a phone, and a
+   * short one or one of IPv6 stays.
+   */
+  machines?: boolean | undefined;
   /**
    * The most characters the field it is written to takes, as the describe
    * gives it: the redacted text is held to it ({@link withinLength}).
@@ -476,6 +486,8 @@ interface Known {
   shorts: Array<{ short: string; replacement: string }>;
   /** What the record holds in the fields the run empties, its web addresses among it. */
   addresses: readonly KnownValue[];
+  /** Whether the addresses of machines are replaced as such ({@link RedactionOptions.machines}). */
+  machines: boolean;
 }
 
 /** What replaces a value of the record: what the run writes, or the token where it writes nothing. */
@@ -770,9 +782,11 @@ function knownOf({
   names,
   addresses = [],
   addressOf = (_address, drawn) => drawn,
+  machines = false,
 }: RedactionOptions): Known {
   const known: Known = {
     addressOf,
+    machines,
     emails: new Map(),
     phones: new Map(),
     words: [],
@@ -1034,7 +1048,7 @@ export function ownDigitsOf({ start, starts, end }: HeldPhone): [number, number]
 export interface Surer {
   /** The record's phones ({@link heldPhonesIn}). */
   held: readonly HeldPhone[];
-  /** Its IBANs, start and end ({@link ibansOf}). */
+  /** Its IBANs, start and end ({@link ibansOf}), and what else no number is read in. */
   ibans: ReadonlyArray<readonly [number, number]>;
   /** Its card numbers, start and end ({@link cardNumbersIn}). */
   cards: ReadonlyArray<readonly [number, number]>;
@@ -1312,12 +1326,28 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     text,
     new Map([...known.phones].map(([key, { prefix }]) => [key, prefix])),
   );
-  const cards = cardNumbersIn(text, [...ibans, ...held.map(ownDigitsOf)]).filter(
+  // An amount in thousands has the shape of one, "1.250.100.200 €", and the record's phone may.
+  const machines = (known.machines ? machineAddressesIn(text) : []).filter(
+    ({ start, end }) =>
+      !inLink(start) &&
+      !held.some((phone) => phone.start < end && phone.end > start) &&
+      !besideItsCurrency(
+        text.slice(Math.max(0, start - CURRENCY_REACH), start),
+        text.slice(end, end + CURRENCY_REACH),
+      ),
+  );
+  for (const { start, end, replaced } of machines) {
+    if (replaced) add(start, end - start, 4, madeUpMachineAddress(text.slice(start, end), digest));
+  }
+  /** What no number is read in: a bank account, a machine's address, a version. */
+  const apart = [...ibans, ...machines.map(({ start, end }): [number, number] => [start, end])];
+  apart.sort((a, b) => a[0] - b[0]);
+  const cards = cardNumbersIn(text, [...apart, ...held.map(ownDigitsOf)]).filter(
     ([start]) => !inLink(start),
   );
   /** Each card with what it takes beside it. */
   const taken = cards.map(([start, end]): [number, number] => [start, end]);
-  for (const { start, end, card } of numbersApartFrom(text, { held, ibans, cards })) {
+  for (const { start, end, card } of numbersApartFrom(text, { held, ibans: apart, cards })) {
     if (inLink(start)) continue;
     const number = text.slice(start, end);
     // Beside a card, the date stays; a cryptogram goes with the card, and so

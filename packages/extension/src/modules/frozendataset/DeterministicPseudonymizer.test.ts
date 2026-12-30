@@ -318,6 +318,15 @@ describe('DeterministicPseudonymizer — redact', () => {
     expect(pB.pseudonymize('redact', 'from jean.dupont@example.com')).not.toBe(one);
   });
 
+  it("writes another machine's address over that of a machine, never a phone number", () => {
+    const redacted = pA.pseudonymize('redact', 'from mail.example ([203.0.113.7])');
+
+    expect(redacted).not.toContain('203.0.113.7]');
+    expect(redacted).toMatch(
+      /^from mail\.example \(\[(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}\]\)$/,
+    );
+  });
+
   it('leaves a text with nothing personal in it as it is, and clears a value that is no text', () => {
     expect(pA.pseudonymize('redact', 'Renewal quoted for 2027, 12 seats')).toBe(
       'Renewal quoted for 2027, 12 seats',

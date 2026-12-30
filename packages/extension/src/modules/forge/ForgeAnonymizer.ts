@@ -773,7 +773,15 @@ export class ForgeAnonymizer {
       const length = request.fields.find((field) => field.name === name)?.length;
       written[name] =
         typeof held === 'string'
-          ? redactText(held, { known, addresses, names, digest, length, addressOf })
+          ? redactText(held, {
+              known,
+              addresses,
+              names,
+              digest,
+              length,
+              addressOf,
+              machines: request.everything === true,
+            })
           : held;
     }
     redactShortTexts(short, original, written, { values, names, digest, addressOf });

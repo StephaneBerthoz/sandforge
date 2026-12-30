@@ -411,6 +411,7 @@ export class DeterministicPseudonymizer {
       digest: (input) => createHmac('sha256', this.salt).update(`redact|${input}`).digest('hex'),
       // An address in a text is the one its field is given.
       addressOf: (address) => this.email(address),
+      machines: true,
     });
   }
 

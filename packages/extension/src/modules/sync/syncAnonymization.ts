@@ -709,6 +709,7 @@ export function anonymizeSyncRow(
       addressOf,
       length: field.length,
       names,
+      machines: true,
     });
     row[key] = now;
     if (now !== held) changed++;

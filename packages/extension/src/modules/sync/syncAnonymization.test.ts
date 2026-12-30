@@ -678,6 +678,16 @@ describe('anonymizeSyncRow', () => {
     );
   });
 
+  it("writes another machine's address over that of a machine in a text, never a phone number", () => {
+    const row: Record<string, unknown> = { Headers: 'from mail.example ([203.0.113.7])' };
+    anonymizeSyncRow(row, [{ name: 'Headers', treatment: 'redact' }], pseudonyms, digest);
+
+    expect(row.Headers).not.toContain('203.0.113.7]');
+    expect(row.Headers).toMatch(
+      /^from mail\.example \(\[(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}\]\)$/,
+    );
+  });
+
   it('gives each recipient of an email the pseudonym of their contact, in a text too', () => {
     const of = (address: string): unknown => pseudonyms.pseudonymize('email', address);
     const email = { generator: 'email' as const };

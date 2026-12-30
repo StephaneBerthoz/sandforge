@@ -167,6 +167,7 @@ describe('holdsWhatARedactionReplaces', () => {
   it.each([
     ['Write to paul.okafor@corp-sample.example', true],
     ['Call +33 1 23 45 67 89 on Mondays', true],
+    ['Sent from [82.64.1.7]', true],
     ['Met at the fair, order 4512', false],
     ['', false],
   ])('%s: %s', (text, held) => {

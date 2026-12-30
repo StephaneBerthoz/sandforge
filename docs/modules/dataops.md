@@ -1057,7 +1057,12 @@ mask:
   `commande 7004512345`, `Ticket #5551234567`, where a card's, an account's and
   the record's own phone are still replaced, and so are the ten or eleven
   digits after one zero a phone is dialled by at home,
-  `Pour toute commande : 0612345678`. What it does not
+  `Pour toute commande : 0612345678`. In the mode `everything`, the address of
+  a machine, `[203.0.113.7]` or `[IPv6:2a01:e0a::1f:20]` in the headers of an
+  email, becomes another of the ranges kept for documentation, `192.0.2.24` or
+  `2001:db8::3f1a:90c2`; a version, a mask and the address of a link stay. In
+  `standard`, one of eight digits or more is read as a phone number, and the
+  others stay. What it does not
   recognize stays: the name of someone the record neither holds nor points at
   -- under the automatic template, no record of the run --, a street
   written out in the text. A text grows when an address or a number is

@@ -869,6 +869,22 @@ describe('ForgeAnonymizer', () => {
       expect(kept.MailingState).not.toBeNull();
     });
 
+    it("writes another machine's address over that of a machine in the headers of an email, never a phone number", () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'EmailMessage',
+        records: [{ Headers: 'Received: from mail.example ([203.0.113.7]) by mx.example' }],
+        sourceIds: ['02s000000000001AAA'],
+        fields: [{ name: 'Headers', type: 'textarea', length: 32000 }],
+        methods: {},
+        everything: true,
+      });
+
+      expect(row.Headers).not.toContain('203.0.113.7]');
+      expect(row.Headers).toMatch(
+        /^Received: from mail\.example \(\[(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}\]\) by mx\.example$/,
+      );
+    });
+
     it("makes up a quote's street and city and the parts of an address an admin added, and empties their states, countries and coordinates", () => {
       const fields: PIIFieldInfo[] = [
         { name: 'QuoteToCity', type: 'string', compoundFieldName: 'QuoteToAddress' },
