@@ -141,6 +141,8 @@ export class LeftAsHeld<P extends Part> {
     };
     for (const row of rows) leave(row, filled(row, gone), 'notInOrg', NOT_IN_ORG);
     if (closed.length === 0) return;
+    // Of a Sync run's backup, a record keeps the fields the run wrote it alone.
+    const keptOf = (row: Row): string[] => closed.filter((field) => field in row);
     const notCompared = (row: Row, fields: string[], why: string): void =>
       leave(row, fields, 'notCompared', `${USER} may not write it, and ${why}`);
     const read = reads.stopped()
@@ -148,15 +150,15 @@ export class LeftAsHeld<P extends Part> {
       : await rowsToRestore(
           reads.org,
           objectApiName,
-          // Of a Sync run's backup, a record keeps the fields the run wrote it alone.
           rows.map((row) => ({
             Id: row.Id,
-            ...Object.fromEntries(closed.filter((f) => f in row).map((f) => [f, row[f]])),
+            ...Object.fromEntries(keptOf(row).map((field) => [field, row[field]])),
           })),
         );
     if (read.unread !== undefined) {
+      // An empty value of the backup too: the org may hold one there now.
       const why = `it was not compared with the backup's value: ${read.unread}`;
-      for (const row of rows) notCompared(row, filled(row, closed), why);
+      for (const row of rows) notCompared(row, keptOf(row), why);
       return;
     }
     if (!('differs' in read) || !read.differs) return;

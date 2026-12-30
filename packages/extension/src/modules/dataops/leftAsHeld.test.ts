@@ -121,18 +121,24 @@ describe('LeftAsHeld', () => {
     ]);
   });
 
-  it('says it did not compare what it could not read, was stopped before, or reads masked', async () => {
+  it('says it did not compare what it could not read, was stopped before, or reads masked: an empty value of the backup too', async () => {
     const kept = [
       { Id: id(1), Secret__c: '123456789' },
       { Id: id(2), Secret__c: null },
+      // A record of a Sync run's backup, which the run did not write the field of.
+      { Id: id(3) },
     ];
     const fields = { closed: ['Secret__c'], gone: [] };
     const why = async (more: Partial<LeftAsHeldReads<Part>>) => {
       const { values, left } = comparison();
       left.of(CASES, fields);
-      await left.compare(reads(kept, [{ Id: id(1), Secret__c: 'XXXXX6789' }], more));
+      const held = [1, 2].map((n) => ({ Id: id(n), Secret__c: 'XXXXX6789' }));
+      await left.compare(reads(kept, held, more));
       const answer = values.answer();
-      expect(answer).toMatchObject({ total: 1, fields: [{ leftOut: 'notCompared', count: 1 }] });
+      expect(answer).toMatchObject({
+        total: 2,
+        fields: [{ leftOut: 'notCompared', count: 2, ids: [id(1), id(2)] }],
+      });
       return answer?.fields[0].reason;
     };
     const unread = { query: () => Promise.reject(new Error('QUERY_TIMEOUT')) };

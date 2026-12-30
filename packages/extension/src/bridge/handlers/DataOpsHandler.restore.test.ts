@@ -602,24 +602,34 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(answer()?.message).toContain('the org no longer has this field, or hides it');
     });
 
-    it('are said not compared when the org can no longer be read', async () => {
-      const { of, row } = everyFieldOf('Case');
-      const org = new RestoreOrg([of]);
-      await send('backup:execute', { objects: ['Case'] }, 'bk-1');
-      row.Subject = 'changed since';
-      org.afterWrite = () => {
-        org.unreadObject = 'Case';
-      };
+    it.each([
+      ['a value', '2026-01-31T10:00:00.000+0000'],
+      ['none', null],
+    ])(
+      'are said not compared when the org can no longer be read, the backup holding %s',
+      async (_, closedDate) => {
+        const { of, row } = everyFieldOf('Case');
+        row.ClosedDate = closedDate;
+        const org = new RestoreOrg([of]);
+        await send('backup:execute', { objects: ['Case'] }, 'bk-1');
+        Object.assign(row, {
+          Subject: 'changed since',
+          ClosedDate: '2026-02-28T10:00:00.000+0000',
+        });
+        org.afterWrite = () => {
+          org.unreadObject = 'Case';
+        };
 
-      await restore();
+        await restore();
 
-      expect(row.Subject).toBe('Subject v');
-      expect(answer()).toMatchObject({
-        status: 'partial',
-        valuesRefused: { total: 1, fields: [{ field: 'ClosedDate', leftOut: 'notCompared' }] },
-      });
-      expect(answer()?.message).toContain("not compared with the backup's value: QUERY_TIMEOUT");
-    });
+        expect(row.Subject).toBe('Subject v');
+        expect(answer()).toMatchObject({
+          status: 'partial',
+          valuesRefused: { total: 1, fields: [{ field: 'ClosedDate', leftOut: 'notCompared' }] },
+        });
+        expect(answer()?.message).toContain("not compared with the backup's value: QUERY_TIMEOUT");
+      },
+    );
 
     it('come back with a record from the recycle bin, and are not named', async () => {
       const { of, row } = everyFieldOf('Case');
