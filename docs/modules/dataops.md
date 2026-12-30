@@ -1207,11 +1207,11 @@ mask:
   them, is read as a space, and a no-break hyphen as a hyphen; and, since
   1.96.0, a digit of another script as the one from 0 to 9 it writes, Arabic,
   Persian, Devanagari or full-width, `٠٥٠ ١٢٣ ٤٥٦٧`, `０９０－１２３４－５６７８`: a
-  phone, an IBAN or a card so written is replaced as when typed, and a date or
-  an amount left as it is, and an amount whose
-  thousands such a space splits stays, and so does one beside its currency,
-  `12 500 000 EUR`, `$12.500.000`, where digits in groups of three with no
-  currency are read as a phone, `612 345 678`, `030 123 456`. Under one key, the same
+  phone, an IBAN or a card so written is replaced as one typed 0 to 9 is. A
+  date stays, in those digits too, and so does an amount: one whose thousands
+  such a space splits, or one beside its currency, `12 500 000 EUR`,
+  `$12.500.000`. Digits in groups of three with no currency are read as a
+  phone, `612 345 678`, `030 123 456`. Under one key, the same
   address or number gets the same replacement wherever it appears in the run,
   and another in the next window, as Fake and Hash. The markup of a rich text
   stays as it is, and so do its entities, a space written as one, `&nbsp;` or
