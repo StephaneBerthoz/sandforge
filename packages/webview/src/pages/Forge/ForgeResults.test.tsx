@@ -4140,7 +4140,7 @@ describe('ForgeResults', () => {
         const notes = await screen.findByTestId('forge-notes-panel');
         await vi.waitFor(() =>
           expect(notes.textContent).toContain(
-            "Écrit avec la recherche vide : l'enregistrement qu'elle désigne n'est pas dans le clone.",
+            "Écrit avec le champ de référence vide : l'enregistrement qu'il désigne n'est pas dans le clone.",
           ),
         );
         expect(notes.textContent).not.toContain('Written with the lookup empty');
