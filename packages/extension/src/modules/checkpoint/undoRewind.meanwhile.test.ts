@@ -16,12 +16,14 @@ vi.mock('../../logger.js', () => ({
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import {
   account,
+  asLookedAt,
   changedSince,
   CHILDREN,
   clock,
   COLLEAGUE,
   contact,
   liveIds,
+  opportunity,
   previewed,
   removeTaken,
   resultOf,
@@ -143,6 +145,41 @@ describe('the undo of a rewind whose records someone changed while it wrote', ()
     );
     expect(liveIds(t.org, 'Account')).toContain(account(2));
     expect(t.org.all('Contact').find((row) => row.Id === contact(1))?.LastName).toBe('Theirs');
+  });
+
+  it('keeps the account and the contact a colleague changes right before its first delete, with the account of that contact', async () => {
+    // Deleted since the checkpoint and brought back: a deal, whose delete goes
+    // first, an account with its contacts, and one with nothing under it.
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.trash('Opportunity', opportunity(1), COLLEAGUE);
+    for (const n of [2, 3]) t.org.trash('Account', account(n), COLLEAGUE);
+    const rewindId = await rewindOf(t);
+    users(t.org);
+    asLookedAt(t.org, 'Opportunity', () => {
+      t.org.edit('Account', account(3), { Industry: 'Theirs' }, COLLEAGUE);
+      t.org.edit('Contact', contact(1), { LastName: 'Theirs' }, COLLEAGUE);
+    });
+
+    const outcome = await undone(t, rewindId);
+
+    expect(outcome.status).toBe('partial');
+    expect(liveIds(t.org, 'Opportunity')).toEqual([]);
+    expect(liveIds(t.org, 'Account')).toEqual([1, 2, 3].map(account));
+    expect(liveIds(t.org, 'Contact')).toContain(contact(1));
+    expect(outcome.deleted).toContainEqual(
+      expect.objectContaining({
+        objectApiName: 'Account',
+        deleted: 0,
+        keptChanged: 1,
+        keptDependents: 1,
+      }),
+    );
+    expect(outcome.keptAsChanged).toContainEqual({
+      objectApiName: 'Account',
+      count: 1,
+      records: [{ id: account(3), by: COLLEAGUE }],
+    });
   });
 
   it('sends back everything an integration dated anew, and names it', async () => {

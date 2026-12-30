@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import {
+  asLookedAt,
   CHILDREN,
   COLLEAGUE,
   RewindTestOrg,
@@ -9,7 +10,10 @@ import {
   T0,
   account,
   clock,
+  contact,
   id,
+  liveIds,
+  opportunity,
   previewed,
   removeTaken,
   request,
@@ -178,6 +182,74 @@ describe('a rewind, while someone else works in the org', () => {
         ) as string,
       }),
     ]);
+  });
+});
+
+describe('a rewind, while someone changes what it deletes', () => {
+  /*
+   * Made since the checkpoint: a deal of an account of before, which goes
+   * first; an account with a contact, one with nothing under it, and two with
+   * a deal each. The delete of a deal dates its account anew, as the user who
+   * rewinds.
+   */
+  const [WITH_CONTACT, BARE, WITH_DEAL, OTHER_DEAL] = [11, 12, 13, 14].map(account);
+  const OF_BEFORE = [1, 2, 3].map(account);
+
+  async function madeSince(): Promise<{ t: Taken; previewId: string }> {
+    const t = await taken();
+    t.org.datesAbove.set('Opportunity', ['AccountId']);
+    clock.now = SINCE;
+    for (const Id of [WITH_CONTACT, BARE, WITH_DEAL, OTHER_DEAL]) {
+      t.org.add('Account', { Id, Name: Id });
+    }
+    t.org.add('Contact', { Id: contact(11), LastName: 'New', AccountId: WITH_CONTACT });
+    [OF_BEFORE[1], WITH_DEAL, OTHER_DEAL].forEach((AccountId, n) =>
+      t.org.add('Opportunity', { Id: opportunity(11 + n), Name: 'New', AccountId }),
+    );
+    return { t, previewId: (await previewed(t)).previewId };
+  }
+
+  it('leaves the records a colleague changed right before its first delete, the one that delete dated anew among them, with what they hang from', async () => {
+    const { t, previewId } = await madeSince();
+    asLookedAt(t.org, 'Opportunity', () => {
+      t.org.edit('Account', BARE, { Industry: 'Theirs' }, COLLEAGUE);
+      t.org.edit('Account', WITH_DEAL, { Industry: 'Theirs' }, COLLEAGUE);
+      t.org.edit('Contact', contact(11), { LastName: 'Theirs' }, COLLEAGUE);
+    });
+
+    const result = resultOf(await rewound(t, previewId));
+
+    expect(liveIds(t.org, 'Opportunity')).toEqual([opportunity(1)]);
+    expect(liveIds(t.org, 'Contact')).toContain(contact(11));
+    expect(liveIds(t.org, 'Account')).toEqual([...OF_BEFORE, WITH_CONTACT, BARE, WITH_DEAL]);
+    expect(result.deleted).toContainEqual(
+      expect.objectContaining({
+        objectApiName: 'Account',
+        deleted: 1,
+        keptChanged: 2,
+        keptDependents: 1,
+        heldBy: ['Contact'],
+      }),
+    );
+    // The command exits 4 for it, not the 3 of what is partial.
+    expect(result.status).toBe('unstable');
+    expect(result.residual).toContainEqual(
+      expect.objectContaining({
+        objectApiName: 'Account',
+        reason: 'changedDuringRewind',
+        by: COLLEAGUE,
+        ids: [BARE, WITH_DEAL],
+      }),
+    );
+  });
+
+  it('takes them all where nobody changed them, whatever its own deletes dated anew', async () => {
+    const { t, previewId } = await madeSince();
+
+    const result = resultOf(await rewound(t, previewId));
+
+    expect(result.status).toBe('success');
+    expect(liveIds(t.org, 'Account')).toEqual(OF_BEFORE);
   });
 });
 
